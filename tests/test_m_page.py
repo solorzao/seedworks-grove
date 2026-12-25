@@ -498,7 +498,7 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("- `kind: playtest` is the person's own work and does not count here", build)
         self.assertIn('s.tickets.list.filter((t) => t.kind !== "playtest" && (busy ? ', self.made("unstarted"))  # so none is offered to it
         # after the click, when the request is read again, and beside the tickets while they wait
-        for place in ('decision === "approve" ? (a) => goOn(slug, a ? madeOf(a).slice(0, tests) : unstarted(slug).filter((t) => ', "unstarted(slug).some((t) => r.tickets.includes(t)) ? goOn(slug, ",
+        for place in ('decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, a ? madeOf(a).slice(0, tests) : unstarted(slug).filter((t) => ', "unstarted(slug).some((t) => r.tickets.includes(t)) ? goOn(slug, ",
                       'd.begun.length || d.unstarted.length ? el("div", "foot", '):
             self.assertIn(place, self.page)
         self.assertIn("busy = underWay(slug), ", self.made("unstarted"))
@@ -600,8 +600,9 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('busy ? t.stage === "backlog" && asked.includes(t.request_ref) : ', self.made("unstarted"))
         work = self.section("work")
         self.assertIn("unstarted: underWay(selected) ? [] : unstarted(selected), ", work)
-        self.assertIn('goingOn: !s.stopped && !atWork(selected) && s.tickets.list.some(isOpen) ? goingOn(selected) : "",', work)
-        self.assertIn('" has not said yet that it is finished. Before a ticket goes into the game, everything is checked once more, and that takes some minutes."), el("small", "num", "last step " + when(d.goingOn))', work)
+        # also when no ticket is open any more: else the drawer said "No agent is at work" beside "Claude Code at work"
+        self.assertIn('goingOn: !s.stopped && !atWork(selected) ? goingOn(selected) : "", open: s.tickets.list.some(isOpen),', work)
+        self.assertIn('" has not said yet that it is finished." + (d.open ? " Before a ticket goes into the game, everything is checked once more, and that takes some minutes." : "")), el("small", "num", "last step " + when(d.goingOn))', work)
 
     def test_one_is_not_spoken_of_as_several(self):
         for name, words in (("goOn", 'mayNot(slug, one ? "this ticket" : "these tickets")'), ("goOn", '(one ? "it." : "them.")'),
@@ -796,12 +797,15 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("const untold = since.length < s.recent.length && !since.some((e) => /^(request|experiment|ticket)\\.created$/.test(e.type));", step)
         self.assertIn('commandButton(go, "next/mend", note ? "Go through the note" : "Say what should be different", "mend", slug, stage), '
                       'commandButton("btn", "next/again", "Ask for the gate again", "gate", slug, stage)', step)
-        self.assertIn('part.stage === stage))) return underWay(slug) ? null : say("The gate of stage " + n, ', step)  # nor while somebody changes what was sent back, or writes the new brief
+        # An agent that has touched no file of a game yet may be at this one: that is how the brief for a gate and the plan begin
+        self.assertIn("busy = underWay(slug) || working().some((a) => !gameOf(a.project)), ", step)
+        self.assertNotIn("underWay(slug) ?", step)
+        self.assertIn('part.stage === stage))) return busy ? null : say("The gate of stage " + n, ', step)  # nor while somebody changes what was sent back, or writes the new brief
         self.assertIn('"The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built."', step)
         self.assertIn('commandButton(go, "next/plan", "Ask for the plan", "plan", slug)', step)
-        self.assertIn('x.list.length)) return underWay(slug) ? null : say(', step)  # not a second time while it is being written
+        self.assertIn('x.list.length)) return busy ? null : say(', step)  # not a second time while it is being written
         self.assertIn('nextStep() ? "Take a break, or go on below." : "Take a break."', self.made("ending"))
-        self.assertIn('return waits("gate", slug, stage) || underWay(slug) ? null : say("Stage " + n + " has all it needs", ', step)  # it stands on the path then, or its brief is being written
+        self.assertIn('return waits("gate", slug, stage) || busy ? null : say("Stage " + n + " has all it needs", ', step)  # it stands on the path then, or its brief is being written
         self.assertIn('(n < studio.stages.length ? "goes on to the next stage." : "is finished.")', step)
         # what to do after a no is said in one place, for the answer to the click and for every day after it
         self.assertEqual(self.page.count("Go through what should be different with Claude Code, and ask for this gate again after that."), 1)
@@ -958,6 +962,8 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("[...x.told, (gameOf(x.slug) || { title: x.slug }).title, when(x.ts)]", news)
         self.assertIn("ts: some.map((x) => x.ts).sort().pop() });", news)  # a line has the time of the newest thing in it
         self.assertIn('d.first ? "Since yesterday" : "While you were away"', news)  # on a first visit nobody was away
+        self.assertIn('localStorage.setItem(LOOKED, since + " " + lastLook + (firstLook ? " first" : ""));', self.made("hand"))  # and it is still the first one when the page is loaded again
+        self.assertIn('firstLook = kept[2] === "first";', self.page)
 
     def test_the_news_begin_with_what_went_wrong(self):
         """Only five have their place. A check that failed must not be the one that is left out, and the rest is counted."""

@@ -1875,7 +1875,7 @@ function decideRequest(slug, r, find, shown, again, where) {
   const id = r.id, row = el("div", "decide"), tests = r.done_when.filter((x) => x.check.endsWith("-test")).length;  // each of these becomes a ticket to be built, and the rest one to play, which is made last (_ticket_plan in tools/request.py)
   const decide = (decision) => unchanged(find, shown, again) && send("/api/request", { project: slug, request: id, decision, seen: r.seen },
     { title: "You " + SAY[decision] + " " + id, text: (a) => ["You " + SAY[decision] + " it. It is written down.", ...a.lines.filter((l) => l !== id + ": " + SAY[decision]).map(plainly), ...madeOf(a).slice(tests).map((t) => t + " is yours: you play it once the rest is built."), ...(decision === "reject" ? ["Nothing in the game changes. If you want it after all, ask for it again with /request."] : [])].join("\n"),
-      next: decision === "approve" ? (a) => goOn(slug, a ? madeOf(a).slice(0, tests) : unstarted(slug).filter((t) => (requestOf(slug, id) || { tickets: [] }).tickets.includes(t))) : null, where });
+      next: decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, a ? madeOf(a).slice(0, tests) : unstarted(slug).filter((t) => (requestOf(slug, id) || { tickets: [] }).tickets.includes(t))) : null, where });
   const ask = () => row.replaceChildren(...[r.ready ? null : el("p", "soft small", "It can be approved once nothing is missing."),
     r.ready ? meaning(writer("btn yes", "request/approve", "Approve", () => decide("approve")), "It becomes tickets") : null,
     meaning(writer("btn", "request/reject", "Reject", () => {
@@ -2340,7 +2340,8 @@ function nextStep() {
   const s = state(), g = game(), say = (lead, what, why, go, more, ...acts) => ({ lead, what, why, go, more, acts: acts.filter(Boolean) });
   if (!g) return listBroken() ? null : say("", "Start your first game", "", "Look", el("p", "", "You say what it is called. The studio makes the folder and a map of what a small game needs."), commandButton("btn go", "next/new-game", "Start a new game", "new-game"));
   if (!s || s.map.problems.length) return null;
-  const slug = g.slug, stage = s.stage_now, n = stageNumber(stage), { map } = s, go = underWay(slug) ? "btn" : "btn go";
+  const slug = g.slug, stage = s.stage_now, n = stageNumber(stage), { map } = s;
+  const busy = underWay(slug) || working().some((a) => !gameOf(a.project)), go = busy ? "btn" : "btn go";  // for its first moments nobody knows which game an agent is at, and it may be this one
   const whole = button("link", "next/whole", (e) => showWholeMap(e.currentTarget), "See the whole map");
   if (s.stopped) return say("Stopped", stoppedBy() === "human" ? "You stopped this game" : "This game is stopped", "The gate of stage " + n + " was decided with a stop. Everything is kept.", "Look",
     el("p", "", "If you change your mind, ask for this gate again."), commandButton("btn", "next/again", "Ask for the gate again", "gate", slug, stage));
@@ -2348,11 +2349,11 @@ function nextStep() {
   if ([s.tickets, s.requests].some((x) => x.problems.some((p) => !STRAY.test(p)))) return null;
   const { state: gate, by, note, ts } = s.gates.stages[stage] || {}, since = s.recent.filter((e) => e.ts > ts), part = map.rows.find((r) => r.id === map.next), mine = map.rows.filter((r) => r.stage === stage);
   const untold = since.length < s.recent.length && !since.some((e) => /^(request|experiment|ticket)\.created$/.test(e.type));  // nothing came of it yet: then what the person has just said goes before a part of the map
-  if (gate === "rejected" && (untold || !(part && part.stage === stage))) return underWay(slug) ? null : say("The gate of stage " + n, "Stage " + n + " was sent back", note ? (by === "human" ? "Your note: " : "The note: ") + cut(note, 240) : SENT_BACK, "Look",
+  if (gate === "rejected" && (untold || !(part && part.stage === stage))) return busy ? null : say("The gate of stage " + n, "Stage " + n + " was sent back", note ? (by === "human" ? "Your note: " : "The note: ") + cut(note, 240) : SENT_BACK, "Look",
     note ? el("p", "", SENT_BACK) : null, commandButton(go, "next/mend", note ? "Go through the note" : "Say what should be different", "mend", slug, stage), commandButton("btn", "next/again", "Ask for the gate again", "gate", slug, stage));
-  if (stage === "slice" && ![s.tickets, s.requests].some((x) => x.list.length)) return underWay(slug) ? null : say("Suggested next", "The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built.", "Look",
+  if (stage === "slice" && ![s.tickets, s.requests].some((x) => x.list.length)) return busy ? null : say("Suggested next", "The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built.", "Look",
     null, commandButton(go, "next/plan", "Ask for the plan", "plan", slug));
-  if (!part || (mine.some(settled) && !mine.some((r) => LEFT_TO_DO.includes(r.state)))) return waits("gate", slug, stage) || underWay(slug) ? null : say("Stage " + n + " has all it needs", "Ask for the gate of stage " + n,
+  if (!part || (mine.some(settled) && !mine.some((r) => LEFT_TO_DO.includes(r.state)))) return waits("gate", slug, stage) || busy ? null : say("Stage " + n + " has all it needs", "Ask for the gate of stage " + n,
     "You look at the game as a whole, and say whether it " + (n < studio.stages.length ? "goes on to the next stage." : "is finished."), "Ask for it", null, commandButton(go, "next/gate", "Ask for the gate", "gate", slug, stage), whole);
   const [label, name] = NEXT_BUTTON[part.state] || ["Start that", "start"];
   return Object.assign(say(untouched(s) ? "To begin with" : "Suggested next", part.title, untouched(s) ? "You are asked about it, and answer in your own words." : map.why, "Look", [el("p", "f", opening(map.what, 360)), map.has_file ? null : el("p", "soft small", "This game has no map of its own yet. The first mark makes it.")],
@@ -2493,7 +2494,7 @@ section("news", () => {
    the focus: else the first space that is typed would press it. */
 const LOOKED = "seedworks-grove/last-look", AWAY = 3 * 36e5;
 let since = "", lastLook = "", firstLook = false;
-try { [since, lastLook] = (localStorage.getItem(LOOKED) || " ").split(" ").map((ts) => dateOf(ts) ? ts : ""); } catch (e) { /* it may not be kept: then every visit is the first */ }
+try { const kept = (localStorage.getItem(LOOKED) || " ").split(" "); [since, lastLook] = kept.map((ts) => dateOf(ts) ? ts : ""); firstLook = kept[2] === "first"; } catch (e) { /* it may not be kept: then every visit is the first */ }
 function hand(e) {
   const now = Date.now(), before = lastLook ? Date.parse(lastLook) : 0;
   if (now - before > AWAY || !since) {
@@ -2514,7 +2515,7 @@ function hand(e) {
   if (path.matches(".moved")) setTimeout(() => path.classList.remove("moved"), 1000);
   if (now - before < 1e4 && lastLook) return;
   lastLook = new Date(now).toISOString();
-  try { localStorage.setItem(LOOKED, since + " " + lastLook); } catch (e) { /* see above */ }
+  try { localStorage.setItem(LOOKED, since + " " + lastLook + (firstLook ? " first" : "")); } catch (e) { /* see above */ }
 }
 /* A card counts as read once the window that shows it was in front of the person. */
 function looked() {
@@ -2679,7 +2680,7 @@ section("work", () => {
   const s = state();
   return s && { slug: selected, tickets: s.tickets, put: putAside(s).map((t) => t.id), blocked: blockedIn(selected).map((t) => t.id), play: toPlay(selected).map((t) => t.id), replaced: s.requests.list.filter((r) => r.status === "superseded").map((r) => r.id),
     givenUp: s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id), agents: agents().map(({ role, agent_type, project, ticket, since, quiet, last }) => ({ role, agent_type, project, ticket, since, quiet: !!quiet, last: quiet ? last : "" })),
-    unstarted: underWay(selected) ? [] : unstarted(selected), begun: begun(selected), lost: quietSince(selected), goingOn: !s.stopped && !atWork(selected) && s.tickets.list.some(isOpen) ? goingOn(selected) : "",
+    unstarted: underWay(selected) ? [] : unstarted(selected), begun: begun(selected), lost: quietSince(selected), goingOn: !s.stopped && !atWork(selected) ? goingOn(selected) : "", open: s.tickets.list.some(isOpen),
     titles: studio.games.map((g) => [g.slug, g.title]) };
 }, (d) => {
   const list = d.tickets.list, busy = list.filter((t) => BEGUN.includes(t.stage)), blocked = list.filter((t) => t.stage === "blocked");
@@ -2699,7 +2700,7 @@ section("work", () => {
         here(a) ? (a.ticket ? [on + a.ticket, t && t.title ? [": ", own(t.title)] : null] : at) : a.project === "studio" ? at : [on, own((d.titles.find((x) => x[0] === a.project) || [])[1] || a.project)]),
       el("small", "num", a.quiet ? "nothing heard since " + (when(a.last) || "?") : "since " + (when(a.since) || "?")));
   }, "agents");
-  const going = d.goingOn ? el("li", "going", el("i", "dot"), el("div", "", el("b", "", "Claude Code"), " has not said yet that it is finished. Before a ticket goes into the game, everything is checked once more, and that takes some minutes."), el("small", "num", "last step " + when(d.goingOn))) : null;
+  const going = d.goingOn ? el("li", "going", el("i", "dot"), el("div", "", el("b", "", "Claude Code"), " has not said yet that it is finished." + (d.open ? " Before a ticket goes into the game, everything is checked once more, and that takes some minutes." : "")), el("small", "num", "last step " + when(d.goingOn))) : null;
   const crewList = going || crew.length ? el("ul", "crew", going, rows) : null, nobody = !going && !crew.some((a) => !a.quiet);
   if (crewList) crewList.setAttribute("aria-label", "Who is at work");
   return [
