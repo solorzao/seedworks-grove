@@ -75,7 +75,7 @@ a guard stops an agent that tries.
 | Step | What happens |
 |------|--------------|
 | `/new-game` | makes `games/<name>` with a playable Pong in it, and a map of what a small game needs |
-| Your idea | you write what the game is, in your own words (`docs/concept.md`). The designer asks questions and does not write for you |
+| Your idea | you say what the game is, in your own words (`docs/concept.md`). Write it yourself, or type `/map`: Claude asks you and puts in what you said, word for word. The designer asks questions and writes none of it for you |
 | `/gate concept` | asks which parts of the map your game needs, then shows you a short brief. **You say: approve, reject or stop** |
 | Plan | the tech lead turns the design into numbered rules and small tickets |
 | `/build` | takes a ticket from beginning to end: QA writes tests that fail, the builder makes them pass, a reviewer reads the change, QA looks again, every check runs, and only then the game changes. You are not asked in between |
