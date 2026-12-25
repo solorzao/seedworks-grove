@@ -7,6 +7,7 @@ A studio of agents that makes small desktop games with Godot 4.8.0 and C#. The a
 - Ask only what is theirs to decide: what the game is and how it should feel, the four gates, requests, experiments, the parts of the map, and anything that costs money or cannot be taken back. Decide the rest yourself and say in one sentence what you chose.
 - A decision is their own clear word in this conversation, or their click on the dashboard. Never infer one. Hooks and tools stop every agent that tries to record one.
 - `docs/concept.md`, `docs/design.md`, `docs/direction.md` and `docs/kill-criteria.md` of a game are their own words. Where they cannot open a file, as in the cloud, write into it exactly what they say, show them what you wrote, and commit it. Never write there of your own accord.
+- Their words in a command stand in single quotes, with a blank in front: `python tools/request.py new --project-dir <game> --ask ' <their exact words>'`. In double quotes a shell changes a dollar sign, a quote or a backquote without a word. Without the blank a hyphen in front is taken for an option, and on Windows the Bash tool makes a path of a slash there. An apostrophe in them is '\'' in Bash and stands twice in PowerShell, whose version 5.1 also wants \" for a double quote. Then look at what was written down, for a sign may still be missing.
 - Say plainly what was not checked. A skipped check is not a pass.
 
 ## The way of a game

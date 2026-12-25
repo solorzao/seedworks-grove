@@ -51,7 +51,6 @@ person decides at a gate (C19): `emit --type gate.decided` is refused when an ag
 where nobody can tell an agent from the person.
 """
 import argparse
-import datetime
 import json
 import os
 import re
@@ -151,32 +150,6 @@ def _tickets_as_filed(slug, tickets):
         ticket["stage"] = said.get("stage") or ticket["stage"]
 
 
-def _not_known_here(events, begun):
-    """{game: why `checks` and `agents` do not say everything about it}.
-
-    The trace is not kept in git. A new computer has none, and on a second one it begins later than the game did. begun: the
-    first event of each game. A game that was begun on this computer is known here from its beginning.
-    """
-    first = next((e.get("ts") for e in events if e.get("type") in TRACE_TYPES), None)
-    if first is None:
-        return dict.fromkeys(begun, "This computer has no trace. What was checked or blocked, and who is at work, is known "
-                                    "only on the computer where it happened, so `checks` and `agents` say nothing about "
-                                    "this game.")
-
-    def later(ts):
-        try:  # the tool that makes a game is done before a hook writes the first line about its call
-            traced, made = (datetime.datetime.fromisoformat(text[:19]) for text in (first, ts))
-        except (TypeError, ValueError):
-            return False
-        return traced - made > datetime.timedelta(minutes=10)
-    late = {slug: ts for slug, ts in begun.items() if later(ts)}
-    copy = factory_common.log_files()[1] if late else None
-    here = {e.get("ts") for e in factory_common._read(copy)} if copy else ()  # it holds what was written on this computer
-    return {slug: "The trace of this computer begins at %s, and this game was begun before that, on another one. What was "
-                  "checked or blocked there, and who is at work there, `checks` and `agents` do not say." % first
-            for slug, ts in late.items() if ts not in here}
-
-
 def state(events):
     """The board that the events give.
 
@@ -184,7 +157,6 @@ def state(events):
     role have stopped. "incomplete" names the games of which this computer has not seen everything (_not_known_here).
     """
     projects = {}
-    begun = {}  # project -> the time of its first event
     waiting = {}  # (project, gate) -> entry
     agents = {}  # role -> entry, as it stopped last
     working = {}  # agent_id, or the role when there is none -> (role, entry), for who has not stopped yet
@@ -214,7 +186,6 @@ def state(events):
         is_project = slug != "studio"
         if t == "project.created" and is_project:  # made again under a name that was in use: nothing of the old game counts
             projects.pop(slug, None)
-            begun.pop(slug, None)
             for key in [k for k in waiting if k[0] == slug]:
                 del waiting[key]
             agents = {role: agent for role, agent in agents.items() if agent["project"] != slug}
@@ -222,7 +193,6 @@ def state(events):
         p = proj(slug) if is_project else None
         if p is not None:
             p["last_event"] = ts
-            begun.setdefault(slug, ts)
 
         if t == "ticket.created" and p is not None and e.get("ticket"):
             p["tickets"][e["ticket"]] = {
@@ -291,7 +261,6 @@ def state(events):
         "waiting_on_human": waiting_list,
         "agents": agents,
         "metrics": metrics,
-        "incomplete": _not_known_here(events, begun),
         "recent": list(reversed(events[-50:])),
     }
 

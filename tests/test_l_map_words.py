@@ -321,7 +321,7 @@ class WiringTests(unittest.TestCase):
     def test_refine_request_carries_the_part(self):
         text = read(REFINE)
         self.assertIn("## The part of the game map", text)
-        self.assertIn('--ask "<their exact words>" --part <part id>', text)
+        self.assertIn("--ask ' <their exact words>' --part <part id>", text)
         self.assertIn("never its id", text)
         self.assertLess(text.index("## The part of the game map"), text.index("## Resuming"))
         self.assertIn("add `--part <part id>` to the same command", text)

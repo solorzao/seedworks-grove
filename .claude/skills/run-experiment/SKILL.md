@@ -34,10 +34,8 @@ Run every command from the studio root (the folder that holds `tools/`). The too
    `(a, not in the game yet: T-0003)` or `(none)`. If a `draft`, `approved` or `ran`
    experiment already asks the same question, tell the person and ask whether to carry on
    with it (see "Resuming") before opening another.
-3. **Open the draft.** `python tools/experiment.py new --project-dir <game> --ask "<their exact words>"`.
-   Keep their words unedited. Words that begin with `-` have to be written as
-   `--ask="-faster"`. Put a blank before words that begin with `/`, or the Bash tool on
-   Windows makes a path of them. The same goes for every `--reason`. If this experiment came
+3. **Open the draft.** `python tools/experiment.py new --project-dir <game> --ask ' <their exact words>'`.
+   Keep their words unedited; `CLAUDE.md` says why they stand in single quotes. If this experiment came
    from a request, add `--request-ref R-0003`; the request must be in the game's `requests/`
    folder. It prints the id (`E-0001`), and below it a line that starts `note:` when an
    earlier pick is not in the game yet. A line starting `STOP` means nothing was written. For
@@ -166,7 +164,7 @@ End with **approve, change or abandon?** and stop. Ask nothing else in that mess
   the game will not accept and why, propose a corrected value, and ask for approval again.
   The earlier yes does not carry over to a changed plan.
 - **Change**: edit the draft, run `check <id>`, show the whole plan again, ask again.
-- **Abandon**: `python tools/experiment.py abandon --project-dir <game> <id> --reason "<their reason>"`
+- **Abandon**: `python tools/experiment.py abandon --project-dir <game> <id> --reason ' <their reason>'`
   prints `E-0001: abandoned`.
 
 Their yes and their giving up are decisions: commit each at once (see "Saving what they
@@ -257,7 +255,7 @@ If the variant they pick was not played, say so in one plain sentence before you
 whether to go ahead. Their yes to that is needed; without it, leave the experiment as it
 is (`ran`) and report its id.
 
-- A variant: `python tools/experiment.py decide --project-dir <game> <id> a --reason "<their words>"`
+- A variant: `python tools/experiment.py decide --project-dir <game> <id> a --reason ' <their words>'`
   prints `E-0001: decided a` and `E-0001: created T-0003`. The variant must be on the
   shortlist; if they pick one that is not, run `shortlist` again with it included.
   A third line that starts `note: T-0003 is labelled with the part ...` means the work item
@@ -265,7 +263,7 @@ is (`ran`) and report its id.
   done. The decision stands. Tell the person in plain words that this new work means the
   part is no longer done, and ask whether they want it reopened with `/map`. Never reopen it
   yourself.
-- None: `python tools/experiment.py decide --project-dir <game> <id> none --reason "<their words>"`
+- None: `python tools/experiment.py decide --project-dir <game> <id> none --reason ' <their words>'`
   prints `E-0001: decided none; the current values stay`. No ticket is created.
 
 Commit it at once (see "Saving what they decided").

@@ -841,24 +841,6 @@ class TestStateOfAStudio(EnvCase):
         with mock.patch.object(fc, "load_studio_json", side_effect=AssertionError("studio.json was read")):
             se.state([ev("gate.decided", data={"gate": "slice", "decision": "approve"})])
 
-    def test_a_board_that_does_not_know_everything_says_so(self):
-        """On a new cloud machine there is no trace. "No checks" was taken for "never checked", and "no agents" for "nobody is at work"."""
-        made, asked = ev("project.created", ts="2026-12-25T10:00:00.000000Z"), ev("gate.requested", project="q", data={"gate": "slice"}, ts="2026-12-25T12:00:00.000000Z")
-
-        def lacks(checked_at=None):
-            ran = [ev("check.run", control="C8", status="pass", ts=checked_at)] if checked_at else []
-            return se.state(se.in_order([made, asked] + ran))["incomplete"]
-        self.assertEqual(se.state([])["incomplete"], {})
-        self.assertEqual(sorted(lacks()), ["p", "q"])
-        self.assertIn("`checks` and `agents` say nothing about this game", lacks()["p"])
-        self.assertEqual(lacks("2026-12-25T10:01:00.000000Z"), {})  # the first call of the session made the game
-        self.assertEqual(list(lacks("2026-12-25T11:00:00.000000Z")), ["p"])
-        self.assertIn("begins at 2026-12-25T11:00:00.000000Z", lacks("2026-12-25T11:00:00.000000Z")["p"])
-        se.trace_path().parent.mkdir()
-        se.trace_path().with_name("kept.jsonl").write_text(json.dumps(made) + "\n", encoding="utf-8")
-        self.assertEqual(lacks("2026-12-25T11:00:00.000000Z"), {})  # it was made here, and nothing was measured for an hour
-        self.assertEqual(sorted(lacks()), ["p", "q"])
-
 
 if __name__ == "__main__":
     unittest.main()

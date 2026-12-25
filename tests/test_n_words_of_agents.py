@@ -175,7 +175,6 @@ OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_comm
            "--request-ref": "ticket", "--without-godot": "worktree"}
 # Words that come with a file of another part.
 COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
-              "incomplete": "tools/studio_events.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md"}
 
 

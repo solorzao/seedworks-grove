@@ -317,14 +317,9 @@ about that part.
 After a mark, say in one short clause what was recorded, in the same message as the next
 part's question.
 
-**Their words in a command.** A shell takes signs out of a sentence without a word. For the
-Bash tool put their words in single quotes, and write an apostrophe in them as `'\''`. For
-PowerShell put them in single quotes too, and write an apostrophe as `''`; Windows PowerShell 5.1
-also needs a backslash in front of each double quote (`\"`). Words that begin with `-` go straight
-behind an equals sign: `--reason='-boring'`. Words that begin with `/` get a blank in front, or
-Bash on Windows makes a path of them; the tool takes the blank away. It prints back what arrived,
-as `reason: ...`. Hold that line against their words. If a sign is missing or was added, run the
-same `mark` once more with the quotes put right.
+**Their words in a command** stand in single quotes, as `CLAUDE.md` says. The tool prints back
+what arrived, as `reason: ...`. Hold that line against their words. If a sign is missing or was
+added, run the same `mark` once more with the quotes put right.
 
 **Several parts in one answer.** "They are all needed" is not yet a mark, because the person
 has not seen what "all" covers. List the titles you take it to cover, only from the stage

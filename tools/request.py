@@ -232,6 +232,7 @@ def new_request(project_dir, ask, part=None):
     if not isinstance(ask, str) or not ask.strip():
         _stop("--ask must hold the person's words")
         return None
+    ask = ask.strip()
     if request_schema.holds_controls(ask):
         _stop("--ask %s" % request_schema.NOT_PLAIN)
         return None
