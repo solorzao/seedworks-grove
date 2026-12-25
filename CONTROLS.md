@@ -124,6 +124,7 @@ somebody who sets out to deceive.
    step cannot be left out. `tools/worktree.py land` is the place for what a ticket must have.
 3. If it needs code (C2, C10, C11, C13, C15, C17, C18, C22, C23), add a hook or a check in `tools/checks.py`, with the
    number of the control and the principle in the head of the file. Prefer that to a sentence in a prompt (P3).
+   C4 also needs a place that no agent can read. Another folder on the same computer is not one: agents run as you.
 4. Write a test in `tests/` that shows it stopping what it should stop, and letting through the rest.
 5. Change its row here from off to ON, name the test, and write down what it cannot do.
 6. Add an entry to `PLAYBOOK.md`: what made you do it and what changed (P7).
