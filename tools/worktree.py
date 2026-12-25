@@ -985,8 +985,12 @@ def update(place, tid, back=False):
         copy = open_copy(place, tid)
         if not under_way(copy.folder):
             raise Stop("nothing was brought into the copy of %s that is not saved, so there is nothing to take back." % tid)
-        git(copy.folder, "merge", "--abort")
-        print("The copy of %s is again as it was saved last (%s)." % (tid, commit_of(copy.folder, "HEAD")[:7]))
+        with one_at_a_time(place, "studio-saving", 60, "%s was left as it is: another command is saving." % tid):
+            # Into git's index first: git takes nothing back once a file that was brought in has changed after that.
+            aside = _keep_aside(copy, _all_taken(copy), "%s: all that was in the copy with %s" % (tid, place.branch))
+            git(copy.folder, "merge", "--abort")
+        print("The copy of %s is again as it was saved last (%s).\nEverything as it was before is kept for some weeks:  "
+              "git -C %s show %s" % (tid, commit_of(copy.folder, "HEAD")[:7], as_typed(copy.folder), aside[:12]))
         return 0
     copy = settled_copy(place, tid, "%s cannot be brought in" % place.branch)
     lands_here(place, copy)

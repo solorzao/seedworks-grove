@@ -1102,10 +1102,17 @@ class LandTests(Repos):
         tip = self.git("rev-parse", "HEAD", at=copy)
         self.no("update", "T-0002", "--put-back", says="there is nothing to take back")
         self.assertIn("update --project-dir games/pong T-0002 --put-back", self.yes("update", "T-0002", role="builder"))
-        write(copy, {"Assets/Game/View.cs": "class View { int both; }\n"})
-        self.assertIn("is again as it was saved last (%s)" % tip[:7], self.yes("update", "T-0002", "--put-back", role="builder"))
+        # half of it is solved, and changed for that: a file that came from main without a conflict, and one that is new
+        self.assertTrue((copy / "Assets" / "Game" / "New.cs").exists())
+        write(copy, {"Assets/Game/View.cs": "class View { int both; }\n", "Assets/Game/New.cs": "class New { int more; }\n", "Assets/Game/Half.cs": "x\n"})
+        said = self.yes("update", "T-0002", "--put-back", role="builder")
+        self.assertIn("is again as it was saved last (%s)" % tip[:7], said)
         self.assertEqual((self.git("rev-parse", "HEAD", at=copy), self.git("status", "--porcelain", at=copy)), (tip, ""))
         self.assertIn("red = 8", (copy / "Assets" / "Game" / "View.cs").read_text(encoding="utf-8"))
+        self.assertEqual({p.name for p in (copy / "Assets" / "Game").iterdir()}, {"View.cs", "View.cs.uid", "Two.cs"})
+        kept = re.search(r"is kept for some weeks:  git -C (\S+) show (\w+)\n", said)
+        for name, text in (("View.cs", "both"), ("New.cs", "more"), ("Half.cs", "x")):
+            self.assertIn(text, self.git("show", "%s:games/pong/Assets/Game/%s" % (kept[2], name), at=self.root / kept[1]))
 
     def test_a_conflict_in_a_file_that_godot_writes_leaves_no_marks_in_it(self):
         copy = self.conflict("project.godot", ('name="x"', 'name="left"'), ('name="x"', 'name="right"'))
