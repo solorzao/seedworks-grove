@@ -30,7 +30,8 @@ throwaway studio. It is not tried again here: each run costs money.
   no control.blocked is written. For the shell it speaks after the hook: "Permission to use Bash with command ... has been
   denied". A scene may be read; `cp` from one is refused as well. A link to a scene is not seen by the rule, but by the hook.
 - So nobody, the person's conversation included, takes a script's .uid along when the script is renamed or deleted, or
-  deletes a .godot folder. The script goes alone, and `python tools/godot_run.py sync` does the rest.
+  deletes a .godot folder. The script goes alone, and `python tools/godot_run.py sync` does the rest. With "accept edits"
+  on, `cp` and `rm` of a script run without a question and `mv` does not: it gets its new name by the first two.
 - In a rule * stands for any text, also for blanks. `git -C * diff *` would let `git -C . push origin diff` through. So
   no allow rule has a * anywhere but at its end.
 - A rule for a program that runs any file it is given would be a way round every guard: an agent that is stopped at a file
