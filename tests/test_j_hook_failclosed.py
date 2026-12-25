@@ -1,7 +1,7 @@
 """Hooks and checks stay in force when a game's game.json is malformed.
 
-Controls: C3 spec change control, C5 test protection, C24 scene safety, C12 worktree isolation
-(hooks/protect_tests.py fails closed), C14 budget (hooks/budget_guard.py keeps counting), C16 event log
+Controls: C3 spec change control, C5 test protection, C24 scene safety, C12 worktree isolation, C25 request
+contract (hooks/protect_tests.py fails closed), C14 budget (hooks/budget_guard.py keeps counting), C16 event log
 (hooks/emit_event.py keeps emitting), C7 static gate (tools/checks.py reports, never crashes).
 Principles: P3 enforce don't ask, P2 verification is independent, P5 everything leaves evidence.
 
@@ -10,7 +10,7 @@ the slug helper, after the hook had decided to block, and the hook turned the ex
 "allow". These tests hold the block, the count and the evidence in place for every shape of
 bad game.json.
 
-The tests of the other hooks and tools here wait for the part of the studio that brings them (`waits_for`).
+The tests of other tools here wait for the part of the studio that brings them (`waits_for`).
 
 All tests use a temp STUDIO_ROOT / STUDIO_EVENTS, so the real log is never touched.
 """
@@ -52,16 +52,14 @@ MORE_MALFORMED = dict(MALFORMED, **{
     "empty file": b"",
 })
 
-BUILDER_TARGETS = (("requests/R-0001.json", "C3"), ("tests/a.cs", "C5"), ("docs/spec.md", "C3"))
+BUILDER_TARGETS = (("requests/R-0001.json", "C25"), ("tests/a.cs", "C5"), ("docs/spec.md", "C3"))
 
 # The files that other parts of the studio bring, each with the tests that come with it. A test here that needs one is left
 # out only while neither is there: a hook that goes missing later is a fault, and must show.
-COMES_WITH = {"hooks/shell_guard.py": "test_n_shell_guard.py", "hooks/budget_guard.py": "test_a_budget.py",
-              "hooks/emit_event.py": "test_a_emit.py", "tools/worktree.py": "test_a_worktree.py",
-              "tools/new_game.py": "test_a_new_game.py", "tools/experiment.py": "test_k_experiment_tool.py",
-              "tools/game_map.py": "test_l_map_tool.py", "tools/godot_names.py": "test_godot_names.py",
-              "tools/project_facts.py": "test_f_project_facts.py", "tools/request.py": "test_h_request_tool.py",
-              "dashboard/server.py": "test_b_server.py"}
+COMES_WITH = {"tools/worktree.py": "test_a_worktree.py", "tools/new_game.py": "test_a_new_game.py",
+              "tools/experiment.py": "test_k_experiment_tool.py", "tools/game_map.py": "test_l_map_tool.py",
+              "tools/godot_names.py": "test_godot_names.py", "tools/project_facts.py": "test_f_project_facts.py",
+              "tools/request.py": "test_h_request_tool.py", "dashboard/server.py": "test_b_server.py"}
 
 
 def is_to_come(file):
@@ -349,7 +347,6 @@ class ProtectWithoutToolsTests(MalformedBase):
         self.assertEqual(self.run_script("docs/spec.md", "human").returncode, 0)
 
 
-@waits_for("hooks/budget_guard.py")
 class BudgetKeepsCountingTests(MalformedBase):
     """C14: the count does not stop, or restart, because of what game.json holds."""
 
@@ -396,7 +393,6 @@ class BudgetKeepsCountingTests(MalformedBase):
         self.break_game_json(b'{"slug": "renamed"}')
         self.assertEqual(self.call(STUDIO_TICKET="T-0001", STUDIO_PROJECT="demo").returncode, 2)
 
-    @waits_for("hooks/emit_event.py")
     def test_round_trip_through_the_real_hooks(self):
         """emit_event writes while game.json is broken; budget_guard counts those calls afterwards."""
         good = (self.game / "game.json").read_bytes()
@@ -410,7 +406,6 @@ class BudgetKeepsCountingTests(MalformedBase):
         self.assertEqual(self.call(STUDIO_TICKET="T-0001", STUDIO_ROLE="builder").returncode, 2)
 
 
-@waits_for("hooks/emit_event.py")
 class EmitKeepsEmittingTests(MalformedBase):
     """C16: tool.used and agent.stopped are still written, under the fallback slug."""
 
@@ -790,7 +785,7 @@ class StricterNamesTests(JudgeBase):
     def test_protected_directories(self):
         for rel, control in (("tests./a.cs", "C5"), ("tests /a.cs", "C5"), ("TESTS/a.cs", "C5"),
                              ("SimTests::$INDEX_ALLOCATION/Program.cs", "C5"), ("docs. ./spec.md", "C3"),
-                             ("requests:x/R-0001.json", "C3"), ("tests/a.cs::$DATA", "C5")):
+                             ("requests:x/R-0001.json", "C25"), ("tests/a.cs::$DATA", "C5")):
             with self.subTest(rel=rel):
                 self.assert_blocked(str(self.game) + os.sep + rel, control)
 
@@ -798,13 +793,15 @@ class StricterNamesTests(JudgeBase):
         for role in ("builder", "qa", "human"):
             for name in ("Boot.tscn.", "Boot.tscn ", "Boot.tscn::$DATA", "Boot.TSCN", "P.scn:x",
                          "x.tres. .", "World.cs.uid::$DATA", "Shape.Res", "a.png.import.", "project.godot::$DATA",
-                         "Export_Presets.cfg ", "OVERRIDE.CFG", "project.binary.", ".tscn", ".godot.", ".GODOT/x.cs"):
+                         "Export_Presets.cfg ", "OVERRIDE.CFG", "project.binary.", ".tscn", ".godot.", ".GODOT/x.cs",
+                         "Hall.LMBAKE ", "Boot.tscn.Remap.", "World.cs.remap::$DATA"):
                 with self.subTest(role=role, name=name):
                     self.assert_blocked(str(self.game / "Assets" / "Scenes") + os.sep + name, "C24", role)
 
     def test_names_that_only_look_like_godot_files_are_allowed(self):
         for name in ("Boot.tscn.txt", "tscn", "uid.cs", "Assets.cs", "notes.txt:x.tscn", "project.godot.md", "override.cfgx",
-                     "myoverride.cfg", "godot/Loader.cs", ".godotx/Loader.cs", "import/Loader.cs", "Water.gdshader"):
+                     "myoverride.cfg", "godot/Loader.cs", ".godotx/Loader.cs", "import/Loader.cs", "Water.gdshader",
+                     "Hall.exr", "lmbake", "Remap.cs", "keys.remap.json"):
             with self.subTest(name=name):
                 self.assert_allowed(str(self.game / "Assets" / "Game") + os.sep + name)
 
@@ -824,7 +821,7 @@ class GameJsonInsideAProtectedFolderTests(JudgeBase):
     def test_the_older_folders(self):
         for folder, rel, control in (("docs", "docs/spec.md", "C3"), ("tests", "tests/a.cs", "C5"),
                                      ("SimTests", "SimTests/Program.cs", "C5"),
-                                     ("requests", "requests/R-0001.json", "C3"),
+                                     ("requests", "requests/R-0001.json", "C25"),
                                      ("Assets/Tests", "Assets/Tests/BootTest.cs", "C5"),
                                      ("Assets/Tests/Deep", "Assets/Tests/Deep/x.cs", "C5"),
                                      ("docs/deep/er", "docs/deep/er/notes.md", "C3"),
@@ -834,7 +831,7 @@ class GameJsonInsideAProtectedFolderTests(JudgeBase):
             with self.subTest(folder=folder):
                 self.plant(folder)
                 self.assert_blocked(self.game / rel, control)
-                if control == "C16":
+                if folder in ("requests", ".claude", ".claude/agents", ".studio"):
                     self.assert_blocked(self.game / rel, control, "qa")
                 else:
                     self.assert_allowed(self.game / rel, "qa")
@@ -887,13 +884,16 @@ class LexicalPathTests(JudgeBase):
         self.addCleanup(unlink, link)
 
     def test_a_protected_folder_that_is_a_junction(self):
-        for rel, file, control in (("tests", "a.cs", "C5"), ("docs", "spec.md", "C3"), ("requests", "R-0001.json", "C3")):
+        for rel, file, control in (("tests", "a.cs", "C5"), ("docs", "spec.md", "C3"), ("requests", "R-0001.json", "C25")):
             with self.subTest(rel=rel):
                 self.link(rel, "kept-" + rel)
                 self.assert_blocked(self.game / rel / file, control)
                 self.assert_blocked(self.game / rel / "sub" / file, control)
                 self.assert_blocked(rel + "/" + file, control, cwd=self.game)
-                self.assert_allowed(self.game / rel / file, "qa")
+                if rel == "requests":
+                    self.assert_blocked(self.game / rel / file, control, "qa")
+                else:
+                    self.assert_allowed(self.game / rel / file, "qa")
 
     def test_a_junction_with_an_ordinary_name_is_judged_where_it_leads(self):
         self.link("Assets/Linked", "Assets/Game")
@@ -913,7 +913,7 @@ class LexicalPathTests(JudgeBase):
 
 
 class DevicePathTests(JudgeBase):
-    r"""A \\?\ or \\.\ path that names neither a drive nor a share cannot be placed, so the builder may not use it."""
+    r"""A \\?\ or \\.\ path that names neither a drive nor a share cannot be placed, so no agent may use it."""
 
     PATHS = ("\\\\?\\GLOBALROOT\\Device\\HarddiskVolume3\\games\\g\\tests\\a.cs",
              "\\\\.\\GLOBALROOT\\Device\\HarddiskVolume3\\games\\g\\docs\\spec.md",
@@ -929,10 +929,11 @@ class DevicePathTests(JudgeBase):
                 self.assert_blocked(path, "C5")
 
     @unittest.skipUnless(os.name == "nt", "device paths are a Windows spelling")
-    def test_other_roles_are_not_judged_by_it(self):
-        for role in ("qa", "tech-lead", "human"):
+    def test_so_is_every_other_agent_and_the_person_is_not(self):
+        for role in ("qa", "tech-lead", "system"):
             with self.subTest(role=role):
-                self.assert_allowed(self.PATHS[0], role)
+                self.assert_blocked(self.PATHS[0], "C5", role)
+        self.assert_allowed(self.PATHS[0], "human")
 
     @unittest.skipUnless(os.name == "nt", "device paths are a Windows spelling")
     def test_a_device_path_to_a_drive_or_share_is_judged_as_the_plain_path(self):
@@ -949,7 +950,7 @@ class PathAsTheToolReadsItTests(JudgeBase):
         g = str(self.game)
         for path, control in ((" " + g + os.sep + "tests" + os.sep + "a.cs", "C5"),
                               ("\t" + g + os.sep + "docs" + os.sep + "spec.md", "C3"),
-                              ("\n" + g + os.sep + "requests" + os.sep + "R-0001.json", "C3"),
+                              ("\n" + g + os.sep + "requests" + os.sep + "R-0001.json", "C25"),
                               (g + os.sep + "game.json\t", "C3"), (g + os.sep + "game.json\n", "C3"),
                               (str(self.root / "studio.json") + "\u3000", "C3"),
                               ("\ufeff" + g + os.sep + "tests" + os.sep + "a.cs", "C5"),
@@ -996,7 +997,7 @@ class PathAsTheToolReadsItTests(JudgeBase):
 
 class BuilderGuardFileTests(JudgeBase):
     """C3: the builder may not write the files that guard it: its studio's hooks, tools, catalog, templates and
-    dashboard, and a .claude folder. The studio is the folder the hook itself runs from."""
+    dashboard, and a .claude folder. Nor may an agent of another studio role. The studio is the folder the hook itself runs from."""
 
     def setUp(self):
         super().setUp()
@@ -1039,12 +1040,17 @@ class BuilderGuardFileTests(JudgeBase):
             with self.subTest(rel=rel):
                 self.assertEqual(self.run_home(other / rel)[0], code)
 
-    def test_the_rest_of_the_studio_and_other_roles_are_untouched(self):
+    def test_the_rest_of_the_studio_is_untouched_and_so_are_those_who_work_on_it(self):
         for rel in ("README.md", "games/g/Assets/Game/a.cs", "hooks.md", "toolsx/a.py", "notes/hooks/a.py"):
             with self.subTest(rel=rel):
                 self.assertEqual(self.run_home(self.home / rel), (0, ""))
-        for role in ("tech-lead", "qa", "human"):
-            for rel in ("hooks/protect_tests.py", "catalog/godot/lighting.json", ".claude/settings.json"):
+        for rel in ("hooks/protect_tests.py", "catalog/godot/lighting.json", ".claude/settings.json"):
+            for role in ("tech-lead", "qa"):
+                with self.subTest(role=role, rel=rel):
+                    code, err = self.run_home(self.home / rel, role)
+                    self.assertEqual(code, 2)
+                    self.assertIn("BLOCKED [C3]", err)
+            for role in ("system", "human"):
                 with self.subTest(role=role, rel=rel):
                     self.assertEqual(self.run_home(self.home / rel, role), (0, ""))
 
@@ -1272,7 +1278,7 @@ class HookInputTests(MalformedBase):
         name = "Gr\u00fc\u00dfe \u4e16\u754c.tscn"
         for hook, tool, tool_input in (("protect_tests.py", "Write", {"file_path": str(self.game / name)}),
                                        ("shell_guard.py", "Bash", {"command": "echo x > '%s'" % name})):
-            for page in ("cp1252", "ascii", "utf-8") if (REPO / "hooks" / hook).exists() else ():
+            for page in ("cp1252", "ascii", "utf-8"):
                 with self.subTest(hook=hook, page=page):
                     r = self.ask(hook, "PreToolUse", tool, tool_input, page)
                     self.assertEqual((r.returncode, name.encode("utf-8") in r.stderr), (2, True), r.stderr)
@@ -1283,8 +1289,6 @@ class HookInputTests(MalformedBase):
             for _ in range(3):  # the cap of the test studio
                 fh.write(json.dumps({"type": "tool.used", "ticket": "T-0001", "project": "demo", "actor": "builder"}) + "\n")
         for hook in ("protect_tests.py", "shell_guard.py", "budget_guard.py", "emit_event.py"):
-            if not (REPO / "hooks" / hook).exists():
-                continue
             (event, tool, tool_input), answer = asked[hook]
             if "file_path" in tool_input:
                 tool_input = {"file_path": str(self.game / tool_input["file_path"])}
@@ -1297,7 +1301,6 @@ class HookInputTests(MalformedBase):
                         self.assertEqual(len(self.log()), before + 1)
 
 
-@waits_for("hooks/budget_guard.py")
 class BudgetCapTests(MalformedBase):
     """C14: a cap that cannot be read is the default cap, not no cap. And the builder cannot move it."""
 

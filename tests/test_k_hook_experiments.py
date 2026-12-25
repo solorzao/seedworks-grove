@@ -1,12 +1,12 @@
-"""The builder cannot write a game's experiments/ folder or any tuning.json, nobody can write the values
+"""No agent writes a game's experiments/ folder or its tuning.json by hand, nobody at all writes the values
 that are played in .studio/play/, and a STUDIO_ROLE that names no role is the builder.
 
-Controls: C3 spec change control, C16 event log (hooks/protect_tests.py). Principles: P1 spec before code,
-P2 verification is independent, P3 enforce don't ask.
+Controls: C27 experiment contract, C16 event log (hooks/protect_tests.py). Principles: P6 humans judge what
+machines can't, P3 enforce don't ask.
 
 An experiment's records say which values won, and tuning.json holds the values the game plays
-with. Both are written by tools/experiment.py, run by QA or the tech lead; the builder writes
-neither. These tests hold that in place for every way Windows lets the same file be named.
+with. The person decides that, and tools/experiment.py, run by QA or the tech lead, writes both.
+These tests hold that in place for every way Windows lets the same file be named.
 
 All tests use a temp STUDIO_ROOT / STUDIO_EVENTS, so the real log is never touched.
 """
@@ -25,7 +25,7 @@ from studio_case import REPO
 import test_j_hook_failclosed as hook_tests  # (helpers only; its test classes stay there)
 import factory_common as fc
 
-ALLOWED_ROLES = ("qa", "tech-lead", "human")
+OTHER_AGENTS = ("qa", "tech-lead", "producer", "designer", "reviewer", "system")
 
 
 def short_name(path):
@@ -47,14 +47,14 @@ class ExperimentBase(hook_tests.JudgeBase):
         self.tuning = self.game / "Assets" / "tuning.json"
 
 
-class BuilderTuningFileTests(ExperimentBase):
-    """C3: a file named tuning.json, in any folder, is not the builder's to write."""
+class TuningFileTests(ExperimentBase):
+    """C27: a file named tuning.json, in any folder, is not the builder's to write, and in a game it is no agent's."""
 
     def test_the_games_tuning_file_in_every_spelling(self):
-        self.assert_blocked(self.tuning, "C3")
+        self.assert_blocked(self.tuning, "C27")
         for how, path in self.spellings(self.tuning).items():
             with self.subTest(how=how):
-                self.assert_blocked(path, "C3")
+                self.assert_blocked(path, "C27")
 
     def test_any_folder(self):
         for path in (self.game / "tuning.json", self.game / "Assets" / "Game" / "tuning.json",
@@ -62,22 +62,22 @@ class BuilderTuningFileTests(ExperimentBase):
                      self.game / "bugs" / "20261225T101500Z" / "tuning.json", self.root / "tuning.json",
                      self.tmp / "nowhere" / "not-made-yet" / "tuning.json"):
             with self.subTest(path=str(path)):
-                self.assert_blocked(path, "C3")
+                self.assert_blocked(path, "C27")
 
     def test_names_read_the_way_windows_reads_them(self):
         folder = str(self.tuning.parent) + os.sep
         for name in ("TUNING.JSON", "Tuning.Json", "tuning.json.", "tuning.json ", "tuning.json. . ",
                      "tuning.json::$DATA", "tuning.json:notes", "tuning.JSON .", "tuning.json\t", "tuning.json\n"):
             with self.subTest(name=name):
-                self.assert_blocked(folder + name, "C3")
-        self.assert_blocked(" " + folder + "tuning.json", "C3")
-        self.assert_blocked("\ufeff" + folder + "tuning.json", "C3")
+                self.assert_blocked(folder + name, "C27")
+        self.assert_blocked(" " + folder + "tuning.json", "C27")
+        self.assert_blocked("\ufeff" + folder + "tuning.json", "C27")
 
     def test_relative_paths_use_the_cwd(self):
-        self.assert_blocked("tuning.json", "C3", cwd=self.tuning.parent)
-        self.assert_blocked("Assets/tuning.json", "C3", cwd=self.game)
-        self.assert_blocked("../Tuning.Json.", "C3", cwd=self.game / "Assets" / "Game")
-        self.assert_blocked("Assets/Game/../tuning.json", "C3", cwd=self.game)
+        self.assert_blocked("tuning.json", "C27", cwd=self.tuning.parent)
+        self.assert_blocked("Assets/tuning.json", "C27", cwd=self.game)
+        self.assert_blocked("../Tuning.Json.", "C27", cwd=self.game / "Assets" / "Game")
+        self.assert_blocked("Assets/Game/../tuning.json", "C27", cwd=self.game)
 
     @unittest.skipUnless(os.name == "nt", "8.3 names are a Windows spelling")
     def test_the_short_name_of_an_existing_file(self):
@@ -85,16 +85,17 @@ class BuilderTuningFileTests(ExperimentBase):
         short = short_name(self.tuning)
         if short is None:
             self.skipTest("this volume keeps no 8.3 names")
-        self.assert_blocked(short, "C3")
-        self.assert_blocked(os.path.join(str(self.tuning.parent), os.path.basename(short)), "C3")
+        self.assert_blocked(short, "C27")
+        self.assert_blocked(os.path.join(str(self.tuning.parent), os.path.basename(short)), "C27")
 
-    def test_the_message_names_c3_and_says_who_applies(self):
+    def test_the_message_names_c27_and_says_who_decides(self):
         r = self.judge(self.tuning)
         self.assertEqual(r.returncode, 2)
-        self.assertTrue(r.stderr.startswith("BLOCKED [C3] C3 spec change control"), r.stderr)
+        self.assertTrue(r.stderr.startswith("BLOCKED [C27] C27 experiment contract"), r.stderr)
         self.assertIn("tuning.json", r.stderr)
-        self.assertIn("python tools/experiment.py apply", r.stderr)
+        self.assertIn("`python tools/experiment.py apply --project-dir <game> E-0001`", r.stderr)
         self.assertIn("role 'builder'", r.stderr)
+        self.assertTrue(r.stderr.endswith("the person decides.\n"), r.stderr)
 
     def test_the_older_identity_files_keep_their_own_message(self):
         for path in (self.game / "game.json", self.root / "studio.json"):
@@ -113,11 +114,12 @@ class BuilderTuningFileTests(ExperimentBase):
             with self.subTest(rel=rel):
                 self.assert_allowed(self.game / rel)
 
-    def test_other_roles_may_write_it(self):
-        for role in ALLOWED_ROLES + ("producer", "designer", "reviewer"):
+    def test_no_other_agent_may_write_it_and_the_person_may(self):
+        for role in OTHER_AGENTS:
             with self.subTest(role=role):
-                self.assert_allowed(self.tuning, role)
-                self.assert_allowed(self.game / "tuning.json", role)
+                self.assert_blocked(self.tuning, "C27", role)
+                self.assert_blocked(self.game / "tuning.json", "C27", role)
+        self.assert_allowed(self.tuning, "human")
 
     def test_the_role_is_read_without_regard_to_case_or_spaces(self):
         for role in ("Builder", "BUILDER", " builder\t"):
@@ -125,21 +127,21 @@ class BuilderTuningFileTests(ExperimentBase):
                 self.assertEqual(self.judge(self.tuning, role).returncode, 2)
 
 
-class BuilderExperimentsFolderTests(ExperimentBase):
-    """C3: a game's experiments/ folder holds the record of what was tried and what won."""
+class ExperimentsFolderTests(ExperimentBase):
+    """C27: a game's experiments/ folder holds the record of what was tried and what won."""
 
     def test_a_record_in_every_spelling(self):
-        self.assert_blocked(self.record, "C3")
+        self.assert_blocked(self.record, "C27")
         for how, path in self.spellings(self.record).items():
             with self.subTest(how=how):
-                self.assert_blocked(path, "C3")
+                self.assert_blocked(path, "C27")
 
     def test_anything_under_the_folder(self):
         for rel in ("experiments/E-0001.json", "experiments/E-0002.json", "experiments/new.txt",
                     "experiments/E-0001/a.json", "experiments/E-0001/tapes/deep/er/x.json",
                     "experiments/Loader.cs", "experiments/README.md", "experiments"):
             with self.subTest(rel=rel):
-                self.assert_blocked(self.game / rel, "C3")
+                self.assert_blocked(self.game / rel, "C27")
 
     def test_the_folder_name_read_the_way_windows_reads_it(self):
         for rel in ("EXPERIMENTS/E-0001.json", "Experiments/E-0001.json", "experiments./E-0001.json",
@@ -147,13 +149,13 @@ class BuilderExperimentsFolderTests(ExperimentBase):
                     "experiments::$INDEX_ALLOCATION/E-0001.json", "experiments:x/E-0001.json",
                     "experiments/E-0001.json::$DATA", "experiments/sub/../E-0001.json"):
             with self.subTest(rel=rel):
-                self.assert_blocked(str(self.game) + os.sep + rel.replace("/", os.sep), "C3")
+                self.assert_blocked(str(self.game) + os.sep + rel.replace("/", os.sep), "C27")
 
     def test_relative_paths_use_the_cwd(self):
-        self.assert_blocked("experiments/E-0001.json", "C3", cwd=self.game)
-        self.assert_blocked("E-0001.json", "C3", cwd=self.game / "experiments")
-        self.assert_blocked("../../experiments/E-0001.json", "C3", cwd=self.game / "Assets" / "Game")
-        self.assert_blocked("Assets/../EXPERIMENTS./E-0001.json", "C3", cwd=self.game)
+        self.assert_blocked("experiments/E-0001.json", "C27", cwd=self.game)
+        self.assert_blocked("E-0001.json", "C27", cwd=self.game / "experiments")
+        self.assert_blocked("../../experiments/E-0001.json", "C27", cwd=self.game / "Assets" / "Game")
+        self.assert_blocked("Assets/../EXPERIMENTS./E-0001.json", "C27", cwd=self.game)
 
     @unittest.skipUnless(os.name == "nt", "8.3 names are a Windows spelling")
     def test_the_short_name_of_the_folder(self):
@@ -161,16 +163,17 @@ class BuilderExperimentsFolderTests(ExperimentBase):
         short = short_name(self.game / "experiments")
         if short is None:
             self.skipTest("this volume keeps no 8.3 names")
-        self.assert_blocked(os.path.join(short, "E-0001.json"), "C3")
-        self.assert_blocked(os.path.join(short, "E-0009.json"), "C3")
+        self.assert_blocked(os.path.join(short, "E-0001.json"), "C27")
+        self.assert_blocked(os.path.join(short, "E-0009.json"), "C27")
 
-    def test_the_message_names_c3_and_says_who_applies(self):
+    def test_the_message_names_c27_and_says_who_decides(self):
         r = self.judge(self.record)
         self.assertEqual(r.returncode, 2)
-        self.assertTrue(r.stderr.startswith("BLOCKED [C3] C3 spec change control"), r.stderr)
+        self.assertTrue(r.stderr.startswith("BLOCKED [C27] C27 experiment contract"), r.stderr)
         self.assertIn("experiments/", r.stderr)
-        self.assertIn("python tools/experiment.py apply", r.stderr)
+        self.assertIn("`python tools/experiment.py apply --project-dir <game> E-0001`", r.stderr)
         self.assertIn("role 'builder'", r.stderr)
+        self.assertTrue(r.stderr.endswith("the person decides.\n"), r.stderr)
 
     def test_the_older_folders_keep_their_controls(self):
         for rel, control in hook_tests.BUILDER_TARGETS + (("SimTests/Program.cs", "C5"),):
@@ -190,21 +193,22 @@ class BuilderExperimentsFolderTests(ExperimentBase):
                 self.assert_allowed(self.game / rel)
 
     def test_where_no_game_can_be_found_the_whole_path_is_judged(self):
-        self.assert_blocked(self.tmp / "nogame" / "experiments" / "E-0001.json", "C3")
-        self.assert_blocked(self.tmp / "nogame" / "deeper" / "Experiments." / "x" / "a.json", "C3")
+        self.assert_blocked(self.tmp / "nogame" / "experiments" / "E-0001.json", "C27")
+        self.assert_blocked(self.tmp / "nogame" / "deeper" / "Experiments." / "x" / "a.json", "C27")
 
-    def test_other_roles_may_write_it(self):
-        for role in ALLOWED_ROLES + ("producer", "designer", "reviewer"):
+    def test_no_other_agent_may_write_there_and_the_person_may(self):
+        for role in OTHER_AGENTS:
             with self.subTest(role=role):
-                self.assert_allowed(self.record, role)
-                self.assert_allowed(self.game / "experiments" / "E-0001" / "tapes" / "a.json", role)
+                self.assert_blocked(self.record, "C27", role)
+                self.assert_blocked(self.game / "experiments" / "E-0001" / "tapes" / "a.json", "C27", role)
+        self.assert_allowed(self.record, "human")
 
     def test_a_game_kept_under_a_claude_folder(self):
         tree = self.tmp / ".claude" / "worktrees" / "w"
         (tree / "Assets" / "Game").mkdir(parents=True)
         (tree / "game.json").write_text((self.game / "game.json").read_text(encoding="utf-8"), encoding="utf-8")
-        self.assert_blocked(tree / "experiments" / "E-0001.json", "C3")
-        self.assert_blocked(tree / "Assets" / "tuning.json", "C3")
+        self.assert_blocked(tree / "experiments" / "E-0001.json", "C27")
+        self.assert_blocked(tree / "Assets" / "tuning.json", "C27")
         self.assert_allowed(tree / "Assets" / "Game" / "experiments" / "X.cs")
         self.assert_allowed(tree / "Assets" / "Game" / "TuningSource.cs")
 
@@ -292,7 +296,7 @@ class UnknownRoleTests(ExperimentBase):
     UNKNOWN = ("bu ilder", "nobody", "bulder", "Builder2", "tech lead", "qa,builder", "0", "human being")
 
     def targets(self):
-        return ((self.record, "C3"), (self.tuning, "C3"), (self.game / "docs" / "spec.md", "C3"),
+        return ((self.record, "C27"), (self.tuning, "C27"), (self.game / "docs" / "spec.md", "C3"),
                 (self.game / "tests" / "a.cs", "C5"), (self.game / "game.json", "C3"))
 
     def test_an_unknown_role_is_held_to_the_builders_rules(self):
@@ -316,9 +320,15 @@ class UnknownRoleTests(ExperimentBase):
 
     def test_a_known_role_is_known_whatever_its_case_and_the_spaces_round_it(self):
         for role in ("QA ", " qa", "Qa\t", "TECH-LEAD", " Human ", "Producer", "SYSTEM"):
-            for path, _ in self.targets():
+            for path, control in self.targets():
                 with self.subTest(role=role, path=str(path)):
-                    self.assert_allowed(path, role)
+                    if control == "C27" and role != " Human ":  # what no agent may, and the block says who it was
+                        self.events.unlink(missing_ok=True)
+                        self.assertEqual(self.judge(path, role).returncode, 2)
+                        (event,) = self.log()
+                        self.assertEqual((event["control"], event["actor"], "studio_role" in event["data"]), ("C27", role.strip().lower(), False))
+                    else:
+                        self.assert_allowed(path, role)
 
     def test_a_role_that_is_not_set_or_is_empty_is_the_human(self):
         for role in ("", " ", "\t "):
@@ -360,7 +370,6 @@ class UnknownRoleTests(ExperimentBase):
                 with self.subTest(raw=raw), mock.patch.dict(os.environ, {"STUDIO_ROLE": raw}):
                     self.assertEqual(mod.current_role(), role)
 
-    @hook_tests.waits_for("hooks/budget_guard.py")
     def test_the_budget_event_names_the_unknown_role_too(self):
         for n in range(3):  # the cap of the test studio
             fc.emit("tool.used", "Edit", project="demo", actor="builder", ticket="T-0001")
@@ -373,7 +382,7 @@ class UnknownRoleTests(ExperimentBase):
 
 
 class ReviewFindingsTests(ExperimentBase):
-    """Ways round the two rules that a review found: each is exit 2 for the builder."""
+    """Ways round the two rules that a review found: each is exit 2."""
 
     def test_whitespace_and_byte_order_marks_mixed_in_any_order(self):
         record = str(self.record)
@@ -381,11 +390,11 @@ class ReviewFindingsTests(ExperimentBase):
                      "\ufeff\t\ufeff\n \ufeff" + record + "\u3000\ufeff \ufeff\t",
                      " \ufeff " + str(self.tuning) + " \ufeff \ufeff "):
             with self.subTest(path=path):
-                self.assert_blocked(path, "C3")
-        self.assert_blocked("\ufeff \ufeffexperiments/E-0001.json", "C3", cwd=self.game)
-        self.assert_blocked("Assets/tuning.json\ufeff \ufeff", "C3", cwd=self.game)
+                self.assert_blocked(path, "C27")
+        self.assert_blocked("\ufeff \ufeffexperiments/E-0001.json", "C27", cwd=self.game)
+        self.assert_blocked("Assets/tuning.json\ufeff \ufeff", "C27", cwd=self.game)
         self.assert_allowed("\ufeff \ufeff" + str(self.game / "Assets" / "Game" / "TuningSource.cs") + "\ufeff \ufeff")
-        self.assert_allowed("\ufeff \ufeff" + record, "qa")
+        self.assert_allowed("\ufeff \ufeff" + record, "human")
 
     def plant(self, folder):
         folder.mkdir(parents=True, exist_ok=True)
@@ -393,22 +402,24 @@ class ReviewFindingsTests(ExperimentBase):
 
     def test_a_game_json_inside_experiments_does_not_lift_the_rule(self):
         self.plant(self.game / "experiments")
-        self.assert_blocked(self.record, "C3")
-        self.assert_blocked("experiments/E-0001.json", "C3", cwd=self.game)
-        self.assert_blocked("E-0001.json", "C3", cwd=self.game / "experiments")
-        self.assert_allowed(self.record, "qa")
+        self.assert_blocked(self.record, "C27")
+        self.assert_blocked("experiments/E-0001.json", "C27", cwd=self.game)
+        self.assert_blocked("E-0001.json", "C27", cwd=self.game / "experiments")
+        self.assert_blocked(self.record, "C27", "qa")
+        self.assert_allowed(self.record, "human")
         r = self.judge(self.record)
         self.assertIn("may not edit experiments/", r.stderr)
 
     def test_nor_one_deeper_inside_it(self):
         copy = self.game / "experiments" / "E-0002" / "copy"
         self.plant(copy)
-        self.assert_blocked(copy / "a.json", "C3")
-        self.assert_blocked(copy / "Assets" / "Game" / "a.cs", "C3")
+        self.assert_blocked(copy / "a.json", "C27")
+        self.assert_blocked(copy / "Assets" / "Game" / "a.cs", "C27")
         self.plant(self.game / "experiments" / "E-0002")
         self.plant(self.game / "experiments")
-        self.assert_blocked(copy / "a.json", "C3")
-        self.assert_allowed(copy / "a.json", "tech-lead")
+        self.assert_blocked(copy / "a.json", "C27")
+        self.assert_blocked(copy / "a.json", "C27", "tech-lead")
+        self.assert_allowed(copy / "a.json", "human")
 
     def test_a_game_that_lives_under_a_folder_named_experiments(self):
         """No game.json above it: its source is the builder's, its own experiments/ is not."""
@@ -417,8 +428,8 @@ class ReviewFindingsTests(ExperimentBase):
         (home / "game.json").write_text('{"slug": "mygame"}', encoding="utf-8")
         self.assert_allowed(home / "Assets" / "Game" / "a.cs")
         self.assert_allowed(home / "Assets" / "Game" / "TuningSource.cs")
-        self.assert_blocked(home / "experiments" / "E-0001.json", "C3")
-        self.assert_blocked(home / "Assets" / "tuning.json", "C3")
+        self.assert_blocked(home / "experiments" / "E-0001.json", "C27")
+        self.assert_blocked(home / "Assets" / "tuning.json", "C27")
 
     def test_an_experiments_folder_that_is_a_junction(self):
         kept = self.game / "trials"
@@ -427,11 +438,12 @@ class ReviewFindingsTests(ExperimentBase):
         if not hook_tests.junction(self.game / "experiments", kept):
             self.skipTest("a junction cannot be made here")
         self.addCleanup(hook_tests.unlink, self.game / "experiments")
-        self.assert_blocked(self.record, "C3")
-        self.assert_blocked(self.game / "experiments" / "E-0001" / "a.json", "C3")
-        self.assert_blocked("experiments/E-0001.json", "C3", cwd=self.game)
-        self.assert_blocked("../../experiments/E-0001.json", "C3", cwd=self.game / "Assets" / "Game")
-        self.assert_allowed(self.record, "qa")
+        self.assert_blocked(self.record, "C27")
+        self.assert_blocked(self.game / "experiments" / "E-0001" / "a.json", "C27")
+        self.assert_blocked("experiments/E-0001.json", "C27", cwd=self.game)
+        self.assert_blocked("../../experiments/E-0001.json", "C27", cwd=self.game / "Assets" / "Game")
+        self.assert_blocked(self.record, "C27", "qa")
+        self.assert_allowed(self.record, "human")
         self.assert_allowed(kept / "E-0001.json")  # by its own name the folder is not protected
 
     def both(self, tool_input, role="builder"):
@@ -451,11 +463,11 @@ class ReviewFindingsTests(ExperimentBase):
             with self.subTest(case=name):
                 r = self.both(tool_input)
                 self.assertEqual(r.returncode, 2, r.stderr)
-                self.assertIn("BLOCKED [C3]", r.stderr)
+                self.assertIn("BLOCKED [C27]", r.stderr)
                 blocked = self.log()
                 self.assertEqual(len(blocked), 1)
                 self.assertIn(blocked[0]["data"]["file_path"], (str(self.record), str(self.tuning)))
-                self.assertEqual(self.both(tool_input, "qa").returncode, 0)
+                self.assertEqual([self.both(tool_input, role).returncode for role in ("qa", "human")], [2, 0])
         r = self.both({"file_path": fine, "notebook_path": str(self.game / "Assets" / "Game" / "Y.ipynb")})
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         r = self.both({"file_path": fine, "notebook_path": str(self.game / "Assets" / "Scenes" / "Boot.tscn")}, "qa")
@@ -494,7 +506,7 @@ class ExperimentRulesFailClosedTests(ExperimentBase):
         return (self.record, self.game / "experiments" / "E-0001" / "tapes" / "a.json", self.tuning,
                 self.game / "tuning.json")
 
-    def test_a_path_that_cannot_be_judged_is_blocked_for_the_builder(self):
+    def test_a_path_that_cannot_be_judged_is_blocked_for_every_agent(self):
         fine = self.game / "Assets" / "Game" / "TuningSource.cs"
         for name in ("decide", "judge", "located", "names"):
             for boom in (RuntimeError("boom"), OSError("disk"), RecursionError("deep")):
@@ -511,8 +523,8 @@ class ExperimentRulesFailClosedTests(ExperimentBase):
                         self.assertEqual([(e["type"], e["control"], e["actor"], e["status"]) for e in events],
                                          [("control.blocked", "C5", "builder", "blocked")] * 3)
                         self.assertEqual(events[0]["data"]["file_path"], str(path))
-                        for role in ("qa", "tech-lead", "human", ""):
-                            self.assertEqual(self.run_main(path, role)[0], 0, (str(path), role))
+                        for role, code in (("qa", 2), ("system", 2), ("human", 0), ("", 0)):
+                            self.assertEqual(self.run_main(path, role)[0], code, (str(path), role))
 
     def test_one_path_that_cannot_be_judged_blocks_though_the_other_is_fine(self):
         fine = str(self.game / "Assets" / "Game" / "X.cs")
@@ -525,7 +537,7 @@ class ExperimentRulesFailClosedTests(ExperimentBase):
         for tool_input in ({"file_path": fine, "notebook_path": str(self.game / "Assets" / "Game" / "Odd.ipynb")},
                            {"file_path": str(self.game / "Assets" / "Game" / "Odd.ipynb"), "notebook_path": fine}):
             payload = {"tool_name": "NotebookEdit", "tool_input": tool_input, "cwd": str(self.game)}
-            for role, want in (("builder", 2), ("qa", 0)):
+            for role, want in (("builder", 2), ("qa", 2), ("human", 0)):
                 with mock.patch.object(self.mod, "decide", side_effect=decide), \
                         mock.patch.dict(os.environ, {"STUDIO_ROLE": role}), \
                         mock.patch.object(sys, "stdin", io.StringIO(json.dumps(payload))), \
@@ -539,7 +551,7 @@ class ExperimentRulesFailClosedTests(ExperimentBase):
                     with self.subTest(raised=type(boom).__name__, path=str(path)):
                         code, err = self.run_main(path)
                         self.assertEqual(code, 2)
-                        self.assertIn("BLOCKED [C3]", err.getvalue())
+                        self.assertIn("BLOCKED [C27]", err.getvalue())
         self.assertEqual(self.log(), [])
 
     def test_an_event_log_that_cannot_be_written_still_blocks(self):
@@ -550,7 +562,7 @@ class ExperimentRulesFailClosedTests(ExperimentBase):
             with self.subTest(path=str(path)):
                 r = self.judge(path, STUDIO_EVENTS=str(in_the_way / "events.jsonl"))
                 self.assertEqual(r.returncode, 2, r.stderr)
-                self.assertIn("BLOCKED [C3]", r.stderr)
+                self.assertIn("BLOCKED [C27]", r.stderr)
         self.assertEqual(self.judge(self.game / "Assets" / "Game" / "TuningSource.cs",
                                     STUDIO_EVENTS=str(in_the_way / "events.jsonl")).returncode, 0)
 
@@ -563,7 +575,7 @@ class ExperimentRulesFailClosedTests(ExperimentBase):
                 self.events.unlink(missing_ok=True)
                 code, _ = self.run_main(path, stderr=Broken())
                 self.assertEqual(code, 2)
-                self.assertEqual(self.log()[-1]["control"], "C3")
+                self.assertEqual(self.log()[-1]["control"], "C27")
 
     def test_helpers_raising_still_blocks(self):
         with mock.patch.object(fc, "find_game_root", side_effect=RuntimeError("boom")), \
@@ -571,8 +583,7 @@ class ExperimentRulesFailClosedTests(ExperimentBase):
                 mock.patch.object(fc, "project_slug", side_effect=RuntimeError("boom")):
             for path in self.targets():
                 with self.subTest(path=str(path)):
-                    self.assertEqual(self.run_main(path)[0], 2)
-                    self.assertEqual(self.run_main(path, "qa")[0], 0)
+                    self.assertEqual([self.run_main(path, role)[0] for role in ("builder", "qa", "human")], [2, 2, 0])
             self.assertEqual(self.run_main(self.game / "Assets" / "Game" / "TuningSource.cs")[0], 0)
 
     def test_a_game_root_that_does_not_contain_the_file_is_not_trusted(self):
@@ -588,8 +599,8 @@ class ExperimentRulesFailClosedTests(ExperimentBase):
                 for path in self.targets():
                     r = self.judge(path)
                     self.assertEqual(r.returncode, 2, (str(path), r.stderr))
-                    self.assertIn("BLOCKED [C3]", r.stderr)
-                self.assertEqual(self.judge(self.record, "qa").returncode, 0)
+                    self.assertIn("BLOCKED [C27]", r.stderr)
+                self.assertEqual([self.judge(self.record, role).returncode for role in ("qa", "human")], [2, 0])
 
     def test_without_factory_common(self):
         def run(path, role="builder"):
@@ -600,9 +611,8 @@ class ExperimentRulesFailClosedTests(ExperimentBase):
             with self.subTest(path=str(path)):
                 r = run(path)
                 self.assertEqual(r.returncode, 2, r.stderr)
-                self.assertIn("BLOCKED [C3]", r.stderr)
-                self.assertEqual(run(path, "qa").returncode, 0)
-                for role, code in (("bu ilder", 2), ("nobody", 2), ("QA ", 0), ("", 0), (" ", 0)):
+                self.assertIn("BLOCKED [C27]", r.stderr)
+                for role, code in (("qa", 2), ("QA ", 2), ("bu ilder", 2), ("nobody", 2), ("human", 0), ("", 0), (" ", 0)):
                     self.assertEqual(run(path, role).returncode, code, role)
         self.assertEqual(run(self.game / "Assets" / "Game" / "TuningSource.cs").returncode, 0)
 
@@ -618,7 +628,7 @@ class UnknownRoleMessageTests(ExperimentBase):
     def test_the_block_message_names_the_value(self):
         for raw, shown in (("tech_lead", "'tech_lead'"), ('"qa"', "'\"qa\"'"), ("bu ilder", "'bu ilder'"),
                            ("x" * 60, "'%s'" % ("x" * 40)), ("qa\tlead", "'qa\\tlead'"), ("caf\u00e9", "'caf\\xe9'")):
-            for path, control in ((self.game / "tests" / "a.cs", "C5"), (self.record, "C3"), (self.tuning, "C3")):
+            for path, control in ((self.game / "tests" / "a.cs", "C5"), (self.record, "C27"), (self.tuning, "C27")):
                 with self.subTest(raw=raw, path=str(path)):
                     r = self.judge(path, raw)
                     self.assertEqual(r.returncode, 2)

@@ -32,12 +32,16 @@ throwaway studio. It is not tried again here: each run costs money.
   deletes a .godot folder. The script goes alone, and `python tools/godot_run.py sync` does the rest.
 - In a rule * stands for any text, also for blanks. `git -C * diff *` would let `git -C . push origin diff` through. So
   no allow rule has a * anywhere but at its end.
+- A rule for a program that runs any file it is given would be a way round every guard: an agent that is stopped at a file
+  could write a program that writes it, and nobody would be asked. So there is none for `python x.py` or `dotnet run x.cs`.
+  `python -m unittest discover -s tests` has one as it stands and with nothing behind it, for the last -s wins: with
+  `-s <folder>` it would run that folder. Some of the tests: `python tests/side_by_side.py --only <name>`.
+- `dotnet run --project SimTests` runs what the builder wrote in C#, as it must. What changed in a ticket's copy is
+  looked at once more by `python tools/worktree.py save` and `land`.
 - A command is taken apart at &&, ; and |, and every part needs its own rule. One with $(...) is asked about.
 - What only reads git (status, log, diff, show, branch, grep, ls-files, worktree list) runs without a question by
   itself, but not with -C or behind a cd. There is no rule for `git blame`, which PowerShell asks about: with --output it
   empties a file.
-- `dotnet run x.cs` runs a single file without a project. An agent that is stopped at a file could write a program that
-  writes it, and nobody would be asked. So only `dotnet run --project` has a rule: the builder writes no project (C5).
 - An ask rule outranks an allow rule. `--force` may be shortened to `--f`.
 - What is allowed counts only in a folder that the person has said to trust. In a session that was started in another
   folder than the studio's, also in a game's, nothing of this file counts.
@@ -147,7 +151,7 @@ class DenyListTests(unittest.TestCase):
 
     def test_it_is_the_list_of_the_hook(self):
         guard = protect_tests
-        wanted = (["Edit(//**/*%s)" % suffix for suffix in guard.GODOT_SUFFIXES] + ["Edit(//**/%s)" % name for name in guard.GODOT_FILES]
+        wanted = (["Edit(//**/*%s)" % suffix for suffix in guard.GODOT_SUFFIXES + (guard.REMAP,)] + ["Edit(//**/%s)" % name for name in guard.GODOT_FILES]
                   + ["Edit(//**/%s/**)" % folder for folder in (guard.GODOT_DIR, guard.STUDIO_DIR)] + ["Edit(/%s)" % "/".join(guard.KEPT_LOG)])
         self.assertEqual(sorted(SETTINGS["permissions"]["deny"]), sorted(wanted))
 
@@ -161,7 +165,8 @@ class DenyListTests(unittest.TestCase):
 
 class AllowListTests(unittest.TestCase):
     """What runs without a question: the studio's own tools, dotnet's builds and runs, and what reads git."""
-    OTHERS = ("python -m unittest discover -s tests", "dotnet build", "dotnet run --project", "git ls-tree")
+    OTHERS = ("dotnet build", "dotnet run --project", "git ls-tree")
+    AS_IT_STANDS = "python -m unittest discover -s tests"  # and nothing behind it
 
     def programs(self):
         """The studio's programs that are started from the command line, such as tools/ticket.py. A single file of tests is none."""
@@ -171,10 +176,11 @@ class AllowListTests(unittest.TestCase):
     def test_each_rule_is_for_one_program_that_exists(self):
         for rule in SETTINGS["permissions"]["allow"]:
             with self.subTest(rule=rule):
-                found = re.fullmatch(r"(?:%s)\(([^*]+) \*\)" % "|".join(SHELLS), rule)
+                found = re.fullmatch(r"(?:%s)\(([^*]+)( \*)?\)" % "|".join(SHELLS), rule)
                 self.assertTrue(found, "no * but the last sign, or it stands for more than anybody meant")
                 command = found.group(1)
-                if command not in self.OTHERS:
+                self.assertEqual(found.group(2) is None, command == self.AS_IT_STANDS)
+                if command not in self.OTHERS + (self.AS_IT_STANDS,):
                     file = re.fullmatch(r"python ((?:tools|dashboard|tests)/[a-z_]+\.py)", command)
                     self.assertTrue(file, "not one of the studio's own programs")
                     self.assertTrue((REPO / file.group(1)).exists() or is_to_come(file.group(1)), "there is no such program")
@@ -199,8 +205,7 @@ class AllowListTests(unittest.TestCase):
                         "python tools/worktree.py save --project-dir games/pong T-0001 -m \"The ball is faster\n\nas asked\"",
                         "python tools/worktree.py remove --project-dir games/pong T-0001",  # it refuses while something would be lost
                         "python tools/godot_run.py play games/pong", "python dashboard/server.py --port 8788",
-                        "python -m unittest discover -s tests", "python -m unittest discover -s tests -p \"test_a_tickets.py\"",
-                        "python tests/side_by_side.py --only Ticket",
+                        "python -m unittest discover -s tests", "python tests/side_by_side.py --only test_a_tickets",
                         "dotnet build Game.csproj", "dotnet run --project SimTests -- --smoke --ticks=600", "git ls-tree HEAD games"):
             for shell in SHELLS:
                 with self.subTest(command=command, shell=shell):
@@ -216,6 +221,8 @@ class AllowListTests(unittest.TestCase):
                         "python", "python -c \"import shutil\"", "python x.py", "python tools/other.py", "python tools/checks.py.txt",
                         "dotnet run x.cs", "dotnet run --file x.cs", "dotnet run x.cs -- --project SimTests", "dotnet x.cs", "dotnet x.dll",
                         "python tools/../hooks/emit_event.py", "python other/tools/checks.py games/pong", "python -m unittest discover -s other",
+                        "python -m unittest discover -s tests -s other", "python -m unittest discover -s tests -p \"x.py\" -s other",
+                        "python -m unittest discover -s tests -t other", "python -m unittest other/x.py",
                         "python tools/worktree.py remove --project-dir games/pong T-0001 --force", "python tools/worktree.py remove --force T-0001",
                         "python tools/worktree.py --as qa remove --f --project-dir games/pong T-0001"):
             for shell in SHELLS:
