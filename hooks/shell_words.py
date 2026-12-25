@@ -27,7 +27,17 @@ A text that is not known before the command runs holds a mark in the place of wh
 
 What it does not see: what a program does that lies in a file of its own (a script on disk, a C# file or a project file that
 dotnet is given, a test run), what comes in from another machine, and names that are put together from pieces so that nobody
-should recognise them. Python programs are read as Python; in other languages the names of files are looked for in the text.
+should recognise them. Behind it tools/worktree.py looks at what was really changed. So this file knows what an ordinary command
+needs, and leaves out the rest on purpose:
+
+- Bash         `!(a|b)` and its like cannot be read. What stands in [[ ]] is not looked at, so both ways behind it are followed. The
+               commands of a `while` are followed once, and of all the ways through a command no more than WORLDS.
+- Python       is read one statement after the other. What an object of a class of its own holds, what a generator gives and what
+               exec runs is not known. When the file that a program writes is not known, every path in the program counts.
+- PowerShell   and cmd are read as words, without their grammar: what a function is given, the values of @{ } and the methods of a
+               file are not known.
+- node, perl   and other languages: the names of files are looked for in the text.
+- archives     are not opened: what comes out of one is SOME in its folder.
 """
 import collections
 import fnmatch
