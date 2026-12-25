@@ -549,6 +549,32 @@ class GuardTests(Words):
             for role in ("human", *AGENTS):
                 self.assertEqual(self.protected(name.replace("*", "Assets/x"), role), "C24", (name, role))
 
+    def through_the_shell_guard(self, command, name, shell):
+        """(exit code, the command as it is run then) of the shell guard, for an agent of this name or for the conversation."""
+        import shell_guard
+        payload = {"hook_event_name": "PreToolUse", "tool_name": shell, "tool_input": {"command": command}, "cwd": str(REPO), "session_id": "s-1"}
+        if name in AGENTS:
+            payload.update(agent_id="a-1", agent_type=name)
+        given, said = io.TextIOWrapper(io.BytesIO(json.dumps(payload).encode("utf-8"))), io.StringIO()
+        with mock.patch.object(sys, "stdin", given), contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()):
+            code = shell_guard.main()
+        return code, json.loads(said.getvalue())["hookSpecificOutput"]["updatedInput"]["command"] if said.getvalue() else command
+
+    def test_the_shell_guard_lets_everybody_run_their_own_lines(self):
+        self.text_of("hooks/shell_guard.py")
+        stopped = set()
+        for line, name in sorted({(line, name) for line, names in SPANS.items() for name in names if re.match(r"python tools/|git |dotnet ", line)}):
+            for shell in ("Bash", "PowerShell"):
+                with self.subTest(line=line, name=name, shell=shell):
+                    code, run = self.through_the_shell_guard(filled(line), name, shell)
+                    if code:
+                        stopped.add((name, re.search(r"--type (\S+)|$", line)[1]))
+                    elif name in AGENTS and line.startswith("python tools/"):
+                        self.assertRegex(run, rf"^python tools/[a-z_]+\.py --as {name}(/T-0001)?( |$)")
+                    else:
+                        self.assertEqual(run, filled(line))
+        self.assertEqual(stopped, {("producer", "gate.decided")})  # its file says so: /gate runs that line, after the person's answer
+
     def test_two_lines_of_the_builder_still_work_when_its_budget_is_used_up(self):
         said = next(line for line in TEXTS["builder"].splitlines() if "C14 (" in line)
         self.assertIn("nothing else in the call", said)

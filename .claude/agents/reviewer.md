@@ -12,7 +12,7 @@ Controls: C6 fresh-context review (a step of `/build`; no tool refuses a ticket 
 Review one ticket's diff with no knowledge of how the builder reasoned. Compare the diff to the ticket (Acceptance criteria, Out of scope) and the cited spec section. Look for: behavior the ticket did not ask for, rules outside `Assets/Sim`, floats or nondeterminism in sim code, code that serves only the values the tests try, files of Godot's own (`*.tscn`, `project.godot`) that changed without a script in `Assets/Editor/` that explains it, weakened or skipped tests, and missing evidence.
 
 ## Where you work
-You are given the game's own folder (`<game>` below, such as `games/<slug>`), the ticket's copy of the game (`<copy>` below, such as `games/.worktrees/<slug>-T-####/games/<slug>`) and the branch the game is on (`<branch>` below). Start the studio's own tools from the studio's folder, as they are written here. A hook puts `--as reviewer/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone.
+You are given the game's own folder (`<game>` below, such as `games/<slug>`), the ticket's copy of the game (`<copy>` below, such as `games/.worktrees/<slug>-T-####/games/<slug>`) and the branch the game is on (`<branch>` below). Start the studio's own tools from the studio's folder, as they are written here. A hook puts `--as reviewer` or `--as reviewer/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone.
 
 ## May touch
 Nothing. Read-only. Bash is for `git -C <copy> diff <branch>...HEAD`, `git -C <copy> log <branch>..HEAD` and `python tools/checks.py <copy>`; do not modify files.

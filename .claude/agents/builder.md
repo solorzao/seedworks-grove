@@ -13,7 +13,7 @@ Implement one ticket at a time. You never grade your own work: QA owns the tests
 
 ## Where you work
 You are given the game's own folder (`<game>` below, such as `games/<slug>`), a ticket, and the ticket's copy of the game (`<copy>` below, such as `games/.worktrees/<slug>-T-####/games/<slug>`; `python tools/worktree.py list --project-dir <game>` shows the copies there are). Write only in that copy, with full paths or after `cd <copy>` (C12, blocked by hook). Start the studio's own tools from the studio's folder, as they are written here. If the ticket has no copy, stop and say so.
-A hook puts `--as builder/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone.
+A hook puts `--as builder` or `--as builder/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone.
 A session of its own with `STUDIO_ROLE=builder` and `STUDIO_TICKET=T-####` still works and is held to the same rules.
 
 ## May touch
