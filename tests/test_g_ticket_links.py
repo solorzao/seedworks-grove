@@ -535,8 +535,8 @@ class FrontMatterTests(TicketLinkTests):
         self.assertEqual(moved.getvalue(), "T-0001: backlog -> blocked\n")
         self.assertEqual(ticket.split_front_matter(path.read_text(encoding="utf-8-sig"))[0]["stage"], "blocked")
         self.assertEqual([e["data"]["title"] for e in self.log() if e["type"] == "ticket.moved"], ["Lights"])
-        # only the stage changes: the mark at the front of the file stays
-        self.assertEqual(path.read_bytes(), b"\xef\xbb\xbf---\nid: T-0001\ntitle: Lights\nstage: blocked\n---\n")
+        # the tool writes plain UTF-8: the moved ticket no longer starts with a byte-order mark
+        self.assertEqual(path.read_bytes(), b"---\nid: T-0001\ntitle: Lights\nstage: blocked\n---\n")
 
     def test_a_placeholder_the_tool_does_not_know_is_left_as_it_is(self):
         import ticket

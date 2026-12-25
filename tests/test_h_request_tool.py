@@ -1203,6 +1203,8 @@ class ReadOnlyCommandTests(ToolBase):
             rc, out, err = self.cli("topics", "--project-dir", str(self.game))
             self.assertEqual((rc, out), (1, ""), engine)
             self.assertIn("STOP " + needle, err)
+            if engine is None:  # what is wrong with game.json is for the facts to say, once
+                self.assertIn(self.call(request_tool._facts, self.game)[0][1][0], err)
         (self.game / "game.json").write_text("[1, 2]", encoding="utf-8")
         self.assertEqual(self.cli("topics", "--project-dir", str(self.game))[0], 1)
 
@@ -2873,6 +2875,24 @@ class WorkedExampleTests(ToolBase):
     written by hand, and so is the game's view that it speaks of."""
 
     GAME = "games/feel-test"
+    GIT = dict(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+
+    def setUp(self):
+        """The game lies in the studio, and both are in git: the examples also save what was decided."""
+        super().setUp()
+        del os.environ["STUDIO_EVENTS"]  # the log lies where the examples say it does
+        shutil.copy(REPO / ".gitignore", self.root)
+        shutil.move(self.game, self.root / self.GAME)
+        self.game = self.root / self.GAME
+        self.rdir = self.game / "requests"
+        for words in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "a new game"]):
+            self.git(*words)
+
+    def git(self, *words):
+        done = subprocess.run(["git", *words], cwd=self.root, env=dict(self.env, **self.GIT), capture_output=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, (words, done.stderr))
+        return done.stdout
     ASKED = {"R-0001": "weakest-machine", "R-0002": "world-size", "R-0003": "how-strong"}  # the one question out of the catalog
 
     def examples(self):
@@ -2891,6 +2911,9 @@ class WorkedExampleTests(ToolBase):
         """Run the example's commands, as they stand there; the record goes in after `new`. Returns what was printed."""
         rid, names, said = record["id"], [], []
         for line in "".join(block for _, block in self.blocks(text)).splitlines():
+            if line.startswith("git "):
+                self.git(*shlex.split(line)[1:])
+                names.append(shlex.split(line)[1])
             if not line.startswith("python "):
                 continue
             _, tool, name, option, game, *rest = shlex.split(line)
@@ -2906,7 +2929,8 @@ class WorkedExampleTests(ToolBase):
                     self.assertEqual(record[field], fresh[field], field)
                 said.append(self.cli("check", option, str(self.game), rid)[1])
                 self.put(rid, record)
-        self.assertEqual(names, ["facts", "topics", "new", "check", "approve"])
+        self.assertEqual(names, ["facts", "topics", "new", "check", "approve", "add", "commit"])
+        self.assertEqual(self.git("status", "--porcelain"), "")  # all that was written for the decision is saved
         return said + [self.cli("list", "--project-dir", str(self.game))[1]]
 
     def test_every_block_is_what_the_tool_says_and_writes(self):
@@ -2928,7 +2952,7 @@ class WorkedExampleTests(ToolBase):
                         self.assertIn(block.splitlines()[0], notes)
                     elif kind == "json" and '"id"' in block:
                         self.assertEqual(json.loads(block), record)
-                    elif not block.startswith("python "):
+                    elif not block.startswith(("python ", "git ")):
                         self.assertIn(block, said)
 
     def test_every_ticket_is_described_as_it_was_written(self):
@@ -2948,6 +2972,25 @@ class WorkedExampleTests(ToolBase):
                         self.assertIn("- %s\n" % line, self.ticket_text(tid))
                 for line in re.findall(r'one criterion: "(.*?)"', flat):
                     self.assertEqual(re.findall(r"^- \[ \] (.*)$", self.ticket_text(tickets[-1]), re.M), [line])
+
+    def test_a_decision_names_every_file_that_it_wrote(self):
+        """So the skill can say what to commit: the requests and tickets that its lines name, and the log."""
+        def written_by(*argv):
+            self.git("add", "-A")
+            self.git("commit", "-q", "-m", "before " + " ".join(argv))
+            rc, out, err = self.cli(argv[0], "--project-dir", str(self.game), *argv[1:])
+            self.assertEqual((rc, err), (0, ""))
+            named = ["%s/%s" % (self.GAME, "tickets/%s.md" % x if x[0] == "T" else "requests/%s.json" % x)
+                     for x in re.findall(r"\b[RT]-\d{4}\b", out)]
+            wrote = [line[3:] for line in self.git("status", "--porcelain", "-uall").splitlines()]
+            self.assertEqual(sorted(wrote), sorted({"log/events.jsonl", *named}), out)
+
+        first, second, third = self.new(), self.new("even better lighting"), self.new("no light at all")
+        self.fill(first)
+        written_by("approve", first)
+        self.fill(second, supersedes=first)
+        written_by("approve", second)
+        written_by("reject", third)
 
     def test_what_is_quoted_from_the_catalog_stands_there(self):
         for name, text, record in self.examples():
@@ -3001,6 +3044,13 @@ class SkillTests(unittest.TestCase):
                     if ("2D" if in_3d else "3D") not in " ".join(t["avoid_when"]):
                         self.assertIn("`%s`" % t["id"], text)
         self.assertGreater(told, 3)
+
+    def test_a_decision_is_saved_as_the_examples_save_it(self):
+        lines = re.findall(r"`(git (?:add|commit) .*?)`", SKILL.read_text(encoding="utf-8"))
+        self.assertEqual(len(lines), 2)
+        example = (SKILL.parent / "examples" / "lighting-code-built-level.md").read_text(encoding="utf-8")  # which a test runs
+        for line in lines:
+            self.assertIn("\n%s\n" % line.replace("<game>", "games/feel-test").replace("<slug>", "feel-test"), example)
 
     def test_every_command_and_option_it_names_is_one_the_tool_has(self):
         for path in (SKILL, REPO / ".claude" / "commands" / "request.md"):

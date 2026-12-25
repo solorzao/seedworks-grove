@@ -127,7 +127,14 @@ R-0003: approved
 R-0003: created T-0004, T-0005
 ```
 
-**Skill:** Recorded as R-0003 and approved. Two work items were created:
+Then the skill saves exactly that:
+
+```
+git add games/feel-test/requests/R-0003.json games/feel-test/tickets/T-0004.md games/feel-test/tickets/T-0005.md log/events.jsonl
+git commit -m "feel-test: R-0003 approved"
+```
+
+**Skill:** Approved and saved as R-0003. Two work items were created:
 
 - T-0004 (automatic check): the clean-up test is written first, then the sparks are built
   so that it passes.

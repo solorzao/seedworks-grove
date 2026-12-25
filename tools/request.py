@@ -137,7 +137,7 @@ def _is_game(project_dir, writes=False):
             folder = Path(project_dir).resolve()
             if fc.copy_of(str(folder))[1] and (folder / "game.json").is_file():
                 return True
-        except (OSError, ValueError, RuntimeError):  # it has been said already what is wrong with it
+        except (OSError, ValueError, RuntimeError):  # `wrong` says it
             pass
     if wrong:
         _stop(wrong.replace("and a ticket is kept", "and a request is kept"))
@@ -878,9 +878,11 @@ def topics(project_dir):
     """Print the catalog topics for this game's engine, with the words that lead to each."""
     if not _is_game(project_dir):
         return 1
-    engine = project_facts.gather(project_dir)[0].get("engine")
+    facts, problems = _facts(project_dir)
+    engine = facts.get("engine")
     if not catalog_schema._slug(engine):  # the catalog's own rule for a folder name
-        _stop("cannot tell which engine this game uses: game.json must state 'engine'")
+        _stop("cannot tell which engine this game uses: %s"
+              % (problems[0] if engine is None else "game.json must state 'engine'"))
         return 1
     try:
         paths = sorted((catalog_schema.CATALOG_ROOT / engine).glob("*.json"), key=lambda p: p.name)

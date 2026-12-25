@@ -459,7 +459,7 @@ def validate_game(game_dir, catalog_root=None):
                             % (rid, tid, tid, "request_ref " + ", ".join(refs) if refs else "no request_ref", rid))
             claimed_elsewhere.add(tid)
         sup = req.get("supersedes")
-        if records.is_request_id(sup):
+        if records.is_request_id(sup) and sup != rid:
             # A superseded or rejected request is history: what it named may be gone.
             if sup in damaged:
                 pass  # reported once, as a file that cannot be used

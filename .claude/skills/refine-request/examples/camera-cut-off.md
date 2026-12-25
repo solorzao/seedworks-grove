@@ -108,7 +108,14 @@ R-0002: approved
 R-0002: created T-0003
 ```
 
-**Skill:** Recorded as R-0002 and approved. One work item was created: T-0003 (playtest),
+Then the skill saves exactly that:
+
+```
+git add games/feel-test/requests/R-0002.json games/feel-test/tickets/T-0003.md log/events.jsonl
+git commit -m "feel-test: R-0002 approved"
+```
+
+**Skill:** Approved and saved as R-0002. One work item was created: T-0003 (playtest),
 which is yours: try a small, a large and a very wide window and note whether anything is cut
 off. The tech lead reviews it before work starts.
 

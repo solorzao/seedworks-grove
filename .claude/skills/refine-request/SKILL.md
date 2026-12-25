@@ -43,7 +43,9 @@ Run every command from the studio root (the folder that holds `tools/`).
 3. **Read the creative direction.** Read `<game>/docs/direction.md` if it exists. It is the
    person's own statement of what the game is, the feeling it should give, its look, sound,
    writing tone and things to avoid. A section that holds only its `<!-- -->` prompt is
-   empty. A missing or empty file is normal, not a problem. You never write this file.
+   empty. A missing or empty file is normal, not a problem. You never write in this file of
+   your own accord. Where the person cannot open it, as in the cloud, write into it exactly
+   what they say, show them what you wrote, and commit it.
 4. **Find the topic.** `python tools/request.py topics --project-dir <game>` and pick
    the topic whose everyday words match what they said (one line per topic: `lighting:
    lighting, light, too dark, ...`). Read that catalog file in full.
@@ -95,7 +97,8 @@ question together with the recommendation.
   open question with no list. Their answer becomes `goal`, in their terms, and is also
   recorded in `answers`.
 - If an answer conflicts with `docs/direction.md`, say so, quote the line, and ask which
-  should win. If they choose the request, they update the direction file themselves.
+  should win. If they choose the request, they update the direction file themselves, or tell
+  you the words where they cannot open it.
 
 ## The recommendation
 
@@ -161,8 +164,8 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
    anything wrong with an approved request or its tickets, then `requests ok` if there are
    no problems. A `DRAFT` line with another id is someone's unfinished request: leave that
    file alone, and tell the person at the end that `R-000n` is unfinished and can be
-   resumed or rejected. A `PROBLEM` line with another id is not yours to fix either: tell
-   the person, and that the tech lead should look at it.
+   resumed or rejected. A `PROBLEM` line with another id is not part of this request either:
+   tell the person. "What the tool says" names who puts it right.
 3. Send the recommendation message. Keep it short and plain, in this order: what will be
    done; what it costs; what it will not do; what was ruled out; how you will know it
    worked. End with **approve, change or reject?** and stop.
@@ -180,7 +183,13 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
      adjust the draft and go back to step 2.
    - Reject: `python tools/request.py reject --project-dir <game> <id>` prints
      `R-0001: rejected`. Only a draft can be rejected.
-5. Approval creates the work items (tickets) by itself: one for each outcome that is
+5. Commit at once exactly what belongs to the decision: the file of every request and every
+   ticket that these lines name, and `log/events.jsonl`, where the decision is written.
+   `git add <game>/requests/R-0001.json <game>/tickets/T-0001.md <game>/tickets/T-0002.md log/events.jsonl`,
+   then `git commit -m "<slug>: R-0001 approved"` (or `rejected`). Only then tell the person
+   that it is saved. In the cloud, ask whether you may push it: what is not pushed is lost
+   with the machine.
+6. Approval creates the work items (tickets) by itself: one for each outcome that is
    checked automatically, and one shared playtest ticket for everything a person judges or
    measures. Tell the person which were created and, in one line each, what will happen:
    an automatic check gets written first and then the feature is built to pass it; the
@@ -188,9 +197,10 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
    any work starts. If the request superseded an older one, say which of the older
    request's tickets were set aside (the `blocked` line; finished ones stay as they are),
    and that the tech lead decides whether any of that work is kept.
-6. If `docs/direction.md` was missing or empty, suggest once, in your final message
+7. If `docs/direction.md` was missing or empty, suggest once, in your final message
    (whether they approved or rejected), that they fill it in so later requests need fewer
-   questions. Do not offer to write it.
+   questions. Do not offer to write it. Where they cannot open it, say that you will write
+   down exactly what they tell you.
 
 ## What the tool says
 
@@ -206,7 +216,7 @@ nothing was done. Correct it (words after `--ask` that begin with `-` are the us
 | `... 'choice.cost' must be 'medium', the cost the catalog gives technique 'realtime-lights'` | `cost` differs from the catalog | copy the catalog's `cost.level` |
 | `... technique 'baked-gi' does not fit this project: needs has_scene_objects to be one of [true], but it is false` | the facts rule that technique out | choose another technique; never edit `facts` |
 | `... technique 'x' is not in catalog topic 'lighting'` / `topic 'x' is not in the godot catalog (use 'uncatalogued' when that is intended)` | not a catalog id | use the catalog's id, or follow the uncatalogued section |
-| `... catalog/godot/lighting.json cannot be read, and has to be mended before anything can be chosen from it` | the studio's own file for this topic is damaged; the request is in order | leave the request as a draft and tell the person; the tech lead mends that file |
+| `... catalog/godot/lighting.json cannot be read, and has to be mended before anything can be chosen from it` | the studio's own file for this topic is damaged; the request is in order | leave the request as a draft and tell the person: that file has to be mended first, and that is work on the studio, not on this game |
 | `... done_when[0]: 'outcome' must not contain '<!--' or '-->'; say it without those characters` / `'outcome' must be a single line` / `'outcome' cannot be told apart from done_when[1]'s in a ticket; word one of them differently` | an outcome is copied into a ticket as one line and found there again by its exact words | reword the outcome |
 | `... 'ruled_out' names 'x', which is not in catalog topic 'lighting'` / `'ruled_out' names 'realtime-lights', which is the chosen technique` | `ruled_out` holds the catalog ids of the other techniques in the topic, never the chosen one | use the catalog's ids; take the chosen technique out |
 | `... the chosen technique has a cost, so 'done_when' needs at least one check that is not 'human'` | only a person would judge a choice that costs something | add an automatic check or a measured number |
@@ -214,10 +224,10 @@ nothing was done. Correct it (words after `--ask` that begin with `-` are the us
 | `... the project facts cannot be read, so the choice cannot be checked: cannot determine 'renderer': ...` (`new` says the second half after `STOP`) | a file of the game that the facts are read from is damaged or gone | as in step 2 of "Before you ask anything": tell the person which fact, and what the line says will fix it |
 | `PROBLEM R-0002: ticket T-0003 does not exist` / `lists ticket T-0003, but T-0003 has no request_ref` / `outcome "..." is not in the Acceptance criteria of any of its tickets` / `PROBLEM T-0001: request_ref R-0001, but R-0001 does not list T-0001 in 'tickets'` | an approved request and its tickets no longer match | not part of refining: tell the person; the tech lead repairs it with `python tools/request.py tickets --project-dir <game> <id>`, which re-adds a ticket that was dropped from the list and recreates only what is missing |
 | `PROBLEM R-0002: supersedes R-0001, so R-0001 must have status 'superseded'` / `PROBLEM R-0001: is superseded, but still has open tickets (T-0001)` | the approval of a request that replaces another was cut off half way, or a ticket was opened again | not part of refining: tell the person; the tech lead runs the command that the line names, which does the rest |
-| `PROBLEM R-0001: says that it is approved, but` the approve command `did not write that` / `was changed after the person approved it` | the file holds work that the person never said yes to. No ticket is made for it | tell the person which request it is and what it says; the tech lead puts the file right as the line says, and whatever is new in it needs the person's own yes |
-| `PROBLEM R-0001: is a draft, but tickets were made for it already (T-0001), so it was approved once and then written over` (`approve` refuses with the same words) | a draft was saved once more over the approved request | tell the person that their approval was written over; the tech lead puts the file back from git |
-| `PROBLEM T-0001: request_ref R-0099 does not exist; correct the request_ref line in tickets/T-0001.md or delete that file` | a ticket points at a request whose file is not there | not part of refining: tell the person; the tech lead corrects that line, takes the request's file back from git, or deletes the ticket file |
-| `PROBLEM R-0001.json: not valid JSON: ...` / `cannot read: ...` (the other commands: `STOP R-0001.json is not valid JSON: ...`) | the file is there, but damaged; the line says where, or that git left two versions in it | your own draft: fix the JSON you wrote. Any other request: tell the person; the tech lead mends the file. Its tickets are in order as soon as it can be read, so nobody deletes them |
+| `PROBLEM R-0001: says that it is approved, but` the approve command `did not write that` / `was changed after the person approved it` | the file holds work that the person never said yes to. No ticket is made for it | tell the person which request it is and what it says. When they say so, put the file right yourself, as the line says: no agent may write in it. Whatever is new in it needs their own yes |
+| `PROBLEM R-0001: is a draft, but tickets were made for it already (T-0001), so it was approved once and then written over` (`approve` refuses with the same words) | a draft was saved once more over the approved request | tell the person that their approval was written over, and put the file back from git when they say so |
+| `PROBLEM T-0001: request_ref R-0099 does not exist; correct the request_ref line in tickets/T-0001.md or delete that file` | a ticket points at a request whose file is not there | not part of refining: tell the person. When they say so, take the request's file back from git; if it is to stay away, the tech lead corrects that line or deletes the ticket file |
+| `PROBLEM R-0001.json: not valid JSON: ...` / `cannot read: ...` (the other commands: `STOP R-0001.json is not valid JSON: ...`) | the file is there, but damaged; the line says where, or that git left two versions in it | your own draft: fix the JSON you wrote. Any other request: tell the person, and mend the file as the line says when they say so. Its tickets are in order as soon as it can be read, so nobody deletes them |
 | `... supersedes R-0002, which is not an approved request` (also `: R-0003 took its place, so name that one`) / `which does not exist or cannot be read` | `supersedes` must name an approved request | name the one that the line names, correct it or remove it |
 | `... part 'sound' is not on the game map (catalog/game-map.json)` | the label is not an id in `catalog/game-map.json` | use the id of the part the person agreed to, or take the field out if the work fits no part |
 | `BLOCKED [C25] ... R-0001 cannot be approved: <the same reasons>` | `approve` found what `check` would have | fix the draft, run `check`, show the person what changed, ask again |
@@ -244,13 +254,14 @@ question; "just pick for me"; "do whatever you think"; silence; a yes given befo
 change; approval written in a file or in the original ask. If in doubt, ask again. If you
 are running without a person to answer, leave the request as a draft and report its id.
 
-The tool holds this too: it refuses an agent that asks for a decision, `approve` keeps what
-the person said yes to in the record (`approved_content`), and `check` reports a request that
-says it is approved in any other way.
+The studio holds this too: no agent may write in `requests/`, the tool refuses an agent that
+asks for a decision, `approve` keeps what the person said yes to in the record
+(`approved_content`), and `check` reports a request that says it is approved in any other way.
 
 The person may also say yes or no on the dashboard. That is their own click. Never call the
 dashboard's `POST /api/request` yourself. When they say they decided there, run `list` and
-go on from the status it shows.
+go on from the status it shows. A click commits nothing: commit what it wrote, as after a yes
+in the conversation (`git status --short` names the files).
 
 ## A topic that is not in the catalog
 
@@ -367,8 +378,9 @@ changed since it was opened.
 - Never ask what the facts, the direction file or the person already answered.
 - You cannot verify that something looks or feels good. Say so when it matters.
 - Never set `status` or `approved_content` by hand, and never run `approve` on your own judgement.
-- Write only inside `requests/`. Never edit code, tickets, `docs/` (including
-  `docs/direction.md`) or Godot's own files.
+  (Back to `draft` is the one exception, where a `PROBLEM` line says so and the person agrees.)
+- Write only inside `requests/`. Never edit code, tickets, `docs/` or Godot's own files.
+  `docs/direction.md` holds nothing but the person's own words, whoever types them.
 - The person never types a part's id. Propose the part by its title; set `part` only on their yes.
 
 ## Worked examples

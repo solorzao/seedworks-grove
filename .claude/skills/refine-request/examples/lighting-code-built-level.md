@@ -133,7 +133,14 @@ R-0001: approved
 R-0001: created T-0001, T-0002
 ```
 
-**Skill:** Recorded as R-0001 and approved. Two work items were created:
+Then the skill saves exactly that:
+
+```
+git add games/feel-test/requests/R-0001.json games/feel-test/tickets/T-0001.md games/feel-test/tickets/T-0002.md log/events.jsonl
+git commit -m "feel-test: R-0001 approved"
+```
+
+**Skill:** Approved and saved as R-0001. Two work items were created:
 
 - T-0001 (automatic check): a test that fails if there are more than two of these lamps is
   written first, then the lamps are added so that it passes.
