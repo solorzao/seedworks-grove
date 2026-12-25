@@ -540,6 +540,9 @@ class CommandTests(Case):
                 path = ".claude/commands/%s.md" % name
                 if not (ROOT / path).is_file():
                     found.append(("%s names /%s, which is not there" % (doc, name), still_to_come(path)))
+        typed = {p.stem for p in (ROOT / ".claude" / "commands").glob("*.md")} - {"verify-template"}  # for work on the studio
+        told = set(re.findall(r"`/([a-z][a-z-]+)", section(read(README), "## How a game comes to be")))
+        self.assertEqual(sorted(typed - told), [], "a command that nobody hears of")
         agents = {p.stem for p in (ROOT / ".claude" / "agents").glob("*.md")}
         for name in set(factory_common.ACTORS) - {"human", "system"} ^ agents:
             found.append(("%s is a role without an agent, or an agent without a role" % name, still_to_come(".claude/agents/x.md")))
@@ -586,6 +589,10 @@ class ControlTests(Case):
             if len(here) == len(files) and not any(re.search(r"\b%s\b" % cid, p.read_text(encoding="utf-8")) for p in here):
                 found.append(("%s: none of the files in its row names it" % cid, None))
         self.judge(found)
+
+    def test_every_row_begins_with_its_rule_in_plain_words(self):
+        """README.md sends somebody there who does not program, to read what each rule is."""
+        self.assertEqual([cid for cid, row in controls().items() if not re.match(r"\*\*[A-Z][^`*]+\.\*\* ", row[3])], [])
 
     def test_every_control_that_is_on_says_what_it_cannot_do(self):
         limits = section(read(CONTROLS), "## What the controls that are ON cannot do")
@@ -716,6 +723,18 @@ class PromiseTests(studio_case.Base, Case):
         self.assertIn("They do not look at the rest, such as the log (C16) or a game's requests and its map", flat(CONTROLS))
         self.assertEqual({"log", "requests", "game-map.json"} & (own | set(worktree.GAME_OWN)), set())
 
+    def test_who_may_change_the_game_itself(self):
+        """CONTROLS.md, below C3, C5 and C12: what holds the builder does not hold the others."""
+        self.wait_for("hooks/shell_guard.py")
+        self.assertIn("Each of them, and the conversation, can change the code of a game itself and commit that, without a ticket, "
+                      "a review or a check", flat(CONTROLS))
+        call = {"session_id": "s-1", "cwd": str(self.game), "tool_name": "Bash", "tool_input": {"command": "git commit -am x"}}
+        for role in sorted(set(factory_common.ACTORS) - {"builder", "system"}):
+            agent = {} if role == "human" else {"agent_type": role, "agent_id": "a-" + role}
+            asked = self.hook("shell_guard.py", dict(call, hook_event_name="PreToolUse", **agent))
+            self.assertEqual((self.refused(self.game / "Assets" / "Sim" / "World.cs", role), asked.returncode, asked.stderr),
+                             (None, 0, ""), role)
+
     def test_what_counts_for_the_builders_budget(self):
         """CONTROLS.md, C14. The hook is asked about calls that were refused, and about those after the first stop."""
         self.wait_for("hooks/budget_guard.py", "hooks/emit_event.py", ".claude/settings.json")
@@ -736,6 +755,10 @@ class PromiseTests(studio_case.Base, Case):
         for _ in range(5):
             self.hook("emit_event.py", dict(call, hook_event_name="PostToolUse"), **builder)
         self.assertEqual([asked(cap) for cap in (3, 4, 5, 6)], [(2, True)] * 3 + [(0, False)])
+        self.events.unlink()
+        self.events.mkdir()  # nobody can read a count out of a folder
+        self.assertIn("It also goes on when the guard stumbles or cannot read the count", said)
+        self.assertEqual(asked(3), (0, False))
 
     def test_where_the_logs_go(self):
         self.assertIn("Without `STUDIO_TRACE` it takes both logs", flat(LAYOUT))
@@ -774,6 +797,7 @@ class ReadmeTests(Case):
         self.assertEqual([b for b in blocks if "<" in b or ">" in b], [], "PowerShell takes these for signs of its own")
         self.assertEqual([b for b in blocks if re.search(r"(?m)^claude\b", b)], ["claude"],
                          "it fills the window: what stands behind it would be typed into Claude Code")
+        self.assertNotIn("play templates/", read(README), "what F9 saves there would come into every new game")
         first = [next(i for i, b in enumerate(blocks) if words in b) for words in
                  ("git config --global user.name", "cd seedworks-grove", "checks.py templates/godot-game --godot", "claude")]
         self.assertEqual(first, sorted(first), "name and address, the folder, the check, and only then Claude Code")
@@ -784,6 +808,14 @@ class ReadmeTests(Case):
         self.wait_for(".claude/settings.json")
         self.assertIn("`auto mode on` or `accept edits on` has to stand there. With `manual mode on` Claude Code asks you", flat(README))
         self.assertNotIn("defaultMode", read(".claude/settings.json"))
+
+    def test_what_only_the_cloud_asks_for(self):
+        """The conversation is told to ask whether to push, and the person what happens without it."""
+        self.wait_for("CLAUDE.md")
+        cloud = " ".join(section(read(README), "## Start in the cloud").split())
+        self.assertIn("with this one repository and no other", cloud)
+        self.assertIn("What was not pushed, that is sent to GitHub, is lost with that computer. Say yes when Claude asks", cloud)
+        self.assertIn("whatever is not pushed is lost with the machine: say so, and push when the person says yes", flat("CLAUDE.md"))
 
     def test_the_person_is_told_what_to_write(self):
         """The three documents that the first gate and the plan are made from, by the map's own word, and where they lie."""
