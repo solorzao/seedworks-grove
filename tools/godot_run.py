@@ -275,7 +275,7 @@ def _names(folder, seen=False, leave_out=LEFT_OUT):
     """The names of the files in a game, with / between the parts, without what `copy` leaves out. With `seen` only those
     that Godot looks at: nothing in a folder that has a .gdignore, and nothing whose name begins with a dot."""
     found = []
-    for path, folders, files in os.walk(folder):
+    for path, folders, files in os.walk(folder, followlinks=True):  # as `copy` does
         if seen and ".gdignore" in files:
             folders.clear()
             continue
@@ -446,7 +446,7 @@ def unsynced(game, made):
 
 def _load(godot, made, names, save=False):
     """Let Godot load these files of a prepared copy, and with `save` also save each where it lies. Returns {name: why} for
-    those that it cannot load."""
+    those that it cannot load, and what it had complained of before it came to the first."""
     work = Path(made).parent
     (work / "files.json").write_text(json.dumps(names), encoding="utf-8")
     ran = windowless(godot, made, "--script", str(FILES), "--", "save" if save else "load", str(work / "files.json"),
@@ -461,7 +461,7 @@ def _load(godot, made, names, save=False):
         found = errors(Ran(0, "", complaints))
         if LOST in found:
             lost[name] = found[0].removeprefix("ERROR: ")
-    return lost
+    return lost, errors(Ran(0, "", before))
 
 
 _HEAD = re.compile(r"^\[(?:gd_scene|gd_resource|ext_resource) .*", re.M)
@@ -535,7 +535,7 @@ def foreign(godot, game, made):
     there, saved = {name: (made / name).read_bytes() for name in scenes}, {}
     try:
         with _aside(made, "override.cfg"):  # Godot would mix its settings into project.godot
-            lost = _load(godot, made, scenes, save=True)
+            lost, _ = _load(godot, made, scenes, save=True)
     finally:
         for name in scenes:
             saved[name] = (made / name).read_bytes()
@@ -731,17 +731,6 @@ def _edit_script(game, script):
     return found.relative_to(game).as_posix()
 
 
-def _edit_problem(ran, script):
-    """What went wrong while an edit script ran, or None."""
-    found = [line for line in errors(ran) if _ERROR.match(line)]  # when Godot cannot use a script it says something else first
-    if not found:
-        problem = verdict(ran, script)
-        return f"{problem}. It has to call quit() in every case" if ran.code is None else problem
-    more = f" (+{len(found) - 1} more)" if len(found) > 1 else ""
-    cut = ". It did not come to its end: an error ends the function that it happens in, here before quit()" if ran.code is None else ""
-    return f"{script} printed errors: {found[0][:300].rstrip('.')}{more}{cut}"
-
-
 def _start(godot, made):
     """Start the game for a moment, without a window. Returns what is wrong, or None."""
     if _first_scene(made) is None:
@@ -749,12 +738,74 @@ def _start(godot, made):
     return verdict(windowless(godot, made, "--quit-after", "10", timeout=60, log=Path(made).parent / "start.log"), "the game")
 
 
+def _without(known, text):
+    """What Godot printed, without these complaints and the lines that belong to them."""
+    kept, skipped = [], False
+    for line in text.split("\n"):
+        skipped = line.strip() in known or skipped and line[:1].isspace()
+        if not skipped:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def _run_edit(godot, made, script, arguments, known):
+    """Run an edit script. Returns what it printed. `known` is what Godot complains of without it, too."""
+    with _aside(made, "override.cfg"):  # Godot would mix its settings into project.godot
+        ran = windowless(godot, made, "--script", "res://" + script, "--", *arguments, timeout=EDIT_LIMIT, log=Path(made).parent / "edit.log",
+                         watch=lambda line: ERROR_LIMIT if _ERROR.match(line) and line.strip() not in known else None)
+    ran.out, ran.err = _without(known, ran.out), _without(known, ran.err)
+    said = "\n".join(line for line in [*ran.out.rstrip("\n").split("\n"), *ran.err.split("\n")] if not HEADER.match(line)).strip()
+    found = [line for line in errors(ran) if _ERROR.match(line)]  # when Godot cannot use a script, something else stands above that
+    if found:
+        more = f" (+{len(found) - 1} more)" if len(found) > 1 else ""
+        cut = ". It did not come to its end: an error ends the function that it happens in, here before quit()" if ran.code is None else ""
+        raise Problem(f"{script} printed errors: {found[0][:300].rstrip('.')}{more}{cut}", said)
+    problem = verdict(ran, script)
+    if problem:
+        raise Problem(problem + (". It has to call quit() in every case" if ran.code is None else ""), said)
+    return said
+
+
+def _change(godot, made, script, arguments, report):
+    """Let an edit script change a copy of the game. Raises Problem when it did not go well or left something unsound."""
+    def everything():
+        return _prints(made, _names(made, leave_out=lambda path, names: {".godot"}))
+
+    def load():
+        return _load(godot, made, [name for name in _names(made, seen=True) if name.lower().endswith((".tscn", ".scn", ".tres", ".res"))])
+
+    # The game may be unsound before, because an edit may be what mends it: a setting that names a file which is gone, say.
+    # So what Godot complains of without the script does not count against it. But afterwards all has to be well.
+    unsound = import_assets(godot, made)
+    _must(build(made))
+    (lost, known), there = load(), everything()
+    said = _run_edit(godot, made, script, arguments, known)
+    if said:
+        report(said)
+    changed = _differ(there, everything())
+    others = [name for name in changed if not of_godot(name)]
+    if others:
+        raise Problem(f"{script} also changed {_few(others)}. An edit is for the files that only Godot writes; the others you change yourself")
+    if not changed:
+        raise Problem(f"{script} came to its end and changed nothing. Did it save, with ResourceSaver.save() or ProjectSettings.save()?")
+    if unsound:  # from the beginning, because Godot says some things only once
+        shutil.rmtree(made / ".godot", ignore_errors=True)
+    problem = import_assets(godot, made)
+    if problem and problem == unsound:
+        problem += ". It did so before, too"
+    problem = problem or (build(made) if unsound else None)
+    if not problem:
+        broken = [f"{name} ({why})" for name, why in load()[0].items() if name not in lost]
+        problem = f"Godot cannot load {_few(broken, 3)}" if broken else _start(godot, made)
+    _must(problem and f"after {script} {problem}")
+
+
 def edit(game_dir, script, arguments=(), report=_say):
     """Let Godot run a script of the game that changes its scenes, its resources or its settings. Returns {name: "new",
     "changed" or "gone"}. `report` gets what the script printed.
 
-    It works on a copy. What it wrote comes into the game when it ended without an error, wrote nothing but files of Godot's,
-    left no scene that Godot cannot load and could load before, and the game still starts.
+    It works on a copy. What it wrote comes into the game when it ended without an error and wrote nothing but files of
+    Godot's, when no scene is there that Godot cannot load and could load before, and when the game still starts.
     """
     game, godot = _game(game_dir), _godot()
     script = _edit_script(game, script)
@@ -762,46 +813,12 @@ def edit(game_dir, script, arguments=(), report=_say):
         raise Problem("the game has no project.godot yet. Run `setup` first")
     with _alone(game), _Work() as work:
         made = work / "game"
-
-        def everything():
-            return _prints(made, _names(made, leave_out=lambda path, names: {".godot"}))
-
-        def unloadable():
-            return _load(godot, made, [name for name in _names(made, seen=True) if name.endswith((".tscn", ".scn", ".tres", ".res"))])
-
         copy(game, made)
         before, held, here = _of_godot(made), _prints(made, _names(made, seen=True)), set(_names(made))
         try:
-            problem = import_assets(godot, made) or build(made)
-            if problem:
-                raise Problem(f"the game is not sound as it is, so the script did not run: {problem}")
-            lost, there = unloadable(), everything()
-            with _aside(made, "override.cfg"):  # Godot would mix its settings into project.godot
-                ran = windowless(godot, made, "--script", "res://" + script, "--", *arguments, timeout=EDIT_LIMIT, log=work / "edit.log",
-                                 watch=lambda line: ERROR_LIMIT if _ERROR.match(line) else None)
-            said = "\n".join(line for line in (ran.out + ran.err).split("\n") if not HEADER.match(line)).strip()
-            problem = _edit_problem(ran, script)
-            if problem:
-                raise Problem(problem, said)
-            if said:
-                report(said)
-            changed = _differ(there, everything())
-            others = [name for name in changed if not of_godot(name)]
-            if others:
-                raise Problem(f"{script} also changed {_few(others)}. An edit is for the files that only Godot writes; the others "
-                              f"you change yourself")
-            if not changed:
-                raise Problem(f"{script} came to its end and changed nothing. Did it save, with ResourceSaver.save() or ProjectSettings.save()?")
-            _must(import_assets(godot, made))
-            broken = [f"{name} ({why})" for name, why in unloadable().items() if name not in lost]
-            if broken:
-                raise Problem(f"after {script} Godot cannot load {_few(broken, 3)}")
-            problem = _start(godot, made)
-            if problem:
-                raise Problem(f"after {script} {problem}")
+            _change(godot, made, script, arguments, report)
             news = _news(before, made, here)
-            if not news:
-                raise Problem(f"what {script} wrote was gone again after Godot had imported the game, so nothing has changed")
+            _must(not news and f"what {script} wrote was gone again after Godot had imported the game, so nothing has changed")
         except Problem as e:
             raise Problem(f"{str(e).rstrip('.')}. The game is as it was", e.said)
         _take_over(game, held, news)
