@@ -253,14 +253,15 @@ A `blocked` event also carries `data.studio_role` when `STUDIO_ROLE` was set to 
 `python tools/studio_events.py state` prints the state that the log gives: tickets, gates, checks, open bugs,
 what waits for the person. A ticket's title and stage come from its file, and at a gate only the person's
 decision counts. Checks and agents are known only on the computer where they ran. The dashboard reads more, also the
-games' own files (`tools/studio_view.py`), and `data.run` tells it which checks belong together.
+games' own files (`tools/studio_view.py`), and `data.run` tells it which checks belong together. Its news comes from
+both: the log says when something happened, and the files whether it still is so.
 
 | Route of `dashboard/server.py` | What it does |
 |------|------|
 | `GET /api/studio` | everything the page shows |
 | `GET /api/state` | the state from the log, without tool calls older than six hours |
 | `GET /api/events` | the last lines of the log, without the same calls |
-| `POST /api/gate` | the person's own click at a gate (C19) |
+| `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters |
 | `POST /api/request` | the person's own yes or no to a request (C25) |
 
 Both `POST` routes want `seen`, the fingerprint of what the person read. When the gate or the request says something else

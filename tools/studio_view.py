@@ -13,9 +13,10 @@ request_schema and request.py, experiments from experiment_schema, tickets from 
 the crew from studio_events.state, and the word of a check run from checks.summarize. So the page and
 the command line cannot disagree about them.
 
-Three things no tool says, so they are worked out here: every single agent that is at work (`_working`;
+Four things no tool says, so they are worked out here: every single agent that is at work (`_working`;
 the crew has one entry for each role), whether the work on a game goes on between two agents
-(`_going_on`), and which of the person's decisions the last git commit lacks (`_unsaved`, which asks git).
+(`_going_on`), which of the person's decisions the last git commit lacks (`_unsaved`, which asks git),
+and what has happened that still is so (`_news`).
 
 Every piece of a game is built inside its own guard (`_piece`). A file that cannot be used
 puts a plain sentence in that piece's `problems` and leaves the other pieces, and the other
@@ -54,7 +55,9 @@ import ticket  # noqa: E402
 SLUG_RE = studio_events.SLUG_RE  # what a route accepts as a game
 MAX_TEXT = 4000    # characters of one text
 MAX_BRIEF = 20000  # characters of a gate brief: a document, not a field
+MAX_NOTE = 5000    # characters of the person's note at a gate: about a thousand words
 RECENT = 50        # events listed for one game, and for the whole studio
+NEWS = 200         # things that have happened, for the whole studio
 RUNS = 8           # check runs shown for a game
 NOT_A_GAME = "%s is not a game folder (no game.json)"
 NO_FOLDER = "studio.json gives no folder for this game"
@@ -135,11 +138,12 @@ _FACTS = ("gate", "decision", "note", "part", "needed", "reason", "stage", "to",
 
 
 def _shown_event(event):
-    """What the activity list needs of one event. The rest of `data` stays behind: it can be any size."""
+    """What the activity list needs of one event. The rest of `data` stays behind: it can be any size. Only what the person
+    wrote at a gate comes whole: when that gate is decided again, it stands nowhere else on the page."""
     shown = {k: _text(event.get(k)) for k in ("ts", "project", "actor", "type", "ticket", "control", "status")}
     shown["summary"] = _text(event.get("summary"), 600)
     data = _dict(event.get("data"))
-    shown["facts"] = {k: _text(data[k], 600) for k in _FACTS if isinstance(data.get(k), str)}
+    shown["facts"] = {k: _text(data[k], MAX_NOTE if k == "note" else 600) for k in _FACTS if isinstance(data.get(k), str)}
     return shown
 
 
@@ -262,7 +266,7 @@ def _working(events):
         aid, session = _ids(e)
         if kind == "project.created":  # as in studio_events.state: nothing of an older game with this name counts
             found = {key: a for key, a in found.items() if a["project"] != e.get("project")}
-        elif kind == "agent.stopped":
+        elif kind == "agent.stopped" or data.get("tool_name") == "SubagentHandback":  # its last call: the line comes just after its end
             found.pop(aid or session, None)
         elif kind in ("agent.started", "tool.used") and (aid or session) and e.get("actor") in studio_events.ROLES:
             was = found.get(aid or session, {"project": "", "ticket": "", "since": ts})
@@ -290,22 +294,23 @@ def _going_on(events):
     The conversation that runs /build is no agent, and it does much by itself: it moves a ticket, or lands one, and that
     takes minutes of checks. In that time nobody is in `_working`, and a page that says "nobody works on it" would make the
     person start a second /build beside the first. The turn of a conversation that had to do with a ticket goes on until its
-    hook says that it is over. One that was cut off never says so: after QUIET without a step it counts no more.
+    hook says that it is over. One that was cut off never says so: after QUIET without a sign of its own it counts no more,
+    also when somebody else does something in that game. What a tool writes down is no such sign: it names no conversation.
     """
-    turns, steps = {}, {}  # session -> the games it had to do with in this turn; game -> its last step
+    turns, own, steps = {}, {}, {}  # session -> the games it had to do with in this turn, and its own last sign; game -> its last step
     for e in events:
         (aid, session), kind, game, ts = _ids(e), e.get("type"), e.get("project"), e.get("ts") or ""
         if kind == "agent.stopped" and session and not aid:
             turns.pop(session, None)
             continue
+        own[session] = ts
         about = game not in ("studio", "", None) and bool(e.get("ticket") or kind == "check.run")
         if session and about and kind != "agent.stopped":  # the end of a session stops its agents after itself: that is no new turn
             turns.setdefault(session, set()).add(game)
         for one in turns.get(session, ()) if session else (game,) if about else ():
             steps[one] = ts
     quiet = _ago(QUIET)
-    last = {game: _by_now(steps[game]) for games in turns.values() for game in games}
-    return {game: ts for game, ts in last.items() if ts >= quiet}
+    return {game: _by_now(steps[game]) for session, games in turns.items() if own[session] >= quiet for game in games}
 
 
 # What the person decides, as the tools write it down.
@@ -462,7 +467,7 @@ def _gates(slug, dir_, board, events):
         if (e.get("type") == "gate.decided" and e.get("project") == slug
                 and set(gates(studio_events.state([e])).values()) - {"none"}):  # it counts: alone, it moves a gate
             decided[data.get("gate")] = {"ts": e.get("ts") or "", "by": _text(e.get("actor"), 60),
-                                         "note": _text(data.get("note"), 2000)}
+                                         "note": _text(data.get("note"), MAX_NOTE)}
     stages = {}
     for gate in map_schema.STAGES:
         state = states.get(gate, "none")
@@ -517,6 +522,15 @@ def _map(dir_, studio_map, map_problems, requests, tickets):
             "what": part.get("what", ""), "enough": part.get("enough", "")}
 
 
+def _lost(dir_, name):
+    """Every game is made with this folder. One that is gone, or that may not be opened, looks like an empty one to a glob."""
+    try:
+        os.scandir(dir_ / name).close()
+    except OSError as e:
+        return ["the folder %s of this game cannot be opened: %s" % (name, _text(str(e), 300))]
+    return []
+
+
 NO_TICKETS = {"problems": [], "by_stage": {}, "list": []}
 
 
@@ -530,8 +544,8 @@ def _tickets(dir_, tickets):
     building was told as being in QA.
     """
     out = []
-    problems = ["%s: file name must look like T-0001.md" % p.name for p in sorted((dir_ / "tickets").glob("T-*.md"))
-                if not records.is_ticket_id(p.stem)]
+    problems = _lost(dir_, "tickets") + ["%s: file name must look like T-0001.md" % p.name
+                                         for p in sorted((dir_ / "tickets").glob("T-*.md")) if not records.is_ticket_id(p.stem)]
     by_stage = {stage: 0 for stage in ticket.STAGES}
     for tid, text in tickets.items():
         if isinstance(text, OSError):
@@ -551,7 +565,8 @@ def _tickets(dir_, tickets):
         out.append({"id": tid, "title": _text(meta.get("title", "")), "stage": _text(stage, 60),
                     "kind": _text(meta.get("kind", ""), 60), "request_ref": _text(meta.get("request_ref", ""), 60),
                     "experiment_ref": _text(meta.get("experiment_ref", ""), 60),
-                    "part": _text(meta.get("part", ""), 60), "in_copy": ""})
+                    "part": _text(meta.get("part", ""), 60), "in_copy": "",
+                    "given_up": meta.get("given_up") == "yes"})
     return {"problems": problems, "by_stage": by_stage, "list": out}
 
 
@@ -595,7 +610,8 @@ def _requests(dir_, requests, problems, stage_of, events):
             "supersedes": _text(req.get("supersedes"), 60), "superseded_by": replaced.get(rid, ""),
             "ready": status == "draft" and not not_ready, "not_ready": [_text(p, 600) for p in not_ready],
             "seen": _seen(req), "asked": asked.get(rid, ""), "decided": said.get(rid, ""), "by": _text(who.get(rid), 60)})
-    return {"problems": [_text(p, 600) for p in problems], "list": out}
+    # when a ticket names one of a lost folder, that is said already
+    return {"problems": [_text(p, 600) for p in problems] or _lost(dir_, "requests"), "list": out}
 
 
 NO_EXPERIMENTS = {"problems": [], "list": []}
@@ -630,7 +646,8 @@ def _experiments(dir_, limits, events):
     ran = _times(events, "experiment.ran", "experiment")
     who = dict(_times(events, "experiment.approved", "experiment", "actor"),
                **_times(events, "experiment.decided", "experiment", "actor"))
-    out, problems = [], [_text(experiment_schema.MISNAMED % name, 600) for name in experiment_schema.misnamed(dir_)]
+    out, problems = [], _lost(dir_, "experiments") + [
+        _text(experiment_schema.MISNAMED % name, 600) for name in experiment_schema.misnamed(dir_)]
     tuning, broken = experiment_schema.read_tuning(dir_)
     for eid, exp in sorted(experiment_schema.load_all(dir_).items(), reverse=True):
         if not isinstance(exp, dict):  # the reason it cannot be read
@@ -643,6 +660,7 @@ def _experiments(dir_, limits, events):
             "id": eid, "status": _text(status, 60), "question": _text(exp.get("question")),
             "request_ref": _text(exp.get("request_ref"), 60),
             "variants": [_text(v.get("id"), 10) for v in _list(exp.get("variants")) if isinstance(v, dict)],
+            "tests": {_text(v.get("id"), 10): _text(v.get("tests"), 600) for v in _list(exp.get("variants")) if isinstance(v, dict)},
             "table": _table(exp) if not faults and status in ("ran", "decided") else None,
             "shortlist": [v for v in _list(exp.get("shortlist")) if isinstance(v, str)
                           and experiment_schema.VARIANT_ID.fullmatch(v)],
@@ -784,7 +802,8 @@ def _waiting(games, states, board):
 
     Inside a kind the oldest comes first; one whose time is not in the log comes last. The
     order does not depend on which game is on the page. A gate that waits for a game
-    studio.json does not list is still here, under its slug: a decision is never hidden. An
+    studio.json does not list is still here, under its slug: a decision is never hidden. A
+    game that was stopped asks for nothing but a gate that was asked for again. An
     experiment does not wait once the game's values changed: experiment.py would refuse the pick.
     `seen` of a gate stands for all that its panel shows: how it was asked, its brief and the
     parts of its stage. The click brings it back, and dashboard/server.py compares it again.
@@ -801,6 +820,7 @@ def _waiting(games, states, board):
         state = _dict(states.get(w["project"]))
         items[-1]["seen"] = _seen([items[-1]["text"], items[-1]["ts"], _dict(_dict(state.get("gates")).get("stages")).get(w["gate"]),
                                    [[r["title"], r["state"]] for r in _list(_dict(state.get("map")).get("rows")) if r["stage"] == w["gate"]]])
+    states = {slug: state for slug, state in states.items() if not state["stopped"]}
     for slug, state in states.items():
         for r in state["requests"]["list"]:
             if r["ready"]:
@@ -811,6 +831,53 @@ def _waiting(games, states, board):
                 add("experiment", slug, e["id"], e["question"], e["ran"])
     order = ("gate", "request", "experiment")
     return sorted(items, key=lambda i: (order.index(i["kind"]), i["ts"] == "", i["ts"], i["game"], i["id"]))
+
+
+# --------------------------------------------------------------------------- what has happened
+def _news(events, states):
+    """What has happened in the games and still is so, the newest first, for somebody who comes back to the page.
+
+    The files of the games say what is so, and `states` has read them. The log says since when, and all of it is read: its
+    last lines can be from one hour of work. So a ticket is here once at most, with its last move, while its file has the
+    stage that this move gave it. One that is blocked is no news when it was put aside: its request was replaced or rejected,
+    its experiment abandoned, or the person gave the ticket up. An experiment is here while its record says that it has run,
+    or that a version of it is in the game, and while experiment.py would take that record.
+
+    No file says which bugs are open. The line that calls one fixed names its bundle (.claude/commands/build.md). Where it
+    does not, the newest ones count as open. There are never more here than studio_events.state counts.
+    """
+    still = {}  # (game, type of the line in the log that says since when, id) -> (kind, text)
+    for slug, state in states.items():
+        tried = state["experiments"]["list"]
+        over = {r["id"] for r in state["requests"]["list"] + tried if r["status"] in ("superseded", "rejected", "abandoned")}
+        for t in state["tickets"]["list"]:
+            aside = t["given_up"] or {t["request_ref"], t["experiment_ref"]} & over
+            if t["stage"] == "done" or t["stage"] == "blocked" and not aside:
+                still[slug, "ticket.moved", t["id"]] = "ticket." + t["stage"], t["title"]
+        for x in tried:
+            if x["status"] in ("ran", "decided") and not x["problem"]:
+                still[slug, "experiment.ran", x["id"]] = "experiment.ran", x["question"]
+                if x["applied"]:
+                    still[slug, "experiment.applied", x["id"]] = "experiment.applied", x["question"]
+    bugs = {slug: state["checks"]["bugs"] for slug, state in states.items()}
+    news, older, fixed = [], set(), set()
+    for e in reversed(events):
+        slug, kind, data = e.get("project"), e.get("type"), _dict(e.get("data"))
+        if slug not in states or slug in older:
+            continue
+        rid, one = e.get("ticket") if kind == "ticket.moved" else _text(data.get("experiment")), None
+        if kind == "project.created":  # what stands before it is about an older game with the same short name
+            older.add(slug)
+        elif kind == "bug.fixed":
+            fixed |= {(slug, word) for word in _text(e.get("summary")).split()}
+        elif kind == "bug.reported" and bugs[slug] and (slug, _text(data.get("bundle"))) not in fixed:
+            bugs[slug] -= 1
+            rid, one = "", ("bug", e.get("summary"))
+        elif not data.get("dropped"):  # with this word no new version goes into the game (experiment.py, _apply_again)
+            one = still.pop((slug, kind, rid), None)  # the last line about it counts, and no older one
+        if one and (kind != "ticket.moved" or one[0] == "ticket.%s" % data.get("to")):
+            news.append({"ts": e.get("ts") or "", "project": slug, "kind": one[0], "id": rid, "text": _text(one[1], 600)})
+    return news[:NEWS]
 
 
 # --------------------------------------------------------------------------- the whole answer
@@ -850,4 +917,4 @@ def build():
                    "unsure": g["slug"] not in states or _unsure(states[g["slug"]]),
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states,
-        "agents": agents, "working": working, "recent": _recent(events)}
+        "agents": agents, "working": working, "recent": _recent(events), "news": _news(events, states)}

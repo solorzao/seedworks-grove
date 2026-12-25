@@ -4,6 +4,7 @@ A real server on a free port, temp dirs only.
 import http.client
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -304,6 +305,25 @@ class TestGateRoute(RouteBase):
             self.assertEqual({k: self.log()[-1][k] for k in ("type", "project", "actor", "ticket", "summary", "data")},
                              {"type": "gate.decided", "project": "demo", "actor": "human", "ticket": None,
                               "summary": "Human %s: slice gate (Too slow.)" % word, "data": said})
+
+    def test_a_long_note_arrives_whole_and_is_handed_on_whole(self):
+        """A decision cannot be taken back or added to. JSON writes one of these signs as twelve, the most there is."""
+        note = "\U0001f438" * 5000
+        self.gate("slice")
+        click = {"project": "demo", "gate": "slice", "decision": "reject", "seen": self.build()["waiting"][0]["seen"]}
+        status, _, raw = self.ask("POST", "/api/gate", dict(click, note=note + "!"))
+        self.assertEqual((status, json.loads(raw), len(self.log())), (400, {"error": "invalid note"}, 1))
+        self.assertEqual(self.ask("POST", "/api/gate", dict(click, note=note))[0], 200)
+        self.assertEqual(self.log()[-1]["data"]["note"], note)
+        self.assertEqual(json.loads(self.ask("GET", "/api/events")[2])["events"][0]["data"]["note"], note)
+        got = json.loads(self.ask("GET", "/api/studio")[2])
+        self.assertEqual([got["game"]["demo"]["gates"]["stages"]["slice"]["note"], got["recent"][0]["facts"]["note"]], [note] * 2)
+
+    def test_the_page_lets_nobody_type_more_than_a_note_may_have(self):
+        """What is typed beyond it would be refused with the click."""
+        page, layout = (REPO.joinpath(*path).read_text(encoding="utf-8") for path in (("dashboard", "static", "index.html"), ("docs", "layout.md")))
+        self.assertLessEqual(int(re.search(r"\bnote\.maxLength = (\d+);", page).group(1)), studio_view.MAX_NOTE)
+        self.assertIn("with a note of at most {:,} characters".format(studio_view.MAX_NOTE), layout)
 
     def test_a_click_counts_only_for_the_gate_as_it_was_shown(self):
         def click(seen, decision="approve"):
