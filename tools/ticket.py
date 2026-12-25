@@ -129,9 +129,14 @@ part: {part}
 """
 
 
+def _read_game(project_dir):
+    """What game.json holds, as C7 reads it. Raises OSError, ValueError or RecursionError."""
+    return json.loads((Path(project_dir) / "game.json").read_text(encoding="utf-8-sig"))
+
+
 def game_info(project_dir):
     try:
-        game = json.loads((Path(project_dir) / "game.json").read_text(encoding="utf-8-sig"))  # as C7 reads it
+        game = _read_game(project_dir)
     except (OSError, ValueError, RecursionError):
         return {}
     return game if isinstance(game, dict) else {}
@@ -192,13 +197,18 @@ def folder_problem(project_dir):
 
     A slip of the finger made a ticket in a folder that nobody looks into. One that was made in a folder inside the game
     was another T-0001 of that game in the event log. And in a ticket's copy the game has a second set of tickets, which
-    nobody sees either.
+    nobody sees either. A game whose game.json cannot be read has no name, and the log would tell of it under another one.
     """
     try:
         folder = Path(project_dir).resolve()
         slug, tid = fc.copy_of(str(folder))
         if not tid and (folder / "game.json").is_file():
-            return None
+            try:
+                fault = None if isinstance(_read_game(folder), dict) else "it holds no { ... }"
+            except (OSError, ValueError, RecursionError) as e:
+                fault = str(e)
+            return fault and ("the game.json of %s cannot be read (%s), so the log could not say which game this is. Put it in "
+                              "order first; git has it as it was last saved." % (_as_typed(folder), fault))
     except (OSError, ValueError, RuntimeError) as e:  # ValueError: a null character; RuntimeError: links that go in a circle
         return "%s cannot be a game's folder (%s)." % (ascii(str(project_dir)), e)
     if tid:

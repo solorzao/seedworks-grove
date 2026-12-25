@@ -114,6 +114,7 @@ MESSAGES = {
     "STOP E-0001.json is not valid JSON": (EXPERIMENT, " is not valid JSON"),
     "STOP E-0006 must be fixed or abandoned before a new experiment can be opened: ...": (EXPERIMENT, " must be fixed or abandoned before a new experiment can be opened"),
     "Play it:": (EXPERIMENT, "Play it:"),
+    "tuning: unknown value '...'": ("templates/godot-game/Assets/Sim/Pong/PongGame.cs", "tuning: unknown value '"),
     "cannot be read (...)": (EXPERIMENT, "cannot be read ("),
     "could not be moved to blocked": (EXPERIMENT, "could not be moved to blocked"),
     "created T-#### again (T-#### was missing)": (EXPERIMENT, "created ", " again (", " was missing)"),
@@ -591,7 +592,7 @@ class CommitTests(Words):
         self.text_of(EXPERIMENT)
         import experiment
         files = [name.removeprefix("Assets/") for name in self.BELONGS["<slug>: T-0001, the pick of E-0001"][:3]]
-        for said in (" ".join(experiment.__doc__.split()), next(line for line in TEXTS["qa"].splitlines() if "experiment.py apply " in line)):
+        for said in (" ".join(experiment.__doc__.split()), next(line for line in TEXTS["qa"].splitlines() if "experiment.py apply --project-dir <game> " in line)):
             self.assertEqual([name for name in files if name not in said], [])
 
 

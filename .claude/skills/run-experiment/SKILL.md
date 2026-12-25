@@ -301,7 +301,9 @@ tool's lines name, and `log/events.jsonl`, where the decision is written.
 Leave the ticket out when no line names one, or when the line says that it was removed. Only
 then tell the person that it is saved. In the cloud, ask whether you may push it: what is not
 pushed is lost with the machine. An experiment that has to wait (they want to think about it,
-or play another day) is saved the same way: its file and the log.
+or play another day) is saved the same way: its file and the log. A game outside the studio's
+folder has a repository of its own: commit its files there (`git -C "<game>" add ...`, then
+`git -C "<game>" commit -m ...`) and the log in the studio's.
 
 ## What the tool says
 

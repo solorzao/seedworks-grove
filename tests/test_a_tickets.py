@@ -405,6 +405,17 @@ class FolderTests(ToolCase):
         self.assertIn("This studio has no game yet.", self.refused("games/pnog"))
         self.assertRegex(self.refused("games/\0"), "cannot be a game's folder|holds no game.json")  # Python says it on Linux, and not on Windows
 
+    def test_a_game_whose_name_cannot_be_read_gets_no_ticket(self):
+        """Its events went into the log for a project "studio"."""
+        for text, why in (('{"slug": "pong"', "Expecting ',' delimiter: line 1 column 16 (char 15)"), ("[1]", "it holds no { ... }"),
+                          ("[" * 100000, "recursion"), ("", "Expecting value: line 1 column 1 (char 0)")):
+            with self.subTest(text[:20]):
+                (self.pong / "game.json").write_text(text, encoding="utf-8")
+                said = self.refused("games/pong")
+                self.assertIn(why, said)
+                self.assertTrue(said.startswith("the game.json of games/pong cannot be read ("), said)
+                self.assertTrue(said.endswith("Put it in order first; git has it as it was last saved."), said)
+
     def test_a_folder_inside_a_game_names_the_games_own(self):
         for project in ("games/pong/docs", "games/pong/SimTests/deep", "games/pong/game.json"):
             self.assertTrue(self.refused(project).endswith("holds no game.json. The game's own folder is games/pong."))

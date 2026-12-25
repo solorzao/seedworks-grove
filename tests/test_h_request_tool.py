@@ -1318,11 +1318,12 @@ class TicketRequestRefusalEventTests(ToolBase):
         self.assertEqual(self.events_of("control.blocked"), [])
 
     def test_game_json_that_is_not_an_object(self):
+        """A game without a name gets no ticket, for a request or not: the log would tell of it under another name."""
         (self.game / "game.json").write_text("[1, 2]", encoding="utf-8")
-        self.assertEqual(ticket.new_ticket(self.game, "Plain"), "T-0001")
-        with self.assertRaises(SystemExit):
-            ticket.new_ticket(self.game, "x", request_ref="R-0099")
-        self.assertEqual(len(self.events_of("control.blocked")), 1)
+        for ref in (None, "R-0099"):
+            with self.assertRaisesRegex(SystemExit, "game.json of .* cannot be read"):
+                ticket.new_ticket(self.game, "x", request_ref=ref)
+        self.assertFalse(list(self.game.glob("tickets/T-*.md")))
 
 
 class TicketsFromApprovalTests(ToolBase):
