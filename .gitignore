@@ -1,0 +1,16 @@
+# Studio runtime data
+.studio/
+.worktrees/
+/studio.json.lock
+/studio.json.tmp
+__pycache__/
+*.pyc
+
+# Godot and .NET output
+.godot/
+bin/
+obj/
+*.user
+.vs/
+.vscode/
+.idea/

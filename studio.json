@@ -1,0 +1,12 @@
+{
+  "name": "Seedworks Grove",
+  "version": "0.1.0",
+  "engine": "godot",
+  "godot_version": "4.8.0",
+  "budgets": {
+    "tool_calls_per_ticket": 150,
+    "experiment_variants": 6,
+    "experiment_shortlist": 3
+  },
+  "projects": []
+}

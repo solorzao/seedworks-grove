@@ -1,0 +1,63 @@
+"""The required shape of a game's game.json: its identity file.
+
+Controls: C7 (static gate: checks.py fails a game whose game.json is missing or malformed).
+Principles: P1 (a written contract before code), P3 (machine-checked, not trusted).
+
+game.json holds identity facts only: what the game is called, who makes it, which studio
+and engine version it was made with. Every agent reads it first. Design intent lives
+in docs/, not here. Nothing compares godot_version with the Godot project yet: there is none
+in the template (docs/engine-seams.md).
+
+Python stdlib only.
+"""
+import json
+import re
+from pathlib import Path
+
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+ENGINES = ("godot",)
+VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+
+# field -> one-line meaning. All are non-empty strings.
+REQUIRED = {
+    "slug": "project id: lowercase letters, digits and dashes",
+    "title": "display name of the game",
+    "company": "publisher name",
+    "studio_version": "studio.json version the game was scaffolded with",
+    "engine": "one of: " + ", ".join(ENGINES),
+    "godot_version": "exact Godot version, three numbers, e.g. 4.8.0",
+}
+
+
+def validate(game):
+    """Return a list of problems with a parsed game.json; empty means valid."""
+    if not isinstance(game, dict):
+        return ["game.json must be a JSON object"]
+    problems = []
+    for field in REQUIRED:
+        if field not in game:
+            problems.append("game.json: missing required field '%s'" % field)
+    for field in REQUIRED:
+        if field in game and (not isinstance(game[field], str) or not game[field].strip()):
+            problems.append("game.json: '%s' must be a non-empty string" % field)
+    if isinstance(game.get("slug"), str) and game["slug"].strip() and not SLUG_RE.match(game["slug"]):
+        problems.append("game.json: 'slug' must be lowercase letters, digits and dashes")
+    if isinstance(game.get("engine"), str) and game["engine"].strip() and game["engine"] not in ENGINES:
+        problems.append("game.json: 'engine' must be one of: " + ", ".join(ENGINES))
+    if isinstance(game.get("godot_version"), str) and game["godot_version"].strip() \
+            and not VERSION_RE.fullmatch(game["godot_version"]):
+        problems.append("game.json: 'godot_version' must be three numbers with dots, e.g. 4.8.0")
+    return problems
+
+
+def validate_file(path):
+    """Read and validate a game.json file. Returns a list of problems."""
+    try:
+        game = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except OSError:
+        return ["game.json is missing"]
+    except ValueError as e:
+        return ["game.json is not valid JSON: %s" % e]
+    except RecursionError:
+        return ["game.json is not valid JSON: nested too deep to read"]
+    return validate(game)

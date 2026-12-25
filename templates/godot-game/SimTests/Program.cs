@@ -1,0 +1,275 @@
+// Controls: C7 (static gate), C8 (boot smoke), C9 (determinism), C21 (bug-to-regression).
+// Rule: everything an agent needs to verify the game runs headless through
+// this one console program, with no Godot and no packages.
+//
+//   dotnet run --project SimTests                          run all unit tests (exit 1 on failure)
+//   dotnet run --project SimTests -- --smoke --ticks=600   boot + invariants + self-replay
+//   dotnet run --project SimTests -- --replay=tape.json [--expect-hash=H]
+//                                                          prints STATE_HASH=<h> and TICKS=<n>
+//   dotnet run --project SimTests -- --record-sample=out.json   write the scripted sample tape
+//   dotnet run --project SimTests -- --tuning-defaults     one line of JSON: the game's tunable names with
+//                                                          their defaults, and its counter names
+//   dotnet run --project SimTests -- --measure --seeds=1,2,3 --ticks=3600
+//                                                          one "MEASURE seed=1 points=.. ..." line per seed (C27)
+//
+//   --tuning=<file> gives --smoke, --record-sample and --measure a set of tuning values
+//   ({"paddle_speed": 900}); absent means the game's defaults. A replayed tape carries its own.
+//
+// At most one mode per run: --replay, --record-sample, --smoke, --measure or
+// --tuning-defaults; none runs the unit tests. Options: --ticks=N, --seed=N (--smoke),
+// --seeds=A,B,C (--measure), --expect-hash=H (--replay), --tuning=<file>.
+// Anything else (a misspelt or repeated argument, two modes, --tuning with a
+// mode that takes none, a seed listed twice) prints "ERROR: ..." on stderr and
+// exits 1 before anything runs, so a typo can never quietly run something else.
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using Game.Sim;
+
+namespace SimTests
+{
+    public static class Program
+    {
+        public static int Main(string[] args)
+        {
+            string problem = ArgumentProblem(args);
+            if (problem != null)
+            {
+                Console.Error.WriteLine("ERROR: " + problem);
+                return 1;
+            }
+            try
+            {
+                string replay = Arg(args, "--replay");
+                string record = Arg(args, "--record-sample");
+                if (replay != null) return Replay(replay, Arg(args, "--expect-hash"));
+                if (Array.IndexOf(args, "--tuning-defaults") >= 0) return TuningDefaults();
+                string tuningPath = Arg(args, "--tuning");
+                Tuning tuning = tuningPath != null ? Tuning.Load(tuningPath) : Tuning.Default;
+                if (record != null) return RecordSample(record, tuning);
+                if (Array.IndexOf(args, "--measure") >= 0)
+                {
+                    return RunMeasure(Arg(args, "--seeds"), Arg(args, "--ticks"), tuning);
+                }
+                if (Array.IndexOf(args, "--smoke") >= 0)
+                {
+                    return Smoke(IntArg(args, "--ticks", 600), IntArg(args, "--seed", 1), tuning);
+                }
+                return Tests.RunAll();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("ERROR: " + ex.GetType().Name + ": " + ex.Message);
+                return 1;
+            }
+        }
+
+        // ------------------------------------------------------------ replay (C9, C21)
+        private static int Replay(string path, string expectHash)
+        {
+            Tape tape = Tape.Load(path);
+            World world = tape.Replay();
+            string hash = world.StateHash();
+            Console.WriteLine("STATE_HASH=" + hash);
+            Console.WriteLine("TICKS=" + world.Tick.ToString(CultureInfo.InvariantCulture));
+            if (expectHash != null && !string.Equals(expectHash, hash, StringComparison.OrdinalIgnoreCase))
+            {
+                Console.Error.WriteLine("MISMATCH expected=" + expectHash + " actual=" + hash);
+                return 1;
+            }
+            return 0;
+        }
+
+        // ------------------------------------------------------------ smoke (C8)
+        private static int Smoke(int ticks, int seed, Tuning tuning)
+        {
+            Tape tape = ScriptedTape(seed, ticks);
+            tape.Tuning = tuning;
+            World world = GameFactory.CreateWorld(seed, tuning);
+            List<Command> batch = new List<Command>();
+            int next = 0;
+            for (int t = 0; t < ticks; t++)
+            {
+                batch.Clear();
+                while (next < tape.Entries.Count && tape.Entries[next].Tick == t)
+                {
+                    batch.Add(tape.Entries[next].Command);
+                    next++;
+                }
+                world.Step(batch);
+                string problem = world.Sim.Validate();
+                if (problem != null)
+                {
+                    Console.Error.WriteLine("SMOKE FAIL at tick " + t + ": " + problem);
+                    return 1;
+                }
+            }
+            string live = world.StateHash();
+            string replayed = tape.Replay().StateHash();
+            if (live != replayed)
+            {
+                Console.Error.WriteLine("SMOKE FAIL: live run and tape replay disagree: " + live + " vs " + replayed);
+                return 1;
+            }
+            Console.WriteLine("SMOKE OK ticks=" + ticks + " seed=" + seed + " hash=" + live);
+            return 0;
+        }
+
+        // ------------------------------------------------------------ sample tape
+        private static int RecordSample(string outPath, Tuning tuning)
+        {
+            Tape tape = ScriptedTape(12345, 600);
+            tape.Tuning = tuning;
+            GameFactory.CreateWorld(tape.Seed, tuning); // refuse values the game cannot run with before writing anything
+            string dir = Path.GetDirectoryName(Path.GetFullPath(outPath));
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            tape.Save(outPath);
+            Console.WriteLine("wrote " + outPath + " (" + tape.Entries.Count + " commands, " + tape.Ticks + " ticks)");
+            return 0;
+        }
+
+        /// <summary>
+        /// A scripted "player": holds a direction for a few dozen ticks, then picks another,
+        /// all driven by its own seeded Rng. Same inputs => same tape, every time.
+        /// </summary>
+        public static Tape ScriptedTape(int seed, int ticks)
+        {
+            Tape tape = new Tape();
+            tape.Seed = seed;
+            tape.Ticks = ticks;
+            Rng script = new Rng(seed ^ 0x5EED);
+            int dir = 0;
+            int holdUntil = 0;
+            for (int t = 0; t < ticks; t++)
+            {
+                if (t >= holdUntil)
+                {
+                    dir = script.NextRange(-1, 1);
+                    holdUntil = t + script.NextRange(10, 50);
+                }
+                if (dir != 0) tape.Add(t, new Command(1, "move", dir));
+            }
+            return tape;
+        }
+
+        // ------------------------------------------------------------ experiments (C27)
+        private static int TuningDefaults()
+        {
+            List<string> defaults = new List<string>();
+            foreach (KeyValuePair<string, int> kv in GameFactory.TuningDefaults())
+            {
+                defaults.Add(MiniJson.Quote(kv.Key) + ": " + kv.Value.ToString(CultureInfo.InvariantCulture));
+            }
+            // "ticks" is the runner's own counter (see Measure.Run); the rest are the game's.
+            List<string> names = new List<string>(GameFactory.CounterNames());
+            names.Add("ticks");
+            names.Sort(StringComparer.Ordinal);
+            List<string> counters = new List<string>();
+            foreach (string name in names) counters.Add(MiniJson.Quote(name));
+            Console.WriteLine("{\"defaults\": {" + string.Join(", ", defaults) + "}, \"counters\": [" + string.Join(", ", counters) + "]}");
+            return 0;
+        }
+
+        private static int RunMeasure(string seedList, string ticksText, Tuning tuning)
+        {
+            List<int> seeds = ParseSeeds(seedList);
+            int ticks = 3600;
+            if (ticksText != null && (!int.TryParse(ticksText, NumberStyles.None, CultureInfo.InvariantCulture, out ticks) || ticks < 1))
+                throw new ArgumentException("--ticks must be a whole number of at least 1, got '" + ticksText + "'");
+
+            // Measure everything first: a failure on any seed prints no partial table.
+            List<string> lines = new List<string>();
+            foreach (int seed in seeds)
+            {
+                System.Text.StringBuilder line = new System.Text.StringBuilder();
+                line.Append("MEASURE seed=").Append(seed.ToString(CultureInfo.InvariantCulture));
+                foreach (KeyValuePair<string, long> kv in Measure.Run(seed, ticks, tuning))
+                {
+                    line.Append(' ').Append(kv.Key).Append('=').Append(kv.Value.ToString(CultureInfo.InvariantCulture));
+                }
+                lines.Add(line.ToString());
+            }
+            foreach (string line in lines) Console.WriteLine(line);
+            return 0;
+        }
+
+        // ------------------------------------------------------------ arg helpers
+        private static readonly string[] ModeFlags = { "--smoke", "--measure", "--tuning-defaults" };   // written bare
+        private static readonly string[] ModeOptions = { "--replay", "--record-sample" };               // written --name=value
+        private static readonly string[] Options = { "--ticks", "--seed", "--seeds", "--expect-hash", "--tuning" };
+        private static readonly string[] TuningModes = { "--smoke", "--record-sample", "--measure" };
+        private const string ModeList = "--replay, --record-sample, --smoke, --measure, --tuning-defaults";
+
+        /// <summary>
+        /// What is wrong with the command line, or null when it is one this program
+        /// understands. Checked before anything runs: an argument that is not known
+        /// is never ignored, because ignoring it would run a different mode (a
+        /// misspelt --measure used to run the unit tests and exit 0).
+        /// </summary>
+        public static string ArgumentProblem(string[] args)
+        {
+            List<string> modes = new List<string>();
+            List<string> seen = new List<string>();
+            bool tuning = false;
+            foreach (string arg in args)
+            {
+                int eq = arg.IndexOf('=');
+                string name = eq < 0 ? arg : arg.Substring(0, eq);
+                bool isModeFlag = Array.IndexOf(ModeFlags, name) >= 0;
+                bool isModeOption = Array.IndexOf(ModeOptions, name) >= 0;
+                bool isOption = Array.IndexOf(Options, name) >= 0;
+                if (!isModeFlag && !isModeOption && !isOption) return "unknown argument '" + arg + "'";
+                if (isModeFlag && eq >= 0) return name + " takes no value, got '" + arg + "'";
+                if (!isModeFlag && eq < 0) return name + " needs a value: " + name + "=<value>";
+                if (seen.Contains(name)) return name + " was given more than once";
+                seen.Add(name);
+                if (isModeFlag || isModeOption) modes.Add(name);
+                if (name == "--tuning") tuning = true;
+            }
+            if (modes.Count > 1) return "only one of " + ModeList + " can be given, got " + string.Join(" and ", modes);
+            if (tuning && (modes.Count == 0 || Array.IndexOf(TuningModes, modes[0]) < 0))
+            {
+                return "--tuning is only used by --smoke, --record-sample and --measure"
+                    + (modes.Count == 0 ? "; no mode was given" : ", not by " + modes[0]);
+            }
+            return null;
+        }
+
+        /// <summary>The seeds of <c>--seeds=1,2,3</c>, in the order given. A seed listed twice is refused.</summary>
+        public static List<int> ParseSeeds(string seedList)
+        {
+            if (string.IsNullOrEmpty(seedList)) throw new ArgumentException("--measure needs --seeds=1,2,3");
+            List<int> seeds = new List<int>();
+            foreach (string part in seedList.Split(','))
+            {
+                int seed;
+                if (!int.TryParse(part, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out seed))
+                    throw new ArgumentException("--seeds must be whole numbers separated by commas, got '" + seedList + "'");
+                // The same seed twice is the same match twice: it would count double in an average.
+                if (seeds.Contains(seed))
+                    throw new ArgumentException("--seeds lists " + seed.ToString(CultureInfo.InvariantCulture) + " more than once, got '" + seedList + "'");
+                seeds.Add(seed);
+            }
+            return seeds;
+        }
+
+        private static string Arg(string[] args, string name)
+        {
+            string prefix = name + "=";
+            foreach (string a in args)
+            {
+                if (a.StartsWith(prefix, StringComparison.Ordinal)) return a.Substring(prefix.Length);
+            }
+            return null;
+        }
+
+        private static int IntArg(string[] args, string name, int fallback)
+        {
+            string v = Arg(args, name);
+            int parsed;
+            return v != null && int.TryParse(v, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out parsed) ? parsed : fallback;
+        }
+    }
+}
