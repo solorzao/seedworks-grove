@@ -1395,7 +1395,8 @@ function crewWords(crew) {
 /* Who is at work on a game, and that something new may not be on their list. Between two agents it is Claude Code itself. */
 const whoIsOn = (slug) => { const crew = working().filter((a) => a.project === slug); return crew.length ? crewWords(crew) : "Claude Code is"; };
 const mayNot = (slug, what) => (working().filter((a) => a.project === slug).length > 1 ? "They may not come to " + what + " by themselves" : "It may not come to " + what + " by itself");
-const untouched = (s) => s.map.rows.length > 0 && s.map.rows.every((r) => r.state === "decide later") && !s.tickets.list.length && !s.requests.list.length;
+/* Nothing was said, asked for or decided in it yet. */
+const untouched = (s) => s.map.rows.length > 0 && s.map.rows.every((r) => r.state === "decide later") && !s.tickets.list.length && !s.requests.list.length && Object.values(s.gates.stages).every((g) => !g.ts);
 const namesOf = (slugs) => and([...new Set(slugs)].filter((slug) => gameOf(slug)).map((slug) => own(gameOf(slug).title)));
 /* The biggest words on the page. Nothing to decide is not the same as nothing to do: no agent starts by itself. So they
    say which of the two it is. rest: whoever reads this may lean back. */
@@ -2189,7 +2190,7 @@ function unsavedWords(n, out, from) {
    before the person begins. A bird sits there once nothing stands on the path any more. */
 function ending(list) {
   if (just || away() || unknown() || !studio.games.length) return null;
-  return list.some((s) => !s.quiet) ? ["Then you are done.", "Nothing else waits for your yes or no."] : past.length ? ["You are done.", "Nothing else waits for your yes or no."] : standing().rest ? ["Nothing to decide.", "Take a break, or go on below."] : null;
+  return list.some((s) => !s.quiet) ? ["Then you are done.", "Nothing else waits for your yes or no."] : past.length ? ["You are done.", "Nothing else waits for your yes or no."] : standing().rest ? ["Nothing to decide.", nextStep() ? "Take a break, or go on below." : "Take a break."] : null;
 }
 section("waiting", () => {
   const list = stops(), b = gone(), stays = away(), unsaved = onPath().length || just || stays ? 0 : studio.studio.unsaved, out = unsaved && studio.studio.taken_out, end = ending(list);
@@ -2224,7 +2225,8 @@ function opening(text, most) {
 const NEXT_BUTTON = { "work finished": ["Say if it is done", "finished"], "in progress": ["Carry on", "carry"] };
 const LEFT_TO_DO = ["not started", "in progress", "work finished"];  // as in the skill walk-the-map, "The end of a stage"
 /* What the page suggests for the game that is chosen, or nothing: then it is damaged, and that stands on the path; or
-   its gate waits, and that does too. on: the part of the map that is suggested, when it is one. */
+   its gate waits, and that does too; or somebody is at work who may be writing the plan, or the brief for the gate, and
+   a second one would be in their way. on: the part of the map that is suggested, when it is one. */
 function nextStep() {
   const s = state(), g = game(), say = (lead, what, why, go, more, ...acts) => ({ lead, what, why, go, more, acts: acts.filter(Boolean) });
   if (!g) return listBroken() ? null : say("", "Start your first game", "", "Look", el("p", "", "You say what it is called. The studio makes the folder and a map of what a small game needs."), commandButton("btn go", "next/new-game", "Start a new game", "new-game"));
@@ -2237,9 +2239,9 @@ function nextStep() {
   const { state: gate, by, note } = s.gates.stages[stage] || {}, part = map.rows.find((r) => r.id === map.next), mine = map.rows.filter((r) => r.stage === stage);
   if (gate === "rejected" && !(part && part.stage === stage)) return say("The gate of stage " + n, "Stage " + n + " was sent back", note ? (by === "human" ? "Your note: " : "The note: ") + cut(note, 240) : SENT_BACK, "Look",
     note ? el("p", "", SENT_BACK) : null, commandButton(go, "next/again", "Ask for the gate again", "gate", slug, stage));
-  if (stage === "slice" && ![s.tickets, s.requests].some((x) => x.list.length || x.problems.length)) return say("Suggested next", "The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built.", "Look",
+  if (stage === "slice" && ![s.tickets, s.requests].some((x) => x.list.length || x.problems.length)) return underWay(slug) ? null : say("Suggested next", "The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built.", "Look",
     null, commandButton(go, "next/plan", "Ask for the plan", "plan", slug));
-  if (!part || (mine.some(settled) && !mine.some((r) => LEFT_TO_DO.includes(r.state)))) return waits("gate", slug, stage) ? null : say("Stage " + n + " has all it needs", "Ask for the gate of stage " + n,
+  if (!part || (mine.some(settled) && !mine.some((r) => LEFT_TO_DO.includes(r.state)))) return waits("gate", slug, stage) || underWay(slug) ? null : say("Stage " + n + " has all it needs", "Ask for the gate of stage " + n,
     "You look at the game as a whole, and say whether it " + (n < studio.stages.length ? "goes on to the next stage." : "is finished."), "Ask for it", null, commandButton(go, "next/gate", "Ask for the gate", "gate", slug, stage), whole);
   const [label, name] = NEXT_BUTTON[part.state] || ["Start that", "start"];
   return Object.assign(say(untouched(s) ? "To begin with" : "Suggested next", part.title, untouched(s) ? "You are asked about it, and answer in your own words." : map.why, "Look", [el("p", "f", opening(map.what, 360)), map.has_file ? null : el("p", "soft small", "This game has no map of its own yet. The first mark makes it.")],

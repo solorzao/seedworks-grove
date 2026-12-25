@@ -482,7 +482,9 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('commandButton(go, "next/again", "Ask for the gate again", "gate", slug, stage)', step)
         self.assertIn('"The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built."', step)
         self.assertIn('commandButton(go, "next/plan", "Ask for the plan", "plan", slug)', step)
-        self.assertIn('return waits("gate", slug, stage) ? null : say("Stage " + n + " has all it needs", ', step)  # it stands on the path then
+        self.assertIn('x.problems.length)) return underWay(slug) ? null : say(', step)  # not a second time while it is being written
+        self.assertIn('nextStep() ? "Take a break, or go on below." : "Take a break."', self.made("ending"))
+        self.assertIn('return waits("gate", slug, stage) || underWay(slug) ? null : say("Stage " + n + " has all it needs", ', step)  # it stands on the path then, or its brief is being written
         self.assertIn('(n < studio.stages.length ? "goes on to the next stage." : "is finished.")', step)
         # what to do after a no is said in one place, for the answer to the click and for every day after it
         self.assertEqual(self.page.count("Tell Claude Code, opened in the studio folder, what should be different, and ask for this gate again after that."), 1)
@@ -493,6 +495,8 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(step.count("on: "), 1)
         self.assertIn("gate = step && step.on && !untouched(s) && s.gates.stages[s.stage_now];", self.section("next"))
         self.assertIn("next: (nextStep() || {}).on || null", self.section("map"))
+        # and above the plan nobody reads "Your first step": a game with a gate that was decided is not untouched
+        self.assertRegex(self.page, r"\nconst untouched = .+ && Object\.values\(s\.gates\.stages\)\.every\(\(g\) => !g\.ts\);\n")
 
     def test_a_stage_has_all_it_needs_by_the_rule_of_the_map(self):
         left = json.loads(re.search(r"\nconst LEFT_TO_DO = (\[.+?\]);", self.page).group(1))
