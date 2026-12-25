@@ -15,6 +15,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / ".claude" / "skills" / "walk-the-map" / "SKILL.md"
 EXAMPLE = SKILL.parent / "examples" / "falling-blocks-first-map.md"
+
+def told():
+    """The skill, and beside it the table of what the tool says."""
+    return "\n".join((SKILL.parent / name).read_text(encoding="utf-8") for name in ("SKILL.md", "what-the-tool-says.md"))
+
 COMMAND = ROOT / ".claude" / "commands" / "map.md"
 TOOLS = ROOT / "tools"
 MAP = ROOT / "catalog" / "game-map.json"
@@ -54,7 +59,7 @@ REGISTRY = ROOT / "CONTROLS.md"
 
 class SkillAndCommandTests(unittest.TestCase):
     def test_skill_front_matter(self):
-        text = read(SKILL)
+        text = told()
         self.assertTrue(text.startswith("---\nname: walk-the-map\ndescription: Use when "), text[:80])
         description = text.split("\n")[2]
         self.assertTrue(description.endswith("Also when `/map` is run."), description)
@@ -71,7 +76,7 @@ class SkillAndCommandTests(unittest.TestCase):
         self.assertIn("`/map` shows the map again at any time", text)
 
     def test_the_skill_uses_every_command_a_person_needs(self):
-        self.assertLessEqual({"show", "mark", "done", "reopen"}, subcommands(read(SKILL)))
+        self.assertLessEqual({"show", "mark", "done", "reopen"}, subcommands(told()))
 
     def test_every_quoted_command_is_one_the_tool_has(self):
         for path in (SKILL, EXAMPLE, COMMAND):
@@ -81,7 +86,7 @@ class SkillAndCommandTests(unittest.TestCase):
 
     def test_mark_lines_use_the_tools_three_words(self):
         marks = re.findall(r"python tools/game_map\.py mark --project-dir \S+ \S+ ([^\s`]+)([^`\n]*)",
-                           read(SKILL) + read(EXAMPLE))
+                           told() + read(EXAMPLE))
         self.assertTrue(marks)
         for word, rest in marks:
             with self.subTest(word=word):
@@ -113,7 +118,7 @@ class SkillAndCommandTests(unittest.TestCase):
                                       % titles["idea"]), last)
 
     def test_an_unfinished_request_can_be_carried_on_or_set_aside(self):
-        text = " ".join(read(SKILL).split())
+        text = " ".join(told().split())
         self.assertIn("On their no, ask one question:", text)
         self.assertIn("On a plain yes, reject the draft", text)  # never on anything less than the person's yes
         self.assertIn("On anything else change nothing", text)
@@ -122,7 +127,7 @@ class SkillAndCommandTests(unittest.TestCase):
         self.assertTrue(accepts("request", "reject"))
 
     def test_the_skill_says_where_open_work_is_named(self):
-        text = " ".join(read(SKILL).split())
+        text = " ".join(told().split())
         self.assertIn("also for a part still `decide later` or `not needed`", text)
         self.assertIn("named after `; open:` on that part's line", text)
         self.assertNotIn("request for a part shows as `in progress`", text)
@@ -197,7 +202,7 @@ class SkillAndCommandTests(unittest.TestCase):
 
     def test_a_damaged_file_is_put_right_in_the_conversation(self):
         """Not by the person, who may never have opened such a file, and not by an agent: the guard stops it (C28)."""
-        skill = flat(SKILL)
+        skill = " ".join(told().split())
         for said in ("**A damaged file.** You put it right, here in the conversation and on the person's word.",
                      "This is the one time that you write in `game-map.json` by hand",
                      "change that and nothing else", "`git checkout --ours -- <file>`", "`git show :3:<file>`",
@@ -210,7 +215,7 @@ class SkillAndCommandTests(unittest.TestCase):
                 self.assertNotIn(never, skill)
 
     def test_the_mark_rule_is_spelled_out(self):
-        text = read(SKILL)
+        text = told()
         self.assertIn("## A mark is the person's, never yours", text)
         for phrase in ('"start that"', '"just pick for me"', "silence", "written in a file",
                        "**Say it back first.**", 'Ask: "Is that right?"',
@@ -316,7 +321,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("none of them blocks the decision", text)
         self.assertIn("in all four stages", text)
         self.assertIn("only about the parts of that gate's own stage", text)
-        skill = read(SKILL)
+        skill = told()
         for name in ("Asking which parts the game needs", "Marking a part done"):
             with self.subTest(section=name):
                 self.assertIn('section "%s"' % name, text)
@@ -365,7 +370,7 @@ class WiringTests(unittest.TestCase):
         self.assertLess(text.index("## The part of the game map"), text.index("## Resuming"))
         self.assertIn("add `--part <part id>` to the same command", text)
         self.assertIn("| `part` | written by `new --part`", text)
-        self.assertIn("is not on the game map (catalog/game-map.json)", text)
+        self.assertIn("is not on the game map (catalog/game-map.json)", read(REFINE.with_name("what-the-tool-says.md")))
         self.assertIn("The person never types a part's id.", text)
         flat = " ".join(text.split())
         self.assertIn('If it is still "decide later", as every part of a new game is, open the draft and say once',
@@ -388,14 +393,14 @@ class WiringTests(unittest.TestCase):
 
     def test_the_builders_refusal_is_explained_for_a_whole_session_too(self):
         """With STUDIO_ROLE set in the terminal the person's own conversation meets the line that was written for an agent."""
-        row = next(line for line in read(SKILL).splitlines() if line.startswith("| `BLOCKED [C3]"))
+        row = next(line for line in told().splitlines() if line.startswith("| `BLOCKED [C3]"))
         self.assertIn("the builder ran this command, or this whole session is held to the builder's rules because "
                       "`STUDIO_ROLE` is set, to `builder` or to a word that is no role", row)
         self.assertIn("a session started without `STUDIO_ROLE` can", row)
 
     def test_the_guards_own_refusal_is_quoted_as_the_guard_says_it(self):
         said = "only the person says which parts a game needs and which of them are done"
-        self.assertIn("`BLOCKED [C28] ... %s. ...`" % said, read(SKILL))
+        self.assertIn("`BLOCKED [C28] ... %s. ...`" % said, told())
         self.assertIn('"C28 map contract (P6): %s"' % said, read(ROOT / "hooks" / "shell_guard.py"))
 
     def test_every_map_command_in_these_files_is_one_the_tool_has(self):

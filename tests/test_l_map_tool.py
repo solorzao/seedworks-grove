@@ -1292,7 +1292,7 @@ class SkillTableTests(MapBase):
         for runs in (self.marks, self.open_work, self.not_the_person, self.files_that_do_not_open, self.wrong_folders,
                      self.damaged_maps):
             runs()
-        table = SKILL.read_text(encoding="utf-8").split("| Tool output | Meaning | Do |\n|---|---|---|\n")[1]
+        table = SKILL.with_name("what-the-tool-says.md").read_text(encoding="utf-8").split("| Tool output | Meaning | Do |\n|---|---|---|\n")[1]
         rows = table.split("\n\n")[0].splitlines()
         self.assertGreater(len(rows), 25)
         for row in rows:

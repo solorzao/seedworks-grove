@@ -38,6 +38,11 @@ import ticket  # noqa: E402
 QA = REPO / ".claude" / "agents" / "qa.md"
 SKILL = REPO / ".claude" / "skills" / "run-experiment" / "SKILL.md"
 EXAMPLE = SKILL.parent / "examples" / "pong-rally-length.md"
+
+def told():
+    """The skill, and beside it the table of what the tool says."""
+    return "\n".join((SKILL.parent / name).read_text(encoding="utf-8") for name in ("SKILL.md", "what-the-tool-says.md"))
+
 COMMAND = REPO / ".claude" / "commands" / "experiment.md"
 LEFT_OUT = shutil.ignore_patterns("bin", "obj", ".godot", ".studio")
 DEFAULTS = {"ai_dead_zone": 1500, "ball_max_speed": 2200, "ball_speed_per_hit": 60,
@@ -645,7 +650,7 @@ class NewTests(ToolBase):
         rc, out, err = self.cli("new", "--ask", "q")
         self.assertEqual((rc, out), (1, ""))
         self.assertEqual(self.snapshot(), before)
-        self.assertIn("| `" + err.split("A.cs")[0], SKILL.read_text(encoding="utf-8"))
+        self.assertIn("| `" + err.split("A.cs")[0], told())
 
     def test_real_runner_turns_a_crash_into_a_failed_result(self):
         for error in (OSError("no exec"), subprocess.TimeoutExpired("dotnet", 5)):
@@ -2871,7 +2876,7 @@ class InterruptedTests(ToolBase):
     TOLD = "holds E-0001's pick, but E-0001 is not noted as applied"
 
     def test_the_skill_knows_the_line_of_a_cut_off_apply(self):
-        self.assertIn(self.TOLD, SKILL.read_text(encoding="utf-8"))
+        self.assertIn(self.TOLD, told())
 
     def test_the_qa_agent_knows_the_line_of_a_cut_off_apply(self):
         self.assertIn(self.TOLD, QA.read_text(encoding="utf-8"))
@@ -3926,7 +3931,7 @@ class TicketTests(Base):
 class QuotedCommandTests(ToolBase):
     def test_the_tool_takes_every_command_the_skill_quotes(self):
         """An option it does not know ends the program (argparse). These commands name no game, so nothing else happens."""
-        lines = re.findall(r"`python tools/experiment\.py ([^`]+)`", SKILL.read_text(encoding="utf-8"))
+        lines = re.findall(r"`python tools/experiment\.py ([^`]+)`", told())
         self.assertEqual({line.split()[0] for line in lines},
                          {"list", "new", "check", "approve", "run", "shortlist", "decide", "abandon", "apply"})
         for line in lines:
@@ -3940,8 +3945,8 @@ class QuotedCommandTests(ToolBase):
             text = path.read_text(encoding="utf-8")
             for word in ("StreamingAssets", "StudioPlay", "Library/", "Unity", "EditMode"):
                 self.assertNotIn(word, text, path)
-        for path in (SKILL, EXAMPLE):  # and where the numbers do lie is said
-            self.assertIn(experiment_schema.TUNING_FILE, path.read_text(encoding="utf-8"))
+        for text in (told(), EXAMPLE.read_text(encoding="utf-8")):  # and where the numbers do lie is said
+            self.assertIn(experiment_schema.TUNING_FILE, text)
 
 
 class SkillKnowsTheLinesTests(ToolBase):
@@ -3952,7 +3957,7 @@ class SkillKnowsTheLinesTests(ToolBase):
         or a variant for any other. A command is no such line. A longer quote may be a part of the line, a short one is all of
         it: a word or two stand in many lines."""
         found = []
-        for _, quote in re.findall(r"(?s)(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", SKILL.read_text(encoding="utf-8")):
+        for _, quote in re.findall(r"(?s)(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", told()):
             quote = " ".join(quote.split())
             if " " in quote and not re.match(r"python |git |abandon |ticket\.py |/", quote):
                 own = re.sub(r"\.\.\.|<[a-z' ]+>|[ERT]-[0-9]{4}|variant [a-z]", "", quote)
@@ -4386,7 +4391,7 @@ class RealDotnetTests(Base):
             self.assertIn("and about %.0f points" % points, line)
             if variant != "current":
                 self.assertIn("%.1f times as many as now" % (hits / rows["current"]["hits_per_point"]), line)
-        skill = SKILL.read_text(encoding="utf-8")  # its own small table is of the same runs: b there is c here
+        skill = told()  # its own small table is of the same runs: b there is c here
         for variant, row, values in (("current", "current", (60, 1200)), ("a", "a", (30, 1200)), ("b", "c", (60, 1600))):
             self.assertRegex(skill, r"(?m)^%s +%d +%d +%.2f$" % ((variant,) + values + (rows[row]["hits_per_point"],)))
         self.assertIn("rally has %.1f times as many hits as now" % (rows["a"]["hits_per_point"] / rows["current"]["hits_per_point"]), skill)
