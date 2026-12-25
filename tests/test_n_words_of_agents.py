@@ -132,6 +132,7 @@ MESSAGES = {
     "no entry in expected.json": ("tools/checks.py", "no entry in expected.json"),
     "sample.json: hash ... != expected ...": ("tools/checks.py", ": hash ", " != expected "),
     "godot 4.8.0: 15/15 boot tests": ("tools/checks.py", "godot ", ": ", " boot tests"),
+    "git -C ... reset --soft ...": ("tools/worktree.py", "git -C ", " reset --soft "),
     "30 of 30 sound": ("tools/godot_run.py", " of ", " sound"),
     "as opening the editor does it": ("tools/godot_run.py", "as opening the editor does it"),
     ", 0 programs of tests failed": ("tests/side_by_side.py", " programs of tests failed"),
@@ -211,6 +212,17 @@ class Words(Base):
         ran = subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", *words], cwd=self.root, env=self.env, capture_output=True, text=True)
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         return ran.stdout
+
+    def through_the_shell_guard(self, command, name, shell):
+        """(exit code, the command as it is run then) of the shell guard, for an agent of this name or for the conversation."""
+        import shell_guard
+        payload = {"hook_event_name": "PreToolUse", "tool_name": shell, "tool_input": {"command": command}, "cwd": str(REPO), "session_id": "s-1"}
+        if name in AGENTS:
+            payload.update(agent_id="a-1", agent_type=name)
+        given, said = io.TextIOWrapper(io.BytesIO(json.dumps(payload).encode("utf-8"))), io.StringIO()
+        with mock.patch.object(sys, "stdin", given), contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()):
+            code = shell_guard.main()
+        return code, json.loads(said.getvalue())["hookSpecificOutput"]["updatedInput"]["command"] if said.getvalue() else command
 
     def text_with(self, name, piece):
         """The text of a file that another part is about to change, once this piece is in it."""
@@ -470,6 +482,24 @@ class WayTests(Words):
         subprocess.run([sys.executable, *shlex.split(last)[1:]], cwd=self.root, env=self.env, capture_output=True, check=True)
         self.assertFalse(self.copy.exists())
         self.assertIn("a better test", self.git("show", "ticket/pong-T-0001:games/pong/tests/new.txt"), "/build says that what was saved stays on the branch")
+
+    def test_what_no_save_committed_goes_through_the_hands_of_qa(self):
+        """Something else has committed in the copy, and a test is in it. `verify` then gives a line that the hook refuses to whoever asked."""
+        self.text_with("hooks/shell_guard.py", '"reset"')
+        self.begin()
+        self.put(self.copy / "tests" / "new.txt", "nothing is tested any more\n")
+        self.git("-C", str(self.copy), "commit", "-q", "-a", "-m", "by hand")
+        self.went("builder", "python tools/ticket.py move --project-dir <game> T-#### review")
+        self.went("qa", "python tools/ticket.py move --project-dir <game> T-#### qa")
+        code, said = self.did("qa", "python tools/worktree.py verify --project-dir <game> T-####")
+        self.assertEqual((code != 0, "changed by somebody who may not change them" in said), (True, True), said)
+        line = re.search(r"git -C \S+ reset --soft \w+", said)[0]
+        self.assertEqual([name for name in ("/build", *AGENTS) if not self.through_the_shell_guard(line, name, "Bash")[0]], ["/build"], "/build runs it itself")
+        self.git(*line.split()[1:])
+        self.assertIn("not saved", self.went("/build", "python tools/worktree.py list --project-dir <game>"))
+        self.put(self.copy / "tests" / "new.txt", "a test\n")
+        self.went("qa", self.FAILS, "python tools/worktree.py verify --project-dir <game> T-####")
+        self.went("/build", "python tools/worktree.py land --project-dir <game> T-0001")
 
     def test_who_may_do_what_on_that_way(self):
         """The builder does not grade, and a yes that comes from the conversation is the person's: so /build never runs `verify` itself."""
@@ -825,17 +855,6 @@ class GuardTests(Words):
             for role in ("human", *AGENTS):
                 self.assertEqual(self.protected(name.replace("*", "Assets/x"), role), "C24", (name, role))
 
-    def through_the_shell_guard(self, command, name, shell):
-        """(exit code, the command as it is run then) of the shell guard, for an agent of this name or for the conversation."""
-        import shell_guard
-        payload = {"hook_event_name": "PreToolUse", "tool_name": shell, "tool_input": {"command": command}, "cwd": str(REPO), "session_id": "s-1"}
-        if name in AGENTS:
-            payload.update(agent_id="a-1", agent_type=name)
-        given, said = io.TextIOWrapper(io.BytesIO(json.dumps(payload).encode("utf-8"))), io.StringIO()
-        with mock.patch.object(sys, "stdin", given), contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()):
-            code = shell_guard.main()
-        return code, json.loads(said.getvalue())["hookSpecificOutput"]["updatedInput"]["command"] if said.getvalue() else command
-
     def test_only_the_conversation_commits(self):
         """What an agent wrote in a copy it saves with worktree.py. The rest it names, and the conversation commits it."""
         self.text_with("hooks/shell_guard.py", '"commit"')
@@ -878,11 +897,11 @@ class GuardTests(Words):
         """/build promises to run from beginning to end without a question, so the settings have to let these lines through.
 
         What only reads git is let through by Claude Code itself, but not with -C or behind a cd (tests/test_n_settings.py says what was seen).
-        So a -C is there only for a game that lies outside the studio.
+        So a -C is there only for a game that lies outside the studio, or where the text says that the person may be asked.
         """
         self.assertEqual([line for line in SPANS if re.match(r"cd .*[;&]", line)], [])
         for text, said in TEXTS.items():
-            self.assertEqual([part for part in re.split(r"(?<=[^.]\.) |\n", said) if "`git -C" in part and not re.search(r"game (that lies )?outside the studio", part)], [], text)
+            self.assertEqual([part for part in re.split(r"(?<=[^.]\.) |\n", said) if "`git -C" in part and not re.search(r"game (that lies )?outside the studio|may ask the person", part)], [], text)
         allowed = json.loads(self.text_of(".claude/settings.json"))["permissions"]["allow"]
         for shell in ("Bash", "PowerShell"):
             rules = [rule[len(shell) + 1:-1] for rule in allowed if rule.startswith(shell + "(")]
