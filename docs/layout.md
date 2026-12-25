@@ -283,7 +283,8 @@ for the pick of an experiment.
 | `blocked` | cannot go on, and the person hears why | back to where it was, or left as it is |
 
 `/build <game> T-0001` takes a ticket from `ready` to `done`. The person is not asked in between. The builder moves a
-ticket only to `building`, `review` and `blocked` (C12).
+ticket only to `building`, `review` and `blocked` (C12). The stage is kept in the game's own folder. A copy can show an
+older one, and the checks there go by the game's.
 
 `land` lets one ticket in at a time. It judges every commit once more by the role that saved it (C3, C5),
 brings the newest state of the game into the copy, runs every check on exactly what will land,

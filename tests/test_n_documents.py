@@ -65,7 +65,7 @@ COMING = (
     "tools/godot_run.py edit", "tools/godot_run.py sync", WHO_ASKS,
     "tools/experiment.py says not_the_person(", "tools/game_map.py says not_the_person(",
     "tools/checks.py says DEFAULT = tuple(NAMES)", "tools/checks.py says not started in Godot",
-    "tools/worktree.py says STUDIO_OWN", "hooks/protect_tests.py says C25",
+    "tools/worktree.py says STUDIO_OWN", "tools/factory_common.py says def own_game(", "hooks/protect_tests.py says C25",
     "hooks/protect_tests.py says .lmbake", "hooks/protect_tests.py says .remap", "templates/godot-game/.gitignore says /bugs/*/",
     "hooks/emit_event.py says PostToolBatch", ".claude/settings.json says PostToolBatch", "hooks/shell_guard.py says BY_HAND",
 )
@@ -766,6 +766,18 @@ class PromiseTests(studio_case.Base, Case):
             asked = self.hook("shell_guard.py", dict(call, hook_event_name="PreToolUse", **agent))
             self.assertEqual((asked.returncode, "BLOCKED [C12]" in asked.stderr), (0, False) if role == "human" else (2, True), role)
             self.assertIsNone(self.refused(self.game / "Assets" / "Sim" / "World.cs", role), role)
+
+    def test_a_tickets_stage_is_kept_in_the_game(self):
+        """docs/layout.md, of a copy whose ticket was committed before it went on."""
+        self.wait_for("tools/factory_common.py says def own_game(")
+        self.assertIn("The stage is kept in the game's own folder. A copy can show an older one, and the checks there go by the game's",
+                      flat(LAYOUT))
+        copy = self.game.parent / ".worktrees" / "demo-T-0001" / "demo"
+        (copy / "tickets").mkdir(parents=True)
+        for folder, stage in ((self.game, "done"), (copy, "ready")):
+            (folder / "game.json").write_text('{"slug": "demo"}', encoding="utf-8")
+            (folder / "tickets" / "T-0001.md").write_text("---\nid: T-0001\nstage: %s\n---\n" % stage, encoding="utf-8")
+        self.assertIn("stage: done", checks.request_schema.read_tickets(copy)["T-0001"])
 
     def test_what_lies_outside_is_nobodys(self):
         """CONTROLS.md, below C3, C5 and C12, asked for the builder as /build starts it."""
