@@ -570,10 +570,10 @@ class AbandonedTests(GameCase):
         nothing = [{"id": "a", "values": {"paddle_speed": 1200}, "tests": "changes nothing"}]
         self.put(draft(variants=nothing))
         self.assertEqual(self.problems(), ["E-0001: variant a changes nothing"])
-        self.assertEqual(es.record_problems(self.game, LIMITS), ["E-0001: variant a changes nothing"])
+        self.assertEqual(es._record_problems(self.game, LIMITS)[0], ["E-0001: variant a changes nothing"])
         self.put(draft(variants=nothing, status="abandoned", abandon_reason="needs code, not a number"))
         self.assertEqual(self.result(), ([], "1 experiment valid (1 abandoned); default values"))
-        self.assertEqual(es.record_problems(self.game, LIMITS), [])
+        self.assertEqual(es._record_problems(self.game, LIMITS)[0], [])
         self.put(draft(variants=[{"id": "a", "values": {"ball_spin": 5}, "tests": "spin"}], measures="x", fixed=None,
                        status="abandoned"))
         self.assertEqual(self.problems(), [])
@@ -628,7 +628,7 @@ class AbandonedTests(GameCase):
         self.put(draft("E-0002", question=""))
         self.put("{nope", "E-0003.json")
         self.put(draft("E-0004"), "E-4.json")
-        every = es.record_problems(self.game, LIMITS)
+        every = es._record_problems(self.game, LIMITS)[0]
         self.assertEqual(len(every), 4)
         self.assertEqual(es.open_problems(self.game, LIMITS), every[1:])
         self.assertEqual(es.open_problems(self.game), every[1:])

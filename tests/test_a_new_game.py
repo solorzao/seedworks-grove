@@ -365,16 +365,11 @@ class NewGameTests(NoOtherGit):
     def test_nothing_is_made_when_the_log_cannot_be_written(self):
         """The page would show the new game with what the log says of an older one with this name."""
         import new_game
-        import studio_events
-        for how in ("the log is held", "and the emitter is not there"):
-            with self.subTest(how), mock.patch.object(studio_events, "append_line", side_effect=OSError("held")), \
-                    mock.patch.object(new_game.fc, "_append_line", side_effect=OSError("held")):
-                with mock.patch.dict(sys.modules, {} if how == "the log is held" else {"studio_events": None}):
-                    with self.assertRaises(SystemExit) as stop:
-                        self.scaffold_quietly("g1")
-                self.assertIn("the event log, %s, could not be written, so nothing was made" % new_game.fc.events_path(), str(stop.exception))
-                self.assertIn("could not be written: held)", str(stop.exception))
-                self.assertFalse((self.tmp / "out").exists())
+        with mock.patch.object(new_game.fc, "_append_line", side_effect=OSError("held")), self.assertRaises(SystemExit) as stop:
+            self.scaffold_quietly("g1")
+        self.assertIn("the event log, %s, could not be written, so nothing was made" % new_game.fc.events_path(), str(stop.exception))
+        self.assertIn("could not be written: held)", str(stop.exception))
+        self.assertFalse((self.tmp / "out").exists())
         self.assertFalse((self.root / "studio.json").exists() and json.loads((self.root / "studio.json").read_text(encoding="utf-8"))["projects"])
 
     def test_a_name_that_the_log_knows_is_said(self):
@@ -559,7 +554,6 @@ class NewGameTests(NoOtherGit):
         self.assertEqual((target / "Assets" / "game-map.json").read_text(encoding="utf-8"), "{}")
 
     def test_a_game_map_that_cannot_be_written_warns_and_the_game_is_still_made(self):
-        import new_game
         import map_schema
         self.studio_map()
 

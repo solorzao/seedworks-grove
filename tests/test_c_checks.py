@@ -9,7 +9,6 @@ import contextlib
 import io
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -635,10 +634,8 @@ class CheckRunTests(unittest.TestCase):
         src = tests_cs.read_text(encoding="utf-8")
         self.assertEqual(src.count(first), 1)
         tests_cs.write_text(src.replace(first, first + f'            T("{name}", () => throw new Exception("{reason}")),\n'), encoding="utf-8")
-        r = checks.Runner(self.game)
-        if os.name != "nt":
-            r.env["LC_ALL"] = "de_DE.ISO-8859-1"
-        status, detail = checks.check_c8(r, False)
+        with mock.patch.dict(os.environ, {} if os.name == "nt" else {"LC_ALL": "de_DE.ISO-8859-1"}):
+            status, detail = checks.check_c8(checks.Runner(self.game), False)
         self.assertEqual(status, "fail", detail)
         self.assertIn(f"FAIL  {name}: Exception: {reason}", detail)
 
