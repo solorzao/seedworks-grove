@@ -1,7 +1,6 @@
 {
   "slug": "godot-game",
   "title": "Godot Game Template",
-  "company": "Seedworks Grove",
   "studio_version": "0.1.0",
   "engine": "godot",
   "godot_version": "4.8.0",

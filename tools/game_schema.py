@@ -29,7 +29,6 @@ NOT_IN_A_TITLE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]")
 REQUIRED = {
     "slug": "project id: lowercase letters, digits and dashes",
     "title": "display name of the game",
-    "company": "publisher name",
     "studio_version": "studio.json version the game was scaffolded with",
     "engine": "one of: " + ", ".join(ENGINES),
     "godot_version": "exact Godot version, three numbers, e.g. 4.8.0",

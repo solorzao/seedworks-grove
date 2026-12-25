@@ -429,7 +429,7 @@ class CliTests(GameCopy):
 
 
 class GameSchemaTests(unittest.TestCase):
-    GOOD = {"slug": "g", "title": "G", "company": "C", "studio_version": "0.1.0",
+    GOOD = {"slug": "g", "title": "G", "studio_version": "0.1.0",
             "engine": "godot", "godot_version": "4.8.0"}
 
     def test_game_schema_accepts_renderer(self):

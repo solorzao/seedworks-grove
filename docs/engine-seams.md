@@ -155,7 +155,9 @@ time limit catches it.
 In ordinary running .NET cleans up rarely, and we never saw the fault: not in 10 hours of play with
 the names, and not in 150 hours of play without them. So it would be rare, and very hard to find.
 Pong makes no such names once it has started. Every game keeps its names in `static readonly` fields, and C8 with
-`--godot` fails when one does not (`tools/godot_names.py`).
+`--godot` fails when one does not (`tools/godot_names.py`). It lets pass what Godot's own generated code makes: one
+name for each parameter of a class's methods when Godot loads the class, at the start and at every `new Enemy()` while
+no other Enemy is there. That is a handful now and then, not 60 in every frame.
 
 ## What a finished program will need
 

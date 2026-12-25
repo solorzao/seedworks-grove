@@ -75,8 +75,6 @@ class NewGameTests(NoOtherGit):
         self.assertEqual(game["slug"], "g1")
         import game_schema
         self.assertEqual(game_schema.validate(game), [])
-        named = new_game.scaffold("g2", "G2", self.tmp / "out2", root=self.root, company="Acme Games")
-        self.assertEqual(json.loads((named / "game.json").read_text(encoding="utf-8"))["company"], "Acme Games")
         with self.assertRaises(SystemExit):
             new_game.scaffold("g3", "  ", self.tmp / "out2", root=self.root)
         with self.assertRaises(SystemExit):
@@ -179,20 +177,18 @@ class NewGameTests(NoOtherGit):
         path, tpl = self.root / "studio.json", self.root / "templates" / "godot-game" / "game.json"
         tpl.parent.mkdir()
         good = json.loads(path.read_text(encoding="utf-8"))
-        for studio, template, title, company, said in (
-                ({"name": 5}, {}, "G", None, "'company' must be a non-empty string. It comes from name in %s and is 5" % path),
-                ({"name": "S"}, {}, "G", " ", "'company' must be a non-empty string. It comes from --company and is ' '"),
-                ({"version": 0.1}, {}, "G", None, "'studio_version' must be a non-empty string. It comes from version in %s and is 0.1" % path),
-                ({"engine": "unity"}, {}, "G", None, "'engine' must be one of: godot. It comes from engine in %s and is 'unity'" % path),
-                ({"godot_version": "4"}, {}, "G", None, ". It comes from godot_version in %s and is '4'" % path),
-                ({}, {"godot_version": "4"}, "G", None, ". It comes from godot_version in %s and is '4'" % tpl),
-                ({}, {}, " ", None, "'title' must be a non-empty string. It comes from --title and is ' '"),
-                ({}, {}, "K\udcf6ln", None, ". It comes from --title and is 'K\\udcf6ln'")):  # typed in an old code page
+        for studio, template, title, said in (
+                ({"version": 0.1}, {}, "G", "'studio_version' must be a non-empty string. It comes from version in %s and is 0.1" % path),
+                ({"engine": "unity"}, {}, "G", "'engine' must be one of: godot. It comes from engine in %s and is 'unity'" % path),
+                ({"godot_version": "4"}, {}, "G", ". It comes from godot_version in %s and is '4'" % path),
+                ({}, {"godot_version": "4"}, "G", ". It comes from godot_version in %s and is '4'" % tpl),
+                ({}, {}, " ", "'title' must be a non-empty string. It comes from --title and is ' '"),
+                ({}, {}, "K\udcf6ln", ". It comes from --title and is 'K\\udcf6ln'")):  # typed in an old code page
             with self.subTest(said):
                 path.write_text(json.dumps(dict(good, **studio)), encoding="utf-8")
                 tpl.write_text(json.dumps(template), encoding="utf-8")
                 with self.assertRaises(SystemExit) as stop:
-                    new_game.scaffold("g1", title, self.tmp / "out", root=self.root, company=company)
+                    new_game.scaffold("g1", title, self.tmp / "out", root=self.root)
                 self.assertIn("so nothing was made: ", str(stop.exception))
                 self.assertIn(said, str(stop.exception))
                 self.assertEqual((self.log(), (self.tmp / "out").exists()), ([], False))
@@ -365,16 +361,11 @@ class NewGameTests(NoOtherGit):
     def test_nothing_is_made_when_the_log_cannot_be_written(self):
         """The page would show the new game with what the log says of an older one with this name."""
         import new_game
-        import studio_events
-        for how in ("the log is held", "and the emitter is not there"):
-            with self.subTest(how), mock.patch.object(studio_events, "append_line", side_effect=OSError("held")), \
-                    mock.patch.object(new_game.fc, "_append_line", side_effect=OSError("held")):
-                with mock.patch.dict(sys.modules, {} if how == "the log is held" else {"studio_events": None}):
-                    with self.assertRaises(SystemExit) as stop:
-                        self.scaffold_quietly("g1")
-                self.assertIn("the event log, %s, could not be written, so nothing was made" % new_game.fc.events_path(), str(stop.exception))
-                self.assertIn("could not be written: held)", str(stop.exception))
-                self.assertFalse((self.tmp / "out").exists())
+        with mock.patch.object(new_game.fc, "_append_line", side_effect=OSError("held")), self.assertRaises(SystemExit) as stop:
+            self.scaffold_quietly("g1")
+        self.assertIn("the event log, %s, could not be written, so nothing was made" % new_game.fc.events_path(), str(stop.exception))
+        self.assertIn("could not be written: held)", str(stop.exception))
+        self.assertFalse((self.tmp / "out").exists())
         self.assertFalse((self.root / "studio.json").exists() and json.loads((self.root / "studio.json").read_text(encoding="utf-8"))["projects"])
 
     def test_a_name_that_the_log_knows_is_said(self):
@@ -559,7 +550,6 @@ class NewGameTests(NoOtherGit):
         self.assertEqual((target / "Assets" / "game-map.json").read_text(encoding="utf-8"), "{}")
 
     def test_a_game_map_that_cannot_be_written_warns_and_the_game_is_still_made(self):
-        import new_game
         import map_schema
         self.studio_map()
 
@@ -1009,13 +999,6 @@ class FilesTests(CommandBase):
         self.put(".gitattributes", "*.x -text\n")
         self.command("g3", "--title", "G", "--dest", str(self.tmp / "out"))
         self.assertEqual((self.tmp / "out" / "g3" / ".gitattributes").read_text(encoding="utf-8"), "*.x -text\n")
-
-    def test_the_company_is_the_studios_name_unless_another_one_is_given(self):
-        studio = json.loads((self.root / "studio.json").read_text(encoding="utf-8"))
-        (self.root / "studio.json").write_text(json.dumps(dict(studio, name="The Studio")), encoding="utf-8")
-        for slug, words, company in (("g1", (), "The Studio"), ("g2", ("--company", "Acme Games"), "Acme Games")):
-            self.command(slug, "--title", "G", *words)
-            self.assertEqual(json.loads((self.root / "games" / slug / "game.json").read_text(encoding="utf-8"))["company"], company)
 
     def test_a_title_that_begins_with_a_dash_is_a_title(self):
         for n, title in enumerate(("-Zero-", "--Zero", "-5", "--dest is no title")):

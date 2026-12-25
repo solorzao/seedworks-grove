@@ -17,7 +17,6 @@ import shutil
 import subprocess
 import sys
 import unittest
-from pathlib import Path
 from unittest import mock
 
 from studio_case import REPO

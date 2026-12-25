@@ -15,6 +15,7 @@ node.Name == "Player" all make at least one. So this does not read the text of t
 tools/godot_names.cs. What counts:
 
   text       a text is turned into a name
+  later      the same in a function that stands in a static field, such as Select(i => (StringName)$"slot_{i}")
   gives      a member of Godot's gives one, such as Node.Name, or makes one inside
   container  an Array or Dictionary of Godot's for names: it makes a new one each time one is read
   event      a signal with a name in it gets a method with +=
@@ -31,7 +32,9 @@ once: make the name in the line of the field. What it cannot see:
   code that an #if keeps out of the build it reads, which is the Debug build of this computer
   a method that takes a name, when the game calls it itself and a scene file connects it to a signal as well
   names that are made through reflection or `dynamic`
+  a method or a class of the game's own with a T in it, when a name takes the place of T
   a name that a static constructor makes and does not keep
+  what a function in a static field makes each time, when that function is one of Godot's or comes from a method with a T
 
 And it leaves out what a game cannot help: when a class of the game is loaded, Godot's generated code makes a name for each
 parameter of its methods and for each field that holds a node. In the template that is a dozen, at the start. A class is
@@ -58,7 +61,9 @@ READER = Path(__file__).resolve().with_suffix(".cs")
 LIMIT = 300  # seconds to build the reader, or to read a game. They take about 6 and 1
 WORDS = {
     "text": 'makes a name each time it runs ({where}). Keep it in a "static readonly {what}" field.',
-    "gives": "{what} gives a new name each time ({where}). Go by the node itself, or by a number or text of your own.",
+    "later": "makes a name in a function that stands in a static field ({where}) and may run again. Make the names in a loop in the "
+             "static constructor instead.",
+    "gives": "{what} can give a new name each time ({where}). Go by the node itself, or by a number or text of your own.",
     "container": "{what}: Godot's own containers give a new name each time one is read ({where}). Take a List or Dictionary of .NET's.",
     "event": "{what} hands in a new name at each call ({where}). Take it as a text: Connect(..., Callable.From<string>(...)).",
     "called": "Godot hands {what} a new name at each call ({where}). Let it take a text (string) instead.",
@@ -66,6 +71,14 @@ WORDS = {
     "export": "Godot makes a new name for {what} in each node. Export the other node itself, a number or a text instead.",
     "loose": '{what} can be given another name, and then the one made here is freed. Make it a "static readonly" field.',
 }
+# Only these two files lie in the folder in which the reader is built.
+PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net$(BundledNETCoreAppTargetFrameworkVersion)</TargetFramework>
+  </PropertyGroup>
+</Project>
+"""
 _reader = None  # the built reader, once there is one
 
 
@@ -74,17 +87,19 @@ def _build_reader(dotnet):
 
     In a new folder, once for each run of Python, and gone when that ends. `dotnet run <file>` would keep its build in the
     person's own folder: it then takes an old build for the new program when the file has an older time stamp, two first
-    starts at the same moment fail, and it leaves a compiler running. A copy of the file is built, alone in its folder,
-    because a file beside it called godot_names.csproj.user would change the program.
+    starts at the same moment fail, and it leaves a compiler running. `dotnet build <file>` leaves a folder there each time
+    as well. So a project is made of a copy of the file, and nothing lies beside it that could change it.
     """
     global _reader
     if _reader is None or not _reader.is_file():
         folder = Path(tempfile.mkdtemp(prefix="studio-names-"))
         atexit.register(shutil.rmtree, folder, True)
         shutil.copyfile(READER, folder / READER.name)
-        ran = godot_run.run([dotnet, "build", READER.name, "-c", "Debug", "-v:q", "-p:UseSharedCompilation=false", "-p:UseAppHost=false",
+        project = folder / (READER.stem + ".csproj")
+        project.write_text(PROJECT, encoding="utf-8")
+        ran = godot_run.run([dotnet, "build", project.name, "-c", "Debug", "-v:q", "-p:UseSharedCompilation=false", "-p:UseAppHost=false",
                              "-p:RunAnalyzers=false", *factory_common.DOTNET_RUN_ALONE, "--artifacts-path", folder / "out"], folder, LIMIT)
-        built = folder / "out" / "bin" / "debug" / (READER.stem + ".dll")
+        built = folder / "out" / "bin" / READER.stem / "debug" / (READER.stem + ".dll")
         if ran.code != 0 or not built.is_file():
             why = f"it did not end within {LIMIT} seconds" if ran.code is None else (ran.out + ran.err).strip()[-300:]
             raise Problem(f"tools/{READER.name} does not build: {why}")
@@ -158,11 +173,6 @@ def look(game_dir):
 
 
 def main(argv=None):
-    for stream in (sys.stdout, sys.stderr):  # a file may have a name that the console cannot show
-        try:
-            stream.reconfigure(errors="backslashreplace")
-        except (AttributeError, ValueError, OSError):
-            pass
     ap = argparse.ArgumentParser(description="Find the places where a game makes one of Godot's names while it runs.")
     ap.add_argument("game_dir")
     args = ap.parse_args(argv)
@@ -173,7 +183,7 @@ def main(argv=None):
         return 1
     for line in lines:
         print(line)
-    print(f"{len(lines)} found." if lines else "None found: the game makes no name of Godot's while it runs.")
+    print(f"{len(lines)} found." if lines else "None found: after the start, no code that this can see makes a name of Godot's.")
     return 1 if lines else 0
 
 
