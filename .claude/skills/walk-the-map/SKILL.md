@@ -321,7 +321,7 @@ part's question.
 Bash tool put their words in single quotes, and write an apostrophe in them as `'\''`. For
 PowerShell put them in single quotes too, and write an apostrophe as `''`; Windows PowerShell 5.1
 also needs a backslash in front of each double quote (`\"`). Words that begin with `-` go straight
-behind an equals sign: `--reason='- no time'`. Words that begin with `/` get a blank in front, or
+behind an equals sign: `--reason='-boring'`. Words that begin with `/` get a blank in front, or
 Bash on Windows makes a path of them; the tool takes the blank away. It prints back what arrived,
 as `reason: ...`. Hold that line against their words. If a sign is missing or was added, run the
 same `mark` once more with the quotes put right.

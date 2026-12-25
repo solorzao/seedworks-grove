@@ -203,7 +203,7 @@ class SkillAndCommandTests(unittest.TestCase):
         skill = flat(SKILL)
         for said in ("put their words in single quotes, and write an apostrophe in them as `'\\''`",
                      "write an apostrophe as `''`", 'a backslash in front of each double quote (`\\"`)',
-                     "`--reason='- no time'`", "Words that begin with `/` get a blank in front",
+                     "`--reason='-boring'`", "Words that begin with `/` get a blank in front",
                      "Hold that line against their words."):
             with self.subTest(said=said):
                 self.assertIn(said, skill)
@@ -406,6 +406,13 @@ class WiringTests(unittest.TestCase):
             self.assertIn("C28", text)
             self.assertIn("Never mark a part", text)
             self.assertIn("makes check C28 fail until the human reopens the part", text)
+
+    def test_the_builders_refusal_is_explained_for_a_whole_session_too(self):
+        """With STUDIO_ROLE set in the terminal the person's own conversation meets the line that was written for an agent."""
+        row = next(line for line in read(SKILL).splitlines() if line.startswith("| `BLOCKED [C3]"))
+        self.assertIn("the builder ran this command, or this whole session is held to the builder's rules because "
+                      "`STUDIO_ROLE` is set, to `builder` or to a word that is no role", row)
+        self.assertIn("a session started without `STUDIO_ROLE` can", row)
 
     @waits_for(ROOT / "hooks" / "shell_guard.py")
     def test_the_guards_own_refusal_is_quoted_as_the_guard_says_it(self):

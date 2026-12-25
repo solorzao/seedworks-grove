@@ -1273,8 +1273,22 @@ class SkillTableTests(MapBase):
 
     def run_all(self, *commands, folder=None):
         for argv in commands:
-            _, out, err = self.run_in(folder or self.game, *argv)
-            self.said += [line.strip() for line in (out + err).splitlines()]
+            rc, out, err = self.run_in(folder or self.game, *argv)
+            lines = [line.strip() for line in (out + err).splitlines()]
+            refused = any(line.startswith(("STOP ", "BLOCKED [", "PROBLEM ")) for line in lines)
+            self.assertEqual(rc, int(refused), (argv, lines))  # the sentence above the table
+            self.said += lines
+
+    def test_a_command_that_arrives_in_pieces_is_no_refusal(self):
+        """The skill called every refusal exit code 1. A sentence that the shell takes apart ends with 2 and `usage:`."""
+        self.assertIn("code 2 with `usage: ...` is no refusal", " ".join(SKILL.read_text(encoding="utf-8").split()))
+        before = self.file.read_bytes()
+        for argv in (("menus", "not-needed", "--reason", "-boring"), ("menus", "not-needed", "--reason", "it", "starts")):
+            err = io.StringIO()
+            with self.subTest(argv=argv), contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as stop:
+                game_map.main(["mark", "--project-dir", str(self.game)] + list(argv))
+            self.assertEqual((stop.exception.code, err.getvalue()[:7]), (2, "usage: "))
+        self.assertEqual((self.file.read_bytes(), self.log()), (before, []))
 
     def test_every_quoted_line_is_one_that_the_tool_says(self):
         for runs in (self.marks, self.open_work, self.not_the_person, self.files_that_do_not_open, self.wrong_folders,
