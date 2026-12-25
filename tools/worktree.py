@@ -304,14 +304,17 @@ def _deleted(folder):
     whole = str(folder)
     if os.name == "nt" and re.match(r"[A-Za-z]:", whole):
         whole = "\\\\?\\" + whole  # so Windows finds a file however long its path is
-    shutil.rmtree(whole, ignore_errors=True)
-    for path, _, names in os.walk(whole):  # it deletes no file that is marked as read-only
-        for file in [os.path.join(path, name) for name in names]:
-            with contextlib.suppress(OSError):
-                if not os.path.islink(file):  # what a link leads to is somebody else's
-                    os.chmod(file, stat.S_IWRITE | stat.S_IREAD)
-    shutil.rmtree(whole, ignore_errors=True)
-    return not folder.exists()
+    for pause in (0.2, 0.8, 0):  # a program may have a file open for a moment only, such as one that looks for viruses
+        shutil.rmtree(whole, ignore_errors=True)
+        if not folder.exists():
+            return True
+        for path, _, names in os.walk(whole):  # Windows deletes no file that is marked as read-only
+            for file in [os.path.join(path, name) for name in names]:
+                with contextlib.suppress(OSError):
+                    if not os.path.islink(file):  # what a link leads to is somebody else's
+                        os.chmod(file, stat.S_IWRITE | stat.S_IREAD)
+        time.sleep(pause)
+    return False
 
 
 # --------------------------------------------------------------------------- the game and its copies
