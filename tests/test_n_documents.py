@@ -205,6 +205,13 @@ def _keys(node, inside, seen=()):
     return got
 
 
+def _words(node):
+    """The texts that an argument can be: one, or both of "a" if ... else "b"."""
+    if isinstance(node, ast.IfExp):
+        return _words(node.body) + _words(node.orelse)
+    return [node.value] if isinstance(node, ast.Constant) and isinstance(node.value, str) else []
+
+
 @functools.lru_cache(maxsize=None)
 def written():
     """{type: {file: the fields of its data}} of every event that the code writes, and that agents are told to write."""
@@ -227,8 +234,7 @@ def written():
             given = [a for a in n.args] + [k.value for k in n.keywords if k.arg == "data"]
             if called == "note":  # tools/worktree.py: every keyword is a field
                 given.append(ast.Dict([ast.Constant(k.arg) for k in n.keywords], [k.value for k in n.keywords]))
-            kinds = [a.value for a in given if isinstance(a, ast.Constant) and isinstance(a.value, str)
-                     and EVENT_TYPE.fullmatch(a.value)][:1]
+            kinds = next((words for words in map(_words, given) if words and all(map(EVENT_TYPE.fullmatch, words))), [])
             fields = set()
             for a in given:
                 fields |= _keys(a, owner.get(n))
