@@ -638,8 +638,8 @@ class TuningTicketPartTests(ExperimentBase):
         self.assertEqual(self.call(ticket.move_ticket, self.game, "T-0001", "building")[0], 0)
         (self.game / "tickets" / "T-0001.md").unlink()
         rc, out, err = self.cli("apply", eid)
-        self.assertEqual((rc, out), (1, "E-0001: created T-0001 again (T-0001 was missing)\n"))
-        self.assertEqual((self.meta()["stage"], self.meta()["part"]), ("backlog", "controls"))
+        self.assertEqual((rc, out), (1, "E-0001: created T-0002 again (T-0001 was missing)\n"))  # no number comes twice
+        self.assertEqual([self.meta("T-0002")[key] for key in ("stage", "part")], ["backlog", "controls"])
         self.assertEqual(self.events_of("ticket.created")[-1]["data"]["part"], "controls")
 
     def test_a_leftover_ticket_is_used_with_the_label_it_has(self):

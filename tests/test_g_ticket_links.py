@@ -250,9 +250,9 @@ class TicketIdTests(Base):
         self.assertEqual(ticket.split_front_matter(text)[0]["stage"], "blocked")
         # two stage lines: the one that counted is the one that changes
         path.write_text("---\nstage: ready\nid: T-0001\nstage : qa\n---\nbody\nstage: x\n", encoding="utf-8")
-        rc, out, err = self.run_move("T-0001", "done")
-        self.assertEqual((rc, out), (0, "T-0001: qa -> done\n"))
-        self.assertEqual(path.read_text(encoding="utf-8"), "---\nstage: done\nid: T-0001\n---\nbody\nstage: x\n")
+        rc, out, err = self.run_move("T-0001", "blocked")
+        self.assertEqual((rc, out), (0, "T-0001: qa -> blocked\n"))
+        self.assertEqual(path.read_text(encoding="utf-8"), "---\nstage: blocked\nid: T-0001\n---\nbody\nstage: x\n")
 
     def test_move_refuses_a_ticket_without_front_matter(self):
         path = self.game / "tickets" / "T-0001.md"

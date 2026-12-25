@@ -24,16 +24,26 @@ requests and tickets labelled with the part (map_schema.rows); it is never store
 the file, changes one part and writes the whole file back, so each holds the file's lock
 (records.locked) from its read to its write: marks run at the same time all land, one after
 the other. One that cannot have the lock in LOCK_WAIT seconds stops and writes nothing; one whose
-lock file cannot be opened at all stops at once with the system's error. A tool cannot
-tell an agent from the person when STUDIO_ROLE is not set, and it does not refuse the other
-agent roles: the rule that only the person's own sentence marks a part is in the walk-the-map
-skill, as approval is for requests. With STUDIO_ROLE=builder (or a STUDIO_ROLE that names no
-role) the three are refused under C3 before any file is touched. `show`, `next`, `brief`,
-`check` and `affected` only read.
+lock file cannot be opened at all stops at once with the system's error. Only the person's own
+sentence marks a part, and the tool holds to that before any file is touched
+(factory_common.not_the_person): under C28 it refuses every agent, and everybody in a session of
+Claude Code where the studio's guards do not run, because nobody can tell an agent from the
+person there. With STUDIO_ROLE=builder (or a STUDIO_ROLE that names no role) the three are refused
+under C3. In a ticket's copy of the game (games/.worktrees/...) they stop: the copy has a map of
+its own, which goes when the copy goes. `show`, `next`, `brief`, `check` and `affected` only read,
+and are open to every role and in a copy.
+
+A `mark` with a reason prints the reason back as it was recorded, because a shell can take signs
+out of a sentence without a word.
 
 `show` also reads the event log for the gate.decided events of this game (the record /gate
 writes) and prints `gate decision recorded: <decision>` under the title of each stage that has
-one, so nobody is told again to decide a stage they have already decided.
+one, so nobody is told again to decide a stage they have already decided. Only a decision of the
+person's counts, as in tools/studio_events.py state.
+
+A request or a ticket file that nobody can read may hold open work on any part. `show`, `next`,
+`brief` and `affected` name each such file, `check` reports it, and `done` is refused until it can
+be read.
 
 `affected` is for the person who has just removed or renamed a part of the studio's map (and
 raised its version). It lists, for every game in studio.json, each part id the game still
@@ -41,7 +51,7 @@ names, in its game-map.json or on a request or ticket, that the studio map no lo
 game whose game-map.json cannot be read is listed too, as not checked. When studio.json itself
 is missing, cannot be read or has no "projects" list, no game was checked: that is a STOP and
 exit 1, never a clean answer.
-Nothing rewrites a game: the person mends each one by hand.
+Nothing rewrites a game: each one is mended by hand, on the person's word.
 
 Nothing here raises on a missing, unreadable or malformed file: every refusal is a message on
 stderr and exit 1, and a refusal writes nothing.
@@ -58,7 +68,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common as fc  # noqa: E402
 import map_schema  # noqa: E402
 import records  # noqa: E402
-import request_schema  # noqa: E402
 import ticket  # noqa: E402
 
 CHOICES = {"needed": "yes", "not-needed": "no", "later": "later"}  # the command's word: the file's
@@ -74,7 +83,12 @@ def _stop(message):
     return 1
 
 
-def _is_game_dir(project_dir):
+def _is_game_dir(project_dir, named=True):
+    """True for the folder of a game, else False after a STOP line.
+
+    named: its game.json has to say what the game is called, because the event log knows a game by that name
+    alone. Without it a mark would be logged for a game called "studio", and no decision at a gate would be found.
+    """
     try:
         is_dir = Path(project_dir).is_dir()
         ok = is_dir and (Path(project_dir) / "game.json").is_file()
@@ -84,7 +98,23 @@ def _is_game_dir(project_dir):
         _stop("%s is not a directory, so it cannot be a game" % (project_dir,))
     elif not ok:
         _stop("%s is not a game folder (no game.json)" % (project_dir,))
+    elif named:
+        path = Path(project_dir) / "game.json"
+        value, _, error = records.read_json(path)
+        slug = value.get("slug") if isinstance(value, dict) else None
+        if error is not None or not isinstance(slug, str) or not slug.strip():
+            _stop("%s cannot be used: %s" % (path, map_schema.unusable(path, error) if error is not None
+                                             else 'it has no "slug", the short name of the game'))
+            return False
     return ok
+
+
+def _in_a_copy(project_dir):
+    """True, after a STOP line, in a ticket's copy of the game: a mark made there would go when the copy goes."""
+    wrong = ticket.folder_problem(project_dir)
+    if wrong:
+        _stop(wrong.replace("and a ticket is kept", "and the game map is kept"))
+    return wrong is not None
 
 
 def _refuse(project_dir, part, message):
@@ -110,6 +140,15 @@ def _builder(project_dir, what):
     return True
 
 
+def _not_the_person(project_dir, part):
+    """True, after a C28 refusal, when this mark cannot be recorded as the person's own (P6)."""
+    why = fc.not_the_person("The mark on %s" % part)
+    if why:
+        _refuse(project_dir, part, "%s A part of the map is marked in the conversation or in such a terminal; the "
+                "dashboard only shows the map." % why)
+    return why is not None
+
+
 def _load(project_dir):
     """What every command starts with: (studio map, game file or None), or None after saying why."""
     if not _is_game_dir(project_dir):
@@ -128,9 +167,15 @@ def _load(project_dir):
 
 
 def _rows(project_dir, studio, game):
-    """map_schema.rows for this game: one row per part, in map order."""
-    return map_schema.rows(studio, game, request_schema.load_all(project_dir)[0],
-                           request_schema.read_tickets(project_dir))
+    """(map_schema.rows for this game, one row per part in map order; the files map_schema.read_work cannot read)."""
+    requests, tickets, unread = map_schema.read_work(project_dir)
+    return map_schema.rows(studio, game, requests, tickets), unread
+
+
+def _unread_lines(unread):
+    """What to print wherever the map is shown while a request or a ticket cannot be read; [] when all can."""
+    lines = ["- %s: %s" % found for found in unread]
+    return ["Work may be missing here, because this cannot be read:"] + lines if lines else []
 
 
 def _named(row):
@@ -151,9 +196,10 @@ def _not_a_stage(stage):
 
 # --------------------------------------------------------------------------- show, next, brief
 # The states in which open labelled work is named beside the state: "in progress", which is
-# that work, and the two the person's mark decides whatever work there is. Without the ids a
-# request or ticket labelled before anyone marked the part needed would be nowhere on the map.
-_NAMES_OPEN_WORK = (map_schema.IN_PROGRESS, map_schema.DECIDE_LATER, map_schema.NOT_NEEDED)
+# that work, and the three the person's mark decides whatever work there is. Without the ids a
+# request or ticket labelled before anyone marked the part needed, or after it was marked done,
+# would be nowhere on the map.
+_NAMES_OPEN_WORK = (map_schema.IN_PROGRESS, map_schema.DECIDE_LATER, map_schema.NOT_NEEDED, map_schema.DONE)
 
 
 def _open_shown(row):
@@ -168,16 +214,17 @@ def _state_shown(row):
     return shown + _open_shown(row)
 
 
-def _detail(studio, row, first_line, reason=None):
+def _detail(studio, row, unread, first_line, reason=None):
     part = map_schema.part_by_id(studio, row["id"])
     stage = next(s for s in studio["stages"] if s["id"] == part["stage"])
     lines = [first_line, "Stage: %s" % stage["title"], "State: %s" % _state_shown(row)]
     if reason:
         lines.append("Reason: %s" % reason)
+    lines += _unread_lines(unread)
     lines += ["", "What it is: %s" % part["what"], "Why it matters: %s" % part["why"],
               "Enough for now: %s" % part["enough"], "Often not needed when: %s" % part["often_not_needed_when"]]
     if part.get("answered_in"):
-        lines.append("Already answered in: %s" % part["answered_in"])
+        lines.append("Where the answer goes: %s" % part["answered_in"])
     if part["guides"]:
         lines.append("Guides: %s" % ", ".join(part["guides"]))
     lines += ["", "Starter questions:"]
@@ -190,7 +237,8 @@ def _gate_decisions(project_dir):
 
     Read from the event log: the gate.decided events /gate records, the same ones
     tools/studio_events.py state reads. A stage with no such event is not in the result. As
-    there, a game that was made again under its old name starts from nothing.
+    there, only what the person decided counts, and a game that was made again under its old
+    name starts from nothing.
     """
     slug = ticket.slug_of(project_dir)
     found = {}
@@ -199,6 +247,8 @@ def _gate_decisions(project_dir):
         if event.get("type") == "project.created" and event.get("project") == slug:
             found = {}
         if event.get("type") != "gate.decided" or event.get("project") != slug or not isinstance(data, dict):
+            continue
+        if event.get("actor") != "human":
             continue
         gate, decision = data.get("gate"), data.get("decision")
         if isinstance(gate, str) and gate in map_schema.STAGES and decision in GATE_DECISIONS:
@@ -212,12 +262,12 @@ def show(project_dir, part=None):
     if found is None:
         return 1
     studio, game = found
-    all_rows = _rows(project_dir, studio, game)
+    all_rows, unread = _rows(project_dir, studio, game)
     if part is not None:
         row = _find(all_rows, part)
         if row is None:
             return 1
-        print(_detail(studio, row, "Part: %s" % _named(row)))
+        print(_detail(studio, row, unread, "Part: %s" % _named(row)))
         return 0
     pick = map_schema.next_part(all_rows)
     decided = _gate_decisions(project_dir)
@@ -234,6 +284,8 @@ def show(project_dir, part=None):
                 continue
             print("  %s %-19s  %s%s" % ("->" if row is pick else "  ", row["state"], _named(row), _open_shown(row)))
     print("")
+    if unread:
+        print("\n".join(_unread_lines(unread) + [""]))
     if pick is None:
         print(NOTHING_LEFT)
     else:
@@ -248,11 +300,12 @@ def next_part(project_dir):
     if found is None:
         return 1
     studio, game = found
-    pick = map_schema.next_part(_rows(project_dir, studio, game))
+    all_rows, unread = _rows(project_dir, studio, game)
+    pick = map_schema.next_part(all_rows)
     if pick is None:
-        print(NOTHING_LEFT)
+        print("\n".join([NOTHING_LEFT] + _unread_lines(unread)))
         return 0
-    print(_detail(studio, pick, "Suggested next: %s" % _named(pick), map_schema.WHY_NEXT[pick["state"]]))
+    print(_detail(studio, pick, unread, "Suggested next: %s" % _named(pick), map_schema.WHY_NEXT[pick["state"]]))
     return 0
 
 
@@ -272,14 +325,14 @@ def brief(project_dir, gate):
 
     def line(row):
         if row["state"] == map_schema.DONE and row["done"]["stage"] in order[:at]:
-            shown = "confirmed at %s; still right?" % row["done"]["stage"]
+            shown = "confirmed at %s%s; still right?" % (row["done"]["stage"], _open_shown(row))
         elif row["state"] == map_schema.IN_PROGRESS:
             shown = "%s (open: %s)" % (row["state"], ", ".join(row["open"]))
         else:
             shown = _state_shown(row)  # "not needed (<reason on one line>)", else the state word; then open work
         return "- %s: %s" % (row["title"], shown)
 
-    all_rows = _rows(project_dir, studio, game)
+    all_rows, unread = _rows(project_dir, studio, game)
     print("Parts for the %s gate" % gate)
     for row in all_rows:
         if row["stage"] == gate:
@@ -290,6 +343,8 @@ def brief(project_dir, gate):
         print("From earlier stages")
         for row in earlier:
             print(line(row))
+    for said in _unread_lines(unread):
+        print(said)
     print("Waits for a later stage: %s" % studio["stages"][at]["leaves_out"])
     print("Unfinished parts do not stop the gate. You decide.")
     return 0
@@ -300,11 +355,14 @@ def _change(project_dir, part, what, change):
     """Run one of mark, done and reopen: what the three share. Returns the exit code.
 
     In this order: the folder is a game (a folder that is no game has no roles); the builder
-    is refused under C3, before any file is touched; then, holding the file's lock from the
+    is refused under C3, and under C28 whoever cannot be the person; the folder is the game's own
+    and no ticket's copy, all before any file is touched; then, holding the file's lock from the
     read to the write, both maps are read, the part is found, and change(studio map, game file
-    or None, the part's row) does the rest. what names the command for the C3 refusal.
+    or None, the part's row, the files nobody can read) does the rest. what names the command for
+    the C3 refusal.
     """
-    if not _is_game_dir(project_dir) or _builder(project_dir, what):
+    if (not _is_game_dir(project_dir) or _builder(project_dir, what) or _not_the_person(project_dir, part)
+            or _in_a_copy(project_dir)):
         return 1
     try:
         with records.locked(map_schema.game_map_path(project_dir), LOCK_WAIT):
@@ -312,8 +370,9 @@ def _change(project_dir, part, what, change):
             if found is None:
                 return 1
             studio, game = found
-            row = _find(_rows(project_dir, studio, game), part)
-            return 1 if row is None else change(studio, game, row)
+            all_rows, unread = _rows(project_dir, studio, game)
+            row = _find(all_rows, part)
+            return 1 if row is None else change(studio, game, row, unread)
     except records.Busy as e:
         return _stop("%s was not changed: %s" % (part, e))
 
@@ -372,12 +431,16 @@ def _save(project_dir, studio, game, part, entry):
 
 
 def _emit(project_dir, kind, summary, data):
-    fc.emit(kind, summary, project=ticket.slug_of(project_dir), actor=fc.current_role(), data=data)
+    """Log what the file now says. The file is what counts: a log that cannot be written is said and stops nothing."""
+    event = fc.emit(kind, summary, project=ticket.slug_of(project_dir), actor=fc.current_role(), data=data)
+    why = fc.not_written(event)
+    if why:
+        sys.stderr.write("NOTE %s: this counts, but it is not in the event log: %s\n" % (data["part"], why))
 
 
 def mark(project_dir, part, choice, reason=None):
     """Record whether the game needs a part. Returns 0, or 1 when refused."""
-    def change(studio, game, row):
+    def change(studio, game, row, _unread):
         needed = CHOICES[choice]
         said = reason.strip() if isinstance(reason, str) else ""
         if needed == "no" and not said:
@@ -399,6 +462,8 @@ def mark(project_dir, part, choice, reason=None):
         _emit(project_dir, "map.marked", "%s: %s%s" % (part, word, ": " + records.one_line(said) if said else ""),
               {"part": part, "needed": needed, "reason": said})
         print("%s: %s" % (part, word))
+        if said:  # what the shell left of the person's words
+            print("reason: %s" % records.one_line(said))
         return 0
 
     return _change(project_dir, part, "mark %s %s" % (part, choice), change)
@@ -412,7 +477,7 @@ def _next_seq(game):
 
 def done(project_dir, part, stage=None):
     """Record the person's word that a part is done for a stage. Returns 0, or 1 when refused."""
-    def change(studio, game, row):
+    def change(studio, game, row, unread):
         order, own = list(map_schema.STAGES), row["stage"]
         # a plain `done <part>` (no --stage) never moves a later stage's mark back
         for_stage = own if stage is None else stage
@@ -427,6 +492,10 @@ def done(project_dir, part, stage=None):
         if row["open"]:
             return _refuse(project_dir, part, "%s still has open work (%s); finish it or close it first"
                            % (part, ", ".join(row["open"])))
+        if unread:
+            return _refuse(project_dir, part, "%s cannot be marked done now: there may be open work on it in what "
+                           "cannot be read (%s); put that right first, `check` says what is wrong"
+                           % (part, ", ".join(name for name, _ in unread)))
         if row["done"] and stage is None and order.index(row["done"]["stage"]) > order.index(for_stage):
             for_stage = row["done"]["stage"]  # confirmed for a later stage already: that mark stands
         if row["done"] and row["done"]["stage"] == for_stage:
@@ -447,7 +516,7 @@ def done(project_dir, part, stage=None):
 
 def reopen(project_dir, part):
     """Clear a part's done mark, on the person's word. Returns 0, or 1 when refused."""
-    def change(studio, game, row):
+    def change(studio, game, row, _unread):
         if not row["done"]:
             return _stop("%s is not marked done, so there is nothing to reopen" % part)
         if not _save(project_dir, studio, game, part, _entry(row, done=None)):
@@ -462,7 +531,7 @@ def reopen(project_dir, part):
 # --------------------------------------------------------------------------- check
 def check(project_dir):
     """Report exactly what check C28 reports. Returns 1 when there is a problem."""
-    if not _is_game_dir(project_dir):
+    if not _is_game_dir(project_dir, named=False):  # what the game is called is C7's to check
         return 1
     problems, detail = map_schema.contract_problems(project_dir)
     for problem in problems:
@@ -475,34 +544,35 @@ def check(project_dir):
 
 # --------------------------------------------------------------------------- affected
 def _strays(game_dir, known):
-    """What one game names that the studio map does not have: lines without the game's name.
+    """What of one game cannot be read, and what it names that the studio map does not have.
 
-    Its game-map.json is read as it is, not validated: a file that names such a part is not
-    valid, and that is the very thing to list. A file that is there but cannot be read, or
-    holds no parts object, gets a line saying it was not checked, so the game is named and not
-    counted as clean. Then every label on a request or a ticket, whatever its status.
+    Two lists of lines without the game's name. Its game-map.json is read as it is, not
+    validated: a file that names such a part is not valid, and that is the very thing to list.
+    A file that is there but cannot be read, a game-map.json without a parts object too, gets a
+    line saying it was not checked, so the game is named and not counted as clean. Then every
+    label on a request or a ticket, whatever its status.
     """
-    lines = []
-    value, _, error = records.read_json(map_schema.game_map_path(game_dir))
+    named, path = [], map_schema.game_map_path(game_dir)
+    requests, tickets, unread = map_schema.read_work(game_dir)
+    value, _, error = records.read_json(path)
     parts = value.get("parts") if error is None and isinstance(value, dict) else None
     if isinstance(parts, dict):
-        lines += ["%s names %r" % (map_schema.MAP_FILE, pid) for pid in parts if pid not in known]
+        named += ["%s names %r" % (map_schema.MAP_FILE, pid) for pid in parts if pid not in known]
     elif not isinstance(error, FileNotFoundError):  # there, and its parts cannot be known
-        why = 'it is not a JSON object with a "parts" object' if error is None else records.one_line(error)
-        lines.append("%s could not be read, so it was not checked: %s" % (map_schema.MAP_FILE, why))
-    requests = request_schema.load_all(game_dir)[0]
-    for record_id, label in map_schema.labels(requests, request_schema.read_tickets(game_dir)):
+        unread.insert(0, (map_schema.MAP_FILE, 'it is not a JSON object with a "parts" object' if error is None
+                          else records.one_line(map_schema.unusable(path, error))))
+    for record_id, label in map_schema.labels(requests, tickets):
         if label not in known:
-            lines.append("%s%s is labelled %r" % (record_id, ".json" if record_id in requests else "", label))
-    return lines
+            named.append("%s%s is labelled %r" % (record_id, ".json" if record_id in requests else "", label))
+    return ["%s could not be read, so it was not checked: %s" % found for found in unread], named
 
 
 def affected():
     """After a part was removed or renamed: the games of studio.json that still name it.
 
-    Reads only: nothing is rewritten and no event is emitted. One line per stray id, then one
-    closing line. Returns 0, or 1 when the studio's map cannot be used or studio.json gives
-    no list of games.
+    Reads only: nothing is rewritten and no event is emitted. One line per file that cannot be
+    read and per stray id, then one closing line. Returns 0, or 1 when the studio's map cannot
+    be used or studio.json gives no list of games.
     """
     studio, problems = map_schema.read_map()
     if studio is None:
@@ -517,7 +587,7 @@ def affected():
                else ("cannot be read: %s" if isinstance(error, OSError) else "is not valid JSON: %s")
                % records.one_line(error))
         return _stop("the games could not be listed, so none was checked: studio.json %s" % why)
-    looked = hit = 0
+    looked = hit = unsure = 0
     for project in projects:
         if not isinstance(project, dict):
             continue
@@ -530,18 +600,21 @@ def affected():
         if not is_game:
             print("%s: not looked at: %s is not a game folder" % (slug, path))
             continue
-        lines = _strays(game_dir, known)
-        for line in lines:
+        unread, named = _strays(game_dir, known)
+        for line in unread + named:
             print("%s: %s" % (slug, line))
         looked += 1
-        hit += bool(lines)
-    games = "%d game%s looked at." % (looked, "" if looked == 1 else "s")
-    if not hit:
-        print("%s None names a part the studio map (version %s) does not have." % (games, studio["version"]))
+        hit += bool(named)
+        unsure += bool(unread)
+    said = "%d game%s looked at." % (looked, "" if looked == 1 else "s")
+    if hit:
+        said += (" %d name%s a part the studio map (version %s) does not have. Nothing mends a game for you: in each "
+                 "one, delete or rename the entry in %s and correct the part on each record, by hand."
+                 % (hit, "s" if hit == 1 else "", studio["version"], map_schema.MAP_FILE))
     else:
-        print("%s %d name%s a part the studio map (version %s) does not have. Nothing mends a game for you: "
-              "in each one, delete or rename the entry in %s and correct the part on each record, by hand."
-              % (games, hit, "s" if hit == 1 else "", studio["version"], map_schema.MAP_FILE))
+        said += " None names a part the studio map (version %s) does not have%s." % (
+            studio["version"], ", as far as the files can be read" if unsure else "")
+    print(said + (" Put right what could not be read, then run this again." if unsure else ""))
     return 0
 
 

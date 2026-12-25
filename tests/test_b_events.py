@@ -219,17 +219,22 @@ class TestEmitRead(EnvCase):
 
     def test_what_can_be_measured_again_goes_to_the_trace(self):
         """In the cloud the machine is thrown away: what a person decided is kept in git, and a list of tool calls is not."""
-        self.assertEqual(se.TRACE_TYPES, ("tool.used", "agent.started", "agent.stopped", "check.run", "control.blocked"))
-        se.emit("gate.decided", "yes", project="p", actor="human")
-        for kind in se.TRACE_TYPES:
-            se.emit(kind, kind, project="p")
-        se.emit("ticket.moved", "T-0001: ready -> building", project="p", ticket="T-0001")
-        self.assertEqual([e["type"] for e in se.read_events(se.log_path())], ["gate.decided", "ticket.moved"])
-        self.assertEqual([e["type"] for e in se.read_events(se.trace_path())], list(se.TRACE_TYPES))
-        both = ["gate.decided", *se.TRACE_TYPES, "ticket.moved"]
-        self.assertEqual([e["type"] for e in se.read_events()], both)
-        self.assertEqual([e["type"] for e in fc.read_events_raw()], both)
-        self.assertEqual([e["type"] for e in se.read_log(tool_calls=False)[0]], [t for t in both if t != "tool.used"])
+        traced = ("tool.used", "agent.started", "agent.stopped", "check.run", "control.blocked")
+        self.assertEqual(se.TRACE_TYPES, traced)
+        for emit in (se.emit, fc.emit):  # a tool goes through the one, a hook through the other
+            with self.subTest(emit.__module__):
+                emit("gate.decided", "yes", project="p", actor="human")
+                for kind in traced:
+                    emit(kind, kind, project="p")
+                emit("ticket.moved", "T-0001: ready -> building", project="p", ticket="T-0001")
+                self.assertEqual([e["type"] for e in se.read_events(se.log_path())], ["gate.decided", "ticket.moved"])
+                self.assertEqual([e["type"] for e in se.read_events(se.trace_path())], list(traced))
+                both = ["gate.decided", *traced, "ticket.moved"]
+                self.assertEqual([e["type"] for e in se.read_events()], both)
+                self.assertEqual([e["type"] for e in fc.read_events_raw()], both)
+                self.assertEqual([e["type"] for e in se.read_log(tool_calls=False)[0]], [t for t in both if t != "tool.used"])
+                for path in (se.log_path(), se.trace_path(), se.trace_path().with_name("kept.jsonl")):
+                    path.unlink()
 
     def test_that_a_budget_was_used_up_is_kept(self):
         """The calls themselves are in the trace. On the next machine a ticket would begin with a whole new cap (C14)."""
@@ -503,6 +508,14 @@ class TestSecondCopy(EnvCase):
         with mock.patch("builtins.open", held), mock.patch.object(fc.time, "sleep"):
             se.emit("note", "c")
         self.assertEqual(self.summaries(self.log), ["a", "b", "c"])
+
+    def test_a_long_log_gets_back_only_what_is_missing(self):
+        """STUDIO_EVENTS alone makes one file of log and trace. Only the end of that was looked at, so all before it seemed to be missing."""
+        os.environ.update(STUDIO_EVENTS=str(self.log))
+        with mock.patch.object(fc, "_TRACE_END", 300):
+            for n in range(9):
+                se.emit("note", str(n))
+        self.assertEqual([len(path.read_bytes().splitlines()) for path in (self.log, self.copy)], [9, 9])
 
     def test_a_copy_that_cannot_be_written_stops_nothing(self):
         se.emit("note", "a")

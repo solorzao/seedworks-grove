@@ -30,9 +30,11 @@ PARTS = ("idea", "controls", "real-look", "known-problems")  # one per stage, in
 STUDIO = "catalog/game-map.json: "
 GAME = "game-map.json: "
 NOT_A_PART = "part 'warp-drive' is not on the game map (catalog/game-map.json)"
-UNKNOWN = GAME + ("part 'warp-drive': is not a part of the studio map; the person deletes this entry by hand, "
-                  "or renames it to the part's new id (python tools/game_map.py affected lists every one)")
+UNKNOWN = GAME + ("part 'warp-drive': is not a part of the studio map; once the person says so, delete this entry, "
+                  "or rename it to the part's new id (python tools/game_map.py affected lists every one)")
 NO_REASON = GAME + "part 'real-look': 'reason' must say why the part is not needed"
+UNREAD = "; until it can be read, nobody can tell which part it is about and whether its work is open"
+NO_FRONT = "tickets/T-0001.md: it does not begin with a line ---, its fields and a second line ---" + UNREAD
 NO_GUIDE = STUDIO + "part 'real-look': guide 'lighting' has no topic file catalog/godot/lighting.json"
 EVERY = ("--controls", ",".join(checks.NAMES))  # a run without --controls does checks.DEFAULT, which may be shorter
 
@@ -195,6 +197,35 @@ class ContractTests(GameCase):
         self.assertEqual(self.problems(), [done_early("controls", "slice", "concept"),
                                            done_open("controls", "concept", "T-0001")])
 
+    def test_a_ticket_or_a_request_that_nobody_can_read(self):
+        """It may be open work on any part. Passing over it, the check called a map sound with a part done too early."""
+        self.marks(controls=mark("yes", done={"stage": "slice", "seq": 3}))
+        self.ticket("T-0001", "controls", "building")
+        path = self.game / "tickets" / "T-0001.md"
+        path.write_text("\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
+        self.assertEqual(self.result(), ([NO_FRONT], ""))
+        whole = (self.game / "game-map.json").read_bytes()
+        (self.game / "game-map.json").unlink()  # no part is marked done, so there is nothing that the file could prove wrong
+        self.assertEqual(self.result(), ([], "no game map"))
+        (self.game / "game-map.json").write_bytes(whole)
+        path.unlink()
+        self.request("R-0001", "controls")
+        path = self.game / "requests" / "R-0001.json"
+        path.write_text("<<<<<<< HEAD\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
+        (problem,) = self.problems()
+        self.assertTrue(problem.startswith("requests/R-0001.json: not valid JSON: git could not put two versions"), problem)
+        self.assertTrue(problem.endswith(UNREAD), problem)
+
+    def test_a_ticket_with_two_versions_of_its_stage_holds_a_done_part_open(self):
+        self.marks(controls=mark("yes", done={"stage": "slice", "seq": 3}))
+        self.ticket("T-0001", "controls", "done")
+        path = self.game / "tickets" / "T-0001.md"
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "stage: done\n", "<<<<<<< HEAD\nstage: building\n=======\nstage: done\n>>>>>>> other\n"), encoding="utf-8")
+        open_work, unread = self.problems()
+        self.assertEqual(open_work, done_open("controls", "slice", "T-0001"))
+        self.assertTrue(unread.startswith("tickets/T-0001.md: git could not put two versions"), unread)
+
     def test_open_work_on_another_part_does_not_touch_a_done_mark(self):
         self.marks(idea=mark("yes", done={"stage": "concept", "seq": 1}), controls=mark("yes"))
         self.ticket("T-0001", "controls", "building")
@@ -216,14 +247,15 @@ class ContractTests(GameCase):
         self.ticket("T-0004", "warp-drive")
         self.assertEqual(self.result(), (["T-0004: " + NOT_A_PART], ""))
 
-    def test_problems_come_in_order_game_file_then_done_marks_then_labels(self):
+    def test_problems_come_in_order_game_file_then_done_marks_then_unread_files_then_labels(self):
         self.marks(idea=mark("yes", done={"stage": "concept", "seq": 1}),
                    controls=mark("yes", done={"stage": "slice", "seq": 2}))
-        self.ticket("T-0001", "controls")
+        (self.game / "tickets" / "T-0001.md").write_text("", encoding="utf-8")
         self.ticket("T-0002", "idea")
         self.ticket("T-0003", "warp-drive")
+        self.ticket("T-0004", "controls")
         self.assertEqual(self.problems(), [done_open("idea", "concept", "T-0002"),
-                                           done_open("controls", "slice", "T-0001"), "T-0003: " + NOT_A_PART])
+                                           done_open("controls", "slice", "T-0004"), NO_FRONT, "T-0003: " + NOT_A_PART])
 
     def test_a_broken_game_file_is_reported_and_its_done_marks_are_not_judged(self):
         self.marks(controls=mark("yes", done={"stage": "slice", "seq": 2}), warp_drive=mark("yes"))
@@ -354,7 +386,8 @@ class MainTests(unittest.TestCase):
         self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
 
     def test_default_is_the_three_fast_checks_or_every_check(self):
-        """C28 joins the default run together with C25 and C27, never one of them alone."""
+        """C28 joins the default run together with C25 and C27, never one of them alone. Once the studio is whole it is
+        in: tests/test_l_map_words.py holds that."""
         code, out, _ = self.main()
         self.assertEqual(code, 0)
         self.assertEqual([c for c, _ in self.ran], list(checks.DEFAULT))

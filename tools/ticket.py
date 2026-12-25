@@ -40,8 +40,9 @@ same moment all land on its list.
 
 A ticket id on the command line names a file, so `move` accepts only an id of the form the
 tool hands out (T-0001; see tools/records.py) and refuses anything else before touching a
-file. `move` changes the `stage` line in the ticket's front matter and nothing else. Two
-moves of one ticket take turns, so the log has them in the order in which they happened.
+file. `move` changes the `stage` line in the ticket's front matter and nothing else; only a
+byte order mark in front of the text goes. Two moves of one ticket take turns, so the log has
+them in the order in which they happened.
 
 A number is given out once. A new ticket gets the one behind the highest that this game has
 had: in its folder, in the event log since the game was begun, and in the copies of its tickets.
@@ -213,8 +214,8 @@ def folder_problem(project_dir):
     if own:
         return "%s holds no game.json. The game's own folder is %s." % (_as_typed(folder), _as_typed(own))
     games = [_as_typed(g.resolve()) for g in games if (g / "game.json").is_file()]
-    return "%s holds no game.json, so it is no game's folder. %s" % (
-        _as_typed(folder), "The games of this studio are: %s." % ", ".join(games) if games else "This studio has no game yet.")
+    known = "The games of this studio are: %s." % ", ".join(games) if games else "This studio has no game yet."
+    return "%s holds no game.json, so it is no game's folder. %s" % (_as_typed(folder), known)
 
 
 def _told(project_dir):
@@ -239,7 +240,7 @@ def _in_copies(project_dir):
         return
     for copy in copies:
         yield fc.copy_of(str(copy))[1]
-        for deep in range(len(game.parts)):  # the game lies in it as it does in its repository: games/pong, or right at the top
+        for deep in range(len(game.parts)):  # the game lies in it as it does in its repository: games/pong, or at the top
             inside = copy.joinpath(*game.parts[len(game.parts) - deep:])
             if (inside / "game.json").is_file():
                 yield from (path.stem for path in (inside / "tickets").glob("T-*.md"))
@@ -437,7 +438,8 @@ def new_ticket(project_dir, title, spec_ref="", request_ref="", kind="code", acc
 # What can stand in a section and say nothing. A comment, also one that nobody closed: it goes on to the end.
 _COMMENTS = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 _HEADING = re.compile(r"[ ]{0,3}#{1,6}(?:[ \t]|\Z)")
-_MARKS = re.compile(r"\s*(?:(?:[-*+>]|[0-9]+[.)])(?=[\s\[]|\Z)\s*|\[\s*[xX]?\s*\](?=\s|\Z)\s*)*")  # of a list, a checkbox, a quotation
+_MARKS = re.compile(  # of a list or a quotation, and a checkbox
+    r"\s*(?:(?:[-*+>]|[0-9]+[.)])(?=[\s\[]|\Z)\s*|\[\s*[xX]?\s*\](?=\s|\Z)\s*)*")
 _UNSEEN = str.maketrans("", "", "\u115f\u1160\u3164\uffa0")  # they count as letters, and nobody can see them
 
 
@@ -484,8 +486,8 @@ def _c12_problem(tid, stage):
         return "C12 worktree isolation (P4): this builder is at work on %s, so it leaves %s alone." % (mine, tid)
     if stage in BUILDER_STAGES:
         return None
-    return ("C12 worktree isolation (P4, P2): role 'builder' moves its ticket to %s and not to %s. When the work is ready, move "
-            "%s to review and end your work: whoever builds does not grade." % (
+    return ("C12 worktree isolation (P4, P2): role 'builder' moves its ticket to %s and not to %s. When the work is ready, "
+            "move %s to review and end your work: whoever builds does not grade." % (
                 ", ".join(BUILDER_STAGES[:-1]) + " or " + BUILDER_STAGES[-1], stage, tid))
 
 
@@ -513,8 +515,8 @@ def move_ticket(project_dir, tid, stage, reason=None):
         return 1
     path = Path(project_dir) / "tickets" / (tid + ".md")
     if not path.is_file():
-        sys.stderr.write("No such ticket: %s\nThis shows the tickets there are:  python tools/ticket.py list --project-dir %s\n"
-                         % (path, _as_typed(Path(project_dir).resolve())))
+        sys.stderr.write("No such ticket: %s\nThis shows the tickets there are:  python tools/ticket.py list --project-dir "
+                         "%s\n" % (path, _as_typed(Path(project_dir).resolve())))
         return 1
     try:
         with records.locked(path):  # another command may be moving it too: then one of the two sees what the other did
@@ -527,7 +529,7 @@ def move_ticket(project_dir, tid, stage, reason=None):
 def _move(project_dir, path, tid, stage, reason):
     """The move itself, for move_ticket, which holds the ticket's lock."""
     try:
-        text = records.raw_text(path)  # with the line ends and the mark at the front that it has: only the stage changes
+        text = records._past_a_meeting(path.read_bytes).decode("utf-8-sig")  # with its own line ends: only the stage changes
     except OSError as e:
         sys.stderr.write("%s cannot be read, so it was not moved: %s\n" % (tid, e))
         return 1

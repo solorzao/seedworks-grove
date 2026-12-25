@@ -245,7 +245,7 @@ class MoveTests(ToolCase):
             self.path.write_bytes(text)
             with self.subTest(eol=eol):
                 self.assertEqual(self.move("ready")[0], 0)
-                self.assertEqual(self.path.read_bytes(), text.replace(b"\nstage: backlog", b"\nstage: ready", 1))
+                self.assertEqual(self.path.read_bytes(), text.replace(b"\nstage: backlog", b"\nstage: ready", 1).removeprefix(b"\xef\xbb\xbf"))
 
     def test_a_ticket_that_is_there_already_is_not_moved(self):
         self.move("blocked")
@@ -391,7 +391,7 @@ class FolderTests(ToolCase):
         self.assertFalse((self.root / "games" / "pnog").exists() or (self.root / "tickets").exists())
         (self.root / "studio.json").write_text("{}", encoding="utf-8")
         self.assertIn("This studio has no game yet.", self.refused("games/pnog"))
-        self.assertIn("cannot be a game's folder", self.refused("games/\0"))
+        self.assertRegex(self.refused("games/\0"), "cannot be a game's folder|holds no game.json")  # Python says it on Linux, and not on Windows
 
     def test_a_folder_inside_a_game_names_the_games_own(self):
         for project in ("games/pong/docs", "games/pong/SimTests/deep", "games/pong/game.json"):
