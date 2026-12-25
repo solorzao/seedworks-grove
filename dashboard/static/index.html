@@ -1,0 +1,1555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seedworks Grove</title>
+<link rel="icon" id="favicon" href="data:,">
+<style>
+/* ==== tokens ==== */
+:root {
+  /* colour. State is never told by colour alone: green and the pale edges fail as marks on white. */
+  --ink: #14123A;       /* text, outlines, the dark block */
+  --ink-soft: #45426E;  /* second-rank text */
+  --pale: #D5DBF5;      /* second-rank text on the dark block */
+  --mat: #CFE0FF;       /* the page behind the cards */
+  --mat-dot: #B4CCFB;
+  --card: #FFFFFF;
+  --quiet: #F2F5FB;
+  --hair: #E1E5F2;      /* lines between rows: decoration only */
+  --edge: #8B8FB0;      /* a quiet outline that still means something */
+  --pale-edge: #8E93C4; /* a quiet outline on the dark block */
+  --yours: #FFD23F;     /* yours to do */
+  --yours-pale: #FFF3C2;
+  --grow: #2BB673;      /* done; always with a navy outline */
+  --grow-pale: #DDF5E8;
+  --agent: #2F5BEA;     /* an agent is on it */
+  --agent-pale: #E1E9FF;
+  --stop: #FF5A4E;      /* failed, stopped, blocked */
+  --stop-pale: #FFE3E0;
+
+  --display: "Avenir Next", "Futura", "Century Gothic", "URW Gothic", "Segoe UI Variable Display", "Segoe UI", "Trebuchet MS", sans-serif;
+  --body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+
+  --t-xs: 0.8125rem; --t-sm: 0.875rem; --t-base: 1rem; --t-md: 1.1875rem;
+  --t-lg: 1.5rem; --t-xxl: 2.75rem;
+
+  --r-xl: 28px; --r-lg: 22px; --r-md: 14px; --r-sm: 9px;
+
+  /* two weights. Bold: next step, waiting, the four stages. Calm: everything below them. */
+  --line-bold: 2.5px solid var(--ink);
+  --line-calm: 1.5px solid var(--ink);
+  --drop-block: 8px 8px 0 var(--ink);
+  --drop-card: 5px 5px 0 var(--ink);
+  --drop-button: 3px 3px 0 var(--ink);
+  --gap-bold: 28px;
+  --gap-calm: 32px;
+}
+
+/* ==== base ==== */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+html, body { overflow-anchor: none; }  /* render() keeps the reader's place itself. For the page Chrome asks body, so html alone is not enough */
+body {
+  margin: 0; font-family: var(--body); font-size: var(--t-base); line-height: 1.45; color: var(--ink); text-wrap: pretty;  /* no word alone on a last line */
+  background-color: var(--mat); background-image: radial-gradient(var(--mat-dot) 1.6px, transparent 1.7px);
+  background-size: 24px 24px; min-height: 100vh;
+}
+h1, h2, h3, p, ul, ol, dl, dd, table { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+svg { display: block; flex: none; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#live { top: 0; }  /* at the end of the page it would make the page a pixel longer */
+.num { font-variant-numeric: tabular-nums; }
+.soft { color: var(--ink-soft); }
+.small { font-size: var(--t-sm); }
+/* Text out of a file: it may be one endless word, and may try to turn the writing direction around. */
+.f { overflow-wrap: anywhere; unicode-bidi: isolate; }
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+:focus-visible { outline: 3px solid var(--agent); outline-offset: 3px; border-radius: 6px; scroll-margin: 10px; }  /* the margin: at the edge of the window the outline stays whole */
+.on-ink :focus-visible { outline-color: #FFFFFF; }
+
+/* ==== frame ==== */
+.frame { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 32px; max-width: 1440px; margin: 0 auto; padding: 28px 40px 56px 32px; }
+.main { display: grid; gap: var(--gap-calm); min-width: 0; align-content: start; }
+.title-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.title-row > div { min-width: 0; }
+.title-row h1 { font-family: var(--display); font-weight: 800; font-size: var(--t-xxl); line-height: 1.05; letter-spacing: -0.035em; }
+.title-row p { font-size: var(--t-md); color: var(--ink-soft); margin-top: 6px; }
+.title-row .faults { flex: 1 1 100%; }
+.top, .mid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--gap-bold); }  /* one split for both rows, so the edges of the cards line up */
+.mid { align-items: start; }
+.col { display: grid; gap: var(--gap-calm); min-width: 0; }
+
+/* ==== cards ==== */
+.card { background: var(--card); border: var(--line-calm); border-radius: var(--r-lg); padding: 24px 26px 26px; min-width: 0; }
+.card > header { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 14px; margin-bottom: 16px; flex-wrap: wrap; }
+.card h2 { font-family: var(--display); font-weight: 800; font-size: 1.3125rem; line-height: 1.15; letter-spacing: -0.02em; }
+.aside { font-size: var(--t-sm); color: var(--ink-soft); }
+.faults { border: var(--line-calm); border-left-width: 8px; border-radius: var(--r-sm); background: var(--stop-pale); padding: 10px 14px; font-size: var(--t-sm); }
+.faults b { display: block; }
+.faults li, .faults div { margin-top: 4px; overflow-wrap: anywhere; }
+.faults + *, .card > * + .faults, .games + .faults { margin-top: 14px; }
+
+/* ==== buttons ==== */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--display); font-weight: 800; letter-spacing: -0.01em;
+  border: 2.5px solid var(--ink); border-radius: 999px; background: var(--card); color: var(--ink);
+  padding: 9px 18px; box-shadow: var(--drop-button); transition: transform .08s, box-shadow .08s;
+}
+.btn:hover:enabled { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--ink); }
+.btn:active:enabled { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
+.btn.big { font-size: var(--t-md); padding: 13px 28px; background: var(--ink); color: #fff; box-shadow: 4px 4px 0 #fff, 4px 4px 0 2.5px var(--ink); }
+.btn.big:hover:enabled { box-shadow: 5px 5px 0 #fff, 5px 5px 0 2.5px var(--ink); }
+.btn.big:active:enabled { box-shadow: 0 0 0 #fff, 0 0 0 2.5px var(--ink); }
+.btn.small { font-size: var(--t-sm); padding: 5px 14px; border-width: 2px; box-shadow: 2px 2px 0 var(--ink); }
+.btn.yes { background: var(--grow); }
+.btn.stop { background: var(--stop); }
+.link { font-weight: 600; background: none; border: 0; padding: 4px 2px; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.link:hover { text-decoration-thickness: 3.5px; }
+.link.small { font-size: var(--t-xs); text-decoration-thickness: 1.5px; }
+
+/* ==== chips ==== */
+.state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-xs); font-weight: 600; border: 1.5px solid var(--ink); border-radius: 999px; padding: 2px 10px 2px 7px; white-space: nowrap; background: #fff; }
+.state.done { background: var(--grow); }
+.state.finished { background: var(--grow-pale); }
+.state.doing { background: var(--agent); color: #fff; }
+.state.yours { background: var(--yours); }
+.state.bad { background: var(--stop); }
+.state.later { border: 1.5px dashed var(--edge); color: var(--ink-soft); font-weight: 400; }
+.state.skip { border-color: transparent; background: var(--quiet); color: var(--ink-soft); font-weight: 400; }
+
+/* ==== rail ==== */
+/* A long list of games scrolls inside the rail. The padding is room for shadows and focus outlines, which it would cut. */
+.rail { display: flex; flex-direction: column; gap: 22px; position: sticky; top: 20px; align-self: start; min-width: 0; max-height: calc(100vh - 40px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; scroll-padding: 8px; margin: -8px; padding: 8px; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand .tile { width: 48px; height: 48px; border-radius: 13px; border: var(--line-bold); background: var(--card); box-shadow: var(--drop-button); display: grid; place-items: center; }
+.brand b { font-family: var(--display); font-weight: 800; font-size: var(--t-md); line-height: 1.05; letter-spacing: -0.02em; }
+.brand b span { display: block; }
+.conn { display: flex; gap: 8px; align-items: flex-start; font-size: var(--t-xs); }
+.conn svg { margin-top: 2px; }
+.conn.lost { background: var(--stop-pale); border: var(--line-calm); border-radius: var(--r-sm); padding: 8px 10px; font-weight: 600; }
+.conn code { display: inline-block; font-family: var(--mono); overflow-wrap: anywhere; }  /* a command that does not fit goes to the next line whole */
+.rail h2 { font-family: var(--display); font-size: var(--t-sm); font-weight: 700; margin-bottom: 10px; }
+.games { display: flex; flex-direction: column; gap: 12px; }
+.game {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; align-content: start; width: 100%; text-align: left;
+  background: var(--card); border: var(--line-bold); border-radius: var(--r-md); padding: 11px 13px; box-shadow: var(--drop-button);
+  transition: transform .08s, box-shadow .08s;
+}
+.game:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--ink); }
+.game:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.game[aria-pressed="true"] { background: var(--ink); color: #fff; box-shadow: 3px 3px 0 var(--agent); }
+.game-name { font-family: var(--display); font-weight: 800; font-size: var(--t-md); line-height: 1.15; letter-spacing: -0.01em; -webkit-line-clamp: 2; }
+.game-hint { grid-column: 1 / -1; font-size: var(--t-xs); color: var(--ink-soft); }
+.game[aria-pressed="true"] .game-hint { color: var(--pale); }
+.pips { display: flex; gap: 4px; }
+.pips i { width: 12px; height: 12px; border-radius: 4px; border: 2px solid currentColor; }
+.pips i.full { background: var(--grow); }
+.pips i.now { background: var(--yours); }
+.pips i.stopped { background: var(--stop); }
+.new-game { display: flex; align-items: center; gap: 8px; justify-content: center; background: rgba(255,255,255,.55); border: 2.5px dashed var(--ink-soft); border-radius: var(--r-md); padding: 10px 14px; font-weight: 600; font-size: var(--t-sm); }
+.new-game:hover { background: #fff; border-color: var(--ink); }
+
+/* ==== panel: one dialog for commands and decisions ==== */
+dialog { border: var(--line-bold); border-radius: var(--r-xl); box-shadow: var(--drop-block); padding: 0; width: min(720px, calc(100vw - 48px)); max-height: calc(100vh - 64px); color: var(--ink); background: var(--card); overflow: hidden; }
+dialog[open] { display: flex; flex-direction: column; }
+.panel-all { --title: 8rem; --row: 0px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; scroll-padding: var(--title) 0 var(--row); }  /* title and text in one box that scrolls, so the keys work from the title too */
+/* The title and the button row lie over the text. The padding tells Page Down and Tab so: without it lines are passed over, and the note can have the focus while it is covered. The margins say that the title and the buttons themselves are in view. */
+.panel-top h2, .panel-top .btn { scroll-margin: calc(-1 * var(--title)) 0 var(--title); }
+.panel-all:has(.decide) { --row: 8.5rem; }
+.decide button { scroll-margin: var(--row) 0 calc(-1 * var(--row)); }
+.panel-top, .decide { user-select: none; }  /* or a mouse pressed there that moves a little makes the text run */
+html { scrollbar-gutter: stable; }
+html:has(dialog[open]) { overflow: hidden; background: color-mix(in srgb, var(--ink) 55%, var(--mat)); }  /* the page behind a panel stands still, and the place of its scroll bar is dimmed too */
+dialog::backdrop { background: rgba(20, 18, 58, .55); }
+.panel-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px 28px 16px; border-bottom: var(--line-calm); background: var(--yours); position: sticky; top: 0; z-index: 1; anchor-name: --panel-top; }
+dialog::after { content: ""; position: absolute; top: 0; right: 0; width: 16px; height: anchor-size(--panel-top height); box-sizing: border-box; background: var(--yours); border-bottom: var(--line-calm); pointer-events: none; }  /* the yellow goes on over the scroll bar, up to the edge */
+.panel-top h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.15; letter-spacing: -0.02em; }
+.panel-top p { margin-top: 4px; font-size: var(--t-sm); }
+.panel-body { padding: 20px 28px 28px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-content: start; }
+.panel-body h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-base); margin-bottom: 4px; }
+.panel-body blockquote { margin: 0; padding: 12px 16px; border-left: 8px solid var(--yours); background: var(--yours-pale); font-size: var(--t-md); font-weight: 600; white-space: pre-wrap; }
+.command { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; }
+.command code { font-family: var(--mono); font-size: var(--t-sm); background: var(--ink); color: #fff; border-radius: var(--r-sm); padding: 12px 14px; overflow-wrap: anywhere; user-select: all; }
+.command + .command { margin-top: 10px; }
+.command .btn { min-width: 5.9em; }  /* room for "Copied", so the command beside it stays as it is */
+.how { margin-bottom: 8px; }
+.command p { grid-column: 1 / -1; font-size: var(--t-sm); }
+.said { scroll-margin: 28px; border: var(--line-calm); border-radius: var(--r-sm); padding: 12px 16px; white-space: pre-wrap; }
+.said.bad { background: var(--stop-pale); }
+.said.good { background: var(--grow-pale); }
+.decide { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; position: sticky; bottom: 0; background: var(--card); border-top: 1.5px solid var(--hair); margin: 0 -28px -28px; padding: 14px 28px 20px; }
+.decide p { flex: 1 1 100%; }
+.decide .off { font-size: var(--t-sm); font-weight: 600; }
+.decide + .answer:not(:empty) { margin-top: 28px; }
+.answer:empty { display: none; }
+.panel-all, .paper { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.paper { white-space: pre-wrap; border: var(--line-calm); border-radius: var(--r-sm); background: var(--quiet); padding: 14px 16px; max-height: clamp(7rem, 100vh - 21rem, 320px); overflow-y: auto; font-size: var(--t-sm); }  /* fits between the title and the buttons */
+.paper b { display: block; font-family: var(--display); font-size: var(--t-base); }
+.panel-body textarea { width: 100%; min-height: 72px; resize: vertical; border: 1.5px solid var(--ink); border-radius: var(--r-sm); padding: 10px 12px; background: #fff; }
+.panel-body dl { display: grid; gap: 10px; }
+.panel-body dt { font-weight: 700; }
+.panel-body dd { overflow-wrap: anywhere; }
+.plain li { padding: 7px 0; border-top: 1.5px solid var(--hair); }
+.plain li:first-child { border-top: 0; padding-top: 0; }
+.plain li:last-child { padding-bottom: 0; }
+.plain + p { margin-top: 10px; }
+@media (max-height: 520px), (max-width: 480px) {  /* a small window, or a page made much larger: the title and the buttons scroll with the text, or they would cover all of it */
+  dialog { max-height: calc(100vh - 24px); }
+  dialog::after { content: none; }
+  .panel-all, .panel-all:has(.decide) { --title: 0px; --row: 0px; }  /* both names: the second is the stronger one, and would keep its room */
+  .panel-top, .decide { position: static; }
+  .panel-top .btn, .decide button { scroll-margin: 10px; }
+  .paper { max-height: none; }
+}
+
+/* ==== your next step, and waiting for you (bold) ==== */
+.next { position: relative; overflow: hidden; background: var(--yours); border: var(--line-bold); border-radius: var(--r-xl); box-shadow: var(--drop-block); padding: 28px 32px 30px; display: flex; flex-direction: column; min-height: 380px; }
+.next h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-md); letter-spacing: -0.01em; display: flex; align-items: center; gap: 10px; }
+.next .lead { font-size: var(--t-sm); font-weight: 600; margin-top: 18px; }
+.next .what { font-family: var(--display); font-weight: 800; font-size: var(--t-xxl); line-height: 1.06; letter-spacing: -0.035em; margin-top: 4px; max-width: 15em; overflow-wrap: anywhere; }
+.next .what, .stage h3, .exp-q { text-wrap: balance; }
+.next .what.long { font-size: 2.125rem; line-height: 1.1; max-width: 17em; }
+.next h2 + .what { margin-top: 18px; }
+.next .why { font-size: var(--t-md); font-weight: 600; margin-top: 14px; max-width: 27em; }
+.next .is { margin-top: 6px; max-width: 32em; }
+.next .what + .is { font-size: var(--t-md); margin-top: 14px; max-width: 25em; }
+.next .is, .next .why { padding-right: 24px; }
+.next .acts { display: flex; align-items: center; align-content: flex-end; gap: 14px 24px; margin-top: auto; padding: 26px 190px 0 0; flex-wrap: wrap; min-height: 142px; }  /* as high as the plant beside it, so no text runs into the leaves */
+.next .ways { display: grid; justify-items: start; gap: 4px; }
+.next .pot { position: absolute; right: 14px; bottom: 0; width: 184px; height: 166px; }
+.next > :not(.pot) { position: relative; z-index: 1; }
+.next .faults { margin: 18px 0 86px; }  /* the plant stands under it */
+@media (max-width: 480px) {  /* a page made much larger: no room for the plant beside the buttons */
+  .next .pot { display: none; }
+  .next .acts { padding-right: 0; min-height: 0; }
+}
+
+.waiting { display: flex; flex-direction: column; background: var(--ink); color: #fff; border: var(--line-bold); border-radius: var(--r-xl); box-shadow: 8px 8px 0 var(--yours), 8px 8px 0 2.5px var(--ink); padding: 24px 22px 22px; min-width: 0; }
+.waiting header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.waiting h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); letter-spacing: -0.02em; }
+.count { display: inline-grid; place-items: center; min-width: 34px; height: 34px; padding: 0 8px; border-radius: 999px; background: var(--yours); color: var(--ink); font-family: var(--display); font-weight: 800; font-size: var(--t-md); }
+.waiting > p { font-size: var(--t-sm); color: var(--pale); }
+.asks { display: grid; gap: 10px; margin-top: 16px; }
+.asks.all { max-height: 38rem; overflow-y: auto; margin: 9px -8px -7px -7px; padding: 7px 8px 7px 7px; scroll-padding: 7px; scrollbar-width: thin; scrollbar-color: var(--pale-edge) transparent; }  /* a long list scrolls in its place */
+.asks.all .ask:hover { transform: none; }
+.rest { flex: 1; display: grid; justify-items: center; align-content: center; gap: 14px; padding: 18px 12px; text-align: center; }
+.rest .tick { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 24px; background: var(--grow); color: var(--ink); border: 3px solid #fff; }
+.rest b { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.15; letter-spacing: -0.02em; max-width: 12em; }
+.rest p { font-size: var(--t-sm); color: var(--pale); max-width: 24em; }
+.ask { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; width: 100%; text-align: left; background: var(--yours); color: var(--ink); border: 0; border-radius: var(--r-md); padding: 12px 14px; transition: transform .08s; }
+.ask:hover { transform: translateX(4px); }
+.ask b { grid-column: 2; font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
+.ask svg { grid-row: 1 / span 3; }
+.ask .id { white-space: nowrap; }
+.ask .f { grid-column: 2; font-size: var(--t-sm); -webkit-line-clamp: 2; }
+.ask .of { grid-column: 2; font-size: var(--t-xs); font-weight: 600; -webkit-line-clamp: 1; }
+.ask .go { font-style: normal; grid-row: 1 / span 3; grid-column: 3; font-family: var(--display); font-weight: 800; font-size: var(--t-sm); background: var(--ink); color: #fff; border-radius: 999px; padding: 5px 12px; }
+.ask.later { padding: 10px 12px; background: transparent; color: #fff; border: 2px dashed var(--pale-edge); }
+.waiting > .link { align-self: start; margin-top: 8px; }
+.waiting > .ask.later { margin-top: 12px; }
+.ask.later span { grid-column: 2; font-size: var(--t-sm); color: var(--pale); }
+.ask.later .of { font-size: var(--t-xs); color: #fff; }
+.ask.later svg { color: var(--pale-edge); }
+/* ==== inside the decision panels ==== */
+.row { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; }
+.scroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.results { width: 100%; border-collapse: collapse; }
+.results th, .results td { padding: 8px 12px 8px 0; font-size: var(--t-sm); border-top: 1.5px solid var(--hair); text-align: left; vertical-align: top; }
+.results thead th { border-top: 0; font-weight: 600; color: var(--ink-soft); vertical-align: bottom; overflow-wrap: break-word; }  /* a column is never narrower than its longest word */
+.results tbody th { white-space: nowrap; }
+.results td b { font-family: var(--display); font-size: var(--t-base); }
+.bar { display: block; margin-top: 4px; min-width: 48px; }
+.bar i { display: block; height: 12px; border: 1.5px solid var(--ink); border-radius: 4px; background: var(--agent); }
+.bar i.base { background: #fff; }
+
+/* ==== the four stages (bold) ==== */
+.card.track { border: var(--line-bold); box-shadow: var(--drop-card); padding-bottom: 0; overflow: hidden; background: linear-gradient(var(--ink), var(--ink)) 0 100% / 100% 22px no-repeat border-box var(--card); }
+.track h2 { font-size: var(--t-lg); }
+.stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 -26px; }
+.stage { display: grid; grid-template-rows: subgrid; grid-row: span 5; row-gap: 0; border-left: 2.5px dashed var(--edge); padding-top: 6px; }
+.stage:first-child { border-left: 0; }
+.stage > * { padding: 0 18px 0 26px; }
+.stage .n { font-family: var(--display); font-weight: 800; font-size: var(--t-sm); color: var(--ink-soft); }
+.stage h3 { font-family: var(--display); font-weight: 800; font-size: 1.125rem; line-height: 1.18; letter-spacing: -0.02em; padding-bottom: 12px; }
+.stage .gate { font-size: var(--t-sm); padding-bottom: 14px; }
+.stage .gate p { margin-top: 7px; }
+.stage .plant { align-self: end; display: flex; justify-content: center; }
+.stage .soil { height: 22px; background: var(--ink); }
+.stage:not(:first-child) .soil { margin-left: -2.5px; }  /* over the dashed line, so the ground is one strip */
+.stage.now { background: linear-gradient(var(--yours-pale), var(--yours-pale)) 0 0 / 100% calc(100% - 22px) no-repeat; }  /* it ends where the soil begins, so no pale line shows in the soil */
+.stage.ahead h3 { color: var(--ink-soft); }
+.stage.ahead .plant { opacity: .38; }
+.stage .state { font-family: var(--display); font-weight: 800; font-size: var(--t-sm); border-width: 2px; }
+.meter { display: flex; gap: 4px; margin-top: 8px; }
+.meter i { height: 10px; flex: 1; max-width: 30px; border: 2px solid var(--ink); border-radius: 4px; background: #fff; }
+.meter i.full { background: var(--grow); }
+@media (max-width: 720px) {
+  .stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stage:nth-child(3) { border-left: 0; }
+}
+@media (max-width: 480px) {  /* a page made much larger: one stage under the other */
+  .stages { grid-template-columns: minmax(0, 1fr); }
+  .stage { border-left: 0; }
+}
+
+/* ==== the game map (calm) ==== */
+.tally { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 16px; font-size: var(--t-sm); }
+.tally b { font-family: var(--display); }
+.group { border: var(--line-calm); border-radius: var(--r-md); }
+.group + .group { margin-top: 12px; }
+.group summary { list-style: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 11px 14px; cursor: pointer; border-radius: 12px; }
+.group summary::-webkit-details-marker { display: none; }
+.group summary:hover { background: var(--quiet); }
+.group.now summary { background: var(--yours-pale); }
+.group .n { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; border: 1.5px solid var(--ink); font-family: var(--display); font-weight: 800; background: #fff; grid-row: 1 / span 2; }
+.group.approved .n { background: var(--grow); }
+.group.now .n { background: var(--yours); }
+.group.stopped .n { background: var(--stop); }
+.group summary b { font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
+.group summary small { grid-column: 2; font-size: var(--t-xs); color: var(--ink-soft); }
+.group summary svg { grid-row: 1 / span 2; grid-column: 3; transition: transform .15s; }
+.group[open] summary svg { transform: rotate(90deg); }
+.group[open] summary { border-bottom: var(--line-calm); border-radius: 12px 12px 0 0; }
+.parts li { display: grid; grid-template-columns: minmax(0, 1fr) auto 4em; gap: 2px 12px; align-items: center; padding: 9px 14px; border-top: 1.5px solid var(--hair); }
+.parts li:first-child { border-top: 0; }
+.parts .t { font-size: var(--t-sm); font-weight: 600; }
+.parts li.later .t, .parts li.skip .t { font-weight: 400; color: var(--ink-soft); }
+.parts .more { grid-column: 1 / -1; font-size: var(--t-xs); color: var(--ink-soft); }
+.parts li.next-up { background: var(--yours-pale); box-shadow: inset 5px 0 0 var(--yours); }
+.parts li:last-child { border-radius: 0 0 12px 12px; }
+.parts .link { justify-self: end; }
+@media (max-width: 480px) {  /* the name of a part on its own line */
+  .parts li { display: flex; flex-wrap: wrap; justify-content: space-between; }
+  .parts .t, .parts .more { flex: 1 1 100%; }
+}
+.group[open] summary .hint { display: none; }  /* the part itself carries the mark then */
+.hint { display: inline-block; font-size: var(--t-xs); font-weight: 700; color: var(--ink); background: var(--yours); border: 1.5px solid var(--ink); border-radius: 6px; padding: 0 6px; }
+
+/* ==== being worked on now (calm) ==== */
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.4em, 1fr)); row-gap: 12px; }  /* seven beside each other, or fewer when their names would touch */
+.lane { display: grid; grid-template-rows: 1fr auto; text-align: center; }
+.lane .pile { display: flex; flex-direction: column-reverse; align-items: center; gap: 3px; min-height: 84px; border-bottom: 3px solid var(--ink); }
+.lane .pile i { width: 78%; max-width: 40px; height: 13px; border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; }
+.lane.building i { background: var(--agent) !important; }
+.lane.review i, .lane.qa i { background: var(--agent-pale) !important; }
+.lane.done i { background: var(--grow) !important; }
+.lane.blocked i { background: var(--stop) !important; }
+.lane b { display: block; font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.1; margin-top: 6px; }
+.lane span { font-size: var(--t-xs); color: var(--ink-soft); display: block; }
+.tickets { margin-top: 18px; display: grid; gap: 8px; }
+.tickets li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 9px 12px; border: var(--line-calm); border-radius: var(--r-sm); }
+.tickets .id { font-family: var(--display); font-weight: 800; font-size: var(--t-sm); }
+.tickets .f { font-size: var(--t-sm); }
+.stuck { margin-top: 12px; font-size: var(--t-sm); display: flex; gap: 8px; align-items: flex-start; }
+.stuck svg { margin-top: 2px; }
+#work > .small { margin-top: 12px; }
+.crew { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.crew + .link { margin-top: 8px; }
+.crew li { display: inline-flex; align-items: center; gap: 7px; font-size: var(--t-sm); border: 1.5px solid var(--edge); border-radius: 999px; padding: 3px 12px 3px 9px; color: var(--ink-soft); }
+.crew li::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--edge); flex: none; }
+.crew li.on { border-color: var(--ink); color: var(--ink); font-weight: 700; background: var(--agent-pale); }
+.crew li.on::before { background: var(--agent); border-color: var(--ink); animation: pulse 1.6s ease-in-out infinite; }
+.crew li.quiet, .crew li.quiet::before { border-color: var(--ink); color: var(--ink); }
+@keyframes pulse { 50% { transform: scale(1.45); } }
+
+/* ==== requests (calm) ==== */
+.reqs li { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); gap: 4px 12px; padding: 14px 0; border-top: 1.5px solid var(--hair); }
+.reqs li:first-child { border-top: 0; padding-top: 0; }
+.reqs .id { font-family: var(--display); font-weight: 800; font-size: var(--t-sm); padding-top: 2px; }
+.reqs .ask-text { font-weight: 600; }
+.reqs .meta { margin-top: 8px; display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; font-size: var(--t-sm); }
+.reqs .lacks { margin-top: 8px; font-size: var(--t-sm); color: var(--ink-soft); }
+.reqs li.yours { background: var(--yours-pale); border: var(--line-calm); border-radius: var(--r-md); padding: 14px; margin-bottom: 14px; }
+.reqs li.yours + li:not(.yours) { border-top: 0; padding-top: 0; }
+.reqs li.old .ask-text { font-weight: 400; color: var(--ink-soft); }
+.reqs .state { border-radius: 6px; white-space: normal; }
+
+/* ==== experiments, health, activity (calm) ==== */
+.exp-q { font-family: var(--display); font-weight: 800; font-size: 1.125rem; letter-spacing: -0.01em; line-height: 1.25; }
+#experiments .scroll { margin-top: 14px; }
+.after { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; margin-top: 16px; }
+.after.yours { padding: 12px 14px; background: var(--yours-pale); border: var(--line-calm); border-radius: var(--r-md); }
+.after p { flex: 1 1 14em; }
+.older { margin-top: 16px; font-size: var(--t-sm); }
+.older li { padding: 8px 0; border-top: 1.5px solid var(--hair); }
+
+.verdict { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; }
+.verdict b { font-family: var(--display); font-weight: 800; font-size: 1.625rem; line-height: 1; border: var(--line-calm); border-radius: var(--r-sm); padding: 9px 14px; display: inline-flex; align-items: center; gap: 8px; }
+.verdict .PASS { background: var(--grow); }
+.verdict .FAIL { background: var(--stop); }
+.verdict .INCOMPLETE { background: var(--yours); }
+.verdict .never { background: var(--quiet); font-size: 1.125rem; line-height: 1.2; }  /* a sentence, not one word */
+.verdict p { flex: 1 1 14em; font-size: var(--t-sm); }
+.controls { margin-top: 16px; }
+.controls li { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); gap: 2px 12px; padding: 9px 0; font-size: var(--t-sm); border-top: 1.5px solid var(--hair); align-items: start; }
+.controls .state { justify-self: start; }
+.controls small { display: block; font-size: var(--t-xs); color: var(--ink-soft); }
+.runs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.runs li { display: inline-flex; align-items: center; gap: 5px; font-size: var(--t-xs); border: 1.5px solid var(--ink); border-radius: 6px; padding: 2px 7px; background: #fff; }
+.runs .PASS { background: var(--grow-pale); }
+.runs .FAIL { background: var(--stop-pale); font-weight: 700; }
+.runs .INCOMPLETE { background: var(--yours-pale); }
+.foot { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.runs-h { font-size: var(--t-sm); font-weight: 700; margin-top: 16px; }
+
+p + .log { margin-top: 10px; }
+.log li { display: grid; grid-template-columns: 6.4em minmax(0, 1fr); gap: 2px 12px; align-items: baseline; padding: 8px 0; border-top: 1.5px solid var(--hair); font-size: var(--t-sm); }
+.log li:first-child { border-top: 0; }
+.foot + .log { margin-top: 12px; }
+.log .who { justify-self: start; font-size: var(--t-xs); font-weight: 700; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0 7px; background: var(--agent-pale); max-width: 100%; }
+.log .who.you { background: var(--yours); }
+.log .bad { font-weight: 700; }
+.log small { display: block; font-size: var(--t-xs); color: var(--ink-soft); font-weight: 400; }
+.switch { display: flex; }
+.switch button { font-size: var(--t-sm); border: 1.5px solid var(--ink); background: #fff; padding: 4px 12px; }
+.switch button:first-child { border-radius: 999px 0 0 999px; }
+.switch button:last-child { border-radius: 0 999px 999px 0; border-left: 0; }
+.switch button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.switch button:focus-visible { position: relative; }  /* or the other button covers a side of the ring */
+
+@media (max-width: 1240px) {
+  .frame { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 20px 28px 48px 24px; }
+  .rail { position: static; max-height: none; overflow: visible; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 14px 24px; }
+  .rail section { flex: 1 1 100%; }
+  .rail h2 { display: none; }
+  .conn { margin-left: auto; }
+  .games { flex-direction: row; flex-wrap: wrap; }
+  .game { width: auto; flex: 1 1 200px; max-width: 320px; }
+  .title-row h1 { font-size: 2.375rem; }
+}
+@media (max-width: 860px) {
+  .top, .mid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important; }
+  .btn, .game, .ask { transform: none !important; }
+}
+@media (forced-colors: active) {  /* a contrast theme takes every fill away: a line says what can be pressed, a thick one what is chosen */
+  .ask { border: 2px solid; }
+  .game[aria-pressed="true"], .switch button[aria-pressed="true"] { border-width: 6px; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <!-- THE LOGO: the Play Leaf mark, as the owner picked it. This one symbol is the header mark and the
+         favicon. Its colours are written out in full (no var()), or the favicon loses them. -->
+    <symbol id="mark" viewBox="0 0 64 64">
+      <!-- the hard shadow under the seed, the stem, the seed with its light, the leaf, the play leaf -->
+      <ellipse cx="34.5" cy="48.5" rx="17" ry="11" transform="rotate(-14 34.5 48.5)" fill="#14123A" stroke="#14123A" stroke-width="3.5"/>
+      <path d="M32 38V24" stroke="#14123A" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <g transform="rotate(-14 32 46)">
+        <ellipse cx="32" cy="46" rx="17" ry="11" fill="#FFD23F" stroke="#14123A" stroke-width="3.5"/>
+        <path d="M21.5 44C23 41.5 26 40 29.5 39.8" stroke="#FFF3C2" stroke-width="3" stroke-linecap="round" fill="none"/>
+      </g>
+      <path d="M30 25C18 27 9 20 8 7C20 6 29 12 30 25Z" fill="#2BB673" stroke="#14123A" stroke-width="3.5" stroke-linejoin="round"/>
+      <path d="M38 6V26L56 16Z" transform="rotate(-8 37 24)" fill="#2BB673" stroke="#14123A" stroke-width="3.5" stroke-linejoin="round"/>
+    </symbol>
+
+    <!-- the plant, one size for each stage -->
+    <symbol id="grow-1" viewBox="0 0 120 108">
+      <g stroke="#14123A" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M60 96V76" stroke-width="9"/><path d="M60 96V76" stroke="#2BB673" stroke-width="4"/>
+        <path d="M60 82c-12 0-18-7-18-15 10 0 18 5 18 15Z" fill="#2BB673"/>
+        <path d="M60 78c0-9 7-14 18-14 0 9-6 14-18 14Z" fill="#2BB673"/>
+        <path d="M44 100c0-5 7-8 16-8s16 3 16 8v8H44Z" fill="#14123A"/>
+      </g>
+    </symbol>
+    <symbol id="grow-2" viewBox="0 0 120 108">
+      <g stroke="#14123A" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M60 100V44" stroke-width="10"/><path d="M60 100V44" stroke="#2BB673" stroke-width="5"/>
+        <path d="M60 84c-16 0-24-9-24-20 13 0 24 7 24 20Z" fill="#2BB673"/>
+        <path d="M60 74c0-12 9-19 24-19 0 12-8 19-24 19Z" fill="#2BB673"/>
+        <path d="M60 54c-14 0-21-8-21-18 12 0 21 6 21 18Z" fill="#2BB673"/>
+        <path d="M60 46c0-11 8-17 21-17 0 11-7 17-21 17Z" fill="#2BB673"/>
+        <path d="M42 102c0-5 8-8 18-8s18 3 18 8v6H42Z" fill="#14123A"/>
+      </g>
+    </symbol>
+    <symbol id="grow-3" viewBox="0 0 120 108">
+      <g stroke="#14123A" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M60 102V26" stroke-width="10"/><path d="M60 102V26" stroke="#2BB673" stroke-width="5"/>
+        <path d="M60 90c-18 0-27-10-27-22 15 0 27 8 27 22Z" fill="#2BB673"/>
+        <path d="M60 80c0-13 10-21 27-21 0 13-9 21-27 21Z" fill="#2BB673"/>
+        <path d="M60 62c-17 0-25-9-25-21 14 0 25 7 25 21Z" fill="#2BB673"/>
+        <path d="M60 52c0-12 9-19 25-19 0 12-8 19-25 19Z" fill="#2BB673"/>
+        <path d="M60 34c-13 0-20-7-20-17 11 0 20 6 20 17Z" fill="#2BB673"/>
+        <path d="M60 28c0-10 7-16 19-16 0 10-6 16-19 16Z" fill="#2BB673"/>
+        <path d="M40 104c0-5 9-8 20-8s20 3 20 8v4H40Z" fill="#14123A"/>
+      </g>
+    </symbol>
+    <symbol id="grow-4" viewBox="0 0 120 108">
+      <g stroke="#14123A" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M60 102V34" stroke-width="10"/><path d="M60 102V34" stroke="#2BB673" stroke-width="5"/>
+        <path d="M60 92c-19 0-29-10-29-23 16 0 29 8 29 23Z" fill="#2BB673"/>
+        <path d="M60 82c0-14 11-22 29-22 0 14-10 22-29 22Z" fill="#2BB673"/>
+        <path d="M60 64c-17 0-26-9-26-21 15 0 26 7 26 21Z" fill="#2BB673"/>
+        <path d="M60 56c0-12 9-19 25-19 0 12-8 19-25 19Z" fill="#2BB673"/>
+        <rect x="42" y="4" width="36" height="36" rx="9" fill="#FFD23F"/>
+        <rect x="53" y="15" width="14" height="14" rx="3" fill="#14123A"/>
+        <path d="M40 104c0-5 9-8 20-8s20 3 20 8v4H40Z" fill="#14123A"/>
+      </g>
+    </symbol>
+
+    <!-- small icons -->
+    <symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-ring" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" stroke="currentColor" stroke-width="2.2" fill="none"/></symbol>
+    <symbol id="i-half" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M8 3a5 5 0 010 10Z" fill="currentColor"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.6" fill="currentColor"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><circle cx="12.5" cy="8" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="i-slash" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4.6 11.4l6.8-6.8" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M6 5h12l-3 4.5 3 4.5H6Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="6" fill="currentColor"/><path d="M10 8l6 4-6 4Z" fill="#FFD23F"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="4" fill="currentColor"/><path d="M8 9h8M8 13h8M8 17h4" stroke="#FFD23F" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 1.8l6.6 11.7H1.4Z" fill="#FF5A4E" stroke="#14123A" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6v3.6" stroke="#14123A" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.6" r=".9" fill="#14123A"/></symbol>
+    <symbol id="i-cross" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-skip" viewBox="0 0 16 16"><path d="M3.5 8h9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<div class="frame">
+  <nav class="rail" aria-label="Studio">
+    <div class="brand">
+      <span class="tile"><svg width="40" height="40" aria-hidden="true"><use href="#mark"/></svg></span>
+      <b><span>Seedworks</span> <span>Grove</span></b>
+    </div>
+    <p class="conn num" id="conn">Connecting to the dashboard server.</p>
+    <section id="games" aria-labelledby="games-h" hidden></section>
+  </nav>
+
+  <main class="main">
+    <!-- The sections stand here in the order the page is read, on a wide screen the left column first. -->
+    <div class="title-row" id="title" hidden></div>
+    <div class="top">
+      <section id="next" class="next" aria-labelledby="next-h" hidden></section>
+      <section id="waiting" class="waiting on-ink" aria-labelledby="waiting-h" hidden></section>
+    </div>
+    <section id="stages" class="card track" aria-labelledby="stages-h" hidden></section>
+    <div class="mid">
+      <div class="col">
+        <section id="map" class="card" aria-labelledby="map-h" hidden></section>
+        <section id="work" class="card" aria-labelledby="work-h" hidden></section>
+        <section id="requests" class="card" aria-labelledby="requests-h" hidden></section>
+      </div>
+      <div class="col">
+        <section id="experiments" class="card" aria-labelledby="experiments-h" hidden></section>
+        <section id="health" class="card" aria-labelledby="health-h" hidden></section>
+        <section id="activity" class="card" aria-labelledby="activity-h" hidden></section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<dialog id="panel" aria-labelledby="panel-h"></dialog>
+<p class="sr" id="live" role="status"></p>
+
+<script>
+"use strict";
+/* The page builds itself with createElement and textContent only. Titles, asks and reasons are written
+   by people and agents: nothing from the server ever becomes markup, an address or a style. The only
+   styles set from data are sizes this script worked out as numbers. */
+
+// ==== small helpers ====
+const SVG = "http://www.w3.org/2000/svg";
+const byId = (id) => document.getElementById(id);
+const plural = (n, one) => n + " " + one + (n === 1 ? "" : "s");
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function el(tag, cls, ...kids) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== "") node.append(kid);  // a string becomes a text node
+  return node;
+}
+function icon(name, size) {
+  const svg = document.createElementNS(SVG, "svg"), use = document.createElementNS(SVG, "use");
+  svg.setAttribute("width", size || 14);
+  svg.setAttribute("height", size || 14);
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", "#" + name);
+  svg.append(use);
+  return svg;
+}
+/* key names the control across redraws, so focus can go back to it; it is never shown. One press does one thing:
+   the second click of a double click (detail 2) and Enter held down do nothing and take no focus, because the
+   button that is there by then may be another one, that nobody has read. The browser takes two presses 3 pixels or
+   half a second apart for two first clicks. So on a button that decides no press of a mouse counts in its first second. */
+function button(cls, key, onClick, ...kids) {
+  const node = el("button", cls, ...kids), made = performance.now();
+  const second = (e) => e.detail > 1 || (e.detail === 1 && "write" in node.dataset && e.timeStamp - made < 1000);
+  node.type = "button";
+  node.dataset.key = key;
+  node.addEventListener("mousedown", (e) => { if (second(e)) e.preventDefault(); });
+  node.addEventListener("click", (e) => { if (!second(e)) onClick(e); });
+  node.addEventListener("keydown", (e) => { if (e.repeat && e.key === "Enter") e.preventDefault(); });
+  return node;
+}
+function heading(id, text) {
+  const node = el("h2", "", text);
+  node.id = id + "-h";
+  node.dataset.key = "heading/" + id;
+  node.tabIndex = -1;  // not a stop for Tab, but a place the focus can go: see focusNear
+  return node;
+}
+/* Text out of a file that stands before words of ours. A sign that turns the writing direction around
+   works to the end of its box, so each such text gets a box of its own. */
+const own = (text) => el("bdi", "f", text);
+const chip = (cls, name, text) => el("span", "state " + cls, icon(name), text);
+const MEND = "Ask Claude Code, opened in the studio folder, to mend it.";
+const mendBox = (title, list) => el("div", "faults", el("b", "", title), el("ul", "", list.map((p) => el("li", "f", p))), el("div", "", MEND));
+const faults = (list) => mendBox("This part cannot be shown.", list);
+const warnings = (list) => list.length ? mendBox("Something here needs mending.", list) : null;
+
+/* A long text is cut to four lines with "Show all". What the person opened stays open. Only its letters count:
+   no place that uses this shows line breaks. */
+const opened = new Set();
+function longText(tag, cls, text, key, before, after) {
+  const node = el(tag, "f " + cls, before, own(text), after);
+  if (text.length <= 260) return [node];
+  const show = () => {
+    const open = opened.has(key);
+    node.classList.toggle("clamp", !open);
+    more.textContent = open ? "Show less" : "Show all";
+    more.setAttribute("aria-expanded", String(open));
+    more.setAttribute("aria-label", more.textContent + ": " + text.slice(0, 40));  // several of them can stand in one section
+  };
+  const more = button("link small", "more/" + key, () => { opened.has(key) ? opened.delete(key) : opened.add(key); show(); backInView(more); });
+  show();
+  return [node, more];
+}
+/* Whether so long a text is cut hangs on the width too: beside one that is not, the button would show nothing more.
+   One in a closed stage of the map has no height yet, and is looked at when the stage opens. */
+function fitMore(box) {
+  for (const more of box.querySelectorAll('[data-key^="more/"]')) {
+    const text = more.previousElementSibling;
+    more.hidden = text.classList.contains("clamp") && text.clientHeight > 0 && text.scrollHeight <= text.clientHeight + 1;
+  }
+}
+/* Folding a long text or list again can leave its button above the window. Then it is brought back. */
+function backInView(node) { if (node.getBoundingClientRect().top < 0) node.scrollIntoView({ block: "center", behavior: "instant" }); }
+/* The first `most` of a list, and a button for the rest. The button stands below them all then, so the focus
+   goes on to the first line that came in. what: its word for them, where the list holds other lines too. */
+function upTo(most, items, key, redrawId, draw, what) {
+  const open = opened.has(key), shown = (open ? items : items.slice(0, most)).map(draw);
+  if (items.length <= most) return [shown, null];
+  if (open && !shown[most].dataset.key) { shown[most].dataset.key = "new/" + key; shown[most].tabIndex = -1; }
+  return [shown, button("link", "all/" + key, (e) => {
+    open ? opened.delete(key) : opened.add(key);
+    redraw(redrawId);
+    const again = byKey("all/" + key), line = again.previousElementSibling.children[most];
+    if (open) backInView(again);
+    else focusOn(line.dataset.key ? line : line.querySelector("[data-key]"), !e.detail);  // brought into view only for a key: a click moves nothing
+  }, open ? "Show fewer" : "Show all " + items.length + (what ? " " + what : ""))];
+}
+
+function dateOf(ts) { const d = new Date(ts); return ts && !isNaN(d) ? d : null; }
+const clock = (d) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+function day(d) {
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+  const year = d.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  return days === 0 ? "today" : days === 1 ? "yesterday" : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year });
+}
+function when(ts) {  // "14:20", "yesterday, 14:20", "12 December, 14:20"; "" when the time is not known
+  const d = dateOf(ts);
+  return d ? (day(d) === "today" ? "" : day(d) + ", ") + clock(d) : "";
+}
+const onDay = (ts) => { const d = dateOf(ts); return !d ? "" : /day$/.test(day(d)) ? day(d) : "on " + day(d); };
+const ROLES = { designer: "Designer", "tech-lead": "Tech lead", builder: "Builder", qa: "QA", producer: "Producer", reviewer: "Reviewer" };
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const wordsFor = (table, word, other) => has(table, word) ? table[word] : other;  // for a word out of a file: plain table[word] finds "constructor" too
+const nameOf = (actor) => has(ROLES, actor) ? ROLES[actor] : capital(actor || "system");
+/* The log says "human" for all that is done in a session without a role, and most agents work in the person's own
+   session. So "You" does not stand beside what an agent may have done there: tickets, refusals, practice runs, worktrees. */
+const NOT_YOURS = /^(ticket|control)\.|^experiment\.(ran|applied|ticket_failed)$|^request\.(tickets_|facts_)/;
+const who = (e) => e.actor !== "human" ? nameOf(e.actor) : NOT_YOURS.test(e.type) || e.control === "C12" ? "Studio" : "You";
+/* Who decided it, what and when, as the log has it. Only the person may decide. When the log has another name, this
+   says so, because nobody else would notice. */
+function whose(by, did, ts) {
+  const words = [did, onDay(ts)].filter(Boolean).join(" ");
+  return by === "human" ? ["You " + words] : ["The log says ", own(nameOf(by)), " " + words + ", not you"];
+}
+
+// ==== what the page knows ====
+let studio = null;     // the last answer of GET /api/studio
+let selected = null;   // the slug on the page
+let first = null;      // the slug on the page while the address names no game
+let live = false;      // did the last poll work?
+let said = null;       // the waiting count last read out
+
+const game = () => studio.games.find((g) => g.slug === selected) || null;
+const state = () => has(studio.game, selected) ? studio.game[selected] : null;
+const stoppedBy = () => { const s = state(); return s && s.stopped ? s.gates.stages[s.stage_now].by : ""; };
+const listBroken = () => !studio.games.length && studio.studio.problems.some((p) => p.startsWith("studio.json"));
+const listed = (slug) => listBroken() || studio.games.some((g) => g.slug === slug);  // false for a gate asked for under a name that is no game's short name, such as its title
+/* One that was not heard of for a while is quiet: it may wait for an answer in Claude Code, or it was cut off with its
+   window, and then it never says that it stopped. So a quiet one does not count as at work, but it may still be. */
+const agentsOn = (slug) => studio.working.filter((a) => a.project === slug);
+const atWork = (slug) => agentsOn(slug).some((a) => !a.quiet);
+/* When Claude Code did its last step for the game's tickets, or "" once it has said that it is finished. Between two agents
+   nobody is at work, and before a ticket goes into the game it is checked for minutes. */
+const goingOn = (slug) => (studio.games.find((g) => g.slug === slug) || {}).going_on || "";
+const underWay = (slug) => atWork(slug) || goingOn(slug) !== "";
+/* Tickets that wait while nobody is at work on the game. None starts by itself, so the page says how to go on.
+   Agents and checks are known on their own computer only (.studio/trace.jsonl is not in git), so the page says that.
+   One to play that is ready is not among them: that is the person's own to do. */
+function unstarted(slug) {
+  const s = studio.game[slug];
+  return s.stopped || underWay(slug) ? [] : s.tickets.list.filter((t) => t.stage === "backlog" || (t.stage === "ready" && t.kind !== "playtest")).map((t) => t.id);
+}
+/* Tickets that were begun and are not done, while nobody is at work on the game: its session was closed, or its work
+   ended there. None goes on by itself. */
+const BEGUN = ["building", "review", "qa"];
+function begun(slug) {
+  const s = studio.game[slug];
+  return s.stopped || underWay(slug) ? [] : s.tickets.list.filter((t) => BEGUN.includes(t.stage)).map((t) => t.id);
+}
+const isOpen = (t) => !["done", "blocked"].includes(t.stage) && !(t.stage === "ready" && t.kind === "playtest");
+/* Where something is broken that may hold an item for the person: then what waits is not known in full. */
+const unsureOf = () => [...(studio.studio.problems.length ? ["the studio"] : []), ...studio.games.filter((g) => g.unsure).map((g) => g.title)];
+const stageTitle = (id) => (studio.stages.find((s) => s.id === id) || { title: id }).title;
+const stageNumber = (id) => studio.stages.findIndex((s) => s.id === id) + 1;
+
+function choose() {
+  const slugs = studio.games.map((g) => g.slug);
+  const asked = decodeURIComponentSafe((/^#game=(.+)$/.exec(location.hash) || [])[1] || "");
+  if (slugs.length && !slugs.includes(first)) first = (studio.games.find((g) => g.waiting > 0) || studio.games[0]).slug;  // a list that cannot be read for a moment changes nothing
+  selected = slugs.includes(asked) ? asked : first;
+}
+function decodeURIComponentSafe(text) { try { return decodeURIComponent(text); } catch (e) { return ""; } }
+
+// ==== drawing: each section says what it needs, and is drawn again only when that changed ====
+const sections = [];
+function section(id, pick, draw) { sections.push({ id, pick, draw, last: null }); }
+function redraw(id) { sections.find((s) => s.id === id).last = null; render(); }
+const byKey = (key) => key ? document.querySelector('[data-key="' + CSS.escape(key) + '"]') : null;
+
+/* Where the focus goes when the control that had it is gone. In the waiting list: the next item, or the last
+   one left. Among the games: the one on the page. Elsewhere: the control before it, or the heading. Never to
+   the top of the page. With show, it is brought into view. */
+const places = (id) => [...byId(id).querySelectorAll({ waiting: ".ask:not(.later)", games: '[aria-pressed="true"]' }[id] || "[data-key]")];
+function focusNear(id, at, show) {
+  const left = places(id);
+  if (!focusOn(left[id === "waiting" ? at : at - 1] || left.at(-1) || byId(id + "-h"), show) && id !== "waiting") focusNear("waiting", 0, show);
+}
+/* False when it cannot take the focus. A control in a closed stage of the map gives it to the stage's line. */
+function focusOn(node, show) {
+  const shut = node && node.closest("details:not([open])"), to = shut ? shut.querySelector("summary") : node;
+  if (to) to.focus({ preventScroll: true });
+  if (!to || document.activeElement !== to) return false;
+  if (show) to.scrollIntoView({ block: "nearest", behavior: "instant" });
+  return true;
+}
+/* The section being read, and where its top is: the one under the pointer, else the one an open panel came from,
+   else the one with the focus, else the first that starts inside the window, else the one that fills it. In a
+   long list the place is the line whose button has the pointer or the focus. Without one it is the first line in
+   view, once the list starts above the window: new lines come in at the top. Not at the top of the page, and not
+   when the game changed. */
+let drawnFor = null;
+function reading() {
+  if (drawnFor !== selected || scrollY < 1) return null;
+  const boxes = [...document.querySelectorAll(".main section:not([hidden])")], top = (b) => b.getBoundingClientRect().top;
+  const used = document.activeElement.getBoundingClientRect(), inUse = used.bottom > 0 && used.top < innerHeight;
+  const box = boxes.find((b) => b.matches(":hover")) || (panel.open && boxes.find((b) => b.id === openedIn)) ||
+    (inUse && boxes.find((b) => b.contains(document.activeElement))) ||
+    boxes.find((b) => top(b) >= 0 && top(b) < innerHeight) ||
+    boxes.find((b) => top(b) < 0 && b.getBoundingClientRect().bottom > 0);
+  if (!box) return null;
+  const lines = [...box.querySelectorAll("[data-line]")];
+  const line = lines.find((n) => n.querySelector("[data-key]:hover")) || (inUse && lines.find((n) => n.contains(document.activeElement))) ||
+    (top(box) < 0 && lines.find((n) => top(n) >= 0));
+  return { box, top: top(box), line: line && line.dataset.line, lineTop: line && top(line) };
+}
+
+/* When the page ends too early to keep the place, it gets room at its end: never more than a third of the
+   window, and only as much as the window still shows of it. */
+const room = () => parseFloat(document.body.style.paddingBottom) || 0;
+const setRoom = (px) => { document.body.style.paddingBottom = px > 0 ? px + "px" : ""; };
+
+/* What was being read goes back to where it was. */
+function keep(place) {
+  const line = place && place.line && [...place.box.querySelectorAll("[data-line]")].find((n) => n.dataset.line === place.line);
+  const by = !place || place.box.hidden ? 0 : line ? line.getBoundingClientRect().top - place.lineTop : place.box.getBoundingClientRect().top - place.top;
+  if (Math.abs(by) >= 1) {  // scrolling by 0 would still stop a smooth scroll that is under way
+    const short = scrollY + by + innerHeight - document.documentElement.scrollHeight;
+    if (short > 0 && short < innerHeight / 3) setRoom(Math.min(room() + short, innerHeight / 3));
+    scrollBy({ top: by, behavior: "instant" });
+  }
+}
+
+function render() {
+  if (!studio) return;
+  const unseen = document.documentElement.scrollHeight - innerHeight - scrollY;  // the page below the window
+  if (drawnFor !== selected || unseen > 1) setRoom(drawnFor !== selected ? 0 : room() - unseen);
+  const place = reading();
+  for (const s of sections) {
+    const box = byId(s.id), data = s.pick();
+    box.hidden = data === null;
+    const now = new Date().toDateString() + JSON.stringify(data);
+    if (now === s.last) continue;
+    s.last = now;
+    const had = box.contains(document.activeElement), held = had ? document.activeElement.dataset.key : null, at = places(s.id).indexOf(document.activeElement);
+    const rolled = [...box.querySelectorAll("[data-hold]")].map((n) => [n.dataset.hold, n.scrollLeft, n.scrollTop]);
+    let drawn;
+    try { drawn = data === null ? [] : s.draw(data); }
+    catch (e) { console.error(e); drawn = [heading(s.id, capital(s.id)), faults(["The page could not draw it: " + e.message])]; }
+    box.replaceChildren(...drawn.flat(3).filter((n) => n !== null && n !== undefined && n !== ""));
+    fitMore(box);
+    for (const [key, left, top] of rolled) for (const n of box.querySelectorAll("[data-hold]")) if (n.dataset.hold === key) n.scrollTo(left, top);
+    if (had && !focusOn(byKey(held))) focusNear(s.id, at);
+  }
+  keep(place);
+  if (drawnFor && drawnFor !== selected) {  // another game starts at its top, and so does the focus, unless it is among the games
+    scrollTo({ top: 0, behavior: "instant" });
+    if (document.querySelector(".main").contains(document.activeElement)) focusOn(byId("next-h"));
+  }
+  drawnFor = selected;
+  syncWrites();
+}
+/* Buttons that write work only while the server answers. While an answer is on its way nothing on the panel works:
+   the panel stays for it, and "No, go back" or more words in the note would come too late. */
+function syncWrites() {
+  const used = document.activeElement;
+  for (const b of byId("panel").querySelectorAll("button, textarea")) b.disabled = sending || (!live && "write" in b.dataset);
+  const row = panel.querySelector(".decide"), off = panel.querySelector(".off");
+  if (live && off) off.remove();
+  if (!live && row && !off) row.append(el("p", "off", "Not connected. You can decide when the server answers again."));
+  if (used.disabled && panel.contains(used)) byId("panel-h").focus({ preventScroll: true });
+}
+let sending = false;
+
+// ==== asking the server ====
+let timer = null, asking = false, askAgain = false, asOf = null;
+async function poll() {
+  if (asking) { askAgain = true; return; }
+  asking = true;
+  clearTimeout(timer);
+  let trouble = "Not connected.", again = "Start its server again";
+  try {
+    const stop = new AbortController(), late = setTimeout(() => stop.abort(), 15000);
+    const answer = await fetch("/api/studio", { signal: stop.signal, cache: "no-store" });
+    const body = await answer.json();
+    clearTimeout(late);
+    if (!answer.ok) {
+      const older = answer.status === 404;  // it was started before this page was made
+      trouble = older ? "The server that is running is older than this page." : "The server had a problem: " + (body.error || "it gave no reason") + ".";
+      again = older ? "Stop it, and start it again" : "";
+      throw new Error(trouble);
+    }
+    // A button that is drawn again while it is pressed loses the click, so the new state waits for it, a second at most.
+    for (let i = 0; i < 20 && document.querySelector("button:active, summary:active"); i++) await new Promise((r) => setTimeout(r, 50));
+    studio = body; live = true;
+  } catch (e) { live = false; }
+  try {
+    if (studio) { choose(); render(); }  // without an answer too: what was "today" may be yesterday by now
+    if (live) asOf = new Date();
+    showConnection(trouble, again);
+    if (live) readOut();
+  } catch (e) {  // it goes on asking, and nothing can be decided on what is not shown
+    console.error(e);
+    if (live) { trouble = "The page could not show the server's answer: " + e.message + ". Load the page again."; again = ""; }
+    live = false;
+    showConnection(trouble, again);
+  }
+  syncWrites();
+  asking = false;
+  if (askAgain) { askAgain = false; poll(); } else timer = setTimeout(poll, 3000);
+}
+function showConnection(trouble, again) {
+  const box = byId("conn"), lost = box.classList.contains("lost"), place = reading();
+  if (lost === live) byId("live").textContent = live ? "Connected again." : "Not connected.";
+  box.classList.toggle("lost", !live);
+  // The command stands last: words after it would be typed along with it. On another port it would start a server that this page never asks.
+  const words = live ? el("span", "", "Live, updated " + asOf.toLocaleTimeString("en-GB")) : el("span", "f", trouble, asOf ? " This page is as of " + when(asOf) + "." : "",
+    !again ? "" : location.port === "8787" ? [" " + again + " in a terminal in the studio folder: ", el("code", "", "python dashboard/server.py")]
+      : " " + again + ", the way it was started before.");
+  if (lost && !live && box.lastChild.textContent === words.textContent) return;  // drawn again, the command would not stay selected
+  box.replaceChildren(live ? icon("i-check") : icon("i-warn", 16), words);
+  keep(place);  // in a narrow window these words stand above the page, and can need more lines
+}
+function readOut() {
+  const n = studio.waiting.length;
+  if (said !== null && said !== n) byId("live").textContent = n ? plural(n, "thing") + " waiting for you." : listBroken() ? "What waits for you cannot be shown." : unsureOf().length ? "Something may be waiting for you." : "Nothing is waiting for you.";
+  said = n;
+}
+
+/* The favicon is the logo symbol, so there is one copy of the mark. */
+function favicon() {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", byId("mark").getAttribute("viewBox"));
+  const tile = document.createElementNS(SVG, "rect");  // the white tile of the header: on a dark tab the navy outline is lost without it
+  for (const [k, v] of Object.entries({ width: 64, height: 64, rx: 14, fill: "#FFFFFF" })) tile.setAttribute(k, v);
+  svg.append(tile);
+  for (const part of byId("mark").children) svg.append(part.cloneNode(true));
+  byId("favicon").href = "data:image/svg+xml," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+}
+
+// ==== games and title ====
+function hint(g) {
+  if (g.problem) return "This game cannot be shown.";
+  const waits = (g.waiting ? " " + plural(g.waiting, "thing") + " waiting for you" + (g.unsure ? "." : "") : "") + (g.unsure ? " Something here needs mending." : "");
+  if (g.stopped) return "Stopped at stage " + stageNumber(g.stage_now) + "." + waits;
+  return (g.stage_now ? "Stage " + stageNumber(g.stage_now) + " of 4." : "All four stages approved.") + waits;
+}
+section("games", () => ({ games: studio.games, selected, broken: listBroken(), problems: studio.studio.problems }), (d) => [
+  heading("games", d.games.length || d.broken ? "Games in the studio" : "No games yet"),
+  el("div", "games",
+    d.games.map((g) => {
+      const at = g.problem ? 0 : g.stage_now ? stageNumber(g.stage_now) : 5, pips = el("span", "pips");
+      pips.setAttribute("aria-hidden", "true");
+      for (let i = 1; i <= 4; i++) pips.append(el("i", i < at ? "full" : i === at ? (g.stopped ? "stopped" : "now") : ""));
+      const b = button("game", "game/" + g.slug, () => { location.hash = "game=" + encodeURIComponent(g.slug); },
+        el("span", "game-name f clamp", g.title), pips, el("span", "game-hint", hint(g)));
+      b.setAttribute("aria-pressed", String(g.slug === d.selected));
+      return b;
+    }),
+    d.broken ? null : button("new-game", "new-game", (e) => commandPanel("new-game", e.currentTarget), icon("i-plus"), "Start a new game")),
+  warnings(d.problems),
+]);
+section("title", () => ({ g: game(), by: stoppedBy(), stages: studio.stages, broken: listBroken(), problems: state() ? state().problems : [] }), ({ g, by, broken, problems }) => [
+  el("div", "", el("h1", "f", g ? g.title : "Your studio"),
+  el("p", "", !g ? (broken ? "Your games cannot be shown." : "Nothing has been made here yet.") : g.problem ? "This game cannot be shown." :
+    g.stopped ? [...whose(by, "stopped this game at stage " + stageNumber(g.stage_now)), "."] :
+    g.stage_now ? "Stage " + stageNumber(g.stage_now) + " of 4: " + stageTitle(g.stage_now) : "All four stages are approved.")),
+  g && !g.problem ? commandButton("btn", "play", "Play the game", "play", g.slug) : null,
+  warnings(problems),  // what is wrong with its game.json, or missing from its history
+]);
+
+// ==== the panel ====
+const panel = byId("panel");
+let openedBy = null, openedIn = "waiting", openedAt = 0;  // the key of the button that opened it, which may be redrawn meanwhile, its section and its place there
+function openPanel(from, title, under, ...body) {
+  if (from) { openedBy = from.dataset.key || null; openedIn = (from.closest("section") || { id: "waiting" }).id; openedAt = Math.max(0, places(openedIn).indexOf(from)); }
+  const h = heading("panel", title);
+  panel.replaceChildren(el("div", "panel-all",
+    el("div", "panel-top", el("div", "", h, under ? el("p", "f", under) : null), button("btn small", "panel/close", () => panel.close(), "Close")),
+    el("div", "panel-body", ...body)), byId("live"));  // the spoken line comes along: outside an open panel nobody hears it
+  if (!panel.open) panel.showModal();
+  h.focus({ preventScroll: true });  // the box that scrolls would take it otherwise
+  panel.firstChild.tabIndex = -1;  // a click on plain text gives it the focus: from the panel itself, Page Down and Space move nothing
+  panel.firstChild.scrollTop = 0;
+  syncWrites();
+}
+panel.addEventListener("cancel", (e) => { if (sending) e.preventDefault(); });
+addEventListener("keydown", (e) => { if (sending && e.key === "Escape") e.preventDefault(); });  // an answer is on its way: stay for it, also when Tab has left the panel
+panel.addEventListener("mousedown", (e) => { if (e.target === panel) e.preventDefault(); });  // a click beside it leaves the focus where it is
+/* Back to the button that opened it. A decision takes that button off the list: then on to the next item. */
+panel.addEventListener("close", () => { document.body.append(byId("live")); if (!focusOn(byKey(openedBy), true)) focusNear(openedIn, openedAt, true); });
+
+/* A command to copy. Its text is made of ids, the folder and the slug as the server checked them, and
+   part titles from the studio's own list. */
+function command(text, note) {
+  const code = el("code", "", text), tell = el("span", "sr"), label = el("span", "", "Copy");
+  let back;
+  tell.setAttribute("role", "status");
+  const copy = button("btn small", "copy/" + text, async () => {
+    try { await navigator.clipboard.writeText(text); label.textContent = "Copied"; tell.textContent = "Copied."; }
+    catch (e) { getSelection().selectAllChildren(code); label.textContent = "Press Ctrl+C"; tell.textContent = "It is selected. Press Ctrl+C."; }
+    clearTimeout(back);
+    back = setTimeout(() => { label.textContent = "Copy"; }, 2500);
+  }, label);
+  copy.setAttribute("aria-label", "Copy the command " + text);
+  return el("div", "command", code, copy, tell, note ? el("p", "soft f", note) : null);
+}
+const inFolder = () => "opened in the studio folder (" + studio.studio.folder + ")";
+const pasteIt = () => "Paste it into Claude Code, " + inFolder() + ".";
+const nameIt = (slug) => "If it asks which game: " + ((studio.games.find((g) => g.slug === slug) || {}).title || slug);
+/* "/map", "/playtest" and "/build" take the game's folder. One that cannot stand in a command is left out. */
+function withFolder(start, slug, rest) {
+  const folder = (studio.games.find((g) => g.slug === slug) || {}).folder;
+  return folder ? [start + ' "' + folder + '"' + (rest ? " " + rest : ""), null] : [start + (rest ? " " + rest : ""), nameIt(slug)];
+}
+const COMMANDS = {
+  "new-game": () => ["Start a new game", "It makes the game's folder with its documents, its map and a first small program.",
+    ["/new-game", "It asks for the game's name and a short name for its folder, such as block-drop."]],
+  start: (slug, title) => ["Start: " + title, "It asks you about this part, and you answer in your own words. Nothing is built before you say yes.", withFolder("/map", slug, title)],
+  finished: (slug, title) => ["Is it done? " + title, "The work on this part is finished. Say whether it is done, or what is still wrong.", withFolder("/map", slug, title)],
+  carry: (slug, title) => ["Carry on with: " + title, "Work on this part is still open. It shows what is open and asks how to go on.", withFolder("/map", slug, title)],
+  change: (slug, title) => ["Change: " + title, "Say it in your own words: needed, not needed and why, decide later, done, or not done after all.", withFolder("/map", slug, title)],
+  tailor: (slug) => ["Go through the parts", "It asks about one part at a time. \u201cDecide later\u201d is a fine answer, and you can stop at any point.", withFolder("/map", slug, "tailor")],
+  gate: (slug, stage) => ["Ask for the gate", "It shows what is done and what is still open in stage " + stageNumber(stage) + ", and then asks you whether the game goes on.", ["/gate " + stage + " " + slug, null]],
+  ask: (slug) => ["Ask for something", "It asks what you want. Say it in your own words. It asks a few questions back and writes a request for you to read.",
+    ["/request", nameIt(slug)]],
+  request: (slug, id) => ["Continue " + id, "It goes on with this request where it stopped.", ["/request " + id, nameIt(slug)]],
+  experiment: (slug, id) => ["Continue " + id, "It goes on with this experiment where it stopped.", ["/experiment " + id, nameIt(slug)]],
+  giveup: (slug, id) => ["Give up " + id, "It writes down that you gave it up, and why. Nothing in the game changes. Then you can ask the same question again, from the numbers as they are now.",
+    ["/experiment " + id, "Say that you give it up, because the game's numbers changed. " + nameIt(slug)]],
+  play: (slug) => ["Play the game", "It starts the game for you and writes down what you say about it." + (has(studio.game, slug) && studio.game[slug].tickets.by_stage.done ? "" :
+    " Until the first ticket is done, it is still the small sample game that every new game starts from: two paddles and a ball."), withFolder("/playtest", slug)],
+  build: (slug) => ["Get the tickets built", "Each ticket gets its tests, its code, a review and a last look before it goes into the game. You are not asked in between. You hear when it is done, or when something is in the way that only you can decide.",
+    withFolder("/build", slug)],
+  "go-on": (slug, ids) => ["Go on with " + ids.replaceAll(" ", ", "), "It looks how far the work got, and takes the next step with a fresh agent. Do this only when no other window of Claude Code is at work on it: two at the same ticket are in each other's way.",
+    withFolder("/build", slug, ids)],
+  // They are in the log's second copy. The next line that is written into the log brings them back, and before that there is nothing to commit.
+  back: () => ["Put your decisions back into the log", "Git takes them out when it goes back to an older state, or puts changes away. This writes a line into the log, and the studio brings back all that is missing there. Then git can keep it.",
+    ['Put my decisions back into the log: python tools/studio_events.py emit --type note --summary "Decisions put back". Then commit log/events.jsonl and push.', null]],
+  checks: (slug) => {
+    const folder = (studio.games.find((g) => g.slug === slug) || {}).terminal;
+    return ["Run the checks", "They say whether the game still builds, starts and keeps its records in order. They cannot say whether it is fun.",
+      ["python tools/checks.py " + (folder ? '"' + folder + '"' : "<the game's folder>"), "This one goes in a second terminal, " + inFolder() + ", not in Claude Code. The window that runs this page is busy."]];
+  },
+};
+function commandPanel(name, from, ...about) {
+  const [title, happens, [text, note]] = COMMANDS[name](...about);
+  openPanel(from, title, null, el("p", "", happens), command(text, note),
+    name === "checks" ? null : el("p", "soft small f", pasteIt() + " Nothing happens until you do."));
+}
+function commandButton(cls, key, label, name, slug, what) {  // what: the part, request or experiment it is about
+  const b = button(cls, key, (e) => commandPanel(name, e.currentTarget, slug, what), label);
+  if (what && name !== "gate") b.setAttribute("aria-label", label + ": " + what);  // "Continue it" says nothing to a person who hears only the buttons
+  return b;
+}
+
+// ==== deciding: the person's own click, and never an agent's ====
+const drafts = {};  // notes typed but not sent, by gate and by its last decision: a gate that is asked for again starts with an empty one
+/* title and text say what was decided, once it is; text(answer) may use the server's words. next, if any, stands under them. */
+async function send(route, body, title, text, next) {
+  const pressed = document.activeElement.dataset.key;
+  sending = true;
+  syncWrites();
+  const box = panel.querySelector(".answer"), wait = el("p", "said", "On its way. This can take a few seconds.");
+  wait.setAttribute("role", "status");
+  // most answers come at once: words that nobody can read would only make the text jump
+  const slow = setTimeout(() => { box.replaceChildren(wait); wait.scrollIntoView({ block: "nearest" }); }, 400);
+  let status = 0, answer = {};
+  try {
+    const stop = new AbortController(), late = setTimeout(() => stop.abort(), 75000);
+    const got = await fetch(route, { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    answer = await got.json();
+    status = got.status;  // only now: an answer that was cut off counts as none
+    clearTimeout(late);
+  } catch (e) { /* no answer, or one that is not JSON: said below */ }
+  clearTimeout(slow);
+  sending = false;
+  syncWrites();
+  poll();
+  if (!panel.open || !box.isConnected) return;
+  const good = status === 200 && answer.ok, bad = status === 0 || status === 200 ? "The dashboard server did not answer. It is not known whether anything changed. Look at it again when the page is connected."
+    : answer.reason ? answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "") : status === 504 ? "It is not known whether anything changed. Look at the request."
+    : (status >= 500 ? "Something went wrong: " : "This was refused: ") + (answer.error || "no reason was given").replace(/\.?$/, ".");
+  const note = el("p", "said f " + (good ? "good" : "bad"), good ? text(answer) : bad);
+  note.setAttribute("role", "alert");
+  box.replaceChildren(note);
+  if (good) {  // the panel now says what was decided, not what there is to decide
+    byId("panel-h").textContent = title;
+    for (const gone of panel.querySelectorAll(".decide, .undecided")) gone.remove();
+    panel.querySelector(".panel-body").prepend(box);
+    if (next) box.after(next);
+    panel.firstChild.scrollTop = 0;
+  } else note.scrollIntoView({ block: "nearest" });
+  (good ? byKey("panel/close") : byKey(pressed) || byId("panel-h")).focus();  // a refusal gives the focus back to the button that was pressed: on another one, Enter again would turn a no into a yes
+}
+/* What is on the panel is what was read when it opened. If the record changed since, show it again
+   instead of deciding on something the person has not seen. The page looks every few seconds, so the click
+   also brings `seen` back: the server made it out of all that the panel shows, and looks again. */
+function unchanged(find, shown, again) {
+  if (JSON.stringify(find() || null) === shown) return true;
+  again();
+  const note = el("p", "said bad undecided", "This changed while you were reading. Here it is as it is now. Nothing was decided.");
+  note.setAttribute("role", "alert");
+  panel.querySelector(".panel-body").prepend(note);
+  return false;
+}
+/* A button that decides. It works only while the server answers: see syncWrites. The mouse has to wait a second: see button. */
+function writer(cls, key, label, onClick) { const b = button(cls, key, onClick, label); b.dataset.write = ""; return b; }
+const part = (title, ...kids) => el("section", "", el("h3", "", title), ...kids);
+const STATE_CHIP = {
+  "decide later": ["later", "i-dots"], "not needed": ["skip", "i-slash"], "not started": ["", "i-ring"],
+  "in progress": ["doing", "i-half"], "work finished": ["finished", "i-check"], "done for this stage": ["done", "i-check"],
+};
+const stateChip = (r) => chip(...STATE_CHIP[r.state], capital(r.state));
+
+const SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;  // what the gate route takes for a game. Keep in step with SLUG_RE in tools/studio_events.py
+function gatePanel(from, slug, gate) {
+  const s = has(studio.game, slug) ? studio.game[slug] : null, g = studio.games.find((x) => x.slug === slug), last = s && s.gates.stages[gate], key = [slug, gate, last ? last.ts : ""].join("/");
+  const find = () => studio.waiting.find((x) => x.kind === "gate" && x.game === slug && x.id === gate), w = find(), shown = JSON.stringify(w || null);
+  if (!w) return openPanel(from, "The gate of stage " + stageNumber(gate), g ? g.title : slug, el("p", "", "This gate is not waiting for you any more."));
+  const brief = last ? last.brief : "", rows = (s ? s.map.rows : []).filter((r) => r.stage === gate);
+  /* Still only text: a line the producer began with "#" gets weight in place of the sign. */
+  const paper = el("div", "paper f", brief.trimEnd().split("\n").map((line) => /^#{1,4} /.test(line) ? el("b", "", line.replace(/^#+ +/, "")) : line + "\n"));
+  paper.tabIndex = 0;
+  paper.setAttribute("role", "region");
+  paper.setAttribute("aria-label", "The gate brief");
+  const note = el("textarea");
+  note.id = "note";
+  note.maxLength = 2000;
+  note.value = drafts[key] || "";
+  note.addEventListener("focus", () => { if (!note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); });  // for a text box the browser itself only shows the line with the caret
+  note.addEventListener("input", () => { drafts[key] = note.value; });
+  const label = el("label", "", el("h3", "", "A note, if you want to leave one"));
+  label.htmlFor = "note";
+  const nth = "stage " + stageNumber(gate), play = g && !g.problem && gate !== "concept" ? COMMANDS.play(slug)[2] : null;
+  const SAID = { approve: ["You approved " + nth, "You approved it."], reject: ["You sent back " + nth, "You sent it back."], kill: ["You stopped the game", "You stopped the game."] };
+  const after = (decision) => decision === "reject" ? "\nNothing changes by itself. Tell Claude Code, opened in the studio folder, what should be different, and ask for this gate again after that."
+    : decision === "kill" && (agentsOn(slug).length || goingOn(slug)) ? "\nClaude Code may still be at work on it. It stops only when you tell it to, there." : "";
+  const decide = (decision) => unchanged(find, shown, () => gatePanel(null, slug, gate)) && send("/api/gate", { project: slug, gate, decision, seen: w.seen, note: note.value }, SAID[decision][0], () => { delete drafts[key]; return SAID[decision][1] + " It is written down." + after(decision); });
+  const row = el("div", "decide"), n = stageNumber(gate);
+  const ask = () => row.replaceChildren(
+    el("p", "soft small", "Approve: stage " + n + " is done. Reject: stage " + n + " is not done yet. Stop the game: it goes no further, nothing is deleted."),
+    writer("btn yes", "gate/approve", "Approve", () => decide("approve")),
+    writer("btn", "gate/reject", "Reject", () => decide("reject")),
+    writer("link", "gate/kill", "Stop the game", () => {
+      row.replaceChildren(el("b", "", "Are you sure? This stops the whole game."),
+        writer("btn stop", "gate/sure", "Yes, stop the game", () => decide("kill")),
+        button("link", "gate/back", () => { ask(); syncWrites(); if (!focusOn(byKey("gate/kill"))) byId("panel-h").focus(); }, "No, go back"));
+      syncWrites();
+      byKey("gate/back").focus();
+    }));
+  ask();
+  openPanel(from, "Decide the gate of stage " + stageNumber(gate), [own(g ? g.title : slug), ": " + stageTitle(gate)],
+    listed(slug) ? null : warnings([["The studio has no game with the short name \u201c", own(slug), "\u201d, so a decision here reaches no game."]]),
+    w.text && w.text !== gate + " gate requested" ? el("p", "f undecided", w.text) : null,  // that is what /gate always writes
+    play ? el("div", "undecided", part("Play it before you decide", command(play[0], pasteIt() + (play[1] ? " " + play[1] : "")))) : null,
+    listed(slug) ? part("The brief", brief ? paper : el("p", "soft", s ? "There is no brief at docs/gates/" + gate + "-brief.md in the game's folder." :
+      "The files of this game cannot be read, so its brief and the parts of this stage cannot be shown.")) : null,
+    rows.length ? part("The parts of this stage", el("ul", "plain", rows.map((r) => el("li", "", el("div", "row", el("span", "", r.title), stateChip(r))))),
+      el("p", "soft small undecided", "Unfinished parts do not stop the gate. No check says whether the game is fun. You decide.")) : null,
+    SLUG.test(slug) ? [el("div", "undecided", label, note), row] : null, el("div", "answer"));
+}
+
+/* What an unfinished draft still lacks. The tool names the field first; a person gets the field's meaning.
+   A problem the page does not know is shown in the tool's own words. */
+const LOOK_AGAIN = "a fresh look, because the game's Godot setup has changed since this was written";
+const LACKS = {
+  goal: "what it should give you", topic: "what kind of change it is", answers: "your answers to its questions",
+  choice: "what was chosen and why", done_when: "how we will know it is done", ruled_out: "what was ruled out and why",
+  technique: "a choice that fits this game", supersedes: "which request it replaces", facts: LOOK_AGAIN, engine: LOOK_AGAIN,
+};
+function missing(r) {
+  return [...new Set(r.not_ready.map((p) => { const field = (/^(?:the chosen technique has a cost, so )?'?(\w+)/.exec(p) || [])[1]; return has(LACKS, field) ? LACKS[field] : p; }))];
+}
+
+const CHECKED = { human: "you judge it by playing", measure: "measured while playing", "sim-test": "a test of the rules", "godot-test": "a test in Godot" };
+const SAY = { approve: "approved", reject: "rejected" };
+/* The tool's lines after a yes, in a person's words. A line that fits none of these is shown as it is. */
+const AFTER_YES = [
+  [/^R-\d+: created ([^,]+)$/, "It became this ticket: $1. Nothing in the game changes until it is built."],
+  [/^R-\d+: created (.+)$/, "It became these tickets: $1. Nothing in the game changes until they are built."],
+  [/^(R-\d+): superseded by R-\d+$/, "It replaces $1."],
+  [/^(R-\d+): blocked (.+)$/, "The unfinished tickets of $1 are put aside and count as blocked: $2."],
+  [/^R-\d+: (T-\d+) not blocked: (.+)$/, "$1 is not put aside: $2"],
+];
+const plainly = (line) => AFTER_YES.reduce((text, words) => text.replace(...words), line).replace(/\.?$/, ".");
+const COST = { none: "no extra work for the computer", low: "a little extra work for the computer", medium: "some extra work for the computer", high: "a lot of extra work for the computer" };
+function requestPanel(from, slug, id) {
+  const find = () => (has(studio.game, slug) ? studio.game[slug].requests.list : []).find((x) => x.id === id);
+  const s = has(studio.game, slug) ? studio.game[slug] : null, r = find(), shown = JSON.stringify(r || null);
+  if (!r) return openPanel(from, id, null, el("p", "", "This request is not there any more."));
+  const g = studio.games.find((x) => x.slug === slug), about = s.map.rows.find((x) => x.id === r.part);
+  const build = COMMANDS.build(slug)[2], goOn = () => part("To go on", command(build[0], pasteIt() + (build[1] ? " " + build[1] : "")));
+  const decide = (decision) => unchanged(find, shown, () => requestPanel(null, slug, id)) && send("/api/request", { project: slug, request: id, decision, seen: r.seen }, "You " + SAY[decision] + " " + id,
+    (a) => ["You " + SAY[decision] + " it. It is written down.", ...a.lines.filter((l) => l !== id + ": " + SAY[decision]).map(plainly)].join("\n"), decision === "approve" ? goOn() : null);
+  const draft = r.status === "draft";
+  openPanel(from, draft && r.ready ? "Say yes or no to " + id : id + ": " + requestWords(r)[2], [own(g.title), about ? ", for the part: " + about.title : ""],
+    el("blockquote", "f", r.ask),
+    r.goal ? part("What it should give you", el("p", "f", r.goal)) : null,
+    r.choice.technique ? part("What was chosen", el("p", "f", el("b", "", own(r.choice.name || r.choice.engine_name || r.choice.technique)), r.choice.cost ? " (" + wordsFor(COST, r.choice.cost, r.choice.cost) + ")" : ""), el("p", "f", r.choice.reason),
+      r.choice.name ? el("p", "soft small f", "In Godot: ", own(r.choice.engine_name)) : null) : null,
+    r.ruled_out.length ? part("What was ruled out", el("ul", "plain", r.ruled_out.map((x) => el("li", "f", el("b", "", own(x.name || x.technique)), ": ", own(x.reason))))) : null,
+    r.done_when.length ? part("It is done when", el("ul", "plain", r.done_when.map((x) => el("li", "f", x.outcome, el("div", "soft small", "How we know: " + wordsFor(CHECKED, x.check, x.check) + ". " + x.evidence))))) : null,
+    r.answers.length ? part("What you answered", el("dl", "", r.answers.map((x) => el("div", "f", el("dt", "", x.question), el("dd", "", x.answer))))) : null,
+    r.supersedes && r.status !== "rejected" ? el("p", draft ? "undecided" : "", (draft ? "If you approve it, it replaces " + r.supersedes + ", and the" : "It replaces " + r.supersedes + ". The") + " unfinished tickets of that one are put aside.") : null,
+    r.tickets.length ? el("p", "", "Its tickets: " + r.tickets.join(", ") + ".") : null,
+    unstarted(slug).some((t) => r.tickets.includes(t)) ? goOn() : null,
+    draft && !r.ready ? el("div", "undecided", part("Still missing", el("ul", "plain", missing(r).map((x) => el("li", "f", capital(x)))))) : null,
+    draft ? el("div", "undecided", part(r.ready ? "If something in it should change" : "Go on with it", command("/request " + id, pasteIt() + " " + nameIt(slug)))) : null,
+    draft ? el("div", "decide", el("p", "soft small", (r.ready ? "Approve makes the tickets. Nothing in the game changes until they are built." : "It can be approved once nothing is missing.") + " Reject closes it for good."),
+      r.ready ? writer("btn yes", "request/approve", "Approve", () => decide("approve")) : null, writer("btn", "request/reject", "Reject", () => decide("reject"))) : null,
+    el("div", "answer"));
+}
+/* [chip class, icon, words] for a request's status. */
+function requestWords(r) {
+  if (r.status === "draft") return r.ready ? ["yours", "i-ring", "Draft, ready for your yes"] : ["later", "i-dots", "Draft, not finished"];
+  if (r.status === "approved") return ["done", "i-check", "Approved, became " + plural(r.tickets.length, "ticket") + ", " + r.tickets_done + " done"];
+  if (r.status === "rejected") return ["skip", "i-cross", "Rejected"];
+  if (r.status === "superseded") return ["skip", "i-chev", r.superseded_by ? "Replaced by " + r.superseded_by : "Replaced"];
+  return ["bad", "i-cross", "Status: " + r.status];
+}
+function experimentPanel(from, slug, id) {
+  const s = has(studio.game, slug) ? studio.game[slug] : null, x = s && s.experiments.list.find((e) => e.id === id);
+  if (!x) return openPanel(from, id, null, el("p", "", "This experiment is not there any more."));
+  openPanel(from, "Play and pick: " + id, studio.games.find((g) => g.slug === slug).title,
+    el("blockquote", "f", x.question),
+    x.table ? part("What the practice runs gave", results(x.table, "panel/" + id), el("p", "soft small", "Averages from rounds that a small script played by itself. They cannot say what feels better.")) : null,
+    x.shortlist.length ? part("Play each one", el("p", "soft small how", "Paste one at a time into Claude Code, opened in the studio folder."), x.shortlist.map((v) => command(...withFolder("/playtest", slug, "experiment " + id + " " + v))))
+      : null,
+    x.shortlist.length ? part("Then pick", command("/experiment " + id, pasteIt() + " Say which one you pick, or none, and one line of why. " + nameIt(slug)))
+      : part("Say which ones to play", command("/experiment " + id, pasteIt() + " It asks which versions you want to play. " + nameIt(slug))));
+}
+/* The results as a table: the values that differ, then each measure with a bar under its number.
+   old: the game's numbers changed since, so the first row is not the game of now. */
+function results(t, key, old) {
+  const name = (n) => n.replaceAll("_", " "), most = t.measures.map((_, i) => Math.max(...t.rows.map((r) => Math.abs(r.measures[i]))) || 1);
+  const head = el("tr", "", ["Version", ...t.values.map(name), ...t.measures.map(name)].map((h) => { const c = el("th", "f", h); c.scope = "col"; return c; }));
+  const body = t.rows.map((r) => {
+    const first = el("th", "", r.variant !== "current" ? "Version " + r.variant : old ? "Before" : "Now");
+    first.scope = "row";
+    return el("tr", "", first, r.values.map((v) => el("td", "", String(v))), r.measures.map((m, i) => {
+      const bar = el("i", r.variant === "current" ? "base" : "");
+      bar.style.width = Math.max(2, 100 * Math.abs(m) / most[i]).toFixed(1) + "%";
+      return el("td", "", el("b", "", m.toFixed(2)), el("span", "bar", bar));
+    }));
+  });
+  const box = el("div", "scroll", el("table", "results num", el("thead", "", head), el("tbody", "", body)));
+  box.tabIndex = 0;
+  box.dataset.key = box.dataset.hold = "results/" + key;
+  box.setAttribute("role", "region");
+  box.setAttribute("aria-label", "Results table");
+  return box;
+}
+
+// ==== your next step ====
+/* The start of a text in whole sentences, as many as fit in `most` characters and at least one. The first
+   sentence of a part is often only a lead-in ("Two short lines."), so one alone says too little. */
+function opening(text, most) {
+  const [first, ...rest] = text.split(/(?<=[.!?]["\u201d]?)\s+/);
+  let out = first;
+  for (const next of rest) { if ((out + " " + next).length > most) break; out += " " + next; }
+  return out;
+}
+const NEXT_BUTTON = { "work finished": ["Say if it is done", "finished"], "in progress": ["Carry on", "carry"] };
+section("next", () => {
+  const s = state();
+  return { g: game(), broken: listBroken(), stage: s && s.stage_now, stopped: s && s.stopped, by: stoppedBy(), map: s && Object.assign({}, s.map, { rows: s.map.rows.map((r) => [r.id, r.title, r.state]) }) };
+}, ({ g, broken, stage, stopped, by, map }) => {
+  const top = heading("next", "Your next step");
+  top.prepend(icon("i-flag", 22));
+  const pot = icon("grow-" + (stage ? stageNumber(stage) : g && !g.problem ? 4 : 1), 184);
+  pot.setAttribute("class", "pot");
+  const card = (lead, what, why, more, ...acts) => [top, lead ? el("p", "lead", lead) : null, el("p", "what" + (what.length > 34 ? " long" : ""), what),
+    why ? el("p", "why f", why) : null, more, acts.length ? el("div", "acts", acts) : null, pot];
+  if (broken) return card("", "The list of your games cannot be read", "", el("p", "is", "Its file, studio.json, is missing or has a mistake in it. " + MEND));
+  if (!g) return card("", "Start your first game", "", el("p", "is", "You say what it is called. The studio makes the folder and a map of what a small game needs."),
+    commandButton("btn big", "next/new-game", "Start a new game", "new-game"));
+  if (g.problem) return card("", "This game cannot be read", "", warnings([g.problem]));
+  if (stopped) return card("", by === "human" ? "You stopped this game" : "This game is stopped", "The gate of stage " + stageNumber(stage) + " was decided with a stop. Everything is kept.",
+    el("p", "is", "If you change your mind, ask for this gate again."), commandButton("link", "next/again", "Ask for the gate again", "gate", g.slug, stage));
+  const whole = button("link", "next/whole", showWholeMap, "See the whole map");
+  if (map.problems.length) return card("", "The game map cannot be read", "", el("p", "is", "There is a mistake in its file, so no next step can be suggested. The rest of this page still works. " + MEND));
+  if (!map.next) return card("", "Nothing to suggest", "Every part is done or not needed.", null, whole);
+  const [, title, partState] = map.rows.find((r) => r[0] === map.next), [label, name] = NEXT_BUTTON[partState] || ["Start that", "start"];
+  const untouched = map.rows.every((r) => r[2] === "decide later");
+  return card("Suggested next", title, map.why, [el("p", "is", opening(map.what, 360)),
+    map.has_file ? null : el("p", "is", "This game has no game map yet. The first mark creates it.")],
+    commandButton("btn big", "next/start", label, name, g.slug, title),
+    untouched ? el("div", "ways", commandButton("link", "next/tailor", "Go through the parts", "tailor", g.slug), whole) : whole);
+});
+function showWholeMap() {
+  const box = byId("map");
+  for (const d of box.querySelectorAll("details")) { d.open = true; folded[d.dataset.fold] = true; }
+  box.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  focusOn(byId("map-h"));
+}
+
+// ==== waiting for you: every game, always in the same order ====
+const WAITS = {
+  gate: (w) => ["i-flag", "Decide the gate of stage " + stageNumber(w.id), w.listed ? stageTitle(w.id) : "The studio has no game with this short name.", "Decide", gatePanel],
+  request: (w) => ["i-note", ["Say yes or no to ", el("span", "id", w.id)], w.text, "Read it", requestPanel],
+  experiment: (w) => ["i-play", ["Play and pick: ", el("span", "id", w.id)], w.text, "Look", experimentPanel],
+};
+section("waiting", () => {
+  const s = state(), g = game();
+  const gate = s && !s.stopped && s.stage_now && s.gates.stages[s.stage_now];
+  return { items: studio.waiting.map(({ seen, ...w }) => ({ ...w, listed: listed(w.game) })), broken: listBroken(), unsure: unsureOf(), later: gate && gate.state !== "waiting" ? { slug: g.slug, title: g.title, stage: s.stage_now } : null };
+}, ({ items, broken, unsure, later }) => {
+  const mend = ["Something in ", ...unsure.flatMap((name, i) => [i ? " and in " : "", own(name)]), " needs mending first."];
+  const [shown, more] = upTo(4, items, "waiting", "waiting", (w) => {
+    const [sign, title, text, go, show] = WAITS[w.kind](w);
+    return button("ask", ["wait", w.kind, w.game, w.id].join("/"), (e) => show(e.currentTarget, w.game, w.id),
+      icon(sign, 24), el("b", "", title), el("span", "of f clamp", w.title), el("span", "f clamp", text), el("i", "go", go));
+  });
+  const list = el("ul", "asks" + (shown.length > 4 ? " all" : ""), shown.map((b) => el("li", "", b)));
+  list.dataset.hold = "asks";
+  return [
+    el("header", "", items.length ? el("span", "count num", items.length) : null, heading("waiting", "Waiting for you")),
+    items.length ? [el("p", "", "Only you can decide these.", broken ? " There may be more: the list of your games cannot be read." : unsure.length ? [" There may be more. ", ...mend] : ""), list, more]
+      : broken ? el("div", "rest", el("b", "", "This cannot be shown."), el("p", "", "It comes back when the list of your games can be read."))
+      : unsure.length ? el("div", "rest", el("b", "", "Something may be waiting for you."), el("p", "", mend))
+      : el("div", "rest", el("span", "tick", icon("i-check", 52)), el("b", "", "Nothing is waiting for you."),
+        el("p", "", "When something needs your yes or no, it comes here.")),
+    later ? button("ask later", "wait/later", (e) => commandPanel("gate", e.currentTarget, later.slug, later.stage),
+      icon("i-flag", 24), el("b", "", "The gate of stage " + stageNumber(later.stage)), el("span", "of f clamp", later.title),
+      el("span", "", "Yours to decide. Ask for it with /gate when you are ready.")) : null,
+  ];
+});
+
+// ==== the four stages ====
+const settled = (r) => r.state === "done for this stage";
+function gateWords(stage, s) {  // [column class, chip class, icon, words, a line under it]
+  const g = s.gates.stages[stage] || { state: "none", ts: "" }, now = stage === s.stage_now;
+  if (g.state === "approved") return ["", "done", "i-check", "Approved", [...whose(g.by, "said yes", g.ts), "."]];
+  if (g.state === "killed") return ["now", "bad", "i-cross", "Stopped", [...whose(g.by, "stopped the game", g.ts), "."]];
+  if (g.state === "rejected") return [now ? "now" : "ahead", "bad", "i-cross", "Rejected", [...whose(g.by, "sent it back", g.ts), "."]];
+  if (g.state === "waiting") return [now ? "now" : "ahead", "yours", "i-flag", "Waiting for you", "The gate is asked for. You decide."];
+  return now ? ["now", "yours", "i-ring", "Now", ""] : ["ahead", "later", "i-dots", "Ahead", ""];
+}
+section("stages", () => {
+  const s = state();
+  return s && { slug: selected, stage_now: s.stage_now, gates: s.gates, stages: studio.stages, rows: s.map.rows.map((r) => ({ stage: r.stage, needed: r.needed, state: r.state })) };
+}, (s) => {
+  return [
+    el("header", "", heading("stages", "The four stages"), el("span", "aside", "You decide at each gate whether the game moves on")),
+    s.gates.problems.length ? faults(s.gates.problems) : null,
+    el("ol", "stages", s.stages.map((stage, i) => {
+      const [cls, chipCls, sign, words, line] = gateWords(stage.id, s);
+      const needed = s.rows.filter((r) => r.stage === stage.id && r.needed === "yes"), done = needed.filter(settled).length;
+      const meter = el("div", "meter", needed.map((_, n) => el("i", n < done ? "full" : "")));
+      meter.setAttribute("aria-hidden", "true");
+      const plant = icon("grow-" + (i + 1), 120);
+      plant.setAttribute("height", 108);
+      const li = el("li", "stage " + cls, el("span", "n", "Stage " + (i + 1)), el("h3", "", stage.title),
+        el("div", "gate", chip(chipCls, sign, words), line ? el("p", "", line) : null,
+          s.rows.length ? el("p", "soft", needed.length ? done + " of " + plural(needed.length, "needed part") + " done" : s.rows.some((r) => r.stage === stage.id && r.needed === "later") ? "No part is marked needed yet" : "No part is needed") : null, needed.length ? meter : null),
+        el("div", "plant", plant), el("div", "soil"));
+      if (stage.id === s.stage_now) li.setAttribute("aria-current", "step");
+      return li;
+    })),
+  ];
+});
+
+// ==== the game map ====
+const folded = {};  // "slug/stage": true or false, once the person (and not this script) has opened or closed it
+const NAMES_OPEN_WORK = ["in progress", "decide later", "not needed", "done for this stage"];  // where game_map.py show names open work
+section("map", () => {
+  const s = state();
+  return s && { slug: selected, map: s.stopped ? Object.assign({}, s.map, { next: null }) : s.map, stage_now: s.stage_now, stopped: s.stopped, gates: s.gates.stages, stages: studio.stages };  // nothing is suggested for a stopped game
+}, (d) => {
+  const rows = d.map.rows, count = (f) => rows.filter(f).length;
+  const top = el("header", "", heading("map", "The game map"), rows.length ? el("span", "aside num", plural(rows.length, "part")) : null);
+  if (d.map.problems.length) return [top, faults(d.map.problems)];
+  return [top,
+    d.map.has_file ? null : el("p", "small", "This game has no game map yet. The first mark creates it."),
+    el("ul", "tally num", [["needed", (r) => r.needed === "yes"], ["marked done", settled], ["to decide later", (r) => r.needed === "later"], ["not needed", (r) => r.needed === "no"]]
+      .map(([word, f]) => el("li", "", el("b", "", count(f)), " " + word))),
+    d.stages.map((stage, i) => {
+      const mine = rows.filter((r) => r.stage === stage.id), now = stage.id === d.stage_now, gate = (d.gates[stage.id] || {}).state, key = d.slug + "/" + stage.id;
+      const group = el("details", "group " + (gate === "approved" ? "approved" : d.stopped && now ? "stopped" : now ? "now" : ""));
+      group.open = has(folded, key) ? folded[key] : now;
+      const words = plural(mine.length, "part") + (gate === "approved" ? ", approved" : d.stopped && now ? ", stopped here" : now ? ", you are here" : mine.every((r) => r.needed === "later") ? ", all to decide later" : "");
+      const summary = el("summary", "", el("span", "n", i + 1), el("b", "", stage.title, " ", mine.some((r) => r.id === d.map.next) ? el("span", "hint", "Suggested next is in here") : null),
+        el("small", "num", words), icon("i-chev", 16));
+      summary.dataset.key = "stage/" + key;
+      group.dataset.fold = key;
+      summary.addEventListener("click", () => { folded[key] = !group.open; });  // Enter and Space click too; "toggle" would also fire for this script
+      group.append(summary, el("ul", "parts", mine.map((r) => {
+        const next = r.id === d.map.next, change = commandButton("link small", "part/" + r.id, "Change", "change", d.slug, r.title);
+        return el("li", STATE_CHIP[r.state][0] + (next ? " next-up" : ""),
+          el("span", "t", r.title, " ", next ? el("span", "hint", "Suggested next") : null), stateChip(r), change,
+          r.reason ? el("div", "more", longText("span", "", r.reason, "reason/" + d.slug + "/" + r.id, "Your reason: ")) : null,
+          r.open.length && NAMES_OPEN_WORK.includes(r.state) ? el("div", "more", "Open: " + r.open.join(", ")) : null);
+      })));
+      return group;
+    }),
+  ];
+});
+
+// ==== being worked on now ====
+const LANES = { backlog: "Backlog", ready: "Ready", building: "Building", review: "Review", qa: "QA", done: "Done", blocked: "Blocked" };
+section("work", () => {
+  const s = state();
+  return s && { slug: selected, tickets: s.tickets, replaced: s.requests.list.filter((r) => r.status === "superseded").map((r) => r.id),
+    givenUp: s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id), working: studio.working.map(({ role, agent_type, project, ticket, since, quiet, last }) => ({ role, agent_type, project, ticket, since, quiet, last: quiet ? last : "" })),
+    unstarted: unstarted(selected), begun: begun(selected), goingOn: !s.stopped && !atWork(selected) && s.tickets.list.some(isOpen) ? goingOn(selected) : "",
+    titles: studio.games.map((g) => [g.slug, g.title]) };
+}, (d) => {
+  const list = d.tickets.list, busy = list.filter((t) => BEGUN.includes(t.stage)), blocked = list.filter((t) => t.stage === "blocked");
+  const aside = [["a request you replaced", blocked.filter((t) => d.replaced.includes(t.request_ref))], ["an experiment you gave up", blocked.filter((t) => d.givenUp.includes(t.experiment_ref))]];
+  const stuck = blocked.filter((t) => !aside.some((a) => a[1].includes(t)));
+  const [shown, more] = upTo(5, busy, "busy/" + d.slug, "work", (t) => el("li", "", el("span", "id num", t.id), el("div", "", longText("p", "", t.title || "(no title)", "ticket/" + d.slug + "/" + t.id)), chip(t.stage === "building" ? "doing" : "", t.stage === "building" ? "i-half" : "i-ring", LANES[t.stage])));
+  /* This game's agents first: two builders can be at work, each on a ticket of its own. The quiet ones after the others, and at
+     the end the roles that nobody has right now. One that is none of the studio's works by a role's rules, and is not called by it. */
+  const roles = Object.keys(ROLES), ours = (a) => !a.agent_type || has(ROLES, a.agent_type);
+  const agents = [...d.working].sort((a, b) => (b.project === d.slug) - (a.project === d.slug) || a.quiet - b.quiet || roles.indexOf(a.role) - roles.indexOf(b.role));
+  const quiet = agents.filter((a) => a.quiet && a.project === d.slug).map((a) => a.last).sort().pop();
+  const [atIt, moreAtIt] = upTo(6, agents, "crew", "work", (a) => {
+    const where = a.project === d.slug ? (a.ticket ? ", working on " + a.ticket : ", working") : a.project === "studio" ? ", working" : ", working on " + ((d.titles.find((t) => t[0] === a.project) || [])[1] || a.project);
+    return el("li", (a.quiet ? "quiet" : "on") + " f", el("span", "", ours(a) ? nameOf(a.role) : "Another agent", own(where), " since " + (when(a.since) || "?"), a.quiet ? ", nothing heard since " + when(a.last) : ""));
+  }, "agents at work");
+  const crew = el("ul", "crew", atIt, roles.filter((role) => !agents.some((a) => a.role === role && ours(a))).map((role) => el("li", "", ROLES[role])));
+  crew.setAttribute("aria-label", "Agents");
+  const one = d.begun.length === 1, them = one ? "it" : "them";
+  return [
+    el("header", "", heading("work", "Being worked on now"), el("span", "aside num", plural(list.length, "ticket"))),
+    warnings(d.tickets.problems),
+    list.length ? el("ul", "board num", Object.keys(LANES).map((stage) => {
+      const n = d.tickets.by_stage[stage] || 0, pile = el("div", "pile", Array.from({ length: Math.min(n, 5) }, () => el("i")));
+      pile.setAttribute("aria-hidden", "true");
+      return el("li", "lane " + stage, pile, el("div", "", el("b", "", n), el("span", "", LANES[stage])));
+    })) : d.tickets.problems.length ? null : el("p", "", "No tickets yet. A ticket is one small piece of work. Tickets appear when you approve a request."),
+    shown.length ? el("ul", "tickets", shown) : null, more,
+    stuck.length ? el("p", "stuck num", icon("i-warn", 16), el("span", "", (stuck.length === 1 ? "1 ticket is blocked: " : stuck.length + " tickets are blocked: ") + stuck.slice(0, 12).map((t) => t.id).join(", ") + (stuck.length > 12 ? " and more." : "."))) : null,
+    aside.map(([what, mine]) => mine.length ? el("p", "soft small num", "Put aside with " + what + ": " + mine.slice(0, 12).map((t) => t.id).join(", ") + (mine.length > 12 ? " and more." : ".")) : null),
+    d.goingOn ? el("p", "small", "Claude Code has not said that it is finished. Its last step: " + when(d.goingOn) + ". Before a ticket goes into the game, everything is checked once more, and that takes some minutes.") : null,
+    d.begun.length ? el("div", "foot", el("p", "num", d.begun.slice(0, 12).join(", ") + (d.begun.length > 12 ? " and more" : "") + (one ? " was begun, and " : " were begun, and ")
+      + (quiet ? "nothing was heard of an agent here since " + when(quiet) + ". Perhaps it waits for your answer in Claude Code. If that window was closed, nobody goes on with " + them + "."
+        : "no agent on this computer is working on " + them + ".")),
+      commandButton("btn small", "work/go-on", "Go on with " + them, "go-on", d.slug, d.begun.join(" "))) : null,
+    d.unstarted.length ? el("div", "foot", el("p", "num", d.unstarted.length === 1 ? "1 ticket waits, and no agent on this computer is working on it." : d.unstarted.length + " tickets wait, and no agent on this computer is working on them."),
+      commandButton("btn small", "work/build", "Get " + (d.unstarted.length === 1 ? "it" : "them") + " built", "build", d.slug)) : null,
+    crew, moreAtIt,
+  ];
+});
+
+// ==== requests ====
+section("requests", () => { const s = state(); return s && { slug: selected, requests: s.requests }; }, (d) => {
+  const [shown, more] = upTo(5, d.requests.list, "requests/" + d.slug, "requests", (r) => {
+    const [cls, sign, words] = requestWords(r);
+    const label = r.status !== "draft" ? "Read it" : r.ready ? "Read and decide" : "Look at it";
+    const read = button(r.ready ? "btn small" : "link small", "request/" + r.id, (e) => requestPanel(e.currentTarget, d.slug, r.id), label);
+    read.setAttribute("aria-label", label + ": " + r.id);
+    return el("li", r.ready ? "yours" : r.status === "rejected" || r.status === "superseded" ? "old" : "",
+      el("span", "id num", r.id),
+      el("div", "", longText("p", "ask-text", r.ask, "ask/" + d.slug + "/" + r.id, "\u201c", "\u201d"),
+        el("div", "meta", chip(cls, sign, words), r.status === "rejected" && onDay(r.decided) ? el("span", "soft", whose(r.by, "said no", r.decided)) : null, read,
+          r.status === "draft" && !r.ready ? commandButton("link small", "continue/" + r.id, "Continue it", "request", d.slug, r.id) : null),
+        r.status === "draft" && !r.ready ? longText("p", "lacks", missing(r).join(", ") + ".", "lacks/" + d.slug + "/" + r.id, "Still missing: ") : null));
+  });
+  shown.forEach((li, i) => { li.dataset.line = d.requests.list[i].id; });
+  return [
+    el("header", "", heading("requests", "Requests"), button("btn small", "ask", (e) => commandPanel("ask", e.currentTarget, d.slug), icon("i-plus", 12), "Ask for something")),
+    warnings(d.requests.problems),
+    shown.length ? el("ul", "reqs", shown) : d.requests.problems.length ? null : el("p", "", "No requests yet. Say what you want in your own words."),
+    more,
+  ];
+});
+
+// ==== experiments ====
+/* None of its versions can go into the game any more: the game's numbers are not the ones it began with. */
+const tooLate = (x) => x.changed && !x.applied && x.decision.choice !== "none";
+function experimentWords(x) {
+  const n = x.shortlist.length, pick = x.decision.choice;
+  if (x.problem) return "Nothing can be picked from it until that is mended.";
+  if (tooLate(x)) return [...(pick ? [...whose(x.by, "picked version " + pick), ", but the"] : ["The"]), " game's numbers changed after this experiment began, so none of its versions can go in any more."];
+  if (x.status === "draft") return "The plan is a draft. Nothing runs until you say yes to it.";
+  if (x.status === "approved") return [...whose(x.by, "said yes to the plan"), ". It has not been run yet."];
+  if (x.status === "ran") return n ? "Waiting for you to play " + (n === 1 ? "version " + x.shortlist[0] : n + " versions") + " and pick." : "It has run. Say which versions you want to play.";
+  if (x.status === "decided") return pick === "none" ? [...whose(x.by, "kept the game as it was"), "."] : [...whose(x.by, "picked version " + pick), x.applied ? x.lost ? "." : ", and it is in the game." : ". It is not in the game yet: " + x.ticket + " puts it there."];
+  return "Status: " + x.status;  // none of ours gets here: a status that is not one of these is a problem
+}
+const asText = (words) => [words].flat().map((w) => w.textContent ?? w).join("");
+const oldExperiment = (x) => x.status === "abandoned" ? "abandoned: " + (x.abandon_reason || "no reason was written") :
+  x.status === "decided" ? (x.applied ? "applied, version " + x.decision.choice : (x.by === "human" ? "you " : "") + (x.decision.choice === "none" ? "kept the game as it was" : "picked version " + x.decision.choice)
+    + (tooLate(x) ? ", but the game's numbers changed since, so it cannot go in any more" : "")) : asText(experimentWords(x)).replace(/^./, (c) => c.toLowerCase());
+section("experiments", () => { const s = state(); return s && { slug: selected, experiments: s.experiments }; }, (d) => {
+  const list = d.experiments.list, x = list.find((e) => e.status !== "abandoned"), rest = list.filter((e) => e !== x);
+  const go = x && (tooLate(x) ? commandButton("btn small", "exp/" + x.id, "Give it up", "giveup", d.slug, x.id)
+    : x.status === "ran" ? button("btn small", "exp/" + x.id, (e) => experimentPanel(e.currentTarget, d.slug, x.id), "Play and pick")
+    : x.status === "draft" || x.status === "approved" ? commandButton("btn small", "exp/" + x.id, "Continue it", "experiment", d.slug, x.id) : null);
+  const [older, more] = upTo(3, rest, "older/" + d.slug, "experiments", (e) => el("li", "f", el("b", "num", e.id), ", ", longText("span", "", oldExperiment(e), "older/" + d.slug + "/" + e.id)));
+  return [
+    el("header", "", heading("experiments", "Experiments"), x ? el("span", "aside num", x.id) : null),
+    warnings(d.experiments.problems.concat(list.filter((e) => e.problem).map((e) => e.id + ": " + e.problem))),
+    x ? [el("div", "exp-q", longText("p", "", x.question, "question/" + d.slug + "/" + x.id)), x.table ? results(x.table, d.slug + "/" + x.id, x.changed) : null,
+      el("div", "after" + (x.status === "ran" && !x.problem && !x.changed ? " yours" : ""), el("p", "", experimentWords(x)), x.problem ? null : go)]
+      : list.length || d.experiments.problems.length ? null : el("p", "", "No experiments yet. An experiment tries a few versions, such as slower and faster, and you pick the one that feels best."),
+    older.length ? el("ul", "older", older) : null, more,
+  ];
+});
+
+// ==== health ====
+const VERDICT = {
+  PASS: ["i-check", "Every check ran and passed. No check says whether the game is fun."],
+  FAIL: ["i-cross", "Something is broken. Look for \u201cFailed\u201d below. " + MEND],
+  INCOMPLETE: ["i-skip", "Nothing failed, but not everything was checked. Look for \u201cSkipped\u201d or \u201cNot run\u201d below."],
+};
+/* What each check asks, in a person's words. The tool's own names are for the people who build the studio. */
+const ASKS = {
+  C7: "The code builds", C8: "The game starts and keeps its rules", C9: "Same moves, same game",
+  C25: "The requests are in order", C27: "The experiments are in order", C28: "The game map is in order",
+};
+const CHECK_CHIP = { pass: ["done", "i-check", "Passed"], fail: ["bad", "i-cross", "Failed"], skipped: ["later", "i-skip", "Skipped"], never: ["later", "i-dots", "Not run"] };
+section("health", () => { const s = state(); return s && { slug: selected, checks: s.checks, lost: studio.studio.trace_lost, file: studio.studio.trace }; }, ({ slug, checks, lost, file }) => {
+  const v = VERDICT[checks.verdict], last = checks.controls.map((c) => c.ts).sort().pop();
+  const run = checks.runs[checks.runs.length - 1];  // it may have been for one check alone: the others then say when they ran
+  return [
+    el("header", "", heading("health", "Health"), last ? el("span", "aside num", "Last checked " + when(last)) : null),
+    checks.problems.length ? faults(checks.problems) : null,
+    lost ? el("p", "soft small f", plural(lost, "line") + " of this computer's own log cannot be read (" + file + "), so a check may be missing here. None of your decisions is in that file.") : null,
+    el("div", "verdict", el("b", v ? checks.verdict : "never", v ? icon(v[0], 22) : null, v ? checks.verdict : "Not checked on this computer"),
+      el("p", "", v ? v[1] : "The checks say whether the game builds, starts and keeps its records in order.")),
+    v ? el("ul", "controls num", checks.controls.map((c) => el("li", "", chip(...wordsFor(CHECK_CHIP, c.status, ["bad", "i-cross", capital(c.status)])),
+      el("div", "", el("b", "", wordsFor(ASKS, c.id, capital(c.name))), " (" + c.id + ")" + (run && c.ts && c.ts < run.began ? ", last run " + when(c.ts) : ""), c.summary ? el("small", "", longText("span", "", c.summary.replace(new RegExp("^" + c.id + " (skipped: |" + c.name + " [a-z]+: )"), ""), "check/" + slug + "/" + c.id)) : null)))) : null,
+    checks.runs.length ? [el("h3", "runs-h", "Last runs, oldest first"), el("ol", "runs num", checks.runs.map((r) => {
+      const li = el("li", r.verdict, icon(VERDICT[r.verdict][0], 12), when(r.ts) || "?", el("span", "sr", r.line));
+      li.title = r.line;
+      return li;
+    }))] : null,
+    el("div", "foot", el("span", "small", (checks.bugs ? plural(checks.bugs, "open bug") + "." : "No open bugs.") + " A report you make with F9 counts once you have run /bug on it."), commandButton("btn small", "checks", "Run the checks", "checks", slug)),
+  ];
+});
+
+// ==== recent activity ====
+/* The log calls a gate and a part by its id, and a check by its number. Here they get the names they have on this
+   page. Every other line stands as it was logged. f holds the facts of the event: studio_view._FACTS. */
+const DECIDED = { approve: "Approved stage ", reject: "Sent back stage ", kill: "Stopped the game at stage " };
+const MARKED = { yes: "needed", no: "not needed", later: "decide later" };
+const because = (text) => text ? ": " + text : "";
+const TELL = {
+  "gate.requested": (e, f) => stageNumber(f.gate) && "Asked for the gate of stage " + stageNumber(f.gate),
+  "gate.decided": (e, f) => stageNumber(f.gate) && has(DECIDED, f.decision) && DECIDED[f.decision] + stageNumber(f.gate) + because(f.note),
+  "ticket.moved": (e, f) => has(LANES, f.to) && e.ticket + " moved to " + LANES[f.to] + because(f.title),
+  "map.marked": (e, f) => partOf(e) && has(MARKED, f.needed) && partOf(e) + ": " + MARKED[f.needed] + (f.reason ? ", " + f.reason : ""),
+  "map.done": (e, f) => partOf(e) && stageNumber(f.stage) && partOf(e) + ": done for stage " + stageNumber(f.stage),
+  "map.reopened": (e) => partOf(e) && partOf(e) + ": open again",
+  "request.approved": (e) => e.summary.replace(/^(R-\d+ approved): .+$/, "$1"),  // the tool adds the choice by its id; the request itself says it in words
+  "experiment.approved": (e, f) => f.experiment && "Approved the plan of " + f.experiment,
+  "experiment.ran": (e, f) => f.experiment && f.experiment + ": the practice runs are done",
+  "experiment.decided": (e, f) => f.experiment && f.choice && f.experiment + (f.choice === "none" ? ": kept the game as it was" : ": picked version " + f.choice),
+  "experiment.applied": (e, f) => f.experiment && f.variant && f.experiment + ": version " + f.variant + " is in the game now",
+  "check.run": (e, f) => has(ASKS, e.control) && has(CHECK_CHIP, e.status) && ASKS[e.control] + " (" + e.control + ")" + inCopy(f) + ": " + CHECK_CHIP[e.status][2].toLowerCase() + ". " + capital(e.summary.replace(/^[^:]*: /, "")),
+};
+/* A builder checks its ticket's own copy of the game (tools/worktree.py). Health does not count that, so it is said here. */
+const inCopy = (f) => { const at = /[\\/]\.worktrees[\\/][^\\/]*-(T-\d+)(?:[\\/]|$)/.exec(f.game_dir || ""); return at ? " in the copy for " + at[1] : ""; };
+function partOf(e) {
+  const row = has(studio.game, e.project) && studio.game[e.project].map.rows.find((r) => r.id === e.facts.part);
+  return row ? row.title : "";
+}
+function inWords(e) {
+  const told = has(TELL, e.type) && TELL[e.type](e, e.facts);
+  if (told) return told;
+  const role = has(ROLES, e.actor) && [e.actor + ": ", e.actor + " "].find((r) => e.summary.startsWith(r));  // who it was stands beside the line
+  return capital(role ? e.summary.slice(role.length) : e.summary);
+}
+let everyGame = false;
+section("activity", () => {
+  const s = state(), all = everyGame || !s;
+  return studio.games.length ? { slug: selected, one: !!s, all, unsaved: studio.studio.unsaved, takenOut: studio.studio.taken_out, events: (all ? studio.recent : s.recent).map((e) => ({ ...e, words: inWords(e) })), titles: studio.games.map((g) => [g.slug, g.title]) } : null;
+}, (d) => {
+  const pick = (key, label, all) => {
+    const b = button("", "activity/" + key, () => { everyGame = all; render(); }, label);
+    b.setAttribute("aria-pressed", String(d.all === all));
+    return b;
+  };
+  const sw = el("div", "switch", pick("one", "This game", false), pick("all", "Every game", true));
+  sw.setAttribute("role", "group");
+  sw.setAttribute("aria-label", "Whose activity");
+  const [shown, more] = upTo(12, d.events, "activity", "activity", (e) => el("li", "",
+    el("span", "who f clamp" + (who(e) === "You" ? " you" : ""), who(e)),
+    el("div", e.status === "fail" || e.status === "blocked" ? "bad" : "", longText("span", "", e.words, "event/" + e.ts + e.type),
+      el("small", "f", el("time", "", when(e.ts) || "no time"), d.all ? [", ", own((d.titles.find((t) => t[0] === e.project) || [])[1] || e.project)] : null))));
+  shown.forEach((li, i) => { li.dataset.line = d.events[i].ts + " " + d.events[i].summary; });
+  const some = d.unsaved > 1;
+  return [el("header", "", heading("activity", "Recent activity"), d.one ? sw : null),
+    d.unsaved ? el("p", "small", d.unsaved + " of your decisions " + (some ? "are" : "is") + " not in the last git commit, so this computer may be the only one that knows " + (some ? "them" : "it")
+      + ". " + (d.takenOut ? "Git took " + (d.takenOut < d.unsaved ? d.takenOut + " of them" : some ? "them" : "it") + " out of the log, and the studio still has " + (d.takenOut > 1 ? "them." : "it.")
+        : "Ask Claude Code, opened in the studio folder, to commit and push " + (some ? "them." : "it."))) : null,
+    d.takenOut ? el("div", "foot", commandButton("btn small", "activity/back", "Put " + (d.takenOut > 1 ? "them" : "it") + " back", "back")) : null,
+    shown.length ? el("ol", "log num", shown) : el("p", "", "Nothing has happened yet."), more];
+});
+
+window.addEventListener("hashchange", () => { if (studio) { choose(); render(); } });
+window.addEventListener("resize", () => fitMore(document));
+document.addEventListener("toggle", (e) => fitMore(e.target), true);  // a stage of the map was opened
+favicon();
+poll();
+</script>
+</body>
+</html>

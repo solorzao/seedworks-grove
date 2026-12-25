@@ -31,24 +31,32 @@ BASELINE = {"ai_dead_zone": 1500, "ball_max_speed": 2200, "ball_speed_per_hit": 
             "ball_start_speed": 1000, "paddle_speed": 1200}
 MEASURES = {"hits_per_point": 4.25, "score_gap": 2}
 WINNER = dict(BASELINE, ball_speed_per_hit=30)  # variant a's full values
-NOT_WRITTEN = ("tuning.json was not written by an experiment; run /experiment, or delete the file to go back "
-               "to the defaults")
+NOT_WRITTEN = ("tuning.json was not written by an experiment; note its values and delete the file: the game is then on "
+               "its defaults, and /experiment can try those values as a version")
+TAPE_TOO = ("; tests/tapes/sample.json was recorded with changed values too: restore it and tests/expected.json from "
+            "version control")  # added when the tape carries values as well: without the file it is C27's next message
+MALFORMED = "; restore Assets/tuning.json from version control, or delete it when no experiment was applied"
 RESTORE = "; only `experiment.py apply` writes this file, so restore it from version control"
 PLAN_CHANGED = "the plan was changed after it was approved"
 NOT_THIS_PLANS = "the results table no longer matches the approved plan"
 BY_HAND = "the results table was edited by hand"
 IDS = tuple(checks.NAMES)  # every control, in the order in which they run
+# C25, C27 and C28 run by default once everything they judge is in the studio. The tests of a run without arguments wait
+# for those files, and never for checks.DEFAULT: that is what they hold, so the ids stand here in full.
+BY_DEFAULT = ("C7", "C8", "C9", "C25", "C27", "C28")
+AWAITED = [rel for rel in ("catalog/game-map.json", "tools/request.py") if not (ROOT / rel).is_file()]
+once_all_is_here = unittest.skipIf(AWAITED, "not here yet: " + ", ".join(AWAITED))
 LINE_A = "ball_speed_per_hit is 30 (was 60)"   # what `decide` writes into the ticket for variant a
 LINE_B = "paddle_speed is 900 (was 1200)"      # and for variant b
 LINE_PASS = "python tools/checks.py ends in RESULT: PASS"
 LINES = (LINE_A, LINE_B, LINE_PASS)
 SAMPLE = "tests/tapes/sample.json"
-NOT_RECORDED = ("tests/tapes/sample.json was not recorded with the game's values; record it again with `dotnet run "
-                "--project SimTests -- --record-sample=tests/tapes/sample.json "
+NOT_RECORDED = ("tests/tapes/sample.json was not recorded with the game's values; record it again in the game's folder "
+                "with `dotnet run --project SimTests -- --record-sample=tests/tapes/sample.json "
                 "--tuning=Assets/tuning.json` and update tests/expected.json, or restore both from "
                 "version control")
-NOT_RECORDED_DEFAULTS = ("tests/tapes/sample.json was not recorded with the game's values; record it again with "
-                         "`dotnet run --project SimTests -- --record-sample=tests/tapes/sample.json` (without "
+NOT_RECORDED_DEFAULTS = ("tests/tapes/sample.json was not recorded with the game's values; record it again in the game's "
+                         "folder with `dotnet run --project SimTests -- --record-sample=tests/tapes/sample.json` (without "
                          "--tuning: the game is on its default values) and update tests/expected.json, or restore "
                          "both from version control")
 STAGES = "backlog, ready, building, review, qa, done, blocked"
@@ -167,6 +175,75 @@ class GameCase(unittest.TestCase):
         self.assertEqual(problems, [])
         return detail
 
+    def typed(self, words, tool="experiment.py"):
+        """The command that a message names: one that can be typed as it stands. What that is, CommandTests holds."""
+        return "`%s`" % es.command(self.game, words, tool)
+
+    def not_its_ticket(self, tid):
+        return "correct the experiment_ref line in tickets/%s.md or delete that file" % tid
+
+
+class CommandTests(GameCase):
+    """A command inside a message works as it is printed: the studio's folder is where it is typed, the game is named."""
+
+    def command_from(self, folder, game, words="apply E-0001", tool="experiment.py"):
+        """The command as a studio in self.tmp names it to somebody who works in `folder`."""
+        here = os.getcwd()
+        os.chdir(folder)
+        try:
+            with mock.patch.object(es, "__file__", str(self.tmp / "tools" / "experiment_schema.py")):
+                return es.command(game, words, tool)
+        finally:
+            os.chdir(here)
+
+    def test_a_game_inside_the_studio_is_named_the_short_way(self):
+        game = self.tmp / "games" / "ping"
+        game.mkdir(parents=True)
+        for given in (game, str(game), "games/ping", self.tmp / "games" / "x" / ".." / "ping"):
+            self.assertEqual(self.command_from(self.tmp, given),
+                             "python tools/experiment.py apply --project-dir games/ping E-0001", given)
+        self.assertEqual(self.command_from(self.tmp, game, "move T-0003 building", "ticket.py"),
+                         "python tools/ticket.py move --project-dir games/ping T-0003 building")
+        self.assertEqual(self.command_from(self.tmp, game, 'abandon E-0001 --reason "..."'),
+                         'python tools/experiment.py abandon --project-dir games/ping E-0001 --reason "..."')
+
+    def test_a_folder_with_a_blank_stands_in_quotes(self):
+        game = self.tmp / "my games" / "ping"
+        game.mkdir(parents=True)
+        self.assertEqual(self.command_from(self.tmp, game),
+                         'python tools/experiment.py apply --project-dir "my games/ping" E-0001')
+
+    def test_from_another_folder_both_are_named_whole(self):
+        """The game's own folder, say: the tool is not in there, and a command that begins with tools/ would find nothing."""
+        self.assertEqual(self.command_from(self.game, self.game), "python %s apply --project-dir . E-0001"
+                         % (self.tmp / "tools" / "experiment.py").as_posix())
+        self.assertEqual(self.command_from(self.game / "tickets", self.game), "python %s apply --project-dir %s E-0001"
+                         % ((self.tmp / "tools" / "experiment.py").as_posix(), self.game.as_posix()))
+
+    def test_every_command_in_a_message_can_be_split_as_a_shell_splits_it(self):
+        """Taken from the messages themselves, and given to the tools' own parsers: each names a game and an id."""
+        import shlex
+        game = self.game
+        self.game = self.tmp / "a game"
+        game.rename(self.game)
+        self.tuning_path = self.game / "Assets" / "tuning.json"
+        self.put(decided())
+        said = self.problems()  # its ticket is not there
+        self.ticket("T-0003", "E-0001", stage="done")
+        said += self.problems()
+        self.ticket("T-0003", "E-0001")
+        self.tuning(WINNER)
+        said += self.problems()  # cut off
+        found = [c for text in said for c in text.split("`")[1::2]]
+        split = [shlex.split(c) for c in found]
+        self.assertEqual([[c[0], Path(c[1]).name, c[2], c[3], Path(c[4]).resolve(), c[5:]] for c in split], [
+            ["python", "experiment.py", "apply", "--project-dir", self.game.resolve(), ["E-0001"]],
+            ["python", "ticket.py", "move", "--project-dir", self.game.resolve(), ["T-0003", "building"]],
+            ["python", "experiment.py", "apply", "--project-dir", self.game.resolve(), ["E-0001"]],
+            ["python", "experiment.py", "apply", "--project-dir", self.game.resolve(), ["E-0001"]]])
+        for c in split:
+            self.assertEqual(Path(c[1]).resolve(), ROOT / "tools" / Path(c[1]).name)
+
 
 class PassTests(GameCase):
     def test_no_experiments_folder_at_all(self):
@@ -277,8 +354,14 @@ class RecordTests(GameCase):
 
 class TicketLinkTests(GameCase):
     def test_a_decided_experiment_whose_ticket_does_not_exist(self):
+        """Nothing but `apply` can give a pick a ticket again. When the pick is in the game its ticket is only history."""
         self.put(decided())
-        self.assertEqual(self.problems(), ["E-0001: its ticket T-0003 does not exist"])
+        self.assertEqual(self.problems(), ["E-0001: its ticket T-0003 does not exist; %s makes it again"
+                                          % self.typed("apply E-0001")])
+        self.put(applied())
+        self.tuning(WINNER)
+        self.assertEqual(self.problems(), ["E-0001: its ticket T-0003 does not exist; restore tickets/T-0003.md from "
+                                          "version control"])
 
     def test_a_decided_experiment_whose_ticket_names_no_experiment(self):
         self.put(decided())
@@ -326,23 +409,25 @@ class TicketLinkTests(GameCase):
                                           "line in tickets/T-0001.md or delete that file"])
 
     def test_a_ticket_whose_experiment_is_not_decided(self):
+        """A `decide` that was killed leaves its ticket: the next one uses it, or takes it away (`decide none`)."""
         self.ticket("T-0001", "E-0001")
-        for exp, status in ((draft(), "draft"), (approved(), "approved"), (ran(), "ran")):
+        for exp, status, first in ((draft(), "draft", ""), (approved(), "approved", ""), (ran(), "ran", "decide it, or ")):
             self.put(exp)
             self.assertEqual(self.problems(), ["T-0001: experiment_ref E-0001, but E-0001 is not decided (its status "
-                                              "is %s)" % status])
+                                              "is %s); %s%s" % (status, first, self.not_its_ticket("T-0001"))])
 
     def test_a_ticket_that_names_an_experiment_with_another_ticket(self):
         self.put(decided())
         self.ticket("T-0003", "E-0001")
         self.ticket("T-0004", "E-0001")
-        self.assertEqual(self.problems(), ["T-0004: experiment_ref E-0001, but E-0001's ticket is T-0003"])
+        self.assertEqual(self.problems(), ["T-0004: experiment_ref E-0001, but E-0001's ticket is T-0003; "
+                                          + self.not_its_ticket("T-0004")])
 
     def test_a_ticket_that_names_an_experiment_decided_for_none(self):
         self.put(decided_none())
         self.ticket("T-0004", "E-0001")
         self.assertEqual(self.problems(), ["T-0004: experiment_ref E-0001, but E-0001 was decided for none and has "
-                                          "no ticket"])
+                                          "no ticket; " + self.not_its_ticket("T-0004")])
 
     def test_a_broken_record_is_reported_once_and_its_links_are_not_judged(self):
         self.put(decided(question=""))
@@ -363,8 +448,9 @@ class DoneTicketTests(GameCase):
     """A ticket that is done says the winner is in the game: its experiment must have been applied."""
 
     def never(self, tid="T-0003", eid="E-0001"):
-        return ("%s: is done, but %s was never applied; move %s back to building and run `experiment.py apply %s`, "
-                "or abandon %s if its values are out of date" % (tid, eid, tid, eid, eid))
+        return ("%s: is done, but %s was never applied; move %s back to building (%s) and run %s, or abandon %s if its "
+                "values are out of date" % (tid, eid, tid, GameCase.typed(self, "move %s building" % tid, "ticket.py"),
+                                            GameCase.typed(self, "apply %s" % eid), eid))
 
     def test_a_done_ticket_whose_experiment_was_never_applied(self):
         self.put(decided())
@@ -435,7 +521,8 @@ class DoneTicketTests(GameCase):
         self.put(decided())
         self.ticket("T-0003", "E-0001")
         self.ticket("T-0004", "E-0001", stage="done")
-        self.assertEqual(self.problems(), ["T-0004: experiment_ref E-0001, but E-0001's ticket is T-0003"])
+        self.assertEqual(self.problems(), ["T-0004: experiment_ref E-0001, but E-0001's ticket is T-0003; "
+                                          + self.not_its_ticket("T-0004")])
 
     def test_a_done_ticket_of_no_experiment_is_not_looked_at(self):
         self.ticket("T-0001", stage="done")
@@ -529,7 +616,7 @@ class TicketTextTests(GameCase):
 
     def other(self, variant="a", tid="T-0003", eid="E-0001"):
         return ("%s: its ticket %s does not describe variant %s; the decision or the ticket was changed after it "
-                "was made" % (eid, tid, variant))
+                "was made: put that file back from version control" % (eid, tid, variant))
 
     def test_the_lines_decide_writes(self):
         exp = decided()
@@ -599,7 +686,8 @@ class TicketTextTests(GameCase):
         self.ticket("T-0005", "E-0002")
         self.assertEqual(self.problems(), ["E-0001: its ticket T-0003 has experiment_ref E-0002, not E-0001"])
         (self.game / "tickets" / "T-0003.md").unlink()
-        self.assertEqual(self.problems(), ["E-0001: its ticket T-0003 does not exist"])
+        self.assertEqual(self.problems(), ["E-0001: its ticket T-0003 does not exist; %s makes it again"
+                                          % self.typed("apply E-0001")])
 
     def test_decided_for_none_and_not_decided_have_no_ticket_to_hold(self):
         self.put(decided_none())
@@ -672,7 +760,7 @@ class SampleTapeTests(GameCase):
         self.tuning(WINNER)  # no experiment wrote it
         self.assertEqual(self.problems(), [NOT_WRITTEN])
         self.tuning("[]")
-        self.assertEqual(self.problems(), ["tuning.json: must be a JSON object of name to whole number"])
+        self.assertEqual(self.problems(), ["tuning.json: must be a JSON object of name to whole number" + MALFORMED])
         self.applied_game()
         self.tuning(BASELINE)
         self.assertEqual(len(self.problems()), 1)
@@ -769,6 +857,7 @@ class TuningTests(GameCase):
         problems = self.problems()
         self.assertEqual(len(problems), 1)
         self.assertTrue(problems[0].startswith("tuning.json: not valid JSON: "), problems)
+        self.assertTrue(problems[0].endswith(MALFORMED), problems)
 
     def test_tuning_that_cannot_be_read(self):
         self.tuning_path.mkdir(parents=True)
@@ -780,24 +869,25 @@ class TuningTests(GameCase):
         self.applied_game()
         for text in ("[]", "3", "null", '"x"', "[{\"paddle_speed\": 1}]"):
             self.tuning(text)
-            self.assertEqual(self.problems(), ["tuning.json: must be a JSON object of name to whole number"], text)
+            self.assertEqual(self.problems(), ["tuning.json: must be a JSON object of name to whole number" + MALFORMED],
+                             text)
 
     def test_tuning_whose_values_are_not_whole_numbers(self):
         self.applied_game()
         for value in (30.0, "30", True, None, [30], {"x": 30}, 2 ** 31, -2 ** 31 - 1, 10 ** 400):
             self.tuning(dict(WINNER, ball_speed_per_hit=value))
             self.assertEqual(self.problems(), ["tuning.json: 'ball_speed_per_hit' must be a whole number from "
-                                              "-2147483648 to 2147483647"], repr(value)[:40])
+                                              "-2147483648 to 2147483647" + MALFORMED], repr(value)[:40])
 
     def test_tuning_with_a_name_that_is_no_name(self):
         self.applied_game()
         self.tuning(dict(WINNER, **{"Paddle Speed": 1}))
         self.assertEqual(self.problems(), ["tuning.json: name 'Paddle Speed' must be lowercase letters, digits and "
-                                          "underscore"])
+                                          "underscore" + MALFORMED])
 
     def test_a_malformed_tuning_file_is_reported_even_with_no_experiments(self):
         self.tuning("[]")
-        self.assertEqual(self.problems(), ["tuning.json: must be a JSON object of name to whole number"])
+        self.assertEqual(self.problems(), ["tuning.json: must be a JSON object of name to whole number" + MALFORMED])
 
     def test_tuning_that_no_experiment_wrote(self):
         self.tuning(WINNER)
@@ -810,8 +900,48 @@ class TuningTests(GameCase):
         self.tuning(BASELINE)
         self.assertEqual(self.problems(), [NOT_WRITTEN])
 
-    CUT_OFF = ("tuning.json holds %s's pick, but %s is not noted as applied: its apply was cut off or is still at work; "
-               "run `experiment.py apply %s` again")
+    def test_the_advice_about_a_file_of_unknown_origin_ends_in_a_sound_game(self):
+        """Before, it named /experiment, which refuses to begin on such a file: the two sent each other round."""
+        self.tuning(WINNER)
+        self.sample({"seed": 1})
+        self.assertEqual(self.problems(), [NOT_WRITTEN])  # the tape is right for the defaults: it needs nothing
+        self.tuning_path.unlink()
+        self.assertEqual(self.problems(), [])
+        self.tuning(WINNER)
+        self.sample({"seed": 1, "tuning": WINNER})  # and here it was recorded with those values
+        self.assertEqual(self.problems(), [NOT_WRITTEN + TAPE_TOO])
+        self.tuning_path.unlink()
+        self.assertEqual(self.problems(), [NOT_RECORDED_DEFAULTS])
+        self.sample({"seed": 1})  # what "restore it" does
+        self.assertEqual(self.problems(), [])
+
+    def cut_off(self, eid):
+        return ("tuning.json holds %s's pick, but %s is not noted as applied: its apply was cut off or is still at work; "
+                "run %s again" % (eid, eid, self.typed("apply " + eid)))
+
+    def test_the_pick_of_an_abandoned_experiment_is_said_to_be_that(self):
+        """Given up by a tool that did not take the pick out again. "Not written by an experiment" was not true."""
+        given_up = "tuning.json holds E-0001's pick, but E-0001 was abandoned; "
+        self.put(decided(**AbandonedTests.AFTER))
+        self.tuning(WINNER)
+        self.assertEqual(self.problems(), [given_up + "delete the file to go back to the defaults"])
+        self.sample({"seed": 1, "tuning": WINNER})
+        self.assertEqual(self.problems(), [given_up + "delete the file to go back to the defaults" + TAPE_TOO])
+        self.tuning(dict(WINNER, paddle_speed=1))  # other values are nobody's
+        self.assertEqual(self.problems(), [NOT_WRITTEN + TAPE_TOO])
+        self.sample({"seed": 1})
+        for was in (None, "a", {}, {"choice": None}, {"choice": "z"}, {"choice": ["a"]}):  # no command reads these any more
+            self.put(decided(**dict(AbandonedTests.AFTER, abandoned_decision=was)))
+            self.tuning(WINNER)
+            self.assertEqual(self.problems(), [NOT_WRITTEN], was)
+        self.put(dict(decided(**AbandonedTests.AFTER), baseline="x", variants=5))
+        self.assertEqual(self.problems(), [NOT_WRITTEN])
+        # with an earlier pick in the game there is a file to go back to
+        self.put(applied("E-0002", "T-0004", "b"))
+        self.ticket("T-0004", "E-0002")
+        self.put(decided(**AbandonedTests.AFTER))
+        self.assertEqual(self.problems(), [given_up + "restore Assets/tuning.json, tests/tapes/sample.json and "
+                                           "tests/expected.json from version control"])
 
     def test_a_pick_that_is_in_the_file_and_not_in_its_record(self):
         """`apply` writes the file first and the record last. "Delete the file" would be wrong advice in between."""
@@ -819,8 +949,8 @@ class TuningTests(GameCase):
         self.put(decided("E-0002"))
         self.ticket("T-0003", "E-0002")
         self.tuning(WINNER)
-        self.assertEqual(self.problems(), [self.CUT_OFF % (("E-0002",) * 3)])
-        self.assertEqual(es.tuning_problems(self.game, LIMITS), [self.CUT_OFF % (("E-0002",) * 3)])
+        self.assertEqual(self.problems(), [self.cut_off("E-0002")])
+        self.assertEqual(es.tuning_problems(self.game, LIMITS), [self.cut_off("E-0002")])
 
     def test_a_later_pick_that_is_in_the_file_and_not_in_its_record(self):
         self.applied_game()
@@ -830,12 +960,14 @@ class TuningTests(GameCase):
         self.ticket("T-0004", "E-0002")
         self.assertEqual(self.detail(), "2 experiments valid (2 decided); tuning matches E-0001")
         self.tuning(dict(WINNER, paddle_speed=900))
-        self.assertEqual(self.problems(), [self.CUT_OFF % (("E-0002",) * 3)])
+        self.assertEqual(self.problems(), [self.cut_off("E-0002")])
         self.put(applied("E-0002", "T-0004", "b", seq=2, **after))
         self.assertEqual(self.detail(), "2 experiments valid (2 decided); tuning matches E-0002")
 
     def test_an_empty_tuning_file_was_not_written_by_an_experiment_either(self):
         self.tuning({})
+        self.assertEqual(self.problems(), [NOT_WRITTEN])
+        self.sample({"seed": 1})  # SimTests writes no "tuning" into a tape that was recorded with an empty file
         self.assertEqual(self.problems(), [NOT_WRITTEN])
 
     def test_tuning_that_differs_from_the_applied_values(self):
@@ -853,7 +985,34 @@ class TuningTests(GameCase):
                                           "paddle_speed, zeta)" + RESTORE])
         self.tuning({})
         self.assertEqual(self.problems(), ["tuning.json differs from E-0001's applied values (ai_dead_zone, "
-                                          "ball_max_speed, ball_speed_per_hit, ball_start_speed, +1 more)" + RESTORE])
+                                          "ball_max_speed, ball_speed_per_hit, ball_start_speed, +1 more)" + RESTORE
+                                          + self.gone("those numbers")])
+
+    def gone(self, what):
+        return ". When the game no longer has %s, run %s instead" % (what, self.typed("apply E-0001"))
+
+    def test_a_name_that_is_only_missing_may_be_one_the_game_lost(self):
+        """An `apply` that was killed while it left such a number out looks the same: the message names both ways."""
+        self.applied_game()
+        self.tuning({name: value for name, value in WINNER.items() if name != "ai_dead_zone"})
+        self.assertEqual(self.problems(), ["tuning.json differs from E-0001's applied values (ai_dead_zone)" + RESTORE
+                                          + self.gone("that number")])
+
+    def test_values_that_the_game_lost_are_left_out_of_an_applied_pick(self):
+        """What `experiment.py apply` writes when it is given once more: see ApplyAgainTests in test_k_experiment_tool.py."""
+        less = {name: value for name, value in WINNER.items() if name != "ai_dead_zone"}
+        exp = applied()
+        exp["applied"] = dict(exp["applied"], values=less, dropped=["ai_dead_zone"])
+        self.put(exp)
+        self.ticket("T-0003", "E-0001", stage="done")
+        self.tuning(less)
+        self.sample({"seed": 1, "tuning": less})
+        self.assertEqual(self.detail(), "1 experiment valid (1 decided); tuning matches E-0001")
+        self.tuning(WINNER)  # as it was before: the game would refuse it
+        self.assertEqual(self.problems(), ["tuning.json differs from E-0001's applied values (ai_dead_zone)" + RESTORE])
+        exp["applied"]["dropped"] = []  # and nobody may take a value out without saying so
+        self.put(exp)
+        self.assertEqual(self.problems()[0], "E-0001: 'applied.values' must be variant a's full values")
 
     def second_applied(self, seq=2):
         """E-0002, opened from the values E-0001 left and applied after it: paddle_speed 900 over them."""
@@ -1096,7 +1255,7 @@ class CheckC27Tests(GameCase):
         self.put(draft(question=""))
         self.tuning("[]")
         self.assertEqual(self.c27(), ("fail", "E-0001: 'question' must be a non-empty single line | "
-                                              "tuning.json: must be a JSON object of name to whole number"))
+                                              "tuning.json: must be a JSON object of name to whole number" + MALFORMED))
 
     def test_fail_shows_six_problems_and_counts_the_rest(self):
         for n in range(1, 9):
@@ -1186,6 +1345,9 @@ class TuningAwareChecksTests(GameCase):
         self.assertEqual(r.calls, [("--replay=%s" % (tapes / "sample.json"),)] * 2)
 
 
+CHECK_C27 = checks.check_c27  # MainTests puts others in the place of every check
+
+
 class MainTests(unittest.TestCase):
     """main() with every check patched out: the control list, the table, the events."""
 
@@ -1205,10 +1367,10 @@ class MainTests(unittest.TestCase):
             return "pass", "ok"
         return check
 
-    def main(self, *args):
+    def main(self, *args, game=TEMPLATE):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = checks.main([str(TEMPLATE), *args])
+            code = checks.main([str(game), *args])
         return code, out.getvalue(), err.getvalue()
 
     def test_names(self):
@@ -1216,12 +1378,29 @@ class MainTests(unittest.TestCase):
         self.assertEqual(checks.NAMES["C27"], "experiment contract")
 
     def test_every_check_runs_in_order(self):
-        for args, ids in (((), checks.DEFAULT), (("--controls", ",".join(IDS)), IDS)):
-            self.ran.clear()
-            code, out, _ = self.main(*args)
-            self.assertEqual(code, 0)
-            self.assertEqual([c for c, _ in self.ran], list(ids))
-            self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
+        code, out, _ = self.main("--controls", ",".join(IDS))
+        self.assertEqual(code, 0)
+        self.assertEqual([c for c, _ in self.ran], list(IDS))
+        self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
+
+    @once_all_is_here
+    def test_a_run_without_arguments_runs_every_check(self):
+        """QA calls a tuning ticket done after such a run: a check that falls out of it says nothing any more."""
+        code, out, _ = self.main()
+        self.assertEqual((code, [c for c, _ in self.ran]), (0, list(BY_DEFAULT)))
+        self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
+
+    @once_all_is_here
+    def test_a_tuning_file_written_by_hand_fails_a_run_without_arguments(self):
+        game = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, game, True)
+        (game / "Assets" / "Sim").mkdir(parents=True)
+        (game / "Assets" / "tuning.json").write_text(json.dumps({"paddle_speed": 900}), encoding="utf-8")
+        with mock.patch.object(checks, "check_c27", CHECK_C27):  # the real one; the others pass as before
+            code, out, _ = self.main(game=game)
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"C27\s+experiment contract\s+FAIL\s+tuning.json was not written by an experiment; ")
+        self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C27)"), out)
 
     def test_c27_alone_runs_only_c27(self):
         for value in ("C27", "c27", " c27 ,"):
@@ -1260,6 +1439,14 @@ class MainTests(unittest.TestCase):
         self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C27)"))
         self.assertIn(("C27", "fail"), [e[:2] for e in self.emitted])
 
+    @once_all_is_here
+    def test_failing_c27_fails_a_run_without_arguments(self):
+        with mock.patch.object(checks, "check_c27", lambda r: ("fail", "E-0001: bad")):
+            code, out, _ = self.main()
+        self.assertEqual(code, 1)
+        self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C27)"))
+        self.assertIn(("C27", "fail"), [e[:2] for e in self.emitted])
+
     def test_c27_that_raises_is_a_fail(self):
         def boom(r):
             raise RuntimeError("kaput")
@@ -1293,6 +1480,14 @@ class MainTests(unittest.TestCase):
         self.assertIn("C27 (experiment contract)", doc)
         self.assertIn("\nC27 every experiments/E-*.json validated", doc)
 
+    @once_all_is_here
+    def test_help_and_docstring_say_that_c27_runs_by_default(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            checks.main(["--help"])
+        self.assertIn("default C7,C8,C9,C25,C27,C28", " ".join(out.getvalue().split()))
+        self.assertIn("[--controls C7,C8,C9,C25,C27,C28]", checks.__doc__)
+
 
 class UnprintableDetailTests(GameCase):
     """A detail the console or the event log cannot hold is written with escapes: a check never dies printing."""
@@ -1309,7 +1504,7 @@ class UnprintableDetailTests(GameCase):
 
     def test_a_lone_surrogate_in_a_tuning_name(self):
         self.tuning('{"\\ud800": 1}')
-        said = "tuning.json: name '\\ud800' must be lowercase letters, digits and underscore"
+        said = "tuning.json: name '\\ud800' must be lowercase letters, digits and underscore" + MALFORMED
         self.assertEqual(self.problems(), [said.replace("\\ud800", "\ud800")])  # the rule itself never raised
         for env in ({}, {"PYTHONIOENCODING": "utf-8"}, {"PYTHONIOENCODING": "ascii"}, {"PYTHONUTF8": "1"}):
             with self.subTest(env=env):
@@ -1322,14 +1517,16 @@ class UnprintableDetailTests(GameCase):
                 self.assertEqual((event["type"], event["control"], event["status"]), ("check.run", "C27", "fail"))
                 self.assertEqual(event["summary"], "C27 experiment contract fail: " + said)
 
-    def test_a_character_the_console_cannot_show(self):
+    def test_a_character_that_the_consoles_own_letters_do_not_have(self):
+        """Everything the studio prints is UTF-8, whatever the console says: who reads it knows what to expect."""
         self.put(draft(question="\u4e2d\u6587 rallies"), "E-0001.json")
         self.put("{nope", "E-0002.json")
         (self.game / "tickets" / "T-0001.md").write_text("---\nid: T-0001\nexperiment_ref: \u4e2d\n---\n", encoding="utf-8")
         r, events = self.run_checks(PYTHONIOENCODING="cp1252")
         self.assertEqual((r.returncode, r.stderr), (1, b""))
-        self.assertIn(b"T-0001: experiment_ref '\\u4e2d' must look like E-0001", r.stdout)
-        self.assertIn("T-0001: experiment_ref '\u4e2d' must look like E-0001", events[0]["summary"])  # the log is UTF-8
+        said = "T-0001: experiment_ref '\u4e2d' must look like E-0001"
+        self.assertIn(said, r.stdout.decode("utf-8"))
+        self.assertIn(said, events[0]["summary"])
 
     def test_text_that_can_be_shown_is_untouched(self):
         self.assertEqual(checks.printable("caf\u00e9 \u4e2d E-0001: ok"), "caf\u00e9 \u4e2d E-0001: ok")
@@ -1429,7 +1626,13 @@ class RealRunTests(TemplateCopyCase):
 
     def test_a_run_with_the_checks_that_build_the_game(self):
         ids = ["C7", "C8", "C9", "C27"]
-        p = self.run_checks("--controls", ",".join(ids))
+        self.passes(ids, self.run_checks("--controls", ",".join(ids)))
+
+    @once_all_is_here
+    def test_a_run_without_arguments_includes_c27(self):
+        self.passes(list(BY_DEFAULT), self.run_checks())
+
+    def passes(self, ids, p):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         rows = [line.split()[0] for line in p.stdout.splitlines()[1:-1]]
         self.assertEqual(rows, ids)

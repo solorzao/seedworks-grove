@@ -1,0 +1,347 @@
+"""Make a whole pretend studio, so a person can see the full dashboard without a real game.
+
+Controls: none of its own; it fills in what C16, C19, C25, C27 and C28 would leave behind.
+Principle: P5 (everything leaves evidence) as demo data.
+
+  python tools/demo_studio.py --out C:\\temp\\demo              three games in different states
+  python tools/demo_studio.py --out C:\\temp\\demo --empty      a studio with no games
+  python tools/demo_studio.py --out C:\\temp\\demo --hostile    and one game full of awkward text
+
+It prints the two lines that start the dashboard on it, on a port of its own (PORT), so a real
+dashboard that is open on 8787 is never taken for the pretend one. The games:
+
+  block-drop    half way: marks on the map, a request in every status, tickets in every
+                stage, two builders at work, one agent that was cut off, experiments,
+                a gate waiting for you, checks with one failure
+  rally         just made: nothing decided yet
+  lantern-maze  its game-map.json is broken on purpose
+
+--out must be a new or empty folder. Everything is written inside it: its own studio.json,
+its own copy of templates/ and catalog/game-map.json, its own log files. The real log, the
+real studio.json and the real games are never touched: while it runs, STUDIO_ROOT, STUDIO_EVENTS
+and STUDIO_TRACE point into --out.
+
+The games, marks, requests, tickets and gates are made by the studio's own tools and
+functions. Four things are written by hand, because making them for real needs dotnet or
+Godot: the experiment records (with numbers nobody measured), the check results, who worked
+when, and the title of each game's window. At the end the log's times are spread over the
+last two days, so the page has a history to show. Nobody writes into it any more, so a quarter of
+an hour later the page has not heard from the two builders either.
+
+Python stdlib only.
+"""
+import argparse
+import contextlib
+import datetime
+import io
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory_common  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
+import experiment_schema  # noqa: E402
+import game_map  # noqa: E402
+import new_game  # noqa: E402
+import records  # noqa: E402
+import request as request_tool  # noqa: E402
+import studio_events  # noqa: E402
+import ticket  # noqa: E402
+
+REPO = Path(__file__).resolve().parent.parent
+PORT = 8791
+SESSION = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID")  # by these a tool knows that Claude Code started it
+BASELINE = {"fall_speed": 250, "piece_speed": 1200, "speed_per_row": 60, "top_fall_speed": 700}
+HOSTILE = "<script>document.title='owned'</script><img src=x onerror=\"document.title='owned'\"> \"double\" 'single' & \u202egnp.exe"
+LONG = "Donaudampfschifffahrtsgesellschaft" * 40
+
+
+def _say_nothing(fn, *args, **kwargs):
+    """Run a tool's function without its printed lines; stop with its own words when it refuses."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        result = fn(*args, **kwargs)
+    if result == 1 or result is None:
+        raise SystemExit("demo_studio: %s refused: %s" % (fn.__name__, err.getvalue().strip()))
+    return result
+
+
+def _game(root, slug, title):
+    """A new game. The title of its window is what Godot writes last (tools/godot_run.py setup): no request can be made without it."""
+    game = _say_nothing(new_game.scaffold, slug, title, root / "games", root=root)
+    path, written = game / "project.godot", title.replace("\\", "\\\\").replace('"', '\\"')
+    text = re.sub(r'(?m)^config/name=".*"$', lambda _: 'config/name="%s"' % written, path.read_text(encoding="utf-8"))
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return game
+
+
+def _event(kind, summary, slug, actor, **more):
+    studio_events.emit(kind, summary, project=slug, actor=actor, **more)
+
+
+def _put(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(records.request_bytes(value))
+
+
+# --------------------------------------------------------------------------- pieces
+def _request(game, ask, part=None, **fields):
+    """A draft. With fields it is filled in the way the refine-request skill would."""
+    rid = _say_nothing(request_tool.new_request, game, ask, part)
+    if fields:
+        path = game / "requests" / (rid + ".json")
+        _put(path, dict(json.loads(path.read_text(encoding="utf-8")), **fields))
+    return rid
+
+
+def _lighting(goal):
+    return dict(
+        goal=goal, topic="lighting",
+        answers=[{"question": "During play, do any lights move?", "answer": "No, they can stay where they are."},
+                 {"question": "Should it feel bright or gloomy?", "answer": "Bright, like a toy shop."}],
+        choice={"technique": "realtime-lights", "engine_name": "OmniLight3D with ShadowEnabled",
+                "reason": "The level is created by code, so there is nothing to bake.", "cost": "medium"},
+        ruled_out=[{"technique": "baked-gi", "reason": "Nothing is in the scene file to bake."}],
+        done_when=[{"outcome": "The falling piece stands out from the pile behind it.", "check": "human",
+                    "evidence": "Playtest note with screenshots."},
+                   {"outcome": "At most two realtime lights exist.", "check": "godot-test",
+                    "evidence": "LightBudgetTests.AtMostTwoRealtimeLights"}])
+
+
+def _experiment(eid, status, question, variants, table, **fields):
+    """An experiment record as `experiment.py` would store it, with made-up averages."""
+    exp = {"id": eid, "status": status, "question": question, "request_ref": None, "baseline": dict(BASELINE),
+           "counters": ["rounds", "rows", "ticks"],
+           "variants": [{"id": v, "values": values, "tests": tests} for v, values, tests in variants],
+           "fixed": {"seeds": list(range(1, 21)), "ticks": 3600},
+           "measures": [{"name": "rows_per_round", "kind": "ratio", "of": ["rows", "rounds"]},
+                        {"name": "steps_per_round", "kind": "ratio", "of": ["ticks", "rounds"]}],
+           "results": None, "shortlist": [], "decision": None, "ticket": None, "applied": None}
+    exp["approved_plan"] = experiment_schema.plan_digest(exp)
+    if table:
+        rows = [{"variant": v, "values": experiment_schema.full_values(exp, v),
+                 "measures": {"rows_per_round": rows_, "steps_per_round": steps}} for v, rows_, steps in table]
+        exp["results"] = {"rows": rows, "plan": exp["approved_plan"], "digest": experiment_schema.rows_digest(rows)}
+    exp.update(fields)
+    return exp
+
+
+def _checks(slug, run, **changed):
+    """One run of checks.py as the log would show it: every control passes but the ones named."""
+    said = {"C7": ("pass", "static gate", "build clean; lint clean (9 Sim files); game.json valid"),
+            "C8": ("pass", "boot smoke", "all 34 tests passed; smoke 600 ticks ok"),
+            "C9": ("pass", "determinism", "1 tape(s) x2 processes identical and match expected.json"),
+            "C25": ("pass", "request contract", "3 catalog topics valid; 5 requests valid"),
+            "C27": ("pass", "experiment contract", "3 experiments valid (1 ran, 1 decided, 1 abandoned)"),
+            "C28": ("pass", "map contract", "23 parts (5 needed, 2 not needed, 16 to decide); 3 marked done")}
+    for control, (status, name, detail) in said.items():
+        if control in changed:
+            status, detail = changed[control]
+        summary = "%s skipped: %s" % (control, detail) if status == "skipped" else \
+            "%s %s %s: %s" % (control, name, status, detail)
+        _event("check.run", summary, slug, "system", control=control, status=status, data={"run": run})
+
+
+def _gate(slug, gate, decision=None, note=""):
+    if decision is None:
+        _event("gate.requested", "%s gate requested" % gate, slug, "producer", control="C19", status="waiting",
+               data={"gate": gate})
+    else:
+        _event("gate.decided", "%s: %s" % (gate, decision), slug, "human", control="C19",
+               data={"gate": gate, "decision": decision, "note": note})
+
+
+def _agents(slug, session, *said):
+    """Agents of one session at work, as hooks/emit_event.py writes it down: (number, role, ticket, what it says) for each
+    line, "start" and "stop" among them. Only its calls name the game and the ticket."""
+    for number, role, tid, word in said:
+        who = {"session_id": session, "agent_id": "demo-agent-%d" % number, "agent_type": role}
+        if word == "start":
+            _event("agent.started", "SubagentStart", "studio", role, data=dict(who, hook_event="SubagentStart"))
+        elif word == "stop":
+            _event("agent.stopped", "SubagentStop", slug, role, ticket=tid, data=dict(who, hook_event="SubagentStop"))
+        else:
+            _event("tool.used", word, slug, role, ticket=tid, data=dict(who, tool_name=word.split()[0]))
+
+
+# --------------------------------------------------------------------------- the games
+def _block_drop(root):
+    slug = "block-drop"
+    game = _game(root, slug, "Block Drop")
+    mark = lambda part, word, reason=None: _say_nothing(game_map.mark, game, part, word, reason)  # noqa: E731
+    for part in ("idea", "core-loop", "win-lose-score"):
+        mark(part, "needed")
+    mark("kill-criteria", "not-needed", "It is a weekend toy for my kids. If it is no fun we stop.")
+    for part in ("idea", "core-loop", "win-lose-score"):
+        _say_nothing(game_map.done, game, part)
+    _gate(slug, "concept")
+    _gate(slug, "concept", "approve", "Small enough to finish.")
+    _checks(slug, "demo-run-1", C9=("skipped", "dotnet was not found"))
+    for part in ("controls", "core-loop-playable"):
+        mark(part, "needed")
+    mark("accessibility-basics", "not-needed", "Later, if anybody outside the family plays it.")
+
+    rejected = _request(game, "make it multiplayer")
+    _say_nothing(request_tool.reject, game, rejected)
+    first = _request(game, "better lighting", "core-loop-playable", **_lighting("The play area is easy to read."))
+    _say_nothing(request_tool.approve, game, first)
+    second = _request(game, "better lighting, but the pile should stay dark", "core-loop-playable",
+                      **dict(_lighting("The piece is bright and the pile is quiet."), supersedes=first))
+    _say_nothing(request_tool.approve, game, second)
+
+    ready = {"acceptance": ["- [ ] It works when I try it."], "out_of_scope": ["- Anything else."]}
+    for title, stages, part in (
+            ("Move the piece left and right", ("ready", "building"), "controls"),
+            ("Turn the piece", ("ready", "building"), "controls"),
+            ("Clear a full row", ("ready", "building", "review"), "core-loop-playable"),
+            ("Drop the piece at once when the down key is held", ("ready", "building", "review", "qa"), "controls"),
+            ("Show the next piece", ("ready", "building", "review", "qa", "done"), "core-loop-playable"),
+            ("Pile the pieces up", ("ready", "building", "review", "qa", "done"), "core-loop-playable"),
+            ("Count the rows", ("ready",), "core-loop-playable")):
+        tid = ticket.new_ticket(game, title, part=part, **ready)
+        for stage in stages:
+            _say_nothing(ticket.move_ticket, game, tid, stage)
+    _checks(slug, "demo-run-2", C8=("fail", "1 of 34 tests failed: ScoreTests.FullRowScoresOne"))
+    _checks(slug, "demo-run-3")
+
+    speeds = [("a", {"fall_speed": 200}, "Slower start: is there time to think?"),
+              ("b", {"fall_speed": 200, "speed_per_row": 30}, "Slower start and slower build-up.")]
+    chosen = _experiment("E-0001", "decided", "How far should the piece jump when I tap a key?",
+                         [("a", {"piece_speed": 900}, "Smaller steps.")],
+                         [("current", 9.67, 312.4), ("a", 11.05, 340.9)],
+                         shortlist=["a"], decision={"choice": "none", "reason": "Both felt the same to me."})
+    _put(game / "experiments" / "E-0001.json", chosen)
+    _put(game / "experiments" / "E-0002.json",
+         _experiment("E-0002", "abandoned", "Is the computer player too good?", [], None,
+                     abandon_reason="There is no computer player any more."))
+    _put(game / "experiments" / "E-0003.json",
+         _experiment("E-0003", "ran", "How fast should the pieces fall?", speeds,
+                     [("current", 9.67, 312.4), ("a", 28.0, 655.25), ("b", 23.0, 710.8)], shortlist=["a", "b"]))
+    for kind, said, more in (("ran", "E-0001: ran 1 variant over 20 seeds", {}), ("decided", "E-0001: decided none", {"choice": "none"}),
+                             ("abandoned", "E-0002 abandoned: There is no computer player any more.", {}),
+                             ("ran", "E-0003: ran 2 variants over 20 seeds", {})):
+        _event("experiment.%s" % kind, said, slug, "human" if kind != "ran" else "builder", data=dict(more, experiment=said[:6]))
+
+    _request(game, "make the menu nicer")  # a draft nobody has filled in yet
+    _request(game, "the falling piece should be easier to see, I keep losing it in front of the pile",
+             "core-loop-playable", **_lighting("You can always see where the piece is."))
+    brief = game / "docs" / "gates" / "slice-brief.md"
+    brief.parent.mkdir(parents=True, exist_ok=True)
+    brief.write_text("# Gate brief: slice\n\n## What to play\nOne round. Fill one row. Lose on purpose.\n\n"
+                     "## Known problems\n- The pile and the piece are hard to tell apart.\n"
+                     "- C9 was skipped once this week.\n\n## No check says whether it is fun\nYou do.\n",
+                     encoding="utf-8", newline="\n")
+    _event("bug.reported", "The piece sticks to the left wall", slug, "qa", status="fail")
+    _agents(slug, "demo", (1, "tech-lead", None, "start"), (1, "tech-lead", None, "Read T-0005.md"), (1, "tech-lead", None, "stop"))
+    _agents(slug, "demo-closed", (2, "qa", "T-0008", "start"), (2, "qa", "T-0008", "Read World.cs"))
+    _gate(slug, "slice")
+    return game
+
+
+def _at_work():
+    """The two builders, as the last thing that happens: an agent of which nothing was heard for a while looks different."""
+    _agents("block-drop", "demo", (3, "builder", "T-0005", "start"), (4, "builder", "T-0006", "start"),
+            (3, "builder", "T-0005", "Read World.cs"), (3, "builder", "T-0005", "Edit World.cs"), (4, "builder", "T-0006", "Edit Pieces.cs"))
+
+
+def _lantern_maze(root):
+    slug = "lantern-maze"
+    game = _game(root, slug, "Lantern Maze")
+    _gate(slug, "concept", "approve")
+    _request(game, "the maze should be darker at the edges")
+    (game / "game-map.json").write_text('{"map_version": 1, "parts": {"idea": {"needed": "yes",\n', encoding="utf-8")
+    return game
+
+
+def _hostile(root):
+    slug = "awkward"
+    game = _game(root, slug, HOSTILE)
+    _say_nothing(game_map.mark, game, "idea", "not-needed", HOSTILE + "\n" + LONG)
+    _say_nothing(game_map.mark, game, "core-loop", "not-needed", "x" * 100000)
+    fields = _lighting(HOSTILE)
+    fields["answers"] = [{"question": HOSTILE, "answer": LONG}]
+    _request(game, HOSTILE + "\n" + LONG, **fields)
+    ticket.new_ticket(game, HOSTILE + " " + LONG)
+    _put(game / "experiments" / "E-0001.json",
+         _experiment("E-0001", "ran", HOSTILE, [("a", {"piece_speed": 900}, "x")],
+                     [("current", -4.5, 0), ("a", 123456789.123, 0)], shortlist=["a"]))
+    _event("gate.requested", HOSTILE, slug, "producer", control="C19", status="waiting", data={"gate": "concept"})
+    _event("note", HOSTILE + LONG, slug, "designer")
+    return game
+
+
+# --------------------------------------------------------------------------- the whole studio
+def _spread(now):
+    """Give the events of both logs times over the last two days, in the order they were written. The second copy of the
+    kept log gets them too: by any other time each event would be there twice."""
+    events = studio_events.read_events()
+    for i, event in enumerate(events):
+        back = datetime.timedelta(hours=46) * ((len(events) - 1 - i) / max(1, len(events) - 1)) ** 1.6
+        event["ts"] = (now - back).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    log, copy, trace = factory_common.log_files()
+    for path, traced in ((log, False), (copy, False), (trace, True)):
+        path.write_text("".join(json.dumps(e) + "\n" for e in events if (e["type"] in studio_events.TRACE_TYPES) == traced),
+                        encoding="utf-8", newline="\n")
+
+
+def make(out, empty=False, hostile=False, now=None):
+    """Write the demo studio into `out`, a new or empty folder. Returns the paths of its two logs."""
+    root = Path(out).resolve()
+    if root.exists() and (not root.is_dir() or any(root.iterdir())):
+        raise SystemExit("--out must be a new or empty folder: %s" % root)
+    root.mkdir(parents=True, exist_ok=True)
+    log, trace = root / "log" / "events.jsonl", root / ".studio" / "trace.jsonl"
+    for path in (log, trace):
+        path.parent.mkdir()
+        path.write_bytes(b"")
+    studio = json.loads((REPO / "studio.json").read_text(encoding="utf-8-sig"))
+    _put(root / "studio.json", dict(studio, projects=[]))
+    # The tools do not hear who runs this either: they would refuse the decisions of a pretend person.
+    saved = {k: v for k, v in os.environ.items() if k.startswith("STUDIO_") or k in SESSION}
+    try:
+        for key in saved:
+            del os.environ[key]
+        os.environ.update(STUDIO_ROOT=str(root), STUDIO_EVENTS=str(log), STUDIO_TRACE=str(trace))
+        if not empty:
+            shutil.copytree(REPO / "templates", root / "templates", ignore=new_game.IGNORE)
+            (root / "catalog").mkdir()
+            shutil.copyfile(REPO / "catalog" / "game-map.json", root / "catalog" / "game-map.json")
+            _block_drop(root)
+            _game(root, "rally", "Rally")
+            _lantern_maze(root)
+            if hostile:
+                _hostile(root)
+            _at_work()
+            _spread(now or datetime.datetime.now(datetime.timezone.utc))
+    finally:
+        for key in [k for k in os.environ if k.startswith("STUDIO_")]:
+            del os.environ[key]
+        os.environ.update(saved)
+    return log, trace
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Make a pretend studio for the dashboard.")
+    ap.add_argument("--out", required=True, help="a new or empty folder")
+    ap.add_argument("--empty", action="store_true", help="a studio with no games")
+    ap.add_argument("--hostile", action="store_true", help="add a game whose text tries to break the page")
+    a = ap.parse_args(argv)
+    if a.empty and a.hostile:
+        ap.error("--empty and --hostile do not go together")
+    try:
+        sys.stdout.reconfigure(errors="backslashreplace")  # a folder name it cannot show must not stop it
+    except (AttributeError, ValueError, OSError):
+        pass
+    log, trace = make(a.out, a.empty, a.hostile)
+    print("Made a demo studio in %s" % log.parent.parent)
+    print("Look at it (PowerShell; a new window, so that nothing else uses these three settings):")
+    print("  $env:STUDIO_ROOT = \"%s\"; $env:STUDIO_EVENTS = \"%s\"; $env:STUDIO_TRACE = \"%s\"" % (log.parent.parent, log, trace))
+    print("  python \"%s\" --port %d" % (REPO / "dashboard" / "server.py", PORT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
