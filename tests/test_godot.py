@@ -927,14 +927,14 @@ class GodotWritesTests(TempFolder):
                             command(folder)
                             self.assertTrue(self.did)
                             continue
-                        with self.assertRaisesRegex(godot_run.Blocked, r"^C12 worktree isolation \(P4\): the builder changes the game in the copy of its ticket") as caught:
+                        with self.assertRaisesRegex(godot_run.Blocked, r"^C12 worktree isolation \(P4\): the builder writes in the copy of its ticket") as caught:
                             command(folder)
                         self.assertIn(f"and {folder.resolve()} is not there.", str(caught.exception))
                         self.assertEqual(self.did, [], (role, ticket, name))
                         refused.add((ticket if ticket == "T-0001" else None, str(folder.resolve())))
         events = [json.loads(line) for file in studio.rglob("*.jsonl") for line in file.read_text(encoding="utf-8").splitlines()]
         self.assertEqual({(e["type"], e["control"], e["status"], e["actor"]) for e in events}, {("control.blocked", "C12", "blocked", "builder")})
-        self.assertEqual({(e["ticket"], e["data"]["game"]) for e in events}, refused)
+        self.assertEqual({(e["ticket"], e["data"]["path"]) for e in events}, refused)
 
     def test_the_script_is_meant_from_the_game_or_from_the_working_folder(self):
         # A ticket's copy of a game holds a script of the same name as the game itself, where the command may be given.
@@ -1421,6 +1421,28 @@ class PictureTests(TempFolder):
                 self.picture(self.game / name)
             self.assertFalse((self.game / name).exists())
 
+    def test_it_becomes_no_part_of_another_game_and_the_builder_puts_it_into_the_copy_of_its_ticket(self):
+        studio = self.tmp / "studio"
+        (studio / "games").mkdir(parents=True)
+        (studio / "studio.json").write_text('{"projects": [{"slug": "pong", "path": "games/pong"}]}', encoding="utf-8")
+        main, mine, other = (studio / "games" / name for name in ("pong", ".worktrees/pong-T-0001/games/pong", ".worktrees/pong-T-0002/games/pong"))
+        for folder in (main, mine, other):
+            shutil.copytree(self.game, folder)
+        for role, ticket in (("builder", "T-0001"), ("qa", ""), ("", "")):
+            with self.assertRaisesRegex(godot_run.Problem, "^Godot would take Assets/Art/a.png for a part of the game"), \
+                    mock.patch.dict(os.environ, {"STUDIO_ROOT": str(studio), "STUDIO_ROLE": role, "STUDIO_TICKET": ticket}):
+                self.picture(mine / "Assets/Art/a.png")
+        for role, ticket, refused in (("builder", "T-0001", (main, other)), ("builder", "", (main,)), ("qa", "", ()), ("", "", ())):
+            with mock.patch.dict(os.environ, {"STUDIO_ROOT": str(studio), "STUDIO_ROLE": role, "STUDIO_TICKET": ticket}):
+                for folder in (main, mine, other, self.tmp):
+                    file = folder / ".studio" / f"by {role} {ticket}.png"
+                    if folder in refused:
+                        with self.assertRaisesRegex(godot_run.Blocked, r"^C12 worktree isolation \(P4\): the builder writes in the copy of its ticket"):
+                            self.picture(file)
+                    else:
+                        self.assertIsNone(self.picture(file))
+                    self.assertEqual(file.is_file(), folder not in refused, (role, ticket, str(file)))
+
     def test_nothing_but_a_picture_is_written(self):
         for file, ticks, said in ((self.game / "game.json", 60, "game.json does not end in .png"), (self.file, 0, "--ticks must be at least 1")):
             with self.assertRaisesRegex(godot_run.Problem, said):
@@ -1750,11 +1772,14 @@ class GodotRunTests(TempFolder):
     def test_an_old_results_file_is_left_in_place(self):
         # The test ends at once with exit code 0, and the file of an earlier, passing run lies where the new one belongs.
         self.change("Assets/Tests/BootTest.cs", "            RunAll();\n", "            Quit(0);\n")
-        work = self.tmp / "work"
+        work, really = self.tmp / "work", checks.tempfile.mkdtemp
         work.mkdir()
         (work / "results.json").write_text(
             '{"run": "0123456789abcdef0123456789abcdef", "total": 1, "passed": 1, "tests": [{"name": "a", "passed": true, "message": ""}]}', encoding="utf-8")
-        with mock.patch.object(checks.tempfile, "mkdtemp", return_value=str(work)):
+
+        def the_folder_of_the_check(suffix=None, prefix=None, folder=None):  # every other temporary folder is a real one
+            return str(work) if prefix == "studio-godot-" else really(suffix, prefix, folder)
+        with mock.patch.object(checks.tempfile, "mkdtemp", the_folder_of_the_check):
             self.caught("the results file is of another run")
 
     # ---- setup

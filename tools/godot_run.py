@@ -25,8 +25,8 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
 
 All of them work on a fresh copy of the game in a temporary folder. `setup`, `edit` and `sync` put the files that
 Godot wrote back into the game, all of them or none, and only when every step went well. One of them at a time works
-on a game; another one waits. They take the Godot that game.json names and no other, and the builder can use them only
-in the copy of its ticket (C12).
+on a game; another one waits. They take the Godot that game.json names and no other. The builder can use them only in
+the copy of its ticket, and that is where its pictures go as well (C12).
 
 A script for `edit`, here Assets/Editor/add_menu.gd. `res://` is the copy of the game:
 
@@ -897,25 +897,24 @@ def _its_godot(game):
     return godot
 
 
-def _its_own_copy(game):
-    """C12: the builder lets Godot write in the game in its ticket's copy only, as hooks/protect_tests.py lets it write there
-    only by hand. A copy that it made somewhere else to try something is nobody's."""
+def _its_own_copy(folder):
+    """C12: the builder lets these commands write in the copy of its ticket only, as hooks/protect_tests.py lets it write there
+    only by hand. A copy of the game that it made somewhere else to try something is nobody's."""
     if factory_common.current_role() != "builder":
         return
-    mine, there = os.environ.get("STUDIO_TICKET"), factory_common.copy_of(str(game))[1]
+    mine, there = os.environ.get("STUDIO_TICKET"), factory_common.copy_of(str(folder))[1]
     mine = mine if records.is_ticket_id(mine) else None
     if there == mine if mine else there:
         return
     listed = factory_common.load_studio_json().get("projects")
-    listed = [factory_common.studio_root() / p["path"] for p in (listed if isinstance(listed, list) else ())
-              if isinstance(p, dict) and isinstance(p.get("path"), str)]
-    if not there and game not in [path.resolve() for path in listed] and not any(
-            (folder / name).exists() for folder in (game, *game.parents) for name in ("studio.json", ".git")):
+    games = [(factory_common.studio_root() / p["path"]).resolve() for p in (listed if isinstance(listed, list) else ())
+             if isinstance(p, dict) and isinstance(p.get("path"), str)]
+    if not there and not any(above in games or (above / "studio.json").exists() or (above / ".git").exists() for above in (folder, *folder.parents)):
         return
-    said = (f"C12 worktree isolation (P4): the builder changes the game in the copy of its ticket{' ' + mine if mine else ''} only, a folder like "
-            f"games/.worktrees/<game>-T-0001/games/<game>, and {game} is not there")
-    factory_common.emit("control.blocked", said, project=factory_common.project_slug(str(game)), actor="builder", ticket=mine, control="C12",
-                        status="blocked", data={"game": str(game)})
+    said = (f"C12 worktree isolation (P4): the builder writes in the copy of its ticket{' ' + mine if mine else ''} only, a folder like "
+            f"games/.worktrees/<game>-T-0001/games/<game>, and {folder} is not there")
+    factory_common.emit("control.blocked", said, project=factory_common.project_slug(str(folder)), actor="builder", ticket=mine, control="C12",
+                        status="blocked", data={"path": str(folder)})
     raise Blocked(said + "." + factory_common.role_note())
 
 
@@ -1403,10 +1402,12 @@ def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
     game, godot, file = _game(game_dir), _godot(), Path(file).resolve()
     if file.suffix != ".png":
         raise Problem(f"{file.name} does not end in .png, and nothing else is written")
-    inside = [folder for folder in file.parents if folder.is_relative_to(game) and folder != game]
-    if file.is_relative_to(game) and not any(folder.name.startswith(".") or (folder / ".gdignore").is_file() for folder in inside):
-        raise Problem(f"Godot would take {file.relative_to(game).as_posix()} for a part of the game. Put the picture into .studio/, or into a "
+    its = game if file.is_relative_to(game) else factory_common.find_game_root(file)  # it may be another copy of the game
+    inside = [folder for folder in file.parents if its and folder.is_relative_to(its) and folder != its]
+    if its and not any(folder.name.startswith(".") or (folder / ".gdignore").is_file() for folder in inside):
+        raise Problem(f"Godot would take {file.relative_to(its).as_posix()} for a part of the game. Put the picture into .studio/, or into a "
                       "folder with a .gdignore, such as tickets/")
+    _its_own_copy(file.parent)
     if ticks < 1:
         raise Problem("--ticks must be at least 1")
     values, screen = _Values(tuning, variant, report), _screen()
