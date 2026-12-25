@@ -408,9 +408,10 @@ want to say yet, give the next step: see "After a mark, a walk or a stop".
 
 Every refusal of the tool is exit code 1, changes nothing, and starts with `STOP` or `BLOCKED`.
 Never work around one, and never pass a raw tool line to the person: say what it means. Exit
-code 2 with `usage: ...` is no refusal: the command was not written as the tool expects it, and
-nothing was done. Correct it (words behind `--reason` that begin with `-` are the usual cause).
-The lines below are from real runs. `...` stands for words that are left out here.
+code 2 with `usage: ...` is no refusal: the command did not arrive as the tool expects it, and
+nothing was done. Write it again (mostly the shell took the person's words apart: see "Their
+words in a command"). The lines below are from real runs. `...` stands for words that are left
+out here.
 
 | Tool output | Meaning | Do |
 |---|---|---|
@@ -455,9 +456,9 @@ version, and wait for their yes. Then, with the file's path in place of `<file>`
   one that can be read. If there is none, tell the person so and change nothing.
 
 When the file was `game-map.json`, marks are missing now: those that only the other version has,
-and those made after the version you took (the lines with `map.marked`, `map.done` and
-`map.reopened` for this game at the end of `log/events.jsonl`). Name each of these parts to the
-person with what was recorded, one part per message, and record it again on their yes. Then
+and those made after the version you took. The log still has them (`log/events.jsonl`, the later
+lines of this game with `map.marked`, `map.done` or `map.reopened`). Name each of these parts to
+the person with what was recorded, one part per message, and record it again on their yes. Then
 save: see "After a mark, a walk or a stop".
 
 ## A mark is the person's, never yours
