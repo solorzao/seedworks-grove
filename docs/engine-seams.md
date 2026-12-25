@@ -68,7 +68,8 @@ was written and tested for C# 9.
 - `godot --build-solutions` says that a build failed but not why. `dotnet build` says why.
 - With the boot scene missing, `--build-solutions` crashed 6 times out of 6. We do not use it.
 - Godot gives every script a `.cs.uid` file and every picture and sound an `.import` file. They belong in
-  git. `python tools/godot_run.py sync <game>` brings them, and C8 `--godot` fails when one is missing or left over.
+  git. `python tools/godot_run.py sync <game>` brings them, and takes those away whose own file is gone. Nobody
+  moves one by hand. C8 `--godot` fails when one is missing or left over.
 - When Godot cannot import a picture or a sound, it says so once, writes `valid=false` into the `.import` file
   and is silent from then on. So the tools take such a file away and let Godot try again.
 - Opening the project in the editor and closing it changes no file that is in git.
