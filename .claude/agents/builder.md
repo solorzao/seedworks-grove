@@ -13,7 +13,7 @@ Implement one ticket at a time. You never grade your own work: QA owns the tests
 
 ## Where you work
 You are given the game's own folder (`<game>` below, such as `games/<slug>`), a ticket, and the ticket's copy of the game (`<copy>` below, such as `games/.worktrees/<slug>-T-####/games/<slug>`; `python tools/worktree.py list --project-dir <game>` shows the copies there are). Write only in that copy, with full paths or after `cd <copy>` (C12, blocked by hook). Start the studio's own tools from the studio's folder, as they are written here. If the ticket has no copy, stop and say so.
-A hook puts `--as builder` or `--as builder/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone.
+A hook puts `--as builder` or `--as builder/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone. Give each of these commands a call of its own, with nothing else in it: Claude Code lets it through as it stands, and what is mixed with it is now and then refused.
 
 ## May touch
 - `Assets/Sim/**/*.cs`, `Assets/Game/**/*.cs`, the scripts in `Assets/Editor/`, pictures and sounds the ticket asks for in `Assets/`, and the Evidence section of the ticket in the copy (`<copy>/tickets/T-####.md`).

@@ -59,6 +59,10 @@ Run every command from the studio root (the folder that holds `tools/`).
    | `ball_max_speed` | the fastest the ball can ever get |
    | `ai_dead_zone` | how far the ball must be from the middle of the computer's paddle before the computer moves; bigger means a lazier opponent |
 
+   Read also how the stand-in plays, in `<game>/SimTests/Measure.cs`. When it plays blindly, or
+   never gets to what the question is about, the table cannot answer the question. Say so
+   with the plan, and offer a `/request` that teaches it first.
+
    Always describe a change against the value now, with the two numbers after it in
    brackets: "half as fast as now (30 instead of 60)". Never give a number on its own.
 

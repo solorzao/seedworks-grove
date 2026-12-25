@@ -19,7 +19,7 @@ A studio of agents that makes small desktop games with Godot 4.8.0 and C#. The a
 
 ## Where things are
 - `games/<slug>/` is a game: `docs/` (the person's design, and the spec), `tickets/`, `requests/`, `experiments/`, `bugs/`, `Assets/Sim/` (the rules, without Godot), `Assets/Game/` (picture and input), `SimTests/` and `tests/`. `studio.json` lists the games.
-- `tools/` does the work, `hooks/` stops what is not allowed, `templates/` and `catalog/` are what games begin with and choose from, `python dashboard/server.py` shows it all on a page, in a window that the person opens for it.
+- Tickets, requests, copies and the log are files in this folder, and no entries in anybody else's system. `tools/` does the work, `hooks/` stops what is not allowed, `templates/` and `catalog/` are what games begin with and choose from, `python dashboard/server.py` shows it all on a page, in a window that the person opens for it.
 - `PRINCIPLES.md` is why, `CONTROLS.md` what each number from C1 to C28 stands for, `PLAYBOOK.md` what went wrong and was learned, `docs/layout.md` files and events, `docs/engine-seams.md` how Godot behaves.
 
 ## Godot's own files (C24)
@@ -32,7 +32,7 @@ Only Godot writes `project.godot`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.lmba
 - A game: `python tools/checks.py <game> --godot`. Only the last line `RESULT: PASS` is a pass. What starts Godot takes minutes: give it ten (`timeout: 600000`).
 - The studio's own tools: `python tests/side_by_side.py` runs every test and takes long (`run_in_background`, `timeout: 7200000`), `python tests/side_by_side.py --only test_a_tickets` one file of them.
 - `GODOT_BIN` names Godot's .NET build; on Windows the file that ends in `_console.exe`.
-- Write every folder out in a command. With a variable in it Claude Code asks the person before it runs.
+- Write every folder out in a command, and give a studio tool a call of its own. With a variable, or with something else in it, Claude Code may ask the person, or refuse.
 
 ## Git
 - `log/events.jsonl` holds every decision. Commit it at once, together with exactly the files that were decided on, and call it saved only after that. `.studio/` holds only traces and is not kept.

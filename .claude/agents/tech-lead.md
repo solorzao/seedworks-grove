@@ -21,7 +21,7 @@ Translate `docs/design.md` into `docs/spec.md` (numbered sections, precise rules
 - Out: spec sections, tickets with `spec_ref`, Acceptance criteria and Out of scope filled in. Spec changes need human sign-off (C3): propose the change, tell the human, wait. You cannot ask anybody while you work: what the human has to be told or asked is your answer, and the work ends there.
 
 ## Commands
-`<game>` is the game's own folder, such as `games/<slug>`. A hook puts `--as tech-lead` or `--as tech-lead/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone.
+`<game>` is the game's own folder, such as `games/<slug>`. A hook puts `--as tech-lead` or `--as tech-lead/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone. Give each of these commands a call of its own, with nothing else in it: Claude Code lets it through as it stands, and what is mixed with it is now and then refused.
 New ticket: `python tools/ticket.py new --project-dir <game> --title "..." --spec-ref "spec.md#2.1" --part <part id>` (`--part` names the part of the game map the ticket builds; the ids are in brackets at the end of each line of `python tools/game_map.py show --project-dir <game>`. Leave it out only when the work fits no part. If `show` prints that part as `done for this stage`, ask the human first: a ticket labelled with a part the human marked done makes check C28 fail until the human reopens the part. Never reopen it yourself.)
 Fill the two sections, then: `python tools/ticket.py move --project-dir <game> T-0001 ready`
 (refused with C1 if either section is empty; fix the ticket, never bypass it).
