@@ -1699,6 +1699,13 @@ class LimitTests(ShellCase):
         self.assertEqual(self.run_it("helper", "studio", "git commit -F - <<'E'\n" + "\n" * 60000 + "E\n")[0], "through")
         self.assertLess(time.process_time() - begun, 8)
 
+    def test_loops_in_loops_are_read_to_their_end(self):
+        """When most of the time is gone, five names and a mark stand for all others. So what only looks is not refused, and what comes behind
+        the loops is seen."""
+        found = shell_words.read("for a in {a..z}{a..z}; do for b in {a..z}; do t=$(readlink $a$b); case $t in *Boot*) echo $a $t;; esac; done; done"
+                                 "; echo x > a.cs", "bash", str(self.out), 0.3)
+        self.assertEqual((found.trouble, [write.path.rpartition("/")[2] for write in found.writes]), ([], ["a.cs"]))
+
     def test_more_files_than_can_be_looked_at_and_one_that_cannot_be_judged(self):
         """The builder is told which of the two it was. What nobody can judge no agent writes; too many files stop the builder alone."""
         for command in ("mv Assets/Sim Old", "rm a.uid b.uid c.uid d.uid e.uid", "git checkout -- Assets/Sim/World.cs a.uid b.uid c.uid d.uid"):

@@ -87,12 +87,16 @@ class Clock:
     """Stops a reading that takes too long. It counts the time this program works, not the time a busy machine lets pass."""
 
     def __init__(self, seconds):
-        self.end, self.steps = time.process_time() + seconds, 0
+        self.end, self.steps, self.last = time.process_time() + seconds, 0, seconds / 4
 
     def tick(self):
         self.steps += 1
         if self.steps % 32 == 0 and time.process_time() > self.end:
             raise TimeUp("it takes too long to read")
+
+    def late(self):
+        """True when three quarters of the time are gone."""
+        return time.process_time() > self.end - self.last
 
 
 # ---------------------------------------------------------------- Bash: from text to nested tuples
@@ -671,7 +675,7 @@ def _ansi(m):
 
 FOLDER = object()  # among World.files: a folder that the command itself made
 WORLDS = 12  # how many ways through a command are followed side by side
-VALUES = 3000  # how often the bodies of loops are followed, each time with their own value
+VALUES = 5000  # how often the bodies of loops are followed, each time with their own value
 NUMBERS = ("?", "$", "!", "#", "RANDOM", "SECONDS", "LINENO", "UID", "EUID", "PPID", "BASHPID", "EPOCHSECONDS", "SRANDOM", "COLUMNS")
 DEVICES = re.compile(r"/dev/(?!shm/)|(?i:(?:.*/)?(?:nul|con|aux|prn))\Z")
 MSYS = re.compile(r"/(?:cygdrive/)?([A-Za-z])(?=/|\Z)")
@@ -1010,10 +1014,8 @@ class Reader:
         return ends
 
     def rounds(self, body, worlds, stdin, values, setter):
-        """The body of a loop, once for each value."""
-        self.turns += len(values)
-        if self.turns > VALUES:  # all loops together: one in the other makes many
-            values = values[:max(5, VALUES - self.turns + len(values))] + [ANY]
+        """The body of a loop, once for each value. After VALUES rounds of all loops together, or when the time gets short, five values and a
+        mark that stands for the others have to do: one loop in the other makes many."""
         if not values:  # it may be that the list was read wrongly: look at the body all the same
             before, self.guess = self.guess, True
             for world in worlds:
@@ -1022,13 +1024,17 @@ class Reader:
                 self.run(body, [inner], stdin)
             self.guess = before
             return worlds
-        for value in values:
+        for n, value in enumerate(values):
+            self.turns += 1
+            enough = n > 4 and (self.turns > VALUES or self.clock.late())
             for world in worlds:
                 if not world.left:
-                    setter(world, value)
+                    setter(world, ANY if enough else value)
             worlds = self.run(body, worlds, stdin)
             for world in worlds:
                 world.left = None if world.left == "loop" else world.left
+            if enough:
+                break
         return worlds
 
     def do_for(self, node, world, stdin):
