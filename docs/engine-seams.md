@@ -24,7 +24,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 | `templates/godot-game/Assets/Sim`, `SimTests` | Comments that named Unity; `SimTests` targets .NET 10, not 8. No rule of the game changed. The Unity `.meta` and `.asmdef` files stayed behind. |
 | `tools/checks.py` | C7 forbids `Godot` in the simulation instead of `UnityEngine`. `--godot` takes the place of `--unity` and does more, see `tools/godot_run.py` and `tools/godot_names.py` below. The lint for the names of Unity's test types is gone. |
 | `studio.json`, `tools/game_schema.py`, `tools/project_facts.py` | The engine is `godot`, and `godot_version` must be exact, such as `4.8.0`. The fact on which techniques depend is the renderer, not Unity's render pipeline. C7 compares title, version and renderer with what stands in Godot's own files. There is no list of packages: Godot has none. |
-| `tools/ticket.py`, `tools/catalog_schema.py`, `tools/request.py` | The kind of check called `unity-test` is `godot-test` here. |
+| `tools/ticket.py`, `tools/catalog_schema.py`, `tools/request.py` | The kind of check called `unity-test` is `godot-test` here. What can change under a draft request is the renderer or the version of Godot, not a package. |
 | `tools/experiment.py`, `tools/experiment_schema.py` | A game's numbers are in `Assets/tuning.json`. A variant to play lies in `.studio/play/`, and the tool prints the line that plays it. |
 | `tools/new_game.py` | A game lies in `games/<slug>/` and belongs to the studio's own repository. In the cloud the hooks run only in a session with one repository, so a game with a repository of its own would be built without guards. `--dest` still puts one elsewhere. Godot writes the title. Every folder that is not the game holds a `.gdignore`. |
 | `tools/worktree.py` | Studio's makes a copy for a ticket and takes it away. Here it also saves, records QA's yes and brings the work into the game. A copy of a game in `games/` holds that game's folder only. |
@@ -32,9 +32,10 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 | `hooks/protect_tests.py` | Godot's own files instead of Unity's. The builder may be an ordinary agent, and then writes only in the copy of its ticket. Nobody edits the event log. `StudioPlay` is gone: those files lie in `.studio/play/`. |
 | `hooks/budget_guard.py`, `hooks/emit_event.py` | Both know an ordinary agent when they see one. The budget is counted over all sessions, is also asked before shell commands, and stops only the builder. The two commands with which it saves its work and reports still work after that. |
 | `.claude/settings.json` | Guards also stand before shell commands. They block when they cannot start (`onFailure`), and have a time limit. The settings deny the edit tools Godot's own files and the event log as well, which holds without hooks. |
-| `.claude/agents/`, `.claude/commands/`, `.claude/skills/` | In Studio the builder is a second terminal that the person starts with `STUDIO_ROLE`. Here every agent is an ordinary one, which `/build` starts, so the person starts nothing. `/build` is new. |
+| `.claude/agents/`, `.claude/commands/` | In Studio the builder is a second terminal that the person starts with `STUDIO_ROLE`. Here every agent is an ordinary one, which `/build` starts, so the person starts nothing. `/build` is new. |
+| `.claude/skills/` | Method, questions and tone are Studio's. A game may lie in the studio's folder, and a session in the cloud has no screen for the person. For a request the agent also reads from the game's view whether it is drawn in 2D or made of 3D objects: no fact says so, and many techniques reach only one of the two. The commands and what they print in the examples come from real runs here. |
 | `catalog/godot/` | The same three topics and the same questions; the techniques are Godot's. Many of them reach only a game drawn in 2D, or only one made of 3D objects. |
-| `catalog/game-map.json` | The same parts. Games are for Windows, Mac and Linux, not for phones or web pages, and each kind of computer needs a build of its own. |
+| `catalog/game-map.json` | The same parts. Games are for Windows, Mac and Linux, not for phones or web pages. Each kind of computer needs a build of its own, and every build must carry the licence texts of the free programs in it. |
 | `dashboard/`, `tools/studio_view.py`, `tools/demo_studio.py`, `tools/demo_events.py` | The page also shows which agents are at work, and the tickets in their copies. |
 | `tests/` | Follow those changes. Studio's `test_a_factory.py` is cut up here, one file for each tool or hook, and `tests/studio_case.py` is the small studio that they work in. |
 
@@ -76,6 +77,11 @@ was written and tested for C# 9.
 - An error in GDScript ends the function it happens in and not the program. When `quit()` stands further down,
   Godot runs on for ever. So `edit` ends a script soon after its first error.
 - When `project.godot` names no renderer, it is Forward+.
+- A game that is drawn in one `_Draw` can have shadows too: a `PointLight2D` with `ShadowEnabled`, a
+  `LightOccluder2D` for each thing that casts one, and a `CanvasModulate` that darkens the rest. On a field
+  that is almost black they hardly show. A thing whose outline runs clockwise from the top left lies in its
+  own shadow, unless `OccluderPolygon2D.CullMode` is `CounterClockwise`.
+- Stretching a window's content makes the picture larger or smaller. What was drawn outside stays outside.
 - The first frame can be long: up to 8 steps of the simulation run in it.
 
 ## Faults of Godot 4.8.0 and how we stay clear of them
