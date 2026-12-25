@@ -865,6 +865,7 @@ class Reader:
 
     def place(self, text, world):
         """The absolute path that a text means here."""
+        self.clock.tick()  # every loop over names comes by here
         text = self.slashes(text)
         if WINDOWS:
             drive = MSYS.match(text)
@@ -968,6 +969,7 @@ class Reader:
         """The same worlds once each. When they are too many, one takes the place of all: what differs in them is not known."""
         kept = []
         for world in worlds:
+            self.clock.tick()
             twin = next((k for k in kept if world.same(k)), None)
             if twin is None:
                 kept.append(world)
@@ -1133,6 +1135,7 @@ class Reader:
         given, free = {}, []
         args = list(world.given)
         while args:
+            self.clock.tick()
             a = args.pop(0)
             name, _, switch = next((p for p in node[1] if a[:1] == "-" and p[0].startswith(a[1:].lower()) and a[1:]), (None, None, False))
             if name:
@@ -1758,6 +1761,7 @@ class Programs(Reader):
         """Note that one of the studio's tools is started. args: its path as it was given, then its arguments."""
         word, rest, typed, at = getattr(args[0], "word", None), list(args[1:]), [], None
         while "--as" in rest or any(a.startswith("--as=") for a in rest):
+            self.clock.tick()
             i = next(i for i, a in enumerate(rest) if a == "--as" or a.startswith("--as="))
             taken = rest[i:i + 1 + (rest[i] == "--as")]
             del rest[i:i + len(taken)]
@@ -1855,6 +1859,7 @@ class Programs(Reader):
         """bash, sh and the others: a text behind -c, a file that this command wrote, or what comes in."""
         args, world, text, name = call.args, call.world.copy(out=""), None, base(call.all[0])
         while args and args[0][:1] in ("-", "+") and len(args[0]) > 1:
+            self.clock.tick()
             a, args = args[0], args[1:]
             if a == "--":
                 break
@@ -1912,6 +1917,7 @@ class Programs(Reader):
     def p_env(self, call):
         args, world = call.args, call.world.copy(out="")
         while args:
+            self.clock.tick()
             a, args = args[0], args[1:]
             for name in ("STUDIO_ROLE", "STUDIO_TICKET"):
                 if a in ("-i", "-", "--ignore-environment", "--unset=" + name, "-u" + name) or a in ("-u", "--unset") and args[:1] == [name]:
@@ -2034,6 +2040,7 @@ class Programs(Reader):
     def p_echo(self, call):
         args, end, signs = call.args, "\n", False
         while args and re.fullmatch("-[neE]+", args[0]):
+            self.clock.tick()
             end, signs, args = "" if "n" in args[0] else end, signs or "e" in args[0], args[1:]
         text = " ".join(args)
         return (ansi(text) if signs else text) + end
@@ -2320,9 +2327,10 @@ class Programs(Reader):
         return ""
 
     def p_tee(self, call):
-        for name in options(call.args)[1]:
+        found, names = options(call.args)
+        for name in names:
             self.write(name, call.world)
-            self.keep(name, call.stdin or "", call.world, has(options(call.args)[0], "a", "append"))
+            self.keep(name, call.stdin or "", call.world, has(found, "a", "append"))
         return call.stdin or "" if call.name == "tee" else ""
 
     def p_rm(self, call):
@@ -2841,6 +2849,7 @@ class Repository(Programs):
     def p_git(self, call):
         args, world = list(call.args), call.world.copy(out="")
         while args and args[0][:1] == "-":
+            self.clock.tick()
             a, _, value = args.pop(0).partition("=")
             if a in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env") and not value and args:
                 value = args.pop(0)
@@ -3014,8 +3023,10 @@ class Inline(Repository):
     def p_python(self, call):
         args, world = call.args, call.world
         while args and short(args[0]) == "python":  # $(which python3 || echo python) prints one of them
+            self.clock.tick()
             args = args[1:]
         while args:
+            self.clock.tick()
             a, args = args[0], args[1:]
             if a[:1] != "-" or a == "-":
                 break
@@ -3088,6 +3099,7 @@ class Inline(Repository):
         """node, deno, bun, ruby, perl, php, lua: a text behind -e, a file that this command wrote, or what comes in."""
         args, texts, world, files = list(call.args), [], call.world, []
         while args:
+            self.clock.tick()
             a = args.pop(0)
             if a[:1] != "-" or a == "-":
                 files = [a] + args
@@ -4871,6 +4883,7 @@ class Windows(Inline):
         given, free, args = {}, [], list(call.args)
         known = (*places, "literalpath", "include", "exclude", "outfile", "filepath", "itemtype", "encoding", "stream", "erroraction", *SWITCHES)
         while args:
+            self.clock.tick()
             a = args.pop(0)
             m = re.match(r"-([A-Za-z]\w*)(?::(.*))?\Z", a, re.S) if a.block is None else None
             if not m:
@@ -5128,6 +5141,7 @@ class Windows(Inline):
         """powershell and pwsh, started from another shell or from itself."""
         args, text = list(call.args), None
         while args:
+            self.clock.tick()
             a = args.pop(0)
             low = a.lower()
             if a.block is not None:
@@ -5171,6 +5185,7 @@ class Windows(Inline):
         """cmd /c text"""
         args = list(call.args)
         while args and args[0][:1] == "/" and args[0].lower().strip("/")[:1] not in ("c", "k", "r"):
+            self.clock.tick()
             args.pop(0)
         if not args or args[0][:1] != "/":
             return None
@@ -5205,6 +5220,7 @@ class Windows(Inline):
             line = re.sub(r"\d?>>?(?:&\d|\s*(?:\"[^\"]+\"|[^\s>]+))|<\s*\S+", " ", line)
             words = [arg((a or b).strip('"')) for a, b in re.findall(r"\"([^\"]*)\"|(\S+)", line)]
             while words and words[0].lower().lstrip("@") in ("if", "else", "do", "for", "call", "start", "not", "exist", "in", ""):
+                self.clock.tick()
                 word = words.pop(0).lower()
                 if word == "exist" and words:
                     words.pop(0)

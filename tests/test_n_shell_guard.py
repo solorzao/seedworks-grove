@@ -1541,7 +1541,8 @@ class LimitTests(ShellCase):
         "[": "echo " + "[" * 100000, "{a,": "echo " + "{a," * 60000, "folders": "mkdir -p " + "a/" * 90000,
         "ed": "ed -s x <<'E'\n" + "\n" * 150000 + "E\n",
         "a text put into itself": "x=" + "a" * 90000 + "; y=${x//a/$x}; echo > $y", "sets": "x=a; echo > ${x//" + "[a]" * 60000 + "/b}",
-        "words": "printf '%s\\n' " + "a " * 90000 + "| xargs rm",
+        "words": "printf '%s\\n' " + "a " * 90000 + "| xargs rm", "names": "echo | tee " + "a " * 90000,
+        "options": "python " + "-W a " * 38000 + "-c 1", "more options": "env " + "-C a " * 38000 + "ls > x",
     }
     LONG_POWER = {
         "brackets": "(" * 1000 + "ls > x" + ")" * 1000, "blocks": "& { " * 1000 + "ls > x " + "} " * 1000, "$(": "\"" + "$(\"" * 500 + "x",
