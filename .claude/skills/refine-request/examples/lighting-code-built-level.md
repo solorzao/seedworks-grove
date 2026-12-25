@@ -47,8 +47,8 @@ What the facts already decide (worked out before asking anything):
 
 - Nothing in your game is laid out and saved ahead of time; it builds what it shows from
   code when it starts.
-- Your game is drawn in 2D, like a picture on paper. It is not made of 3D objects, and Godot
-  has other lights for each of the two.
+- Your game is drawn in 2D, like a picture on paper, and not made of 3D objects. Godot has
+  separate lights for the two.
 - You said it looks flat. That usually means there are no shadows, or no sense of where the
   light is coming from.
 
@@ -86,9 +86,9 @@ it look like it sits above the table.
 
 - What it costs: medium. Each lamp is worked out again every frame for everything it touches,
   so more lamps means a slower game. On an old laptop I would cap it at two lamps.
-- What it will not do: it will not light everything evenly. The table gets darker away from
-  the lamps. And your table is almost black now, where a shadow cannot be seen, so the table
-  gets a lighter colour as part of this.
+- What it will not do: it will not light everything evenly; the table gets darker away from
+  the lamps. Your table is almost black now, and a shadow cannot be seen on that, so it gets
+  a lighter colour as part of this.
 
 What I ruled out, and why:
 
@@ -97,9 +97,9 @@ What I ruled out, and why:
   nothing to work from.
 - **Saved light samples for moving objects** (*light probes*): these only store that same
   ahead-of-time lighting, so they are out for the same reason.
-- **Lamps for 3D objects, light that bounces off one surface onto another** (*global
-  illumination*) **and darker corners where things touch** (*ambient occlusion*): all three
-  only reach games made of 3D objects. Yours is drawn in 2D.
+- **Lamps for 3D objects**, **light that bounces off one surface onto another** (*global
+  illumination*) and **darker corners where things touch** (*ambient occlusion*): these three
+  only reach 3D objects, and your game is drawn in 2D.
 - **Raising the soft overall light that reaches everything** (*ambient light*): it makes
   things brighter but has no direction, so it cannot add depth.
 - **Colour and glow effects on the finished picture** (*post-processing*): these change

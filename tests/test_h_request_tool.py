@@ -2415,5 +2415,39 @@ class OneHomeTests(ToolBase):
         self.assertIn("cannot tell which engine this game uses", err)
 
 
+class WorkedExampleTests(ToolBase):
+    """The refine-request skill's worked examples stay true: the tool takes their records in a new game, prints
+    what they quote, and the catalog has every technique they name."""
+
+    def examples(self):
+        """[(file name, text, record)] in the order of the request ids: each goes on in the game of the one before."""
+        found = []
+        for path in (REPO / ".claude" / "skills" / "refine-request" / "examples").glob("*.md"):
+            text = path.read_text(encoding="utf-8")
+            found.append((path.name, text, json.loads(text.split("```json\n")[-1].split("```")[0])))
+        return sorted(found, key=lambda example: example[2]["id"])
+
+    def test_every_record_is_what_the_catalog_and_the_tool_say(self):
+        examples = self.examples()
+        self.assertEqual([record["id"] for _, _, record in examples], ["R-0001", "R-0002", "R-0003"])
+        for name, text, record in examples:
+            with self.subTest(example=name):
+                rid = self.new(record["ask"])
+                self.assertIn('--ask "%s"\n' % record["ask"], text)
+                fresh = self.read(rid)
+                for field in ("id", "status", "ask", "engine", "facts", "tickets"):
+                    self.assertEqual(record[field], fresh[field], field)
+                topic, chosen = catalog_schema.load_topic("godot", record["topic"]), record["choice"]
+                techniques = {t["id"]: t for t in topic["techniques"]}
+                self.assertEqual(chosen["engine_name"], techniques[chosen["technique"]]["engine_name"])
+                self.assertEqual({chosen["technique"]} | {r["technique"] for r in record["ruled_out"]}, set(techniques))
+                self.put(rid, record)
+                rc, out, err = self.call(request_tool.approve, self.game, rid)
+                self.assertEqual((rc, err), (0, ""))
+                self.assertIn("```\n%s```" % out, text)
+        self.assertIn("```markdown\n%s```" % self.ticket_text("T-0001"), examples[0][1])
+        self.assertIn("```\n%s```" % self.cli("list", "--project-dir", str(self.game))[1], examples[2][1])
+
+
 if __name__ == "__main__":
     unittest.main()
