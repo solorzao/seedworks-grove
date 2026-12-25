@@ -751,6 +751,10 @@ class TruthTests(Words):
         for field in said.groups():
             self.assertIn("`%s`" % field, row)
 
+    def test_the_brief_calls_the_third_answer_as_its_button_does(self):
+        said = re.search(r'Call the third answer "(.+?)", as its button on the dashboard does', TEXTS["producer"])
+        self.assertIn('"%s"' % said[1].capitalize(), self.text_of("dashboard/static/index.html"))
+
     def test_one_last_line_is_a_pass_and_no_other(self):
         self.text_of("tools/checks.py")
         import checks
