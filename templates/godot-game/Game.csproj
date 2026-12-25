@@ -1,0 +1,17 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+
+  <!--
+    Controls: C8 (boot smoke), C5 (the builder may not edit it).
+    The game as Godot builds it. The Sdk and both properties are what Godot 4.8.0's own
+    project generator writes. SimTests is a program of its own and must not be compiled into the game.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="SimTests/**" />
+  </ItemGroup>
+
+</Project>
