@@ -320,7 +320,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
 | `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19). `dashboard/server.py` keeps them from the tools that it starts: a click is the person's |
 | `CLAUDE_CODE_REMOTE` | Claude Code | `true` in the cloud: there is no screen, and what is not pushed is lost |
-| `PATH`, `PATHEXT` | the computer | where the tools find `git` and `dotnet`, and which endings Windows gives a program |
+| `PATH`, `PATHEXT`, `DISPLAY`, `WAYLAND_DISPLAY` | the computer | where the tools find `git` and `dotnet`, which endings Windows gives a program, and whether there is a screen on Linux |
 | `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet. Python 3.11 does not know it |
 
 An agent's name reaches a studio tool as `--as <role>` or `--as <role>/T-0001`, straight behind the tool's name.
