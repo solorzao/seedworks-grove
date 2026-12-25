@@ -32,8 +32,8 @@ In PowerShell. The first four lines are needed once:
 ```powershell
 git clone <address of this repository>
 cd seedworks-grove
-setx GODOT_BIN "C:\Godot\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe"
-$env:GODOT_BIN = [Environment]::GetEnvironmentVariable("GODOT_BIN", "User")
+$env:GODOT_BIN = "C:\Godot\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe"
+setx GODOT_BIN $env:GODOT_BIN
 claude
 ```
 
@@ -58,8 +58,9 @@ file, and in the cloud it does so only for a session's one repository. With a se
 without a word, and nothing would keep an agent from changing its own tests. The studio notices and then
 opens no ticket.
 
-The machine in the cloud needs .NET 10, Godot and `GODOT_BIN` as well. It has no screen: the agents build and
-test there, and you play on your own computer after a `git pull`.
+The machine in the cloud needs .NET 10, Godot and `GODOT_BIN` as well; the setup script of the environment that
+you choose has to install them. It has no screen: the agents build and test there, and you play on your own
+computer. Say "I want to play", and Claude gives you the lines to type there.
 
 ## How a game comes to be
 

@@ -252,19 +252,22 @@ for the pick of an experiment.
 
 | Stage | What it means | How it goes on |
 |-------|---------------|----------------|
-| `backlog` | written down | `python tools/ticket.py move --project-dir <game> T-0001 ready`, refused while Acceptance criteria or Out of scope is empty (C1) |
+| `backlog` | written down | the tech lead: `python tools/ticket.py move --project-dir <game> T-0001 ready`, refused while Acceptance criteria or Out of scope is empty (C1) |
 | `ready` | may be built | `python tools/worktree.py create --project-dir <game> T-0001` makes its copy (C12) |
-| `building` | QA wrote tests that fail; the builder makes them pass | both save with `python tools/worktree.py save --project-dir <game> T-0001 -m "..."` |
-| `review` | a fresh pair of eyes reads the change | back to `building`, or on |
-| `qa` | QA runs everything and compares it with the ticket | `python tools/worktree.py verify --project-dir <game> T-0001` records its yes |
-| `done` | in the game | only `python tools/worktree.py land --project-dir <game> T-0001` leads here |
-| `blocked` | cannot go on; the person hears why | back to where it was, or left |
+| `building` | in the copy QA writes tests that fail, then the builder makes them pass | both save with `python tools/worktree.py save --project-dir <game> T-0001 -m "..."` |
+| `review` | a reviewer who knows nothing of it yet reads the change | back to `building`, or on to QA |
+| `qa` | QA runs every check and holds the change against the ticket | back to `building`, or yes: `python tools/worktree.py verify --project-dir <game> T-0001` |
+| `done` | in the game | `python tools/worktree.py land --project-dir <game> T-0001` leads here |
+| `blocked` | cannot go on, and the person hears why | back to where it was, or left as it is |
 
 `/build <game> T-0001` takes a ticket from `ready` to `done`. The person is not asked in between.
 
 `land` lets one ticket in at a time. It brings the newest state of the game into the copy, judges every
 changed file once more (C3, C5), runs the checks on exactly what will land (C7 to C9 and the rest), and only
 then moves the game forward.
+
+Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.py apply` in the game itself. A
+`playtest` ticket is the person's own work: it is done when they have played and say so.
 
 ## Ids
 
@@ -287,7 +290,8 @@ then moves the game forward.
 | `STUDIO_EVENTS` | tests, and the pretend studio | the file of the kept log. Without `STUDIO_TRACE` it takes both logs |
 | `STUDIO_TRACE` | tests, and the pretend studio | the file of the trace |
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
-| `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell `worktree.py create` whether this session has guards (C12) |
+| `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell `tools/worktree.py create` whether this session has guards (C12) |
+| `CLAUDE_CODE_REMOTE` | Claude Code | `true` in the cloud: there is no screen, and what is not pushed is lost |
 | `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet |
 
 An agent's name reaches a studio tool as `--as <role>/T-0001` straight behind the tool's name.

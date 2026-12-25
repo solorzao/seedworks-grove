@@ -59,10 +59,11 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 
 ### 2026-12-25 a text where Godot wants a name can freeze the game
 - Project / ticket: `templates/godot-game`, none
-- What happened: found by playing for hours with .NET made to clean up its memory all the time. A copy of
-  Pong that made 60 of Godot's names (`StringName`) in every frame froze in 8 of 12 runs. Pong as it is
-  froze in none. In ordinary play .NET cleans up rarely and we never saw it, so it would be a rare
-  fault that nobody can find. Numbers and cause: `docs/engine-seams.md`, "Faults of Godot 4.8.0".
+- What happened: found in long runs of Pong, made because of an open report. With .NET forced to clean up its
+  memory all the time, a copy of Pong that made 60 of Godot's names (`StringName`) in every frame froze
+  in 8 of 12 runs, and Pong as it is in none. In ordinary play .NET cleans up rarely and we never saw
+  it: a game would freeze once in a long while, and nobody could find out why. The numbers and the
+  cause stand in `docs/engine-seams.md`, "Faults of Godot 4.8.0".
 - Why it got through: C# makes such a name without saying so, for example in `GetNode("Score")`. It
   cannot be seen in the text, and a test of a few seconds passes.
 - Change made: names are kept in `static readonly` fields, which are never cleaned up.

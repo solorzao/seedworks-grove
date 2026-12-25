@@ -253,9 +253,10 @@ def variables():
             for name in names:
                 if isinstance(name, ast.Constant) and isinstance(name.value, str):
                     got.setdefault(name.value, set()).add(rel(path))
-    if (ROOT / ".claude/settings.json").is_file():
-        for name in re.findall(r"\$\{?([A-Z_]+)\}?", read(".claude/settings.json")):
-            got.setdefault(name, set()).add(".claude/settings.json")
+    for path in [ROOT / "CLAUDE.md"] + sorted((ROOT / ".claude").rglob("*")):  # what agents are told, and the settings
+        if path.suffix in (".md", ".json") and path.is_file():
+            for name in re.findall(r"\b(?:STUDIO|CLAUDE|GODOT)_[A-Z_]+\b|\bCLAUDECODE\b", path.read_text(encoding="utf-8")):
+                got.setdefault(name, set()).add(rel(path))
     return got
 
 
@@ -379,7 +380,7 @@ class CommandTests(Case):
                 takes, words = help_of(tool, sub)
                 if not takes:
                     late = still_to_come("%s %s" % (tool, sub))
-                    (waiting.append(late) if late else problems.append("%s: %s has no '%s'" % (doc, tool, sub)))
+                    (waiting.append(late) if late else problems.append("%s: %s %s does not answer to --help" % (doc, tool, sub or "")))
                     continue
                 for option in options:
                     if not re.search(re.escape(option) + r"(?![\w-])", words):
@@ -495,9 +496,8 @@ class LayoutTests(Case):
     def test_every_environment_variable(self):
         table = {name for r in rows(section(read(LAYOUT), "## The environment variables")) for name in spans(r[0])}
         used = {name for name in variables() if not name.startswith(("DOTNET_", "MSBUILD"))}  # dotnet's own, for dotnet
-        waiting = [p for p in (".claude/settings.json",) if still_to_come(p)]
         self.assertEqual(sorted(used - table), [])
-        self.judge([n for n in table - used if n != "CLAUDE_PROJECT_DIR" or not waiting], waiting)
+        self.judge([] if waiting_for() else table - used, waiting_for())
 
     def test_every_route_of_the_dashboard(self):
         if still_to_come("dashboard/server.py"):

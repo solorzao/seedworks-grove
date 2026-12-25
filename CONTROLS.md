@@ -43,56 +43,61 @@ C26 is not in the table. The number is kept for work plans per ticket, which are
 
 ## What the controls that are ON cannot do
 
-**All guards (C3, C5, C12, C14, C16, C19, C24): they are hooks, and a hook has to run.**
+### The guards as a whole
 
-- Claude Code starts them from `.claude/settings.json`. It does so when it was started in this folder.
-  In the cloud it does so only in a session with this one repository. With a second repository, or when
-  one is added later, no hook runs, and nobody says so.
-- What holds then: `tools/worktree.py create` refuses to make a copy, so no ticket can be built.
-  The checks run as always. The rest is a written rule in that session.
+C3, C5, C12, C14, C16, C19, C24, C25, C27 and C28 lean on hooks, and a hook has to run.
+
+- Claude Code starts the hooks from `.claude/settings.json` when it was started in this folder. In the cloud
+  it does so only in a session with this one repository. With a second repository, or when one is added
+  later, no hook runs, and nobody says so.
+- What holds then: `tools/worktree.py create` refuses to make a copy, so no ticket can be built, and the
+  checks run as always. Everything else in this table that names a hook is a written rule in that session.
 - When a hook cannot start, for example because Python is missing, the call is blocked (`onFailure` in
   `.claude/settings.json`). An old version of Claude Code does not know that word and lets the call through.
 - They see what an agent does. A person at the keyboard, in an editor or another terminal, is not
   covered by them.
+- `STUDIO_ROLE` is a word in the environment that the guards trust, not a proof of who somebody is. When
+  it names no role, the session is held to the builder's rules.
 
-**The shell guard (`hooks/shell_guard.py`)** reads a command before it runs. It is made against habit and
-haste, not against somebody who sets out to deceive.
+### The shell guard
 
-- It knows the usual ways to write a file, and the usual interpreters when the code stands in the
-  command itself. It does not see what a program does that lies in a file: a script that was
-  written first and started afterwards, or a build that writes.
-- For the builder's files that gap is closed later: `tools/worktree.py save` and `land` look at what
-  has really changed. For Godot's own files (C24) it is not closed: a script can still change a scene, and
-  only C8 `--godot` and the reviewer look at the result.
+`hooks/shell_guard.py` reads a command before it runs. It is made against habit and haste, not against
+somebody who sets out to deceive.
 
-- **C1** sees whether the two sections hold text. Whether the text is any good, QA and the person see.
-- **C3, C5, C12** hold the builder. The other roles are asked in their own files not to leave their field.
-  A folder that is neither the studio's nor a game's is nobody's: the builder may write there.
-- **C7, C8, C9** do not say that a game is fun, nor that anything can be seen. C8 starts the game without a
-  window: it proves that the game runs, takes keys and saves a bug bundle. The unit tests run in the same program as
-  the rules they test. C7 knows the usual ways to bend that program, not every way.
-- **C8** needs `GODOT_BIN` for its second half. Without it the run ends in INCOMPLETE, never in PASS. It reads
-  the game's own code for Godot's names, not what a library does inside.
-- **C14** counts calls, not money or time. Only the builder is stopped.
-- **C16** keeps what was decided. The second file is not in git: which tool was called when is gone with the
-  machine. Somebody who can write files outside the guards can write a line into either file.
-- **C19, C25, C27, C28**: that a decision is the person's own is a matter of who gives the command. The
-  conversation you talk to records your words and is not stopped: it is asked never to guess a yes. The
-  dashboard answers only this computer and refuses a request that comes from another page, but it cannot
-  tell an agent's shell command from the person's click. The shell guard stops the agents it can see.
-  A click counts only for what the page showed: if somebody changed it in between, it is refused.
-- **C21** replays what the rules of the game did. A fault in the picture or in the keys leaves no
-  trace in a tape; there the picture and the log in the bundle have to do.
-- **C24** does not say whether a scene is right, only who wrote it.
-- **C25** and **C28** hold records to each other. They do not say whether a request was a good idea or a part
-  is good enough. A ticket's `part:` line can be edited by hand.
-- **C27** does not judge the answer of an experiment. The table comes from a scripted player and holds
-  averages. Which variant is better, you say after playing.
+- It knows the usual ways to write a file, and looks into a line of Python or another language when the code
+  stands in the command itself. It does not see what a program does that lies in a file: a script that
+  was written first and started afterwards, or a build that writes.
+- For the builder that gap is closed later: `tools/worktree.py save` and `land` look at what has really
+  changed. For Godot's own files (C24) it is not: a script can still change a scene, and only the reviewer
+  and C8 `--godot` look at the result.
+
+### One by one
+
+- **C1** sees that the two sections hold text. Whether the text is any good, QA and the person see.
+- **C3, C5, C12** hold the builder. The other roles are asked, in their own files, not to leave their field.
+  A folder that belongs neither to the studio nor to a game is nobody's: the builder may write there.
+- **C7, C8, C9** do not say that a game is fun, nor that it looks right. C8 starts the game without a window: it
+  proves that the game runs, takes keys and saves a bug bundle. The unit tests run in the same program
+  as the rules they test. C7 knows the usual ways to bend that program, not every way.
+- **C8** needs `GODOT_BIN` for its second half. Without it the run ends in INCOMPLETE, never in PASS. It looks
+  for Godot's names in the game's own code, not in what a library does inside.
+- **C14** counts calls, not money or time, and stops only the builder.
+- **C16** keeps what was decided. The second file is not in git: which tool was called when is gone with
+  the machine. Whoever gets past the guards can write a line into either file.
+- **C19, C25, C27, C28** take the word of whoever gives the command. The conversation you talk to writes down what
+  you said and is not stopped: it is told never to guess a yes. The dashboard answers only this
+  computer and refuses a request that comes from another page, but it cannot
+  tell an agent's shell command from the person's click. The shell guard stops the agents it can see. A
+  click counts only for what the page showed: when somebody changed it in between, it is refused.
+- **C21** plays again what the rules of the game did. A fault in the picture or in the keys leaves no trace in a
+  tape; there the picture and the log of the bundle have to do.
+- **C24** says who wrote a scene, not whether it is right.
+- **C25, C28** hold records to each other. They do not say whether a request was a good idea, or a part good
+  enough. A ticket's `part:` line can be edited by hand.
+- **C27** does not judge an experiment's answer. The table comes from a scripted player and holds averages.
+  Which variant is better, you say after playing.
 - **C28** does not mend a game when `catalog/game-map.json` changes. `python tools/game_map.py affected` lists the
   games that still name a part that is gone.
-
-`STUDIO_ROLE` is a word in the environment that the guards trust, not a proof of who somebody is. When it
-names no role, the session is held to the builder's rules.
 
 ## How to turn a control on
 
