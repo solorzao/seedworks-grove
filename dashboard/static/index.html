@@ -246,7 +246,7 @@ body:has(.hero[hidden]) .bar { background: var(--sky); padding-bottom: 18px; bor
 /* its item is not on the path any more */
 .spot.over .band, .spot.over .now-foot { background: var(--quiet); }
 .spot.over .stone { background: var(--card); }
-.spot.over .decide, .spot.over .weigh, .spot.over .now-foot > p, .spot.over .changed, .spot.over .answer:has(.unsure) { display: none; }
+.spot.over .decide, .spot.over .weigh, .spot.over .now-foot > p, .spot.over .changed, .spot.over .by-now, .spot.over .answer:has(.unsure) { display: none; }
 .gone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
 .gone > div { flex: 1 1 20em; }
 .gone b { font-family: var(--display); font-weight: 800; font-size: var(--t-md); letter-spacing: -0.015em; }
@@ -2019,7 +2019,7 @@ function moveCard(stop) {
   const { key, slug, id, name, tickets, quote, rows, small } = stop, [title, happens, words] = COMMANDS[name](slug, id || tickets);
   return [
     band(stop, "", quote ? el("div", "sub", longText("p", "", quote, "quote/" + key)) : null, el("p", quote ? "about small" : "sub", happens)),
-    el("div", "now-body", el("div", "wide", inLines(rows, !tickets), small ? el("p", "soft small how", small) : null)),
+    el("div", "now-body", el("div", "wide", inLines(rows, !tickets), small ? el("p", "soft small how by-now", small) : null)),
     foot(el("div", "decide", part(title, toPaste(words))), null, " still")];
 }
 const areBlocked = (n) => plural(n, "ticket") + (n === 1 ? " is" : " are") + " blocked";
@@ -2057,7 +2057,7 @@ function buildStop(slug) {
 function buildCard(stop) {
   const { slug, left, tickets, rows, quiet, lost, asks, later, plan } = stop, [, happens, build] = COMMANDS[left.length ? "go-on" : "build"](slug, tickets), one = tickets.length === 1, some = left.length < tickets.length, it = left.length === 1 ? "it" : "them";
   return [
-    band(stop, "", asks.length ? el("p", "sub f clamp", asks.join("; ")) : null, el("p", asks.length ? "about small" : "sub", quiet ? whoIsOn(slug) + " at work on this game now. " + mayNot(slug, one ? "this one" : "these") + "."
+    band(stop, "", asks.length ? el("p", "sub f clamp", asks.join("; ")) : null, el("p", (asks.length ? "about small" : "sub") + " by-now", quiet ? whoIsOn(slug) + " at work on this game now. " + mayNot(slug, one ? "this one" : "these") + "."
       : lost ? ["Nothing was heard of an agent here since ", timed("", () => when(lost)), ". Look into Claude Code first: perhaps it waits for your answer."] : "No agent on this computer is at work on this game. " + (one ? "This ticket waits" : "These tickets wait") + " until you say so.")),
     el("div", "now-body", el("div", "wide",
       left.length ? el("p", "", (some ? left.length + " of them " : left.length === 1 ? "It " : "They ") + (left.length === 1 ? "was" : "were") + " begun"

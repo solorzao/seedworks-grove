@@ -374,7 +374,7 @@ class TestPageFile(unittest.TestCase):
         self.assertNotIn(" w:", stop)  # so it is not counted, and there is no number on its stone
         self.assertIn("shows: [g.title, g.folder, stop], card: moveCard", stop)  # all that stands on the card: when it changes, the card says so
         self.assertIn("[title, happens, words] = COMMANDS[name](slug, id || tickets);", card)
-        for line in ('quote ? el("div", "sub", longText("p", "", quote, ', 'el("p", quote ? "about small" : "sub", happens)', "inLines(rows, !tickets), ", 'small ? el("p", "soft small how", small) : null'):
+        for line in ('quote ? el("div", "sub", longText("p", "", quote, ', 'el("p", quote ? "about small" : "sub", happens)', "inLines(rows, !tickets), ", 'small ? el("p", "soft small how by-now", small) : null'):
             self.assertIn(line, card)
         self.assertIn('foot(el("div", "decide", part(title, toPaste(words))), null, " still")', card)
         for kind, name, title, words, command in (
@@ -409,6 +409,12 @@ class TestPageFile(unittest.TestCase):
         words = ['if (!w && key.startsWith("run/") && (x.status === "ran" || underWay(slug))) return { head: x.status === "ran" ? id + " has run" : ', 'if (!w && ["approved", "ran"].includes(x.status))']  # the card did not wait for the yes
         self.assertEqual(sorted(words, key=became.index), words)
         self.assertIn("| `approved` | `run` |", (PAGE.parents[2] / ".claude" / "skills" / "run-experiment" / "SKILL.md").read_text(encoding="utf-8"))  # so that is what the command does
+
+    def test_a_card_that_is_over_does_not_say_how_things_stand(self):
+        """"No agent on this computer is at work on this game" stood above "Claude Code is at work on this game now"."""
+        self.assertIn('" by-now", quiet ? whoIsOn(slug) + " at work on this game now. " ', self.made("buildCard"))
+        self.assertIn('small ? el("p", "soft small how by-now", small) : null', self.made("moveCard"))  # "Nobody has tried it out since."
+        self.assertRegex(self.page, r"\n\.spot\.over \.decide, .*, \.spot\.over \.by-now, .* \{ display: none; \}\n")
 
     def test_the_path_does_not_end_above_what_is_hidden(self):
         """With nine things to decide it ended with "Nothing else waits for your yes or no", and three of them stood behind "Show all"."""
