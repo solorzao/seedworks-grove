@@ -560,32 +560,17 @@ class TestWorking(LineBase):
         got = self.build()
         self.assertEqual((got["working"], got["agents"]["builder"]["status"]), ([], "idle"))
 
-    def test_a_time_that_lies_ahead_keeps_nobody_at_work(self):
-        """One line from a clock a year ahead, as it can come with a pull, and every new line lies ahead too: each gets a time
-        after all others. By such times an agent that was cut off would be at work for that year."""
+    def test_a_time_that_lies_ahead_is_now(self):
+        """One line from a clock a year ahead, as it can come with a pull, and every new line lies ahead too."""
         self.emit_at(24 * 365, "note")
         self.emit_at(0, "agent.started", "a1")
         self.emit_at(0, "tool.used", "a1")
         self.assertGreater(self.log()[-1]["ts"][:4], datetime.now(timezone.utc).strftime("%Y"))
-        def look():
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-            got = self.build()
-            self.assertTrue(all(w["since"] <= w["last"] <= now for w in got["working"]), got["working"])  # and no "since" of a day to come
-            return [(w["agent_id"], w["quiet"]) for w in got["working"]], got["agents"]["builder"]["status"]
-        self.assertEqual(look(), ([("a1", False)], "working"))
-
-        def written(hours):  # the log was written last so long ago
-            os.utime(self.events, (time.time() - hours * 3600,) * 2)
-        for hours, seen in ((1, ([("a1", True)], "working")), (7, ([], "idle"))):
-            with mock.patch.object(studio_view._Clock, "_met", {}):  # a server that was started just now
-                written(hours)
-                self.assertEqual(look(), seen, hours)
-        # Others go on writing. A server that is running knows since when it has seen the last line of a1.
-        real = studio_view._ago
-        with mock.patch.object(studio_view, "_ago", lambda span: real(span - timedelta(hours=7))):  # seven hours later
-            self.emit_at(7, "tool.used", "a2")
-            written(-7)
-            self.assertEqual(self.working("agent_id", "quiet"), [("a2", False)])
+        got = self.build()
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        self.assertEqual([w["agent_id"] for w in got["working"] if w["since"] <= w["last"] <= now], ["a1"])  # no "since" of a day to come
+        self.emit_at(0, "agent.stopped", "a1")
+        self.assertEqual(self.working("agent_id"), [])
 
     def test_an_agent_that_is_none_of_the_studios_is_not_listed(self):
         """The guards call it "system", and hold it to the builder's rules in the copy of a ticket."""

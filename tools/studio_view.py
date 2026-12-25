@@ -73,37 +73,10 @@ def _ago(span):
     return _log_time(datetime.now(timezone.utc) - span)
 
 
-class _Clock:
-    """When a line of the log was written, as far as this computer can know: clock(the time that it has).
-
-    A line gets a time after that of every line before it (factory_common.write_event). So once a clock ran ahead, here or
-    where a pulled log comes from, every new line lies ahead too, by the same hours or years. By such times an agent that
-    was cut off would be at work for as long, and "since" would be a day to come. What can be known of a line that lies
-    ahead: it was there when it was seen here first, and when the trace was written last. Every other time stands as it is.
-    """
-    _met = {}  # the time of a line that lies ahead -> the earliest time at which it is known to have been there
-
-    def __init__(self):
-        self.now, self.before, self.met = _ago(timedelta()), _Clock._met, {}
-
-    def __call__(self, ts):
-        if ts <= self.now:
-            return ts
-        if ts not in self.met:
-            self.met[ts] = self.before.get(ts) or min(self.now, _written(studio_events.trace_path()) or self.now)
-        return self.met[ts]
-
-    def remember(self):
-        """Keep what was asked for this time, and nothing else."""
-        _Clock._met = self.met
-
-
-def _written(path):
-    """When a file was written last, "" when it is not there."""
-    try:
-        return _log_time(datetime.fromtimestamp(os.stat(path).st_mtime, timezone.utc))
-    except (OSError, OverflowError, ValueError):
-        return ""
+def _by_now(ts):
+    """The time of a line, or now when it lies ahead: a clock ran ahead once, here or where a pulled log comes from, and a new
+    line gets a time after that of every line before it (factory_common.write_event)."""
+    return min(ts, _ago(timedelta()))
 
 
 # --------------------------------------------------------------------------- text
@@ -245,7 +218,7 @@ def _board(events, *kinds):
 AGENTS = ("agent.started", "agent.stopped")
 
 
-def _crew(events, clock):
+def _crew(events):
     """{role: what its last start or stop says}.
 
     An agent that was cut off never says that it stopped. So one that began longer ago than LONGEST_WORK
@@ -255,7 +228,7 @@ def _crew(events, clock):
     crew = {}
     for role, agent in _board(events, *AGENTS)["agents"].items():
         said = crew[_text(role, 60)] = {k: _text(v, 600) for k, v in agent.items()}
-        said["ts"] = clock(said["ts"])
+        said["ts"] = _by_now(said["ts"])
         if said["ts"] < longest_ago:
             said["status"] = "idle"
     return crew
@@ -267,7 +240,7 @@ def _ids(event):
     return tuple(v if isinstance(v, str) else "" for v in (data.get("agent_id"), data.get("session_id")))
 
 
-def _working(events, clock):
+def _working(events):
     """Every agent that is at work, the one that began first in front:
     [{role, agent_type, project, ticket, agent_id, since, last, quiet, summary}].
 
@@ -302,16 +275,16 @@ def _working(events, clock):
                 "summary": "" if "hook_event" in data else e.get("summary"), "last": ts}  # at the start it is only the hook's name
     longest_ago, quiet, out = _ago(LONGEST_WORK), _ago(QUIET), []
     for a in sorted(found.values(), key=lambda a: a["since"]):
-        last = clock(a["last"])
+        last = _by_now(a["last"])
         if last >= longest_ago:
             out.append({"role": _text(a["role"], 60), "agent_type": _text(a["agent_type"], 60),
                         "project": _text(a["project"], 600) or "studio", "ticket": _text(a["ticket"], 600),
-                        "agent_id": _text(a["agent_id"], 600), "since": _text(min(clock(a["since"]), last), 60),
+                        "agent_id": _text(a["agent_id"], 600), "since": _text(min(a["since"], last), 60),
                         "last": _text(last, 60), "quiet": last < quiet, "summary": _text(a["summary"], 600)})
     return out
 
 
-def _going_on(events, clock):
+def _going_on(events):
     """{game: time of the last step} of each game on whose tickets Claude Code is at work, also between two agents.
 
     The conversation that runs /build is no agent, and it does much by itself: it moves a ticket, or lands one, and that
@@ -331,7 +304,7 @@ def _going_on(events, clock):
         for one in turns.get(session, ()) if session else (game,) if about else ():
             steps[one] = ts
     quiet = _ago(QUIET)
-    last = {game: clock(steps[game]) for games in turns.values() for game in games}
+    last = {game: _by_now(steps[game]) for games in turns.values() for game in games}
     return {game: ts for game, ts in last.items() if ts >= quiet}
 
 
@@ -771,7 +744,7 @@ def _unsure(state):
                 or any(e["problem"] for e in experiments["list"]))
 
 
-def _game(game, board, events, studio_map, map_problems, limits, clock):
+def _game(game, board, events, studio_map, map_problems, limits):
     slug, dir_ = game["slug"], game["dir"]
     mine = [e for e in events if e.get("project") == slug]
     made = [i for i, e in enumerate(mine) if e.get("type") == "project.created"]
@@ -794,7 +767,7 @@ def _game(game, board, events, studio_map, map_problems, limits, clock):
         "requests": _piece(NO_REQUESTS, lambda: _requests(dir_, requests, request_problems, stage_of, mine)),
         "experiments": _piece(NO_EXPERIMENTS, lambda: _experiments(dir_, limits, mine)),
         "checks": _piece(NO_CHECKS, lambda: _checks(slug, dir_, mine)),
-        "agents": _crew(mine, clock), "recent": _recent(mine)}
+        "agents": _crew(mine), "recent": _recent(mine)}
 
 
 # --------------------------------------------------------------------------- waiting for the person
@@ -844,19 +817,17 @@ def build():
         problems.append("%d line%s of the event log cannot be read, so what was written there is missing on this page (%s)"
                         % (log["lost"], "" if log["lost"] == 1 else "s", _text(str(studio_events.log_path()), 400)))
     problems += ["catalog " + _text(p, 600) for p in catalog_schema.validate_all()[1]]  # no request can be judged by it then
-    clock = _Clock()
-    working, going_on = _working(log["events"], clock), _going_on(log["events"], clock)
+    working, going_on = _working(log["events"]), _going_on(log["events"])
     events = [e for e in log["events"] if e.get("type") != "tool.used"]  # nothing else here tells a single tool call
     board = _board(events, "gate.requested", "gate.decided")
     studio_map, map_problems = map_schema.read_map()
     limits = experiment_schema.limits_from(studio)
-    states = {g["slug"]: _game(g, board, events, studio_map, map_problems, limits, clock)
+    states = {g["slug"]: _game(g, board, events, studio_map, map_problems, limits)
               for g in games if not g["problem"]}
     waiting = _waiting(games, states, board)
     stages = [{"id": s["id"], "title": s["title"], "leaves_out": s["leaves_out"]} for s in studio_map["stages"]] \
         if studio_map else [{"id": s, "title": s.capitalize(), "leaves_out": ""} for s in map_schema.STAGES]
-    agents = _crew(events, clock)
-    clock.remember()
+    agents = _crew(events)
     unsaved, taken_out = _unsaved(events)
     return {
         "studio": {"name": _text(studio.get("name"), 200), "folder": _text(str(fc.TOOLS_DIR.parent), 600),  # where Claude Code finds the commands
