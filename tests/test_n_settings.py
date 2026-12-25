@@ -208,11 +208,18 @@ class FactsTests(Base):
         git("add", self.events.name)
         git("commit", "-m", "decided")
         self.assertEqual(beside_the_next_message(), [])
+        note = "\u00e4" * 4998 + " \u00a7"  # the longest that the dashboard takes, and its last word says what is wrong
         for n in range(10):
-            decide("R-%04d approved " % n + "\u00e4" * 700, type="request.approved")
+            decide("Human rejected: slice gate (%d %s)" % (n, note[2:]))
         said = beside_the_next_message()
-        self.assertEqual((len(said), "R-0009" in said[8], said[9]), (11, True, "- and 2 older ones"))
-        self.assertLess(sum(map(len, said)), 6000)  # Claude Code keeps 10,000 characters of what such a hook prints
+        self.assertEqual((len(said), said[9]), (11, "- and 2 older ones"))
+        self.assertEqual([note[2:] in line for line in said[1:9]], [False] * 7 + [True])  # the newest whole, whatever came before it
+        self.assertEqual([line.endswith("(cut here; the whole of it stands in log/events.jsonl)") for line in said[1:9]], [True] * 7 + [False])
+        self.assertLess(sum(len(line) + 1 for line in said), 10000)  # so many characters of what such a hook prints Claude Code keeps
+        git("commit", "-am", "decided")
+        decide("Human rejected: slice gate (%s)" % note)
+        decide("R-0001 approved", type="request.approved")
+        self.assertEqual([note in line for line in beside_the_next_message()], [False, True, False, False])
 
 
 class CommitTests(Base):

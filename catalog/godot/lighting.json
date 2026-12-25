@@ -88,7 +88,7 @@
       "terms": ["realtime", "renderer"],
       "default_checks": [
         {"outcome": "The play area has visible depth and shadows.", "check": "human", "evidence": "Playtest note with before and after screenshots."},
-        {"outcome": "The number of realtime lights stays within an agreed limit.", "check": "godot-test", "evidence": "A test in Godot that counts the visible Light3D nodes."},
+        {"outcome": "At least one realtime light shines, and never more than an agreed number.", "check": "godot-test", "evidence": "A test in Godot that counts the visible Light3D nodes: one or more, and no more than the limit."},
         {"outcome": "Frame time stays under the agreed limit on the weakest target machine.", "check": "measure", "evidence": "Frame time in milliseconds recorded at playtest."}
       ]
     },
@@ -104,7 +104,7 @@
       "terms": ["realtime"],
       "default_checks": [
         {"outcome": "The lit places stand out and what the player needs to see can still be seen.", "check": "human", "evidence": "Playtest note with before and after screenshots."},
-        {"outcome": "The number of lights stays within an agreed limit.", "check": "godot-test", "evidence": "A test in Godot that counts the visible Light2D nodes."}
+        {"outcome": "At least one light shines, and never more than an agreed number.", "check": "godot-test", "evidence": "A test in Godot that counts the visible Light2D nodes: one or more, and no more than the limit."}
       ]
     },
     {

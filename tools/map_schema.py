@@ -51,7 +51,7 @@ WHY_NEXT = {
     DECIDE_LATER: "Nobody has said yet whether this game needs it.",
     NOT_STARTED: "The game needs it and nothing has been started.",
     IN_PROGRESS: "Work on it is still open.",
-    WORK_FINISHED: "The work is finished. It waits for you to say it is done.",
+    WORK_FINISHED: "The work is finished. Only you can say that it is done.",
 }
 
 _MAP_KEYS = ("version", "words", "stages", "parts")

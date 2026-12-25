@@ -629,7 +629,7 @@ class NextPartTests(unittest.TestCase):
         self.assertEqual(ms.WHY_NEXT["decide later"], "Nobody has said yet whether this game needs it.")
         self.assertEqual(ms.WHY_NEXT["not started"], "The game needs it and nothing has been started.")
         self.assertEqual(ms.WHY_NEXT["in progress"], "Work on it is still open.")
-        self.assertEqual(ms.WHY_NEXT["work finished"], "The work is finished. It waits for you to say it is done.")
+        self.assertEqual(ms.WHY_NEXT["work finished"], "The work is finished. Only you can say that it is done.")
 
 
 if __name__ == "__main__":

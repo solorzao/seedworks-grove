@@ -744,6 +744,17 @@ class TestUnsaved(ViewBase):
                 self.emit(kind, actor="human")
                 self.assertEqual(self.unsaved(), n, kind)
 
+    def test_giving_a_ticket_up_is_a_decision_and_no_other_move_is(self):
+        def moved(**data):
+            self.emit("ticket.moved", actor=data.pop("actor", "human"), data=dict({"to": "blocked"}, **data))
+        with mock.patch.object(studio_view, "_committed", return_value=set()):
+            moved()
+            moved(given_up=True, actor="builder")
+            moved(given_up=True, reason="E-0001 was abandoned")  # with its experiment: that is one decision, and has a line of its own
+            self.assertEqual(self.unsaved(), 0)
+            moved(given_up=True)
+            self.assertEqual(self.unsaved(), 1)
+
     def test_git_is_not_asked_every_time(self):
         with mock.patch.object(studio_view, "_committed", return_value=set()) as asked:
             self.assertEqual(([self.unsaved(later=3) for _ in range(5)], asked.call_count), ([0] * 5, 0))  # nothing was decided
@@ -1009,13 +1020,14 @@ class TestTicketsAndRequests(ViewBase):
                 (self.game / name).mkdir()
 
     def test_a_folder_that_is_lost_is_not_an_empty_one(self):
-        """The tickets name what was in it. That says it already, and it is said once."""
+        """The checks find it by the tickets that name what was in it. Those are sound: it is the folder that is gone."""
         self.approved()
         self.assertEqual(self.demo()["requests"]["problems"], [])
         shutil.rmtree(self.rdir)
         got = self.demo()["requests"]
-        self.assertEqual((got["list"], got["problems"]), ([], request_schema.contract_problems(self.game)[1]))
-        self.assertIn("T-0001: request_ref R-0001 does not exist", got["problems"][0])
+        self.assertIn("T-0001: request_ref R-0001 does not exist", request_schema.contract_problems(self.game)[1][0])
+        self.assertEqual((got["list"], len(got["problems"])), ([], 1))
+        self.assertTrue(got["problems"][0].startswith("the folder requests of this game cannot be opened: "), got["problems"])
 
     def test_a_broken_catalog_is_named(self):
         """Or each draft that it is judged by looks unfinished, and nothing says why."""
@@ -1413,7 +1425,7 @@ class TestNews(ViewBase):
         self.emit("project.created")
         self.ticket("Draw the frog", "done")
         self.ticket("Draw the river, and the logs", "blocked")
-        self.emit("bug.reported", "The frog falls in", data={"bundle": "20261225T112334Z"})
+        self.emit("bug.reported", "20261225T112334Z: The frog falls in", data={"bundle": "20261225T112334Z"}, actor="qa")
         exp = self.experiment("E-0001", "decided", **pick)
         self.tuning(exp, paddle_speed=900)
         self.experiment("E-0001", "decided", applied={"ticket": "T-0001", "values": dict(exp["baseline"], paddle_speed=900), "seq": 1}, **pick)
@@ -1466,16 +1478,18 @@ class TestNews(ViewBase):
 
     def test_a_bug_that_is_fixed_is_no_news(self):
         def report(bundle, **more):
-            self.emit("bug.reported", bundle + ": it sticks", data={"bundle": bundle}, **more)
+            self.emit("bug.reported", bundle + ": it sticks in " + bundle[8:], data={"bundle": bundle}, **more)
         for bundle in ("20261225T1", "20261225T10", "20261225T3"):
             report(bundle)
         self.emit("bug.fixed", "20261225T10 fixed", ticket="T-0001")  # as /build writes it: in the summary
-        self.assertEqual(self.news("text"), ["20261225T3: it sticks", "20261225T1: it sticks"])
+        self.assertEqual(self.news("text"), ["it sticks in T3", "it sticks in T1"])  # the name of the bundle says nothing to the person
         report("20261225T10")  # the same bundle again: it was not
         self.assertEqual(len(self.news("text")), 3)
         self.emit("bug.fixed", "the frog stands on the log now")  # this one does not say which
-        self.assertEqual(self.news("text"), ["20261225T10: it sticks", "20261225T3: it sticks"])
+        self.assertEqual(self.news("text"), ["it sticks in T10", "it sticks in T3"])
         self.assertEqual(self.demo()["checks"]["bugs"], 2)
+        report("20261225T4", actor="human")  # /bug: they were there. It is open all the same, and the count goes by it
+        self.assertEqual((self.news("text"), self.demo()["checks"]["bugs"]), (["it sticks in T10", "it sticks in T3"], 3))
         for _ in range(3):
             self.emit("bug.fixed", "all of them")
         self.assertEqual(self.news("text"), [])
@@ -1573,7 +1587,8 @@ class TestHarmless(ViewBase):
                dict(good, type="gate.decided", data={"gate": "slice", "decision": {}}), dict(good, type="note", data=[1]),
                dict(good, type="ticket.moved", data={"to": "done"}), dict(good, type="ticket.moved", ticket="R-0001", data=None),
                dict(good, type="experiment.ran", data={"experiment": ["E-0001"]}), dict(good, type="experiment.applied", data={"experiment": {}}),
-               dict(good, type="bug.reported", summary=None), dict(good, type="bug.reported", ts=None, summary={"a": 1}, data={"bundle": ["x"]}),
+               dict(good, type="bug.reported", summary=None, actor="qa"),
+               dict(good, type="bug.reported", ts=None, summary={"a": 1}, data={"bundle": ["x"]}, actor="qa"),
                dict(good, type="bug.fixed", summary=5), dict(good, type="bug.fixed", project=None, summary=["x"]),
                dict(good, type="gate.requested", data={"gate": "concept"})]  # a sound one, for the odd ones to stand beside
         self.experiment("E-0001", "ran")  # an odd line could be about it

@@ -319,9 +319,17 @@ DECISIONS = ("gate.decided", "request.approved", "request.rejected", "experiment
 _in_git = {}  # log file -> (when git was asked, what it said: _committed)
 
 
+def _decided(event):
+    """Is this what the person decided? A move of a ticket is it only when they gave the ticket up. One that went with its
+    experiment has a reason, and the line of the experiment counts already."""
+    data = _dict(event.get("data"))
+    return event.get("actor") == "human" and (event.get("type") in DECISIONS or (
+        event.get("type") == "ticket.moved" and data.get("given_up") is True and not data.get("reason")))
+
+
 def _decisions(events):
-    return {tuple(_text(e.get(k)) for k in ("ts", "project", "type", "summary")) for e in events
-            if e.get("actor") == "human" and e.get("type") in DECISIONS}
+    """{(ts, project, type, summary)}: a summary has the person's note in it, so it can be longer than other texts."""
+    return {tuple(_text(e.get(k), MAX_NOTE + 200) for k in ("ts", "project", "type", "summary")) for e in events if _decided(e)}
 
 
 def _committed(log):
@@ -566,7 +574,7 @@ def _tickets(dir_, tickets):
                     "kind": _text(meta.get("kind", ""), 60), "request_ref": _text(meta.get("request_ref", ""), 60),
                     "experiment_ref": _text(meta.get("experiment_ref", ""), 60),
                     "part": _text(meta.get("part", ""), 60), "in_copy": "",
-                    "given_up": meta.get("given_up") == "yes"})
+                    "given_up": ticket.given_up(meta)})
     return {"problems": problems, "by_stage": by_stage, "list": out}
 
 
@@ -610,8 +618,8 @@ def _requests(dir_, requests, problems, stage_of, events):
             "supersedes": _text(req.get("supersedes"), 60), "superseded_by": replaced.get(rid, ""),
             "ready": status == "draft" and not not_ready, "not_ready": [_text(p, 600) for p in not_ready],
             "seen": _seen(req), "asked": asked.get(rid, ""), "decided": said.get(rid, ""), "by": _text(who.get(rid), 60)})
-    # when a ticket names one of a lost folder, that is said already
-    return {"problems": [_text(p, 600) for p in problems] or _lost(dir_, "requests"), "list": out}
+    # with the folder gone, each ticket that names a request of it would be called damaged, and the folder never
+    return {"problems": _lost(dir_, "requests") or [_text(p, 600) for p in problems], "list": out}
 
 
 NO_EXPERIMENTS = {"problems": [], "list": []}
@@ -846,7 +854,8 @@ def _news(events, states):
     or that a version of it is in the game, and while experiment.py would take that record.
 
     No file says which bugs are open. The line that calls one fixed names its bundle (.claude/commands/build.md). Where it
-    does not, the newest ones count as open. There are never more here than studio_events.state counts.
+    does not, the newest ones count as open. There are never more here than studio_events.state counts. One that the person
+    has reported is open, and no news to them. The name of the bundle, which /bug writes in front, is for the tools.
     """
     still = {}  # (game, type of the line in the log that says since when, id) -> (kind, text)
     for slug, state in states.items():
@@ -874,7 +883,9 @@ def _news(events, states):
             fixed |= {(slug, word) for word in re.findall(r"[\w-]+", _text(e.get("summary")))}
         elif kind == "bug.reported" and bugs[slug] and (slug, _text(data.get("bundle"))) not in fixed:
             bugs[slug] -= 1
-            rid, one = "", ("bug", e.get("summary"))
+            if e.get("actor") != "human":
+                said, name = e.get("summary"), "%s: " % data.get("bundle")
+                rid, one = "", ("bug", said.removeprefix(name) if isinstance(said, str) else said)
         elif not data.get("dropped"):  # with this word no new version goes into the game (experiment.py, _apply_again)
             one = still.pop((slug, kind, rid), None)  # the last line about it counts, and no older one
         if one and (kind != "ticket.moved" or one[0] == "ticket.%s" % data.get("to")):

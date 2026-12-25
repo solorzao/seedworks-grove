@@ -14,7 +14,10 @@ import shutil
 import sys
 from pathlib import Path
 
-SHOWN, LONGEST = 8, 600  # decisions, and characters of one: a note can be long
+# Decisions; characters of one that is cut; characters of all. A note at a gate can have 5,000 (dashboard/server.py), and
+# Claude Code keeps 10,000 of what such a hook prints. So the newest one comes whole, and every other one while there is room.
+SHOWN, SHORT, ROOM = 8, 400, 8600
+CUT = " ... (cut here; the whole of it stands in log/events.jsonl)"
 
 
 def facts():
@@ -36,8 +39,13 @@ def decided():
     new = studio_view.not_committed(factory_common.log_files()[0])
     if new:
         yield "The person has decided this, on the dashboard or in a conversation, and no commit holds it yet:"
-        for when, game, _, what in new[-SHOWN:]:
-            yield "- %s, %s UTC: %s" % (game, when[:16].replace("T", " "), what if len(what) <= LONGEST else what[:LONGEST] + " ...")
+        room, lines = ROOM, []
+        for left, (when, game, _, what) in reversed(list(enumerate(new[-SHOWN:]))):  # the newest first; left: so many are to come
+            most = room - SHORT * left
+            what = what if len(what) <= most else what[:most - len(CUT)] + CUT
+            room -= len(what)
+            lines.insert(0, "- %s, %s UTC: %s" % (game, when[:16].replace("T", " "), what))
+        yield from lines
         if len(new) > SHOWN:
             yield "- and %d older ones" % (len(new) - SHOWN)
         yield ("Before anything else commit log/events.jsonl together with exactly the files that were decided on (`git status --short` "

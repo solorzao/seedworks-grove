@@ -129,6 +129,7 @@ def _tickets_as_filed(slug, tickets):
     with one ticket of that name, and the file of the second has another number by now. A ticket without a file is none.
     """
     import records  # here: a fault in that file must not stop an event from being written
+    from ticket import given_up
     listed = factory_common.load_studio_json().get("projects")
     folder = next((p["path"] for p in (listed if isinstance(listed, list) else ())
                    if isinstance(p, dict) and p.get("slug") == slug and isinstance(p.get("path"), str)), None)
@@ -147,6 +148,8 @@ def _tickets_as_filed(slug, tickets):
         ticket = tickets.setdefault(path.stem, {"title": "", "stage": "backlog", "actor": None, "updated": None})
         ticket["title"] = said.get("title") or ticket["title"]
         ticket["stage"] = said.get("stage") or ticket["stage"]
+        if given_up(said):  # else it would look like one that waits for the person's answer
+            ticket["given_up"] = True
 
 
 def state(events):

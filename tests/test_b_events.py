@@ -844,6 +844,13 @@ class TestStateOfAStudio(EnvCase):
         self.assertEqual([s["projects"][slug]["tickets"]["T-0002"]["title"] for slug in ("q", "elsewhere")], ["Slower ball"] * 2)
         self.assertEqual(s["metrics"]["tickets_done"], 1)
 
+    def test_a_ticket_that_was_given_up_is_told_from_one_that_waits_for_an_answer(self):
+        """The producer flags what is blocked. The person has said already that they do not want this one."""
+        for tid, more in (("T-0001", ""), ("T-0002", "given_up: yes\n"), ("T-0003", "given_up: no\n")):
+            self.ticket(tid + ".md", "---\ntitle: x\nstage: blocked\n%s---\n" % more)
+        told = se.state([ev("ticket.moved", ticket="T-0001", data={"to": "blocked"})])["projects"]["p"]["tickets"]
+        self.assertEqual({tid: t.get("given_up") for tid, t in told.items()}, {"T-0001": None, "T-0002": True, "T-0003": None})
+
     def test_one_event_is_judged_without_a_look_at_the_files(self):
         """The page asks for the gates of a game in this way, for every decision there is."""
         with mock.patch.object(fc, "load_studio_json", side_effect=AssertionError("studio.json was read")):

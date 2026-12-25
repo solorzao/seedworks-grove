@@ -434,7 +434,7 @@ class NextTests(MapBase):
         self.ok("done", "core-loop")
         lines = self.ok("next").splitlines()
         self.assertEqual((lines[0], lines[3]), ("Suggested next: Controls that feel right (controls)",
-                                                "Reason: The work is finished. It waits for you to say it is done."))
+                                                "Reason: The work is finished. Only you can say that it is done."))
 
     def test_nothing_to_suggest(self):
         for pid in IDS:
