@@ -14,6 +14,7 @@ from studio_case import REPO, Base
 
 import factory_common as fc
 import records
+import request_schema
 import ticket as ticket_tool
 
 FILLED = {"acceptance": ["- [ ] The ball bounces off the wall."], "out_of_scope": ["- Sound."]}
@@ -409,6 +410,26 @@ class FolderTests(ToolCase):
             self.assertTrue(self.refused(project).endswith("holds no game.json. The game's own folder is games/pong."))
         os.chdir(self.pong / "docs")
         self.assertIn("The game's own folder is %s." % ticket_tool._as_typed(self.pong.resolve()), self.refused("."))
+
+    def test_the_tickets_of_a_copy_have_the_stages_of_the_games_own_folder(self):
+        """They lie in the copy as they were committed. Its checks failed over a ticket that was done long ago (C25, C27, C28)."""
+        def write(folder, **stages):
+            (folder / "tickets").mkdir(parents=True, exist_ok=True)
+            for tid, stage in stages.items():
+                (folder / "tickets" / (tid.replace("_", "-") + ".md")).write_text("---\nid: x\nstage: %s\n---\n\n%s\n" % (stage, folder), encoding="utf-8")
+
+        def stages(folder):
+            return {tid: records.split_front_matter(text)[0].get("stage") for tid, text in request_schema.read_tickets(folder).items()}
+        landing = self.copy.parent.parent / ".studio" / "landing" / "games" / "pong"
+        write(self.pong, T_0001="building", T_0002="done", T_0004="done")
+        write(self.copy, T_0001="ready", T_0002="review", T_0003="ready")
+        write(landing, T_0001="done", T_0002="review")  # what tools/worktree.py lays down for the checks of a landing stays as it is
+        (self.pong / "tickets" / "T-0005.md").write_text("no front matter\n", encoding="utf-8")
+        (self.copy / "tickets" / "T-0005.md").write_text("---\nstage: qa\n---\n", encoding="utf-8")
+        self.assertEqual(stages(self.copy), {"T-0001": "building", "T-0002": "done", "T-0003": "ready", "T-0005": "qa"})
+        self.assertIn(str(self.copy), request_schema.read_tickets(self.copy)["T-0002"])  # all else is the copy's own
+        self.assertEqual(stages(landing), {"T-0001": "done", "T-0002": "review"})
+        self.assertEqual(stages(self.pong), {"T-0001": "building", "T-0002": "done", "T-0004": "done", "T-0005": None})
 
     def test_a_tickets_copy_names_the_real_folder(self):
         os.chdir(self.copy.parent.parent)

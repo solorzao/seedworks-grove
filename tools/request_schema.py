@@ -42,6 +42,7 @@ import unicodedata
 from pathlib import Path
 
 import catalog_schema
+import factory_common
 import records
 
 STATUSES = ("draft", "approved", "rejected", "superseded")
@@ -340,7 +341,12 @@ def read_tickets(game_dir):
     """Every ticket file of a game: {ticket id: its text, or the OSError that stopped the read}.
 
     Only a file named as a ticket id is a ticket; "T-0001 copy.md" or "T-1.md" is not read.
+
+    In a ticket's copy the tickets lie as they were committed, and the stage of each is kept in the game's own folder. So the
+    stage is taken from there, or a check could fail in the copy over a ticket that is long done. What a landing writes
+    below the copy's .studio/ to check it has the right stages already (tools/worktree.py).
     """
+    own = None if ".studio" in Path(game_dir).resolve().parts else factory_common.own_game(game_dir)
     try:
         paths = sorted((Path(game_dir) / "tickets").glob("T-*.md"), key=lambda p: p.name)
     except OSError:
@@ -353,6 +359,13 @@ def read_tickets(game_dir):
             tickets[path.stem] = records.read_text(path)
         except OSError as e:
             tickets[path.stem] = e
+            continue
+        if own:
+            try:
+                stage = records.split_front_matter(records.read_text(own / "tickets" / path.name))[0].get("stage")
+            except OSError:  # it is not there, or no longer
+                continue
+            tickets[path.stem] = stage and records.set_front_matter(tickets[path.stem], "stage", stage) or tickets[path.stem]
     return tickets
 
 

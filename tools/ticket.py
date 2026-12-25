@@ -201,18 +201,16 @@ def folder_problem(project_dir):
             return None
     except (OSError, ValueError, RuntimeError) as e:  # ValueError: a null character; RuntimeError: links that go in a circle
         return "%s cannot be a game's folder (%s)." % (ascii(str(project_dir)), e)
-    games = fc.load_studio_json().get("projects")
-    games = [fc.studio_root() / p["path"] for p in (games if isinstance(games, list) else ())
-             if isinstance(p, dict) and isinstance(p.get("path"), str)]
     if tid:
-        beside = Path(str(folder)[:str(folder).lower().rindex(".worktrees")])
-        own = next((g for g in games + [beside / slug, beside / folder.name]
-                    if (g / "game.json").is_file() and slug_of(g).lower() == slug.lower()), None)
+        own = fc.own_game(folder)
         return "%s lies in the copy of %s, and a ticket is kept in the game's own folder%s." % (
             _as_typed(folder), tid, ": " + _as_typed(own.resolve()) if own else "")
     own = fc.find_game_root(folder)
     if own:
         return "%s holds no game.json. The game's own folder is %s." % (_as_typed(folder), _as_typed(own))
+    games = fc.load_studio_json().get("projects")
+    games = [fc.studio_root() / p["path"] for p in (games if isinstance(games, list) else ())
+             if isinstance(p, dict) and isinstance(p.get("path"), str)]
     games = [_as_typed(g.resolve()) for g in games if (g / "game.json").is_file()]
     known = "The games of this studio are: %s." % ", ".join(games) if games else "This studio has no game yet."
     return "%s holds no game.json, so it is no game's folder. %s" % (_as_typed(folder), known)
