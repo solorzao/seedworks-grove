@@ -48,9 +48,9 @@ C26 is not in the table. The number is kept for work plans per ticket, which are
 A guard is a small program in `hooks/`, a hook. Claude Code starts it before an agent changes a file or runs a
 command, and it can say no. C3, C5, C12, C14, C16, C19, C24, C25, C27 and C28 lean on guards, and a guard has to run.
 
-- Claude Code starts the hooks from `.claude/settings.json` when it was started in this folder. In the cloud
-  it does so only in a session with this one repository. With a second repository, or when one is added
-  later, no hook runs, and nobody says so.
+- Claude Code starts the hooks from `.claude/settings.json` when it was itself started in this folder. Started in a
+  game's folder or in a ticket's copy it runs none of them. In the cloud they run only in a session with this one
+  repository. With a second one, or when one is added later, no hook runs. Nobody says so.
 - What holds then: `tools/worktree.py` makes no copy, so no ticket can be built. It believes nobody who says
   yes to one, and lands none. The tools that write down a decision of yours refuse everybody, because they cannot
   tell who asks. Decide in a session with this one repository, on the dashboard, or in a terminal outside
