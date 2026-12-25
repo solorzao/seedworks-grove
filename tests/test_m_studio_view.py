@@ -33,7 +33,6 @@ import request_schema  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
 import ticket  # noqa: E402
-import worktree  # noqa: E402
 
 HOSTILE = "<script>alert(1)</script> \"q\" 'q' \u202e \ud83d"
 DEEP = "[" * 200000 + "]" * 200000  # sound JSON that Python cannot read: RecursionError, not ValueError
@@ -595,8 +594,7 @@ class TestTicketsAndRequests(ViewBase):
         copy, and when QA then sends the ticket back, the copy still says that it is in QA."""
         ticket.new_ticket(self.game, "Draw it", acceptance=["- [ ] a"], out_of_scope=["- b"])
         self.call(ticket.move_ticket, self.game, "T-0001", "qa")
-        copy = worktree.worktree_path(self.game, "T-0001")
-        shutil.copytree(self.game, copy)
+        shutil.copytree(self.game, self.game.parent / ".worktrees" / "demo-T-0001")
         self.call(ticket.move_ticket, self.game, "T-0001", "building")
         got = self.demo()["tickets"]
         self.assertEqual((got["by_stage"]["building"], got["by_stage"]["qa"]), (1, 0))
