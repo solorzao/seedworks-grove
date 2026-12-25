@@ -575,6 +575,15 @@ class GuardTests(Words):
                         self.assertEqual(run, filled(line))
         self.assertEqual(stopped, {("producer", "gate.decided")})  # its file says so: /gate runs that line, after the person's answer
 
+    def test_nobody_is_asked_about_the_tools_that_these_texts_start(self):
+        """/build promises to run from beginning to end without a question, so the settings have to let these lines through."""
+        allowed = json.loads(self.text_of(".claude/settings.json"))["permissions"]["allow"]
+        for shell in ("Bash", "PowerShell"):
+            rules = [rule[len(shell) + 1:-1] for rule in allowed if rule.startswith(shell + "(")]
+            asked = [line for line in SPANS if re.match(r"python (tools/|-m unittest )|dotnet ", line)
+                     and not any(re.fullmatch(re.escape(rule).replace(r"\*", ".*"), filled(line) + " ") for rule in rules)]
+            self.assertEqual(asked, [], shell)
+
     def test_two_lines_of_the_builder_still_work_when_its_budget_is_used_up(self):
         said = next(line for line in TEXTS["builder"].splitlines() if "C14 (" in line)
         self.assertIn("nothing else in the call", said)
