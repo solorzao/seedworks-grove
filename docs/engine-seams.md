@@ -90,7 +90,8 @@ Moving to another version means: change it in `studio.json` and in the three pla
 compares, run every check, and run `python tools/godot_run.py crashes templates/godot-game`.
 
 `crashes` starts Godot 30 times in each of four ways. On Linux, on 2026-12-25, all 120 starts were
-sound. On Windows it has not been run yet, and both open reports below name Windows 11.
+sound. Both open reports below name Windows 11. A Windows machine of GitHub's runs the same after a push to
+`main` (`.github/workflows/windows.yml`); what it shows belongs here.
 
 **1. The editor mode can crash on Windows when it finds a C# project**
 ([126525](https://github.com/godotengine/godot/issues/126525), open). An import uses the editor mode.
@@ -121,6 +122,6 @@ Pong makes no names while it runs. Every game keeps its names in `static readonl
 
 ## Not here yet
 
-- A run on Windows. Everything above was seen on Linux only.
+- The studio in use on Windows. Everything above was seen on Linux.
 - A finished program to give to other people. Nothing here makes one yet.
 - The approved one-page design. It is on the owner's computer and has to be added from there.

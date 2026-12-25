@@ -20,6 +20,8 @@ PLAYBOOK.md                  what went wrong once, and what holds it now
 studio.json                  the versions of the studio and of Godot, the budgets (C14, C27), the list of games
 .gitattributes
 .gitignore
+.github/
+  workflows/windows.yml      every test once more on a Windows machine of GitHub's, after a push to main
 .claude/
   settings.json              starts the hooks; what may run without a question, and what nobody may edit
   agents/                    one file for each role
@@ -66,7 +68,7 @@ log/
 templates/
   docs/                      the blank documents of a new game, a ticket, a gate brief
   godot-game/                the game every new game starts as: a small Pong
-tests/                       the tests of the studio itself: python -m unittest discover -s tests
+tests/                       the tests of the studio itself: python tests/side_by_side.py runs all of them
 tools/
   factory_common.py          what the hooks and tools share: who is asking, where the logs are
   studio_events.py           the event log: write, read, work out the state (C16)

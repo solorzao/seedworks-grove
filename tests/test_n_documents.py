@@ -82,6 +82,17 @@ def read(rel):
     return (ROOT / rel).read_text(encoding="utf-8")
 
 
+def git(*args, fine=(0,)):
+    """What git says of this studio. Without git, or in a folder that it does not know, the test that asks is left out."""
+    try:
+        ran = subprocess.run(["git", *args], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except OSError as e:
+        raise unittest.SkipTest("git cannot be asked: %s" % e)
+    if ran.returncode not in fine:
+        raise unittest.SkipTest("git cannot be asked: %s" % ran.stderr.strip())
+    return ran
+
+
 def has_come(entry):
     """Is this entry of COMING there: a file, a folder, or a command that a tool did not have before?"""
     tool, _, sub = entry.partition(" ")
@@ -357,10 +368,12 @@ class FileTests(Case):
                 if p.name != "__pycache__" and not p.name.endswith((".tmp", ".local.json")) \
                         and not any(n == name or n.startswith(name) for n in drawn):
                     found.append(("%s is there and is not drawn" % name, None))
-        for p in sorted(ROOT.glob("*.*")):  # the documents and settings at the top
-            if p.is_file() and p.suffix in (".md", ".json", "") and p.name not in drawn and not p.name.startswith(".git"):
-                found.append(("%s is there and is not drawn" % p.name, None))
         self.judge(found)
+
+    def test_everything_at_the_top_of_the_studio_is_drawn(self):
+        drawn = tree(fenced(section(read(LAYOUT), "## The studio"))[0][1])
+        top = {name.partition("/")[0] + ("/" if "/" in name else "") for name in git("ls-files", "-z").stdout.split("\0") if name}
+        self.assertEqual(sorted(top - set(drawn)), [])
 
     def test_the_tree_of_a_game(self):
         drawn = tree(fenced(section(read(LAYOUT), "## A game"))[0][1])
@@ -381,10 +394,7 @@ class FileTests(Case):
         for name, left_out in later:
             path = name.strip("`").replace("<game>", "templates/godot-game").replace("<session id>", "x")
             path = re.sub("[<>]", "", path) + ("x" if path.endswith("/") else "")
-            asked = subprocess.run(["git", "check-ignore", "-q", "--no-index", path], cwd=str(ROOT), capture_output=True, text=True)
-            if asked.returncode not in (0, 1):
-                self.skipTest("git cannot say what it leaves out here: " + asked.stderr.strip())
-            if (asked.returncode == 0) != left_out:
+            if (git("check-ignore", "-q", "--no-index", path, fine=(0, 1)).returncode == 0) != left_out:
                 found.append(("%s: git %s it" % (name, "takes" if left_out else "leaves out"),
                               still_to_come("templates/godot-game/.gitignore")))
         self.judge(found)

@@ -16,8 +16,9 @@ the map of what a game needs; the dashboard.
 
 **Not here yet:** a game that was built with it from the idea to the end. A finished program to give to
 somebody else: today you play a game from this folder. The last look of the dashboard: three drafts of
-the page wait for your choice. And nothing has been tried on Windows yet. It is written for Windows
-and was tested on Linux.
+the page wait for your choice. And nobody has used the studio on Windows yet. It was built on Linux.
+GitHub runs its tests on a Windows machine after every change; the tab Actions of the repository says
+how that went.
 
 ## What you need
 
