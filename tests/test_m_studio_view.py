@@ -513,10 +513,12 @@ class TestUnsaved(ViewBase):
         return self.build()["studio"]["unsaved"]
 
     @unittest.skipUnless(shutil.which("git"), "git is not installed")
-    def test_the_persons_decisions_that_no_commit_holds(self):
+    def test_the_persons_decisions_that_the_last_commit_does_not_hold(self):
         self.gate("concept", "approve")
         self.assertIsNone(self.unsaved())  # no repository
         self.git("init")
+        for setting, value in (("color.ui", "always"), ("grep.lineNumber", "true")):  # a person may have these
+            self.git("config", setting, value)
         self.assertIsNone(self.unsaved())  # no commit
         self.git("commit", "--allow-empty", "-m", "begin")
         self.assertEqual(self.unsaved(), 1)  # the log is not in it

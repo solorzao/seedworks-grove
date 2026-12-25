@@ -199,8 +199,8 @@ def _decisions(events):
 def _committed(log):
     """The person's decisions that the last commit holds. None when git cannot say: no repository, no commit yet, no git."""
     try:
-        got = subprocess.run(["git", "grep", "-h", "-a", "-F", "-e", "human", "HEAD", "--", log.name], cwd=log.parent, timeout=10,
-                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        got = subprocess.run(["git", "grep", "--no-color", "-h", "-a", "-F", "-e", "human", "HEAD", "--", log.name],
+                             cwd=log.parent, timeout=10, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError):
         return None
@@ -214,10 +214,11 @@ def _committed(log):
 
 
 def _unsaved(events):
-    """How many of the person's decisions no commit holds yet, None when git cannot say.
+    """How many of the person's decisions the last commit does not hold, None when git cannot say.
 
     A click is written into the log, and nobody commits it there and then. Until somebody does, only this computer
-    knows it. The page asks every three seconds; git is asked once a minute at most, and only while something is unsaved.
+    knows it. (One that only another branch holds counts here too.) The page asks every three seconds; git is asked once
+    a minute at most, and only while something is unsaved.
     """
     log, mine = studio_events.log_path(), _decisions(events)
     asked, saved = _in_git.get(log, (-math.inf, set()))

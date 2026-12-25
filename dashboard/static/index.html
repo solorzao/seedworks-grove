@@ -1512,7 +1512,7 @@ section("activity", () => {
   shown.forEach((li, i) => { li.dataset.line = d.events[i].ts + " " + d.events[i].summary; });
   const some = d.unsaved > 1;
   return [el("header", "", heading("activity", "Recent activity"), d.one ? sw : null),
-    d.unsaved ? el("p", "small", d.unsaved + " of your decisions " + (some ? "are" : "is") + " not saved in git yet, so only this computer knows " + (some ? "them" : "it")
+    d.unsaved ? el("p", "small", d.unsaved + " of your decisions " + (some ? "are" : "is") + " not in the last git commit, so this computer may be the only one that knows " + (some ? "them" : "it")
       + ". Ask Claude Code, opened in the studio folder, to commit and push " + (some ? "them." : "it.")) : null,
     shown.length ? el("ol", "log num", shown) : el("p", "", "Nothing has happened yet."), more];
 });
