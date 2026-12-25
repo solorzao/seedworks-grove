@@ -388,6 +388,21 @@ class TestWorking(ViewBase):
         self.stops("a1")
         self.assertEqual(self.working("agent_id"), [])
 
+    def test_the_hook_itself_tells_two_builders_apart(self):
+        """Started as Claude Code starts it: when an agent begins, after each of its calls, and when it ends."""
+        def hook(event, agent, **more):
+            said = self.hook("emit_event.py", dict({"hook_event_name": event, "session_id": "s1", "agent_id": agent, "agent_type": "builder",
+                                                    "cwd": str(self.root)}, **more))
+            self.assertEqual((said.returncode, said.stdout, said.stderr), (0, "", ""))
+        for agent, tid in (("a1", "T-0001"), ("a2", "T-0002")):
+            hook("SubagentStart", agent)
+            path = self.game.parent / ".worktrees" / ("demo-" + tid) / "Assets" / "World.cs"
+            hook("PostToolUse", agent, tool_name="Edit", tool_input={"file_path": str(path)})
+        self.assertEqual(self.working("role", "project", "ticket", "agent_id", "summary"),
+                         [("builder", "demo", "T-0001", "a1", "Edit World.cs"), ("builder", "demo", "T-0002", "a2", "Edit World.cs")])
+        hook("SubagentStop", "a1")
+        self.assertEqual(self.working("agent_id"), ["a2"])
+
     def test_the_last_ticket_that_is_named_counts(self):
         self.starts("a1", role="reviewer")
         for tid in ("T-0001", "T-0002"):
