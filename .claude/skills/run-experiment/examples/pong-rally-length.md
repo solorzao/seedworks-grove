@@ -2,9 +2,9 @@
 
 The conversation is written by hand to show its shape. The commands and their output are
 from a real run of `tools/experiment.py`, `tools/ticket.py` and `tools/checks.py` on
-2026-12-20 against a game scaffolded from the template, with paths shortened to
-`games/feel-test`. The two playtests were not launched for this example; what the person
-says about them is invented.
+2026-12-25 against a game scaffolded from the template, with the path of the studio's
+folder shortened to `/...`. The two playtests were not launched for this example; what
+the person says about them is invented.
 
 Setup: `games/feel-test`, the template's Pong with nothing changed. No experiments yet.
 
@@ -209,14 +209,16 @@ python tools/experiment.py play-file --project-dir games/feel-test E-0001 a
 ```
 
 ```
-C:\...\games\feel-test\Library\StudioPlay\E-0001-a.json
+/.../games/feel-test/.studio/play/E-0001-a.json
+Play it: python tools/godot_run.py play "/.../games/feel-test" --tuning "/.../games/feel-test/.studio/play/E-0001-a.json" --variant E-0001/a
 ```
 
-and starts the game with `-studioTuning <that path> -studioVariant E-0001/a`.
+and starts the game with the command in that second line.
 
 **Person:** played it. much better, you actually get a rally going
 
-The same for d (`play-file ... E-0001 d` prints `...\Library\StudioPlay\E-0001-d.json`).
+The same for d (`play-file ... E-0001 d` prints `/.../games/feel-test/.studio/play/E-0001-d.json`
+and the command for `E-0001/d`).
 
 **Person:** played d. bit sleepy at the start
 
@@ -288,7 +290,7 @@ C28  map contract        PASS     23 parts (23 to decide); 0 marked done
 RESULT: PASS
 ```
 
-`apply` wrote `Assets/StreamingAssets/tuning.json`:
+`apply` wrote `Assets/tuning.json`:
 
 ```json
 {
