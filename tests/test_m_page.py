@@ -139,10 +139,10 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("BEGUN.includes(t.stage)", begun)
         work = self.section("work")
         for words in ("begun: begun(selected)", '"no agent on this computer is working on " + them + "."',
-                      'commandButton("btn small", "work/goon", "Go on with " + them, "goon", d.slug, d.begun.join(" "))'):
+                      'commandButton("btn small", "work/go-on", "Go on with " + them, "go-on", d.slug, d.begun.join(" "))'):
             self.assertIn(words, work)
         # /build leaves out what an agent worked on in the last half hour, unless the ticket is named. Its id is checked: records.is_ticket_id
-        self.assertRegex(self.page, r'\n  goon: \(slug, ids\) => \["Go on with " \+ ids\.replaceAll\(" ", ", "\), "[^"]+",\n    withFolder\("/build", slug, ids\)\],\n')
+        self.assertRegex(self.page, r'\n  "go-on": \(slug, ids\) => \["Go on with " \+ ids\.replaceAll\(" ", ", "\), "[^"]+",\n    withFolder\("/build", slug, ids\)\],\n')
         build = (PAGE.parents[2] / ".claude" / "commands" / "build.md").read_text(encoding="utf-8")
         self.assertIn("`/build <game> T-0001` takes it up all the same", build)
 
@@ -150,7 +150,7 @@ class TestPageFile(unittest.TestCase):
         """While a ticket landed, which takes minutes of checks, no agent was at work. The page said so, and offered to start the
         same work a second time beside it."""
         self.assertIn('\nconst underWay = (slug) => atWork(slug) || goingOn(slug) !== "";\n', self.page)
-        self.assertRegex(self.page, r"\nconst goingOn = \(slug\) => .*\.going_on;\n")
+        self.assertRegex(self.page, r'\nconst goingOn = \(slug\) => .*\.going_on \|\| "";\n')
         work = self.section("work")
         self.assertIn('goingOn: !s.stopped && !atWork(selected) && s.tickets.list.some(isOpen) ? goingOn(selected) : "",', work)
         self.assertIn('d.goingOn ? el("p", "small", "Claude Code has not said that it is finished. Its last step: " + when(d.goingOn) + ', work)

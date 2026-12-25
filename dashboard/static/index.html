@@ -696,7 +696,7 @@ const agentsOn = (slug) => studio.working.filter((a) => a.project === slug);
 const atWork = (slug) => agentsOn(slug).some((a) => !a.quiet);
 /* When Claude Code did its last step for the game's tickets, or "" once it has said that it is finished. Between two agents
    nobody is at work, and before a ticket goes into the game it is checked for minutes. */
-const goingOn = (slug) => (studio.games.find((g) => g.slug === slug) || { going_on: "" }).going_on;
+const goingOn = (slug) => (studio.games.find((g) => g.slug === slug) || {}).going_on || "";
 const underWay = (slug) => atWork(slug) || goingOn(slug) !== "";
 /* Tickets that wait while nobody is at work on the game. None starts by itself, so the page says how to go on.
    Agents and checks are known on their own computer only (.studio/trace.jsonl is not in git), so the page says that.
@@ -986,7 +986,7 @@ const COMMANDS = {
     " Until the first ticket is done, it is still the small sample game that every new game starts from: two paddles and a ball."), withFolder("/playtest", slug)],
   build: (slug) => ["Get the tickets built", "Each ticket gets its tests, its code, a review and a last look before it goes into the game. You are not asked in between. You hear when it is done, or when something is in the way that only you can decide.",
     withFolder("/build", slug)],
-  goon: (slug, ids) => ["Go on with " + ids.replaceAll(" ", ", "), "It looks how far the work got, and takes the next step with a fresh agent. Do this only when no other window of Claude Code is at work on it: two at the same ticket are in each other's way.",
+  "go-on": (slug, ids) => ["Go on with " + ids.replaceAll(" ", ", "), "It looks how far the work got, and takes the next step with a fresh agent. Do this only when no other window of Claude Code is at work on it: two at the same ticket are in each other's way.",
     withFolder("/build", slug, ids)],
   // They are in the log's second copy. The next line that is written into the log brings them back, and before that there is nothing to commit.
   back: () => ["Put your decisions back into the log", "Git takes them out when it goes back to an older state, or puts changes away. This writes a line into the log, and the studio brings back all that is missing there. Then git can keep it.",
@@ -1391,7 +1391,7 @@ section("work", () => {
     d.begun.length ? el("div", "foot", el("p", "num", d.begun.slice(0, 12).join(", ") + (d.begun.length > 12 ? " and more" : "") + (one ? " was begun, and " : " were begun, and ")
       + (quiet ? "nothing was heard of an agent here since " + when(quiet) + ". Perhaps it waits for your answer in Claude Code. If that window was closed, nobody goes on with " + them + "."
         : "no agent on this computer is working on " + them + ".")),
-      commandButton("btn small", "work/goon", "Go on with " + them, "goon", d.slug, d.begun.join(" "))) : null,
+      commandButton("btn small", "work/go-on", "Go on with " + them, "go-on", d.slug, d.begun.join(" "))) : null,
     d.unstarted.length ? el("div", "foot", el("p", "num", d.unstarted.length === 1 ? "1 ticket waits, and no agent on this computer is working on it." : d.unstarted.length + " tickets wait, and no agent on this computer is working on them."),
       commandButton("btn small", "work/build", "Get " + (d.unstarted.length === 1 ? "it" : "them") + " built", "build", d.slug)) : null,
     crew, moreAtIt,

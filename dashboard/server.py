@@ -382,7 +382,7 @@ def main(argv=None):
     ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args(argv)
     if not 0 <= args.port <= 65535:
-        raise SystemExit("Port %d cannot be used: the highest one is 65535. Give --port another number, or leave it out." % args.port)
+        raise SystemExit("Port %d cannot be used: a port is a number up to 65535. Give --port another one, or leave it out." % args.port)
     if args.host not in LISTENS_ON:
         raise SystemExit("--host %s cannot be used: this server answers only the computer it runs on, whatever it listens on. Leave "
                          "--host out, and open http://127.0.0.1:%d/" % (args.host, args.port))
