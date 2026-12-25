@@ -871,7 +871,7 @@ def _news(events, states):
         if kind == "project.created":  # what stands before it is about an older game with the same short name
             older.add(slug)
         elif kind == "bug.fixed":
-            fixed |= {(slug, word) for word in _text(e.get("summary")).split()}
+            fixed |= {(slug, word) for word in re.findall(r"[\w-]+", _text(e.get("summary")))}
         elif kind == "bug.reported" and bugs[slug] and (slug, _text(data.get("bundle"))) not in fixed:
             bugs[slug] -= 1
             rid, one = "", ("bug", e.get("summary"))

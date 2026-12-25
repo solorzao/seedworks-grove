@@ -1480,6 +1480,14 @@ class TestNews(ViewBase):
             self.emit("bug.fixed", "all of them")
         self.assertEqual(self.news("text"), [])
 
+    def test_a_fixed_bug_is_known_by_its_bundle_whatever_stands_beside_it(self):
+        """An agent writes that line. With a colon behind the bundle, the fixed bug was told and not the open one."""
+        self.emit("bug.reported", "an open one", data={"bundle": "20261225T1"})
+        for n, said in enumerate(("%s: fixed", "Fixed %s.", "bugs/%s is fixed"), 2):
+            self.emit("bug.reported", "a later one", data={"bundle": "20261225T%d" % n})
+            self.emit("bug.fixed", said % ("20261225T%d" % n))
+            self.assertEqual(self.news("text"), ["an open one"], said)
+
     def test_an_experiment_is_news_while_its_record_says_so(self):
         def record(status, **fields):
             exp = self.experiment("E-0001", status, **fields)
