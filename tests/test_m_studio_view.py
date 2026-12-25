@@ -4,6 +4,7 @@ Each test works on a copy of the game template in a temp dir, listed in a temp s
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -40,12 +41,20 @@ DEEP = "[" * 200000 + "]" * 200000  # sound JSON that Python cannot read: Recurs
 class ViewBase(ToolBase):
     def setUp(self):
         super().setUp()
-        self.set_game_json(slug="demo", title="Demo Game")
+        self.name_game(self.game, "demo", "Demo Game")
         self.list_games({"slug": "demo", "path": str(self.game)})
 
     def set_game_json(self, game=None, **changed):
         path = (game or self.game) / "game.json"
         path.write_text(json.dumps(dict(json.loads(path.read_text(encoding="utf-8")), **changed)), encoding="utf-8")
+
+    def name_game(self, game, slug, title):
+        """Its window has the same title, as Godot writes it (tools/godot_run.py setup). No request can be made while the two differ."""
+        self.set_game_json(game, slug=slug, title=title)
+        path = game / "project.godot"
+        text, found = re.subn(r'\nconfig/name=".*"\n', '\nconfig/name="%s"\n' % title, path.read_text(encoding="utf-8"))
+        self.assertEqual(found, 1)
+        path.write_text(text, encoding="utf-8", newline="\n")
 
     def list_games(self, *projects, **more):
         path = self.root / "studio.json"
@@ -952,7 +961,7 @@ class TestWaiting(ViewBase):
     def test_two_games_with_the_same_ids_are_told_apart(self):
         other = self.tmp / "other"
         shutil.copytree(self.game, other)
-        self.set_game_json(other, slug="other", title="Other Game")
+        self.name_game(other, "other", "Other Game")
         self.list_games({"slug": "demo", "path": str(self.game)}, {"slug": "other", "path": str(other)},
                         {"slug": "gone", "path": str(self.tmp / "gone"), "title": "Gone Game"})
         self.gate("slice", project="gone")
@@ -1051,9 +1060,9 @@ class TestHarmless(ViewBase):
         self.assertLess(len(json.dumps(decided)), 1500)
 
     def test_hostile_text_is_passed_on_as_text(self):
-        self.set_game_json(title=HOSTILE)
         rid = self.new(HOSTILE.replace("\ud83d", ""))
         req = self.fill(rid)
+        self.set_game_json(title=HOSTILE)
         self.put(rid, dict(req, goal={"a": [1]}, answers="no list", done_when=[7, {"outcome": 5}], tickets=[7, "T-0001", "../T-0001"]))
         got = self.build()
         self.assertEqual(got["games"][0]["title"], HOSTILE)

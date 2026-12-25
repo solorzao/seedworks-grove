@@ -22,10 +22,10 @@ real studio.json and the real games are never touched: while it runs, STUDIO_ROO
 and STUDIO_TRACE point into --out.
 
 The games, marks, requests, tickets and gates are made by the studio's own tools and
-functions. Three things are written by hand, because making them for real needs dotnet:
-the experiment records (with numbers nobody measured), the check results, and who worked
-when. At the end the log's times are spread over the last two days, so the page has a
-history to show.
+functions. Four things are written by hand, because making them for real needs dotnet or
+Godot: the experiment records (with numbers nobody measured), the check results, who worked
+when, and the title of each game's window. At the end the log's times are spread over the
+last two days, so the page has a history to show.
 
 Python stdlib only.
 """
@@ -35,6 +35,7 @@ import datetime
 import io
 import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -64,6 +65,15 @@ def _say_nothing(fn, *args, **kwargs):
     if result == 1 or result is None:
         raise SystemExit("demo_studio: %s refused: %s" % (fn.__name__, err.getvalue().strip()))
     return result
+
+
+def _game(root, slug, title):
+    """A new game. The title of its window is what Godot writes last (tools/godot_run.py setup): no request can be made without it."""
+    game = _say_nothing(new_game.scaffold, slug, title, root / "games", root=root)
+    path, written = game / "project.godot", title.replace("\\", "\\\\").replace('"', '\\"')
+    text = re.sub(r'(?m)^config/name=".*"$', lambda _: 'config/name="%s"' % written, path.read_text(encoding="utf-8"))
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return game
 
 
 def _event(kind, summary, slug, actor, **more):
@@ -155,7 +165,7 @@ def _agent(role, agent_id, slug, *calls, ticket=None, stops=False):
 # --------------------------------------------------------------------------- the games
 def _block_drop(root):
     slug = "block-drop"
-    game = _say_nothing(new_game.scaffold, slug, "Block Drop", root / "games", root=root)
+    game = _game(root, slug, "Block Drop")
     mark = lambda part, word, reason=None: _say_nothing(game_map.mark, game, part, word, reason)  # noqa: E731
     for part in ("idea", "core-loop", "win-lose-score"):
         mark(part, "needed")
@@ -229,7 +239,7 @@ def _block_drop(root):
 
 def _lantern_maze(root):
     slug = "lantern-maze"
-    game = _say_nothing(new_game.scaffold, slug, "Lantern Maze", root / "games", root=root)
+    game = _game(root, slug, "Lantern Maze")
     _gate(slug, "concept", "approve")
     _request(game, "the maze should be darker at the edges")
     (game / "game-map.json").write_text('{"map_version": 1, "parts": {"idea": {"needed": "yes",\n', encoding="utf-8")
@@ -238,7 +248,7 @@ def _lantern_maze(root):
 
 def _hostile(root):
     slug = "awkward"
-    game = _say_nothing(new_game.scaffold, slug, HOSTILE, root / "games", root=root)
+    game = _game(root, slug, HOSTILE)
     _say_nothing(game_map.mark, game, "idea", "not-needed", HOSTILE + "\n" + LONG)
     _say_nothing(game_map.mark, game, "core-loop", "not-needed", "x" * 100000)
     fields = _lighting(HOSTILE)
@@ -287,7 +297,7 @@ def make(out, empty=False, hostile=False, now=None):
             (root / "catalog").mkdir()
             shutil.copyfile(REPO / "catalog" / "game-map.json", root / "catalog" / "game-map.json")
             _block_drop(root)
-            _say_nothing(new_game.scaffold, "rally", "Rally", root / "games", root=root)
+            _game(root, "rally", "Rally")
             _lantern_maze(root)
             if hostile:
                 _hostile(root)
