@@ -340,8 +340,8 @@ def asker(payload):
 
     project: STUDIO_PROJECT, else the game of that ticket, else what project_slug says.
 
-    A hook that knows which files a shell command writes can say so in payload["writes"], a list of paths: they count like
-    the file that an edit tool names.
+    hooks/shell_guard.py reads what a shell command does and adds it to the payload: "writes", a list of files, which count like
+    the file that an edit tool names, and "tickets", a list of (game's folder, ticket) for which it runs one of the two tools.
     """
     payload = payload if isinstance(payload, dict) else {}
     agent_id, agent_type, cwd = (_text(payload.get(key)) for key in ("agent_id", "agent_type", "cwd"))
@@ -399,10 +399,12 @@ def _calls_for(payload, kind):
     for one in writes if known else ():
         project, ticket, there = _copy_at(one, cwd)
         add(project, ticket, there, True)
-    if command:
-        project, ticket, there = _asked_for(command, cwd)
-        add(project, ticket, there and kind not in _PLANNERS, True)
-        add(*_copy_in(command))
+    for game, ticket in payload.get("tickets") or ():
+        there = _is_file(Path(game) / "tickets" / (ticket + ".md"))
+        add(_copy_at(game, None)[0] or game_slug(game), ticket, there and kind not in _PLANNERS, True)
+    if command:  # it may write the path in two pieces: cd games/.worktrees && git -C pong-T-0001 commit
+        name = ".worktrees" in command.lower() and re.search(r"(?<![\w.-])[\w.-]{1,64}-%s(?![\w-])" % _TICKET, command, re.I)
+        add(*copy_of(command, name and ".worktrees/" + name.group()))
     if path:
         add(*_copy_at(path, cwd)[:2])
     add(*copy_of(cwd))
@@ -417,86 +419,6 @@ def _copy_at(path, folder):
         return (found.group(1), found.group(2).upper(), os.path.isdir(real[:found.end()])) if found else (None, None, False)
     except (OSError, ValueError, TypeError):  # the folder is gone; half a character or a null one in the path; no path at all
         return copy_of(path) + (False,)
-
-
-def _copy_in(command):
-    """(slug, ticket) of the copy that a command speaks of, else (None, None). It may write the path in two pieces, as in
-    `cd games/.worktrees && cat pong-T-0001/game.json`."""
-    slug, ticket = copy_of(command)
-    if ticket or ".worktrees" not in command.lower():
-        return slug, ticket
-    for found in re.finditer(r"-%s(?![\w-])" % _TICKET, command, re.I):
-        name = re.search(r"[\w.-]*\Z", command[max(0, found.start() - 64):found.end()]).group()
-        slug, ticket = copy_of(".worktrees/" + name)
-        if ticket:
-            break
-    return slug, ticket
-
-
-# What a command line is made of: a remark, a word with its quoted pieces, and what ends a command.
-_WORDS = re.compile(r"""(?P<note>\#[^\n]*)
-                      | (?P<word>(?:"(?:[^"\\]|\\.)*(?:"|\Z)|'[^']*(?:'|\Z)|[^\s"';&|<>(){}])+)
-                      | [\n;&|<>(){}]""", re.S | re.X)
-# What is no command although it has lines of its own: the text of a here-document, and of PowerShell's here-string; one that
-# does not end goes on to the last line. And the end of a line that goes on in the next one.
-_NO_WORDS = re.compile(r"""<<-?[ \t]*(['"]?)([\w-]+)\1[^\n]*\n(?:(?:.*?\n)??[ \t]*\2[ \t]*(?=\n|\Z)|.*)
-                         | @(['"])[ \t]*\n(?:.*?\n\3@|.*)
-                         | [\\`]\r?\n""", re.S | re.X)
-
-
-def _asked_for(command, folder):
-    """(slug, ticket, whether there is such a ticket) of the first command in a line that runs tools/ticket.py or
-    tools/worktree.py for a ticket, else (None, None, False).
-
-    It reads a command as it is commonly written, and nothing is allowed or stopped by it. What only stands in a text, behind
-    a # or in the arguments of another program is no command.
-    """
-    if not re.search(r"(?:ticket|worktree)\.py", command):
-        return None, None, False
-    folder, words = folder or "", []
-    for token in list(_WORDS.finditer(_NO_WORDS.sub(" ", command[:20000]))) + [None]:
-        if token is not None and token.lastgroup == "word":
-            words.append(re.sub(r"""(["'])(.*?)(?:\1|\Z)""", r"\2", token.group(), flags=re.S))
-            continue
-        while words and re.match(r"\w+=", words[0]):  # STUDIO_ROLE=qa python ...
-            del words[0]
-        if words[:1] in (["cd"], ["pushd"], ["Set-Location"]) and len(words) > 1:
-            folder = os.path.join(folder, _drive(words[1]))
-        found = _run_for(words, folder)
-        if found:
-            return found
-        words = []
-    return None, None, False
-
-
-def _run_for(words, folder):
-    """What _asked_for gives, for the words of one command, or None when it runs neither tool for a ticket."""
-    if words and re.fullmatch(r"(?:.*[\\/])?(?:python[0-9.]*|py)(?:\.exe)?", words[0], re.I):
-        words = words[1:]
-        while words and words[0].startswith("-"):  # py -3
-            words = words[1:]
-    if not words or not re.fullmatch(r"(?:.*[\\/])?(?:ticket|worktree)\.py", words[0]):
-        return None
-    game, ticket, words = None, None, words[1:]
-    while words:
-        name, sign, value = words[0].partition("=")
-        words = words[1:]
-        if len(name) > 3 and "--project-dir".startswith(name) or name in ("--as", "--title", "--spec-ref", "-m", "--message"):
-            if not sign:  # what follows belongs to it, and is no ticket that the tool is run for
-                value, words = "".join(words[:1]), words[1:]
-            game = value if name.startswith("--p") else game
-        elif not ticket and re.fullmatch(_TICKET, name):
-            ticket = name
-    for start in (folder, str(studio_root())) if ticket and game else ():
-        place = os.path.join(start, _drive(game))
-        if _is_file(Path(place) / "tickets" / (ticket + ".md")):
-            return _copy_at(place, None)[0] or game_slug(place), ticket, True
-    return (None, ticket, False) if ticket else None
-
-
-def _drive(path):
-    """The path as Windows writes it, for one as Git Bash writes it there: /c/grove for C:/grove."""
-    return re.sub(r"^/([A-Za-z])(?=/|\Z)", r"\1:", path) if os.name == "nt" else path
 
 
 def _as_listed(slug):

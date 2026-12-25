@@ -111,6 +111,19 @@ class WhoIsHeldTests(AgentBase):
             self.hook("emit_event.py", dict(call, hook_event_name=event))
         self.assertEqual(self.hook("budget_guard.py", dict(call, hook_event_name="PreToolUse")).returncode, 2)
 
+    def test_a_ticket_that_only_the_command_names_is_known_too(self):
+        """A call that failed binds no agent to its ticket (tools/factory_common.py): one that fails again and again would go on for ever."""
+        (self.root / "tools").mkdir()
+        (self.root / "tools" / "ticket.py").write_text("import factory_common\n", encoding="utf-8")
+        command = "timeout 60 python tools/ticket.py move --project-dir games/pong T-0001 building"
+        call = {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": command}}
+        for kind, answers in (("builder", [0, 0, 0, 2]), ("general-purpose", [2]), ("qa", [0])):
+            call.update(agent_id=kind, agent_type=kind)
+            for answer in answers:
+                self.assertEqual(self.hook("budget_guard.py", dict(call, hook_event_name="PreToolUse")).returncode, answer, kind)
+                if answer == 0:
+                    self.hook("emit_event.py", dict(call, hook_event_name="PostToolUseFailure"))
+
 
 class KeptTests(AgentBase):
     """When its game was made stands in the log that is kept in git, and the calls in the trace."""

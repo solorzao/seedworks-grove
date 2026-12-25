@@ -13,7 +13,9 @@ from unittest import mock
 
 from studio_case import REPO, Base
 
-import factory_common as fc
+sys.path.insert(0, str(REPO / "hooks"))
+import factory_common as fc  # noqa: E402
+import shell_guard  # noqa: E402
 
 
 class AskerTests(Base):
@@ -51,7 +53,8 @@ class AskerTests(Base):
         for how in ({"cwd": copy, "command": "dotnet build"}, {"tool": "Write", "file_path": str(copy / "games" / "pong" / "a.cs")},
                     {"command": "cat games/.worktrees/pong-T-0007/x"}, {"command": r"type C:\grove\games\.worktrees\pong-T-0007\x"},
                     {"command": "cd games/.worktrees && echo {} > pong-T-0007/games/pong/tests/expected.json"},
-                    {"command": "W=games/.worktrees; echo {} > $W/pong-T-0007/games/pong/tests/expected.json"}):
+                    {"command": "W=games/.worktrees; echo {} > $W/pong-T-0007/games/pong/tests/expected.json"},
+                    {"command": "cd games/.worktrees && git -C pong-T-0007 commit -am x"}):
             with self.subTest(how):
                 who = self.ask("general-purpose", **how)
                 self.assertEqual((who.role, who.ticket, who.project), ("builder", "T-0007", "pong"))
@@ -137,13 +140,16 @@ class KeptTicketTests(Base):
                 (place / "tickets").mkdir(parents=True, exist_ok=True)
                 (place / "game.json").write_text(json.dumps({"slug": slug}), encoding="utf-8")
                 (place / "tickets" / (tid + ".md")).write_text("---\nid: %s\n---\n" % tid, encoding="utf-8")
+        (self.root / "tools").mkdir()
+        for name in ("ticket.py", "worktree.py"):  # hooks/shell_words.py takes nothing else for a tool of the studio's
+            (self.root / "tools" / name).write_text("import factory_common\n", encoding="utf-8")
         self.one, self.two, self.other = (str(games / ".worktrees" / name) for name in ("pong-T-0001", "pong-T-0002", "tetris-T-0002"))
         self.kept = self.events.parent / "agents"
 
     def call(self, tool="Bash", what="ls", agent="builder", agent_id="a1", cwd=None, **more):
         key = {"Bash": "command", "Grep": "path", "Glob": "path"}.get(tool, "file_path")
-        who = fc.asker({"hook_event_name": "PostToolUse", "tool_name": tool, "tool_input": {key: what}, "agent_type": agent, "agent_id": agent_id,
-                        "cwd": str(cwd or self.root), **more})
+        who = fc.asker(shell_guard.told({"hook_event_name": "PostToolUse", "tool_name": tool, "tool_input": {key: what}, "agent_type": agent,
+                                         "agent_id": agent_id, "cwd": str(cwd or self.root), **more}))  # as hooks/emit_event.py asks
         return who.role, who.ticket, who.project
 
     def test_it_keeps_the_ticket_in_whose_copy_it_first_wrote(self):
@@ -160,12 +166,19 @@ class KeptTicketTests(Base):
         self.assertEqual(self.call(agent_id="a2"), ("builder", None, "studio"))  # another agent has none yet
 
     def test_it_keeps_the_ticket_for_which_it_first_runs_a_tool(self):
+        (Path(self.two) / "games" / "pong" / "game.json").write_text("{", encoding="utf-8")  # a builder may write it: the folder tells the game
         for n, command in enumerate((
+                "cd %s/games/pong && python %s/tools/ticket.py move --project-dir . T-0002 building" % (self.two, self.root),
                 "python tools/ticket.py move --project-dir games/pong T-0002 building",
                 "python3 ./tools/worktree.py save --project-dir=games/pong T-0002 -m 'not T-0001'",
                 "cd %s && python tools/ticket.py --as builder/T-0001 move T-0002 building --project-dir games/pong" % self.root,
                 "STUDIO_PROJECT=pong python %s/tools/worktree.py save --project-dir '%s/games/pong' -m \"T-0001\" T-0002; ls" % (REPO, self.root),
-                "git status # T-0001\npython tools/ticket.py list --project-dir games/pong && python tools/ticket.py move --project-dir games/pong T-0002 qa")):
+                "git status # T-0001\npython tools/ticket.py list --project-dir games/pong && python tools/ticket.py move --project-dir games/pong T-0002 qa",
+                # what the shell guard sees counts, however it is written: there was a second reader here, which saw less
+                "if ! python tools/worktree.py save --project-dir games/pong T-0002 -m T-0001; then echo no; fi",
+                "timeout 60 python -X utf8 tools/ticket.py move --project games/pong T-0002 building",
+                "G=games/pong; for t in T-0002; do python tools/ticket.py move --project-dir $G $t building; done",
+                "cd games/pong && python ../../tools/ticket.py move --project-dir . T-0077 qa; python ../../tools/ticket.py move --project-dir . T-0002 qa")):
             with self.subTest(command):
                 for what in (command, "ls", "cat %s/a.cs" % self.one):
                     self.assertEqual(self.call(what=what, agent_id="b%d" % n), ("builder", "T-0002", "pong"))
@@ -189,6 +202,7 @@ class KeptTicketTests(Base):
                 ("Bash", "git -C %s log" % self.one, "T-0001"), ("Bash", "cp %s/a.cs ." % self.one, "T-0001"),
                 ("Bash", "dotnet build # .worktrees/pong-T-9999", "T-9999"),
                 ("Bash", "python tools/ticket.py move --project-dir games/pong T-0077 building", "T-0077"),  # there is no such ticket
+                ("Bash", "cd games/pong; python ../../tools/ticket.py move T-0001 building; ls", "T-0001"),  # the tool wants --project-dir
                 ("Write", str(self.root / "games" / ".worktrees" / "pong-T-0055" / "a.cs"), "T-0055"),  # nor such a copy
                 ("Bash", 'echo "python tools/ticket.py move --project-dir games/pong T-0001 building"', None),
                 ("Bash", "cat > notes.txt <<EOF\npython tools/ticket.py move --project-dir games/pong T-0001 building\nEOF", None),

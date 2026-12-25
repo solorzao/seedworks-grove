@@ -42,8 +42,8 @@ In this order:
    loads the tools as modules, and a script on disk that names them, would work for the person: STUDIO_ROLE and STUDIO_TICKET
    go in front of it. What a script decides is not seen here (3). With the role in front the tools' commands refuse it, but the
    function studio_events.emit writes down whatever actor it is given. Which ticket an agent has is factory_common.asker's to
-   know. An agent keeps the first ticket in whose copy it has written, and which files a command writes only this hook can
-   say: `told` is there for hooks/emit_event.py, which asks after the command has run.
+   know. An agent keeps the first ticket for which it has done something, and what a command does only this hook can say:
+   `told` is there for hooks/emit_event.py, which asks after the command has run, and for hooks/budget_guard.py.
    A session of Claude Code's own that an agent starts (`claude -p`) would count as the person's: it gets the two in front as
    well. A role of the studio starts one only where the studio's hooks run in it too (C16): in the studio's
    folder or in a copy's, without --bare, --safe-mode, --settings that turn hooks off, and the like.
@@ -131,11 +131,13 @@ def who(payload):
 
 
 def with_files(payload, found):
-    """The hook's input with the files that the command writes in "writes", as factory_common.asker takes them.
+    """The hook's input with what the command does, as factory_common.asker takes it: in "tickets" those for which it starts
+    tools/ticket.py or tools/worktree.py, in "writes" the files that it writes.
 
-    Without them a command counts as work in every copy that it names, or that it is started in. So they are left out when
+    Without "writes" a command counts as work in every copy that it names, or that it is started in. So they are left out when
     something else may happen there too: git, a studio tool, a part that nobody could read, a path that is not known.
     """
+    payload = dict(payload, tickets=found.tickets[:20]) if found.tickets else payload
     if not found.writes:
         return payload
     from shell_words import MARKS
@@ -497,7 +499,7 @@ class Unread:
     """What takes the place of a reading when hooks/shell_words.py does not work."""
 
     def __init__(self, why):
-        self.writes, self.starts, self.gits, self.calls, self.trouble = [], [], [], [], [why]
+        self.writes, self.starts, self.tickets, self.gits, self.calls, self.trouble = [], [], [], [], [], [why]
 
 
 def reading(payload):
@@ -516,7 +518,7 @@ def reading(payload):
 
 
 def told(payload):
-    """The input of a hook, with the files that its shell command writes in "writes" when they are known (with_files). Never raises."""
+    """The input of a hook with what its shell command does (with_files). Never raises."""
     try:
         found = reading(payload)
         return with_files(payload, found) if found else payload

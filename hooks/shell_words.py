@@ -8,6 +8,7 @@ Principles: P3 (enforce, don't ask).
 - writes   the files it writes, moves or deletes (Write)
 - starts   the studio's own tools that it starts, and where in the command `--as` belongs (Start); also a `claude`, and whether the
            studio's hooks would run in it
+- tickets  (the game's folder or "", the ticket) for each tools/ticket.py and tools/worktree.py that it starts for one
 - gits     what it asks of git (Git)
 - calls    requests to the dashboard's /api/gate and /api/request
 - trouble  why the command, or a part of it, could not be read; empty when all of it was
@@ -801,12 +802,12 @@ def last(found, *names):
 
 
 class Reader:
-    """Follows a command. What it finds lies in writes, starts, gits, calls and trouble."""
+    """Follows a command. What it finds lies in writes, starts, tickets, gits, calls and trouble."""
     marks, exact = MARKS, staticmethod(exact)
 
     def __init__(self, command, seconds=SECONDS):
         self.command, self.clock = command, Clock(seconds)
-        self.found, self.starts, self.gits, self.calls, self.trouble = {}, [], [], [], []
+        self.found, self.starts, self.tickets, self.gits, self.calls, self.trouble = {}, [], [], [], [], []
         self.inside = None  # what the text lies in that is read now ("bash -c"), None for the command itself
         self.front = 0  # where in the command itself the simple command begins that is followed now, behind its NAME=value
         self.depth = 0
@@ -1589,6 +1590,10 @@ class Programs(Reader):
         else:
             at = word.end
         self.starts.append(Start(tool, rest, None if why else at, typed, why, world.names.get("STUDIO_ROLE"), world.names.get("STUDIO_TICKET")))
+        if tool in ("ticket", "worktree"):  # argparse takes --project for --project-dir too
+            given, words = options([re.sub(r"\A--pr[a-z-]*", "--project-dir", a) for a in rest], "m", ("project-dir", "message", "title", "spec-ref"))
+            game = last(given, "project-dir") or ""  # without one both refuse to do anything for a ticket
+            self.tickets += [(game and self.place(game, world), w) for w in words if re.fullmatch("T-[0-9]{4,}", w)]
 
     def program(self, world):
         """Note that a program begins which works with the studio's tools: who asks has to stand in its environment."""
