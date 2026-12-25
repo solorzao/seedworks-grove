@@ -577,6 +577,11 @@ class GodotWritesTests(TempFolder):
         self.refused(other, "Assets/Editor/change.gd printed errors: ERROR: one more. The game is as it was")
         self.assertEqual([self.watch(line) for line in (gone.strip(), "ERROR: one more")], [None, godot_run.ERROR_LIMIT])
         self.refused(lambda made: other(made) and ran(err=gone), "after Assets/Editor/change.gd the import printed errors: ERROR: Failed to", "It did so before, too")
+
+        def one_for_another(made):
+            self.import_says = "ERROR: something new\n"
+            return other(made) and ran(err=gone)
+        self.refused(one_for_another, "after Assets/Editor/change.gd the import printed errors: ERROR: something new. The game is as it was")
         with mock.patch.object(godot_run, "build", return_value="the game does not build: Boot.cs(3,1): error CS1002"):
             self.refused(lambda made: self.fail("the script ran"), "the game does not build: Boot.cs(3,1): error CS1002. The game is as it was")
 
