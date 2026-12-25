@@ -56,6 +56,7 @@ COMING = (
 
 # Names that docs/engine-seams.md takes from Seedworks Studio or from Godot to compare with.
 ELSEWHERE = ("PLAN.md", "BootPlayModeTests.cs", "TuningSourceTests.cs", "Assets/Editor/StudioSetup.cs", "test_a_factory.py")
+NOT_OURS = ("git", "claude", "cat", "sed", "tee")  # programs that the documents name and the studio does not hold
 STUDIO_FOLDERS = ("tools/", "hooks/", "dashboard/", "catalog/", "templates/", "tests/", "docs/", ".claude/")
 A_FILE = re.compile(r"(?:[\w.<>*-]+/)+[\w.<>*-]*|[\w-]+\.(?:py|md|json|jsonl|cs|gd|html|csproj|godot|tscn|png|txt)")
 UNITY = re.compile(r"unity|\.prefab|\.meta\b|playmode|editmode|scriptableobject|monobehaviour|\.asmdef|library/studioplay"
@@ -291,17 +292,27 @@ def help_of(tool, sub):
 class Case(unittest.TestCase):
     maxDiff = None
 
-    def judge(self, problems, waiting=()):
-        """Fail on the problems; without any, be skipped while something is still to come."""
-        self.assertEqual(sorted(set(problems)), [])
+    def judge(self, found):
+        """found: [(what is wrong, the part that is still to come and would set it right, else None)].
+
+        Fails on what nothing is coming for. Without any of that, a test that waits is skipped and says for what.
+        """
+        self.assertEqual(sorted({text for text, late in found if not late}), [])
+        waiting = sorted({late for _, late in found if late})
         if waiting:
-            self.skipTest("still to come: " + ", ".join(sorted(set(waiting))))
+            self.skipTest("still to come: " + ", ".join(waiting))
+
+    def judge_when_all_is_here(self, problems):
+        """For what can only be known once nothing is still to come."""
+        if waiting_for():
+            self.skipTest("still to come: " + ", ".join(waiting_for()))
+        self.judge([(text, None) for text in problems])
 
 
 class FileTests(Case):
     def test_every_file_and_folder_that_is_named_is_there(self):
         """Of the studio: it is there. Of a game: it is in the template, or some tool knows its name."""
-        problems, waiting = [], []
+        found = []
         for doc in DOCUMENTS:
             for span in spans(read(doc)):
                 name = span.split("#")[0].removeprefix("<studio>/")
@@ -315,96 +326,82 @@ class FileTests(Case):
                 if "/" not in name and list(ROOT.glob("*/" + name)) + list(TEMPLATE.rglob(name)):
                     continue
                 late = still_to_come(plain) or still_to_come("templates/godot-game/" + plain)
-                if late:
-                    waiting.append(late)
-                elif name.startswith(STUDIO_FOLDERS) and not of_game:
-                    problems.append("%s names %s, which is not there" % (doc, span))
+                if late or name.startswith(STUDIO_FOLDERS) and not of_game:
+                    found.append(("%s names %s, which is not there" % (doc, span), late))
                 elif name.rstrip("/").split("/")[-1].split("<")[0].strip("*.") not in corpus():
-                    (waiting if waiting_for() else problems).append("%s names %s, which nothing makes" % (doc, span))
-        self.judge(problems, waiting)
+                    found.append(("%s names %s, which nothing makes" % (doc, span), ", ".join(waiting_for())))
+        self.judge(found)
 
     def test_the_tree_of_the_studio(self):
         drawn = tree(fenced(section(read(LAYOUT), "## The studio"))[0][1])
-        problems, waiting = [], []
-        for name in drawn:
-            if (ROOT / name).exists() or name in ("games/", "log/", "log/events.jsonl"):  # made with the first game
-                continue
-            late = still_to_come(name)
-            (waiting.append(late) if late else problems.append("%s is drawn and is not there" % name))
+        found = [("%s is drawn and is not there" % name, still_to_come(name)) for name in drawn
+                 if not (ROOT / name).exists() and name not in ("games/", "log/", "log/events.jsonl")]  # made with the first game
         for folder in sorted({n for n in drawn if any(m != n and m.startswith(n) for m in drawn)} - {"docs/", "log/"}):
             for p in sorted((ROOT / folder).iterdir()) if (ROOT / folder).is_dir() else ():
                 name = rel(p) + ("/" if p.is_dir() else "")
                 if p.name != "__pycache__" and not p.name.endswith((".tmp", ".local.json")) \
                         and not any(n == name or n.startswith(name) for n in drawn):
-                    problems.append("%s is there and is not drawn" % name)
+                    found.append(("%s is there and is not drawn" % name, None))
         for p in sorted(ROOT.glob("*.*")):  # the documents and settings at the top
             if p.is_file() and p.suffix in (".md", ".json", "") and p.name not in drawn and not p.name.startswith(".git"):
-                problems.append("%s is there and is not drawn" % p.name)
-        self.judge(problems, waiting)
+                found.append(("%s is there and is not drawn" % p.name, None))
+        self.judge(found)
 
     def test_the_tree_of_a_game(self):
         drawn = tree(fenced(section(read(LAYOUT), "## A game"))[0][1])
-        problems, waiting = [], []
-        for name in drawn:
-            if (TEMPLATE / name).exists():
-                continue
-            late = still_to_come("templates/godot-game/" + name)
-            (waiting.append(late) if late else problems.append("%s is drawn and is not in the template" % name))
+        found = [("%s is drawn and is not in the template" % name, still_to_come("templates/godot-game/" + name))
+                 for name in drawn if not (TEMPLATE / name).exists()]
         for folder in (TEMPLATE, TEMPLATE / "Assets"):
             for p in sorted(folder.iterdir()):
                 name = p.relative_to(TEMPLATE).as_posix() + ("/" if p.is_dir() else "")
                 if name not in drawn and p.name not in (".godot", ".studio") and p.suffix not in (".uid", ".import"):
-                    problems.append("%s is in the template and is not drawn" % name)
-        self.judge(problems, waiting)
+                    found.append(("%s is in the template and is not drawn" % name, None))
+        self.judge(found)
 
     def test_what_stands_between_backticks_is_a_word_the_studio_knows(self):
         """Options, fields, stages, lines a tool prints: each word of them is in the code. The seams compare two studios."""
         problems, known = [], corpus()
         for doc in (README, CONTROLS, PLAYBOOK, LAYOUT):
             for span in spans(read(doc)):
-                if "/" in span or A_FILE.fullmatch(span) or span.startswith("python ") or re.fullmatch(r"[CPTRE]-?\d+|[\d:.TZ-]+", span):
+                if "/" in span or A_FILE.fullmatch(span) or span.startswith("python ") \
+                        or re.fullmatch(r"[CPTRE]-?\d+|[\d:.TZ-]+", span):
                     continue  # paths, files and commands have tests of their own; ids and times are examples
                 for word in re.findall(r"[A-Za-z_][\w-]*[A-Za-z0-9_]", re.sub(r"<[^>]*>|\"\.\.\.\"", " ", span)):
-                    if word not in known and word not in ("git", "claude", "cat", "sed", "tee"):
+                    if word not in known and word not in NOT_OURS:
                         problems.append("%s: %s (%s)" % (doc, span, word))
-        self.judge([] if waiting_for() else problems, waiting_for())
+        self.judge_when_all_is_here(problems)
 
 
 class CommandTests(Case):
     def test_every_command_is_one_the_tool_takes(self):
-        problems, waiting = [], []
+        found = []
         for doc in DOCUMENTS:
             for tool, sub, options in sorted(set(commands(read(doc))), key=str):
                 if not (ROOT / tool).is_file():
-                    late = still_to_come(tool)
-                    (waiting.append(late) if late else problems.append("%s: there is no %s" % (doc, tool)))
+                    found.append(("%s: there is no %s" % (doc, tool), still_to_come(tool)))
                     continue
                 if sub is None and not options:
                     continue
                 takes, words = help_of(tool, sub)
                 if not takes:
-                    late = still_to_come("%s %s" % (tool, sub))
-                    (waiting.append(late) if late else problems.append("%s: %s %s does not answer to --help" % (doc, tool, sub or "")))
+                    found.append(("%s: %s %s does not answer to --help" % (doc, tool, sub or ""),
+                                  still_to_come("%s %s" % (tool, sub))))
                     continue
-                for option in options:
-                    if not re.search(re.escape(option) + r"(?![\w-])", words):
-                        problems.append("%s: %s %s has no %s" % (doc, tool, sub or "", option))
-        self.judge(problems, waiting)
+                found += [("%s: %s %s has no %s" % (doc, tool, sub or "", option), None) for option in options
+                          if not re.search(re.escape(option) + r"(?![\w-])", words)]
+        self.judge(found)
 
     def test_every_slash_command_and_agent_is_there(self):
-        problems, waiting = [], []
+        found = []
         for doc in DOCUMENTS:
-            for name in set(re.findall(r"`/([a-z][a-z-]+)(?: [^`]*)?`", read(doc))):
+            for name in sorted(set(re.findall(r"`/([a-z][a-z-]+)(?: [^`]*)?`", read(doc)))):
                 path = ".claude/commands/%s.md" % name
                 if not (ROOT / path).is_file():
-                    late = still_to_come(path)
-                    (waiting.append(late) if late else problems.append("%s names /%s, which is not there" % (doc, name)))
-        agents = ROOT / ".claude" / "agents"
-        if agents.is_dir():
-            self.assertEqual({p.stem for p in agents.glob("*.md")}, set(factory_common.ACTORS) - {"human", "system"})
-        else:
-            waiting.append(still_to_come(".claude/agents/x.md"))
-        self.judge(problems, waiting)
+                    found.append(("%s names /%s, which is not there" % (doc, name), still_to_come(path)))
+        agents = {p.stem for p in (ROOT / ".claude" / "agents").glob("*.md")}
+        for name in set(factory_common.ACTORS) - {"human", "system"} ^ agents:
+            found.append(("%s is a role without an agent, or an agent without a role" % name, still_to_come(".claude/agents/x.md")))
+        self.judge(found)
 
 
 class ControlTests(Case):
@@ -419,23 +416,22 @@ class ControlTests(Case):
         self.assertEqual({r[4] for r in table.values()}, {"ON", "off"})
 
     def test_a_control_that_is_on_is_named_by_what_enforces_it_and_by_a_test(self):
-        problems, waiting = [], []
+        found = []
         for cid, row in controls().items():
             files = [s for s in spans(row[3] + " " + row[5])
                      if s.startswith(STUDIO_FOLDERS + ("Assets/Tests/",)) and re.fullmatch(r"[\w./-]+\.\w+", s)]
-            missing = [f for f in files if not (ROOT / f).exists() and not (TEMPLATE / f).exists()]
-            waiting += [still_to_come(f) for f in missing if still_to_come(f)]
-            problems += ["%s: %s is not there" % (cid, f) for f in missing if not still_to_come(f)]
+            here = [base / f for f in files for base in (ROOT, TEMPLATE) if (base / f).is_file()]
+            found += [("%s: %s is not there" % (cid, f), still_to_come(f)) for f in files
+                      if not (ROOT / f).exists() and not (TEMPLATE / f).exists()]
             if row[4] != "ON":
                 if row[5].startswith("`"):
-                    problems.append("%s is off, so its last cell says when to turn it on" % cid)
+                    found.append(("%s is off, so its last cell says when to turn it on" % cid, None))
                 continue
             if not [f for f in files if f.split("/")[-1].lower().startswith(("test_", "boottest"))]:
-                problems.append("%s is ON and names no test" % cid)
-            here = [ROOT / f if (ROOT / f).exists() else TEMPLATE / f for f in files if f not in missing]
-            if not any(re.search(r"\b%s\b" % cid, p.read_text(encoding="utf-8")) for p in here if p.is_file()) and not missing:
-                problems.append("%s: none of the files in its row names it" % cid)
-        self.judge(problems, waiting)
+                found.append(("%s is ON and names no test" % cid, None))
+            if len(here) == len(files) and not any(re.search(r"\b%s\b" % cid, p.read_text(encoding="utf-8")) for p in here):
+                found.append(("%s: none of the files in its row names it" % cid, None))
+        self.judge(found)
 
     def test_every_control_that_is_on_says_what_it_cannot_do(self):
         limits = section(read(CONTROLS), "## What the controls that are ON cannot do")
@@ -453,34 +449,29 @@ class ControlTests(Case):
 
 class LayoutTests(Case):
     def test_every_event_type_is_written_down_with_its_writer(self):
-        problems, waiting = [], []
-        table = {}
+        found, table = [], {}
         for kind, where, writers, fields in event_rows():
             self.assertNotIn(kind, table, "twice")
             table[kind] = (where, spans(writers), set(re.findall(r"`(\w+)`", fields)))
         for kind, files in types_in_code().items():
             if kind not in table:
-                problems.append("%s (%s) is not in the table" % (kind, ", ".join(sorted(files))))
+                found.append(("%s (%s) is not in the table" % (kind, ", ".join(sorted(files))), None))
         for kind, (where, writers, fields) in table.items():
             if (where == "trace") != (kind in factory_common.TRACE_TYPES):
-                problems.append("%s goes to the other file" % kind)
+                found.append(("%s goes to the other file" % kind, None))
             there = [w for w in writers if (ROOT / w).is_file()]
-            waiting += [still_to_come(w) for w in writers if w not in there and still_to_come(w)]
-            problems += ["%s: %s is not there" % (kind, w) for w in writers if w not in there and not still_to_come(w)]
-            for w in there:
-                if kind not in re.findall(EVENT_TYPE, read(w)):
-                    problems.append("%s does not write %s" % (w, kind))
-            for w in written().get(kind, {}):
-                if w not in writers and not w.startswith((".claude/agents/", ".claude/skills/")):
-                    problems.append("%s writes %s, and the table does not say so" % (w, kind))
-            text = "\n".join(read(w) for w in there)
+            found += [("%s: %s is not there" % (kind, w), still_to_come(w)) for w in writers if w not in there]
+            found += [("%s does not write %s" % (w, kind), None) for w in there if kind not in re.findall(EVENT_TYPE, read(w))]
+            found += [("%s writes %s, and the table does not say so" % (w, kind), None) for w in written().get(kind, {})
+                      if w not in writers and not w.startswith((".claude/agents/", ".claude/skills/"))]
             if len(there) == len(writers):
-                problems += ["%s: nothing in %s says %s" % (kind, ", ".join(writers), f) for f in fields
-                             if not re.search(r"\b%s\b" % f, text)]
+                text = "\n".join(read(w) for w in there)
+                found += [("%s: nothing in %s says %s" % (kind, ", ".join(writers), f), None) for f in fields
+                          if not re.search(r"\b%s\b" % f, text)]
             if kind != "control.blocked":  # its fields differ with each refusal, and the table says so
-                for w, given in written().get(kind, {}).items():
-                    problems += ["%s: %s also gives %s" % (kind, w, f) for f in given - fields]
-        self.judge(problems, waiting)
+                found += [("%s: %s also gives %s" % (kind, w, f), None) for w, given in written().get(kind, {}).items()
+                          for f in given - fields]
+        self.judge(found)
 
     def test_the_words_of_an_event_are_the_codes(self):
         cells = {r[0].strip("`"): set(spans(r[1])) for r in rows(section(read(LAYOUT), "## The event log"))}
@@ -501,7 +492,7 @@ class LayoutTests(Case):
         table = {name for r in rows(section(read(LAYOUT), "## The environment variables")) for name in spans(r[0])}
         used = {name for name in variables() if not name.startswith(("DOTNET_", "MSBUILD"))}  # dotnet's own, for dotnet
         self.assertEqual(sorted(used - table), [])
-        self.judge([] if waiting_for() else table - used, waiting_for())
+        self.judge_when_all_is_here(["%s is in the table and in no file" % name for name in table - used])
 
     def test_every_route_of_the_dashboard(self):
         if still_to_come("dashboard/server.py"):
@@ -549,9 +540,7 @@ class WordTests(Case):
         self.assertTrue(section(read(SEAMS), "## Faults of Godot 4.8.0 and how we stay clear of them"))
 
     def test_nothing_is_still_to_come(self):
-        if waiting_for():
-            self.skipTest("still to come: " + ", ".join(waiting_for()))
-        self.assertEqual(COMING, (), "all of it is here now: make COMING an empty tuple")
+        self.judge_when_all_is_here(["all of it is here now: make COMING an empty tuple"] if COMING else [])
 
 
 if __name__ == "__main__":
