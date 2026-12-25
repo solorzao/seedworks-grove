@@ -2157,7 +2157,7 @@ function became({ key, slug, w, id = w && w.id, tickets }) {
   }
   const x = experimentOf(slug, id);  // its plan, or its versions
   if (!x || x.problem) return away(id, (y) => y.experiments.problems.concat(x ? [x.problem] : []));
-  if (!w && key.startsWith("run/") && x.status === "ran") return { head: id + " has run" };
+  if (!w && key.startsWith("run/") && (x.status === "ran" || underWay(slug))) return { head: x.status === "ran" ? id + " has run" : "Claude Code is at work on this game now" };
   if (!w && ["approved", "ran"].includes(x.status)) return { by: x.by, did: "said yes to the plan of " + id };
   return x.status === "decided" ? { by: x.by, did: x.decision.choice === "none" ? "kept the game as it was" : "picked version " + x.decision.choice } : x.status === "abandoned" ? { head: x.id + " was given up" }
     : { head: x.id + " does not wait for you any more", text: asText(experimentWords(x, s.stopped)) };
@@ -2502,7 +2502,7 @@ function hand(e) {
     past.length = 0;
     lastLook = new Date(now).toISOString();  // the person is at it, and what came in stays a line of the path: see handy
     if (studio) render();
-    const again = !used.isConnected && document.activeElement.dataset.key === used.dataset.key;  // a button in the drawer, that was only drawn anew: the press is for it
+    const again = !!used.dataset.key && document.activeElement.dataset.key === used.dataset.key;  // a button in the drawer that was only drawn anew: the press is for it
     if (told && (used === document.body || !(used.isConnected || again))) {
       toOpen("instant");
       if (e.key === "Enter" || e.key === " ") e.preventDefault();

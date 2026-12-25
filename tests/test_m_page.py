@@ -266,7 +266,7 @@ class TestPageFile(unittest.TestCase):
         # An answer that stood there goes, and leaves no line. Nobody has read the card that comes: no key and no click may fall on it.
         steps = ["told = just, used = document.activeElement;", "firstLook = !lastLook;", "since = lastLook || new Date(now - 864e5).toISOString();", "if (told) putAway();",
                  'if (past.length) path.classList.add("moved");', "past.length = 0;", "lastLook = new Date(now).toISOString();", "if (studio) render();",
-                 "const again = !used.isConnected && document.activeElement.dataset.key === used.dataset.key;",  # a button in the drawer, drawn anew: the first Enter on it did nothing
+                 "const again = !!used.dataset.key && document.activeElement.dataset.key === used.dataset.key;",  # a button in the drawer, drawn anew: the first Enter on it did nothing
                  "if (told && (used === document.body || !(used.isConnected || again))) {", 'toOpen("instant");', 'if (e.key === "Enter" || e.key === " ") e.preventDefault();',
                  'if (path.matches(".moved")) setTimeout(() => path.classList.remove("moved"), 1000);', "if (now - before < 1e4 && lastLook) return;"]
         self.assertEqual(sorted(steps, key=hand.index), steps)
@@ -406,7 +406,7 @@ class TestPageFile(unittest.TestCase):
         self.assertRegex(self.page, r'\n  "try-out": \(slug, id\) => \["Have it tried out", "[^"]+", COMMANDS\.experiment\(slug, id\)\[2\]\],\n')
         self.assertIn('...whose(x.by, "said yes to this plan"), ". Nobody has tried it out since."', stops)
         became = self.made("became")
-        words = ['if (!w && key.startsWith("run/") && x.status === "ran") return { head: id + " has run" };', 'if (!w && ["approved", "ran"].includes(x.status))']  # the card did not wait for the yes
+        words = ['if (!w && key.startsWith("run/") && (x.status === "ran" || underWay(slug))) return { head: x.status === "ran" ? id + " has run" : ', 'if (!w && ["approved", "ran"].includes(x.status))']  # the card did not wait for the yes
         self.assertEqual(sorted(words, key=became.index), words)
         self.assertIn("| `approved` | `run` |", (PAGE.parents[2] / ".claude" / "skills" / "run-experiment" / "SKILL.md").read_text(encoding="utf-8"))  # so that is what the command does
 
