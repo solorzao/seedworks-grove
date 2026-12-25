@@ -242,8 +242,6 @@ class EngineTests(unittest.TestCase):
         parents = {written.get(name.lower()): written.get(parent.lower()) for name, parent in self.parents.items()}
         scripts = {path.stem: set(re.findall(r"^\s*public [^(={;\n]*?(\w+)\s*[(={;]", path.read_text(encoding="utf-8"), re.M))
                    for path in (TEMPLATE / "Assets").rglob("*.cs")}
-        if "BugReporter" not in scripts:
-            scripts["SimRunner"].add("Paused")  # it gets this together with the window for a bug report
 
         def members(name):
             found = set()

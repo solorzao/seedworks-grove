@@ -1092,6 +1092,7 @@ class CommandTests(TempFolder):
     def test_problems(self):
         for args, godot_bin, said in ((("play", TEMPLATE), None, "GODOT_BIN is not set"),
                                       (("setup", TEMPLATE), self.tmp / "no", "GODOT_BIN does not exist"),
+                                      (("setup", TEMPLATE), self.tmp, "GODOT_BIN names a folder"),
                                       (("setup", self.tmp), sys.executable, "is not a Godot game of this studio"),
                                       (("edit", TEMPLATE, "Assets/Editor/no.gd"), sys.executable, "Assets/Editor/no.gd is not there"),
                                       (("play", TEMPLATE, "--variant", "E-0001/a"), sys.executable, "--tuning and --variant belong together"),

@@ -1174,6 +1174,7 @@ class OtherToolsBrokenTests(MalformedBase):
     # hook -> (the call it is told of, what a sound one answers): exit code and the beginning of what it says.
     ASKED = {"protect_tests.py": (("PreToolUse", "Edit", {"file_path": "tests/x.py"}), (2, "BLOCKED [C5] ")),
              "shell_guard.py": (("PreToolUse", "Bash", {"command": "echo x > tests/x.py"}), (2, "BLOCKED [C5] ")),
+             "session_facts.py": (("SessionStart", "", {}), (0, "")),
              "emit_event.py": (("PostToolUse", "Edit", {"file_path": "x.cs"}), (0, "")),
              "budget_guard.py": (("PreToolUse", "Edit", {"file_path": "x.cs"}), (2, "BLOCKED [C14]"))}  # after the call above, with a cap of 1
 
@@ -1211,7 +1212,7 @@ class OtherToolsBrokenTests(MalformedBase):
             with self.subTest(sound=sound):
                 wanted = {"protect_tests.py": ("C5", None), "shell_guard.py": ("C5", None), "emit_event.py": (None, None), "budget_guard.py": ("C14", 1)}
                 self.assertEqual([(e["control"], e["data"].get("cap")) for e in self.log()],
-                                 [wanted[hook] for hook in self.ASKED if hook in self.hooks])
+                                 [wanted[hook] for hook in self.ASKED if hook in self.hooks and hook in wanted])
                 self.assertEqual({e["project"] for e in self.log()}, {"demo"})
 
     def broken(self, path):

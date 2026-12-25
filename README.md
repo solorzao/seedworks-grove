@@ -100,8 +100,10 @@ session's one repository. With a second one they stay away without a word. The s
 writes down no decision; when you add one later, it notices a few minutes late.
 
 **3. Bring the work home.** What was not pushed, that is sent to GitHub, is lost with that computer. Say yes when
-Claude asks whether to push. There is no screen either: say "I want to play", and Claude gives you the lines
-that fetch the work to your own computer and open the game there.
+Claude asks whether to push it to `main`: the next session in the cloud goes on from there, and so does your own
+computer. The other way round it is the same: the cloud sees what you did at home once it is pushed. There is no screen
+either: say "I want to play", and Claude gives you the lines that fetch the work to your own computer and open the game
+there.
 
 ## How a game comes to be
 
@@ -110,9 +112,9 @@ a guard stops an agent that tries.
 
 | Step | What happens |
 |------|--------------|
-| `/new-game` | makes `games/<name>` with a playable Pong in it, and a map of what a small game needs |
-| Your idea | you write it down in your own words, in three files in `games/<name>/docs/`: `concept.md` says what the game is, `design.md` how it plays, `kill-criteria.md` what would make you stop. Or type `/map`: Claude asks you and puts in what you said, word for word. The designer asks questions and writes none of it for you |
-| `/gate concept` | asks which parts of the map your game needs, then shows you a short brief. **You say: approve, reject (not done yet) or kill (the game stops, and nothing is deleted)** |
+| `/new-game Frog Hop` | makes a folder in `games/` with a playable Pong in it, and a map of what a small game needs. Say behind the name what your game is, and Claude writes that down too |
+| Your idea | you say it in your own words. Claude suggests which parts of the map your game needs, for your yes, asks you a few questions, all in one message if you like, and puts in what you said, word for word. It lies in three files in `games/<name>/docs/`: `concept.md` says what the game is, `design.md` how it plays, `kill-criteria.md` what would make you stop. The designer asks questions and writes none of it for you |
+| `/gate concept` | shows you a short brief of what the game is to be. **You say: approve, reject (not done yet) or kill (the game stops, and nothing is deleted)** |
 | The plan | Claude offers it once you have approved the concept. The tech lead turns the design into numbered rules, and those into tickets: small pieces of work. **You read them and say yes, or what to change** |
 | `/build games/<name>` | takes every ticket that is ready from beginning to end, or one, with `T-0001` behind it. QA, the agent for the tests, writes tests that fail, the builder makes them pass, a reviewer reads the change, QA looks again, every check runs, and only then the game changes. You are not asked in between |
 | `/playtest games/<name>` | **you play** and say what felt good, bad or confusing |
@@ -130,23 +132,28 @@ python tools/godot_run.py play games/my-game
 ```
 
 Put the name of your game in the place of `my-game`. It builds the newest state and opens the window. In the small Pong
-W and S or the arrow keys move the left paddle. F3 shows a line with the inner workings, F4 is slow motion,
-F9 reports a bug: write one line, press Enter, and the game keeps what it takes to play the bug again. When you
-close the game, the line `New bug report:` names the folder.
+W and S or the arrow keys move the left paddle. F3 shows and hides the small line at the top left, which is for us.
+F4 is slow motion, F9 reports a bug: write one line, press Enter, and the game keeps what it takes to play the bug
+again. When you close the game, the line `New bug report:` names the folder.
 
 ## Look at the state
 
 Claude Code fills its window. Type these in a second one, in the same folder:
 
 ```powershell
-python dashboard/server.py                                          # prints the address of the dashboard
 python tools/demo_studio.py --out C:/temp/demo-studio               # a pretend studio, to look around first
 python tools/game_map.py show --project-dir games/my-game           # what the game has and what it lacks
 python tools/checks.py games/my-game --godot                        # is the game sound? (C7, C8, C9, C25, C27, C28)
 ```
 
-The dashboard shows your games, what waits for you, and one next step. You can say yes or no there too. In the
-cloud ask Claude instead: "where does the game stand?"
+The dashboard is a page that shows your games, what waits for you, and one next step. You can say yes or no there too:
+
+```powershell
+python dashboard/server.py
+```
+
+It prints the address of the page and goes on running, so this window takes no more lines until you press Ctrl and C. In
+the cloud ask Claude instead: "where does the game stand?"
 
 ## Where things are
 

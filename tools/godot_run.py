@@ -267,6 +267,8 @@ def binary():
     value = os.environ.get("GODOT_BIN")
     if not value:
         return None
+    if Path(value).is_dir():
+        raise Problem(f"GODOT_BIN names a folder, and it has to name the program in it (on Windows the file that ends in _console.exe): {value}")
     if not Path(value).is_file():
         raise Problem(f"GODOT_BIN does not exist: {value}")
     return value
@@ -372,12 +374,12 @@ def _aside(project_dir, name):
     path, away = Path(project_dir) / name, Path(project_dir).parent / (name + ".aside")
     there = path.exists()
     if there:
-        path.replace(away)
+        records._past_a_meeting(lambda: path.replace(away))  # a virus scanner looks at a file that was just made
     try:
         yield
     finally:
         if there and not path.exists():
-            away.replace(path)
+            records._past_a_meeting(lambda: away.replace(path))
 
 
 def _failed(folder, name):
@@ -664,7 +666,7 @@ def _game(game_dir, is_set_up=False):
 def _godot():
     godot = binary()
     if godot is None:
-        raise Problem("GODOT_BIN is not set. Set it to the path of Godot's .NET build")
+        raise Problem("GODOT_BIN is not set. Set it to the path of Godot's .NET build, as README.md says, and open a new window after that")
     return godot
 
 
@@ -986,8 +988,9 @@ def _screen():
 
 
 def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
-    """Play a copy of the game for so many ticks with nobody at the keys, and save what its window shows then. Returns what
-    was wrong meanwhile, or None. The picture is saved all the same: it may show what was wrong."""
+    """Play a copy of the game for so many ticks with nobody at the keys, and save what its window shows then. On Windows and
+    on a Mac the window opens for a moment. Returns what was wrong meanwhile, or None. The picture is saved all the same: it
+    may show what was wrong."""
     game, godot, file = _game(game_dir), _godot(), Path(file).resolve()
     if file.suffix != ".png":
         raise Problem(f"{file.name} does not end in .png, and nothing else is written")

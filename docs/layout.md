@@ -57,6 +57,7 @@ docs/
   plans/                     what was planned, and decided on the way
 games/                       the games, one folder each
 hooks/                       started by Claude Code at every tool call (.claude/settings.json)
+  session_facts.py           when a session begins: tells Claude whether this is the cloud, and whether .NET and Godot are there
   protect_tests.py           before an edit: which files this role may not write (C3, C5, C12, C14, C16, C24, C25, C27, C28)
   shell_guard.py             before a shell command: the same rules for the files it would write, what only the
                              person records, and who may do what with git (C3, C5, C12, C16, C19, C24, C25, C27, C28)

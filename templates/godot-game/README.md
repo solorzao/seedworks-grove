@@ -76,9 +76,16 @@ keyboard / voice / network  ->  Command  ->  World.Step(commands)  ->  state  ->
 
 ## Running the checks
 
+In the studio's folder:
+
 ```powershell
 python tools/checks.py <this game dir>            # C7 static gate, C8 boot smoke, C9 determinism, C25 request contract, C27 experiment contract, C28 map contract
 python tools/checks.py <this game dir> --godot    # also starts the game in Godot and runs the boot test (needs GODOT_BIN)
+```
+
+In this game's folder:
+
+```powershell
 dotnet run --project SimTests                     # unit tests only
 dotnet run --project SimTests -- --smoke --ticks=600
 dotnet run --project SimTests -- --replay=tests/tapes/sample.json

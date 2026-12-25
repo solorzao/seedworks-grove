@@ -32,10 +32,11 @@ Only Godot writes `project.godot`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.lmba
 - A game: `python tools/checks.py <game> --godot`. Only the last line `RESULT: PASS` is a pass. What starts Godot takes minutes: give it ten (`timeout: 600000`).
 - The studio's own tools: `python tests/side_by_side.py` runs every test and takes long (`run_in_background`, `timeout: 7200000`), `python tests/side_by_side.py --only test_a_tickets` one file of them.
 - `GODOT_BIN` names Godot's .NET build; on Windows the file that ends in `_console.exe`.
+- Write every folder out in a command. With a variable in it Claude Code asks the person before it runs.
 
 ## Git
 - `log/events.jsonl` holds every decision. Commit it at once, together with exactly the files that were decided on, and call it saved only after that. `.studio/` holds only traces and is not kept.
 - Only you commit; a hook refuses it to the studio's agents, who save their work with `tools/worktree.py`. A game that lies outside the studio has a repository of its own: its files are committed there (`git -C "<game>"`), and the log here.
 - A click on the dashboard commits nothing. When a session begins, and when they say that they clicked, look at `git status --short` and commit what the click wrote.
-- In the cloud (`CLAUDE_CODE_REMOTE` is `true`) whatever is not pushed is lost with the machine: say so, and push when the person says yes.
+- In the cloud (`CLAUDE_CODE_REMOTE` is `true`; the first lines of a session say it) whatever is not pushed is lost with the machine. Say so, and ask whether you may push it to `main`, the studio's main version on GitHub: the next session begins with that, and so does their own computer, but not with a branch of this session. On their yes `git push origin HEAD:main`. When `main` has moved on, `git pull --no-rebase origin main` first. At home offer the same when they want to go on in the cloud.
 - The hooks run only when Claude Code was started in this folder, and in the cloud only in a session with this one repository. Without them no ticket gets its copy, and no decision can be recorded in this conversation.
