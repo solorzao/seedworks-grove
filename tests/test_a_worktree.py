@@ -506,8 +506,8 @@ class SaveTests(Repos):
         cases = {
             "tests/expected.json": ("C5", "changed"), "tests/new.json": ("C5", new), "SimTests/Tests.cs": ("C5", "gone"),
             "Assets/Tests/BootTest.cs": ("C5", "changed"), "SimTests/SimTests.csproj": ("C5", "changed"), "Assets/a.props": ("C5", new),
-            "docs/spec.md": ("C3", "gone"), "requests/R-0001.json": ("C3", new), "game.json": ("C3", "changed"), "Assets/tuning.json": ("C3", new),
-            "game-map.json": ("C3", new), ".claude/settings.json": ("C3", new), "tests/a.tres": ("C5", new),
+            "docs/spec.md": ("C3", "gone"), "requests/R-0001.json": ("C25", new), "game.json": ("C3", "changed"), "Assets/tuning.json": ("C27", new),
+            "game-map.json": ("C28", new), ".claude/settings.json": ("C3", new), "tests/a.tres": ("C5", new),
         }
         for name, (control, what) in cases.items():
             with self.subTest(name):
@@ -519,7 +519,7 @@ class SaveTests(Repos):
                 said = self.no("save", "T-0001", "-m", "x", role="builder", says="BLOCKED [%s] T-0001 was not saved" % control)
                 self.assertRegex(said, r"(?m)^  %s +%s +%s$" % (control, what, re.escape(name)))
                 self.assertNotIn("fine.cs", said)
-                self.assertIn("If qa wrote them, qa saves them first.", said)
+                self.assertEqual("If qa wrote them, qa saves them first." in said, control in ("C3", "C5"))  # the others qa may not write either
                 self.assertEqual(self.git("rev-parse", "HEAD", at=self.copy), self.first)
                 self.assertEqual(self.git("diff", "--cached", "--name-only", at=self.copy), "", "nothing is left in git's index")
                 self.assertEqual((self.copy / name).exists(), what != "gone", "the files stay as they were found")
