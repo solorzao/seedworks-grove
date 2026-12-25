@@ -21,6 +21,7 @@ from test_m_studio_view import ViewBase  # noqa: E402
 import experiment_schema  # noqa: E402
 import game_map  # noqa: E402
 import map_schema  # noqa: E402
+import request_schema  # noqa: E402
 import studio_events  # noqa: E402
 import ticket  # noqa: E402
 
@@ -231,6 +232,26 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('ran = controls.filter((c) => c.status === "pass" && !old.includes(c))', self.made("gateCard"))
         self.assertIn('checks.verdict === "PASS" && old.length ? OLD_PASS : VERDICT[checks.verdict]', self.page)  # and in Health
 
+    def test_a_game_that_was_not_started_is_not_said_to_start(self):
+        """C8 passes without --godot too, and /playtest asks for no more. Such a game may not even build."""
+        tool = (PAGE.parents[2] / "tools" / "checks.py").read_text(encoding="utf-8")
+        rule = re.search(r'\nconst notStarted = \(c\) => c\.id === "C8" && c\.status === "pass" && c\.summary\.endsWith\("([^"]+)"\);\n', self.page)
+        self.assertIn('    else:\n        parts.append("%s")\n    return "pass", "; ".join(parts)\n' % rule.group(1), tool)  # the last words of that pass
+        self.assertIn('\nconst asks = (c) => notStarted(c) ? "The game keeps its rules" : wordsFor(ASKS, c.id, capital(c.name));\n', self.page)
+        self.assertEqual(len(re.findall(r"wordsFor\(ASKS|\bASKS\[", self.page)), 1)  # nobody takes a check's name past it
+        card = self.made("gateCard")
+        for use, place in (("name = asks, ", card), ("some.map(asks)", self.made("checkNews")), ('el("b", "", asks(c))', self.section("health")),
+                           ('  "check.run": (e, f) => has(ASKS, e.control) && has(CHECK_CHIP, e.status) && asks({ ...e, id: e.control, name: e.control }) + ', self.page)):
+            self.assertIn(use, place)
+        self.assertIn('[ran.some(notStarted) ? tick(null, "Whether it starts in Godot") : null, old.map(', card)  # the first of what is not checked
+        self.assertNotIn("notStarted", self.made("weigh"))  # beside the buttons it counts as passed: else the card would be white after every /playtest
+
+    def test_a_check_is_said_to_look_at_no_more_than_it_does(self):
+        """C7 builds the rules with their tests. The whole game is built for C8 alone, and that may say at the same time that it does not build."""
+        tool = (PAGE.parents[2] / "tools" / "checks.py").read_text(encoding="utf-8")
+        self.assertIn('"""Build SimTests once per invocation, ', tool)
+        self.assertIn('\n  C7: "The code of the rules builds", C8: "The game starts and keeps its rules", ', self.page)
+
     def test_it_says_that_no_agent_starts_or_stops_by_itself(self):
         """An agent works only while the conversation that started it is open."""
         for words in ("carry on with everything else", "the work ends"):
@@ -363,7 +384,8 @@ class TestPageFile(unittest.TestCase):
         """Who is at work and what was checked stays on the computer where it was (studio_events.TRACE_TYPES). In a fresh copy of the
         studio the page said "Never checked", and that nobody was working, while a builder was at work elsewhere."""
         self.assertIn('v ? checks.verdict : "Not checked on this computer")', self.page)
-        for words in ("Never checked", "nobody is working", "Nobody is at work", "no agent is at work"):
+        self.assertIn('" passed" : "Nothing checked on this computer"]', self.made("weigh"))
+        for words in ("Never checked", "Nothing checked yet", "nobody is working", "Nobody is at work", "no agent is at work"):
             self.assertNotIn(words, self.page)
         self.assertIn("Nothing needs a yes or no, and no agent on this computer is at work. ", self.made("standing"))
         self.assertIn("No agent on this computer is at work on this game. ", self.made("buildCard"))
@@ -459,14 +481,23 @@ class TestPageFile(unittest.TestCase):
 
     def test_it_says_where_a_command_goes(self):
         self.assertIn('"opened in the studio folder (" + studio.studio.folder + ")"', self.page)
-        self.assertIn('"This one goes in a second terminal, " + inFolder()', self.page)  # the first one runs the server
         checks = self.page.split("\n  checks: (slug) => {\n")[1].split("\n  },\n")[0]
+        self.assertIn('"This one goes in a second window of PowerShell, " + inFolder()', checks)  # the first one runs the server
         self.assertIn("const { folder, terminal = folder } = gameOf(slug) || {};", checks)  # a shell reads more signs than Claude Code does
         self.assertIn("(terminal ? '\"' + terminal + '\"' : ", checks)
+        self.assertNotRegex(self.page, r"\b(?:a|second) terminal\b")  # README.md calls it PowerShell, and so does the page
+
+    def test_the_checks_that_it_offers_start_the_game(self):
+        """The panel promises that they say whether the game starts. Without --godot they pass for a game that cannot be built."""
+        checks = self.page.split("\n  checks: (slug) => {\n")[1].split("\n  },\n")[0]
+        self.assertIn('"They say whether the game still builds, starts and keeps its records in order. ', checks)
+        self.assertRegex(checks, r'\["python tools/checks\.py " \+ \(terminal \? .+ : "<the game\'s folder>"\) \+ " --godot", ')
+        self.assertIn('add_argument("--godot", ', (PAGE.parents[2] / "tools" / "checks.py").read_text(encoding="utf-8"))
+        self.assertIn(' The command prints nothing until it has finished, and that can take some minutes."', checks)  # or it looks as if it hung
 
     def test_the_server_is_started_again_on_the_port_the_page_asks(self):
         """A page of another port would wait for ever for the server that the plain command starts."""
-        port = re.search(r'location\.port === "(\d+)" \? \[" " \+ again \+ " in a terminal in the studio folder: "', self.page).group(1)
+        port = re.search(r'location\.port === "(\d+)" \? \[" " \+ again \+ " in PowerShell, in the studio folder: "', self.page).group(1)
         self.assertIn('"--port", type=int, default=%s)' % port, (PAGE.parents[1] / "server.py").read_text(encoding="utf-8"))
 
     def test_the_sample_it_speaks_of_is_the_one_a_new_game_gets(self):
@@ -541,6 +572,33 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('SLUG.test(slug) ? el("div", "note", label, note) : null', card)
         self.assertIn("foot(SLUG.test(slug) ? row : null, ", card)  # no button that is always refused
 
+    def test_a_brief_is_read_without_the_signs_it_is_written_with(self):
+        """The producer writes it in Markdown. To a person who cannot program, rows of "|" and "---" and stars round the words say nothing."""
+        self.assertIn('el("div", "paper f", briefLines(brief).map((line) => ', self.made("gateCard"))  # and it is still text
+        made = self.made("briefLines")
+        fence, dashes = (re.compile(re.search(rule, made).group(1)) for rule in (r"if \(/(.+)/\.test\(raw\)\) return \[\];", r"cell && !/(.+)/\.test\(cell\)\);"))
+        pairs = re.findall(r'\.replace\(/(.+?)/g, "\$1"\)', made)  # bold, code and links
+
+        def plain(line):
+            for pair in pairs:
+                line = re.sub(pair, r"\1", line)
+            return line
+        for written, read in (("**In short:** run `checks.py`, **then** decide.", "In short: run checks.py, then decide."), ("**`a.md` in bold**", "a.md in bold"),
+                              ("- [concept.md](../concept.md), [design.md](../design.md) (under Mechanics)", "- concept.md, design.md (under Mechanics)"),
+                              *((as_it_is, as_it_is) for as_it_is in ("Press ` to open it.", "2 ** 3 is 8, 3 ** 3 is 27", "[ ] open, [x] done", "<b>no markup</b>")),
+                              ("`Assets/**/*.cs` and `Sim/**/*.cs`", "Assets/**/*.cs and Sim/**/*.cs")):
+            self.assertEqual(plain(written), read)
+        for line, drawn in (("```", True), ("  ```json", True), ("```x``` is said", False), ("Press ` twice", False)):
+            self.assertEqual(bool(fence.search(line)), drawn, line)
+        for cell, drawn in (("---", True), (":--:", True), ("-", True), ("-5", False), ("a - b", False)):
+            self.assertEqual(bool(dashes.search(cell)), drawn, cell)
+        self.assertIn('if (!line.trimStart().startsWith("|")) return [line];', made)  # a "|" inside a sentence makes no table of it
+        cells = re.search(r'line\.split\(/(.+?)/\)\.map\(\(cell\) => cell\.replaceAll\("\\\\\|", "\|"\)\.trim\(\)\)', made).group(1)
+        self.assertEqual(re.split(cells, r"| a \| b | c |"), ["", r" a \| b ", " c ", ""])  # "\|" is that sign itself, inside a cell
+        self.assertIn('return first ? ["- " + first + (others.length ? ": " + others.join(", ") : "")] : [];', made)
+        for wild in (" " * 20000, "*" * 20000, "`" * 20000, "**a" * 7000, "[" * 20000, "[a](" * 5000, "](" * 10000, "-" * 20000 + "x"):  # one that goes back again and again would stand still here
+            plain(wild), fence.search(wild), dashes.search(wild)
+
     def made(self, name):
         """The lines of one function of the page."""
         return self.page.split("\nfunction %s(" % name)[1].split("\n}\n")[0]
@@ -583,6 +641,60 @@ class TestPageFile(unittest.TestCase):
         written = re.findall(r'(?:emit|_log)\(\s*(?:project_dir, )?"([a-z.]+)"', code) + re.findall(r"emit --type ([a-z.]+)", words)
         self.assertEqual((len(told), set(told) - set(written)), (12, set()))
 
+    def test_the_news_tell_only_what_still_is_so(self):
+        """The last lines of the log hold more: that a ticket was blocked, which is done by now, and that a test failed in a ticket's own
+        copy, where it has to fail at first."""
+        news, kinds = self.section("news"), self.page.split("\nconst NEWS = {\n")[1].split("\n};")[0]
+        self.assertEqual(re.findall(r'^  "([a-z.]+)": ', kinds, re.M), ["ticket.done", "ticket.blocked", "bug", "experiment.ran", "experiment.applied"])  # no check among them
+        self.assertIn('for (const n of studio.news) if (has(NEWS, n.kind) && n.ts > since) { const key = n.project + "/" + n.kind; ', news)  # two games never share a line
+        self.assertIn("s.checks.controls.filter((c) => c.ts > since && !outOfDate(s, c));\n    if (last.length) line(slug, last, checkNews(last));\n", news)  # what Health has, and nothing that a damaged file overtook
+        self.assertEqual(re.findall(r"studio\.recent\b[^;]*;", news), [  # the last lines are only counted
+            "studio.recent.at(-1);", 'studio.recent.filter((e) => e.ts > since && who(e) !== "You" && !told.has(e.ts)).length : 0;'])
+
+    def test_an_older_server_is_not_told_as_no_news(self):
+        self.assertIn("\n  if (!studio.games.length || !studio.news) return null;", self.section("news"))  # else: "Nothing that you need to know."
+
+    def test_what_is_damaged_is_not_told_as_no_news(self):
+        """The server reads the news out of the games' files. From a game that cannot be read there are none, whatever happened in it."""
+        news = self.section("news")
+        self.assertIn("hurt: allDamaged().length > 0, ", news)
+        self.assertIn(': el("p", "small", d.hurt ? "Something is damaged, so there may be news that this page cannot show." : "Nothing that you need to know."),', news)
+        self.assertEqual(self.page.count('"Nothing that you need to know."'), 1)
+
+    def test_the_news_say_what_happened_where_and_when(self):
+        news, kinds, checks = self.section("news"), self.page.split("\nconst NEWS = {\n")[1].split("\n};")[0], self.made("checkNews")
+        for words in ('plural(n, "ticket") + " done"', 'plural(n, "ticket") + " blocked"', 'plural(n, "bug") + " found"', '(n === 1 ? "An experiment has" : n + " experiments have") + " run"', '"New numbers in the game"'):
+            self.assertIn(words, kinds)
+        for words in ('bad.length + " of " + all + " failed", names(bad)', '(last.length - not.length) + " of " + all + " passed", "Not checked: " + names(not)', 'all + " passed", ""'):
+            self.assertIn(words, checks)
+        self.assertIn("[...x.told, (gameOf(x.slug) || { title: x.slug }).title, when(x.ts)]", news)
+        self.assertIn("ts: some.map((x) => x.ts).sort().pop() });", news)  # a line has the time of the newest thing in it
+        self.assertIn('d.first ? "Since yesterday" : "While you were away"', news)  # on a first visit nobody was away
+
+    def test_the_news_begin_with_what_went_wrong(self):
+        """Only five have their place. A check that failed must not be the one that is left out, and the rest is counted."""
+        news = self.section("news")
+        order = 'list.sort((a, b) => (b.told[0] === "bad") - (a.told[0] === "bad") || (a.ts < b.ts ? 1 : -1));'
+        self.assertIn(order, news)
+        self.assertLess(news.index(order), news.index("list.slice(0, MOST_NEWS)"))
+        self.assertIn("\nconst MOST_NEWS = 5;\n", self.page)
+        self.assertIn("more: list.length - MOST_NEWS, ", news)
+        self.assertIn('d.more > 0 ? el("p", "small", "And " + plural(d.more, "more thing") + ".") : null', news)
+        for kind in ("ticket.blocked", "bug"):
+            self.assertRegex(self.page, r'\n  "%s": \(n\) => \["bad", ' % re.escape(kind))
+        self.assertIn('return bad.length ? ["bad", ', self.made("checkNews"))
+
+    def test_the_names_of_things_in_the_news_do_not_run_together(self):
+        """A title holds commas of its own, and so does "Same moves, same game"."""
+        self.assertIn('some.map((n) => n.text || n.id).join("; ").replace(/([.?!]); /g, "$1 ")', self.section("news"))  # and no "?;"
+        self.assertIn('some.map(asks).join("; ")', self.made("checkNews"))
+        self.assertNotIn('join(", ")', self.section("news") + self.made("checkNews"))
+
+    def test_the_small_steps_are_counted_only_when_all_of_them_are_known(self):
+        """The server hands over the last 50 lines of the log. In three days there were more, and nobody here knows how many."""
+        self.assertIn("steps = oldest && oldest.ts <= since ? studio.recent.filter(", self.section("news"))
+        self.assertIn('d.steps ? "And " + plural(d.steps, "small step") : "See all that happened"', self.section("news"))
+
     def test_a_long_title_of_a_ticket_can_be_read_to_its_end(self):
         work = self.page.split('\nsection("work"')[1].split("\n});\n")[0]
         self.assertIn('longText("p", "", t.title || "(no title)", ', work)  # it brings "Show all" along
@@ -594,6 +706,20 @@ class TestPageFile(unittest.TestCase):
             self.assertIn('x.status === "%s"' % status, words)
         self.assertNotRegex(words, r": x\.status\b")  # an older one that is still open has them too
         self.assertIn('x.applied ? x.lost ? "." : ", and it is in the game."', words)  # not while the file it went into is gone
+
+    def test_a_version_is_told_in_the_words_of_its_plan(self):
+        """Each has one plain sentence in the record. "Log speed 110 instead of 150" alone does not tell anybody what to look for."""
+        card = self.made("experimentCard")
+        self.assertIn('tries = wordsFor(x.tests || {}, v, ""), first = tries || numbers;', card)  # an older server hands none over: then the numbers stand there
+        self.assertIn('el("b", "", "Version " + v), first ? el("span", "f", first) : null), tries && numbers ? el("p", "soft small f", capital(numbers) + ".") : null]', card)
+
+    def test_it_says_what_the_numbers_of_an_experiment_are(self):
+        """They count the whole time that the script played, with many rounds in it. Read as those of one round, they make a better version look worse.
+        But a plan can ask for the rows in a round too, a "ratio" of two counters. So the page must not say either that none of them is for one round."""
+        card = self.made("experimentCard")
+        self.assertIn('tick(true, "A small script played each version by itself, always for the same time. The numbers are averages for that whole time, and many rounds can fit into it.")', card)
+        self.assertIn("ratio", experiment_schema.KINDS)
+        self.assertIn('el("div", "wide", x.table ? part("The numbers", ', card)  # in half of the card its last column was out of sight
 
     def test_an_approval_is_told_without_the_tools_id_for_the_choice(self):
         tool = (PAGE.parents[2] / "tools" / "request.py").read_text(encoding="utf-8")
@@ -608,6 +734,15 @@ class TestPageFile(unittest.TestCase):
         for text in (parts, self.made("requestPanel")):
             self.assertNotIn(" yet", text)
         self.assertIn('r.done_when.length ? part("It is done when", ', parts)
+
+    def test_a_request_ticks_only_what_a_tool_has_compared(self):
+        """A choice that is not out of the catalog is held to nothing (request_schema.catalog_problems). So nobody can say that it fits."""
+        card = self.made("requestCard")
+        self.assertIn('const compared = r.topic !== "%s";' % request_schema.UNCATALOGUED, card)
+        self.assertEqual(request_schema.catalog_problems({"topic": request_schema.UNCATALOGUED, "choice": "what no game can use"}), [])
+        self.assertIn('compared ? tick(true, "The choice fits how this game is set up") : null]', card)
+        self.assertIn('[compared ? null : tick(null, "Whether the choice fits how this game is set up", el("small", "", "The studio has no list of choices for this yet, so no tool has compared it.")), ', card)
+        self.assertEqual(self.page.count("The choice fits how this game is set up"), 1)
 
     def test_the_command_to_start_the_server_stands_whole_and_last(self):
         lost = self.page.split("\nfunction showConnection(")[1].split("\n}\n")[0]
@@ -665,6 +800,68 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(tabs, ["stages", "map", "work", "requests", "experiments", "health", "activity"])  # each has its tab in the drawer
         title = self.page.split('section("title"')[1].split("\n});\n")[0]
         self.assertIn("warnings(problems, g && g.slug)", title)  # a mistake in game.json has no section of its own: it is said here
+
+
+class TestWhatIsDamaged(ViewBase):
+    """damaged() takes the name of a file out of the tools' words. These are the tools' own words, and the page's own rules."""
+
+    def setUp(self):
+        super().setUp()
+        self.page = PAGE.read_text(encoding="utf-8")
+        self.made = self.page.split("\nfunction damaged(")[1].split("\n}\n")[0]
+        rules = re.search(r"const stray = /(.+?)/\.test\(p\), n = \(!stray && /(.+?)/\.exec\(p\) \|\| \[\]\), .*\n      const folder = \(/(.+?)/\.exec\(p\) \|\| \[\]\)\[1\];", self.made)
+        self.wrong_name, self.record, self.folder = (re.compile(rule) for rule in rules.groups())
+
+    def test_a_copy_beside_a_record_is_not_the_record(self):
+        """Explorer calls it "R-0005 - Copy.json". R-0005 itself is sound then, and Claude Code is not to be sent there."""
+        for piece, name in (("tickets", "T-0005 - Copy.md"), ("requests", "R-0005 - Copy.json"), ("experiments", "E-0003 - Copy.json"), ("experiments", "E-3.json")):
+            (self.game / piece).mkdir(exist_ok=True)
+            (self.game / piece / name).write_text("{}", encoding="utf-8")
+            problems = self.demo()[piece]["problems"]
+            self.assertTrue(any(p.startswith(name) for p in problems), problems)
+            for p in problems:
+                self.assertRegex(p, self.wrong_name)
+            (self.game / piece / name).unlink()
+        (self.game / "requests" / "R-0005.json").write_text("{", encoding="utf-8")  # but the record itself is still named by its number
+        for p in self.demo()["requests"]["problems"]:
+            self.assertNotRegex(p, self.wrong_name)
+            self.assertEqual(self.record.search(p).groups(), ("R", "0005"))
+        for line in ('add(s.tickets.problems, "a ticket", "tickets");', 'add(s.requests.problems, "a request", "requests");'):
+            self.assertIn(line, self.made)
+
+    def test_only_the_file_with_the_numbers_is_called_the_numbers(self):
+        """A record with a wrong name is not that file, and most games have none."""
+        rule = re.search(r'for \(const p of s\.experiments\.problems\) add\(\[p\], \.\.\.\(/(.+?)/\.test\(p\) \? '
+                         r'\["its numbers", "(.+?)"\] : \["an experiment", "experiments"\]\)\);', self.made)
+        self.assertEqual(rule.group(2), experiment_schema.TUNING_FILE)
+        self.experiment("E-3", "draft")
+        for p in self.demo()["experiments"]["problems"]:
+            self.assertNotRegex(p, rule.group(1))
+        (self.game / "experiments" / "E-3.json").unlink()
+        (self.game / experiment_schema.TUNING_FILE).write_text('{"fall_', encoding="utf-8")
+        problems = self.demo()["experiments"]["problems"]
+        self.assertTrue(problems)
+        for p in problems:
+            self.assertRegex(p, rule.group(1))
+
+    def test_a_folder_that_is_lost_is_named_as_that(self):
+        for name in ("tickets", "requests", "experiments"):
+            self.assertEqual(self.folder.search("the folder %s of this game cannot be opened: [Errno 2] No such file or directory" % name).group(1), name)
+        self.assertIn('folder ? "its " + folder : name, rec ? rec[1] + at + rec[2] : folder || file);', self.made)
+        self.assertIn('!list[0].names[0].endsWith(" " + list[0].files[0]);', self.page)  # and it is not "a file"
+
+    def test_files_with_a_wrong_name_are_counted(self):
+        """They have no number of their own. If nobody counted them, two of them would be "a request" and "a file"."""
+        for name in ("R-0004 - Copy.json", "R-0005 - Copy.json"):
+            (self.game / "requests" / name).write_text("{}", encoding="utf-8")
+        self.assertEqual([bool(self.wrong_name.search(p)) for p in self.demo()["requests"]["problems"]], [True, True])  # one line for each of them
+        self.assertIn("if (stray) strays[file] = (strays[file] || 0) + 1;", self.made)
+        self.assertIn('names: [...found].map(([name, file]) => strays[file] > 1 ? strays[file] + " " + file : name), ', self.made)  # "2 requests"
+
+    def test_one_file_and_many_have_the_same_words(self):
+        """One line says it of both, so it must not say "in them"."""
+        for name in ("mendStop", "mendCard"):
+            self.assertIn('"Something that waits for you may be in there', self.page.split("\nfunction %s(" % name)[1].split("\n}\n")[0])
 
 
 class TestWhatADraftLacks(ViewBase):

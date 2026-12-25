@@ -1121,14 +1121,18 @@ const wasBuilt = (slug, tickets) => playtests(slug).every(([t, , built]) => buil
 /* Where something is broken that may hold an item for the person: then what waits is not known in full. */
 const unsureOf = () => [...(studio.studio.problems.length ? ["the studio"] : []), ...studio.games.filter((g) => g.unsure).map((g) => g.title)];
 /* What is damaged: [its name for a person, its file for Claude Code], and what the tools say of it. A file's name comes from here,
-   and out of a tool's words only the number of a record: the rest of them may hold any text. */
+   and out of a tool's words only the number of a record: the rest of them may hold any text. A file with a wrong name, such as
+   "R-0005 - Copy.json", is not the record of that number, so such files are only counted. A folder that cannot be opened is
+   lost with all that is in it. */
 const RECORD = { T: ["ticket ", "tickets/", ".md"], R: ["request ", "requests/", ".json"], E: ["experiment ", "experiments/", ".json"] };
 function damaged(slug) {
-  const s = stateOf(slug), g = gameOf(slug), found = new Map(), said = [];
+  const s = stateOf(slug), g = gameOf(slug), found = new Map(), strays = {}, said = [];
   const add = (list, name, file) => {
     for (const p of list) {
-      const n = (/^(?:tickets\/)?([TRE])-(\d{4,9})\b/.exec(p) || []), rec = n[1] && RECORD[n[1]], at = rec && n[1] + "-" + n[2];
-      found.set(rec ? rec[0] + at : name, rec ? rec[1] + at + rec[2] : file);
+      const stray = /file name must look like/.test(p), n = (!stray && /^(?:tickets\/)?([TRE])-(\d{4,9})\b/.exec(p) || []), rec = n[1] && RECORD[n[1]], at = rec && n[1] + "-" + n[2];
+      const folder = (/^the folder (tickets|requests|experiments) of this game cannot be opened/.exec(p) || [])[1];
+      if (stray) strays[file] = (strays[file] || 0) + 1;
+      found.set(rec ? rec[0] + at : folder ? "its " + folder : name, rec ? rec[1] + at + rec[2] : folder || file);
       said.push(p);
     }
   };
@@ -1141,11 +1145,11 @@ function damaged(slug) {
     add(s.map.problems, "its map", "game-map.json");
     add(s.tickets.problems, "a ticket", "tickets");
     add(s.requests.problems, "a request", "requests");
-    add(s.experiments.problems, "its numbers", "Assets/tuning.json");
+    for (const p of s.experiments.problems) add([p], ...(/^tuning\.json/.test(p) ? ["its numbers", "Assets/tuning.json"] : ["an experiment", "experiments"]));
     add(s.experiments.list.filter((e) => e.problem).map((e) => e.id + ": " + e.problem), "an experiment", "experiments");
     add(s.checks.problems, "its checks", "log/events.jsonl");
   }
-  return { slug, title: slug ? (g || { title: slug }).title : "The studio", whole: !!(g && g.problem), names: [...found.keys()], files: [...new Set(found.values())], said };
+  return { slug, title: slug ? (g || { title: slug }).title : "The studio", whole: !!(g && g.problem), names: [...found].map(([name, file]) => strays[file] > 1 ? strays[file] + " " + file : name), files: [...new Set(found.values())], said };
 }
 /* All of it: the studio's own first, then game by game. */
 const allDamaged = () => [...(studio.studio.problems.length ? [""] : []), ...studio.games.map((g) => g.slug)].map(damaged).filter((d) => d.said.length);
@@ -1350,7 +1354,7 @@ function showConnection(trouble, again) {
   box.classList.toggle("lost", !live);
   // The command stands last: words after it would be typed along with it. On another port it would start a server that this page never asks.
   const words = live ? el("span", "", "Live", el("span", "clock", ", ", el("span", "more", "updated "), asOf.toLocaleTimeString(HERE))) : el("span", "f", trouble, asOf ? " This page is as of " + when(asOf) + "." : "",
-    !again ? "" : location.port === "8788" ? [" " + again + " in a terminal in the studio folder: ", el("code", "", "python dashboard/server.py")]
+    !again ? "" : location.port === "8788" ? [" " + again + " in PowerShell, in the studio folder: ", el("code", "", "python dashboard/server.py")]
       : " " + again + ", the way it was started before.");
   if (lost && !live && box.lastChild.textContent === words.textContent) return;  // drawn again, the command would not stay selected
   box.replaceChildren(live ? icon("i-check") : icon("i-warn", 16), words);
@@ -1532,7 +1536,7 @@ const COMMANDS = {
   checks: (slug) => {
     const { folder, terminal = folder } = gameOf(slug) || {};  // a shell reads more signs than Claude Code does
     return ["Run the checks", "They say whether the game still builds, starts and keeps its records in order. They cannot say whether it is fun.",
-      ["python tools/checks.py " + (terminal ? '"' + terminal + '"' : "<the game's folder>"), "This one goes in a second terminal, " + inFolder() + ", not in Claude Code. The window that runs this page is busy."]];
+      ["python tools/checks.py " + (terminal ? '"' + terminal + '"' : "<the game's folder>") + " --godot", "This one goes in a second window of PowerShell, " + inFolder() + ", not in Claude Code. The window that runs this page is busy. The command prints nothing until it has finished, and that can take some minutes."]];
   },
   // They are in the log's second copy. The next line that is written into the log brings them back, and before that there is nothing to commit.
   back: () => ["Put your decisions back into the log", "Git takes them out when it goes back to an older state, or puts changes away. This writes a line into the log, and the studio brings back all that is missing there. Then git can keep it.",
@@ -1641,11 +1645,15 @@ function seenBox(title, aside, checked, open, none) {
     el("div", "", el("h3", "", "Not checked"), el("ul", "", open)));
 }
 
-/* What each check asks, in a person's words. The tool's own names are for the people who build the studio. */
+/* What each check asks, in a person's words. The tool's own names are for the people who build the studio. C7 builds the
+   rules and their tests. The whole game is built for C8 alone, and only when that is to start it. */
 const ASKS = {
-  C7: "The code builds", C8: "The game starts and keeps its rules", C9: "Same moves, same game",
+  C7: "The code of the rules builds", C8: "The game starts and keeps its rules", C9: "Same moves, same game",
   C25: "The requests are in order", C27: "The experiments are in order", C28: "The game map is in order",
 };
+/* C8 passes without Godot too, and its words end so then (tools/checks.py): it has tried the rules, and nobody knows yet whether the game starts. */
+const notStarted = (c) => c.id === "C8" && c.status === "pass" && c.summary.endsWith("not started in Godot");
+const asks = (c) => notStarted(c) ? "The game keeps its rules" : wordsFor(ASKS, c.id, capital(c.name));
 const checkSays = (c) => c.summary.replace(new RegExp("^" + c.id + " (skipped: |" + c.name + " [a-z]+: )"), "");
 /* These checks look at records that the page reads as well. When one of those is damaged by now, the check's last yes is
    older than the damage: it does not stand under "Checked" any more. */
@@ -1674,18 +1682,29 @@ function weigh(s, gate) {
   const all = s.checks.controls, of = (status) => all.filter((c) => c.status === status && !outOfDate(s, c)).length, failed = of("fail"), passed = of("pass"), bugs = s.checks.bugs;
   const needed = s.map.rows.filter((r) => r.stage === gate && r.needed === "yes"), done = needed.filter(settled).length;
   return [
-    s.checks.problems.length ? [false, "Checks cannot be read"] : failed ? [false, plural(failed, "check") + " failed"] : passed && passed === all.length ? [true, "All checks passed"] : [null, passed ? passed + " of " + plural(all.length, "check") + " passed" : "Nothing checked yet"],
+    s.checks.problems.length ? [false, "Checks cannot be read"] : failed ? [false, plural(failed, "check") + " failed"] : passed && passed === all.length ? [true, "All checks passed"] : [null, passed ? passed + " of " + plural(all.length, "check") + " passed" : "Nothing checked on this computer"],
     s.map.problems.length ? [false, "Map damaged"] : needed.length ? [done === needed.length || null, done + " of " + plural(needed.length, "part") + " done"] : [null, "No part marked needed"],
     bugs ? [false, plural(bugs, "open bug")] : null].filter(Boolean).sort((a, b) => AGAINST_FIRST.indexOf(a[0]) - AGAINST_FIRST.indexOf(b[0]));
 }
 /* A stage that was sent back is mended in the conversation. The page can only say so. */
 const SENT_BACK = "Tell Claude Code, opened in the studio folder, what should be different, and ask for this gate again after that.";
+/* The lines of a brief, still only text, but without the signs that Markdown is written with: a row of a table becomes "first cell: the others".
+   The line under a table's head and the marks round a block go. A mark without a partner in its line is meant as it stands, and so are two stars before a blank or a slash. */
+function briefLines(brief) {
+  return brief.trimEnd().split("\n").flatMap((raw) => {
+    if (/^\s*```[^`]*$/.test(raw)) return [];
+    const line = raw.replace(/\*\*([^\s*/].*?)\*\*/g, "$1").replace(/`(.+?)`/g, "$1").replace(/\[([^[\]]+)\]\([^()]*\)/g, "$1");
+    if (!line.trimStart().startsWith("|")) return [line];
+    const [first, ...others] = line.split(/(?<!\\)\|/).map((cell) => cell.replaceAll("\\|", "|").trim()).filter((cell) => cell && !/^:?-+:?$/.test(cell));
+    return first ? ["- " + first + (others.length ? ": " + others.join(", ") : "")] : [];
+  });
+}
 function gateCard({ w, shows }) {
   const slug = w.game, gate = w.id, s = stateOf(slug), g = gameOf(slug), last = s && s.gates.stages[gate], key = [slug, gate, last ? last.ts : ""].join("/");
   const find = () => { const now = waits("gate", slug, gate); return now && gateStop(now).shows; }, shown = JSON.stringify(shows);
   const brief = last ? last.brief : "", rows = (s ? s.map.rows : []).filter((r) => r.stage === gate);
   /* Still only text: a line the producer began with "#" gets weight in place of the sign. */
-  const paper = el("div", "paper f", brief.trimEnd().split("\n").map((line) => /^#{1,4} /.test(line) ? el("b", "", line.replace(/^#+ +/, "")) : line + "\n"));
+  const paper = el("div", "paper f", briefLines(brief).map((line) => /^#{1,4} /.test(line) ? el("b", "", line.replace(/^#+ +/, "")) : line + "\n"));
   paper.tabIndex = 0;
   paper.setAttribute("role", "region");
   paper.setAttribute("aria-label", "The gate brief");
@@ -1717,7 +1736,7 @@ function gateCard({ w, shows }) {
   ask();
   const against = el("ul", "weigh", facts.map(([ok, words]) => tick(ok, words)), tick(null, "Is it fun? You say"));
   against.setAttribute("aria-label", "What speaks for it and what against it");
-  const controls = s ? s.checks.controls : [], name = (c) => wordsFor(ASKS, c.id, capital(c.name)), old = controls.filter((c) => outOfDate(s, c)), ran = controls.filter((c) => c.status === "pass" && !old.includes(c)), bad = controls.filter((c) => c.status === "fail"), not = controls.filter((c) => !ran.includes(c) && !bad.includes(c) && !old.includes(c));
+  const controls = s ? s.checks.controls : [], name = asks, old = controls.filter((c) => outOfDate(s, c)), ran = controls.filter((c) => c.status === "pass" && !old.includes(c)), bad = controls.filter((c) => c.status === "fail"), not = controls.filter((c) => !ran.includes(c) && !bad.includes(c) && !old.includes(c));
   const at = controls.map((c) => c.ts).sort().pop(), needed = rows.filter((r) => r.needed === "yes"), bugs = s ? s.checks.bugs : 0, damage = (words) => el("p", "small", words, " ", button("link small", "paste/map/" + slug, (e) => mendPanel(e.currentTarget, slug), "What to paste"));
   return [
     band(gateStop(w), w.ts ? "waiting since " + when(w.ts) : "", el("p", "sub", listed(slug) ? stageTitle(gate) + "." : "")),
@@ -1731,7 +1750,7 @@ function gateCard({ w, shows }) {
       s ? el("div", "col",
         seenBox("Checked", at ? "last run " + atTime(at) : "", [bad.map((c) => tick(false, name(c), el("small", "f", "Failed: " + checkSays(c)))), bugs ? tick(false, plural(bugs, "open bug"), openBugs(s).map((words) => el("small", "f", words))) : null,
           ran.length > 2 ? tick(true, (ran.length === controls.length ? "All " : "") + ran.length + " checks passed", el("small", "", ran.map(name).join(". ") + ".")) : ran.map((c) => tick(true, name(c)))],
-          [old.map((c) => tick(null, name(c), el("small", "", "Passed " + atTime(c.ts) + ", but a file is damaged now."))),
+          [ran.some(notStarted) ? tick(null, "Whether it starts in Godot") : null, old.map((c) => tick(null, name(c), el("small", "", "Passed " + atTime(c.ts) + ", but a file is damaged now."))),
             not.map((c) => tick(null, name(c), c.status === "skipped" ? el("small", "f", "Skipped: " + checkSays(c)) : null)), tick(null, el("b", "", "Whether it is fun."), " No check can say that. You can.")], "Nothing on this computer yet."),
         s.map.problems.length ? part("The parts of this stage", damage("They cannot be shown, because the map of this game is damaged. So nobody can see here what is still open."))
           : rows.length ? el("section", "", el("h3", "split", "The parts of this stage", needed.length ? el("small", "num", needed.filter(settled).length + " of " + needed.length + " needed done") : null),
@@ -1811,14 +1830,15 @@ function requestStop(w) {
 }
 function requestCard({ w, shows }) {
   const slug = w.game, r = requestOf(slug, w.id), s = stateOf(slug), about = s.map.rows.find((x) => x.id === r.part), p = requestParts(slug, r);
+  const compared = r.topic !== "uncatalogued";  // only a choice out of the catalog is held to the game's facts (tools/request_schema.py)
   const find = () => { const now = waits("request", slug, w.id); return now && requestStop(now).shows; }, shown = JSON.stringify(shows);
   return [
     band(requestStop(w), w.ts ? "written " + atTime(w.ts) : "", el("div", "sub", longText("p", "", r.ask, "ask/now/" + r.id, "\u201c", "\u201d")), about ? el("p", "about small", "For the part: " + about.title) : null),
     el("div", "now-body",
       el("div", "col", p.goal, p.choice, p.ruled, p.answers),
       el("div", "col",
-        seenBox("Checked", "", [tick(true, "Nothing is missing from it"), tick(true, "The choice fits how this game is set up")],
-          [tick(null, "Nobody has built or tried it yet"), tick(null, el("b", "", "Whether you want it."), " Only you can say that.")]),
+        seenBox("Checked", "", [tick(true, "Nothing is missing from it"), compared ? tick(true, "The choice fits how this game is set up") : null],
+          [compared ? null : tick(null, "Whether the choice fits how this game is set up", el("small", "", "The studio has no list of choices for this yet, so no tool has compared it.")), tick(null, "Nobody has built or tried it yet"), tick(null, el("b", "", "Whether you want it."), " Only you can say that.")]),
         p.done),
       el("div", "wide", replaces(r, true), part("If something in it should change", command("/request " + r.id, pasteIt() + " " + nameIt(slug))))),
     foot(decideRequest(slug, r, find, shown, () => drawAnew(w), onCard), el("p", "soft small", "Nothing in the game changes until the tickets are built."))];
@@ -1859,13 +1879,18 @@ function differs(t, variant) {
 }
 function experimentCard({ w }) {
   const slug = w.game, id = w.id, x = experimentOf(slug, id), some = x.shortlist.length > 0;
+  /* What a version tries, in the words of its plan, and small under it the numbers. An older server does not hand those words over. */
+  const version = (v) => {
+    const numbers = differs(x.table, v).join(", "), tries = wordsFor(x.tests || {}, v, ""), first = tries || numbers;
+    return [el("p", "", el("b", "", "Version " + v), first ? el("span", "f", first) : null), tries && numbers ? el("p", "soft small f", capital(numbers) + ".") : null];
+  };
   return [
     band(experimentStop(w), x.ran ? "ran " + atTime(x.ran) : "", el("div", "sub", longText("p", "", x.question, "question/now/" + id))),
     el("div", "now-body",
-      some ? el("div", "wide", part("Play each one", el("ol", "versions", x.shortlist.map((v) => el("li", "", el("p", "", el("b", "", "Version " + v), differs(x.table, v).length ? el("span", "f", differs(x.table, v).join(", ")) : null),
+      some ? el("div", "wide", part("Play each one", el("ol", "versions", x.shortlist.map((v) => el("li", "", version(v),
         command(...withFolder("/playtest", slug, "experiment " + id + " " + v), "Copy " + v)))), el("p", "soft small f", "One at a time. " + pasteIt() + " A small yellow tag in the corner of the game says which version you are playing."))) : null,
-      el("div", "col", x.table ? part("The numbers", results(x.table, "now/" + id)) : null),
-      el("div", "col", seenBox("Checked", "", [tick(true, "A small script played rounds by itself with each version. The numbers are averages.")], [tick(null, el("b", "", "What feels better."), " No number can say that. You can.")]))),
+      el("div", "wide", x.table ? part("The numbers", results(x.table, "now/" + id)) : null),
+      el("div", "col", seenBox("Checked", "", [tick(true, "A small script played each version by itself, always for the same time. The numbers are averages for that whole time, and many rounds can fit into it.")], [tick(null, el("b", "", "What feels better."), " No number can say that. You can.")]))),
     foot(el("div", "decide", part(some ? "Then say which one you pick" : "Say which ones to play", command("/experiment " + id,
       pasteIt() + (some ? " Name the version you pick, or none, and one line of why. " : " It asks which versions you want to play. ") + nameIt(slug)))), null, " still")];
 }
@@ -1980,7 +2005,7 @@ const movesOf = (kind) => studio.games.filter((g) => stateOf(g.slug)).flatMap((g
 const moves = () => Object.keys(MOVES).flatMap(movesOf);
 
 /* Damaged files. They are not counted either. One line for all of them: they are mended in one go. */
-const oneFile = (list) => list.length === 1 && list[0].files.length === 1;
+const oneFile = (list) => list.length === 1 && list[0].files.length === 1 && !list[0].names[0].endsWith(" " + list[0].files[0]);  // "its requests" and "2 requests" stand for more than one
 const hurtGames = (list) => list.filter((d) => d.slug).map((d) => own(d.title));
 function damageWords(list) {
   const games = hurtGames(list), whose = [...(games.length < list.length ? ["the studio"] : []), ...(games.length > 2 ? [games.length + " games"] : games)];
@@ -2341,29 +2366,41 @@ section("games", () => ({ games: studio.games.map((g) => ({ ...g, hint: hint(g) 
   d.games.length || d.broken ? null : el("p", "soft small", "Every game that you start gets a tree here."),
 ]);
 
-/* What is news to somebody who comes back: what got done, what went wrong and what was tried. Of a kind that happened
-   more than once there is one line. The many small steps between are only counted; the drawer has them all. */
-const asked = (e) => (experimentOf(e.project, e.facts.experiment) || {}).question || e.facts.experiment || e.summary;
+/* What is news to somebody who comes back: what got done, what went wrong and what was tried, while it still is so
+   (_news in tools/studio_view.py). The files of the games say so, and one that is damaged says nothing. Of a kind that happened
+   more than once in a game there is one line. The many small steps between are only counted; the drawer has them all. */
 const NEWS = {
-  "ticket.moved": (all) => { const f = all[0].facts; return f.to === "done" ? ["good", plural(all.length, "ticket") + " done", all.map((e) => e.facts.title || e.ticket).join(", ")] : f.to === "blocked" ? ["bad", plural(all.length, "ticket") + " blocked", all.map((e) => e.facts.title || e.ticket).join(", ")] : null; },
-  "bug.reported": (all) => ["bad", plural(all.length, "bug") + " found", all.map((e) => e.summary).join(", ")],
-  "check.run": (all) => {  // the newest answer of each check counts, as in Health
-    const last = Object.values(Object.fromEntries([...all].reverse().map((e) => [e.control, e]))), bad = last.filter((e) => e.status === "fail");
-    const not = last.filter((e) => e.status !== "pass"), names = (some) => some.map((e) => wordsFor(ASKS, e.control, e.control)).join(", ");
-    return bad.length ? ["bad", bad.length + " of " + plural(last.length, "check") + " failed", names(bad)] : not.length ? ["", (last.length - not.length) + " of " + plural(last.length, "check") + " passed", "Not checked: " + names(not)] : ["good", plural(last.length, "check") + " passed", ""];
-  },
-  "experiment.ran": (all) => ["i-play", (all.length === 1 ? "An experiment has" : all.length + " experiments have") + " run", all.map(asked).join(" ")],
-  "experiment.applied": (all) => ["good", "New numbers in the game", all.map(asked).join(" ")],
+  "ticket.done": (n) => ["good", plural(n, "ticket") + " done"],
+  "ticket.blocked": (n) => ["bad", plural(n, "ticket") + " blocked"],
+  "bug": (n) => ["bad", plural(n, "bug") + " found"],
+  "experiment.ran": (n) => ["i-play", (n === 1 ? "An experiment has" : n + " experiments have") + " run"],
+  "experiment.applied": () => ["good", "New numbers in the game"],
 };
+/* The newest answer of each check counts, as in Health. A check of a ticket's own copy is not among them: it says nothing about the game. */
+function checkNews(last) {
+  const all = plural(last.length, "check"), bad = last.filter((c) => c.status === "fail"), not = last.filter((c) => c.status !== "pass"), names = (some) => some.map(asks).join("; ");
+  return bad.length ? ["bad", bad.length + " of " + all + " failed", names(bad)] : not.length ? ["", (last.length - not.length) + " of " + all + " passed", "Not checked: " + names(not)] : ["good", all + " passed", ""];
+}
+const MOST_NEWS = 5;
 section("news", () => {
-  const all = studio.recent.filter((e) => who(e) !== "You" && e.ts > since), kinds = new Map();
-  for (const e of all) if (has(NEWS, e.type)) { const key = [e.project, e.type, e.type === "ticket.moved" ? e.facts.to : ""].join("/"); kinds.set(key, [...(kinds.get(key) || []), e]); }
-  const list = [...kinds.values()].map((some) => [some, NEWS[some[0].type](some)]).filter(([, told]) => told), steps = all.length - list.reduce((n, [some]) => n + some.length, 0);
-  return studio.games.length ? { since: when(since), first: firstLook, steps, list: list.slice(0, 5).map(([some, told]) => [...told, (gameOf(some[0].project) || { title: some[0].project }).title, when(some[0].ts)]) } : null;
+  if (!studio.games.length || !studio.news) return null;  // a server from before this page tells of none, and there may be some
+  const kinds = new Map(), list = [], line = (slug, some, told) => list.push({ slug, some, told, ts: some.map((x) => x.ts).sort().pop() });
+  for (const n of studio.news) if (has(NEWS, n.kind) && n.ts > since) { const key = n.project + "/" + n.kind; kinds.set(key, [...(kinds.get(key) || []), n]); }
+  for (const some of kinds.values()) line(some[0].project, some, [...NEWS[some[0].kind](some.length), some.map((n) => n.text || n.id).join("; ").replace(/([.?!]); /g, "$1 ")]);  // a title may hold commas, and a question ends by itself
+  for (const [slug, s] of Object.entries(studio.game)) {
+    const last = s.checks.controls.filter((c) => c.ts > since && !outOfDate(s, c));
+    if (last.length) line(slug, last, checkNews(last));
+  }
+  list.sort((a, b) => (b.told[0] === "bad") - (a.told[0] === "bad") || (a.ts < b.ts ? 1 : -1));  // what went wrong comes first, then the newest
+  /* The server hands over the newest lines of the log alone. Where they do not reach back to the last visit, nobody can say here how many there were. */
+  const told = new Set(list.flatMap((x) => x.some.map((one) => one.ts))), oldest = studio.recent.at(-1);
+  const steps = oldest && oldest.ts <= since ? studio.recent.filter((e) => e.ts > since && who(e) !== "You" && !told.has(e.ts)).length : 0;
+  return { since: when(since), first: firstLook, hurt: allDamaged().length > 0, steps, more: list.length - MOST_NEWS, list: list.slice(0, MOST_NEWS).map((x) => [...x.told, (gameOf(x.slug) || { title: x.slug }).title, when(x.ts)]) };
 }, (d) => [
   el("header", "", heading("news", d.first ? "Since yesterday" : "While you were away"), d.first || !d.since ? null : el("span", "aside num", "since " + d.since)),
   d.list.length ? el("ul", "", d.list.map(([cls, what, text, title, at]) => el("li", cls, cls === "i-play" ? icon(cls, 18) : el("span", "box" + (cls === "bad" ? " no" : cls ? "" : " open"), cls ? icon(cls === "bad" ? "i-cross" : "i-check", 12) : null),
-    el("div", "", el("b", "", what), text ? el("p", "f clamp", text) : null, el("small", "f", own(short(title)), at ? ", " + at : ""))))) : el("p", "small", "Nothing that you need to know."),
+    el("div", "", el("b", "", what), text ? el("p", "f clamp", text) : null, el("small", "f", own(short(title)), at ? ", " + at : ""))))) : el("p", "small", d.hurt ? "Something is damaged, so there may be news that this page cannot show." : "Nothing that you need to know."),
+  d.more > 0 ? el("p", "small", "And " + plural(d.more, "more thing") + ".") : null,
   button("link small", "news/all", (e) => { everyGame = true; openDrawer(e.currentTarget, selected, "activity"); }, d.steps ? "And " + plural(d.steps, "small step") : "See all that happened"),
 ]);
 
@@ -2662,7 +2699,7 @@ section("health", () => { const s = state(); return s && { slug: selected, check
       el("p", "", v ? v[1] : "The checks say whether the game builds, starts and keeps its records in order.")),
     lost ? el("p", "soft small f", plural(lost, "line") + " of this computer's own log cannot be read (" + file + "), so a check may be missing here. None of your decisions is in that file.") : null,
     v ? el("ul", "controls num", checks.controls.map((c) => el("li", "", old.includes(c.id) ? chip("later", "i-skip", "Older") : chip(...wordsFor(CHECK_CHIP, c.status, ["bad", "i-cross", capital(c.status)])),
-      el("div", "", el("b", "", wordsFor(ASKS, c.id, capital(c.name))), " (" + c.id + ")" + (run && c.ts && c.ts < run.began ? ", last run " + when(c.ts) : ""), old.includes(c.id) ? el("small", "", "Passed " + atTime(c.ts) + ", but a file is damaged now.") : c.summary ? el("small", "", longText("span", "", checkSays(c), "check/" + slug + "/" + c.id)) : null)))) : null,
+      el("div", "", el("b", "", asks(c)), " (" + c.id + ")" + (run && c.ts && c.ts < run.began ? ", last run " + when(c.ts) : ""), old.includes(c.id) ? el("small", "", "Passed " + atTime(c.ts) + ", but a file is damaged now.") : c.summary ? el("small", "", longText("span", "", checkSays(c), "check/" + slug + "/" + c.id)) : null)))) : null,
     checks.runs.length ? [el("h4", "runs-h", "Last runs, oldest first"), el("ol", "runs num", checks.runs.map((r) => {
       const li = el("li", r.verdict, icon(VERDICT[r.verdict][0], 12), when(r.ts) || "?", el("span", "sr", r.line));
       li.title = r.line;
@@ -2690,7 +2727,7 @@ const TELL = {
   "experiment.ran": (e, f) => f.experiment && f.experiment + ": it has run",
   "experiment.decided": (e, f) => f.experiment && f.choice && f.experiment + (f.choice === "none" ? ": kept the game as it was" : ": picked version " + f.choice),
   "experiment.applied": (e, f) => f.experiment && f.variant && f.experiment + ": version " + f.variant + " is in the game now",
-  "check.run": (e, f) => has(ASKS, e.control) && has(CHECK_CHIP, e.status) && ASKS[e.control] + " (" + e.control + ")" + inCopy(f) + ": " + CHECK_CHIP[e.status][2].toLowerCase() + ". " + capital(e.summary.replace(/^[^:]*: /, "")),
+  "check.run": (e, f) => has(ASKS, e.control) && has(CHECK_CHIP, e.status) && asks({ ...e, id: e.control, name: e.control }) + " (" + e.control + ")" + inCopy(f) + ": " + CHECK_CHIP[e.status][2].toLowerCase() + ". " + capital(e.summary.replace(/^[^:]*: /, "")),
 };
 /* A builder checks its ticket's own copy of the game (tools/worktree.py). Health does not count that, so it is said here. */
 const inCopy = (f) => { const at = /[\\/]\.worktrees[\\/][^\\/]*-(T-\d+)(?:[\\/]|$)/.exec(f.game_dir || ""); return at ? " in the copy for " + at[1] : ""; };
