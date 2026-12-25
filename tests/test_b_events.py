@@ -35,9 +35,10 @@ class EnvCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.saved = {k: os.environ.get(k) for k in ("STUDIO_ROOT", "STUDIO_EVENTS")}
+        self.saved = {k: os.environ.get(k) for k in ("STUDIO_ROOT", "STUDIO_EVENTS", "STUDIO_TRACE", "STUDIO_ROLE", "STUDIO_TICKET")}
         self.addCleanup(self._restore)
-        os.environ.pop("STUDIO_EVENTS", None)
+        for name in ("STUDIO_EVENTS", "STUDIO_TRACE", "STUDIO_ROLE", "STUDIO_TICKET"):
+            os.environ.pop(name, None)
         os.environ["STUDIO_ROOT"] = self.tmp.name
 
     def _restore(self):
@@ -52,7 +53,7 @@ class TestEmitRead(EnvCase):
     def test_round_trip_and_default_path(self):
         e = se.emit("note", "héllo ✓", project="g", actor="qa", ticket="T-0001",
                     control="C8", status="pass", data={"a": 1})
-        p = Path(self.tmp.name) / ".studio" / "events.jsonl"
+        p = Path(self.tmp.name) / "log" / "events.jsonl"
         self.assertTrue(p.is_file())
         got = se.read_events()
         self.assertEqual(got, [e])
@@ -80,11 +81,11 @@ class TestEmitRead(EnvCase):
 
     def test_a_tool_started_outside_the_studio_writes_to_the_studios_log(self):
         """`python <studio>/tools/checks.py .` in the game's own folder: the line went into a .studio folder there, which nobody reads."""
-        for name in ("STUDIO_ROOT", "STUDIO_EVENTS"):
+        for name in ("STUDIO_ROOT", "STUDIO_EVENTS", "STUDIO_TRACE"):
             os.environ.pop(name, None)
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.tmp.name)
-        self.assertEqual((se.find_root(), se.log_path()), (fc.studio_root(), fc.events_path()))
+        self.assertEqual((se.find_root(), se.log_path(), se.trace_path()), (fc.studio_root(), fc.events_path(), fc.trace_path()))
         self.assertEqual(se.find_root(), Path(se.__file__).resolve().parent.parent)
 
     def test_corrupt_and_blank_lines(self):
@@ -211,8 +212,72 @@ class TestEmitRead(EnvCase):
         with contextlib.redirect_stderr(io.StringIO()) as said:
             self.assertEqual(se._cli(["emit", "--type", "project.created", "--summary", "s", "--project", "p"]), 2)
         self.assertIn("Only tools/new_game.py writes it", said.getvalue())
-        self.assertIn("in front of the game's other lines in %s" % se.log_path(), said.getvalue())
+        self.assertIn("with a time (ts) before that of the game's other lines, in %s" % se.log_path(), said.getvalue())
         self.assertEqual(se.read_events(), [])
+
+    def test_what_can_be_measured_again_goes_to_the_trace(self):
+        """In the cloud the machine is thrown away: what a person decided is kept in git, and a list of tool calls is not."""
+        self.assertEqual(se.TRACE_TYPES, fc.TRACE_TYPES)
+        se.emit("gate.decided", "yes", project="p", actor="human")
+        for kind in se.TRACE_TYPES:
+            se.emit(kind, kind, project="p")
+        se.emit("ticket.moved", "T-0001: ready -> building", project="p", ticket="T-0001")
+        self.assertEqual([e["type"] for e in se.read_events(se.log_path())], ["gate.decided", "ticket.moved"])
+        self.assertEqual([e["type"] for e in se.read_events(se.trace_path())], list(se.TRACE_TYPES))
+        both = ["gate.decided", *se.TRACE_TYPES, "ticket.moved"]
+        self.assertEqual([e["type"] for e in se.read_events()], both)
+        self.assertEqual([e["type"] for e in fc.read_events_raw()], both)
+        self.assertEqual([e["type"] for e in se.read_log(tool_calls=False)[0]], [t for t in both if t != "tool.used"])
+
+    def test_only_the_tool_calls_since_a_time(self):
+        """The page looks every three seconds, and needs the last hours alone as a sign that an agent is alive."""
+        path = Path(self.tmp.name) / "calls.jsonl"
+        path.write_text("".join(json.dumps(ev(t, ts="2026-01-01T0%d:00:00.000000Z" % h)) + "\n" for h, t in
+                                ((1, "note"), (2, "tool.used"), (3, "tool.used"), (4, "tool.used"))), encoding="utf-8")
+        def hours(tool_calls):
+            return [e["ts"][12] for e in se.read_log(path, tool_calls=tool_calls)[0]]
+        self.assertEqual((hours(True), hours(False), hours("2026-01-01T03:00:00.000000Z")), (["1", "2", "3", "4"], ["1"], ["1", "3", "4"]))
+
+    def test_one_file_for_everything_when_only_the_log_is_named(self):
+        os.environ["STUDIO_EVENTS"] = str(Path(self.tmp.name) / "one.jsonl")
+        se.emit("tool.used", "Edit")
+        se.emit("note", "n")
+        self.assertEqual([e["type"] for e in se.read_events()], ["tool.used", "note"])
+        self.assertEqual(len(fc.read_events_raw()), 2)
+        os.environ["STUDIO_TRACE"] = str(Path(self.tmp.name) / "two.jsonl")
+        se.emit("tool.used", "Write")
+        self.assertEqual([e["summary"] for e in se.read_events(se.trace_path())], ["Write"])
+        self.assertEqual([e["summary"] for e in se.read_events()], ["Edit", "n", "Write"])
+
+    def test_lines_that_git_put_one_behind_the_other_are_read_in_the_order_of_time(self):
+        """Two sessions wrote at the same time, and a merge keeps the lines of both: all of one, then all of the other."""
+        def line(at, kind, **more):
+            return dict({"ts": at, "project": "p", "actor": "human", "type": kind, "ticket": None, "summary": at, "data": {}}, **more)
+        here = [line("2026-12-25T10:00:00.000001Z", "gate.requested", data={"gate": "slice"}),
+                line("2026-12-25T12:00:00.000000Z", "gate.requested", data={"gate": "slice"})]
+        there = [line("2026-12-25T11:00:00.000000Z", "gate.decided", data={"gate": "slice", "decision": "reject"}), {"type": "note", "summary": "no time"}]
+        log = se.log_path()
+        log.parent.mkdir(parents=True)
+        for order in (here + there, there + here):
+            with self.subTest(first=order[0]["summary"]):
+                log.write_text("".join(json.dumps(e) + "\n" for e in order), encoding="utf-8")
+                want = [here[0]["summary"], there[0]["summary"], "no time", here[1]["summary"]]
+                self.assertEqual([e["summary"] for e in se.read_events()], want)
+                self.assertEqual([e["summary"] for e in fc.read_events_raw()], want)
+                self.assertEqual(se.state(se.read_events())["projects"]["p"]["gates"]["slice"], "waiting")
+
+    def test_an_agent_cannot_write_in_the_persons_name(self):
+        def actor(*role):
+            with mock.patch.object(sys, "argv", ["studio_events.py", *role, "emit", "--type", "note", "--summary", "s", "--actor", "human"]), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                # `--as` is taken out when factory_common is loaded; the tool is a program of its own, so here it is loaded again
+                fc._take_as()
+                self.assertEqual(se._cli(), 0)
+            os.environ.pop("STUDIO_ROLE", None)
+            os.environ.pop("STUDIO_TICKET", None)
+            return se.read_events()[-1]["actor"]
+        self.assertEqual([actor(), actor("--as", "qa"), actor("--as", "system"), actor("--as", "builder/T-0001")],
+                         ["human", "qa", "system", "builder"])
 
 
 class TestState(unittest.TestCase):
