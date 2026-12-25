@@ -185,9 +185,11 @@ def git(folder, *words, given="", index=None, fine=(0,)):
     env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", LANGUAGE="en")
     if index:
         env["GIT_INDEX_FILE"] = str(index)
-    # No fsmonitor: git would leave a program running that keeps the copy open.
+    # No fsmonitor: git would leave a program running that keeps the copy open. The last two: a merge comes out the same
+    # whatever this computer's settings are, with the marks that `update` tells of, and a new file stays where it was put.
     cmd = [program, "--literal-pathspecs", "-c", "core.quotePath=false", "-c", "core.longPaths=true",
-           "-c", "core.fsmonitor=false", "-C", str(folder)] + [str(word) for word in words]
+           "-c", "core.fsmonitor=false", "-c", "merge.conflictStyle=merge", "-c", "merge.directoryRenames=false",
+           "-C", str(folder)] + [str(word) for word in words]
     for pause in _PAUSES + (None,):
         try:
             ran = subprocess.run(cmd, input=given.encode("utf-8", "surrogateescape"), capture_output=True, env=env,
@@ -931,8 +933,10 @@ def to_solve(place, copy, main, tree, both):
         if _by_godot(copy, path):
             more = ("Godot writes it. The version of %s is taken; make the ticket's change again with tools/godot_run.py"
                     % place.branch)
+        elif len(gone) == 2:
+            more = "each side gave it a new name, and both files are there now: keep one of them"
         elif gone:
-            more = "%s no longer has it, and it was changed on the other side: keep it or delete it" % " and ".join(gone)
+            more = "%s does not have it, and it was changed on the other side: keep it or delete it" % gone[0]
         elif not _MARKS.search(text_in(copy.folder, tree, path) or ""):
             more = "it is no text, so nothing is marked. The ticket's version is there; say which of the two it shall be"
         found.append((in_game(place, path), who, more))

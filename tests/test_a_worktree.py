@@ -1061,6 +1061,22 @@ class LandTests(Repos):
         text = (self.game / "SimTests" / "Tests.cs").read_text(encoding="utf-8")
         self.assertIn("// three\n    // right\n    // left\n", text)
 
+    def test_a_merge_does_not_hang_on_the_settings_of_the_computer(self):
+        self.git("config", "merge.conflictStyle", "diff3")
+        self.git("config", "merge.ff", "no")
+        copy = self.conflict("Assets/Game/View.cs", ("red = 1", "red = 7"), ("red = 1", "red = 8"))
+        self.yes("update", "T-0002")
+        text = (copy / "Assets" / "Game" / "View.cs").read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?s)<<<<<<< HEAD\n    int red = 8;\n=======\n    int red = 7;\n>>>>>>> ")
+        write(copy, {"Assets/Game/View.cs": "class View { int red = 8; }\n"})
+        self.yes("save", "T-0002", "-m", "T-0002: both", role="builder")
+        self.git("mv", "games/pong/Assets/Game", "games/pong/Assets/Look")  # the ticket has a new file in that folder
+        self.git("commit", "-q", "-m", "Another name for the folder", "--", "games/pong/Assets")
+        self.yes("verify", "T-0002", role="qa")
+        self.yes("land", "T-0002")
+        self.assertIn("red = 8", (self.game / "Assets" / "Look" / "View.cs").read_text(encoding="utf-8"))
+        self.assertTrue((self.game / "Assets" / "Game" / "Two.cs").is_file())
+
     def test_a_conflict_can_be_taken_back(self):
         copy = self.conflict("Assets/Game/View.cs", ("red = 1", "red = 7"), ("red = 1", "red = 8"))
         tip = self.git("rev-parse", "HEAD", at=copy)
@@ -1088,12 +1104,29 @@ class LandTests(Repos):
     def test_a_file_that_one_side_deleted_and_the_other_changed(self):
         copy = self.conflict("Assets/Game/View.cs", None, ("red = 1", "red = 8"))
         said = self.yes("update", "T-0002")
-        self.assertIn("Assets/Game/View.cs  (builder: main no longer has it, and it was changed on the other side: keep it or delete it)", said)
+        self.assertIn("Assets/Game/View.cs  (builder: main does not have it, and it was changed on the other side: keep it or delete it)", said)
         (copy / "Assets" / "Game" / "View.cs").unlink()
         self.yes("save", "T-0002", "-m", "T-0002: gone here too", role="builder")
         self.yes("verify", "T-0002", role="qa")
         self.yes("land", "T-0002")
         self.assertFalse((self.game / "Assets" / "Game" / "View.cs").exists())
+
+    def test_a_file_to_which_each_side_gave_another_name(self):
+        for tid, name in (("T-0001", "Left.cs"), ("T-0002", "Right.cs")):
+            self.yes("create", tid)
+            folder = self.copy_of(tid) / "Assets" / "Game"
+            (folder / "View.cs").rename(folder / name)
+        self.built("T-0001", {"docs/x.txt": "x"}, role="qa")
+        copy = self.built("T-0002", {"docs/y.txt": "y"}, role="qa")
+        self.yes("land", "T-0001")
+        said = self.yes("update", "T-0002")
+        self.assertIn("Assets/Game/View.cs  (builder: each side gave it a new name, and both files are there now: keep one of them)", said)
+        self.assertTrue((copy / "Assets" / "Game" / "Left.cs").is_file() and (copy / "Assets" / "Game" / "Right.cs").is_file())
+        (copy / "Assets" / "Game" / "Left.cs").unlink()
+        self.yes("save", "T-0002", "-m", "T-0002: this name", role="builder")
+        self.yes("verify", "T-0002", role="qa")
+        self.yes("land", "T-0002")
+        self.assertEqual({p.name for p in (self.game / "Assets" / "Game").iterdir()}, {"Right.cs", "View.cs.uid"})
 
     def test_update_alone(self):
         copy = self.built("T-0001")
