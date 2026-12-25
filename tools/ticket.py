@@ -40,8 +40,9 @@ same moment all land on its list.
 
 A ticket id on the command line names a file, so `move` accepts only an id of the form the
 tool hands out (T-0001; see tools/records.py) and refuses anything else before touching a
-file. `move` changes the `stage` line in the ticket's front matter and nothing else. Two
-moves of one ticket take turns, so the log has them in the order in which they happened.
+file. `move` changes the `stage` line in the ticket's front matter and nothing else; only a
+byte order mark in front of the text goes. Two moves of one ticket take turns, so the log has
+them in the order in which they happened.
 
 A number is given out once. A new ticket gets the one behind the highest that this game has
 had: in its folder, in the event log since the game was begun, and in the copies of its tickets.
