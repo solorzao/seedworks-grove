@@ -22,7 +22,8 @@ throwaway studio. It is not tried again here: each run costs money.
   puts that right for python, but not where the path has a ' or ; or ~ or [ ] in it (seen with Windows' programs under
   Wine). PowerShell's `cd` in turn does not find a folder with [ ] in its name, and then every call is blocked.
 - The matcher Bash|PowerShell catches the tool Monitor too; its command comes as one of Bash. A call that failed is
-  told as PostToolUseFailure and not as PostToolUse.
+  told as PostToolUseFailure and not as PostToolUse, and one that was refused only by PostToolBatch, which comes when all
+  calls made at the same time are over.
 - A deny rule for Edit holds for every edit tool and for what a shell command plainly writes, moves, copies or deletes (>, >>,
   tee, sed -i, cp, mv, rm, Set-Content), whatever the case of the letters, and also where no hook runs. For the edit tools
   it speaks before the hook: the agent reads "File is in a directory that is denied by your permission settings", and
@@ -61,7 +62,7 @@ from pathlib import Path
 from studio_case import REPO, Base
 
 import test_j_hook_failclosed as hook_tests  # (helpers only; its test classes stay there)
-from test_j_hook_failclosed import hooks_there_are, is_to_come, waits_for
+from test_j_hook_failclosed import hooks_there_are, is_to_come
 
 sys.path.insert(0, str(REPO / "hooks"))
 import protect_tests  # noqa: E402
@@ -117,12 +118,17 @@ class HookSettingsTests(unittest.TestCase):
         self.assertEqual({event: [(matcher, file_of(hook)) for matcher, hook in hooks_of(event)] for event in SETTINGS["hooks"]}, {
             "PreToolUse": [("Edit|Write|NotebookEdit", "protect_tests.py"), ("Edit|Write|NotebookEdit", "budget_guard.py"),
                            ("Bash|PowerShell", "shell_guard.py"), ("Bash|PowerShell", "budget_guard.py")],
-            "PostToolUse": [("*", RECORD)], "PostToolUseFailure": [("*", RECORD)],
-            "SubagentStart": [(None, RECORD)], "SubagentStop": [(None, RECORD)], "Stop": [(None, RECORD)]})
+            "PostToolUse": [("*", RECORD)], "PostToolUseFailure": [("*", RECORD)], "PostToolBatch": [(None, RECORD)],
+            "SubagentStart": [(None, RECORD)], "SubagentStop": [(None, RECORD)], "Stop": [(None, RECORD)], "SessionEnd": [(None, RECORD)]})
+
+    def test_the_record_is_told_of_every_event_that_it_knows(self):
+        """Its own header names them. Of one that is missing here nobody would ever hear."""
+        said = re.search(r"Registered in \.claude/settings\.json for ([\w,\s]+)\.", (REPO / "hooks" / RECORD).read_text(encoding="utf-8"))
+        self.assertEqual(set(re.findall(r"[A-Z]\w+", said.group(1))), set(SETTINGS["hooks"]) - {"PreToolUse"})
 
     def test_every_command_names_a_hook_that_exists_and_every_hook_is_started(self):
         started = {file_of(hook) for event in SETTINGS["hooks"] for _, hook in hooks_of(event)}
-        self.assertEqual([name for name in started if not (REPO / "hooks" / name).exists() and not is_to_come("hooks/" + name)], [])
+        self.assertEqual([name for name in started if not (REPO / "hooks" / name).exists()], [])
         self.assertEqual([name for name in hooks_there_are() if name not in started], [])
 
     def test_a_guard_that_cannot_answer_is_a_no(self):
@@ -332,13 +338,13 @@ class CommandTests(Base):
                 with self.subTest(shell=shell[0], hook=name, missing="the hook"):
                     self.assertEqual(self.run_command(shell, name, self.python)[0], 0 if name == RECORD else 2)
 
-    @waits_for("hooks/" + RECORD)
     def test_every_event_that_is_sent_to_the_record_lands_there(self):
         for event in SETTINGS["hooks"]:
             if event != "PreToolUse":
                 with self.subTest(event=event):
                     before = len(self.log())
-                    self.hook(RECORD, {"hook_event_name": event, "tool_name": "Read", "tool_input": {}, "cwd": str(self.game), "session_id": "s1"})
+                    call = {"tool_name": "Read", "tool_input": {}, "tool_use_id": "toolu_" + event}
+                    self.hook(RECORD, dict(call, hook_event_name=event, tool_calls=[call], cwd=str(self.game), session_id="s1"))
                     self.assertEqual(len(self.log()), before + 1)
 
 
