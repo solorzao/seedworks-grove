@@ -620,6 +620,7 @@ class PromiseTests(studio_case.Base, Case):
                 self.assertEqual((code, "BLOCKED [%s]" % control in said), (1, True), "%s: %s %s: %s" % (who, tool, argv[0], said))
         self.assertEqual({e["type"] for e in self.log()}, {"control.blocked"})
         self.assertIn("The tools that write down a decision of yours refuse everybody", flat(CONTROLS))
+        self.assertIn("take the word of whoever gives the command, and so does C12 when you give a ticket up", flat(CONTROLS))
         self.assertIn("Nobody else may: a guard stops an agent that tries", flat(README))
 
     def test_what_a_run_without_godot_ends_in(self):

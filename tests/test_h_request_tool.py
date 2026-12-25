@@ -3108,6 +3108,12 @@ class SkillTests(unittest.TestCase):
                         self.assertIn("`%s`" % t["id"], text)
         self.assertGreater(told, 3)
 
+    def test_no_wish_gets_to_the_yes_without_an_outcome_that_a_test_can_see(self):
+        """The tool refuses the yes then, so the skill asks for one before it, and knows what the tool says without."""
+        self.assertIn("at least one outcome must be a `sim-test` or a `godot-test`, whatever the technique costs", " ".join(SKILL.read_text(encoding="utf-8").split()))
+        self.assertIn("'done_when' " + catalog_schema.NO_TEST, SKILL.with_name("what-the-tool-says.md").read_text(encoding="utf-8"))
+        self.assertIn("A wish needs an outcome that a test can see", (REPO / "CONTROLS.md").read_text(encoding="utf-8"))
+
     def test_a_decision_is_saved_as_the_examples_save_it(self):
         lines = re.findall(r"`(git (?:add|commit) .*?)`", SKILL.read_text(encoding="utf-8"))
         self.assertEqual(len(lines), 2)

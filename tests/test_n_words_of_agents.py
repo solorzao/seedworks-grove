@@ -445,7 +445,9 @@ class WayTests(Words):
         subprocess.run([sys.executable, *shlex.split(last)[1:]], cwd=self.root, env=self.env, capture_output=True, check=True)
         self.assertFalse(self.copy.exists())
         self.assertIn("a better test", self.git("show", "ticket/pong-T-0001:games/pong/tests/new.txt"), "/build says that what was saved stays on the branch")
+        self.assertIn("and one marked as given up is left out", TEXTS["/build"])
         self.assertRegex(self.went("/build", "python tools/ticket.py list --project-dir <game>"), r"(?m)^T-0001 .* \(given up\)$", "/build says that it is marked")
+        self.assertIn("Commit the ticket's file and the log.", TEXTS["/build"])
         self.assertEqual(self.git("status", "--short").split(), ["M", "games/pong/tickets/T-0001.md", "M", "log/events.jsonl"], "/build commits these two")
         self.assertNotEqual(self.did("/build", self.CREATE)[0], 0, "and nobody begins with it again by mistake")
 
