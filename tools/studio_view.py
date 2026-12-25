@@ -248,7 +248,7 @@ AGENTS = ("agent.started", "agent.stopped")
 def _crew(events, clock):
     """{role: what its last start or stop says}.
 
-    An agent whose session was closed never says that it stopped. So one that began longer ago than LONGEST_WORK
+    An agent that was cut off never says that it stopped. So one that began longer ago than LONGEST_WORK
     counts as idle: else the page would call it at work for good, and never say that its ticket waits for somebody.
     """
     longest_ago = _ago(LONGEST_WORK)
@@ -280,7 +280,7 @@ def _working(events, clock):
     role says whose rules hold for it, and agent_type what Claude Code calls it. An agent that is none of the studio's goes
     by the builder's rules as soon as it works in a ticket's copy (factory_common.asker), and is no builder for that.
 
-    One whose session was closed never says that it stopped. last is when it was heard of last, quiet that this is longer
+    One that was cut off never says that it stopped. last is when it was heard of last, quiet that this is longer
     ago than QUIET, and after LONGEST_WORK it is not listed any more.
     """
     found = {}  # by the agent's id, or the session's
@@ -317,16 +317,16 @@ def _going_on(events, clock):
     The conversation that runs /build is no agent, and it does much by itself: it moves a ticket, or lands one, and that
     takes minutes of checks. In that time nobody is in `_working`, and a page that says "nobody works on it" would make the
     person start a second /build beside the first. The turn of a conversation that had to do with a ticket goes on until its
-    hook says that it is over. One whose window was closed never says so: after QUIET without a step it counts no more.
+    hook says that it is over. One that was cut off never says so: after QUIET without a step it counts no more.
     """
     turns, steps = {}, {}  # session -> the games it had to do with in this turn; game -> its last step
     for e in events:
-        (aid, session), game, ts = _ids(e), e.get("project"), e.get("ts") or ""
-        if e.get("type") == "agent.stopped" and session and not aid:
+        (aid, session), kind, game, ts = _ids(e), e.get("type"), e.get("project"), e.get("ts") or ""
+        if kind == "agent.stopped" and session and not aid:
             turns.pop(session, None)
             continue
-        about = game not in ("studio", "", None) and bool(e.get("ticket") or e.get("type") == "check.run")
-        if session and about:
+        about = game not in ("studio", "", None) and bool(e.get("ticket") or kind == "check.run")
+        if session and about and kind != "agent.stopped":  # the end of a session stops its agents after itself: that is no new turn
             turns.setdefault(session, set()).add(game)
         for one in turns.get(session, ()) if session else (game,) if about else ():
             steps[one] = ts

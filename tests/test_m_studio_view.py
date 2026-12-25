@@ -364,7 +364,7 @@ class TestGames(ViewBase):
         self.assertEqual((mine["status"], mine["ticket"]), ("working", "T-0001"))
 
     def test_an_agent_that_never_said_it_stopped_is_idle_after_some_hours(self):
-        """A session that is closed in the middle writes no stop, and a page that calls it at work hides that its ticket waits."""
+        """A session that is cut off in the middle writes no stop, and a page that calls it at work hides that its ticket waits."""
         self.emit("agent.started", actor="builder", ticket="T-0001")
         for longest, status in ((studio_view.LONGEST_WORK, "working"), (timedelta(seconds=-5), "idle")):  # as if it began long ago
             with mock.patch.object(studio_view, "LONGEST_WORK", longest):
@@ -532,7 +532,7 @@ class TestWorking(LineBase):
         anew = self.starts("a1", hours=0.1)
         self.assertEqual(self.working("ticket", "agent_id", "since"), [("T-0001", "a1", anew)])
 
-    def test_one_whose_session_was_closed_is_gone_after_some_hours(self):
+    def test_one_that_was_cut_off_is_gone_after_some_hours(self):
         """It never says that it stopped. Each call is a sign of life, so a long piece of work is not cut off."""
         began = self.starts("long", hours=9)
         self.calls("long", ticket="T-0001", hours=0.2)
@@ -543,7 +543,7 @@ class TestWorking(LineBase):
         self.assertEqual(self.working("since")[0], began)
 
     def test_when_an_agent_was_heard_of_last_is_said(self):
-        """A window that is closed ends its agents, and no line says so. "At work since 5:03" was all that there was to see, for six hours."""
+        """A window that is killed ends its agents, and no line says so. "At work since 5:03" was all that there was to see, for six hours."""
         self.starts("closed", hours=1)
         last = self.calls("closed", ticket="T-0001", hours=0.9)
         self.starts("busy", hours=1)
@@ -646,6 +646,17 @@ class TestGoingOn(LineBase):
         self.assertEqual(going_on(), "")
         self.line("check.run", "system", "C7 static gate pass: x")  # somebody checks the game by hand
         self.assertEqual(going_on(), "")
+
+    def test_the_end_of_a_session_is_the_end_of_its_work(self):
+        """The hook writes down that the conversation has stopped, and then the same for each of its agents that were at work."""
+        self.starts("a1", hours=0.1)
+        self.calls("a1", ticket="T-0001", hours=0.08)
+        self.assertNotEqual(self.build()["games"][0]["going_on"], "")
+        self.line("agent.stopped", "human", "SessionEnd", project="studio", hook_event="SessionEnd", session_id="s1", hours=0.05)
+        self.line("agent.stopped", "builder", "SessionEnd", ticket="T-0001", hook_event="SessionEnd", session_id="s1", agent_id="a1",
+                  agent_type="builder", hours=0.05)
+        got = self.build()
+        self.assertEqual((got["working"], got["games"][0]["going_on"]), ([], ""))
 
     def test_a_talk_about_no_ticket_is_no_work_on_one(self):
         self.line("tool.used", "human", "Read spec.md", session_id="s1")
@@ -1082,7 +1093,9 @@ class TestExperiments(ViewBase):
     def test_what_the_check_says_about_a_pick_is_said_once(self):
         exp = self.experiment("E-0001", "decided", shortlist=["a"], decision={"choice": "a", "reason": "It feels calm."},
                               ticket="T-0001")
-        self.assertEqual(self.demo()["experiments"]["problems"], ["E-0001: its ticket T-0001 does not exist"])
+        said = self.demo()["experiments"]["problems"]
+        self.assertEqual(len(said), 1)
+        self.assertIn("E-0001: its ticket T-0001 does not exist", said[0])  # the tool also says how to go on
         self.call(ticket.new_ticket, self.game, "Apply it", kind="tuning", experiment_ref="E-0001",
                   acceptance=experiment_schema.criteria(exp, "a"), out_of_scope=["More."])
         self.assertEqual(self.demo()["experiments"]["problems"], [])

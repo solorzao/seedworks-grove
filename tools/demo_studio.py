@@ -11,7 +11,7 @@ It prints the two lines that start the dashboard on it, on a port of its own (PO
 dashboard that is open on 8787 is never taken for the pretend one. The games:
 
   block-drop    half way: marks on the map, a request in every status, tickets in every
-                stage, two builders at work, one agent whose window was closed, experiments,
+                stage, two builders at work, one agent that was cut off, experiments,
                 a gate waiting for you, checks with one failure
   rally         just made: nothing decided yet
   lantern-maze  its game-map.json is broken on purpose

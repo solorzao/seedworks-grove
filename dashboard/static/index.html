@@ -690,8 +690,8 @@ const state = () => has(studio.game, selected) ? studio.game[selected] : null;
 const stoppedBy = () => { const s = state(); return s && s.stopped ? s.gates.stages[s.stage_now].by : ""; };
 const listBroken = () => !studio.games.length && studio.studio.problems.some((p) => p.startsWith("studio.json"));
 const listed = (slug) => listBroken() || studio.games.some((g) => g.slug === slug);  // false for a gate asked for under a name that is no game's short name, such as its title
-/* One that was not heard of for a while is quiet: it may wait for an answer in Claude Code, or its window was closed, and
-   then it never says that it stopped. So a quiet one does not count as at work, but it may still be. */
+/* One that was not heard of for a while is quiet: it may wait for an answer in Claude Code, or it was cut off with its
+   window, and then it never says that it stopped. So a quiet one does not count as at work, but it may still be. */
 const agentsOn = (slug) => studio.working.filter((a) => a.project === slug);
 const atWork = (slug) => agentsOn(slug).some((a) => !a.quiet);
 /* When Claude Code did its last step for the game's tickets, or "" once it has said that it is finished. Between two agents

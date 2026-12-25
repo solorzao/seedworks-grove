@@ -178,7 +178,7 @@ class TestPageFile(unittest.TestCase):
         self.assertNotRegex(work, r"agents\.(?:slice|filter\(\(a\) => a\.project)")
 
     def test_an_agent_that_is_not_heard_of_is_not_called_at_work(self):
-        """A window that was closed says nothing any more. Its agents stood there as at work for six hours, and nobody was told how
+        """A window that was killed says nothing any more. Its agents stood there as at work for six hours, and nobody was told how
         to go on. An agent may also wait for the person's answer, so the page says both."""
         self.assertIn("\nconst atWork = (slug) => agentsOn(slug).some((a) => !a.quiet);\n", self.page)
         work = self.section("work")
