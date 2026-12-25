@@ -1288,7 +1288,8 @@ def check(place, copy, commit, godot):
     if ran.returncode != 0 or text.split("\n")[-1] != "RESULT: PASS":
         raise Stop("%s has not landed, and nothing in the game was changed: not all checks pass on what the game would be "
                    "then, the ticket together with %s as it is now. The copy holds just that, so the fault shows there "
-                   "too:  python tools/checks.py %s%s\nThe builder goes on from there, and qa looks again."
+                   "too:  python tools/checks.py %s%s\nThe builder goes on from there, or qa when the fault is in a test. "
+                   "Then qa looks at it again."
                    % (copy.ticket, place.branch, as_typed(copy.game), " --godot" if godot else ""))
     return {m[1]: m[2].strip() for m in re.finditer(r"^(C\d+)\s.*?\sPASS\s+(.*)$", text, re.M)}
 
