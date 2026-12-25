@@ -40,20 +40,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - uses: actions/cache@v6
-        with:
-          path: |
-            C:\godot
-            ~\.nuget\packages
-          key: windows-godot-4.8.0-1
       - name: Godot
         run: |
-          if (-not (Test-Path "C:\godot\$env:GODOT")) {
-            curl.exe -sSLf -o godot.zip "https://github.com/godotengine/godot/releases/download/4.8-stable/$env:GODOT.zip"
-            if ((Get-FileHash godot.zip -Algorithm SHA512).Hash -ne $env:GODOT_SHA512) { throw "this is not the file that Godot's makers published" }
-            Expand-Archive godot.zip C:\godot
-            Remove-Item godot.zip
-          }
+          curl.exe -sSLf -o C:\godot.zip "https://github.com/godotengine/godot/releases/download/4.8-stable/$env:GODOT.zip"
+          if ((Get-FileHash C:\godot.zip -Algorithm SHA512).Hash -ne $env:GODOT_SHA512) { throw "this is not the file that Godot's makers published" }
+          Expand-Archive C:\godot.zip C:\godot
           "GODOT_BIN=C:\godot\$env:GODOT\${env:GODOT}_console.exe" >> $env:GITHUB_ENV
       - name: What is on this machine
         run: |
