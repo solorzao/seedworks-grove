@@ -293,7 +293,6 @@ class PrepareTests(TempFolder):
         (self.game() / "Game.csproj").unlink()
         self.assertEqual(godot_run.prepare("godot", self.tmp / "game", self.tmp / "made"), "Game.csproj is missing")
 
-
     def test_translations_are_there_before_godot_looks_for_them(self):
         # project.godot names them, and Godot makes them only when it has complained that they are not there.
         made, seen = self.tmp / "made", []
