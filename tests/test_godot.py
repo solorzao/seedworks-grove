@@ -1281,6 +1281,21 @@ class GodotRunTests(TempFolder):
         self.assertEqual(len(said), 5, said)
         self.assertFalse((self.game / "Assets/Tests/LongRun.cs").exists())
 
+    def test_the_long_run_goes_on_until_enough_has_happened_but_not_for_ever(self):
+        # On a computer that has much else to do, 6 seconds were not enough once, and such a run proves nothing.
+        made, godot = self.tmp / "made", os.environ["GODOT_BIN"]
+        self.assertIsNone(godot_run.prepare(godot, self.game, made))
+        for least, most, said in ((300, 30, None), (10 ** 9, 2, "the long run did too little to prove anything: ")):
+            text = godot_run.LONG_RUN.read_text(encoding="utf-8")
+            for old, new in (("double Seconds = 6;", "double Seconds = 0;"), ("LeastCleanUps = 300;", f"LeastCleanUps = {least};"),
+                             ("MostSeconds = 30;", f"MostSeconds = {most};")):
+                self.assertEqual(text.count(old), 1, old)
+                text = text.replace(old, new)
+            (made / "Assets/Tests/LongRun.cs").write_text(text, encoding="utf-8")
+            self.assertIsNone(godot_run.build(made))
+            problem = godot_run._long_run(godot, made, self.tmp)
+            self.assertIn(said, problem) if said else self.assertIsNone(problem)
+
     # ---- setup
     def test_setup_remakes_what_godot_writes_and_then_has_nothing_to_do(self):
         (self.game / "project.godot").unlink()

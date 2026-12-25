@@ -908,6 +908,12 @@ def play(game_dir, tuning=None, variant=None, report=_say):
     return problem
 
 
+def _long_run(godot, made, work):
+    """Play the game of a copy that has LONG_RUN in it, while .NET keeps cleaning up its memory. Returns what is wrong, or None."""
+    ran = windowless(godot, made, "--fixed-fps", "60", "--script", "res://Assets/Tests/LongRun.cs", timeout=60, log=work / "long.log")
+    return verdict(ran, "the long run")
+
+
 def crashes(game_dir, times, report=print):
     """Start Godot `times` times in each of four ways. Returns how many starts were not sound."""
     game, godot = _game(game_dir), _godot()
@@ -925,9 +931,7 @@ def crashes(game_dir, times, report=print):
 
         kinds = (
             ("boot test", lambda: (lambda ok, text: None if ok else text)(*boot_test(godot, made, work))),
-            ("long run while .NET keeps cleaning up its memory", lambda: verdict(windowless(
-                godot, made, "--fixed-fps", "60", "--script", "res://Assets/Tests/LongRun.cs", timeout=60, log=work / "long.log"),
-                "the long run")),
+            ("long run while .NET keeps cleaning up its memory", lambda: _long_run(godot, made, work)),
             # these two throw the build away, so they come last
             ("import, as the checks do it", lambda: fresh(lambda: import_assets(godot, made))),
             ("import with the C# project there, as opening the editor does it",
