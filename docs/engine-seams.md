@@ -8,12 +8,14 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 ## Copied without a change
 
 - `PRINCIPLES.md`
+- `.claude/commands/`: `experiment.md`, `map.md`, `request.md`
 - `tools/`: `request_schema.py`, `map_schema.py`, `game_map.py`, `records.py`
 - `templates/docs/`: the blank documents of a new game.
 - `templates/godot-game/`: the rules of the game in `Assets/Sim/`, but for the comments that named Unity;
   `SimTests/Measure.cs`; the sample tape and its expected result. The same final state is the proof that the
   rules did not change.
-- `tests/`: `test_d_fallback_append.py`, `test_k_experiment_schema.py`, `test_l_game_map_state.py`
+- `tests/`: `test_d_fallback_append.py`, `test_k_experiment_schema.py`, `test_l_game_map_state.py`,
+  `test_m_ready_and_runs.py`
 
 ## Copied and changed
 
@@ -21,7 +23,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 |------|--------------|
 | `templates/godot-game/Assets/Sim`, `SimTests` | Comments that named Unity; `SimTests` targets .NET 10, not 8. No rule of the game changed. The Unity `.meta` and `.asmdef` files stayed behind. |
 | `tools/checks.py` | C7 forbids `Godot` in the simulation instead of `UnityEngine`. `--godot` takes the place of `--unity` and does more, see `tools/godot_run.py` and `tools/godot_names.py` below. The lint for the names of Unity's test types is gone. |
-| `tools/game_schema.py`, `tools/project_facts.py` | The engine is `godot`, and `godot_version` must be exact, such as `4.8.0`. The fact on which techniques depend is the renderer, not Unity's render pipeline. C7 compares title, version and renderer with what stands in Godot's own files. There is no list of packages: Godot has none. |
+| `studio.json`, `tools/game_schema.py`, `tools/project_facts.py` | The engine is `godot`, and `godot_version` must be exact, such as `4.8.0`. The fact on which techniques depend is the renderer, not Unity's render pipeline. C7 compares title, version and renderer with what stands in Godot's own files. There is no list of packages: Godot has none. |
 | `tools/ticket.py`, `tools/catalog_schema.py`, `tools/request.py` | The kind of check called `unity-test` is `godot-test` here. |
 | `tools/experiment.py`, `tools/experiment_schema.py` | A game's numbers are in `Assets/tuning.json`. A variant to play lies in `.studio/play/`, and the tool prints the line that plays it. |
 | `tools/new_game.py` | A game lies in `games/<slug>/` and belongs to the studio's own repository. In the cloud the hooks run only in a session with one repository, so a game with a repository of its own would be built without guards. `--dest` still puts one elsewhere. Godot writes the title. Every folder that is not the game holds a `.gdignore`. |
