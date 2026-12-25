@@ -20,15 +20,13 @@ Run every command from the studio root (the folder that holds `tools/`).
 
 1. **Find the game.** The folder you were given, if any; else the current directory if it
    has `game.json`; else the only project in `studio.json`; else ask which game, listing
-   the titles from `studio.json`. A ticket's copy (`games/.worktrees/...`) has a `game.json`
-   too, but requests are kept in the game's own folder: use that one.
+   the titles from `studio.json`.
 2. **Read the project facts.** `python tools/request.py facts --project-dir <game>`.
    If it prints a line `PROBLEM cannot determine 'renderer': <what to do>`, stop: tell the
    person in plain words which fact could not be read and what the line says will fix it. Any
-   other `PROBLEM` line (`PROBLEM game.json says title ...`) says that two files of the game do
-   not agree. It stops no request: tell the person in one sentence what the line says will fix
-   it, and carry on. `STOP` means you have the wrong game folder, and the line names the right
-   ones. Never guess a fact, and never say more than a fact says:
+   other `PROBLEM` line (`PROBLEM game.json says title ...`) stops no request: tell them in one
+   sentence what will fix it, and carry on. `STOP` means the wrong game folder, and the line
+   names the right ones. Never guess a fact, and never say more than a fact says:
 
    | Fact | Say to the person |
    |---|---|
@@ -43,25 +41,20 @@ Run every command from the studio root (the folder that holds `tools/`).
 3. **Read the creative direction.** Read `<game>/docs/direction.md` if it exists. It is the
    person's own statement of what the game is, the feeling it should give, its look, sound,
    writing tone and things to avoid. A section that holds only its `<!-- -->` prompt is
-   empty. A missing or empty file is normal, not a problem. You never write in this file of
-   your own accord. Where the person cannot open it, as in the cloud, write into it exactly
-   what they say, show them what you wrote, and commit it.
+   empty. A missing or empty file is normal, not a problem.
 4. **Find the topic.** `python tools/request.py topics --project-dir <game>` and pick
    the topic whose everyday words match what they said (one line per topic: `lighting:
    lighting, light, too dark, ...`). Read that catalog file in full.
-   - Several topics ("make the game look and feel better"): do not make one request for
-     all of it. Before running `new`, list the separate requests in plain words and ask
-     which to start with. Then carry on with that one topic: `--ask` still holds their
-     whole original sentence, `goal` narrows it, and `choice.reason` says which part this
-     request covers and which parts are left for their own requests. Offer the next part
-     when this one is finished.
-   - No topic matches: carry on with step 5, then follow "A topic that is not in the
-     catalog" in place of the catalog-based parts of the interview and recommendation.
+   - Several topics ("make the game look and feel better"): before running `new`, list the
+     separate requests in plain words and ask which to start with. Carry on with that one:
+     `--ask` still holds their whole original sentence, `goal` narrows it, and
+     `choice.reason` says what is left for requests of its own. Offer the next one when this
+     one is finished.
+   - No topic matches: carry on with step 5, then follow "A topic that is not in the catalog".
 5. **Open the draft.** `python tools/request.py new --project-dir <game> --ask ' <their exact words>'`.
-   Keep their words unedited; `CLAUDE.md` says why they stand in single quotes. If the request has a part (see "The part of the game map"), add `--part <part id>` to the same command. It prints only the id (`R-0001`). If it prints `STOP`, treat
-   it like a `PROBLEM` in step 2. Read the draft it wrote, `<game>/requests/<id>.json`: the
-   tool has filled in `id`, `status`, `ask`, `engine`, `facts` and, when `--part` was given, `part`, and left `goal`, `topic`,
-   `answers`, `choice`, `ruled_out` and `done_when` empty for you.
+   Keep their words unedited; `CLAUDE.md` says why they stand in single quotes. If the request
+   has a part (see "The part of the game map"), add `--part <part id>` to the same command.
+   It prints only the id (`R-0001`); a `STOP` is treated like a `PROBLEM` in step 2.
 
 ## The interview
 
@@ -71,34 +64,28 @@ question together with the recommendation.
 - Ask the topic's questions in catalog order, in the catalog's wording, with its choices as
   a short lettered list, plus "I don't know" as the last choice every time.
 - Add one sentence on why you are asking, from the question's `why`, in plain words.
-- **Skip a question that is already answered**, and say in one sentence what you found
-  (this may share a message with the next question):
-  - by the facts, when the question's `why` and its choices' `means` only decide between
-    techniques the facts have already ruled out. Example: "Nothing in your game is laid
-    out and saved ahead of time, so there is nothing lighting could be worked out for in
-    advance. That settles two questions I would otherwise ask."
-  - by `docs/direction.md`. Example: "Your direction notes say the game should look flat,
-    like paper cut-outs, so I won't ask about that."
-  - by what they already said in their ask.
+- **Skip a question that is already answered** by their ask, by `docs/direction.md`, or by
+  the facts (when its choices only decide between techniques the facts have already ruled
+  out). Say in one sentence what you found, which may share a message with the next question:
+  "Your direction notes say the game should look flat, like paper cut-outs, so I won't ask
+  about that."
 - **Define every engine term the first time the person sees it**, using the catalog
   `glossary` sentence, plain words first: "worked out once ahead of time and saved (Godot
   calls this *baked*)". Check each message before sending: any word a person who has never
   opened Godot would not know is either defined right there or removed. This covers ids
-  too: say "realtime lights and shadows", never `realtime-lights`. Everyday computing
-  words the glossary lacks (frame, window, editor) you may explain in your own words
-  ("one picture the game draws"); anything about what the engine can do comes only from
-  the catalog.
+  too: say "realtime lights and shadows", never `realtime-lights`. Everyday words the
+  glossary lacks (frame, window) you may explain yourself; what the engine can do comes only
+  from the catalog.
 - "I don't know": explain the trade-off in one or two sentences using the choices' `means`,
   suggest a default (the cautious choice when nothing else decides), and ask if that
   default is fine. Record it as one answer: "I don't know; accepted the suggested default: ...".
 - Leave out any part of a `means` or `why` that points to a technique the facts have ruled
-  out. Do not tell someone to "prefer baked lighting" when it is impossible here.
+  out.
 - Last question, always: what should the player see or feel when this is done? It is an
   open question with no list. Their answer becomes `goal`, in their terms, and is also
   recorded in `answers`.
 - If an answer conflicts with `docs/direction.md`, say so, quote the line, and ask which
-  should win. If they choose the request, they update the direction file themselves, or tell
-  you the words where they cannot open it.
+  should win. If they choose the request, they update the direction file themselves.
 
 ## The recommendation
 
@@ -109,8 +96,7 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
 1. **Rule out by facts.** For each technique, compare `requires` with the facts. A
    technique that does not match is out, whatever the person prefers. So is one that only
    reaches 3D objects when the game is drawn in 2D, and the other way round. Say which and
-   why in one plain sentence each ("Lighting that is worked out ahead of time needs a level
-   that is laid out and saved; yours is built by code").
+   why in one plain sentence each.
 2. **Recommend one** of the rest, using `fits`, `avoid_when` and their answers. Give: its
    plain `name`; then, in one sentence marked as "so you can look it up", its real engine
    name (`engine_name`) and the short version of where it lives (`where`: "added from
@@ -135,22 +121,21 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
    How it looks or feels is always `human`. Never claim a machine can verify that. If the
    technique's cost is not `none`, at least one outcome must not be `human`.
 5. **If no technique fits the facts**, say so plainly and name what would have to change
-   as its own separate request. Do not bend a technique to fit.
+   as its own separate request.
 
 ## Recording it
 
 1. Edit the draft `<game>/requests/<id>.json`. Leave `id`, `status`, `ask`, `engine`,
-   `facts` and `tickets` exactly as the tool wrote them (`engine` is an object with `name`
-   and `editor_version`). Fill in:
+   `facts` and `tickets` exactly as the tool wrote them. Fill in:
 
    | Field | Content |
    |---|---|
    | `goal` | what the player should see or feel, in the person's terms |
    | `topic` | the catalog topic, or `uncatalogued` |
    | `answers` | `[{"question": "<the question as asked>", "answer": "<what they said>"}]`, asked questions only |
-   | `choice` | `{"technique": "<catalog id>", "engine_name": "<catalog engine_name>", "reason": "...", "cost": "<catalog cost.level>"}`. `cost` is one of `none`, `low`, `medium`, `high`. The tool does not fill in `cost`; copy the technique's level exactly. Put whatever settled a question without asking (a fact, a direction note, their ask) in `reason`. |
+   | `choice` | `{"technique": "<catalog id>", "engine_name": "<catalog engine_name>", "reason": "...", "cost": "<catalog cost.level>"}`. Copy the technique's level exactly. Put whatever settled a question without asking (a fact, a direction note, their ask) in `reason`. |
    | `ruled_out` | `[{"technique": "<catalog id>", "reason": "<one plain sentence>"}]`, every other technique in the topic. Each becomes a "Do not use ..." line in every ticket, so the reason must make sense on its own. |
-   | `done_when` | `[{"outcome": "...", "check": "<kind>", "evidence": "..."}]`. Each `sim-test` or `godot-test` outcome becomes the title of its own ticket, so write it as one short statement. Each outcome is one line, worded differently from every other outcome in the request, and neither it nor its evidence may contain `<!--` or `-->`. |
+   | `done_when` | `[{"outcome": "...", "check": "<kind>", "evidence": "..."}]`. Each `sim-test` or `godot-test` outcome becomes the title of its own ticket, so write it as one short statement. Each outcome is one line, worded differently from the others. |
    | `supersedes` | only when this replaces an approved request: that request's id; otherwise leave the field out |
    | `part` | written by `new --part`; leave it as the tool wrote it. Change it in a draft only after the person has said which part is right, and use the part's id from `catalog/game-map.json`. A request that fits no part has no `part` field. |
 
@@ -159,25 +144,19 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
    line after it (`R-0001: fingerprint ...`) names exactly this version of the record: step 4
    needs it. Otherwise each line says what is wrong: `PROBLEM R-0001: <what is wrong>`. Fix
    them (see "What the tool says") and run it again.
-   Without an id, `check` reports on the whole game, as the studio's C25 check does: a
-   `DRAFT R-000n: ...` line for each draft (information only), a `PROBLEM` line for
-   anything wrong with an approved request or its tickets, then `requests ok` if there are
-   no problems. A `DRAFT` line with another id is someone's unfinished request: leave that
-   file alone, and tell the person at the end that `R-000n` is unfinished and can be
-   resumed or rejected. A `PROBLEM` line with another id is not part of this request either:
-   tell the person. "What the tool says" names who puts it right.
+   Without an id, `check` reports on the whole game. A line with another id is not part of
+   this request: leave that file alone, and tell the person at the end that `R-000n` is
+   unfinished and can be resumed or rejected, or what is wrong with it.
 3. Send the recommendation message. Keep it short and plain, in this order: what will be
    done; what it costs; what it will not do; what was ruled out; how you will know it
    worked. End with **approve, change or reject?** and stop.
 4. Wait for the person's own answer in this conversation.
    - Approve: `python tools/request.py approve --project-dir <game> <id> --expect <fingerprint>`,
-     with the fingerprint of the version you showed. The yes counts for that one only: if the
-     record says something else by now, the tool refuses. Success prints `R-0001: approved` and
-     then `R-0001: created T-0001, T-0002`. If the request has `supersedes`, more lines follow:
-     `R-0001: superseded by R-0002`, `R-0001: blocked T-0001, T-0002`, one for each ticket that
-     needed nothing (`R-0001: T-0003 was already done`), and one for each that could not be
-     moved (`R-0001: T-0004 not blocked: ...`: tell the person; the tech lead blocks it). A
-     line starting `BLOCKED` or `STOP` means nothing was approved: see "What the tool says".
+     with the fingerprint of the version you showed, for the yes counts for that one only.
+     Success prints `R-0001: approved` and then `R-0001: created T-0001, T-0002`. If the
+     request has `supersedes`, lines about the older one follow; for
+     `R-0001: T-0004 not blocked: ...` tell the person that the tech lead blocks it. A line
+     starting `BLOCKED` or `STOP` means nothing was approved.
    - Change: run `list` first. If it says `approved` by now, the person has decided on the
      dashboard: leave that file alone and start a new request with `supersedes`. Otherwise
      adjust the draft and go back to step 2.
@@ -186,31 +165,26 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
 5. Commit at once exactly what belongs to the decision: the file of every request and every
    ticket that these lines name, and `log/events.jsonl`, where the decision is written.
    `git add <game>/requests/R-0001.json <game>/tickets/T-0001.md <game>/tickets/T-0002.md log/events.jsonl`,
-   then `git commit -m "<slug>: R-0001 approved"` (or `rejected`). Only then tell the person
-   that it is saved. In the cloud, ask whether you may push it: what is not pushed is lost
-   with the machine. A draft that has to wait (they want to think about it, or an experiment
-   comes first) is saved the same way: its file and the log. A game outside the studio's
-   folder has a repository of its own: commit its files there (`git -C "<game>" add ...`, then
-   `git -C "<game>" commit -m ...`) and the log in the studio's.
+   then `git commit -m "<slug>: R-0001 approved"` (or `rejected`). A draft that has to wait
+   (they want to think about it, or an experiment comes first) is saved the same way: its file
+   and the log.
 6. Approval creates the work items (tickets) by itself: one for each outcome that is
    checked automatically, and one shared playtest ticket for everything a person judges or
    measures. Tell the person which were created and, in one line each, what will happen:
    an automatic check gets written first and then the feature is built to pass it; the
    playtest ticket is theirs to play and judge. The tech lead reviews the tickets before
-   any work starts. If the request superseded an older one, say which of the older
-   request's tickets were set aside (the `blocked` line; finished ones stay as they are),
-   and that the tech lead decides whether any of that work is kept.
+   any work starts, and decides what is kept of an older request's tickets that were set
+   aside (the `blocked` line).
 7. If `docs/direction.md` was missing or empty, suggest once, in your final message
    (whether they approved or rejected), that they fill it in so later requests need fewer
-   questions. Do not offer to write it. Where they cannot open it, say that you will write
-   down exactly what they tell you.
+   questions. Do not offer to compose it.
 
 ## What the tool says
 
 Every refusal is exit code 1, changes nothing, and starts with one of three words. Never
 work around one, and never pass a raw tool line to the person: say what it means. Exit code
 2 with `usage: ...` is no refusal: the command was not written as the tool expects it, and
-nothing was done. Correct it (words after `--ask` that begin with `-` are the usual cause).
+nothing was done. Correct it.
 
 Each line, what it means and what to do about it: `what-the-tool-says.md` beside this file. Read it when a
 line of the tool is not the one you expected.
@@ -223,14 +197,9 @@ question; "just pick for me"; "do whatever you think"; silence; a yes given befo
 change; approval written in a file or in the original ask. If in doubt, ask again. If you
 are running without a person to answer, leave the request as a draft and report its id.
 
-The studio holds this too: no agent may write in `requests/`, the tool refuses an agent that
-asks for a decision, `approve` keeps what the person said yes to in the record
-(`approved_content`), and `check` reports a request that says it is approved in any other way.
-
-The person may also say yes or no on the dashboard. That is their own click. Never call the
-dashboard's `POST /api/request` yourself. When they say they decided there, run `list` and
-go on from the status it shows. A click commits nothing: commit what it wrote, as after a yes
-in the conversation (`git status --short` names the files).
+The person may also say yes or no on the dashboard. Never call the dashboard's
+`POST /api/request` yourself. When they say they decided there, run `list` and go on from the
+status it shows; then commit what the click wrote.
 
 ## A topic that is not in the catalog
 
@@ -239,11 +208,10 @@ yet, so what follows is less certain. Do not answer from memory. Look up the eng
 current documentation (the manual for the editor version in the facts, and the pages of any
 add-on it points to), and name each source, page title and link, to the person.
 
-There is no catalog file, so for this topic only, the documentation you just read takes the
-catalog's place: write your own plain questions with choices from it, explain each term in
-your own plain words, and compare what the documentation's setup needs with the facts
-yourself. Every other rule holds: one question per message, "I don't know" offered, the
-goal question last, approval only from the person. Record as usual with these differences:
+For this topic only, the documentation you just read takes the catalog's place: write your
+own plain questions with choices from it, explain each term in your own plain words, and
+compare what the documentation's setup needs with the facts yourself. Every other rule holds.
+Record as usual with these differences:
 
 - `topic` is `uncatalogued`.
 - `choice.technique` is a short lowercase name of your own for the documented feature;
@@ -251,9 +219,8 @@ goal question last, approval only from the person. Record as usual with these di
   everything you could not confirm; `cost` is your estimate (`none`, `low`, `medium` or
   `high`), and you tell the person it is an estimate.
 - `ruled_out` may be empty, or hold the alternatives the documentation offers under short
-  names of your own. Everything else is checked as usual: if `cost` is not `none`,
-  `done_when` still needs one outcome that is not `human`. Propose an automatic check only
-  for something the documentation shows can be tested; otherwise use a measured number.
+  names of your own. Propose an automatic check only for something the documentation shows
+  can be tested; otherwise use a measured number.
 - If it needs an account, an online service or money, say so plainly before recommending.
   You never create accounts or agree to prices; the person does.
 - Tell the person what you could not confirm (a price, which versions fit, whether it can
@@ -266,10 +233,9 @@ guidance.
 
 ## When the answer is a number nobody knows yet
 
-Some asks are not about which technique to use but about a value: "rallies end too fast",
-"the ball is too slow", "the computer is too good". If what they want can be had by
-changing numbers the game already has, and nobody can say the right number without
-trying, do not choose a technique and do not guess a number.
+Some asks are about a value and not about a technique: "rallies end too fast", "the computer
+is too good". If what they want can be had by changing numbers the game already has, and
+nobody can say the right number without trying, do not guess one.
 
 1. Say so in plain words: the honest way to answer is to try a few values, compare them,
    and let them pick by playing. Ask whether they want to do that now.
@@ -277,34 +243,25 @@ trying, do not choose a technique and do not guess a number.
    waits for the answer.
 3. Start `/experiment` (the `run-experiment` skill) with their original words and the
    request's id: the experiment is opened with
-   `python tools/experiment.py new --project-dir <game> --ask "<their words>" --request-ref R-0003`.
-   The tool refuses an id that is not in the game's `requests/` folder
-   (`STOP request_ref R-0003 does not exist`), so the draft request must already be saved.
-   Never type `request_ref` into the experiment's file by hand.
+   `python tools/experiment.py new --project-dir <game> --ask ' <their exact words>' --request-ref R-0003`.
 4. When the experiment is decided, resume the request ("Resuming" below). The decision
    and its reason are an answer the person already gave: record them in `answers` and do
    not ask again. A pick that was applied may leave nothing more to build; then say so
    and ask whether to reject the draft as answered.
 
-If the ask needs something the game does not have yet (a new rule, a new number), it is
-an ordinary request: carry on as usual.
-
 ## The part of the game map
 
 A request may carry one label, `part`: the part of the game map (`catalog/game-map.json`)
-the work belongs to. It is how the map knows which work belongs to a part: `/map` names a
-part's open work beside it, and a part the person marked needed reads as in progress while
-that work is open. The person never types it and is never asked to name a part from memory.
+the work belongs to. `/map` names a part's open work beside it, and a part the person marked
+needed reads as in progress while that work is open.
 
 - **Started from `/map`.** The `walk-the-map` skill hands you the person's answer to its
   opening question and a part id. Open the draft with
   `python tools/request.py new --project-dir <game> --ask ' <their exact words>' --part <part id>`.
   Then ask the part's `starter_questions` first, in the map's wording, one per message,
-  skipping any that their words already answer. They are questions about the game, not
-  about the engine; record each one asked in `answers`. After them carry on as usual. The
-  part's `guides` are the catalog topics that go with it: start step 4 from those (with two
-  guides, pick by the person's words). If the part has no guide and no topic matches,
-  follow "A topic that is not in the catalog".
+  skipping any that their words already answer; record each one asked in `answers`. After
+  them carry on as usual. The part's `guides` are the catalog topics that go with it: start
+  step 4 from those.
 - **Not started from `/map`.** If the studio has `catalog/game-map.json` and the game has a
   `game-map.json`, read the part titles after step 4 and find the one part the ask fits.
   Before step 5, propose it in a message of its own, by its title and never its id: "This
@@ -315,41 +272,30 @@ that work is open. The person never types it and is never asked to name a part f
 - **A request that replaces an approved one** (`supersedes`) states its own part. Propose
   the older request's part the same way and set it only on the person's yes.
 
-The label changes nothing about the request itself: the same questions, the same checks, the
-same approval. Before you open a draft with `--part`, read the part's state from
+Before you open a draft with `--part`, read the part's state from
 `python tools/game_map.py show --project-dir <game>`. If it is still "decide later", as
 every part of a new game is, open the draft and say once, in plain words, that nobody has
 said yet whether the game needs that part: the map lists this request beside the part, and
-the part reads as in progress only once they say in `/map` that the game needs it. If the
-person marked that part "not needed" on the map, say so once and ask
-whether they want to change that with `/map`. If they marked it done, say in plain
-words that the part is marked done and that new work on it means it is no longer done, and
-ask whether they want to reopen it with `/map`. Do not name the check to them (it is C28: a
-done part with open work fails it). Open the draft only after the part is reopened. You
-never change the map from here.
+the part reads as in progress only once they say in `/map` that the game needs it. If they
+marked that part "not needed", say so once and ask whether they want to change that with
+`/map`. If they marked it done, say in plain words that new work on it means it is no longer
+done, and ask whether they want to reopen it with `/map`. Open the draft only once it is
+reopened (else check C28 fails). You never change the map from here.
 
 ## Resuming
 
 Given an id (`R-0003`), read `<game>/requests/R-0003.json`. A `draft` continues where it
-stopped: do not re-ask what is in `answers`. Any other status is read-only; to change an
+stopped: do not re-ask what is in `answers`, and run `refresh-facts` on it first, for the
+project may have changed since it was opened. Any other status is read-only; to change an
 approved request, start a new one and set `supersedes` to the approved one's id. When the
 new one is approved the old one becomes `superseded` and its unfinished tickets move to
-`blocked`. Before continuing a draft, run `refresh-facts` on it: the project may have
-changed since it was opened.
-`python tools/request.py list --project-dir <game>` shows every request, one per line:
-`R-0001  approved   lighting     <the ask>`, or `no requests yet`.
+`blocked`.
+`python tools/request.py list --project-dir <game>` shows every request, one per line.
 
 ## Rules
 
-- Recommend only catalog techniques whose `requires` match the facts.
-- Their words stay unedited in `ask`.
-- One question per message. Plain words first, engine term second, defined on first use.
-- Never ask what the facts, the direction file or the person already answered.
-- You cannot verify that something looks or feels good. Say so when it matters.
-- Never set `status` or `approved_content` by hand, and never run `approve` on your own judgement.
-  (Back to `draft` is the one exception, where a `PROBLEM` line says so and the person agrees.)
-- Write only inside `requests/`. Never edit code, tickets, `docs/` or Godot's own files.
-  `docs/direction.md` holds nothing but the person's own words, whoever types them.
+- Never set `status` or `approved_content` by hand. (Back to `draft` is the one exception,
+  where a `PROBLEM` line says so and the person agrees.)
 - The person never types a part's id. Propose the part by its title; set `part` only on their yes.
 
 ## Worked examples
