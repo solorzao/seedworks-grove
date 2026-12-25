@@ -84,7 +84,7 @@ class FoundTests(TempFolder):
 
     def test_a_reader_that_does_not_build_is_a_problem(self):
         for ran, words in ((godot_run.Ran(1, "error CS1002: ; expected", ""), "does not build: error CS1002"),
-                           (godot_run.Ran(0, "", ""), "does not build"), (godot_run.Ran(None, "", ""), "did not end within")):
+                           (godot_run.Ran(0, "", ""), "said nothing, ended with exit code 0, and there is no out/bin/godot_names/debug/godot_names.dll"), (godot_run.Ran(None, "", ""), "did not end within")):
             with mock.patch.object(godot_names, "_reader", None), mock.patch.object(godot_run, "run", return_value=ran), \
                     self.assertRaisesRegex(godot_run.Problem, words):
                 godot_names._build_reader("dotnet")
