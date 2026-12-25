@@ -203,7 +203,7 @@ class SkillAndCommandTests(unittest.TestCase):
         skill = flat(SKILL)
         for said in ("put their words in single quotes, and write an apostrophe in them as `'\\''`",
                      "write an apostrophe as `''`", 'a backslash in front of each double quote (`\\"`)',
-                     "`--reason='- no time'`", "Words that begin with `/` get a blank in front",
+                     "`--reason='-boring'`", "Words that begin with `/` get a blank in front",
                      "Hold that line against their words."):
             with self.subTest(said=said):
                 self.assertIn(said, skill)
