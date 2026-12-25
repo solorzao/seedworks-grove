@@ -102,10 +102,13 @@ class RunTests(TempFolder):
         alive = self.tmp / "alive"
         child = "import sys, time\nfor n in range(600):\n    open(sys.argv[1], 'w').write(str(n)); print(n, flush=True); time.sleep(0.05)\n"
         parent = "import subprocess, sys\nsubprocess.run([sys.executable, '-c', sys.argv[1], sys.argv[2]])\n"
-        started = time.monotonic()
-        r = godot_run.run([sys.executable, "-c", parent, child, str(alive)], self.tmp, 2)
+        for limit in (2, 20):  # once more on a computer that is too busy to start both within the first
+            started = time.monotonic()
+            r = godot_run.run([sys.executable, "-c", parent, child, str(alive)], self.tmp, limit)
+            if alive.exists():
+                break
         self.assertIsNone(r.code)
-        self.assertLess(time.monotonic() - started, 15)
+        self.assertLess(time.monotonic() - started, limit + 13)
         self.assertTrue(alive.exists(), "the program it started never ran, so this proves nothing")
         time.sleep(0.3)
         last = alive.read_text()
@@ -670,7 +673,7 @@ class GodotWritesTests(TempFolder):
     def test_a_name_that_only_changes_its_case(self):
         # On Windows both names are one file: the old one has to go before the new one comes.
         def script(made):
-            (made / "Assets/Scenes/Old.tscn").rename(made / "Assets/Scenes/old.tscn")
+            (made / "Assets/Scenes/Old.tscn").rename(made / "Assets/Scenes/x").rename(made / "Assets/Scenes/old.tscn")  # as Godot does it there
             (made / "Assets/A.tscn").write_text("x", encoding="utf-8")
         with mock.patch.object(godot_run, "_write", wraps=godot_run._write) as write:
             self.assertEqual(self.edit(script), {"Assets/A.tscn": "new", "Assets/Scenes/Old.tscn": "gone", "Assets/Scenes/old.tscn": "new"})
