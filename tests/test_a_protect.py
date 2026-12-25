@@ -378,6 +378,20 @@ class DecisionTests(InProcess):
                     with self.subTest(rel=rel, role=role, part=part):
                         self.assertIn(part, said)
 
+    def test_no_agent_writes_the_persons_own_pages(self):
+        """C3: what the game is to be, and what would end it. The rest of docs/ is written by the studio's roles."""
+        for name in ("concept.md", "design.md", "direction.md", "kill-criteria.md", "Design.MD"):
+            for place in self.places:
+                with self.subTest(path=place + "docs/" + name):
+                    self.assertEqual({role: self.control(place + "docs/" + name, role, role == "builder") for role in AGENTS}, dict.fromkeys(AGENTS, "C3"))
+                    self.assertIsNone(self.control(place + "docs/" + name, "human"))
+            for other in ("docs/", "games/pong/", "games/pong/docs/old/", "templates/godot-game/docs/"):
+                with self.subTest(path=other + name):
+                    self.assertEqual([self.control(other + name, "system"), self.control(other + name, "human")], [None, None])
+        self.assertIsNone(self.control("games/pong/docs/spec.md", "tech-lead"))
+        said = self.mod.decide(str(self.root / "games" / "pong" / "docs" / "concept.md"), "designer", None)[1]
+        self.assertIn("role 'designer' may not write docs/concept.md. This page holds the person's own words. Write what you propose into your report", said)
+
     def test_the_template_and_the_catalog_hold_no_decision(self):
         """What a new game begins with, and the map that every game's own is made of. They are the studio's."""
         for rel in ("templates/godot-game/requests/README.md", "templates/godot-game/experiments/a.json", "templates/godot-game/Assets/tuning.json",

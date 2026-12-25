@@ -2401,6 +2401,10 @@ class Repository(Programs):
         if len(names) > 1:
             self.copied(names[:-1], names[-1], world, len(names) > 2, True, True)
 
+    def git_worktree(self, args, world, stdin):
+        for path in options(args)[1][1:] if args[:1] == ["remove"] else []:
+            self.write(path, world, "gone", True)
+
     def git_am(self, args, world, stdin):
         """Like apply, from the top of the repository."""
         self.git_apply(args, world, stdin, True)
@@ -3124,6 +3128,10 @@ class Python:
         if head in ("urllib", "requests", "httpx", "http"):
             reader.api("\n".join(text_of(a) for a in args + list(given.values())))
             return self.write(second) if last_ == "urlretrieve" else None
+        if head == "fileinput" and given.get("inplace", second):  # what its loop prints goes into the files
+            files = given.get("files", first) or list(self.argv[1:])
+            for one in files if isinstance(files, list) else [files]:
+                self.write(one)
         if last_ in self.SAVERS and isinstance(given.get("path", first), str) and head != "json":
             return self.write(given.get("path", first))
         if last_ in ("main", "emit", "run_path") and head in ("runpy",) + self.tools:
@@ -3279,7 +3287,7 @@ class Power:
                             words.append(arg(out.rstrip("\n")))
                     glued = False
                     continue
-                had = glued and words
+                had = glued and words and words[0].lower() != "new-object"
                 text = self.run("", comma, ")").rstrip("\n")
                 if had:  # the arguments of a method: what it gives nobody knows
                     if bare.lower().endswith((".save", ".saveas")):  # $xml.Save(path)
@@ -3437,9 +3445,7 @@ class Power:
         """One command, given as its words."""
         world, before = self.world, self.world.out
         world.out = ""
-        if words[0].partition(".")[0].lower() in ("curl", "wget") and words[0].lower().endswith(".exe"):
-            words[0] = arg(words[0][:-4], words[0].word)
-        elif not re.match(r"[\w%?.-]+\Z", words[0]) or not self.cmdlet(CMDLETS.get(words[0].lower(), words[0].lower()), words, comes):
+        if not re.match(r"[\w%?.-]+\Z", words[0]) or not self.cmdlet(CMDLETS.get(words[0].lower(), words[0].lower()), words, comes):
             words = [words[0]] + [arg(w.replace("\\", "/"), w.word) for w in words[1:]]
             if words[0] == ANY + "" and len(words) == 1:
                 return ANY + "\n"
@@ -3532,6 +3538,9 @@ class Power:
         elif not re.match(r"[a-z]+-[a-z]+\Z", name):
             return False
         elif name.startswith(("get-", "new-", "convert")):
+            m = re.search(r"(?i)\bio\.streamwriter(?: -arg\w*)? ?([^\n]+)", " ".join(words))
+            if m:  # New-Object System.IO.StreamWriter('a.txt')
+                reader.write(m.group(1).replace("\\", "/"), world)
             world.out = ANY + "\n"
         return True
 
@@ -3588,6 +3597,7 @@ class Windows(Inline):
         text = re.sub(r"(?i)\bif\s+(?:not\s+)?exist\s+(?:\"[^\"]*\"|\S+)|\bfor\s.*?\bdo\b|\bcall\b|\bstart\s+\"[^\"]*\"|@", ";", text)
         text = re.sub(r"(?i)(?<=\s)//?([a-z])(?::?\w{0,3})(?=\s|\Z)", lambda m: "-r" if m.group(1) in "sS" else "", text)
         text = re.sub(r"%(\w+)%|%%?~?\w+", lambda m: "$env:" + m.group(1) if m.group(1) else ANY, text)
+        text = re.sub(r"(?i)\b(curl|wget)(?=\s)", r"\1.exe", text)  # here these are programs, and no cmdlets
         self.powershell(text, [call.world.copy(out="")], None, "cmd /c")
         return None
 
