@@ -28,7 +28,7 @@ What the human sees on screen says which values are being played. Tell them, in 
 ```powershell
 git fetch
 git switch -m <branch>
-git pull --autostash
+git pull --autostash --no-rebase --no-edit
 python tools/godot_run.py play "games/<slug>"
 ```
 (The studio on that computer has usually written into `log/events.jsonl` itself. Without the options of the second and the third line git refuses then; with them nothing is lost. When git stops at one of these lines all the same, both computers have changed the same thing. Then they delete nothing and do not start the game: they start Claude Code in that folder and tell it what git said.) For a variant, two lines take the place of the last one. The first writes the variant's file on their computer:

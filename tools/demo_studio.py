@@ -298,7 +298,7 @@ def make(out, empty=False, hostile=False, now=None):
         path.parent.mkdir()
         path.write_bytes(b"")
     studio = json.loads((REPO / "studio.json").read_text(encoding="utf-8-sig"))
-    _put(root / "studio.json", dict(studio, projects=[]))
+    _put(root / "studio.json", dict(studio, name="A pretend studio", projects=[]))  # the page shows it: a new game is made in the real one
     # The tools do not hear who runs this either: they would refuse the decisions of a pretend person.
     saved = {k: v for k, v in os.environ.items() if k.startswith("STUDIO_") or k in SESSION}
     try:

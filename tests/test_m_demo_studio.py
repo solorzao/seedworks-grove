@@ -134,7 +134,9 @@ class TestDemoStudio(unittest.TestCase):
         before = (REPO / "studio.json").read_bytes()
         self.make()
         self.assertEqual((REPO / "studio.json").read_bytes(), before)
-        projects = json.loads((self.tmp / "demo" / "studio.json").read_text(encoding="utf-8"))["projects"]
+        made = json.loads((self.tmp / "demo" / "studio.json").read_text(encoding="utf-8"))
+        projects = made["projects"]
+        self.assertEqual(made["name"], "A pretend studio")  # the page shows it, so nobody waits there for a real game
         self.assertEqual([p["path"] for p in projects], ["games/block-drop", "games/rally", "games/lantern-maze"])  # as new_game.py lists one of the studio's own
 
 

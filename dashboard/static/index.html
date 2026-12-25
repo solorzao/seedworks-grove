@@ -94,7 +94,7 @@ main { grid-row: 2 / 4; grid-template-rows: subgrid; }
 .bar { padding-top: 18px; align-items: center; position: relative; z-index: 3; }
 .brand { grid-column: path; grid-row: 1; display: flex; align-items: center; gap: 12px; }
 .brand .tile { width: 46px; height: 46px; border-radius: 13px; border: var(--line-bold); background: var(--card); box-shadow: var(--drop-button); display: grid; place-items: center; }
-.brand b { font-family: var(--display); font-weight: 800; font-size: var(--t-md); line-height: 1.1; letter-spacing: -0.02em; }
+.brand b { font-family: var(--display); font-weight: 800; font-size: var(--t-md); line-height: 1.1; letter-spacing: -0.02em; min-width: 0; overflow-wrap: anywhere; }
 .conn { grid-column: grove; justify-self: end; display: flex; gap: 7px; align-items: flex-start; font-size: var(--t-xs); }
 .conn svg { margin-top: 2px; }
 .conn.lost { grid-column: path / grove; background: var(--stop-pale); border: var(--line-calm); border-radius: var(--r-sm); padding: 8px 12px; font-weight: 600; max-width: 34rem; margin-top: 10px; }
@@ -852,7 +852,7 @@ dd { overflow-wrap: anywhere; }
 <header class="bar">
   <div class="brand">
     <span class="tile"><svg width="38" height="38" aria-hidden="true"><use href="#mark"/></svg></span>
-    <b>Seedworks Grove</b>
+    <b id="name">Seedworks Grove</b>
   </div>
   <p class="conn num" id="conn">Connecting to the dashboard server.</p>
 </header>
@@ -1446,7 +1446,8 @@ function showConnection(trouble, again) {
 /* Whoever hears the page is told when its biggest words change, and in the same words. */
 function readOut() {
   const n = studio.waiting.length, words = asText(standing().head) + ".";
-  document.title = (n ? "(" + n + ") " : "") + "Seedworks Grove";
+  const name = byId("name").textContent = studio.studio.name || "Seedworks Grove";  // the pretend studio of tools/demo_studio.py has a name of its own
+  document.title = (n ? "(" + n + ") " : "") + name;
   if (said !== null && said !== words) byId("live").textContent = words;
   said = words;
 }
@@ -1598,7 +1599,7 @@ const COMMANDS = {
   "new-game": () => ["Start a new game", "It makes the game's folder with its documents, its map and a first small program.",
     ["/new-game", "It asks what your game is called, and what it is."]],
   start: (slug, title) => ["Start: " + title, "It asks you about this part, and you answer in your own words. Nothing is built before you say yes.", withFolder("/map", slug, title)],
-  finished: (slug, title) => ["Is it done? " + title, "The work on this part is finished. Say whether it is done, or what is still wrong.", withFolder("/map", slug, title)],
+  finished: (slug, title) => ["Is it done? " + title, "The work on this part is finished. Play the game first. Then say whether this part is done, or what is still wrong.", withFolder("/map", slug, title)],
   carry: (slug, title) => ["Carry on with: " + title, "Work on this part is still open. It shows what is open and asks how to go on.", withFolder("/map", slug, title)],
   change: (slug, title) => ["Change: " + title, "Say it in your own words: needed, not needed and why, decide later, done, or not done after all.", withFolder("/map", slug, title)],
   tailor: (slug) => ["Go through the parts", "You get one list with a suggestion for every part. Say yes to it, or what to change. Nothing is recorded before you answer.", withFolder("/map", slug, "tailor")],
@@ -1611,6 +1612,8 @@ const COMMANDS = {
     ["/request", nameIt(slug)]],
   request: (slug, id) => ["Continue " + id, "It goes on with this request where it stopped.", ["/request " + id, nameIt(slug)]],
   experiment: (slug, id) => ["Continue " + id, "It goes on with this experiment where it stopped.", ["/experiment " + id, nameIt(slug)]],
+  "new-try": (slug) => ["Try a few versions", "It asks what you are unsure of, such as how fast something is, and writes a plan for you to read. Nothing runs before your yes.",
+    ["/experiment", nameIt(slug)]],
   "say-yes": (slug, id) => ["Read the plan", "The plan is written, and nothing runs before your yes. Claude Code shows it to you and asks you.", COMMANDS.experiment(slug, id)[2]],
   "try-out": (slug, id) => ["Have it tried out", "A program plays every version many times. Claude Code shows you how they differ, and then you play some of them and pick one.", COMMANDS.experiment(slug, id)[2]],
   giveup: (slug, id) => ["Give up " + id, "It writes down that you gave it up, and why. Nothing in the game changes. Then you can ask the same question again, from the numbers as they are now.",
@@ -2437,7 +2440,7 @@ function nextStep() {
     "You look at the game as a whole, and say whether it " + (n < studio.stages.length ? "goes on to the next stage." : "is finished."), "Ask for it", null, commandButton(go, "next/gate", "Ask for the gate", "gate", slug, stage), whole);
   const [label, name] = NEXT_BUTTON[part.state] || ["Start that", "start"];
   return Object.assign(say(untouched(s) ? "To begin with" : "Suggested next", part.title, untouched(s) ? "You are asked about it, and answer in your own words." : map.why, "Look", [el("p", "f", opening(map.what, 360)), map.has_file ? null : el("p", "soft small", "This game has no map of its own yet. The first mark makes it.")],
-    commandButton(go, "next/start", label, name, slug, part.title), untouched(s) ? commandButton("btn", "next/tailor", "Go through all parts", "tailor", slug) : null, whole), { on: part.id });
+    commandButton(go, "next/start", label, name, slug, part.title), name === "finished" ? commandButton("btn", "next/play", "Play the game", "play", slug) : untouched(s) ? commandButton("btn", "next/tailor", "Go through all parts", "tailor", slug) : null, whole), { on: part.id });
 }
 /* It suggests, and does not ask: so it stands behind what waits, folded, and is open only when nothing does. */
 section("next", () => {
@@ -2856,7 +2859,7 @@ section("experiments", () => { const s = state(); return s && { slug: selected, 
     : x.status === "draft" || x.status === "approved" ? commandButton("btn small", "exp/" + x.id, "Continue it", "experiment", d.slug, x.id) : null;
   const [older, more] = upTo(3, rest, "older/" + d.slug, "experiments", (e) => el("li", "f", el("b", "num", e.id), ", ", longText("span", "", oldExperiment(e, d.stopped), "older/" + d.slug + "/" + e.id)));
   return [
-    el("div", "top", heading("experiments", "Experiments", "h3"), x ? el("span", "aside num", x.id) : null),
+    el("div", "top", heading("experiments", "Experiments", "h3"), x ? el("span", "aside num", x.id) : d.stopped ? null : button("btn small", "new-try", (e) => commandPanel("new-try", e.currentTarget, d.slug), icon("i-plus", 12), "Try a few versions")),
     warnings(d.experiments.problems.concat(list.filter((e) => e.problem).map((e) => e.id + ": " + e.problem)), d.slug),
     x ? [el("div", "exp-q", longText("p", "", x.question, "question/" + d.slug + "/" + x.id)), x.table ? results(x.table, d.slug + "/" + x.id, x.changed) : null,
       el("div", "after" + (x.status === "ran" && !x.problem && !x.changed && !d.stopped ? " yours" : ""), el("p", "", experimentWords(x, d.stopped)), x.problem ? null : go)]

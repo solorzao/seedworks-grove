@@ -56,6 +56,12 @@ class TestPageFile(unittest.TestCase):
         for words in ("<title>Seedworks Grove</title>", '"In Godot: "', '"godot-test": "a test in Godot"', "the game's Godot setup has changed"):
             self.assertEqual(self.page.count(words), 1, words)
 
+    def test_it_has_the_name_of_the_studio_that_it_shows(self):
+        """The pretend studio looked like the real one. A game begun from its page is made in the real studio, and never came up there."""
+        self.assertIn('<b id="name">Seedworks Grove</b>', self.page)
+        steps = ['  const name = byId("name").textContent = studio.studio.name || "Seedworks Grove";', 'document.title = (n ? "(" + n + ") " : "") + name;']
+        self.assertEqual(sorted(steps, key=self.made("readOut").index), steps)
+
     def test_every_colour_is_a_token(self):
         style = self.page.split("<style>")[1].split("</style>")[0]
         after = style.split("/* ==== base ==== */")[1]
@@ -769,6 +775,13 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('? "btn" : "btn go";', self.made("nextStep"))
         self.assertIn("step.acts.map((a) => [a.textContent, a.className])", self.section("next"))
 
+    def test_an_experiment_can_be_begun_where_the_page_says_what_one_is(self):
+        """The drawer said what an experiment is, and had no button and no command for the first one."""
+        self.assertIn('d.stopped ? null : button("btn small", "new-try", (e) => commandPanel("new-try", e.currentTarget, d.slug), icon("i-plus", 12), "Try a few versions"))', self.section("experiments"))
+        self.assertRegex(self.page, r'\n  "new-try": \(slug\) => \["Try a few versions", "[^"]+ Nothing runs before your yes\.",\n    \["/experiment", nameIt\(slug\)\]\],\n')
+        asks = (PAGE.parents[2] / ".claude" / "commands" / "experiment.md").read_text(encoding="utf-8")
+        self.assertIn("If there is no argument, ask what about the way the game plays they are unsure of", " ".join(asks.split()))  # as the panel says
+
     def test_a_stopped_game_asks_for_nothing(self):
         for name in ("unstarted", "plansIn", "playtests"):
             self.assertIn("return s.stopped ? [] : ", self.made(name))
@@ -993,6 +1006,12 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("next: (nextStep() || {}).on || null", self.section("map"))
         # and above the plan nobody reads "Your first step": a game with a gate that was decided is not untouched
         self.assertRegex(self.page, r"\nconst untouched = .+ && Object\.values\(s\.gates\.stages\)\.every\(\(g\) => !g\.ts\);\n")
+
+    def test_who_is_asked_whether_a_part_is_done_is_offered_to_play_first(self):
+        """The first plan was built, and the page asked at once whether "Controls that feel right" was done. It did not say that there
+        was a game to play now, and the only button for that stood elsewhere on the page."""
+        self.assertIn('commandButton(go, "next/start", label, name, slug, part.title), name === "finished" ? commandButton("btn", "next/play", "Play the game", "play", slug) : ', self.made("nextStep"))
+        self.assertRegex(self.page, r'\n  finished: \(slug, title\) => \["[^"]+" \+ title, "The work on this part is finished\. Play the game first\. Then say whether ')
 
     def test_a_stage_has_all_it_needs_only_when_all_of_its_parts_are_settled(self):
         """After the first of the five questions of stage 1 the page said "Stage 1 has all it needs" and sent the person to the

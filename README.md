@@ -112,11 +112,19 @@ session's one repository. With a second one they stay away without a word. The s
 writes down no decision; when you add one later, it notices a few minutes late.
 
 **3. Bring the work home.** What was not pushed, that is sent to GitHub, is lost with that computer. Say yes when
-Claude asks whether to push it to `main`: the next session in the cloud goes on from there, and so does your own
-computer, once you have typed `git pull --autostash` in the studio's folder there. A ticket that is only half built comes
-along. The other way round it is the same: the cloud sees what you did at home once it is pushed. There is no screen
-either: say "I want to play", and Claude gives you the lines that fetch the work to your own computer and open the game
-there.
+Claude asks whether to push it to `main`. The next session in the cloud goes on from there. So does your own computer,
+once you have typed this in the studio's folder there:
+
+```powershell
+git switch -m main
+git pull --autostash --no-rebase --no-edit
+```
+
+When git stops at one of the two, start Claude Code in that folder and tell it what git said. A ticket that is only half
+built comes along. The other way round it is the same: the cloud sees what you did at home once it is pushed.
+
+There is no screen in the cloud. Say "I want to play", and Claude gives you the lines that fetch the work to your own
+computer and open the game there.
 
 ## How a game comes to be
 
