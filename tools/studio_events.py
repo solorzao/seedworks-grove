@@ -127,14 +127,19 @@ def _text(value):
 def _tickets_as_filed(slug, tickets):
     """Put into a game's tickets what their files say, for a game that studio.json lists.
 
-    A file is renamed, merged or put back without an event. Two computers that both made a T-0002 leave a log with one
-    ticket of that name, and the file of the second has another number by now.
+    A file is renamed, merged, put back or taken away without an event. Two computers that both made a T-0002 leave a log
+    with one ticket of that name, and the file of the second has another number by now. A ticket without a file is none.
     """
     import records  # here: a fault in that file must not stop an event from being written
     listed = factory_common.load_studio_json().get("projects")
     folder = next((p["path"] for p in (listed if isinstance(listed, list) else ())
                    if isinstance(p, dict) and p.get("slug") == slug and isinstance(p.get("path"), str)), None)
-    for path in sorted((find_root() / folder / "tickets").glob("T-*.md")) if folder else ():
+    home = find_root() / folder / "tickets" if folder else None
+    if home is None or not home.is_dir():
+        return
+    for gone in [tid for tid in tickets if not (records.is_ticket_id(tid) and (home / (tid + ".md")).exists())]:
+        del tickets[gone]
+    for path in sorted(home.glob("T-*.md")):
         if not records.is_ticket_id(path.stem):
             continue
         try:
@@ -228,7 +233,7 @@ def state(events):
             tk["stage"] = d.get("to") or tk.get("stage", "backlog")
             tk["actor"] = actor
             tk["updated"] = ts
-        elif t == "request.tickets_failed" and p is not None:  # some were written, and were taken back at once
+        elif t in ("request.tickets_failed", "experiment.ticket_failed") and p is not None:  # written, and taken back at once
             for tid in d["removed"] if isinstance(d.get("removed"), list) else ():
                 p["tickets"].pop(tid if isinstance(tid, str) else None, None)
         elif t == "gate.requested" and p is not None:

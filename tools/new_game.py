@@ -62,7 +62,7 @@ NOT_THE_GAME = ("bugs", "docs", "experiments", "requests", "SimTests", "tests", 
 IGNORE = shutil.ignore_patterns("bin", "obj", ".godot", ".studio", "__pycache__")
 GODOT_VERSION = "4.8.0"  # for a studio of which neither the template nor studio.json names one
 WITH_A_VALUE = ("--title", "--dest", "--company")
-FORMS = ("gate-brief.md", "ticket.md")  # blank forms in docs/, filled in anew each time: their {{title}} is not the game's
+FORMS = ("gate-brief.md", "ticket.md")  # blank forms in templates/docs/, filled in from there each time: no game needs a copy
 # For a game with a repository of its own; one in the studio's has the file of the studio. Without it Git for Windows gives the files
 # of a ticket's copy other line ends than Godot does, and then calls each of them changed that Godot has written.
 GITATTRIBUTES = "* text=auto eol=lf\n*.png binary\n"
@@ -381,8 +381,8 @@ def _make(target, game, root, studio_map, map_problems):
     src_docs = root / "templates" / "docs"
     if src_docs.is_dir():
         for f in sorted(src_docs.glob("*.md")):
-            raw = f.read_bytes()
-            (docs / f.name).write_bytes(raw if f.name in FORMS else raw.replace(b"{{title}}", title.encode("utf-8")))
+            if f.name not in FORMS:
+                (docs / f.name).write_bytes(f.read_bytes().replace(b"{{title}}", title.encode("utf-8")))
     else:
         sys.stderr.write("WARNING: %s not found; docs/ left empty.\n" % src_docs)
 
@@ -443,6 +443,12 @@ def main(argv=None):
     ap.add_argument("--dest", help="parent directory of a game outside the studio; without it the game goes in games/<slug>")
     ap.add_argument("--company", help="publisher name; default is the studio's name in studio.json")
     a = ap.parse_args(_as_one(sys.argv[1:] if argv is None else argv))
+    if fc.current_role() == "builder":
+        msg = ("C3 spec change control (P1): role 'builder' may not begin a game: studio.json, game.json and docs/ are not the "
+               "builder's to write (new_game.py). The person begins one with /new-game.")
+        fc.emit("control.blocked", msg, project=a.slug, actor="builder", control="C3", status="blocked", data={"command": "new_game.py"})
+        sys.stderr.write("BLOCKED [C3] %s%s\n" % (msg, fc.role_note()))
+        return 1
     target, root = scaffold(a.slug, a.title, a.dest, company=a.company), fc.studio_root()
     print("Created %s" % target)
     if os.environ.get("GODOT_BIN"):

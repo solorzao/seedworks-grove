@@ -140,7 +140,7 @@ Claude Code fills its window. Type these in a second one, in the same folder:
 
 ```powershell
 python dashboard/server.py                                          # prints the address of the dashboard
-python tools/demo_studio.py --out C:\temp\demo-studio               # a pretend studio, to look around first
+python tools/demo_studio.py --out C:/temp/demo-studio               # a pretend studio, to look around first
 python tools/game_map.py show --project-dir games/my-game           # what the game has and what it lacks
 python tools/checks.py games/my-game --godot                        # is the game sound? (C7, C8, C9, C25, C27, C28)
 ```

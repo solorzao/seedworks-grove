@@ -700,13 +700,13 @@ class TestState(unittest.TestCase):
         self.assertEqual(s["metrics"]["tickets_done"], 1)
 
     def test_tickets_that_were_taken_back_at_once_are_not_shown(self):
-        """A request's tickets are made together or not at all. Those that were written before the fault stood on the board."""
+        """The tickets of a request, or of an experiment's pick, are made together with it or not at all. Those that were written before the fault stood on the board."""
         made = [ev("ticket.created", ticket=tid) for tid in ("T-0001", "T-0002", "T-0003")]
         for removed, left in ((["T-0002", "T-0003", "T-0009"], ["T-0001"]), ([], ["T-0001", "T-0002", "T-0003"]),
                               ("T-0001", ["T-0001", "T-0002", "T-0003"]), ([["T-0001"], None], ["T-0001", "T-0002", "T-0003"])):
-            with self.subTest(removed=removed):
-                s = se.state(made + [ev("request.tickets_failed", data={"request": "R-0001", "removed": removed})])
-                self.assertEqual(sorted(s["projects"]["p"]["tickets"]), left)
+            for kind in ("request.tickets_failed", "experiment.ticket_failed"):
+                with self.subTest(removed=removed, kind=kind):
+                    self.assertEqual(sorted(se.state(made + [ev(kind, data={"removed": removed})])["projects"]["p"]["tickets"]), left)
 
     def test_gates(self):
         s = se.state([
@@ -832,7 +832,7 @@ class TestStateOfAStudio(EnvCase):
         s = se.state(told + [dict(told[0], project="q"), dict(told[0], project="elsewhere")])
         self.assertEqual({tid: (t["title"], t["stage"], t["updated"]) for tid, t in s["projects"]["p"]["tickets"].items()}, {
             "T-0002": ("Slower ball", "blocked", "3"), "T-0003": ("Sound for the paddle", "done", None), "T-0004": ("Pause", "backlog", "4"),
-            "T-0005": ("", "backlog", None), "T-0009": ("Gone", "backlog", "5")})
+            "T-0005": ("", "backlog", None)}, "T-0009 has no file: it was taken away, or never kept")
         self.assertEqual([s["projects"][slug]["tickets"]["T-0002"]["title"] for slug in ("q", "elsewhere")], ["Slower ball"] * 2)
         self.assertEqual(s["metrics"]["tickets_done"], 1)
 

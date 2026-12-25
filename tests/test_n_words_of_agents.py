@@ -728,12 +728,12 @@ class TruthTests(Words):
         self.assertEqual(len(said), 3, said)
         self.assertLessEqual(set(said), written)
 
-    def test_a_check_says_which_folder_it_was_for(self):
-        """The producer tells by it the checks of the game from those of a ticket's copy, which has the same slug."""
-        field, = [span.removeprefix("data.") for span in SPANS if span.startswith("data.")]
-        subprocess.run([sys.executable, str(REPO / "tools" / "checks.py"), str(self.game), "--controls", "C25"], env=self.env, capture_output=True)
-        event, = [event for event in self.log() if event["type"] == "check.run"]
-        self.assertEqual(event["data"][field], str(self.game.resolve()))
+    def test_the_line_of_a_landing_says_what_the_producer_reads_in_it(self):
+        """With it a brief for a gate needs no second run of the checks, as long as nothing was committed in the game since."""
+        said = re.search(r"its `ticket\.landed` line in `log/events\.jsonl` says the same: `(\w+)` what each one found, `(\w+)` whether Godot was started", TEXTS["producer"])
+        row, = [line for line in (REPO / "docs" / "layout.md").read_text(encoding="utf-8").splitlines() if line.startswith("| `ticket.landed` |")]
+        for field in said.groups():
+            self.assertIn("`%s`" % field, row)
 
     def test_one_last_line_is_a_pass_and_no_other(self):
         self.text_of("tools/checks.py")

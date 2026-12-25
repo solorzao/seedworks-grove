@@ -3,9 +3,9 @@
 Controls: none of its own; it fills in what C16, C19, C25, C27 and C28 would leave behind.
 Principle: P5 (everything leaves evidence) as demo data.
 
-  python tools/demo_studio.py --out C:\\temp\\demo              three games in different states
-  python tools/demo_studio.py --out C:\\temp\\demo --empty      a studio with no games
-  python tools/demo_studio.py --out C:\\temp\\demo --hostile    and one game full of awkward text
+  python tools/demo_studio.py --out C:/temp/demo              three games in different states
+  python tools/demo_studio.py --out C:/temp/demo --empty      a studio with no games
+  python tools/demo_studio.py --out C:/temp/demo --hostile    and one game full of awkward text
 
 It prints the two lines that start the dashboard on it, on a port of its own (PORT), so a real
 dashboard that is open on 8788 is never taken for the pretend one. The games:

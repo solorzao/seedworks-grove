@@ -46,7 +46,7 @@ class NewGameTests(NoOtherGit):
         for d in ("Assets/Sim", "Assets/Game", "Assets/Editor", "SimTests", "tickets", "bugs", "requests", "docs"):
             self.assertTrue((target / d).is_dir(), d)
         self.assertTrue((target / "tickets" / ".gdignore").is_file())
-        for f in ("concept.md", "design.md", "spec.md", "ticket.md", "gate-brief.md", "kill-criteria.md"):
+        for f in ("concept.md", "design.md", "spec.md", "kill-criteria.md"):
             self.assertTrue((target / "docs" / f).is_file(), f)
         game = json.loads((target / "game.json").read_text(encoding="utf-8"))
         self.assertEqual((game["slug"], game["title"], game["engine"]), ("pong-test", "Pong Test", "godot"))
@@ -976,16 +976,28 @@ class FilesTests(CommandBase):
         self.assertEqual((self.root / "games" / "g1" / "README.md").read_bytes(),
                          "# Gr\u00fc\u00dfe \U0001F680\nStudio `0.1.0`, slug `g1`.\n".encode("utf-8"))
 
-    def test_the_documents_name_the_game_and_the_blank_forms_stay_blank(self):
-        """The person writes four of them, once for each game. The other two are filled in anew each time."""
+    def test_the_documents_name_the_game_and_the_blank_forms_stay_with_the_studio(self):
+        """The person's own, and the spec. The forms of a ticket and of a brief are filled in from the studio's folder each time."""
         title = "Gr\u00fc\u00dfe {x} & \U0001F680"
         self.command("g1", "--title", title)
         docs = self.root / "games" / "g1" / "docs"
         for name, what in (("concept.md", "Concept"), ("design.md", "Design"), ("kill-criteria.md", "Kill criteria"), ("spec.md", "Spec")):
             self.assertEqual((docs / name).read_text(encoding="utf-8").splitlines()[0], "# %s: %s" % (what, title))
+        self.assertEqual({path.name for path in (REPO / "templates" / "docs").glob("*.md")} - {path.name for path in docs.glob("*.md")},
+                         {"gate-brief.md", "ticket.md"})
         for path in docs.glob("*.md"):
             blank, text = (REPO / "templates" / "docs" / path.name).read_bytes(), path.read_bytes()
-            self.assertEqual((b"{{" in text, text == blank or b"{{" in blank), (path.name in ("gate-brief.md", "ticket.md"), True), path.name)
+            self.assertEqual((b"{{" in text, text == blank or b"{{" in blank), (False, True), path.name)
+
+    def test_the_builder_may_not_begin_a_game(self):
+        """Its own work lies in the copy of its ticket. A game is studio.json, game.json and docs/, which C3 keeps from it."""
+        import new_game
+        said = io.StringIO()
+        with mock.patch.dict(os.environ, STUDIO_ROLE="builder"), mock.patch.object(sys, "stderr", said):
+            self.assertEqual(new_game.main(["g1", "--title", "G"]), 1)
+        self.assertTrue(said.getvalue().startswith("BLOCKED [C3] "), said.getvalue())
+        self.assertFalse((self.root / "games" / "g1").exists())
+        self.assertEqual([(e["type"], e["actor"], e["control"]) for e in self.log()], [("control.blocked", "builder", "C3")])
 
     def test_a_game_with_a_repository_of_its_own_has_the_studios_rules_for_line_ends(self):
         rules = b"".join((REPO / ".gitattributes").read_bytes().splitlines(keepends=True)[:2])

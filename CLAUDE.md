@@ -34,7 +34,7 @@ Only Godot writes `project.godot`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.lmba
 
 ## Git
 - `log/events.jsonl` holds every decision. Commit it at once, together with exactly the files that were decided on, and call it saved only after that. `.studio/` holds only traces and is not kept.
-- Only you commit; a hook refuses it to the agents, who save their work with `tools/worktree.py`. A game that lies outside the studio has a repository of its own: its files are committed there (`git -C "<game>"`), and the log here.
+- Only you commit; a hook refuses it to the studio's agents, who save their work with `tools/worktree.py`. A game that lies outside the studio has a repository of its own: its files are committed there (`git -C "<game>"`), and the log here.
 - A click on the dashboard commits nothing. When a session begins, and when they say that they clicked, look at `git status --short` and commit what the click wrote.
 - In the cloud (`CLAUDE_CODE_REMOTE` is `true`) whatever is not pushed is lost with the machine: say so, and push when the person says yes.
 - The hooks run only when Claude Code was started in this folder, and in the cloud only in a session with this one repository. Without them no ticket gets its copy, and no decision can be recorded in this conversation.

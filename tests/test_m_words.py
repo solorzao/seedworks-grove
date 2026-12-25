@@ -31,10 +31,6 @@ class DashboardWords(unittest.TestCase):
         self.assertIn("`POST /api/gate`", read(".claude", "commands", "gate.md"))
         self.assertIn("`POST /api/request`", read(".claude", "skills", "refine-request", "SKILL.md"))
 
-    def test_a_gate_brief_counts_the_checks_the_page_counts(self):
-        """Health leaves out what a builder's copy of the game gave; a brief beside it must not say otherwise."""
-        self.assertIn("events for C7/C8/C9 whose `data.game_dir` is the game's own folder", read(".claude", "agents", "producer.md"))
-
     def test_the_layout_lists_every_route_the_server_has(self):
         server, layout = read("dashboard", "server.py"), read("docs", "layout.md")
         for route in set(re.findall(r'"(/api/\w+)"', server)):
