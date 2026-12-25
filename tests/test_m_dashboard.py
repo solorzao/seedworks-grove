@@ -20,6 +20,9 @@ import request as request_tool  # noqa: E402
 import server  # noqa: E402
 import studio_view  # noqa: E402
 
+# What a server has around it that an agent started, or Claude Code. A click is the person's all the same.
+STARTED = dict(STUDIO_ROLE="builder", STUDIO_PROJECT="other", STUDIO_TICKET="T-0009", CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="abc")
+
 
 class RouteBase(ViewBase):
     def setUp(self):
@@ -94,7 +97,7 @@ class TestRequestRoute(RouteBase):
     def test_approve_does_what_the_tool_does_as_the_person(self):
         rid = self.new()
         self.fill(rid)
-        with mock.patch.dict(os.environ, STUDIO_ROLE="builder", STUDIO_PROJECT="other", STUDIO_TICKET="T-0009"):
+        with mock.patch.dict(os.environ, STARTED):
             got = self.decide(rid)
         self.assertEqual(got, (200, {"ok": True, "lines": ["R-0001: approved", "R-0001: created T-0001, T-0002"]}))
         self.assertEqual((self.read(rid)["status"], self.ticket_files()), ("approved", ["T-0001.md", "T-0002.md"]))
@@ -102,16 +105,14 @@ class TestRequestRoute(RouteBase):
         self.assertEqual([(e["project"], e["actor"]) for e in said], [("demo", "human")])
 
     def test_the_tool_does_not_hear_who_started_the_server(self):
-        """An agent may have, or Claude Code: a click is the person's all the same. The log files are named to the tool only
-        when they were named to the server; the usual ones it finds as the server does."""
-        started = dict(STUDIO_ROLE="builder", STUDIO_PROJECT="other", STUDIO_TICKET="T-0009", CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="abc")
+        """The log files are named to it only when they were named to the server; the usual ones it finds as the server does."""
         for named in ({}, {"STUDIO_EVENTS": "a.jsonl"}, {"STUDIO_EVENTS": "a.jsonl", "STUDIO_TRACE": "b.jsonl"}):
-            with mock.patch.dict(os.environ, started), mock.patch.object(server.subprocess, "Popen", side_effect=OSError("not now")) as popen:
+            with mock.patch.dict(os.environ, STARTED), mock.patch.object(server.subprocess, "Popen", side_effect=OSError("not now")) as popen:
                 del os.environ["STUDIO_EVENTS"]
                 os.environ.update(named)
                 self.assertEqual(self.decide("R-0001")[0], 500)
             env = popen.call_args.kwargs["env"]
-            self.assertEqual({k: v for k, v in env.items() if k.startswith("STUDIO_") or k in started},
+            self.assertEqual({k: v for k, v in env.items() if k.startswith("STUDIO_") or k in STARTED},
                              {"STUDIO_ROOT": str(self.root), **{k: str(Path(v).resolve()) for k, v in named.items()}})
 
     def test_the_tool_writes_to_the_same_two_logs_as_the_server(self):
@@ -259,10 +260,10 @@ class TestGateRoute(RouteBase):
     def test_the_log_keeps_whose_decision_it_was_and_the_note(self):
         for decision, word in (("approve", "approved"), ("reject", "rejected"), ("kill", "killed")):
             said = {"gate": "slice", "decision": decision, "note": "Too slow."}
-            with mock.patch.dict(os.environ, STUDIO_ROLE="producer"):  # whatever shell the server was started from
+            with mock.patch.dict(os.environ, STARTED):
                 self.assertEqual(self.ask("POST", "/api/gate", dict(said, project="demo"))[0], 200)
-            self.assertEqual({k: self.log()[-1][k] for k in ("type", "project", "actor", "summary", "data")},
-                             {"type": "gate.decided", "project": "demo", "actor": "human",
+            self.assertEqual({k: self.log()[-1][k] for k in ("type", "project", "actor", "ticket", "summary", "data")},
+                             {"type": "gate.decided", "project": "demo", "actor": "human", "ticket": None,
                               "summary": "Human %s: slice gate (Too slow.)" % word, "data": said})
 
     def test_a_click_counts_only_for_the_gate_as_it_was_shown(self):
