@@ -1716,7 +1716,8 @@ class RealCheckTests(Repos):
             (copy / "Assets" / "Sim" / "Wrong.cs").unlink()
             self.built("T-0001", {"Assets/Game/PongView.cs": view.replace("BallColor = new Color(1f, 0.8f, 0.2f)", "BallColor = new Color(1f, 0.1f, 0.1f)")})
             self.yes("land", "T-0001", *without)
-        self.assertEqual(set(self.kept()[-1]["data"]["checks"]), {"C7", "C8", "C9"})
+        import checks  # here: no other test of this file needs it
+        self.assertEqual(set(self.kept()[-1]["data"]["checks"]), set(checks.DEFAULT))
         self.assertIn("1f, 0.1f, 0.1f", (self.game / "Assets" / "Game" / "PongView.cs").read_text(encoding="utf-8"))
 
 
