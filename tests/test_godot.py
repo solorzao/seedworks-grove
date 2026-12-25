@@ -605,8 +605,6 @@ class GodotWritesTests(TempFolder):
                              ("Assets/Editor/change.gd.uid", "is not a GDScript file"), ("Assets/Editor/endless.gd", "never calls quit()")):
             with self.assertRaisesRegex(godot_run.Problem, re.escape(said)):
                 godot_run.edit(self.game, script)
-        (self.game / "project.godot").unlink()
-        self.refused(lambda made: None, "the game has no project.godot yet. Run `setup` first")
         self.assertEqual(self.did, [])
 
     def test_the_script_is_meant_from_the_game_or_from_the_working_folder(self):
@@ -618,6 +616,13 @@ class GodotWritesTests(TempFolder):
             os.chdir(folder)
             for script in ("Assets/Editor/change.gd", self.game / "Assets/Editor/change.gd", os.path.relpath(self.game / "Assets/Editor/change.gd")):
                 self.assertEqual(godot_run._edit_script(self.game.resolve(), script), "Assets/Editor/change.gd")
+
+    def test_a_game_that_was_never_set_up(self):
+        (self.game / "project.godot").unlink()
+        for command in (lambda: self.edit(lambda made: None), lambda: godot_run.sync(self.game)):
+            with self.assertRaisesRegex(godot_run.Problem, "the game has no project.godot yet. Run `setup` first"):
+                command()
+        self.assertEqual(self.did, [])
 
     # ---- writing into the game
     def test_a_game_that_changed_meanwhile_is_left_alone(self):

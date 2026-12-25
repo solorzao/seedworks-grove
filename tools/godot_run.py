@@ -614,10 +614,12 @@ def _say(text):
     print(text, flush=True)  # at once, also when an agent reads it out of a file
 
 
-def _game(game_dir):
+def _game(game_dir, is_set_up=False):
     game = Path(game_dir).resolve()
     if not (game / PROJECT).is_file():
         raise Problem(f"{game} is not a Godot game of this studio (no {PROJECT})")
+    if is_set_up and not (game / "project.godot").is_file():
+        raise Problem("the game has no project.godot yet. Run `setup` first")
     return game
 
 
@@ -732,7 +734,7 @@ def setup(game_dir):
 def sync(game_dir):
     """Give every new script and asset the .uid or .import file that Godot makes for it, and take those away whose own file is
     gone. Nothing else is changed. Returns (added, taken away), two lists of names."""
-    game, godot = _game(game_dir), _godot()
+    game, godot = _game(game_dir, is_set_up=True), _godot()
     with _alone(game), _Work() as work:
         made = work / "game"
         copy(game, made)
@@ -834,10 +836,8 @@ def edit(game_dir, script, arguments=(), report=_say):
     It works on a copy. What it wrote comes into the game when it ended without an error and wrote nothing but files of
     Godot's, when no scene is there that Godot cannot load and could load before, and when the game still starts.
     """
-    game, godot = _game(game_dir), _godot()
+    game, godot = _game(game_dir, is_set_up=True), _godot()
     script = _edit_script(game, script)
-    if not (game / "project.godot").is_file():
-        raise Problem("the game has no project.godot yet. Run `setup` first")
     with _alone(game), _Work() as work:
         made = work / "game"
         copy(game, made)
