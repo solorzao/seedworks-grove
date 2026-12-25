@@ -498,6 +498,12 @@ class TestUnsaved(ViewBase):
         patch.start()
         self.addCleanup(patch.stop)
 
+    def tearDown(self):
+        for path in (self.events.parent / ".git").rglob("*"):  # git makes some of its files read-only, and Windows removes no such file
+            if path.is_file():
+                path.chmod(0o666)
+        super().tearDown()
+
     def git(self, *args):
         subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", "-c", "commit.gpgsign=false", *args],
                        cwd=self.events.parent, check=True, capture_output=True)
@@ -506,6 +512,7 @@ class TestUnsaved(ViewBase):
         self.clock += later
         return self.build()["studio"]["unsaved"]
 
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
     def test_the_persons_decisions_that_no_commit_holds(self):
         self.gate("concept", "approve")
         self.assertIsNone(self.unsaved())  # no repository
