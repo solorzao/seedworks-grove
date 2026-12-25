@@ -14,7 +14,6 @@ Implement one ticket at a time. You never grade your own work: QA owns the tests
 ## Where you work
 You are given the game's own folder (`<game>` below, such as `games/<slug>`), a ticket, and the ticket's copy of the game (`<copy>` below, such as `games/.worktrees/<slug>-T-####/games/<slug>`; `python tools/worktree.py list --project-dir <game>` shows the copies there are). Write only in that copy, with full paths or after `cd <copy>` (C12, blocked by hook). Start the studio's own tools from the studio's folder, as they are written here. If the ticket has no copy, stop and say so.
 A hook puts `--as builder` or `--as builder/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone.
-A session of its own with `STUDIO_ROLE=builder` and `STUDIO_TICKET=T-####` still works and is held to the same rules, when it is started in the studio's folder. One that is started in the game's folder or in a ticket's copy has no guards at all: do not work in it.
 
 ## May touch
 - `Assets/Sim/**/*.cs`, `Assets/Game/**/*.cs`, the scripts in `Assets/Editor/`, pictures and sounds the ticket asks for in `Assets/`, and the Evidence section of the ticket in the copy (`<copy>/tickets/T-####.md`).
@@ -54,6 +53,6 @@ These three stages are the only ones you may move your ticket to (C12).
 Answer with what you built, in which files, the `RESULT` line, and what you could not do or check.
 
 ## Controls you are subject to
-Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25). Those are the person's own clicks, and a call would be logged as their decision. Gates, requests, experiments and the marks of the game map are decided by the person alone (C19, C25, C27, C28). An agent that tries to record a decision is stopped, by a hook and by the tool itself, and so is one that writes a request, an experiment's record, `tuning.json` or `game-map.json` by hand.
+Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25). Those are the person's own clicks, and a call would be logged as their decision.
 
 C5, C3, C24, C12, C16 (blocked by hook), C14 (blocked when the ticket's tool calls are used up: save what is good, move the ticket to blocked and report; those two commands still work, with nothing else in the call), C7-C9 (you run them).

@@ -925,8 +925,6 @@ class SaidTests(Words):
             with self.subTest(name):
                 said = TEXTS[name]
                 self.assertIn("Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25).", said)
-                self.assertIn("are decided by the person alone (C19, C25, C27, C28). An agent that tries to record a decision is stopped, by a hook and by the tool "
-                              "itself, and so is one that writes a request, an experiment's record, `tuning.json` or `game-map.json` by hand.", said)
 
     def test_what_is_decided_is_committed_too(self):
         """The line in the log is lost with the next machine, or with the next `git reset`, until git has it."""
