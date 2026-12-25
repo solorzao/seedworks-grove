@@ -26,12 +26,29 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using Game.Sim;
 
 namespace SimTests
 {
     public static class Program
     {
+        /// <summary>
+        /// tools/checks.py reads UTF-8 through a pipe. On Windows .NET writes into a pipe in the console's
+        /// code page, and an umlaut in the name of a test is lost. Here and not in Main, because this happens
+        /// once: a test puts its own writers in place and calls Main.
+        /// </summary>
+        static Program()
+        {
+            if (Console.IsOutputRedirected) Console.SetOut(Utf8(Console.OpenStandardOutput()));
+            if (Console.IsErrorRedirected) Console.SetError(Utf8(Console.OpenStandardError()));
+        }
+
+        private static TextWriter Utf8(Stream stream)
+        {
+            return new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
+        }
+
         public static int Main(string[] args)
         {
             string problem = ArgumentProblem(args);
