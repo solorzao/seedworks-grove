@@ -338,21 +338,20 @@ class WiringTests(unittest.TestCase):
         self.assertIn('Under the heading "%s"' % BRIEF_HEADING[3:], text)
 
     @waits_for(GATE, PRODUCER)
-    def test_the_gate_lines_say_how_to_quote_data_in_powershell(self):
-        # PowerShell 5.1 strips the inner quotes of --data '{"gate":...}', and no gate.decided is written.
+    def test_the_gate_lines_arrive_from_powershell_too(self):
+        """PowerShell 5.1 strips the inner quotes of --data '{"gate":...}', no gate.decided is written, and the map goes on
+        saying that the stage waits. `--set gate=<gate>` has none to lose. With --data the file has to say how to write it."""
         for path in (GATE, PRODUCER):
             with self.subTest(file=path.name):
                 text = read(path)
-                self.assertIn("written for the Bash tool", text)
-                self.assertIn("""`--data '{\\"gate\\":\\"<gate>\\"}'`""", text)
-        # each note names the lines it is about, and those are the two that carry --data
-        self.assertIn("lines of steps 3 and 6 are written for the Bash tool", read(GATE))
-        note = "lines of steps 3 and 4 above are written for the Bash tool"
-        self.assertIn(note, read(PRODUCER))
-        above, below = read(PRODUCER).split(note)
-        plain = "--data '{" + '"gate"'  # an emit line as written, its inner quotes not yet escaped
-        self.assertEqual(above.count(plain), 2)
-        self.assertNotIn(plain, below)
+                lines = re.findall(r"`(python tools/studio_events\.py emit --type gate\.[^`]+)`", text)
+                self.assertTrue(lines)
+                for line in lines:
+                    self.assertRegex(line, r"""--set gate=<gate>|--data '\{"gate":"<gate>\"""")
+                    self.assertRegex(line, r"--type gate\.requested|--set decision=|\"decision\":")
+                if any("--data" in line for line in lines):
+                    self.assertIn("written for the Bash tool", text)
+                    self.assertIn("""`--data '{\\"gate\\":\\"<gate>\\"}'`""", text)
 
     def test_the_brief_template_has_the_heading_the_producer_fills(self):
         headings = [line for line in read(BRIEF).split("\n") if line.startswith("## ")]
