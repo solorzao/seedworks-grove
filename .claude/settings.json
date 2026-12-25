@@ -1,0 +1,134 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/protect_tests.py", "timeout": 60, "onFailure": "block" },
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/budget_guard.py", "timeout": 60, "onFailure": "block" }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/shell_guard.py", "timeout": 60, "onFailure": "block" },
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/budget_guard.py", "timeout": 60, "onFailure": "block" }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Edit(//**/*.tscn)",
+      "Edit(//**/*.scn)",
+      "Edit(//**/*.tres)",
+      "Edit(//**/*.res)",
+      "Edit(//**/*.lmbake)",
+      "Edit(//**/*.remap)",
+      "Edit(//**/*.import)",
+      "Edit(//**/*.uid)",
+      "Edit(//**/project.godot)",
+      "Edit(//**/project.binary)",
+      "Edit(//**/export_presets.cfg)",
+      "Edit(//**/override.cfg)",
+      "Edit(//**/.godot/**)",
+      "Edit(//**/.studio/**)",
+      "Edit(/log/events.jsonl)"
+    ],
+    "ask": [
+      "Bash(python tools/worktree.py * --f*)",
+      "PowerShell(python tools/worktree.py * --f*)"
+    ],
+    "allow": [
+      "Bash(python tools/checks.py *)",
+      "Bash(python tools/experiment.py *)",
+      "Bash(python tools/game_map.py *)",
+      "Bash(python tools/godot_names.py *)",
+      "Bash(python tools/godot_run.py *)",
+      "Bash(python tools/new_game.py *)",
+      "Bash(python tools/project_facts.py *)",
+      "Bash(python tools/request.py *)",
+      "Bash(python tools/studio_events.py *)",
+      "Bash(python tools/ticket.py *)",
+      "Bash(python tools/worktree.py *)",
+      "Bash(python dashboard/server.py *)",
+      "Bash(python -m unittest discover -s tests)",
+      "Bash(python tests/side_by_side.py *)",
+      "Bash(dotnet build *)",
+      "Bash(dotnet run --project *)",
+      "Bash(git ls-tree *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "PowerShell(python tools/checks.py *)",
+      "PowerShell(python tools/experiment.py *)",
+      "PowerShell(python tools/game_map.py *)",
+      "PowerShell(python tools/godot_names.py *)",
+      "PowerShell(python tools/godot_run.py *)",
+      "PowerShell(python tools/new_game.py *)",
+      "PowerShell(python tools/project_facts.py *)",
+      "PowerShell(python tools/request.py *)",
+      "PowerShell(python tools/studio_events.py *)",
+      "PowerShell(python tools/ticket.py *)",
+      "PowerShell(python tools/worktree.py *)",
+      "PowerShell(python dashboard/server.py *)",
+      "PowerShell(python -m unittest discover -s tests)",
+      "PowerShell(python tests/side_by_side.py *)",
+      "PowerShell(dotnet build *)",
+      "PowerShell(dotnet run --project *)",
+      "PowerShell(git ls-tree *)",
+      "PowerShell(git add *)",
+      "PowerShell(git commit *)"
+    ]
+  }
+}
