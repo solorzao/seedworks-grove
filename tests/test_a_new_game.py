@@ -1,9 +1,15 @@
-"""Tests for tools/new_game.py: a new game is made whole, once, and under a name of its own."""
+"""Tests for tools/new_game.py: a new game is made whole, once, and under a name of its own.
+
+Everything but the last class runs without Godot.
+"""
 import contextlib
 import io
 import json
 import os
+import re
+import shlex
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -11,6 +17,8 @@ import unittest
 from unittest import mock
 
 from studio_case import REPO, Base
+
+GODOT = os.environ.get("GODOT_BIN")
 
 
 class NewGameTests(Base):
@@ -20,26 +28,28 @@ class NewGameTests(Base):
         target = new_game.scaffold("pong-test", "Pong Test", dest, root=self.root)
         for d in ("Assets/Sim", "Assets/Game", "Assets/Editor", "SimTests", "tickets", "bugs", "requests", "docs"):
             self.assertTrue((target / d).is_dir(), d)
-        self.assertTrue((target / "tickets" / ".gitkeep").is_file())
+        self.assertTrue((target / "tickets" / ".gdignore").is_file())
         for f in ("concept.md", "design.md", "spec.md", "ticket.md", "gate-brief.md", "kill-criteria.md"):
             self.assertTrue((target / "docs" / f).is_file(), f)
         game = json.loads((target / "game.json").read_text(encoding="utf-8"))
-        self.assertEqual((game["slug"], game["title"], game["engine"]), ("pong-test", "Pong Test", "unity"))
+        self.assertEqual((game["slug"], game["title"], game["engine"]), ("pong-test", "Pong Test", "godot"))
         studio = json.loads((self.root / "studio.json").read_text(encoding="utf-8"))
         self.assertEqual(studio["projects"][0]["slug"], "pong-test")
         self.assertEqual(self.log()[-1]["type"], "project.created")
 
     def test_scaffold_copies_template_and_refuses_nonempty(self):
         import new_game
-        tpl = self.root / "templates" / "unity-game"
+        tpl = self.root / "templates" / "godot-game"
         (tpl / "Assets" / "Sim").mkdir(parents=True)
         (tpl / "Assets" / "Sim" / "World.cs").write_text("// x", encoding="utf-8")
         (tpl / "game.json").write_text(json.dumps({"slug": "x", "title": "x"}), encoding="utf-8")
-        (tpl / "SimTests" / "bin").mkdir(parents=True)
-        (tpl / "SimTests" / "bin" / "junk.dll").write_text("", encoding="utf-8")
+        made = ("SimTests/bin", "SimTests/obj", ".godot", ".studio")  # what .NET, Godot and the studio made of the template
+        for d in made:
+            (tpl / d).mkdir(parents=True)
+            (tpl / d / "junk.dll").write_text("", encoding="utf-8")
         target = new_game.scaffold("g1", "G1", self.tmp / "out2", root=self.root)
         self.assertTrue((target / "Assets" / "Sim" / "World.cs").is_file())
-        self.assertFalse((target / "SimTests" / "bin").exists())
+        self.assertEqual([d for d in made if (target / d).exists()], [])
         game = json.loads((target / "game.json").read_text(encoding="utf-8"))
         self.assertEqual(game["slug"], "g1")
         import game_schema
@@ -55,7 +65,7 @@ class NewGameTests(Base):
 
     def test_a_name_the_dashboard_cannot_show_is_refused_before_anything_is_made(self):
         import new_game
-        import studio_view
+        import studio_events
         for slug in ("studio", "a" * 65):
             with self.subTest(slug=slug):
                 with self.assertRaises(SystemExit) as stop:
@@ -65,7 +75,7 @@ class NewGameTests(Base):
         self.assertEqual(self.log(), [])
         self.scaffold_quietly("a" * 64)
         studio = json.loads((self.root / "studio.json").read_text(encoding="utf-8"))
-        self.assertEqual([g["slug"] for g in studio_view.list_games(studio)[0]], ["a" * 64])
+        self.assertEqual([g["slug"] for g in studio["projects"] if studio_events.SLUG_RE.match(g["slug"])], ["a" * 64])
 
     def test_a_studio_json_that_cannot_be_read_stops_it_and_stays_as_it_is(self):
         import new_game
@@ -98,10 +108,11 @@ class NewGameTests(Base):
         new_game.scaffold("g1", "G1", self.tmp / "out", root=self.root)
         studio = json.loads((self.root / "studio.json").read_text(encoding="utf-8"))
         self.assertEqual([p["slug"] for p in studio["projects"]], ["g1"])
+        self.assertEqual((studio["engine"], studio["godot_version"]), ("godot", "4.8.0"))
 
     def test_new_games_at_the_same_moment_take_turns(self):
         import new_game
-        real, others, said = new_game.project_facts.render_pipeline, [], {}
+        real, others, said = getattr(new_game.project_facts, "renderer", lambda target: None), [], {}
 
         def make(slug, folder):
             try:
@@ -117,7 +128,7 @@ class NewGameTests(Base):
                 time.sleep(0.3)
             return real(target)
 
-        with mock.patch.object(new_game.project_facts, "render_pipeline", meanwhile), \
+        with mock.patch.object(new_game.project_facts, "renderer", meanwhile, create=True), \
                 contextlib.redirect_stderr(io.StringIO()):
             make("g1", "out")
             made = said.pop(("g1", "out"))
@@ -197,7 +208,7 @@ class NewGameTests(Base):
         def stage():
             return studio_events.state(self.log())["projects"]["g1"]["gates"]["concept"]
         for broken in ("the template's game.json", "the title", "copies of tickets"):  # refused before anything is made, so nothing is begun anew
-            kept, tpl = target.parent / ".worktrees" / "g1-T-0007", self.root / "templates" / "unity-game"
+            kept, tpl = target.parent / ".worktrees" / "g1-T-0007", self.root / "templates" / "godot-game"
             if broken == "the template's game.json":
                 tpl.mkdir(parents=True)
                 (tpl / "game.json").write_text("[]", encoding="utf-8")
@@ -261,7 +272,7 @@ class NewGameTests(Base):
             self.assertEqual(ticket.main(["new", "--project-dir", game, "--title", "Left \u2192 right"]), 0)
             self.assertEqual(ticket.main(["list", "--project-dir", game]), 0)
         said = (self.tmp / "window").read_text(encoding="ascii")
-        self.assertIn("Then write docs/concept.md yourself", said)  # its last line
+        self.assertIn("concept.md yourself and run /gate concept", said)
         self.assertIn("Left \\u2192 right", said)
 
     def scaffold_quietly(self, slug, **kw):
@@ -326,7 +337,7 @@ class NewGameTests(Base):
         self.assertEqual([e for e in self.log() if e["type"] == "map.created"], [])
 
     def test_a_game_map_the_template_carried_is_never_kept(self):
-        tpl = self.root / "templates" / "unity-game"
+        tpl = self.root / "templates" / "godot-game"
         tpl.mkdir(parents=True)
         (tpl / "game.json").write_text(json.dumps({"slug": "x", "title": "x"}), encoding="utf-8")
         stale = {"map_version": 0, "parts": {"old": {"needed": "yes", "reason": "", "done": None}}}
@@ -340,7 +351,7 @@ class NewGameTests(Base):
 
     def template_with(self, name, folder=False, read_only=False):
         """A template that carries `name` at its top: a file, or a folder with a file in it."""
-        tpl = self.root / "templates" / "unity-game"
+        tpl = self.root / "templates" / "godot-game"
         tpl.mkdir(parents=True, exist_ok=True)
         (tpl / "game.json").write_text(json.dumps({"slug": "x", "title": "x"}), encoding="utf-8")
         carried = tpl / name
@@ -434,7 +445,7 @@ class NewGameTests(Base):
             map_schema.write_game_map = saved
         self.assertIn("WARNING: game-map.json could not be written in %s: disk says no\n" % target, err)
         self.assertFalse((target / "game-map.json").exists())
-        self.assertTrue((target / "tickets" / ".gitkeep").is_file())
+        self.assertTrue((target / "tickets" / ".gdignore").is_file())
         self.assertEqual([e["type"] for e in self.log()], ["project.created"])
 
     def test_the_warning_names_at_most_three_problems_of_the_studio_map(self):
@@ -456,6 +467,253 @@ class NewGameTests(Base):
                 self.assertEqual(new_game.main([slug, "--title", "G", "--dest", str(self.tmp / "out")]), 0)
             self.assertEqual("  /map shows the parts a small game needs and suggests the next one.\n" in out.getvalue(),
                              with_map)
+
+
+class CommandBase(Base):
+    """The command as an agent or the person runs it, in a studio that has a template."""
+
+    def setUp(self):
+        super().setUp()
+        os.environ.pop("GODOT_BIN", None)  # tearDown puts it back
+        self.template = self.root / "templates" / "godot-game"
+        self.template.mkdir()
+        self.put("game.json", json.dumps({"slug": "x", "title": "x", "godot_version": "4.8.0"}))
+        self.put("Game.csproj", "<Project />")
+
+    def put(self, name, text):
+        """Put a file into the template."""
+        path = self.template / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def command(self, *argv):
+        """Run new_game.py, which must succeed. Returns what it printed."""
+        import new_game
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(new_game.main(list(argv)), 0)
+        return out.getvalue()
+
+    def projects(self):
+        return json.loads((self.root / "studio.json").read_text(encoding="utf-8"))["projects"]
+
+
+class PlaceTests(CommandBase):
+    def test_a_game_lies_in_the_studio_and_is_listed_as_seen_from_there(self):
+        """A whole path is right on one computer only, and git keeps both the list and the log."""
+        said = self.command("g1", "--title", "G1")
+        target = (self.root / "games" / "g1").resolve()
+        self.assertTrue((target / "game.json").is_file())
+        self.assertEqual(self.projects(), [{"slug": "g1", "title": "G1", "path": "games/g1"}])
+        self.assertEqual(self.log()[0]["data"], {"title": "G1", "path": "games/g1"})
+        self.assertIn("Created %s\n" % target, said)
+        self.assertIn("  python tools/checks.py games/g1\n", said)
+        with self.assertRaises(SystemExit) as stop:  # and that is the folder in which the list has it
+            self.command("g1", "--title", "Another", "--dest", str(self.tmp / "out"))
+        self.assertIn("already has a game with the short name g1, in games/g1, so nothing was made", str(stop.exception))
+
+    def test_a_folder_in_the_studio_is_named_from_there_and_any_other_one_whole(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+        elsewhere, beside = self.tmp / "out", self.root.with_name(self.root.name + " two")  # its name only begins like the studio's
+        for slug, dest, path in (("g1", "games", "games/g1"), ("g2", self.root / "games", "games/g2"), ("g3", "", "games/g3"),
+                                 ("g4", self.root / "more" / "of them", "more/of them/g4"),
+                                 ("g5", elsewhere, str(elsewhere.resolve() / "g5")), ("g6", beside, str(beside.resolve() / "g6"))):
+            with self.subTest(dest=str(dest)):
+                self.command(slug, "--title", "G", "--dest", str(dest))
+                self.assertEqual(self.projects()[-1], {"slug": slug, "title": "G", "path": path})
+                self.assertEqual(self.log()[-1]["data"]["path"], path)
+                self.assertTrue((self.root / path / "game.json").is_file())  # as every reader of the list finds it
+
+    def test_a_game_made_again_in_its_place_is_the_same_line_of_the_list(self):
+        for _ in range(2):
+            self.command("g1", "--title", "G1")
+            shutil.rmtree(self.root / "games" / "g1")
+        self.assertEqual([p["path"] for p in self.projects()], ["games/g1"])
+
+
+@unittest.skipIf(shutil.which("git") is None, "git not found")
+class GitTests(CommandBase):
+    """The lines about git, run as they are printed, in a studio that is a repository and keeps its log in log/."""
+
+    def setUp(self):
+        super().setUp()
+        os.environ.pop("STUDIO_EVENTS")
+        (self.tmp / "gitconfig").write_text("[user]\n\tname = t\n\temail = t@example.invalid\n", encoding="utf-8")
+        os.environ["GIT_CONFIG_GLOBAL"] = str(self.tmp / "gitconfig")
+        shutil.copyfile(REPO / ".gitignore", self.root / ".gitignore")
+        for args in (("init", "-q"), ("add", "-A"), ("commit", "-q", "-m", "The studio")):
+            self.git(*args)
+
+    def git(self, *args, at=None):
+        p = subprocess.run(["git", "-C", str(at or self.root)] + list(args), capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(p.returncode, 0, "git %s: %s" % (" ".join(args), p.stderr))
+        return p.stdout
+
+    def follow(self, said):
+        """Run each printed line about git in the studio's folder. Returns the lines."""
+        lines = re.findall(r"(?m)^  (git .*)$", said)
+        for command in "; ".join(lines).split("; "):  # as PowerShell and bash both take it apart
+            p = subprocess.run(shlex.split(command), cwd=str(self.root), capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(p.returncode, 0, "%s: %s" % (command, p.stderr))
+        return lines
+
+    def test_two_lines_save_a_game_in_the_studio_and_leave_nothing_out(self):
+        said = self.command("g1", "--title", 'It\'s "G1", $HOME and `x`')
+        self.assertIn("These two lines do it, in %s:\n" % self.root.resolve(), said)
+        self.assertNotEqual(self.git("status", "--porcelain"), "")
+        self.assertEqual(self.follow(said), ["git add games/g1 studio.json log", 'git commit -m "New game: g1"'])
+        self.assertEqual(self.git("status", "--porcelain", "--ignored"), "")
+        saved = self.git("show", "--name-only", "--format=", "HEAD").splitlines()
+        self.assertEqual([n for n in saved if not n.startswith("games/g1/")], ["log/events.jsonl", "studio.json"])
+        self.assertEqual({n.split("/")[2] for n in saved if n.endswith("/.gdignore")},
+                         {"bugs", "docs", "experiments", "requests", "SimTests", "tests", "tickets"}, "git keeps no empty folder")
+        self.assertFalse((self.root / "games" / "g1" / ".git").exists(), "it belongs to the studio's repository")
+
+    def test_the_lines_fit_a_folder_with_a_blank_and_a_log_that_is_elsewhere(self):
+        self.assertEqual(self.follow(self.command("g1", "--title", "G1", "--dest", str(self.root / "of mine")))[0],
+                         'git add "of mine/g1" studio.json log')
+        os.environ["STUDIO_EVENTS"] = str(self.events)
+        self.assertEqual(self.follow(self.command("g2", "--title", "G2"))[0], "git add games/g2 studio.json")
+
+    def test_one_line_gives_a_game_elsewhere_a_repository_of_its_own(self):
+        target = (self.tmp / "out of here").resolve() / "g1"
+        lines = self.follow(self.command("g1", "--title", "G1", "--dest", str(target.parent)))
+        self.assertEqual((len(lines), (target / ".git").exists()), (1, True))
+        self.assertEqual(self.git("status", "--porcelain", at=target), "")
+        self.assertIn("game.json\n", self.git("ls-files", at=target))
+
+    def test_the_branches_of_an_older_games_tickets_are_not_taken_up_by_the_new_one(self):
+        """In a repository of its own they went with the game. In the studio's they stay, and its first ticket is T-0001 again."""
+        for other in ("ticket/g1-x-T-0001", "ticket/g10-T-0001", "ticket/T-0001", "ticket/g1-T-0001-old", "g1-T-0001"):
+            self.git("branch", other)
+        self.command("g1", "--title", "G1")
+        shutil.rmtree(self.root / "games" / "g1")
+        before = (self.root / "studio.json").read_bytes(), (self.root / "log" / "events.jsonl").read_bytes()
+        for n in range(1, 6):
+            self.git("branch", "ticket/g1-T-000%d" % n)
+        with self.assertRaises(SystemExit) as stop:
+            self.command("g1", "--title", "G1")
+        self.assertIn("nothing was made. These branches hold the work on tickets of an older game with this short name: "
+                      "ticket/g1-T-0001, ticket/g1-T-0002, ticket/g1-T-0003 and 2 more. ", str(stop.exception))
+        self.assertFalse((self.root / "games" / "g1").exists())
+        self.assertEqual(((self.root / "studio.json").read_bytes(), (self.root / "log" / "events.jsonl").read_bytes()), before)
+        self.command("g2", "--title", "G2")
+        (self.root / "studio.json").write_text("{}", encoding="utf-8")
+        self.command("g1", "--title", "G1", "--dest", str(self.tmp / "out"))  # there its tickets get branches of another repository
+
+
+class TitleTests(CommandBase):
+    """The title of the window stands in project.godot, and only Godot writes that file (C24)."""
+
+    def test_godot_writes_it_once_the_game_is_there_and_listed(self):
+        import new_game
+        asked = []
+
+        def setup(target):
+            asked.append(target)
+            self.assertEqual(json.loads((target / "game.json").read_text(encoding="utf-8"))["title"], "The \"G\"")
+            self.assertEqual([p["slug"] for p in self.projects()], ["g1"])
+            with new_game.records.locked(self.root / "studio.json", 0):  # nobody else has to wait for Godot
+                return ["project.godot"]
+        os.environ["GODOT_BIN"] = "a godot"
+        with mock.patch.object(new_game.godot_run, "setup", setup):
+            said = self.command("g1", "--title", "The \"G\"")
+        self.assertEqual(asked, [(self.root / "games" / "g1").resolve()])
+        self.assertIn('Godot is writing the title "The "G"" into project.godot.', said)
+        self.assertNotIn("STILL TO DO", said)
+
+    def test_without_godot_the_game_is_made_and_the_last_lines_say_what_is_still_to_do(self):
+        said = self.command("g1", "--title", "G1")
+        self.assertNotIn("Godot is writing", said)
+        still, line = said.splitlines()[-2:]
+        self.assertTrue(still.startswith("STILL TO DO, before the files are saved in git: Godot has not written the title "), still)
+        self.assertIn("and check C7 fails until it has. The reason: GODOT_BIN is not set. Set it to the path of Godot's .NET build. ", still)
+        self.assertEqual(line, "  python tools/godot_run.py setup games/g1")
+        elsewhere = self.command("g2", "--title", "G2", "--dest", str(self.tmp / "out of here"))
+        self.assertTrue(elsewhere.endswith('  python tools/godot_run.py setup "%s"\n' % ((self.tmp / "out of here").resolve() / "g2")))
+
+    def test_whatever_goes_wrong_in_godot_the_game_is_made(self):
+        import new_game
+        os.environ["GODOT_BIN"] = "a godot"
+        for n, (problem, why) in enumerate((
+                (new_game.godot_run.Problem("the game does not build: x"), "The reason: the game does not build: x. "),
+                (PermissionError(13, "not a program"), "PermissionError: [Errno 13] not a program"),
+                (KeyError("tests"), "KeyError: 'tests'"), (KeyboardInterrupt(), "KeyboardInterrupt"))):
+            with self.subTest(why), mock.patch.object(new_game.godot_run, "setup", side_effect=problem):
+                still, line = self.command("g%d" % n, "--title", "G").splitlines()[-2:]
+                self.assertTrue(still.startswith("STILL TO DO"), still)
+                self.assertIn(why, still)
+                self.assertEqual(line, "  python tools/godot_run.py setup games/g%d" % n)
+        self.assertEqual([p["slug"] for p in self.projects()], ["g0", "g1", "g2", "g3"])
+
+
+class FilesTests(CommandBase):
+    def test_godot_is_kept_out_of_every_folder_that_is_not_the_game(self):
+        """It would import the pictures in them, and write a file beside each."""
+        self.put("tests/.gdignore", "")
+        self.put("docs/picture.png", "")
+        self.command("g1", "--title", "G1")
+        game = self.root / "games" / "g1"
+        for folder in ("bugs", "docs", "experiments", "requests", "SimTests", "tests", "tickets"):
+            self.assertEqual((game / folder / ".gdignore").read_bytes(), b"", folder)
+        self.assertEqual([p.name for p in game.rglob(".gitkeep")] + [p.name for p in (game / "Assets").rglob(".gdignore")], [])
+
+    def test_the_version_of_godot_is_the_one_the_template_is_made_for(self):
+        studio = json.loads((self.root / "studio.json").read_text(encoding="utf-8"))
+        for slug, template, listed, version in (("g1", {"godot_version": "4.9.1"}, {"godot_version": "4.8.0"}, "4.9.1"),
+                                                ("g2", {}, {"godot_version": "4.7.2"}, "4.7.2"), ("g3", {}, {}, "4.8.0")):
+            with self.subTest(slug):
+                self.put("game.json", json.dumps(template))
+                studio.pop("godot_version", None)
+                (self.root / "studio.json").write_text(json.dumps(dict(studio, **listed)), encoding="utf-8")
+                self.command(slug, "--title", "G")
+                game = json.loads((self.root / "games" / slug / "game.json").read_text(encoding="utf-8"))
+                self.assertEqual((game["engine"], game["godot_version"]), ("godot", version))
+
+    def test_the_renderer_is_read_from_the_project_and_not_taken_over_from_the_template(self):
+        import new_game
+        self.put("game.json", json.dumps({"godot_version": "4.8.0", "renderer": "mobile"}))
+        for slug, found, stated in (("g1", "gl_compatibility", {"renderer": "gl_compatibility"}), ("g2", None, {})):
+            with self.subTest(slug), mock.patch.object(new_game.project_facts, "renderer", return_value=found, create=True) as renderer:
+                self.command(slug, "--title", "G")
+                target = (self.root / "games" / slug).resolve()
+                renderer.assert_called_once_with(target)
+                game = json.loads((target / "game.json").read_text(encoding="utf-8"))
+                self.assertEqual({key: game[key] for key in game if key == "renderer"}, stated)
+
+    def test_the_readme_names_the_game(self):
+        self.put("README.md", "# __TITLE__\nStudio `__STUDIO_VERSION__`, slug `__SLUG__`.\n")
+        self.command("g1", "--title", "Gr\u00fc\u00dfe \U0001F680")
+        self.assertEqual((self.root / "games" / "g1" / "README.md").read_bytes(),
+                         "# Gr\u00fc\u00dfe \U0001F680\nStudio `0.1.0`, slug `g1`.\n".encode("utf-8"))
+
+
+@unittest.skipUnless(GODOT and shutil.which("dotnet"), "GODOT_BIN is not set or dotnet is not installed")
+class RealGodotTests(CommandBase):
+    """The real template and the real engine; about 15 seconds."""
+
+    SAYS_ITS_TITLE = """extends SceneTree
+func _initialize() -> void:
+\tFileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE).store_string(ProjectSettings.get_setting("application/config/name"))
+\tquit()
+"""
+
+    def test_godot_reads_back_the_title_that_was_asked_for(self):
+        import new_game
+        import project_facts
+        shutil.rmtree(self.template)
+        shutil.copytree(REPO / "templates" / "godot-game", self.template, ignore=new_game.IGNORE)
+        os.environ["GODOT_BIN"] = GODOT
+        title = 'Gr\u00fc\u00dfe, "K\u00f6ln"! \U0001F680 C:\\x $HOME `y` 100% \'z\' ' + "x" * 80
+        said = self.command("g1", "--title", title)
+        self.assertNotIn("STILL TO DO", said)
+        target, script, found = self.root / "games" / "g1", self.tmp / "says.gd", self.tmp / "title"
+        script.write_text(self.SAYS_ITS_TITLE, encoding="utf-8")
+        ran = new_game.godot_run.windowless(GODOT, target, "--script", str(script), "--", str(found), timeout=60, log=self.tmp / "godot.log")
+        self.assertIsNone(new_game.godot_run.verdict(ran, "reading the title"))
+        self.assertEqual(found.read_text(encoding="utf-8"), title)
+        self.assertEqual(project_facts.drift(target), [])
 
 
 if __name__ == "__main__":
