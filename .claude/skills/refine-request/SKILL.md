@@ -188,7 +188,8 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
    `git add <game>/requests/R-0001.json <game>/tickets/T-0001.md <game>/tickets/T-0002.md log/events.jsonl`,
    then `git commit -m "<slug>: R-0001 approved"` (or `rejected`). Only then tell the person
    that it is saved. In the cloud, ask whether you may push it: what is not pushed is lost
-   with the machine.
+   with the machine. A draft that has to wait (they want to think about it, or an experiment
+   comes first) is saved the same way: its file and the log.
 6. Approval creates the work items (tickets) by itself: one for each outcome that is
    checked automatically, and one shared playtest ticket for everything a person judges or
    measures. Tell the person which were created and, in one line each, what will happen:
