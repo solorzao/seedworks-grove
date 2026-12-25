@@ -96,6 +96,7 @@ class TierTests(TempFolder):
     def tier(self, found):
         found = dict(side_effect=found) if isinstance(found, Exception) else dict(return_value=found)
         with mock.patch.object(godot_run, "version", return_value="4.8.0"), mock.patch.object(godot_run, "prepare", return_value=None), \
+                mock.patch.object(godot_run, "amiss", create=True, return_value=None), \
                 mock.patch.object(godot_run, "boot_test", return_value=(True, "4/4")) as self.boot, \
                 mock.patch.object(godot_names, "found", **found) as self.asked, mock.patch.object(tempfile, "tempdir", str(self.tmp)):
             return checks.godot_tier(checks.Runner(TEMPLATE), "godot")
