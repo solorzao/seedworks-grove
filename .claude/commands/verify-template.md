@@ -1,17 +1,20 @@
 ---
-description: First-session check of templates/unity-game against a real Unity install (C7, C8, C18; P3, P5)
+description: Prove templates/godot-game, which every new game begins as, with the Godot that is installed (C7, C8, C9, C18; P3, P5)
 ---
-Verify the Unity template. The Unity layer in `templates/unity-game` last passed against the editor version in `studio.json` (`unity_editor_version`): it compiled, and its EditMode tests and headless PlayMode boot test passed. Nobody has played it in a window. Say that plainly to the human at the start; on a different Unity version expect compile errors.
+Verify the Godot template. `docs/engine-seams.md` says on which system `templates/godot-game` was last proved with the Godot in `studio.json` (`godot_version`), and with what result. Say that plainly to the human at the start, and that no check can tell how a game looks or plays.
 
-Needs `UNITY_BIN` (Unity.exe) and `dotnet`. If either is missing, say which and stop.
+Needs `GODOT_BIN` (Godot's .NET build; on Windows the file whose name ends in `_console.exe`) and `dotnet`. If either is missing, say which and stop.
 
-1. Scaffold a throwaway game in a temp dir: `python tools/new_game.py verify-tmp --title "Verify" --dest $env:TEMP\verify-template`. (This adds a `verify-tmp` entry to studio.json; remove that entry at the end.)
-2. Run the fast tier: `python tools/checks.py $env:TEMP\verify-template\verify-tmp`. Fix failures in `templates/unity-game` (not in the temp copy) and re-scaffold until C7, C8, C9 pass.
-3. Open once in batchmode so Unity generates `ProjectSettings/`, `Packages/` and `.meta` files: `& $env:UNITY_BIN -batchmode -nographics -projectPath <temp game> -quit -logFile unity-open.log`. Read the log. Fix compile errors in `templates/unity-game` and repeat from step 1 until it opens cleanly.
-4. Create the boot scene: `& $env:UNITY_BIN -batchmode -nographics -projectPath <temp game> -executeMethod Game.Editor.StudioSetup.CreateBootScene -quit -logFile -`. Fix errors the same way. If `Packages/manifest.json` lacks `com.unity.test-framework`, run `-executeMethod Game.Editor.StudioSetup.EnsurePackages` first so Unity adds it.
-5. Run the Unity tier: `python tools/checks.py <temp game> --unity`. Fix until the last line is `RESULT: PASS` and the C8 detail shows a non-zero test count for both platforms (for example `unity EditMode 2/2; PlayMode 1/1`). `RESULT: INCOMPLETE` means a check was skipped; that is not a pass.
-6. Copy back into `templates/unity-game`: `ProjectSettings/`, `Packages/manifest.json` (and `packages-lock.json`), `Assets/**/*.meta` (every file and folder under `Assets/` needs one; `tests/test_c_checks.py` checks this), `Assets/Scenes/Boot.unity` and its meta. Use file copy, not the Edit tool (C24 blocks hand edits; Unity generated these). Do not copy `Library/`, `Temp/`, `Logs/`, `UserSettings/`.
-7. Read `ProjectSettings/ProjectVersion.txt` and record the editor version in `studio.json` as `"unity_editor_version"` (pins the engine, C18 stays off but the evidence is there).
-8. Write a PLAYBOOK.md entry (format at the top of that file) listing every compile error found and fixed, and which control would have caught it earlier (P7).
-9. Emit `python tools/studio_events.py emit --type check.run --actor system --project studio --control C8 --status pass --summary "template verified against Unity <version>"` only if every step above passed. Otherwise report what is still failing; never claim a pass you did not see.
-10. Remove the `verify-tmp` entry from studio.json and delete the temp dir.
+Everything runs in a throwaway copy of the whole studio, so that the list of games, the log and the games stay as they are. `<temp>` is a new, empty folder outside the studio. What is proved is the last commit: if `git status --short` names files under `templates/`, `tools/` or `tests/`, commit them first, or say that they are not part of the proof.
+
+1. `git clone -q . "<temp>/studio"`. Run the lines of steps 2 to 5 in `<temp>/studio`.
+2. A throwaway game: `python tools/new_game.py verify-tmp --title "Verify"`. It must end without asking for `godot_run.py setup`: Godot has written the game's own `project.godot`.
+3. The checks: `python tools/checks.py games/verify-tmp --godot`. The last line must be `RESULT: PASS`, and the C8 detail must show a non-zero number of boot tests (for example `godot 4.8.0: 4/4 boot tests`). `RESULT: INCOMPLETE` means a check was skipped; that is not a pass.
+4. The crash count: `python tools/godot_run.py crashes games/verify-tmp`. It starts Godot 30 times in each of four ways, which takes many minutes: run it in the background. Each of the four lines must begin `30 of 30 sound`.
+5. The tests: `python -m unittest discover -s tests`, in the background too. The last line must be `OK`. With `skipped=` behind it, name what was skipped and why: a skipped test is not a pass.
+6. If anything fails, fix it in the studio's own `templates/godot-game` (not in the throwaway copy), commit, and begin again at step 1. What only Godot may write (C24) is written by `python tools/godot_run.py setup templates/godot-game`, never by hand. Write a PLAYBOOK.md entry (format at the top of that file) for every fault found and fixed, with the control that would have caught it earlier (P7).
+7. Write into `docs/engine-seams.md` what was seen: the date, the system, the version of Godot, and the four lines of the crash count.
+8. Emit `python tools/studio_events.py emit --type check.run --actor system --project studio --control C8 --status pass --summary "template verified against Godot <version>"`, in the studio itself, only if every step above passed. Otherwise report what is still failing; never claim a pass you did not see.
+9. Delete `<temp>`, and commit what steps 6 and 7 changed.
+
+To move the studio to another version of Godot, first change it in every place that `docs/engine-seams.md` names ("Faults of Godot 4.8.0 and how we stay clear of them"); until then the checks refuse the new one. Then prove the template as above.

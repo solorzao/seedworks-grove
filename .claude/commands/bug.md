@@ -4,8 +4,11 @@ argument-hint: <path to bugs/<bundle-id>>
 ---
 Handle bug bundle: $ARGUMENTS.
 
-1. Check the bundle has `tape.json`, `meta.json`, `state.json`, `log.txt`. Read `meta.json` and the player's note.
-2. Emit: `python tools/studio_events.py emit --type bug.reported --actor human --project <slug> --summary "<bundle-id>: <note>" --data '{"bundle":"<bundle-id>"}'`.
-3. From the game dir run `dotnet run --project SimTests -- --replay=<bundle>/tape.json` and capture `STATE_HASH` and `TICKS`. Compare with `state.json` if it holds a hash. Report whether it reproduces.
-4. Hand to the `qa` subagent: it must write a failing replay test under `tests/` and confirm it fails for the right reason before any fix (C21). Only then create a builder ticket with `python tools/ticket.py new --project-dir <game> --title "Fix <bundle-id>"`, with the failing test named in Acceptance criteria.
-5. If it does not reproduce, say so, keep the bundle, and ask the human for more detail. Do not fix anything yet.
+F9 in the game writes a bundle, and `python tools/godot_run.py play` names the new ones when the window closes. They lie in the game's own folder under `bugs/`.
+
+1. Check the bundle has `tape.json`, `meta.json`, `state.json`, `log.txt`. Read `meta.json` and the player's note, and look at `screenshot.png` if there is one.
+2. Emit: `python tools/studio_events.py emit --type bug.reported --actor human --project <slug> --summary "<bundle-id>: <note>" --data '{"bundle":"<bundle-id>"}'`. The line is written for the Bash tool; in Windows PowerShell 5.1 put a backslash in front of each inner quote: `--data '{\"bundle\":\"<bundle-id>\"}'`.
+3. From the game dir run `dotnet run --project SimTests -- --replay=<bundle>/tape.json` and capture `STATE_HASH` and `TICKS`. Compare them with `stateHash` and `tick` in `meta.json`. The same: the replay ends exactly where the person was when they pressed F9. Not the same: the game's rules have changed since (`gitCommit` in `meta.json` says which state of the game was played), or the replay itself is broken. Report whether it reproduces.
+4. Commit the bundle and `log/events.jsonl`: a ticket's copy is made from what is committed. Then make the ticket: `python tools/ticket.py new --project-dir <game> --title "Fix <bundle-id>"`. In Acceptance criteria write what has to be true once it is fixed, and that a test which replays the bundle holds it; in Out of scope what stays as it is. Move it to ready.
+5. `/build <game> T-####`. There the `qa` agent first writes, in the ticket's copy, a test that fails because of the bug, and confirms that it fails for the right reason; only then does the builder begin (C21). The failing test stays in the copy until the fix is there, so the game itself is never red.
+6. If it does not reproduce, say so, keep the bundle, and ask the human for more detail. Do not fix anything yet.

@@ -1,50 +1,38 @@
 ---
-description: Launch the game for a human playtest in the editor or a built player (C19; P6)
-argument-hint: <game-dir> [editor|build] | <game-dir> experiment <E-0001> <variant> [editor|build]
+description: Open the game in a window for a human playtest, as it is or with one variant of an experiment (C19; P6)
+argument-hint: <game-dir> | <game-dir> experiment <E-0001> <variant>
 ---
-Launch a playtest. Arguments: $ARGUMENTS. Default mode: editor.
+Launch a playtest. Arguments: $ARGUMENTS.
 
-Three forms: `<game-dir>` or `<game-dir> editor`; `<game-dir> build`; and `<game-dir> experiment E-0001 a`, which plays one shortlisted variant of an experiment (step 4) in the editor, or in a built player when `build` follows the variant.
+Two forms: `<game-dir>`, and `<game-dir> experiment E-0001 a`, which plays one shortlisted variant of an experiment (step 3). In a session in the cloud there is no screen: go to "In the cloud" below.
 
 1. Run the fast checks first: `python tools/checks.py <game-dir>`. Report failures and skips (`RESULT: INCOMPLETE` is not a pass); do not playtest a red build unless the human insists.
-Launch lines (Windows PowerShell 5.1). A game folder or file path may contain spaces, so every path goes in double quotes and `Start-Process` gets its arguments as ONE single-quoted string. Never give `-ArgumentList` a comma-separated list: PowerShell 5.1 joins the list with spaces and does not quote an item that contains a space, so `C:\my games\pong` reaches the program as two arguments. No path may end in `\` before its closing quote, and a `'` inside a path is written `''`. `-executeMethod` needs the full name, `Game.Editor.StudioSetup.<method>`; the short name fails.
-
-Waiting for Unity. `Unity.exe` is a window program, and PowerShell 5.1 does not wait for one started with `& $env:UNITY_BIN ...`: the next line would run while Unity is still working, with no exit code. `Start-Process -Wait` is no better: it also waits for every program Unity started, and the C# compiler server stays for minutes after Unity has gone (run for real, it held the line 228 seconds after a 3-second failure). So every batch run of Unity below is started with `-PassThru`, then `$null = $p.Handle; $p.WaitForExit()`, and is judged by BOTH `$p.ExitCode` and the template's own success line in a log file written for that run (deleted first, so an old line cannot count).
-
-Before any editor launch (plain playtests too): no other Unity may have this project open. An open editor keeps the arguments it was started with for as long as it lives, so an editor opened earlier for a variant goes on playing that variant, and Unity will not open the same project twice. Look:
-`Get-CimInstance Win32_Process -Filter "Name='Unity.exe'" | Where-Object { $_.CommandLine -like ('*' + [WildcardPattern]::Escape("<game-dir>") + '*') } | Select-Object ProcessId, CommandLine`
-No output means none. (An editor opened some other way may show the path spelt differently; `<game-dir>\Temp\UnityLockfile` existing is a second sign, though a crash can leave that file behind.) If one is open, ask the human to save and close it, and look again. Stop a Unity process yourself only if you started it in this session and it is a batch run, never the human's editor.
 
 What the human sees on screen says which values are being played. Tell them, in these words, before they play:
 - A small yellow tag in the top-right corner reads `variant E-0001/a`. It stays when F3 hides the debug line.
 - No tag: the game is playing its usual values.
 - The whole window dark red with large text: the game is not playing at all. Close it and say so.
 
-Nobody has looked at that screen yet; it is described from the code and its tests. If what the human sees differs, believe them and report it.
-
-2. editor: needs `UNITY_BIN`. First the check above for an open editor. If `Assets/Scenes/Boot.unity` does not exist, make it and wait for it:
-   ```powershell
-   New-Item -ItemType Directory -Force -Path "<game-dir>\Logs" | Out-Null
-   Remove-Item -LiteralPath "<game-dir>\Logs\bootscene.log" -ErrorAction SilentlyContinue
-   $p = Start-Process -FilePath $env:UNITY_BIN -ArgumentList '-batchmode -nographics -projectPath "<game-dir>" -executeMethod Game.Editor.StudioSetup.CreateBootScene -quit -logFile "<game-dir>\Logs\bootscene.log"' -PassThru; $null = $p.Handle; $p.WaitForExit()
-   $made = $p.ExitCode -eq 0 -and (Select-String -LiteralPath "<game-dir>\Logs\bootscene.log" -SimpleMatch 'StudioSetup: created Assets/Scenes/Boot.unity' -Quiet) -and (Test-Path -LiteralPath "<game-dir>\Assets\Scenes\Boot.unity")
-   if (-not $made) { "BOOT SCENE NOT MADE (exit code $($p.ExitCode)); the editor was not opened"; Select-String -LiteralPath "<game-dir>\Logs\bootscene.log" -Pattern 'error CS\d+|StudioSetup:|Scripts have compiler errors' | Select-Object -First 10 | ForEach-Object { $_.Line } }
-   ```
-   If `$made` is not `True`, stop and show the human those lines; do not open the editor. Otherwise open the project: `Start-Process -FilePath $env:UNITY_BIN -ArgumentList '-projectPath "<game-dir>"'`. Tell the human to press Play. After they have, read the last line starting `tuning:` in `$env:LOCALAPPDATA\Unity\Editor\Editor.log`. For a plain playtest it carries no variant label: `tuning:  (defaults)`, or `tuning:  {...}` with the game's own values. If it reads `tuning: E-0001/a ...` or `tuning: NOT ...`, or the human sees a yellow tag, this editor was started for a variant: nothing may be judged. Have the human close the editor, run the check for an open editor again, and start this step again. `tuning: this game's tuning file cannot be used (not playing): ...` means the game's own values file is broken (the window is dark red): stop, and run `python tools/checks.py <game-dir>`, whose C27 line names the file.
-3. build: build, wait, and start the game only when the build succeeded:
-   ```powershell
-   New-Item -ItemType Directory -Force -Path "<game-dir>\Logs" | Out-Null
-   Remove-Item -LiteralPath "<game-dir>\Logs\build.log" -ErrorAction SilentlyContinue
-   $p = Start-Process -FilePath $env:UNITY_BIN -ArgumentList '-batchmode -nographics -projectPath "<game-dir>" -executeMethod Game.Editor.StudioSetup.BuildWindows -quit -logFile "<game-dir>\Logs\build.log"' -PassThru; $null = $p.Handle; $p.WaitForExit()
-   $built = $p.ExitCode -eq 0 -and (Select-String -LiteralPath "<game-dir>\Logs\build.log" -SimpleMatch 'StudioSetup: build Succeeded -> Build/Game.exe' -Quiet)
-   if ($built) { $game = Start-Process -FilePath "<game-dir>\Build\Game.exe" -ArgumentList '-logFile "<game-dir>\Logs\playtest.log"' -PassThru; "STARTED $($game.Id)" } else { "BUILD FAILED (exit code $($p.ExitCode)); the game was not started"; Select-String -LiteralPath "<game-dir>\Logs\build.log" -Pattern 'error CS\d+|StudioSetup: build|Scripts have compiler errors' | Select-Object -First 10 | ForEach-Object { $_.Line } }
-   ```
-   Run these in one PowerShell call (the variables do not outlive it). Close any editor that has the project open first (the check above): a batch run cannot use a project that is open elsewhere. On `BUILD FAILED`, stop and show the human the lines it printed. Never start `Build\Game.exe` after a failed build: the file that is there is an older build, and the human would judge the wrong game. Do not go by the date of `Game.exe` either; a good build leaves it untouched when nothing in it changed. On `STARTED`, keep the number: it is the only process you may stop later (`Stop-Process -Id`). A few seconds after the start, read the line starting `tuning:` in `<game-dir>\Logs\playtest.log`; for a plain playtest it is `tuning:  (defaults)` or `tuning:  {...}`, with no label (anything else: as in step 2).
-4. experiment: play one variant without changing any of the game's files. Run `python tools/experiment.py play-file --project-dir "<game-dir>" E-0001 a`. It prints the absolute path of a file holding that variant's values (under the game's `Library/StudioPlay/`, outside version control). A line starting `BLOCKED` or `STOP` means the variant cannot be played yet (the experiment has not run, or the variant is not on its shortlist): say what the line says and stop; never write that file yourself. Then launch as in step 2 or 3 with `-studioTuning "<that path>" -studioVariant E-0001/a` added inside the same single-quoted string. Write the two flags exactly so, each once, each value as the next argument: the game refuses any other spelling (`-studiotuning`, `-studioTuning=<path>`), a flag given twice, and a value that starts with `-`, and says which in its `tuning: NOT` line.
-   - Build: build and check as in step 3, with this as the launch: `$game = Start-Process -FilePath "<game-dir>\Build\Game.exe" -ArgumentList '-logFile "<game-dir>\Logs\playtest.log" -studioTuning "<that path>" -studioVariant E-0001/a' -PassThru`. A build already made and checked in this session for this game, with no change to the game since, need not be built again.
-   - Editor: the check for an open editor first, every time, because the arguments are read only when the editor starts: an editor left open from variant a would play a again. Then `Start-Process -FilePath $env:UNITY_BIN -ArgumentList '-projectPath "<game-dir>" -studioTuning "<that path>" -studioVariant E-0001/a'`.
-   - Before the human judges anything, read the line starting `tuning:` (build: in `<game-dir>\Logs\playtest.log`, a few seconds after the start; editor: the last one in `$env:LOCALAPPDATA\Unity\Editor\Editor.log`, after the human pressed Play). `tuning: E-0001/a {...}` with the variant's values means the variant is on screen. `tuning: NOT E-0001/a (not playing): <reason>` means it is not: the game has stopped itself. Close it, fix the launch (the reason says what was wrong: an argument it does not accept, no path after `-studioTuning`, file not found, a value the game refuses) and start again. A `tuning:` line with no label means the flags never reached the game: close it and start again. Do not ask the human to judge either run.
+2. Play: `python tools/godot_run.py play "<game-dir>"`. It builds a fresh copy of the game, opens the window, and ends when the human closes the window. So start it in the background and read what it prints while the window is open. A line starting `PROBLEM:` before the window is there means that nothing was started: show it to the human and stop. Before anything is judged, read the line starting `tuning:`. For a plain playtest it carries no variant label: `tuning:  (defaults)`, or `tuning:  {...}` with the game's own values. `tuning: this game's tuning file cannot be used (not playing): ...` means the game's own values file is broken (the window is dark red): stop, and run `python tools/checks.py <game-dir>`, whose C27 line names the file.
+3. experiment: play one variant without changing any of the game's files. Run `python tools/experiment.py play-file --project-dir "<game-dir>" E-0001 a`. It prints the absolute path of a file holding that variant's values (under the game's `.studio/play/`, outside version control). A line starting `BLOCKED` or `STOP` means the variant cannot be played yet (the experiment has not run, or the variant is not on its shortlist): say what the line says and stop; never write that file yourself. Then play as in step 2: `python tools/godot_run.py play "<game-dir>" --tuning "<that path>" --variant E-0001/a`.
+   - Before the human judges anything, read the line starting `tuning:`. `tuning: E-0001/a {...}` with the variant's values means the variant is on screen. `tuning: NOT E-0001/a (not playing): <reason>` means it is not: the game has stopped itself. Have the human close it, do what the reason asks for, and start again. A `tuning:` line with no label means the variant never reached the game: have it closed and start again. Do not ask the human to judge either run.
    - Tell the human the three things to look for (the list above, with this variant's label). The dark red window starts `THIS IS NOT THE VARIANT` when a variant was asked for, or `This game's tuning file cannot be used` for the game's own values file; either way they close it and tell you what the text says.
-   - Close the game, and the editor if that is where it was played, before starting another variant.
-5. Tell the human the controls: F3 debug overlay, F4 slow-mo, F9 bug report (writes `bugs/<timestamp>/`). Ask them to play for the length the gate brief says and report what felt good, bad or confusing. Record it: `python tools/studio_events.py emit --type note --actor human --project <slug> --summary "playtest notes: <short>"`. For an experiment playtest, start the summary with the label: `"playtest notes E-0001/a: <short>"`.
-6. If they pressed F9, suggest `/bug <bundle path>`.
+   - One window at a time: the human closes this one before another variant is started.
+4. Tell the human the controls: F3 debug overlay, F4 slow-mo, F9 bug report (writes `bugs/<timestamp>/`). Ask them to play for the length the gate brief says and report what felt good, bad or confusing. Record it: `python tools/studio_events.py emit --type note --actor human --project <slug> --summary "playtest notes: <short>"`. For an experiment playtest, start the summary with the label: `"playtest notes E-0001/a: <short>"`.
+5. If they played for a ticket of kind `playtest`, write their words, unedited, into its Evidence section. When they say that each of its Acceptance criteria is met, `python tools/ticket.py move --project-dir <game-dir> T-#### done`; otherwise it stays where it is, and what they want changed is a new `/request`.
+6. If they pressed F9, `play` names the new bundle when the window closes: suggest `/bug <bundle path>`.
+
+## In the cloud
+`CLAUDE_CODE_REMOTE` is `true` there. The human plays on their own computer, from the same state of the studio. Do step 1, then make sure that everything is committed and, when the human says yes to it, pushed. Give them the lines with the folder and the branch filled in, for PowerShell, in the studio's folder:
+```powershell
+git fetch
+git switch <branch>
+git pull
+python tools/godot_run.py play "games/<slug>"
+```
+For a variant, two lines take the place of the last one. The first writes the variant's file on their computer:
+```powershell
+python tools/experiment.py play-file --project-dir "games/<slug>" E-0001 a
+python tools/godot_run.py play "games/<slug>" --tuning "games/<slug>/.studio/play/E-0001-a.json" --variant E-0001/a
+```
+That computer needs Python, the .NET SDK and Godot, and `GODOT_BIN` has to name Godot's file that ends in `_console.exe` (README.md says how). Or, without any of these lines: they start Claude Code in that folder and type `/playtest games/<slug>`. Tell them the three things to look for and the line starting `tuning:`, which they will see in their own window of PowerShell, and ask them to tell you what it says. A bundle of F9 is on their computer until it is committed and pushed from there.
