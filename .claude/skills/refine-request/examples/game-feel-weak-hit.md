@@ -124,21 +124,21 @@ python tools/request.py approve --project-dir games/feel-test R-0003 --expect 3b
 
 ```
 R-0003: approved
-R-0003: created T-0004, T-0005
+R-0003: created T-0005, T-0006
 ```
 
 Then the skill saves exactly that:
 
 ```
-git add games/feel-test/requests/R-0003.json games/feel-test/tickets/T-0004.md games/feel-test/tickets/T-0005.md log/events.jsonl
+git add games/feel-test/requests/R-0003.json games/feel-test/tickets/T-0005.md games/feel-test/tickets/T-0006.md log/events.jsonl
 git commit -m "feel-test: R-0003 approved"
 ```
 
 **Skill:** Approved and saved as R-0003. Two work items were created:
 
-- T-0004 (automatic check): the clean-up test is written first, then the sparks are built
+- T-0005 (automatic check): the clean-up test is written first, then the sparks are built
   so that it passes.
-- T-0005 (playtest): yours. Play it and say whether the hit has its pop.
+- T-0006 (playtest): yours. Play it and say whether the hit has its pop.
 
 The tech lead reviews both before work starts. Shall I start the request for the hit sound?
 
@@ -193,9 +193,9 @@ R-0002  approved   camera       the paddles get cut off at the sides, i cant see
 R-0003  approved   game-feel    when the ball hits the paddle it feels like nothing happened. can you add some screen shake or something
 ```
 
-- `tickets/T-0004.md`, kind `godot-test`, titled "After 100 paddle hits there are no more
+- `tickets/T-0005.md`, kind `godot-test`, titled "After 100 paddle hits there are no more
   particle nodes than before the first."
-- `tickets/T-0005.md`, kind `playtest`, titled "Playtest: when the ball hits the paddle it
+- `tickets/T-0006.md`, kind `playtest`, titled "Playtest: when the ball hits the paddle it
   feels like nothing happened. can you add some screen shake or something", with one
   criterion: "A paddle hit feels like you actually smacked the ball. (human: Playtest note.)"
 

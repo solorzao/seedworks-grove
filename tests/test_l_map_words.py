@@ -126,6 +126,12 @@ class SkillAndCommandTests(unittest.TestCase):
         self.assertIn("This is how unfinished work is set aside.", text)
         self.assertTrue(accepts("request", "reject"))
 
+    def test_a_ticket_can_be_set_aside_too(self):
+        self.assertIn('only on the person\'s word: an unfinished request (`status` `draft`) as in "Any other part", step 1, '
+                      'a ticket as `.claude/commands/build.md` says ("The person gives a ticket up")', told())
+        self.assertIn("- The person gives a ticket up: ", read(ROOT / ".claude" / "commands" / "build.md"))
+        self.assertTrue(accepts("ticket", "move", "--given-up"))
+
     def test_the_skill_says_where_open_work_is_named(self):
         text = " ".join(told().split())
         self.assertIn("also for a part still `decide later` or `not needed`", text)

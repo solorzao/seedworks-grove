@@ -66,8 +66,12 @@ def _pairs(value, a, b, allow_empty):
     return all(isinstance(v, dict) and _text(v.get(a)) and _text(v.get(b)) for v in value)
 
 
-def validate(req):
-    """Return a list of problems with a parsed request; empty means valid."""
+def validate(req, approving=False):
+    """Return a list of problems with a parsed request; empty means valid.
+
+    `approving`: the person is about to say yes to it. Only then does it need an outcome that a test can see. A request
+    that was approved without one, when nobody asked for it yet, keeps its yes.
+    """
     if not isinstance(req, dict):
         return ["request must be a JSON object"]
     problems = []
@@ -109,7 +113,6 @@ def validate(req):
             or choice.get("cost") not in catalog_schema.COST_LEVELS):
         problems.append("'choice' must be {technique, engine_name, reason, cost: %s}"
                         % "|".join(catalog_schema.COST_LEVELS))
-        choice = {}
     if not _pairs(req.get("ruled_out"), "technique", "reason", allow_empty=True):
         problems.append("'ruled_out' must be a list of {technique, reason}")
     elif any(holds_controls(r["technique"]) or holds_controls(r["reason"]) for r in req["ruled_out"]):
@@ -119,8 +122,8 @@ def validate(req):
     problems += ["'done_when' " + p[len("done_when "):] if p.startswith("done_when ") else p for p in done_problems]
     if not done_problems:
         problems += _outcome_problems(done)
-    if not done_problems and choice.get("cost") not in (None, "none") and not catalog_schema.has_machine_check(done):
-        problems.append("the chosen technique has a cost, so 'done_when' needs at least one check that is not 'human'")
+    if approving and not done_problems and not catalog_schema.has_test(done):
+        problems.append("'done_when' " + catalog_schema.NO_TEST)
     return problems
 
 
@@ -358,9 +361,10 @@ def read_tickets(game_dir):
     Only a file named as a ticket id is a ticket; "T-0001 copy.md" or "T-1.md" is not read.
 
     In a ticket's copy the tickets lie as they were committed, and the stage of each is kept in the game's own folder. So the
-    stage is taken from there, or a check could fail in the copy over a ticket that is long done. One that is done in the copy
-    stays done: when it was opened again since, the copy's map still has its part marked done, and rightly so. What a landing
-    writes below the copy's .studio/ to check it has the right stages already (tools/worktree.py).
+    stage is taken from there, and whether it was given up, or a check could fail in the copy over a ticket that is long done.
+    One that is done or given up in the copy stays so: when it was opened again since, the copy's map still has its part marked
+    done, and rightly so. What a landing writes below the copy's .studio/ to check it has both as they are there already
+    (tools/worktree.py).
     """
     own = None if ".studio" in Path(game_dir).resolve().parts else factory_common.own_game(game_dir)
     try:
@@ -376,12 +380,15 @@ def read_tickets(game_dir):
         except OSError as e:
             tickets[path.stem] = e
             continue
-        if own and records.split_front_matter(tickets[path.stem])[0].get("stage") != "done":
+        here = records.split_front_matter(tickets[path.stem])[0]
+        if own and here.get("stage") != "done" and here.get("given_up") != "yes":
             try:
-                stage = records.split_front_matter(records.read_text(own / "tickets" / path.name))[0].get("stage")
+                there = records.split_front_matter(records.read_text(own / "tickets" / path.name))[0]
             except OSError:  # it is not there, or no longer
                 continue
-            tickets[path.stem] = stage and records.set_front_matter(tickets[path.stem], "stage", stage) or tickets[path.stem]
+            for key in ("stage", "given_up"):
+                if there.get(key):
+                    tickets[path.stem] = records.set_front_matter(tickets[path.stem], key, there[key]) or tickets[path.stem]
     return tickets
 
 

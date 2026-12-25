@@ -61,7 +61,7 @@ python tools/request.py check --project-dir games/feel-test R-0002 --fingerprint
 
 ```
 R-0002: ready to approve
-R-0002: fingerprint c06cb377a5b97ed05522c99647e1c5e3bdae030fb8fb37e2bfc8c92241f4e0f1
+R-0002: fingerprint 6452b67d238df8a56076226e5600b0bfb4f4ff181a66d194dd50150ce2ae3fa1
 ```
 
 **Skill:** Here is what I recommend.
@@ -93,31 +93,37 @@ How we will know it worked:
 
 1. The whole court is visible with a margin, and neither paddle is cut off, in a small, a
    large and a very wide window. You judge this by playing it.
+2. The court and its margin grow and shrink with the window. Checked automatically, in a wide
+   and in a narrow window.
 
-Because this costs nothing, I am not adding an automatic check. Say so if you want one.
 **Approve, change or reject?**
 
 **Person:** approve
 
 ```
-python tools/request.py approve --project-dir games/feel-test R-0002 --expect c06cb377a5b97ed05522c99647e1c5e3bdae030fb8fb37e2bfc8c92241f4e0f1
+python tools/request.py approve --project-dir games/feel-test R-0002 --expect 6452b67d238df8a56076226e5600b0bfb4f4ff181a66d194dd50150ce2ae3fa1
 ```
 
 ```
 R-0002: approved
-R-0002: created T-0003
+R-0002: created T-0003, T-0004
 ```
 
 Then the skill saves exactly that:
 
 ```
-git add games/feel-test/requests/R-0002.json games/feel-test/tickets/T-0003.md log/events.jsonl
+git add games/feel-test/requests/R-0002.json games/feel-test/tickets/T-0003.md games/feel-test/tickets/T-0004.md log/events.jsonl
 git commit -m "feel-test: R-0002 approved"
 ```
 
-**Skill:** Approved and saved as R-0002. One work item was created: T-0003 (playtest),
-which is yours: try a small, a large and a very wide window and note whether anything is cut
-off. The tech lead reviews it before work starts.
+**Skill:** Approved and saved as R-0002. Two work items were created:
+
+- T-0003 (automatic check): a test that makes the window smaller, once wide and once narrow,
+  is written first, then the settings are made so that it passes.
+- T-0004 (playtest): yours. Try a small, a large and a very wide window and note whether
+  anything is cut off.
+
+The tech lead reviews both before work starts.
 
 ## The record as written before the recommendation
 
@@ -152,7 +158,8 @@ off. The tech lead reviews it before work starts.
     {"technique": "camera2d-follow", "reason": "The whole play area fits on one screen; a still view does the job."}
   ],
   "done_when": [
-    {"outcome": "The whole court is visible with a margin and neither paddle is cut off, in a small, a large and a very wide window.", "check": "human", "evidence": "Playtest note with a screenshot of each."}
+    {"outcome": "The whole court is visible with a margin and neither paddle is cut off, in a small, a large and a very wide window.", "check": "human", "evidence": "Playtest note with a screenshot of each."},
+    {"outcome": "The court and its margin grow and shrink with the window.", "check": "godot-test", "evidence": "A test in Godot that makes the window smaller than ContentScaleSize, once wide and once narrow, and checks each time that GetVisibleRect() still holds all of ContentScaleSize."}
   ],
   "tickets": []
 }
@@ -160,12 +167,14 @@ off. The tech lead reviews it before work starts.
 
 ## What the tool wrote
 
-One ticket, `tickets/T-0003.md`, kind `playtest`, titled "Playtest: the paddles get cut off
-at the sides, i cant see the whole court":
+`tickets/T-0004.md`, kind `playtest`, titled "Playtest: the paddles get cut off at the sides, i
+cant see the whole court", with the `human` outcome as its one criterion. And the one that is
+built, `tickets/T-0003.md`, kind `godot-test`, titled "The court and its margin grow and shrink
+with the window.":
 
 ```markdown
 ## Acceptance criteria
-- [ ] The whole court is visible with a margin and neither paddle is cut off, in a small, a large and a very wide window. (human: Playtest note with a screenshot of each.)
+- [ ] The court and its margin grow and shrink with the window. (godot-test: A test in Godot that makes the window smaller than ContentScaleSize, once wide and once narrow, and checks each time that GetVisibleRect() still holds all of ContentScaleSize.)
 
 ## Out of scope
 - Do not use fixed-framing: It would show the whole court too, but its zoom has to be worked out again for every window size; the settings of the window do that by themselves.
@@ -180,8 +189,9 @@ at the sides, i cant see the whole court":
 - The direction file answered the `look` question. The skill said so and moved on.
 - The direction file's answer is recorded in `choice.reason`, not as an `answers` entry,
   because the question was not asked.
-- Cost is `none`, so a single `human` outcome is allowed. Approval creates one playtest
-  ticket and nothing else.
+- The person judges whether the court looks right, and a test sees that the change is there.
+  With the first outcome alone they would have got something to play, and nobody would have
+  made the change.
 - Two techniques would have shown the whole court. The person's own words, "on any window
   size i try", decided between them.
 - "Stretch" was explained the first time it appeared.

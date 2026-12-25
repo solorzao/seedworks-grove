@@ -385,6 +385,19 @@ class WorkTests(unittest.TestCase):
             self.assertEqual(ms.work_by_part(requests, tickets), {}, status)
             self.assertEqual(ms.work_by_part(requests, {}), {}, status)
 
+    def test_a_ticket_that_was_given_up_is_neither_open_nor_finished(self):
+        """It stays blocked for ever. Its part never read "work finished", and nobody could mark it done."""
+        requests = {"R-0001": request("approved", "controls", tickets=["T-0001", "T-0002"])}
+        given_up = ticket_text("blocked", None, "R-0001", extra="given_up: yes\n")
+        tickets = {"T-0001": ticket_text("done", None, "R-0001"), "T-0002": given_up}
+        self.assertEqual(ms.work_by_part(requests, tickets), {"controls": {"open": [], "finished": ["T-0001"]}})
+        states = {r["id"]: r["state"] for r in ms.rows(studio_map(), game_file(controls=entry("yes")), requests, tickets)}
+        self.assertEqual(states["controls"], "work finished")
+        self.assertEqual(ms.work_by_part(requests, {"T-0002": given_up}), {})  # nor is its request open for want of a ticket
+        for said in ("no", ""):  # the person took it up again
+            self.assertEqual(ms.work_by_part({}, {"T-0001": ticket_text("blocked", "controls", extra="given_up: %s\n" % said)}),
+                             {"controls": {"open": ["T-0001"], "finished": []}}, said)
+
     def test_a_ticket_naming_a_request_that_is_gone_still_counts_by_its_own_label(self):
         self.assertEqual(ms.work_by_part({}, {"T-0001": ticket_text("ready", "controls", "R-0009")}),
                          {"controls": {"open": ["T-0001"], "finished": []}})
@@ -407,8 +420,9 @@ class WorkTests(unittest.TestCase):
 
     def test_a_ticket_with_two_versions_in_its_front_matter_is_open(self):
         for first, last in (("building", "done"), ("done", "building")):
-            self.assertEqual(ms.work_by_part({}, {"T-0001": two_versions(first, last)}),
-                             {"controls": {"open": ["T-0001"], "finished": []}})
+            for more in ("", "given_up: yes\n"):
+                text = two_versions(first, last).replace("part: controls\n", "part: controls\n" + more)
+                self.assertEqual(ms.work_by_part({}, {"T-0001": text}), {"controls": {"open": ["T-0001"], "finished": []}})
 
     def test_two_versions_of_the_text_below_the_front_matter_change_nothing(self):
         text = ticket_text("done", "controls") + "<<<<<<< HEAD\n- a\n=======\n- b\n>>>>>>> other\n"

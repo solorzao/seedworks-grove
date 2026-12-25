@@ -122,10 +122,10 @@ wrong, the line says to put it right first: then the values may be the old ones 
 experiment, and on a decided one that was never applied (one whose values went out of date,
 say). An applied experiment cannot be abandoned: what is in the game stands. For a decided
 experiment it keeps what was decided as `abandoned_decision` ({choice, reason, ticket}),
-sets `decision` and `ticket` to null, and moves the apply ticket to `blocked` with
-tools/ticket.py's own move, which prints its own line (`T-0005: building -> blocked`). A
-ticket that is done is left where it is, and one that is missing, already blocked or not
-this experiment's is passed over; each case is said on its own line. When an `apply` that was
+sets `decision` and `ticket` to null, and gives the apply ticket up with tools/ticket.py's
+own move, which prints its own line (`T-0005: building -> blocked (given up)`). A ticket
+that is done is left where it is, and one that is missing or not this experiment's is
+passed over; each case is said on its own line. When an `apply` that was
 killed left the pick in the game, the game gets the values back that it had before, with its
 sample tape recorded again: all of that and the record, or nothing. An abandoned record is
 never a dead end: check C27 reads it and judges nothing of its plan, and it stops neither
@@ -1629,11 +1629,12 @@ def apply(project_dir, eid):
 
 # --------------------------------------------------------------------------- abandon, list
 def _park_ticket(project_dir, eid, tid):
-    """Move the apply ticket of an abandoned experiment to blocked; print what happened to it.
+    """Give the apply ticket of an abandoned experiment up; print what happened to it.
 
-    tools/ticket.py moves it and prints its own line (`T-0005: building -> blocked`). A
-    ticket that is done stays done (nothing moves finished work on its own), and one that is
-    missing, already blocked or not this experiment's is left alone; each case is one line.
+    tools/ticket.py moves it and prints its own line (`T-0005: building -> blocked (given up)`).
+    In `blocked` alone it would hold its part of the map open for good (C28). A ticket that is
+    done stays done (nothing moves finished work on its own), and one that is missing or not
+    this experiment's is left alone; each case is one line.
     """
     try:
         meta = ticket.split_front_matter(_ticket_text(project_dir, tid + ".md"))[0]
@@ -1648,11 +1649,9 @@ def _park_ticket(project_dir, eid, tid):
         return
     stage = meta.get("stage", "backlog").strip().lower()
     by_hand = "(%s)" % experiment_schema.command(project_dir, "move %s blocked" % tid, "ticket.py")
-    if stage == "blocked":
-        print("%s: is already blocked" % tid)
-    elif stage in ticket.FINISHED_STAGES:
+    if stage in ticket.FINISHED_STAGES:
         print("%s: is %s and stays there; move it to blocked %s" % (tid, stage, by_hand))
-    elif ticket.move_ticket(project_dir, tid, "blocked", reason="%s was abandoned" % eid) != 0:
+    elif ticket.move_ticket(project_dir, tid, "blocked", reason="%s was abandoned" % eid, give_up=True) != 0:
         print("%s: could not be moved to blocked; move it by hand %s" % (tid, by_hand))
 
 
@@ -1697,7 +1696,7 @@ def abandon(project_dir, eid, reason):
     """Give an experiment up: before it is decided, or decided and never applied. Returns 0, or 1 when refused.
 
     What was decided is kept as `abandoned_decision`, `decision` and `ticket` become null,
-    and the apply ticket is moved to blocked (see `_park_ticket`). When an `apply` that was
+    and the apply ticket is given up (see `_park_ticket`). When an `apply` that was
     killed left the pick in the game, the game gets its values back first (`_take_out`). If
     the record cannot be written nothing has changed.
     """

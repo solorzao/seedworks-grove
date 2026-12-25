@@ -520,6 +520,23 @@ class ApproveTests(ToolBase):
                          ("human", "godot-game", rid, "lighting", "realtime-lights"))
         self.assertEqual(self.events_of("control.blocked"), [])
 
+    def test_a_wish_that_nobody_would_build_is_not_approved(self):
+        """All that came of it would be a playtest, which is the person's own to play. It is said before the yes, whatever it costs."""
+        human = {"outcome": "It looks right.", "check": "human", "evidence": "Playtest note."}
+        measured = {"outcome": "It stays fast.", "check": "measure", "evidence": "Recorded at the playtest."}
+        seen = {"outcome": "The light is on.", "check": "godot-test", "evidence": "A test in Godot that reads it."}
+        why = ("'done_when' needs at least one outcome that a test can see (sim-test or godot-test): "
+               "only these become work for a builder")
+        for choice in (REALTIME, dict(REALTIME, technique="ambient-and-skybox", cost="none")):
+            for done in ([human], [measured], [human, measured]):
+                rid = self.new()
+                self.fill(rid, choice=choice, done_when=done)
+                self.assertEqual(self.cli("check", "--project-dir", str(self.game), rid), (1, "PROBLEM %s: %s\n" % (rid, why), ""))
+                self.assert_blocked(request_tool.approve, rid, rid + " cannot be approved: " + why)
+            self.fill(rid, choice=choice, done_when=[human, measured, seen])
+            self.assertEqual(self.call(request_tool.approve, self.game, rid)[0], 0)
+            self.assertIn("godot-test", [self.meta(t)["kind"] for t in self.read(rid)["tickets"]])
+
     def test_the_persons_yes_and_no_are_recorded_as_the_persons(self):
         for role in (None, "", "human", " Human "):
             os.environ.pop("STUDIO_ROLE", None)
@@ -1451,12 +1468,12 @@ class TicketsFromApprovalTests(ToolBase):
 
     def test_measure_outcomes_go_to_the_playtest_ticket(self):
         done = [{"outcome": "Frame time stays under 16 ms.", "check": "measure", "evidence": "Recorded at playtest."},
+                {"outcome": "Score never goes below zero.", "check": "sim-test", "evidence": "ScoreTests.Floor"},
                 {"outcome": "It looks right.", "check": "human", "evidence": "Playtest note."}]
         rid = self.approved(done_when=done)
         tickets = self.read(rid)["tickets"]
-        self.assertEqual(len(tickets), 1)
-        text = self.ticket_text(tickets[0])
-        self.assertIn("kind: playtest", text)
+        self.assertEqual([self.meta(t)["kind"] for t in tickets], ["sim-test", "playtest"])
+        text = self.ticket_text(tickets[1])
         self.assertIn("- [ ] Frame time stays under 16 ms. (measure: Recorded at playtest.)\n"
                       "- [ ] It looks right. (human: Playtest note.)\n", text)
 
@@ -1648,6 +1665,23 @@ class TicketRepairTests(ToolBase):
 
     def new_events(self):
         return self.log()[len(self.events_before):]
+
+    def test_a_request_that_was_approved_without_a_test_is_still_put_right(self):
+        """Its yes was given when nobody asked for one yet, and it counts: no check is red over it, and its ticket comes back."""
+        old = self.read(self.rid)
+        old["done_when"] = [d for d in old["done_when"] if d["check"] == "human"]
+        old["tickets"] = ["T-0002"]
+        old["approved_content"] = request_schema.content_digest(old)
+        self.put(self.rid, old)
+        self.ticket_path("T-0001").unlink()
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game))[0], 0)
+        self.assertEqual(self.c25()[0], "pass")
+        self.ticket_path("T-0002").unlink()
+        rc, out, err = self.repair()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("R-0001: created T-0003\n", out)
+        self.assertEqual(self.meta("T-0003")["kind"], "playtest")
+        self.assertEqual(self.c25()[0], "pass")
 
     def test_a_file_that_is_not_named_as_a_ticket_is_never_added_to_the_list(self):
         for name in ("notes", "T-1", "T-0001 copy", "t-0009"):
@@ -3073,6 +3107,14 @@ class SkillTests(unittest.TestCase):
                     if ("2D" if in_3d else "3D") not in " ".join(t["avoid_when"]):
                         self.assertIn("`%s`" % t["id"], text)
         self.assertGreater(told, 3)
+
+    def test_no_wish_gets_to_the_yes_without_an_outcome_that_a_test_can_see(self):
+        """The tool refuses the yes then, so the skill asks for one before it, and knows what the tool says without."""
+        text = " ".join(SKILL.read_text(encoding="utf-8").split())
+        self.assertIn("at least one outcome must be a `sim-test` or a `godot-test`, whatever the technique costs", text)
+        self.assertIn("otherwise use a measured number. But at least one check must be automatic here too", text)  # where the catalog has no topic
+        self.assertIn("'done_when' " + catalog_schema.NO_TEST, SKILL.with_name("what-the-tool-says.md").read_text(encoding="utf-8"))
+        self.assertIn("A wish needs an outcome that a test can see", (REPO / "CONTROLS.md").read_text(encoding="utf-8"))
 
     def test_a_decision_is_saved_as_the_examples_save_it(self):
         lines = re.findall(r"`(git (?:add|commit) .*?)`", SKILL.read_text(encoding="utf-8"))

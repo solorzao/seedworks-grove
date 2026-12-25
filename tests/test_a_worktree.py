@@ -189,9 +189,9 @@ class Repos(Base):
                 files[path.relative_to(game).as_posix()] = path.read_bytes()
         return self.git("rev-parse", "HEAD", at=game), self.git("status", "--porcelain", "--", ".", at=game), files
 
-    def move(self, tid, stage, game=None):
+    def move(self, tid, stage, game=None, **more):
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(ticket.move_ticket(game or self.game, tid, stage), 0)
+            self.assertEqual(ticket.move_ticket(game or self.game, tid, stage, **more), 0)
 
     def copy_of(self, tid, game=None):
         """The game in the ticket's copy."""
@@ -352,6 +352,14 @@ class CreateTests(Repos):
         self.yes("create", "T-0001")
         self.change(self.game, "tickets/T-0001.md", "it does what", "it does more than")
         self.no("create", "T-0002", says="games/pong/tickets/T-0001.md")
+
+    def test_that_a_ticket_was_given_up_does_not_count_either(self):
+        """The same move writes it into the main folder, and it is no other ticket for that."""
+        self.move("T-0002", "blocked", give_up=True)
+        self.yes("create", "T-0001")
+        self.git("commit", "-q", "-a", "-m", "Given up")
+        self.move("T-0002", "ready")  # it is wanted after all
+        self.yes("create", "T-0002")
 
     def test_only_one_copy_and_never_of_a_copy(self):
         self.yes("create", "T-0001")
@@ -710,6 +718,7 @@ class SaveTests(Repos):
             "the criteria": {mine: whole.replace("- [ ] it does", "- [x] it does")},
             "another section below": {mine: whole + "RESULT: PASS\n## Out of scope\nnothing\n"},
             "the front matter": {mine: whole.replace("kind: code", "kind: playtest")},
+            "that it is given up": {mine: whole.replace("kind: code", "kind: code\ngiven_up: yes")},
             "another ticket": {other: (self.copy / other).read_text(encoding="utf-8") + "x\n"},
             "a new ticket": {"tickets/T-0003.md": "x"},
             "no ticket any more": {mine: "x\n"},
@@ -955,6 +964,27 @@ class LandTests(Repos):
         self.assertEqual(run["argv"][1:], ["--godot"])
         self.assertIn("pong-T-0001", run["argv"][0])  # how the dashboard knows whose checks these are
         self.assertTrue(os.path.samefile(run["cwd"], self.root))
+
+    def test_the_checks_see_what_was_given_up(self):
+        """That is not committed either, and C28 goes by it: such a ticket does not hold its part of the map open."""
+        self.built("T-0001")
+        self.move("T-0002", "blocked", give_up=True)
+        self.yes("land", "T-0001")
+        self.assertIn("\ngiven_up: yes\n", self.seen()[0]["files"]["tickets/T-0002.md"])
+        self.assertNotIn("given_up", self.git("show", "HEAD:games/pong/tickets/T-0002.md"))
+
+    def test_a_ticket_that_was_given_up_and_is_wanted_after_all(self):
+        """It asks for what it asked for before. So the work in its copy gets its yes and lands."""
+        self.built("T-0001")
+        self.move("T-0001", "blocked", give_up=True)
+        self.git("commit", "-q", "-a", "-m", "Given up")
+        self.rebuilt("T-0001", {"Assets/Game/More.cs": "class More { }\n"})
+        self.yes("verify", "T-0001", role="qa")
+        self.yes("land", "T-0001")
+        text = (self.game / "tickets" / "T-0001.md").read_text(encoding="utf-8")
+        self.assertIn("\nstage: done\n", text)
+        self.assertIn("\ngiven_up: no\n", text)
+        self.assertEqual(self.seen()[0]["files"]["tickets/T-0001.md"], text)
 
     def test_who_may_not_land_or_say_yes(self):
         self.yes("create", "T-0001")
@@ -1574,6 +1604,8 @@ class MainFolderTests(Repos):
         (copy / "Assets" / "ball.png").unlink()
         with open(copy / "tickets" / "T-0001.md", "a", encoding="utf-8", newline="\n") as f:
             f.write("RESULT: PASS\n")  # so git writes the ticket too, whose stage is not committed in the game
+        self.move("T-0001", "blocked", give_up=True)
+        self.git("commit", "-q", "-a", "-m", "Given up")  # and nobody has committed that it is wanted after all
         self.built("T-0001", {"Assets/Game/View.cs": "class View { }\n", "Assets/New/New.cs": "x\n", "Assets/Sim/World.cs": "class World { }\n"})
         real, before = worktree.git, self.picture()
 

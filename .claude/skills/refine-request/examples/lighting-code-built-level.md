@@ -263,5 +263,6 @@ PROBLEM R-0001: 'done_when' must be a non-empty list
 - Every engine word arrived after its plain description.
 - The person was told before the yes what the shadows will look like, and not only that there
   will be some.
-- The cost is medium, so one outcome is checked by a machine (`godot-test`).
+- One outcome is a `godot-test`, so there is work for a builder. The other two are the person's
+  own to judge and to measure.
 - `approve` ran only after the person typed "approve" in reply to the summary.

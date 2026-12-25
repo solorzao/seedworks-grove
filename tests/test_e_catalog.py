@@ -41,7 +41,10 @@ AT_FIRST = {
                   ("GradientTexture2D", "fill_to", "Vector2(1, 0)", "FillTo (1, 0.5)"),
                   ("GradientTexture2D", "width", "64", "Width and Height are the size of the light in pixels, 64 at first"),
                   ("PointLight2D", "shadow_enabled", "false", "switch ShadowEnabled on")),
-    "realtime-gi": (("MeshInstance3D", "gi_mode", "1", "GIMode Static, which they have at first"),),
+    "ambient-and-skybox": (("Environment", "ambient_light_color", "Color(0, 0, 0, 1)", "AmbientLightColor (black at first)"),
+                           ("CanvasModulate", "color", "Color(1, 1, 1, 1)", "Color (white at first)")),
+    "realtime-gi": (("MeshInstance3D", "gi_mode", "1", "GIMode Static, which they have at first"),
+                    ("Environment", "sdfgi_enabled", "false", "switch SdfgiEnabled on")),
     "baked-gi": (("MeshInstance3D", "gi_mode", "1", "GIMode Static, which they have at first"),
                  ("BoxMesh", "add_uv2", "false", "AddUV2 makes them for a BoxMesh"),
                  ("OmniLight3D", "light_bake_mode", "2", "With Dynamic, which they have at first")),
@@ -51,11 +54,14 @@ AT_FIRST = {
     "ambient-occlusion": (("Environment", "ssao_radius", "1.0", "at first (1 and 2)"),
                           ("Environment", "ssao_intensity", "2.0", "at first (1 and 2)"),
                           ("Environment", "ambient_light_color", "Color(0, 0, 0, 1)", "AmbientLightColor, which is black at first")),
-    "post-processing": (("StandardMaterial3D", "emission_enabled", "false", "its StandardMaterial3D has EmissionEnabled"),
+    "post-processing": (("Environment", "adjustment_contrast", "1.0", "AdjustmentEnabled with a value that is not 1"),
+                        ("Environment", "tonemap_mode", "0", "a TonemapMode that is not Linear"),  # 0 is Linear
+                        ("StandardMaterial3D", "emission_enabled", "false", "its StandardMaterial3D has EmissionEnabled"),
                         ("StandardMaterial3D", "emission", "Color(0, 0, 0, 1)", "a color as Emission"),
                         ("Environment", "glow_hdr_threshold", "1.0", "an EmissionEnergyMultiplier above 1")),
     "fixed-framing": (("Camera3D", "rotation_degrees", "Vector3(0, 0, 0)", "at first it looks level"),),
-    "window-stretch": (("Camera3D", "keep_aspect", "1", "a narrow window cuts off its sides"),),  # 1 keeps the height
+    "window-stretch": (("Camera3D", "keep_aspect", "1", "a narrow window cuts off its sides"),  # 1 keeps the height
+                       ("Window", "content_scale_mode", "0", "While ContentScaleMode is Disabled, as it is at first")),  # 0 is Disabled
     "particles": (("CPUParticles3D", "mesh", "null", "CpuParticles3D draws nothing without a Mesh"),
                   ("GPUParticles3D", "draw_pass_1", "null", "GpuParticles3D draws nothing without a mesh in DrawPass1"),
                   ("CPUParticles2D", "texture", "null", "a single pixel until it has a Texture"),
@@ -84,6 +90,16 @@ SEEN = {
 }
 # What a check has to ask for, or it passes although nothing was done or nothing is to be seen.
 ASKS = {
+    "fixed-framing": "makes the window wide, then narrow, and checks each time that every corner of the play area lies inside it",
+    "window-stretch": "smaller than ContentScaleSize, once wide and once narrow, and checks each time that GetVisibleRect() still holds all",
+    "projection-choice": "fails if no Camera3D is in use",
+    "squash-and-stretch": "checks that Scale of the drawn object changes (OffsetTransformScale of a button, with OffsetTransformEnabled on",
+    "ambient-and-skybox": "fails if the Environment of the WorldEnvironment node has neither AmbientLightSource Color with the chosen "
+                          "AmbientLightColor (black at first) and AmbientLightEnergy, nor BackgroundMode Sky with a Sky that has a SkyMaterial",
+    "realtime-gi": "fails if SdfgiEnabled is off in the Environment of the WorldEnvironment node, or if no visible MeshInstance3D has GIMode Static",
+    "ambient-occlusion": "or if that gives no ambient light: neither AmbientLightSource Color with an AmbientLightColor that is not black, "
+                         "nor BackgroundMode Sky with a Sky that has a SkyMaterial",
+    "post-processing": "In a game drawn in 2D it also fails if BackgroundMode is not Canvas",
     "baked-gi": "if LightmapTextures of that LightmapGIData is empty",
     "light-probes": "fails if the LightmapGI has no LightData",
     "particles": "checks that Mesh (CpuParticles3D) or DrawPass1 (GpuParticles3D) is not empty",
@@ -175,6 +191,11 @@ class CatalogContentTests(unittest.TestCase):
             with self.subTest(technique=wanted):
                 evidence, = [check["evidence"] for check in techniques()[wanted]["default_checks"] if check["check"] == "godot-test"]
                 self.assertIn(words, evidence)
+
+    def test_a_test_sees_that_it_is_there_and_the_person_judges_it(self):
+        for wanted, found in techniques().items():
+            checks = [check["check"] for check in found["default_checks"]]
+            self.assertTrue("human" in checks and catalog_schema.has_test(found["default_checks"]), (wanted, checks))
 
     def test_every_topic_offers_the_template_a_choice(self):
         for name, topic in topics():

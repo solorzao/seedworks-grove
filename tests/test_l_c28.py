@@ -160,6 +160,10 @@ class ContractTests(GameCase):
                 self.assertEqual(self.problems(), [done_open("controls", "slice", "T-0001")])
         self.ticket("T-0001", "controls", "done")
         self.assertEqual(self.problems(), [])
+        self.ticket("T-0002", "controls\ngiven_up: yes", "blocked")  # nobody will ever work on that one
+        self.assertEqual(self.problems(), [])
+        self.ticket("T-0002", "controls\ngiven_up: no", "blocked")
+        self.assertEqual(self.problems(), [done_open("controls", "slice", "T-0002")])
 
     def test_done_while_a_labelled_request_is_open(self):
         self.marks(controls=mark("yes", done={"stage": "slice", "seq": 3}))

@@ -54,10 +54,12 @@ facts, and only a draft can be refreshed. The facts are what the project says. W
 game.json says something else, check C7 fails; no request waits for that.
 
 Approving creates the request's tickets: one per `sim-test` or `godot-test` outcome, and one
-`playtest` ticket holding every `human` and `measure` outcome. Each is born in backlog with
-its acceptance criteria and out of scope written, so it already meets C1. Approval is all or
-nothing: if a ticket cannot be created, the tickets already written are removed, the request
-is a draft again, request.tickets_failed is emitted and the exit code is 1.
+`playtest` ticket holding every `human` and `measure` outcome. That one is the person's own to
+play, and nobody builds anything for it. So a draft without a test outcome cannot be approved.
+Each ticket is born in backlog with its acceptance criteria and out of scope written, so it
+already meets C1. Approval is all or nothing: if a ticket cannot be created, the tickets already
+written are removed, the request is a draft again, request.tickets_failed is emitted and the exit
+code is 1.
 
 Approving a request that supersedes another also retires the old one: its tickets that are
 neither done nor already blocked are moved to `blocked` through tools/ticket.py, it becomes
@@ -337,7 +339,7 @@ def approval_problems(project_dir, rid, req):
     """Return (problems, old): every reason the draft cannot be approved, and the request it
     supersedes as (path, request, bytes on disk) when it names one that can be superseded."""
     candidate = dict(req, status="approved")
-    problems = request_schema.validate(candidate)
+    problems = request_schema.validate(candidate, approving=True)
     if candidate.get("id") != rid:
         problems.append("'id' must match the file name %s.json" % rid)
     made = request_schema.tickets_of(rid, request_schema.read_tickets(project_dir))
@@ -513,9 +515,6 @@ def _undo_writes(written):
     return failed
 
 
-PLAYTEST_CHECKS = ("human", "measure")
-
-
 def _ticket_plan(rid, req):
     """The tickets a complete request needs, as keyword arguments for ticket.new_ticket."""
     out_of_scope = ["- Do not use %s: %s" % (records.one_line(r["technique"]), records.one_line(r["reason"]))
@@ -527,8 +526,8 @@ def _ticket_plan(rid, req):
 
     # ticket.new_ticket makes a title one line; the list lines are made one line here.
     plan = [dict(title=o["outcome"], kind=o["check"], acceptance=[line(o)])
-            for o in req["done_when"] if o["check"] not in PLAYTEST_CHECKS]
-    playtest = [o for o in req["done_when"] if o["check"] in PLAYTEST_CHECKS]
+            for o in req["done_when"] if o["check"] in catalog_schema.TESTS]
+    playtest = [o for o in req["done_when"] if o["check"] not in catalog_schema.TESTS]
     if playtest:
         plan.append(dict(title="Playtest: %s" % req["ask"], kind="playtest",
                          acceptance=[line(o) for o in playtest]))

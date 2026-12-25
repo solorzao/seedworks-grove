@@ -602,8 +602,8 @@ class PromiseTests(studio_case.Base, Case):
         self.judge(found)
 
     def test_only_the_person_decides(self):
-        """README.md and the rows C19, C25, C27 and C28: what the shell guard keeps for the person, its tool refuses to every
-        agent, and to everybody where no guard runs, because nobody can tell there who asks."""
+        """README.md and the rows C12, C19, C25, C27 and C28: what the shell guard keeps for the person, its tool refuses to every
+        agent, and to everybody where no guard runs, because nobody can tell there who asks. A ticket is given up in the same way."""
         guard = importlib.import_module("shell_guard")
         which = {"request": "R-0001", "experiment": "E-0001", "game_map": "core-loop"}
         more = {"decide": ["a", "--reason", "x"], "abandon": ["--reason", "x"], "mark": ["needed"]}
@@ -611,6 +611,8 @@ class PromiseTests(studio_case.Base, Case):
                  for tool, (verbs, control, _) in guard.PERSONS.items() for verb in verbs]
         asked.append((guard.GATE[0], "studio_events", ["emit", "--type", "gate.decided", "--project", "demo", "--summary", "x",
                                                        "--data", '{"gate": "concept", "decision": "approve"}']))
+        self.assertIn("Only you give a ticket up: `tools/ticket.py` refuses it to every agent", controls()["C12"][3])
+        asked.append(("C12", "ticket", ["move", "--project-dir", str(self.game), "T-0001", "blocked", "--given-up"]))
         self.assertGreater(len(asked), 8)
         for who in ({"STUDIO_ROLE": "qa"}, {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s-without-guards"}):
             for control, tool, argv in asked:
@@ -618,6 +620,10 @@ class PromiseTests(studio_case.Base, Case):
                 self.assertEqual((code, "BLOCKED [%s]" % control in said), (1, True), "%s: %s %s: %s" % (who, tool, argv[0], said))
         self.assertEqual({e["type"] for e in self.log()}, {"control.blocked"})
         self.assertIn("The tools that write down a decision of yours refuse everybody", flat(CONTROLS))
+        self.assertIn("take the word of whoever gives the command, and so does C12 when you give a ticket up", flat(CONTROLS))
+        self.assertIn("Every role but the builder can move a ticket to `done` with `tools/ticket.py`, and can write by hand in a ticket's file, "
+                      "also that you gave it up", flat(CONTROLS))
+        self.assertEqual({self.refused(self.game / "tickets" / "T-0001.md", role) for role in factory_common.ACTORS if role != "builder"}, {None})
         self.assertIn("Nobody else may: a guard stops an agent that tries", flat(README))
 
     def test_what_a_run_without_godot_ends_in(self):
@@ -759,7 +765,7 @@ class LayoutTests(Case):
         self.assertEqual([r[0].strip("`") for r in rows(life)], list(ticket.STAGES))
         for kind in ticket.KINDS:
             self.assertIn("`%s`" % kind, life)
-        for field in ticket._FIELDS + ("experiment_ref", "part"):
+        for field in ticket._FIELDS + ("experiment_ref", "part", "given_up"):
             self.assertIn("`%s`" % field, life)
 
     def test_every_environment_variable(self):
