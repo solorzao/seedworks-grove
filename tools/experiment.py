@@ -1827,11 +1827,6 @@ def _after_ctrl_c(project_dir, eid, raw):
 
 
 def main(argv=None):
-    for stream in (sys.stdout, sys.stderr):  # a console that cannot show a character must not raise
-        try:
-            stream.reconfigure(errors="backslashreplace")
-        except (AttributeError, ValueError, OSError):
-            pass
     ap = argparse.ArgumentParser(description="Experiment tool (C27).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list").add_argument("--project-dir", required=True)

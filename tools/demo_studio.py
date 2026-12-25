@@ -331,10 +331,6 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.empty and a.hostile:
         ap.error("--empty and --hostile do not go together")
-    try:
-        sys.stdout.reconfigure(errors="backslashreplace")  # a folder name it cannot show must not stop it
-    except (AttributeError, ValueError, OSError):
-        pass
     log, trace = make(a.out, a.empty, a.hostile)
     print("Made a demo studio in %s" % log.parent.parent)
     print("Look at it (PowerShell; a new window, so that nothing else uses these three settings):")
