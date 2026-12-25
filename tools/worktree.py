@@ -7,7 +7,7 @@ Principles: P2 (who builds does not grade), P3 (enforce, don't ask), P4 (small r
 
   python tools/worktree.py create --project-dir <game> T-0001
   python tools/worktree.py save   --project-dir <game> T-0001 -m "what changed" [--put-back]
-  python tools/worktree.py update --project-dir <game> T-0001
+  python tools/worktree.py update --project-dir <game> T-0001 [--put-back]
   python tools/worktree.py verify --project-dir <game> T-0001
   python tools/worktree.py land   --project-dir <game> T-0001 [--without-godot]
   python tools/worktree.py list   --project-dir <game>
@@ -29,7 +29,8 @@ save    commits everything in the copy, for whoever asks (factory_common.current
         the Evidence of its own ticket and nothing else. The commit ends with the lines Studio-Ticket and Studio-Role.
         --put-back takes back what this role may not change, and saves the rest.
 update  brings the main branch into the copy. Where both changed the same lines, the places are marked in the files, and
-        whoever solves them saves. land does the same by itself as long as there is nothing to solve.
+        whoever solves them saves. land does the same by itself as long as there is nothing to solve. --put-back takes back
+        what was brought in and is not saved.
 verify  records the yes of qa, the reviewer or the person, for what is saved at that moment (event ticket.verified). What is
         saved later has no yes, and to send the ticket back takes the yes back.
 land    brings the ticket into the game, one ticket at a time; see `land` below. The builder may not (C12).
@@ -417,7 +418,8 @@ def settled_copy(place, tid, so):
     how = command(place, "save", tid, ' -m "..."')
     if under_way(copy.folder):
         raise Stop("%s was brought into the copy of %s and that is not saved yet, so %s. Solve what is marked in the files, "
-                   "then: %s" % (place.branch, tid, so, how))
+                   "then:  %s\nOr take it back:  %s"
+                   % (place.branch, tid, so, how, command(place, "update", tid, " --put-back")))
     left = unsaved(place, copy)
     if left:
         raise Stop("not everything in the copy of %s is saved, so %s:\n%s\nWhoever wrote it saves it: %s"
@@ -961,7 +963,14 @@ def bring_in(place, copy, main, tip):
     return commit
 
 
-def update(place, tid):
+def update(place, tid, back=False):
+    if back:
+        copy = open_copy(place, tid)
+        if not under_way(copy.folder):
+            raise Stop("nothing was brought into the copy of %s that is not saved, so there is nothing to take back." % tid)
+        git(copy.folder, "merge", "--abort")
+        print("The copy of %s is again as it was saved last (%s)." % (tid, commit_of(copy.folder, "HEAD")[:7]))
+        return 0
     copy = settled_copy(place, tid, "%s cannot be brought in" % place.branch)
     lands_here(place, copy)
     tip, main = commit_of(copy.folder, "HEAD"), main_tip(place)
@@ -991,7 +1000,7 @@ def update(place, tid):
           % (place.branch, command(place, "save", tid, ' -m "..."')))
     if any(who == "qa" for _, who, _ in found):
         print("qa saves, after everything is solved: the builder may not save the files that qa solves.")
-    print("To take all of this back:  git -C %s merge --abort" % as_typed(copy.folder))
+    print("To take all of this back:  %s" % command(place, "update", tid, " --put-back"))
     return 0
 
 
@@ -1421,6 +1430,8 @@ def main(argv=None):
         if name == "save":
             s.add_argument("-m", "--message", action="append", required=True, help="what changed; may be given again")
             s.add_argument("--put-back", action="store_true", help="take back what this role may not change, save the rest")
+        if name == "update":
+            s.add_argument("--put-back", action="store_true", help="take back what was brought in and is not saved")
         if name == "land":
             s.add_argument("--without-godot", action="store_true", help="GODOT_BIN is not set, and it lands all the same")
         if name == "remove":
@@ -1437,13 +1448,15 @@ def main(argv=None):
                           % (mine, tid))
         if a.cmd == "save":
             return save(place, tid, a.message, a.put_back)
+        if a.cmd == "update":
+            return update(place, tid, a.put_back)
         if a.cmd == "land":
             return land(place, tid, a.without_godot)
         if a.cmd == "remove":
             return remove(place, tid, a.force)
         if a.cmd == "list":
             return list_copies(place)
-        return {"create": create, "update": update, "verify": verify}[a.cmd](place, tid)
+        return {"create": create, "verify": verify}[a.cmd](place, tid)
     except Blocked as e:
         sys.stdout.flush()
         fc.emit("control.blocked", str(e).split("\n")[0], project=place.slug, actor=place.role, ticket=tid,

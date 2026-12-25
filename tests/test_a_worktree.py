@@ -901,6 +901,9 @@ class LandTests(Repos):
         self.commit_in_game({"Assets/Game/View.cs": "class View { int main; }\n"})
         self.no("land", "T-0003", says="  Assets/Game/View.cs  (builder)\nNext:")
         self.yes("update", "T-0003", role="builder")
+        self.yes("update", "T-0003", "--put-back", role="builder")
+        self.assertEqual(self.git("status", "--porcelain", at=copy), "")
+        self.yes("update", "T-0003", role="builder")
         write(copy, {"Assets/Game/View.cs": "class View { int both; }\n"})
         self.yes("save", "T-0003", "-m", "T-0003: both", role="builder")
         self.assertEqual(self.kept("ticket.saved")[-1]["data"]["files"], ["Assets/Game/View.cs"])
@@ -1033,7 +1036,7 @@ class LandTests(Repos):
         self.assertNotIn("qa saves", said)
         self.assertIn("a merge is not saved", self.yes("list"))
         self.no("land", "T-0002", says="main was brought into the copy of T-0002 and that is not saved yet")
-        self.no("update", "T-0002", says="that is not saved yet")
+        self.no("update", "T-0002", says=("that is not saved yet", "Or take it back:  python tools/worktree.py update "))
         self.no("save", "T-0002", "-m", "x", role="builder", says=("the marks <<<<<<< and >>>>>>>", "  Assets/Game/View.cs\n"))
         text = (copy / "Assets" / "Game" / "View.cs").read_text(encoding="utf-8")
         write(copy, {"Assets/Game/View.cs": re.sub(r"(?s)<<<<<<< .*>>>>>>> [^\n]*\n", "    int red = 78;\n", text)})
@@ -1061,9 +1064,12 @@ class LandTests(Repos):
     def test_a_conflict_can_be_taken_back(self):
         copy = self.conflict("Assets/Game/View.cs", ("red = 1", "red = 7"), ("red = 1", "red = 8"))
         tip = self.git("rev-parse", "HEAD", at=copy)
-        back = re.search(r"git -C (\S+) (merge --abort)", self.yes("update", "T-0002"))
-        self.git(*back.group(2).split(), at=self.root / back.group(1))
+        self.no("update", "T-0002", "--put-back", says="there is nothing to take back")
+        self.assertIn("update --project-dir games/pong T-0002 --put-back", self.yes("update", "T-0002", role="builder"))
+        write(copy, {"Assets/Game/View.cs": "class View { int both; }\n"})
+        self.assertIn("is again as it was saved last (%s)" % tip[:7], self.yes("update", "T-0002", "--put-back", role="builder"))
         self.assertEqual((self.git("rev-parse", "HEAD", at=copy), self.git("status", "--porcelain", at=copy)), (tip, ""))
+        self.assertIn("red = 8", (copy / "Assets" / "Game" / "View.cs").read_text(encoding="utf-8"))
 
     def test_a_conflict_in_a_file_that_godot_writes_leaves_no_marks_in_it(self):
         copy = self.conflict("project.godot", ('name="x"', 'name="left"'), ('name="x"', 'name="right"'))
