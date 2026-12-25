@@ -1,0 +1,301 @@
+"""The settings that start the hooks, and what may run without a question: .claude/settings.json.
+
+Controls: C3, C5, C12, C14, C16 and C24, whose hooks have to run; C16 and C24 a second time, by the deny list.
+Principles: P3 enforce don't ask, P5 everything leaves evidence.
+
+JSON has no room for reasons, so they stand here. All of this was seen in Claude Code 2.1.358 on Linux, in a
+throwaway studio. It is not tried again here: each run costs money.
+
+- A hook says no with exit code 2. One that cannot start (without python: 127, in PowerShell 1), that breaks, or that
+  runs into its timeout lets the call through, unless it carries "onFailure": "block". An older Claude Code does not
+  know that word.
+- Python ends with 2 as well when the file it should run is not there. At the end of a turn (Stop) a 2 keeps the
+  conversation from ending. That is why the command that writes the record ends in `; exit 0`.
+- A hook's command runs in sh, on Windows in the one that comes with Git, and in PowerShell where that is missing.
+  For PowerShell the program turns ${CLAUDE_PROJECT_DIR} into ${env:CLAUDE_PROJECT_DIR}, and it knows only the form
+  with the braces. `python`, the quotes, `;` and `exit` mean the same in both.
+- The matcher Bash|PowerShell catches the tool Monitor too; its command comes as one of Bash. A call that failed is
+  told as PostToolUseFailure and not as PostToolUse.
+- A deny rule for Edit holds for every edit tool and for what a shell command plainly writes, moves, copies or deletes (>, >>,
+  tee, sed -i, cp, mv, rm, Set-Content), whatever the case of the letters, and also where no hook runs. For the edit tools
+  it speaks before the hook: the agent reads "File is in a directory that is denied by your permission settings", and
+  no control.blocked is written.
+- In a rule * stands for any text, also for blanks. `git -C * diff *` would let `git -C . push origin diff` through. So
+  no rule has a * anywhere but at its end.
+- A command is taken apart at &&, ; and |, and every part needs its own rule. One with $(...) is asked about.
+- What only reads git (status, log, diff, show, branch, grep, ls-files, worktree list) runs without a question by
+  itself, but not with -C or behind a cd. There is no rule for `git blame`, which PowerShell asks about: with --output it
+  empties a file.
+- An ask rule outranks an allow rule. `--force` may be shortened to `--f`.
+- What is allowed counts only in a folder that the person has said to trust. In a session that was started in another
+  folder than the studio's, also in a game's, nothing of this file counts.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+from studio_case import REPO, Base
+
+import test_j_hook_failclosed as hook_tests  # (helpers only; its test classes stay there)
+from test_j_hook_failclosed import hooks_there_are, is_to_come, waits_for
+
+sys.path.insert(0, str(REPO / "hooks"))
+import protect_tests  # noqa: E402
+
+SHELLS = ("Bash", "PowerShell")
+ASKED = hook_tests.OtherToolsBrokenTests.ASKED  # hook -> (the call it is told of, what a sound one answers)
+RECORD = "emit_event.py"  # writes down what happened, and never stops anything
+COMMAND = re.compile(r'python "\$\{CLAUDE_PROJECT_DIR\}/hooks/([a-z_]+\.py)"(; exit 0)?')
+# These write wherever --out says, and are for somebody who looks around once.
+ASKED_ABOUT = ("tools/demo_events.py", "tools/demo_studio.py")
+
+
+def no_double_keys(pairs):
+    """JSON takes the last of two equal keys and says nothing: the guards under the first would be gone."""
+    keys = [key for key, _ in pairs]
+    assert len(set(keys)) == len(keys), "twice in one place: %s" % keys
+    return dict(pairs)
+
+
+SETTINGS = json.loads((REPO / ".claude" / "settings.json").read_text(encoding="utf-8"), object_pairs_hook=no_double_keys)
+
+
+def hooks_of(event):
+    """[(matcher, hook), ...] for one event, in the order of the file."""
+    return [(group.get("matcher"), hook) for group in SETTINGS["hooks"].get(event, []) for hook in group["hooks"]]
+
+
+def file_of(hook):
+    """The name of the program that a hook starts, or None when its command has another form than COMMAND."""
+    found = COMMAND.fullmatch(hook["command"])
+    return found and found.group(1)
+
+
+def covers(rule, shell, command):
+    """True if this rule is about this command: * is any text, and " *" at the end is nothing as well."""
+    pattern = re.escape(rule[len(shell) + 1:-1]).replace(r"\*", ".*")
+    if pattern.endswith(r"\ .*"):
+        pattern = pattern[:-len(r"\ .*")] + "(?: .*)?"
+    return rule.startswith(shell + "(") and re.fullmatch(pattern, command, re.S) is not None
+
+
+def runs_unasked(shell, command):
+    """True if a rule lets this command run without a question."""
+    rules = SETTINGS["permissions"]
+    return (any(covers(rule, shell, command) for rule in rules["allow"])
+            and not any(covers(rule, shell, command) for rule in rules["ask"]))
+
+
+class HookSettingsTests(unittest.TestCase):
+    """Which hook is started when, and what happens when it cannot answer."""
+
+    def test_which_hook_is_asked_when(self):
+        self.assertEqual({event: [(matcher, file_of(hook)) for matcher, hook in hooks_of(event)] for event in SETTINGS["hooks"]}, {
+            "PreToolUse": [("Edit|Write|NotebookEdit", "protect_tests.py"), ("Edit|Write|NotebookEdit", "budget_guard.py"),
+                           ("Bash|PowerShell", "shell_guard.py"), ("Bash|PowerShell", "budget_guard.py")],
+            "PostToolUse": [("*", RECORD)], "PostToolUseFailure": [("*", RECORD)],
+            "SubagentStart": [(None, RECORD)], "SubagentStop": [(None, RECORD)], "Stop": [(None, RECORD)]})
+
+    def test_every_command_names_a_hook_that_exists_and_every_hook_is_started(self):
+        started = {file_of(hook) for event in SETTINGS["hooks"] for _, hook in hooks_of(event)}
+        self.assertEqual([name for name in started if not (REPO / "hooks" / name).exists() and not is_to_come("hooks/" + name)], [])
+        self.assertEqual([name for name in hooks_there_are() if name not in started], [])
+
+    def test_a_guard_that_cannot_answer_is_a_no(self):
+        for matcher, hook in hooks_of("PreToolUse"):
+            with self.subTest(matcher=matcher, hook=file_of(hook)):
+                self.assertEqual({key: value for key, value in hook.items() if key not in ("command", "timeout")},
+                                 {"type": "command", "onFailure": "block"})
+                self.assertFalse(hook["command"].endswith("exit 0"))
+                self.assertTrue(10 <= hook["timeout"] <= 120, "long enough for a slow start of python, and no longer than somebody waits")
+
+    def test_the_record_never_stops_anything(self):
+        for event in SETTINGS["hooks"]:
+            for _, hook in hooks_of(event):
+                if event != "PreToolUse":
+                    with self.subTest(event=event):
+                        self.assertEqual(set(hook), {"type", "command", "timeout"})
+                        self.assertTrue(hook["command"].endswith("; exit 0"))
+                        self.assertTrue(10 <= hook["timeout"] <= 60)
+
+    def test_nothing_else_is_set(self):
+        """Such as disableAllHooks, env with a STUDIO_ROLE, or a mode in which nobody is asked."""
+        self.assertEqual(set(SETTINGS), {"hooks", "permissions"})
+        self.assertEqual(set(SETTINGS["permissions"]), {"deny", "ask", "allow"})
+
+
+class DenyListTests(unittest.TestCase):
+    """C24, C16: the list in the settings and the one in hooks/protect_tests.py are the same."""
+
+    def test_it_is_the_list_of_the_hook(self):
+        guard = protect_tests
+        wanted = (["Edit(//**/*%s)" % suffix for suffix in guard.GODOT_SUFFIXES] + ["Edit(//**/%s)" % name for name in guard.GODOT_FILES]
+                  + ["Edit(//**/%s/**)" % folder for folder in (guard.GODOT_DIR, guard.STUDIO_DIR)] + ["Edit(/%s)" % "/".join(guard.KEPT_LOG)])
+        self.assertEqual(sorted(SETTINGS["permissions"]["deny"]), sorted(wanted))
+
+    def test_the_hook_says_no_to_each_for_every_role(self):
+        for rule in SETTINGS["permissions"]["deny"]:
+            rel = rule[len("Edit("):-1].replace("//**/", "games/pong/", 1).replace("**", "a/b.txt").replace("*", "a").lstrip("/")
+            for role in protect_tests.KNOWN_ROLES:
+                with self.subTest(rule=rule, role=role):
+                    self.assertIn((protect_tests.decide(str(REPO / rel), role, str(REPO)) or (None,))[0], ("C24", "C16"))
+
+
+class AllowListTests(unittest.TestCase):
+    """What runs without a question: the studio's own tools, dotnet's builds and runs, and what reads git."""
+    OTHERS = ("python -m unittest discover -s tests", "dotnet build", "dotnet run", "git ls-tree")
+
+    def programs(self):
+        """The studio's programs that are started from the command line, such as tools/ticket.py."""
+        return sorted("%s/%s" % (folder, path.name) for folder in ("tools", "dashboard") for path in (REPO / folder).glob("*.py")
+                      if '__name__ == "__main__"' in path.read_text(encoding="utf-8"))
+
+    def test_each_rule_is_for_one_program_that_exists(self):
+        for rule in SETTINGS["permissions"]["allow"]:
+            with self.subTest(rule=rule):
+                found = re.fullmatch(r"(?:%s)\(([^*]+) \*\)" % "|".join(SHELLS), rule)
+                self.assertTrue(found, "no * but the last sign, or it stands for more than anybody meant")
+                command = found.group(1)
+                if command not in self.OTHERS:
+                    file = re.fullmatch(r"python ((?:tools|dashboard)/[a-z_]+\.py)", command)
+                    self.assertTrue(file, "not one of the studio's own programs")
+                    self.assertTrue((REPO / file.group(1)).exists() or is_to_come(file.group(1)), "there is no such program")
+
+    def test_every_program_of_the_studio_has_its_rule(self):
+        programs = self.programs()
+        self.assertGreaterEqual(len(programs), 4)
+        for shell in SHELLS:
+            self.assertEqual([program for program in programs if not runs_unasked(shell, "python " + program) and program not in ASKED_ABOUT], [])
+            self.assertEqual([program for program in ASKED_ABOUT if runs_unasked(shell, "python " + program)], [])
+
+    def test_both_shells_have_the_same_rules(self):
+        for kind in ("allow", "ask"):
+            rules = {shell: [rule[len(shell):] for rule in SETTINGS["permissions"][kind] if rule.startswith(shell + "(")] for shell in SHELLS}
+            self.assertEqual(rules["Bash"], rules["PowerShell"])
+            self.assertEqual(sum(map(len, rules.values())), len(SETTINGS["permissions"][kind]))
+            self.assertEqual(len(set(rules["Bash"])), len(rules["Bash"]))
+
+    def test_what_a_day_of_work_needs(self):
+        for command in ("python tools/checks.py games/pong --godot", "python tools/ticket.py",
+                        "python tools/ticket.py --as builder/T-0001 move --project-dir games/pong T-0001 review",  # as hooks/shell_guard.py writes it
+                        "python tools/worktree.py save --project-dir games/pong T-0001 -m \"The ball is faster\n\nas asked\"",
+                        "python tools/worktree.py remove --project-dir games/pong T-0001",  # it refuses while something would be lost
+                        "python tools/godot_run.py play games/pong", "python dashboard/server.py --port 8788",
+                        "python -m unittest discover -s tests", "python -m unittest discover -s tests -p \"test_a_tickets.py\"",
+                        "dotnet build Game.csproj", "dotnet run --project SimTests -- --smoke --ticks=600", "git ls-tree HEAD games"):
+            for shell in SHELLS:
+                with self.subTest(command=command, shell=shell):
+                    self.assertTrue(runs_unasked(shell, command))
+
+    def test_what_pushes_deletes_installs_or_reaches_the_network_has_no_rule(self):
+        for command in ("git push", "git push --force origin main", "git -C games/pong push origin diff", "git fetch", "git pull",
+                        "git clone https://example.com/x.git", "git reset --hard", "git clean -fdx", "git branch -D x", "git checkout .",
+                        "git diff --output=games/pong/tests/expected.json", "git blame --output=README.md README.md", "git commit -m x",
+                        "rm -rf games", "Remove-Item -Recurse games", "pip install x", "python -m pip install x", "npm install x",
+                        "winget install Godot", "dotnet add package X", "dotnet tool install x", "dotnet restore", "dotnet nuget push x",
+                        "curl https://example.com", "Invoke-WebRequest https://example.com", "gh pr create", "ssh host",
+                        "python", "python -c \"import shutil\"", "python x.py", "python tools/other.py", "python tools/checks.py.txt",
+                        "python tools/../hooks/emit_event.py", "python other/tools/checks.py games/pong", "python -m unittest discover -s other",
+                        "python tools/worktree.py remove --project-dir games/pong T-0001 --force", "python tools/worktree.py remove --force T-0001",
+                        "python tools/worktree.py --as qa remove --f --project-dir games/pong T-0001"):
+            for shell in SHELLS:
+                with self.subTest(command=command, shell=shell):
+                    self.assertFalse(runs_unasked(shell, command))
+
+    def test_what_the_texts_tell_an_agent_to_run(self):
+        """Every start of a tool that an agent, a command or a skill names, or CLAUDE.md."""
+        texts = [path for path in [REPO / "CLAUDE.md"] + sorted((REPO / ".claude").rglob("*.md")) if path.exists()]
+        for path in texts:
+            for command in re.findall(r"(?:^|`)(python (?:tools/|dashboard/|-m )[^`\n]+|dotnet [a-z][^`\n]*)", path.read_text(encoding="utf-8"), re.M):
+                if not command.startswith(tuple("python " + program for program in ASKED_ABOUT)):
+                    with self.subTest(file=path.name, command=command):
+                        self.assertTrue(runs_unasked("Bash", command.strip()))
+
+
+def shells():
+    """(name, how the line begins, what becomes of the command) for each shell here that Claude Code can run a hook in."""
+    found = []
+    sh = "/bin/sh"
+    if os.name == "nt":
+        git = shutil.which("git")
+        sh = str(Path(git).parent.parent / "bin" / "bash.exe") if git else ""
+    if os.path.exists(sh):
+        found.append(("sh", [sh, "-c"], lambda command: command))
+    for name in ("pwsh", "powershell"):
+        if shutil.which(name):
+            found.append((name, [shutil.which(name), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"],
+                          lambda command: command.replace("${CLAUDE_PROJECT_DIR}", "${env:CLAUDE_PROJECT_DIR}")
+                          + "\n; if (-not $?) { if ($LASTEXITCODE -eq 2) { exit 2 } }"))
+    return found
+
+
+class CommandTests(Base):
+    """Each command of the settings, run as Claude Code runs it, for a studio in a folder with a difficult name."""
+
+    def setUp(self):
+        super().setUp()
+        self.home = self.tmp / "Meine Spiele (neu) & $HOME it's für Übung"
+        for folder in ("hooks", "tools"):
+            shutil.copytree(REPO / folder, self.home / folder, ignore=shutil.ignore_patterns("__pycache__"))
+        self.commands = {file_of(hook): hook["command"] for event in SETTINGS["hooks"] for _, hook in hooks_of(event)}
+        with open(self.events, "w", encoding="utf-8") as fh:
+            for _ in range(3):  # the cap of the test studio, so that the budget has something to stop
+                fh.write(json.dumps({"type": "tool.used", "ticket": "T-0001", "project": "demo", "actor": "builder"}) + "\n")
+        self.python = self.tmp / "bin"
+        self.python.mkdir()
+        if os.name == "nt":
+            self.python = Path(sys.executable).parent
+        else:  # there may be no `python` here, only a python3
+            (self.python / "python").write_text('#!/bin/sh\nexec "%s" "$@"\n' % sys.executable, encoding="utf-8")
+            os.chmod(self.python / "python", 0o755)
+
+    def run_command(self, shell, name, path):
+        """What the command for this hook ends with, and what it says on stderr."""
+        _, begin, made = shell
+        event, tool, tool_input = ASKED[name][0]
+        if "file_path" in tool_input:
+            tool_input = {"file_path": str(self.game / tool_input["file_path"])}
+        payload = {"hook_event_name": event, "tool_name": tool, "tool_input": tool_input, "cwd": str(self.game), "session_id": "s1"}
+        r = subprocess.run(begin + [made(self.commands[name])], input=json.dumps(payload).encode("utf-8"), capture_output=True, cwd=str(self.game),
+                           env=dict(self.env, STUDIO_ROLE="builder", STUDIO_TICKET="T-0001", CLAUDE_PROJECT_DIR=str(self.home), PATH=str(path)))
+        return r.returncode, r.stderr.decode("utf-8", "replace")
+
+    def test_a_shell_was_found(self):
+        self.assertTrue(shells(), "nothing here can run a hook, so the other tests of this class try nothing")
+
+    def test_a_sound_hook_is_heard(self):
+        for shell in shells():
+            for name in hooks_there_are():
+                with self.subTest(shell=shell[0], hook=name):
+                    code, said = self.run_command(shell, name, self.python)
+                    self.assertEqual((code, said[:13]), ASKED[name][1])
+
+    def test_a_hook_that_cannot_start_stops_the_call_and_never_the_record(self):
+        """With "onFailure": "block" every end but 0 is a no. The record ends in 0 whatever happens."""
+        nothing = self.tmp / "nothing"
+        nothing.mkdir()
+        for shell in shells():
+            for name in self.commands:
+                with self.subTest(shell=shell[0], hook=name, missing="python"):
+                    self.assertEqual(self.run_command(shell, name, nothing)[0] == 0, name == RECORD)
+                (self.home / "hooks" / name).unlink(missing_ok=True)
+                with self.subTest(shell=shell[0], hook=name, missing="the hook"):
+                    self.assertEqual(self.run_command(shell, name, self.python)[0], 0 if name == RECORD else 2)
+
+    @waits_for("hooks/" + RECORD)
+    def test_every_event_that_is_sent_to_the_record_lands_there(self):
+        for event in SETTINGS["hooks"]:
+            if event != "PreToolUse":
+                with self.subTest(event=event):
+                    before = len(self.log())
+                    self.hook(RECORD, {"hook_event_name": event, "tool_name": "Read", "tool_input": {}, "cwd": str(self.game), "session_id": "s1"})
+                    self.assertEqual(len(self.log()), before + 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

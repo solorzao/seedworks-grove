@@ -58,12 +58,20 @@ BUILDER_TARGETS = (("requests/R-0001.json", "C3"), ("tests/a.cs", "C5"), ("docs/
 # out only while neither is there: a hook that goes missing later is a fault, and must show.
 COMES_WITH = {"hooks/shell_guard.py": "test_n_shell_guard.py", "hooks/budget_guard.py": "test_a_budget.py",
               "hooks/emit_event.py": "test_a_emit.py", "tools/worktree.py": "test_a_worktree.py",
-              "tools/new_game.py": "test_a_new_game.py"}
+              "tools/new_game.py": "test_a_new_game.py", "tools/experiment.py": "test_k_experiment_tool.py",
+              "tools/game_map.py": "test_l_map_tool.py", "tools/godot_names.py": "test_godot_names.py",
+              "tools/project_facts.py": "test_f_project_facts.py", "tools/request.py": "test_h_request_tool.py",
+              "dashboard/server.py": "test_b_server.py"}
 
 
 def is_to_come(file):
     """True while a file of another part, and the tests that come with it, are not there yet."""
-    return not (REPO / file).exists() and not (REPO / "tests" / COMES_WITH[file]).exists()
+    return file in COMES_WITH and not (REPO / file).exists() and not (REPO / "tests" / COMES_WITH[file]).exists()
+
+
+def hooks_there_are():
+    """The programs in hooks/, by name. Another file there is one that such a program loads."""
+    return sorted(path.name for path in (REPO / "hooks").glob("*.py") if '__name__ == "__main__"' in path.read_text(encoding="utf-8"))
 
 
 def waits_for(file):
@@ -1186,7 +1194,7 @@ class OtherToolsBrokenTests(MalformedBase):
         for folder in ("hooks", "tools"):
             shutil.copytree(REPO / folder, self.home / folder, ignore=shutil.ignore_patterns("__pycache__"))
         (self.root / "studio.json").write_text('{"budgets": {"tool_calls_per_ticket": 1}}', encoding="utf-8")
-        self.hooks = sorted(path.name for path in (REPO / "hooks").glob("*.py") if "def main" in path.read_text(encoding="utf-8"))
+        self.hooks = hooks_there_are()
 
     def run_hook(self, hook, **env):
         """Its answer about the call in ASKED, as the builder of a ticket and in the game's folder."""
@@ -1218,16 +1226,33 @@ class OtherToolsBrokenTests(MalformedBase):
                                  [wanted[hook] for hook in self.ASKED if hook in self.hooks])
                 self.assertEqual({e["project"] for e in self.log()}, {"demo"})
 
+    def broken(self, path):
+        """Break this file in one way after the other, the last time by taking it away."""
+        for text in ("raise RuntimeError('broken')\n", "def broken(:\n", "import sys\nsys.exit(0)\n", "", None):
+            path.unlink(missing_ok=True)
+            if text is not None:
+                path.write_text(text, encoding="utf-8")
+            yield text
+
     def test_no_guard_of_the_files_opens_when_the_helper_itself_is_broken(self):
         """C3, C5: tools/factory_common.py too can be broken, or end the program that loads it."""
-        for text in ("raise RuntimeError('broken')\n", "def broken(:\n", "import sys\nsys.exit(0)\n", "", None):
-            (self.home / "tools" / "factory_common.py").unlink(missing_ok=True)
-            if text is not None:
-                (self.home / "tools" / "factory_common.py").write_text(text, encoding="utf-8")
+        for text in self.broken(self.home / "tools" / "factory_common.py"):
             for hook in ("protect_tests.py", "shell_guard.py"):
                 if hook in self.hooks:
                     with self.subTest(factory_common=text, hook=hook):
                         self.assertEqual(self.run_hook(hook), self.ASKED[hook][1])
+
+    def test_no_guard_of_the_files_opens_when_a_part_of_it_is_broken(self):
+        """C3, C5: the other files in hooks/ are parts of a guard. A command that nobody can read is a no for the builder."""
+        for part in sorted(path.name for path in (self.home / "hooks").glob("*.py") if path.name not in self.hooks):
+            sound = (self.home / "hooks" / part).read_bytes()
+            for text in self.broken(self.home / "hooks" / part):
+                for hook in ("protect_tests.py", "shell_guard.py"):
+                    if hook in self.hooks:
+                        with self.subTest(part=part, text=text, hook=hook):
+                            code, said = self.run_hook(hook)
+                            self.assertEqual((code, said[:9]), (2, "BLOCKED ["))
+            (self.home / "hooks" / part).write_bytes(sound)
 
 
 class HookInputTests(MalformedBase):
