@@ -578,9 +578,10 @@ class DriftTests(GameCopy):
 
     def test_a_project_that_cannot_be_read_agrees_with_nothing(self):
         good = (self.game / "project.godot").read_bytes()
+        name, features = (good[:good.index(words)].count(b"\n") + 1 for words in (b'"Godot Game Template"', b'"4.8", "C#")'))
         for damaged, why in ((good.replace(b'"Godot Game Template"', b"Pong"),
-                              "line 13: a text without its two quotes, or none of Godot's values"),
-                             (good.replace(b'"4.8", "C#")', b'"4.8", "C#"'), "line 15: a bracket or a text in it that does not end"),
+                              f"line {name}: a text without its two quotes, or none of Godot's values"),
+                             (good.replace(b'"4.8", "C#")', b'"4.8", "C#"'), f"line {features}: a bracket or a text in it that does not end"),
                              (good.replace(b"Godot Game", b"Caf\xe9"), "it is not UTF-8"),
                              (None, None)):
             if damaged:
