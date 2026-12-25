@@ -81,6 +81,7 @@ tools/
   godot_setup.gd             lets Godot write a new game's own files
   godot_files.gd             lets Godot load and save a game's files, to find those that it did not write
   godot_long_run.cs          plays the game while .NET cleans up its memory without pause
+  godot_picture.gd           plays the game for a while with nobody at the keys, and saves a picture of it
   godot_names.py             finds code that makes Godot's names while the game runs (C8)
   godot_names.cs             reads the built game for it
   project_facts.py           what a game's project is: version of Godot, renderer, scenes
@@ -235,7 +236,7 @@ of what it writes, whatever `--actor` says.
 
 | Type | Written by | When | `data` |
 |------|------------|------|--------|
-| `tool.used` | `hooks/emit_event.py` | after every tool call. C14 counts the builder's | `session_id`, `tool_name`, `file_path`, `command` (its first 120 characters, with known passwords cut out), `agent_id`, `agent_type`, `failed` |
+| `tool.used` | `hooks/emit_event.py` | after a tool call, also one that failed. C14 counts the builder's. A call that was refused leaves none, nor does an edit whose text was not in the file | `session_id`, `tool_name`, `file_path`, `command` (its first 120 characters, with known passwords cut out), `agent_id`, `agent_type`, `failed` |
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `check.run` | `tools/checks.py`, `.claude/commands/verify-template.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |

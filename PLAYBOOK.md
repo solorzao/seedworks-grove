@@ -29,6 +29,16 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
   write that something is always or never so, write the test.
 - Control(s) affected: C8, C12, C14, C16, C19, C27, C28
 
+### 2026-12-25 "saved" was said, and git had nothing
+- Project / ticket: a throwaway studio, R-0001
+- What happened: for the first time real agents took a wish from the person's words into a game. The person approved
+  it, and the answer was "approved and saved". The request, its four tickets and the line in the log were in no
+  commit. In the cloud they would have gone with the computer.
+- Why it got through: the texts said how a decision is written down, and left it to the agent to think of git.
+- Change made: what writes down a decision ends with a commit of exactly those files.
+  `tests/test_n_words_of_agents.py` holds the commands to that.
+- Control(s) affected: C16, C19, C25
+
 ### 2026-12-25 git can take a decision out of the log
 - Project / ticket: studio, none
 - What happened: tried in a scratch studio. A yes at a gate stood in `log/events.jsonl` and was not committed
