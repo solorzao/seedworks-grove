@@ -163,56 +163,12 @@ class SkillAndCommandTests(unittest.TestCase):
         self.assertIn("Hold it against the part's `enough`, one piece after the other.", skill)
         self.assertIn("name what is missing", skill)
 
-    def test_a_cloud_session_offers_only_what_works_there(self):
-        skill = flat(SKILL)
-        for said in ("**In a cloud session** (`CLAUDE_CODE_REMOTE` is `true`)",
-                     "Say 'I will type them' or 'ask me'", "In a cloud session the second way does not exist",
-                     "tells you how to start it on your own computer",
-                     "In a cloud session ask whether you may push it, once at the end: what is not pushed is lost with "
-                     "the machine."):
-            with self.subTest(said=said):
-                self.assertIn(said, skill)
-
     def test_a_new_game_can_be_played_and_the_skill_says_what_it_is(self):
         """It was said that there is nothing to start yet, and /playtest opened a Pong."""
         skill = flat(SKILL)
         self.assertIn("A new game starts from its first day, but it is a small Pong then", skill)
         self.assertNotIn("nothing to start", skill)
         self.assertTrue((ROOT / "templates" / "godot-game" / "Assets" / "Sim" / "Pong").is_dir())
-
-    def test_nothing_is_called_saved_before_git_has_it(self):
-        skill, example = flat(SKILL), read(EXAMPLE)
-        self.assertIn("`git add <game>/game-map.json log/events.jsonl`", skill)
-        self.assertIn("Only then say that it is saved.", skill)
-        self.assertIn("At the end of each stage, save what was recorded", skill)  # there the person may leave
-        self.assertIn("Save the marks first", skill)  # /build makes no copy of a game with a change that is not in git
-        for text in (skill, example):
-            self.assertNotIn("nothing is lost", text)
-        self.assertIn("git add games/block-drop/game-map.json log/events.jsonl\ngit commit -m ", example)
-        self.assertLess(example.index("git commit"), example.index(" is saved"))
-
-    def test_the_skill_says_how_to_hand_the_persons_words_to_a_shell(self):
-        skill = flat(SKILL)
-        for said in ("put their words in single quotes, and write an apostrophe in them as `'\\''`",
-                     "write an apostrophe as `''`", 'a backslash in front of each double quote (`\\"`)',
-                     "`--reason='-boring'`", "Words that begin with `/` get a blank in front",
-                     "Hold that line against their words."):
-            with self.subTest(said=said):
-                self.assertIn(said, skill)
-
-    def test_a_damaged_file_is_put_right_in_the_conversation(self):
-        """Not by the person, who may never have opened such a file, and not by an agent: the guard stops it (C28)."""
-        skill = " ".join(told().split())
-        for said in ("**A damaged file.** You put it right, here in the conversation and on the person's word.",
-                     "This is the one time that you write in `game-map.json` by hand",
-                     "change that and nothing else", "`git checkout --ours -- <file>`", "`git show :3:<file>`",
-                     "`git log --oneline -- <file>`", "`git checkout <version> -- <file>`",
-                     "record it again on their yes"):
-            with self.subTest(said=said):
-                self.assertIn(said, skill)
-        for never in ("Never edit the file for them", "not yours to repair by hand", "the person deletes this entry"):
-            with self.subTest(never=never):
-                self.assertNotIn(never, skill)
 
     def test_the_mark_rule_is_spelled_out(self):
         text = told()

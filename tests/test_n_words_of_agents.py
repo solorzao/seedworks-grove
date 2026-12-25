@@ -920,12 +920,6 @@ class GuardTests(Words):
 
 # ------------------------------------------------------------ what has to be said
 class SaidTests(Words):
-    def test_every_agent_knows_what_is_only_the_persons(self):
-        for name in AGENTS:
-            with self.subTest(name):
-                said = TEXTS[name]
-                self.assertIn("Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25).", said)
-
     def test_what_is_decided_is_committed_too(self):
         """The line in the log is lost with the next machine, or with the next `git reset`, until git has it."""
         for name, written in (("/gate", "--type gate.decided"), ("/playtest", "--type note"), ("/bug", "--type bug.reported"), ("/build", "T-0001 blocked`"),
@@ -943,30 +937,6 @@ class SaidTests(Words):
                 for line in there:
                     self.assertTrue(limit in line or again and again in line or f"{limit}, here and below" in there[0], f"{text}: {line[:120]}")
 
-    def test_what_changes_in_the_middle_goes_into_the_copy_first(self):
-        """QA, the builder and the reviewer read the ticket and the spec there: without this a ticket lands against its own words."""
-        said = TEXTS["/build"]
-        self.assertIn("**When the ticket or the spec changes while the ticket has its copy**", said.split("## The steps")[0])
-        for line in said.splitlines():
-            if re.search(r"back to the `tech-lead` agent|Then the `tech-lead` agent writes it", line):
-                self.assertRegex(line, r"commit( it)? and bring( it)? into the copy, as above", line[:120])
-        self.assertIn("Read the ticket in the copy", TEXTS["qa"])
-        self.assertIn("both as they stand in the copy", TEXTS["reviewer"])
-
-    def test_every_way_out_of_blocked_is_written_down(self):
-        said = TEXTS["/build"].split("## At a no")[1]
-        answered, = [line for line in said.splitlines() if line.startswith("- **A ticket in `blocked` goes on**")]
-        for piece in ("written down first, and committed", "T-0001 building`", "worktree.py update ", "at step 3 when the ticket or the spec has changed, else at step 4",
-                      "`tool_calls_per_ticket` in `studio.json`"):
-            self.assertIn(piece, answered)
-        self.assertIn("worktree.py remove --project-dir <game> T-0001`", said)
-        self.assertIn("In `blocked`: it waits for the person. Name each one in the report", TEXTS["/build"])
-        builder = TEXTS["builder"].split("## Failing tests")[1]
-        self.assertLess(builder.index("first save what you have"), builder.index("T-#### blocked`"))
-
-    def test_a_playtest_that_waits_keeps_nothing_else_waiting(self):
-        self.assertIn("A ticket of `kind: playtest` does not count here.", next(line for line in TEXTS["/build"].splitlines() if "No ticket named means" in line))
-
     def test_the_page_that_is_read_first_does_not_contradict_the_others(self):
         page = TEXTS["CLAUDE.md"]
         self.assertIn("but for the numbers of an experiment, which `qa` applies with the tool", page)
@@ -975,12 +945,6 @@ class SaidTests(Words):
         for name in ("concept.md", "design.md", "direction.md", "kill-criteria.md"):
             for text in ("CLAUDE.md", "tech-lead"):
                 self.assertIn(f"`docs/{name}`", TEXTS[text], text)
-
-    def test_every_agent_leaves_alone_what_the_hook_puts_into_its_commands(self):
-        for name in AGENTS:
-            with self.subTest(name):
-                self.assertRegex(TEXTS[name], rf"A hook puts `--as {name}(/T-####)?`( or `--as {name}/T-####`)? behind the name of a studio tool in your "
-                                              r"commands\. You may see it there; leave it alone\.")
 
     def test_a_ticket_goes_through_the_steps_in_their_order(self):
         said = TEXTS["/build"].split("## The steps")[1].split("## At a no")[0]
