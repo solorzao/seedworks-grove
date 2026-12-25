@@ -421,15 +421,15 @@ class FolderTests(ToolCase):
         def stages(folder):
             return {tid: records.split_front_matter(text)[0].get("stage") for tid, text in request_schema.read_tickets(folder).items()}
         landing = self.copy.parent.parent / ".studio" / "landing" / "games" / "pong"
-        write(self.pong, T_0001="building", T_0002="done", T_0004="done")
-        write(self.copy, T_0001="ready", T_0002="review", T_0003="ready")
+        write(self.pong, T_0001="building", T_0002="done", T_0004="done", T_0006="building")
+        write(self.copy, T_0001="ready", T_0002="review", T_0003="ready", T_0006="done")  # T-0006 was opened again since
         write(landing, T_0001="done", T_0002="review")  # what tools/worktree.py lays down for the checks of a landing stays as it is
         (self.pong / "tickets" / "T-0005.md").write_text("no front matter\n", encoding="utf-8")
         (self.copy / "tickets" / "T-0005.md").write_text("---\nstage: qa\n---\n", encoding="utf-8")
-        self.assertEqual(stages(self.copy), {"T-0001": "building", "T-0002": "done", "T-0003": "ready", "T-0005": "qa"})
+        self.assertEqual(stages(self.copy), {"T-0001": "building", "T-0002": "done", "T-0003": "ready", "T-0005": "qa", "T-0006": "done"})
         self.assertIn(str(self.copy), request_schema.read_tickets(self.copy)["T-0002"])  # all else is the copy's own
         self.assertEqual(stages(landing), {"T-0001": "done", "T-0002": "review"})
-        self.assertEqual(stages(self.pong), {"T-0001": "building", "T-0002": "done", "T-0004": "done", "T-0005": None})
+        self.assertEqual(stages(self.pong), {"T-0001": "building", "T-0002": "done", "T-0004": "done", "T-0005": None, "T-0006": "building"})
 
     def test_a_tickets_copy_names_the_real_folder(self):
         os.chdir(self.copy.parent.parent)

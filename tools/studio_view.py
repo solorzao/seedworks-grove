@@ -621,11 +621,16 @@ NO_EXPERIMENTS = {"problems": [], "list": []}
 
 
 def _table(exp):
-    """A sound record's results, in the columns `experiment.py run` prints: the current values, then each variant."""
+    """A sound record's results, in the columns `experiment.py run` prints: the current values, then each variant.
+
+    A ratio that not one run of a version has is None, where the tool prints `-`: the 0 in the record is no number of hits.
+    """
     values, measures = experiment_schema.columns(exp)
+    runs = len(exp["fixed"]["seeds"])
     return {"values": values, "measures": measures,
             "rows": [{"variant": row["variant"], "values": [row["values"][n] for n in values],
-                      "measures": [row["measures"][n] for n in measures]} for row in exp["results"]["rows"]]}
+                      "measures": [None if (row.get("left_out") or {}).get(n) == runs else row["measures"][n] for n in measures]}
+                     for row in exp["results"]["rows"]]}
 
 
 def _experiments(dir_, limits, events):

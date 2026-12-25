@@ -999,6 +999,15 @@ class TestExperiments(ViewBase):
                                         "rows": [{"variant": "current", "values": [1200], "measures": [1.0, 2.0]},
                                                  {"variant": "a", "values": [900], "measures": [3.0, 4.5]}]})
 
+    def test_a_ratio_that_no_run_has_is_no_number(self):
+        """Nobody scored in any run of that version. A 0 would call the longest rallies the shortest."""
+        exp = self.experiment("E-0001", "ran", shortlist=["a"])
+        rows = exp["results"]["rows"]
+        rows[0]["left_out"], rows[1]["left_out"] = {"hits_per_point": 19}, {"hits_per_point": 20}
+        self.experiment("E-0001", "ran", shortlist=["a"], results=dict(exp["results"], digest=experiment_schema.rows_digest(rows)))
+        exp = self.demo()["experiments"]["list"][0]
+        self.assertEqual((exp["problem"], [row["measures"] for row in exp["table"]["rows"]]), ("", [[1.0, 2.0], [None, 4.5]]))
+
     def test_a_changed_result_is_a_problem_and_does_not_wait(self):
         self.experiment("E-0001", "ran", shortlist=["zz"])
         exp = self.demo()["experiments"]["list"][0]

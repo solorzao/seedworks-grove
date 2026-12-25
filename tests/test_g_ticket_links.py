@@ -607,10 +607,10 @@ class ProtectRequestsTests(Base):
         for rel in ("requests/R-0001.json", "requests/sub/notes.md", "Requests/R-0002.json"):
             r = self.call(rel, "builder")
             self.assertEqual(r.returncode, 2, rel)
-            self.assertIn("BLOCKED [C3]", r.stderr, rel)
+            self.assertIn("BLOCKED [C25]", r.stderr, rel)
             self.assertIn("requests/", r.stderr, rel)
         blocked = [e for e in self.log() if e["type"] == "control.blocked"]
-        self.assertEqual([e["control"] for e in blocked], ["C3", "C3", "C3"])
+        self.assertEqual([e["control"] for e in blocked], ["C25", "C25", "C25"])
         self.assertEqual(blocked[0]["actor"], "builder")
 
     def test_every_edit_tool_is_blocked(self):
@@ -625,9 +625,9 @@ class ProtectRequestsTests(Base):
                       "tool_input": {"file_path": "../requests/R-0001.json"}}, STUDIO_ROLE="builder")
         self.assertEqual(r.returncode, 2)
 
-    def test_other_roles_may_edit_requests(self):
+    def test_only_the_person_may_edit_requests(self):
         for role in ("tech-lead", "human", "qa", "producer"):
-            self.assertEqual(self.call("requests/R-0001.json", role).returncode, 0, role)
+            self.assertEqual(self.call("requests/R-0001.json", role).returncode, 0 if role == "human" else 2, role)
 
     def test_similar_names_are_not_blocked(self):
         for rel in ("requests-old/R-0001.json", "myrequests/R-0001.json", "requests_backup/x.json",
@@ -641,7 +641,7 @@ class ProtectRequestsTests(Base):
         loose = self.tmp / "loose"
         r = self.call(None, "builder", absolute=str(loose / "requests" / "R-0001.json"))
         self.assertEqual(r.returncode, 2)
-        self.assertIn("BLOCKED [C3]", r.stderr)
+        self.assertIn("BLOCKED [C25]", r.stderr)
         for name in ("requests-old", "myrequests"):
             r = self.call(None, "builder", absolute=str(loose / name / "R-0001.json"))
             self.assertEqual(r.returncode, 0, name)

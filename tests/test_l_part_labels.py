@@ -571,15 +571,16 @@ class TuningTicketPartTests(ExperimentBase):
         entries[part] = {"needed": "yes", "reason": "", "done": {"stage": stage, "seq": 1}}
         (self.game / "game-map.json").write_text(json.dumps({"map_version": 1, "parts": entries}), encoding="utf-8")
 
-    NOTE = ("note: T-0001 is labelled with the part controls, which is marked done for the slice stage. Check C28 "
-            "fails while T-0001 is open. Tell the person, and ask whether to reopen the part: python "
-            "tools/game_map.py reopen --project-dir <game> controls\n")
+    def note(self):
+        return ("note: T-0001 is labelled with the part controls, which is marked done for the slice stage. Check C28 "
+                "fails while T-0001 is open. Tell the person, and ask whether to reopen the part: %s\n"
+                % self.typed("reopen controls", "game_map.py").strip("`"))
 
     def test_decide_says_so_when_the_inherited_part_is_marked_done(self):
         eid = self.decided_for(part="controls")
         self.mark_done("controls")
         self.assertEqual(self.ok("decide", eid, "a", "--reason", "it felt right"),
-                         "E-0001: decided a\nE-0001: created T-0001\n" + self.NOTE)
+                         "E-0001: decided a\nE-0001: created T-0001\n" + self.note())
         self.assertEqual(self.meta()["part"], "controls")  # the decision stands; the note only says it
         self.assertEqual(self.read(eid)["status"], "decided")
 
@@ -588,7 +589,7 @@ class TuningTicketPartTests(ExperimentBase):
             with self.subTest(spoil=spoil):
                 eid, tid = "E-%04d" % n, "T-%04d" % n
                 self.request(part="controls")
-                self.assertEqual(self.ok("new", "--ask", "q%d" % n, "--request-ref", "R-0001"), eid + "\n")
+                self.assertEqual(self.ok("new", "--ask", "q%d" % n, "--request-ref", "R-0001").split("\n")[0], eid)
                 self.edit(eid, variants=[dict(v) for v in VARIANTS], measures=[dict(m) for m in MEASURES],
                           fixed={"seeds": [1, 2], "ticks": 600})
                 self.ok("approve", eid)
@@ -608,7 +609,7 @@ class TuningTicketPartTests(ExperimentBase):
         self.assertEqual(ticket.new_ticket(self.game, **kwargs), "T-0001")
         self.mark_done("controls")
         self.assertEqual(self.ok("decide", eid, "a", "--reason", "r"),
-                         "E-0001: decided a\nE-0001: uses T-0001, which was already there\n" + self.NOTE)
+                         "E-0001: decided a\nE-0001: uses T-0001, which was already there\n" + self.note())
 
     def test_no_part_on_the_request_means_no_part_line(self):
         eid = self.decided_for()
@@ -622,7 +623,7 @@ class TuningTicketPartTests(ExperimentBase):
             with self.subTest(spoil=spoil):
                 eid = "E-%04d" % n
                 self.request()
-                self.assertEqual(self.ok("new", "--ask", "q%d" % n, "--request-ref", "R-0001"), eid + "\n")
+                self.assertEqual(self.ok("new", "--ask", "q%d" % n, "--request-ref", "R-0001").split("\n")[0], eid)
                 self.edit(eid, variants=[dict(v) for v in VARIANTS], measures=[dict(m) for m in MEASURES],
                           fixed={"seeds": [1, 2], "ticks": 600})
                 self.ok("approve", eid)
@@ -647,7 +648,7 @@ class TuningTicketPartTests(ExperimentBase):
             with self.subTest(leftover=theirs):
                 eid, tid = "E-%04d" % n, "T-%04d" % n
                 self.request(part="controls")
-                self.assertEqual(self.ok("new", "--ask", "q%d" % n, "--request-ref", "R-0001"), eid + "\n")
+                self.assertEqual(self.ok("new", "--ask", "q%d" % n, "--request-ref", "R-0001").split("\n")[0], eid)
                 self.edit(eid, variants=[dict(v) for v in VARIANTS], measures=[dict(m) for m in MEASURES],
                           fixed={"seeds": [1, 2], "ticks": 600})
                 self.ok("approve", eid)

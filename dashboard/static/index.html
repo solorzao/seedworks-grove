@@ -1193,6 +1193,7 @@ function results(t, key, old) {
     const first = el("th", "", r.variant !== "current" ? "Version " + r.variant : old ? "Before" : "Now");
     first.scope = "row";
     return el("tr", "", first, r.values.map((v) => el("td", "", String(v))), r.measures.map((m, i) => {
+      if (m === null) return el("td", "", "-");  // nobody scored in any run of it, so there is no such number
       const bar = el("i", r.variant === "current" ? "base" : "");
       bar.style.width = Math.max(2, 100 * Math.abs(m) / most[i]).toFixed(1) + "%";
       return el("td", "", el("b", "", m.toFixed(2)), el("span", "bar", bar));
