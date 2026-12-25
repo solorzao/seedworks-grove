@@ -865,6 +865,7 @@ def _news(events, states):
     for slug, state in states.items():
         tried = state["experiments"]["list"]
         over = {r["id"] for r in state["requests"]["list"] + tried if r["status"] in ("superseded", "rejected", "abandoned")}
+        over |= {r["supersedes"] for r in state["requests"]["list"] if r["supersedes"] and r["status"] in ("approved", "superseded")}  # the file of the old one may be damaged
         for t in state["tickets"]["list"]:
             aside = t["given_up"] or {t["request_ref"], t["experiment_ref"]} & over
             if t["stage"] == "done" or t["stage"] == "blocked" and not aside:

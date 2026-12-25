@@ -1513,6 +1513,14 @@ class TestNews(ViewBase):
         self.put(second, dict(self.read(second), status="rejected"))
         self.assertEqual(self.news("id"), [given_up, "T-0001"])
 
+    def test_a_ticket_of_a_replaced_request_stays_put_aside_when_that_file_is_damaged(self):
+        """The newer request names the older one too. The page knew that, and its news said "1 ticket blocked" beside it."""
+        first = self.approved()
+        self.approved("darker", supersedes=first)
+        self.assertEqual(self.news("id"), [])
+        (self.game / "requests" / (first + ".json")).write_text("{", encoding="utf-8")
+        self.assertEqual(self.news("id"), [])
+
     def test_a_bug_that_is_fixed_is_no_news(self):
         def report(bundle, **more):
             self.emit("bug.reported", bundle + ": it sticks in " + bundle[8:], data={"bundle": bundle}, **more)
