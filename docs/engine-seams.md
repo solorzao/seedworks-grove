@@ -65,7 +65,8 @@ was written and tested for C# 9.
   prints nothing on the error stream, so any line there counts as a failure.
 - `godot --build-solutions` says that a build failed but not why. `dotnet build` says why.
 - With the boot scene missing, `--build-solutions` crashed 6 times out of 6. We do not use it.
-- Godot gives every script a `.cs.uid` file. They belong in git.
+- Godot gives every script a `.cs.uid` file and every picture and sound an `.import` file. They belong in
+  git. `python tools/godot_run.py sync <game>` brings them, and C8 `--godot` fails when one is missing or left over.
 - Opening the project in the editor and closing it changes no file that is in git.
 - The first frame can be long: up to 8 steps of the simulation run in it.
 

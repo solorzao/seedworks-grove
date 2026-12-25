@@ -34,7 +34,7 @@ What a control that is ON cannot do stands below the table. Read that part too.
 | C21 | Bug-to-regression | P7 | F9 in the game saves a bug bundle that plays the bug again. `/bug` and `.claude/agents/qa.md`: first a test that fails because of it, then the fix. C8 `--godot` makes such a bundle, plays its tape again and fails when it ends in another state | ON | `Assets/Tests/BootTest.cs` in the game, `tests/test_godot.py` |
 | C22 | Escape review | P7 | nothing yet; for each bug found after a gate, note which control should have caught it | off | The first bug escapes past a gate. |
 | C23 | Factory metrics | P7 | nothing yet; how often something was blocked, escaped or done twice, from the log | off | You have two or more finished games' worth of events. |
-| C24 | Scene safety | P3 | Nobody, in any role, writes by hand what only Godot writes: `project.godot`, `project.binary`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.import`, `*.uid`, `export_presets.cfg`, `override.cfg` and anything in `.godot/`. `hooks/protect_tests.py`, `hooks/shell_guard.py` and the `deny` list in `.claude/settings.json`. They change through `python tools/godot_run.py edit <game> <script.gd>` | ON | `tests/test_a_protect.py`, `tests/test_n_settings.py`, `tests/test_n_shell_guard.py`, `tests/test_godot.py` |
+| C24 | Scene safety | P3 | Nobody, in any role, writes by hand what only Godot writes: `project.godot`, `project.binary`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.import`, `*.uid`, `export_presets.cfg`, `override.cfg` and anything in `.godot/`. `hooks/protect_tests.py`, `hooks/shell_guard.py` and the `deny` list in `.claude/settings.json`. They change through `python tools/godot_run.py edit <game> <script.gd>`. C8 `--godot` lets Godot save each once more and fails when something else comes out | ON | `tests/test_a_protect.py`, `tests/test_n_settings.py`, `tests/test_n_shell_guard.py`, `tests/test_godot.py` |
 | C25 | Request contract | P1 | `tools/request.py`, `tools/request_schema.py`, `catalog/godot/`; `python tools/checks.py <game> --controls C25`: every catalog topic and every request is valid, an approved request lists its tickets, each promised outcome stands in a ticket, and a ticket names only an approved request that lists it. Only the person's yes leads to `approve`: in the conversation (`.claude/skills/refine-request/`) or on the dashboard (`POST /api/request`). `hooks/shell_guard.py` stops every agent | ON | `tests/test_i_c25.py`, `tests/test_e_catalog.py`, `tests/test_h_request_tool.py`, `tests/test_n_shell_guard.py` |
 | C27 | Experiment contract | P6 | `tools/experiment.py`, `tools/experiment_schema.py`; `python tools/checks.py <game> --controls C27`: every experiment is valid and within the limits in `studio.json`, its plan and its table are the ones the tool wrote, a decided one and its ticket agree, and `Assets/tuning.json` and the sample tape hold exactly what was applied last. Only the person's yes leads to `approve`, `decide` and `abandon` (`.claude/skills/run-experiment/`). `hooks/shell_guard.py` stops every agent | ON | `tests/test_k_c27.py`, `tests/test_k_experiment_tool.py`, `tests/test_k_experiment_schema.py`, `tests/test_n_shell_guard.py` |
 | C28 | Map contract | P6 | `tools/game_map.py`, `tools/map_schema.py`, `catalog/game-map.json`; `python tools/checks.py <game> --controls C28`: the map is valid, a game marks only parts the map has, gives a reason for every "not needed", and calls no part done while work on it is open. Only the person's own words lead to `mark`, `done` and `reopen` (`.claude/skills/walk-the-map/`). `hooks/shell_guard.py` stops every agent | ON | `tests/test_l_c28.py`, `tests/test_l_map_tool.py`, `tests/test_l_map_schema.py`, `tests/test_l_part_labels.py`, `tests/test_n_shell_guard.py` |
@@ -70,8 +70,8 @@ somebody who sets out to deceive.
   stands in the command itself. It does not see what a program does that lies in a file: a script that
   was written first and started afterwards, or a build that writes.
 - For the builder that gap is closed later: `tools/worktree.py save` and `land` look at what has really
-  changed. For Godot's own files (C24) it is not: a script can still change a scene, and only the reviewer
-  and C8 `--godot` look at the result.
+  changed. For Godot's own files (C24) it is C8 `--godot` that looks, for every role. It passes over what it
+  cannot compare: `*.scn` and `*.res`, `export_presets.cfg`, `override.cfg`, and a folder `addons/`.
 
 ### One by one
 
@@ -99,7 +99,8 @@ somebody who sets out to deceive.
 - **C21** plays again what the rules of the game did. A fault in the picture or in the keys leaves no trace in a
   tape; there the picture and the log of the bundle have to do. A bundle lies on the computer where F9
   was pressed until somebody commits it, and its log can name folders of that computer.
-- **C24** says who wrote a scene, not whether it is right.
+- **C24** says who wrote a scene, not whether it is right. A script that `edit` runs can write anywhere on the
+  computer; only what it changes in the game is looked at.
 - **C25, C28** hold records to each other. They do not say whether a request was a good idea, or a part good
   enough. A ticket's `part:` line can be edited by hand.
 - **C27** does not judge an experiment's answer. The table comes from a scripted player and holds averages.
