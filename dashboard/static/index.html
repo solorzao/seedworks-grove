@@ -2135,7 +2135,7 @@ section("waiting", () => {
   const lines = list.map((s, i) => s.key === open && !just ? openLine(s, i + 1) : d.all || some.includes(s) ? foldLine(s, i + 1) : null), unsaved = unsavedWords(d.unsaved, d.out, "path");
   if (just) lines.splice(just.at, 0, doneLine(items > 0));
   else if (d.stays) { const card = onTime(drawnLine(open)); lines.splice(held.at, 0, b ? aside(card, b, items > 0) : card); }
-  put(trail, [...past.map((p, i) => line("past/" + i, "past", p.head, icon("i-check", 24), el("p", "f clamp", el("b", "", p.head, "."), " ", own(short(p.game)), when(p.ts) ? ", " + when(p.ts) : "", p.about ? [". ", own(p.about)] : null))), ...lines,
+  put(trail, [...past.map((p, i) => line("past/" + i, "past", p.head + when(p.ts), icon("i-check", 24), el("p", "f clamp", el("b", "", p.head, "."), " ", own(short(p.game)), when(p.ts) ? ", " + when(p.ts) : "", p.about ? [". ", own(p.about)] : null))), ...lines,
     hidden.length ? line("more", "more", String(d.all) + list.length, icon("i-dots", 24), button("link", "all/waiting", () => {
       d.all ? opened.delete("waiting") : opened.add("waiting");
       redraw("waiting");

@@ -171,11 +171,12 @@ class TestPageFile(unittest.TestCase):
 
     def test_the_times_on_an_open_card_follow_the_calendar(self):
         """The card stays as it was read, and went on saying "waiting since 14:20" the next day."""
-        self.assertRegex(self.page, r'\nconst timed = \(cls, say\) => \{ .*, say\(\)\); node\.say = say; return node; \};\n')
-        self.assertRegex(self.page, r"\nconst onTime = \(card\) => \{ .* t\.textContent = t\.say\(\); return card; \};\n")
+        self.assertIn('\nconst timed = (cls, say) => { const node = el("span", "timed " + cls, say()); node.say = say; return node; };\n', self.page)
+        self.assertIn('\nconst onTime = (card) => { for (const t of card.querySelectorAll(".timed")) if (t.textContent !== t.say()) t.textContent = t.say(); return card; };\n', self.page)
         self.assertIn("    aside(was, null);\n    onTime(was);\n", self.made("openLine"))
         self.assertIn("else if (d.stays) { const card = onTime(drawnLine(open)); ", self.section("waiting"))  # its item is gone, and it still stands there
         self.assertIn('since ? timed("since num", since) : null', self.made("band"))
+        self.assertIn('line("past/" + i, "past", p.head + when(p.ts), ', self.section("waiting"))  # nor does the line of what was settled stay as it was
         for name in ("gateCard", "requestCard", "experimentCard", "buildCard", "aside"):  # each time that can stand on an open card is said by a function
             card = self.made(name)
             times = re.findall(r"\b(?:when|atTime|onDay)\(", card)
@@ -202,6 +203,7 @@ class TestPageFile(unittest.TestCase):
         card = self.made("gateCard")
         self.assertIn('note.value = drafts[key] || "";', card)
         self.assertIn('note.addEventListener("input", () => { keepNote(key, note.value); ', card)
+        self.assertIn("note.key = key;", card)
         self.assertIn('if (note) keepNote(note.key, "");', self.made("written"))  # a decision takes it out, also one whose answer came later
 
     def test_a_note_that_is_full_says_so(self):
