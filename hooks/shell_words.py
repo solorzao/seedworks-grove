@@ -665,7 +665,7 @@ def _ansi(m):
 
 FOLDER = object()  # among World.files: a folder that the command itself made
 WORLDS = 12  # how many ways through a command are followed side by side
-VALUES = 2000  # how often the body of a loop is followed, each time with its own value
+VALUES = 2000  # how often the bodies of loops are followed, each time with their own value
 NUMBERS = ("?", "$", "!", "#", "RANDOM", "SECONDS", "LINENO", "UID", "EUID", "PPID", "BASHPID", "EPOCHSECONDS", "SRANDOM", "COLUMNS")
 DEVICES = re.compile(r"/dev/(?!shm/)|(?i:(?:.*/)?(?:nul|con|aux|prn))\Z")
 MSYS = re.compile(r"/(?:cygdrive/)?([A-Za-z])(?=/|\Z)")
@@ -798,6 +798,7 @@ class Reader:
         self.pipes = 0
         self.asked = 0  # how often git was asked
         self.seen = 0  # how many files were passed in looking into folders
+        self.turns = 0  # how often the body of a loop was followed, all loops together
         self.running = []  # programs of Python that are followed now, one within the other
         self.guess = False  # following something that perhaps never runs: a write to an unknown place does not count
         self.heard = False  # something reads what is printed now, so it is worth finding out
@@ -988,8 +989,9 @@ class Reader:
 
     def rounds(self, body, worlds, stdin, values, setter):
         """The body of a loop, once for each value."""
-        if len(values) > VALUES:
-            values = values[:VALUES] + [ANY]
+        self.turns += len(values)
+        if self.turns > VALUES:  # all loops together: one in the other makes many
+            values = values[:max(5, VALUES - self.turns + len(values))] + [ANY]
         if not values:  # it may be that the list was read wrongly: look at the body all the same
             before, self.guess = self.guess, True
             for world in worlds:

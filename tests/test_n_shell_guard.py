@@ -136,6 +136,7 @@ THROUGH = [
     ("builder", "copy", "f() { grep -n \"$1\" tests/PaddleTests.cs; }; f Paddle; f 'x > y'"),
     ("builder", "copy", "test -f docs/spec.md -a ! -d tests/none && head -c 200 docs/spec.md # > tests/a.cs"),
     ("builder", "copy", "node -e \"const fs = require('fs'); console.log(fs.readFileSync('tests/PaddleTests.cs', 'utf8').length)\""),
+    ("builder", "copy", "for a in {{a..z}}; do for b in {{a..z}}{{a..z}}; do test -e $a/$b && grep -c x $a/$b | cut -c1-3; done; done"),
     ("builder", "copy", "ruby -e 'puts File.read(\"docs/spec.md\").lines.size'; perl -ne 'print if /tests/' docs/spec.md"),
     ("builder", "copy", "curl -s http://127.0.0.1:8737/ | head -5; curl -s -o {out}/page.html http://127.0.0.1:8737/api/state"),
     ("builder", "powershell", "Get-ChildItem tests -Recurse | Select-Object -First 5 | ForEach-Object { $_.FullName }"),
