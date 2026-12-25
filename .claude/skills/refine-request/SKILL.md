@@ -340,7 +340,7 @@ changed since it was opened.
 - You cannot verify that something looks or feels good. Say so when it matters.
 - Never set `status` by hand, and never run `approve` on your own judgement.
 - Write only inside `requests/`. Never edit code, tickets, `docs/` (including
-  `docs/direction.md`) or Godot's files.
+  `docs/direction.md`) or Godot's own files.
 - The person never types a part's id. Propose the part by its title; set `part` only on their yes.
 
 ## Worked examples
