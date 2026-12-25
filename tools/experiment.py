@@ -29,21 +29,35 @@ with Assets/tuning.json over them when that file exists) and the counters.
 A tuning file that check C27 would not pass (edited by hand, not written by an experiment, or
 left behind by an `apply` that was cut off) stops it: a hand edit never becomes a baseline.
 So does a record that is broken and not abandoned, whether the game has a tuning file or not
-(`STOP E-0006 must be fixed or abandoned before a new experiment can be opened: ...`).
-`--request-ref R-0001` records the request the experiment answers; the request must be in the
-game's requests/ folder, and `approve` and C27 hold a record to that too.
-The run-experiment skill fills in the variants and the measures. `approve` is run only after
-the human's own yes. Before it approves, it asks the game for its values as they are now (a
-draft whose baseline they no longer are is refused, see below), then starts the game once
-with the current values and once with each variant's (one seed, 60 steps): a set of values
-the game refuses is a `PROBLEM E-0001: variant b: ...` line, exit 1, and the record stays a
-draft. It then stores `approved_plan`, a digest of the baseline, the variants, what is fixed
-and what is measured (experiment_schema.plan_digest).
+(`STOP E-0006 must be fixed or abandoned before a new experiment can be opened: ...`; for one
+that cannot be abandoned the line names what helps instead). So does a game that has no
+number to change, or counts nothing. `--request-ref R-0001` records the request the
+experiment answers; the request must be in the game's requests/ folder, and `approve` and C27
+hold a record to that too. While a pick was decided and is not in the game yet, `new` prints
+a second line, `note: ...`: as soon as that pick goes in, the new experiment can be decided
+no more.
+
+The run-experiment skill fills in the variants and the measures. Before `approve` approves, it
+asks the game for its values as they are now (a draft whose baseline they no longer are is
+refused, see below), then starts the game once with the current values and once with each
+variant's (one seed, 60 steps): a set of values the game refuses is a
+`PROBLEM E-0001: variant b: ...` line, exit 1, and the record stays a draft. It then stores
+`approved_plan`, a digest of the baseline, the variants, what is fixed and what is measured
+(experiment_schema.plan_digest).
+
+`approve`, `decide` and `abandon` record what the person decided, and the tool holds to that
+before any file is touched (factory_common.not_the_person): under C27 it refuses every agent,
+and everybody in a session of Claude Code where the studio's guards do not run, because
+nobody can tell an agent from the person there.
 
 `run` plays the current values and every variant over the record's fixed seeds and game
 steps (`dotnet run --project SimTests -- --measure`), averages each measure over the seeds,
-writes the table into the record and prints it. It may be repeated: the same record gives
-the same table, and a rerun clears the shortlist. A failure of any row writes nothing. It
+writes the table into the record and prints it. A run in which the second counter of a ratio
+stayed 0 has no such ratio (nobody scored, so nobody knows how long the rally would have
+been): it is left out of that average. The row then holds `left_out`, how many runs each
+average lacks, a line below the table says the same, and a ratio that no run had is shown as
+`-`. `run` may be repeated: the same record gives the same table, and a rerun clears the
+shortlist. A failure of any row writes nothing. It
 runs the plan that was approved and no other: a record whose plan no longer has the digest
 in `approved_plan` is refused. With the table it stores `results.plan`, that digest again,
 and `results.digest`, the digest of the rows (experiment_schema.rows_digest). Check C27
@@ -53,7 +67,8 @@ edit the record can work them out again.
 
 `shortlist` names the variants a person will play; `play-file` writes one shortlisted
 variant's full values to .studio/play/ (outside version control) for /playtest. It prints the
-path, and on a second line the command that plays the game with them.
+path, and on a second line the command that plays the game with them. Both are refused once
+another experiment's pick went in: nobody is asked to play what can no longer be picked.
 
 `decide` records the human's pick. For a variant it first creates one ticket of kind
 `tuning` that names the experiment, then writes the decision; if the record cannot be
@@ -61,7 +76,8 @@ written, or the command is interrupted, the ticket is removed (and
 experiment.ticket_failed says so), so there is never one without the other. A ticket an
 earlier `decide` left behind when it was killed outright is used instead of creating a
 second one, when it describes the same variant. `decide ... none` keeps the current values
-and creates no ticket.
+and creates no ticket; one that a killed `decide` left behind is removed, when it is still in
+backlog and still says word for word what a variant changes.
 
 `apply` is how the pick reaches the game, and the only thing that writes the tuning file. It
 needs the experiment's ticket to be in building, review or qa, and to still describe the
@@ -74,13 +90,21 @@ tests/tapes/sample.json again with those values and puts its new hash in tests/e
 then notes `applied` in the record: the ticket, the values, and `seq`, the number of this
 apply among all the game's applies (1 for the first, then one more than the highest there
 is). C27 holds the tuning file to the experiment with the highest `seq`, so a file put back
-to an earlier winner's values is caught. If any step fails or the command is interrupted, the
-three files and the record are put back as they were. An `apply` that is killed outright (its
+to an earlier winner's values is caught. Before that last step it looks at the ticket once
+more: one that was stopped while the game ran stops the apply too. If any step fails or the
+command is interrupted, the three files and the record are put back as they were. An `apply`
+that is killed outright (its
 window closed, its process ended) can put nothing back: the pick is then in the tuning file and
 its record does not say so. The next `apply` of it finishes the job, since every step can be
 done twice, and C27 and `new` say to run it. The builder may never touch those files (C5),
 which is why this is a tool's job. When the ticket's file was deleted, `apply` creates the
 ticket again, writes its id into the record, and then holds it to the same stage rule.
+
+A ticket may take a number out of the game, or give it another name. The game then refuses
+the tuning file that still names it. `apply` of the pick that is in the game, given once
+more, leaves such a number out of the file and of the record's `applied.values`, notes it in
+`applied.dropped` and records the tape again. It asks for no stage, and it works in the
+ticket's copy too, where the checks have to pass first. It changes nothing else.
 
 `shortlist`, `play-file`, `decide` and `apply` work on the table that was run from the
 approved plan: a plan changed after approval, results that are another plan's, or a table
@@ -90,7 +114,9 @@ An experiment's baseline is the game's values when it was opened. `approve`, `ru
 for a variant and `apply` ask the game for its values as they are now, and refuse when they
 are no longer the baseline (another experiment was applied meanwhile), naming each value
 that differs: the plan and the table would compare against a game that no longer exists, and
-applying would quietly undo the other experiment's winner.
+applying would quietly undo the other experiment's winner. `shortlist` and `play-file` see
+the same in the tuning file, without starting the game. When C27 finds that file itself
+wrong, the line says to put it right first: then the values may be the old ones again.
 
 `abandon` gives an experiment up, with a reason. It works on a draft, an approved or a ran
 experiment, and on a decided one that was never applied (one whose values went out of date,
@@ -99,20 +125,25 @@ experiment it keeps what was decided as `abandoned_decision` ({choice, reason, t
 sets `decision` and `ticket` to null, and moves the apply ticket to `blocked` with
 tools/ticket.py's own move, which prints its own line (`T-0005: building -> blocked`). A
 ticket that is done is left where it is, and one that is missing, already blocked or not
-this experiment's is passed over; each case is said on its own line. An abandoned record is
+this experiment's is passed over; each case is said on its own line. When an `apply` that was
+killed left the pick in the game, the game gets the values back that it had before, with its
+sample tape recorded again: all of that and the record, or nothing. An abandoned record is
 never a dead end: check C27 reads it and judges nothing of its plan, and it stops neither
 `new` nor `apply`. Abandon is refused when the record would still not be readable as an
 abandoned one (its id or its question is wrong): that is corrected in the file first.
 
-Commands on one experiment take turns: each of `approve`, `run`, `shortlist`, `decide`, `apply`
-and `abandon` holds the record's lock from its read to its last write, and `apply` holds one
-for the game's values too, because two winners cannot go in at the same moment. A second
-command waits up to ten seconds and then starts from what the first one wrote, or says that
-another command is at work and changes nothing (`E-0001 was not changed: another command is
-changing E-0001.json; ...`). A long `run` is waited out by running the second one again.
-`new`, `approve`, `run` and `decide` wait in the same way for the lock of the game's values,
-and hold it for the moment in which they read them: a pick that is on its way in is in the file
-before it is in its record, and may yet be put back.
+Commands on one experiment take turns: each of `approve`, `run`, `shortlist`, `play-file`,
+`decide`, `apply` and `abandon` holds the record's lock from its read to its last write, and
+`apply` holds one for the game's values too, because two winners cannot go in at the same
+moment (`abandon` of a decided experiment as well). A second command waits up to ten seconds
+and then starts from what the first one wrote, or says that another command is at work and
+changes nothing (`E-0001 was not changed: another command is changing E-0001.json; ...`). A
+long `run` is waited out by running the second one again. The other commands wait in the same
+way for the lock of the game's values, and hold it for the moment in which they read them: a
+pick that is on its way in is in the file before it is in its record, and may yet be put back.
+
+Ctrl-C ends a command with one STOP line and exit 1. The line says whether the command had
+written its record by then.
 
 A command that starts the game more than once builds it once: only its first runner call
 builds, the rest are `dotnet run --no-build`.
@@ -122,7 +153,13 @@ the records, their pins, the tickets that apply them and the tuning file (exit 1
 those problems). It adds one DRAFT line per draft, which never changes the exit code. `check E-0001` tests that one
 record the way `approve` will, except that it never starts the game.
 
+`list` prints a line for each experiment: its status, its question, and where a pick is
+(`applied`, or `not in the game yet` with its ticket).
+
 Every command first needs --project-dir to be a game's folder: a directory with a game.json.
+In a ticket's copy of the game (games/.worktrees/...) `check` and `list` work, and the `apply`
+that leaves a lost number out. Every other command stops there: what it would write goes when
+the copy goes, and the next experiment in the game would get the same id.
 
 C3: with STUDIO_ROLE=builder every command that writes is refused (exit 1, control.blocked
 with C3) before any file is touched or the runner is started. A STUDIO_ROLE that names no
@@ -132,7 +169,8 @@ by saying what STUDIO_ROLE holds and which roles there are (factory_common.role_
 
 Records are written by a person or an agent, so nothing here raises on a missing, unreadable
 or malformed file: every refusal is a message on stderr and exit 1, and a refusal writes
-nothing. Every event records the role that ran the command (STUDIO_ROLE).
+nothing. A command that a message names can be typed as it stands there, in the folder in
+which this tool was started. Every event records the role that ran the command (STUDIO_ROLE).
 
 Python stdlib only.
 """
@@ -1450,7 +1488,7 @@ def _ticket_problem(project_dir, eid, exp, variant, tid):
         return "its ticket %s does not name %s as its experiment_ref" % (tid, eid), {"ticket": tid}
     if not experiment_schema.describes(text, exp, variant):
         return ("its ticket %s does not describe variant %s; the decision or the ticket was changed after it "
-                "was made" % (tid, variant), {"ticket": tid, "variant": variant})
+                "was made: put that file back from version control" % (tid, variant), {"ticket": tid, "variant": variant})
     stage = meta.get("stage", "backlog")
     if stage not in APPLY_STAGES:
         return ("its ticket %s is in %s; move %s to building first (`%s`)" % (
