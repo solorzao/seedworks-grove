@@ -136,7 +136,7 @@ title in quotes. Lessons about Unity alone stayed there.
 - What holds it: `hooks/protect_tests.py` settles its answer first; whatever fails afterwards cannot take it back.
   The builder may not write `game.json` or `studio.json`. Names are read as Windows reads them. An error
   while a path is judged is a no for the builder. `tests/test_j_hook_failclosed.py` breaks every other tool and
-  looks whether the guards still hold.
+  looks whether the file guard and the shell guard still hold.
 - Story: "A malformed game.json switched the builder's guards off"
 - Control(s) affected: C3, C5, C14, C16, C24
 
@@ -178,8 +178,8 @@ title in quotes. Lessons about Unity alone stayed there.
 ### A log that loses a line loses a decision
 - Learned: on Windows two programs that write at the same moment overwrote each other's lines, and a line
   that was cut off took the next one with it.
-- What holds it: both writers let the system append in one step, and begin a new line when the last one has no end.
-  `tests/test_b_events.py`, `tests/test_d_fallback_append.py`.
+- What holds it: `tools/factory_common.py` alone writes the log. It lets the system append in one step, and begins a new
+  line when the last one has no end. `tests/test_b_events.py`, `tests/test_d_fallback_append.py`.
 - Story: "Event log lost lines under concurrent writers on Windows", "two files that could lose what a person had decided or made"
 - Control(s) affected: C16
 

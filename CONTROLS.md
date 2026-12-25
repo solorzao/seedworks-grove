@@ -34,7 +34,7 @@ Off means that it is designed and not active. The last column then says what sho
 | C21 | Bug-to-regression | P7 | **A bug becomes a test before it is mended.** F9 in the game saves a bug bundle that plays the bug again. `/bug` and `.claude/agents/qa.md`: first a test that fails because of it, then the fix. C8 `--godot` makes such a bundle, plays its tape again and fails when it ends in another state | ON | `Assets/Tests/BootTest.cs` in the game, `tests/test_godot.py` |
 | C22 | Escape review | P7 | **For every bug that got through a gate somebody asks which control should have caught it.** Nothing yet | off | The first bug escapes past a gate. |
 | C23 | Factory metrics | P7 | **The studio counts how often it stumbles.** Half of it is here: `python tools/studio_events.py state` counts what was blocked, checks that failed, and bugs. Nothing counts what escaped or was done twice | off | You have two or more finished games' worth of events. |
-| C24 | Scene safety | P3 | **Only Godot writes Godot's own files.** Nobody, in any role, writes by hand `project.godot`, `project.binary`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.import`, `*.uid`, `export_presets.cfg`, `override.cfg` and anything in `.godot/`: `hooks/protect_tests.py`, `hooks/shell_guard.py` and the `deny` list in `.claude/settings.json`. They change through `python tools/godot_run.py edit <game> <script.gd>`. C8 `--godot` lets Godot save each once more and fails when something else comes out | ON | `tests/test_a_protect.py`, `tests/test_n_settings.py`, `tests/test_n_shell_guard.py`, `tests/test_godot.py` |
+| C24 | Scene safety | P3 | **Only Godot writes Godot's own files.** Nobody, in any role, writes by hand `project.godot`, `project.binary`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.lmbake`, `*.import`, `*.uid`, `export_presets.cfg`, `override.cfg` and anything in `.godot/`: `hooks/protect_tests.py`, `hooks/shell_guard.py` and the `deny` list in `.claude/settings.json`. They change through `python tools/godot_run.py edit <game> <script.gd>`. C8 `--godot` lets Godot save each once more and fails when something else comes out | ON | `tests/test_a_protect.py`, `tests/test_n_settings.py`, `tests/test_n_shell_guard.py`, `tests/test_godot.py` |
 | C25 | Request contract | P1 | **A wish becomes work only after your yes to exactly what will be done.** No agent writes in a game's `requests/`, and none approves or rejects: `hooks/protect_tests.py`, `hooks/shell_guard.py`, `tools/request.py`. You do, in the conversation (`.claude/skills/refine-request/`) or on the dashboard (`POST /api/request`). `python tools/checks.py <game> --controls C25`: every topic of `catalog/godot/` and every request is valid, an approved request is still what was approved and lists its tickets, each promised outcome stands in a ticket, and a ticket names only an approved request that lists it | ON | `tests/test_i_c25.py`, `tests/test_e_catalog.py`, `tests/test_h_request_tool.py`, `tests/test_n_shell_guard.py` |
 | C27 | Experiment contract | P6 | **The numbers of a game are tried out, and you pick.** No agent writes in a game's `experiments/` or its `tuning.json`, and none approves a plan, decides or abandons: `hooks/protect_tests.py`, `hooks/shell_guard.py`, `tools/experiment.py`. You do, in the conversation (`.claude/skills/run-experiment/`). `python tools/checks.py <game> --controls C27`: every experiment is valid and within the limits in `studio.json`, its plan and its table are the ones the tool wrote, a decided one and its ticket agree, and `Assets/tuning.json` and the sample tape hold exactly what was applied last | ON | `tests/test_k_c27.py`, `tests/test_k_experiment_tool.py`, `tests/test_k_hook_experiments.py`, `tests/test_n_shell_guard.py` |
 | C28 | Map contract | P6 | **You say what your game needs, and what of it is done.** No agent writes a game's `game-map.json`, and none marks a part: `hooks/protect_tests.py`, `hooks/shell_guard.py`, `tools/game_map.py`. You do, in the conversation (`.claude/skills/walk-the-map/`). `python tools/checks.py <game> --controls C28`: the map in `catalog/game-map.json` is valid, a game marks only parts the map has, gives a reason for every "not needed", and calls no part done while work on it is open | ON | `tests/test_l_c28.py`, `tests/test_l_map_tool.py`, `tests/test_l_hook_map.py`, `tests/test_l_part_labels.py`, `tests/test_n_shell_guard.py` |
@@ -80,7 +80,7 @@ somebody who sets out to deceive.
   `verify` and `land` notice as long as it is not committed. They do not look at the rest, such as the log (C16) or a
   game's requests and its map.
 - For Godot's own files (C24) it is C8 `--godot` that looks, for every role. It passes over what it
-  cannot compare: `*.scn` and `*.res`, `export_presets.cfg`, `override.cfg`, and a folder `addons/`.
+  cannot compare: `*.scn`, `*.res`, `*.lmbake`, `export_presets.cfg`, `override.cfg`, and a folder `addons/`.
 
 ### One by one
 
@@ -117,10 +117,10 @@ somebody who sets out to deceive.
   tell an agent's shell command from the person's click. The shell guard and the tools stop the agents they can see. A
   click counts only for what the page showed: when somebody changed it in between, it is refused.
 - **C21** plays again what the rules of the game did. A fault in the picture or in the keys leaves no trace in a
-  tape; there the picture and the log of the bundle have to do. A bundle lies on the computer where F9
-  was pressed until somebody commits it, and its log can name folders of that computer.
+  tape; there the picture and the log of the bundle have to do. A bundle lies only on the computer where F9
+  was pressed. Git leaves it out, because its log can name folders of that computer.
 - **C24** says who wrote a scene, not whether it is right. A script that `edit` runs can write anywhere on the
-  computer; only what it changes in the game is looked at.
+  computer; only what it changes in the game is looked at. An edit that the `deny` list stops leaves no line in the log.
 - **C25, C28** do not say whether a request was a good idea, or a part good enough. The conversation and a person
   can write a request or a game's map by hand. C25 reports a request that was approved in that way, or changed after
   you had approved it. C28 takes a mark as it stands.

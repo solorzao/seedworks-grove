@@ -21,12 +21,14 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 | File | What differs |
 |------|--------------|
 | `templates/godot-game/SimTests` | It targets .NET 10, not 8, and on Windows writes UTF-8. The Unity `.meta` and `.asmdef` files stayed behind. |
+| `templates/godot-game/README.md`, `.gitignore` | Commands, folders and rules are Godot's. What F9 saves stays out of git: no ticket gets a copy while something in the game is not committed, and the log in it can name folders of the person's computer. |
 | `tools/checks.py` | C7 forbids `Godot` in the simulation instead of `UnityEngine`. `--godot` takes the place of `--unity` and does more, see `tools/godot_run.py` and `tools/godot_names.py` below. The lint for the names of Unity's test types is gone. |
 | `studio.json`, `tools/game_schema.py`, `tools/project_facts.py` | The engine is `godot`, and `godot_version` must be exact, such as `4.8.0`. The fact on which techniques depend is the renderer, not Unity's render pipeline. C7 compares title, version and renderer with what stands in Godot's own files. There is no list of packages: Godot has none. |
 | `tools/ticket.py`, `tools/catalog_schema.py`, `tools/request.py` | The kind of check called `unity-test` is `godot-test` here. What can change under a draft request is the renderer or the version of Godot, not a package. |
 | `tools/ticket.py` | C1 is asked for every stage but `backlog` and `blocked`, not only on the way to `ready`. The builder moves a ticket to `building`, `review` and `blocked` only. The tool works in the game itself, never in a ticket's copy. |
 | `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` | They refuse a decision that is not the person's own, whoever asks. In Studio they refuse only the builder. |
-| `tools/request.py`, `tools/request_schema.py` | An approval keeps the digest of what was approved. Without it, or when the request was changed afterwards, C25 reports the request and no tickets are made. |
+| `tools/request.py`, `tools/request_schema.py` | An approval keeps the digest of what was approved. Without it, or when the request was changed afterwards, C25 reports the request and no tickets are made. `check R-0001 --fingerprint` prints what `approve --expect` is held to, so that a yes counts for what was shown. |
+| `tools/game_map.py`, `tools/map_schema.py` | A request or a ticket that nobody can read is named wherever the map is shown, and no part is marked done until it can be read. In a ticket's copy nothing is marked. |
 | `tools/experiment.py`, `tools/experiment_schema.py` | A game's numbers are in `Assets/tuning.json`. A variant to play lies in `.studio/play/`, and the tool prints the line that plays it. |
 | `tools/new_game.py` | A game lies in `games/<slug>/` and belongs to the studio's own repository. In the cloud the hooks run only in a session with one repository, so a game with a repository of its own would be built without guards. `--dest` still puts one elsewhere, where it needs a repository of its own. Godot writes the title at the end; without Godot the game is made all the same, and the last lines say what is left to do. Every folder that is not the game holds an empty `.gdignore`. A short name is refused while branches such as `ticket/<slug>-T-0001` are left from an older game. |
 | `tools/worktree.py` | Studio's makes a copy for a ticket and takes it away. Here it also saves, records QA's yes and brings the work into the game. It stops while the studio or the game holds a change that nobody committed. A copy of a game in `games/` holds that game's folder and `.gitattributes`, nothing else. |
@@ -54,13 +56,13 @@ was written and tested for C# 9.
 | `tools/godot_run.py` | part of `checks.py` | Every start of Godot goes through here, with a time limit, and what it printed is read. |
 | `tools/godot_setup.gd` | `Assets/Editor/StudioSetup.cs` | Lets Godot write `project.godot` and the boot scene. GDScript, because C# has to be built first and the build needs `project.godot`. |
 | `tools/godot_long_run.cs` | none | Plays the game while .NET cleans up its memory without pause. Used by `crashes`. |
-| `tools/godot_names.py`, `tools/godot_names.cs` | none | Reads the built game and finds every place that makes one of Godot's names while it runs (fault 2 below). |
+| `tools/godot_names.py`, `tools/godot_names.cs` | none | Reads the built game and finds nearly every place that makes one of Godot's names while it runs (fault 2 below). |
 | `hooks/shell_guard.py` | none | Reads a shell command before it runs. In Studio what an agent writes in the shell goes past the guards. |
 | `tests/side_by_side.py`, `.github/workflows/windows.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on a Windows machine after a push to `main` that changes more than words, with every check of the template and `crashes`. That uses minutes of the owner's GitHub account, to which the owner said yes on 2026-12-25. |
 | `docs/layout.md` | part of `PLAN.md` | Every folder, event, stage and environment variable. A test compares its names, lists and commands with the code. |
 | `CLAUDE.md` | none | What the conversation with the person has to know. |
 | `tools/cloud_setup.sh` | none | Gives a computer in the cloud .NET and Godot. |
-| `SimTests/.gdignore`, `tests/.gdignore` | none | Empty files. They keep Godot out of the folders that are not the game. |
+| `.gdignore` in `SimTests/`, `tests/`, `docs/`, `bugs/` and the other folders that are not the game | none | Empty files. They keep Godot out. |
 
 ## How Godot behaves (4.8.0, seen on Linux)
 
@@ -77,8 +79,9 @@ was written and tested for C# 9.
   and is silent from then on. So the tools take such a file away and let Godot try again.
 - Opening the project in the editor and closing it changes no file that is in git.
 - A scene, a resource or a `project.godot` that Godot has written comes out the same when Godot loads and
-  saves it once more, but for ids and a few values that depend on the computer or the code. So C8 `--godot`
-  can tell when something else has written one. `python tools/godot_run.py edit` is the way to change one.
+  saves it once more, but for ids, the last digits of a long number, and a few values that depend on the computer or the
+  code. So C8 `--godot` can tell when something else has written one. `python tools/godot_run.py edit` is the way to
+  change one.
 - A script that changes a scene opens it with `PackedScene.GEN_EDIT_STATE_MAIN`. Otherwise the scenes inside it
   are copied into it and no longer follow their own files.
 - Where an `override.cfg` lies, Godot writes its settings into `project.godot` at the next save. Where a
@@ -109,7 +112,8 @@ Moving to another version means: change it
 - in `.github/workflows/windows.yml` and `tools/cloud_setup.sh`: the name of the download, and its checksum,
 - in the texts for people and agents: `README.md`, `CLAUDE.md` and the template's own `README.md`.
 
-Then run every check, and `python tools/godot_run.py crashes templates/godot-game`.
+Then set `GODOT_BIN` to the new one and run every check of the template with `--godot`, every test
+(`python tests/side_by_side.py`), and `python tools/godot_run.py crashes templates/godot-game`.
 
 `crashes` starts Godot 30 times in each of four ways: the boot test, a long run while .NET cleans up its
 memory, an import as the checks do it, and an import with the C# project in place, which the studio never
@@ -143,7 +147,7 @@ of its long runs.
 
 In ordinary running .NET cleans up rarely, and we never saw the fault: not in 10 hours of play with
 the names, and not in 150 hours of play without them. So it would be rare, and very hard to find.
-Pong makes no names while it runs. Every game keeps its names in `static readonly` fields, and C8 with
+Pong makes no such names once it has started. Every game keeps its names in `static readonly` fields, and C8 with
 `--godot` fails when one does not (`tools/godot_names.py`).
 
 ## What a finished program will need

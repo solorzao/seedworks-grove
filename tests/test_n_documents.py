@@ -37,10 +37,10 @@ README, CONTROLS, PLAYBOOK = "README.md", "CONTROLS.md", "PLAYBOOK.md"
 LAYOUT, SEAMS = "docs/layout.md", "docs/engine-seams.md"
 DOCUMENTS = (README, CONTROLS, PLAYBOOK, LAYOUT, SEAMS)
 
-# Parts of the studio that are built at the same time as these documents. While one is not there, a test that needs it is
-# skipped and names it. Once it is there it is held like everything else. When all of them are there, take this list
-# out: test_nothing_is_still_to_come then says so.
 WHO_ASKS = "tools/factory_common.py says def not_the_person("
+# Parts of the studio that are built at the same time as these documents. While one is not there, a test that needs it is
+# skipped and names it. Once it is there it is held like everything else. When all of them are there, make this an empty
+# tuple: test_nothing_is_still_to_come then says so.
 COMING = (
     "CLAUDE.md", ".claude/settings.json", ".claude/agents/", ".claude/commands/build.md", ".claude/commands/bug.md",
     ".claude/commands/experiment.md", ".claude/commands/gate.md", ".claude/commands/map.md",
@@ -65,6 +65,7 @@ COMING = (
     "tools/godot_run.py edit", "tools/godot_run.py sync", WHO_ASKS,
     "tools/experiment.py says not_the_person(", "tools/game_map.py says not_the_person(",
     "tools/checks.py says DEFAULT = tuple(NAMES)", "tools/worktree.py says STUDIO_OWN", "hooks/protect_tests.py says C25",
+    "hooks/protect_tests.py says .lmbake", "templates/godot-game/.gitignore says /bugs/*/",
 )
 
 # Names that docs/engine-seams.md takes from Seedworks Studio or from Godot to compare with.
@@ -87,12 +88,15 @@ FACTS = (
     (CONTROLS, r"; (\d+) when that cannot be read", "hooks/budget_guard.py", r"(?m)^DEFAULT_BUDGET = (\d+)$"),
     (CONTROLS, r"believe it for (\d+) minutes", "tools/factory_common.py", r"(?m)^_MARK_HOLDS = (\d+) \* 60\b"),
     (PLAYBOOK, r"The mark counts for (\d+) minutes", "tools/factory_common.py", r"(?m)^_MARK_HOLDS = (\d+) \* 60\b"),
+    (CONTROLS, r"An edit that the `deny` list stops leaves (no) line in the log", "tests/test_n_settings.py",
+     r"(no) control\.blocked is written"),
     (LAYOUT, r"its first (\d+) characters", "hooks/emit_event.py", r"(?m)^COMMAND_SHOWN = (\d+)\b"),
     (LAYOUT, r"worktree\.py (\w+) --project-dir <game> T-0001` makes its copy", "tools/worktree.py", r"(?m)^(\w+) +makes the copy"),
     (LAYOUT, r"is called `(\.\w+-)` and a number", "tools/worktree.py", r'(?m)^GONE = "([^"]+)"'),
     (LAYOUT, r"both save with `python tools/worktree\.py (\w+) ", "tools/worktree.py", r"(?m)^(\w+) +commits everything in the copy"),
     (LAYOUT, r"or yes: `python tools/worktree\.py (\w+) ", "tools/worktree.py", r"(?m)^(\w+) +records the yes"),
-    (LAYOUT, r"worktree\.py (\w+) --project-dir <game> T-0001` leads here", "tools/worktree.py", r"(?m)^(\w+) +brings the ticket into the game"),
+    (LAYOUT, r"worktree\.py (\w+) --project-dir <game> T-0001` leads here", "tools/worktree.py",
+     r"(?m)^(\w+) +brings the ticket into the game"),
     (SEAMS, r"starts Godot (\d+) times in each", "tools/godot_run.py", r'"--times", type=int, default=(\d+)'),
     (SEAMS, r"machine of GitHub's does (\d+) of each", ".github/workflows/windows.yml", r"crashes templates/godot-game --times (\d+)"),
 )
@@ -452,14 +456,14 @@ class FileTests(Case):
             path = re.sub("[<>]", "", path) + ("x" if path.endswith("/") else "")
             if (git("check-ignore", "-q", "--no-index", path, fine=(0, 1)).returncode == 0) != left_out:
                 found.append(("%s: git %s" % (name, "takes it" if left_out else "leaves it out"),
-                              still_to_come("templates/godot-game/.gitignore")))
+                              still_to_come("templates/godot-game/.gitignore" + (" says /bugs/*/" if "/bugs/" in path else ""))))
         self.judge(found)
 
     def test_what_the_studio_puts_into_its_own_folder(self):
         """.studio/ is made while the studio runs, so nobody can look a name up in git: docs/layout.md has every one."""
-        made = {}
+        made, put = {}, r'(?:"\.studio"|_dot_studio\(\)|trace_path\(\)\.parent)\)? / "([\w.-]+)"|[ "=]\.studio/([\w-][\w.-]*)'
         for path in code_files():
-            for name in re.findall(r'''(?:"\.studio"|_dot_studio\(\)|trace_path\(\)\.parent)\)? / "([\w.-]+)"|[ "=]\.studio/([\w-][\w.-]*)''', read(rel(path))):
+            for name in re.findall(put, read(rel(path))):
                 made.setdefault("".join(name), set()).add(rel(path))
         self.assertGreater(len(made), 2)
         named = set(re.findall(r"\.studio/([\w-][\w.-]*)", read(LAYOUT)))
@@ -639,9 +643,10 @@ class PromiseTests(studio_case.Base, Case):
         for cid, row in controls().items():
             for begins, roles in self.WHO:
                 for names in re.findall(re.escape(begins) + r"(.*?)(?:, and none |[.:] )", row[3]):
-                    late = still_to_come("hooks/protect_tests.py says C25") if len(roles) > 1 and cid != "C24" else None
                     asked.add((cid, begins))
                     for name in spans(names):
+                        wait = " says .lmbake" if name == "*.lmbake" else " says C25" if len(roles) > 1 and cid != "C24" else ""
+                        late = still_to_come("hooks/protect_tests.py" + wait)
                         path = name.replace("*", "x") + ("x" if name.endswith("/") else "")
                         found += [("%s: the guard lets %s write %s" % (cid, role, name), late) for role in sorted(roles)
                                   if cid not in (self.refused(self.game / path, role), self.refused(self.root / path, role))]
@@ -740,7 +745,8 @@ class ReadmeTests(Case):
         self.assertEqual(name.replace("win64", ""), there.replace("linux_x86_64", ""), "the same version in both")
         wanted = json.loads(read("studio.json"))["godot_version"]
         self.assertTrue(name.startswith("Godot_v%s-stable_mono_" % wanted.removesuffix(".0")), wanted)
-        self.assertIn("dotnet-sdk-%s.0 " % re.search(r"<TargetFramework>net(\d+)", read("templates/godot-game/Game.csproj")).group(1), cloud)
+        net = re.search(r"<TargetFramework>net(\d+)", read("templates/godot-game/Game.csproj")).group(1)
+        self.assertIn("dotnet-sdk-%s.0 " % net, cloud)
 
     def test_what_is_typed_can_be_typed(self):
         blocks = ["\n".join(lines) for kind, lines in fenced(read(README)) if kind == "powershell"]
@@ -751,6 +757,12 @@ class ReadmeTests(Case):
                  ("git config --global user.name", "cd seedworks-grove", "checks.py templates/godot-game --godot", "claude")]
         self.assertEqual(first, sorted(first), "name and address, the folder, the check, and only then Claude Code")
 
+    def test_who_is_asked_before_a_file_is_written(self):
+        """The studio's settings choose no permission mode. So README.md says how a person does it, and what happens without."""
+        self.wait_for(".claude/settings.json")
+        self.assertIn("press Shift and Tab together until `accept edits on` stands at the bottom", flat(README))
+        self.assertNotIn("defaultMode", read(".claude/settings.json"))
+
     def test_the_person_is_told_what_to_write(self):
         """The three documents that the first gate and the plan are made from, by the map's own word, and where they lie."""
         self.wait_for("catalog/game-map.json", "templates/godot-game/docs/")
@@ -759,7 +771,8 @@ class ReadmeTests(Case):
         row = next(r[1] for r in rows(section(read(README), "## How a game comes to be")) if r[0] == "Your idea")
         self.assertEqual({s for s in spans(row) if s.endswith(".md")}, set(wanted))
         self.assertIn("in three files in `games/<name>/docs/`", row)
-        self.assertEqual([name for name in wanted if not (TEMPLATE / "docs" / name).is_file() and not (ROOT / "templates/docs" / name).is_file()], [])
+        blanks = {p.name for folder in (TEMPLATE / "docs", ROOT / "templates/docs") for p in folder.glob("*.md")}
+        self.assertEqual(set(wanted) - blanks, set())
 
 
 class LayoutTests(Case):
@@ -806,7 +819,7 @@ class LayoutTests(Case):
 
     def test_every_environment_variable(self):
         table = {name for r in rows(section(read(LAYOUT), "## The environment variables")) for name in spans(r[0])}
-        theirs = ("DOTNET_", "MSBUILD", "PYTHON", "GIT_", "LC_", "LANG", "PATH")  # dotnet's, Python's, git's, and the system's
+        theirs = ("DOTNET_", "MSBUILD", "PYTHON", "GIT_", "LC_", "LANG")  # dotnet's, Python's, git's, and the system's
         used = {name for name in variables() if not name.startswith(theirs)}
         self.assertEqual(sorted(used - table), [])
         self.judge_when_all_is_here(["%s is in the table and in no file" % name for name in table - used])

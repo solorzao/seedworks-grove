@@ -73,8 +73,9 @@ should be. The lines above it say what.
 claude
 ```
 
-It asks once whether you trust the folder. Say yes, or the studio's settings do not count. The next time open
-PowerShell, type `cd seedworks-grove`, then `claude`.
+It asks once whether you trust the folder. Say yes, or the studio's settings do not count. Then press Shift and Tab
+together until `accept edits on` stands at the bottom. Without that Claude Code asks you before every file that an agent
+writes, and `/build` cannot run through by itself. The next time open PowerShell, type `cd seedworks-grove`, then `claude`.
 
 ## Start in the cloud
 
@@ -115,7 +116,7 @@ a guard stops an agent that tries.
 | `/request the ball looks like a sticker` | asks a few plain questions, says what could be done and what it costs. **You say yes or no** |
 | `/experiment rallies end too fast` | suggests a few sets of numbers to try. **You say yes to that.** A program plays the game with each of them, and you play the few that are left. **You pick one, or none** |
 | `/map` | shows what is there, what is missing and one good next step. **You say what is done** |
-| `/bug <folder>` | plays a bug of yours again and turns it into a test before anybody mends it. The folder is the one that was named when you closed the game. Type it on the computer where you pressed F9: the report lies there |
+| `/bug <folder>` | plays a bug of yours again and turns it into a test before anybody mends it. The folder is the one that was named when you closed the game. Type it on the computer where you pressed F9: the report lies only there |
 | `/gate milestone`, `/gate release` | **you decide** twice more |
 
 ## Play

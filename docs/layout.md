@@ -130,7 +130,7 @@ docs/                        concept, design, direction, kill criteria: the pers
 tickets/                     T-0001.md and so on (C1)
 requests/                    R-0001.json and so on (C25)
 experiments/                 E-0001.json and so on (C27)
-bugs/                        what F9 saved, one folder each (C21)
+bugs/                        what F9 saved, one folder each, not in git (C21)
 ```
 
 A tool adds these when they are needed:
@@ -141,7 +141,7 @@ A tool adds these when they are needed:
 | `<game>/Assets/tuning.json` | `tools/experiment.py` (`apply`) | the numbers the game plays with. Without it: the defaults in the rules |
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
-| `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json` |
+| `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json`. Not in git |
 | `<game>/.godot/` | Godot | its cache and the built game. Not in git |
 
 The folders that are not the game hold an empty `.gdignore`, so that Godot leaves them alone.
@@ -319,6 +319,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
 | `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19). `dashboard/server.py` keeps them from the tools that it starts: a click is the person's |
 | `CLAUDE_CODE_REMOTE` | Claude Code | `true` in the cloud: there is no screen, and what is not pushed is lost |
+| `PATH`, `PATHEXT` | the computer | where the tools find `git` and `dotnet`, and which endings Windows gives a program |
 | `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet. Python 3.11 does not know it |
 
 An agent's name reaches a studio tool as `--as <role>` or `--as <role>/T-0001`, straight behind the tool's name.
