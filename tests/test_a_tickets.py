@@ -1,10 +1,22 @@
-"""Tests for tools/ticket.py: the ticket contract (C1)."""
+"""Tests for tools/ticket.py: the ticket contract (C1), who may move a ticket (C12), its number, its folder and what the log says."""
+import concurrent.futures
 import contextlib
 import io
+import json
+import os
+import subprocess
+import sys
+import threading
 import unittest
 from unittest import mock
 
-from studio_case import Base
+from studio_case import REPO, Base
+
+import factory_common as fc
+import records
+import ticket as ticket_tool
+
+FILLED = {"acceptance": ["- [ ] The ball bounces off the wall."], "out_of_scope": ["- Sound."]}
 
 
 class TicketTests(Base):
@@ -82,6 +94,326 @@ class TicketTests(Base):
             self.assertEqual(ticket.move_ticket(self.game, "T-0001", "blocked"), 1)
         self.assertTrue(err.getvalue().startswith("T-0001 was not moved: cannot write "), err.getvalue())
         self.assertEqual((path.read_bytes(), [p.name for p in path.parent.iterdir()]), (before, ["T-0001.md"]))
+
+
+class ToolCase(Base):
+    def setUp(self):
+        super().setUp()
+        self.path = self.game / "tickets" / "T-0001.md"
+
+    def run_tool(self, *argv, project=None, **env):
+        """(exit code, stdout, stderr) of the command line, for whom these variables name."""
+        argv = [str(a) for a in argv]
+        if "--project-dir" not in argv:
+            argv[1:1] = ["--project-dir", str(project or self.game)]
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+            try:
+                code = ticket_tool.main(argv)
+            except SystemExit as stop:
+                code = 0 if stop.code in (0, None) else 1
+                err.write("" if isinstance(stop.code, int) else str(stop.code))
+        return code, out.getvalue(), err.getvalue()
+
+    def move(self, stage, tid="T-0001", **env):
+        return self.run_tool("move", tid, stage, **env)
+
+    def body(self, acceptance, out_of_scope):
+        self.path.write_text("---\nid: T-0001\ntitle: X\nstage: backlog\n---\n\n# T-0001: X\n\n%s\n%s\n## Evidence\n" % (
+            acceptance, out_of_scope), encoding="utf-8", newline="\n")
+
+    def stage(self):
+        return records.split_front_matter(records.read_text(self.path))[0]["stage"]
+
+
+class ContractTests(ToolCase):
+    """C1: before anybody works on a ticket it says what is wanted, and what is not."""
+
+    def test_no_stage_is_a_way_round_it(self):
+        ticket_tool.new_ticket(self.game, "Move paddle")
+        for before in ("backlog", "blocked"):
+            self.assertEqual(self.move(before)[0], 0)
+            for stage in ("ready", "building", "review", "qa", "done"):
+                with self.subTest(before=before, stage=stage):
+                    code, out, err = self.move(stage)
+                    self.assertEqual((code, out, self.stage()), (1, "", before))
+                    self.assertIn("BLOCKED [C1] C1 ticket contract (P1): T-0001 cannot move to %s; empty section(s): Acceptance criteria, Out of scope." % stage, err)
+                    self.assertEqual(self.log()[-1]["data"], {"missing": ["Acceptance criteria", "Out of scope"], "to": stage})
+        self.assertEqual([e["type"] for e in self.log()].count("ticket.moved"), 1)  # to blocked, and to nothing else
+
+    def test_each_of_the_two_sections_is_asked_for(self):
+        said = "- it bounces\n"
+        for name, sections in (("Acceptance criteria", ("## Acceptance criteria\n", "## Out of scope\n" + said)),
+                               ("Out of scope", ("## Acceptance criteria\n" + said, "## Out of scope\n"))):
+            with self.subTest(name):
+                self.body(*sections)
+                self.assertIn("empty section(s): %s. Write them first.\n" % name, self.move("ready")[2])
+        self.body("## Acceptance criteria\n" + said, "## Out of scope\n" + said)
+        self.assertEqual(self.move("ready")[0], 0)
+
+    def test_what_says_nothing_is_no_text(self):
+        """An empty checkbox is the likeliest form of an empty section, for the template asks for checkboxes."""
+        for empty in ("", "- [ ]", "- [ ] \n- [ ]\n-", "- [x]", "* [X]\n1. [ ]\n2)", "---", "***\n_ _ _", "### Must", "  ## \n#", "\u200b", "- [ ] \u200b\ufeff\u2060", "\u3164",
+                      "\u00a0", "> ", "...", "- [ ] ?", "<!-- one\n- [ ] two -->", "<!-- a --> <!-- b -->", "| | |"):
+            with self.subTest(empty):
+                self.assertEqual(ticket_tool.c1_problems("## Acceptance criteria\n%s\n## Out of scope\n%s\n" % (empty, empty)), list(ticket_tool.REQUIRED_SECTIONS))
+
+    def test_a_comment_that_nobody_closed_goes_on(self):
+        for body in ("## Acceptance criteria\n<!-- one per line\n- [ ] it bounces\n\n## Out of scope\n- sound\n",
+                     "<!--\n## Acceptance criteria\n- it bounces\n## Out of scope\n- sound\n-->\n"):
+            self.assertEqual(ticket_tool.c1_problems(body), list(ticket_tool.REQUIRED_SECTIONS))
+        self.body("## Acceptance criteria\n<!-- one per line\n- it bounces\n", "## Out of scope\n- sound\n")
+        self.assertIn("A comment is not closed", self.move("ready")[2])
+
+    def test_whoever_writes_it_down_gets_through(self):
+        for full in ("- [ ] it bounces", "it bounces", "- [ ]it bounces", "1. it bounces", "- [x] 9:16", "### Must\n- it bounces", "\u7403\u304c\u8df3\u306d\u308b", "* 3 rallies",
+                     "- <!-- how --> it bounces", "<!-- one per line -->\n- [ ] it bounces", "> it bounces", "- - [ ] it bounces", "**it bounces**", "- [ ] 2.5"):
+            for eol in ("\n", "\r\n"):
+                with self.subTest(full, eol=eol):
+                    body = "## OUT OF SCOPE\n%s\n\n## Acceptance criteria  \n%s\n" % (full, full)
+                    self.assertEqual(ticket_tool.c1_problems(body.replace("\n", eol)), [])
+
+    def test_the_refusal_says_what_stands_in_the_way(self):
+        said, other = "- it bounces\n", "## Out of scope\n- sound\n"
+        for text, hint in (("## Acceptance criteria:\n" + said, "The heading must read exactly `## Acceptance criteria`; here it reads `## Acceptance criteria:`."),
+                           ("**Acceptance criteria**\n" + said, "here it reads `**Acceptance criteria**`."), ("### Acceptance criteria\n" + said, "`### Acceptance criteria`."),
+                           ("# Acceptance criteria (draft)\n" + said, "`# Acceptance criteria (draft)`."), ("Acceptance criteria:\n" + said, "`Acceptance criteria:`."),
+                           ("## Acceptance criteria\n\n## acceptance criteria\n" + said, "stands there 2 times, and only the first one counts."),
+                           ("## Acceptance criteria\n\n## Acceptance Criteria:\n" + said, "`## Acceptance Criteria:`."), (said, "The heading `## Acceptance criteria` is missing.")):
+            with self.subTest(text):
+                self.body(text, other)
+                err = self.move("ready")[2]
+                self.assertIn("empty section(s): Acceptance criteria. Write them first. ", err)
+                self.assertIn(hint + "\n", err)
+        self.body("## Acceptance criteria\n<!-- acceptance criteria -->\n", other)
+        self.assertTrue(self.move("ready")[2].endswith("Write them first.\n"))
+
+
+class MoveTests(ToolCase):
+    def setUp(self):
+        super().setUp()
+        ticket_tool.new_ticket(self.game, "Move paddle", **FILLED)
+
+    def test_the_builder_hands_its_ticket_on_and_does_not_finish_it(self):
+        for stage in ticket_tool.STAGES:
+            with self.subTest(stage):
+                self.assertEqual(self.move("qa")[0], 0)
+                code, out, err = self.move(stage, STUDIO_ROLE="builder")
+                if stage in ("building", "review", "blocked"):
+                    self.assertEqual((code, out, self.stage()), (0, "T-0001: qa -> %s\n" % stage, stage))
+                else:
+                    self.assertEqual((code, out, self.stage()), (1, "", "qa"))
+                    self.assertIn("BLOCKED [C12] C12 worktree isolation (P4, P2): role 'builder' moves its ticket to building, review or blocked and not to %s." % stage, err)
+                    e = self.log()[-1]
+                    self.assertEqual((e["type"], e["control"], e["actor"], e["ticket"], e["project"], e["data"]), ("control.blocked", "C12", "builder", "T-0001", "demo", {"to": stage}))
+        for role in ("qa", "reviewer", "tech-lead", "human", "system"):
+            self.move("qa")
+            self.assertEqual(self.move("done", STUDIO_ROLE=role)[0], 0, role)
+        self.assertIn("STUDIO_ROLE is set to 'bulder', which names no role", self.move("done", STUDIO_ROLE="bulder")[2])
+
+    def test_a_builder_leaves_the_tickets_of_others_alone(self):
+        code, _, err = self.move("building", STUDIO_ROLE="builder", STUDIO_TICKET="T-0002")
+        self.assertEqual((code, self.stage()), (1, "backlog"))
+        self.assertIn("BLOCKED [C12] C12 worktree isolation (P4): this builder is at work on T-0002, so it leaves T-0001 alone.", err)
+        self.assertEqual([self.move("building", STUDIO_ROLE="builder", STUDIO_TICKET="T-0001")[0], self.move("qa", STUDIO_ROLE="qa", STUDIO_TICKET="T-0002")[0]], [0, 0])
+
+    def test_two_moves_at_the_same_moment_take_turns(self):
+        """The ticket said blocked and the log, and with it the board, said review."""
+        begin = threading.Barrier(2)
+
+        def move(stage):
+            for _ in range(12):
+                begin.wait()
+                ticket_tool.move_ticket(self.game, "T-0001", stage)
+        with mock.patch("builtins.print"), concurrent.futures.ThreadPoolExecutor(2) as pool:
+            list(pool.map(move, ("review", "blocked")))
+        moved = [(e["data"]["from"], e["data"]["to"]) for e in self.log() if e["type"] == "ticket.moved"]
+        self.assertEqual(moved[-1][1], self.stage())
+        self.assertEqual([was for was, _ in moved[1:]], [now for _, now in moved[:-1]])
+
+    def test_a_ticket_that_another_command_holds_is_not_moved(self):
+        with records.locked(self.path), mock.patch.object(records, "LOCK_WAIT", 0.05):
+            with self.assertRaises(records.Busy), records.locked(self.path):
+                self.fail("two commands held the lock of one file")
+            code, _, err = self.move("ready")
+        self.assertEqual((code, err), (1, "T-0001 was not moved: another command is changing T-0001.md; nothing was written, so run this one again\n"))
+        self.assertEqual([p.name for p in self.path.parent.iterdir()], ["T-0001.md"])
+
+    def test_only_the_stage_changes(self):
+        for mark, eol in (("", "\n"), ("\ufeff", "\r\n")):
+            text = (mark + "---\nid: T-0001\nstages: many\ntitle: a: b \u2192\nstage: backlog\nstage_note: backlog\n---\nstage: backlog\n## Acceptance criteria\n- a\n"
+                    "## Out of scope\n- b\u0301\t\n\n\n").replace("\n", eol).encode("utf-8")
+            self.path.write_bytes(text)
+            with self.subTest(eol=eol):
+                self.assertEqual(self.move("ready")[0], 0)
+                self.assertEqual(self.path.read_bytes(), text.replace(b"\nstage: backlog", b"\nstage: ready", 1))
+
+    def test_a_ticket_that_is_there_already_is_not_moved(self):
+        self.move("blocked")
+        told = len(self.log())
+        self.assertEqual(self.move("blocked"), (0, "T-0001: is in stage blocked already\n", ""))
+        self.assertEqual(len(self.log()), told)
+
+    def test_a_refusal_says_what_to_do(self):
+        code, _, err = self.move("ready", tid="T-0044")
+        self.assertEqual(code, 1)
+        self.assertIn("No such ticket: ", err)
+        self.assertIn("python tools/ticket.py list --project-dir %s\n" % ticket_tool._as_typed(self.game.resolve()), err)
+        self.path.write_bytes(self.path.read_bytes().replace(b"Move paddle", b"Schl\xe4ger"))
+        code, _, err = self.move("ready")
+        self.assertEqual(code, 1)
+        self.assertIn("is not saved as UTF-8 (byte ", err)
+        self.assertIn("Save it as UTF-8 and move it again.", err)
+        for odd in ("../../x", "T-1", "t-0001", ""):
+            self.assertIn("%r is not a ticket id. Use the form T-0001." % odd, self.move("ready", tid=odd)[2])
+
+
+class LogTests(ToolCase):
+    def test_who_did_it_and_for_which_game_stands_in_the_log_that_is_kept(self):
+        del os.environ["STUDIO_EVENTS"]
+        for n, (role, named) in enumerate((("human", ()), ("qa", ("--as", "qa/T-0009")), ("reviewer", ()))):
+            env = {k: v for k, v in os.environ.items()}
+            env.update({"STUDIO_ROLE": role} if role == "reviewer" else {})
+            tid = "T-000%d" % (n + 1)
+            for words in (["new", "--project-dir", str(self.game), "--title", "Sound"], ["move", "--project-dir", str(self.game), tid, "blocked"]):
+                ran = subprocess.run([sys.executable, str(REPO / "tools" / "ticket.py"), *named, *words], capture_output=True, text=True, env=env)
+                self.assertEqual(ran.returncode, 0, ran.stderr)
+        events = [json.loads(line) for line in (self.root / "log" / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([(e["type"], e["actor"], e["project"], e["ticket"]) for e in events], [
+            (kind, role, "demo", tid) for role, tid in (("human", "T-0001"), ("qa", "T-0002"), ("reviewer", "T-0003")) for kind in ("ticket.created", "ticket.moved")])
+        self.assertEqual((events[0]["summary"], events[0]["data"]["title"], events[1]["summary"]), ("T-0001: Sound", "Sound", "T-0001: backlog -> blocked"))
+        self.assertFalse((self.root / ".studio" / "trace.jsonl").exists())
+
+    def test_a_log_that_cannot_be_written_is_said_and_stops_nothing(self):
+        self.events.mkdir()
+        code, out, err = self.run_tool("new", "--title", "Pause key")
+        self.assertEqual((code, out), (0, "T-0001\n"))
+        self.assertRegex(err, r"^NOTE T-0001 was created, but the event log has no line about it: .*events.jsonl could not be written: .*\n$")
+        code, out, err = self.move("blocked")
+        self.assertEqual((code, out, self.stage()), (0, "T-0001: backlog -> blocked\n", "blocked"))
+        self.assertRegex(err, r"^NOTE T-0001 was moved, but the event log has no line about it: ")
+
+    def test_a_title_that_the_console_lacks_stops_nothing(self):
+        title = "Schl\u00e4ger \u2192 \U0001f3d3"
+        ran = subprocess.run([sys.executable, str(REPO / "tools" / "ticket.py"), "new", "--project-dir", str(self.game), "--title", title], capture_output=True, env=self.env)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        ran = subprocess.run([sys.executable, str(REPO / "tools" / "ticket.py"), "list", "--project-dir", str(self.game)], capture_output=True,
+                             env=dict(self.env, PYTHONIOENCODING="cp1252"))
+        self.assertEqual((ran.returncode, ran.stdout.decode("utf-8").rstrip()), (0, "T-0001  backlog   " + title), ran.stderr)
+
+
+class NumberTests(ToolCase):
+    """A number is given out once: a budget, a branch and the log go by it."""
+
+    def new(self, title="A"):
+        return ticket_tool.new_ticket(self.game, title)
+
+    def test_the_number_of_a_ticket_that_was_deleted_is_not_given_out_again(self):
+        self.new(), self.new()
+        (self.game / "tickets" / "T-0002.md").unlink()
+        self.assertEqual(self.new(), "T-0003")
+        for path in (self.game / "tickets").iterdir():
+            path.unlink()
+        self.assertEqual(self.new(), "T-0004")
+
+    def test_what_the_log_says_of_others_does_not_count(self):
+        fc.emit("ticket.created", "s", project="other", ticket="T-0050")
+        fc.emit("ticket.created", "an older game with this name", project="demo", ticket="T-0040")
+        fc.emit("project.created", "made again", project="demo")
+        fc.emit("tool.used", "a command that only named it", project="demo", ticket="T-0030")
+        fc.emit("ticket.moved", "s", project="demo", ticket="T-20")
+        self.assertEqual(self.new(), "T-0001")
+        fc.emit("ticket.moved", "s", project="demo", ticket="T-0010")
+        self.assertEqual(self.new(), "T-0011")
+
+    def test_the_copies_of_its_tickets_count(self):
+        copies = self.game.parent / ".worktrees"
+        for name, inside in (("demo-T-0003", "games/demo"), ("other-T-0060", "games/other")):
+            (copies / name / inside / "tickets").mkdir(parents=True)
+            (copies / name / inside / "game.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(self.new(), "T-0004")
+        # a game with a repository of its own is the copy itself; in the studio it lies in games/<name>
+        self.assertEqual(self.game.parent.name, "g")
+        (copies / "demo-T-0003" / "g" / "demo" / "tickets").mkdir(parents=True)
+        (copies / "demo-T-0003" / "g" / "demo" / "game.json").write_text("{}", encoding="utf-8")
+        (copies / "demo-T-0003" / "g" / "demo" / "tickets" / "T-0007.md").write_text("", encoding="utf-8")
+        self.assertEqual(self.new(), "T-0008")
+
+    def test_many_at_the_same_moment_get_a_number_each(self):
+        begin = threading.Barrier(10)
+        with concurrent.futures.ThreadPoolExecutor(10) as pool:
+            given = list(pool.map(lambda n: begin.wait() is None or self.new("t%d" % n), range(10)))
+        self.assertEqual(sorted(given), ["T-%04d" % n for n in range(1, 11)])
+
+    def test_a_number_that_two_computers_gave_out_is_named_until_both_tickets_are_there(self):
+        self.new("Slower ball")
+        self.assertEqual(self.run_tool("list")[1], "T-0001  backlog   Slower ball\n")
+        fc.emit("ticket.created", "T-0001: Sound", project="demo", ticket="T-0001", data={"title": "Sound"})
+        out = self.run_tool("list")[1]
+        self.assertIn('NOTE T-0001 was made 2 times', out)
+        self.assertIn('No ticket here is called "Sound".', out)
+        self.new("Sound")
+        self.assertEqual(self.run_tool("list")[1], "T-0001  backlog   Slower ball\nT-0002  backlog   Sound\n")
+
+
+class FolderTests(ToolCase):
+    """A ticket lies in the game's own folder. Anywhere else nobody finds it, and the log would tell of another T-0001."""
+
+    def setUp(self):
+        super().setUp()
+        self.pong = self.root / "games" / "pong"
+        self.copy = self.root / "games" / ".worktrees" / "pong-T-0001" / "games" / "pong"
+        for folder in (self.pong, self.copy):
+            (folder / "docs").mkdir(parents=True)
+            (folder / "tickets").mkdir()
+            (folder / "game.json").write_text('{"slug": "pong"}', encoding="utf-8")
+            (folder / "tickets" / "T-0001.md").write_text("---\nid: T-0001\nstage: backlog\n---\n", encoding="utf-8")
+        (self.root / "studio.json").write_text(json.dumps({"projects": [{"slug": "pong", "path": "games/pong"}, {"slug": "demo", "path": str(self.game)}]}), encoding="utf-8")
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+
+    def refused(self, project):
+        before = {p: p.read_bytes() for p in self.tmp.rglob("T-*.md")}
+        said = set()
+        for words, start in ((("new", "--title", "x"), "STOP the ticket was not created: "), (("move", "T-0001", "blocked"), "STOP T-0001 was not moved: "), (("list",), "STOP ")):
+            code, out, err = self.run_tool(*words, project=project)
+            self.assertEqual((code, out), (1, ""))
+            self.assertTrue(err.startswith(start), err)
+            said.add(err.strip()[len(start):])
+        self.assertEqual({p: p.read_bytes() for p in self.tmp.rglob("T-*.md")}, before)
+        self.assertEqual((len(said), self.log()), (1, []))
+        return said.pop()
+
+    def test_a_slip_of_the_finger_names_the_games_there_are(self):
+        for project in ("games/pnog", ".", "games"):
+            with self.subTest(project):
+                said = self.refused(project)
+                self.assertIn("holds no game.json, so it is no game's folder. The games of this studio are: games/pong, %s." % ticket_tool._as_typed(self.game.resolve()), said)
+        self.assertFalse((self.root / "games" / "pnog").exists() or (self.root / "tickets").exists())
+        (self.root / "studio.json").write_text("{}", encoding="utf-8")
+        self.assertIn("This studio has no game yet.", self.refused("games/pnog"))
+        self.assertIn("cannot be a game's folder", self.refused("games/\0"))
+
+    def test_a_folder_inside_a_game_names_the_games_own(self):
+        for project in ("games/pong/docs", "games/pong/SimTests/deep", "games/pong/game.json"):
+            self.assertTrue(self.refused(project).endswith("holds no game.json. The game's own folder is games/pong."))
+        os.chdir(self.pong / "docs")
+        self.assertIn("The game's own folder is %s." % ticket_tool._as_typed(self.pong.resolve()), self.refused("."))
+
+    def test_a_tickets_copy_names_the_real_folder(self):
+        os.chdir(self.copy.parent.parent)
+        real = ticket_tool._as_typed(self.pong.resolve())
+        self.assertIn(self.root.resolve().as_posix(), real)  # games/pong alone would lead into the copy again
+        for project in ("games/pong", ".", str(self.copy), "games/pong/tickets"):
+            with self.subTest(project):
+                self.assertTrue(self.refused(project).endswith("lies in the copy of T-0001, and a ticket is kept in the game's own folder: %s." % real))
+        # a game with a repository of its own, whose folder is not called as the game is: studio.json knows it
+        (self.game / "game.json").write_text('{"slug": "Demo"}', encoding="utf-8")
+        own = self.game.parent / ".worktrees" / "Demo-T-0001"
+        own.mkdir(parents=True)
+        self.assertIn("in the game's own folder: %s." % ticket_tool._as_typed(self.game.resolve()), self.refused(own))
+        own = self.game.parent / ".worktrees" / "nobody-T-0001"
+        own.mkdir(parents=True)
+        self.assertTrue(self.refused(own).endswith("and a ticket is kept in the game's own folder."))
 
 
 if __name__ == "__main__":

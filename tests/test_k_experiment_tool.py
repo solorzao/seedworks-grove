@@ -11,6 +11,8 @@ import hashlib
 import io
 import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -33,6 +35,8 @@ import request_schema  # noqa: E402
 import ticket  # noqa: E402
 
 QA = REPO / ".claude" / "agents" / "qa.md"
+SKILL = REPO / ".claude" / "skills" / "run-experiment" / "SKILL.md"
+EXAMPLE = SKILL.parent / "examples" / "pong-rally-length.md"
 LEFT_OUT = shutil.ignore_patterns("bin", "obj", ".godot", ".studio")
 DEFAULTS = {"ai_dead_zone": 1500, "ball_max_speed": 2200, "ball_speed_per_hit": 60,
             "ball_start_speed": 1000, "paddle_speed": 1200}
@@ -515,8 +519,7 @@ class NewTests(ToolBase):
         rc, out, err = self.cli("new", "--ask", "q")
         self.assertEqual((rc, out), (1, ""))
         self.assertEqual(self.snapshot(), before)
-        skill = (REPO / ".claude" / "skills" / "run-experiment" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("| `" + err.split("A.cs")[0], skill)
+        self.assertIn("| `" + err.split("A.cs")[0], SKILL.read_text(encoding="utf-8"))
 
     def test_real_runner_turns_a_crash_into_a_failed_result(self):
         for error in (OSError("no exec"), subprocess.TimeoutExpired("dotnet", 5)):
@@ -2360,7 +2363,7 @@ class InterruptedTests(ToolBase):
     TOLD = "holds E-0001's pick, but E-0001 is not noted as applied"
 
     def test_the_skill_knows_the_line_of_a_cut_off_apply(self):
-        self.assertIn(self.TOLD, (REPO / ".claude" / "skills" / "run-experiment" / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertIn(self.TOLD, SKILL.read_text(encoding="utf-8"))
 
     @unittest.skipUnless(QA.is_file(), "there is no .claude/agents/qa.md")
     def test_the_qa_agent_knows_the_line_of_a_cut_off_apply(self):
@@ -3047,6 +3050,18 @@ class TicketTests(Base):
         self.assertNotIn("experiment_ref", meta)
 
 
+class QuotedCommandTests(ToolBase):
+    def test_the_tool_takes_every_command_the_skill_quotes(self):
+        """An option it does not know ends the program (argparse). These commands name no game, so nothing else happens."""
+        lines = re.findall(r"`python tools/experiment\.py ([^`]+)`", SKILL.read_text(encoding="utf-8"))
+        self.assertEqual({line.split()[0] for line in lines},
+                         {"list", "new", "check", "approve", "run", "shortlist", "decide", "abandon"})
+        for line in lines:
+            with self.subTest(line):
+                rc, out, err = self.call(experiment.main, shlex.split(line.replace("<game>", "nowhere").replace("<id>", "E-0001")))
+                self.assertEqual((rc, out, err), (1, "", "STOP nowhere is not a directory, so it cannot be a game\n"))
+
+
 class NewGameTests(Base):
     def test_the_template_has_no_experiment_and_plays_the_defaults(self):
         self.assertEqual(list((TEMPLATE / "experiments").glob("E-*.json")), [])
@@ -3108,7 +3123,7 @@ class RealDotnetTests(Base):
             "{ System.Console.WriteLine(\"{}\"); return 0; } } }\n", encoding="utf-8")
         shutil.copy(self.game / "swap.txt", self.game / "Directory.Build.targets")
         (self.game / "Directory.Build.rsp").write_text(
-            "-p:CustomAfterMicrosoftCommonTargets=%s\n" % (self.game / "swap.txt").as_posix(), encoding="utf-8")
+            '-p:CustomAfterMicrosoftCommonTargets="%s"\n' % (self.game / "swap.txt").as_posix(), encoding="utf-8")
         # A run by hand does read them, and the build it leaves in SimTests/ must not be taken for the game either.
         by_hand = subprocess.run(["dotnet", "run", "--project", "SimTests"], cwd=str(self.game), capture_output=True, text=True, timeout=600)
         self.assertEqual(by_hand.stdout.strip(), "{}", by_hand.stderr)
@@ -3230,6 +3245,50 @@ class RealDotnetTests(Base):
         rc, out, err = self.run_cli("check")
         self.assertEqual((rc, err), (1, ""))
         self.assertIn("PROBLEM tuning.json differs from E-0002's applied values (paddle_speed)", out)
+
+    def test_the_skills_worked_example_is_what_the_tools_print(self):
+        """Its commands, typed one after the other in a new game, print what stands below them, to the last number."""
+        text, typed = EXAMPLE.read_text(encoding="utf-8").replace("games/feel-test", "games/pong-exp"), []
+
+        def said(line, *more):
+            typed.append(line)
+            tool, rest = re.fullmatch(r"python tools/(experiment|ticket|checks)\.py (.*)", line).groups()
+            out = io.StringIO()
+            with contextlib.chdir(self.root), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                {"experiment": experiment, "ticket": ticket, "checks": checks}[tool].main(shlex.split(rest) + list(more))
+            return out.getvalue().replace(str(self.root.resolve()), "/...").replace("\\", "/")
+
+        def shown(*lines):
+            lines = ["python tools/experiment.py " + line.replace("GAME", "--project-dir games/pong-exp") for line in lines]
+            self.assertIn("```\n%s\n```\n\n```\n%s```\n" % ("\n".join(lines), "".join(map(said, lines))), text)
+
+        shown("list GAME", 'new GAME --ask "rallies end too fast"')
+        draft, tuning = [json.loads(block) for block in re.findall(r"(?s)```json\n(\{.*?)```", text)]
+        self.assertEqual(self.record(), dict(draft, fixed={"seeds": list(range(1, 21)), "ticks": draft["fixed"]["ticks"]}))
+        plan = json.loads("{%s}" % re.search(r'(?s)```json\n("variants".*?)```', text).group(1))
+        self.fill("E-0001", **plan)
+        shown("check GAME E-0001")
+        self.fill("E-0001", variants=[v for v in plan["variants"] if v["id"] != "b"])  # "drop b"
+        shown("check GAME E-0001")
+        shown("approve GAME E-0001", "run GAME E-0001")
+        shown("shortlist GAME E-0001 a d")
+        shown("play-file GAME E-0001 a")
+        reason = "a keeps the serve lively and the rally still gets going; d felt sleepy at the start"
+        shown('decide GAME E-0001 a --reason "%s"' % reason)
+        exp, flat = self.record(), " ".join(text.split())
+        for field in ("status", "shortlist", "decision", "ticket", "applied"):
+            self.assertIn('`"%s": %s`' % (field, json.dumps(exp[field])), flat)
+        written = (self.game / "tickets" / "T-0001.md").read_text(encoding="utf-8").splitlines()
+        for line in re.search(r"(?s)```markdown\n(.*?)```", text).group(1).splitlines():
+            self.assertIn(line, written)
+        shown("apply GAME E-0001")
+        commands = ["python tools/ticket.py move --project-dir games/pong-exp T-0001 building",
+                    "python tools/experiment.py apply --project-dir games/pong-exp E-0001", "python tools/checks.py games/pong-exp"]
+        self.assertIn("```\n%s\n```\n\n```\n%s" % ("\n".join(commands), said(commands[0]) + said(commands[1])), text)
+        for line in said(commands[2], "--controls", "C27").splitlines():  # the other checks have tests of their own
+            self.assertIn("\n%s\n" % line, text)
+        self.assertEqual(json.loads(self.tuning.read_text(encoding="utf-8")), tuning)
+        self.assertEqual(typed, [line for line in text.splitlines() if line.startswith("python tools/")])  # every one of them
 
     def test_approve_refuses_a_value_the_game_cannot_run_with(self):
         self.assertEqual(self.cli("new", "--ask", "can the paddles stand still"), "E-0001\n")

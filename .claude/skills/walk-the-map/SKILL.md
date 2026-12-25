@@ -368,10 +368,7 @@ want to say yet, give the next step: see "After a mark, a walk or a stop".
 
 Every refusal is exit code 1, changes nothing, and starts with `STOP` or `BLOCKED`. Never
 work around one, and never pass a raw tool line to the person: say what it means. The lines
-below are from real runs, except `STOP the studio's game map cannot be used: ...` and the two
-`STOP ... was not changed: ...` lines about a reason and about another command, which are
-written from the tool's message strings. `...` stands for the control's name at the start of
-the line.
+below are from real runs. `...` stands for the control's name at the start of the line.
 
 | Tool output | Meaning | Do |
 |---|---|---|
