@@ -1,15 +1,24 @@
 """Shared helpers for the factory's own scripts (hooks and tools).
 
-Controls: C16 (event log: emit with a fallback writer), supports C1, C5, C14, C24.
+Controls: C16 (event log: emit with a fallback writer), C12 (guards_seen), supports C1, C5, C14, C19, C24.
 Principles: P5 (everything leaves evidence), P3 (enforce, don't ask).
 
 emit() uses tools/studio_events.py when it imports and works. If it does not
 (missing, broken, or raising), the same JSON line is appended directly, per the
-schema in PLAN.md. emit() never raises: evidence must not break the session.
+schema in docs/layout.md. emit() never raises: evidence must not break the session.
+
+Who is asking. A builder can be a session of its own, with STUDIO_ROLE set, or an ordinary agent
+of any session. A hook sees which agent makes a call: `asker` reads it from what the hook is given.
+A studio tool that an agent starts from the shell cannot see it, so hooks/shell_guard.py writes it
+into the command: `python tools/ticket.py --as qa/T-0001 move ...`. Importing this module takes
+those two words out of sys.argv again and sets STUDIO_ROLE and STUDIO_TICKET, so every tool only has
+to import it before it reads its arguments, and goes on asking `current_role`.
 """
+import collections
 import datetime
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -27,6 +36,11 @@ _ALONE = ("ImportDirectoryBuildProps=false", "ImportDirectoryBuildTargets=false"
           "DiscoverEditorConfigFiles=false", "DiscoverGlobalAnalyzerConfigFiles=false")
 DOTNET_BUILD_ALONE = ("-noAutoResponse",) + tuple("-p:" + p for p in _ALONE)
 DOTNET_RUN_ALONE = tuple("--property:" + p for p in _ALONE)  # `dotnet run` has no -noAutoResponse: build first, then run
+# The events that go to the trace and not to the log that is kept. Keep in step with studio_events.TRACE_TYPES.
+TRACE_TYPES = ("tool.used", "agent.started", "agent.stopped", "check.run", "control.blocked", "budget.exceeded")
+_TICKET = r"T-[0-9]{4,}"
+_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}")  # how _now() begins; such texts sort by time
+_COPY = re.compile(r"[.]worktrees[\\/]+([A-Za-z0-9._-]+?)-(%s)(?![0-9])" % _TICKET)  # a ticket's copy, in a path or a command
 # shutil.which on Windows looks in the folder a tool is started from before it looks on PATH, unless this is set (Python
 # 3.12 and later): a dotnet.cmd left in a game's folder would answer for dotnet, and say that every test passed.
 os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
@@ -60,10 +74,22 @@ def studio_root():
 
 
 def events_path():
+    """The log of what was decided and done, kept in git."""
     env = os.environ.get("STUDIO_EVENTS")
     if env:
         return Path(env)
-    return studio_root() / ".studio" / "events.jsonl"
+    return studio_root() / "log" / "events.jsonl"
+
+
+def trace_path():
+    """The log of what can be measured again: tool calls, checks, blocks, who is at work. Not kept in git.
+
+    With STUDIO_EVENTS set and STUDIO_TRACE not, both are that one file.
+    """
+    env = os.environ.get("STUDIO_TRACE") or os.environ.get("STUDIO_EVENTS")
+    if env:
+        return Path(env)
+    return studio_root() / ".studio" / "trace.jsonl"
 
 
 def load_studio_json():
@@ -148,6 +174,104 @@ def unknown_role():
     return raw if role and role not in ACTORS else None
 
 
+def _take_as():
+    """Take `--as <role>` or `--as <role>/T-0001` out of sys.argv and into the environment.
+
+    Only as the first argument, where the hook writes it. A role that is not known is the builder, as everywhere. It can
+    make a session stricter and never the reverse: a session that is the builder's stays that.
+    """
+    if len(sys.argv) < 3 or sys.argv[1] != "--as":
+        return
+    role, _, ticket = sys.argv[2].partition("/")
+    del sys.argv[1:3]
+    if current_role() != "builder":
+        os.environ["STUDIO_ROLE"] = role.strip() or "builder"
+    if re.fullmatch(_TICKET, ticket) and not os.environ.get("STUDIO_TICKET"):
+        os.environ["STUDIO_TICKET"] = ticket
+
+
+Asker = collections.namedtuple("Asker", "role ticket project agent_id agent_type session_id")
+
+
+def copy_of(*texts):
+    """(slug, ticket) of the first ticket's copy named in one of the texts (a path, a command), else (None, None)."""
+    for text in texts:
+        found = _COPY.search(text) if isinstance(text, str) else None
+        if found:
+            return found.group(1), found.group(2)
+    return None, None
+
+
+def asker(payload):
+    """Who makes the call that a hook is told about: an Asker. Never raises.
+
+    role: STUDIO_ROLE, or what kind of agent it is (agent_type), whichever is stricter: when either says builder it is the
+    builder. An agent that is none of the studio's is held to the builder's rules in a ticket's copy, and is "system"
+    elsewhere: it is not the person. The conversation itself, with no STUDIO_ROLE, is the human.
+    ticket: STUDIO_TICKET, else the copy of a ticket that the call names or runs in, else the ticket this agent worked
+    on last (the trace knows it). project: the game's slug, as project_slug gives it, or from the name of that copy.
+    """
+    payload = payload if isinstance(payload, dict) else {}
+    tool_input = payload.get("tool_input")
+    tool_input = tool_input if isinstance(tool_input, dict) else {}
+
+    def text(value):
+        return value if isinstance(value, str) and value else None
+    agent_id, agent_type = text(payload.get("agent_id")), text(payload.get("agent_type"))
+    target = text(tool_input.get("file_path")) or text(tool_input.get("notebook_path"))
+    cwd = text(payload.get("cwd"))
+    slug, in_copy = copy_of(target, text(tool_input.get("command")), cwd)
+    ticket = os.environ.get("STUDIO_TICKET") or in_copy
+    if not ticket and agent_id:
+        slug, ticket = _last_ticket(agent_id)
+    role = current_role()
+    if role != "builder" and (agent_id or agent_type):
+        kind = (agent_type or "").rsplit(":", 1)[-1].strip().lower()  # an agent of a plugin is called plugin:name
+        if kind in ACTORS and kind not in ("human", "system"):
+            role = kind
+        elif in_copy:
+            role = "builder"
+        elif role == "human":
+            role = "system"
+    project = os.environ.get("STUDIO_PROJECT") or slug or project_slug(target or cwd)
+    return Asker(role, ticket, project, agent_id, agent_type, text(payload.get("session_id")))
+
+
+def _last_ticket(agent_id):
+    """(project, ticket) of the last call of this agent that had a ticket, else (None, None)."""
+    for event in reversed(_read(trace_path())):
+        data = event.get("data")
+        if isinstance(data, dict) and data.get("agent_id") == agent_id and isinstance(event.get("ticket"), str):
+            project = event.get("project")
+            return (project if isinstance(project, str) and project != "studio" else None), event["ticket"]
+    return None, None
+
+
+def note_guards(session_id):
+    """Leave a mark that the guards run in this session (hooks/shell_guard.py calls it before every command)."""
+    if isinstance(session_id, str) and re.fullmatch(r"[A-Za-z0-9-]{1,100}", session_id):
+        mark = trace_path().parent / "sessions" / session_id
+        if not mark.exists():
+            mark.parent.mkdir(parents=True, exist_ok=True)
+            mark.touch()
+
+
+def guards_seen():
+    """None when this program may rely on the guards, else a sentence that says why not (C12).
+
+    Outside Claude Code nobody needs them: the person works alone. Inside, the hooks of this very session must have left
+    their mark. They do not run when Claude Code was started in another folder, or in the cloud with more than one repository.
+    """
+    if not os.environ.get("CLAUDECODE"):
+        return None
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID") or ""
+    if re.fullmatch(r"[A-Za-z0-9-]{1,100}", session) and (trace_path().parent / "sessions" / session).exists():
+        return None
+    return ("the studio's guards do not run in this session, so nothing would keep a builder away from the tests. Start "
+            "Claude Code in the studio's own folder (%s); in the cloud, start a session with this one repository and add no "
+            "other" % studio_root())
+
+
 def role_note():
     """What a builder refusal adds when STUDIO_ROLE is set and names no role; "" otherwise.
 
@@ -194,7 +318,7 @@ def emit(type, summary, *, project="studio", actor="system", ticket=None,
     except Exception:
         pass
     try:
-        path = events_path()
+        path = trace_path() if type in TRACE_TYPES else events_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         _append_line(path, (json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
     except Exception:
@@ -275,15 +399,12 @@ def _append_line(path, line_bytes):
         os.close(fd)
 
 
-def read_events_raw():
-    """Tolerant read of the event log (used by budget_guard without depending on B).
-
-    A line that is not JSON is passed over, and so is one with bytes that are not UTF-8 (a
-    line torn by two writers): errors="replace" lets every other line still be read.
-    """
+def _read(path):
+    """The events of one file. A line that is not JSON is passed over, and so is one with bytes that are not UTF-8 (a line
+    torn by two writers): errors="replace" lets every other line still be read."""
     out = []
     try:
-        with open(events_path(), "r", encoding="utf-8-sig", errors="replace") as fh:
+        with open(path, "r", encoding="utf-8-sig", errors="replace") as fh:
             for line in fh:
                 line = line.strip()
                 if not line:
@@ -297,3 +418,33 @@ def read_events_raw():
     except OSError:
         pass
     return out
+
+
+def _with_time(events):
+    """[(time, event)]. A line without a time that can be read has that of the line it stands behind."""
+    keyed, last = [], ""
+    for event in events:
+        ts = event.get("ts")
+        if isinstance(ts, str) and _TIME.match(ts):
+            last = ts
+        keyed.append((last, event))
+    return keyed
+
+
+def in_order(*logs):
+    """The events of one or more logs in the order of time. Keep in step with studio_events.in_order.
+
+    The two files are written side by side. And two machines may have written to the kept one at the same time: git then
+    puts one's lines behind the other's.
+    """
+    keyed = [pair for events in logs for pair in _with_time(events)]
+    return [event for _, event in sorted(keyed, key=lambda pair: pair[0])]
+
+
+def read_events_raw():
+    """Every event of both logs, in the order of time (used by the hooks without depending on studio_events)."""
+    kept, trace = events_path(), trace_path()
+    return in_order(_read(kept)) if kept == trace else in_order(_read(kept), _read(trace))
+
+
+_take_as()

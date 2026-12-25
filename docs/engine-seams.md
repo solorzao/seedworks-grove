@@ -8,10 +8,10 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 ## Copied without a change
 
 - `PRINCIPLES.md`
-- `tools/`: `experiment_schema.py`, `factory_common.py`, `map_schema.py`, `records.py`,
-  `request_schema.py`, `studio_events.py`. `checks.py` imports them.
+- `tools/`: `experiment_schema.py`, `map_schema.py`, `records.py`, `request_schema.py`. `checks.py`
+  imports them.
 - `templates/docs/`: the blank documents of a new game.
-- `tests/`: `test_b_events.py`, `test_d_fallback_append.py`, `test_k_experiment_schema.py`
+- `tests/`: `test_d_fallback_append.py`, `test_k_experiment_schema.py`
 - The sample tape and its expected result. The same final state is the proof that the rules did not change.
 
 ## Copied and changed
@@ -23,6 +23,8 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 | `tools/game_schema.py` | The engine is `godot`, and `godot_version` must be exact, such as `4.8.0`. The Unity version and render pipeline are gone. |
 | `tests/test_c_checks.py` | Follows those changes. |
 | `tools/ticket.py`, `tools/catalog_schema.py` | The kind of check called `unity-test` is `godot-test` here. |
+| `tools/factory_common.py`, `tools/studio_events.py`, `tests/test_b_events.py` | Two log files, of which one is kept in git, read as one in the order of time. `asker` tells a hook which agent makes a call; `--as` tells a tool. `guards_seen` says whether the hooks run in this session. |
+| `hooks/protect_tests.py` | Godot's own files instead of Unity's. The builder may be an ordinary agent, and then writes only in the copy of its ticket. Nobody edits the event log. `StudioPlay` is gone: those files lie in `.studio/play/`. |
 | `tests/studio_case.py`, `tests/test_a_tickets.py` | The first parts of `test_a_factory.py`: the small studio that tests work in, and the tests of tickets. |
 
 The simulation is held to C# 9, as in Seedworks Studio. Godot allows newer C#, but the lint in C7
