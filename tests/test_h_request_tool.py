@@ -295,6 +295,7 @@ class NewTests(ToolBase):
     def test_new_creates_requests_dir_when_missing(self):
         shutil.rmtree(self.rdir)
         self.assertEqual(self.new(), "R-0001")
+        self.assertEqual((self.rdir / ".gdignore").read_bytes(), b"")  # so that Godot leaves the folder alone
 
     def test_new_cli_prints_only_the_id(self):
         rc, out, err = self.cli("new", "--project-dir", str(self.game), "--ask", "better lighting")
@@ -710,6 +711,404 @@ class WhatWasReadTests(ToolBase):
         for value in (None, {}, [1.5, True, "half \ud83d", "\u65e5"], {"b": {"d": 1, "c": [2]}, "a": ""}):
             self.assertRegex(records.fingerprint(value), r"^[0-9a-f]{64}$")
         self.assertEqual(len({records.fingerprint(v) for v in (1, "1", [1], {"1": 1}, True, None)}), 6)
+
+
+class WhatWasApprovedTests(ToolBase):
+    """The yes counts for what it was given to: `approve` keeps the digest of the record's content, and tickets are made
+    for nothing else."""
+
+    def test_a_status_written_by_hand_makes_no_tickets(self):
+        rid = self.new()
+        self.put(rid, dict(self.fill(rid), status="approved"))
+        for role in (None, "qa"):
+            if role:
+                os.environ["STUDIO_ROLE"] = role
+            self.assert_blocked(request_tool.make_tickets, rid, "R-0001 cannot have tickets made: it says that it is approved, "
+                                                                "but `request.py approve` did not write that")
+        os.environ.pop("STUDIO_ROLE")
+        rc, out, err = self.cli("check", "--project-dir", str(self.game))
+        self.assertEqual((rc, err), (1, ""))
+        self.assertNotIn("request.py tickets", out)  # nothing on the screen may make the tickets that nobody wanted
+        self.put(rid, dict(self.read(rid), status="draft"))  # what the message says
+        self.assertEqual(self.call(request_tool.approve, self.game, rid)[0], 0)
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game)), (0, "requests ok\n", ""))
+
+    def test_an_outcome_written_in_after_the_yes_gets_no_ticket(self):
+        rid = self.approved()
+        shop = {"outcome": "The game has a shop.", "check": "human", "evidence": "Playtest note."}
+        self.put(rid, dict(self.read(rid), done_when=DONE_WHEN + [shop]))
+        self.assert_blocked(request_tool.make_tickets, rid, "R-0001 cannot have tickets made: it was changed after the person "
+                                                            "approved it")
+        rc, out, err = self.cli("check", "--project-dir", str(self.game))
+        self.assertEqual((rc, out, err), (1, "PROBLEM R-0001: was changed after the person approved it: put it back as it was, or "
+                                             "let the person approve a new request that supersedes it\n", ""))
+        self.put(rid, dict(self.read(rid), done_when=DONE_WHEN))
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game)), (0, "requests ok\n", ""))
+
+    def test_check_names_the_version_that_approve_can_be_held_to(self):
+        rid, check = self.new(), ("check", "--project-dir", str(self.game), "R-0001", "--fingerprint")
+        self.assertNotIn("fingerprint", self.cli(*check)[1])  # not ready: there is nothing to decide yet
+        seen = records.fingerprint(self.fill(rid))
+        self.assertEqual(self.cli(*check), (0, "R-0001: ready to approve\nR-0001: fingerprint %s\n" % seen, ""))
+        self.fill(rid, goal="Everything glows.")
+        self.assert_blocked(lambda game, r: self.cli_rc("approve", "--project-dir", str(game), r, "--expect", seen), rid,
+                            "it changed after it was read")
+        self.fill(rid)
+        self.assertEqual(self.cli("approve", "--project-dir", str(self.game), rid, "--expect", seen)[0], 0)
+
+    def cli_rc(self, *argv):
+        return request_tool.main(list(argv))
+
+    def test_a_draft_written_over_an_approval_is_not_approved_a_second_time(self):
+        rid = self.new()
+        draft = self.fill(rid)
+        self.assertEqual(self.call(request_tool.approve, self.game, rid)[0], 0)
+        whole = self.path(rid).read_bytes()
+        for tickets in ([], ["T-0001"]):  # an agent that still had the draft open writes it once more
+            self.put(rid, dict(draft, goal="Softer light.", tickets=tickets))
+            self.assert_blocked(request_tool.approve, rid, "R-0001 cannot be approved: tickets were made for it already "
+                                                           "(T-0001, T-0002), so it was approved once and then written over")
+            rc, out, err = self.cli("check", "--project-dir", str(self.game))
+            self.assertEqual((rc, err), (1, ""))
+            self.assertIn("PROBLEM R-0001: is a draft, but tickets were made for it already (T-0001, T-0002)", out)
+            self.assertIn("DRAFT R-0001: not ready to approve (1 thing missing)", out)
+        self.path(rid).write_bytes(whole)  # the first way out
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game)), (0, "requests ok\n", ""))
+        self.put(rid, draft)  # and the second one
+        self.assertEqual(self.call(request_tool.reject, self.game, rid)[0], 0)
+        for tid in ("T-0001", "T-0002"):
+            self.assertEqual(self.call(ticket.move_ticket, self.game, tid, "blocked")[0], 0)
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game)), (0, "requests ok\n", ""))
+
+
+class Gone(BaseException):
+    """Stands for a program that is ended from outside: nothing that would tidy up gets to run."""
+
+
+class CutOffTests(ToolBase):
+    """An approval that is stopped half way. Ended from outside, it leaves something that `check` sees and one command
+    finishes; with Ctrl-C it is undone like after any other failure."""
+
+    @contextlib.contextmanager
+    def stopped_after(self, nth, error):
+        """Raise error right after change number nth on the disk: a file put in its place, a file made, an event written."""
+        seen = []
+
+        def after(real):
+            def go(*args, **kw):
+                result = real(*args, **kw)
+                seen.append(1)
+                if len(seen) == nth:
+                    raise error
+                return result
+            return go
+        with mock.patch("os.replace", after(os.replace)), mock.patch.object(records, "write_new", after(records.write_new)), \
+                mock.patch.object(factory_common, "emit", after(factory_common.emit)):
+            yield
+
+    def test_one_command_finishes_a_replacing_approval_wherever_it_ended(self):
+        finish = ("tickets", "--project-dir", str(self.game), "R-0002")
+        for nth in range(1, 40):
+            self.start_over()
+            first = self.approved()
+            second = self.new("even better lighting")
+            self.fill(second, supersedes=first)
+            try:
+                with self.stopped_after(nth, Gone()):
+                    self.assertEqual(self.call(request_tool.approve, self.game, second)[0], 0)
+                break  # it was through before change nth
+            except Gone:
+                pass
+            with self.subTest(ended_after_change=nth):
+                over = self.read(first)["status"] == "superseded"  # the last file that is written
+                rc, out, _ = self.cli("check", "--project-dir", str(self.game))
+                self.assertEqual(rc, 0 if over else 1, out)
+                self.assertEqual([line for line in out.splitlines() if "`request.py tickets R-0002`" not in line],
+                                 ["requests ok"] if over else [])
+                self.assertEqual(self.cli(*finish)[0], 0)
+                self.assertEqual(self.cli("check", "--project-dir", str(self.game)), (0, "requests ok\n", ""))
+                self.assertEqual([self.read(r)["status"] for r in (first, second)], ["superseded", "approved"])
+                self.assertEqual(self.stages(), {"T-0001": "blocked", "T-0002": "blocked", "T-0003": "backlog", "T-0004": "backlog"})
+                self.assertEqual(self.cli(*finish), (0, "R-0002 already has tickets: T-0003, T-0004\n", ""))
+        self.assertGreater(nth, 12)
+
+    def test_ctrl_c_is_undone(self):
+        for nth in range(1, 40):
+            self.start_over()
+            rid = self.new()
+            self.fill(rid)
+            before = self.snapshot()
+            try:
+                with self.stopped_after(nth, KeyboardInterrupt()):
+                    rc, out, err = self.cli("approve", "--project-dir", str(self.game), rid)
+            except KeyboardInterrupt:
+                self.fail("nothing caught the Ctrl-C after change %d" % nth)
+            if rc == 0:
+                break
+            with self.subTest(stopped_after_change=nth):
+                self.assertEqual(rc, 1)
+                self.assertNotIn("Traceback", err)
+                if self.events_of("request.approved"):  # done and logged: nothing is left to undo
+                    self.assertIn("STOP R-0001: stopped with Ctrl-C; `request.py check` says whether something is left to do", err)
+                    self.assertEqual(self.cli("check", "--project-dir", str(self.game)), (0, "requests ok\n", ""))
+                    continue
+                self.assertIn("STOP R-0001 was not approved: ", err)
+                self.assertIn("stopped with Ctrl-C", err)
+                self.assertEqual(self.snapshot(), before)
+                self.assertEqual(self.call(request_tool.approve, self.game, rid)[0], 0)
+        self.assertGreater(nth, 7)
+
+    def test_a_replaced_request_that_cannot_be_written_is_reported_with_the_way_on(self):
+        first = self.approved()
+        second = self.new("even better lighting")
+        self.fill(second, supersedes=first)
+        real = request_tool._replace
+
+        def held(path, data):
+            if path.name == first + ".json":
+                raise PermissionError(13, "another program holds it")
+            real(path, data)
+        with mock.patch.object(request_tool, "_replace", held):
+            rc, out, err = self.call(request_tool.approve, self.game, second)
+        self.assertEqual((rc, err), (0, ""))  # the person's yes stands
+        self.assertIn("R-0002: approved\n", out)
+        self.assertIn("run `request.py tickets R-0002` when it can\n", out)
+        self.assertEqual(self.events_of("request.superseded"), [])
+        rc, out, err = self.call(request_tool.make_tickets, self.game, second)
+        self.assertEqual((rc, out, err), (0, "R-0002 already has tickets: T-0003, T-0004\nR-0001: superseded by R-0002\n"
+                                             "R-0001: T-0001 was already blocked\nR-0001: T-0002 was already blocked\n", ""))
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game)), (0, "requests ok\n", ""))
+
+    def test_tickets_of_a_replaced_request_that_were_opened_again_are_blocked_again(self):
+        first = self.approved()
+        second = self.approved("even better lighting", supersedes=first)
+        self.assertEqual(self.call(ticket.move_ticket, self.game, "T-0002", "backlog")[0], 0)
+        rc, out, _ = self.cli("check", "--project-dir", str(self.game))
+        self.assertEqual((rc, out), (1, "PROBLEM R-0001: is superseded, but still has open tickets (T-0002); run `request.py "
+                                        "tickets R-0002` to block them\n"))
+        self.assertEqual(self.call(request_tool.make_tickets, self.game, second)[0], 0)
+        self.assertEqual(self.stages()["T-0002"], "blocked")
+
+
+class NotInTheLogTests(ToolBase):
+    """What was done and did not get into the event log is said, on the way that reaches the person: the page shows them
+    what a command that went well wrote on stdout."""
+
+    def held(self):
+        self.events.unlink(missing_ok=True)
+        self.events.mkdir()  # stands for a log that another program holds, or a disk that is full
+
+    def test_every_decision_says_that_it_is_not_in_the_log(self):
+        said = "%s: this counts, but it is not in the event log: "
+        first, other = self.approved(), self.new("more juice")
+        self.held()
+        rid, out, err = self.call(request_tool.new_request, self.game, "even better lighting")
+        self.assertEqual((rid, out), ("R-0003", ""))
+        self.assertTrue(err.startswith(said % rid), err)  # `new` prints the id alone on stdout
+        rc, out, err = self.call(request_tool.reject, self.game, other)
+        self.assertEqual((rc, err, out.splitlines()[0]), (0, "", "R-0002: rejected"))
+        self.assertTrue(out.splitlines()[1].startswith(said % other), out)
+        self.fill(rid, supersedes=first)
+        rc, out, err = self.call(request_tool.approve, self.game, rid)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual([line for line in out.splitlines() if " not in the event log" not in line],
+                         ["R-0003: approved", "R-0003: created T-0003, T-0004", "R-0001: superseded by R-0003",
+                          "R-0001: blocked T-0001, T-0002"])
+        self.assertEqual(len([line for line in out.splitlines() if line.startswith((said % rid, said % first))]), 2)
+        self.ticket_path("T-0003").unlink()
+        self.assertIn(said % rid, self.call(request_tool.make_tickets, self.game, rid)[1])
+        draft = self.new("less light")
+        self.use_renderer("mobile")
+        self.assertIn(said % draft, self.call(request_tool.refresh_facts, self.game, draft)[1])
+
+    def test_nothing_is_said_when_it_is_there(self):
+        rid = self.new()
+        self.fill(rid)
+        rc, out, err = self.call(request_tool.approve, self.game, rid)
+        self.assertEqual((rc, out, err), (0, "R-0001: approved\nR-0001: created T-0001, T-0002\n", ""))
+
+
+class NumberTests(ToolBase):
+    """A number is given out once, also when the file of its request is gone."""
+
+    def test_a_deleted_request_keeps_its_number(self):
+        self.approved()
+        self.path("R-0001").unlink()
+        self.assertEqual(self.new("a menu"), "R-0002")  # the log knows R-0001, and two tickets name it
+        self.path("R-0002").unlink()
+        self.assertEqual(self.new("a menu"), "R-0003")  # only the log
+        self.start_over()
+        (self.game / "tickets").mkdir()
+        self.ticket_path("T-0001").write_text("---\nid: T-0001\nrequest_ref: R-0007\n---\n", encoding="utf-8")
+        self.assertEqual(self.new("a menu"), "R-0008")  # only the ticket
+
+    def test_only_this_game_counts_and_only_since_it_was_begun(self):
+        for project, kind, rid in (("godot-game", "request.created", "R-0009"), ("godot-game", "project.created", None),
+                                   ("godot-game", "request.created", "R-0002"), ("another", "request.created", "R-0050"),
+                                   ("godot-game", "request.created", ["R-0051"]), ("godot-game", "ticket.created", "R-0052")):
+            factory_common.emit(kind, "x", project=project, data={"request": rid})
+        self.assertEqual(self.new(), "R-0003")
+
+
+class WhichFolderTests(ToolBase):
+    """A request belongs to a game's own folder: a folder that is none is refused, and so is a ticket's copy when
+    something would be written."""
+
+    WRITING = (["new", "--ask", "x"], ["approve", "R-0001"], ["reject", "R-0001"], ["refresh-facts", "R-0001"], ["tickets", "R-0001"])
+    READING = (["facts"], ["topics"], ["check"], ["check", "R-0001"], ["list"])
+
+    def games(self, *paths):
+        path = self.root / "studio.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text(encoding="utf-8")),
+                                        projects=[{"slug": Path(p).name, "path": p} for p in paths])), encoding="utf-8")
+
+    def test_a_folder_that_is_no_game(self):
+        self.games("games/pong", "games/tetris")
+        for folder in (self.root, self.game / "Assets", self.root / "games"):
+            folder.mkdir(exist_ok=True)
+            for argv in self.WRITING + self.READING:
+                rc, out, err = self.cli(argv[0], "--project-dir", str(folder), *argv[1:])
+                self.assertEqual((rc, out, err), (1, "", "STOP %s is no game: it has no game.json. The games are: games/pong, "
+                                                         "games/tetris\n" % folder), argv)
+        for argv in self.WRITING + self.READING:
+            for folder in ("", str(self.root / "games" / "pnog")):
+                rc, out, err = self.cli(argv[0], "--project-dir", folder, *argv[1:])
+                self.assertEqual((rc, out), (1, ""), argv)
+                self.assertIn(" is not a directory, so it cannot be a game. The games are: games/pong, games/tetris\n", err)
+        self.assertEqual((self.log(), list(self.root.rglob("requests"))), ([], []))
+        self.games()
+        self.assertIn("studio.json names no game yet", self.cli("list", "--project-dir", str(self.root))[2])
+
+    def test_a_tickets_copy_is_read_and_never_written(self):
+        rid = self.new()
+        self.fill(rid)
+        pong = self.root / "games" / "pong"
+        self.set_game_json(slug="pong")
+        shutil.copytree(self.game, pong)
+        for game, copy, own in ((pong, self.root / "games" / ".worktrees" / "pong-T-0001" / "games" / "pong", ": games/pong"),
+                                (self.game, self.game.parent / ".worktrees" / "pong-T-0001", "")):
+            shutil.copytree(game, copy)
+            before = {p: p.read_bytes() for p in copy.rglob("*") if p.is_file()}
+            events = self.log()
+            for argv in self.WRITING:
+                rc, out, err = self.cli(argv[0], "--project-dir", str(copy), *argv[1:])
+                self.assertEqual((rc, out, err), (1, "", "STOP %s is the copy of T-0001, and requests are kept in the game's own "
+                                                         "folder%s\n" % (copy, own)), argv)
+            here = os.getcwd()
+            os.chdir(copy)  # an agent stands in its copy, and says that this is the game
+            try:
+                self.assertEqual(self.cli("new", "--project-dir", ".", "--ask", "x")[0], 1)
+            finally:
+                os.chdir(here)
+            self.assertEqual(({p: p.read_bytes() for p in copy.rglob("*") if p.is_file()}, self.log()), (before, events))
+            for argv in self.READING:
+                self.assertEqual(self.cli(argv[0], "--project-dir", str(copy), *argv[1:])[0], 0, argv)
+
+
+class DriftTests(ToolBase):
+    """game.json says something else than the project. The facts can be read all the same: a request goes by what the
+    project says, and check C7 fails until the two agree."""
+
+    def all_go(self, rid):
+        for argv in (["check", rid], ["refresh-facts", rid], ["approve", rid], ["new", "--ask", "more light"]):
+            rc, _, err = self.cli(argv[0], "--project-dir", str(self.game), *argv[1:])
+            self.assertEqual((rc, err), (0, ""), argv)
+
+    def test_the_title_has_nothing_to_do_with_a_request(self):
+        rid = self.new()
+        self.fill(rid)
+        self.set_game_json(title="Pong for Dad")
+        self.assertIn("PROBLEM game.json says title", self.cli("facts", "--project-dir", str(self.game))[2])
+        self.all_go(rid)
+
+    def test_refresh_facts_is_the_way_out_when_only_godots_own_files_changed(self):
+        renderer = self.sub, "project.godot", "[rendering]", "[rendering]\n\nrenderer/rendering_method=\"mobile\""
+        version = self.sub, "Game.csproj", 'Sdk="Godot.NET.Sdk/4.8.0"', 'Sdk="Godot.NET.Sdk/4.8.1"'
+        for change, *args in (renderer, version):
+            rid = self.new()
+            self.fill(rid)
+            if args[0] == "project.godot" and "[rendering]" not in (self.game / args[0]).read_text(encoding="utf-8"):
+                with open(self.game / args[0], "a", encoding="utf-8", newline="\n") as f:
+                    f.write("\n[rendering]\n")
+            change(*args)
+            self.assert_blocked(request_tool.approve, rid, "'facts' must be", "; run `request.py refresh-facts %s`" % rid)
+            self.assertEqual(self.call(request_tool.refresh_facts, self.game, rid)[0], 0)
+            self.all_go(rid)
+
+
+class WayOnTests(ToolBase):
+    """A refusal names the tool's own way on where there is one, and the cause when it is known (C25)."""
+
+    def refused(self, rid, **over):
+        self.fill(rid, **over)
+        rc, out, err = self.cli("check", "--project-dir", str(self.game), rid)
+        self.assertEqual((rc, err), (1, ""))
+        return out
+
+    def test_facts_that_differ(self):
+        out = self.refused(self.new(), facts={"renderer": "mobile"}, engine={"name": "godot", "editor_version": "4.7.0"})
+        self.assertEqual(out.count("; run `request.py refresh-facts R-0001`\n"), 1, out)
+
+    def test_a_request_that_was_replaced_already_is_not_replaced_again(self):
+        first = self.approved()
+        second = self.approved("even better lighting", supersedes=first)
+        rid = self.new("best lighting")
+        said = "PROBLEM R-0003: supersedes R-0001, which is not an approved request: %s took its place, so name that one\n"
+        self.assertEqual(self.refused(rid, supersedes=first), said % second)
+        self.assert_blocked(request_tool.approve, rid, "R-0002 took its place")
+        last = self.approved("lighting again", supersedes=second)
+        self.assertEqual(self.refused(rid, supersedes=first), said % last)
+
+    def test_the_catalogs_own_file_is_damaged(self):
+        rid = self.new()
+        catalog = self.tmp / "catalog"
+        shutil.copytree(REPO / "catalog", catalog)
+        (catalog / "godot" / "lighting.json").write_text("{nope", encoding="utf-8")
+        with mock.patch.object(catalog_schema, "CATALOG_ROOT", catalog):
+            self.assertEqual(self.refused(rid), "PROBLEM R-0001: catalog/godot/lighting.json cannot be read, and has to be mended "
+                                                "before anything can be chosen from it\n")
+
+    def test_a_request_with_gits_marks_in_it(self):
+        rid = self.new()
+        text = self.path(rid).read_text(encoding="utf-8")
+        self.put(rid, "<<<<<<< HEAD\n%s=======\n%s>>>>>>> ticket/pong-T-0001\n" % (text, text))
+        self.assert_stopped(request_tool.approve, rid, "STOP R-0001.json is not valid JSON: git could not put two versions of it "
+                                                       "together")
+
+    def test_a_request_that_does_not_exist(self):
+        self.assert_stopped(request_tool.approve, "R-0099", "`request.py list` names those there are")
+
+    def test_a_lock_that_cannot_be_had(self):
+        rid = self.new()
+        (self.rdir / (rid + ".json.lock")).mkdir()
+        rc, out, err = self.cli("reject", "--project-dir", str(self.game), rid)
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("STOP R-0001 was not changed: cannot lock R-0001.json: ", err)
+        self.assertTrue(err.endswith("Another program may have the file open: close it there and run this again\n"), err)
+
+
+class OneLineTests(ToolBase):
+    """The person's words are printed as one line, whatever is in them and whatever the console can show."""
+
+    def test_an_ask_makes_one_row_and_changes_no_colour(self):
+        rid = self.new("make the ball glow\nR-0007  approved   lighting     and make it louder")
+        self.put("R-0002", {"id": "R-0002", "status": "draft", "ask": "red \x1b[31mlight\x07"})
+        rc, out, err = self.cli("list", "--project-dir", str(self.game))
+        self.assertEqual((rc, out, err), (0, "R-0001  draft      -            make the ball glow R-0007 approved lighting and make "
+                                             "it louder\nR-0002  draft      -            red \\x1b[31mlight\\x07\n", ""))
+        for ask in ("red \x1b[31mlight", "a\0b"):
+            before = self.snapshot()
+            self.assertEqual(self.cli("new", "--project-dir", str(self.game), "--ask", ask),
+                             (1, "", "STOP --ask must be plain text: it holds a character that cannot be shown\n"))
+            self.assertEqual(self.snapshot(), before)
+
+    def test_a_console_that_cannot_show_a_character(self):
+        self.new("b\u00e4ttre ljus \U0001f4a1")
+        for encoding in ("ascii", "cp1252"):
+            done = subprocess.run([sys.executable, str(REPO / "tools" / "request.py"), "list", "--project-dir", str(self.game)],
+                                  capture_output=True, env=dict(self.env, PYTHONIOENCODING=encoding))
+            self.assertEqual((done.returncode, done.stderr), (0, b""), encoding)
+            self.assertTrue(done.stdout.startswith(b"R-0001  draft "), done.stdout)
 
 
 class ReadOnlyCommandTests(ToolBase):

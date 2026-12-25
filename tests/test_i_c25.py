@@ -312,6 +312,130 @@ class ApprovedRequestNeedsTicketsTests(GameDirCase):
         self.assertEqual(request_schema.validate_game(self.game), [])
 
 
+class OnlyTheYesCountsTests(GameDirCase):
+    """Approved is what the person said yes to. `request.py approve` keeps the digest of it in the record, so a status
+    written by hand, or a change after the yes, does not pass for an approval."""
+
+    NOT_WRITTEN = ("R-0001: says that it is approved, but `request.py approve` did not write that: set its status back to "
+                   "\"draft\" and let the person decide")
+    CHANGED = ("%s: was changed after the person approved it: put it back as it was, or let the person approve a new request "
+               "that supersedes it")
+
+    def setUp(self):
+        super().setUp()
+        self.req = with_yes(good_request(tickets=["T-0001"]))
+        self.put(self.req)
+        self.ticket("T-0001", "R-0001")
+
+    def problems(self):
+        return request_schema.validate_game(self.game)
+
+    def test_what_was_approved_is_in_order_whatever_it_is_labelled_and_however_it_is_laid_out(self):
+        self.assertEqual(self.problems(), [])
+        for changed in ({"part": "core-loop"}, {"note": "seen on Monday"}):
+            self.put(dict(self.req, **changed))
+            self.assertEqual(self.problems(), [], changed)
+        (self.game / "requests" / "R-0001.json").write_text(json.dumps(self.req, indent=7, sort_keys=True), encoding="utf-8")
+        self.assertEqual(self.problems(), [])
+
+    def test_a_status_written_by_hand_is_no_approval(self):
+        self.put(dict(self.req, approved_content=None))
+        self.assertEqual(self.problems(), [self.NOT_WRITTEN])
+        self.assertEqual(checks.check_c25(checks.Runner(self.game)), ("fail", self.NOT_WRITTEN))
+
+    def test_nothing_of_what_was_approved_may_change(self):
+        changes = {"ask": "more light", "goal": "Another goal.", "topic": "uncatalogued",
+                   "engine": {"name": "godot", "editor_version": "4.9.0"}, "facts": dict(FACTS, renderer="mobile"),
+                   "answers": self.req["answers"] * 2, "choice": dict(self.req["choice"], reason="Another reason."),
+                   "ruled_out": [], "done_when": self.req["done_when"][1:], "supersedes": "R-0009"}
+        self.assertEqual(sorted(list(changes) + ["id"]), sorted(request_schema.APPROVED_FIELDS))
+        for field, value in changes.items():
+            self.put(dict(self.req, **{field: value}))
+            self.assertIn(self.CHANGED % "R-0001", self.problems(), field)
+        self.put(self.req)
+        self.put(dict(self.req, id="R-0002", tickets=["T-0002"]))  # a copy under another number
+        self.ticket("T-0002", "R-0002")
+        self.assertEqual(self.problems(), [self.CHANGED % "R-0002"])
+
+    def test_nothing_else_is_said_about_a_request_nobody_approved(self):
+        # Its list, its outcomes and its tickets are all wrong too. The repair they would name makes tickets, and
+        # nobody has said yes to those.
+        self.put(dict(self.req, approved_content="0" * 64, tickets=["T-0007"], supersedes="R-0009"))
+        self.assertEqual(self.problems(), [self.CHANGED % "R-0001"])
+
+    def test_a_draft_that_has_tickets_was_approved_once(self):
+        self.put(dict(self.req, status="draft", tickets=[]))
+        self.assertEqual(self.problems(), [
+            "R-0001: is a draft, but tickets were made for it already (T-0001), so it was approved once and then written over; "
+            "put requests/R-0001.json back as it was, or reject it, move its tickets to blocked and write a new request"])
+        self.assertEqual(checks.check_c25(checks.Runner(self.game))[0], "fail")
+
+    def test_nobody_works_for_a_request_that_is_over(self):
+        for status in ("rejected", "superseded"):
+            self.put(dict(self.req, status=status))
+            for stage in ("backlog", "ready", "building", "review", "qa"):
+                self.ticket("T-0001", "R-0001", stage=stage)
+                self.assertEqual(self.problems(), ["R-0001: is %s, but still has open tickets (T-0001); move them to blocked "
+                                                   "with tools/ticket.py" % status], stage)
+            for stage in ("done", "blocked"):
+                self.ticket("T-0001", "R-0001", stage=stage)
+                self.assertEqual(self.problems(), [], (status, stage))
+
+    def test_the_request_that_took_its_place_ends_the_work_for_it(self):
+        self.put(dict(self.req, status="superseded"))
+        self.put(good_request(id="R-0002", supersedes="R-0001", tickets=["T-0002"]))
+        self.ticket("T-0002", "R-0002")
+        self.assertEqual(self.problems(), ["R-0001: is superseded, but still has open tickets (T-0001); run `request.py tickets "
+                                           "R-0002` to block them"])
+        self.ticket("T-0001", "R-0001", "R-0002")  # split out for both: it is still wanted
+        self.put(good_request(id="R-0002", supersedes="R-0001", tickets=["T-0002", "T-0001"]))
+        self.assertEqual(self.problems(), [])
+
+
+class DamagedRequestTests(GameDirCase):
+    """A request file that is there and cannot be used is named once, with what puts it right. Its tickets, and the
+    request that takes its place, are in order as soon as it can be read again: nothing may advise to delete them."""
+
+    def setUp(self):
+        super().setUp()
+        self.put(good_request(status="superseded", tickets=["T-0001"]))
+        self.ticket("T-0001", "R-0001", stage="blocked")
+        self.put(good_request(id="R-0002", supersedes="R-0001", tickets=["T-0002"]))
+        self.ticket("T-0002", "R-0002")
+
+    def problems(self):
+        return request_schema.validate_game(self.game)
+
+    def damage(self, rid, change):
+        path = self.game / "requests" / (rid + ".json")
+        path.write_text(change(json.dumps(json.loads(path.read_text(encoding="utf-8")), indent=2)), encoding="utf-8")
+
+    def test_it_is_named_once_and_its_tickets_are_left_alone(self):
+        self.assertEqual(self.problems(), [])
+        for rid in ("R-0001", "R-0002"):
+            whole = (self.game / "requests" / (rid + ".json")).read_text(encoding="utf-8")
+            for change in (lambda text: text.replace('"cost": "medium"', '"cost": "medium",'), lambda text: text[:300],
+                           lambda text: ""):
+                self.damage(rid, change)
+                (said,) = self.problems()
+                self.assertRegex(said, r"^%s\.json: not valid JSON: .*; put that place right, or take the last good version "
+                                       r"from git$" % rid)
+                (self.game / "requests" / (rid + ".json")).write_text(whole, encoding="utf-8")
+
+    def test_the_marks_of_git_are_called_by_their_name(self):
+        self.damage("R-0002", lambda text: "<<<<<<< HEAD\n%s\n=======\n%s\n>>>>>>> ticket/pong-T-0001\n" % (text, text))
+        self.assertEqual(self.problems(), ["R-0002.json: not valid JSON: git could not put two versions of it together and wrote "
+                                           "both into it; keep one of them and take out the lines that begin with <<<<<<<, "
+                                           "======= and >>>>>>>"])
+
+    def test_a_file_that_cannot_be_opened(self):
+        path = self.game / "requests" / "R-0001.json"
+        path.unlink()
+        path.mkdir()
+        (said,) = self.problems()
+        self.assertTrue(said.startswith("R-0001.json: cannot read: "), said)
+
+
 class OutcomeCoverageTests(GameDirCase):
     """G: every done_when outcome of an approved request is still in the Acceptance criteria
     of one of its tickets."""

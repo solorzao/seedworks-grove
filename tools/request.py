@@ -9,7 +9,7 @@ Principles: P1 Spec before code, P3 enforce don't ask, P6 humans decide.
   python tools/request.py facts         --project-dir <game>
   python tools/request.py topics        --project-dir <game>
   python tools/request.py new           --project-dir <game> --ask "better lighting" [--part core-loop]
-  python tools/request.py check         --project-dir <game> [R-0001]
+  python tools/request.py check         --project-dir <game> [R-0001 [--fingerprint]]
   python tools/request.py refresh-facts --project-dir <game> R-0001
   python tools/request.py approve       --project-dir <game> R-0001 [--expect <fingerprint>]
   python tools/request.py reject        --project-dir <game> R-0001 [--expect <fingerprint>]
@@ -21,11 +21,22 @@ skill fills in the rest of the file. `approve` is run only after the human's own
 refuses (exit 1, control.blocked) unless the record is a complete draft, its technique is in
 the catalog, that technique fits the project facts, and the facts in the record are still
 what the project says. Only a draft can be approved or rejected. Every event records the
-role that ran the command (STUDIO_ROLE), so the log shows who acted.
+role that ran the command (STUDIO_ROLE), so the log shows who acted. An event that does not
+reach the log is said in one line; what was done counts all the same.
+
+Only the person says yes or no (P6). `approve` and `reject` refuse every agent that asks
+(`--as`, STUDIO_ROLE), and everybody inside Claude Code where the studio's guards do not run,
+because nobody can tell an agent from the person there (factory_common.not_the_person).
+
+`approve` keeps what the person said yes to in the record, as `approved_content`. A request
+that says something else by now, or whose status was written by hand, is reported by C25, and
+`tickets` makes nothing for it (tools/request_schema.py).
 
 `--expect` says which version of the record was read (records.fingerprint). When the record
 says something else by now, nothing is decided. The dashboard always sends it: between its
 last look at the file and the person's click an agent may have written in it.
+`check R-0001 --fingerprint` prints the one of a draft that is ready, so that a yes in the
+conversation can be held to what was shown there.
 
 `--part` labels the request with one part of the game map. A part that is not on the map is
 refused, by `new` and again by `approve` (a draft can be edited by hand in between). A request
@@ -39,7 +50,8 @@ exit 1 when it cannot be approved, `R-0001: ready to approve` and exit 0 when it
 `refresh-facts` is for a draft whose project changed after `new` (another renderer, a newer
 Godot): it reads the facts again, writes them and the engine into the draft, prints
 each change, and says so when the recorded choice no longer fits. Nothing else may edit the
-facts, and only a draft can be refreshed.
+facts, and only a draft can be refreshed. The facts are what the project says. Where
+game.json says something else, check C7 fails; no request waits for that.
 
 Approving creates the request's tickets: one per `sim-test` or `godot-test` outcome, and one
 `playtest` ticket holding every `human` and `measure` outcome. Each is born in backlog with
@@ -47,16 +59,23 @@ its acceptance criteria and out of scope written, so it already meets C1. Approv
 nothing: if a ticket cannot be created, the tickets already written are removed, the request
 is a draft again, request.tickets_failed is emitted and the exit code is 1.
 
-Approving a request that supersedes another also retires the old one: it becomes
-`superseded`, its tickets that are neither done nor already blocked are moved to `blocked`
-through tools/ticket.py, and request.superseded records which. This happens only after the
+Approving a request that supersedes another also retires the old one: its tickets that are
+neither done nor already blocked are moved to `blocked` through tools/ticket.py, it becomes
+`superseded`, and request.superseded records which. This happens only after the
 new request's tickets exist, so a failed approval leaves the old tickets where they were. A
-ticket that cannot be moved is reported; it does not undo the approval.
+ticket that cannot be moved is reported; it does not undo the approval. When all of this is
+cut off half way (the machine goes off), `check` finds what is left, and `tickets` on the new
+request does it.
 
 `tickets` is also the repair for an approved request: it drops from the request's list any
 ticket whose file is gone or no longer names the request, adds to the list any ticket that
 names the request but is not listed, and creates tickets for exactly the outcomes none of
 those tickets carries. Run on a request whose tickets are in order it changes nothing.
+
+A request belongs to the game's own folder. In a ticket's copy (games/.worktrees/...) the
+commands that write are refused: the copy is thrown away one day, and the number that a
+request got there would be given to another one in the game. No number is given twice, also
+when the file of a request is gone, as long as the log or a ticket knows it.
 
 C3: hooks/protect_tests.py keeps the builder role out of requests/. The same rule holds
 here, so running this tool is not a way round the hook: with STUDIO_ROLE=builder, `new`,
@@ -65,13 +84,14 @@ C3) before any file is touched. `facts`, `topics`, `check` and `list` only read 
 to every role.
 
 `approve`, `reject`, `refresh-facts` and `tickets` hold the request's lock from the read to the
-last write (ticket.request_held), and `approve` also that of the request it replaces. Of a yes on
-the dashboard and a no in a terminal at the same moment the second one waits, and is then told
-that the request is no longer a draft.
+last write (ticket.request_held), and `approve` and `tickets` also that of the request it replaces.
+Of a yes on the dashboard and a no in a terminal at the same moment the second one waits, and is
+then told that the request is no longer a draft.
 
 Request files are written by a person or an agent, so nothing here raises on a missing,
 unreadable or malformed file: every refusal is a message on stderr and exit 1, and a refusal
-writes nothing.
+writes nothing. What a record holds is printed as one line, without the characters that a
+terminal takes for a command.
 
 Python stdlib only.
 """

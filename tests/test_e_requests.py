@@ -661,6 +661,20 @@ class RequestRuleTests(unittest.TestCase):
         # evidence is written as one line whatever it holds, so it is not held to this rule
         self.assertEqual(request_schema.validate(good_request(done_when=[dict(good[1], evidence="a\nb")])), [])
 
+    def test_what_goes_into_a_ticket_holds_no_character_that_nobody_can_see(self):
+        good, said = good_request()["done_when"], "must be plain text: it holds a character that cannot be shown"
+        for mark in ("\0", "\x1b[31m", "\x07", "\x7f", "\x9b"):
+            bad = "The ball%s casts a shadow." % mark
+            for field in ("outcome", "evidence"):
+                for done in ([dict(good[0], **{field: bad}), good[1]], [dict(good[0], **{field: bad}), dict(good[1], outcome=bad)]):
+                    self.assertIn("done_when[0]: '%s' %s" % (field, said), request_schema.validate(good_request(done_when=done)))
+            self.assertEqual(request_schema.validate(good_request(ask=bad)), ["'ask' " + said])
+            for pair in ({"technique": bad, "reason": "r"}, {"technique": "baked-gi", "reason": bad}):
+                self.assertEqual(request_schema.validate(good_request(ruled_out=[pair])), ["'ruled_out' " + said])
+        for fine in ("m\u00f6re l\u00efght", "\u5149 \U0001f4a1", "a\ttab", "\U0001f469\u200d\U0001f680"):
+            self.assertEqual(request_schema.validate(good_request(ask=fine, done_when=[dict(good[1], outcome=fine)])), [], fine)
+        self.assertEqual(request_schema.validate(dict(DRAFT, ask="a\0b")), [])  # a draft may still hold anything
+
     def test_two_outcomes_that_read_the_same_are_refused(self):
         good = good_request()["done_when"]
         message = "done_when[%d]: 'outcome' cannot be told apart from done_when[%d]'s in a ticket; word one of " \
