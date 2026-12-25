@@ -1356,6 +1356,11 @@ class TestWaiting(ViewBase):
             path.write_text(text, encoding="utf-8")
         self.experiment("E-0001", "ran", shortlist=["zz"])
         self.assertEqual(marked(), [(1, True)])
+        self.path("R-0001").write_text("{", encoding="utf-8")
+        self.gate("concept", "kill")  # a stopped game asks for neither of the two
+        self.assertEqual(marked(), [(0, False)])
+        self.events.write_bytes(self.events.read_bytes().partition(b"\n")[2])  # without the line that says when the game was made
+        self.assertEqual(marked(), [(0, True)])  # a gate that was asked for again may be missing too
         self.list_games({"slug": "demo", "path": str(self.tmp / "gone")})
         self.assertEqual(marked(), [(0, True)])
 

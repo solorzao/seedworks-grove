@@ -764,10 +764,11 @@ def _history(events):
 
 def _unsure(state):
     """True when something is broken that may hold an item for the person: the log, game.json (no draft can be judged
-    without it), a request or an experiment. Then `waiting` may lack one, and the page says so."""
+    without it), a request or an experiment. Then `waiting` may lack one, and the page says so. A stopped game does not
+    ask for the last two (`_waiting`), so nothing is hidden there."""
     experiments = state["experiments"]
-    return bool(state["problems"] or state["requests"]["problems"] or experiments["problems"]
-                or any(e["problem"] for e in experiments["list"]))
+    return bool(state["problems"] or not state["stopped"] and (
+        state["requests"]["problems"] or experiments["problems"] or any(e["problem"] for e in experiments["list"])))
 
 
 def _game(game, board, events, studio_map, map_problems, limits):
