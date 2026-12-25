@@ -9,7 +9,7 @@ Run this from beginning to end in this conversation, without asking the person b
 `<game>` is the game's own folder, such as `games/<slug>`, and `<copy>` the folder of the same game in the ticket's copy, which step 2 prints. Ticket and copy commands take `<game>`, never `<copy>`.
 
 ## Which tickets
-- `python tools/ticket.py list --project-dir <game>` shows them. No ticket named means every ticket in `ready`, or, when there is none, every one in `backlog`.
+- `python tools/ticket.py list --project-dir <game>` shows them. No ticket named means every ticket in `ready`, and before them those that an earlier run has left in `building`, `review` or `qa`; when there are none of these, every one in `backlog`.
 - In `backlog`: hand it to the `tech-lead` agent first, who goes through it and moves it to `ready`.
 - `kind: playtest` is the person's own work: offer `/playtest <game>`.
 - `kind: tuning` needs no copy and no builder: the `qa` agent applies the pick in `<game>` ("Applying an experiment's pick" in its file). Commit what it changed, and report.
@@ -37,7 +37,7 @@ When an agent has ended, go by what is there and not only by its answer: `python
 - `create` or `land` refuses because something in `<game>` is not committed: commit what the studio itself wrote (tickets, requests, experiments, the map, bug bundles, `log/`) or the person's own documents, and say so in the report. Anything whose origin you do not know: stop and ask.
 - `create` says that the studio's guards do not run in this session: stop, and tell the person what its line says. There is no way around it.
 - `land` offers `--without-godot`: whether something may land that was never started in Godot, only the person decides.
-- The copy is there already from an earlier time: `python tools/worktree.py list --project-dir <game>` says how far it got. Go on from there.
+- A ticket has its copy already, because an earlier run was cut off: `python tools/worktree.py list --project-dir <game>` says how far it got, and the ticket's branch what was saved. Go on from there, with a fresh agent for the step that was under way. When the folder is gone, `create` makes it again from that branch.
 
 ## The report
 In plain words, for somebody who does not program: what the game can do now that it could not do before, how to see it (`/playtest <game>`, and what to do in the game), what was not checked and why, and what is waiting for them. No file names and no control numbers unless they ask.

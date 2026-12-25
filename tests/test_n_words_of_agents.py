@@ -348,7 +348,7 @@ class WayTests(Words):
         """The builder does not grade, and a yes that comes from the conversation is the person's: so /build never runs `verify` itself."""
         self.text_of("tools/worktree.py")
         import worktree
-        self.assertIn("ready", worktree.MAY_HAVE_A_COPY)
+        self.assertEqual(set(worktree.MAY_HAVE_A_COPY), {"ready", "building", "review", "qa"})  # the stages that /build takes up by itself
         self.assertIn("qa", worktree.MAY_LAND)
         self.assertEqual({"qa", "human", "builder"} & set(worktree.JUDGES), {"qa", "human"})
 
