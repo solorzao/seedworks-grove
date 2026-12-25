@@ -15,6 +15,12 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 
 
+def of_a_session(name):
+    """True for a variable that tells a program which session started it. The tests ask as the person does, in a terminal of
+    their own, also when an agent runs them."""
+    return name.startswith("STUDIO_") or name in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID")
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="studio-test-"))
@@ -25,11 +31,11 @@ class Base(unittest.TestCase):
              "budgets": {"tool_calls_per_ticket": 3}, "projects": []}), encoding="utf-8")
         shutil.copytree(REPO / "templates" / "docs", self.root / "templates" / "docs")
         self.events = self.tmp / "events.jsonl"
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("STUDIO_")}
+        self.env = {k: v for k, v in os.environ.items() if not of_a_session(k)}
         self.env.update(STUDIO_ROOT=str(self.root), STUDIO_EVENTS=str(self.events))
         self._saved = dict(os.environ)
         for k in list(os.environ):
-            if k.startswith("STUDIO_"):
+            if of_a_session(k):
                 del os.environ[k]
         os.environ.update(STUDIO_ROOT=str(self.root), STUDIO_EVENTS=str(self.events))
         self.game = self.tmp / "g" / "demo"
