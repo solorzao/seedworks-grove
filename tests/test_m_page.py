@@ -1037,7 +1037,11 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("ts: some.map((x) => x.ts).sort().pop() });", news)  # a line has the time of the newest thing in it
         self.assertIn('d.first ? "Since yesterday" : "While you were away"', news)  # on a first visit nobody was away
         self.assertIn('localStorage.setItem(LOOKED, since + " " + lastLook + (firstLook ? " first" : ""));', self.made("hand"))  # and it is still the first one when the page is loaded again
-        self.assertIn('firstLook = kept[2] === "first";', self.page)
+        self.assertIn('return [dateOf(begun) ? begun : "", dateOf(last) ? last : "", first === "first"];', self.page)
+        self.assertIn("\nlet [since, lastLook, firstLook] = kept();\n", self.page)
+        # hours in one window of the page were an absence for the second one, and its news then began with these hours in both
+        steps = ["since = lastLook || new Date(now - 864e5).toISOString();", "const [begun, last, first] = kept();", "if (begun && now - Date.parse(last) < AWAY) [since, firstLook] = [begun, first];", "if (told) putAway();"]
+        self.assertEqual(sorted(steps, key=self.made("hand").index), steps)
 
     def test_the_news_begin_with_what_went_wrong(self):
         """Only five have their place. A check that failed must not be the one that is left out, and the rest is counted."""

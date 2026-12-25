@@ -2534,14 +2534,16 @@ section("news", () => {
    way to what stood there before. So until a second after the hand is back it finds no button on the path, and gives none
    the focus: else the first space that is typed would press it. */
 const LOOKED = "seedworks-grove/last-look", AWAY = 3 * 36e5;
-let since = "", lastLook = "", firstLook = false;
-try { const kept = (localStorage.getItem(LOOKED) || " ").split(" "); [since, lastLook] = kept.map((ts) => dateOf(ts) ? ts : ""); firstLook = kept[2] === "first"; } catch (e) { /* it may not be kept: then every visit is the first */ }
+const kept = () => { try { const [begun, last, first] = (localStorage.getItem(LOOKED) || " ").split(" "); return [dateOf(begun) ? begun : "", dateOf(last) ? last : "", first === "first"]; } catch (e) { return ["", "", false]; } };  // it may not be kept: then every visit is the first
+let [since, lastLook, firstLook] = kept();
 function hand(e) {
   const now = Date.now(), before = lastLook ? Date.parse(lastLook) : 0;
   if (now - before > AWAY || !since) {
     const told = just, used = document.activeElement;
     firstLook = !lastLook;
     since = lastLook || new Date(now - 864e5).toISOString();
+    const [begun, last, first] = kept();
+    if (begun && now - Date.parse(last) < AWAY) [since, firstLook] = [begun, first];  // nobody was away: the person was in a second window of this page
     if (told) putAway();
     if (past.length) path.classList.add("moved");  // the answer that was put away is one of these lines
     past.length = 0;
