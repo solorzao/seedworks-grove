@@ -250,9 +250,9 @@ class TicketIdTests(Base):
         self.assertEqual(ticket.split_front_matter(text)[0]["stage"], "blocked")
         # two stage lines: the one that counted is the one that changes
         path.write_text("---\nstage: ready\nid: T-0001\nstage : qa\n---\nbody\nstage: x\n", encoding="utf-8")
-        rc, out, err = self.run_move("T-0001", "done")
-        self.assertEqual((rc, out), (0, "T-0001: qa -> done\n"))
-        self.assertEqual(path.read_text(encoding="utf-8"), "---\nstage: done\nid: T-0001\n---\nbody\nstage: x\n")
+        rc, out, err = self.run_move("T-0001", "blocked")
+        self.assertEqual((rc, out), (0, "T-0001: qa -> blocked\n"))
+        self.assertEqual(path.read_text(encoding="utf-8"), "---\nstage: blocked\nid: T-0001\n---\nbody\nstage: x\n")
 
     def test_move_refuses_a_ticket_without_front_matter(self):
         path = self.game / "tickets" / "T-0001.md"
@@ -641,10 +641,7 @@ class ProtectRequestsTests(Base):
             self.assertIn("BLOCKED [%s]" % ctl, r.stderr, rel)
 
 
-MISSING = [rel for rel in ("tools/new_game.py", "templates/godot-game/requests/.gdignore") if not (REPO / rel).exists()]
-
-
-@unittest.skipIf(MISSING, "not here yet: " + ", ".join(MISSING))
+@unittest.skipUnless((REPO / "tools" / "new_game.py").is_file(), "not here yet: tools/new_game.py")
 class ScaffoldRequestsTests(Base):
     def test_template_ships_a_requests_placeholder(self):
         placeholder = REPO / "templates" / "godot-game" / "requests" / ".gdignore"

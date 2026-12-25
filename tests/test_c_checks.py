@@ -298,6 +298,17 @@ class GameSchemaTests(unittest.TestCase):
             self.assertTrue(checks.game_schema.validate(dict(self.GOOD, **bad)), bad)
         self.assertTrue(checks.game_schema.validate([]))
 
+    def test_a_title_that_no_folder_can_be_named_after(self):
+        for title in ("a" * 255, "\u00e9" * 127 + "a", "\U0001f600" * 63 + "abc", "Caf\u00e9 \"One\": 50 % off"):
+            self.assertEqual(checks.game_schema.validate(dict(self.GOOD, title=title)), [], ascii(title))
+        for title, says in (("a" * 256, "255 bytes"), ("\u00e9" * 128, "255 bytes"), ("\U0001f600" * 64, "255 bytes"),
+                            ("Two\nlines", "one line"), ("Two\r\nlines", "one line"), ("End\n", "one line"), ("Two\u2028lines", "one line"),
+                            ("Two\x85lines", "one line"), ("A\ttab", "one line"), ("Zero\x00", "one line"), ("Half \ud83d", "one line")):
+            problems = checks.game_schema.validate(dict(self.GOOD, title=title))
+            self.assertEqual(len(problems), 1, (ascii(title), problems))
+            self.assertIn("game.json: 'title' must", problems[0])
+            self.assertIn(says, problems[0])
+
     def test_template_game_json_is_valid(self):
         self.assertEqual(checks.game_schema.validate_file(TEMPLATE / "game.json"), [])
 

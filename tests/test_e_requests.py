@@ -419,6 +419,13 @@ def good_request(**over):
     return req
 
 
+def with_yes(req):
+    """The record as `request.py approve` leaves it: an approved one also says what the person said yes to."""
+    if req.get("status") != "approved" or "approved_content" in req:
+        return req
+    return dict(req, approved_content=request_schema.content_digest(req))
+
+
 def deeply_nested(depth=100000):
     value = []
     for _ in range(depth):
@@ -654,6 +661,20 @@ class RequestRuleTests(unittest.TestCase):
         # evidence is written as one line whatever it holds, so it is not held to this rule
         self.assertEqual(request_schema.validate(good_request(done_when=[dict(good[1], evidence="a\nb")])), [])
 
+    def test_what_goes_into_a_ticket_holds_no_character_that_nobody_can_see(self):
+        good, said = good_request()["done_when"], "must be plain text: it holds a character that cannot be shown"
+        for mark in ("\0", "\x1b[31m", "\x07", "\x7f", "\x9b"):
+            bad = "The ball%s casts a shadow." % mark
+            for field in ("outcome", "evidence"):
+                for done in ([dict(good[0], **{field: bad}), good[1]], [dict(good[0], **{field: bad}), dict(good[1], outcome=bad)]):
+                    self.assertIn("done_when[0]: '%s' %s" % (field, said), request_schema.validate(good_request(done_when=done)))
+            self.assertEqual(request_schema.validate(good_request(ask=bad)), ["'ask' " + said])
+            for pair in ({"technique": bad, "reason": "r"}, {"technique": "baked-gi", "reason": bad}):
+                self.assertEqual(request_schema.validate(good_request(ruled_out=[pair])), ["'ruled_out' " + said])
+        for fine in ("m\u00f6re l\u00efght", "\u5149 \U0001f4a1", "a\ttab", "\U0001f469\u200d\U0001f680"):
+            self.assertEqual(request_schema.validate(good_request(ask=fine, done_when=[dict(good[1], outcome=fine)])), [], fine)
+        self.assertEqual(request_schema.validate(dict(DRAFT, ask="a\0b")), [])  # a draft may still hold anything
+
     def test_two_outcomes_that_read_the_same_are_refused(self):
         good = good_request()["done_when"]
         message = "done_when[%d]: 'outcome' cannot be told apart from done_when[%d]'s in a ticket; word one of " \
@@ -780,11 +801,12 @@ class RequestCatalogTests(unittest.TestCase):
             self.assertTrue(any("is not in the godot catalog" in p for p in self.problems(self.request(topic=topic))),
                             topic)
 
-    def test_a_topic_file_that_cannot_be_used_counts_as_missing(self):
+    def test_a_topic_file_that_cannot_be_used_is_not_called_missing(self):
         for text in ("{not json", "[1]", "5", "null", "[" * 200000):
             self.put_topic(text)
             self.assertEqual(self.problems(self.request()),
-                             ["topic 'lighting' is not in the godot catalog (use 'uncatalogued' when that is intended)"])
+                             ["catalog/godot/lighting.json cannot be read, and has to be mended before anything can be "
+                              "chosen from it"])
 
     def test_names_cannot_point_outside_the_catalog(self):
         self.put_topic(good_topic(), "../outside/lighting.json")
@@ -989,13 +1011,13 @@ class RequestGameTests(unittest.TestCase):
         (self.game / "tickets").mkdir()
 
     def put(self, req):
-        (self.game / "requests" / (req["id"] + ".json")).write_text(json.dumps(req), encoding="utf-8")
+        (self.game / "requests" / (req["id"] + ".json")).write_text(json.dumps(with_yes(req)), encoding="utf-8")
 
-    def ticket(self, tid, request_ref=""):
+    def ticket(self, tid, request_ref="", stage="backlog"):
         """A ticket that carries every outcome of good_request(), as an approved request needs."""
         (self.game / "tickets" / (tid + ".md")).write_text(
-            "---\nid: %s\ntitle: t\nstage: backlog\nspec_ref: \nrequest_ref: %s\n---\n\n## Acceptance criteria\n%s"
-            % (tid, request_ref, "".join("- [ ] %s\n" % o["outcome"] for o in good_request()["done_when"])),
+            "---\nid: %s\ntitle: t\nstage: %s\nspec_ref: \nrequest_ref: %s\n---\n\n## Acceptance criteria\n%s"
+            % (tid, stage, request_ref, "".join("- [ ] %s\n" % o["outcome"] for o in good_request()["done_when"])),
             encoding="utf-8")
 
     def approved(self, **over):
@@ -1007,6 +1029,10 @@ class RequestGameTests(unittest.TestCase):
         self.put(req)
         self.ticket(tid, req["id"])
         return req
+
+    @staticmethod
+    def gone(tid):
+        return "R-0001: ticket %s does not exist; run `request.py tickets R-0001` to put its list right" % tid
 
     def test_empty_game_is_valid(self):
         self.assertEqual(request_schema.validate_game(self.game), [])
@@ -1035,6 +1061,7 @@ class RequestGameTests(unittest.TestCase):
         self.approved(id="R-0002", supersedes="R-0001")
         self.assertTrue(any("superseded" in p for p in request_schema.validate_game(self.game)))
         self.put(good_request(status="superseded"))
+        self.ticket("T-9001", "R-0001", stage="blocked")
         self.assertEqual(request_schema.validate_game(self.game), [])
         self.approved(id="R-0002", supersedes="R-0008")
         self.assertTrue(any("R-0008" in p for p in request_schema.validate_game(self.game)))
@@ -1050,7 +1077,7 @@ class RequestGameTests(unittest.TestCase):
 
     def test_accepts_the_game_folder_as_text(self):
         self.put(good_request(tickets=["T-0007"]))
-        self.assertEqual(request_schema.validate_game(str(self.game)), ["R-0001: ticket T-0007 does not exist"])
+        self.assertEqual(request_schema.validate_game(str(self.game)), [self.gone("T-0007")])
 
     def test_record_problems_are_included(self):
         self.approved(goal=" ")
@@ -1064,11 +1091,10 @@ class RequestGameTests(unittest.TestCase):
         self.put(dict(DRAFT, tickets=["T-0009"]))
         self.put(good_request(id="R-0003", status="superseded", tickets=["T-0002", "T-0010"]))
         self.ticket("T-0001", "R-0001")
-        self.ticket("T-0002", "R-0003")
+        self.ticket("T-0002", "R-0003", stage="done")
         # Since finding A only the approved request is held to its list: the draft's T-0009 and
         # the superseded request's T-0010 are history, not faults.
-        self.assertEqual(request_schema.validate_game(self.game),
-                         ["R-0001: ticket T-0007 does not exist", "R-0001: ticket T-0008 does not exist"])
+        self.assertEqual(request_schema.validate_game(self.game), [self.gone("T-0007"), self.gone("T-0008")])
 
     def test_tickets_of_a_wrong_shape_are_reported_not_raised(self):
         for bad in (5, "T-0001", {"T-0001": 1}, [["T-0001"]], [{"a": 1}], [None, 5]):
@@ -1086,8 +1112,10 @@ class RequestGameTests(unittest.TestCase):
         for status in ("approved", "draft", "rejected"):
             self.put(good_request(status=status, tickets=["T-9001"]))
             self.assertEqual(request_schema.validate_game(self.game),
-                             ["R-0002: supersedes R-0001, so R-0001 must have status 'superseded'"], status)
+                             ["R-0002: supersedes R-0001, so R-0001 must have status 'superseded'; run "
+                              "`request.py tickets R-0002` to finish that"], status)
         self.put(good_request(status="superseded"))
+        self.ticket("T-9001", "R-0001", stage="blocked")
         self.assertEqual(request_schema.validate_game(self.game), [])
 
     def test_a_request_that_is_not_approved_does_not_supersede_yet(self):
@@ -1101,6 +1129,10 @@ class RequestGameTests(unittest.TestCase):
             self.put(dict(DRAFT, supersedes=bad))
             self.assertEqual(request_schema.validate_game(self.game),
                              ["R-0002.json: 'supersedes' must be the id of a different request"], bad)
+        (self.game / "requests" / "R-0002.json").unlink()
+        self.approved(supersedes="R-0001")  # itself: `tickets` would refuse it, so that is no way out
+        self.assertEqual(request_schema.validate_game(self.game),
+                         ["R-0001.json: 'supersedes' must be the id of a different request"])
 
     def test_ticket_request_ref_must_name_a_request_that_exists(self):
         self.put(good_request(tickets=["T-0001"]))
@@ -1156,7 +1188,7 @@ class RequestGameTests(unittest.TestCase):
         self.put(good_request(status="superseded", tickets=["T-0001"]))
         self.assertEqual(request_schema.validate_game(self.game), [])
         self.put(good_request(tickets=["T-0001"]))
-        self.assertEqual(request_schema.validate_game(self.game), ["R-0001: ticket T-0001 does not exist"])
+        self.assertEqual(request_schema.validate_game(self.game), [self.gone("T-0001")])
 
     def test_an_approved_request_is_checked_against_the_catalog(self):
         bad = self.approved()
