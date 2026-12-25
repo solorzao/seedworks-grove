@@ -1,14 +1,16 @@
 // Controls: C21 (bug-to-regression).
 // Rule: a bug report is a replayable bundle, not a description. F9 pauses the game, asks for a
 // one-line note, and writes <bugs folder>/<utc-timestamp>/:
-//   screenshot.png  what the tester saw (taken before the dialog appears)
+//   screenshot.png  what the tester saw (the frame of F9 itself, before the dialog appears)
 //   tape.json       seed + every Command so far: replay with
 //                   dotnet run --project SimTests -- --replay=bugs/<id>/tape.json
 //   state.json      tick, seed, hash and the canonical state text at report time
-//   log.txt         the last lines of Godot's console before F9 (LogBuffer)
+//   log.txt         the last messages on Godot's console before F9 (LogBuffer)
 //   meta.json       note, seed, tick, state hash, Godot version, UTC time, git commit, picture
-// meta.json's stateHash must equal the STATE_HASH printed by the replay: if it does not, the bug is
-// outside the simulation (view/input), and meta says so.
+// When the replay prints the stateHash of meta.json, it ends exactly where the tester was. When it
+// does not, the rules have changed since (gitCommit), or something breaks the game's own replay. A
+// fault in the picture or the keys is not in the tape: the hash is the same, and only the note, the
+// picture and the log show it.
 // Nothing is written before Enter, so a report that is cancelled leaves nothing behind.
 // The game may run in a copy that is thrown away afterwards (godot_run.py play). So the one who
 // starts it says where the bundles go and which commit it is: --bugs=<folder> --commit=<text>.
@@ -27,6 +29,7 @@ namespace Game.Runtime
     {
         public const string BugsArg = "--bugs=";
         public const string CommitArg = "--commit=";
+        private const int LongestNote = 200; // letters
 
         private static readonly StringName PanelStyle = "panel";
         private static readonly Theme TextSize = new Theme();
@@ -76,11 +79,21 @@ namespace Game.Runtime
             _began = DateTime.UtcNow;
             _log = LogBuffer.Snapshot(); // now: a game that goes on printing errors would soon push out what came before F9
             _showAtFrame = Engine.GetProcessFrames() + 1; // by then this frame, the state that is reported, is on screen
+            if (HasWindow()) RenderingServer.RequestFrameDrawnCallback(Callable.From(TakePicture));
+        }
+
+        /// <summary>
+        /// Called when the frame of F9 has just been drawn. One frame later the window can have
+        /// another size, and then nothing is on its picture yet.
+        /// </summary>
+        private void TakePicture()
+        {
+            if (!_open || _dialog.Visible) return; // the window was not drawn until now: this would be a picture of the dialog
+            using (ViewportTexture screen = GetViewport().GetTexture()) _picture = screen.GetImage();
         }
 
         private void ShowDialog()
         {
-            _picture = TakePicture(); // before the dialog is there
             _note.Text = string.Empty;
             _problem.Visible = false;
             _dialog.Visible = true;
@@ -112,13 +125,18 @@ namespace Game.Runtime
             {
                 try { if (dir != null) Directory.Delete(dir, true); } catch (Exception) { /* leave it; harmless */ }
                 // The dialog stays, so the note is not lost.
-                _problem.Text = "Not saved: " + e.Message;
-                _problem.Visible = true;
+                Say("Not saved: " + e.Message);
                 GD.Print("Bug bundle NOT written: " + e.Message);
                 return;
             }
             GD.Print("Bug bundle written: " + dir);
             Close();
+        }
+
+        private void Say(string problem)
+        {
+            _problem.Text = problem;
+            _problem.Visible = true;
         }
 
         private string NewFolder()
@@ -164,7 +182,7 @@ namespace Game.Runtime
             meta.Append("  \"godotVersion\": ").Append(MiniJson.Quote(GodotVersion())).Append(",\n");
             meta.Append("  \"utc\": ").Append(MiniJson.Quote(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture))).Append(",\n");
             meta.Append("  \"gitCommit\": ").Append(MiniJson.Quote(Commit(Arguments))).Append(",\n");
-            meta.Append("  \"screenshot\": ").Append(MiniJson.Quote(_picture != null ? "screenshot.png" : "none, the game had no window")).Append("\n");
+            meta.Append("  \"screenshot\": ").Append(MiniJson.Quote(_picture != null ? "screenshot.png" : HasWindow() ? "none, nothing was drawn" : "none, the game had no window")).Append("\n");
             meta.Append("}\n");
             File.WriteAllText(Path.Combine(dir, "meta.json"), meta.ToString(), utf8);
         }
@@ -188,11 +206,9 @@ namespace Game.Runtime
             return null;
         }
 
-        /// <summary>What is on screen now, or null when there is no window.</summary>
-        private Image TakePicture()
+        private static bool HasWindow()
         {
-            if (DisplayServer.GetName() == "headless") return null;
-            using (ViewportTexture screen = GetViewport().GetTexture()) return screen.GetImage();
+            return DisplayServer.GetName() != "headless";
         }
 
         /// <summary>As game.json and the build write it, such as 4.8.0.</summary>
@@ -214,7 +230,9 @@ namespace Game.Runtime
             question.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 
             _note = new LineEdit();
-            _note.MaxLength = 200;
+            _note.MaxLength = LongestNote;
+            _note.TextChangeRejected += rest => Say("Only " + LongestNote + " letters fit. The rest was left out.");
+            _note.ContextMenuEnabled = false; // the Escape that closes such a menu would close the dialog too, and the note were lost
             _note.KeepEditingOnTextSubmit = true;
             _note.TextSubmitted += text => Save();
 

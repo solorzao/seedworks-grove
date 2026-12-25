@@ -35,10 +35,11 @@ namespace Game.Runtime
 
         public World World { get; private set; }
 
-        /// <summary>Everything fed to the world since Restart. Tape.Ticks is kept equal to World.Tick.</summary>
+        /// <summary>Everything fed to the world since Restart. Tape.Ticks is kept equal to World.Tick, and one more once a step has failed.</summary>
         public Tape Tape { get; private set; }
 
         private double _accumulator;
+        private bool _failed;
         private readonly List<Command> _commands = new List<Command>();
 
         public override void _Ready()
@@ -59,12 +60,14 @@ namespace Game.Runtime
             if (!Blocked) GD.Print("tuning: " + TuningSource.Label + (tuning.Equals(Tuning.Default) ? " (defaults)" : " " + tuning.ToJson().Trim()));
             Tape.Ticks = 0;
             _accumulator = 0.0;
+            _failed = false;
         }
 
         public override void _Process(double delta)
         {
             if (Blocked) return; // not the values that were asked for: nothing is played
             if (Paused) return;
+            if (_failed) return; // a step that threw has left half a state; nothing that comes after it could be replayed
 
             _accumulator += delta * TimeScale;
             int steps = 0;
@@ -73,8 +76,10 @@ namespace Game.Runtime
                 _commands.Clear();
                 InputSource.Poll(_commands);
                 for (int i = 0; i < _commands.Count; i++) Tape.Add(World.Tick, _commands[i]);
+                Tape.Ticks = World.Tick + 1; // before the step: if it throws, the replay of a bug report has to come to it too
+                _failed = true;
                 World.Step(_commands);
-                Tape.Ticks = World.Tick;
+                _failed = false;
                 _accumulator -= StepSeconds;
                 steps++;
             }

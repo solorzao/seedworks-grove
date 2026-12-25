@@ -1,11 +1,12 @@
 // Controls: C21 (bug-to-regression).
 // Rule: a bug report must carry the recent console output, so the agent sees the errors the player
-// saw. This keeps the last N lines that Godot printed, as they stood on the console, in a ring
-// buffer. Boot puts it in place before it does anything else, so a start that goes wrong is in it.
-// Godot calls Listener on whatever thread prints, so every use of the lines takes the lock. Nothing
-// in here may print: it would be called again by its own message.
-// What is not in it: the lines from before the first script ran, and Console.WriteLine, which does
-// not go through Godot.
+// saw. This keeps the last N messages that Godot printed, as they stood on the console, in a ring
+// buffer. An error is one message, with its stack trace. Boot puts the buffer in place before it does
+// anything else, so a start that goes wrong is in it.
+// Godot calls Listener on whatever thread prints, so every use of the messages takes the lock.
+// Nothing in here may print: it would be called again by its own message.
+// What is not in it: the lines from before the first script ran, such as the one that names the
+// graphics card, and Console.WriteLine, which does not go through Godot.
 
 using System.Collections.Generic;
 using Godot;
@@ -41,22 +42,19 @@ namespace Game.Runtime
             }
         }
 
-        /// <summary>A message can be several lines; it counts as that many.</summary>
+        /// <summary>One message, however many lines it has: an error in every frame would else push out all the rest within a second.</summary>
         internal static void Add(string message)
         {
-            string[] lines = message.Replace("\r\n", "\n").TrimEnd('\n').Split('\n'); // on Windows the lines of a stack trace end with both
+            message = message.Replace("\r\n", "\n").TrimEnd('\n'); // on Windows the lines of a stack trace end with both
             lock (Lock)
             {
-                for (int i = 0; i < lines.Length; i++)
-                {
-                    Lines[_next] = lines[i];
-                    _next = (_next + 1) % Capacity;
-                    if (_count < Capacity) _count++;
-                }
+                Lines[_next] = message;
+                _next = (_next + 1) % Capacity;
+                if (_count < Capacity) _count++;
             }
         }
 
-        private sealed partial class Listener : Logger
+        internal sealed partial class Listener : Logger
         {
             /// <summary>What was printed.</summary>
             public override void _LogMessage(string message, bool error)
@@ -74,12 +72,13 @@ namespace Game.Runtime
                     : "ERROR: ";
                 string text = kind + (string.IsNullOrEmpty(rationale) ? code : rationale) + "\n   at: " + function + " (" + file + ":" + line + ")";
                 // Let go of at once: what is left to .NET's clean-up thread is freed at any moment (fault 2 in the studio's
-                // docs/engine-seams.md).
+                // docs/engine-seams.md). So it is scriptBacktraces[i] and not traces[i], which hands each one over inside a
+                // Variant that nobody can let go of. A game with errors in every frame crashed of that within seconds.
                 using (Godot.Collections.Array traces = (Godot.Collections.Array)scriptBacktraces)
                 {
                     for (int i = 0; i < traces.Count; i++)
                     {
-                        using (ScriptBacktrace trace = traces[i].As<ScriptBacktrace>())
+                        using (ScriptBacktrace trace = scriptBacktraces[i])
                         {
                             if (!trace.IsEmpty()) text += "\n" + trace.Format(3, 4);
                         }

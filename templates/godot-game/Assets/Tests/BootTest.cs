@@ -1,8 +1,10 @@
 // Controls: C8 (boot smoke, Godot tier).
 // Rule: "it compiles" is not "it boots". This loads the scene the project starts with, lets the
 // game build itself and run in real time, and looks at it from outside: the game does not know it
-// is being tested. It is given keys as a keyboard gives them, and at most another command line. The
-// results file is written last, so a run that ends early leaves none.
+// is being tested. It is given keys and clicks as a person gives them, and at most another command
+// line. The results file is written last, so a run that ends early leaves none.
+// Without a window nobody sees colours or words. Godot still knows which part of the window a node
+// has drawn on, and that is looked at.
 // Run by checks.py --godot, which also fails on any error Godot prints:
 //   godot --headless --path . --script res://Assets/Tests/BootTest.cs -- --results=<file> --run=<id>
 
@@ -38,7 +40,7 @@ namespace Game.Tests
             Test("Escape leaves no bug report behind", t => t.EscapeLeavesNothing()),
             Test("keys used during a bug report do not move the paddle", t => t.KeysDoNotLeak()),
             Test("a bug report that cannot be written keeps its note", t => t.KeepsTheNote()),
-            Test("the last 500 lines that Godot printed are kept", t => t.KeepsTheLog()),
+            Test("the last 500 messages that Godot printed are kept", t => t.KeepsTheLog()),
         };
 
         // Values of this game: one that it can play, and two that it must refuse.
@@ -53,6 +55,7 @@ namespace Game.Tests
         private SimRunner _runner;
         private PongView _view;
         private DebugOverlay _overlay;
+        private BugReporter _reporter;
 
         public override void _Initialize()
         {
@@ -66,7 +69,9 @@ namespace Game.Tests
             {
                 string results = Argument("--results=");
                 string run = Argument("--run=");
-                _dir = Directory.CreateTempSubdirectory("boot test ").FullName; // a blank in it on purpose: real paths have them
+                _dir = Path.GetFullPath(Directory.CreateTempSubdirectory("boot test ").FullName); // a blank in it on purpose: real paths have them
+                await Frames(1); // before that Godot would set the size once more
+                Root.Size = new Vector2I(1280, 720); // without a window it is 64 x 64, and no button has room in that
                 List<string> lines = new List<string>();
                 int passed = 0;
                 foreach (KeyValuePair<string, Func<BootTest, Task>> test in All)
@@ -102,6 +107,10 @@ namespace Game.Tests
         // ------------------------------------------------------------ tests
         private async Task StartsAndTicks()
         {
+            string[] told = OS.GetCmdlineArgs().Concat(OS.GetCmdlineUserArgs()).ToArray(); // before the `--` and behind it
+            Check(_runner.Arguments.SequenceEqual(told) && _reporter.Arguments.SequenceEqual(told),
+                "the game was started with " + string.Join(" ", told) + " and knows of " + string.Join(" ", _runner.Arguments) + " / " + string.Join(" ", _reporter.Arguments));
+
             await Seconds(1.0);
             int tickBefore = _runner.World.Tick;
             Check(tickBefore > 0, "the simulation did not tick in one second");
@@ -126,6 +135,8 @@ namespace Game.Tests
             _view.Draw += () => drawn++;
             await Seconds(0.3);
             Check(drawn > 1, "the view was drawn " + drawn + " times in 0.3 seconds");
+            Check(DrawnBy(_view).HasArea(), "the view draws nothing");
+            Check(0 < _overlay.Layer && _overlay.Layer < _reporter.Layer, "the debug line does not lie over the game, or the question of a bug report not over both");
         }
 
         private async Task KeysMoveThePaddle()
@@ -161,15 +172,63 @@ namespace Game.Tests
             Check(tape.Entries.Count > 0, "nothing was recorded although a key was held");
             Check(tape.Ticks == _runner.World.Tick, "the tape has " + tape.Ticks + " ticks, the game " + _runner.World.Tick);
             Check(tape.Replay().StateHash() == _runner.World.StateHash(), "the replay of the tape ends in another state than the game");
+
+            // A step that fails is the last one, and it is on the tape: so the replay fails at the same place. Its frames are
+            // made by hand here, because Godot would print the error, and that counts as a fault of the game.
+            _runner.SetProcess(false);
+            _runner.Restart(1);
+            Faulty rules = new Faulty();
+            typeof(SimRunner).GetProperty("World").SetValue(_runner, new World(1, rules));
+            for (int frame = 0; frame < 2; frame++)
+            {
+                try { _runner._Process(0.1); } catch (NotSupportedException) { /* the one from below */ }
+            }
+            Check(_runner.Tape.Ticks == 1, "after a first step that failed the tape has " + _runner.Tape.Ticks + " ticks");
+            Check(rules.Steps == 1, "the game went on after a step that failed");
+        }
+
+        /// <summary>Rules that cannot make a step.</summary>
+        private sealed class Faulty : ISimulation
+        {
+            public int Steps;
+
+            public void Start(Rng rng) { }
+
+            public void Step(IReadOnlyList<Command> commands, Rng rng)
+            {
+                Steps++;
+                throw new NotSupportedException();
+            }
+
+            public void Write(StateWriter writer) { }
+
+            public string Validate() { return null; }
         }
 
         private async Task F3HidesTheLine()
         {
-            Check(_overlay.Drawn == OverlayDraw.LineOnly, "at the start " + _overlay.Drawn + " is drawn");
+            Shows(OverlayDraw.LineOnly, "at the start");
             await Tap(Key.F3);
-            Check(_overlay.Drawn == OverlayDraw.Nothing, "after F3 " + _overlay.Drawn + " is drawn");
+            Shows(OverlayDraw.Nothing, "after F3");
             await Tap(Key.F3);
-            Check(_overlay.Drawn == OverlayDraw.LineOnly, "after F3 twice " + _overlay.Drawn + " is drawn");
+            Shows(OverlayDraw.LineOnly, "after F3 twice");
+
+            Thread.Sleep(500); // a slow frame
+            await Frames(2);
+            Check(_overlay.FramesPerSecond < 25f, "after a frame of half a second the line says " + _overlay.FramesPerSecond + " frames per second");
+        }
+
+        /// <summary>The overlay says that it has drawn this, and it has drawn in the places where this belongs.</summary>
+        private void Shows(OverlayDraw expected, string when)
+        {
+            Check(_overlay.Drawn == expected, when + " " + _overlay.Drawn + " is drawn");
+            Rect2 window = Root.GetVisibleRect();
+            Rect2 drawn = DrawnBy(Only<Node2D>(_overlay));
+            bool left = drawn.HasArea() && drawn.Position.X < window.Size.X * 0.1f, right = drawn.HasArea() && drawn.End.X > window.Size.X * 0.9f;
+            string where = when + " " + expected + " is drawn at " + drawn;
+            Check(left == (expected == OverlayDraw.LineOnly || expected == OverlayDraw.TagAndLine || expected == OverlayDraw.Blocked), where + ", so the left side is wrong");
+            Check(right == (expected == OverlayDraw.TagOnly || expected == OverlayDraw.TagAndLine || expected == OverlayDraw.Blocked), where + ", so the right side is wrong");
+            if (expected == OverlayDraw.Blocked) Check(drawn.Encloses(window), where + ", and that is not the whole window");
         }
 
         private async Task F4IsSlowMotion()
@@ -218,9 +277,9 @@ namespace Game.Tests
             Plays(Tuning.FromJson(Good), "E-0001/a");
             Printed("tuning: E-0001/a " + Good);
             await Ticks(5, "the game does not tick");
-            Check(_overlay.Drawn == OverlayDraw.TagAndLine, "with a variant " + _overlay.Drawn + " is drawn");
+            Shows(OverlayDraw.TagAndLine, "with a variant");
             await Tap(Key.F3);
-            Check(_overlay.Drawn == OverlayDraw.TagOnly, "with a variant and after F3 " + _overlay.Drawn + " is drawn");
+            Shows(OverlayDraw.TagOnly, "with a variant and after F3");
 
             await Restart("--tuning=" + NewFile("good.json", Good));
             Plays(Tuning.FromJson(Good), "variant");
@@ -234,9 +293,9 @@ namespace Game.Tests
             Printed("tuning: NOT E-0001/a (not playing): file not found: " + missing);
             int ticks = await TicksIn(0.4);
             Check(ticks == 0 && _runner.World.Tick == 0 && _runner.Tape.Ticks == 0, "the game played " + _runner.World.Tick + " ticks");
-            Check(_overlay.Drawn == OverlayDraw.Blocked, _overlay.Drawn + " is drawn");
+            Shows(OverlayDraw.Blocked, "without the file");
             await Tap(Key.F3);
-            Check(_overlay.Drawn == OverlayDraw.Blocked, "after F3 " + _overlay.Drawn + " is drawn");
+            Shows(OverlayDraw.Blocked, "without the file and after F3");
             await Tap(Key.F9);
             Check(Root.GuiGetFocusOwner() == null, "F9 asks for a bug report of a game that is not playing");
         }
@@ -261,11 +320,24 @@ namespace Game.Tests
             Refused("E-0001/a", "--tuning was given twice", good, label, other);
             Refused("E-0001/a", "--tuning was given 3 times", good, label, other, good);
             Refused("E-0001/a", "--variant was given twice", good, label, "--variant=E-0001/b");
-            foreach (string wrong in new[] { "--Tuning=x", "-tuning=x", "\u2013tuning=x", "tuning=x", "--tuning", "--tuning-file=x", "--VARIANT=E-0001/b", "--variants=E-0001/b", "-studioTuning", "-studioVariant" })
+            foreach (string wrong in new[] { "--Tuning=x", "-tuning=x", "\u2013tuning=x", "tuning=x", "/tuning=x", "+tuning=x", "\"--tuning=x\"", "--tuning", "--tuning-file=x",
+                "--game-tuning=x", "--tunning=x", "--tuing=x", "--tuninng=x", "--tunign=x", "--tubing=x", "--VARIANT=E-0001/b", "--variants=E-0001/b", "--varient=E-0001/b", "--my_Varaint=E-0001/b",
+                "-studioTuning", "-studioVariant", "--studio-tuning=x", "--studio_variant=x" })
             {
                 Refused("E-0001/a", "the argument " + wrong + " is not accepted; write exactly --tuning=<file> --variant=<E-0001/a>", good, label, wrong);
                 Refused("variant", "the argument " + wrong + " is not accepted; ", wrong, "x.json");
             }
+            foreach (string foreign in new[] { "", "--", "x.json", "--bugs=C:/tuning/variant/bugs", "--commit=tuning", "--picture=tuning.png", "--results=x", "--run=1", "--ticks=5", "--timing", "--script", "res://tuning.cs" })
+            {
+                TuningSource.Load(new[] { foreign }, NewFile("shipped.json", Good));
+                Check(!TuningSource.Blocked, foreign + " has nothing to do with a variant and is refused: " + TuningSource.Error);
+            }
+
+            // The reason says where a file was looked for, and it is never too long to be drawn.
+            Refused("variant", "file not found: " + Path.GetFullPath("nowhere.json"), "--tuning=nowhere.json");
+            string endless = NewFile("endless.json", "{\"" + new string('x', 200000) + "\": 5}");
+            Refused("variant", endless + ": tuning: unknown value 'xxx", "--tuning=" + endless);
+            Check(TuningSource.Error.Length < 600, "the reason has " + TuningSource.Error.Length + " letters");
             return Task.CompletedTask;
         }
 
@@ -286,6 +358,8 @@ namespace Game.Tests
         private async Task F9WritesABugReport()
         {
             const string note = "s w \"ball\" \\ h\u00e4ngt";
+            bool window = DisplayServer.GetName() != "headless";
+            Vector2I size = Root.Size;
             string bugs = Path.Combine(_dir, "bug reports");
             await Restart("--tuning=" + NewFile("good.json", Good), "--variant=E-0001/a", "--bugs=" + bugs, "--commit=0a1b2c3+changes");
             Press(Key.S, true);
@@ -294,11 +368,18 @@ namespace Game.Tests
             await Ticks(5, "the game does not tick");
 
             GD.Print("printed before the bug report");
-            await Tap(Key.F9);
+            Press(Key.F9, true);
+            Press(Key.F9, false);
+            await Frames(1);
+            if (window) Root.Size = size / 2; // right behind F9: the picture has to be the one from before
+            await Frames(4);
             int tick = _runner.World.Tick;
             string hash = _runner.World.StateHash();
-            Check(Root.GuiGetFocusOwner() is LineEdit, "F9 does not ask for a note");
+            LineEdit asked = Root.GuiGetFocusOwner() as LineEdit;
+            Check(asked != null, "F9 does not ask for a note");
             await Type(note);
+            await Click(asked, MouseButton.Right);
+            Check(!asked.IsMenuVisible(), "a right click opens a menu over the note: the Escape that is meant for it would throw the bug report away");
             await Seconds(0.1);
             Check(_runner.World.Tick == tick, "the game went on while the note was written");
             Check(!Directory.Exists(bugs), "something was written before Enter");
@@ -312,7 +393,6 @@ namespace Game.Tests
             Check(made.Length == 1, made.Length + " bug reports were written");
             string dir = made[0];
             Check(Regex.IsMatch(Path.GetFileName(dir), "^[0-9]{8}T[0-9]{6}Z$"), "the folder is called " + Path.GetFileName(dir));
-            bool window = DisplayServer.GetName() != "headless";
             string files = string.Join(" ", Directory.GetFiles(dir).Select(Path.GetFileName).OrderBy(name => name, StringComparer.Ordinal));
             Check(files == "log.txt meta.json " + (window ? "screenshot.png " : "") + "state.json tape.json", "the bug report holds " + files);
             foreach (string json in new[] { "meta.json", "state.json", "tape.json" }) // Python's json refuses a byte order mark
@@ -331,6 +411,17 @@ namespace Game.Tests
             Is(state, "tick", tick);
             Is(state, "seed", _runner.Seed);
             Is(state, "hash", hash);
+            if (window)
+            {
+                Root.Size = size;
+                PongGame pong = (PongGame)_runner.World.Sim;
+                using (Image picture = Image.LoadFromFile(Path.Combine(dir, "screenshot.png")))
+                {
+                    Check(picture.GetSize() == size, "the picture is of " + picture.GetSize() + " and the window was " + size);
+                    Vector2I paddle = (Vector2I)(new Vector2(PongGame.Paddle1X, pong.Paddle1Y) * size.Y / PongGame.FieldH);
+                    Check(picture.GetPixelv(paddle).V > 0.5f, "there is no paddle in the picture at " + paddle + " but " + picture.GetPixelv(paddle));
+                }
+            }
             string log = File.ReadAllText(Path.Combine(dir, "log.txt"));
             Check(log.Contains("printed before the bug report"), "log.txt does not hold what was printed before F9");
             Check(!log.Contains("printed during the bug report"), "log.txt goes on after F9");
@@ -342,9 +433,9 @@ namespace Game.Tests
             Check(replay.StateHash() == hash, "the replay of the bug report ends in another state than the game");
             Is(state, "canonical", replay.CanonicalState());
 
-            // A second one at once: it does not write over the first.
+            // A second one at once, saved with the mouse: it does not write over the first.
             await Tap(Key.F9);
-            await Tap(Key.Enter);
+            await Click(Under<Button>(_reporter).Single(button => button.Text == "Save bundle"));
             Check(Directory.GetDirectories(bugs).Length == 2, "a second bug report at once was not written beside the first");
             Check(Json(dir, "meta.json")["note"].Equals(note), "the second bug report was written over the first");
         }
@@ -363,6 +454,10 @@ namespace Game.Tests
             Check(!Directory.Exists(bugs), "Escape left something behind");
             await Tap(Key.F9);
             Check(Root.GuiGetFocusOwner() is LineEdit asked && asked.Text == "", "after Escape the next question is not an empty one");
+            await Click(Under<Button>(_reporter).Single(button => button.Text == "Cancel"));
+            Check(Root.GuiGetFocusOwner() == null, "the question is still there after a click on Cancel");
+            await Ticks(5, "the game does not go on after a click on Cancel");
+            Check(!Directory.Exists(bugs), "a click on Cancel left something behind");
         }
 
         private async Task KeysDoNotLeak()
@@ -396,31 +491,60 @@ namespace Game.Tests
             await Tap(Key.Enter);
             Check(Root.GuiGetFocusOwner() is LineEdit note && note.Text == "keep me", "the note is gone although the bug report could not be written");
             Printed("Bug bundle NOT written: ");
+            Check(Asks("Not saved: "), "the question does not say that the bug report could not be written");
             await Tap(Key.Escape);
             await Ticks(5, "the game does not go on after Escape");
+
+            await Tap(Key.F9);
+            LineEdit full = (LineEdit)Root.GuiGetFocusOwner();
+            full.Text = new string('x', 199);
+            full.CaretColumn = 199;
+            await Type("y");
+            Check(!Asks("Only 200 letters fit."), "the note is called too long while it still fits");
+            await Type("z");
+            Check(full.Text.Length == 200 && full.Text.EndsWith("xy"), "of a note with 201 letters are left " + full.Text.Length);
+            Check(Asks("Only 200 letters fit."), "nothing says that a note is cut off");
+        }
+
+        /// <summary>The question of a bug report shows a line that begins like this.</summary>
+        private bool Asks(string start)
+        {
+            return Under<Label>(_reporter).Any(label => label.IsVisibleInTree() && label.Text.StartsWith(start, StringComparison.Ordinal));
         }
 
         private async Task KeepsTheLog()
         {
             GD.Print("printed by the game\nin two lines");
-            Printed("printed by the game");
-            Printed("in two lines");
+            Printed("printed by the game\nin two lines");
             ProjectSettings.GetSettingWithOverride(NoSuchSetting); // Godot warns about it
             Printed("WARNING: ");
-            Check(LogBuffer.Snapshot().Any(line => line.Contains("no/such/setting")), "a warning of Godot itself is not in the log");
+            Check(LogBuffer.Snapshot().Any(message => message.Contains("no/such/setting") && message.Contains("\n   at: ")), "a warning of Godot itself is not in the log with its place");
             await Task.Run(() => GD.Print("printed by another thread"));
             Printed("printed by another thread");
 
+            // Errors and exceptions come the same way as that warning. Printed, they would count as faults of the game, so the
+            // log is told of them as Godot does it: the text of an exception that nobody caught is in `code`, its lines end as on Windows.
+            double objects = Performance.GetMonitor(Performance.Monitor.ObjectCount);
+            using (LogBuffer.Listener listener = new LogBuffer.Listener())
+            {
+                listener._LogError("Somewhere", "Some.cs", 7, "System.Exception: nobody caught this\r\n   at Game.Some.Where()", "", false, (int)Logger.ErrorType.Error, Engine.CaptureScriptBacktraces());
+                listener._LogError("somewhere", "some.cpp", 7, "the condition", "the reason", false, (int)Logger.ErrorType.Error, Engine.CaptureScriptBacktraces());
+            }
+            Printed("ERROR: System.Exception: nobody caught this\n   at Game.Some.Where()\n   at: Somewhere (Some.cs:7)\n   C# backtrace (most recent call first):");
+            Printed("ERROR: the reason\n   at: somewhere (some.cpp:7)");
+            // What is left to .NET's clean-up is freed on another thread, and that can crash the game.
+            Check(Performance.GetMonitor(Performance.Monitor.ObjectCount) <= objects, "an error leaves objects of Godot's behind");
+
             const int each = 20000; // enough for the threads to get in each other's way
-            Thread[] threads = Enumerable.Range(0, 4).Select(t => new Thread(() => { for (int i = 0; i < each; i++) LogBuffer.Add(t + ":" + i); })).ToArray();
+            Thread[] threads = Enumerable.Range(0, 4).Select(t => new Thread(() => { for (int i = 0; i < each; i++) LogBuffer.Add(t + ":" + i + ":\nand a second line"); })).ToArray();
             foreach (Thread thread in threads) thread.Start();
             foreach (Thread thread in threads) thread.Join();
-            List<string> lines = LogBuffer.Snapshot();
-            Check(lines.Count == 500, "the log holds " + lines.Count + " lines");
+            string[] kept = LogBuffer.Snapshot().Where(message => message.EndsWith(":\nand a second line")).ToArray();
+            Check(kept.Length == 500, "the log holds " + kept.Length + " messages");
             for (int t = 0; t < 4; t++)
             {
-                int[] seen = lines.Where(line => line.StartsWith(t + ":", StringComparison.Ordinal)).Select(line => int.Parse(line.Substring(2))).ToArray();
-                Check(seen.SequenceEqual(Enumerable.Range(each - seen.Length, seen.Length)), "lines of one thread are missing or in another order");
+                int[] seen = kept.Where(message => message.StartsWith(t + ":", StringComparison.Ordinal)).Select(message => int.Parse(message.Split(':')[1])).ToArray();
+                Check(seen.SequenceEqual(Enumerable.Range(each - seen.Length, seen.Length)), "messages of one thread are missing or in another order");
             }
         }
 
@@ -441,13 +565,16 @@ namespace Game.Tests
             Check(scene != null, "cannot load " + main);
             Node game = scene.Instantiate();
             if (arguments != null && game is Boot boot) boot.Arguments = arguments;
+            GD.Print("the game starts"); // the log listens from the first node on, or a start that goes wrong would not be in it
             Root.AddChild(game);
             CurrentScene = game;
             await ToSignal(this, SceneTree.SignalName.ProcessFrame);
             _runner = Only<SimRunner>(game);
             _view = Only<PongView>(game);
             _overlay = Only<DebugOverlay>(game);
+            _reporter = Only<BugReporter>(game);
             Check(_runner.World != null, "the SimRunner has no World");
+            Printed("the game starts");
         }
 
         private void Stop()
@@ -457,14 +584,25 @@ namespace Game.Tests
             _runner = null;
             _view = null;
             _overlay = null;
+            _reporter = null;
         }
 
-        private static T Only<T>(Node game) where T : Node
+        private static T Only<T>(Node parent) where T : Node
         {
-            List<T> found = new List<T>();
-            foreach (Node child in game.GetChildren()) if (child is T) found.Add((T)child);
-            Check(found.Count == 1, "the game has " + found.Count + " " + typeof(T).Name + " and not one");
+            T[] found = parent.GetChildren().OfType<T>().ToArray();
+            Check(found.Length == 1, "there are " + found.Length + " " + typeof(T).Name + " and not one");
             return found[0];
+        }
+
+        private static IEnumerable<T> Under<T>(Node parent) where T : Node
+        {
+            return parent.GetChildren().SelectMany(child => Under<T>(child).Concat(child is T found ? new[] { found } : new T[0]));
+        }
+
+        /// <summary>The part of the window that it has drawn on.</summary>
+        private static Rect2 DrawnBy(CanvasItem item)
+        {
+            return RenderingServer.DebugCanvasItemGetRect(item.GetCanvasItem());
         }
 
         private async Task Seconds(double seconds)
@@ -519,6 +657,22 @@ namespace Game.Tests
             await Frames(4);
         }
 
+        /// <summary>A click on the middle of it.</summary>
+        private async Task Click(Control what, MouseButton button = MouseButton.Left)
+        {
+            foreach (bool pressed in new[] { true, false })
+            {
+                using (InputEventMouseButton e = new InputEventMouseButton())
+                {
+                    e.Position = what.GetGlobalRect().GetCenter();
+                    e.ButtonIndex = button;
+                    e.Pressed = pressed;
+                    Input.ParseInputEvent(e);
+                }
+            }
+            await Frames(4);
+        }
+
         private async Task Type(string text)
         {
             foreach (char c in text) await Tap(c < 128 ? (Key)char.ToUpperInvariant(c) : Key.None, c);
@@ -550,10 +704,10 @@ namespace Game.Tests
             Check(_runner.Tape.Tuning.Equals(expected), "the tape does not carry the values the world plays");
         }
 
-        /// <summary>A line that begins like this is in the log, and so on the console.</summary>
+        /// <summary>A message that begins like this is in the log, and so on the console.</summary>
         private static void Printed(string start)
         {
-            Check(LogBuffer.Snapshot().Any(line => line.StartsWith(start, StringComparison.Ordinal)), "nothing in the log begins with " + start);
+            Check(LogBuffer.Snapshot().Any(message => message.StartsWith(start, StringComparison.Ordinal)), "nothing in the log begins with " + start);
         }
 
         private static string Argument(string prefix)

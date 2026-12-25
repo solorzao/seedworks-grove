@@ -40,8 +40,15 @@ namespace Game.Runtime
         /// <summary>What was drawn last.</summary>
         public OverlayDraw Drawn { get; private set; }
 
+        /// <summary>As the debug line says it: smoothed, so that it can be read.</summary>
+        public float FramesPerSecond
+        {
+            get { return 1f / Mathf.Max(0.0001f, _smoothedDelta); }
+        }
+
         private bool _visible = true;
         private float _smoothedDelta = 1f / 60f;
+        private ulong _lastFrame = Time.GetTicksUsec();
         private Node2D _canvas;
 
         public override void _Ready()
@@ -60,7 +67,10 @@ namespace Game.Runtime
             {
                 Runner.TimeScale = Runner.TimeScale < 1f ? 1f : 0.25f;
             }
-            _smoothedDelta = Mathf.Lerp(_smoothedDelta, (float)delta, 0.1f);
+            // By the clock and not by delta: Godot never says more there than 8 of its own steps, so 7 frames a second would be the least.
+            ulong now = Time.GetTicksUsec();
+            _smoothedDelta = Mathf.Lerp(_smoothedDelta, (now - _lastFrame) / 1000000f, 0.1f);
+            _lastFrame = now;
             _canvas.QueueRedraw();
         }
 
@@ -105,14 +115,15 @@ namespace Game.Runtime
         private void DrawLine(Vector2 window)
         {
             string hash = Runner.World.StateHash();
-            string text = "fps " + Mathf.RoundToInt(1f / Mathf.Max(0.0001f, _smoothedDelta))
+            string text = "fps " + Mathf.RoundToInt(FramesPerSecond)
                 + "  tick " + Runner.World.Tick
                 + "  seed " + Runner.World.Seed
                 + "  hash " + hash.Substring(0, 8)
                 + (Runner.TimeScale < 1f ? "  SLOW-MO" : string.Empty)
                 + (TuningSource.Label.Length > 0 ? "  " + TuningSource.Label : string.Empty)
                 + "\nW/S or Up/Down move  F3 overlay  F4 slow-mo  F9 report bug";
-            // In a narrow window a row ends between two of these, never between the words of "F3 overlay".
+            // In a narrow window a row ends between two of these, never between the words of "F3 overlay". One that is only about
+            // 320 wide has no room for that: there a row can also end behind the / of "W/S" or the - of "slow-mo".
             text = text.Replace("  ", "\t").Replace(' ', '\u00a0').Replace("\t", "  ");
             int size = SmallSize(window);
             Vector2 at = new Vector2(Margin, Margin + Plain.GetAscent(size));

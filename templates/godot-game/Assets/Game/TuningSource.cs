@@ -12,15 +12,16 @@
 // the screen with ScreenMessage(). A person must never judge the default values believing they
 // are the variant.
 // The two flags are read strictly. Every argument is looked at: one that is nearly a flag (another
-// case, another number of dashes, the value as the next argument, --tuningfile=, Seedworks Studio's
-// -studioTuning) also asks for a variant, and is refused by name because only the exact form above
-// is accepted. A flag given twice is refused, and so is a value that starts with `-` (a flag, not a
-// value).
+// case, another sign in front, one slip as in --tunning=, the value as the next argument,
+// --tuningfile=, Seedworks Studio's -studioTuning) also asks for a variant, and is refused by name
+// because only the exact form above is accepted. A flag given twice is refused, and so is a value
+// that starts with `-` (a flag, not a value).
 // The line is printed as an ordinary one: Godot would put "ERROR: " before an error, and whoever
 // looks for `tuning:` at the start of a line would miss it.
 
 using System;
 using System.IO;
+using System.Linq;
 using Game.Sim;
 using Godot;
 
@@ -31,6 +32,7 @@ namespace Game.Runtime
         public const string TuningArg = "--tuning=";
         public const string VariantArg = "--variant=";
         public const string ShippedPath = "res://Assets/tuning.json";
+        private const int LongestReason = 500; // letters
 
         /// <summary>"E-0001/a" while that variant's values are really being played, else "". Always "" when Blocked.</summary>
         public static string Label = "";
@@ -124,6 +126,8 @@ namespace Game.Runtime
         {
             Label = "";
             Error = problem.Replace("\r", "").Replace("\n", " "); // one line, whatever is in it
+            // A damaged file can hold a name of any length, and Godot would be busy for minutes with laying it out.
+            if (Error.Length > LongestReason) Error = Error.Substring(0, LongestReason - (char.IsHighSurrogate(Error[LongestReason - 1]) ? 1 : 0)) + "...";
             GD.Print(linePrefix + Error);
             return Tuning.Default;
         }
@@ -132,9 +136,10 @@ namespace Game.Runtime
         private static string TryRead(string path, out Tuning tuning)
         {
             tuning = Tuning.Default;
-            if (!Exists(path)) return "file not found: " + path;
             try
             {
+                if (!IsInTheGame(path)) path = Path.GetFullPath(path); // "x.json" is looked for in the game's folder: the reason has to say so
+                if (!Exists(path)) return "file not found: " + path;
                 Tuning read = IsInTheGame(path) ? Tuning.FromJson(ReadFromTheGame(path)) : Tuning.Load(path);
                 GameFactory.CreateSimulation(read); // throws on a name the game does not have or a value it cannot run with
                 tuning = read;
@@ -179,10 +184,20 @@ namespace Game.Runtime
         /// <summary>True for an argument that one of the two flags was meant by. The exact form is not asked about here.</summary>
         private static bool IsNearlyAFlag(string arg)
         {
-            // Dashes of any kind and number: some programs turn "--" into one long dash.
-            string name = arg.TrimStart(' ', '\t', '"', '\'', '-', '\u2010', '\u2011', '\u2012', '\u2013', '\u2014', '\u2015', '\u2212');
-            if (name.StartsWith("studio", StringComparison.OrdinalIgnoreCase)) name = name.Substring("studio".Length);
-            return name.StartsWith("tuning", StringComparison.OrdinalIgnoreCase) || name.StartsWith("variant", StringComparison.OrdinalIgnoreCase);
+            // Whatever stands in front of the name, such as `/`, a quote or a long dash: some programs make one of "--".
+            string name = new string(arg.SkipWhile(c => !char.IsLetter(c)).TakeWhile(c => char.IsLetter(c) || c == '-' || c == '_').ToArray());
+            return name.ToLowerInvariant().Split('-', '_').Any(word => IsMeantBy(word, "tuning") || IsMeantBy(word, "variant"));
+        }
+
+        /// <summary>True when the flag is in the word, or the word is the flag with one slip: a letter wrong, missing, too many, or two swapped.</summary>
+        private static bool IsMeantBy(string word, string flag)
+        {
+            if (word.Contains(flag)) return true;
+            int shorter = Math.Min(word.Length, flag.Length), start = 0, end = 0;
+            while (start < shorter && word[start] == flag[start]) start++;
+            while (end < shorter - start && word[word.Length - 1 - end] == flag[flag.Length - 1 - end]) end++;
+            string written = word.Substring(start, word.Length - start - end), meant = flag.Substring(start, flag.Length - start - end);
+            return (written.Length <= 1 && meant.Length <= 1) || (meant.Length == 2 && written == new string(new[] { meant[1], meant[0] }));
         }
     }
 }

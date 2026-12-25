@@ -3,6 +3,7 @@
 // else, so there is no hand-made scene to corrupt or merge-conflict (principle P3: scenes change
 // only through Godot, see tools/godot_setup.gd).
 
+using System;
 using Godot;
 
 namespace Game.Runtime
@@ -50,6 +51,11 @@ namespace Game.Runtime
             reporter.Runner = runner;
             reporter.Arguments = Arguments;
             AddChild(reporter); // after the runner, so the picture shows the state it reports
+
+            // Godot's own code made a dozen names while it loaded the classes above. .NET frees them now, while the game
+            // waits, and not at some moment while it runs (fault 2 again).
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
         }
 
         /// <summary>
