@@ -66,7 +66,7 @@ class TestPageFile(unittest.TestCase):
         says: whoever asked the sheet itself would lose the line that is being read."""
         small = self.block("(max-height: 520px), (max-width: 480px)")
         self.assertIn("  #drawer { overflow-y: auto; ", small)
-        self.assertIn("  .drawer-all { flex: none; overflow: visible; }", small)
+        self.assertIn("  .drawer-all { flex: 1 0 auto; overflow: visible; }", small)  # and fills it: a click under a short tab is no click beside the drawer
         self.assertIn('\nconst rolls = () => getComputedStyle(sheet).overflowY === "auto" ? sheet : drawer;\n', self.page)
         self.assertIn("sheet.contains(node) ? rolls() : null", self.made("intoView"))
         keys = self.page.split('\ndrawer.addEventListener("keydown", ')[1].split("\n});\n")[0]
@@ -196,12 +196,14 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("  html { scroll-padding-bottom: min(120px, 35vh); }", self.block("(max-height: 520px), (max-width: 480px)"))
 
     def test_tab_leads_to_the_beginning_of_the_brief(self):
-        """It may be longer than the window, and the browser itself would show its middle. Somebody who comes back from another
+        """There may be no room for all of it, and the browser itself would show its middle. Somebody who comes back from another
         window finds the page where it was: the focus comes from no other node then."""
         card = self.made("gateCard")
         self.assertIn('if ((first || e.relatedTarget) && !paper.matches(":active")) paper.scrollIntoView('
-                      '{ block: paper.offsetHeight > innerHeight ? "start" : "nearest", behavior: "instant" }); first = false; });', card)
-        self.assertIn('if (e.relatedTarget && !note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); });', card)
+                      '{ block: paper.getBoundingClientRect().top < 0 ? "start" : "nearest", behavior: "instant" }); first = false; });', card)
+        # a gate without a brief: there the note is the first one, and it must not lie under the foot
+        self.assertIn('if ((first || e.relatedTarget) && !note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); first = false; });', card)
+        self.assertEqual(card.count("let first = true;"), 1)
 
     def test_it_asks_only_the_three_routes(self):
         self.assertEqual(set(re.findall(r"/api/\w+", self.page)), {"/api/studio", "/api/gate", "/api/request"})

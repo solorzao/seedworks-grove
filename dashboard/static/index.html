@@ -642,7 +642,7 @@ dd { overflow-wrap: anywhere; }
   .panel-top .btn, .decide button { scroll-margin: 10px; }
   .paper { max-height: none; }
   #drawer { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }  /* as a whole, and .drawer-all in it does not: see rolls */
-  .drawer-all { flex: none; overflow: visible; }
+  .drawer-all { flex: 1 0 auto; overflow: visible; }  /* fills it, or a click under a short tab would lie beside the drawer and close it */
 }
 
 /* ==== smaller windows ==== */
@@ -1666,16 +1666,16 @@ function gateCard({ w, shows }) {
   paper.tabIndex = 0;
   paper.setAttribute("role", "region");
   paper.setAttribute("aria-label", "The gate brief");
-  /* Tab shows all of it, or its beginning when it is longer than the window: the browser itself would show its middle then,
+  /* Tab shows all of it, or its beginning when there is no room for all of it: the browser itself would show its middle then,
      and Firefox leaves a part of it under the foot. The focus comes from another node, or it is the first on the page. Else
      the person only comes back from another window, and nothing moves. */
   let first = true;
-  paper.addEventListener("focus", (e) => { if ((first || e.relatedTarget) && !paper.matches(":active")) paper.scrollIntoView({ block: paper.offsetHeight > innerHeight ? "start" : "nearest", behavior: "instant" }); first = false; });
+  paper.addEventListener("focus", (e) => { if ((first || e.relatedTarget) && !paper.matches(":active")) paper.scrollIntoView({ block: paper.getBoundingClientRect().top < 0 ? "start" : "nearest", behavior: "instant" }); first = false; });
   const note = el("textarea");
   note.id = "note";
   note.maxLength = 2000;
   note.value = drafts[key] || "";
-  note.addEventListener("focus", (e) => { if (e.relatedTarget && !note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); });  // for a text box the browser itself only shows the line with the caret. relatedTarget: not when the person comes back from another window
+  note.addEventListener("focus", (e) => { if ((first || e.relatedTarget) && !note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); first = false; });  // for a text box the browser itself only shows the line with the caret
   note.addEventListener("input", () => { drafts[key] = note.value; });
   const label = el("label", "", el("h3", "", "A note, if you want to leave one"));
   label.htmlFor = "note";
