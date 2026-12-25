@@ -754,13 +754,27 @@ def _link_problems(game_dir, sound, known):
             elif stage not in STAGES:
                 # A stage nobody knows could be read as finished: the done rule must not be spelt round.
                 problems.append(_unknown_stage(tid, written))
-            elif stage == DONE_STAGE and exp.get("applied") is None:
+            elif stage == DONE_STAGE and exp.get("applied") is None and _done_here(game_dir, tid):
                 # Done says the winner is in the game, and only `apply` puts it there.
                 problems.append("%s: is done, but %s was never applied; move %s back to building (`%s`) and run `%s`, "
                                 "or abandon %s if its values are out of date"
                                 % (tid, ref, tid, command(game_dir, "move %s building" % tid, "ticket.py"),
                                    command(game_dir, "apply %s" % ref), ref))
     return problems
+
+
+def _done_here(game_dir, tid):
+    """False when the ticket's own file in this folder names another stage than done.
+
+    In a ticket's copy of the game each stage is the one of the game's own folder (request_schema.read_tickets). A pick may
+    have gone in there since the copy was made. In the copy the record and its ticket lie as they were committed: both say
+    that it is not in yet, and `worktree.py update` or the landing brings it.
+    """
+    try:
+        text = records.read_text(Path(game_dir) / "tickets" / (tid + ".md"))
+    except OSError:
+        return True
+    return records.split_front_matter(text)[0].get("stage", "backlog").lower() == DONE_STAGE
 
 
 def _not_its_ticket(tid):
