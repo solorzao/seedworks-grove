@@ -610,6 +610,21 @@ class CheckRunTests(unittest.TestCase):
             self.assertRegex(p.stdout, rf"{cid}\s+\S.*PASS")
         self.assertIn("RESULT: PASS", p.stdout)
 
+    def test_the_name_of_a_test_arrives_whole(self):
+        """C8 reads UTF-8. Left to itself, .NET writes in the code page of the computer. A German Windows has one; here it is told to Linux."""
+        name, reason = "Schl\u00e4ger wird gr\u00f6\u00dfer", "um 5 \u20ac"
+        tests_cs = self.game / "SimTests" / "Tests.cs"
+        first = "All =\n        {\n"
+        src = tests_cs.read_text(encoding="utf-8")
+        self.assertEqual(src.count(first), 1)
+        tests_cs.write_text(src.replace(first, first + f'            T("{name}", () => throw new Exception("{reason}")),\n'), encoding="utf-8")
+        r = checks.Runner(self.game)
+        if os.name != "nt":
+            r.env["LC_ALL"] = "de_DE.ISO-8859-1"
+        status, detail = checks.check_c8(r, False)
+        self.assertEqual(status, "fail", detail)
+        self.assertIn(f"FAIL  {name}: Exception: {reason}", detail)
+
     def test_a_simulation_that_ends_the_program_early_does_not_pass(self):
         (self.game / "Assets" / "Sim" / "Quick.cs").write_text(
             "using System;\nnamespace Game.Sim\n{\n    internal static class Quick\n    {\n"

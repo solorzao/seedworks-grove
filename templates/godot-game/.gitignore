@@ -1,0 +1,32 @@
+# Godot generated
+/.godot/
+
+# What an editor or .NET leaves behind
+*.csproj.user
+*.sln
+*.slnx
+.vs/
+.vscode/
+.idea/
+
+# SimTests (dotnet) output
+SimTests/bin/
+SimTests/obj/
+
+# What the studio keeps for this computer only, such as the values of a variant that is being played
+.studio/
+
+# The game map's lock file and temp file: there only while tools/game_map.py changes game-map.json
+/game-map.json.lock
+/game-map.json*.tmp
+
+# The same for a request, an experiment and a ticket: there only while a tool changes one
+/requests/*.lock
+/requests/*.tmp
+/experiments/*.lock
+/experiments/*.tmp
+/tickets/*.tmp
+
+# Bug bundles: log.txt can name folders of this computer. What is kept for good is the regression tape: copy
+# bugs/<id>/tape.json to tests/tapes/ and add its hash to tests/expected.json.
+/bugs/*/
