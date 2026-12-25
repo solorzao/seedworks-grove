@@ -222,8 +222,8 @@ Record as usual with these differences:
   `high`), and you tell the person it is an estimate.
 - `ruled_out` may be empty, or hold the alternatives the documentation offers under short
   names of your own. Propose an automatic check only for something the documentation shows
-  can be tested; otherwise use a measured number. One there must be here too: at the least,
-  that the setting or the part you chose is really there while the game runs.
+  can be tested; otherwise use a measured number. But at least one check must be automatic
+  here too: that the setting or the part you chose is really there while the game runs.
 - If it needs an account, an online service or money, say so plainly before recommending.
   You never create accounts or agree to prices; the person does.
 - Tell the person what you could not confirm (a price, which versions fit, whether it can
