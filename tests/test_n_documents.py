@@ -65,7 +65,7 @@ COMING = (
     "tools/godot_run.py edit", "tools/godot_run.py sync", WHO_ASKS,
     "tools/experiment.py says not_the_person(", "tools/game_map.py says not_the_person(",
     "tools/checks.py says DEFAULT = tuple(NAMES)", "tools/worktree.py says STUDIO_OWN", "hooks/protect_tests.py says C25",
-    "hooks/protect_tests.py says .lmbake", "templates/godot-game/.gitignore says /bugs/*/",
+    "hooks/protect_tests.py says .lmbake", "hooks/protect_tests.py says .remap", "templates/godot-game/.gitignore says /bugs/*/",
     "hooks/emit_event.py says PostToolBatch", ".claude/settings.json says PostToolBatch", "hooks/shell_guard.py says BY_HAND",
 )
 
@@ -653,7 +653,8 @@ class PromiseTests(studio_case.Base, Case):
                 for names in re.findall(re.escape(begins) + r"(.*?)(?:, and none |[.:] )", row[3]):
                     asked.add((cid, begins))
                     for name in spans(names):
-                        wait = " says .lmbake" if name == "*.lmbake" else " says C25" if len(roles) > 1 and cid != "C24" else ""
+                        wait = (" says " + name[1:] if name in ("*.lmbake", "*.remap") else
+                                " says C25" if len(roles) > 1 and cid != "C24" else "")
                         late = still_to_come("hooks/protect_tests.py" + wait)
                         path = name.replace("*", "x") + ("x" if name.endswith("/") else "")
                         found += [("%s: the guard lets %s write %s" % (cid, role, name), late) for role in sorted(roles)
