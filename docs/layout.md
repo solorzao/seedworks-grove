@@ -59,7 +59,7 @@ games/                       the games, one folder each
 hooks/                       started by Claude Code at every tool call (.claude/settings.json)
   protect_tests.py           before an edit: which files this role may not write (C3, C5, C12, C14, C16, C24)
   shell_guard.py             before a shell command: the same rules for the files it would write, what only the
-                             person records, and the builder's git (C3, C5, C12, C16, C19, C24, C25, C27, C28)
+                             person records, and who may do what with git (C3, C5, C12, C16, C19, C24, C25, C27, C28)
   shell_words.py             reads a shell command for it: which files it writes, which tools it starts
   budget_guard.py            before both: the limit of tool calls for a ticket (C14)
   emit_event.py              after every call, and when an agent starts or ends: a line in the trace (C16)
@@ -216,7 +216,7 @@ One JSON object per line:
 | `experiment.applied` | `tools/experiment.py` | the pick is in the game | `experiment`, `variant`, `ticket`, `values`, `sample_hash` |
 | `experiment.abandoned` | `tools/experiment.py` | given up | `experiment`, `reason`, `was`, sometimes `decision`, `ticket` |
 | `experiment.ticket_failed` | `tools/experiment.py` | the ticket could not be kept and was taken back | `experiment`, `error`, `removed`, `not_undone` |
-| `budget.exceeded` | `hooks/budget_guard.py` | a ticket used up its tool calls (C14): the first stop at that limit. Each later one is a `control.blocked` | `used`, `cap`, `agent_id`, `agent_type` |
+| `budget.exceeded` | `hooks/budget_guard.py` | a ticket used up its tool calls (C14): the first stop at that limit. Each later one is a `control.blocked` | `used`, `cap`, `since` (from when on the calls were counted), `agent_id`, `agent_type` |
 | `gate.requested` | `.claude/commands/gate.md` | a brief waits for the person | `gate` |
 | `gate.decided` | `.claude/commands/gate.md`, `dashboard/server.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note` |
 | `bug.reported` | `.claude/commands/bug.md` | a bug bundle came in | `bundle` |
@@ -236,9 +236,9 @@ of what it writes, whatever `--actor` says.
 
 | Type | Written by | When | `data` |
 |------|------------|------|--------|
-| `tool.used` | `hooks/emit_event.py` | after a tool call, also one that failed. C14 counts the builder's. A call that was refused leaves none, nor does an edit whose text was not in the file | `session_id`, `tool_name`, `file_path`, `command` (its first 120 characters, with known passwords cut out), `agent_id`, `agent_type`, `failed` |
+| `tool.used` | `hooks/emit_event.py` | after a tool call, also one that failed or was refused. C14 counts the builder's. A call that C14 itself refused leaves none, nor does one that was cut off with Esc | `session_id`, `tool_name`, `file_path`, `command` (its first 120 characters, with known passwords cut out), `agent_id`, `agent_type`, `failed`, `tool_use_id` |
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
-| `agent.stopped` | `hooks/emit_event.py` | an agent ends, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
+| `agent.stopped` | `hooks/emit_event.py` | an agent ends or is stopped, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `check.run` | `tools/checks.py`, `.claude/commands/verify-template.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
 | `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `tools/studio_events.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id` |
 

@@ -66,6 +66,7 @@ COMING = (
     "tools/experiment.py says not_the_person(", "tools/game_map.py says not_the_person(",
     "tools/checks.py says DEFAULT = tuple(NAMES)", "tools/worktree.py says STUDIO_OWN", "hooks/protect_tests.py says C25",
     "hooks/protect_tests.py says .lmbake", "templates/godot-game/.gitignore says /bugs/*/",
+    "hooks/emit_event.py says PostToolBatch", ".claude/settings.json says PostToolBatch", "hooks/shell_guard.py says BY_HAND",
 )
 
 # Names that docs/engine-seams.md takes from Seedworks Studio or from Godot to compare with.
@@ -724,40 +725,42 @@ class PromiseTests(studio_case.Base, Case):
         self.assertEqual({"log", "requests", "game-map.json"} & (own | set(worktree.GAME_OWN)), set())
 
     def test_who_may_change_the_game_itself(self):
-        """CONTROLS.md, below C3, C5 and C12: what holds the builder does not hold the others."""
-        self.wait_for("hooks/shell_guard.py")
-        self.assertIn("Each of them, and the conversation, can change the code of a game itself and commit that, without a ticket, "
-                      "a review or a check", flat(CONTROLS))
+        """CONTROLS.md, C12 and below C3, C5 and C12: what holds the builder does not hold the others, but only the conversation
+        commits by hand, and no ticket lands before."""
+        self.wait_for("hooks/shell_guard.py says BY_HAND", "tools/worktree.py says STUDIO_OWN")
+        self.assertIn("None of the studio's agents may run `git commit` and the like", flat(CONTROLS))
+        self.assertIn("Each of them, and the conversation, can change the code of a game itself without a ticket, a review or a check. "
+                      "Of these only the conversation can commit it. As long as nobody has, no ticket of that game lands", flat(CONTROLS))
+        self.assertIn("Assets", importlib.import_module("worktree").GAME_OWN)
         call = {"session_id": "s-1", "cwd": str(self.game), "tool_name": "Bash", "tool_input": {"command": "git commit -am x"}}
-        for role in sorted(set(factory_common.ACTORS) - {"builder", "system"}):
+        for role in sorted(set(factory_common.ACTORS) - {"system"}):
             agent = {} if role == "human" else {"agent_type": role, "agent_id": "a-" + role}
             asked = self.hook("shell_guard.py", dict(call, hook_event_name="PreToolUse", **agent))
-            self.assertEqual((self.refused(self.game / "Assets" / "Sim" / "World.cs", role), asked.returncode, asked.stderr),
-                             (None, 0, ""), role)
+            self.assertEqual((asked.returncode, "BLOCKED [C12]" in asked.stderr), (0, False) if role == "human" else (2, True), role)
+            self.assertIsNone(self.refused(self.game / "Assets" / "Sim" / "World.cs", role), role)
 
     def test_what_counts_for_the_builders_budget(self):
-        """CONTROLS.md, C14. The hook is asked about calls that were refused, and about those after the first stop."""
-        self.wait_for("hooks/budget_guard.py", "hooks/emit_event.py", ".claude/settings.json")
-        said = flat(CONTROLS)
-        self.assertIn("One that was refused does not count, nor does an edit whose text was not in the file", said)
-        self.assertNotIn("PostToolBatch", read(".claude/settings.json"), "Claude Code tells of such an edit in no other way")
-        self.assertIn("goes on when the number in `studio.json` is higher than the calls used so far, which every stop names", said)
-        call = {"tool_name": "Edit", "tool_input": {"file_path": str(self.game / "Assets" / "x.cs")}}
+        """CONTROLS.md, C14. The hooks are asked about calls that were refused, and about those after the first stop."""
+        self.wait_for("hooks/budget_guard.py", "hooks/emit_event.py says PostToolBatch", ".claude/settings.json says PostToolBatch")
+        self.assertIn("counts calls, not money or time, also those that failed or were refused", flat(CONTROLS))
+        self.assertIn("goes on when the number in `studio.json` is higher than the calls used by then", flat(CONTROLS))
+        call = {"session_id": "s-1", "cwd": str(self.game), "tool_name": "Edit",
+                "tool_input": {"file_path": str(self.game / "Assets" / "x.cs")}}
         builder = {"STUDIO_ROLE": "builder", "STUDIO_TICKET": "T-0001"}
 
         def asked(cap):
             (self.root / "studio.json").write_text(json.dumps({"budgets": {"tool_calls_per_ticket": cap}}), encoding="utf-8")
-            got = self.hook("budget_guard.py", call, **builder)
+            got = self.hook("budget_guard.py", dict(call, hook_event_name="PreToolUse"), **builder)
             return got.returncode, "has used 5 tool calls" in got.stderr
-        for _ in range(5):
-            factory_common.emit("control.blocked", "x", project="demo", actor="builder", ticket="T-0001", control="C5")
-        self.assertEqual(asked(1), (0, False))
-        for _ in range(5):
-            self.hook("emit_event.py", dict(call, hook_event_name="PostToolUse"), **builder)
+        for n in range(3):
+            self.hook("emit_event.py", dict(call, hook_event_name="PostToolUse", tool_use_id="toolu_%d" % n), **builder)
+        said = "PreToolUse:Edit hook error: BLOCKED [C5] C5 test protection (P2)"  # Claude Code tells of these in one list
+        refused = [dict(call, tool_use_id="toolu_%d" % n, tool_response=said) for n in (3, 4)]
+        self.hook("emit_event.py", dict(call, hook_event_name="PostToolBatch", tool_calls=refused), **builder)
         self.assertEqual([asked(cap) for cap in (3, 4, 5, 6)], [(2, True)] * 3 + [(0, False)])
         self.events.unlink()
         self.events.mkdir()  # nobody can read a count out of a folder
-        self.assertIn("It also goes on when the guard stumbles or cannot read the count", said)
+        self.assertIn("It also goes on when the guard stumbles or cannot read the count", flat(CONTROLS))
         self.assertEqual(asked(3), (0, False))
 
     def test_where_the_logs_go(self):
