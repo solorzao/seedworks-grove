@@ -122,6 +122,7 @@ MESSAGES = {
     "sample.json: hash ... != expected ...": ("tools/checks.py", ": hash ", " != expected "),
     "godot 4.8.0: 4/4 boot tests": ("tools/checks.py", "godot ", ": ", " boot tests"),
     "30 of 30 sound": ("tools/godot_run.py", " of ", " sound"),
+    "as opening the editor does it": ("tools/godot_run.py", "as opening the editor does it"),
     "STILL TO DO": ("tools/new_game.py", "STILL TO DO"),
     "invalid --data JSON": ("tools/studio_events.py", "invalid --data JSON"),
     "done for this stage": ("tools/map_schema.py", "done for this stage"),
