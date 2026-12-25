@@ -291,7 +291,7 @@ class AfterTheCapTests(AgentBase):
             "python tools/ticket.py new --project-dir games/pong --title blocked",
             "python games/pong/tools/ticket.py move --project-dir games/pong T-0001 blocked",  # not the studio's
             "cd games && python tools/ticket.py move --project-dir pong T-0001 blocked",
-            "cd nowhere/..; python tools/ticket.py move --project-dir games/pong T-0001 blocked",  # that cd fails
+            "cd nowhere; python ../tools/ticket.py move --project-dir games/pong T-0001 blocked",  # that cd fails
             "cd ~/x; python tools/ticket.py move --project-dir games/pong T-0001 blocked",
             "cd - && python tools/ticket.py move --project-dir games/pong T-0001 blocked",
             "./python tools/ticket.py move --project-dir games/pong T-0001 blocked",
