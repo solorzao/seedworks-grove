@@ -22,7 +22,8 @@ heading. HTML comments, list marks, empty checkboxes, rules and signs that nobod
 count. A refusal exits 1 and emits control.blocked.
 
 C12: the builder moves its own ticket to `building`, `review` or `blocked` and to no other stage.
-Whether the work is good is for qa, the reviewer or the person to say.
+Whether the work is good is for qa, the reviewer or the person to say. In a session of Claude Code
+without the studio's guards nobody can tell who asks, so there nobody moves one to `qa` or `done`.
 
 C25: `--request-ref` must look like R-0001 and name an approved request in the game's
 requests/ directory. The new ticket id is then appended to that request's `tickets`
@@ -93,6 +94,7 @@ STAGES = ("backlog", "ready", "building", "review", "qa", "done", "blocked")
 FINISHED_STAGES = ("done",)  # work that is over: nothing moves such a ticket on its own
 UNWRITTEN_STAGES = ("backlog", "blocked")  # a ticket may be here before it says what is wanted (C1)
 BUILDER_STAGES = ("building", "review", "blocked")  # where the builder may move its ticket (C12)
+UNGUARDED = " Nobody can tell here whether an agent asks or the person, so the builder's rules hold: %s."  # why: fc.guards_seen()
 REQUIRED_SECTIONS = ("Acceptance criteria", "Out of scope")
 KINDS = ("code", "sim-test", "godot-test", "playtest", "tuning")
 EXPERIMENT_KIND = "tuning"  # applies an experiment's winner: never without an experiment_ref
@@ -496,17 +498,19 @@ def _c1_hint(body, missing):
 
 
 def _c12_problem(tid, stage):
-    """Why the builder may not make this move, or None (C12). For every other role None."""
-    mine = os.environ.get("STUDIO_TICKET")
-    if fc.current_role() != "builder":
+    """Why the builder may not make this move, or None (C12). For every other role None, but where nobody can tell who asks."""
+    mine, builder = os.environ.get("STUDIO_TICKET"), fc.current_role() == "builder"
+    unguarded = None if builder or stage not in ("qa", "done") else fc.guards_seen()
+    if not builder and not unguarded:
         return None
     if records.is_ticket_id(mine) and mine != tid:
         return "C12 worktree isolation (P4): this builder is at work on %s, so it leaves %s alone." % (mine, tid)
     if stage in BUILDER_STAGES:
         return None
     return ("C12 worktree isolation (P4, P2): role 'builder' moves its ticket to %s and not to %s. When the work is ready, "
-            "move %s to review and end your work: whoever builds does not grade." % (
-                ", ".join(BUILDER_STAGES[:-1]) + " or " + BUILDER_STAGES[-1], stage, tid))
+            "move %s to review and end your work: whoever builds does not grade.%s" % (
+                ", ".join(BUILDER_STAGES[:-1]) + " or " + BUILDER_STAGES[-1], stage, tid,
+                UNGUARDED % unguarded.rstrip(".") if unguarded else ""))
 
 
 def move_ticket(project_dir, tid, stage, reason=None):

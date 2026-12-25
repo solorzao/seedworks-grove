@@ -5,7 +5,7 @@ checks of tools/checks.py (C7 to C9) for exactly what lands. C1 (no copy for a t
 one that has lost what C1 asks for).
 Principles: P2 (who builds does not grade), P3 (enforce, don't ask), P4 (small reversible steps), P5 (evidence).
 
-  python tools/worktree.py create --project-dir <game> T-0001
+  python tools/worktree.py create --project-dir <game> T-0001 [--from-main]
   python tools/worktree.py save   --project-dir <game> T-0001 -m "what changed" [--put-back]
   python tools/worktree.py update --project-dir <game> T-0001 [--put-back]
   python tools/worktree.py verify --project-dir <game> T-0001
@@ -22,6 +22,8 @@ whole copy.
 create  makes the copy from the last commit. Refused when the studio's guards do not run in this session (C12), when the
         ticket was never ready (C1), and when something of the game is not committed, for the copy would lack it. A branch
         that is still there with work that has not landed is taken up again. A copy whose making was cut off is made anew.
+        Where the event log knows of work that no branch here has, it was saved on another computer: then nothing is made, and
+        the line that brings it is given. --from-main begins without that work, and only the person says so.
 save    commits everything in the copy, for whoever asks (factory_common.current_role). Each file that changed is judged
         first, by hooks/protect_tests.py and for that role, however it was written: what a builder's own program wrote went
         past the hooks and ends here. In tickets/ the builder may fill in the Evidence of its own ticket and nothing else. In
@@ -148,8 +150,7 @@ def asking():
     """
     role, unguarded = fc.current_role(), fc.guards_seen()
     if unguarded and role != "builder":
-        return "builder", " Nobody can tell here whether an agent asks or the person, so the builder's rules hold: %s." % (
-            unguarded.rstrip("."))
+        return "builder", ticket_tool.UNGUARDED % unguarded.rstrip(".")
     if role == "system":
         return "builder", " An agent that is none of the studio's is held to the builder's rules here."
     return role, fc.role_note()
@@ -511,7 +512,7 @@ def _judge(place, copy, role, old, new, change):
     file = copy.folder / change.path
     said = protect_tests.decide(str(file), role, str(copy.folder))
     if said and said[0] == "C24":
-        # tools/godot_run.py lets Godot write its files, and tools/checks.py --godot judges them. Their folder still counts.
+        # tools/godot_run.py lets Godot write its files, and tools/checks.py --godot finds a broken one. Their folder still counts.
         said = protect_tests.decide(str(file.with_name("x")), role, str(copy.folder))
         if said and said[0] == "C24":
             return "C24", ("Godot makes the folder .godot anew on every computer, so it is never saved. .gitignore has to "
@@ -851,7 +852,16 @@ def not_committed(place):
     return {path: state for path, state in changes(place.top, place.prefix).items() if not _only_its_stage(place, path)}
 
 
-def create(place, tid):
+def saved_elsewhere(place, copy, head):
+    """The event of the last save for a ticket, when the commit `head` does not hold it. None when the ticket has landed since then or
+    was given up, which `remove` and `create --from-main` note with the name of its branch."""
+    last = [e for e in kept_events(place) if e.get("ticket") == copy.ticket and (
+        e.get("type") in ("ticket.saved", "ticket.landed") or e.get("type") == "note" and data_of(e).get("branch") == copy.branch)][-1:]
+    waits = last and last[0]["type"] == "ticket.saved" and not _is_in(place, head, data_of(last[0]).get("commit"))
+    return last[0] if waits else None
+
+
+def create(place, tid, from_main=False):
     refused = fc.guards_seen()
     if refused:
         raise Blocked("C12", "%s gets no copy: %s." % (tid, refused.rstrip(".")))
@@ -883,7 +893,18 @@ def create(place, tid):
         _drop(place, copy)  # what git still knows of a copy whose folder somebody has deleted
         old = commit_of(place.top, "refs/heads/" + copy.branch)
         own = own_commits(place, old, head) if old else []
+        saved = None if own else saved_elsewhere(place, copy, head)
+        if saved and not (from_main and place.role == "human"):
+            raise Stop("%s gets no copy: work on it was saved on another computer, and no branch here has it. The last save is of %s UTC, "
+                       'by %s: "%s" (%s)\nThis brings it here, and then create goes on from it:  git -C %s fetch origin %s:%s\nWhen git does '
+                       "not find it there, it has to be pushed from that computer first. Only the person can say that this work is gone, or "
+                       "not wanted any more. Then:  %s" % (
+                           tid, str(saved.get("ts"))[:16].replace("T", " "), saved.get("actor"), data_of(saved).get("message", ""),
+                           str(data_of(saved).get("commit"))[:7], as_typed(place.top), copy.branch, copy.branch,
+                           command(place, "create", tid, " --from-main")))
         _make(place, copy, head, old, bool(own))
+    if saved:
+        note(place, tid, "note", "its work on another computer is given up", branch=copy.branch, commits=[data_of(saved).get("commit")])
     event = note(place, tid, "ticket.copied", "its copy is made", commit=begun_at(place, old, head) if own else head,
                  branch=copy.branch, onto=place.branch, path=seen_from_studio(copy.game))
     ticket_tool._say_when_unlogged(event, "The copy of " + tid, "made")
@@ -1267,6 +1288,8 @@ def land(place, tid, without_godot=False):
     if place.role == "builder":
         raise Blocked("C12", "C12 worktree isolation (P4, P2): the builder does not land its own work. %s lands after qa's "
                       "yes. Move it to review and end your work." % tid)
+    # Who asks is settled here. The checks may last longer than the mark of the guards counts, and the move to done would be refused.
+    os.environ.pop("CLAUDECODE", None)
     otherwise = "%s has not landed" % tid
     with one_at_a_time(place, "studio-landing", None, "%s: another ticket is landing at this moment." % otherwise):
         copy, main = copy_for(place, tid), main_tip(place)
@@ -1659,6 +1682,8 @@ def main(argv=None):
         s.add_argument("--project-dir", required=True, help="the game's own folder, never a copy")
         if name != "list":
             s.add_argument("ticket")
+        if name == "create":
+            s.add_argument("--from-main", action="store_true", help="what was saved on another computer is gone, or not wanted any more")
         if name == "save":
             s.add_argument("-m", "--message", action="append", required=True, help="what changed; may be given again")
             s.add_argument("--put-back", action="store_true", help="take back what this role may not change, save the rest")
@@ -1679,7 +1704,7 @@ def main(argv=None):
             raise Blocked("C12", "C12 worktree isolation (P4): this %s is at work on %s, so it leaves %s alone."
                           % (place.role, mine, tid))
         mend(place, place.top)
-        return {"create": create, "verify": verify, "list": lambda place, _: list_copies(place),
+        return {"create": lambda *it: create(*it, a.from_main), "verify": verify, "list": lambda place, _: list_copies(place),
                 "save": lambda *it: save(*it, a.message, a.put_back), "update": lambda *it: update(*it, a.put_back),
                 "land": lambda *it: land(*it, a.without_godot), "remove": lambda *it: remove(*it, a.force)}[a.cmd](place, tid)
     except Blocked as e:

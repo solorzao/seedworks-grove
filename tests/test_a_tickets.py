@@ -211,6 +211,19 @@ class MoveTests(ToolCase):
             self.assertEqual(self.move("done", STUDIO_ROLE=role)[0], 0, role)
         self.assertIn("STUDIO_ROLE is set to 'bulder', which names no role", self.move("done", STUDIO_ROLE="bulder")[2])
 
+    def test_where_the_guards_do_not_run_nobody_says_that_a_ticket_is_good(self):
+        """An agent's command says there that the person asks. In a terminal of their own the person moves a ticket anywhere."""
+        without = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s1"}
+        for stage in ticket_tool.STAGES:
+            with self.subTest(stage):
+                self.assertEqual(self.move("review")[0], 0)
+                code, _, err = self.move(stage, **without)
+                self.assertEqual((code, self.stage()), (1, "review") if stage in ("qa", "done") else (0, stage))
+                self.assertEqual("BLOCKED [C12] C12 worktree isolation (P4, P2): role 'builder' moves its ticket" in err, bool(code), err)
+                self.assertEqual("Nobody can tell here whether an agent asks or the person, so the builder's rules hold: the studio's guards" in err, bool(code))
+        fc.note_guards("s1")
+        self.assertEqual([self.move(stage, **without)[0] for stage in ("qa", "done")], [0, 0])
+
     def test_a_builder_makes_no_ticket(self):
         """Another builder made four of them for work that it had found on its way, and nobody had asked for it."""
         there, new = sorted((self.game / "tickets").iterdir()), ("new", "--project-dir", str(self.game), "--title", "A better sky")
