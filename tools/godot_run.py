@@ -11,8 +11,9 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
   python tools/godot_run.py edit <game_dir> <script.gd> [-- arguments]
                                                  Change a scene, a resource or a setting of the project. Godot runs the
                                                  script, which lies in the game's Assets/Editor/ (an example is below).
-  python tools/godot_run.py sync <game_dir>      After scripts, pictures or sounds were added or taken away: the .uid and
-                                                 .import files that belong to them.
+  python tools/godot_run.py sync <game_dir>      After scripts, pictures or sounds were added, renamed or taken away: the
+                                                 .uid and .import files that belong to them. A renamed file that git knows
+                                                 under its old name keeps its uid and the settings of its import.
   python tools/godot_run.py play <game_dir> [--tuning <file> --variant E-0001/a]
                                                  Open the game in a window, also with the values of one variant of an
                                                  experiment. Bug reports made meanwhile lie in the game's bugs/ folder.
@@ -24,7 +25,8 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
 
 All of them work on a fresh copy of the game in a temporary folder. `setup`, `edit` and `sync` put the files that
 Godot wrote back into the game, all of them or none, and only when every step went well. One of them at a time works
-on a game; another one waits.
+on a game; another one waits. They take the Godot that game.json names and no other, and the builder can use them only
+in the copy of its ticket (C12).
 
 A script for `edit`, here Assets/Editor/add_menu.gd. `res://` is the copy of the game:
 
@@ -54,10 +56,18 @@ scene inside it would be copied into it, and it would no longer follow them. A n
       ResourceSaver.save(there)
       root.free()
 
-To delete or rename a scene it uses DirAccess, as in DirAccess.remove_absolute("res://Assets/Scenes/Old.tscn"). It may
-change what Godot owns (`of_godot`) and nothing else. That holds inside the copy: a script can write anywhere on the
-computer, and nothing here can stop it or undo it. An edit may begin with a game that does not start, to mend it, but
-afterwards the game has to start.
+To delete or rename a scene it uses DirAccess, as in DirAccess.remove_absolute("res://Assets/Scenes/Old.tscn"), and
+changes what names that scene as well: an edit that leaves a scene broken is refused. When a C# file has got another name,
+an edit gives the new one to the scenes that name the old one: root.set_script(load("res://Assets/Game/New.cs")).
+
+A MultiMesh keeps nothing without a window that is set for one instance alone. Its `buffer` takes the numbers of all of
+them, for each one those of its Transform2D `t`: t.x.x, t.y.x, 0, t.origin.x, t.x.y, t.y.y, 0, t.origin.y. Of a Transform3D
+they are t.basis.x.x, t.basis.y.x, t.basis.z.x, t.origin.x, then the same four with .y at the end, and with .z. Behind them
+stand four for its colour and four of its own data, when it uses these.
+
+A script may change what Godot owns (`of_godot`) and nothing else. That holds inside the copy: it can write anywhere on the
+computer. What it changes in the game itself is found and named, but nothing here can stop it or undo it. An edit may begin
+with a game that does not start, to mend it, but afterwards the game has to start.
 
 GODOT_BIN is the path of Godot's .NET build. On Windows take the file whose name ends in
 _console.exe: it waits for Godot and passes on what it prints.
@@ -79,35 +89,41 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import factory_common  # noqa: E402,F401  (it takes the `--as <role>` that a hook puts into an agent's command)
+import factory_common  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import records  # noqa: E402
 
 PROJECT = "Game.csproj"  # the same in every game; project.godot names it as its assembly
 SCENE = "Assets/Scenes/Boot.tscn"  # what a new game starts with
 BOOT_TEST = "res://Assets/Tests/BootTest.cs"
 BOOT_LIMIT = 120  # seconds for the boot test, which takes about 12
+IMPORT_LIMIT = 600  # seconds for an import, which takes 5 to 30 for a small game
+STANDSTILL = 60  # seconds without a new line, after which an import is thought to hang: it names each file that it takes up
 EDITS = "Assets/Editor"  # where the scripts of `edit` lie
 EDIT_LIMIT = 60  # seconds for such a script, which takes about 1
 ERROR_LIMIT = 5  # seconds it still has after its first error: that ends the function it is in, so quit() may never come
 TURN_LIMIT = 60  # seconds to wait for another setup, edit or sync of the same game
 PICTURE_LIMIT = 120  # seconds for a picture, which takes about 5
+SHORT = 3  # seconds: nobody has played a game whose window was open for less
 GODOT_NAMES = ("project.godot", "export_presets.cfg", "override.cfg")  # with GODOT_ENDINGS: what only Godot writes (C24).
 GODOT_ENDINGS = (".tscn", ".scn", ".tres", ".res", ".lmbake", ".import", ".uid")  # Keep in step with hooks/protect_tests.py.
 WRITTEN = (".uid", ".import")  # what Godot puts beside a script and beside a picture or a sound
 # For any file x Godot loads what x.remap names, and for a script x also what x.import names, and does not say so: the boot test
 # could be another one. It makes a .remap file only in an exported game, and never an .import file for any of these.
 SWAPS = (".remap", *(ending + ".import" for ending in (".cs", ".gd", ".gdshader", ".gdshaderinc", *GODOT_ENDINGS)))
+NOT_SET_UP = "the game has no project.godot yet. Run `setup` first"
 SETUP = Path(__file__).resolve().parent / "godot_setup.gd"
 FILES = Path(__file__).resolve().parent / "godot_files.gd"
 LOST = "ERROR: Godot cannot load it"  # what godot_files.gd says of such a file
 PICTURE = Path(__file__).resolve().parent / "godot_picture.gd"
 # What no copy of a game takes along. A .user file can change what is built, the tests too, and git does not show it to anybody.
 LEFT_OUT = shutil.ignore_patterns(".godot", ".git", "bin", "obj", ".studio", ".worktrees", "__pycache__", "*.user")
+STOPS = [getattr(signal, name) for name in ("SIGTERM", "SIGHUP", "SIGBREAK") if hasattr(signal, name)]  # and Ctrl+C is SIGINT
 HEADER = re.compile(r"^Godot Engine v(\S+)", re.M)  # the first line of every start
 _VERSION = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?\.([a-z]+\d*)\.(.+)")
 _COLOUR = re.compile(r"\x1b\[[0-9;]*m")
@@ -124,6 +140,14 @@ class Problem(Exception):
     def __init__(self, message, said=""):
         super().__init__(message)
         self.said = said
+
+
+class Blocked(Problem):
+    """What this role may not do (C12)."""
+
+
+class Touched(Problem):
+    """An edit script has changed the game itself, and not only the copy that it works on."""
 
 
 class Ran:
@@ -157,41 +181,80 @@ class _Watched:
 
     def __init__(self, path, watch):
         self.file, self.watch, self.rest = open(path, "rb"), watch, b""
+        self.last, self.since = None, time.monotonic()  # the last line, and since when it has been the last one
 
     def look(self):
         """Give `watch` the lines that are new. Returns the numbers that it answered with."""
         *lines, self.rest = (self.rest + self.file.read()).split(b"\n")
-        answers = [self.watch(_text(line).rstrip("\r")) for line in lines]
+        for line in lines:
+            if line != self.last:
+                self.last, self.since = line, time.monotonic()
+        answers = [self.watch(_text(line).rstrip("\r")) for line in lines if self.watch]
         return [answer for answer in answers if answer is not None]
 
 
-def _wait(process, ends, watched):
-    """The exit code of a program that ended by itself, or None when the time `ends` came before that."""
+def _wait(process, ends, watched, quiet):
+    """The exit code of a program that ended by itself, or None when the time `ends` came before that, or when it had said
+    nothing but the same line for `quiet` seconds."""
     while True:
         try:
             return process.wait(max(0, min(0.1, ends - time.monotonic())))
         except subprocess.TimeoutExpired:
             for each in watched:
                 ends = min([ends, *(time.monotonic() + seconds for seconds in each.look())])
-            if time.monotonic() >= ends:
+            if time.monotonic() >= ends or quiet is not None and time.monotonic() >= max(each.since for each in watched) + quiet:
                 return None
 
 
-def run(cmd, cwd, timeout, watch=None):
+@contextlib.contextmanager
+def _stoppable():
+    """While this lasts, a program that somebody ends from outside stops as it does at Ctrl+C: the Godot that it has started
+    is ended too, and the temporary folders go. Where somebody else sees to such a signal, it is left to them."""
+    def stop(number, _):
+        raise SystemExit(128 + number)
+    mine = [number for number in STOPS if threading.current_thread() is threading.main_thread() and signal.getsignal(number) == signal.SIG_DFL]
+    for number in mine:
+        signal.signal(number, stop)
+    try:
+        yield
+    finally:
+        for number in mine:
+            signal.signal(number, signal.SIG_DFL)
+
+
+@contextlib.contextmanager
+def _to_the_end():
+    """What is done meanwhile is done to its end. Whoever wants to stop the program (Ctrl+C, or from outside) waits for it."""
+    came, before = [], {}
+    if threading.current_thread() is threading.main_thread():
+        for number in (signal.SIGINT, *STOPS):
+            if signal.getsignal(number) is not None:
+                before[number] = signal.signal(number, lambda number, _: came.append(number))
+    try:
+        yield
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
+    if came:
+        signal.raise_signal(came[0])
+
+
+def run(cmd, cwd, timeout, watch=None, quiet=None):
     """Run a program with a time limit.
 
     What it prints goes to files and not to pipes. On Windows the program we start may start another, which would hold
     a pipe open, and waiting for the end of the pipe would then outlast the limit.
 
     `watch` gets each line that the program prints, as soon as it is there. When it answers with a number, the program has
-    that many seconds left and no more.
+    that many seconds left and no more. `quiet` is how many seconds it may go on without a new line: one that hangs can print
+    the same one again and again.
     """
     env = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1", DOTNET_CLI_UI_LANGUAGE="en",
                MSBUILDDISABLENODEREUSE="1")
     started = time.monotonic()
-    with contextlib.ExitStack() as stack:
+    with _stoppable(), contextlib.ExitStack() as stack:
         watched = []
-        if watch is None:
+        if watch is None and quiet is None:
             out, err = (stack.enter_context(tempfile.TemporaryFile()) for _ in range(2))
         else:  # with a name, so that they can be opened twice
             folder = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="studio-run-", ignore_cleanup_errors=True)))
@@ -202,10 +265,10 @@ def run(cmd, cwd, timeout, watch=None):
         process = subprocess.Popen([str(part) for part in cmd], cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=err, start_new_session=os.name != "nt")
         try:
-            code = _wait(process, float("inf") if timeout is None else started + timeout, watched)
+            code = _wait(process, float("inf") if timeout is None else started + timeout, watched, quiet)
             if code is None:
                 _end(process)
-        except BaseException:  # Ctrl+C: leave nothing running
+        except BaseException:  # Ctrl+C, or somebody ends this program: leave nothing running
             _end(process)
             raise
         for each in watched:  # what came at the very end
@@ -234,6 +297,19 @@ def errors(ran):
         if line.strip() and not line[0].isspace() and not _WARNING.match(line):
             found.append(line.strip())
     return found
+
+
+def _said(ran):
+    """What a program printed, without the first line of Godot."""
+    return "\n".join(line for line in [*ran.out.rstrip("\n").split("\n"), *ran.err.split("\n")] if not HEADER.match(line)).strip()
+
+
+def _shortened(text, most=60, longest=400):
+    """The beginning and the end of what a program printed. It can be endless."""
+    lines = [line if len(line) <= longest else line[:longest] + " ..." for line in text.split("\n")]
+    if len(lines) <= most:
+        return "\n".join(lines)
+    return "\n".join([*lines[:most // 2], f"... {len(lines) - most} more lines ...", *lines[-(most // 2):]])
 
 
 def _ended(code):
@@ -318,6 +394,28 @@ def _names(folder, seen=False, leave_out=LEFT_OUT):
     return sorted(found)
 
 
+def _hidden(game):
+    """What is wrong with files that Godot looks at and that no copy takes along, because they lie in a folder called bin or obj.
+    Or None. What a build has left there does not count: beside a project file, or with what it makes when that one is gone."""
+    def built(path, names):
+        beside = any(name.lower().endswith(".csproj") for name in names)
+        return {name for name in names if name.lower() in ("bin", "obj") and (beside or any(
+            Path(path, name, left).exists() for left in ("project.assets.json", "Debug", "Release")))}
+    found = [name for name in _names(game, seen=True, leave_out=built) if _is_left_out(name)]
+    return _no_part_of_it(found) if found else None
+
+
+def _is_left_out(name):
+    """Does this file lie in a folder that git and the studio's tools take for what a build has left behind? Windows does not
+    mind capitals."""
+    return bool({"bin", "obj"} & set(name.lower().split("/")[:-1]))
+
+
+def _no_part_of_it(names):
+    return (f"{_few(names)}: what lies in a folder called bin or obj, or in one of the studio's own such as .studio, is not part of the game. "
+            "Git leaves it out, and so do the studio's tools. Give the folder another name")
+
+
 def _of_godot(folder):
     """The files of a game that only Godot writes: {name: bytes}."""
     return {name: (Path(folder) / name).read_bytes() for name in _names(folder) if of_godot(name)}
@@ -362,10 +460,10 @@ def build(project_dir, timeout=600):
     return "the game does not build: " + (" | ".join(list(dict.fromkeys(short))[:3]) or (ran.out + ran.err).strip()[-300:])
 
 
-def windowless(godot, project_dir, *args, timeout, log=None, watch=None):
+def windowless(godot, project_dir, *args, timeout, log=None, watch=None, quiet=None):
     """Start Godot without a window in a project."""
     keep = ["--log-file", str(log)] if log else []  # else a game leaves its log in a folder of the person's own
-    return run([godot, "--headless", "--path", str(project_dir), *keep, *args], project_dir, timeout, watch)
+    return run([godot, "--headless", "--path", str(project_dir), *keep, *args], project_dir, timeout, watch, quiet)
 
 
 @contextlib.contextmanager
@@ -393,24 +491,32 @@ def import_assets(godot, project_dir):
     The C# project is put aside meanwhile. An import starts Godot's editor mode, and in 4.8.0 that can crash on Windows
     when it finds a C# project (https://github.com/godotengine/godot/issues/126525). An import does without. So this is
     only for a copy: in the game itself an import that is cut off would leave it without its project.
+
+    What the import says at its first go is not always so. Godot begins with what project.godot names, such as a theme, the
+    picture of the mouse cursor and the translations, and complains of every font, picture and table in them that it has not
+    imported yet. So after an error it imports everything once more, with what it made at first in its place, and what it
+    says then counts. An import can also stand still for good, at random (seen with a 3D texture). Then it begins anew.
     """
     project_dir = Path(project_dir)
-    for name in _names(project_dir, seen=True):
-        if _failed(project_dir, name):  # Godot would neither try again nor say a word about it
-            (project_dir / name).unlink()
-    before = set(_names(project_dir))
+    made = project_dir / ".godot"
+
+    def go(quiet=None):
+        for name in _names(project_dir, seen=True):
+            if _failed(project_dir, name):  # Godot would neither try again nor say a word about it
+                (project_dir / name).unlink()
+        return windowless(godot, project_dir, "--import", timeout=IMPORT_LIMIT, quiet=quiet)
+
     with _aside(project_dir, PROJECT):
-        problem = verdict(windowless(godot, project_dir, "--import", timeout=600), "the import")
-        made = set(_names(project_dir)) - before
-        if problem and any(name.endswith(".translation") for name in made):
-            # project.godot names the translations that the game is shown in, and Godot looks for them before it makes them
-            # out of a table. Now they are there. From the beginning, because it says only once that a picture is broken.
-            shutil.rmtree(project_dir / ".godot", ignore_errors=True)
-            for name in made:
-                if not name.endswith(".translation"):
-                    (project_dir / name).unlink()
-            problem = verdict(windowless(godot, project_dir, "--import", timeout=600), "the import")
-    return problem
+        ran = go(STANDSTILL)
+        if ran.code is None and ran.seconds < IMPORT_LIMIT:
+            shutil.rmtree(made, ignore_errors=True)
+            ran = go()  # as long as it takes: it may only have been slow
+        if ran.code == 0 and errors(ran):
+            shutil.rmtree(made / "editor", ignore_errors=True)  # which files it has seen
+            for name in made.glob("imported/*.md5"):  # which of them it has imported
+                name.unlink()
+            ran = go()
+    return verdict(ran, "the import")
 
 
 def prepare(godot, game, to):
@@ -420,6 +526,11 @@ def prepare(godot, game, to):
     """
     if not (Path(game) / PROJECT).is_file():
         return f"{PROJECT} is missing"
+    if not (Path(game) / "project.godot").is_file():
+        return NOT_SET_UP
+    hidden = _hidden(game)
+    if hidden:
+        return hidden
     copy(game, to)
     return import_assets(godot, to) or build(to)
 
@@ -476,52 +587,114 @@ def unsynced(game, made):
     Returns (missing, left over), two lists of names. `made` is a copy of the game that Godot has imported.
 
     An import also unpacks the pictures out of a 3D model, every time anew. They are not in the game, so their .import
-    files are not missing in it. An .import file from a time when its file was broken counts as missing.
+    files are not missing in it. A file that the import has written anew counts as missing: one from a time when its picture
+    was broken or lay in another place, or when a table had other languages. But an addon may come with one of another Godot.
     Left over is what belongs to a file that is gone, and what Godot does not make (SWAPS); but an addon may come with some.
     """
     here, there = set(_names(game)), set(_names(made))
-    mended = {name for name in here & there if _failed(game, name) and not _failed(made, name)}
 
     def beside(names, a_file_of_the_game):
         return sorted(name for name in names if name.endswith(WRITTEN) and (name.rpartition(".")[0] in here) == a_file_of_the_game)
+
+    def is_another(name):
+        return _odd_line(name, *((Path(folder) / name).read_bytes() for folder in (game, made))) is not None
+    anew = {name for name in beside(here & there, True) if not name.startswith("addons/") and is_another(name)}
     swaps = {name for name in here if name.lower().endswith(SWAPS) and not name.startswith("addons/")}
-    return beside(there - here | mended, True), sorted({*beside(here, False), *swaps})
+    return beside(there - here | anew, True), sorted({*beside(here, False), *swaps})
+
+
+_UID = re.compile(r'\A\[gd_(?:scene|resource) [^\n]*?\buid="(uid://\w+)"|^uid="(uid://\w+)"$|\A(uid://\w+)\s*\Z', re.M)  # .tscn, .import, .uid
+
+
+def _uids(folder):
+    """The files of a game that have a uid, by which others can name them: {name: uid}. It stands in the first line of a scene
+    or a resource, and for every other file in the .import or .uid file beside it."""
+    found = {}
+    for name in _names(folder, seen=True):
+        if name.lower().endswith((".tscn", ".tres", *WRITTEN)):
+            uid = _UID.search((Path(folder) / name).read_bytes().decode("utf-8", "replace").replace("\r\n", "\n"))
+            if uid:
+                found[name.rpartition(".")[0] if name.endswith(WRITTEN) else name] = uid[1] or uid[2] or uid[3]
+    return found
+
+
+def _named_by_uid(folder):
+    """What the scenes and resources of a game name by its uid: pairs, the uid and the file that had it then."""
+    return {(uid, name) for scene in _names(folder, seen=True) if scene.lower().endswith((".tscn", ".tres"))
+            for uid, name in re.findall(r'^\[ext_resource [^\n]*?\buid="(uid://\w+)" path="res://([^"]+)"',
+                                        (Path(folder) / scene).read_text(encoding="utf-8", errors="replace"), re.M)}
+
+
+def _twins(folder):
+    """Files with the same uid, because one was copied together with it: a list of lists of names. Godot takes one for the
+    other, and only warns of it at the import. The first of each list is the one that keeps the uid, as far as one can tell:
+    one of an addon, one that others name by it, one whose .import file was made for it. Two of the same addon are its own."""
+    together = {}
+    for name, uid in _uids(folder).items():
+        together.setdefault(uid, []).append(name)
+    twins = {uid: names for uid, names in together.items() if len(names) > 1 and not all(name.startswith("addons/") for name in names)}
+    named = _named_by_uid(folder) if twins else ()
+
+    def is_the_copy(uid, name):
+        settings = Path(folder) / (name + ".import")
+        elsewhere = settings.is_file() and f'\nsource_file="res://{name}"' not in settings.read_text(encoding="utf-8", errors="replace")
+        return not name.startswith("addons/"), (uid, name) not in named, elsewhere, name
+    return [sorted(names, key=lambda name: is_the_copy(uid, name)) for uid, names in twins.items()]
+
+
+def _with_helper(godot, made, what, given, limit=120):
+    """Run godot_files.gd in a prepared copy. Returns how it ended; it says `@ done` when it came to its end."""
+    work = Path(made).parent
+    (work / "files.json").write_text(json.dumps(given), encoding="utf-8")
+    return windowless(godot, made, "--script", str(FILES), "--", what, str(work / "files.json"), timeout=limit, log=work / "files.log")
 
 
 def _load(godot, made, names, save=False):
-    """Let Godot load these files of a prepared copy, and with `save` also save each where it lies. Returns {name: why} for
-    those that it cannot load, and what it had complained of before it came to the first."""
-    work = Path(made).parent
-    (work / "files.json").write_text(json.dumps(names), encoding="utf-8")
-    ran = windowless(godot, made, "--script", str(FILES), "--", "save" if save else "load", str(work / "files.json"),
-                     timeout=120, log=work / "files.log")
+    """Let Godot load these files of a prepared copy, and with `save` also save each where it lies. Returns {name: what is
+    wrong with it, a list} for those that are broken, and all that Godot complained of meanwhile.
+
+    Broken is a file that Godot cannot load, that needs one which is gone, or that holds what godot_files.gd names. What else
+    Godot complains of is no proof: it does so also of sound resources of some kinds that its own editor has saved.
+    """
+    ran = _with_helper(godot, made, "save" if save else "load", names)
     before, *said = re.split(r"^@ (.*)\n", ran.err, flags=re.M)  # then a name, what was said of it, the next name and so on
     if not re.search(r"^@ done$", ran.out, re.M) or not said or said[-2]:  # after the last file comes one without a name
         ran.err = before + "".join(said[1::2])
         raise Problem(f"Godot did not get through the scenes of the game{' (' + said[-2] + ')' if said and said[-2] else ''}: "
                       f"{verdict(ran, 'loading them') or 'it did not say that it was done'}")
-    lost = {}
+    broken, known = {}, errors(Ran(0, "", before))
     for name, complaints in zip(said[:-2:2], said[1:-2:2]):
-        found = errors(Ran(0, "", complaints))
-        if LOST in found:
-            lost[name] = found[0].removeprefix("ERROR: ")
-    return lost, errors(Ran(0, "", before))
+        faults = re.findall(r"^@! (.*)$", complaints, re.M)
+        others = errors(Ran(0, "", re.sub(r"^@! .*\n", "", complaints, flags=re.M)))
+        if LOST in others and not faults:
+            faults = [f"Godot cannot load it: {others[0].removeprefix('ERROR: ')}"]
+        if faults:
+            broken[name] = faults
+        known += others
+    return broken, known
 
 
 _HEAD = re.compile(r"^\[(?:gd_scene|gd_resource|ext_resource) .*", re.M)
+_BY_UID = re.compile(r'^\[ext_resource [^\n]*?\buid="uid://[^\n]* (id="[^"]*")\]', re.M)
 _ELSEWHERE = re.compile(r"^(?:path(?:\.\w+)?=.*|dest_files=.*|metadata=\{\n(?:.*\n)*?\})\n", re.M)
-_NEVER_THE_SAME = re.compile(
-    r'^\[(?:gd|sub)_resource type="(?:Cubemap|CubemapArray|ImageTexture|ImageTexture3D|Texture2DArray|GLTFNode)"', re.M)
+_NEVER_THE_SAME = re.compile(r'^\[(?:gd|sub)_resource type="(?:Cubemap|CubemapArray|ImageTexture|ImageTexture3D|Texture2DArray|'
+                             r'PortableCompressedTexture2D|GLTFNode)"', re.M)
+_WORKED_OUT = re.compile(r'^\[(?:gd|sub)_resource type="(?:AnimationNodeBlendSpace2D|BoneMap|PolygonPathFinder|SkeletonModification2D\w*)"|'
+                         r"^(?:stencil_mode = |metadata/_stencil_owned = |add_uv2 = true|use_(?:scale|rotation|rotation_velocity)_3d = true)", re.M)
 _OF_CODE = re.compile(r"^(?:script|shader) = ", re.M)
 _PART = re.compile(r"\[[a-z_]+[ \]]")  # [node name="..."] or [resource], and not a list
 _QUOTE = re.compile(r'(?<!\\)(?:\\\\)*"')
 _NUMBER = re.compile(r"(?<![\w.])(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?![\w.])")
+_NEEDLESS_ZERO = re.compile(r"-?0\d|-?\d+\.\d+0(?!\d)")
 
 
-def _own_head(match):
-    """The first line of a scene or a resource, or its reference to another file, without what is not its own."""
+def _own_head(match, by_uid):
+    """The first line of a scene or a resource, or its reference to another file, without what is not its own. When a
+    reference names the uid of the file, Godot goes by that, and the path is only where the file lay once."""
     not_its_own = "uid|type" if match[0].startswith("[ext_") else "uid|script_class"
-    return re.sub(rf' (?:{not_its_own})="[^"]*"', "", match[0])
+    head = re.sub(rf' (?:{not_its_own})="[^"]*"', "", match[0])
+    its_id = re.search(r' (id="[^"]*")\]$', head)
+    return re.sub(r' path="[^"]*"', "", head) if its_id and its_id[1] in by_uid else head
 
 
 def _parts(text):
@@ -536,12 +709,31 @@ def _parts(text):
     return parts
 
 
+def _to_compare(there, saved):
+    """Both texts of a scene or a resource, without the parts that `_odd_line` does not compare."""
+    sides = [_parts(there), _parts(saved)]
+    of_code = any(_OF_CODE.search(part) and not part.startswith("[node ") for side in sides for part in side)
+    out = set()  # the first lines of those parts. The one of a .tres file's own values does not say of what kind they are
+    for side in sides:
+        for part in side:
+            whole = side[0].split("\n")[0] + "\n" + part if part.startswith("[resource]") else part
+            if part.startswith(("[sub_", "[resource]")) and (of_code or _WORKED_OUT.search(whole)) or of_code and part.startswith("[ext_"):
+                out.add(part.split("\n")[0])
+    if not out:
+        return there, saved
+    return ["\n".join(part.strip("\n") for part in side if part.split("\n")[0] not in out) for side in sides]
+
+
 def _read_back(one, other):
     """Can the number `other` be what Godot makes of `one` when it reads it? It takes 18 digits and no more, with those zeros
     that a small number begins with, so the last ones of a long number are lost: 0.019999999552965164, which is 0.02f in C#,
-    becomes 0.01999999955296516. But 1.50 for 1.5 is the same number in a way in which Godot does not write it."""
+    becomes 0.01999999955296516. And now and then it writes a number with more digits than it needs: 4.6746644999999996 for
+    4.6746645, which was one of 32 bits when it was written first. But it never writes 1.50 for 1.5, or 3 for 3.0."""
+    (digits, _, power), (others, _, its_power) = one.partition("e"), other.partition("e")
+    if float(one) == float(other):
+        return power == its_power and ("." in digits) == ("." in others) and not _NEEDLESS_ZERO.match(digits)
     one, other = float(one), float(other)
-    return one != other and abs(one - other) <= max(2e-13 * abs(one), 1e-290)
+    return abs(one - other) <= max(2e-13 * abs(one), 1e-290)
 
 
 def _the_same(one, other):
@@ -559,12 +751,15 @@ def _odd_line(name, there, saved):
     Some things differ although nobody but Godot has touched the file. They do not count:
     - line ends, which git may change;
     - the last digits of a long number (`_read_back`);
-    - the uid= of a scene and of what it refers to, which only the editor writes, and what kind of file it refers to;
+    - the uid= of a scene and of what it refers to, which only the editor writes, what kind of file it refers to, and where
+      that one lay when it was named by its uid, too;
     - in an .import file, where the result lies and in which form, which depends on the computer;
     - the values that belong to a script or a shader. One that is the same as in the code is not written, and the code can
       have changed since. In a file with such values only the first line and the nodes are compared;
     - a file with a texture whose picture only the renderer holds, because without a window there is none, or with a
-      GLTFNode, whose place in space is worked out anew each time. Nothing of it is compared.
+      GLTFNode, whose place in space is worked out anew each time. Nothing of it is compared;
+    - the values of a part that Godot works out by itself (_WORKED_OUT): the editor writes some that a Godot without a window
+      does not. That part is not compared.
     """
     there, saved = (raw.decode("utf-8", "replace").replace("\r\n", "\n") for raw in (there, saved))
     if name.endswith(".import"):
@@ -572,50 +767,51 @@ def _odd_line(name, there, saved):
     elif name != "project.godot":
         if _NEVER_THE_SAME.search(there):
             return None
-        there, saved = _HEAD.sub(_own_head, there), _HEAD.sub(_own_head, saved)
-        sides = [_parts(there), _parts(saved)]
-        if any(_OF_CODE.search(part) and not part.startswith("[node ") for side in sides for part in side):
-            there, saved = ("\n".join(part.strip("\n") for part in side if not part.startswith(("[ext_", "[sub_", "[resource]")))
-                            for side in sides)
+        by_uid = set(_BY_UID.findall(there))
+        there, saved = _to_compare(*(_HEAD.sub(lambda match: _own_head(match, by_uid), text) for text in (there, saved)))
     for one, other in itertools.zip_longest(there.split("\n"), saved.split("\n")):
         if not _the_same(one, other):
             return one, other
     return None
 
 
-def foreign(godot, game, made):
-    """The files of a game that Godot would write differently, so that something else has written them: a list of names, each
-    with the place. `made` is a prepared copy of the game. It is afterwards as it was before.
+def _place(one, other, most=80):
+    """Two lines that are not the same, as a message shows them: of long ones the part where they begin to differ."""
+    same = len(os.path.commonprefix([one or "", other or ""]))
+    begins = max(0, same - most // 2) if max(len(one or ""), len(other or "")) > most else 0
+    return ["nothing" if line is None else ("..." if begins else "") + repr(line[begins:begins + most]) for line in (one, other)]
 
-    Godot loads each of them and saves it where it lies. Seen with 4.8.0 and scenes and resources of every kind that it
-    can make: what it wrote comes out the same, but for what `_odd_line` leaves out. Not looked at: .scn, .res and .lmbake
-    files, which come out differently the first time; export_presets.cfg and override.cfg, which Godot does not write when
-    it saves a project; and addons/, which holds what somebody else has made, maybe with another Godot.
+
+def foreign(godot, game, made):
+    """The files of a game that something else than Godot has written. Returns two lists: those that are broken, each with
+    what is wrong (`_load`), and those that Godot would write differently, each with the place. `made` is a prepared copy of
+    the game. It is afterwards as it was before.
+
+    Godot loads each of them and saves it where it lies. Seen with 4.8.0 and scenes and resources of every kind that it can
+    make, saved by a script or by the editor: what Godot wrote comes out the same, but for what `_odd_line` leaves out. Not
+    looked at: .import files, for which there is `unsynced`; .scn, .res and .lmbake files, which come out differently the first
+    time; export_presets.cfg and override.cfg, which Godot does not write when it saves a project; and addons/, which holds
+    what somebody else has made, maybe with another Godot.
+
+    Not everything that a hand has written can be told: a value of another size is as good as Godot's own, and so is what the
+    comparison leaves out. Of a node's values only the names are looked at, and those only when it has no script.
     """
     made = Path(made)
     if (made / "project.binary").exists():
-        return ["project.binary (Godot takes the settings out of it and not out of project.godot)"]
-    names = [name for name in _names(made, seen=True) if not name.startswith("addons/")]
-    scenes = [name for name in names if name.lower().endswith((".tscn", ".tres")) or name == "project.godot"]
-    there, saved = {name: (made / name).read_bytes() for name in scenes}, {}
+        return [], ["project.binary (Godot takes the settings out of it and not out of project.godot)"]
+    names = [name for name in _names(made, seen=True) if not name.startswith("addons/")
+             and (name.lower().endswith((".tscn", ".tres")) or name == "project.godot")]
+    there, saved = {name: (made / name).read_bytes() for name in names}, {}
     try:
         with _aside(made, "override.cfg"):  # Godot would mix its settings into project.godot
-            lost, _ = _load(godot, made, scenes, save=True)
+            broken, _ = _load(godot, made, names, save=True)
     finally:
-        for name in scenes:
+        for name in names:
             saved[name] = (made / name).read_bytes()
             (made / name).write_bytes(there[name])
-    for name in names:  # the import has written these anew, where it had something to change
-        if name.endswith(".import") and (Path(game) / name).is_file():
-            there[name], saved[name] = (Path(game) / name).read_bytes(), (made / name).read_bytes()
-    found = []
-    for name in sorted(there):
-        if name in lost:
-            found.append(f"{name} (Godot cannot load it: {lost[name]})")
-        elif odd := _odd_line(name, there[name], saved[name]):
-            is_there, writes = (("nothing" if line is None else repr(line[:80])) for line in odd)
-            found.append(f"{name} (there is {is_there} where Godot writes {writes})")
-    return found
+    odd = {name: _odd_line(name, there[name], saved[name]) for name in names if name not in broken}
+    return ([f"{name} ({_few(broken[name], 3)})" for name in names if name in broken],
+            ["{} (there is {} where Godot writes {})".format(name, *_place(*line)) for name, line in odd.items() if line])
 
 
 def _shown(game):
@@ -628,26 +824,36 @@ def _shown(game):
 def amiss(godot, game, made):
     """What is wrong with the files of a game that only Godot writes (C8, C24), in one line with the command to run, or None.
     `made` is a prepared copy of the game."""
+    sync, edit = f"`python tools/godot_run.py sync {_shown(game)}`", f"`python tools/godot_run.py edit {_shown(game)} <script.gd>`"
+    twins = _twins(game)
+    scenes = [names for names in twins if any(name.lower().endswith((".tscn", ".tres")) for name in names)]
+    if scenes:
+        return (f"{' and '.join(scenes[0])} have the same uid, because one is a copy of the other, and Godot takes one for the other. A script "
+                f"that loads the copy and saves it takes the uid away from it: {edit}")
     missing, left_over = unsynced(game, made)
+    new = [name for name in missing if not (Path(game) / name).is_file()]
     said = [f"{_few(names)} {'is' if len(names) == 1 else 'are'} {what}" for names, what in
-            ((missing, "missing"), (left_over, "left over from a file that is gone, or not made by Godot")) if names]
+            ((new, "missing"), ([name for name in missing if name not in new], "not what Godot makes of the file beside it now"),
+             (left_over, "left over from a file that is gone, or not made by Godot")) if names]
+    said += [f"{' and '.join(names)} have the same uid" for names in twins]
     if said:
-        return f"{' and '.join(said)}: run `python tools/godot_run.py sync {_shown(game)}`"
+        return f"{' and '.join(said)}: run {sync}"
     try:
-        found = foreign(godot, game, made)
+        broken, odd = foreign(godot, game, made)
     except Problem as e:
         return str(e)
-    if found:
-        return (f"not as Godot writes it: {_few(found, 3)}. Only Godot writes such a file: put back what was there before, and make the "
-                f"change with a script and `python tools/godot_run.py edit {_shown(game)} <script.gd>`. A script that only loads and "
-                f"saves it keeps what it says now")
+    if broken:
+        return f"not sound: {_few(broken, 3)}. Put back what is gone, or mend the scene with a script and {edit}"
+    if odd:
+        return (f"not as Godot writes it: {_few(odd, 3)}. Only Godot writes such a file: put back what was there before, and make the "
+                f"change with a script and {edit}")
     return None
 
 
 # --------------------------------------------------------------------------- commands
 def _must(problem):
     if problem:
-        raise Problem(problem)
+        raise problem if isinstance(problem, Problem) else Problem(problem)
 
 
 def _say(text):
@@ -659,7 +865,7 @@ def _game(game_dir, is_set_up=False):
     if not (game / PROJECT).is_file():
         raise Problem(f"{game} is not a Godot game of this studio (no {PROJECT})")
     if is_set_up and not (game / "project.godot").is_file():
-        raise Problem("the game has no project.godot yet. Run `setup` first")
+        raise Problem(NOT_SET_UP)
     return game
 
 
@@ -668,6 +874,49 @@ def _godot():
     if godot is None:
         raise Problem("GODOT_BIN is not set. Set it to the path of Godot's .NET build, as README.md says, and open a new window after that")
     return godot
+
+
+def _to_write(game_dir, is_set_up=False):
+    """The game, for a command that writes into it. Refuses one that it must not touch, or of which it would lose something."""
+    game = _game(game_dir, is_set_up)
+    _its_own_copy(game)
+    _must(_hidden(game))
+    return game
+
+
+def _its_godot(game):
+    """Godot, for a command that writes into this game: another version than the game's would write its files in its own way."""
+    godot = _godot()
+    try:
+        wanted = json.loads((game / "game.json").read_text(encoding="utf-8-sig"))["godot_version"]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Problem(f"game.json does not say which Godot the game is made with ({type(e).__name__}: {e})")
+    found = version(godot)
+    if found != wanted:
+        raise Problem(f"GODOT_BIN is Godot {found}, the game is made with {wanted}")
+    return godot
+
+
+def _its_own_copy(game):
+    """C12: the builder lets Godot write in the game in its ticket's copy only, as hooks/protect_tests.py lets it write there
+    only by hand. A copy that it made somewhere else to try something is nobody's."""
+    if factory_common.current_role() != "builder":
+        return
+    mine, there = os.environ.get("STUDIO_TICKET"), factory_common.copy_of(str(game))[1]
+    mine = mine if records.is_ticket_id(mine) else None
+    if there == mine if mine else there:
+        return
+    listed = factory_common.load_studio_json().get("projects")
+    listed = [factory_common.studio_root() / p["path"] for p in (listed if isinstance(listed, list) else ())
+              if isinstance(p, dict) and isinstance(p.get("path"), str)]
+    if not there and game not in [path.resolve() for path in listed] and not any(
+            (folder / name).exists() for folder in (game, *game.parents) for name in ("studio.json", ".git")):
+        return
+    said = (f"C12 worktree isolation (P4): the builder changes the game in the copy of its ticket{' ' + mine if mine else ''} only, a folder like "
+            f"games/.worktrees/<game>-T-0001/games/<game>, and {game} is not there")
+    factory_common.emit("control.blocked", said, project=factory_common.project_slug(str(game)), actor="builder", ticket=mine, control="C12",
+                        status="blocked", data={"game": str(game)})
+    raise Blocked(said + "." + factory_common.role_note())
 
 
 class _Work:
@@ -724,19 +973,26 @@ def _take_over(game, held, news):
     changed = _differ(held, _prints(game, _names(game, seen=True)))
     if changed:
         raise Problem(f"the game was changed while Godot was working ({_few(changed)}), so nothing was written. Run this again")
-    old = {name: (game / name).read_bytes() if (game / name).is_file() else None for name in news}
-    done = []
+
+    def there(name):
+        return (game / name).read_bytes() if (game / name).is_file() else None
+    old, done = {name: there(name) for name in news}, []
     try:
-        for name in sorted(news, key=lambda name: (news[name] is not None, name)):  # on Windows menu.tscn and Menu.tscn are one file
-            done.append(name)
-            _write(game / name, news[name])
-    except OSError as e:
-        for name in reversed(done):
-            with contextlib.suppress(OSError):
-                _write(game / name, old[name])
-        left = [name for name in done if ((game / name).read_bytes() if (game / name).is_file() else None) != old[name]]
-        raise Problem(f"{done[-1]} cannot be written ({e.strerror or e}). Is it open in another program? "
-                      + (f"Could not be put back: {_few(left)}" if left else "The game is as it was"))
+        with _to_the_end():
+            try:
+                for name in sorted(news, key=lambda name: (news[name] is not None, name)):  # on Windows menu.tscn and Menu.tscn are one file
+                    done.append(name)
+                    _write(game / name, news[name])
+            except BaseException as e:
+                for name in reversed(done):
+                    with contextlib.suppress(OSError):
+                        _write(game / name, old[name])
+                left = [name for name in done if there(name) != old[name]]
+                raise Problem(f"{done[-1]} cannot be written ({getattr(e, 'strerror', None) or e}). Is it open in another program? "
+                              + (f"Could not be put back: {_few(left)}" if left else "The game is as it was"))
+    except (KeyboardInterrupt, SystemExit) as e:
+        e.add_note("What Godot wrote is in the game all the same: " + _few(sorted(news)))
+        raise
 
 
 def setup(game_dir):
@@ -745,14 +1001,13 @@ def setup(game_dir):
     The first scene is made only when project.godot names none yet. From then on it belongs to the game, which may change
     it, rename it or start with another one, and only the title, the .uid and the .import files are brought up to date.
     """
-    game, godot = _game(game_dir), _godot()
-    first = _first_scene(game)
+    game = _to_write(game_dir)
+    godot, first = _its_godot(game), _first_scene(game)
     if first and not first.startswith("uid://") and not (game / first).is_file():
         raise Problem(f"project.godot starts the game with {first}, which is not there. Put it back, or name another scene with an edit")
     with _alone(game), _Work() as work:
         made, script = work / "game", ("--script", str(SETUP), "--")
-        copy(game, made)
-        before, held = _of_godot(made), _prints(made, _names(made, seen=True))
+        before, held, _ = _to_change(game, made)
         if not (made / "project.godot").exists():
             (made / "project.godot").touch()  # Godot wants a file to be there. It fills it in itself
         with _aside(made, "override.cfg"):  # Godot would mix its settings into project.godot
@@ -771,17 +1026,106 @@ def setup(game_dir):
     return sorted(news, key=lambda name: name.endswith(WRITTEN))
 
 
-def sync(game_dir):
-    """Give every new script and asset the .uid or .import file that Godot makes for it, and take away what is left over
-    (`unsynced`). Nothing else is changed. Returns (added, taken away), two lists of names."""
-    game, godot = _game(game_dir, is_set_up=True), _godot()
+def _to_change(game, made):
+    """Make the copy `made` of a game, for a command that brings something back. In the copy the .uid and .import files already
+    follow files with another name. Returns what the game has now, Godot's files as {name: bytes} and the fingerprints for
+    `_take_over`, and the names of those that have followed."""
+    copy(game, made)
+    before, held = _of_godot(made), _prints(made, _names(made, seen=True))
+    followed = _along(game, made)
+    _own_uids(made)
+    return before, held, followed
+
+
+def _along(game, made):
+    """Files that have got another name: let their .uid or .import file go along, and with it their uid and the settings of the
+    import. Only git can tell that it is the same file: it knows what the old one held, also when that is committed already.
+    Returns the new names of those that went along."""
+    names = set(_names(made))
+    alone = {name: name.rpartition(".")[0] for name in sorted(names) if name.endswith(WRITTEN) and name.rpartition(".")[0] not in names}
+    held = _last_in_git(game, sorted(set(alone.values()))) if alone else {}
+    kinds, new = {Path(name).suffix.lower() for name in held}, {}
+    for name in sorted(names) if held else ():
+        if Path(name).suffix.lower() in kinds and not any(name + ending in names for ending in WRITTEN):
+            data = (Path(made) / name).read_bytes()
+            for form in {data, data.replace(b"\r\n", b"\n")}:  # git may keep a text with other line ends
+                new.setdefault(hashlib.sha1(b"blob %d\0" % len(form) + form).hexdigest(), set()).add(name)
+    followed = []
+    for name, owner in alone.items():
+        same = new.get(held.get(owner), set())
+        if same:
+            its = min(same, key=lambda name: (Path(name).name != Path(owner).name, name))  # when a whole folder was moved
+            same.remove(its)
+            followed.append(its + "." + name.rpartition(".")[2])
+            (Path(made) / name).replace(Path(made) / followed[-1])
+    return followed
+
+
+def _last_in_git(game, names):
+    """What git last held under each of these names of a game: {name: the id of the content}. Empty without git."""
+    git, found = shutil.which("git"), {}
+    ask = [git, "--no-optional-locks", "--literal-pathspecs", "-C", str(game), "log", "--format=", "--raw", "--no-abbrev", "--no-renames",
+           "--relative", "-z", "--"]
+    with contextlib.suppress(OSError):
+        for some in (names[i:i + 100] for i in range(0, len(names), 100)) if git else ():
+            for mode, old, new, name in re.findall(r":\d+ (\d+) (\w+) (\w+) \w\0([^\0]+)", run([*ask, *some], game, 60).out):
+                found.setdefault(name, old if mode == "000000" else new)  # the latest comes first, and that may have been its end
+    return found
+
+
+def _own_uids(made):
+    """Files that were copied together with their .uid or .import file: take the uid away from all but one of them, and Godot
+    gives each its own at the import. The settings in an .import file stay."""
+    for _, *others in _twins(made):
+        for name in others:
+            uid, settings = Path(made) / (name + ".uid"), Path(made) / (name + ".import")
+            uid.unlink(missing_ok=True)
+            if settings.is_file():
+                settings.write_bytes(re.sub(rb'(?m)^uid="uid://.*\n', b"", settings.read_bytes()))
+
+
+def _settings(file):
+    """What an .import file says about how its file is imported: {name: value}, both as text, and by what."""
+    text = file.read_text(encoding="utf-8", errors="replace")
+    by = re.search(r'^importer="(.*)"$', text, re.M)
+    return dict(re.findall(r"^([\w/]+)=(.*)$", text.partition("[params]")[2], re.M)), by and by[1]
+
+
+def _lost_settings(game, made, followed):
+    """What to say about .import files whose file is gone, when they hold other settings than Godot has just given to new files
+    of that kind: one of these may be the same file, changed and with another name. `followed` are those that `_along` knew."""
+    here, said, new, old = set(_names(game)), [], {}, []
+    for name in _names(made):
+        owner = name.removesuffix(".import")
+        if owner != name and name not in followed and (name in here) != (owner in here):
+            settings, by = _settings(made / name)
+            old.append((name, settings, by)) if name in here else new.setdefault(by, []).append((owner, settings))
+    for name, settings, by in old:
+        own = [f"{key}={value}" for key, value in settings.items() if by in new and new[by][0][1].get(key, value) != value]
+        if own:
+            said.append(f"{name} belongs to a file that is gone, and holds settings that a new one does not have: {_few(own)}. If that file is "
+                        f"{' or '.join(owner for owner, _ in new[by][:6])} now, set them there with an edit (ConfigFile)")
+    return said
+
+
+def sync(game_dir, report=_say):
+    """Give every new script and asset the .uid or .import file that Godot makes for it, let the one of a renamed file go along
+    with it, bring the one of a moved, copied or changed file up to date, and take away what is left over (`unsynced`). Nothing
+    else is changed. Returns (written, taken away), two lists of names. `report` gets what somebody may want to know about it."""
+    game = _to_write(game_dir, is_set_up=True)
+    godot = _its_godot(game)
     with _alone(game), _Work() as work:
         made = work / "game"
-        copy(game, made)
-        held = _prints(made, _names(made, seen=True))
-        _must(import_assets(godot, made))
+        _, held, followed = _to_change(game, made)
+        problem = import_assets(godot, made)
+        if problem and "res://" in problem:
+            problem += ". When a scene or a setting names a file that is gone or has another name now, mend that first, with an edit"
+        _must(problem)
         missing, left_over = unsynced(game, made)
+        said = _lost_settings(game, made, followed)
         _take_over(game, held, {**{name: (made / name).read_bytes() for name in missing}, **dict.fromkeys(left_over)})
+    for line in said:
+        report(line)
     return missing, left_over
 
 
@@ -793,8 +1137,12 @@ def _edit_script(game, script):
     found = next((path for path in there if path.is_relative_to(game / EDITS) and path.suffix == ".gd"), None)
     if found is None:
         raise Problem(f"{there[0]} is not a GDScript file (.gd) in the game's {EDITS}/, and nothing else can be an edit")
-    if not re.search(r"\bquit\b", found.read_text(encoding="utf-8", errors="replace")):
-        raise Problem(f"{found.name} never calls quit(), so Godot would run it and not end")
+    code = found.read_text(encoding="utf-8", errors="replace")
+    if not re.search(r"\bquit\b|\bfunc _(?:physics_)?process\b", code):  # the second ends Godot when it returns true
+        raise Problem(f"{found.name} has no quit(), so Godot would run it and not end. An edit calls it when it is done, also when a step fails")
+    if places := re.search(r"\.(set_instance_(?:transform|transform_2d|color|custom_data))\s*\(", code):
+        raise Problem(f"{found.name} calls {places[1]}(), which does nothing without a window: the MultiMesh would be saved empty. Set its `buffer`, "
+                      "which holds the places and colours of all instances in one PackedFloat32Array")
     return found.relative_to(game).as_posix()
 
 
@@ -822,7 +1170,7 @@ def _run_edit(godot, made, script, arguments, known):
                          timeout=EDIT_LIMIT, log=Path(made).parent / "edit.log",
                          watch=lambda line: ERROR_LIMIT if _ERROR.match(line) and line.strip() not in known else None)
     ran.out, ran.err = _without(known, ran.out), _without(known, ran.err)
-    said = "\n".join(line for line in [*ran.out.rstrip("\n").split("\n"), *ran.err.split("\n")] if not HEADER.match(line)).strip()
+    said = _said(ran)
     found = [line for line in errors(ran) if _ERROR.match(line)]  # when Godot cannot use a script, something else stands above that
     if found:
         more = f" (+{len(found) - 1} more)" if len(found) > 1 else ""
@@ -834,7 +1182,35 @@ def _run_edit(godot, made, script, arguments, known):
     return said
 
 
-def _change(godot, made, script, arguments, report):
+def _in_the_copy(game, script, step):
+    """Do this with a script of the game, and see that it left the game itself alone: it can write to any place."""
+    before, failed, said = _prints(game, _names(game)), None, None
+    try:
+        said = step()
+    except Problem as e:
+        failed = e
+    touched = _differ(before, _prints(game, _names(game)))
+    if touched:
+        raise Touched(f"while {script} ran, {_few(touched)} changed in the game itself. When the script did that, it wrote to another place than res://, "
+                      "which is the copy it works on: take the change back, and let it write there. Else run this again. Nothing else was written")
+    if failed:
+        raise failed
+    return said
+
+
+def _keep_uids(godot, made, had):
+    """Give the scenes and resources that a script has saved their uid back: only the editor writes it, and project.godot or
+    another file may name them by it. `had` is what `_uids` found before. Of two that had the same one, only that gets it back
+    which others name by it: to load and save a copy is the way to take from it the uid that is not its own."""
+    has, named, each = _uids(made), _named_by_uid(made), list(had.values())
+    lost = [(name, uid) for name, uid in had.items() if name.lower().endswith((".tscn", ".tres")) and name not in has
+            and (made / name).is_file() and (each.count(uid) == 1 or (uid, name) in named)]
+    if lost:
+        ran = _with_helper(godot, made, "uids", lost)
+        _must(verdict(ran, "giving the scenes their uid back") or (None if "@ done" in ran.out else "Godot did not give the scenes their uid back"))
+
+
+def _change(godot, game, made, script, arguments, report):
     """Let an edit script change a copy of the game. Raises Problem when it did not go well or left something unsound."""
     def everything():
         return _prints(made, _names(made, leave_out=lambda path, names: {".godot"}))
@@ -842,14 +1218,15 @@ def _change(godot, made, script, arguments, report):
     def load():
         return _load(godot, made, [name for name in _names(made, seen=True) if name.lower().endswith((".tscn", ".scn", ".tres", ".res"))])
 
-    # The game may be unsound before, because an edit may be what mends it: a setting that names a file which is gone, say.
-    # So what Godot complains of without the script does not count against it. But afterwards all has to be well.
+    # The game may be unsound before, because an edit may be what mends it: a setting or a scene that names a file which is
+    # gone, say. So what Godot complains of without the script does not count against it. But afterwards all has to be well.
     unsound = import_assets(godot, made)
     _must(build(made))
-    (lost, known), there = load(), everything()
-    said = _run_edit(godot, made, script, arguments, known)
+    (broken, known), there, had, twins = load(), everything(), _uids(made), _twins(made)
+    said = _in_the_copy(game, script, lambda: _run_edit(godot, made, script, arguments, known))
     if said:
         report(said)
+    _keep_uids(godot, made, had)
     changed = _differ(there, everything())
     others = [name for name in changed if not of_godot(name)]
     if others:
@@ -857,15 +1234,25 @@ def _change(godot, made, script, arguments, report):
                       "the others you change yourself")
     if not changed:
         raise Problem(f"{script} came to its end and changed nothing. Did it save, with ResourceSaver.save() or ProjectSettings.save()?")
-    if unsound:  # from the beginning, because Godot says some things only once
+    part_of_it = set(_names(made))
+    lost = [name for name in changed if (made / name).is_file() and (name not in part_of_it or _is_left_out(name))]
+    if lost:
+        raise Problem(f"{script} saved " + _no_part_of_it(lost))
+    for names in _twins(made):
+        if not any(set(names) <= set(before) for before in twins):
+            raise Problem(f"{script} left {' and '.join(names)} with the same uid, so that Godot takes one for the other. It has to load the "
+                          "one and save it under the other name, and not to copy the file")
+    anew = bool(unsound) or any(name == "project.godot" or name.endswith(".import") for name in changed)
+    if anew:  # from the beginning, as C8 does it: such a change can come out otherwise there, and Godot says some things only once
         shutil.rmtree(made / ".godot", ignore_errors=True)
     problem = import_assets(godot, made)
     if problem and problem == unsound:
         problem += ". It did so before, too"
-    problem = problem or (build(made) if unsound else None)
+    problem = problem or (build(made) if anew else None)
     if not problem:
-        broken = [f"{name} ({why})" for name, why in load()[0].items() if name not in lost]
-        problem = f"Godot cannot load {_few(broken, 3)}" if broken else _start(godot, made)
+        now = {name: [fault for fault in faults if fault not in broken.get(name, ())] for name, faults in load()[0].items()}
+        said = [f"{name} is not sound ({_few(faults, 3)})" for name, faults in now.items() if faults]
+        problem = _few(said, 3) if said else _start(godot, made)
     _must(problem and f"after {script} {problem}")
 
 
@@ -874,21 +1261,25 @@ def edit(game_dir, script, arguments=(), report=_say):
     "changed" or "gone"}. `report` gets what the script printed.
 
     It works on a copy. What it wrote comes into the game when it ended without an error and wrote nothing but files of
-    Godot's, when no scene is there that Godot cannot load and could load before, and when the game still starts.
+    Godot's, when no scene is broken that was not broken before (`_load`), and when the game still starts.
     """
-    game, godot = _game(game_dir, is_set_up=True), _godot()
-    script = _edit_script(game, script)
+    game = _to_write(game_dir, is_set_up=True)
+    script, godot = _edit_script(game, script), _its_godot(game)
     with _alone(game), _Work() as work:
         made = work / "game"
-        copy(game, made)
-        before, held, here = _of_godot(made), _prints(made, _names(made, seen=True)), set(_names(made))
+        before, held, followed = _to_change(game, made)
         try:
-            _change(godot, made, script, arguments, report)
-            news = _news(before, made, here)
+            _change(godot, game, made, script, arguments, report)
+            news = _news(before, made, set(_names(game)))
             _must(not news and f"what {script} wrote was gone again after Godot had imported the game, so nothing has changed")
+        except Touched:
+            raise
         except Problem as e:
             raise Problem(f"{str(e).rstrip('.')}. The game is as it was", e.said)
+        said = _lost_settings(game, made, followed)
         _take_over(game, held, news)
+    for line in said:
+        report(line)
     return {name: "gone" if data is None else "changed" if name in before else "new" for name, data in news.items()}
 
 
@@ -918,12 +1309,13 @@ class _Values:
         if tuning is not None and not Path(tuning).is_file():
             raise Problem(f"{tuning} is not there. `python tools/experiment.py play-file` writes it")
         self.given = [] if tuning is None else [f"--tuning={Path(tuning).resolve()}", f"--variant={variant}"]  # behind the --
-        self.variant, self.report, self.played = variant, report, variant is None
+        self.variant, self.report, self.played, self.since = variant, report, variant is None, None
 
     def listen(self, line):
         """Hand on what the game says about its values, at once: it has to be read before anybody judges the game."""
         found = _TUNING.match(line)
         if found:
+            self.since = self.since or time.monotonic()  # from now on there is something to see
             self.played |= found[1].startswith(f"tuning: {self.variant} ")
             self.report(found[1])
 
@@ -937,7 +1329,7 @@ class _Values:
 
 def play(game_dir, tuning=None, variant=None, report=_say):
     """Open a copy of the game in a window, with the values of a variant when `tuning` names the file that holds them.
-    Returns what was wrong meanwhile, or None."""
+    Returns a Problem when something was wrong meanwhile, or None."""
     game, godot = _game(game_dir), _godot()
     values, bugs = _Values(tuning, variant, report), game / "bugs"
     given = [f"--bugs={bugs}", f"--commit={_commit(game)}", *values.given]
@@ -949,11 +1341,16 @@ def play(game_dir, tuning=None, variant=None, report=_say):
         report("Preparing the game. This takes a few seconds.")
         _must(prepare(godot, game, work / "game"))
         report("Opening the window. Close it when you are done.")
-        before = bundles()
+        before, opened = bundles(), time.monotonic()
         ran = run([godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--", *given], work / "game", None, values.listen)
+    seconds = ran.seconds - ((values.since or opened) - opened)
+    report(f"The game was open for {seconds:.0f} seconds.")
     for name in sorted(bundles() - before):
         report(f"New bug report: {bugs / name}")
-    return values.verdict(ran)
+    problem = values.verdict(ran)
+    if not problem and seconds < SHORT:
+        problem = f"the window closed after {seconds:.1f} seconds, so nobody can have played it. Does the game end by itself?"
+    return Problem(problem, _said(ran)) if problem else None
 
 
 def boot(game_dir, report=_say):
@@ -989,8 +1386,8 @@ def _screen():
 
 def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
     """Play a copy of the game for so many ticks with nobody at the keys, and save what its window shows then. On Windows and
-    on a Mac the window opens for a moment. Returns what was wrong meanwhile, or None. The picture is saved all the same: it
-    may show what was wrong."""
+    on a Mac the window opens for a moment. Returns a Problem when something was wrong meanwhile, or None. The picture is
+    saved all the same: it may show what was wrong."""
     game, godot, file = _game(game_dir), _godot(), Path(file).resolve()
     if file.suffix != ".png":
         raise Problem(f"{file.name} does not end in .png, and nothing else is written")
@@ -1011,7 +1408,8 @@ def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
             file.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(work / "picture.png", file)
             report(f"Saved: {file}")
-    return values.verdict(ran) or (None if there else "the game ended before the picture was taken")
+    problem = values.verdict(ran) or (None if there else "the game ended before the picture was taken")
+    return Problem(problem, _said(ran)) if problem else None
 
 
 def _tell(written, gone, nothing=""):
@@ -1023,6 +1421,7 @@ def _tell(written, gone, nothing=""):
         print(f"Nothing to do: {nothing}.")
 
 
+@_stoppable()
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     cut = argv.index("--") if "--" in argv else len(argv)  # by hand: argparse does it differently from one Python to the next
@@ -1066,9 +1465,13 @@ def main(argv=None):
         return 0
     except (Problem, OSError) as e:
         if getattr(e, "said", ""):
-            print(e.said, file=sys.stderr)
-        print(f"PROBLEM: {e}", file=sys.stderr)
+            print(_shortened(e.said), file=sys.stderr)
+        print(f"{'BLOCKED [C12]' if isinstance(e, Blocked) else 'PROBLEM:'} {e}", file=sys.stderr)
         return 1
+    except (KeyboardInterrupt, SystemExit) as e:  # Ctrl+C, or somebody ended it from outside
+        state = getattr(e, "__notes__", ["The game is as it was"] if args.command in ("setup", "edit", "sync") else [])
+        print(" ".join(["PROBLEM: stopped before it was done.", *state]), file=sys.stderr)
+        return e.code if isinstance(e, SystemExit) else 128 + signal.SIGINT
 
 
 if __name__ == "__main__":
