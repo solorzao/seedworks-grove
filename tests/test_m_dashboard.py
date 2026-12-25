@@ -31,7 +31,7 @@ class RouteBase(ViewBase):
     def setUp(self):
         super().setUp()
         self.srv = server.make_server("127.0.0.1", 0)
-        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        threading.Thread(target=self.srv.serve_forever, args=(0.01,), daemon=True).start()  # shutdown() waits until it looks again
 
     def tearDown(self):
         self.srv.shutdown()
