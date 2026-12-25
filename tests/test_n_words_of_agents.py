@@ -62,7 +62,7 @@ TEXTS["CLAUDE.md"] = read("CLAUDE.md")
 
 # ------------------------------------------------------------ what stands in code font
 SAMPLE = {"game": "games/pong", "game-dir": "games/pong", "copy": "games/.worktrees/pong-T-0001/games/pong",
-          "slug": "pong", "gate": "slice", "part id": "core-loop", "kind": "code", "script.gd": "Assets/Editor/x.gd"}
+          "slug": "pong", "branch": "main", "gate": "slice", "part id": "core-loop", "kind": "code", "script.gd": "Assets/Editor/x.gd"}
 TOOL = re.compile(r"(python )?(?:tools/)?([a-z_]+)\.py(?: (.*))?")
 
 
@@ -86,7 +86,7 @@ for _name, _text in TEXTS.items():
 # ------------------------------------------------------------ what is not the studio's own
 ELSEWHERE = {
     "sed -i", "cat >", "cd <copy>", "true",  # the shell
-    "git -C <copy> diff <branch>...HEAD", "git -C <copy> log <branch>..HEAD", "git -C <game> branch --show-current",
+    "git diff <branch>...ticket/<slug>-T-####", "git log <branch>..ticket/<slug>-T-####", "git branch --show-current", "-C", "-C <game>", "cd",
     'git clone -q . "<temp>/studio"', "git fetch", "git pull", "git switch <branch>", "git status --short",
     "CLAUDE_CODE_REMOTE",  # Claude Code sets it in a session in the cloud
     "<temp>/studio",  # /verify-template makes it, and throws it away
@@ -258,7 +258,7 @@ class CommandLineTests(Words):
         for name in sorted(named):
             with self.subTest(name):
                 self.text_of(name)
-        asked = set(re.findall(r"dotnet run --project SimTests -- (--\w+)=", "\n".join(SPANS)))
+        asked = set(re.findall(r"dotnet run --project <\w+>/SimTests -- (--\w+)=<", "\n".join(SPANS)))
         self.assertTrue(asked)
         for option in asked:
             self.assertIn(f'"{option}"', self.text_of(GAME + "SimTests/Program.cs"))
@@ -304,6 +304,9 @@ class WayTests(Words):
         ("builder", "python tools/ticket.py move --project-dir <game> T-#### building"),
         ("builder", 'python tools/worktree.py save --project-dir <game> T-#### -m "<what changed>"'),
         ("builder", "python tools/ticket.py move --project-dir <game> T-#### review"),
+        ("/build", "git branch --show-current"),
+        ("reviewer", "git log <branch>..ticket/<slug>-T-####"),
+        ("reviewer", "git diff <branch>...ticket/<slug>-T-####"),
         ("qa", "python tools/ticket.py move --project-dir <game> T-#### qa"),
         ("qa", "python tools/worktree.py verify --project-dir <game> T-####"),
         ("/build", "python tools/worktree.py land --project-dir <game> T-0001"),
@@ -348,7 +351,10 @@ class WayTests(Words):
                 (copy / "Assets" / "Sim" / "new.txt").write_text("code\n", encoding="utf-8")
                 with open(copy / "tickets" / "T-0001.md", "a", encoding="utf-8") as ticket_in_the_copy:
                     ticket_in_the_copy.write("RESULT: PASS\n")
-            _, tool, *words = shlex.split(filled(line))
+            program, tool, *words = shlex.split(filled(line))
+            if program == "git":
+                self.assertIn({"branch": "main", "log": "T-0001: tests that fail", "diff": "Assets/Sim/new.txt"}[tool], self.git(tool, *words), line)
+                continue
             who = [] if text.startswith("/") else ["--as", text if text == "tech-lead" else text + "/T-0001"]  # what the hook puts there
             ran = subprocess.run([sys.executable, tool, *who, *words], cwd=self.root, env=self.env, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(ran.returncode, 0, f"{text}: {line}\n{ran.stdout}{ran.stderr}")
@@ -591,7 +597,11 @@ class GuardTests(Words):
         self.assertEqual(stopped, {("producer", "gate.decided")})  # its file says so: /gate runs that line, after the person's answer
 
     def test_nobody_is_asked_about_the_tools_that_these_texts_start(self):
-        """/build promises to run from beginning to end without a question, so the settings have to let these lines through."""
+        """/build promises to run from beginning to end without a question, so the settings have to let these lines through.
+
+        What only reads git is let through by Claude Code itself, but not with -C or behind a cd (tests/test_n_settings.py says what was seen).
+        """
+        self.assertEqual([line for line in SPANS if re.match(r"git -C|cd .*[;&]", line)], [])
         allowed = json.loads(self.text_of(".claude/settings.json"))["permissions"]["allow"]
         for shell in ("Bash", "PowerShell"):
             rules = [rule[len(shell) + 1:-1] for rule in allowed if rule.startswith(shell + "(")]
