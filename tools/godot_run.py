@@ -16,6 +16,11 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
   python tools/godot_run.py play <game_dir> [--tuning <file> --variant E-0001/a]
                                                  Open the game in a window, also with the values of one variant of an
                                                  experiment. Bug reports made meanwhile lie in the game's bugs/ folder.
+  python tools/godot_run.py boot <game_dir>      The boot test alone, test by test. C8 (checks.py --godot) runs it, too,
+                                                 and looks at more.
+  python tools/godot_run.py picture <game_dir> <file.png> [--ticks 60] [--tuning <file> --variant E-0001/a]
+                                                 What the game looks like after so many ticks, 60 to a second, with
+                                                 nobody at the keys.
   python tools/godot_run.py crashes <game_dir> [--times 30]
                                                  Start Godot that often in each of the ways the
                                                  studio uses it, and count how often it crashes.
@@ -88,11 +93,12 @@ import records  # noqa: E402
 PROJECT = "Game.csproj"  # the same in every game; project.godot names it as its assembly
 SCENE = "Assets/Scenes/Boot.tscn"  # what a new game starts with
 BOOT_TEST = "res://Assets/Tests/BootTest.cs"
-BOOT_LIMIT = 120  # seconds for the boot test, which takes about 5
+BOOT_LIMIT = 120  # seconds for the boot test, which takes about 12
 EDITS = "Assets/Editor"  # where the scripts of `edit` lie
 EDIT_LIMIT = 60  # seconds for such a script, which takes about 1
 ERROR_LIMIT = 5  # seconds it still has after its first error: that ends the function it is in, so quit() may never come
 TURN_LIMIT = 60  # seconds to wait for another setup, edit or sync of the same game
+PICTURE_LIMIT = 120  # seconds for a picture, which takes about 5
 GODOT_NAMES = ("project.godot", "export_presets.cfg", "override.cfg")  # with GODOT_ENDINGS: what only Godot writes (C24).
 GODOT_ENDINGS = (".tscn", ".scn", ".tres", ".res", ".import", ".uid")  # Keep in step with hooks/protect_tests.py.
 WRITTEN = (".uid", ".import")  # what Godot puts beside a script and beside a picture or a sound
@@ -100,7 +106,9 @@ SETUP = Path(__file__).resolve().parent / "godot_setup.gd"
 FILES = Path(__file__).resolve().parent / "godot_files.gd"
 LOST = "ERROR: Godot cannot load it"  # what godot_files.gd says of such a file
 LONG_RUN = Path(__file__).resolve().parent / "godot_long_run.cs"
-LEFT_OUT = shutil.ignore_patterns(".godot", ".git", "bin", "obj", ".studio", ".worktrees", "__pycache__")
+PICTURE = Path(__file__).resolve().parent / "godot_picture.gd"
+# What no copy of a game takes along. A .user file can change what is built, the tests too, and git does not show it to anybody.
+LEFT_OUT = shutil.ignore_patterns(".godot", ".git", "bin", "obj", ".studio", ".worktrees", "__pycache__", "*.user")
 HEADER = re.compile(r"^Godot Engine v(\S+)", re.M)  # the first line of every start
 _VERSION = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?\.([a-z]+\d*)\.(.+)")
 _COLOUR = re.compile(r"\x1b\[[0-9;]*m")
@@ -108,6 +116,7 @@ _ERROR = re.compile(r"(?:[A-Z]+ )?ERROR: ")
 _WARNING = re.compile(r"(?:[A-Z]+ )?WARNING: ")
 _TUNING = re.compile(r"(?:ERROR: )?(tuning:.*)")  # what a game says about the values it plays with (Assets/Game/TuningSource.cs)
 _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
+_TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one of its tests
 
 
 class Problem(Exception):
@@ -430,16 +439,16 @@ def read_results(path, run_id):
     return True, f"{len(tests)}/{len(tests)}"
 
 
-def boot_test(godot, project_dir, work):
+def boot_test(godot, project_dir, work, watch=None):
     """Run Assets/Tests/BootTest.cs in a prepared copy. Returns (ok, text).
 
     ok needs all of it: Godot ended by itself with exit code 0, printed no error, and left results of this run in which
-    every test passed. `work` is a folder for the results and the log.
+    every test passed. `work` is a folder for the results and the log. `watch` gets each line that is printed (see `run`).
     """
     run_id = uuid.uuid4().hex  # an old file, or one the game wrote, does not carry it
     results = Path(work) / "results.json"
     ran = windowless(godot, project_dir, "--script", BOOT_TEST, "--", f"--results={results}", f"--run={run_id}",
-                     timeout=BOOT_LIMIT, log=Path(work) / "godot.log")
+                     timeout=BOOT_LIMIT, log=Path(work) / "godot.log", watch=watch)
     problem = verdict(ran, "the boot test")
     ok, text = read_results(results, run_id)
     if ran.code is None:
@@ -886,45 +895,110 @@ def _commit(game):
     return head.out.split("\n")[0] + ("+changes" if changes.code != 0 or changes.out.strip() else "")
 
 
+class _Values:
+    """The values that a game is to play with: those of one variant of an experiment, or its own when both are None."""
+
+    def __init__(self, tuning, variant, report):
+        if (tuning is None) != (variant is None):
+            raise Problem("--tuning and --variant belong together: the file with the values, and what they are called")
+        if variant is not None and not _VARIANT.fullmatch(variant):
+            raise Problem(f"--variant is an experiment and one of its variants, such as E-0001/a, and not {variant}")
+        if tuning is not None and not Path(tuning).is_file():
+            raise Problem(f"{tuning} is not there. `python tools/experiment.py play-file` writes it")
+        self.given = [] if tuning is None else [f"--tuning={Path(tuning).resolve()}", f"--variant={variant}"]  # behind the --
+        self.variant, self.report, self.played = variant, report, variant is None
+
+    def listen(self, line):
+        """Hand on what the game says about its values, at once: it has to be read before anybody judges the game."""
+        found = _TUNING.match(line)
+        if found:
+            self.played |= found[1].startswith(f"tuning: {self.variant} ")
+            self.report(found[1])
+
+    def verdict(self, ran):
+        """What was wrong with the game, or None. A variant that the game did not confirm is wrong."""
+        problem = verdict(ran, "the game")
+        if not self.played:
+            return f"the game never said that it plays {self.variant}, so nobody has seen that variant" + (f"; {problem}" if problem else "")
+        return problem
+
+
 def play(game_dir, tuning=None, variant=None, report=_say):
     """Open a copy of the game in a window, with the values of a variant when `tuning` names the file that holds them.
-    Returns what was wrong meanwhile, or None.
-
-    What the game says about its values is handed on at once, because it has to be read before anybody judges the game.
-    """
+    Returns what was wrong meanwhile, or None."""
     game, godot = _game(game_dir), _godot()
-    if (tuning is None) != (variant is None):
-        raise Problem("--tuning and --variant belong together: the file with the values, and what they are called")
-    if variant is not None and not _VARIANT.fullmatch(variant):
-        raise Problem(f"--variant is an experiment and one of its variants, such as E-0001/a, and not {variant}")
-    if tuning is not None and not Path(tuning).is_file():
-        raise Problem(f"{tuning} is not there. `python tools/experiment.py play-file` writes it")
-    bugs, told = game / "bugs", []
-    given = [f"--bugs={bugs}", f"--commit={_commit(game)}"]
-    if tuning is not None:
-        given += [f"--tuning={Path(tuning).resolve()}", f"--variant={variant}"]
+    values, bugs = _Values(tuning, variant, report), game / "bugs"
+    given = [f"--bugs={bugs}", f"--commit={_commit(game)}", *values.given]
 
     def bundles():
         return {path.name for path in bugs.iterdir() if path.is_dir()} if bugs.is_dir() else set()
-
-    def listen(line):
-        found = _TUNING.match(line)
-        if found:
-            told.append(found[1])
-            report(found[1])
 
     with _Work() as work:
         report("Preparing the game. This takes a few seconds.")
         _must(prepare(godot, game, work / "game"))
         report("Opening the window. Close it when you are done.")
         before = bundles()
-        ran = run([godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--", *given], work / "game", None, listen)
+        ran = run([godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--", *given], work / "game", None, values.listen)
     for name in sorted(bundles() - before):
         report(f"New bug report: {bugs / name}")
-    problem = verdict(ran, "the game")
-    if variant is not None and not any(line.startswith(f"tuning: {variant} ") for line in told):
-        return f"the game never said that it plays {variant}, so nobody has seen that variant" + (f"; {problem}" if problem else "")
-    return problem
+    return values.verdict(ran)
+
+
+def boot(game_dir, report=_say):
+    """Run the boot test in a copy of the game. Returns how many of its tests passed, such as 15/15. `report` gets a line for
+    each test as soon as it is done. What else was printed only matters when one failed, so it comes with the Problem."""
+    game, godot, others = _game(game_dir), _godot(), []
+
+    def listen(line):
+        if _TESTED.match(line):
+            report(line)
+        elif not HEADER.match(line):
+            others.append(line)
+
+    with _Work() as work:
+        _must(prepare(godot, game, work / "game"))
+        ok, text = boot_test(godot, work / "game", work, listen)
+    if not ok:
+        raise Problem(text, "\n".join(others).strip())
+    return text
+
+
+def _screen():
+    """What stands before a command that opens a window which nobody needs to see: on Linux a screen of its own, else nothing."""
+    if not sys.platform.startswith("linux"):
+        return []
+    makes_one = shutil.which("xvfb-run")
+    if makes_one:
+        return [makes_one, "-a", "-s", "-screen 0 1920x1080x24"]
+    if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+        return []
+    raise Problem("there is no screen here, and without one Godot draws nothing. xvfb-run makes one (on Debian and Ubuntu in the package xvfb)")
+
+
+def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
+    """Play a copy of the game for so many ticks with nobody at the keys, and save what its window shows then. Returns what
+    was wrong meanwhile, or None. The picture is saved all the same: it may show what was wrong."""
+    game, godot, file = _game(game_dir), _godot(), Path(file).resolve()
+    if file.suffix != ".png":
+        raise Problem(f"{file.name} does not end in .png, and nothing else is written")
+    inside = [folder for folder in file.parents if folder.is_relative_to(game) and folder != game]
+    if file.is_relative_to(game) and not any(folder.name.startswith(".") or (folder / ".gdignore").is_file() for folder in inside):
+        raise Problem(f"Godot would take {file.relative_to(game).as_posix()} for a part of the game. Put the picture into .studio/, or into a "
+                      "folder with a .gdignore, such as tickets/")
+    if ticks < 1:
+        raise Problem("--ticks must be at least 1")
+    values, screen = _Values(tuning, variant, report), _screen()
+    with _Work() as work:
+        _must(prepare(godot, game, work / "game"))
+        ran = run([*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy",
+                   "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={ticks}", *values.given],
+                  work / "game", PICTURE_LIMIT, values.listen)
+        there = (work / "picture.png").is_file()
+        if there:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(work / "picture.png", file)
+            report(f"Saved: {file}")
+    return values.verdict(ran) or (None if there else "the game ended before the picture was taken")
 
 
 def _long_run(godot, made, work):
@@ -992,12 +1066,17 @@ def main(argv=None):
                                 "is behind -- goes to the script"),
                        ("sync", "after files were added or taken away: the .uid and .import files that belong to them"),
                        ("play", "open the game in a window"),
+                       ("boot", "run the boot test alone"),
+                       ("picture", "save what the game looks like, with nobody at the keys"),
                        ("crashes", "count how often Godot crashes in each of the ways the studio starts it")):
         p = sub.add_parser(name, help=text)
         p.add_argument("game_dir")
         if name == "edit":
             p.add_argument("script", help=f"a .gd file in the game's {EDITS}/")
-        if name == "play":
+        if name == "picture":
+            p.add_argument("file", help="the .png file to write")
+            p.add_argument("--ticks", type=int, default=60, help="how long the game plays before that; 60 are a second (default 60)")
+        if name in ("play", "picture"):
             p.add_argument("--tuning", help="a file with the values of one variant of an experiment")
             p.add_argument("--variant", help="what that variant is called, such as E-0001/a")
         if name == "crashes":
@@ -1016,6 +1095,10 @@ def main(argv=None):
             _tell(*sync(args.game_dir), "every script and every asset has the file that Godot makes for it, and none is left over")
         elif args.command == "play":
             _must(play(args.game_dir, args.tuning, args.variant))
+        elif args.command == "boot":
+            print(f"The boot test: {boot(args.game_dir)} passed")
+        elif args.command == "picture":
+            _must(picture(args.game_dir, args.file, args.ticks, args.tuning, args.variant))
         else:
             if args.times < 1:
                 raise Problem("--times must be at least 1")

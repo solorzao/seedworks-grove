@@ -17,8 +17,8 @@ namespace Game.Tests
         private const double Seconds = 6;
         private const double PauseSeconds = 0.0005;  // without a pause between two clean-ups the game never gets a turn
 
-        // A run in which little happened proves nothing. A usual one has 100000 ticks and 5000 clean-ups after its 6 seconds.
-        // On a computer that has much else to do it goes on until it has had this many, but not for ever.
+        // A run in which little happened proves nothing. After its 6 seconds a usual one has 6000 ticks or more, also on a
+        // computer that has much else to do. When one has too little by then it goes on until it has enough, but not for ever.
         private const int LeastTicks = 3600;
         private const int LeastCleanUps = 300;
         private const double MostSeconds = 30;

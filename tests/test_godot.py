@@ -206,7 +206,7 @@ class BootTestTests(TempFolder):
     """What godot_run.boot_test makes of a run: with Godot played by a function."""
 
     def boot(self, passed=(True,), code=0, err="", write=True, run_id=None):
-        def windowless(godot, project_dir, *args, timeout, log=None):
+        def windowless(godot, project_dir, *args, timeout, log=None, watch=None):
             given = dict(a[2:].split("=", 1) for a in args if "=" in a)
             if write:
                 tests = [{"name": "t", "passed": ok, "message": ""} for ok in passed]
@@ -236,6 +236,21 @@ class BootTestTests(TempFolder):
         self.assertEqual(self.boot(passed=(False,), code=1, err="ERROR: y\n"),
                          (False, "the boot test: 1 of 1 failed: t; the boot test printed errors: ERROR: y"))
         self.assertEqual(self.boot(passed=(False,), code=1), (False, "the boot test: 1 of 1 failed: t"))
+
+    def test_the_command_names_each_test_and_shows_the_rest_only_when_one_failed(self):
+        def boot_test(godot, made, work, watch):
+            for line in (HEADER + "tuning:  (defaults)\n  PASS  the game starts\n  FAIL  the ball moves: it did not\nERROR: x\n").split("\n"):
+                self.assertIsNone(watch(line))  # a number would end the run
+            return result
+        with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "prepare", return_value=None), \
+                mock.patch.object(godot_run, "boot_test", boot_test):
+            result, said = (True, "2/2"), []
+            self.assertEqual(godot_run.boot(TEMPLATE, said.append), "2/2")
+            self.assertEqual(said, ["  PASS  the game starts", "  FAIL  the ball moves: it did not"])
+            result = (False, "the boot test: 1 of 2 failed")
+            with self.assertRaisesRegex(godot_run.Problem, "^the boot test: 1 of 2 failed$") as e:
+                godot_run.boot(TEMPLATE, said.append)
+            self.assertEqual(e.exception.said, "tuning:  (defaults)\nERROR: x")
 
 
 class PrepareTests(TempFolder):
@@ -336,7 +351,7 @@ class NamesTests(TempFolder):
 
     def test_godot_does_not_look_at_everything(self):
         game = self.files("game", "project.godot", ".hidden.cs", "Assets/a.cs", "Assets/.vs/b.cs", "tests/.gdignore", "tests/c.cs", "tests/deep/d.cs",
-                          ".godot/e", "SimTests/bin/f", ".studio/g", "Assets/obj")
+                          ".godot/e", "SimTests/bin/f", ".studio/g", "Assets/obj", "Game.csproj.user")  # the last one could take the tests out of the build
         self.assertEqual(godot_run._names(game), [".hidden.cs", "Assets/.vs/b.cs", "Assets/a.cs", "project.godot", "tests/.gdignore", "tests/c.cs", "tests/deep/d.cs"])
         self.assertEqual(godot_run._names(game, seen=True), ["Assets/a.cs", "project.godot"])
         godot_run.copy(game, self.tmp / "copy")
@@ -927,6 +942,79 @@ class PlayTests(TempFolder):
             self.assertEqual(godot_run._commit(self.game), "unknown")
 
 
+class PictureTests(TempFolder):
+    """godot_run.picture, with the window played by a function."""
+
+    def setUp(self):
+        super().setUp()
+        self.game = self.tmp / "my game"
+        shutil.copytree(TEMPLATE, self.game, ignore=godot_run.LEFT_OUT)
+        self.file = self.tmp / "new folder" / "a.png"
+
+    def picture(self, file=None, says=(), ended=ran(), takes=True, **more):
+        def run(cmd, cwd, timeout, watch):
+            self.cmd, given = cmd, dict(word[2:].split("=", 1) for word in cmd[cmd.index("--") + 1:])
+            self.assertLessEqual(timeout, 120)
+            for line in says:
+                watch(line)
+            if takes:
+                Path(given["picture"]).write_bytes(b"picture at " + given["ticks"].encode())
+            return ended
+        self.said = []
+        with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "prepare", return_value=None), \
+                mock.patch.object(godot_run, "_screen", return_value=["a", "screen"]), mock.patch.object(godot_run, "run", run):
+            return godot_run.picture(self.game, file or self.file, report=self.said.append, **more)
+
+    def test_it_is_saved_where_it_was_asked_for(self):
+        self.assertIsNone(self.picture(ticks=90))
+        self.assertEqual(self.cmd[:3], ["a", "screen", "godot"])
+        self.assertEqual((self.file.read_bytes(), self.said), (b"picture at 90", [f"Saved: {self.file.resolve()}"]))
+
+    def test_it_is_saved_also_when_the_game_printed_an_error(self):
+        self.assertEqual(self.picture(ended=ran(err="ERROR: x\n")), "the game printed errors: ERROR: x")
+        self.assertTrue(self.file.is_file())
+
+    def test_a_game_that_ends_early_leaves_none(self):
+        self.assertEqual(self.picture(takes=False), "the game ended before the picture was taken")
+        self.assertEqual(self.picture(takes=False, ended=ran(None, seconds=120)), "the game did not end by itself within 120 seconds")
+        self.assertEqual((self.file.exists(), self.said), (False, []))
+
+    def test_with_the_values_of_a_variant(self):
+        values = self.tmp / "E-0001-a.json"
+        values.write_text("{}", encoding="utf-8")
+        self.assertIsNone(self.picture(says=["tuning: E-0001/a {}"], tuning=values, variant="E-0001/a"))
+        self.assertEqual(self.cmd[-2:], [f"--tuning={values.resolve()}", "--variant=E-0001/a"])
+        self.assertEqual(self.said[0], "tuning: E-0001/a {}")
+        self.assertEqual(self.picture(tuning=values, variant="E-0001/a"), "the game never said that it plays E-0001/a, so nobody has seen that variant")
+
+    def test_it_never_becomes_a_part_of_the_game(self):
+        (self.game / "tickets").mkdir(exist_ok=True)
+        (self.game / "tickets" / ".gdignore").write_text("", encoding="utf-8")
+        for name in (".studio/a.png", "tickets/T-0001/a.png"):
+            self.assertIsNone(self.picture(self.game / name))
+            self.assertTrue((self.game / name).is_file())
+        for name in ("a.png", "Assets/Art/a.png"):
+            with self.assertRaisesRegex(godot_run.Problem, f"^Godot would take {name} for a part of the game"):
+                self.picture(self.game / name)
+            self.assertFalse((self.game / name).exists())
+
+    def test_nothing_but_a_picture_is_written(self):
+        for file, ticks, said in ((self.game / "game.json", 60, "game.json does not end in .png"), (self.file, 0, "--ticks must be at least 1")):
+            with self.assertRaisesRegex(godot_run.Problem, said):
+                self.picture(file, ticks=ticks)
+
+    def test_the_screen(self):
+        def screen(platform, *programs, **env):
+            with mock.patch.object(sys, "platform", platform), mock.patch.dict(os.environ, env, clear=True), \
+                    mock.patch.object(shutil, "which", lambda name: name if name in programs else None):
+                return godot_run._screen()
+        self.assertEqual((screen("win32"), screen("darwin")), ([], []))
+        self.assertEqual(screen("linux", "xvfb-run", DISPLAY=":0")[0], "xvfb-run")  # nobody has to see it
+        self.assertEqual((screen("linux", DISPLAY=":0"), screen("linux", WAYLAND_DISPLAY="wayland-0")), ([], []))
+        with self.assertRaisesRegex(godot_run.Problem, "there is no screen here.* xvfb-run makes one"):
+            screen("linux")
+
+
 class CrashesTests(TempFolder):
     """godot_run.crashes counts; with Godot played by a function."""
 
@@ -1077,6 +1165,8 @@ class CommandTests(TempFolder):
                                       (("setup", self.tmp), sys.executable, "is not a Godot game of this studio"),
                                       (("edit", TEMPLATE, "Assets/Editor/no.gd"), sys.executable, "Assets/Editor/no.gd is not there"),
                                       (("play", TEMPLATE, "--variant", "E-0001/a"), sys.executable, "--tuning and --variant belong together"),
+                                      (("boot", TEMPLATE), None, "GODOT_BIN is not set"),
+                                      (("picture", TEMPLATE, TEMPLATE / "game.json"), sys.executable, "game.json does not end in .png"),
                                       (("crashes", TEMPLATE, "--times", "0"), sys.executable, "--times must be at least 1")):
             p = self.command(*args, godot_bin=godot_bin)
             self.assertEqual((p.returncode, p.stdout), (1, ""), args)
@@ -1115,6 +1205,8 @@ class CommandTests(TempFolder):
         self.assertEqual(self.main("setup", "g", setup=lambda game: ["a", "b"]), (0, "Godot wrote: a, b\n", ""))
         self.assertEqual(self.main("setup", "g", setup=lambda game: [])[1][:14], "Nothing to do:")
         self.assertEqual(self.main("play", "g", play=lambda *args: "the game exited 1"), (1, "", "PROBLEM: the game exited 1\n"))
+        self.assertEqual(self.main("boot", "g", boot=lambda game: "15/15"), (0, "The boot test: 15/15 passed\n", ""))
+        self.assertEqual(self.main("picture", "g", "a.png", picture=lambda *args: repr(args)), (1, "", "PROBLEM: ('g', 'a.png', 60, None, None)\n"))
 
     def test_the_problem_is_the_last_line_behind_what_godot_said(self):
         def edit(*args):
@@ -1548,6 +1640,20 @@ func _initialize() -> void:
         self.assertEqual(said[-1], f"New bug report: {bugs / '20261225T101500Z'}")
         self.assertEqual((bugs / "20261225T101500Z" / "told.txt").read_text(encoding="utf-8").splitlines(),
                          [f"--bugs={bugs}", "--commit=unknown", f"--tuning={values.resolve()}", "--variant=E-0001/a"])
+
+    # ---- picture
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
+    def test_a_picture_shows_the_game_after_so_many_ticks(self):
+        made = self.tmp / "made"
+        self.assertIsNone(godot_run.prepare(os.environ["GODOT_BIN"], self.game, made))
+        pictures = []
+        with mock.patch.object(godot_run, "prepare", lambda godot, game, to: shutil.copytree(made, to) and None):
+            for name, ticks in (("one", 60), ("the same", 60), ("later", 600)):
+                self.assertIsNone(godot_run.picture(self.game, self.tmp / f"{name}.png", ticks, report=lambda line: None))
+                pictures.append((self.tmp / f"{name}.png").read_bytes())
+        self.assertEqual(pictures[0][:24], b"\x89PNG\r\n\x1a\n" + struct.pack(">I4s2I", 13, b"IHDR", 1152, 648))  # as big as the window
+        self.assertEqual(pictures[0], pictures[1])
+        self.assertNotEqual(pictures[0], pictures[2])
 
 
 if __name__ == "__main__":
