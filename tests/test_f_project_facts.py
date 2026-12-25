@@ -428,6 +428,10 @@ class CliTests(GameCopy):
         self.assertEqual(self.run_main()[0], 2)
         self.assertEqual(self.run_main("a", "b")[0], 2)
 
+    def test_help_is_not_taken_for_a_game(self):
+        for word in ("--help", "-h"):
+            self.assertEqual(self.run_main(word), (0, project_facts.__doc__.strip() + "\n", ""))
+
     def test_started_by_an_agent_on_a_console_that_knows_few_letters(self):
         self.set_game_json(title="猫 \U0001f600")
         env = dict(os.environ, PYTHONIOENCODING="cp1252")
