@@ -1646,7 +1646,8 @@ class Programs(Reader):
     def call(self, args, world, stdin):
         """Follow one command, given as the shell hands it over: its name and its arguments."""
         self.clock.tick()
-        name = args[0].lower() if self.power else args[0]
+        name = args[0].partition("\n")[0]  # "$(which python3 || which python)": one of them
+        name = name.lower() if self.power else name
         if name in world.functions:
             return self.function(name, args[1:], world, stdin)
         tool, step = self.tool(name, world), self.cmdlet(name, args) if self.power else None
@@ -1861,9 +1862,16 @@ class Programs(Reader):
 
     def p_command(self, call):
         if call.args[:1] and call.args[0] in ("-v", "-V"):
-            return None
+            return self.p_which(call) if call.args[0] == "-v" else None
         rest = behind(call.args)
         return self.call(rest, call.world, call.stdin) if rest else ""
+
+    def p_which(self, call):
+        """which, command -v, type -P: where a program lies. What counts is its name."""
+        found, names = options(call.args)
+        if call.name == "type" and not has(found, "P", "p"):
+            return None
+        return "".join(dict.fromkeys("/usr/bin/%s\n" % short(name) for name in names))
 
     def p_env(self, call):
         args, world = call.args, call.world.copy(out="")
@@ -1935,6 +1943,9 @@ class Programs(Reader):
         for i in range(1, min(len(args), 12)):
             if short(args[i]) == "python" and any(self.tool(a, call.world) for a in args[i + 1:i + 6]):
                 return self.process(args[i:], call.world, call.stdin)
+        at = next((i for i, a in enumerate(args[1:6], 1) if self.tool(a, call.world)), None) if not exact(args[0]) else None
+        if at:
+            self.start(self.tool(args[at], call.world), args[at:], call.world, "nobody can know the program that starts it")
         if "/" in args[0] and len(args) > 1:
             if self.tool(args[1], call.world) or PROGRAMS.get(short(args[1]), Programs.p_quiet) is not Programs.p_quiet:
                 return self.process(args[1:], call.world, call.stdin)
@@ -2941,6 +2952,8 @@ class Inline(Repository):
 
     def p_python(self, call):
         args, world = call.args, call.world
+        while args and short(args[0]) == "python":  # $(which python3 || echo python) prints one of them
+            args = args[1:]
         while args:
             a, args = args[0], args[1:]
             if a[:1] != "-" or a == "-":
@@ -5145,7 +5158,7 @@ def _programs():
         "p_number": "date nproc id whoami hostname uname wc expr bc tty arch uuidgen getconf cksum tput logname groups",
         "p_cd": "cd pushd popd chdir", "p_leave": "exit return break continue", "p_set": "set", "p_shift": "shift", "p_unset": "unset",
         "p_read": "read", "p_mapfile": "mapfile readarray", "p_eval": "eval", "p_source": "source .", "p_trap": "trap", "p_shell": "bash fish",
-        "p_command": "command", "p_env": "env", "p_text": "su script watch", "p_xargs": "xargs", "p_echo": "echo",
+        "p_command": "command", "p_which": "which type", "p_env": "env", "p_text": "su script watch", "p_xargs": "xargs", "p_echo": "echo",
         "p_printf": "printf", "p_cat": "cat tac less more bat nl", "p_head": "head tail", "p_same": "sort uniq shuf column",
         "p_words": "cut tr awk rev fold fmt paste join comm jq", "p_pwd": "pwd", "p_basename": "basename", "p_dirname": "dirname",
         "p_realpath": "realpath readlink", "p_mktemp": "mktemp", "p_ls": "ls dir", "p_grep": "grep rg ag", "p_find": "find",
