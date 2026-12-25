@@ -239,9 +239,14 @@ def _keys(node, inside, seen=()):
         return of(node.body, node.orelse)
     if isinstance(node, ast.BoolOp):
         return of(*node.values)
+    if isinstance(node, ast.GeneratorExp) and isinstance(node.generators[0].iter, ast.Tuple):  # (k, v) for k, v in (("a", 1), ...)
+        return {pair.elts[0].value for pair in node.generators[0].iter.elts if isinstance(pair, ast.Tuple)}
     got = set()
     if isinstance(node, ast.Name) and inside is not None and node.id not in seen:
         for n in ast.walk(inside):  # what the function puts into that name
+            if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "update" and getattr(n.func.value, "id", "") == node.id:
+                got.update(k.arg for k in n.keywords if k.arg)
+                got.update(*(_keys(more, inside, seen + (node.id,)) for more in n.args))
             for target in n.targets if isinstance(n, ast.Assign) else ():
                 if isinstance(target, ast.Name) and target.id == node.id:
                     got |= _keys(n.value, inside, seen + (node.id,))
