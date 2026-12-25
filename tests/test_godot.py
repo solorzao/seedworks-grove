@@ -317,9 +317,11 @@ class NamesTests(TempFolder):
 
     def test_godot_does_not_look_at_everything(self):
         game = self.files("game", "project.godot", ".hidden.cs", "Assets/a.cs", "Assets/.vs/b.cs", "tests/.gdignore", "tests/c.cs", "tests/deep/d.cs",
-                          ".godot/e", "SimTests/bin/f", ".studio/g")
+                          ".godot/e", "SimTests/bin/f", ".studio/g", "Assets/obj")
         self.assertEqual(godot_run._names(game), [".hidden.cs", "Assets/.vs/b.cs", "Assets/a.cs", "project.godot", "tests/.gdignore", "tests/c.cs", "tests/deep/d.cs"])
         self.assertEqual(godot_run._names(game, seen=True), ["Assets/a.cs", "project.godot"])
+        godot_run.copy(game, self.tmp / "copy")
+        self.assertEqual(godot_run._names(self.tmp / "copy", leave_out=lambda path, names: set()), godot_run._names(game))
 
     def test_a_linked_folder_is_part_of_the_game_as_it_is_for_the_copy(self):
         game, shared = self.files("game", "a.cs"), self.files("shared", "b.png")
@@ -652,7 +654,7 @@ class GodotWritesTests(TempFolder):
         (self.game / ".studio").mkdir()
         with mock.patch.object(godot_run, "TURN_LIMIT", 0.1), godot_run.records.locked(self.game / ".studio" / "godot-files"):
             for command in (lambda: self.edit(lambda made: None), lambda: godot_run.sync(self.game), lambda: godot_run.setup(self.game)):
-                with self.assertRaisesRegex(godot_run.Problem, "another command is changing godot-files"):
+                with self.assertRaisesRegex(godot_run.Problem, "another command is changing Godot's files of this game; nothing was written, so run this one again"):
                     command()
         self.assertEqual(self.did, [])
 

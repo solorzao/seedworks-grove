@@ -280,9 +280,9 @@ def _names(folder, seen=False, leave_out=LEFT_OUT):
         if seen and ".gdignore" in files:
             folders.clear()
             continue
-        hidden = {name for name in folders + files if seen and name.startswith(".")}
-        folders[:] = sorted(set(folders) - leave_out(path, folders) - hidden)
-        found += [Path(path, name).relative_to(folder).as_posix() for name in files if name not in hidden]
+        out = leave_out(path, folders + files) | {name for name in folders + files if seen and name.startswith(".")}
+        folders[:] = sorted(set(folders) - out)
+        found += [Path(path, name).relative_to(folder).as_posix() for name in files if name not in out]
     return sorted(found)
 
 
@@ -624,7 +624,7 @@ def _alone(game):
         with records.locked(game / ".studio" / "godot-files", TURN_LIMIT):
             yield
     except records.Busy as e:
-        raise Problem(str(e))
+        raise Problem(str(e).replace("godot-files", "Godot's files of this game"))
 
 
 def _first_scene(folder):
