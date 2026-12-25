@@ -74,6 +74,7 @@ import protect_tests  # noqa: E402
 SHELLS = ("Bash", "PowerShell")
 ASKED = hook_tests.OtherToolsBrokenTests.ASKED  # hook -> (the call it is told of, what a sound one answers)
 RECORD = "emit_event.py"  # writes down what happened, and never stops anything
+FACTS = "session_facts.py"  # tells Claude at the start where it is, and never stops anything either
 COMMAND = re.compile(r'cd "\$\{CLAUDE_PROJECT_DIR\}"; python hooks/([a-z_]+\.py)(; exit 0)?')
 # These write wherever --out says, and are for somebody who looks around once.
 ASKED_ABOUT = ("tools/demo_studio.py",)
@@ -120,6 +121,7 @@ class HookSettingsTests(unittest.TestCase):
 
     def test_which_hook_is_asked_when(self):
         self.assertEqual({event: [(matcher, file_of(hook)) for matcher, hook in hooks_of(event)] for event in SETTINGS["hooks"]}, {
+            "SessionStart": [(None, FACTS)],
             "PreToolUse": [("Edit|Write|NotebookEdit", "protect_tests.py"), ("Edit|Write|NotebookEdit", "budget_guard.py"),
                            ("Bash|PowerShell", "shell_guard.py"), ("Bash|PowerShell", "budget_guard.py")],
             "PostToolUse": [("*", RECORD)], "PostToolUseFailure": [("*", RECORD)], "PostToolBatch": [(None, RECORD)],
@@ -128,7 +130,7 @@ class HookSettingsTests(unittest.TestCase):
     def test_the_record_is_told_of_every_event_that_it_knows(self):
         """Its own header names them. Of one that is missing here nobody would ever hear."""
         said = re.search(r"Registered in \.claude/settings\.json for ([\w,\s]+)\.", (REPO / "hooks" / RECORD).read_text(encoding="utf-8"))
-        self.assertEqual(set(re.findall(r"[A-Z]\w+", said.group(1))), set(SETTINGS["hooks"]) - {"PreToolUse"})
+        self.assertEqual(set(re.findall(r"[A-Z]\w+", said.group(1))), set(SETTINGS["hooks"]) - {"PreToolUse", "SessionStart"})
 
     def test_every_command_names_a_hook_that_exists_and_every_hook_is_started(self):
         started = {file_of(hook) for event in SETTINGS["hooks"] for _, hook in hooks_of(event)}
@@ -156,6 +158,25 @@ class HookSettingsTests(unittest.TestCase):
         """Such as disableAllHooks, env with a STUDIO_ROLE, or a mode in which nobody is asked."""
         self.assertEqual(set(SETTINGS), {"hooks", "permissions"})
         self.assertEqual(set(SETTINGS["permissions"]), {"deny", "ask", "allow"})
+
+
+class FactsTests(Base):
+    """A command that looks at a variable makes Claude Code ask the person first, so a session is told these at its start."""
+
+    def told(self, **env):
+        kept = {key: value for key, value in self.env.items() if key not in ("CLAUDE_CODE_REMOTE", "GODOT_BIN")}
+        r = subprocess.run([sys.executable, str(REPO / "hooks" / FACTS)], input=b"{}", capture_output=True, env=dict(kept, **env))
+        self.assertEqual((r.returncode, r.stderr), (0, b""))
+        return r.stdout.decode("utf-8").splitlines()
+
+    def test_where_it_runs_and_what_is_there(self):
+        self.assertIn("does not run in the cloud", self.told()[0])
+        self.assertIn("runs in the cloud (CLAUDE_CODE_REMOTE is true)", self.told(CLAUDE_CODE_REMOTE="true")[0])
+        self.assertIn("GODOT_BIN is not set", self.told()[1])
+        self.assertEqual(self.told(GODOT_BIN=sys.executable)[1], "GODOT_BIN is %s." % sys.executable)
+        self.assertIn("and there is no such file", self.told(GODOT_BIN=str(self.tmp / "Gödot"))[1])
+        nothing = self.told(PATH=str(self.tmp))
+        self.assertEqual((len(nothing), "There is no `dotnet` here" in nothing[-1]), (3, True))
 
 
 class CommitTests(Base):
@@ -337,14 +358,14 @@ class CommandTests(Base):
         for shell in shells():
             for name in self.commands:
                 with self.subTest(shell=shell[0], hook=name, missing="python"):
-                    self.assertEqual(self.run_command(shell, name, nothing)[0] == 0, name == RECORD)
+                    self.assertEqual(self.run_command(shell, name, nothing)[0] == 0, name in (RECORD, FACTS))
                 (self.homes[shell[0]] / "hooks" / name).unlink(missing_ok=True)
                 with self.subTest(shell=shell[0], hook=name, missing="the hook"):
-                    self.assertEqual(self.run_command(shell, name, self.python)[0], 0 if name == RECORD else 2)
+                    self.assertEqual(self.run_command(shell, name, self.python)[0], 0 if name in (RECORD, FACTS) else 2)
 
     def test_every_event_that_is_sent_to_the_record_lands_there(self):
         for event in SETTINGS["hooks"]:
-            if event != "PreToolUse":
+            if event not in ("PreToolUse", "SessionStart"):
                 with self.subTest(event=event):
                     before = len(self.log())
                     call = {"tool_name": "Read", "tool_input": {}, "tool_use_id": "toolu_" + event}

@@ -908,7 +908,7 @@ class TitleTests(CommandBase):
         self.assertNotIn("Godot is writing", said)
         still, *lines = said.splitlines()[-4:]
         self.assertTrue(still.startswith('STILL TO DO: Godot has not written the title "G1" into project.godot, '), still)
-        self.assertIn("and check C7 fails until it has. The reason: GODOT_BIN is not set. Set it to the path of Godot's .NET build. ", still)
+        self.assertIn("and check C7 fails until it has. The reason: GODOT_BIN is not set. Set it to the path of Godot's .NET build, as README.md says, ", still)
         self.assertEqual(lines, ["  python tools/godot_run.py setup games/g1", "  git add games/g1", '  git commit -m "The title of g1"'])
         said = self.command("g2", "--title", "G2", "--dest", str(self.tmp / "out of here"))
         there = '"%s"' % ((self.tmp / "out of here").resolve() / "g2")
@@ -1050,9 +1050,8 @@ class WordsTests(CommandBase):
                 self.assertRegex(later, r"\nSTILL TO DO.*\n  python .*\n  git .*\n  git .*\n\Z")  # without Godot, as here
         for words in ("`STILL TO DO`", "`Next:`", "is in no git repository", "`git init`"):
             self.assertIn(words, text)
-        written = set(re.findall(r"`(docs/[a-z-]+\.md)`", text)) - {"docs/engine-seams.md"}  # that one is the studio's
-        self.assertGreater(len(written), 2)
-        self.assertEqual([name for name in written if not (REPO / "templates" / name).is_file()], [])
+        self.assertIn("under `## Hook` in the game's `docs/concept.md`", text)
+        self.assertIn("\n## Hook\n", (REPO / "templates" / "docs" / "concept.md").read_text(encoding="utf-8"))
 
 
 class RealTemplateTests(NoOtherGit):

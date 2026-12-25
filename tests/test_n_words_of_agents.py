@@ -84,6 +84,7 @@ ELSEWHERE = {
     "git diff <branch>...ticket/<slug>-T-####", "git log <branch>..ticket/<slug>-T-####", "git branch --show-current", "-C", '-C "<game>"', "cd",
     'git clone -q . "<temp>/studio"', "git fetch", "git pull --autostash", "git switch -m <branch>", "git status --short", "git add", "git commit", 'git -C "<game>"',
     'git -C "<game>" branch --show-current',  # CommitTests runs it, and every line with `git add` or `git commit`
+    "git push origin HEAD:main", "git pull --no-rebase origin main",  # CloudTests runs them
     "CLAUDE_CODE_REMOTE",  # Claude Code sets it in a session in the cloud
     "run_in_background", "timeout: 600000", "timeout: 7200000",  # what its Bash tool is given; the numbers are its own upper limits
     "<temp>/studio",  # /verify-template makes it, and throws it away
@@ -175,7 +176,6 @@ OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_comm
            "--request-ref": "ticket", "--without-godot": "worktree"}
 # Words that come with a file of another part.
 COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
-              "incomplete": "tools/studio_events.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md"}
 
 
@@ -495,6 +495,49 @@ class WayTests(Words):
         self.text_with("tools/ticket.py", "BUILDER_STAGES")
         moved = {words[-1] for words, whole, span in tool_lines()["ticket"] if whole and words[0] == "move" and "builder" in SPANS[span]}
         self.assertEqual(moved, set(ticket.BUILDER_STAGES))
+
+
+class CloudTests(Words):
+    def test_what_was_done_in_the_cloud_is_there_for_the_next_session_and_at_home(self):
+        """A session in the cloud has a clone on a branch of its own, and the next one begins with `main`: what lay only on that
+        branch was not there the next day. Meanwhile `main` has moved on, and the studio at home has written into its log."""
+        said = "whatever is not pushed is lost with the machine"
+        line = next(line for line in TEXTS["CLAUDE.md"].splitlines() if said in line)
+        push, pull = [span for span in re.findall(r"`([^`]+)`", line) if span.startswith("git ")]
+        hub, home, cloud, next_one = (self.tmp / name for name in ("hub", "home", "cloud", "next"))
+
+        def log(folder, words):
+            with open(folder / "log" / "events.jsonl", "a", encoding="utf-8") as written:
+                written.write(words + "\n")
+        self.git("init", "-q", "--bare", "-b", "main", str(hub))
+        self.git("clone", "-q", str(hub), str(home))
+        (home / "log").mkdir()
+        log(home, "first")
+        shutil.copy(REPO / ".gitattributes", home)
+        for words in (["checkout", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "x"], ["push", "-q", "origin", "HEAD:main"]):
+            self.git("-C", str(home), *words)
+        self.git("clone", "-q", str(hub), str(cloud))
+        self.git("-C", str(cloud), "switch", "-q", "-c", "claude/frog-x1")
+        (cloud / "games").mkdir()
+        (cloud / "games" / "frog.txt").write_text("a game\n", encoding="utf-8")
+        log(cloud, "in the cloud")
+        self.git("-C", str(cloud), "add", "-A")
+        self.git("-C", str(cloud), "commit", "-q", "-m", "a game")
+        log(home, "at home")
+        self.git("-C", str(home), "commit", "-q", "-a", "-m", "y")
+        self.git("-C", str(home), "push", "-q", "origin", "main")
+        log(home, "not committed yet")
+
+        refused = subprocess.run(["git", "-C", str(cloud), *push.split()[1:]], capture_output=True, env=self.env)
+        self.assertNotEqual(refused.returncode, 0)  # as it is written: when `main` has moved on
+        for words in (pull, push):
+            self.git("-C", str(cloud), *words.split()[1:])
+        self.git("clone", "-q", str(hub), str(next_one))
+        self.assertTrue((next_one / "games" / "frog.txt").is_file())
+        self.git("-C", str(home), *"pull --autostash".split())  # what /playtest gives the person
+        self.assertTrue((home / "games" / "frog.txt").is_file())
+        self.assertEqual(sorted((home / "log" / "events.jsonl").read_text(encoding="utf-8").split("\n")),
+                         ["", "at home", "first", "in the cloud", "not committed yet"])
 
 
 class CommitTests(Words):

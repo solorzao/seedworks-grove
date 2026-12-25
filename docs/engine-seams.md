@@ -9,7 +9,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 
 - `PRINCIPLES.md`
 - `tools/records.py`
-- `.claude/commands/`: `experiment.md`, `map.md`, `request.md`
+- `.claude/commands/`: `experiment.md`, `request.md`
 - `templates/docs/`: the blank documents of a new game, of a ticket and of a gate brief
 - `templates/godot-game/`: `SimTests/Measure.cs`, the sample tape `tests/tapes/sample.json` with its result
   `tests/expected.json`, and the rules in `Assets/Sim/`, but for a comment in `GameFactory.cs` and one in `Rng.cs` that

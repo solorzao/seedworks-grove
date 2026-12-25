@@ -219,8 +219,9 @@ class NewTests(ToolBase):
                           ("R-0002", "nicer camera", "godot-game", "human")])
 
     def test_new_keeps_the_words_exactly_and_writes_plain_utf8(self):
-        ask = "  b\u00e4ttre ljus, \u5149 \U0001f4a1 "
-        rid = self.new(ask)
+        """But for the blank in front, which keeps a shell from reading them as an option or a path (CLAUDE.md)."""
+        ask = "-b\u00e4ttre  \"ljus\", $5 `x`, \u5149 \U0001f4a1"
+        rid = self.new(" " + ask)
         raw = self.path(rid).read_bytes()
         self.assertEqual(json.loads(raw.decode("utf-8"))["ask"], ask)
         self.assertIn("b\u00e4ttre".encode("utf-8"), raw)

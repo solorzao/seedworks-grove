@@ -57,8 +57,8 @@ Run every command from the studio root (the folder that holds `tools/`).
      when this one is finished.
    - No topic matches: carry on with step 5, then follow "A topic that is not in the
      catalog" in place of the catalog-based parts of the interview and recommendation.
-5. **Open the draft.** `python tools/request.py new --project-dir <game> --ask "<their exact words>"`.
-   Keep their words unedited. Words that begin with `-` have to be written as `--ask="-faster"`. Put a blank before words that begin with `/`, or the Bash tool on Windows makes a path of them. If the request has a part (see "The part of the game map"), add `--part <part id>` to the same command. It prints only the id (`R-0001`). If it prints `STOP`, treat
+5. **Open the draft.** `python tools/request.py new --project-dir <game> --ask ' <their exact words>'`.
+   Keep their words unedited; `CLAUDE.md` says why they stand in single quotes. If the request has a part (see "The part of the game map"), add `--part <part id>` to the same command. It prints only the id (`R-0001`). If it prints `STOP`, treat
    it like a `PROBLEM` in step 2. Read the draft it wrote, `<game>/requests/<id>.json`: the
    tool has filled in `id`, `status`, `ask`, `engine`, `facts` and, when `--part` was given, `part`, and left `goal`, `topic`,
    `answers`, `choice`, `ruled_out` and `done_when` empty for you.
@@ -298,7 +298,7 @@ that work is open. The person never types it and is never asked to name a part f
 
 - **Started from `/map`.** The `walk-the-map` skill hands you the person's answer to its
   opening question and a part id. Open the draft with
-  `python tools/request.py new --project-dir <game> --ask "<their exact words>" --part <part id>`.
+  `python tools/request.py new --project-dir <game> --ask ' <their exact words>' --part <part id>`.
   Then ask the part's `starter_questions` first, in the map's wording, one per message,
   skipping any that their words already answer. They are questions about the game, not
   about the engine; record each one asked in `answers`. After them carry on as usual. The

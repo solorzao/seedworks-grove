@@ -451,6 +451,16 @@ class TestPort(RouteBase):
                              (REPO / "log" / "events.jsonl", REPO / ".studio" / "trace.jsonl"))
         self.assertEqual(made.call_args.args, ("127.0.0.1", 8788))
 
+    def test_it_starts_again_on_its_port_right_after_it_was_stopped(self):
+        """The person presses Ctrl-C and starts it once more, with a page still open that asks every few seconds."""
+        port = self.srv.server_address[1]
+        self.assertEqual(self.ask("GET", "/")[0], 200)
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.srv = server.make_server("127.0.0.1", port)
+        threading.Thread(target=self.srv.serve_forever, args=(0.01,), daemon=True).start()
+        self.assertEqual(self.ask("GET", "/")[0], 200)
+
     @unittest.skipUnless(os.name == "nt", "only Windows lets two such servers share a port")
     def test_a_server_for_every_address_does_not_start_beside_this_one(self):
         other = server.Server(("0.0.0.0", self.srv.server_address[1]), server.Handler, bind_and_activate=False)

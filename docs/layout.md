@@ -57,6 +57,7 @@ docs/
   plans/                     what was planned, and decided on the way
 games/                       the games, one folder each
 hooks/                       started by Claude Code at every tool call (.claude/settings.json)
+  session_facts.py           when a session begins: tells Claude whether this is the cloud, and whether .NET and Godot are there
   protect_tests.py           before an edit: which files this role may not write (C3, C5, C12, C14, C16, C24, C25, C27, C28)
   shell_guard.py             before a shell command: the same rules for the files it would write, what only the
                              person records, and who may do what with git (C3, C5, C12, C16, C19, C24, C25, C27, C28)
@@ -249,9 +250,8 @@ A `blocked` event also carries `data.studio_role` when `STUDIO_ROLE` was set to 
 
 `python tools/studio_events.py state` prints the state that the log gives: tickets, gates, checks, open bugs,
 what waits for the person. A ticket's title and stage come from its file, and at a gate only the person's
-decision counts. `incomplete` names the games of which this computer has not seen every check and every agent. The
-dashboard reads more, also the games' own files (`tools/studio_view.py`), and `data.run` tells it which checks belong
-together.
+decision counts. Checks and agents are known only on the computer where they ran. The dashboard reads more, also the
+games' own files (`tools/studio_view.py`), and `data.run` tells it which checks belong together.
 
 | Route of `dashboard/server.py` | What it does |
 |------|------|

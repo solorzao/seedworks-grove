@@ -190,6 +190,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalog_schema  # noqa: E402
 import experiment_schema  # noqa: E402
 import factory_common as fc  # noqa: E402
+import godot_run  # noqa: E402
 import map_schema  # noqa: E402
 import records  # noqa: E402
 import request_schema  # noqa: E402
@@ -237,13 +238,10 @@ def runner(game, *args):
     build = args[:1] != (NO_BUILD,) or str(game) not in _BUILT
     if args[:1] == (NO_BUILD,):
         args = args[1:]
-    env = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1", MSBUILDDISABLENODEREUSE="1",
-               DOTNET_CLI_UI_LANGUAGE="en")
 
     def start(cmd):
         try:
-            return subprocess.run(cmd, cwd=str(game), env=env, capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", timeout=RUNNER_TIMEOUT)
+            return godot_run.completed(cmd, game, RUNNER_TIMEOUT)
         except subprocess.TimeoutExpired:
             return subprocess.CompletedProcess(cmd, 1, "", "the runner did not finish in %d seconds" % RUNNER_TIMEOUT)
         except (OSError, ValueError) as e:
@@ -832,7 +830,7 @@ def _game_refusals(call, exp):
     paddle cannot have speed 0.
     """
     refused = []
-    with tempfile.TemporaryDirectory(prefix="studio-experiment-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="studio-experiment-", ignore_cleanup_errors=True) as tmp:
         for variant in [experiment_schema.CURRENT] + _variant_ids(exp):
             result = _measure_call(call, tmp, exp, variant, exp["fixed"]["seeds"][:1], experiment_schema.MIN_TICKS)[1]
             if result is None:
@@ -1014,7 +1012,7 @@ def run(project_dir, eid):
     seeds, ticks, measures = exp["fixed"]["seeds"], exp["fixed"]["ticks"], exp["measures"]
     needed = sorted({name for m in measures for name in m["of"]})
     rows, notes = [], []
-    with tempfile.TemporaryDirectory(prefix="studio-experiment-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="studio-experiment-", ignore_cleanup_errors=True) as tmp:
         for variant in [experiment_schema.CURRENT] + _variant_ids(exp):
             label = _row_label(variant)
             values, result = _measure_call(call, tmp, exp, variant, seeds, ticks)
@@ -1686,7 +1684,7 @@ def _take_out(project_dir, eid, path, raw, after):
     call = _game(project_dir)
 
     def steps(tuning, sample, expected_path, expected):
-        with tempfile.TemporaryDirectory(prefix="studio-experiment-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="studio-experiment-", ignore_cleanup_errors=True) as tmp:
             old = Path(tmp) / tuning.name if before else None
             if old:
                 old.write_bytes(tuning_bytes(before))

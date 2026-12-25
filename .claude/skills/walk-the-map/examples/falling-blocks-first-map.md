@@ -92,16 +92,29 @@ it, the line `## Hook` is a heading, and your answer goes under that line. *(the
 `enough`, two sentences.)* You do not have to find the file yourself: I can open it for you,
 or write your answers into it word for word. Will you write it yourself, shall I open the
 file for you, or shall I ask you a few questions and write your answers in? Say "I will write
-it", "open it" or "ask me".
+it", "open it" or "ask me". Say "ask me everything" for the questions of this whole stage in one
+message.
 
-**Person:** later. first go through which parts I need
+**Person:** later. first go through which parts I need. it's a falling blocks game for my kids
 
 **Skill:** **The idea in two lines, and who it is for** waits for you; come back to it with
-/map. Now the parts, one at a time, one stage at a time. "Decide later" is a normal answer, above
-all for the later stages, which nobody has to settle now. You can stop at any point by
-saying so: what you answered by then is kept, and every part not yet asked stays decide later
-and is asked about next time. **What the player does over and over.** *(what, why.)* Every game
-needs this one. Shall I put it on your list: yes, or decide later?
+/map. For the other parts you get one list and one question. Nothing is recorded before you
+answer, and every mark can be changed later.
+
+I suggest: needed *(the titles of sixteen parts, each under the title of its stage)*
+
+I suggest: decide later *(the titles of six parts, each with half a sentence on what it hangs on,
+such as "The game remembers things after you close it: only if you want a best score kept")*
+
+Shall I record it like this? Say yes, or tell me what to change. Say "one by one" if you want to
+hear about each part first.
+
+**Person:** one by one, I don't know what half of them are
+
+**Skill:** One part at a time then, one stage at a time. "Decide later" is a normal answer, and you
+can stop at any point: what you answered by then is kept, and the rest is asked about next time.
+**What the player does over and over.** *(what, why.)* Every game needs this one. Shall I put it on
+your list: yes, or decide later?
 
 **Person:** yes, it needs that
 
@@ -266,6 +279,8 @@ controls; `request.created` for R-0001 with `data.part` "controls". No `map.done
   that part. Had the person said "we don't need saving" out of nowhere, the skill would
   first have said which part it took that to be and what it would record, and waited for a
   plain yes.
+- The list came first. A plain yes to it would have marked its sixteen parts at once, because the
+  person had seen every title. No part was suggested as not needed: that takes a reason of theirs.
 - A part every game needs was still asked about, with its own question, and was marked only
   on the person's yes.
 - The walk went one stage at a time and stopped when the person said so. The eighteen parts

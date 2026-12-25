@@ -298,6 +298,7 @@ def _interpolated(text: str, i: int) -> tuple[str, int]:
     return "".join(out), j
 
 
+RULES_LIMIT = 180  # seconds for one start of the rules' own program, which takes about two. An agent's command has ten minutes for all
 _CODE_PAGE = "mbcs" if os.name == "nt" else "cp1252"  # of this computer; the compiler takes the western one where there is none
 
 
@@ -402,13 +403,6 @@ class Runner:
     def __init__(self, game: Path) -> None:
         self.game = game
         self.dotnet = shutil.which("dotnet")
-        self.env = dict(os.environ)
-        self.env.update(
-            DOTNET_CLI_TELEMETRY_OPTOUT="1",
-            DOTNET_NOLOGO="1",
-            MSBUILDDISABLENODEREUSE="1",
-            DOTNET_CLI_UI_LANGUAGE="en",
-        )
         self._built: tuple[bool, str] | None = None
         self._folder = ""  # where build() put it
 
@@ -417,10 +411,7 @@ class Runner:
         return self.game / "SimTests" / "SimTests.csproj"
 
     def run(self, cmd: list[str], timeout: int = 600) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            cmd, cwd=str(self.game), env=self.env, capture_output=True,
-            text=True, encoding="utf-8", errors="replace", timeout=timeout,
-        )
+        return godot_run.completed(cmd, self.game, timeout)
 
     def build(self) -> tuple[bool, str]:
         """Build SimTests once per invocation, warnings as errors, in a new folder."""
@@ -435,7 +426,7 @@ class Runner:
 
     def simtests(self, *args: str) -> subprocess.CompletedProcess:
         return self.run([self.dotnet, "run", "--no-build", "--artifacts-path", self._folder,
-                         *factory_common.DOTNET_RUN_ALONE, "--project", str(self.csproj), "--", *args])
+                         *factory_common.DOTNET_RUN_ALONE, "--project", str(self.csproj), "--", *args], RULES_LIMIT)
 
 
 # --------------------------------------------------------------------------- controls
@@ -766,8 +757,8 @@ def main(argv: list[str] | None = None) -> int:
                 status, detail = check_c28(r)
             else:  # an id in NAMES with no branch here must not run some other check under its name
                 raise ValueError(f"no check is wired for {cid}")
-        except subprocess.TimeoutExpired:
-            status, detail = "fail", "timed out"
+        except subprocess.TimeoutExpired as e:
+            status, detail = "fail", f"timed out after {e.timeout:.0f} seconds" + ": a step of the rules may never end" * ("run" in e.cmd)
         except Exception as e:  # a crashing check is a failing check
             status, detail = "fail", f"checker error: {type(e).__name__}: {e}"
         detail = printable(detail)  # the one place a detail passes on its way to the table and the log
