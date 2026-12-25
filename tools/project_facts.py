@@ -256,16 +256,17 @@ def drift(game_dir):
         versions = re.findall(r'"([0-9]+\.[0-9]+)"', project.get("application/config/features", ""))
         if versions != [short.group(1)]:
             problems.append(f"project.godot is from Godot {' and '.join(versions) or 'of an unknown version'}, game.json says {wanted}")
+    also = " (override.cfg is there too, and what it says wins)" if (Path(game_dir) / "override.cfg").exists() else ""
     name = project.get("application/config/name", "")
     if title and title != name:
-        problems.append("game.json says title %s but the window is called %s: run `python tools/godot_run.py setup <game>`"
-                        % (json.dumps(title, ensure_ascii=False), json.dumps(name, ensure_ascii=False)))
+        problems.append("game.json says title %s but the window is called %s: run `python tools/godot_run.py setup <game>`%s"
+                        % (json.dumps(title, ensure_ascii=False), json.dumps(name, ensure_ascii=False), also))
     named = _renderers(project)
     if declared and any(value != declared for value in named.values()):
         problems.append("game.json says renderer '%s' but the project uses %s: correct game.json, or change the project with "
-                        "`python tools/godot_run.py edit <game> <script.gd>`"
+                        "`python tools/godot_run.py edit <game> <script.gd>`%s"
                         % (declared if isinstance(declared, str) else json.dumps(declared),
-                           " and ".join("'%s'%s" % (value, only and " for " + only[1:]) for only, value in named.items())))
+                           " and ".join("'%s'%s" % (value, only and " for " + only[1:]) for only, value in named.items()), also))
     return problems
 
 
