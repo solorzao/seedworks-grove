@@ -1,4 +1,4 @@
-"""Tests for starting Godot (C8, C24): tools/godot_run.py, tools/project_facts.py, the Godot tier of tools/checks.py
+"""Tests for starting Godot (C8, C24): tools/godot_run.py, the Godot tier of tools/checks.py
 and the Godot files of the template.
 
 Everything but the last class runs without Godot. GodotRunTests breaks a copy of the template on purpose, one way at a
@@ -26,7 +26,6 @@ TEMPLATE = ROOT / "templates" / "godot-game"
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "hooks")]
 import checks  # noqa: E402
 import godot_run  # noqa: E402
-import project_facts  # noqa: E402
 import protect_tests  # noqa: E402  (not a test: the hook that keeps everybody but Godot away from its files)
 
 HEADER = "Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org\n\n"
@@ -1078,53 +1077,6 @@ class GodotTierTests(TempFolder):
     def test_the_tier_decides(self):
         self.assertEqual(self.c8(sys.executable), ("pass", "all 34 tests passed; smoke 600 ticks ok; godot 4.8.0: 4/4 boot tests"))
         self.assertEqual(self.c8(sys.executable, (False, "godot: no")), ("fail", "godot: no"))
-
-
-class ProjectFactsTests(TempFolder):
-    """game.json and the Godot project name the same version (C7)."""
-
-    def drift(self, wanted="4.8.0", sdk="4.8.0", features='"4.8", "C#"'):
-        (self.tmp / "game.json").write_text(json.dumps({"godot_version": wanted}), encoding="utf-8")
-        (self.tmp / "Game.csproj").write_text(f'<Project Sdk="Godot.NET.Sdk/{sdk}">\n</Project>\n', encoding="utf-8")
-        (self.tmp / "project.godot").write_text(f"[application]\n\nconfig/features=PackedStringArray({features})\n", encoding="utf-8")
-        return self.said()
-
-    def said(self):
-        """What differs, without what to do about it, which tests/test_f_project_facts.py holds."""
-        return [line.split(": ")[0] for line in project_facts.drift(self.tmp)]
-
-    def test_they_agree(self):
-        self.assertEqual(self.drift(), [])
-        self.assertEqual(self.drift("4.8.1", "4.8.1", '"4.8", "C#", "Forward Plus"'), [])
-
-    def test_each_that_was_forgotten_is_named(self):
-        self.assertEqual(self.drift(wanted="4.8.1"), ["Game.csproj is for Godot 4.8.0, game.json says 4.8.1"])
-        self.assertEqual(self.drift(sdk="4.7.2"), ["Game.csproj is for Godot 4.7.2, game.json says 4.8.0"])
-        self.assertEqual(self.drift(features='"4.7", "C#"'), ["project.godot is from Godot 4.7, game.json says 4.8.0"])
-        self.assertEqual(self.drift(features='"C#"'), ["project.godot is from Godot of an unknown version, game.json says 4.8.0"])
-
-    def test_files_that_are_missing_or_say_nothing(self):
-        self.drift()
-        (self.tmp / "Game.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk">\n</Project>\n', encoding="utf-8")
-        (self.tmp / "project.godot").unlink()
-        self.assertEqual(self.said(), ["Game.csproj does not name a version of Godot.NET.Sdk", "project.godot is not there"])
-        (self.tmp / "Game.csproj").unlink()
-        self.assertIn("Game.csproj cannot be read", self.said())
-
-    def test_a_broken_game_json_is_left_to_its_own_check(self):
-        for text in ("", "{", "[]", "{}", '{"godot_version": 4}', '{"godot_version": "4.8"}'):
-            (self.tmp / "game.json").write_text(text, encoding="utf-8")
-            self.assertEqual(project_facts.drift(self.tmp), [], text)
-
-    def test_c7_runs_it(self):
-        game = self.tmp / "game"
-        shutil.copytree(TEMPLATE, game, ignore=godot_run.LEFT_OUT)
-        text = (game / "Game.csproj").read_text(encoding="utf-8")
-        (game / "Game.csproj").write_text(text.replace("Sdk/4.8.0", "Sdk/4.7.2"), encoding="utf-8")
-        r = checks.Runner(game)
-        r.dotnet = None
-        status, detail = checks.check_c7(r)
-        self.assertEqual((status, detail.split(": ")[0]), ("fail", "Game.csproj is for Godot 4.7.2, game.json says 4.8.0"))
 
 
 class CommandTests(TempFolder):
