@@ -1962,9 +1962,11 @@ function followPath() {
     if (sending || (card && card.read)) return;
   }
   if (chosen !== "next" && at(chosen) < 0) chosen = null;
-  if (open === "next" && !chosen && handy()) return;  // what comes in while the person is at it waits as a line of the path
+  const idle = open === "next" && !chosen;  // nothing waited, so the page opened it by itself
+  if (idle && handy()) return;  // what comes in while the person is at it waits as a line of the path
   if (chosen || at(open) < 0) open = chosen || (list.find((s) => s.w || !s.quiet) || list.find((s) => s.key === "mend") || { key: "next" }).key;
   held = at(open) < 0 ? null : { stop: list[at(open)], at: at(open) };
+  if (idle && held) path.classList.add("moved");  // see hand()
 }
 /* What became of a stop that is not on the path any more, out of the game's own record: who did what and when, or else a
    head of its own. lost: its file cannot be read just now, so it may come back. */
@@ -2293,9 +2295,9 @@ section("news", () => {
    new visit. Then "While you were away" begins where the last visit ended, and what was settled is put away. An open card
    stays as it is, with all that is typed in it: the key or the click that wakes the page is meant for that one. Where an
    answer stood, the next card comes, and nobody has read that yet: so that key presses nothing on it.
-   moved: lines over the open card went. The mouse may be on its way to what stood there before. So until a second after
-   the hand is back it finds no button on the path, and gives none the focus: else the first space that is typed would
-   press it. */
+   moved: lines over the open card went, or another card opened by itself while no hand was here. The mouse may be on its
+   way to what stood there before. So until a second after the hand is back it finds no button on the path, and gives none
+   the focus: else the first space that is typed would press it. */
 const LOOKED = "seedworks-grove/last-look", AWAY = 3 * 36e5;
 let since = "", lastLook = "", firstLook = false;
 try { [since, lastLook] = (localStorage.getItem(LOOKED) || " ").split(" ").map((ts) => dateOf(ts) ? ts : ""); } catch (e) { /* it may not be kept: then every visit is the first */ }

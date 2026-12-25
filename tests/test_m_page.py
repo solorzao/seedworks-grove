@@ -160,10 +160,13 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('addEventListener(kind, hand, { capture: true, passive: kind === "wheel" });', self.page)  # a passive one could not stop the key
 
     def test_the_mouse_presses_nothing_that_came_under_it_by_itself(self):
-        """The lines over the open card went and it moved up: a click that was meant for the note approved the gate. And where only
-        the click was stopped, the first space that was typed did."""
+        """The lines over the open card went and it moved up, or a gate took the place of what the page suggests: a click that was
+        meant for the note, or for "Start that", approved a gate. And where only the click was stopped, the first space that was typed did."""
         self.assertIn("\n.path.moved button { pointer-events: none; }", self.page)
         self.assertIn(', path = byId("waiting").parentNode;\n', self.page)
+        follow = self.made("followPath")
+        steps = ['const idle = open === "next" && !chosen;', "if (idle && handy()) return;", "if (chosen || at(open) < 0) open = ", "  held = at(open) < 0 ? null : ", 'if (idle && held) path.classList.add("moved");']
+        self.assertEqual(sorted(steps, key=follow.index), steps)
         self.assertEqual(self.page.count('classList.remove("moved")'), 1)  # a second after the hand is back, and not before
 
     def test_the_times_on_an_open_card_follow_the_calendar(self):
