@@ -220,16 +220,17 @@ class SettingsTests(unittest.TestCase):
                 r' "A \"quoted\" \\ name; Zoë \U0001f600" ; "no"' '\n').encode("utf-8").replace(rb"\U0001f600", "\U0001f600".encode("utf-8"))
         (folder / "project.godot").write_bytes(hard)
         (folder / "read.gd").write_text(
-            'extends SceneTree\n\n\nfunc _initialize() -> void:\n'
+            'extends SceneTree\n\n\nfunc _initialize() -> void:\n\tvar out := FileAccess.open("res://said", FileAccess.WRITE)\n'
             '\tfor n in %d:\n\t\tvar file := ConfigFile.new()\n\t\tvar said := {}\n\t\tvar error := file.load("res://%%d.cfg" %% n)\n'
             '\t\tfor section in file.get_sections():\n\t\t\tfor key in file.get_section_keys(section):\n'
             '\t\t\t\tvar value: Variant = file.get_value(section, key)\n'
             '\t\t\t\tsaid[key if section == "" else section + "/" + key] = value if value is String or value is StringName else null\n'
-            '\t\tprint("SAID ", JSON.stringify([error, said]))\n'
-            '\tprint("SAID ", JSON.stringify([ProjectSettings.get_setting("application/config/name"), '
-            'ProjectSettings.get_setting("rendering/renderer/rendering_method")]))\n\tquit()\n' % (len(SAYS) + len(DAMAGED)), encoding="utf-8")
+            '\t\tout.store_line(JSON.stringify([error, said]))\n'
+            '\tout.store_line(JSON.stringify([ProjectSettings.get_setting("application/config/name"), '
+            'ProjectSettings.get_setting("rendering/renderer/rendering_method")]))\n\tout.close()\n\tquit()\n' % (len(SAYS) + len(DAMAGED)), encoding="utf-8")
         ran = godot_run.windowless(os.environ["GODOT_BIN"], folder, "--script", "res://read.gd", timeout=60, log=folder / "log")
-        *said, project = [json.loads(line[5:]) for line in ran.out.split("\n") if line.startswith("SAID ")]
+        self.assertTrue((folder / "said").is_file(), ran.out + ran.err)  # a file, because a console may change the letters
+        *said, project = [json.loads(line) for line in (folder / "said").read_text(encoding="utf-8").split("\n")[:-1]]
         self.assertEqual(len(said), len(SAYS) + len(DAMAGED), ran.out + ran.err)
         for (error, found), (text, says) in zip(said, SAYS):
             self.assertEqual((error, sorted(found)), (0, sorted(says)), text)

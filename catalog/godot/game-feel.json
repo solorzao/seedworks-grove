@@ -80,7 +80,7 @@
       "id": "particles",
       "name": "A burst of particles",
       "engine_name": "CpuParticles2D or CpuParticles3D with OneShot; GpuParticles2D or GpuParticles3D for thousands at once",
-      "where": "In code in Assets/Game, triggered by simulation state (for example, a point scored this tick): make the node, set Amount, Lifetime, OneShot, Explosiveness, Direction, Spread, InitialVelocityMin and InitialVelocityMax, add it where it happened and set Emitting. Free it when its Finished event comes, or keep one and call Restart() for the next burst. GpuParticles2D and GpuParticles3D are set up with a ParticleProcessMaterial. Never in Assets/Sim (check C7 forbids engine code there).",
+      "where": "In code in Assets/Game, triggered by simulation state (for example, a point scored this tick): make the node, set Amount, Lifetime, OneShot, Explosiveness, Direction, Spread, InitialVelocityMin and InitialVelocityMax, add it where it happened and call Restart(). Free it when its Finished event comes, or keep one and call Restart() again for the next burst. GpuParticles2D and GpuParticles3D are set up with a ParticleProcessMaterial; without Restart() their Finished never comes, and they pile up. Never in Assets/Sim (check C7 forbids engine code there).",
       "cost": {"level": "low", "note": "Cheap in small numbers. Cost grows with how many particles are alive at once; Amount caps it."},
       "fits": ["Scoring, impacts and trails should be seen."],
       "avoid_when": ["The screen is already busy and the effect would hide what the player needs to see."],
