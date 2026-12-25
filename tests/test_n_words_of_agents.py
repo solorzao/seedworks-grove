@@ -102,6 +102,7 @@ MESSAGES = {
     "E-0001 cannot be abandoned: <problem>; correct that in experiments/E-0001.json first": (EXPERIMENT, " cannot be abandoned: ", "; correct that in ", " first"),
     "STOP E-0001.json is not valid JSON": (EXPERIMENT, " is not valid JSON"),
     "STOP E-0006 must be fixed or abandoned before a new experiment can be opened: ...": (EXPERIMENT, " must be fixed or abandoned before a new experiment can be opened"),
+    "Play it:": (EXPERIMENT, "Play it:"),
     "cannot be read (...)": (EXPERIMENT, "cannot be read ("),
     "could not be moved to blocked": (EXPERIMENT, "could not be moved to blocked"),
     "created T-#### again (T-#### was missing)": (EXPERIMENT, "created ", " again (", " was missing)"),
