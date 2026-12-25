@@ -92,7 +92,8 @@ somebody who sets out to deceive.
   names a ticket to `tools/ticket.py` or `tools/worktree.py`. Before that it is held only to what holds for all.
   `save` signs all that has changed in the copy for whoever asks. So a test that a builder's program changed can
   come in as QA's work: `save` lists such files, and QA has to look at them.
-  A folder that belongs neither to the studio nor to a game is nobody's: the builder may write there.
+  What lies outside the studio, its games and their tickets' copies is nobody's: the builder may write there, also in
+  a copy of the game that it made to try something.
 - **C12**: a builder belongs to the first ticket whose copy it writes in or that it names to a tool, for as long as
   it lives. Every role but the builder can move a ticket to `done` with `tools/ticket.py`.
 - **C7, C8, C9** do not say that a game is fun, nor that it looks right. C8 starts the game without a window: it

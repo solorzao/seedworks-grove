@@ -766,6 +766,22 @@ class PromiseTests(studio_case.Base, Case):
             self.assertEqual((asked.returncode, "BLOCKED [C12]" in asked.stderr), (0, False) if role == "human" else (2, True), role)
             self.assertIsNone(self.refused(self.game / "Assets" / "Sim" / "World.cs", role), role)
 
+    def test_what_lies_outside_is_nobodys(self):
+        """CONTROLS.md, below C3, C5 and C12, asked for the builder as /build starts it."""
+        self.wait_for("hooks/protect_tests.py says C25")
+        self.assertIn("What lies outside the studio, its games and their tickets' copies is nobody's: the builder may write there, "
+                      "also in a copy of the game that it made to try something", flat(CONTROLS))
+        listing = {"projects": [{"slug": "pong", "title": "Pong", "path": "games/pong"}]}
+        (self.root / "studio.json").write_text(json.dumps(listing), encoding="utf-8")
+        call = {"session_id": "s-1", "hook_event_name": "PreToolUse", "cwd": str(self.root), "agent_id": "a-1", "agent_type": "builder"}
+        got = []
+        for folder in (self.root / "games" / "pong", self.tmp / "tried" / "pong"):
+            folder.mkdir(parents=True)
+            (folder / "game.json").write_text('{"slug": "pong"}', encoding="utf-8")
+            wanted = {"tool_name": "Write", "tool_input": {"file_path": str(folder / "SimTests" / "New.cs"), "content": "x"}}
+            got.append(self.hook("protect_tests.py", dict(call, **wanted)).returncode)
+        self.assertEqual(got, [2, 0])
+
     def test_what_counts_for_the_builders_budget(self):
         """CONTROLS.md, C14. The hooks are asked about calls that were refused, and about those after the first stop."""
         self.wait_for("hooks/budget_guard.py", "hooks/emit_event.py says PostToolBatch", ".claude/settings.json says PostToolBatch")
