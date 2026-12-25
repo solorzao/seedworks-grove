@@ -3203,301 +3203,149 @@ class Inline(Repository):
 
 # ---- Python
 
-class Unknown:
-    """A value that nobody can say."""
-
-    def __repr__(self):
-        return "?"
-
-
-UNSEEN = Unknown()
-CALLS = 150  # how often one function of a program is followed
-MOST = 40  # how many values are kept that something may have; one that is not known stands for all others
-WAYS = 2000  # how many ways are tried to put such values together
-PROGRAM = 0.6  # seconds that one program may take. After them it is only searched for the names of files
-
-
-class PathText(str):
-    """A pathlib.Path."""
-
-
 class Dotted(str):
     """Something of a module, by its whole name: os.path.join."""
 
 
-class Either:
-    """One of several values."""
-
-    def __init__(self, ways):
-        self.ways = ways
-
-
 class Function:
-    def __init__(self, node, scope, owner=None):
-        self.node, self.scope, self.owner, self.used, self.gives = node, scope, owner, 0, None
-
-
-class Thing:
-    """An object of a class of the program: its attributes, and the class (also a Thing) that it is made from."""
-
-    def __init__(self, kind=None):
-        self.names, self.kind = {}, kind
-
-    def find(self, name):
-        thing = self
-        while thing is not None:
-            if name in thing.names:
-                return thing.names[name]
-            thing = thing.kind
-        return UNSEEN
-
-
-class Scope:
-    def __init__(self, above=None):
-        self.names, self.above = {}, above
-
-    def find(self, name):
-        scope = self
-        while scope is not None:
-            if name in scope.names:
-                return scope.names[name]
-            scope = scope.above
-        return UNSEEN
+    def __init__(self, node, names):
+        self.node, self.names, self.used = node, names, 0
 
 
 class TooLong(Exception):
     """This program takes too long to follow."""
 
 
-class Leaves(Exception):
-    """return, break, continue, raise."""
-
-    def __init__(self, how, value=UNSEEN):
-        self.how, self.value = how, value
-
-
-def ways(value):
-    return value.ways if isinstance(value, Either) else [value]
-
-
-def either(values):
-    def same(a, b):
-        return a is b or type(a) is type(b) and isinstance(a, (str, int, list, tuple)) and a == b
-    kept = []
-    for value in values:
-        for way in ways(value):
-            if not any(same(way, k) for k in kept):
-                if len(kept) == MOST:
-                    return Either(kept + [UNSEEN])
-                kept.append(way)
-    return kept[0] if len(kept) == 1 else Either(kept) if kept else UNSEEN
+CALLS = 60  # how often one function of a program is followed
+PROGRAM = 0.6  # seconds that one program may take. After them it is only searched for the names of files
 
 
 def text_of(value):
     """A value as part of a text."""
-    if isinstance(value, bool) or value is None:
-        return str(value)
     return str(value) if isinstance(value, (str, int, float)) and not isinstance(value, Dotted) else ANY
 
 
+def known(value):
+    return exact(value) if isinstance(value, str) else all(map(known, value)) if isinstance(value, (list, dict)) else isinstance(value, (int, float))
+
+
 class Python:
-    """Follows a program of Python far enough to say which files it writes, moves and deletes, and what it starts."""
-    PURE = ("strip", "lstrip", "rstrip", "lower", "upper", "replace", "title", "capitalize", "removeprefix", "removesuffix", "zfill",
-            "startswith", "endswith", "split", "rsplit", "splitlines", "partition", "rpartition", "count", "find", "rfind", "index",
-            "casefold", "isdigit", "isidentifier", "ljust", "rjust", "expandtabs", "swapcase", "center", "isalpha", "isupper", "islower")
-    BUILTINS = ("open", "exec", "eval", "print", "sorted", "list", "set", "tuple", "reversed", "enumerate", "zip", "str", "map", "filter", "dict",
-                "len", "range", "__import__", "next", "iter", "any", "all", "int", "repr")
-    WRITERS = ("write_text", "write_bytes", "touch")
+    """Follows a program of Python, one statement after the other, far enough to say which files it writes, moves and deletes, and what
+    it starts. A value is a text (a path too), a number, a list, a dict, a Function or a Dotted name, and None is one that nobody
+    knows. An `if` that cannot be decided is followed both ways, one behind the other. When a file is written and its name is not
+    known, every path that is written out in the program counts."""
+    BUILTINS = ("open", "sorted", "list", "set", "tuple", "reversed", "enumerate", "zip", "str", "len")
     SAVERS = ("save", "savefig", "to_csv", "to_json", "to_excel", "to_parquet", "to_pickle", "to_html", "tofile", "write_image", "imwrite", "imsave",
-              "savetxt", "screenshot", "export_png", "urlretrieve", "dump_stats")
+              "savetxt", "screenshot", "export_png", "dump_stats")
 
     def __init__(self, reader, world, argv, text):
         self.reader, self.world, self.argv, self.text, self.blind = reader, world, argv, text, False
-        self.functions, self.returns, self.depth, self.steps, self.end = [], [], 0, {}, time.process_time() + PROGRAM
+        self.functions, self.given, self.depth, self.end = [], [], 0, time.process_time() + PROGRAM
 
     def program(self, tree):
         import ast
-        self.ast, scope = ast, Scope()
-        scope.names.update({"__name__": "__main__", "__file__": text_of(self.argv[0])})
-        guess = self.reader.guess
+        names, guess = collections.ChainMap({"__name__": "__main__", "__file__": str(self.argv[0])}), self.reader.guess
+        self.ast = ast
         try:
-            try:
-                self.body(tree.body, scope)
-            except Leaves:
-                pass
+            self.body(tree.body, names)
             self.reader.guess = True
             for made in list(self.functions):  # handed to something that calls it, or never called
                 if not made.used:
-                    self.enter(made, [UNSEEN] * len(made.node.args.args), {})
+                    self.enter(made, [], {})
         except (TooLong, RecursionError):
             self.blind = True
         self.reader.guess = guess
         if self.blind:
             self.reader.named_in([n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)], self.world)
 
-    def step(self, kind, node):
-        """The method that follows this kind of node, else None."""
-        clock = self.reader.clock
-        clock.tick()
-        if clock.steps % 32 == 0 and time.process_time() > self.end:
-            raise TooLong
-        found = self.steps.get(type(node), self)
-        if found is self:
-            found = self.steps[type(node)] = getattr(self, kind + type(node).__name__, None)
-        return found
-
     # ---- statements
 
-    def body(self, nodes, scope):
+    def body(self, nodes, names):
+        """Statements, one after the other. True when what stands behind them is not reached."""
         for node in nodes:
-            step = self.step("s_", node)
-            if step:
-                step(node, scope)
-            else:
-                self.within(node, scope)
+            self.reader.clock.tick()
+            if self.reader.clock.steps % 32 == 0 and time.process_time() > self.end:
+                raise TooLong
+            kind = type(node).__name__.removeprefix("Async")
+            if kind in ("Return", "Break", "Continue", "Raise"):
+                self.given += [self.value(node.value, names) if node.value else None] if kind == "Return" else []
+                return True
+            step = getattr(self, "s_" + kind, self.within)
+            if step(node, names) is True:
+                return True
+        return False
 
-    def within(self, node, scope):
-        """Nothing here follows this kind of node: look at the values in it."""
+    def within(self, node, names):
+        """Nothing here follows this kind of node: look at the values in it, and at the ways of a `match`."""
         for child in self.ast.iter_child_nodes(node):
             if isinstance(child, self.ast.expr):
-                self.value(child, scope)
-        return UNSEEN
+                self.value(child, names)
+            else:
+                self.body(getattr(child, "body", ()), names)
 
-    def s_Expr(self, node, scope):
-        self.value(node.value, scope)
-
-    def s_Import(self, node, scope):
+    def s_Import(self, node, names):
         for one in node.names:
-            scope.names[one.asname or one.name.partition(".")[0]] = Dotted(one.name if one.asname else one.name.partition(".")[0])
+            whole = one.name if one.asname else one.name.partition(".")[0]
+            names[one.asname or whole] = Dotted(whole)
 
-    def s_ImportFrom(self, node, scope):
+    def s_ImportFrom(self, node, names):
         for one in node.names:
-            scope.names[one.asname or one.name] = Dotted((node.module or "") + "." + one.name)
+            names[one.asname or one.name] = Dotted((node.module or "") + "." + one.name)
 
-    def s_FunctionDef(self, node, scope):
-        scope.names[node.name] = made = Function(node, scope)
+    def s_FunctionDef(self, node, names):
+        names[node.name] = made = Function(node, names)
         self.functions.append(made)
 
-    s_AsyncFunctionDef = s_FunctionDef
+    def s_ClassDef(self, node, names):
+        self.body(node.body, names.new_child())
 
-    def s_ClassDef(self, node, scope):
-        above = [self.value(b, scope) for b in node.bases]
-        kind = Thing(next((b for b in above if isinstance(b, Thing)), None))
-        inner = Scope(scope)
-        inner.names = kind.names
-        self.body(node.body, inner)
-        scope.names[node.name] = kind
-
-    def s_Assign(self, node, scope):
-        value = self.value(node.value, scope)
+    def s_Assign(self, node, names):
+        value = self.value(node.value, names)
         for target in node.targets:
-            self.put(target, value, scope)
+            self.put(target, value, names)
 
-    def s_AnnAssign(self, node, scope):
-        if node.value is not None:
-            self.put(node.target, self.value(node.value, scope), scope)
+    def s_AnnAssign(self, node, names):
+        self.put(node.target, self.value(node.value, names) if node.value else None, names)
 
-    def s_AugAssign(self, node, scope):
-        self.put(node.target, self.over(self.binary, type(node.op).__name__, self.value(node.target, scope), self.value(node.value, scope)), scope)
+    def s_AugAssign(self, node, names):
+        self.put(node.target, self.binary(type(node.op).__name__, self.value(node.target, names), self.value(node.value, names)), names)
 
-    def s_Return(self, node, scope):
-        raise Leaves("return", self.value(node.value, scope) if node.value else None)
-
-    def s_Break(self, node, scope):
-        raise Leaves("loop")
-
-    s_Continue = s_Break
-
-    def s_Raise(self, node, scope):
-        raise Leaves("raise")
-
-    def s_If(self, node, scope):
-        asked = self.truth(self.value(node.test, scope))
+    def s_If(self, node, names):
+        asked = self.truth(self.value(node.test, names))
         if asked is not None:
-            self.body(node.body if asked else node.orelse, scope)
-            return
-        self.fork([node.body, node.orelse], scope)
+            return self.body(node.body if asked else node.orelse, names)
+        left = self.body(node.body, names)
+        return self.body(node.orelse, names) and left
 
-    def fork(self, bodies, scope):
-        """Several ways on from here, one of which is taken: afterwards a name holds what one of them gave it."""
-        before, ends, leaves = dict(scope.names), [], []
-        for nodes in bodies:
-            scope.names.clear()
-            scope.names.update(before)
-            try:
-                self.body(nodes, scope)
-                ends.append(dict(scope.names))
-            except Leaves as left:
-                leaves.append((left, dict(scope.names)))
-        if not ends:
-            values = [left.value for left, _ in leaves if left.how == "return"]
-            raise Leaves("return", either(values)) if values else leaves[0][0]
-        scope.names.clear()
-        for name in {n: 1 for end in ends for n in end}:
-            scope.names[name] = either([end[name] for end in ends if name in end])
-        values = [left.value for left, _ in leaves if left.how == "return"]
-        if values:
-            self.returns += values
+    def s_For(self, node, names):
+        for item in self.items(self.value(node.iter, names)):
+            self.put(node.target, item, names)
+            self.body(node.body, names)
+        self.body(node.orelse, names)
 
-    def s_Match(self, node, scope):
-        self.value(node.subject, scope)
-        self.fork([case.body for case in node.cases] + [[]], scope)
+    def s_While(self, node, names):
+        self.value(node.test, names)
+        self.body(node.body, names)
 
-    def s_For(self, node, scope):
-        self.turns(self.items(self.value(node.iter, scope)), node.target, node.body, scope)
-        self.body(node.orelse, scope)
-
-    s_AsyncFor = s_For
-
-    def turns(self, items, target, body, scope):
-        for item in items[:FILES] + ([UNSEEN] if len(items) > FILES else []):
-            self.put(target, item, scope)
-            try:
-                self.body(body, scope)
-            except Leaves as left:
-                if left.how != "loop":
-                    if len(items) > 1:
-                        if left.how == "return":
-                            self.returns.append(left.value)
-                        continue
-                    raise
-
-    def s_While(self, node, scope):
-        self.value(node.test, scope)
-        try:
-            self.body(node.body, scope)
-        except Leaves as left:
-            if left.how == "return":
-                self.returns.append(left.value)
-
-    def s_With(self, node, scope):
+    def s_With(self, node, names):
         for one in node.items:
-            value = self.value(one.context_expr, scope)
+            value = self.value(one.context_expr, names)
             if one.optional_vars is not None:
-                self.put(one.optional_vars, value, scope)
-        self.body(node.body, scope)
+                self.put(one.optional_vars, value, names)
+        return self.body(node.body, names)
 
-    s_AsyncWith = s_With
+    def s_Try(self, node, names):
+        left = [self.body(nodes, names) for nodes in [node.body + node.orelse] + [h.body for h in node.handlers]]
+        return self.body(node.finalbody, names) or all(left)
 
-    def s_Try(self, node, scope):
-        self.fork([node.body + node.orelse] + [h.body for h in node.handlers], scope) if node.handlers else self.body(node.body, scope)
-        self.body(node.finalbody, scope)
-
-    def put(self, target, value, scope):
-        ast = self.ast
-        if isinstance(target, ast.Name):
-            scope.names[target.id] = value
-        elif isinstance(target, ast.Starred):
-            self.put(target.value, UNSEEN, scope)
-        elif isinstance(target, (ast.Tuple, ast.List)):
+    def put(self, target, value, names):
+        if isinstance(target, self.ast.Name):
+            names[target.id] = value
+        elif isinstance(target, (self.ast.Tuple, self.ast.List)):
             for i, one in enumerate(target.elts):
-                self.put(one, either([w[i] if isinstance(w, (list, tuple)) and i < len(w) else UNSEEN for w in ways(value)]), scope)
-        elif isinstance(target, ast.Attribute):
-            owner = self.value(target.value, scope)
-            if isinstance(owner, Thing):
-                owner.names[target.attr] = value
-        elif isinstance(target, ast.Subscript):
-            owner, key = self.value(target.value, scope), self.value(target.slice, scope)
+                self.put(one, value[i] if isinstance(value, list) and i < len(value) else None, names)
+        elif isinstance(target, self.ast.Subscript):
+            owner, key = self.value(target.value, names), self.value(target.slice, names)
             if isinstance(owner, dict) and isinstance(key, (str, int)):
                 owner[key] = value
             elif owner == "os.environ" and isinstance(key, str):
@@ -3505,198 +3353,93 @@ class Python:
 
     # ---- values
 
-    def value(self, node, scope):
-        step = self.step("v_", node)
-        return step(node, scope) if step else self.within(node, scope)
+    def value(self, node, names):
+        return getattr(self, "v_" + type(node).__name__, self.within)(node, names)
 
-    def over(self, act, *given):
-        """act(...) for every way that the values can be."""
-        if not any(isinstance(g, Either) for g in given):
-            return act(*given)
-        rows = [()]
-        for g in given:
-            if len(rows) * len(ways(g)) > WAYS:
-                return UNSEEN
-            rows = [r + (w,) for r in rows for w in ways(g)]
-        return either([act(*r) for r in rows])
-
-    def v_Constant(self, node, scope):
+    def v_Constant(self, node, names):
         return node.value
 
-    def v_Name(self, node, scope):
-        value = scope.find(node.id)
-        return Dotted("builtins." + node.id) if value is UNSEEN and node.id in self.BUILTINS else value
+    def v_Name(self, node, names):
+        return names[node.id] if node.id in names else Dotted("builtins." + node.id) if node.id in self.BUILTINS else None
 
-    def v_JoinedStr(self, node, scope):
-        rows = [""]
-        for part in node.values:
-            value = self.value(part.value, scope) if isinstance(part, self.ast.FormattedValue) else part.value
-            spec = part.format_spec if isinstance(part, self.ast.FormattedValue) else None
-            texts = [self.formed(w, text_of(self.value(spec, scope))) if spec else text_of(w) for w in ways(value)]
-            if len(rows) * len(texts) > WAYS:
-                return UNSEEN
-            rows = [(r + t)[:LONGEST] for r in rows for t in texts]
-        return either(rows)
+    def v_JoinedStr(self, node, names):
+        return "".join(p.value if not hasattr(p, "conversion") else PART if p.format_spec else text_of(self.value(p.value, names))
+                       for p in node.values)[:LONGEST]
 
-    def formed(self, value, spec):
-        """What format(value, spec) gives: 7 and "04d" give 0007."""
-        if exact(text_of(value)) and re.fullmatch(r"[<>=^+ -]?0?\d{0,2}[dsx]?", spec):
-            try:
-                return format(value, spec)
-            except (TypeError, ValueError):
-                pass
-        return ANY
-
-    def v_NamedExpr(self, node, scope):
-        value = self.value(node.value, scope)
-        self.put(node.target, value, scope)
-        return value
-
-    def v_List(self, node, scope):
+    def v_List(self, node, names):
         done = []
         for one in node.elts:
-            if isinstance(one, self.ast.Starred):
-                done += self.items(self.value(one.value, scope))
-            else:
-                done.append(self.value(one, scope))
+            done += self.items(self.value(one.value, names)) if isinstance(one, self.ast.Starred) else [self.value(one, names)]
         return done
 
     v_Tuple = v_Set = v_List
 
-    def v_Dict(self, node, scope):
-        done = {}
-        for key, value in zip(node.keys, node.values):
-            value = self.value(value, scope)
-            if key is None:
-                done.update(value if isinstance(value, dict) else {})
-                continue
-            key = self.value(key, scope)
-            done[key if isinstance(key, (str, int, float)) else (ANY + str(len(done)))] = value
-        return done
+    def v_Dict(self, node, names):
+        keys = [self.value(k, names) if k else None for k in node.keys]
+        return {k if isinstance(k, (str, int)) else ANY + str(i): self.value(v, names) for i, (k, v) in enumerate(zip(keys, node.values))}
 
-    def v_IfExp(self, node, scope):
-        asked = self.truth(self.value(node.test, scope))
-        ways_ = [self.value(n, scope) for n in ([node.body, node.orelse] if asked is None else [node.body if asked else node.orelse])]
-        return either(ways_)
+    def v_IfExp(self, node, names):
+        asked, one, other = self.truth(self.value(node.test, names)), self.value(node.body, names), self.value(node.orelse, names)
+        return (one if one == other else None) if asked is None else one if asked else other
 
-    def v_Lambda(self, node, scope):
-        return Function(node, scope)
+    def v_Lambda(self, node, names):
+        return Function(node, names)
 
-    def v_Await(self, node, scope):
-        return self.value(node.value, scope)
+    def v_ListComp(self, node, names):
+        names, done = names.new_child(), []
 
-    def v_YieldFrom(self, node, scope):
-        self.returns.append(self.value(node.value, scope))
-        return UNSEEN
-
-    def v_Yield(self, node, scope):
-        self.returns.append([self.value(node.value, scope)] if node.value else [])
-        return UNSEEN
-
-    def v_ListComp(self, node, scope):
-        inner, done = Scope(scope), []
-
-        def go(gens):
-            if not gens:
-                pair = isinstance(node, self.ast.DictComp)
-                done.append([self.value(node.key, inner), self.value(node.value, inner)] if pair else self.value(node.elt, inner))
-                return
-            for item in self.items(self.value(gens[0].iter, inner)):
-                self.put(gens[0].target, item, inner)
-                if all(self.truth(self.value(t, inner)) is not False for t in gens[0].ifs):
-                    go(gens[1:])
+        def go(loops):
+            if not loops:
+                done.append(self.value(node.elt, names))
+            for item in self.items(self.value(loops[0].iter, names)) if loops else ():
+                self.put(loops[0].target, item, names)
+                if all(self.truth(self.value(test, names)) is not False for test in loops[0].ifs):
+                    go(loops[1:])
         go(node.generators)
         return done
 
     v_SetComp = v_GeneratorExp = v_ListComp
 
-    def v_DictComp(self, node, scope):
-        return {k if isinstance(k, (str, int)) else ANY: v for k, v in self.v_ListComp(node, scope)}
+    def v_BoolOp(self, node, names):
+        is_or, values = isinstance(node.op, self.ast.Or), [self.value(n, names) for n in node.values]
+        for value in values[:-1]:
+            if self.truth(value) in (is_or, None):
+                return value if self.truth(value) is is_or else None
+        return values[-1]
 
-    def v_BoolOp(self, node, scope):
-        kinds, is_or = [], isinstance(node.op, self.ast.Or)
-        for one in node.values:
-            value = self.value(one, scope)
-            truth = self.truth(value)
-            if truth is is_or:
-                kinds.append(value)
-                break
-            if truth is None or one is node.values[-1]:
-                kinds.append(value)
-        return either(kinds)
+    def v_UnaryOp(self, node, names):
+        value = self.value(node.operand, names)
+        truth = self.truth(value)
+        return None if truth is None or not isinstance(node.op, self.ast.Not) else not truth
 
-    def v_UnaryOp(self, node, scope):
-        value = self.value(node.operand, scope)
-        if isinstance(node.op, self.ast.Not):
-            truth = self.truth(value)
-            return UNSEEN if truth is None else not truth
-        return -value if isinstance(node.op, self.ast.USub) and isinstance(value, int) else UNSEEN
-
-    def v_Compare(self, node, scope):
-        left, result = self.value(node.left, scope), True
-        for op, right in zip(node.ops, node.comparators):
-            right = self.value(right, scope)
-            one = self.over(self.compare, type(op).__name__, left, right)
-            if one is False:
-                return False
-            result, left = result if one is True else UNSEEN, right
-        return result
-
-    def compare(self, op, a, b):
-        def sure(v):
-            return exact(v) if isinstance(v, str) else v is None or isinstance(v, (int, float)) or isinstance(v, (list, tuple)) and all(map(sure, v))
-        if isinstance(b, dict):
-            b = list(b)
-        if op in ("In", "NotIn") and isinstance(b, (list, tuple)) and isinstance(a, str) and exact(a) and a in [w for w in b if isinstance(w, str)]:
-            return op == "In"
-        if not (sure(a) and sure(b)):
-            return UNSEEN
-        try:
-            return {"Eq": lambda: a == b, "NotEq": lambda: a != b, "In": lambda: a in b, "NotIn": lambda: a not in b, "Is": lambda: a is b,
-                    "IsNot": lambda: a is not b, "Lt": lambda: a < b, "Gt": lambda: a > b, "LtE": lambda: a <= b, "GtE": lambda: a >= b}[op]()
-        except TypeError:
-            return UNSEEN
+    def v_Compare(self, node, names):
+        a, b = self.value(node.left, names), [self.value(n, names) for n in node.comparators][0]
+        op = type(node.ops[0]).__name__
+        if op[:2] in ("Gt", "Lt") and isinstance(a, int) and isinstance(b, int):
+            return a > b if op == "Gt" else a >= b if op == "GtE" else a < b if op == "Lt" else a <= b
+        if op not in ("Eq", "NotEq", "In", "NotIn") or not known(a) or not known(b) or op[-2:] == "In" and not isinstance(b, (str, list, dict)):
+            return None
+        return (a == b if op[-2:] == "Eq" else str(a) in b if isinstance(b, str) else a in b) != op.startswith("Not")
 
     def truth(self, value):
         """True, False, or None when it is not known."""
-        if isinstance(value, Either):
-            all_ = {self.truth(w) for w in value.ways}
-            return all_.pop() if len(all_) == 1 else None
-        if isinstance(value, PathText) or isinstance(value, (Function, Thing, Dotted)):
-            return True
-        if isinstance(value, str):
-            return True if MARKS.sub("", value) else None if value else False
-        return None if value is UNSEEN else bool(value)
+        return None if value is None or isinstance(value, str) and value and not MARKS.sub("", value) else bool(value)
 
-    def v_BinOp(self, node, scope):
-        return self.over(self.binary, type(node.op).__name__, self.value(node.left, scope), self.value(node.right, scope))
+    def v_BinOp(self, node, names):
+        return self.binary(type(node.op).__name__, self.value(node.left, names), self.value(node.right, names))
 
     def binary(self, op, a, b):
-        if op == "Div" and (isinstance(a, PathText) or isinstance(b, PathText)):
-            return PathText(self.join(a, b))
-        if op == "Add":
-            if isinstance(a, list) or isinstance(b, list):
-                return (a if isinstance(a, list) else [UNSEEN]) + (b if isinstance(b, list) else [UNSEEN])
-            if isinstance(a, str) or isinstance(b, str):
-                return (text_of(a) + text_of(b))[:LONGEST]
+        if op == "Div" and (isinstance(a, str) or isinstance(b, str)):
+            return self.join(a, b)
+        if op == "Add" and (isinstance(a, list) or isinstance(b, list)):
+            return (a if isinstance(a, list) else [None]) + (b if isinstance(b, list) else [None])
+        if op == "Add" and (isinstance(a, str) or isinstance(b, str)):
+            return (text_of(a) + text_of(b))[:LONGEST]
         if op == "Mod" and isinstance(a, str):
-            values, form = list(b) if isinstance(b, list) else [b], a
-            if self.grows(form.count("%"), values + list(b.values() if isinstance(b, dict) else [])):
-                return ANY
-
-            def put_in(m):
-                if m.group(3) == "%":
-                    return "%"
-                value = b.get(m.group(1), UNSEEN) if m.group(1) and isinstance(b, dict) else values.pop(0) if values else UNSEEN
-                return self.formed(value, m.group(2).replace("-", "<") + "d") if m.group(2) and m.group(3) == "d" else text_of(value)
-            return re.sub(r"%(?:\((\w+)\))?([-#0 +]{0,9}\d{0,9})(?:\.\d{1,9})?([a-zA-Z%])", put_in, form)
-        if isinstance(a, int) and isinstance(b, int) and op in ("Add", "Sub", "Mult") and abs(a) + abs(b) < 1 << 40:
-            return a + b if op == "Add" else a - b if op == "Sub" else a * b
-        return UNSEEN
-
-    def grows(self, times, values):
-        """True if a text with that many of these values in it would be too long to go on with."""
-        return times * max([len(v) for v in values if isinstance(v, str)] or [1]) > LONGEST
+            values = list(b) if isinstance(b, list) else [b]
+            return ANY if len(a) + sum(map(len, map(text_of, values))) > LONGEST else re.sub(
+                r"%[-#0 +.\d]*[a-zA-Z]", lambda m: text_of(values.pop(0)) if values else ANY, a)
+        return None
 
     def join(self, *texts):
         done = ""
@@ -3707,61 +3450,30 @@ class Python:
 
     def items(self, value):
         """What a loop over a value goes through."""
-        if isinstance(value, Either):
-            return [i for w in value.ways for i in self.items(w)]
-        if isinstance(value, (list, tuple)):
-            return list(value)
-        return list(value) if isinstance(value, dict) else [UNSEEN]
+        return list(value)[:FILES] if isinstance(value, (list, dict)) else [None]
 
-    def v_Subscript(self, node, scope):
-        ast, owner = self.ast, self.value(node.value, scope)
-        if isinstance(node.slice, ast.Slice):
-            ends = [self.value(e, scope) if e is not None else None for e in (node.slice.lower, node.slice.upper, node.slice.step)]
-            if isinstance(owner, (list, str)) and not isinstance(owner, Dotted) and all(e is None or isinstance(e, int) for e in ends):
-                return owner[slice(*ends)] if not isinstance(owner, str) or exact(owner) else ANY
-            return owner if isinstance(owner, list) else ANY if isinstance(owner, str) else UNSEEN
-        return self.over(self.item, owner, self.value(node.slice, scope))
-
-    def item(self, owner, key):
+    def v_Subscript(self, node, names):
+        owner = self.value(node.value, names)
+        if isinstance(node.slice, self.ast.Slice):
+            ends = [self.value(e, names) if e is not None else None for e in (node.slice.lower, node.slice.upper)]
+            return owner[ends[0]:ends[1]] if isinstance(owner, list) and all(isinstance(e, (int, type(None))) for e in ends) else None
+        key = self.value(node.slice, names)
         if owner == "os.environ" and isinstance(key, str):
-            return self.environ(key)
+            return self.reader.named(key, None, self.world)
         if isinstance(owner, dict):
-            return owner[key] if isinstance(key, (str, int)) and key in owner else either(list(owner.values())) if owner else UNSEEN
-        if isinstance(owner, (list, str)) and not isinstance(owner, Dotted) and isinstance(key, int) and -len(owner) <= key < len(owner):
-            return owner[key]
-        return either(owner) if isinstance(owner, list) and owner else UNSEEN
+            return owner.get(key) if isinstance(key, (str, int)) else None
+        return owner[key] if isinstance(owner, list) and isinstance(key, int) and -len(owner) <= key < len(owner) else None
 
-    def environ(self, name, other=UNSEEN):
-        value = self.reader.named(name, None, self.world)
-        return value if isinstance(value, str) else other
-
-    def v_Attribute(self, node, scope):
-        return self.over(self.attribute, self.value(node.value, scope), node.attr)
-
-    def attribute(self, owner, name):
+    def v_Attribute(self, node, names):
+        owner, name = self.value(node.value, names), node.attr
         if isinstance(owner, Dotted):
-            whole = Dotted(owner + "." + name)
-            return list(self.argv) if whole == "sys.argv" else slashes(os.sep) if whole in ("os.sep", "os.path.sep") else whole
-        if isinstance(owner, Thing):
-            return owner.find(name)
-        if isinstance(owner, str):  # also what os.scandir gives, whose .path is the path
-            if name in ("name", "stem", "suffix"):
-                whole = base(self.reader.slashes(owner)).replace(ANY, PART)
-                stem, dot, end = whole.rpartition(".")
-                stem, dot = (stem, dot) if stem else (whole, "")
-                return whole if name == "name" else stem if name == "stem" else dot + end if dot else "" if exact(whole) else UNSEEN
-            if name == "parent":
-                return PathText(self.parent(owner))
-            if name == "parents":
-                above = [self.parent(owner)]
-                while above[-1] not in ("/", ".", ANY) and len(above) < 40:
-                    above.append(self.parent(above[-1]))
-                return [PathText(a) for a in above]
-            if name == "parts":
-                return [p for p in self.reader.slashes(owner).split("/") if p]
-            if name == "path":
-                return str(owner)
-        return UNSEEN
+            return {"sys.argv": list(self.argv), "sys.path": [self.parent(self.argv[0])]}.get(owner + "." + name, Dotted(owner + "." + name))
+        if not isinstance(owner, str):
+            return None
+        whole = base(self.reader.slashes(owner)).replace(ANY, PART)
+        stem, dot, end = whole.rpartition(".")
+        return {"name": whole, "stem": stem or whole, "suffix": dot + end if stem else "", "parent": self.parent(owner), "path": str(owner),
+                "parts": [p for p in self.reader.slashes(owner).split("/") if p]}.get(name)
 
     def parent(self, path):
         head, sign, tail = self.reader.slashes(path).rstrip("/").rpartition("/")
@@ -3769,443 +3481,221 @@ class Python:
 
     # ---- calls
 
-    def v_Call(self, node, scope):
-        ast = self.ast
-        args = []
-        for one in node.args:
-            if isinstance(one, ast.Starred):
-                args += self.items(self.value(one.value, scope))
-            else:
-                args.append(self.value(one, scope))
-        names = {k.arg: self.value(k.value, scope) for k in node.keywords}
-        if None in names:
-            more = names.pop(None)
-            names.update(more if isinstance(more, dict) else {})
-        if isinstance(node.func, ast.Attribute):
-            owner = self.value(node.func.value, scope)
-            results = []
-            for way in ways(owner):
-                if isinstance(way, Dotted):
-                    results.append(self.by_name(Dotted(way + "." + node.func.attr), args, names, node))
-                elif isinstance(way, Thing) and way.find(node.func.attr) is not UNSEEN:
-                    results.append(self.enter(way.find(node.func.attr), args, names, way))
-                else:
-                    results.append(self.method(way, node.func.attr, args, names, node))
-            return either(results)
-        return either([self.by_name(f, args, names, node) if isinstance(f, Dotted) else self.enter(f, args, names)
-                       for f in ways(self.value(node.func, scope))])
+    def v_Call(self, node, names):
+        args = self.v_List(self.ast.List(node.args), names)
+        given = {k.arg: self.value(k.value, names) for k in node.keywords}
+        if isinstance(node.func, self.ast.Attribute):
+            owner = self.value(node.func.value, names)
+            if not isinstance(owner, Dotted):
+                return self.method(owner, node.func.attr, args, given)
+        what = self.value(node.func, names)
+        return self.by_name(what, args, given) if isinstance(what, Dotted) else self.enter(what, args, given)
 
-    def enter(self, function, args, names, owner=None):
-        """Follow a call of a function of this program, or the making of an object of one of its classes."""
-        if isinstance(function, Thing):
-            made = Thing(function)
-            if isinstance(function.find("__init__"), Function):
-                self.enter(function.find("__init__"), args, names, made)
-            return made
+    def enter(self, function, args, given):
+        """Follow a call of a function of this program."""
         if not isinstance(function, Function) or self.depth > 8 or function.used > CALLS:
-            return UNSEEN
-        node, scope, function.used = function.node, Scope(function.scope), function.used + 1
-        spec, given = node.args, list(args)
-        decorated = [getattr(d, "id", "") for d in getattr(node, "decorator_list", [])]
-        if owner is not None and "staticmethod" not in decorated:
-            given.insert(0, owner)
+            return None
+        function.used += 1
+        node, names, spec = function.node, function.names.new_child(), function.node.args
         plain = [a.arg for a in spec.posonlyargs + spec.args]
-        named = [(a.arg, d) for a, d in zip(spec.kwonlyargs, spec.kw_defaults) if d]
-        for name, node_ in list(zip(reversed(plain), reversed(spec.defaults))) + named:
-            scope.names[name] = self.value(node_, function.scope)
-        for name in plain + [a.arg for a in spec.kwonlyargs]:
-            scope.names.setdefault(name, UNSEEN)
-        scope.names.update(zip(plain, given))
+        names.update(dict.fromkeys(plain + [a.arg for a in spec.kwonlyargs]))
+        for name, value in [*zip(reversed(plain), reversed(spec.defaults)), *zip([a.arg for a in spec.kwonlyargs], spec.kw_defaults)]:
+            names[name] = self.value(value, function.names) if value else None
+        names.update(zip(plain, args))
+        names.update((k, v) for k, v in given.items() if k in names.maps[0])
         if spec.vararg:
-            scope.names[spec.vararg.arg] = given[len(plain):]
-        if spec.kwarg:
-            scope.names[spec.kwarg.arg] = {k: v for k, v in names.items() if k not in scope.names}
-        scope.names.update((k, v) for k, v in names.items() if k in scope.names)
+            names[spec.vararg.arg] = args[len(plain):]
         if isinstance(node, self.ast.Lambda):
-            return self.value(node.body, scope)
-        before, self.returns, self.depth = self.returns, [], self.depth + 1
-        try:
-            self.body(node.body, scope)
-        except Leaves as left:
-            if left.how == "return":
-                self.returns.append(left.value)
-        found, self.returns, self.depth = self.returns, before, self.depth - 1
-        if function.gives is None:  # looked up once: does it yield?
-            function.gives = any(isinstance(n, (self.ast.Yield, self.ast.YieldFrom)) for n in self.ast.walk(node))
-        if function.gives:
-            return [i for f in found for i in self.items(f)]
-        return either(found) if found else None
+            return self.value(node.body, names)
+        before, self.given, self.depth = self.given, [], self.depth + 1
+        self.body(node.body, names)
+        found, self.given, self.depth = self.given, before, self.depth - 1
+        return found[0] if found and all(f == found[0] for f in found) else None
 
     def write(self, target, kind="write", tree=False):
-        for way in ways(target):
-            if isinstance(way, str) and not isinstance(way, Dotted) and way != ANY:
-                self.reader.write(way, self.world, kind, tree)
-            elif way is not None and not isinstance(way, int):
-                self.blind = True
+        """A target whose beginning nobody knows is judged as if it began here, and every other path in the program counts too."""
+        if isinstance(target, str) and not isinstance(target, Dotted):
+            self.blind = self.blind or target[:1] == ANY
+            if target.strip(ANY + "/"):
+                self.reader.write(target.lstrip(ANY + "/") if target[0] == ANY else target, self.world, kind, tree)
+        elif not isinstance(target, int):  # a number is a file that is open already
+            self.blind = True
 
     def opened(self, target, mode):
-        """open(target, mode): a write when the mode says so. Gives an object whose text is what the file holds."""
-        for way in ways(mode):
-            if way is UNSEEN or isinstance(way, str) and re.search("[wax+]", way) and len(way) < 5:
-                self.write(target)
-                return Thing()
-        held = Thing()
-        held.names["text"] = self.held(target)
-        return held
+        """open(target, mode): a write when the mode says so."""
+        if not isinstance(mode, str) or re.search("[wax+]", mode):
+            self.write(target)
 
-    def held(self, target):
-        """What a file holds, when it is known which one."""
-        return self.reader.content(target, self.world) if isinstance(target, str) and exact(target) else ANY
-
-    def method(self, owner, name, args, names, node):
-        """A call owner.name(...) on a value: a path, a text, a list, or something that is not known."""
-        first, reader = args[0] if args else UNSEEN, self.reader
-        if isinstance(owner, Thing) and name in ("read", "readlines", "readline") and "text" in owner.names:
-            text = owner.names["text"]
-            return text if name == "read" else [line for line in text.splitlines(True)] if exact(text) else [ANY]
-        if name in self.WRITERS and (isinstance(owner, str) or owner is UNSEEN):
-            self.write(owner)
-            return None
-        if name in ("unlink", "rmdir") and (isinstance(owner, str) or owner is UNSEEN):
-            self.write(owner, "gone")
-            return None
-        if name in ("rename", "replace") and len(args) == 1 and (isinstance(owner, str) or owner is UNSEEN):
+    def method(self, owner, name, args, given):
+        """A call owner.name(...) on a text, a path, a list, or something that is not known."""
+        first = args[0] if args else None
+        path = owner is None or isinstance(owner, str)
+        if name in ("write_text", "write_bytes", "touch", "symlink_to", "hardlink_to") and path:
+            return self.write(owner)
+        if name in ("unlink", "rmdir") and path:
+            return self.write(owner, "gone")
+        if name in ("rename", "replace") and len(args) == 1 and path:
             self.write(owner, "gone", True)
             self.write(first)
             return first
-        if name in ("symlink_to", "hardlink_to", "link_to"):
-            self.write(owner)
-            return None
-        if name == "open" and (isinstance(owner, PathText) or owner is UNSEEN and isinstance(first, str) and re.fullmatch("[rwaxbt+]{1,3}", first)):
-            return self.opened(owner, names.get("mode", args[0] if args else "r"))
+        if name == "open" and (isinstance(owner, str) or isinstance(first, str) and re.fullmatch("[rwaxbt+]{1,3}", first)):
+            return self.opened(owner, given.get("mode", first if args else "r"))
         if name in ("extractall", "extract"):
-            self.write(self.join(names.get("path", args[-1] if args and (name == "extractall" or len(args) > 1) else "."), SOME))
-            return None
-        if name in self.SAVERS and (isinstance(names.get("path", first), str) or isinstance(first, Either)):
-            self.write(names.get("path", first))
-            return None
+            return self.write(self.join(given.get("path", args[-1] if args and (name == "extractall" or len(args) > 1) else "."), SOME))
+        if name in self.SAVERS and isinstance(given.get("path", first), str):
+            return self.write(given.get("path", first))
         if isinstance(owner, dict):
-            if name == "items":
-                return [[k, v] for k, v in owner.items()]
-            if name in ("values", "keys"):
-                return list(getattr(owner, name)())
-            if name in ("get", "pop", "setdefault"):
-                return self.over(self.item, owner, first) if isinstance(first, str) and first in owner else args[1] if len(args) > 1 else None
-            if name == "update" and isinstance(first, dict):
-                owner.update(first)
-            return UNSEEN
+            return ([[k, v] for k, v in owner.items()] if name == "items" else list(owner.values()) if name == "values" else list(owner)
+                    if name == "keys" else owner.get(first, args[1] if len(args) > 1 else None) if name == "get" and isinstance(first, str) else None)
         if isinstance(owner, list):
             if name in ("append", "add"):
                 owner.append(first)
             elif name in ("extend", "update"):
                 owner.extend(self.items(first))
-            elif name == "insert" and len(args) > 1:
-                owner.insert(0, args[1])
-            elif name == "copy":
-                return list(owner)
-            elif name == "pop":
-                return either(owner) if owner else UNSEEN
-            return UNSEEN
-        if not isinstance(owner, str) or isinstance(owner, Dotted):
-            return UNSEEN
+            return None
+        if not isinstance(owner, str):
+            return None
         if name in ("glob", "rglob", "iterdir"):
             return self.found(owner, "*" if name == "iterdir" else text_of(first), name == "rglob")
-        if name in ("read_text", "read_bytes"):
-            return self.held(owner)
         if name == "joinpath":
-            return PathText(self.join(owner, *args))
-        if name in ("with_suffix", "with_name", "with_stem"):
-            head, sign, tail = reader.slashes(owner).rpartition("/")
-            stem, dot, end = tail.rpartition(".")
-            stem, end = (stem, dot + end) if stem else (tail, "")
-            new = text_of(first)
-            return PathText(head + sign + {"with_suffix": stem + new, "with_name": new, "with_stem": new + end}[name])
-        if name in ("resolve", "absolute", "expanduser"):
-            return PathText(self.absolute(owner))
-        if name in ("as_posix", "__str__", "decode", "encode"):
-            return str(owner)
-        if name == "relative_to" and isinstance(first, str):
-            whole, top = norm(self.absolute(owner)), norm(self.absolute(first))
-            return PathText(whole[len(top):].strip("/") or ".") if whole.startswith(top) else UNSEEN
-        if name in ("is_file", "is_dir"):
-            path = self.absolute(owner)
-            folder = os.path.isdir(path) if exact(path) and os.path.exists(path) else None
-            return UNSEEN if folder is None else folder == (name == "is_dir")
+            return self.join(owner, *args)
+        if name in ("with_suffix", "with_name"):
+            head, sign, tail = self.reader.slashes(owner).rpartition("/")
+            return head + sign + (tail.rpartition(".")[0] or tail if name == "with_suffix" else "") + text_of(first)
+        if name in ("resolve", "absolute", "expanduser", "as_posix", "encode", "decode"):
+            return self.absolute(owner) if name in ("resolve", "absolute", "expanduser") else owner
         if name == "join":
-            given = [text_of(i) for i in self.items(first)] if isinstance(first, (list, tuple)) else [ANY]
-            return owner.join(given) if not self.grows(len(given), given + [owner]) else ANY
-        if name == "format":
-            values = list(args)
-            if self.grows(owner.count("{"), values + list(names.values())):
-                return ANY
-
-            def put_in(m):
-                key = m.group(1)
-                value = (names[key] if key in names else args[int(key)] if re.fullmatch("[0-9]{1,3}", key) and int(key) < len(args)
-                         else values.pop(0) if not key and values else UNSEEN)
-                return self.formed(value, m.group(2)[1:]) if m.group(2) else text_of(value)
-            return re.sub(r"\{(\w*)([^{}\w][^{}]*)?\}", put_in, owner)
-        if name in self.PURE and not names:
-            if any(isinstance(a, int) and abs(a) > LONGEST for a in args):
-                return ANY
-            if name in ("replace", "expandtabs") and self.grows(len(owner), args[1:] or args):
-                return ANY
-            if exact(owner) and all(isinstance(a, (str, int)) and exact(text_of(a)) for a in args):
-                try:
-                    done = getattr(str(owner), name)(*(str(a) if isinstance(a, str) else a for a in args))
-                    return list(done) if isinstance(done, tuple) else done if not isinstance(done, str) or len(done) <= LONGEST else ANY
-                except (TypeError, ValueError):
-                    return UNSEEN
-            if name in ("startswith", "endswith") and isinstance(first, str) and exact(first):
-                end = owner[-len(first):] if name == "endswith" else owner[:len(first)]
-                return UNSEEN if not exact(end) else end == first
-            return owner if name in ("strip", "lstrip", "rstrip") else ANY if name in ("replace", "lower", "upper") else UNSEEN
-        return UNSEEN
+            texts = [text_of(i) for i in self.items(first)]
+            return owner.join(texts) if sum(map(len, texts)) + len(owner) * len(texts) < LONGEST else ANY
+        small = len(owner) * max(1, len(text_of(args[-1]) if args else "")) < LONGEST
+        if small and hasattr(str, name) and known(owner) and known(args) and not given:
+            try:
+                done = getattr(str(owner), name)(*args)
+            except (TypeError, ValueError):
+                return None
+            return list(done) if isinstance(done, tuple) else done if not isinstance(done, str) or len(done) <= LONGEST else ANY
+        return ANY if hasattr(str, name) and name[:2] != "is" and not name.endswith("with") else None
 
     def absolute(self, path):
-        path = os.path.expanduser(path) if path[:1] == "~" else path
-        return self.reader.place(path, self.world)
+        return norm(self.reader.place(os.path.expanduser(path) if path[:1] == "~" else path, self.world))
 
-    def found(self, top, pattern_, deep):
-        """What Path.glob, rglob and glob.glob give."""
-        whole, top = self.absolute(top), top if top != "." else ""
-        lead = top.rstrip("/") + "/" if top else ""
-        deep = deep or "**" in pattern_
-        name = pattern_.rpartition("/")[2]
-        if not exact(whole) or not exact(pattern_) or not os.path.isdir(whole) or "/" in pattern_.replace("**/", ""):
-            signs = pattern_.replace("**", DEEP).replace("*", STAR).replace("?", ONE)
-            return [PathText(lead + (DEEP + "/" if deep and DEEP not in signs else "") + signs)]
-        done = []
-        for entry in self.reader.walk(whole, lambda *_: deep):
-            if entry is None:
-                return done + [PathText(lead + SOME)]
-            if fitting(entry[1], name):
-                done.append(PathText(lead + entry[0]))
+    def found(self, top, wanted, deep):
+        """What Path.glob, rglob and glob.glob give: the files that are there, and the pattern itself for those that will be."""
+        whole, lead = self.absolute(top), top.rstrip("/") + "/" if top != "." else ""
+        deep, name = deep or "**" in wanted, wanted.rpartition("/")[2]
+        done = [lead + (DEEP + "/" if deep else "") + wanted.replace("**/", "").replace("**", "*").replace("*", STAR).replace("?", ONE)]
+        if exact(whole) and exact(wanted) and "/" not in wanted.replace("**/", "") and os.path.isdir(whole):
+            done += [lead + (entry[0] if entry else SOME) for entry in self.reader.walk(whole, lambda *_: deep)
+                     if not entry or fitting(entry[1], name)]
         return done
 
-    def by_name(self, name, args, names, node):
+    def by_name(self, name, args, given):
         """A call of something that belongs to a module, or of one of Python's own functions."""
         reader, world = self.reader, self.world
-        first, second = (list(args) + [UNSEEN, UNSEEN])[:2]
-        last_ = name.rpartition(".")[2]
-        head = name.partition(".")[0]
-        if name in ("builtins.open", "io.open", "codecs.open", "gzip.open", "bz2.open", "lzma.open", "zipfile.ZipFile", "tarfile.open"):
-            return self.over(self.opened, names.get("file", first), names.get("mode", second if len(args) > 1 else "r"))
-        if name == "os.open":
-            if node is None or re.search("O_(?:WRONLY|RDWR|CREAT|APPEND|TRUNC)", self.ast.unparse(node)):
-                self.write(first)
-            return UNSEEN
-        if head in ("os", "shutil", "nt", "posix"):
+        first, second = (list(args) + [None, None])[:2]
+        head, last_ = name.partition(".")[0], name.rpartition(".")[2]
+        if name in ("builtins.open", "io.open", "codecs.open", "gzip.open", "zipfile.ZipFile", "tarfile.open"):
+            return self.opened(given.get("file", first), given.get("mode", second if len(args) > 1 else "r"))
+        if head in ("os", "shutil"):
             if last_ in ("remove", "unlink", "rmdir", "removedirs", "rmtree"):
-                self.write(first, "gone", last_ == "rmtree")
-                return None
-            if last_ in ("rename", "renames", "replace", "move"):
-                self.write(first, "gone", True)
-                self.over(lambda a, b: self.copied(a, b, last_ == "move", True), first, second)
-                return second
-            if last_ in ("copy", "copy2", "copyfile", "copytree"):
-                to = names.get("dst", second)
-                self.over(lambda a, b: self.copied(a, b, last_ in ("copy", "copy2"), last_ == "copytree"), names.get("src", first), to)
-                return to
-            if last_ in ("symlink", "link"):
-                self.write(second)
-                return None
-            if last_ == "truncate":
-                self.write(first)
-                return None
-            if last_ == "unpack_archive":
-                self.write(self.join(names.get("extract_dir", second if len(args) > 1 else "."), SOME))
-                return None
+                return self.write(first, "gone", last_ == "rmtree")
+            if last_ in ("rename", "renames", "replace", "move", "copy", "copy2", "copyfile", "copytree"):
+                source, to, tree = given.get("src", first), given.get("dst", second), last_ not in ("copy", "copy2", "copyfile")
+                if tree and last_ != "copytree":
+                    self.write(source, "gone", True)
+                if not isinstance(source, str) or not isinstance(to, str) or ANY in (source[:1], to[:1]):
+                    return self.write(to)
+                to = self.join(to, base(reader.slashes(source))) if last_ in ("move", "copy", "copy2") and reader.folder(to, world) else to
+                return reader.write(to, world, "write", tree, self.absolute(source) if tree else None)
+            if last_ in ("symlink", "link", "truncate"):
+                return self.write(first if last_ == "truncate" else second)
             if name == "os.chdir":
-                world.cwd = norm(self.absolute(text_of(first))) if isinstance(first, str) else ANY
-                return None
-            if name in ("os.getcwd", "os.getcwdb"):
-                return world.cwd
-            if name in ("os.getenv", "os.environ.get"):
-                return self.environ(first, second if len(args) > 1 else None) if isinstance(first, str) else UNSEEN
+                world.cwd = self.absolute(first) if isinstance(first, str) else ANY
             if name in ("os.system", "os.popen"):
                 self.shell(first)
-                return UNSEEN
-            if re.match("exec|spawn|posix_spawn", last_):
-                given = [a for a in args if isinstance(a, (str, list))]
-                listed = next((a for a in given if isinstance(a, list)), given[1:])
-                self.command(listed, None)
-                return UNSEEN
-            if name == "os.walk":
-                return self.walked(first)
-            if name in ("os.listdir", "os.scandir"):
-                found = self.found(text_of(first) if args else ".", "*", False)
-                return found if name == "os.scandir" else [base(f) for f in found]
-            if name.startswith("os.path."):
-                return self.over(lambda *a: self.path(last_, a), *args)
-            return UNSEEN
+            if name in ("os.listdir", "os.scandir", "os.walk"):
+                found = self.found(text_of(first) if args else ".", "*", last_ == "walk")
+                return [base(f) for f in found] if last_ == "listdir" else found if last_ == "scandir" else [
+                    [self.parent(f), [base(f)], [base(f)]] for f in found]
+            if last_ in ("getenv", "get") and isinstance(first, str):
+                return reader.named(first, None, world) or (second if len(args) > 1 else None)
+            return world.cwd if last_ == "getcwd" else self.path(last_, args) if name.startswith("os.path.") else None
         if head == "subprocess":
-            if last_ in ("run", "call", "check_call", "check_output", "Popen", "getoutput", "getstatusoutput"):
-                given = names.get("args", first)
-                cwd = names.get("cwd")
-                inner = world.cwd
-                world.cwd = norm(self.absolute(text_of(cwd))) if isinstance(cwd, str) else inner if cwd is None or "cwd" not in names else ANY
-                stdin = names.get("input")
-                for way in ways(given):
-                    if isinstance(way, list):
-                        self.command(way, stdin if isinstance(stdin, str) else None)
-                    elif isinstance(way, str) and (self.truth(names.get("shell", False)) is not False or last_[:3] == "get"):
-                        self.shell(way)
-                    elif isinstance(way, str):
-                        self.command([way], None)
-                world.cwd = inner
-            return UNSEEN
-        if head == "pathlib" or name in ("Path", "PurePath"):
-            if last_ == "cwd":
-                return PathText(world.cwd)
-            if last_ == "home":
-                return PathText(reader.home(world))
-            return self.over(lambda *a: PathText(self.join(*a) or "."), *args) if args else PathText(".")
-        if head == "glob" and last_ in ("glob", "iglob") and isinstance(first, str):
-            folder, _, pattern_ = reader.slashes(first).rpartition("/")
-            m = re.match(r"([^*?\[]*)/(.*)", first)
-            folder, pattern_ = (m.group(1) or "/", m.group(2)) if m else (".", first)
-            return [str(f) for f in self.found(folder, pattern_, False)]
+            what, cwd, before = given.get("args", first), given.get("cwd"), world.cwd
+            world.cwd = self.absolute(cwd) if isinstance(cwd, str) else ANY if "cwd" in given else before
+            if isinstance(what, list):
+                self.command(what, given.get("input"))
+            elif isinstance(what, str):
+                self.shell(what)
+            world.cwd = before
+            return None
+        if head == "pathlib":
+            return world.cwd if last_ == "cwd" else reader.home(world) if last_ == "home" else self.join(*args) or "."
+        if head == "glob" and isinstance(first, str):
+            m = re.match(r"([^*?\[]*)/(.*)", reader.slashes(first))
+            return self.found(*((m.group(1) or "/", m.group(2)) if m else (".", first)), False)
         if head == "tempfile":
-            if last_ in ("mkstemp", "NamedTemporaryFile", "TemporaryFile", "mktemp"):
-                made = Thing()
-                made.names["name"] = temp() + "/" + PART
-                return [UNSEEN, temp() + "/" + PART] if last_ == "mkstemp" else made if last_ != "mktemp" else temp() + "/" + PART
-            return temp() + ("" if last_ == "gettempdir" else "/" + PART)
-        if head == "fileinput" and self.truth(names.get("inplace", False)):
-            for one in self.items(names.get("files", first)) if not isinstance(names.get("files", first), str) else [names.get("files", first)]:
-                self.write(one)
-            return [UNSEEN]
-        if name in ("runpy.run_path", "runpy.run_module"):
-            tool = reader.tool(text_of(first) if last_ == "run_path" else text_of(first).replace(".", "/") + ".py", world)
-            if tool:
-                reader.start(tool, [arg(text_of(first))] + [arg(text_of(a)) for a in self.argv[1:]], world, reader.inside)
-            return UNSEEN
+            made = temp() + ("" if last_ == "gettempdir" else "/" + PART)
+            return [None, made] if last_ == "mkstemp" else made
         if head in ("urllib", "requests", "httpx", "http"):
-            reader.api("\n".join(text_of(a) for a in list(args) + list(names.values())))
-            if last_ == "urlretrieve":
-                self.write(second)
-            return UNSEEN
-        if last_ in self.SAVERS and isinstance(names.get("path", first), str) and head not in ("json", "builtins"):
-            self.write(names.get("path", first))
-            return UNSEEN
-        if last_ in ("main", "emit") and head in self.modules():
-            self.studio(head, last_, args, names)
-            return UNSEEN
-        return self.own(last_, args, names) if head == "builtins" else UNSEEN
+            reader.api("\n".join(text_of(a) for a in args + list(given.values())))
+            return self.write(second) if last_ == "urlretrieve" else None
+        if last_ in self.SAVERS and isinstance(given.get("path", first), str) and head != "json":
+            return self.write(given.get("path", first))
+        if last_ in ("main", "emit", "run_path") and head in ("runpy",) + self.modules():
+            return self.studio(head, last_, args, given)
+        return self.own(last_, args) if head == "builtins" else None
 
     def modules(self):
         """The names of the studio's tools, when this program can load them."""
-        if "tools" not in self.text and not self.world.cwd.endswith("/tools"):
-            return ()
         try:
-            return [n[:-3] for n in os.listdir(os.path.join(HOME, "tools")) if n.endswith(".py")]
+            return tuple(n[:-3] for n in os.listdir(os.path.join(HOME, "tools")) if n.endswith(".py")) if (
+                "tools" in self.text or self.world.cwd.endswith("/tools")) else ()
         except OSError:
             return ()
 
-    def studio(self, tool, call, args, names):
+    def studio(self, tool, call, args, given):
         """One of the studio's tools is used from inside: nobody can put --as there."""
-        if call == "emit":
-            given = ["emit", "--type", text_of(names.get("type", args[0] if args else UNSEEN))]
-            tool = "studio_events"
+        if call == "run_path":
+            tool = self.reader.tool(text_of(args[0] if args else None), self.world)
+            words = list(self.argv[1:])
+        elif call == "emit":
+            tool, words = "studio_events", ["emit", "--type", text_of(given.get("type", args[0] if args else None))]
         else:
-            given = [text_of(a) for a in self.items(args[0])] if args and isinstance(args[0], list) else [ANY]
-        self.reader.start(tool, [arg(tool)] + [arg(g) for g in given], self.world, self.reader.inside)
+            words = [text_of(a) for a in self.items(args[0])] if args and isinstance(args[0], list) else [ANY]
+        if tool:
+            self.reader.start(tool, [arg(tool)] + [arg(w) for w in words], self.world, self.reader.inside)
 
-    def own(self, name, args, names):
-        first = args[0] if args else UNSEEN
-        if name in ("sorted", "list", "set", "tuple", "reversed", "iter"):
-            return self.items(first) if args and not isinstance(first, str) else [] if not args else [ANY]
-        if name == "filter" and len(args) > 1:
-            return self.items(args[1])
-        if name == "map" and len(args) > 1:
-            return [self.enter(first, [i], {}) if isinstance(first, Function) else self.by_name(first, [i], {}, None) if isinstance(first, Dotted)
-                    and first not in ("builtins.open",) else UNSEEN for i in self.items(args[1])]
+    def own(self, name, args):
+        first = args[0] if args else None
+        if name in ("sorted", "list", "set", "tuple", "reversed"):
+            return self.items(first) if args else []
         if name == "enumerate":
-            return [[UNSEEN, i] for i in self.items(first)]
+            return [[None, i] for i in self.items(first)]
         if name == "zip":
-            return [list(row) for row in zip(*(self.items(a) for a in args))]
-        if name == "range":
-            return [PART]
-        if name == "next":
-            return either(self.items(first)) if self.items(first) else UNSEEN
-        if name in ("str", "repr", "int"):
-            return self.over(lambda a: text_of(a) if name == "str" else UNSEEN, first) if args else ""
-        if name == "len":
-            return len(first) if isinstance(first, (list, dict)) else UNSEEN
-        if name == "__import__":
-            return Dotted(first) if isinstance(first, str) else UNSEEN
-        if name == "dict":
-            return dict(first if isinstance(first, dict) else {}, **names)
-        if name in ("exec", "eval") and isinstance(first, str) and MARKS.sub("", first):
-            for tool in [t for t in self.modules() if "/%s.py" % t in self.text or '"%s.py"' % t in self.text]:
-                self.reader.start(tool, [arg(tool)] + [arg(text_of(a)) for a in self.argv[1:]], self.world, self.reader.inside)
-                return UNSEEN
-            self.reader.python(first, self.argv, self.world, self.reader.inside)
-        return UNSEEN
+            return [list(row) for row in zip(*map(self.items, args))]
+        return text_of(first) if name == "str" else len(first) if name == "len" and isinstance(first, (list, dict)) else None
 
     def path(self, name, args):
         """os.path.name(...)"""
-        texts = [text_of(a) for a in args]
-        if not texts:
-            return UNSEEN
-        if name == "join":
-            return self.join(*texts)
-        if name in ("abspath", "realpath"):
-            return norm(self.absolute(texts[0]))
-        if name == "expanduser":
-            return self.absolute(texts[0]) if texts[0][:1] == "~" else texts[0]
-        if name == "normpath":
-            return norm(texts[0])
-        if name == "dirname":
-            head = self.parent(texts[0])
-            return "" if head == "." else head
-        if name == "basename":
-            return base(self.reader.slashes(texts[0])).replace(ANY, PART)
-        if name in ("splitext", "split"):
-            head, sign, tail = texts[0].rpartition("." if name == "splitext" else "/")
-            return ([head, sign + tail] if head and "/" not in tail else [texts[0], ""]) if name == "splitext" else [head, tail]
-        if name in ("isdir", "isfile"):
-            return self.method(PathText(texts[0]), "is_dir" if name == "isdir" else "is_file", [], {}, None)
-        return ANY if name in ("relpath", "commonpath") else UNSEEN
-
-    def walked(self, top):
-        """What os.walk gives: for each folder its path, the folders and the files in it."""
-        if not isinstance(top, str):
-            return [[UNSEEN, [], [UNSEEN]]]
-        whole, rows = self.absolute(top), {"": ([], [])}
-        if not exact(whole) or not os.path.isdir(whole):
-            return [[top.rstrip("/") + "/" + DEEP, [], [STAR]]]
-        for entry in self.reader.walk(whole):
-            if entry is None:
-                return [[top.rstrip("/") + "/" + (k or "."), d, f] for k, (d, f) in rows.items()] + [[top.rstrip("/") + "/" + SOME, [], [STAR]]]
-            rows.setdefault(entry[0].rpartition("/")[0], ([], []))[0 if entry[3] else 1].append(entry[1])
-            if entry[3]:
-                rows.setdefault(entry[0], ([], []))
-        return [[top + ("/" + k if k else ""), d, f] for k, (d, f) in rows.items()]
-
-    def copied(self, source, to, into, tree):
-        if isinstance(source, str) and isinstance(to, str) and ANY not in (source, to):
-            if into and (self.reader.folder(to, self.world) or not exact(to)):
-                to = self.join(to, base(self.reader.slashes(source)))
-            self.reader.write(to, self.world, "write", tree, self.absolute(source) if tree else None)
-        else:
-            self.write(to)
+        first = text_of(args[0] if args else None)
+        if name in ("join", "abspath", "realpath", "expanduser", "normpath", "dirname"):
+            return self.join(*args) if name == "join" else self.absolute(first) if name in ("abspath", "realpath") or first[:1] == "~" else (
+                {"dirname": self.parent(first).replace(".", "") if first[:1] != "." else self.parent(first)}.get(name, first))
+        return base(self.reader.slashes(first)).replace(ANY, PART) if name == "basename" else [
+            first.rpartition(".")[0] or first, ""] if name == "splitext" else None
 
     def shell(self, text):
-        for way in ways(text):
-            if isinstance(way, str):
-                self.reader.bash(way, [self.world.copy(out="")], None, "a Python program")
+        if isinstance(text, str):
+            self.reader.bash(text, [self.world.copy(out="")], None, "a Python program")
 
     def command(self, words, stdin):
         """A list of words that is started as a program."""
-        words = [arg(text_of(w)) for w in words]
+        words = [arg("python" if w == "sys.executable" else text_of(w)) for w in words]
+        if words and words[0] == ANY and "sys.executable" in self.text:
+            words[0] = arg("python")
         if words:
-            words[0] = arg(words[0]) if words[0] != "sys.executable" else arg("python")
-            for i, w in enumerate(words):
-                if w == ANY and i == 0:
-                    words[0] = arg("python" if "sys.executable" in self.text else ANY)
-            self.reader.process(words, self.world, stdin)
+            self.reader.process(words, self.world, stdin if isinstance(stdin, str) else None)
 
 
 # ---------------------------------------------------------------- PowerShell
