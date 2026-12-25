@@ -13,7 +13,7 @@ import request_schema  # noqa: E402
 import ticket  # noqa: E402
 
 STAGE_LIST = "concept, slice, milestone, release"
-MEND = ("; the person deletes this entry by hand, or renames it to the part's new id "
+MEND = ("; once the person says so, delete this entry, or rename it to the part's new id "
         "(python tools/game_map.py affected lists every one)")
 DONE_SHAPE = "'done' must be null or {stage: one of %s; seq: a whole number, 0 or more}" % STAGE_LIST
 

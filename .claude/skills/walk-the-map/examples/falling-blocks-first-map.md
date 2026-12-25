@@ -4,8 +4,9 @@ The conversation is written by hand to show its shape. The commands and their ou
 from a real run of `tools/game_map.py` and `tools/request.py` on 2026-12-25 against a game
 scaffolded from the template at `games/block-drop`, in the studio's own folder.
 
-Setup: `games/block-drop`, scaffolded from the template a minute ago. Every part of the map
-is undecided. The person has never made a game.
+Setup: `games/block-drop`, scaffolded from the template a minute ago and committed. Every part
+of the map is undecided. The person has never made a game. The studio runs on their own
+computer, not in a cloud session.
 
 ## Before the first message
 
@@ -98,9 +99,9 @@ it", "open it" or "ask me".
 **Skill:** **The idea in two lines, and who it is for** waits for you; come back to it with
 /map. Now the parts, one at a time, one stage at a time. "Decide later" is a normal answer, above
 all for the later stages, which nobody has to settle now. You can stop at any point by
-saying so, and nothing is lost: every part not yet asked stays decide later and is asked
-about next time. **What the player does over and over.** *(what, why.)* Every game needs
-this one. Shall I put it on your list: yes, or decide later?
+saying so: what you answered by then is kept, and every part not yet asked stays decide later
+and is asked about next time. **What the player does over and over.** *(what, why.)* Every game
+needs this one. Shall I put it on your list: yes, or decide later?
 
 **Person:** yes, it needs that
 
@@ -138,8 +139,14 @@ kill-criteria: not needed
 reason: it's a weekend toy for my kids, we stop when they get bored of it
 ```
 
-**Skill:** Recorded as not needed, with your reason. That is the first stage: three parts
-needed, one not needed, one still undecided. Go on to the next stage's parts, or stop here?
+```
+git add games/block-drop/game-map.json log/events.jsonl
+git commit -m "block-drop: game map, the first stage"
+```
+
+**Skill:** Recorded as not needed, with your reason. That is the first stage, and it is saved:
+three parts needed, one not needed, one still undecided. Go on to the next stage's parts, or stop
+here?
 
 **Person:** go on
 
@@ -162,10 +169,15 @@ or stop here?
 
 **Person:** stop there. start the controls one
 
-**Skill:** Stopped. Eighteen parts are still undecided and will be asked about next time.
-**Controls that feel right.** *(the part's `what`, one sentence.)* In your own words, what
-should the controls be like in your game? If you are not sure, say so and I will ask easier
-questions.
+```
+git add games/block-drop/game-map.json log/events.jsonl
+git commit -m "block-drop: game map, the controls are needed"
+```
+
+**Skill:** Stopped, and what you decided is saved. Eighteen parts are still undecided and will
+be asked about next time. **Controls that feel right.** *(the part's `what`, one sentence.)* In
+your own words, what should the controls be like in your game? If you are not sure, say so and
+I will ask easier questions.
 
 **Person:** the piece should slide left and right when I hold the arrow keys and fall faster when I hold down
 
@@ -189,10 +201,16 @@ skipping the ones the answer above already settles, one per message.
 
 **Person:** that's enough for today
 
-**Skill:** Stopping here. Your request for **Controls that feel right** is saved unfinished as
-R-0001; say `/request R-0001` to carry on. On the map, **Controls that feel right** now shows
-as in progress. Nothing else changed. Next on the map is **The idea in two lines, and who it
-is for**. Type /map at any time to see the map and carry on.
+```
+git add games/block-drop/requests/R-0001.json log/events.jsonl
+git commit -m "block-drop: R-0001 begun"
+```
+
+**Skill:** Stopping here. Everything you decided today is saved. Your request for **Controls
+that feel right** is not finished yet. It is kept as R-0001; say `/request R-0001` to carry on.
+On the map, **Controls that feel right** now shows as in progress. Nothing else changed. Next on
+the map is **The idea in two lines, and who it is for**. Type /map at any time to see the map
+and carry on.
 
 ## What the tool wrote
 
@@ -263,6 +281,9 @@ controls; `request.created` for R-0001 with `data.part` "controls". No `map.done
 - The idea is answered in a document. The skill said where the file is, what a heading is,
   and that it can open the file or write the person's answers in. Its question named its
   three answers. The person asked for neither, so the skill did not touch the file.
+- The marks were committed when the walk was over, and the unfinished request when the person
+  stopped. Only then did the skill call anything saved. In a cloud session it would also have
+  asked whether it may push.
 - When the person stopped the walk, the skill said how many parts were still undecided. The
   person had already picked the next part in the same message, so the skill went to it.
 - The last message names the way back: the unfinished request, and /map for the whole map.

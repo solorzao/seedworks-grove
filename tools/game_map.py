@@ -51,7 +51,7 @@ names, in its game-map.json or on a request or ticket, that the studio map no lo
 game whose game-map.json cannot be read is listed too, as not checked. When studio.json itself
 is missing, cannot be read or has no "projects" list, no game was checked: that is a STOP and
 exit 1, never a clean answer.
-Nothing rewrites a game: the person mends each one by hand.
+Nothing rewrites a game: each one is mended by hand, on the person's word.
 
 Nothing here raises on a missing, unreadable or malformed file: every refusal is a message on
 stderr and exit 1, and a refusal writes nothing.
@@ -111,17 +111,10 @@ def _is_game_dir(project_dir, named=True):
 
 def _in_a_copy(project_dir):
     """True, after a STOP line, in a ticket's copy of the game: a mark made there would go when the copy goes."""
-    game = Path(project_dir).resolve()
-    slug, tid = fc.copy_of(str(game))
-    if not tid:
-        return False
-    beside = Path(str(game).rsplit(".worktrees", 1)[0])
-    own = next((beside / name for name in (game.name, slug) if (beside / name / "game.json").is_file()), None)
-    if own and own.is_relative_to(fc.studio_root()):  # as it is written behind --project-dir
-        own = own.relative_to(fc.studio_root())
-    _stop("%s is the copy of %s, and the game map is kept in the game's own folder%s"
-          % (project_dir, tid, ": " + own.as_posix() if own else ""))
-    return True
+    wrong = ticket.folder_problem(project_dir)
+    if wrong:
+        _stop(wrong.replace("and a ticket is kept", "and the game map is kept"))
+    return wrong is not None
 
 
 def _refuse(project_dir, part, message):

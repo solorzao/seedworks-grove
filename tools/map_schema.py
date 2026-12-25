@@ -21,8 +21,8 @@ those files: tools/game_map.py names them wherever it shows the map, and marks n
 there is one.
 
 `contract_problems` is everything check C28 holds a game to: the studio's map and its guides,
-the game's own file, the done marks against the labelled work, the request and ticket files that
-cannot be read, and every part label.
+the game's own file, the done marks against the labelled work, beside such a file the request and
+ticket files that cannot be read, and every part label.
 
 Python stdlib only.
 """
@@ -64,7 +64,7 @@ _FILE_KEYS = ("map_version", "parts")
 _ENTRY_KEYS = ("needed", "reason", "done")
 _RETIRED = ("rejected", "superseded")  # requests whose work no longer counts
 # How a game is mended after the studio map lost or renamed a part. Nothing does it for the person.
-_MEND = ("the person deletes this entry by hand, or renames it to the part's new id "
+_MEND = ("once the person says so, delete this entry, or rename it to the part's new id "
          "(python tools/game_map.py affected lists every one)")
 
 _SHOWN = 60  # the most characters of a key a problem repeats
@@ -560,8 +560,8 @@ def contract_problems(game_dir, catalog_root=None):
                                 "(%s); finish that work or have the person reopen the part: python "
                                 "tools/game_map.py reopen --project-dir <game> %s"
                                 % (MAP_FILE, row["id"], row["done"]["stage"], ", ".join(row["open"]), row["id"]))
-    problems += ["%s: %s; until it can be read, nobody can tell which part it is about and whether its work is open"
-                 % found for found in unread]
+        problems += ["%s: %s; until it can be read, nobody can tell which part it is about and whether its work is open"
+                     % found for found in unread]
     known = set(part_ids(game_map))
     for record_id, label in labels(requests, tickets):  # every record, whatever its status
         if label not in known:

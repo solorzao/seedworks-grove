@@ -30,8 +30,8 @@ PARTS = ("idea", "controls", "real-look", "known-problems")  # one per stage, in
 STUDIO = "catalog/game-map.json: "
 GAME = "game-map.json: "
 NOT_A_PART = "part 'warp-drive' is not on the game map (catalog/game-map.json)"
-UNKNOWN = GAME + ("part 'warp-drive': is not a part of the studio map; the person deletes this entry by hand, "
-                  "or renames it to the part's new id (python tools/game_map.py affected lists every one)")
+UNKNOWN = GAME + ("part 'warp-drive': is not a part of the studio map; once the person says so, delete this entry, "
+                  "or rename it to the part's new id (python tools/game_map.py affected lists every one)")
 NO_REASON = GAME + "part 'real-look': 'reason' must say why the part is not needed"
 UNREAD = "; until it can be read, nobody can tell which part it is about and whether its work is open"
 NO_FRONT = "tickets/T-0001.md: it does not begin with a line ---, its fields and a second line ---" + UNREAD
@@ -204,8 +204,10 @@ class ContractTests(GameCase):
         path = self.game / "tickets" / "T-0001.md"
         path.write_text("\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
         self.assertEqual(self.result(), ([NO_FRONT], ""))
-        (self.game / "game-map.json").unlink()  # also in a game without a map: its label could be of any part
-        self.assertEqual(self.result(), ([NO_FRONT], ""))
+        whole = (self.game / "game-map.json").read_bytes()
+        (self.game / "game-map.json").unlink()  # no part is marked done, so there is nothing that the file could prove wrong
+        self.assertEqual(self.result(), ([], "no game map"))
+        (self.game / "game-map.json").write_bytes(whole)
         path.unlink()
         self.request("R-0001", "controls")
         path = self.game / "requests" / "R-0001.json"
@@ -384,7 +386,8 @@ class MainTests(unittest.TestCase):
         self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
 
     def test_default_is_the_three_fast_checks_or_every_check(self):
-        """C28 joins the default run together with C25 and C27, never one of them alone."""
+        """C28 joins the default run together with C25 and C27, never one of them alone. Once the studio is whole it is
+        in: tests/test_l_map_words.py holds that."""
         code, out, _ = self.main()
         self.assertEqual(code, 0)
         self.assertEqual([c for c, _ in self.ran], list(checks.DEFAULT))

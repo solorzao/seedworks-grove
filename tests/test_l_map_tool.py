@@ -22,10 +22,11 @@ sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
 from studio_case import Base  # noqa: E402
-from test_l_map_words import EXAMPLE, waits_for  # noqa: E402
+from test_l_map_words import EXAMPLE, MAP, SKILL, waits_for  # noqa: E402
 import catalog_schema  # noqa: E402
 import game_map  # noqa: E402
 import map_schema  # noqa: E402
+import ticket  # noqa: E402
 
 BLOCKED_C28 = "BLOCKED [C28] C28 map contract (P6): "
 WRITERS = (("mark", "controls", "needed"), ("done", "controls"), ("reopen", "controls"))
@@ -808,20 +809,16 @@ class FileTests(MapBase):
 
     def test_in_a_tickets_copy_nothing_is_marked(self):
         """The mark went into the copy and was lost with it, and the log said that the person had made it."""
-        own = self.root / "games" / "demo"
-        copy = self.root / "games" / ".worktrees" / "demo-T-0001" / "games" / "demo"
+        own, copy = (self.root / "games" / folder for folder in ("demo", ".worktrees/demo-T-0001/games/demo"))
         shutil.copytree(self.game, own)
         shutil.copytree(self.game, copy)
         self.game, self.file = copy, copy / "game-map.json"
         for argv in WRITERS:
             with self.subTest(argv=argv):
-                self.assertEqual(self.stopped(*argv), "STOP %s is the copy of T-0001, and the game map is kept in the "
-                                                      "game's own folder: games/demo\n" % copy)
+                self.assertEqual(self.stopped(*argv), "STOP %s lies in the copy of T-0001, and the game map is kept in "
+                                 "the game's own folder: %s.\n" % tuple(ticket._as_typed(p.resolve()) for p in (copy, own)))
         for argv in READERS + (("check",),):
             self.ok(*argv)
-        shutil.rmtree(own)
-        self.assertEqual(self.stopped("mark", "controls", "needed"),
-                         "STOP %s is the copy of T-0001, and the game map is kept in the game's own folder\n" % copy)
         self.assertEqual(sorted(p.name for p in copy.iterdir() if p.is_file()), ["game-map.json", "game.json"])
 
     def test_a_mark_that_the_log_does_not_have_says_so(self):
@@ -1072,7 +1069,7 @@ class AffectedTests(MapBase):
         self.assertEqual((self.file.read_bytes(), self.log()), (before, events))
         self.assertEqual(self.stopped("show"), (
             "STOP this game's map cannot be used: game-map.json: part 'menus': is not a part of the studio map; "
-            "the person deletes this entry by hand, or renames it to the part's new id "
+            "once the person says so, delete this entry, or rename it to the part's new id "
             "(python tools/game_map.py affected lists every one)\n"))
 
     def test_a_game_with_no_map_file_is_still_read_for_labels(self):
@@ -1260,6 +1257,117 @@ class InsideTheStudioTests(Base):
                 self.assertFalse((self.game / "game-map.json").exists())
         self.assertEqual([(e["type"], e["actor"]) for e in game_map.fc.read_events_raw()],
                          [("control.blocked", agent) for agent in ("builder", "qa", "producer", "system")])
+
+
+class SkillTableTests(MapBase):
+    """The table "What the tool says" in the skill: an agent looks for its line there and does what stands beside it.
+    So every line that is quoted there comes out of a run here, word for word (`...` stands for anything)."""
+    TOOL_LINE = re.compile(r"STOP|BLOCKED|NOTE|PROBLEM|Work may|Where the answer|gate decision|game map ok|"
+                           r"- requests/|- tickets/|[a-z-]+: ")
+    NEEDED, DONE = ("mark", "controls", "needed"), ("done", "controls")
+
+    def setUp(self):
+        super().setUp()
+        shutil.copy(str(MAP), str(self.catalog / "game-map.json"))  # the studio's own map: the table names its parts
+        self.said = []
+
+    def run_all(self, *commands, folder=None):
+        for argv in commands:
+            rc, out, err = self.run_in(folder or self.game, *argv)
+            lines = [line.strip() for line in (out + err).splitlines()]
+            refused = any(line.startswith(("STOP ", "BLOCKED [", "PROBLEM ")) for line in lines)
+            self.assertEqual(rc, int(refused), (argv, lines))  # the sentence above the table
+            self.said += lines
+
+    def test_a_command_that_arrives_in_pieces_is_no_refusal(self):
+        """The skill called every refusal exit code 1. A sentence that the shell takes apart ends with 2 and `usage:`."""
+        self.assertIn("code 2 with `usage: ...` is no refusal", " ".join(SKILL.read_text(encoding="utf-8").split()))
+        before = self.file.read_bytes()
+        for argv in (("menus", "not-needed", "--reason", "-boring"), ("menus", "not-needed", "--reason", "it", "starts")):
+            err = io.StringIO()
+            with self.subTest(argv=argv), contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as stop:
+                game_map.main(["mark", "--project-dir", str(self.game)] + list(argv))
+            self.assertEqual((stop.exception.code, err.getvalue()[:7]), (2, "usage: "))
+        self.assertEqual((self.file.read_bytes(), self.log()), (before, []))
+
+    def test_every_quoted_line_is_one_that_the_tool_says(self):
+        for runs in (self.marks, self.open_work, self.not_the_person, self.files_that_do_not_open, self.wrong_folders,
+                     self.damaged_maps):
+            runs()
+        table = SKILL.read_text(encoding="utf-8").split("| Tool output | Meaning | Do |\n|---|---|---|\n")[1]
+        rows = table.split("\n\n")[0].splitlines()
+        self.assertGreater(len(rows), 25)
+        for row in rows:
+            spans = [double or single for double, single in re.findall(r"``(.+?)``|`([^`]+)`", row.split(" | ")[0])]
+            quoted = [span for span in spans if self.TOOL_LINE.match(span)]
+            self.assertTrue(quoted, "this row quotes no line of the tool: " + row[:80])
+            for line in quoted:
+                if "only the person says which parts" in line:  # the guard says this one, see test_l_map_words.py
+                    continue
+                with self.subTest(line=line):
+                    wanted = re.compile(re.escape(line).replace(re.escape("..."), ".*"))
+                    self.assertTrue(any(wanted.fullmatch(said) for said in self.said), "the tool never said this")
+
+    def marks(self):
+        idea = ("mark", "idea", "needed")
+        self.run_all(self.NEEDED, self.NEEDED, ("mark", "menus", "needed"), ("mark", "menus", "later"), ("done", "menus"),
+                     ("mark", "saved-progress", "not-needed"),
+                     ("mark", "saved-progress", "not-needed", "--reason", "it's a weekend toy"),
+                     ("mark", "menus", "needed", "--reason", "\ud83d"), ("mark", "sound", "needed"),
+                     idea, ("done", "idea"), ("done", "idea"), ("mark", "idea", "later"), ("reopen", "idea"),
+                     ("reopen", "idea"), ("show", "idea"), ("mark", "one-round", "needed"), ("done", "one-round"), ("check",))
+        self.decide("concept", "approve")
+        self.run_all(("show",))
+
+    def open_work(self):
+        self.request("R-0001", "controls")
+        self.run_all(self.DONE)  # there is open work
+        (self.game / "requests" / "R-0001.json").unlink()
+        damaged = {self.game / "requests" / "R-0002.json": "{", self.game / "tickets" / "T-0001.md": "no front matter\n"}
+        for path, text in damaged.items():  # there may be
+            path.write_text(text, encoding="utf-8")
+            self.run_all(self.DONE, ("show",), ("check",))
+        for path in damaged:
+            path.unlink()
+
+    def not_the_person(self):
+        for env in ({"STUDIO_ROLE": "qa"}, {"STUDIO_ROLE": "builder"}, {"CLAUDECODE": "1"}):
+            with mock.patch.dict(os.environ, env):
+                self.run_all(self.DONE)
+
+    def files_that_do_not_open(self):
+        with game_map.records.locked(self.file), mock.patch.object(game_map, "LOCK_WAIT", 0.1):
+            self.run_all(self.NEEDED)
+        refused = PermissionError(13, "Permission denied", str(self.game / "game-map.json.lock"))
+        with mock.patch.object(game_map.records, "_OPEN_GRACE", 0), \
+                mock.patch.object(game_map.records.os, "open", side_effect=refused):
+            self.run_all(self.NEEDED)
+        with mock.patch.object(map_schema, "write_game_map", side_effect=OSError(28, "No space left on device")):
+            self.run_all(("mark", "controls", "later"))
+        (self.root / "no-log").mkdir()  # no line can be written there
+        with mock.patch.dict(os.environ, {"STUDIO_EVENTS": str(self.root / "no-log")}):
+            self.run_all(("mark", "controls", "later"))
+
+    def wrong_folders(self):
+        empty, own = self.tmp / "empty", self.root / "games" / "demo"
+        copy = self.root / "games" / ".worktrees" / "demo-T-0001" / "games" / "demo"
+        empty.mkdir()
+        for game in (own, copy):
+            shutil.copytree(self.game, game)
+        for folder in (empty, empty / "nothing", copy):
+            self.run_all(self.NEEDED, folder=folder)
+        for text in ("{", "{}"):
+            (own / "game.json").write_text(text, encoding="utf-8")
+            self.run_all(self.NEEDED, folder=own)
+
+    def damaged_maps(self):
+        data = json.loads(self.file.read_text(encoding="utf-8"))
+        data["parts"]["sound"] = dict(LATER)
+        for text in (json.dumps(data), "{"):
+            self.file.write_text(text, encoding="utf-8")
+            self.run_all(("show",))
+        (self.catalog / "game-map.json").write_text("{", encoding="utf-8")
+        self.run_all(("show",))
 
 
 @waits_for(REPO / "tools" / "request.py")

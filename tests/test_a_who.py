@@ -126,7 +126,7 @@ class AskerTests(Base):
 
 
 class KeptTicketTests(Base):
-    """An agent works on one ticket for as long as it lives (.studio/agents/<its id>)."""
+    """An agent works on one ticket for as long as it lives (.studio/agents/<its id>). `call` is one that went through."""
 
     def setUp(self):
         super().setUp()
@@ -142,7 +142,8 @@ class KeptTicketTests(Base):
 
     def call(self, tool="Bash", what="ls", agent="builder", agent_id="a1", cwd=None, **more):
         key = {"Bash": "command", "Grep": "path", "Glob": "path"}.get(tool, "file_path")
-        who = fc.asker({"tool_name": tool, "tool_input": {key: what}, "agent_type": agent, "agent_id": agent_id, "cwd": str(cwd or self.root), **more})
+        who = fc.asker({"hook_event_name": "PostToolUse", "tool_name": tool, "tool_input": {key: what}, "agent_type": agent, "agent_id": agent_id,
+                        "cwd": str(cwd or self.root), **more})
         return who.role, who.ticket, who.project
 
     def test_it_keeps_the_ticket_in_whose_copy_it_first_wrote(self):
@@ -168,6 +169,19 @@ class KeptTicketTests(Base):
             with self.subTest(command):
                 for what in (command, "ls", "cat %s/a.cs" % self.one):
                     self.assertEqual(self.call(what=what, agent_id="b%d" % n), ("builder", "T-0002", "pong"))
+
+    def test_a_call_that_was_refused_or_failed_binds_nothing(self):
+        """One slip, a refused write or a mistyped number, shut a builder out of its own copy for the rest of its life."""
+        mine = self.one + "/games/pong/World.cs"
+        for agent in ("builder", "general-purpose"):
+            for n, slip in enumerate((("Write", self.two + "/games/pong/tests/a.json"), ("Bash", "python tools/ticket.py move --project-dir games/pong T-0002 building"))):
+                for event in ("PreToolUse", "PostToolUseFailure", None):  # before the guards have judged it, and when it failed
+                    with self.subTest(agent=agent, slip=slip, event=event):
+                        self.assertEqual(self.call(*slip, agent=agent, agent_id="s", hook_event_name=event), ("builder", "T-0002", "pong"))
+                        self.assertEqual(self.call("Write", mine, agent=agent, agent_id="s", hook_event_name="PreToolUse"), ("builder", "T-0001", "pong"))
+                        self.assertFalse(self.kept.exists())
+        self.call("Write", mine)
+        self.assertEqual(self.call("Write", self.two + "/a.cs", hook_event_name="PreToolUse"), ("builder", "T-0001", "pong"))
 
     def test_what_it_only_reads_or_names_binds_nothing(self):
         for n, (tool, what, ticket) in enumerate((
