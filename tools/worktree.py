@@ -1151,7 +1151,7 @@ def land(place, tid, without_godot=False):
     1. The ticket is in review or qa, and everything in its copy is saved.
     2. Each commit of the ticket holds only what its author may change (`wrong_commits`), and nothing outside its copy was
        changed that nobody has committed (`nothing_outside`). That is looked at once more after 6.
-    3. qa, the reviewer or the person said yes to it, and nothing was saved since (`approved`).
+    3. qa, the reviewer or the person said yes to it, and nothing was saved since (`approved`). That too once more after 6.
     4. The main branch comes into the copy. When both changed the same lines the landing ends here.
     5. The checks pass on exactly that commit (`check`).
     6. The main branch has not moved meanwhile. When it has, again from 4.
@@ -1208,6 +1208,7 @@ def land(place, tid, without_godot=False):
         if find_place(place.game).branch != place.branch:
             raise Stop("%s has not landed: %s went to another branch while the checks ran." % (tid, place.top))
         nothing_outside(place, "%s has not landed" % tid, first=False)  # the checks have run what the builder wrote
+        yes = approved(place, copy, main, tip)  # somebody may have sent the ticket back meanwhile
         nothing_in_the_way(place, copy, main, tip)
         _into_the_game(place, copy, main, tip)
         return finish(place, copy, tip, yes, checks, godot)

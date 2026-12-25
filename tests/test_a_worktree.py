@@ -1356,6 +1356,21 @@ class LandTests(Repos):
         with mock.patch.dict(os.environ, {"FAKE_DO": "import subprocess; subprocess.run(['git', '-C', %r, 'commit', '-q', '--allow-empty', '-m', 'x'], check=True)" % str(copy)}):
             self.no("land", "T-0001", says="somebody wrote in its copy while the checks ran")
 
+    def test_the_ticket_is_sent_back_while_the_checks_run(self):
+        self.built("T-0001")
+        real, before = worktree.check, self.git("rev-parse", "HEAD")
+
+        def meanwhile(*given):
+            self.move("T-0001", "building")
+            return real(*given)
+        with mock.patch.object(worktree, "check", meanwhile):
+            code, said = self.tool("land", "T-0001")
+        self.assertEqual((code, self.git("rev-parse", "HEAD"), self.kept("ticket.landed")), (1, before, []), said)
+        self.assertIn("T-0001 has not landed: nobody has said yes to it, or it was sent back since then.", said)
+        self.move("T-0001", "qa")
+        self.yes("verify", "T-0001", role="qa")
+        self.yes("land", "T-0001")
+
     def test_somebody_works_in_the_game_while_the_checks_run(self):
         self.built("T-0001", {"docs/new.md": "x\n", "docs/key.txt": "x\n"}, role="qa")
         write(self.root, {".git/info/exclude": "key.txt\n"})
