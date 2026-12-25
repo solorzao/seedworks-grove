@@ -351,10 +351,12 @@ dialog::after { content: ""; position: absolute; top: 0; right: 0; width: 16px; 
 .stuck svg { margin-top: 2px; }
 #work > .small { margin-top: 12px; }
 .crew { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.crew + .link { margin-top: 8px; }
 .crew li { display: inline-flex; align-items: center; gap: 7px; font-size: var(--t-sm); border: 1.5px solid var(--edge); border-radius: 999px; padding: 3px 12px 3px 9px; color: var(--ink-soft); }
 .crew li::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--edge); flex: none; }
 .crew li.on { border-color: var(--ink); color: var(--ink); font-weight: 700; background: var(--agent-pale); }
 .crew li.on::before { background: var(--agent); border-color: var(--ink); animation: pulse 1.6s ease-in-out infinite; }
+.crew li.quiet, .crew li.quiet::before { border-color: var(--ink); color: var(--ink); }
 @keyframes pulse { 50% { transform: scale(1.45); } }
 
 /* ==== requests (calm) ==== */
@@ -400,6 +402,7 @@ dialog::after { content: ""; position: absolute; top: 0; right: 0; width: 16px; 
 p + .log { margin-top: 10px; }
 .log li { display: grid; grid-template-columns: 6.4em minmax(0, 1fr); gap: 2px 12px; align-items: baseline; padding: 8px 0; border-top: 1.5px solid var(--hair); font-size: var(--t-sm); }
 .log li:first-child { border-top: 0; }
+.foot + .log { margin-top: 12px; }
 .log .who { justify-self: start; font-size: var(--t-xs); font-weight: 700; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0 7px; background: var(--agent-pale); max-width: 100%; }
 .log .who.you { background: var(--yours); }
 .log .bad { font-weight: 700; }
@@ -634,8 +637,8 @@ function fitMore(box) {
 /* Folding a long text or list again can leave its button above the window. Then it is brought back. */
 function backInView(node) { if (node.getBoundingClientRect().top < 0) node.scrollIntoView({ block: "center", behavior: "instant" }); }
 /* The first `most` of a list, and a button for the rest. The button stands below them all then, so the focus
-   goes on to the first line that came in. */
-function upTo(most, items, key, redrawId, draw) {
+   goes on to the first line that came in. what: its word for them, where the list holds other lines too. */
+function upTo(most, items, key, redrawId, draw, what) {
   const open = opened.has(key), shown = (open ? items : items.slice(0, most)).map(draw);
   if (items.length <= most) return [shown, null];
   if (open && !shown[most].dataset.key) { shown[most].dataset.key = "new/" + key; shown[most].tabIndex = -1; }
@@ -645,7 +648,7 @@ function upTo(most, items, key, redrawId, draw) {
     const again = byKey("all/" + key), line = again.previousElementSibling.children[most];
     if (open) backInView(again);
     else focusOn(line.dataset.key ? line : line.querySelector("[data-key]"), !e.detail);  // brought into view only for a key: a click moves nothing
-  }, open ? "Show fewer" : "Show all " + items.length)];
+  }, open ? "Show fewer" : "Show all " + items.length + (what ? " " + what : ""))];
 }
 
 function dateOf(ts) { const d = new Date(ts); return ts && !isNaN(d) ? d : null; }
@@ -662,6 +665,7 @@ function when(ts) {  // "14:20", "yesterday, 14:20", "12 December, 14:20"; "" wh
 const onDay = (ts) => { const d = dateOf(ts); return !d ? "" : /day$/.test(day(d)) ? day(d) : "on " + day(d); };
 const ROLES = { designer: "Designer", "tech-lead": "Tech lead", builder: "Builder", qa: "QA", producer: "Producer", reviewer: "Reviewer" };
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const wordsFor = (table, word, other) => has(table, word) ? table[word] : other;  // for a word out of a file: plain table[word] finds "constructor" too
 const nameOf = (actor) => has(ROLES, actor) ? ROLES[actor] : capital(actor || "system");
 /* The log says "human" for all that is done in a session without a role, and most agents work in the person's own
    session. So "You" does not stand beside what an agent may have done there: tickets, refusals, practice runs, worktrees. */
@@ -686,21 +690,29 @@ const state = () => has(studio.game, selected) ? studio.game[selected] : null;
 const stoppedBy = () => { const s = state(); return s && s.stopped ? s.gates.stages[s.stage_now].by : ""; };
 const listBroken = () => !studio.games.length && studio.studio.problems.some((p) => p.startsWith("studio.json"));
 const listed = (slug) => listBroken() || studio.games.some((g) => g.slug === slug);  // false for a gate asked for under a name that is no game's short name, such as its title
-const atWork = (slug) => has(studio.game, slug) && (Object.values(studio.game[slug].agents).some((a) => a.status === "working") || studio.working.some((a) => a.project === slug));
-/* Tickets that wait while no agent is at work on the game. None starts by itself, so the page says how to go on.
+/* One that was not heard of for a while is quiet: it may wait for an answer in Claude Code, or its window was closed, and
+   then it never says that it stopped. So a quiet one does not count as at work, but it may still be. */
+const agentsOn = (slug) => studio.working.filter((a) => a.project === slug);
+const atWork = (slug) => agentsOn(slug).some((a) => !a.quiet);
+/* When Claude Code did its last step for the game's tickets, or "" once it has said that it is finished. Between two agents
+   nobody is at work, and before a ticket goes into the game it is checked for minutes. */
+const goingOn = (slug) => (studio.games.find((g) => g.slug === slug) || { going_on: "" }).going_on;
+const underWay = (slug) => atWork(slug) || goingOn(slug) !== "";
+/* Tickets that wait while nobody is at work on the game. None starts by itself, so the page says how to go on.
    Agents and checks are known on their own computer only (.studio/trace.jsonl is not in git), so the page says that.
    One to play that is ready is not among them: that is the person's own to do. */
 function unstarted(slug) {
   const s = studio.game[slug];
-  return s.stopped || atWork(slug) ? [] : s.tickets.list.filter((t) => t.stage === "backlog" || (t.stage === "ready" && t.kind !== "playtest")).map((t) => t.id);
+  return s.stopped || underWay(slug) ? [] : s.tickets.list.filter((t) => t.stage === "backlog" || (t.stage === "ready" && t.kind !== "playtest")).map((t) => t.id);
 }
-/* Tickets that were begun and are not done, while no agent is at work on the game: its session was closed, or its work
+/* Tickets that were begun and are not done, while nobody is at work on the game: its session was closed, or its work
    ended there. None goes on by itself. */
 const BEGUN = ["building", "review", "qa"];
 function begun(slug) {
   const s = studio.game[slug];
-  return s.stopped || atWork(slug) ? [] : s.tickets.list.filter((t) => BEGUN.includes(t.stage)).map((t) => t.id);
+  return s.stopped || underWay(slug) ? [] : s.tickets.list.filter((t) => BEGUN.includes(t.stage)).map((t) => t.id);
 }
+const isOpen = (t) => !["done", "blocked"].includes(t.stage) && !(t.stage === "ready" && t.kind === "playtest");
 /* Where something is broken that may hold an item for the person: then what waits is not known in full. */
 const unsureOf = () => [...(studio.studio.problems.length ? ["the studio"] : []), ...studio.games.filter((g) => g.unsure).map((g) => g.title)];
 const stageTitle = (id) => (studio.stages.find((s) => s.id === id) || { title: id }).title;
@@ -974,8 +986,13 @@ const COMMANDS = {
     " Until the first ticket is done, it is still the small sample game that every new game starts from: two paddles and a ball."), withFolder("/playtest", slug)],
   build: (slug) => ["Get the tickets built", "Each ticket gets its tests, its code, a review and a last look before it goes into the game. You are not asked in between. You hear when it is done, or when something is in the way that only you can decide.",
     withFolder("/build", slug)],
+  goon: (slug, ids) => ["Go on with " + ids.replaceAll(" ", ", "), "It looks how far the work got, and takes the next step with a fresh agent. Do this only when no other window of Claude Code is at work on it: two at the same ticket are in each other's way.",
+    withFolder("/build", slug, ids)],
+  // They are in the log's second copy. The next line that is written into the log brings them back, and before that there is nothing to commit.
+  back: () => ["Put your decisions back into the log", "Git takes them out when it goes back to an older state, or puts changes away. This writes a line into the log, and the studio brings back all that is missing there. Then git can keep it.",
+    ['Put my decisions back into the log: python tools/studio_events.py emit --type note --summary "Decisions put back". Then commit log/events.jsonl and push.', null]],
   checks: (slug) => {
-    const folder = (studio.games.find((g) => g.slug === slug) || {}).folder;
+    const folder = (studio.games.find((g) => g.slug === slug) || {}).terminal;
     return ["Run the checks", "They say whether the game still builds, starts and keeps its records in order. They cannot say whether it is fun.",
       ["python tools/checks.py " + (folder ? '"' + folder + '"' : "<the game's folder>"), "This one goes in a second terminal, " + inFolder() + ", not in Claude Code. The window that runs this page is busy."]];
   },
@@ -1072,7 +1089,7 @@ function gatePanel(from, slug, gate) {
   const nth = "stage " + stageNumber(gate), play = g && !g.problem && gate !== "concept" ? COMMANDS.play(slug)[2] : null;
   const SAID = { approve: ["You approved " + nth, "You approved it."], reject: ["You sent back " + nth, "You sent it back."], kill: ["You stopped the game", "You stopped the game."] };
   const after = (decision) => decision === "reject" ? "\nNothing changes by itself. Tell Claude Code, opened in the studio folder, what should be different, and ask for this gate again after that."
-    : decision === "kill" && atWork(slug) ? "\nAn agent is still at work on it. It stops only when you tell it to, in Claude Code." : "";
+    : decision === "kill" && (agentsOn(slug).length || goingOn(slug)) ? "\nClaude Code may still be at work on it. It stops only when you tell it to, there." : "";
   const decide = (decision) => unchanged(find, shown, () => gatePanel(null, slug, gate)) && send("/api/gate", { project: slug, gate, decision, seen: w.seen, note: note.value }, SAID[decision][0], () => { delete drafts[key]; return SAID[decision][1] + " It is written down." + after(decision); });
   const row = el("div", "decide"), n = stageNumber(gate);
   const ask = () => row.replaceChildren(
@@ -1134,10 +1151,10 @@ function requestPanel(from, slug, id) {
   openPanel(from, draft && r.ready ? "Say yes or no to " + id : id + ": " + requestWords(r)[2], [own(g.title), about ? ", for the part: " + about.title : ""],
     el("blockquote", "f", r.ask),
     r.goal ? part("What it should give you", el("p", "f", r.goal)) : null,
-    r.choice.technique ? part("What was chosen", el("p", "f", el("b", "", own(r.choice.name || r.choice.engine_name || r.choice.technique)), r.choice.cost ? " (" + (COST[r.choice.cost] || r.choice.cost) + ")" : ""), el("p", "f", r.choice.reason),
+    r.choice.technique ? part("What was chosen", el("p", "f", el("b", "", own(r.choice.name || r.choice.engine_name || r.choice.technique)), r.choice.cost ? " (" + wordsFor(COST, r.choice.cost, r.choice.cost) + ")" : ""), el("p", "f", r.choice.reason),
       r.choice.name ? el("p", "soft small f", "In Godot: ", own(r.choice.engine_name)) : null) : null,
     r.ruled_out.length ? part("What was ruled out", el("ul", "plain", r.ruled_out.map((x) => el("li", "f", el("b", "", own(x.name || x.technique)), ": ", own(x.reason))))) : null,
-    r.done_when.length ? part("It is done when", el("ul", "plain", r.done_when.map((x) => el("li", "f", x.outcome, el("div", "soft small", "How we know: " + (CHECKED[x.check] || x.check) + ". " + x.evidence))))) : null,
+    r.done_when.length ? part("It is done when", el("ul", "plain", r.done_when.map((x) => el("li", "f", x.outcome, el("div", "soft small", "How we know: " + wordsFor(CHECKED, x.check, x.check) + ". " + x.evidence))))) : null,
     r.answers.length ? part("What you answered", el("dl", "", r.answers.map((x) => el("div", "f", el("dt", "", x.question), el("dd", "", x.answer))))) : null,
     r.supersedes && r.status !== "rejected" ? el("p", draft ? "undecided" : "", (draft ? "If you approve it, it replaces " + r.supersedes + ", and the" : "It replaces " + r.supersedes + ". The") + " unfinished tickets of that one are put aside.") : null,
     r.tickets.length ? el("p", "", "Its tickets: " + r.tickets.join(", ") + ".") : null,
@@ -1300,7 +1317,7 @@ section("stages", () => {
 
 // ==== the game map ====
 const folded = {};  // "slug/stage": true or false, once the person (and not this script) has opened or closed it
-const NAMES_OPEN_WORK = ["in progress", "decide later", "not needed"];  // where game_map.py show names open work
+const NAMES_OPEN_WORK = ["in progress", "decide later", "not needed", "done for this stage"];  // where game_map.py show names open work
 section("map", () => {
   const s = state();
   return s && { slug: selected, map: s.stopped ? Object.assign({}, s.map, { next: null }) : s.map, stage_now: s.stage_now, stopped: s.stopped, gates: s.gates.stages, stages: studio.stages };  // nothing is suggested for a stopped game
@@ -1339,21 +1356,26 @@ const LANES = { backlog: "Backlog", ready: "Ready", building: "Building", review
 section("work", () => {
   const s = state();
   return s && { slug: selected, tickets: s.tickets, replaced: s.requests.list.filter((r) => r.status === "superseded").map((r) => r.id),
-    givenUp: s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id), working: studio.working.map(({ role, project, ticket, since }) => ({ role, project, ticket, since })), unstarted: unstarted(selected), begun: begun(selected),
+    givenUp: s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id), working: studio.working.map(({ role, agent_type, project, ticket, since, quiet, last }) => ({ role, agent_type, project, ticket, since, quiet, last: quiet ? last : "" })),
+    unstarted: unstarted(selected), begun: begun(selected), goingOn: !s.stopped && !atWork(selected) && s.tickets.list.some(isOpen) ? goingOn(selected) : "",
     titles: studio.games.map((g) => [g.slug, g.title]) };
 }, (d) => {
   const list = d.tickets.list, busy = list.filter((t) => BEGUN.includes(t.stage)), blocked = list.filter((t) => t.stage === "blocked");
   const aside = [["a request you replaced", blocked.filter((t) => d.replaced.includes(t.request_ref))], ["an experiment you gave up", blocked.filter((t) => d.givenUp.includes(t.experiment_ref))]];
   const stuck = blocked.filter((t) => !aside.some((a) => a[1].includes(t)));
   const [shown, more] = upTo(5, busy, "busy/" + d.slug, "work", (t) => el("li", "", el("span", "id num", t.id), el("div", "", longText("p", "", t.title || "(no title)", "ticket/" + d.slug + "/" + t.id)), chip(t.stage === "building" ? "doing" : "", t.stage === "building" ? "i-half" : "i-ring", LANES[t.stage])));
-  const crew = el("ul", "crew", Object.keys(ROLES).flatMap((role) => {
-    const all = d.working.filter((a) => a.role === role).sort((a, b) => (b.project === d.slug) - (a.project === d.slug));  // this game first: two builders can be at work, each on a ticket of its own
-    return all.length ? all.map((a) => {
-      const where = a.project === d.slug ? (a.ticket ? ", working on " + a.ticket : ", working") : a.project === "studio" ? ", working" : ", working on " + ((d.titles.find((t) => t[0] === a.project) || [])[1] || a.project);
-      return el("li", "on f", el("span", "", ROLES[role], own(where), " since " + (when(a.since) || "?")));  // since when: one that was cut off never says that it stopped
-    }) : el("li", "", ROLES[role]);
-  }));
+  /* This game's agents first: two builders can be at work, each on a ticket of its own. The quiet ones after the others, and at
+     the end the roles that nobody has right now. One that is none of the studio's works by a role's rules, and is not called by it. */
+  const roles = Object.keys(ROLES), ours = (a) => !a.agent_type || has(ROLES, a.agent_type);
+  const agents = [...d.working].sort((a, b) => (b.project === d.slug) - (a.project === d.slug) || a.quiet - b.quiet || roles.indexOf(a.role) - roles.indexOf(b.role));
+  const quiet = agents.filter((a) => a.quiet && a.project === d.slug).map((a) => a.last).sort().pop();
+  const [atIt, moreAtIt] = upTo(6, agents, "crew", "work", (a) => {
+    const where = a.project === d.slug ? (a.ticket ? ", working on " + a.ticket : ", working") : a.project === "studio" ? ", working" : ", working on " + ((d.titles.find((t) => t[0] === a.project) || [])[1] || a.project);
+    return el("li", (a.quiet ? "quiet" : "on") + " f", el("span", "", ours(a) ? nameOf(a.role) : "Another agent", own(where), " since " + (when(a.since) || "?"), a.quiet ? ", nothing heard since " + when(a.last) : ""));
+  }, "agents at work");
+  const crew = el("ul", "crew", atIt, roles.filter((role) => !agents.some((a) => a.role === role && ours(a))).map((role) => el("li", "", ROLES[role])));
   crew.setAttribute("aria-label", "Agents");
+  const one = d.begun.length === 1, them = one ? "it" : "them";
   return [
     el("header", "", heading("work", "Being worked on now"), el("span", "aside num", plural(list.length, "ticket"))),
     warnings(d.tickets.problems),
@@ -1365,11 +1387,14 @@ section("work", () => {
     shown.length ? el("ul", "tickets", shown) : null, more,
     stuck.length ? el("p", "stuck num", icon("i-warn", 16), el("span", "", (stuck.length === 1 ? "1 ticket is blocked: " : stuck.length + " tickets are blocked: ") + stuck.slice(0, 12).map((t) => t.id).join(", ") + (stuck.length > 12 ? " and more." : "."))) : null,
     aside.map(([what, mine]) => mine.length ? el("p", "soft small num", "Put aside with " + what + ": " + mine.slice(0, 12).map((t) => t.id).join(", ") + (mine.length > 12 ? " and more." : ".")) : null),
-    d.begun.length ? el("div", "foot", el("p", "num", d.begun.slice(0, 12).join(", ") + (d.begun.length > 12 ? " and more" : "") + (d.begun.length === 1 ? " was begun, and no agent on this computer is working on it. " : " were begun, and no agent on this computer is working on them. ")
-      + "Ask Claude Code, opened in the studio folder, to go on with " + (d.begun.length === 1 ? "it." : "them."))) : null,
+    d.goingOn ? el("p", "small", "Claude Code has not said that it is finished. Its last step: " + when(d.goingOn) + ". Before a ticket goes into the game, everything is checked once more, and that takes some minutes.") : null,
+    d.begun.length ? el("div", "foot", el("p", "num", d.begun.slice(0, 12).join(", ") + (d.begun.length > 12 ? " and more" : "") + (one ? " was begun, and " : " were begun, and ")
+      + (quiet ? "nothing was heard of an agent here since " + when(quiet) + ". Perhaps it waits for your answer in Claude Code. If that window was closed, nobody goes on with " + them + "."
+        : "no agent on this computer is working on " + them + ".")),
+      commandButton("btn small", "work/goon", "Go on with " + them, "goon", d.slug, d.begun.join(" "))) : null,
     d.unstarted.length ? el("div", "foot", el("p", "num", d.unstarted.length === 1 ? "1 ticket waits, and no agent on this computer is working on it." : d.unstarted.length + " tickets wait, and no agent on this computer is working on them."),
       commandButton("btn small", "work/build", "Get " + (d.unstarted.length === 1 ? "it" : "them") + " built", "build", d.slug)) : null,
-    crew,
+    crew, moreAtIt,
   ];
 });
 
@@ -1441,16 +1466,17 @@ const ASKS = {
   C25: "The requests are in order", C27: "The experiments are in order", C28: "The game map is in order",
 };
 const CHECK_CHIP = { pass: ["done", "i-check", "Passed"], fail: ["bad", "i-cross", "Failed"], skipped: ["later", "i-skip", "Skipped"], never: ["later", "i-dots", "Not run"] };
-section("health", () => { const s = state(); return s && { slug: selected, checks: s.checks }; }, ({ slug, checks }) => {
+section("health", () => { const s = state(); return s && { slug: selected, checks: s.checks, lost: studio.studio.trace_lost, file: studio.studio.trace }; }, ({ slug, checks, lost, file }) => {
   const v = VERDICT[checks.verdict], last = checks.controls.map((c) => c.ts).sort().pop();
   const run = checks.runs[checks.runs.length - 1];  // it may have been for one check alone: the others then say when they ran
   return [
     el("header", "", heading("health", "Health"), last ? el("span", "aside num", "Last checked " + when(last)) : null),
     checks.problems.length ? faults(checks.problems) : null,
+    lost ? el("p", "soft small f", plural(lost, "line") + " of this computer's own log cannot be read (" + file + "), so a check may be missing here. None of your decisions is in that file.") : null,
     el("div", "verdict", el("b", v ? checks.verdict : "never", v ? icon(v[0], 22) : null, v ? checks.verdict : "Not checked on this computer"),
       el("p", "", v ? v[1] : "The checks say whether the game builds, starts and keeps its records in order.")),
-    v ? el("ul", "controls num", checks.controls.map((c) => el("li", "", chip(...(CHECK_CHIP[c.status] || ["bad", "i-cross", capital(c.status)])),
-      el("div", "", el("b", "", ASKS[c.id] || capital(c.name)), " (" + c.id + ")" + (run && c.ts && c.ts < run.began ? ", last run " + when(c.ts) : ""), c.summary ? el("small", "", longText("span", "", c.summary.replace(new RegExp("^" + c.id + " (skipped: |" + c.name + " [a-z]+: )"), ""), "check/" + slug + "/" + c.id)) : null)))) : null,
+    v ? el("ul", "controls num", checks.controls.map((c) => el("li", "", chip(...wordsFor(CHECK_CHIP, c.status, ["bad", "i-cross", capital(c.status)])),
+      el("div", "", el("b", "", wordsFor(ASKS, c.id, capital(c.name))), " (" + c.id + ")" + (run && c.ts && c.ts < run.began ? ", last run " + when(c.ts) : ""), c.summary ? el("small", "", longText("span", "", c.summary.replace(new RegExp("^" + c.id + " (skipped: |" + c.name + " [a-z]+: )"), ""), "check/" + slug + "/" + c.id)) : null)))) : null,
     checks.runs.length ? [el("h3", "runs-h", "Last runs, oldest first"), el("ol", "runs num", checks.runs.map((r) => {
       const li = el("li", r.verdict, icon(VERDICT[r.verdict][0], 12), when(r.ts) || "?", el("span", "sr", r.line));
       li.title = r.line;
@@ -1495,7 +1521,7 @@ function inWords(e) {
 let everyGame = false;
 section("activity", () => {
   const s = state(), all = everyGame || !s;
-  return studio.games.length ? { slug: selected, one: !!s, all, unsaved: studio.studio.unsaved, events: (all ? studio.recent : s.recent).map((e) => ({ ...e, words: inWords(e) })), titles: studio.games.map((g) => [g.slug, g.title]) } : null;
+  return studio.games.length ? { slug: selected, one: !!s, all, unsaved: studio.studio.unsaved, takenOut: studio.studio.taken_out, events: (all ? studio.recent : s.recent).map((e) => ({ ...e, words: inWords(e) })), titles: studio.games.map((g) => [g.slug, g.title]) } : null;
 }, (d) => {
   const pick = (key, label, all) => {
     const b = button("", "activity/" + key, () => { everyGame = all; render(); }, label);
@@ -1513,7 +1539,9 @@ section("activity", () => {
   const some = d.unsaved > 1;
   return [el("header", "", heading("activity", "Recent activity"), d.one ? sw : null),
     d.unsaved ? el("p", "small", d.unsaved + " of your decisions " + (some ? "are" : "is") + " not in the last git commit, so this computer may be the only one that knows " + (some ? "them" : "it")
-      + ". Ask Claude Code, opened in the studio folder, to commit and push " + (some ? "them." : "it.")) : null,
+      + ". " + (d.takenOut ? "Git took " + (d.takenOut < d.unsaved ? d.takenOut + " of them" : some ? "them" : "it") + " out of the log, and the studio still has " + (d.takenOut > 1 ? "them." : "it.")
+        : "Ask Claude Code, opened in the studio folder, to commit and push " + (some ? "them." : "it."))) : null,
+    d.takenOut ? el("div", "foot", commandButton("btn small", "activity/back", "Put " + (d.takenOut > 1 ? "them" : "it") + " back", "back")) : null,
     shown.length ? el("ol", "log num", shown) : el("p", "", "Nothing has happened yet."), more];
 });
 
