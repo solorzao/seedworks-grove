@@ -25,6 +25,7 @@ SimTests/obj/
 /requests/*.tmp
 /experiments/*.lock
 /experiments/*.tmp
+/tickets/*.lock
 /tickets/*.tmp
 
 # Bug bundles: log.txt can name folders of this computer. What is kept for good is the regression tape: copy

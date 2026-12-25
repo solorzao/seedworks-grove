@@ -255,6 +255,21 @@ def _in_copies(project_dir):
                 break
 
 
+def logged_ids(project_dir, kind):
+    """The ids of a game's requests ("request") or experiments ("experiment") that the log's own events of them speak of, since
+    the game was begun. A number is given out once, also when its file is gone: the new one would take over the old one's work.
+    """
+    slug, found = slug_of(project_dir), []
+    for event in fc.read_log(tool_calls=False, quietly=True)[0]:
+        if event.get("project") == slug:
+            data = event.get("data")
+            if event.get("type") == "project.created":
+                found = []
+            elif str(event.get("type")).startswith(kind + ".") and isinstance(data, dict):
+                found.append(data.get(kind))
+    return found
+
+
 def next_id(tickets_dir):
     """The id for a new ticket: one more than the highest that a ticket of this game has, or once had."""
     game = Path(tickets_dir).parent

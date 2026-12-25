@@ -147,7 +147,7 @@ them it is the folder `bugs` of the project and `"gitCommit": "unknown"`.
    game's own values.
 5. **Input**: map a key (or voice phrase) to the new Command in `InputSource.cs`.
 6. **View**: draw the new state in the view; read only.
-7. Run `python tools/checks.py . --godot`.
+7. Run `python tools/checks.py <this game dir> --godot` from the studio folder.
 
 ## Asking for a change: `requests/`
 
@@ -209,7 +209,8 @@ The trip, and who does each step:
    what will be measured.
 2. **Approve.** You see the variants in plain words and say yes, change or abandon. Nothing runs before your yes.
 3. **Run.** The tool plays the current values and every variant over the same seeds for the same number of
-   game steps (20 seeds and 3600 steps unless the record says otherwise), and prints a table of averages.
+   game steps (20 seeds and 18000 steps, five minutes of play, unless the record says otherwise), and prints a table of
+   averages.
 4. **Play up to three.** You name the ones worth playing and play each (see "Playing a variant" below).
 5. **Decide.** You pick one, or none. A pick creates one ticket of kind `tuning`. The game has not changed yet.
 6. **QA applies.** QA or the tech lead moves that ticket to building and runs `experiment.py apply`. The
@@ -219,10 +220,10 @@ This is the table from one run on this template (`experiment.py run`):
 
 ```
 variant  ball_speed_per_hit  ball_start_speed  paddle_speed  hits_per_point  steps_per_point  score_gap
-current                  60              1000          1200           10.69          1275.00       1.40
-a                        30              1000          1200           26.18          3150.00       1.05
-b                        60               800          1200           22.02          2790.00       0.95
-c                        30              1000          1500           30.10          3420.00       0.95
+current                  60              1000          1200            9.57          1130.43       2.80
+a                        30              1000          1200           16.68          2022.50       2.45
+b                        60               800          1200           13.67          1764.55       2.45
+c                        30              1000          1500           28.63          3090.00       1.65
 E-0001: ran 3 variants over 20 seeds
 ```
 
@@ -230,7 +231,8 @@ E-0001: ran 3 variants over 20 seeds
 (`SimTests/Measure.cs`); it is the same for every variant and never reads the variant's values. Player 2 is
 the game's own computer opponent, which does use them. The same record gives the same table every time. The
 table can show that a variant makes rallies longer. It cannot show that the game feels better; that is what
-playing is for. Each number is an average over the seeds. There is no test of whether two rows really differ.
+playing is for. Each number is an average over the seeds. A run in which nobody scored has no hits per point: it is
+left out of that average, and a line below the table says so. There is no test of whether two rows really differ.
 
 **Where the values live.** In `Assets/tuning.json`, one whole number per name. A new game has
 no such file and plays the defaults in the rules code. `experiment.py apply` is the only thing that writes

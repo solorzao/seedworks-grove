@@ -895,7 +895,8 @@ class PlayTests(TempFolder):
         always = [f"--bugs={(self.game / 'bugs').resolve()}", "--commit=0a1b2c3+changes"]
         self.assertIsNone(self.play())
         self.assertEqual(self.told, always)
-        self.play(tuning=os.path.relpath(self.values), variant="E-0001/a")
+        with contextlib.chdir(self.tmp):  # there is no relative path from one drive of Windows to another
+            self.play(tuning=os.path.relpath(self.values), variant="E-0001/a")
         self.assertEqual(self.told, always + [f"--tuning={self.values.resolve()}", "--variant=E-0001/a"])
 
     def test_what_the_game_says_about_its_values_is_shown_while_the_window_is_open(self):

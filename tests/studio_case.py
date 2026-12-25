@@ -23,7 +23,7 @@ def of_a_session(name):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="studio-test-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="studio-test-")).resolve()  # TEMP can hold a short name on Windows: RUNNER~1
         self.root = self.tmp / "studio"
         self.root.mkdir()
         (self.root / "studio.json").write_text(json.dumps(

@@ -126,7 +126,7 @@ class GameCase(unittest.TestCase):
     """A bare temp game directory with helpers to write experiments, tickets and the tuning file."""
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(tempfile.mkdtemp()).resolve()  # TEMP can hold a short name on Windows: RUNNER~1
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.game = self.tmp / "game"
         (self.game / "experiments").mkdir(parents=True)

@@ -299,6 +299,17 @@ class NewTests(ToolBase):
         self.assertEqual(self.stopped("new", "--ask", "four"), "STOP E-9.json must be deleted or given its right name before "
                          "a new experiment can be opened: file name must look like E-0001.json\n")
 
+    def test_a_number_is_given_out_once(self):
+        """The next experiment would take over the ticket and the history of the one whose file is gone."""
+        self.decided()
+        self.path().unlink()
+        self.assertEqual(self.ok("new", "--ask", "two"), "E-0002\n")  # the log knows E-0001, and T-0001 names it
+        self.path("E-0002").unlink()
+        self.assertEqual(self.ok("new", "--ask", "three"), "E-0003\n")  # only the log
+        self.events.unlink()
+        self.path("E-0003").unlink()
+        self.assertEqual(self.ok("new", "--ask", "four"), "E-0002\n")  # only the ticket
+
     def test_new_makes_the_folder_with_the_file_that_keeps_godot_out_of_it(self):
         shutil.rmtree(self.edir)
         self.ok("new", "--ask", "one")
@@ -716,7 +727,7 @@ class CheckTests(ToolBase):
         self.approved()
         self.edit(fixed={"seeds": [1, 2, 3], "ticks": 600})
         self.assertEqual(self.cli("check")[:2], (1, "PROBLEM E-0001: the plan was changed after it was approved\n"))
-        shutil.rmtree(self.edir)
+        self.afresh()
         self.ran()
         self.assertEqual(self.ok("check"), "experiments ok\n")
         results = self.read()["results"]
@@ -990,8 +1001,7 @@ class ApproveTests(ToolBase):
                             ("decided", 'its status is "decided" and only a draft can be approved'),
                             ("abandoned", 'its status is "abandoned" and only a draft can be approved')):
             with self.subTest(status=status):
-                shutil.rmtree(self.edir)
-                shutil.rmtree(self.game / "tickets", ignore_errors=True)
+                self.afresh()
                 self.state(status)
                 self.assertEqual(self.refused("C27", "approve", "E-0001"),
                                  BLOCKED_C27 + "E-0001 cannot be approved: %s\n" % why)
@@ -1165,8 +1175,7 @@ class RunTests(ToolBase):
                             ("decided", 'its status is "decided" and only an approved experiment can be run'),
                             ("abandoned", 'its status is "abandoned" and only an approved experiment can be run')):
             with self.subTest(status=status):
-                shutil.rmtree(self.edir)
-                shutil.rmtree(self.game / "tickets", ignore_errors=True)
+                self.afresh()
                 self.state(status)
                 calls = len(self.fake.calls)
                 self.assertEqual(self.refused("C27", "run", "E-0001"), BLOCKED_C27 + "E-0001 cannot be run: %s\n" % why)
@@ -1249,8 +1258,7 @@ class ShortlistTests(ToolBase):
                             ("abandoned", 'its status is "abandoned" and only an experiment that has run can be '
                                           'shortlisted')):
             with self.subTest(status=status):
-                shutil.rmtree(self.edir)
-                shutil.rmtree(self.game / "tickets", ignore_errors=True)
+                self.afresh()
                 self.state(status)
                 self.assertEqual(self.refused("C27", "shortlist", "E-0001", "a"),
                                  BLOCKED_C27 + "E-0001 cannot be shortlisted: %s\n" % why)
@@ -1331,8 +1339,7 @@ class PlayFileTests(ToolBase):
     def test_play_file_refuses_every_status_but_ran(self):
         for status in ("draft", "approved", "decided", "abandoned"):
             with self.subTest(status=status):
-                shutil.rmtree(self.edir)
-                shutil.rmtree(self.game / "tickets", ignore_errors=True)
+                self.afresh()
                 self.state(status)
                 err = self.refused("C27", "play-file", "E-0001", "a")
                 self.assertIn("E-0001 cannot be played: its status is \"%s\"" % status, err)
@@ -1425,8 +1432,7 @@ class DecideTests(ToolBase):
                             ("decided", "it is already decided"),
                             ("abandoned", 'its status is "abandoned" and only an experiment that has run can be decided')):
             with self.subTest(status=status):
-                shutil.rmtree(self.edir)
-                shutil.rmtree(self.game / "tickets", ignore_errors=True)
+                self.afresh()
                 self.state(status)
                 self.assertEqual(self.refused("C27", "decide", "E-0001", "a", "--reason", "r"),
                                  BLOCKED_C27 + "E-0001 cannot be decided: %s\n" % why)
@@ -1614,11 +1620,11 @@ class ApplyTests(ToolBase):
                             ("ran", 'its status is "ran" and only a decided experiment can be applied'),
                             ("abandoned", 'its status is "abandoned" and only a decided experiment can be applied')):
             with self.subTest(status=status):
-                shutil.rmtree(self.edir)
+                self.afresh()
                 self.state(status)
                 self.assertEqual(self.refused("C27", "apply", "E-0001"),
                                  BLOCKED_C27 + "E-0001 cannot be applied: %s\n" % why)
-        shutil.rmtree(self.edir)
+        self.afresh()
         self.decided("none")
         self.assertEqual(self.refused("C27", "apply", "E-0001"),
                          BLOCKED_C27 + "E-0001 cannot be applied: it was decided for none; the current values stay\n")
@@ -2399,7 +2405,7 @@ class PinnedPlanTests(ToolBase):
     def test_results_that_are_not_this_plans(self):
         for plan in ("0" * 64, None, 5):
             with self.subTest(plan=plan):
-                shutil.rmtree(self.edir)
+                self.afresh()
                 eid = self.ran()
                 self.ok("shortlist", eid, "a")
                 self.edit(results=dict(self.read()["results"], plan=plan))
@@ -2913,8 +2919,7 @@ class InterruptedTests(ToolBase):
                 self.assertEqual((self.read()["status"], self.tuning.exists()), ("abandoned", False))
                 self.tape_is_right({})
                 self.assertEqual(self.ok("check"), "experiments ok\n")
-                self.assertEqual(self.ok("new", "--ask", "q"), "E-0002\n")
-                self.assertEqual(self.read("E-0002")["baseline"], DEFAULTS)
+                self.assertEqual(self.read(self.ok("new", "--ask", "q").strip())["baseline"], DEFAULTS)
         self.assertEqual(self.events_of("experiment.applied"), [])
 
     def test_with_an_earlier_pick_in_the_game_that_one_comes_back(self):

@@ -1209,7 +1209,7 @@ class TemplateIgnoreTests(Base):
                 subprocess.run([git, "init", "-q", str(repository)], check=True, capture_output=True, timeout=120)
                 (game / "requests").mkdir(exist_ok=True)
                 names = ["game-map.json", "game-map.json.lock", "game-map.json.4242.tmp", "game-map.json.tmp",
-                         "requests/R-0001.json.lock", "requests/R-0001.json.tmp", "tickets/T-0001.md.4242.tmp"]
+                         "requests/R-0001.json.lock", "requests/R-0001.json.tmp", "tickets/T-0001.md.lock", "tickets/T-0001.md.4242.tmp"]
                 for name in names:
                     (game / name).write_text("{}", encoding="utf-8")
                 p = subprocess.run([git, "-C", str(game), "status", "--short", "--untracked-files=all", "."],

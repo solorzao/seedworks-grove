@@ -485,13 +485,14 @@ def _pin_problem(exp, replan, rerun):
 
 # --------------------------------------------------------------------------- new
 def next_id(project_dir):
-    """The next free experiment id, or None when E-9999 is taken."""
+    """The next free experiment id, or None when E-9999 is taken. A number that a ticket or the log still names is not free."""
     try:
-        stems = [p.stem for p in (Path(project_dir) / "experiments").glob("E-*.json")]
+        used = [p.stem for p in (Path(project_dir) / "experiments").glob("E-*.json")]
     except OSError:
-        stems = []
-    nums = [int(stem[2:]) for stem in stems if records.is_experiment_id(stem)]
-    number = max(nums, default=0) + 1
+        used = []
+    used += [records.split_front_matter(text)[0].get("experiment_ref")
+             for text in request_schema.read_tickets(project_dir).values() if isinstance(text, str)]
+    number = max([int(eid[2:]) for eid in used + ticket.logged_ids(project_dir, "experiment") if records.is_experiment_id(eid)], default=0) + 1
     return "E-%04d" % number if number <= LAST_NUMBER else None
 
 

@@ -206,19 +206,6 @@ def _builder(project_dir, what):
     return refused is not None
 
 
-def _logged(project_dir):
-    """The ids that the log's own events of this game speak of, since the game was begun."""
-    slug, found = ticket.slug_of(project_dir), []
-    for event in fc.read_log(tool_calls=False, quietly=True)[0]:
-        if event.get("project") == slug:
-            data = event.get("data")
-            if event.get("type") == "project.created":
-                found = []
-            elif str(event.get("type")).startswith("request.") and isinstance(data, dict):
-                found.append(data.get("request"))
-    return found
-
-
 def next_id(project_dir):
     """The next free request id, or None when R-9999 is taken.
 
@@ -227,7 +214,7 @@ def next_id(project_dir):
     """
     named = [ref for text in request_schema.read_tickets(project_dir).values() if isinstance(text, str)
              for ref in records.request_refs(text)]
-    used = request_schema.request_ids(project_dir) + named + _logged(project_dir)
+    used = request_schema.request_ids(project_dir) + named + ticket.logged_ids(project_dir, "request")
     number = max([int(rid[2:]) for rid in used if records.is_request_id(rid)], default=0) + 1
     return "R-%04d" % number if number <= LAST_NUMBER else None
 
