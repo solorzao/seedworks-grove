@@ -150,10 +150,10 @@ class InProcess(Base):
         super().setUp()
         self.mod = hook_tests.load_hook("protect_tests")
 
-    def control(self, path, role="builder", of_a_ticket=False, relative=False, **env):
-        """The control that blocks a write to path, or None. It is one below the studio, unless it is absolute."""
+    def control(self, path, role="builder", of_a_ticket=False, just_so=False, **env):
+        """The control that blocks a write to path, or None. It is one below the studio, unless it is absolute. just_so: the text as it is."""
         with mock.patch.dict(os.environ, env):
-            blocked = self.mod.decide(path if relative else str(self.root / path), role, str(self.root), of_a_ticket)
+            blocked = self.mod.decide(path if just_so else str(self.root / path), role, str(self.root), of_a_ticket)
         return blocked and blocked[0]
 
     def make_game(self, folder):
@@ -377,14 +377,16 @@ class SpellingTests(InProcess):
         for sign in ("\x1c", "\x1f", "\x85"):
             for rel, control in (("hooks/protect_tests.py", "C3"), ("log/events.jsonl", "C16"), ("a.md", "C12")):
                 with self.subTest(sign=sign, rel=rel):
-                    self.assertEqual(self.control(sign + "/../" + rel, of_a_ticket=True, relative=True), control)
+                    self.assertEqual(self.control(sign + "/../" + rel, of_a_ticket=True, just_so=True), control)
 
     def test_the_folder_that_the_hook_runs_in_is_gone(self):
-        """An agent may delete the folder it is in. What is protected still is."""
+        """An agent may delete the folder it is in. What is protected still is. (Windows keeps such a folder, and names it all the same.)"""
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.tmp)
         with mock.patch.object(os, "getcwd", side_effect=FileNotFoundError):
             for path, control in ((str(self.game / "tests" / "a.cs"), "C5"), ("log/events.jsonl", "C16"), ("games/../hooks/x.py", "C3"), ("a.md", "C12")):
                 with self.subTest(path=path):
-                    self.assertEqual(self.control(path, of_a_ticket=True, relative=True), control)
+                    self.assertEqual(self.control(path, of_a_ticket=True, just_so=True), control)
             self.assertEqual(self.mod.as_written("a/../b.cs", str(self.game)), self.game / "b.cs")
             for path, role, control in (("Boot.tscn", "qa", "C24"), ("tests/a.cs", "builder", "C5"), ("a.cs", "builder", None)):
                 with self.subTest(path=path, cwd=None):
@@ -410,7 +412,7 @@ class SpellingTests(InProcess):
             text = str(path).replace("\\", "/")
             for spelled in ("/%s%s" % (text[0], text[2:]), "/cygdrive/%s%s" % (text[0].lower(), text[2:])):
                 with self.subTest(path=spelled):
-                    self.assertEqual(self.control(spelled), control)
+                    self.assertEqual(self.control(spelled, just_so=True), control)
 
     def test_a_folder_that_is_another_one_for_each_program(self):
         """/proc/self/cwd: a hook runs where the conversation is by now, and the program that writes stays where it was started."""
@@ -419,11 +421,11 @@ class SpellingTests(InProcess):
         for folder in ("/proc/self/cwd/", "/proc/thread-self/cwd/", "/proc/123/root/", "/proc/self/task/9/cwd/", "/proc/self/fd/3/", "/dev/fd/3/",
                        "//proc/self/cwd/", "/tmp/../proc/./self//cwd/", "../" * 40 + "proc/self/cwd/"):
             with self.subTest(folder=folder):
-                self.assertEqual([self.control(folder + rel, role, relative=True) for role in ("builder", "qa") for rel in ("hooks/x.py", "log/events.jsonl")],
+                self.assertEqual([self.control(folder + rel, role, just_so=True) for role in ("builder", "qa") for rel in ("hooks/x.py", "log/events.jsonl")],
                                  ["C5", "C16", None, "C16"])
         for path in ("/dev/null", "/dev/stderr", "/dev/fd/2", "/proc/self/fd/2", "/proc/self/cwd.txt", str(self.game / "proc" / "cwd" / "a.cs")):
             with self.subTest(path=path):
-                self.assertIsNone(self.control(path, relative=True))
+                self.assertIsNone(self.control(path, just_so=True))
 
     def test_an_accent_written_as_a_sign_of_its_own(self):
         """The write tools put the two together, so u + the two dots leads into the folder with the one letter."""

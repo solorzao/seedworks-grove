@@ -34,6 +34,7 @@ throwaway studio. It is not tried again here: each run costs money.
 - What is allowed counts only in a folder that the person has said to trust. In a session that was started in another
   folder than the studio's, also in a game's, nothing of this file counts.
 """
+import functools
 import json
 import os
 import re
@@ -222,6 +223,7 @@ class AllowListTests(unittest.TestCase):
                         self.assertTrue(runs_unasked("Bash", command.strip()))
 
 
+@functools.lru_cache(maxsize=None)
 def shells():
     """(name, how the line begins, what becomes of the command) for each shell here that Claude Code can run a hook in."""
     found = []
@@ -236,7 +238,8 @@ def shells():
             found.append((name, [shutil.which(name), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"],
                           lambda command: command.replace("${CLAUDE_PROJECT_DIR}", "${env:CLAUDE_PROJECT_DIR}")
                           + "\n; if (-not $?) { if ($LASTEXITCODE -eq 2) { exit 2 } }"))
-    return found
+    # Wine has a powershell that runs nothing and ends in 0.
+    return [shell for shell in found if subprocess.run(shell[1] + ["exit 3"], capture_output=True).returncode == 3]
 
 
 class CommandTests(Base):
@@ -260,7 +263,7 @@ class CommandTests(Base):
             os.chmod(self.python / "python", 0o755)
 
     def run_command(self, shell, name, path):
-        """What the command for this hook ends with, and what it says on stderr."""
+        """What the command for this hook ends with, and the beginning of the hook's own line on stderr. The shell may say something too."""
         _, begin, made = shell
         event, tool, tool_input = ASKED[name][0]
         if "file_path" in tool_input:
@@ -268,7 +271,7 @@ class CommandTests(Base):
         payload = {"hook_event_name": event, "tool_name": tool, "tool_input": tool_input, "cwd": str(self.game), "session_id": "s1"}
         r = subprocess.run(begin + [made(self.commands[name])], input=json.dumps(payload).encode("utf-8"), capture_output=True, cwd=str(self.game),
                            env=dict(self.env, STUDIO_ROLE="builder", STUDIO_TICKET="T-0001", CLAUDE_PROJECT_DIR=str(self.home), PATH=str(path)))
-        return r.returncode, r.stderr.decode("utf-8", "replace")
+        return r.returncode, re.search(r"^BLOCKED.*|\Z", r.stderr.decode("utf-8", "replace"), re.M).group()[:13]
 
     def test_a_shell_was_found(self):
         self.assertTrue(shells(), "nothing here can run a hook, so the other tests of this class try nothing")
@@ -277,8 +280,7 @@ class CommandTests(Base):
         for shell in shells():
             for name in hooks_there_are():
                 with self.subTest(shell=shell[0], hook=name):
-                    code, said = self.run_command(shell, name, self.python)
-                    self.assertEqual((code, said[:13]), ASKED[name][1])
+                    self.assertEqual(self.run_command(shell, name, self.python), ASKED[name][1])
 
     def test_a_hook_that_cannot_start_stops_the_call_and_never_the_record(self):
         """With "onFailure": "block" every end but 0 is a no. The record ends in 0 whatever happens."""
