@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,7 @@ from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 TEMPLATE = REPO / "templates" / "godot-game"
+SKILL = REPO / ".claude" / "skills" / "refine-request" / "SKILL.md"
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
@@ -2855,37 +2857,152 @@ class OneHomeTests(ToolBase):
 
 
 class WorkedExampleTests(ToolBase):
-    """The refine-request skill's worked examples stay true: the tool takes their records in a new game, prints
-    what they quote, and the catalog has every technique they name."""
+    """The refine-request skill's worked examples stay true. Each goes on in the game of the one before.
+
+    Held: every command, which runs here as it stands there, and every block of output, of a record and of a ticket; what
+    is quoted from the catalog (the question and its choices, the everyday words, what a technique requires or cannot
+    reach, the names in Godot); number, kind, title and quoted lines of the tickets. The conversation around them is
+    written by hand, and so is the game's view that it speaks of."""
+
+    GAME = "games/feel-test"
+    ASKED = {"R-0001": "weakest-machine", "R-0002": "world-size", "R-0003": "how-strong"}  # the one question out of the catalog
 
     def examples(self):
-        """[(file name, text, record)] in the order of the request ids: each goes on in the game of the one before."""
+        """[(file name, text, record)] in the order of the request ids."""
         found = []
-        for path in (REPO / ".claude" / "skills" / "refine-request" / "examples").glob("*.md"):
+        for path in (SKILL.parent / "examples").glob("*.md"):
             text = path.read_text(encoding="utf-8")
-            found.append((path.name, text, json.loads(text.split("```json\n")[-1].split("```")[0])))
+            record = text.split("## The record as written before the recommendation")[1].split("```json\n")[1].split("```")[0]
+            found.append((path.name, text, json.loads(record)))
         return sorted(found, key=lambda example: example[2]["id"])
 
-    def test_every_record_is_what_the_catalog_and_the_tool_say(self):
-        examples = self.examples()
-        self.assertEqual([record["id"] for _, _, record in examples], ["R-0001", "R-0002", "R-0003"])
-        for name, text, record in examples:
-            with self.subTest(example=name):
-                rid = self.new(record["ask"])
-                self.assertIn('--ask "%s"\n' % record["ask"], text)
+    def blocks(self, text):
+        return re.findall(r"^```(\w*)\n(.*?)^```$", text, re.S | re.M)
+
+    def run_commands(self, text, record):
+        """Run the example's commands, as they stand there; the record goes in after `new`. Returns what was printed."""
+        rid, names, said = record["id"], [], []
+        for line in "".join(block for _, block in self.blocks(text)).splitlines():
+            if not line.startswith("python "):
+                continue
+            _, tool, name, option, game, *rest = shlex.split(line)
+            self.assertEqual((tool, option, game), ("tools/request.py", "--project-dir", self.GAME))
+            rc, out, err = self.cli(name, option, str(self.game), *rest)
+            self.assertEqual((rc, err), (0, ""), line)
+            names.append(name)
+            said.append(out)
+            if name == "new":
+                self.assertEqual((out, rest), (rid + "\n", ["--ask", record["ask"]]))
                 fresh = self.read(rid)
                 for field in ("id", "status", "ask", "engine", "facts", "tickets"):
                     self.assertEqual(record[field], fresh[field], field)
-                topic, chosen = catalog_schema.load_topic("godot", record["topic"]), record["choice"]
+                said.append(self.cli("check", option, str(self.game), rid)[1])
+                self.put(rid, record)
+        self.assertEqual(names, ["facts", "topics", "new", "check", "approve"])
+        return said + [self.cli("list", "--project-dir", str(self.game))[1]]
+
+    def test_every_block_is_what_the_tool_says_and_writes(self):
+        examples = self.examples()
+        self.assertEqual([record["id"] for _, _, record in examples], ["R-0001", "R-0002", "R-0003"])
+        notes = (REPO / "templates" / "docs" / "direction.md").read_text(encoding="utf-8").splitlines()
+        for name, text, record in examples:
+            with self.subTest(example=name):
+                said = self.run_commands(text, record)
+                for kind, block in self.blocks(text):
+                    if kind == "markdown" and block.startswith("---\n"):  # a whole ticket
+                        self.assertEqual(block, self.ticket_text(re.search(r"^id: (T-\d{4})$", block, re.M)[1]))
+                    elif kind == "markdown" and block.startswith("## Acceptance criteria\n"):  # what one asks for and rules out
+                        tid = re.findall(r"`tickets/(T-\d{4})\.md`", text[:text.index(block)])[-1]
+                        self.assertEqual([line for line in block.splitlines() if line],
+                                         [line for line in self.ticket_text(tid).splitlines()
+                                          if line.startswith(("- ", "## Acceptance", "## Out of scope"))])
+                    elif kind == "markdown":  # what the person wrote under a heading of their direction notes
+                        self.assertIn(block.splitlines()[0], notes)
+                    elif kind == "json" and '"id"' in block:
+                        self.assertEqual(json.loads(block), record)
+                    elif not block.startswith("python "):
+                        self.assertIn(block, said)
+
+    def test_every_ticket_is_described_as_it_was_written(self):
+        for name, text, record in self.examples():
+            with self.subTest(example=name):
+                self.run_commands(text, record)
+                tickets, flat = self.read(record["id"])["tickets"], " ".join(text.split())
+                whole = re.findall(r"^id: (T-\d{4})$", text, re.M)
+                named = re.findall(r'`tickets/(T-\d{4})\.md`, kind `([\w-]+)`, titled "(.*?)"', flat)
+                self.assertEqual(sorted(whole + [tid for tid, _, _ in named]), tickets)
+                for tid, kind, title in named:
+                    self.assertEqual((self.meta(tid)["kind"], self.meta(tid)["title"]), (kind, title))
+                told = {tid: "playtest" if self.meta(tid)["kind"] == "playtest" else "automatic check" for tid in tickets}
+                self.assertEqual(dict(re.findall(r"(T-\d{4}) \((automatic check|playtest)\)", flat)), told)
+                for line in re.findall(r'"(Do not use .*?)"', flat):
+                    for tid in tickets:
+                        self.assertIn("- %s\n" % line, self.ticket_text(tid))
+                for line in re.findall(r'one criterion: "(.*?)"', flat):
+                    self.assertEqual(re.findall(r"^- \[ \] (.*)$", self.ticket_text(tickets[-1]), re.M), [line])
+
+    def test_what_is_quoted_from_the_catalog_stands_there(self):
+        for name, text, record in self.examples():
+            with self.subTest(example=name):
+                topic, chosen, flat = catalog_schema.load_topic("godot", record["topic"]), record["choice"], " ".join(text.split())
                 techniques = {t["id"]: t for t in topic["techniques"]}
                 self.assertEqual(chosen["engine_name"], techniques[chosen["technique"]]["engine_name"])
                 self.assertEqual({chosen["technique"]} | {r["technique"] for r in record["ruled_out"]}, set(techniques))
-                self.put(rid, record)
-                rc, out, err = self.call(request_tool.approve, self.game, rid)
-                self.assertEqual((rc, err), (0, ""))
-                self.assertIn("```\n%s```" % out, text)
-        self.assertIn("```markdown\n%s```" % self.ticket_text("T-0001"), examples[0][1])
-        self.assertIn("```\n%s```" % self.cli("list", "--project-dir", str(self.game))[1], examples[2][1])
+                talk = " ".join(text.split("## The conversation\n")[1].split("\n## ")[0].split())
+                names = " ".join(t["engine_name"] for t in techniques.values())
+                for word in re.findall(r"\*([A-Z]\w+)\*", talk):  # the names to look up in Godot
+                    self.assertIn(word, names)
+
+                found = re.search(r"`topics` lists `([\w-]+)` with (.*?)\. `new` prints `(R-\d{4})`", flat)
+                self.assertEqual((found[1], found[3]), (record["topic"], record["id"]))
+                words = re.findall('"(.*?)"', found[2])
+                self.assertTrue(words and set(words) <= set(topic["plain_names"]), words)
+
+                questions = {q["id"]: q for q in topic["questions"]}
+                asked = questions.pop(self.ASKED[record["id"]])
+                self.assertIn(asked["ask"], [answer["question"] for answer in record["answers"]])
+                self.assertIn(asked["ask"].lower(), talk.lower())
+                choices = [choice["label"] for choice in asked["choices"]] + ["I don't know"]
+                self.assertIn("\n\n%s\n" % "\n".join("%s. %s" % pair for pair in zip("abcdefgh", choices)), text)
+                for other in questions:  # settled without being asked, so the example says how
+                    self.assertIn("`%s`" % other, text)
+
+                unmet = ["- `%s` requires `%s: %s`. Out.\n" % (t["id"], fact, json.dumps(values[0])) for t in topic["techniques"]
+                         for fact, values in t["requires"].items() if record["facts"][fact] not in values]
+                self.assertEqual(re.findall(r"- `[\w-]+` requires .*\n", text), unmet)
+                self.assertEqual("technique has a `requires`, so the facts rule nothing out" in flat,
+                                 not any(t["requires"] for t in topic["techniques"]))
+                for out in record["ruled_out"]:
+                    if "drawn in 2D" in out["reason"]:
+                        why_not = " ".join(techniques[out["technique"]]["avoid_when"])
+                        self.assertIn("drawn in 2D", why_not, out["technique"])
+
+
+class SkillTests(unittest.TestCase):
+    """What the refine-request skill says stays in step with the catalog and with the tool."""
+
+    def test_what_reaches_only_2d_or_only_3d_is_said_in_the_catalog_or_in_the_skill(self):
+        # No fact says whether a game is drawn in 2D, so nothing but these words keeps lighting for 3D out of a 2D game.
+        text, told = SKILL.read_text(encoding="utf-8"), 0
+        self.assertIn("a `Node2D` draws in 2D, a `Node3D` is a 3D object", " ".join(text.split()))
+        for path in sorted((REPO / "catalog" / "godot").glob("*.json")):
+            for t in catalog_schema.load_topic("godot", path.stem)["techniques"]:
+                in_2d, in_3d = "2D" in t["engine_name"], bool(re.search(r"3D|Lightmap", t["engine_name"]))
+                if in_2d != in_3d:  # it names nodes of one of the two only
+                    told += 1
+                    if ("2D" if in_3d else "3D") not in " ".join(t["avoid_when"]):
+                        self.assertIn("`%s`" % t["id"], text)
+        self.assertGreater(told, 3)
+
+    def test_every_command_and_option_it_names_is_one_the_tool_has(self):
+        for path in (SKILL, REPO / ".claude" / "commands" / "request.md"):
+            for name, rest in re.findall(r"tools/request\.py ([a-z][a-z-]*)([^`]*)`", path.read_text(encoding="utf-8")):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as end:
+                    request_tool.main([name, "--help"])
+                self.assertEqual(end.exception.code, 0, name)
+                for option in re.findall(r"--[a-z][a-z-]*", rest):
+                    self.assertIn(option, out.getvalue(), name)
 
 
 if __name__ == "__main__":

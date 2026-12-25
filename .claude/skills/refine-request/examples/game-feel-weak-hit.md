@@ -70,10 +70,13 @@ of the hit?
 The skill fills in the draft (shown at the end) and runs:
 
 ```
-python tools/request.py check --project-dir games/feel-test R-0003
+python tools/request.py check --project-dir games/feel-test R-0003 --fingerprint
 ```
 
-It prints `R-0003: ready to approve`.
+```
+R-0003: ready to approve
+R-0003: fingerprint 3b10575cde8f9df92e9d5de027f958b8e772418f7d9cdd01bf7444c1101d2da5
+```
 
 **Skill:** Here is what I recommend.
 
@@ -116,7 +119,7 @@ undone on its own. I can start a sound request right after this one. For this on
 **Person:** ok approve
 
 ```
-python tools/request.py approve --project-dir games/feel-test R-0003
+python tools/request.py approve --project-dir games/feel-test R-0003 --expect 3b10575cde8f9df92e9d5de027f958b8e772418f7d9cdd01bf7444c1101d2da5
 ```
 
 ```

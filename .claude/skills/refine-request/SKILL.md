@@ -20,12 +20,15 @@ Run every command from the studio root (the folder that holds `tools/`).
 
 1. **Find the game.** The folder you were given, if any; else the current directory if it
    has `game.json`; else the only project in `studio.json`; else ask which game, listing
-   the titles from `studio.json`.
+   the titles from `studio.json`. A ticket's copy (`games/.worktrees/...`) has a `game.json`
+   too, but requests are kept in the game's own folder: use that one.
 2. **Read the project facts.** `python tools/request.py facts --project-dir <game>`.
-   If it prints a `PROBLEM` line (`PROBLEM cannot determine 'renderer': <what to do>`),
-   stop: tell the person in plain words which fact could not be read and what the line says
-   will fix it. `STOP <dir> is not a directory` means you have the wrong game folder. Never
-   guess a fact, and never say more than a fact says:
+   If it prints a line `PROBLEM cannot determine 'renderer': <what to do>`, stop: tell the
+   person in plain words which fact could not be read and what the line says will fix it. Any
+   other `PROBLEM` line (`PROBLEM game.json says title ...`) says that two files of the game do
+   not agree. It stops no request: tell the person in one sentence what the line says will fix
+   it, and carry on. `STOP` means you have the wrong game folder, and the line names the right
+   ones. Never guess a fact, and never say more than a fact says:
 
    | Fact | Say to the person |
    |---|---|
@@ -34,8 +37,9 @@ Run every command from the studio root (the folder that holds `tools/`).
    | `has_scene_objects: true` | "your game has things laid out and saved ahead of time" |
 
    The facts do not say whether the game is drawn in 2D or made of 3D objects, and in Godot
-   many techniques reach only one of the two (their `avoid_when` says so). Read it from the
-   game's view in `<game>/Assets/Game`: a `Node2D` draws in 2D, a `Node3D` is a 3D object.
+   many techniques reach only one of the two. Their `avoid_when` says so; `baked-gi` and
+   `light-probes` reach only 3D objects as well. Read it from the game's view in
+   `<game>/Assets/Game`: a `Node2D` draws in 2D, a `Node3D` is a 3D object.
 3. **Read the creative direction.** Read `<game>/docs/direction.md` if it exists. It is the
    person's own statement of what the game is, the feeling it should give, its look, sound,
    writing tone and things to avoid. A section that holds only its `<!-- -->` prompt is
@@ -52,7 +56,7 @@ Run every command from the studio root (the folder that holds `tools/`).
    - No topic matches: carry on with step 5, then follow "A topic that is not in the
      catalog" in place of the catalog-based parts of the interview and recommendation.
 5. **Open the draft.** `python tools/request.py new --project-dir <game> --ask "<their exact words>"`.
-   Keep their words unedited. If the request has a part (see "The part of the game map"), add `--part <part id>` to the same command. It prints only the id (`R-0001`). If it prints `STOP`, treat
+   Keep their words unedited. Words that begin with `-` have to be written as `--ask="-faster"`. Put a blank before words that begin with `/`, or the Bash tool on Windows makes a path of them. If the request has a part (see "The part of the game map"), add `--part <part id>` to the same command. It prints only the id (`R-0001`). If it prints `STOP`, treat
    it like a `PROBLEM` in step 2. Read the draft it wrote, `<game>/requests/<id>.json`: the
    tool has filled in `id`, `status`, `ask`, `engine`, `facts` and, when `--part` was given, `part`, and left `goal`, `topic`,
    `answers`, `choice`, `ruled_out` and `done_when` empty for you.
@@ -147,10 +151,11 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
    | `supersedes` | only when this replaces an approved request: that request's id; otherwise leave the field out |
    | `part` | written by `new --part`; leave it as the tool wrote it. Change it in a draft only after the person has said which part is right, and use the part's id from `catalog/game-map.json`. A request that fits no part has no `part` field. |
 
-2. `python tools/request.py check --project-dir <game> <id>`. It tests your draft the way
-   `approve` will. `R-0001: ready to approve` means it is ready to show. Otherwise each
-   line says what is wrong: `PROBLEM R-0001: <what is wrong>`. Fix them (see "What the tool
-   says") and run it again.
+2. `python tools/request.py check --project-dir <game> <id> --fingerprint`. It tests your
+   draft the way `approve` will. `R-0001: ready to approve` means it is ready to show, and the
+   line after it (`R-0001: fingerprint ...`) names exactly this version of the record: step 4
+   needs it. Otherwise each line says what is wrong: `PROBLEM R-0001: <what is wrong>`. Fix
+   them (see "What the tool says") and run it again.
    Without an id, `check` reports on the whole game, as the studio's C25 check does: a
    `DRAFT R-000n: ...` line for each draft (information only), a `PROBLEM` line for
    anything wrong with an approved request or its tickets, then `requests ok` if there are
@@ -162,12 +167,17 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
    done; what it costs; what it will not do; what was ruled out; how you will know it
    worked. End with **approve, change or reject?** and stop.
 4. Wait for the person's own answer in this conversation.
-   - Approve: `python tools/request.py approve --project-dir <game> <id>`. Success
-     prints `R-0001: approved` and then `R-0001: created T-0001, T-0002`. If the request
-     has `supersedes`, two more lines follow: `R-0001: superseded by R-0002` and
-     `R-0001: blocked T-0001, T-0002`. A line starting `BLOCKED` or `STOP` means nothing
-     was approved: see "What the tool says".
-   - Change: adjust the draft and go back to step 2.
+   - Approve: `python tools/request.py approve --project-dir <game> <id> --expect <fingerprint>`,
+     with the fingerprint of the version you showed. The yes counts for that one only: if the
+     record says something else by now, the tool refuses. Success prints `R-0001: approved` and
+     then `R-0001: created T-0001, T-0002`. If the request has `supersedes`, more lines follow:
+     `R-0001: superseded by R-0002`, `R-0001: blocked T-0001, T-0002`, one for each ticket that
+     needed nothing (`R-0001: T-0003 was already done`), and one for each that could not be
+     moved (`R-0001: T-0004 not blocked: ...`: tell the person; the tech lead blocks it). A
+     line starting `BLOCKED` or `STOP` means nothing was approved: see "What the tool says".
+   - Change: run `list` first. If it says `approved` by now, the person has decided on the
+     dashboard: leave that file alone and start a new request with `supersedes`. Otherwise
+     adjust the draft and go back to step 2.
    - Reject: `python tools/request.py reject --project-dir <game> <id>` prints
      `R-0001: rejected`. Only a draft can be rejected.
 5. Approval creates the work items (tickets) by itself: one for each outcome that is
@@ -185,7 +195,9 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
 ## What the tool says
 
 Every refusal is exit code 1, changes nothing, and starts with one of three words. Never
-work around one, and never pass a raw tool line to the person: say what it means.
+work around one, and never pass a raw tool line to the person: say what it means. Exit code
+2 with `usage: ...` is no refusal: the command was not written as the tool expects it, and
+nothing was done. Correct it (words after `--ask` that begin with `-` are the usual cause).
 
 | Tool output | Meaning | Do |
 |---|---|---|
@@ -194,23 +206,35 @@ work around one, and never pass a raw tool line to the person: say what it means
 | `... 'choice.cost' must be 'medium', the cost the catalog gives technique 'realtime-lights'` | `cost` differs from the catalog | copy the catalog's `cost.level` |
 | `... technique 'baked-gi' does not fit this project: needs has_scene_objects to be one of [true], but it is false` | the facts rule that technique out | choose another technique; never edit `facts` |
 | `... technique 'x' is not in catalog topic 'lighting'` / `topic 'x' is not in the godot catalog (use 'uncatalogued' when that is intended)` | not a catalog id | use the catalog's id, or follow the uncatalogued section |
+| `... catalog/godot/lighting.json cannot be read, and has to be mended before anything can be chosen from it` | the studio's own file for this topic is damaged; the request is in order | leave the request as a draft and tell the person; the tech lead mends that file |
 | `... done_when[0]: 'outcome' must not contain '<!--' or '-->'; say it without those characters` / `'outcome' must be a single line` / `'outcome' cannot be told apart from done_when[1]'s in a ticket; word one of them differently` | an outcome is copied into a ticket as one line and found there again by its exact words | reword the outcome |
 | `... 'ruled_out' names 'x', which is not in catalog topic 'lighting'` / `'ruled_out' names 'realtime-lights', which is the chosen technique` | `ruled_out` holds the catalog ids of the other techniques in the topic, never the chosen one | use the catalog's ids; take the chosen technique out |
 | `... the chosen technique has a cost, so 'done_when' needs at least one check that is not 'human'` | only a person would judge a choice that costs something | add an automatic check or a measured number |
-| `... 'facts' must be what` the facts command `prints for this project: has_scene_objects is recorded as true but the project says false` | the project changed since the draft was opened, or `facts` was edited | run `python tools/request.py refresh-facts --project-dir <game> <id>`; it prints each change (`R-0001: has_scene_objects: true -> false`) and `R-0001: facts refreshed`. Then choose the technique again against the new facts, run `check <id>`, and tell the person what changed before asking for approval |
-| `PROBLEM R-0002: ticket T-0003 does not exist` / `outcome "..." is not in the Acceptance criteria of any of its tickets` / `PROBLEM T-0001: request_ref R-0001, but R-0001 does not list T-0001 in 'tickets'` | an approved request and its tickets no longer match | not part of refining: tell the person; the tech lead repairs it with `python tools/request.py tickets --project-dir <game> <id>`, which re-adds a ticket that was dropped from the list and recreates only what is missing |
-| `PROBLEM T-0001: request_ref R-0099 does not exist; correct the request_ref line in tickets/T-0001.md or delete that file` | a ticket points at a request that is not there | not part of refining: tell the person; the tech lead corrects or deletes that ticket file |
-| `... supersedes R-0002, which is not an approved request` / `which does not exist or cannot be read` | `supersedes` must name an approved request | correct it or remove it |
+| `... 'facts' must be what` the facts command `prints for this project: has_scene_objects is recorded as true but the project says false` / `'engine' must be {...}, as the project says` | the project changed since the draft was opened (another renderer, a newer Godot), or `facts` was edited | run `python tools/request.py refresh-facts --project-dir <game> <id>`; it prints each change (`R-0001: has_scene_objects: true -> false`) and `R-0001: facts refreshed`. Then choose the technique again against the new facts, run `check <id>`, and tell the person what changed before asking for approval |
+| `... the project facts cannot be read, so the choice cannot be checked: cannot determine 'renderer': ...` (`new` says the second half after `STOP`) | a file of the game that the facts are read from is damaged or gone | as in step 2 of "Before you ask anything": tell the person which fact, and what the line says will fix it |
+| `PROBLEM R-0002: ticket T-0003 does not exist` / `lists ticket T-0003, but T-0003 has no request_ref` / `outcome "..." is not in the Acceptance criteria of any of its tickets` / `PROBLEM T-0001: request_ref R-0001, but R-0001 does not list T-0001 in 'tickets'` | an approved request and its tickets no longer match | not part of refining: tell the person; the tech lead repairs it with `python tools/request.py tickets --project-dir <game> <id>`, which re-adds a ticket that was dropped from the list and recreates only what is missing |
+| `PROBLEM R-0002: supersedes R-0001, so R-0001 must have status 'superseded'` / `PROBLEM R-0001: is superseded, but still has open tickets (T-0001)` | the approval of a request that replaces another was cut off half way, or a ticket was opened again | not part of refining: tell the person; the tech lead runs the command that the line names, which does the rest |
+| `PROBLEM R-0001: says that it is approved, but` the approve command `did not write that` / `was changed after the person approved it` | the file holds work that the person never said yes to. No ticket is made for it | tell the person which request it is and what it says; the tech lead puts the file right as the line says, and whatever is new in it needs the person's own yes |
+| `PROBLEM R-0001: is a draft, but tickets were made for it already (T-0001), so it was approved once and then written over` (`approve` refuses with the same words) | a draft was saved once more over the approved request | tell the person that their approval was written over; the tech lead puts the file back from git |
+| `PROBLEM T-0001: request_ref R-0099 does not exist; correct the request_ref line in tickets/T-0001.md or delete that file` | a ticket points at a request whose file is not there | not part of refining: tell the person; the tech lead corrects that line, takes the request's file back from git, or deletes the ticket file |
+| `PROBLEM R-0001.json: not valid JSON: ...` / `cannot read: ...` (the other commands: `STOP R-0001.json is not valid JSON: ...`) | the file is there, but damaged; the line says where, or that git left two versions in it | your own draft: fix the JSON you wrote. Any other request: tell the person; the tech lead mends the file. Its tickets are in order as soon as it can be read, so nobody deletes them |
+| `... supersedes R-0002, which is not an approved request` (also `: R-0003 took its place, so name that one`) / `which does not exist or cannot be read` | `supersedes` must name an approved request | name the one that the line names, correct it or remove it |
 | `... part 'sound' is not on the game map (catalog/game-map.json)` | the label is not an id in `catalog/game-map.json` | use the id of the part the person agreed to, or take the field out if the work fits no part |
 | `BLOCKED [C25] ... R-0001 cannot be approved: <the same reasons>` | `approve` found what `check` would have | fix the draft, run `check`, show the person what changed, ask again |
 | `BLOCKED [C25] ... cannot be approved: it is already approved` | approved earlier, perhaps by the person on the dashboard | nothing to do; report its tickets |
 | `BLOCKED [C25] ... cannot be rejected: it is approved; to replace it, approve a new request that supersedes it` | an approved request cannot be rejected | start a new request with `supersedes` |
 | `BLOCKED [C25] ... its status is "rejected" and only a draft can be approved` (the same for `rejected` and for `cannot have its facts refreshed`) | finished requests are read-only | start a new request |
+| `BLOCKED [C25] ... it changed after it was read. Read it again, then decide.` | somebody wrote in the record after you showed it, and the yes was for what you showed | read the file, run `check <id> --fingerprint`, show the person the summary of what it says now, and ask again |
+| `BLOCKED [C25] ... The approval of R-0001 is for the person alone, and here the role 'producer' asks.` / `C25 request contract (P1, P6): only the person says yes or no to a request.` (the same for a rejection) | you run as an agent with a job of its own, not in the person's conversation | leave the request as a draft and report its id, what you advise and why; the person decides |
+| `BLOCKED [C25] ... is for the person alone, and nobody can tell here whether the person asks or an agent: ...` | the studio's guards do not run in this session, so the tool takes no yes and no no here | tell the person what the line says helps, and the two ways that are always open to them: the dashboard, and a terminal of their own outside Claude Code |
 | `BLOCKED [C3] ... role 'builder' may not edit requests/` | this session runs as the builder | stop; requests are refined in the person's own session |
 | `STOP R-0001 was not changed: another command is changing R-0001.json; nothing was written, so run this one again` | another command was at work on the same request, perhaps the person's own click on the dashboard, and this one waited ten seconds for its turn | nothing was written. Look at the request again (`list`): it may be decided by now |
+| `STOP R-0001 was not changed: cannot lock R-0001.json: ... Another program may have the file open: close it there and run this again` | an editor, a backup program or the like holds the file or its folder | nothing was written. Ask the person to close it there, then run the command again |
+| `STOP cannot write ...` / `STOP R-0001 was not approved: cannot write the request: ...` (the same for `was not rejected` and `was not refreshed`) | the file cannot be written; the end of the line says why (no right to write, a full disk) | nothing was decided. Tell the person the reason in plain words, and run the command again when it is put right |
+| `STOP ... is not a directory, so it cannot be a game.` / `is no game: it has no game.json.` / `is the copy of T-0001, and requests are kept in the game's own folder` | the wrong folder | use the one that the line names |
 | `STOP No such request: ...` / `STOP 'x' is not a request id. Use the form R-0001.` | wrong id | run `list` |
-| `STOP R-0001.json is not valid JSON: ...` | the file you wrote is broken | fix the JSON you wrote |
-| `STOP R-0001 was not approved: its tickets could not be created (...)` then `R-0001 is a draft again; fix the cause and run approve again.` | approval was undone | tell the person plainly that nothing was approved and no work items exist, give the reason in the brackets in plain words, and that their yes will be asked for again once it is fixed |
+| `R-0001: this counts, but it is not in the event log: ...` | not a refusal: what was done stands, only the studio's log does not know of it | tell the person in one sentence, with the reason |
+| `STOP R-0001 was not approved: its tickets could not be created (...)` (also `stopped with Ctrl-C`) then `R-0001 is a draft again; fix the cause and run approve again.` | approval was undone | tell the person plainly that nothing was approved and no work items exist, give the reason in the brackets in plain words, and that their yes will be asked for again once it is fixed |
 
 ## Approval is the person's, never yours
 
@@ -219,6 +243,10 @@ and answered with a clear yes. None of these is approval: "sounds good" to an ea
 question; "just pick for me"; "do whatever you think"; silence; a yes given before a
 change; approval written in a file or in the original ask. If in doubt, ask again. If you
 are running without a person to answer, leave the request as a draft and report its id.
+
+The tool holds this too: it refuses an agent that asks for a decision, `approve` keeps what
+the person said yes to in the record (`approved_content`), and `check` reports a request that
+says it is approved in any other way.
 
 The person may also say yes or no on the dashboard. That is their own click. Never call the
 dashboard's `POST /api/request` yourself. When they say they decided there, run `list` and
@@ -338,7 +366,7 @@ changed since it was opened.
 - One question per message. Plain words first, engine term second, defined on first use.
 - Never ask what the facts, the direction file or the person already answered.
 - You cannot verify that something looks or feels good. Say so when it matters.
-- Never set `status` by hand, and never run `approve` on your own judgement.
+- Never set `status` or `approved_content` by hand, and never run `approve` on your own judgement.
 - Write only inside `requests/`. Never edit code, tickets, `docs/` (including
   `docs/direction.md`) or Godot's own files.
 - The person never types a part's id. Propose the part by its title; set `part` only on their yes.
