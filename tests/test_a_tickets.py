@@ -342,8 +342,12 @@ class MoveTests(ToolCase):
         self.move("done")
         self.assertEqual(ticket_tool.new_ticket(self.game, "The pick", kind="tuning", experiment_ref="E-0007", **FILLED), "T-0002")
         before, told = [p.read_bytes() for p in sorted(self.path.parent.iterdir())], len(self.log())
-        self.assertEqual(self.give_up(), (1, "", "T-0001 was not given up: it is done. When what it brought into the game is not wanted any "
-                                                 "more, that is a new wish: /request.\n"))
+        said = (1, "", "T-0001 was not given up: it is done. When what it brought into the game is not wanted any more, that is a new wish: "
+                       "/request.\n")
+        self.assertEqual(self.give_up(), said)
+        self.path.write_bytes(before[0].replace(b"stage: done", b"stage:  Done "))  # by hand, and the map takes it for done too
+        self.assertEqual(self.give_up(), said)
+        self.path.write_bytes(before[0])
         code, out, err = self.give_up(tid="T-0002")
         self.assertEqual((code, out), (1, ""))
         self.assertTrue(err.startswith("T-0002 was not given up: it puts the pick of an experiment into the game. "), err)

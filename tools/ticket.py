@@ -513,7 +513,7 @@ def given_up(meta):
 
 def _give_up_problem(project_dir, meta):
     """Why this ticket cannot be given up, and what to do instead, or None."""
-    if meta.get("stage") in FINISHED_STAGES:
+    if meta.get("stage", "").strip().lower() in FINISHED_STAGES:
         return "it is done. When what it brought into the game is not wanted any more, that is a new wish: /request."
     if meta.get("kind") == EXPERIMENT_KIND:
         import experiment_schema  # here, not at the top: it asks this file for the stages
