@@ -120,6 +120,23 @@ the names, and not in 150 hours of play without them. So it would be rare, and v
 Pong makes no names while it runs. Every game keeps its names in `static readonly` fields, and C8 with
 `--godot` fails when one does not (`tools/godot_names.py`).
 
+## What a finished program will need
+
+Nothing here makes a program to give away yet. This is what copies of the template showed when they were
+exported by hand, on Linux, on 2026-12-25:
+
+- Godot 4.8.0 exports no C# game for the web. C# on phones and tablets it calls experimental.
+- Each kind of computer needs its own export template from Godot, in the folder `export_templates`.
+- A C# game needs a solution file beside `project.godot`, `Game.sln` or `Game.slnx`. Without one, and also when
+  .NET cannot build the game, the export prints an ERROR and still ends with exit code 0. The package then
+  lacks the game's code and crashes when it starts. So read what was printed, and start the package.
+- For each kind of computer .NET has to fetch two packages, `Microsoft.NETCore.App.Runtime` and
+  `Microsoft.AspNetCore.App.Runtime`, with the name of that computer behind them.
+- With `export_filter` at `all_resources` the boot test and `game.json` are in the package too.
+- A script can let Godot write `export_presets.cfg` (`ConfigFile.save`), so C24 can hold for it as well.
+- Godot's and .NET's licences ask that their text goes with every copy. `Engine.GetLicenseText`,
+  `Engine.GetLicenseInfo` and `Engine.GetCopyrightInfo` give Godot's.
+
 ## Not here yet
 
 - The studio in use on Windows. Everything above was seen on Linux.
