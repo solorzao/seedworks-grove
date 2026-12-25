@@ -18,6 +18,17 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 
 ## Entries
 
+### 2026-12-25 git can take a decision out of the log
+- Project / ticket: studio, none
+- What happened: tried in a scratch studio. A yes at a gate stood in `log/events.jsonl` and was not committed
+  yet. After `git stash`, and after `git restore .`, it was gone, and nothing said so.
+- Why it got through: the log is in git so that it outlives a machine in the cloud. What git keeps, it can also
+  put back to an older state.
+- Change made: every line of that log is written a second time, to `.studio/kept.jsonl`, which git leaves alone.
+  Both are read as one, and what is missing in the first is put back (`tools/studio_events.py`).
+  `hooks/shell_guard.py` stops the git commands that would throw lines of the log away.
+- Control(s) affected: C16, C19, C25
+
 ### 2026-12-25 a guard that cannot start lets the write through
 - Project / ticket: studio, none
 - What happened: tried in Claude Code 2.1.358, in a throwaway folder. A hook was named whose program
@@ -54,8 +65,8 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 - Why it got through: a guard that does not run cannot say so.
 - Change made: games live in `games/` inside this repository. The shell guard leaves a mark for each session
   it runs in, and `tools/worktree.py create` makes no copy for a ticket when the mark is missing:
-  no guards, no work. `README.md` says to choose this one repository and no other. What is left: a second
-  repository that is added after the first command, for by then the mark is there.
+  no guards, no work. `README.md` says to choose this one repository and no other. The mark counts
+  for ten minutes, so a second repository that is added later is noticed too, a little late.
 - Control(s) affected: C12, and through it C3, C5, C14, C16, C19, C24
 
 ### 2026-12-25 a text where Godot wants a name can freeze the game

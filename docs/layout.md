@@ -102,7 +102,9 @@ These are made while the studio runs and are not in git:
 | Where | What it is |
 |-------|------------|
 | `.studio/trace.jsonl` | the second log: tool calls, checks, blocks, who is at work |
-| `.studio/sessions/<session id>` | an empty file: the hooks run in this session of Claude Code (C12) |
+| `.studio/kept.jsonl` | every line of `log/events.jsonl` once more: git can put that file back, and no decision may be lost by it (C16) |
+| `.studio/agents/<agent id>` | the role, the ticket and the game of one agent, written once (C12, C14) |
+| `.studio/sessions/<session id>` | an empty file, renewed at every shell command: the hooks run in this session of Claude Code (C12) |
 | `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again |
 
 ## A game
@@ -163,6 +165,8 @@ INCOMPLETE.
 Two files, one story. `log/events.jsonl` keeps what was decided and done and is in git: in the cloud the
 machine is thrown away. `.studio/trace.jsonl` holds what can be measured again and is not kept. Both are
 read as one, in the order of time, by `read_log` in `tools/studio_events.py`. Nobody edits either file (C16).
+`.studio/kept.jsonl` holds the lines of the first one once more, on this machine, and what git took out of the
+first comes back from there. A line that has to go for good has to go from both.
 
 One JSON object per line:
 
@@ -207,6 +211,7 @@ One JSON object per line:
 | `experiment.applied` | `tools/experiment.py` | the pick is in the game | `experiment`, `variant`, `ticket`, `values`, `sample_hash` |
 | `experiment.abandoned` | `tools/experiment.py` | given up | `experiment`, `reason`, `was`, sometimes `decision`, `ticket` |
 | `experiment.ticket_failed` | `tools/experiment.py` | the ticket could not be kept and was taken back | `experiment`, `error`, `removed`, `not_undone` |
+| `budget.exceeded` | `hooks/budget_guard.py` | a ticket used up its tool calls (C14): the first stop at that limit. Each later one is a `control.blocked` | `used`, `cap`, `agent_id`, `agent_type` |
 | `gate.requested` | `.claude/commands/gate.md` | a brief waits for the person | `gate` |
 | `gate.decided` | `.claude/commands/gate.md`, `dashboard/server.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note` |
 | `bug.reported` | `.claude/commands/bug.md` | a bug bundle came in | `bundle` |
@@ -218,8 +223,9 @@ A game's map begins with `map.created` (written by new_game.py after `project.cr
 mark in a game that has no `game-map.json`).
 
 The types without a tool of their own are written with
-`python tools/studio_events.py emit --type <type> --summary "..." --project <slug>`. It refuses `project.created`, and a
-gate without a game. An agent is the actor of what it writes, whatever `--actor` says.
+`python tools/studio_events.py emit --type <type> --summary "..." --project <slug>`. It refuses `project.created`, a gate
+without a game, and a decision at a gate that is not the person's (C19). An agent is the actor of what it writes,
+whatever `--actor` says.
 
 ### Not kept, in `.studio/trace.jsonl`
 
@@ -230,15 +236,15 @@ gate without a game. An agent is the actor of what it writes, whatever `--actor`
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `check.run` | `tools/checks.py`, `.claude/commands/verify-template.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
 | `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id` |
-| `budget.exceeded` | `hooks/budget_guard.py` | a ticket used up its tool calls (C14): the first stop at that limit. Each later one is a `control.blocked` | `used`, `cap`, `agent_id`, `agent_type` |
 
 A `blocked` event also carries `data.studio_role` when `STUDIO_ROLE` was set to something that is no role.
 
 ### What is worked out from it
 
 `python tools/studio_events.py state` prints the state that the log gives: tickets, gates, checks, open bugs,
-who waits for the person. The dashboard reads more, also the games' own files
-(`tools/studio_view.py`), and `data.run` tells it which checks belong together.
+who waits for the person. A ticket's title and stage come from its file, and at a gate only the person's
+decision counts. The dashboard reads more, also the games' own files (`tools/studio_view.py`), and `data.run`
+tells it which checks belong together.
 
 | Route of `dashboard/server.py` | What it does |
 |------|------|
@@ -265,7 +271,8 @@ for the pick of an experiment.
 | `done` | in the game | `python tools/worktree.py land --project-dir <game> T-0001` leads here |
 | `blocked` | cannot go on, and the person hears why | back to where it was, or left as it is |
 
-`/build <game> T-0001` takes a ticket from `ready` to `done`. The person is not asked in between.
+`/build <game> T-0001` takes a ticket from `ready` to `done`. The person is not asked in between. The builder moves a
+ticket only to `building`, `review` and `blocked` (C12).
 
 `land` lets one ticket in at a time. It judges every commit once more by the role that saved it (C3, C5),
 brings the newest state of the game into the copy, runs the checks on exactly what will land (C7 to C9 and
@@ -304,7 +311,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `STUDIO_EVENTS` | tests, and the pretend studio | the file of the kept log. Without `STUDIO_TRACE` it takes both logs |
 | `STUDIO_TRACE` | tests, and the pretend studio | the file of the trace |
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
-| `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell `tools/worktree.py` whether this session has guards (C12) |
+| `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19) |
 | `CLAUDE_CODE_REMOTE` | Claude Code | `true` in the cloud: there is no screen, and what is not pushed is lost |
 | `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet. Python 3.11 does not know it |
 

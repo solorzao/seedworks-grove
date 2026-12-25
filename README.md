@@ -60,7 +60,8 @@ listed, take it out first.
 Why: the guards are small programs in this repository. Claude Code runs them before an agent changes a
 file, and in the cloud it does so only for a session's one repository. With a second one they stay away
 without a word, and nothing would keep an agent from changing its own tests. When a session begins like
-that, the studio notices and builds nothing. When you add one later, nobody notices.
+that, the studio notices, builds nothing and writes down no decision. When you add one later, it notices a few
+minutes late.
 
 The machine in the cloud needs .NET 10, Godot and `GODOT_BIN` as well; the setup script of the environment that
 you choose has to install them. It has no screen: the agents build and test there, and you play on your own

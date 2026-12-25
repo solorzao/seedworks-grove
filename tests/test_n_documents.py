@@ -54,7 +54,7 @@ COMING = (
     "tests/test_l_map_tool.py", "tests/test_l_part_labels.py", "tests/test_m_dashboard.py", "tests/test_m_page.py",
     "tests/test_m_ready_and_runs.py", "tests/test_n_settings.py", "tests/test_n_shell_guard.py",
     "tests/test_n_words_of_agents.py",
-    "tools/godot_run.py edit", "tools/godot_run.py sync",
+    "tools/godot_run.py edit", "tools/godot_run.py sync", "tools/factory_common.py def not_the_person",
 )
 
 # Names that docs/engine-seams.md takes from Seedworks Studio or from Godot to compare with.
@@ -98,8 +98,10 @@ def git(*args, fine=(0,)):
 
 
 def has_come(entry):
-    """Is this entry of COMING there: a file, a folder, or a command that a tool did not have before?"""
+    """Is this entry of COMING there: a file, a folder, or a command or a function that a tool did not have before?"""
     tool, _, sub = entry.partition(" ")
+    if sub.startswith("def "):
+        return sub + "(" in read(tool)
     return (ROOT / tool).exists() and (not sub or help_of(tool, sub)[0])
 
 
@@ -542,7 +544,8 @@ class LayoutTests(Case):
                 found.append(("%s (%s) is not in the table" % (kind, ", ".join(sorted(files))), None))
         for kind, (where, writers, fields) in table.items():
             if (where == "trace") != (kind in factory_common.TRACE_TYPES):
-                found.append(("%s goes to the other file" % kind, None))
+                found.append(("%s goes to the other file" % kind, still_to_come("tools/factory_common.py def not_the_person")
+                              if kind == "budget.exceeded" else None))  # it is kept from the same change on
             there = [w for w in writers if (ROOT / w).is_file()]
             found += [("%s: %s is not there" % (kind, w), still_to_come(w)) for w in writers if w not in there]
             found += [("%s does not write %s" % (w, kind), None) for w in there if kind not in re.findall(EVENT_TYPE, read(w))]
