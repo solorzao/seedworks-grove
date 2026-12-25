@@ -55,7 +55,7 @@ INT_MIN, INT_MAX = -2 ** 31, 2 ** 31 - 1  # the rules code holds each value and 
 CURRENT = "current"  # the results row for the baseline; never a variant id
 NO_CHOICE = "none"   # the decision that keeps the current values
 
-TUNING_FILE = "Assets/StreamingAssets/tuning.json"  # the game's own values; only `experiment.py apply` writes it
+TUNING_FILE = "Assets/tuning.json"  # the game's own values; only `experiment.py apply` writes it
 SAMPLE_TAPE = "tests/tapes/sample.json"  # `apply` records it again with the values it wrote
 DONE_STAGE = "done"  # the ticket stage that says the work is over (tools/ticket.py)
 PARKED_STAGES = ("blocked", "backlog")  # where the ticket of an abandoned experiment may stay
@@ -923,7 +923,7 @@ def contract_problems(game_dir, limits=None):
       tools/ticket.py knows, and not in stage done while its experiment was never applied;
       a ticket that names an abandoned experiment is in blocked or backlog;
     - no two applied experiments have the same `applied.seq`;
-    - Assets/StreamingAssets/tuning.json, when there is one, is a flat object of name to
+    - Assets/tuning.json, when there is one, is a flat object of name to
       whole number, and is exactly the `applied.values` of the experiment applied last
       (the highest `applied.seq`); when an experiment is applied the file is there; a file
       that holds a pick whose record does not say `applied` is named as an apply cut off;

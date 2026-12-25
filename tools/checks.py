@@ -19,7 +19,7 @@ C7  `dotnet build SimTests -warnaserror`, forbidden-API lint over Assets/Sim,
     tools/game_schema.py and, for the title, the version of Godot and the
     renderer, against the Godot project itself (tools/project_facts.py).
 C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
-    game has Assets/StreamingAssets/tuning.json, so the smoke run plays the
+    game has Assets/tuning.json, so the smoke run plays the
     game's own values; the detail then says "(game tuning)"). The exit code alone
     is never enough: a SimTests run that reports zero tests is a fail, or one
     that does not say exactly once how many passed, and so is a smoke run that
@@ -57,7 +57,7 @@ C27 every experiments/E-*.json validated against tools/experiment_schema.py and
     exists; every decided experiment's ticket and every ticket experiment_ref
     resolved, the two agreeing, the ticket's acceptance criteria still saying
     what the decided variant changes, and no such ticket done while its
-    experiment was never applied; Assets/StreamingAssets/tuning.json, when
+    experiment was never applied; Assets/tuning.json, when
     there is one, exactly the values the experiment applied last wrote, and
     there when one is applied; tests/tapes/sample.json carrying those values
     as its "tuning" (none on the default values; the tape is read, not
