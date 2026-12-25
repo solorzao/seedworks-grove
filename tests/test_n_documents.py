@@ -372,6 +372,22 @@ class FileTests(Case):
                     found.append(("%s is in the template and is not drawn" % name, None))
         self.judge(found)
 
+    def test_what_is_called_not_in_git_is_what_git_leaves_out(self):
+        layout, found = read(LAYOUT), []
+        later = [(r[0], True) for r in rows(section(layout, "## The studio"))]
+        later += [(r[0], "Not in git" in r[2]) for r in rows(section(layout, "## A game"))]
+        self.assertGreater(len(later), 5)
+        for name, left_out in later:
+            path = name.strip("`").replace("<game>", "templates/godot-game").replace("<session id>", "x")
+            path = re.sub("[<>]", "", path) + ("x" if path.endswith("/") else "")
+            asked = subprocess.run(["git", "check-ignore", "-q", "--no-index", path], cwd=str(ROOT), capture_output=True, text=True)
+            if asked.returncode not in (0, 1):
+                self.skipTest("git cannot say what it leaves out here: " + asked.stderr.strip())
+            if (asked.returncode == 0) != left_out:
+                found.append(("%s: git %s it" % (name, "takes" if left_out else "leaves out"),
+                              still_to_come("templates/godot-game/.gitignore")))
+        self.judge(found)
+
     def test_what_stands_between_backticks_is_a_word_the_studio_knows(self):
         """Options, fields, stages, lines a tool prints: each word of them is in the code. The seams compare two studios."""
         problems, known = [], corpus()

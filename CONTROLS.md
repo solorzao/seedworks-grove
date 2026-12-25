@@ -81,8 +81,9 @@ somebody who sets out to deceive.
 - **C7, C8, C9** do not say that a game is fun, nor that it looks right. C8 starts the game without a window: it
   proves that the game runs, takes keys and saves a bug bundle. The unit tests run in the same program
   as the rules they test. C7 knows the usual ways to bend that program, not every way.
-- **C8** needs `GODOT_BIN` for its second half. Without it the run ends in INCOMPLETE, never in PASS. It looks
-  for Godot's names in the game's own code, not in what a library does inside.
+- **C8** needs `GODOT_BIN` for its second half. Without it the run ends in INCOMPLETE, never in PASS. Of the code
+  that makes Godot's names it does not see two kinds: what goes through reflection, and a method that takes
+  such a name and that only a scene connects to a signal.
 - **C14** counts calls, not money or time. It stops the builder, and a session that was started with
   `STUDIO_TICKET`; nobody else. The count lies on this machine: on another one it begins at 0.
 - **C16** keeps what was decided. The second file is not in git: which tool was called when is gone with
