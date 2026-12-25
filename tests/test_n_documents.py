@@ -64,6 +64,9 @@ NUMBERS = (
     (README, r"runs in Godot ([\d.]+) ", "studio.json", r'"godot_version": "([\d.]+)"'),
     (README, r"the \.NET (\d+) SDK", "templates/godot-game/SimTests/SimTests.csproj", r"<TargetFramework>net(\d+)\."),
     (README, r"git (\d+)\.(\d+) or newer", "tools/worktree.py", r"(?m)^GIT_NEEDED = \((\d+), (\d+)\)"),
+    (README, r"F(\d) shows a line", "templates/godot-game/Assets/Game/InputSource.cs", r'"game_debug_toggle", Key\.F(\d)'),
+    (README, r"F(\d) is slow motion", "templates/godot-game/Assets/Game/InputSource.cs", r'"game_slow_mo", Key\.F(\d)'),
+    (README, r"F(\d) reports a bug", "templates/godot-game/Assets/Game/InputSource.cs", r'"game_bug_report", Key\.F(\d)'),
     (CONTROLS, r"(\d+) steps of play", "tools/checks.py", r'"--ticks=(\d+)"'),
     (CONTROLS, r"; (\d+) when that cannot be read", "hooks/budget_guard.py", r"(?m)^DEFAULT_BUDGET = (\d+)$"),
     (LAYOUT, r"its first (\d+) characters", "hooks/emit_event.py", r"(?m)^COMMAND_SHOWN = (\d+)\b"),
@@ -470,7 +473,8 @@ class ControlTests(Case):
                 continue
             pair = [re.findall(pattern, read(where)) for where, pattern in ((doc, said), (name, here))]
             if len(pair[0]) != 1 or pair[0] != pair[1][:1]:
-                found.append(("%s says %s and %s says %s" % (doc, pair[0], name, pair[1]), None))
+                found.append(("%s says %s and %s says %s" % (doc, pair[0], name, pair[1]),
+                              None if pair[1] else ", ".join(waiting_for())))
         self.judge(found)
 
     def test_a_control_that_is_on_is_named_by_what_enforces_it_and_by_a_test(self):
