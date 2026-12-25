@@ -214,9 +214,15 @@ namespace Game.Tests
             await Tap(Key.F3);
             Shows(OverlayDraw.LineOnly, "after F3 twice");
 
-            Thread.Sleep(500); // a slow frame
-            await Frames(2);
-            Check(_overlay.FramesPerSecond < 25f, "after a frame of half a second the line says " + _overlay.FramesPerSecond + " frames per second");
+            for (int frame = 0; frame < 3; frame++)
+            {
+                Thread.Sleep(400); // a slow game
+                await Frames(1);
+            }
+            await Frames(1);
+            Check(_overlay.FramesPerSecond < 15f, "after frames of 0.4 seconds the line says " + _overlay.FramesPerSecond + " frames per second");
+            for (int frame = 0; frame < 200; frame++) _overlay._Process(1.0 / 60.0); // as with --fixed-fps: every frame is a tick, however long it takes
+            Check(Mathf.RoundToInt(_overlay.FramesPerSecond) == 60, "with 60 frames for each second of the game the line says " + _overlay.FramesPerSecond);
         }
 
         /// <summary>The overlay says that it has drawn this, and it has drawn in the places where this belongs.</summary>
@@ -591,7 +597,7 @@ namespace Game.Tests
         private static T Only<T>(Node parent) where T : Node
         {
             T[] found = parent.GetChildren().OfType<T>().ToArray();
-            Check(found.Length == 1, "there are " + found.Length + " " + typeof(T).Name + " and not one");
+            Check(found.Length == 1, "the game has " + found.Length + " " + typeof(T).Name + " and not one");
             return found[0];
         }
 

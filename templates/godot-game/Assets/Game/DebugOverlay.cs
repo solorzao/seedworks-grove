@@ -67,9 +67,12 @@ namespace Game.Runtime
             {
                 Runner.TimeScale = Runner.TimeScale < 1f ? 1f : 0.25f;
             }
-            // By the clock and not by delta: Godot never says more there than 8 of its own steps, so 7 frames a second would be the least.
+            // Godot cuts delta off at 8 to 9 of its own steps, so 7 frames a second would be the least. A frame that long is taken by
+            // the clock. No other is: with --fixed-fps two pictures of the same tick are to be the same, and this line is in them.
             ulong now = Time.GetTicksUsec();
-            _smoothedDelta = Mathf.Lerp(_smoothedDelta, (now - _lastFrame) / 1000000f, 0.1f);
+            float frame = (float)delta;
+            if (delta * Engine.PhysicsTicksPerSecond > Engine.MaxPhysicsStepsPerFrame - 1) frame = Mathf.Max(frame, (now - _lastFrame) / 1000000f);
+            _smoothedDelta = Mathf.Lerp(_smoothedDelta, frame, 0.1f);
             _lastFrame = now;
             _canvas.QueueRedraw();
         }
