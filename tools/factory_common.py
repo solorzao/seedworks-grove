@@ -709,7 +709,11 @@ def write_event(event):
     A line of the studio's own kept log is written into its second copy as well (log_files). Git does not know that file, and
     `git stash`, `git checkout -- .` or `git reset --hard` take the lines that are not committed out of the log. What is
     missing there goes back with the next line that is written.
+
+    No agent writes as the person: a decision that a program of its own puts down in their name gets the agent's.
     """
+    if event.get("actor") == "human" and current_role() != "human":
+        event = dict(event, actor=current_role())
     kept, copy, trace = log_files()
     # One file for both is as long as a trace, so its end has to do; but not where the copy is held against it.
     lines, copied = _lines(kept, None if trace or copy else _TRACE_END), _lines(copy) or []

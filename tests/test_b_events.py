@@ -392,6 +392,15 @@ class TestEmitRead(EnvCase):
         self.assertEqual([actor(), actor("--as", "qa"), actor("--as", "system"), actor("--as", "builder/T-0001")],
                          ["human", "qa", "system", "builder"])
 
+    def test_a_program_of_an_agents_own_decides_nothing_in_the_persons_name(self):
+        """It need not start the tool to write an event. The shell guard puts the agent's name in front of the program."""
+        said = dict(project="p", actor="human", data={"gate": "slice", "decision": "approve"})
+        with mock.patch.dict(os.environ, STUDIO_ROLE="qa"):
+            self.assertEqual(fc.emit("gate.decided", "approved", **said)["actor"], "qa")
+        self.assertEqual(se.state(se.read_events())["projects"]["p"]["gates"]["slice"], "none")
+        self.assertEqual(fc.emit("gate.decided", "approved", **said)["actor"], "human")
+        self.assertEqual(se.state(se.read_events())["projects"]["p"]["gates"]["slice"], "approved")
+
 
 class TestTime(EnvCase):
     """The log is read in the order of time, so a new line stands behind everything that its writer could know."""

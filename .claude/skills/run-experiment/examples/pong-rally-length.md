@@ -12,7 +12,7 @@ Setup: `games/feel-test`, the template's Pong with nothing changed. No experimen
 
 ```
 python tools/experiment.py list --project-dir games/feel-test
-python tools/experiment.py new --project-dir games/feel-test --ask "rallies end too fast"
+python tools/experiment.py new --project-dir games/feel-test --ask ' rallies end too fast'
 ```
 
 ```
@@ -239,7 +239,7 @@ line on why.
 **Person:** a. it keeps the serve lively and the rally still gets going; d felt sleepy at the start
 
 ```
-python tools/experiment.py decide --project-dir games/feel-test E-0001 a --reason "a keeps the serve lively and the rally still gets going; d felt sleepy at the start"
+python tools/experiment.py decide --project-dir games/feel-test E-0001 a --reason ' a keeps the serve lively and the rally still gets going; d felt sleepy at the start'
 ```
 
 ```

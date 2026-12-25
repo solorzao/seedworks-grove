@@ -15,7 +15,7 @@ Nothing that shakes or flashes the whole screen. My dad gets motion sick.
 ```
 python tools/request.py facts --project-dir games/feel-test
 python tools/request.py topics --project-dir games/feel-test
-python tools/request.py new --project-dir games/feel-test --ask "when the ball hits the paddle it feels like nothing happened. can you add some screen shake or something"
+python tools/request.py new --project-dir games/feel-test --ask ' when the ball hits the paddle it feels like nothing happened. can you add some screen shake or something'
 ```
 
 `topics` lists `game-feel` with "feels weak", "screen shake" and "hits". `new` prints `R-0003`.

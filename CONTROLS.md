@@ -71,10 +71,19 @@ command, and it can say no. C3, C5, C12, C14, C16, C19, C24, C25, C27 and C28 le
 somebody who sets out to deceive.
 
 - It knows the usual ways to write a file, and looks into a line of Python or another language when the code
-  stands in the command itself. It does not see what a program does that lies in a file: a script that
-  was written first and started afterwards, or a build that writes.
+  stands in the command itself, or in a file that the same command writes and starts. It does not see what
+  another program does that lies in a file: a script that was written before, or a build that writes. When such a
+  script names the studio's tools, they are told which agent started it.
 - A command that it cannot read is stopped for the builder, and for any agent when it names one of the
-  studio's tools. Everybody else gets through.
+  studio's tools. Everybody else gets through. When `hooks/protect_tests.py` is missing or broken, or cannot judge
+  a path, every agent is stopped, and your own conversation goes on.
+- It follows what an ordinary command does and leaves the rest out on purpose, or it would never be finished. It
+  does not see what a function of PowerShell is given, a script of PowerShell that the same command writes and
+  starts, a link made with mklink, what `exec` runs in Python, C# that the same command writes for `dotnet run`, a
+  build event on the command line of `dotnet`, what `7z`, `zip -m` and other programs write that it does not know, a
+  path for git that begins with `:/`, a decision that a program sends over a raw socket, or what runs in a `tmux`
+  that was started before. Bash's `!(a|b)` cannot be read. It does not look into an archive: the builder unpacks one
+  into a folder such as `Assets/Art`, not over the whole game.
 - What such a program writes in a ticket's copy is looked at again: `tools/worktree.py save` and `land` judge what has
   really changed there. What it writes in the studio's own files, or in the tests and the code of the game itself,
   `verify` and `land` notice as long as it is not committed. They do not look at the rest, such as the log (C16) or a

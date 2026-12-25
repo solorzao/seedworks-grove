@@ -211,6 +211,15 @@ class MoveTests(ToolCase):
             self.assertEqual(self.move("done", STUDIO_ROLE=role)[0], 0, role)
         self.assertIn("STUDIO_ROLE is set to 'bulder', which names no role", self.move("done", STUDIO_ROLE="bulder")[2])
 
+    def test_a_builder_makes_no_ticket(self):
+        """Another builder made four of them for work that it had found on its way, and nobody had asked for it."""
+        there, new = sorted((self.game / "tickets").iterdir()), ("new", "--project-dir", str(self.game), "--title", "A better sky")
+        with mock.patch.dict(os.environ, STUDIO_ROLE="builder"), self.assertRaises(SystemExit) as stop:
+            ticket_tool.main(list(new))
+        self.assertIn("BLOCKED [C3] C3 spec change control (P1): role 'builder' makes no tickets (ticket.py new).", str(stop.exception))
+        self.assertEqual([(e["type"], e["control"], e["actor"]) for e in self.log()][-1], ("control.blocked", "C3", "builder"))
+        self.assertEqual(sorted((self.game / "tickets").iterdir()), there)
+
     def test_a_builder_leaves_the_tickets_of_others_alone(self):
         code, _, err = self.move("building", STUDIO_ROLE="builder", STUDIO_TICKET="T-0002")
         self.assertEqual((code, self.stage()), (1, "backlog"))

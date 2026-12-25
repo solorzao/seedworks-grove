@@ -113,8 +113,8 @@ that too, every time you give that part's text.
 **The person's documents.** `docs/concept.md`, `docs/design.md`, `docs/direction.md` and
 `docs/kill-criteria.md` in the game's folder are the person's own words. Never write there of
 your own accord. Write there only when they have said so ("write it in", "write them in", "I
-will type them"), and then only what they said, unedited, or a text exactly as you showed it to
-them. Put it under the heading where it belongs, change nothing else in the file, show them the
+will type them"), or when they tell you while you walk the parts how one shall be, and then only
+what they said, unedited, or a text exactly as you showed it to them. Put it under the heading where it belongs, change nothing else in the file, show them the
 lines you wrote, and save the file: see "After a mark, a walk or a stop".
 
 ## When the person picks a part
@@ -268,8 +268,12 @@ game is, ask that first, as one question. The message holds, in this order:
 
 They have seen every title, so a clear yes marks every part of the first list as needed. Where
 they change something, do as they say; "we don't need <title>, because ..." is a mark with its
-reason. Run the marks in one command, one `mark` behind the other. Then give the next step: see
-"After a mark, a walk or a stop".
+reason. Run the marks in one command, one `mark` behind the other.
+
+What they say here about how a part shall be ("no music, just the sea") is no mark, and it is
+written down nowhere else. Put those words, unedited, into `docs/concept.md`, or into
+`docs/design.md` when that is where the heading for them stands, and show them the lines. Then give
+the next step: see "After a mark, a walk or a stop".
 
 **One by one.** When they ask for that, and for a single part: one part per message, one stage at a
 time. Say first that "decide later" is a normal answer, and that they can stop at any point: what

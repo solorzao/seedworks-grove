@@ -3830,7 +3830,9 @@ class RoleNoteTests(ToolBase):
                 os.environ["STUDIO_ROLE"] = role
                 with self.assertRaises(SystemExit) as stop:
                     ticket.new_ticket(self.game, "t", request_ref="R-0001")
-                self.assertEqual(str(stop.exception), self.MAY_NOT % "ticket.py new --request-ref R-0001" + note)
+                self.assertEqual(str(stop.exception), "BLOCKED [C3] C3 spec change control (P1): role 'builder' makes no tickets "
+                                 "(ticket.py new --request-ref R-0001). Say in your answer what is missing: tech-lead or the "
+                                 "human decides what is built." + note)
                 self.assertEqual(ticket.refuse_builder(self.game, "x"), self.MAY_NOT % "x" + note)
                 self.assertNotIn("STUDIO_ROLE", self.events_of("control.blocked")[-1]["summary"])
 
@@ -4370,7 +4372,7 @@ class RealDotnetTests(Base):
         git("init", "-q")
         git("add", "games")
         git("commit", "-q", "-m", "a new game")
-        tool("list GAME", 'new GAME --ask "rallies end too fast"')
+        tool("list GAME", "new GAME --ask ' rallies end too fast'")
         draft, tuning = [json.loads(block) for block in re.findall(r"(?s)```json\n(\{.*?)```", text)]
         self.assertEqual(self.record(), dict(draft, fixed={"seeds": list(range(1, 21)), "ticks": draft["fixed"]["ticks"]}))
         plan = json.loads("{%s}" % re.search(r'(?s)```json\n("variants".*?)```', text).group(1))
@@ -4397,7 +4399,7 @@ class RealDotnetTests(Base):
         tool("shortlist GAME E-0001 a d")
         tool("play-file GAME E-0001 a")
         reason = "a keeps the serve lively and the rally still gets going; d felt sleepy at the start"
-        tool('decide GAME E-0001 a --reason "%s"' % reason)
+        tool("decide GAME E-0001 a --reason ' %s'" % reason)
         saved("E-0001 decided, a", "experiments/E-0001.json", "tickets/T-0001.md")
         exp, flat = self.record(), " ".join(text.split())
         for field in ("status", "shortlist", "decision", "ticket", "applied"):
