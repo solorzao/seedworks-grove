@@ -174,7 +174,7 @@ class TestGames(ViewBase):
     def test_an_empty_studio(self):
         self.list_games()
         got = self.build()
-        self.assertEqual((got["games"], got["game"], got["waiting"], got["working"], got["recent"]), ([], {}, [], [], []))
+        self.assertEqual((got["games"], got["game"], got["waiting"], got["working"], got["recent"], got["news"]), ([], {}, [], [], [], []))
         # the folder is the one with the commands in it, for Claude Code, and not the one with the games
         self.assertEqual(got["studio"], {"name": "Test Studio", "folder": str(REPO), "problems": [], "unsaved": 0, "taken_out": 0,
                                          "trace_lost": 0, "trace": str(self.events)})
@@ -471,7 +471,10 @@ class TestWorking(LineBase):
         self.assertEqual(self.working("role", "project", "ticket", "agent_id", "summary"),
                          [("builder", "demo", "T-0001", "a1", "Edit World.cs"), ("builder", "demo", "T-0002", "a2", "Edit World.cs")])
         self.told("SubagentStop", "a1")
+        self.told("PostToolUse", "a1", tool_name="SubagentHandback", tool_input={})  # it comes just after the end, and was a new sign of life
         self.assertEqual(self.working("agent_id"), ["a2"])
+        self.told("PostToolUse", "a1", tool_name="Edit", tool_input={"file_path": str(self.copy("T-0001") / "Assets" / "World.cs")})
+        self.assertEqual(self.working("agent_id"), ["a2", "a1"])  # it was sent on with more to do
 
     def test_an_agent_that_is_none_of_the_studios_is_told_apart_from_a_builder(self):
         """The guards hold it to the builder's rules once it works in a ticket's copy. The page called it a second builder there."""
@@ -643,6 +646,18 @@ class TestGoingOn(LineBase):
         got = self.build()
         self.assertEqual((got["working"], got["games"][0]["going_on"]), ([], ""))
 
+    def test_a_conversation_that_was_cut_off_does_not_count_again_with_what_somebody_else_does(self):
+        """Its window was closed, and no line says so. A check that the person ran made it count for another quarter of an hour."""
+        def going_on():
+            return self.build()["games"][0]["going_on"]
+        self.line("tool.used", "human", "Bash", ticket="T-0001", hours=0.5, session_id="s1")
+        self.line("check.run", "system", "C7 static gate pass: x")
+        self.assertEqual(going_on(), "")
+        step = self.line("tool.used", "human", "Bash", ticket="T-0002", session_id="s2")
+        self.assertEqual(going_on(), step)
+        self.line("agent.stopped", "human", "Stop", project="studio", hook_event="Stop", session_id="s2")
+        self.assertEqual(going_on(), "")
+
     def test_a_talk_about_no_ticket_is_no_work_on_one(self):
         self.line("tool.used", "human", "Read spec.md", session_id="s1")
         self.line("check.run", "system", "C7 static gate pass: x")
@@ -756,6 +771,12 @@ class TestGates(ViewBase):
             self.assertEqual((game["stage_now"], game["stopped"]), (then, False))
         self.assertEqual([g["note"] for g in game["gates"]["stages"].values()], ["fine, " + gate for gate in map_schema.STAGES])
         self.assertTrue(all(g["ts"] for g in game["gates"]["stages"].values()))
+
+    def test_the_note_of_a_decision_comes_whole(self):
+        """The page lets the person type that much, and no more. One that a conversation wrote down can be longer: it says so."""
+        for length, cut in ((studio_view.MAX_NOTE, ""), (studio_view.MAX_NOTE + 1, " ... (cut here; the whole text is 5001 characters)")):
+            self.gate("concept", "reject", note="x" * length)
+            self.assertEqual(self.demo()["gates"]["stages"]["concept"]["note"], "x" * 5000 + cut)
 
     def test_a_rejected_gate_keeps_the_stage_and_a_killed_one_stops_the_game(self):
         self.gate("concept", "reject")
@@ -887,6 +908,14 @@ class TestTicketsAndRequests(ViewBase):
         self.assertEqual((got["by_stage"]["building"], got["by_stage"]["qa"]), (1, 0))
         self.assertEqual((got["list"][0]["stage"], got["list"][0]["in_copy"]), ("building", ""))
 
+    def test_a_ticket_that_the_person_gave_up_says_so(self):
+        """tools/ticket.py writes that line, and a "no" into it when the ticket is moved on again."""
+        for n, line in enumerate(("given_up: yes\n", "given_up: no\n", "", "given_up: soon\n"), 1):
+            (self.game / "tickets" / ("T-000%d.md" % n)).write_text(
+                "---\nid: T-000%d\ntitle: Draw it\nstage: blocked\n%s---\n" % (n, line), encoding="utf-8")
+        got = self.demo()["tickets"]
+        self.assertEqual((got["problems"], [t["given_up"] for t in got["list"]]), ([], [True, False, False, False]))
+
     def test_a_ticket_that_lost_its_stage_line_is_said(self):
         (self.game / "tickets").mkdir(exist_ok=True)
         (self.game / "tickets" / "T-0001.md").write_text("---\nid: T-0001\n---\n", encoding="utf-8")
@@ -961,7 +990,26 @@ class TestTicketsAndRequests(ViewBase):
         self.assertEqual([r["id"] for r in got["list"]], [ready])
         self.assertTrue(any("R-0002" in p for p in got["problems"]))
 
+    def test_a_folder_that_is_gone_or_cannot_be_opened_is_not_an_empty_one(self):
+        """The page said "No tickets yet", and that nothing waits. What was in it may have waited: a ticket to be built, too.
+        A file in its place stands here for a folder that is locked."""
+        self.emit("project.created")
+        for name in ("tickets", "requests", "experiments"):
+            def said():
+                got = self.build()
+                piece = got["game"]["demo"][name]
+                return piece["list"], [re.sub(r"\[(Errno|WinError) \d+\] .+", "why", p) for p in piece["problems"]], got["games"][0]["unsure"]
+            with self.subTest(folder=name):
+                self.assertEqual(said(), ([], [], False))
+                shutil.rmtree(self.game / name)
+                self.assertEqual(said(), ([], ["the folder %s of this game cannot be opened: why" % name], True))
+                (self.game / name).write_text("", encoding="utf-8")
+                self.assertEqual(said(), ([], ["the folder %s of this game cannot be opened: why" % name], True))
+                (self.game / name).unlink()
+                (self.game / name).mkdir()
+
     def test_a_folder_that_is_lost_is_not_an_empty_one(self):
+        """The tickets name what was in it. That says it already, and it is said once."""
         self.approved()
         self.assertEqual(self.demo()["requests"]["problems"], [])
         shutil.rmtree(self.rdir)
@@ -983,6 +1031,16 @@ class TestExperiments(ViewBase):
         self.assertEqual(exp["table"], {"values": ["paddle_speed"], "measures": ["hits_per_point", "steps_per_point"],
                                         "rows": [{"variant": "current", "values": [1200], "measures": [1.0, 2.0]},
                                                  {"variant": "a", "values": [900], "measures": [3.0, 4.5]}]})
+
+    def test_each_version_brings_its_sentence(self):
+        """The person picks between them, and "paddle_speed 900" says nothing to them."""
+        versions = [{"id": "a", "values": {"paddle_speed": 900}, "tests": "A slower paddle: are the rallies longer?"},
+                    {"id": "b", "values": {"paddle_speed": 800}, "tests": "x" * 601}, {"id": "c", "values": {"paddle_speed": 700}}, "d"]
+        self.experiment("E-0001", "draft", variants=versions)
+        exp = self.demo()["experiments"]["list"][0]
+        self.assertEqual(exp["variants"], ["a", "b", "c"])
+        self.assertEqual(exp["tests"], {"a": "A slower paddle: are the rallies longer?", "c": "",
+                                        "b": "x" * 600 + " ... (cut here; the whole text is 601 characters)"})
 
     def test_a_ratio_that_no_run_has_is_no_number(self):
         """Nobody scored in any run of that version. A 0 would call the longest rallies the shortest."""
@@ -1236,6 +1294,23 @@ class TestWaiting(ViewBase):
         self.approved()
         self.assertEqual(self.build()["waiting"], [])
 
+    def test_a_game_that_was_stopped_asks_for_nothing_but_a_gate_that_was_asked_for_again(self):
+        """The page counted what lay there unfinished, and offered its buttons. It stays in the lists of the game."""
+        def waits():
+            got = self.build()
+            demo = got["game"]["demo"]
+            self.assertEqual([len(demo["requests"]["list"]), len(demo["experiments"]["list"])], [1, 1])
+            self.assertEqual(got["games"][0]["waiting"], len(got["waiting"]))
+            return [w["id"] for w in got["waiting"]]
+        self.fill(self.new())
+        self.experiment("E-0001", "ran", shortlist=["a"])
+        self.gate("concept", "kill")
+        self.assertEqual(waits(), [])
+        self.gate("slice")  # another stage's: the game stays stopped
+        self.assertEqual(waits(), ["slice"])
+        self.gate("concept")  # the one that stopped it
+        self.assertEqual(waits(), ["slice", "concept", "R-0001", "E-0001"])
+
     def test_a_gate_is_told_apart_by_all_that_its_panel_shows(self):
         """`seen` is what the server holds a click against: other words, a brief or a part that moved, and it differs."""
         self.gate("concept")
@@ -1282,6 +1357,12 @@ class TestWaiting(ViewBase):
             path.write_text(text, encoding="utf-8")
         self.experiment("E-0001", "ran", shortlist=["zz"])
         self.assertEqual(marked(), [(1, True)])
+        self.path("R-0001").write_text("{", encoding="utf-8")
+        shutil.rmtree(self.game / "tickets")
+        self.gate("concept", "kill")  # a stopped game asks for none of them
+        self.assertEqual(marked(), [(0, False)])
+        self.events.write_bytes(self.events.read_bytes().partition(b"\n")[2])  # without the line that says when the game was made
+        self.assertEqual(marked(), [(0, True)])  # a gate that was asked for again may be missing too
         self.list_games({"slug": "demo", "path": str(self.tmp / "gone")})
         self.assertEqual(marked(), [(0, True)])
 
@@ -1303,6 +1384,165 @@ class TestWaiting(ViewBase):
             game = got["game"][slug]
             self.assertEqual([r["ask"] for r in game["requests"]["list"]], ["in the " + slug])
             self.assertEqual({e["project"] for e in game["recent"]}, {slug})
+
+
+class TestNews(ViewBase):
+    """`news` is for somebody who comes back: what has happened, as long as it is so. The log's last lines told of a ticket
+    that was blocked an hour before it was done, and after a long evening they did not reach back to the last visit."""
+
+    def news(self, *fields):
+        got = self.build()["news"]
+        self.assertTrue(all(list(n) == ["ts", "project", "kind", "id", "text"] for n in got))
+        self.assertTrue(all(isinstance(v, str) for n in got for v in n.values()))
+        self.assertEqual(got, sorted(got, key=lambda n: n["ts"], reverse=True))
+        return [tuple(n[f] for f in fields) if len(fields) > 1 else n[fields[0]] for n in got]
+
+    def moved(self, tid, *stages):
+        """The time of the last of these moves."""
+        for stage in stages:
+            self.assertEqual(self.call(ticket.move_ticket, self.game, tid, stage)[0], 0)
+        return self.log()[-1]["ts"]
+
+    def ticket(self, title, *stages, **refs):
+        made = ticket.new_ticket(self.game, title, acceptance=["- [ ] a"], out_of_scope=["- b"], **refs)
+        self.moved(made, *stages)
+        return made
+
+    def test_everything_that_is_news_the_newest_first(self):
+        pick = {"shortlist": ["a"], "decision": {"choice": "a", "reason": "It feels calm."}, "ticket": "T-0001"}
+        self.emit("project.created")
+        self.ticket("Draw the frog", "done")
+        self.ticket("Draw the river, and the logs", "blocked")
+        self.emit("bug.reported", "The frog falls in", data={"bundle": "20261225T112334Z"})
+        exp = self.experiment("E-0001", "decided", **pick)
+        self.tuning(exp, paddle_speed=900)
+        self.experiment("E-0001", "decided", applied={"ticket": "T-0001", "values": dict(exp["baseline"], paddle_speed=900), "seq": 1}, **pick)
+        for kind in ("experiment.ran", "experiment.decided", "experiment.applied"):
+            self.emit(kind, data={"experiment": "E-0001", "variant": "a"})
+        self.ticket("Draw the sky", "building")
+        self.check("C7", "fail")  # the page has that from `checks`
+        at = {e["type"] + (e["ticket"] or ""): e["ts"] for e in self.log()}
+        self.assertEqual(self.build()["news"], [
+            {"ts": at["experiment.applied"], "project": "demo", "kind": "experiment.applied", "id": "E-0001", "text": "How fast?"},
+            {"ts": at["experiment.ran"], "project": "demo", "kind": "experiment.ran", "id": "E-0001", "text": "How fast?"},
+            {"ts": at["bug.reported"], "project": "demo", "kind": "bug", "id": "", "text": "The frog falls in"},
+            {"ts": at["ticket.movedT-0002"], "project": "demo", "kind": "ticket.blocked", "id": "T-0002", "text": "Draw the river, and the logs"},
+            {"ts": at["ticket.movedT-0001"], "project": "demo", "kind": "ticket.done", "id": "T-0001", "text": "Draw the frog"}])
+
+    def test_a_ticket_is_news_with_its_last_move_and_while_its_file_says_the_same(self):
+        tid = self.ticket("Draw it", "building", "blocked")
+        self.assertEqual(self.news("kind", "ts"), [("ticket.blocked", self.log()[-1]["ts"])])
+        self.moved(tid, "building")
+        self.assertEqual(self.news("kind"), [])
+        self.moved(tid, "blocked", "done", "building")  # it was done, and the person wanted more
+        self.assertEqual(self.news("kind"), [])
+        done = self.moved(tid, "done")
+        self.assertEqual(self.news("kind", "ts"), [("ticket.done", done)])
+        text = self.ticket_text(tid)
+        for stage in ("review", "blocked"):  # git brought another version of the file, and no line says when it was moved
+            self.ticket_path(tid).write_text(text.replace("stage: done", "stage: " + stage), encoding="utf-8")
+            self.assertEqual(self.news("kind"), [], stage)
+        self.ticket_path(tid).unlink()
+        self.assertEqual(self.news("kind"), [])
+
+    def test_a_blocked_ticket_that_was_put_aside_is_no_news(self):
+        """Nobody waits for it, and "3 tickets blocked" is no alarm then. One that was done before that stays done."""
+        first = self.approved()
+        self.moved("T-0001", "done")
+        second = self.approved("darker", supersedes=first)  # request.py blocks what was left of the first one
+        self.assertIn("stage: blocked", self.ticket_text("T-0002"))
+        given_up = self.ticket("Draw it", "blocked")
+        self.experiment("E-0001", "abandoned", abandon_reason="No time.")
+        self.ticket("Put it in", "blocked", experiment_ref="E-0001")
+        self.assertEqual(self.news("kind", "id"), [("ticket.blocked", given_up), ("ticket.done", "T-0001")])
+        text = self.ticket_text(given_up)
+        for word, news in (("yes", ["T-0001"]), ("no", [given_up, "T-0001"])):
+            self.ticket_path(given_up).write_text(text.replace("stage: blocked", "stage: blocked\ngiven_up: " + word), encoding="utf-8")
+            self.assertEqual(self.news("id"), news)
+        self.moved("T-0003", "blocked")
+        self.assertEqual(self.news("id")[0], "T-0003")
+        self.put(second, dict(self.read(second), status="rejected"))
+        self.assertEqual(self.news("id"), [given_up, "T-0001"])
+
+    def test_a_bug_that_is_fixed_is_no_news(self):
+        def report(bundle, **more):
+            self.emit("bug.reported", bundle + ": it sticks", data={"bundle": bundle}, **more)
+        for bundle in ("20261225T1", "20261225T10", "20261225T3"):
+            report(bundle)
+        self.emit("bug.fixed", "20261225T10 fixed", ticket="T-0001")  # as /build writes it: in the summary
+        self.assertEqual(self.news("text"), ["20261225T3: it sticks", "20261225T1: it sticks"])
+        report("20261225T10")  # the same bundle again: it was not
+        self.assertEqual(len(self.news("text")), 3)
+        self.emit("bug.fixed", "the frog stands on the log now")  # this one does not say which
+        self.assertEqual(self.news("text"), ["20261225T10: it sticks", "20261225T3: it sticks"])
+        self.assertEqual(self.demo()["checks"]["bugs"], 2)
+        for _ in range(3):
+            self.emit("bug.fixed", "all of them")
+        self.assertEqual(self.news("text"), [])
+
+    def test_a_fixed_bug_is_known_by_its_bundle_whatever_stands_beside_it(self):
+        """An agent writes that line. With a colon behind the bundle, the fixed bug was told and not the open one."""
+        self.emit("bug.reported", "an open one", data={"bundle": "20261225T1"})
+        for n, said in enumerate(("%s: fixed", "Fixed %s.", "bugs/%s is fixed"), 2):
+            self.emit("bug.reported", "a later one", data={"bundle": "20261225T%d" % n})
+            self.emit("bug.fixed", said % ("20261225T%d" % n))
+            self.assertEqual(self.news("text"), ["an open one"], said)
+
+    def test_an_experiment_is_news_while_its_record_says_so(self):
+        def record(status, **fields):
+            exp = self.experiment("E-0001", status, **fields)
+            return self.news("kind", "ts"), exp
+        for kind in ("experiment.approved", "experiment.ran"):
+            self.emit(kind, data={"experiment": "E-0001"})
+        ran = ("experiment.ran", self.log()[-1]["ts"])
+        self.assertEqual(record("ran", shortlist=["a"])[0], [ran])
+        pick = {"shortlist": ["a"], "decision": {"choice": "a", "reason": "It feels calm."}, "ticket": "T-0001"}
+        self.emit("experiment.applied", data={"experiment": "E-0001"})
+        applied = ("experiment.applied", self.log()[-1]["ts"])
+        got, exp = record("decided", **pick)
+        self.assertEqual(got, [ran])  # the record does not have it: git took it back
+        goes_in = {"ticket": "T-0001", "values": dict(exp["baseline"], paddle_speed=900), "seq": 1}
+        self.assertEqual(record("decided", applied=goes_in, **pick)[0], [applied, ran])
+        self.emit("experiment.applied", data={"experiment": "E-0001", "dropped": ["ball_speed_per_hit"]})  # no version goes in with that
+        self.assertEqual(record("decided", applied=goes_in, **pick)[0], [applied, ran])
+        self.assertEqual(record("ran", shortlist=["zz"])[0], [])  # experiment.py would refuse it, and the page shows no table of it
+        self.assertEqual(record("abandoned", abandon_reason="No time.")[0], [])
+        record("ran", shortlist=["a"])
+        (self.game / "experiments" / "E-0001.json").unlink()
+        self.assertEqual(self.news("kind"), [])
+
+    def test_only_listed_games_that_can_be_read_and_nothing_from_before_a_game_was_made(self):
+        other = self.tmp / "other"
+        shutil.copytree(self.game, other)
+        self.name_game(other, "other", "Other Game")
+        self.list_games({"slug": "demo", "path": str(self.game)}, {"slug": "other", "path": str(other)})
+        tid = self.ticket("Draw it", "done")
+        for project in ("demo", "other", "not-listed", "studio"):
+            self.emit("bug.reported", "a bug in " + project, project=project)
+        self.assertEqual(self.news("project", "text"), [("other", "a bug in other"), ("demo", "a bug in demo"), ("demo", "Draw it")])
+        self.emit("project.created")  # a new game under the same short name, with the files of the older one still there
+        self.assertEqual(self.news("text"), ["a bug in other"])
+        again = self.moved(tid, "building", "done")
+        self.assertEqual(self.news("ts", "text")[0], (again, "Draw it"))
+        (other / "game.json").unlink()
+        self.assertEqual(self.news("text"), ["Draw it"])
+
+    def test_the_whole_log_is_read_for_it_and_the_newest_are_told(self):
+        done = self.moved(self.ticket("Draw it"), "done")
+        for n in range(studio_view.RECENT + 1):
+            self.emit("note", str(n))
+        self.assertNotIn("ticket.moved", [e["type"] for e in self.build()["recent"]])
+        self.assertEqual(self.news("ts", "text"), [(done, "Draw it")])
+        with mock.patch.object(studio_view, "NEWS", 3):
+            for n in range(3):
+                self.assertEqual(self.news("text")[-1], "Draw it")
+                self.emit("bug.reported", "bug %d" % n)
+            self.assertEqual(self.news("text"), ["bug 2", "bug 1", "bug 0"])
+        self.assertEqual(studio_view.NEWS, 200)
+
+    def test_a_long_text_is_cut_and_says_so(self):
+        self.emit("bug.reported", "x" * 5000)
+        self.assertEqual(self.news("text"), ["x" * 600 + " ... (cut here; the whole text is 5000 characters)"])
 
 
 class TestHarmless(ViewBase):
@@ -1331,12 +1571,18 @@ class TestHarmless(ViewBase):
                dict(good, type="ticket.created", ticket=["x"]), dict(good, type="agent.started", actor=["x"]),
                dict(good, type="check.run", control=["x"]), dict(good, type="gate.decided", data={"gate": ["x"], "decision": "approve"}),
                dict(good, type="gate.decided", data={"gate": "slice", "decision": {}}), dict(good, type="note", data=[1]),
+               dict(good, type="ticket.moved", data={"to": "done"}), dict(good, type="ticket.moved", ticket="R-0001", data=None),
+               dict(good, type="experiment.ran", data={"experiment": ["E-0001"]}), dict(good, type="experiment.applied", data={"experiment": {}}),
+               dict(good, type="bug.reported", summary=None), dict(good, type="bug.reported", ts=None, summary={"a": 1}, data={"bundle": ["x"]}),
+               dict(good, type="bug.fixed", summary=5), dict(good, type="bug.fixed", project=None, summary=["x"]),
                dict(good, type="gate.requested", data={"gate": "concept"})]  # a sound one, for the odd ones to stand beside
+        self.experiment("E-0001", "ran")  # an odd line could be about it
         lines = [json.dumps(e) for e in bad] + ["not json", '{"type": "note", "data": %s}' % DEEP, json.dumps(good)]
         self.events.write_text("\n".join(lines) + "\n", encoding="utf-8")
         got = self.build()
         self.assertIn("kept", [e["summary"] for e in got["recent"]])
         self.assertEqual(got["game"]["demo"]["gates"]["problems"], [])
+        self.assertEqual([(n["ts"], n["kind"], n["text"]) for n in got["news"]], [("", "bug", '{"a": 1}')])
 
     def test_the_other_reader_of_the_log_passes_over_a_line_nested_too_deep(self):
         self.events.write_text('{"type": "note", "data": %s}\n{"type": "note", "summary": "kept"}\n' % DEEP, encoding="utf-8")
@@ -1376,15 +1622,16 @@ class TestHarmless(ViewBase):
                          [(str(n), "builder") for n in range(studio_view.RECENT, 0, -1)])
 
     def test_an_event_brings_the_facts_the_page_tells_in_its_own_words(self):
-        """And nothing else of its data, which can be any size."""
+        """And nothing else of its data, which can be any size. What the person wrote at a gate comes whole."""
         self.call(ticket.new_ticket, self.game, "Move the piece")
         self.call(ticket.move_ticket, self.game, "T-0001", "blocked", reason="it waits")
         self.emit("gate.decided", "slice: approve", actor="human",
-                  data={"gate": "slice", "decision": "approve", "note": "x" * 5000, "part": ["no text"], "more": "y" * 5000})
+                  data={"gate": "slice", "decision": "approve", "note": "x" * 5000, "part": ["no text"], "reason": "z" * 5000, "more": "y" * 5000})
         decided, moved = self.demo()["recent"][:2]
         self.assertEqual(moved["facts"], {"to": "blocked", "title": "Move the piece", "reason": "it waits"})
+        self.assertEqual(decided["facts"].pop("note"), "x" * 5000)
         self.assertEqual((decided["facts"]["gate"], decided["facts"]["decision"]), ("slice", "approve"))
-        self.assertEqual(sorted(decided["facts"]), ["decision", "gate", "note"])
+        self.assertEqual(sorted(decided["facts"]), ["decision", "gate", "reason"])
         self.assertLess(len(json.dumps(decided)), 1500)
 
     def test_hostile_text_is_passed_on_as_text(self):

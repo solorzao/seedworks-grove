@@ -51,7 +51,7 @@ import studio_view  # noqa: E402
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
 LISTENS_ON = ("127.0.0.1", "localhost", "0.0.0.0")  # what --host may say
 SLUG_RE = studio_view.SLUG_RE
-MAX_BODY = 16 * 1024
+MAX_BODY = 64 * 1024  # bytes: the longest note fits, also when JSON writes each of its characters as twelve (\ud83d\udc38)
 REQUEST_DECISIONS = ("approve", "reject")
 TOOL_WAIT = 60  # seconds an answer waits for tools/request.py
 _deciding = threading.Lock()  # one request decision at a time
@@ -319,7 +319,7 @@ class Handler(BaseHTTPRequestHandler):
             return 400, {"error": "invalid decision"}
         if note is None:
             note = ""
-        if not isinstance(note, str) or len(note) > 2000:
+        if not isinstance(note, str) or len(note) > studio_view.MAX_NOTE:
             return 400, {"error": "invalid note"}
         try:
             note.encode("utf-8")
