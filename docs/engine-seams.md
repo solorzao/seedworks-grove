@@ -55,11 +55,10 @@ was written and tested for C# 9.
 | `Game.csproj` | none; Unity makes its own | Written once by hand, treated as a .NET build file (decided by the owner on 2026-12-24). It leaves `SimTests/` out; without that line the test program is compiled into the game. |
 | `tools/godot_run.py` | part of `checks.py` | Every start of Godot goes through here, with a time limit, and what it printed is read. |
 | `tools/godot_setup.gd` | `Assets/Editor/StudioSetup.cs` | Lets Godot write `project.godot` and the boot scene. GDScript, because C# has to be built first and the build needs `project.godot`. |
-| `tools/godot_long_run.cs` | none | Plays the game while .NET cleans up its memory without pause. Used by `crashes`. |
 | `tools/godot_names.py`, `tools/godot_names.cs` | none | Reads the built game and finds nearly every place that makes one of Godot's names while it runs (fault 2 below). |
 | `tools/godot_picture.gd` | none | Plays the game for a while with nobody at the keys, and saves a picture of it. So an agent can look at what it has built. |
 | `hooks/shell_guard.py` | none | Reads a shell command before it runs. In Studio what an agent writes in the shell goes past the guards. |
-| `tests/side_by_side.py`, `.github/workflows/windows.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on a Windows machine after a push to `main` that changes more than words, with every check of the template and `crashes`. That uses minutes of the owner's GitHub account, to which the owner said yes on 2026-12-25. |
+| `tests/side_by_side.py`, `.github/workflows/windows.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on a Windows machine after a push to `main` that changes more than words, with every check of the template. That uses minutes of the owner's GitHub account, to which the owner said yes on 2026-12-25. |
 | `docs/layout.md` | part of `PLAN.md` | Every folder, event, stage and environment variable. A test compares its names, lists and commands with the code. |
 | `CLAUDE.md` | none | What the conversation with the person has to know. |
 | `tools/cloud_setup.sh` | none | Gives a computer in the cloud .NET and Godot. |
@@ -122,15 +121,14 @@ Moving to another version means: change it
 - in `.github/workflows/windows.yml` and `tools/cloud_setup.sh`: the name of the download, and its checksum,
 - in the texts for people and agents: `README.md`, `CLAUDE.md` and the template's own `README.md`.
 
-Then set `GODOT_BIN` to the new one and run every check of the template with `--godot`, every test
-(`python tests/side_by_side.py`), and `python tools/godot_run.py crashes templates/godot-game`.
+Then set `GODOT_BIN` to the new one and run every check of the template with `--godot`, and every test
+(`python tests/side_by_side.py`).
 
-`crashes` starts Godot 30 times in each of four ways: the boot test, a long run while .NET cleans up its
-memory, an import as the checks do it, and an import with the C# project in place, which the studio never
-does (fault 1). On Linux, on 2026-12-25, all 120 starts were sound.
-A Windows machine of GitHub's does 10 of each after a push to `main` (`.github/workflows/windows.yml`). At its
-first run, on the same day, all 40 were sound. Both open reports below name Windows 11; that machine is Windows
-Server 2025, which is of the same generation.
+On 2026-12-25 Godot 4.8.0 was started 120 times on Linux and 40 times on a Windows machine of GitHub's (Windows
+Server 2025, of the same generation as Windows 11, which both open reports below name): the boot test, a long run
+while .NET cleans up its memory, an import as the checks do it, and one with the C# project in place, which the
+studio never does (fault 1). All were sound. The program that counted them (`godot_run.py crashes`) was taken
+away after that; git has it. A start that crashes is named by the check that made it.
 
 **1. The editor mode can crash on Windows when it finds a C# project**
 ([126525](https://github.com/godotengine/godot/issues/126525), open). An import uses the editor mode.
@@ -152,8 +150,7 @@ such as `Input.IsActionPressed("jump")` or `GetNode("a/b")`.
 A debugger on two frozen runs showed the same picture. .NET's clean-up thread had crashed inside
 Godot while it held a lock, by all signs the one on Godot's table of names. Godot's crash handler
 then waited for that same lock, and so did the game. So this crash looks like a freeze, and only a
-time limit catches it. `crashes` can see this fault: a copy of Pong with the names froze in 2 of 6
-of its long runs.
+time limit catches it.
 
 In ordinary running .NET cleans up rarely, and we never saw the fault: not in 10 hours of play with
 the names, and not in 150 hours of play without them. So it would be rare, and very hard to find.

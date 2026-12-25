@@ -739,14 +739,6 @@ class TruthTests(Words):
         left.write_text("uid://x\n", encoding="utf-8")
         self.assertEqual(godot_run.unsynced(self.game, self.game)[1], ["Assets/Editor/x.gd.uid"])
 
-    def test_three_ways_of_the_crash_count_have_to_be_sound(self):
-        """/verify-template leaves out the fourth, by its words, and speaks of four lines: `crashes` prints others above them."""
-        self.text_of("tools/godot_run.py")
-        import godot_run
-        ways = re.findall(r'^\s+\("([^"]+)",', inspect.getsource(godot_run.crashes), re.M)
-        self.assertEqual([number for number, way in enumerate(ways, 1) if "as opening the editor does it" in way], [4])
-        self.assertIn("the first three of these four lines must begin `30 of 30 sound`", TEXTS["/verify-template"])
-
     def test_godot_starts_only_when_the_other_tests_pass(self):
         """qa.md says in which order to write the tests, because nobody sees a boot test fail while a test of the rules is red."""
         c8 = self.text_of("tools/checks.py").split("def check_c8(")[1].split("\ndef ")[0]
@@ -928,7 +920,7 @@ class SaidTests(Words):
         """Claude Code ends a command after two minutes and one in the background after thirty, unless the call says otherwise."""
         for text, said in TEXTS.items():
             lines = re.sub(r"```\w*\n.*?```", "", said, flags=re.S).splitlines()  # what the person types in a window of their own has no limit
-            for started, limit, again in ((r"`python (tools/godot_run\.py (play|crashes) |tests/side_by_side\.py`)", "`timeout: 7200000`", "same time limit"),
+            for started, limit, again in ((r"`python (tools/godot_run\.py play |tests/side_by_side\.py`)", "`timeout: 7200000`", "same time limit"),
                                           (r"`python tools/(worktree\.py land |checks\.py \S+ --godot`)", "`timeout: 600000`", "")):
                 there = [line for line in lines if re.search(started, line)]
                 for line in there:

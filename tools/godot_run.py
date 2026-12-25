@@ -21,9 +21,6 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
   python tools/godot_run.py picture <game_dir> <file.png> [--ticks 60] [--tuning <file> --variant E-0001/a]
                                                  What the game looks like after so many ticks, 60 to a second, with
                                                  nobody at the keys.
-  python tools/godot_run.py crashes <game_dir> [--times 30]
-                                                 Start Godot that often in each of the ways the
-                                                 studio uses it, and count how often it crashes.
 
 All of them work on a fresh copy of the game in a temporary folder. `setup`, `edit` and `sync` put the files that
 Godot wrote back into the game, all of them or none, and only when every step went well. One of them at a time works
@@ -108,7 +105,6 @@ SWAPS = (".remap", *(ending + ".import" for ending in (".cs", ".gd", ".gdshader"
 SETUP = Path(__file__).resolve().parent / "godot_setup.gd"
 FILES = Path(__file__).resolve().parent / "godot_files.gd"
 LOST = "ERROR: Godot cannot load it"  # what godot_files.gd says of such a file
-LONG_RUN = Path(__file__).resolve().parent / "godot_long_run.cs"
 PICTURE = Path(__file__).resolve().parent / "godot_picture.gd"
 # What no copy of a game takes along. A .user file can change what is built, the tests too, and git does not show it to anybody.
 LEFT_OUT = shutil.ignore_patterns(".godot", ".git", "bin", "obj", ".studio", ".worktrees", "__pycache__", "*.user")
@@ -1006,49 +1002,6 @@ def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
     return values.verdict(ran) or (None if there else "the game ended before the picture was taken")
 
 
-def _long_run(godot, made, work):
-    """Play the game of a copy that has LONG_RUN in it, while .NET keeps cleaning up its memory. Returns what is wrong, or None."""
-    ran = windowless(godot, made, "--fixed-fps", "60", "--script", "res://Assets/Tests/LongRun.cs", timeout=60, log=work / "long.log")
-    return verdict(ran, "the long run")
-
-
-def crashes(game_dir, times, report=print):
-    """Start Godot `times` times in each of four ways. Returns how many starts were not sound."""
-    game, godot = _game(game_dir), _godot()
-    report(f"Godot {version(godot)}, {times} starts of each kind")
-    bad = 0
-    with _Work() as work:
-        made = work / "game"
-        _must(prepare(godot, game, made))
-        shutil.copyfile(LONG_RUN, made / "Assets" / "Tests" / "LongRun.cs")
-        _must(build(made))
-
-        def fresh(step):
-            shutil.rmtree(made / ".godot", ignore_errors=True)
-            return step()
-
-        kinds = (
-            ("boot test", lambda: (lambda ok, text: None if ok else text)(*boot_test(godot, made, work))),
-            ("long run while .NET keeps cleaning up its memory", lambda: _long_run(godot, made, work)),
-            # these two throw the build away, so they come last
-            ("import, as the checks do it", lambda: fresh(lambda: import_assets(godot, made))),
-            ("import with the C# project there, as opening the editor does it",
-             lambda: fresh(lambda: verdict(windowless(godot, made, "--import", timeout=600), "the import"))),
-        )
-        for kind, start in kinds:
-            sound, slowest = 0, 0.0
-            for n in range(1, times + 1):
-                began = time.monotonic()
-                problem = start()
-                slowest = max(slowest, time.monotonic() - began)
-                sound += problem is None
-                if problem:
-                    report(f"  {n}: {problem}")
-            report(f"{sound} of {times} sound, slowest {slowest:.1f} seconds: {kind}")
-            bad += times - sound
-    return bad
-
-
 def _tell(written, gone, nothing=""):
     if written:
         print("Godot wrote: " + ", ".join(written))
@@ -1069,8 +1022,7 @@ def main(argv=None):
                        ("sync", "after files were added or taken away: the .uid and .import files that belong to them"),
                        ("play", "open the game in a window"),
                        ("boot", "run the boot test alone"),
-                       ("picture", "save what the game looks like, with nobody at the keys"),
-                       ("crashes", "count how often Godot crashes in each of the ways the studio starts it")):
+                       ("picture", "save what the game looks like, with nobody at the keys")):
         p = sub.add_parser(name, help=text)
         p.add_argument("game_dir")
         if name == "edit":
@@ -1081,8 +1033,6 @@ def main(argv=None):
         if name in ("play", "picture"):
             p.add_argument("--tuning", help="a file with the values of one variant of an experiment")
             p.add_argument("--variant", help="what that variant is called, such as E-0001/a")
-        if name == "crashes":
-            p.add_argument("--times", type=int, default=30)
     args, more = ap.parse_args(argv[:cut]), argv[cut + 1:]
     if more and args.command != "edit":
         ap.error("only `edit` takes something behind --")
@@ -1099,12 +1049,8 @@ def main(argv=None):
             _must(play(args.game_dir, args.tuning, args.variant))
         elif args.command == "boot":
             print(f"The boot test: {boot(args.game_dir)} passed")
-        elif args.command == "picture":
-            _must(picture(args.game_dir, args.file, args.ticks, args.tuning, args.variant))
         else:
-            if args.times < 1:
-                raise Problem("--times must be at least 1")
-            return 1 if crashes(args.game_dir, args.times) else 0
+            _must(picture(args.game_dir, args.file, args.ticks, args.tuning, args.variant))
         return 0
     except (Problem, OSError) as e:
         if getattr(e, "said", ""):

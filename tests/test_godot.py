@@ -1023,41 +1023,6 @@ class PictureTests(TempFolder):
             screen("linux")
 
 
-class CrashesTests(TempFolder):
-    """godot_run.crashes counts; with Godot played by a function."""
-
-    def crashes(self, windowless, boot=(True, "4/4")):
-        said = []
-        with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "version", return_value="4.8.0"), \
-                mock.patch.object(godot_run, "build", return_value=None), mock.patch.object(godot_run, "windowless", windowless), \
-                mock.patch.object(godot_run, "boot_test", return_value=boot), mock.patch.object(tempfile, "tempdir", str(self.tmp)):
-            bad = godot_run.crashes(TEMPLATE, 2, said.append)
-        self.assertEqual(list(self.tmp.iterdir()), [], "a temporary folder was left behind")
-        return bad, [re.sub(r", slowest [0-9.]+ seconds", "", line) for line in said]
-
-    def test_every_way_is_counted(self):
-        bad, said = self.crashes(lambda *a, **k: ran())
-        self.assertEqual(bad, 0)
-        self.assertEqual(said, ["Godot 4.8.0, 2 starts of each kind", "2 of 2 sound: boot test",
-                                "2 of 2 sound: long run while .NET keeps cleaning up its memory", "2 of 2 sound: import, as the checks do it",
-                                "2 of 2 sound: import with the C# project there, as opening the editor does it"])
-
-    def test_a_crash_is_named_and_counted_and_the_others_still_run(self):
-        # As reported for Windows: the import crashes, but only while it finds the C# project.
-        def windowless(godot, project_dir, *args, timeout, log=None):
-            return ran(139 if "--import" in args and (Path(project_dir) / "Game.csproj").is_file() else 0)
-        bad, said = self.crashes(windowless)
-        self.assertEqual(bad, 2)
-        self.assertEqual(said[-3:], ["  1: the import crashed (exit code 139)", "  2: the import crashed (exit code 139)",
-                                     "0 of 2 sound: import with the C# project there, as opening the editor does it"])
-        self.assertIn("2 of 2 sound: import, as the checks do it", said)
-
-    def test_a_long_run_that_freezes_is_counted(self):
-        bad, said = self.crashes(lambda godot, folder, *args, timeout, log=None: ran(None, seconds=60) if "--script" in args else ran())
-        self.assertEqual(bad, 2)
-        self.assertIn("  1: the long run did not end by itself within 60 seconds", said)
-
-
 class GodotTierTests(TempFolder):
     """checks.godot_tier and check_c8 with Godot stubbed out."""
 
@@ -1179,8 +1144,7 @@ class CommandTests(TempFolder):
                                       (("edit", TEMPLATE, "Assets/Editor/no.gd"), sys.executable, "Assets/Editor/no.gd is not there"),
                                       (("play", TEMPLATE, "--variant", "E-0001/a"), sys.executable, "--tuning and --variant belong together"),
                                       (("boot", TEMPLATE), None, "GODOT_BIN is not set"),
-                                      (("picture", TEMPLATE, TEMPLATE / "game.json"), sys.executable, "game.json does not end in .png"),
-                                      (("crashes", TEMPLATE, "--times", "0"), sys.executable, "--times must be at least 1")):
+                                      (("picture", TEMPLATE, TEMPLATE / "game.json"), sys.executable, "game.json does not end in .png")):
             p = self.command(*args, godot_bin=godot_bin)
             self.assertEqual((p.returncode, p.stdout), (1, ""), args)
             self.assertTrue(p.stderr.startswith("PROBLEM: ") and said in p.stderr and p.stderr.count("\n") == 1, p.stderr)
@@ -1396,28 +1360,6 @@ class GodotRunTests(TempFolder):
             '{"run": "0123456789abcdef0123456789abcdef", "total": 1, "passed": 1, "tests": [{"name": "a", "passed": true, "message": ""}]}', encoding="utf-8")
         with mock.patch.object(checks.tempfile, "mkdtemp", return_value=str(work)):
             self.caught("the results file is of another run")
-
-    # ---- crashes
-    def test_the_game_goes_on_while_dotnet_cleans_up_its_memory(self):
-        said = []
-        self.assertEqual(godot_run.crashes(self.game, 1, said.append), 0, said)
-        self.assertEqual(len(said), 5, said)
-        self.assertFalse((self.game / "Assets/Tests/LongRun.cs").exists())
-
-    def test_the_long_run_goes_on_until_enough_has_happened_but_not_for_ever(self):
-        # On a computer that has much else to do, 6 seconds were not enough once, and such a run proves nothing.
-        made, godot = self.tmp / "made", os.environ["GODOT_BIN"]
-        self.assertIsNone(godot_run.prepare(godot, self.game, made))
-        for least, most, said in ((300, 30, None), (10 ** 9, 2, "the long run did too little to prove anything: ")):
-            text = godot_run.LONG_RUN.read_text(encoding="utf-8")
-            for old, new in (("double Seconds = 6;", "double Seconds = 0;"), ("LeastCleanUps = 300;", f"LeastCleanUps = {least};"),
-                             ("MostSeconds = 30;", f"MostSeconds = {most};")):
-                self.assertEqual(text.count(old), 1, old)
-                text = text.replace(old, new)
-            (made / "Assets/Tests/LongRun.cs").write_text(text, encoding="utf-8")
-            self.assertIsNone(godot_run.build(made))
-            problem = godot_run._long_run(godot, made, self.tmp)
-            self.assertIn(said, problem) if said else self.assertIsNone(problem)
 
     # ---- setup
     def test_setup_remakes_what_godot_writes_and_then_has_nothing_to_do(self):

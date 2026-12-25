@@ -101,7 +101,7 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
   cannot be seen in the text, and a test of a few seconds passes.
 - Change made: names are kept in `static readonly` fields, which are never cleaned up.
   `tools/godot_names.py` reads the built game and lists nearly every place that makes a name while the game
-  runs; C8 with `--godot` fails on one. `python tools/godot_run.py crashes <game>` can show the freeze itself.
+  runs; C8 with `--godot` fails on one.
 - Control(s) affected: C8
 
 ### 2026-12-25 Godot's editor mode may crash on a C# project
@@ -111,7 +111,6 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
   machine of GitHub's; `docs/engine-seams.md` has the numbers.
 - Why it got through: it did not. It was read before the checks were built on it.
 - Change made: `tools/godot_run.py` puts `Game.csproj` aside while Godot imports, and builds with `dotnet`.
-  `python tools/godot_run.py crashes <game>` counts the crashes on the machine at hand.
   Opening the editor by hand on Windows can still meet it; the studio never does that.
 - Control(s) affected: C8
 
