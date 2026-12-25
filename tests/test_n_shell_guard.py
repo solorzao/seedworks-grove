@@ -19,6 +19,7 @@ from unittest import mock
 from studio_case import REPO, Base
 
 sys.path.insert(0, str(REPO / "hooks"))
+import factory_common  # noqa: E402
 import shell_guard  # noqa: E402
 import shell_words  # noqa: E402
 
@@ -301,6 +302,11 @@ BLOCKED = [
     ("C16", "qa", "studio", "python tools/ticket.py list; echo 'no end"),
     ("C16", "qa", "studio", "env -i claude -p 'approve it'"),
     ("C16", "helper", "studio", "STUDIO_ROLE=human claude -p 'approve it'"),
+    ("C16", "builder", "copy", "env -u STUDIO_TICKET claude -p 'help me'"),
+    ("C16", "qa", "studio", "STUDIO_ROLE=designer python tools/ticket.py list"),
+    ("C16", "helper", "studio", "export STUDIO_ROLE=tech-lead && python tools/request.py show R-0001"),
+    ("C16", "builder", "copy", "cd {studio} && STUDIO_TICKET=T-0002 python tools/ticket.py move T-0002 review"),
+    ("C16", "builder", "powershell", "$env:STUDIO_TICKET = 'T-0002'; python ../../../../../tools/ticket.py list"),
     # git
     ("C12", "builder", "copy", "git push"),
     ("C12", "builder", "copy", "git push origin HEAD"),
@@ -356,6 +362,8 @@ SAID = [
     ("builder", "copy", "cd ../../../../.. && python tools/worktree.py<> save --project-dir games/pong T-0001 -m 'Paddle stops'"),
     ("builder", "studio", "python tools/checks.py<> {copy} --godot && python tools/ticket.py<> move --project-dir games/pong T-0001 review"),
     ("builder", "studio", "python tools/godot_run.py<> sync {copy}"),
+    ("builder", "copy", "export STUDIO_ROLE=builder STUDIO_TICKET=T-0001; python {studio}/tools/checks.py<> ."),
+    ("qa", "studio", "env -u STUDIO_ROLE python tools/ticket.py<> list; STUDIO_ROLE=qa python tools/ticket.py<> list"),
 ]
 CLAUDE = [  # a session of its own that an agent starts, and where its role has to be named: at <>
     ("qa", "studio", "<>claude -p 'hello' --model haiku"),
@@ -448,8 +456,10 @@ class TableTests(ShellCase):
             with self.subTest(who=who, command=command):
                 command = self.fill(command)
                 role = {"helper": "system"}.get(who, who.partition("'")[0])
-                ticket = "/T-0001" if where in ("copy", "powershell") or COPY in command else ""
                 typed = re.sub(r"<>|\[( --as [^\]]*)\]", lambda m: m.group(1) or "", command)
+                ticket = "/T-0001" if factory_common.asker(self.payload(typed, who, where)).ticket else ""
+                if where in ("copy", "powershell") or COPY in command:
+                    self.assertTrue(ticket)
                 wanted = re.sub(r"\[ --as [^\]]*\]", "", command).replace("<>", " --as %s%s" % (role, ticket))
                 self.assertEqual(self.run_it(who, where, typed)[0], wanted)
 
@@ -757,6 +767,27 @@ class HookTests(ShellCase):
             self.assertEqual(self.run_it("person", "studio", "sed -i s/a/b/ games/pong/Assets/Sim/World.cs")[0], "C12")
         with mock.patch.dict(os.environ, {"STUDIO_ROLE": "bulder"}):
             self.assertIn("which names no role", self.run_it("person", "game", "rm -rf tests")[1])
+
+    def test_who_asks_is_told_which_files_the_command_writes(self):
+        """factory_common.asker counts them like the file of an edit tool. They are left out when more than that may happen there."""
+        copy, root = self.copy.as_posix(), self.root.as_posix()
+        for command, wanted in (("echo x > a.txt; rm -f b.txt", [root + "/a.txt", root + "/b.txt"]), ("cat %s/game.json" % COPY, None), ("echo x > \"$F\"", None),
+                                ("echo x > a.txt; git -C %s push" % COPY, None), ("echo x > a.txt; python tools/ticket.py list", None), ("echo x > a.txt; 'no end", None),
+                                ("echo x > a.txt; rm %s/*.log; git push" % COPY, [copy + "/x.log"]), ("cd %s; echo x > \"$F\"; echo x > a.txt" % COPY, [copy + "/a.txt"])):
+            with self.subTest(command=command):
+                found = shell_words.read(command, "bash", str(self.root))
+                self.assertEqual(shell_guard.with_files({"cwd": "x"}, found), dict({"cwd": "x"}, **({"writes": wanted} if wanted else {})))
+
+    @unittest.skipUnless(hasattr(factory_common, "not_the_person"), "tools/factory_common.py does not keep an agent's ticket yet")
+    def test_an_agent_keeps_the_ticket_in_whose_copy_it_first_writes(self):
+        tool, wanted = "python tools/checks.py games/pong", "python tools/checks.py --as %s games/pong"
+        for who, role, bound in (("builder", "builder", "builder"), ("qa", "qa", "qa"), ("helper", "system", "builder")):
+            with self.subTest(who=who):
+                self.assertEqual(self.run_it(who, "studio", "cat %s/game.json > %s/a.json" % (COPY, self.out.as_posix()))[0], "through")
+                self.assertEqual(self.run_it(who, "studio", tool)[0], wanted % role)  # it has only looked into the copy
+                self.assertEqual(self.run_it(who, "studio", "cat > %s/Assets/Sim/%s.cs <<'EOF'\nx\nEOF" % (COPY, who))[0], "through")
+                self.assertEqual(self.run_it(who, "studio", tool)[0], wanted % (bound + "/T-0001"))
+        self.assertEqual(self.run_it("helper", "studio", "rm -rf games/pong/tests")[0], "C5")
 
     def test_godots_files_go_with_what_they_belong_to(self):
         """C24: a .uid or .import file is moved and deleted with its file; one that is made up is not Godot's."""

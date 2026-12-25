@@ -37,7 +37,9 @@ In this order:
    typed there is taken out. A session of Claude Code's own that an agent starts (`claude -p`) would count as the person's:
    it gets STUDIO_ROLE and STUDIO_TICKET in front. Nothing else in the command changes. Where that cannot be written into
    the command (python -m, a name that comes out of a variable, bash -c, a Python program), the start is blocked (C16) and
-   the message says how to write it.
+   the message says how to write it. The same holds where the command itself sets another role or ticket: that would count
+   for more. Which ticket an agent has is factory_common.asker's to know, and this hook tells it which files the command
+   writes: an agent keeps the first ticket in whose copy it writes.
 5. git. The builder may not push, pull, merge, rebase, reset --hard, change branches or make and remove copies, nor change
    git's settings (C12): its work is saved with tools/worktree.py. No agent may push with force, or write a line
    `Studio-Role:` into a message: that line says whose work a commit is, and only tools/worktree.py writes it.
@@ -69,6 +71,7 @@ HARMLESS = re.compile(r"\s*(?:ls|pwd|cat|head|tail|wc|grep|which|whoami|date|sle
                       r"(?:[ \t]+(?!--output|-o)[\w./=:,@%+-]+)*\s*")
 STUDIO_TOOL = re.compile(r"\btools[\\/]+\w+\.py\b")
 TICKET = re.compile(r"T-[0-9]{4,}")
+COPY = re.compile(r"(?i)/[.]worktrees/[^/]+-T-[0-9]{4,}(?:/|\Z)")
 SECRET = re.compile(r"(?i)((?:token|passw(?:or)?d|secret|api[_-]?key|authorization)[\"']?(?:\s*[=:]\s*|\s+)[\"']?(?:(?:bearer|basic)\s+)?)[^\s\"'&]+"
                     r"|(?<=://)[^\s/@]+(?=@)")
 ROLES = ("designer", "tech-lead", "builder", "qa", "producer", "reviewer", "human", "system")  # keep in step with factory_common.ACTORS
@@ -111,6 +114,22 @@ def who(payload):
             role = "builder"
         role = role or (kind if kind in ROLES else "system" if agent else "human")
     return role, ticket, of_a_ticket, agent or role != "human"
+
+
+def with_files(payload, found):
+    """The hook's input with the files that the command writes in "writes", as factory_common.asker takes them.
+
+    Without them a command counts as work in every copy that it names, or that it is started in. So they are left out when
+    something else may happen there too: git, a studio tool, a part that nobody could read, a path that is not known.
+    """
+    if not found.writes:
+        return payload
+    from shell_words import MARKS
+    paths = [MARKS.sub("x", one.path) for one in found.writes]
+    inside = [path for path in paths if COPY.search(path)]
+    if not inside and (found.trouble or found.gits or found.starts or any(MARKS.search(one.path) for one in found.writes)):
+        return payload
+    return dict(payload, writes=(inside or paths)[:20])
 
 
 # ---------------------------------------------------------------- 2. files
@@ -310,12 +329,19 @@ def record_of(found):
 
 # ---------------------------------------------------------------- 4. who asks
 
-def not_said(start):
-    """(control, reason, None) for a studio tool that is started where `--as` cannot be written behind its name."""
-    if start.tool == "claude":
-        return ("C16", "C16 event log (P5, P3): a session that an agent starts counts as the person's unless it is told who started it. A hook "
-                "writes that in front of the command, and here it cannot (%s). Start it as a command of its own: `claude -p ...`"
-                % start.why, None)
+def not_said(start, role, ticket):
+    """(control, reason, None) for a studio tool that is started where `--as` cannot be written behind its name, and for a tool or
+    a `claude` that the command itself tells something else. None for every other start."""
+    claude = start.tool == "claude"
+    for name, given, known in ("STUDIO_ROLE", start.role, role), ("STUDIO_TICKET", start.ticket, ticket):
+        given = known if given is None else given.strip()
+        if not known or given.lower() == known.lower():
+            continue
+        if claude or given.lower() not in ("", "human") and known != "builder":  # `--as` counts more than these (factory_common)
+            return ("C16", "C16 event log (P5, P3): this command sets %s itself, and %s would take that for who asks. Leave it out: a hook "
+                    "says who asks." % (name, "the new session" if claude else "tools/%s.py" % start.tool), None)
+    if not start.why:
+        return None
     return ("C16", "C16 event log (P5, P3): tools/%s.py has to know who asks. A hook writes that behind the tool's name, and here it cannot "
             "(%s). Start it as a command of its own, with its name written out: `python tools/%s.py ...`"
             % (start.tool, start.why, start.tool), None)
@@ -396,7 +422,7 @@ def judge(found, command, role, ticket, of_a_ticket, agent):
     if result is None and agent:
         result = for_the_person(found)
     if result is None and agent:
-        result = next((not_said(start) for start in found.starts if start.why), None)
+        result = next(filter(None, (not_said(start, role, ticket) for start in found.starts)), None)
     if result is None and agent:
         result = of_git(found, role)
     if result is None and found.trouble:
@@ -469,7 +495,7 @@ def main():
         found = Unread("hooks/shell_words.py does not work: %s" % e.__class__.__name__)
     if not (found.writes or found.starts or found.gits or found.calls or found.trouble):
         return 0
-    role, ticket, of_a_ticket, agent = who(payload)
+    role, ticket, of_a_ticket, agent = who(with_files(payload, found))
     result = judge(found, command, role, ticket, of_a_ticket, agent)
     if result is not None:
         try:

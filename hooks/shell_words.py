@@ -52,9 +52,10 @@ SKIPPED = (".git", ".godot", "bin", "obj", "node_modules", "__pycache__", ".vs")
 # would touch, or None when it was not asked.
 Write = collections.namedtuple("Write", "path kind tree source names", defaults=(False, None, None))
 # tool: "ticket". at: where in the command --as belongs, or None, and then why says what stands in the way. typed: the places of
-# an --as that is there already. For a session of Claude Code's own the tool is "claude", and at is the place in front of the
-# command that starts it; 0 in PowerShell.
-Start = collections.namedtuple("Start", "tool args at typed why")
+# an --as that is there already. role, ticket: what the command itself has set STUDIO_ROLE and STUDIO_TICKET to by then, "" for
+# one that it takes away, else None. For a session of Claude Code's own the tool is "claude", and at is the place in front of
+# the command that starts it; 0 in PowerShell.
+Start = collections.namedtuple("Start", "tool args at typed why role ticket")
 # moves: it leaves the branch for another one or for a commit. message: the text of the commit that it makes.
 Git = collections.namedtuple("Git", "sub args moves message")
 
@@ -1496,7 +1497,8 @@ def cut(value, operation, given, fits, by):
             return value[numbers[0]:][:numbers[1] if len(numbers) > 1 else None]
         return ANY if ANY in value or "/" in value else PART
     # A pattern that is not known, or that takes long to try.
-    hard = not exact(given) and (len(value) > 300 or len(given) > 1000 or given.count(STAR) > 2 or any(sign in given for sign in (ANY, PART, DEEP, SOME)))
+    hard = not exact(given) and (len(value) > 300 or len(given) > 1000 or given.count(STAR) > 2 or any(
+        sign in given for sign in (ANY, PART, DEEP, SOME)))
     if operation[0] == "/":
         if not given and operation in ("/", "//"):
             return value
@@ -1728,7 +1730,7 @@ class Programs(Reader):
             why = why or "its name comes out of a variable"
         else:
             at = word.end
-        self.starts.append(Start(tool, rest, None if why else at, typed, why))
+        self.starts.append(Start(tool, rest, None if why else at, typed, why, world.names.get("STUDIO_ROLE"), world.names.get("STUDIO_TICKET")))
 
     # ---- the shell's own words
 
@@ -1862,8 +1864,9 @@ class Programs(Reader):
         args, world = call.args, call.world.copy(out="")
         while args:
             a, args = args[0], args[1:]
-            if a in ("-i", "-", "--ignore-environment") or a in ("-u", "--unset") and args[:1] == ["STUDIO_ROLE"]:
-                world.names["STUDIO_ROLE"] = ""
+            for name in ("STUDIO_ROLE", "STUDIO_TICKET"):
+                if a in ("-i", "-", "--ignore-environment", "--unset=" + name, "-u" + name) or a in ("-u", "--unset") and args[:1] == [name]:
+                    world.names[name] = ""
             if a in ("-u", "--unset", "-C", "--chdir", "-S", "--split-string"):
                 if a in ("-C", "--chdir") and args:
                     world.cwd = norm(self.place(args[0], world))
@@ -1890,9 +1893,8 @@ class Programs(Reader):
 
     def p_claude(self, call):
         """A session of Claude Code's own. It counts as the person's, so the guard says in front of it who starts it."""
-        rest, world = [arg(a) for a in call.args], call.world
-        why = "it sets STUDIO_ROLE itself; leave that out" if "STUDIO_ROLE" in world.names else None
-        self.starts.append(Start("claude", rest, None if why else self.front, [], why))
+        names = call.world.names
+        self.starts.append(Start("claude", [arg(a) for a in call.args], self.front, [], None, names.get("STUDIO_ROLE"), names.get("STUDIO_TICKET")))
         return None
 
     def p_other(self, call):
@@ -2485,7 +2487,8 @@ class Programs(Reader):
                        call.world)
         elif verb == "format" and not has(found, "verify-no-changes"):
             what = ([o for o in others[1:] if o not in ("whitespace", "style", "analyzers")] or ["."])[0]
-            for name in [v for v in found.get("include", []) if v is not True] or [what.rpartition("/")[0] or "." if what.endswith(("proj", ".sln")) else what]:
+            folder = what.rpartition("/")[0] or "." if what.endswith(("proj", ".sln")) else what
+            for name in [v for v in found.get("include", []) if v is not True] or [folder]:
                 self.write(name if name.endswith(".cs") else name.rstrip("/") + "/x.cs", call.world)
         elif verb == "sln" and any(o in ("add", "remove") for o in others[:3]):
             self.write(others[1] if others[1].endswith((".sln", ".slnx")) else "x.sln", call.world)
@@ -4578,10 +4581,11 @@ CMDLET_NAMES = {
     "icm": "invoke-command", "sajb": "start-job", "echo": "write-output", "write": "write-output", "select": "select-object",
     "sort": "sort-object", "sls": "select-string", "gu": "get-unique", "sleep": "start-sleep", "sv": "set-variable", "ipmo": "import-module",
 }
-SWITCHES = ("recurse", "force", "append", "whatif", "passthru", "nonewline", "asbytestream", "confirm", "verbose", "debug", "noclobber", "raw", "wait",
-            "nonewwindow", "directory", "file", "name", "hidden", "leaf", "parent", "leafbase", "extension", "qualifier", "noqualifier", "resolve",
-            "container", "usebasicparsing", "asjob", "unique", "simplematch", "quiet", "list", "allmatches", "casesensitive", "notmatch", "readonly",
-            "notypeinformation", "update", "relative", "isvalid", "passthrough", "useculture", "utc", "asstring", "system", "skipcertificatecheck")
+SWITCHES = ("recurse", "force", "append", "whatif", "passthru", "nonewline", "asbytestream", "confirm", "verbose", "debug", "noclobber",
+            "raw", "wait", "nonewwindow", "directory", "file", "name", "hidden", "leaf", "parent", "leafbase", "extension", "qualifier",
+            "noqualifier", "resolve", "container", "usebasicparsing", "asjob", "unique", "simplematch", "quiet", "list", "allmatches",
+            "casesensitive", "notmatch", "readonly", "notypeinformation", "update", "relative", "isvalid", "passthrough", "useculture",
+            "utc", "asstring", "system", "skipcertificatecheck")
 PARAMETERS = {"lp": "literalpath", "pspath": "literalpath", "target": "value", "type": "itemtype", "args": "argumentlist", "outf": "outfile",
               "s": "recurse", "r": "recurse", "rf": "recurse", "fr": "recurse", "f": "force", "ea": "erroraction", "command": "scriptblock"}
 
@@ -4674,7 +4678,7 @@ class Windows(Inline):
     def bound(self, call, places):
         """The arguments of a cmdlet by the names of its parameters, and those that are left over."""
         given, free, args = {}, [], list(call.args)
-        known = tuple(places) + ("literalpath", "include", "exclude", "outfile", "filepath", "itemtype", "encoding", "stream", "erroraction") + SWITCHES
+        known = (*places, "literalpath", "include", "exclude", "outfile", "filepath", "itemtype", "encoding", "stream", "erroraction", *SWITCHES)
         while args:
             a = args.pop(0)
             m = re.match(r"-([A-Za-z]\w*)(?::(.*))?\Z", a, re.S) if a.block is None else None
@@ -4918,7 +4922,8 @@ class Windows(Inline):
                 return done + "\n"
             if name in ("gettemppath", "gettempfilename"):
                 return temp() + ("/" if name == "gettemppath" else "/" + PART) + "\n"
-            wanted = {"getfilename": "name", "getfilenamewithoutextension": "basename", "getextension": "extension", "getdirectoryname": "directoryname"}
+            wanted = {"getfilename": "name", "getfilenamewithoutextension": "basename", "getextension": "extension",
+                      "getdirectoryname": "directoryname"}
             if name in wanted:
                 return self.member(first, wanted[name], [], world) + "\n"
             return self.place(first, world) + "\n" if name == "getfullpath" else PART + "\n" if name == "getrandomfilename" else None
@@ -5054,8 +5059,9 @@ def _programs():
     """Which step follows which program."""
     steps = {}
     for step, names in {
-        "p_quiet": ": true false sleep wait kill pkill killall chmod chown chgrp chattr test [ shopt ulimit umask hash alias unalias bind stty clear jobs fg bg "
-                   "disown export local declare typeset readonly let getopts compgen complete enable logout suspend times ulimit sync renice",
+        "p_quiet": ": true false sleep wait kill pkill killall chmod chown chgrp chattr test [ shopt ulimit umask hash alias unalias bind stty "
+                   "clear jobs fg bg disown export local declare typeset readonly let getopts compgen complete enable logout suspend times ulimit "
+                   "sync renice",
         "p_number": "date nproc id whoami hostname uname wc expr bc tty arch uuidgen getconf cksum tput logname groups",
         "p_cd": "cd pushd popd chdir", "p_leave": "exit return break continue", "p_set": "set", "p_shift": "shift", "p_unset": "unset",
         "p_read": "read", "p_mapfile": "mapfile readarray", "p_eval": "eval", "p_source": "source .", "p_trap": "trap", "p_shell": "bash fish",
