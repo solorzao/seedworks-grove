@@ -626,7 +626,7 @@ class TitleTests(CommandBase):
         said = self.command("g1", "--title", "G1")
         self.assertNotIn("Godot is writing", said)
         still, line = said.splitlines()[-2:]
-        self.assertTrue(still.startswith("STILL TO DO, before the files are saved in git: Godot has not written the title "), still)
+        self.assertTrue(still.startswith('STILL TO DO, better before the files are saved in git: Godot has not written the title "G1" '), still)
         self.assertIn("and check C7 fails until it has. The reason: GODOT_BIN is not set. Set it to the path of Godot's .NET build. ", still)
         self.assertEqual(line, "  python tools/godot_run.py setup games/g1")
         elsewhere = self.command("g2", "--title", "G2", "--dest", str(self.tmp / "out of here"))
@@ -638,7 +638,7 @@ class TitleTests(CommandBase):
         for n, (problem, why) in enumerate((
                 (new_game.godot_run.Problem("the game does not build: x"), "The reason: the game does not build: x. "),
                 (PermissionError(13, "not a program"), "PermissionError: [Errno 13] not a program"),
-                (KeyError("tests"), "KeyError: 'tests'"), (KeyboardInterrupt(), "KeyboardInterrupt"))):
+                (KeyError("tests"), "KeyError: 'tests'"), (KeyboardInterrupt(), "The reason: it was stopped. "))):
             with self.subTest(why), mock.patch.object(new_game.godot_run, "setup", side_effect=problem):
                 try:
                     still, line = self.command("g%d" % n, "--title", "G").splitlines()[-2:]
@@ -731,7 +731,8 @@ func _initialize() -> void:
         import project_facts
         shutil.rmtree(self.template)
         shutil.copytree(REPO / "templates" / "godot-game", self.template, ignore=new_game.IGNORE)
-        os.environ["GODOT_BIN"] = GODOT
+        # Godot names the folder of a player's data after the title; that one shall not stay behind on this computer
+        os.environ.update(GODOT_BIN=GODOT, XDG_DATA_HOME=str(self.tmp / "data"), APPDATA=str(self.tmp / "data"))
         title = 'Gr\u00fc\u00dfe, "K\u00f6ln"! \U0001F680 C:\\x $HOME `y` 100% \'z\' ' + "x" * 80
         said = self.command("g1", "--title", title)
         self.assertNotIn("STILL TO DO", said)

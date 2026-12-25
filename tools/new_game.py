@@ -283,7 +283,9 @@ def _title_undone(target):
         godot_run.setup(target)
     except godot_run.Problem as e:
         return str(e)
-    except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001
+    except KeyboardInterrupt:
+        return "it was stopped"
+    except Exception as e:  # noqa: BLE001
         return "%s: %s" % (type(e).__name__, e)
     return None
 
@@ -321,8 +323,8 @@ def main(argv=None):
     if (target / map_schema.MAP_FILE).is_file():
         print("  /map shows the parts a small game needs and suggests the next one.")
     if undone:
-        print("STILL TO DO, before the files are saved in git: Godot has not written the title \"%s\" into project.godot, and check C7 "
-              "fails until it has. The reason: %s. Once that is mended:" % (a.title, undone.rstrip(".")))
+        print("STILL TO DO, better before the files are saved in git: Godot has not written the title \"%s\" into project.godot, and "
+              "check C7 fails until it has. The reason: %s. Once that is mended:" % (a.title, undone.rstrip(".")))
         print("  python tools/godot_run.py setup %s" % shown)
     return 0
 
