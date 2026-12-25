@@ -641,7 +641,10 @@ class TitleTests(CommandBase):
                 (PermissionError(13, "not a program"), "PermissionError: [Errno 13] not a program"),
                 (KeyError("tests"), "KeyError: 'tests'"), (KeyboardInterrupt(), "KeyboardInterrupt"))):
             with self.subTest(why), mock.patch.object(new_game.godot_run, "setup", side_effect=problem):
-                still, line = self.command("g%d" % n, "--title", "G").splitlines()[-2:]
+                try:
+                    still, line = self.command("g%d" % n, "--title", "G").splitlines()[-2:]
+                except KeyboardInterrupt:  # it would end the whole run of tests
+                    self.fail("Ctrl+C while Godot was at work took the last lines away")
                 self.assertTrue(still.startswith("STILL TO DO"), still)
                 self.assertIn(why, still)
                 self.assertEqual(line, "  python tools/godot_run.py setup games/g%d" % n)
