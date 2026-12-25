@@ -241,7 +241,7 @@ body:has(.hero[hidden]) .bar { background: var(--sky); padding-bottom: 18px; bor
 /* its item is not on the path any more */
 .spot.over .band, .spot.over .now-foot { background: var(--quiet); }
 .spot.over .stone { background: var(--card); }
-.spot.over .decide, .spot.over .weigh, .spot.over .now-foot > p, .spot.over .changed { display: none; }
+.spot.over .decide, .spot.over .weigh, .spot.over .now-foot > p, .spot.over .changed, .spot.over .answer:has(.unsure) { display: none; }
 .gone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
 .gone > div { flex: 1 1 20em; }
 .gone b { font-family: var(--display); font-weight: 800; font-size: var(--t-md); letter-spacing: -0.015em; }
@@ -1549,10 +1549,11 @@ async function send(route, body, { title, text, next, where }) {
     : (status >= 500 ? "That did not work. " + (where === onCard ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. If it says the same again, show this to Claude Code: " : "This was refused: ") + (answer.error || "no reason was given").replace(/\.?$/, ".");  // the card goes when the record has the decision after all, and a panel stays
   const after = good && next ? () => next(answer) : null;  // made anew each time it is drawn: what stands on a card can stand there only once
   if (good && where === onCard) { settle(title, text(answer), after); poll(); return; }  // before the next look at the server, which finds the item gone
-  if (where === onCard && (status === 0 || status === 200 || status >= 500)) doubt = { key: open, title, next, at: began };  // it may be written down all the same: the next look at the server tells
+  const unsure = where === onCard && (status === 0 || status === 200 || status >= 500);  // it may be written down all the same: the next look at the server tells
+  if (unsure) doubt = { key: open, title, next, at: began };
   poll();
   if (!box.isConnected || (where === onPanel && !panel.open)) return;
-  const note = el("p", "said f " + (good ? "good" : "bad"), good ? text(answer) : bad);
+  const note = el("p", "said f " + (good ? "good" : unsure ? "bad unsure" : "bad"), good ? text(answer) : bad);  // unsure: it holds while the card waits, and goes when that is over
   note.setAttribute("role", "alert");
   box.replaceChildren(note);
   if (good) {  // the panel now says what was decided, not what there is to decide

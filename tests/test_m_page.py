@@ -218,7 +218,11 @@ class TestPageFile(unittest.TestCase):
                       'If it still waits for you when the page is connected again, it did not: decide once more."', send)
         self.assertIn('status >= 500 ? "That did not work. " + (where === onCard ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. '
                       'If it says the same again, show this to Claude Code: " : "This was refused: "', send)
-        self.assertIn("if (where === onCard && (status === 0 || status === 200 || status >= 500)) doubt = {", send)  # only the card goes when the record has the decision after all
+        self.assertIn("const unsure = where === onCard && (status === 0 || status === 200 || status >= 500);", send)  # only the card goes when the record has the decision after all
+        self.assertIn("if (unsure) doubt = {", send)
+        # Beside "You sent back stage 2" it is not true any more that nothing was decided. A click that came too late keeps its words.
+        self.assertIn('el("p", "said f " + (good ? "good" : unsure ? "bad unsure" : "bad"), good ? text(answer) : bad);', send)
+        self.assertRegex(self.page, r"\n\.spot\.over \.decide, .*, \.spot\.over \.answer:has\(\.unsure\) \{ display: none; \}\n")
 
     def test_a_card_whose_item_is_gone_keeps_its_place(self):
         """Somebody else answered, or its file cannot be read for a moment. No other card's button may come under the hand."""
