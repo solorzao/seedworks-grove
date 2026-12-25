@@ -24,6 +24,7 @@ sys.path.insert(0, str(REPO / "tests"))
 from studio_case import Base  # noqa: E402
 import catalog_schema  # noqa: E402
 import checks  # noqa: E402
+import factory_common  # noqa: E402
 import project_facts  # noqa: E402
 import records  # noqa: E402
 import request as request_tool  # noqa: E402
@@ -43,6 +44,9 @@ BAKED = {"technique": "baked-gi", "engine_name": "LightmapGI", "reason": "Looks 
 class ToolBase(Base):
     def setUp(self):
         super().setUp()
+        for name in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID"):  # the person works alone here, whoever runs the tests (P6)
+            os.environ.pop(name, None)
+            self.env.pop(name, None)
         shutil.rmtree(self.game)
         shutil.copytree(TEMPLATE, self.game, ignore=shutil.ignore_patterns("bin", "obj", ".godot", ".studio"))
         self.rdir = self.game / "requests"
@@ -73,6 +77,12 @@ class ToolBase(Base):
         self.sub("Game.csproj", 'Sdk="Godot.NET.Sdk/4.8.0"', 'Sdk="Godot.NET.Sdk/%s"' % version)
         self.sub("project.godot", 'PackedStringArray("4.8",', 'PackedStringArray("%s",' % version.rpartition(".")[0])
         self.set_game_json(godot_version=version)
+
+    def start_over(self):
+        """The game before its first request: no request, no ticket, and nothing of either in the log."""
+        for folder in (self.rdir, self.game / "tickets"):
+            shutil.rmtree(folder, ignore_errors=True)
+        self.events.unlink(missing_ok=True)
 
     def call(self, fn, *args, **kw):
         """Run fn, returning (result, stdout, stderr)."""
@@ -492,8 +502,9 @@ class ApproveTests(ToolBase):
         self.assertIn("R-0001: approved\n", out)
         req = self.read(rid)
         self.assertEqual(req["status"], "approved")
-        self.assertEqual({k: v for k, v in req.items() if k not in ("status", "tickets")},
+        self.assertEqual({k: v for k, v in req.items() if k not in ("status", "tickets", "approved_content")},
                          {k: v for k, v in filled.items() if k not in ("status", "tickets")})
+        self.assertEqual(req["approved_content"], request_schema.content_digest(filled))
         raw = self.path(rid).read_bytes()
         self.assertNotIn(b"\r", raw)
         self.assertTrue(raw.endswith(b"}\n"))
@@ -505,16 +516,49 @@ class ApproveTests(ToolBase):
                          ("human", "godot-game", rid, "lighting", "realtime-lights"))
         self.assertEqual(self.events_of("control.blocked"), [])
 
-    def test_approval_and_rejection_record_the_role_that_ran_them(self):
-        for role, actor in (("tech-lead", "tech-lead"), ("qa", "qa"), (None, "human"), ("", "human"), (" QA ", "qa")):
+    def test_the_persons_yes_and_no_are_recorded_as_the_persons(self):
+        for role in (None, "", "human", " Human "):
             os.environ.pop("STUDIO_ROLE", None)
             if role is not None:
                 os.environ["STUDIO_ROLE"] = role
             self.approved("better lighting for %s" % role)
-            self.assertEqual(self.events_of("request.approved")[-1]["actor"], actor)
+            self.assertEqual(self.events_of("request.approved")[-1]["actor"], "human")
             other = self.new("more juice")
             self.assertEqual(self.call(request_tool.reject, self.game, other)[0], 0)
-            self.assertEqual(self.events_of("request.rejected")[-1]["actor"], actor)
+            self.assertEqual(self.events_of("request.rejected")[-1]["actor"], "human")
+
+    def test_no_agent_says_yes_or_no(self):
+        """P6: whoever the agent is, the decision is refused, nothing is written, and the log says who tried."""
+        rid = self.new()
+        self.fill(rid)
+        for role in ("designer", "tech-lead", "qa", "producer", "reviewer", " QA "):
+            os.environ["STUDIO_ROLE"] = role
+            for fn, what in ((request_tool.approve, "The approval of R-0001"), (request_tool.reject, "The rejection of R-0001")):
+                last = self.assert_blocked(fn, rid, what + " is for the person alone", role.strip().lower())
+                self.assertEqual(last["actor"], role.strip().lower())
+        self.assertEqual(self.events_of("request.approved") + self.events_of("request.rejected"), [])
+
+    def test_where_the_guards_do_not_run_nobody_can_tell_an_agent_from_the_person(self):
+        """Inside Claude Code a command counts as the person's only when the studio's hooks run in that session."""
+        rid = self.new()
+        self.fill(rid)
+        os.environ["CLAUDECODE"] = "1"  # and no mark of this session's hooks
+        for fn in (request_tool.approve, request_tool.reject):
+            self.assert_blocked(fn, rid, "of R-0001 is for the person alone", "guards")
+        with mock.patch.object(factory_common, "guards_seen", return_value=None):
+            self.assertEqual(self.call(request_tool.approve, self.game, rid)[0], 0)
+
+    def test_an_agents_own_command_is_refused_as_a_script(self):
+        rid = self.new()
+        self.fill(rid)
+        before = self.snapshot()
+        for cmd in ("approve", "reject"):  # --as is what the hook puts into an agent's command
+            done = subprocess.run([sys.executable, str(REPO / "tools" / "request.py"), "--as", "qa/T-0001", cmd,
+                                   "--project-dir", str(self.game), rid], capture_output=True, text=True, env=self.env)
+            self.assertEqual((done.returncode, done.stdout), (1, ""), done.stderr)
+            self.assertIn("BLOCKED [C25]", done.stderr)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual([e["actor"] for e in self.events_of("control.blocked")], ["qa", "qa"])
 
     def test_a_role_that_names_no_role_is_refused_as_the_builder(self):
         """A misspelt STUDIO_ROLE must not lift a rule: it is held to the builder's (factory_common.current_role)."""
@@ -1005,8 +1049,7 @@ class TicketsFromApprovalTests(ToolBase):
 
     def test_approval_is_undone_when_a_ticket_cannot_be_made(self):
         for error in (RuntimeError("disk full"), SystemExit("BLOCKED [C25] boom"), OSError("disk full")):
-            shutil.rmtree(self.rdir)
-            shutil.rmtree(self.game / "tickets", ignore_errors=True)
+            self.start_over()
             rid = self.new()
             self.fill(rid)
             before = self.snapshot()
@@ -1175,7 +1218,8 @@ class TicketRepairTests(ToolBase):
 
     def test_a_deleted_ticket_is_recreated_and_only_that_one(self):
         self.ticket_path("T-0001").unlink()
-        self.assertEqual(request_schema.validate_game(self.game), ["R-0001: ticket T-0001 does not exist"])
+        self.assertEqual(request_schema.validate_game(self.game),
+                         ["R-0001: ticket T-0001 does not exist; run `request.py tickets R-0001` to put its list right"])
         self.assertEqual(self.c25()[0], "fail")
         kept = self.ticket_path("T-0002").read_bytes()
         rc, out, err = self.repair()
@@ -1563,12 +1607,7 @@ class SupersedeTests(ToolBase):
         self.assertIsNone(first["data"]["supersedes"])
         self.assertEqual(second["data"]["supersedes"], "R-0001")
         self.assertEqual(self.events_of("request.superseded")[0]["actor"], "human")
-        os.environ["STUDIO_ROLE"] = "tech-lead"
-        third = self.new("best lighting")
-        self.fill(third, supersedes=self.second)
-        self.assertEqual(self.call(request_tool.approve, self.game, third)[0], 0)
-        self.assertEqual(self.events_of("request.superseded")[-1]["actor"], "tech-lead")
-        self.assertEqual(self.events_of("ticket.moved")[-1]["actor"], "tech-lead")
+        self.assertEqual(self.events_of("ticket.moved")[-1]["actor"], "human")
 
     def test_a_plain_move_records_no_reason(self):
         self.move("T-0001", "blocked")
@@ -1581,20 +1620,19 @@ class SupersedeTests(ToolBase):
         rc, out, err = self.approve_second()
         self.assertEqual((rc, err), (0, ""))
         self.assertIn("R-0001: superseded by R-0002\n"
-                      "R-0001: T-0001 not blocked: it is already done\n"
-                      "R-0001: T-0002 not blocked: it is already blocked\n", out)
+                      "R-0001: T-0001 was already done\n"
+                      "R-0001: T-0002 was already blocked\n", out)
         self.assertNotIn("R-0001: blocked", out)
         self.assertEqual((self.stages()["T-0001"], self.stages()["T-0002"]), ("done", "blocked"))
         self.assertEqual(len(self.events_of("ticket.moved")), moved)
         data = self.events_of("request.superseded")[0]["data"]
         self.assertEqual((data["blocked"], data["not_blocked"]),
-                         ([], {"T-0001": "it is already done", "T-0002": "it is already blocked"}))
+                         ([], {"T-0001": "it was already done", "T-0002": "it was already blocked"}))
 
     def test_every_unfinished_stage_is_blocked(self):
         for stages in ((), ("ready",), ("ready", "building"), ("ready", "building", "review"),
                        ("ready", "building", "review", "qa")):
-            shutil.rmtree(self.rdir)
-            shutil.rmtree(self.game / "tickets")
+            self.start_over()
             first = self.approved()
             self.move("T-0001", *stages)
             self.approved("more", supersedes=first)
@@ -1665,10 +1703,11 @@ class SupersedeTests(ToolBase):
         self.put(self.first, dict(self.read(self.first), tickets=["T-0001", "T-0003"]))
         rc, out, err = self.approve_second()
         self.assertEqual((rc, err), (0, ""))
-        self.assertIn("R-0001: blocked T-0001\n", out)
+        # T-0002 is on no list any more, but it names R-0001: it is that request's work all the same
+        self.assertIn("R-0001: blocked T-0001, T-0002\n", out)
         self.assertIn("R-0001: T-0003 not blocked: its request_ref does not name R-0001\n", out)
-        self.assertEqual((self.stages()["T-0001"], self.stages()["T-0003"]), ("blocked", "backlog"))
-        self.assertEqual(self.events_of("request.superseded")[0]["data"]["tickets"], ["T-0001", "T-0003"])
+        self.assertEqual([self.stages()[t] for t in ("T-0001", "T-0002", "T-0003")], ["blocked", "blocked", "backlog"])
+        self.assertEqual(self.events_of("request.superseded")[0]["data"]["tickets"], ["T-0001", "T-0003", "T-0002"])
         self.assertEqual(self.read(other)["status"], "approved")
 
     def test_a_failed_approval_leaves_the_old_tickets_where_they_were(self):
@@ -1744,7 +1783,7 @@ class CheckTests(ToolBase):
         self.ticket_path("T-0001").unlink()
         rc, out, err = self.check()
         self.assertEqual((rc, err), (1, ""))
-        self.assertEqual(out, "PROBLEM R-0001: ticket T-0001 does not exist\n"
+        self.assertEqual(out, "PROBLEM R-0001: ticket T-0001 does not exist; run `request.py tickets R-0001` to put its list right\n"
                               "DRAFT R-0002: not ready to approve (5 things missing); run check R-0002 for details\n")
 
     def test_check_reports_exactly_what_c25_reports(self):
@@ -2194,21 +2233,20 @@ class BuilderRoleTests(ToolBase):
             self.assertIn("BLOCKED [C3]", str(cm.exception))
         self.assertEqual({e["control"] for e in self.events_of("control.blocked")}, {"C3"})
 
-    def test_the_same_calls_succeed_for_other_roles(self):
+    def test_other_roles_may_do_all_but_decide(self):
         for role in (None, "tech-lead", "qa", "human"):
+            rid = self.approved("more juice")  # the person's
             if role:
                 os.environ["STUDIO_ROLE"] = role
             blocked = len(self.events_of("control.blocked"))
-            rid = self.new("more juice")
-            self.fill(rid)
-            self.assertEqual(self.call(request_tool.approve, self.game, rid)[0], 0, role)
             self.put(rid, dict(self.read(rid), tickets=[]))
             self.assertEqual(self.call(request_tool.make_tickets, self.game, rid)[0], 0, role)
             tid = ticket.new_ticket(self.game, "Split out", request_ref=rid)
             self.assertIn(tid, self.read(rid)["tickets"])
             other = self.new("nicer menus")
-            self.assertEqual(self.call(request_tool.reject, self.game, other)[0], 0, role)
+            self.assertEqual(self.call(request_tool.refresh_facts, self.game, other)[0], 0, role)
             self.assertEqual(len(self.events_of("control.blocked")), blocked, role)
+            os.environ.pop("STUDIO_ROLE", None)
 
     def test_builder_may_still_read_and_make_plain_tickets(self):
         os.environ["STUDIO_ROLE"] = "builder"
@@ -2342,9 +2380,10 @@ class OneHomeTests(ToolBase):
             self.call(ticket.new_ticket, self.game, "x", request_ref=rid)
             self.assertEqual([c.args[0].name for c in read.call_args_list], ["R-0001.json"])
         with mock.patch.object(records, "read_json", return_value=(None, None, ValueError("gone wrong"))):
-            self.assertEqual(request_schema.load_all(self.game), ({}, ["R-0001.json: not valid JSON: gone wrong"]))
+            said = "not valid JSON: gone wrong; put that place right, or take the last good version from git"
+            self.assertEqual(request_schema.load_all(self.game), ({}, ["R-0001.json: " + said]))
             rc, out, err = self.cli("tickets", "--project-dir", str(self.game), rid)
-            self.assertEqual((rc, out, err), (1, "", "STOP R-0001.json is not valid JSON: gone wrong\n"))
+            self.assertEqual((rc, out, err), (1, "", "STOP R-0001.json is %s\n" % said))
             with self.assertRaises(SystemExit) as cm:
                 self.call(ticket.new_ticket, self.game, "x", request_ref=rid)
             self.assertIn("R-0001 is not an approved request", str(cm.exception))
@@ -2354,7 +2393,8 @@ class OneHomeTests(ToolBase):
             self.assertEqual((rc, out, err), (1, "", "STOP R-0001 cannot be read: no disk\n"))
         with mock.patch.object(records, "read_json", return_value=(None, None, FileNotFoundError(2, "gone"))):
             rc, out, err = self.cli("tickets", "--project-dir", str(self.game), rid)
-            self.assertEqual((rc, out, err), (1, "", "STOP No such request: %s\n" % self.path(rid)))
+            self.assertEqual((rc, out, err), (1, "", "STOP No such request: %s. `request.py list` names those there are\n"
+                                                     % self.path(rid)))
 
     def test_one_function_writes_a_request_file(self):
         self.assertEqual(records.request_bytes({"ask": "caf\u00e9", "tickets": ["T-0001"]}),

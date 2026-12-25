@@ -641,10 +641,7 @@ class ProtectRequestsTests(Base):
             self.assertIn("BLOCKED [%s]" % ctl, r.stderr, rel)
 
 
-MISSING = [rel for rel in ("tools/new_game.py", "templates/godot-game/requests/.gdignore") if not (REPO / rel).exists()]
-
-
-@unittest.skipIf(MISSING, "not here yet: " + ", ".join(MISSING))
+@unittest.skipUnless((REPO / "tools" / "new_game.py").is_file(), "not here yet: tools/new_game.py")
 class ScaffoldRequestsTests(Base):
     def test_template_ships_a_requests_placeholder(self):
         placeholder = REPO / "templates" / "godot-game" / "requests" / ".gdignore"

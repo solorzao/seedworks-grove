@@ -28,9 +28,12 @@ import request_schema  # noqa: E402
 
 FACTS = {"engine": "godot", "editor_version": "4.8.0", "renderer": "forward_plus", "has_scene_objects": False}
 DRAFT = {"id": "R-0002", "status": "draft", "ask": "nicer camera"}
+REPAIR = "; run `request.py tickets R-0001` to put its list right"
 
-# The tests of the default run wait until C25 is part of it, and say so.
-in_the_default_run = unittest.skipUnless("C25" in checks.DEFAULT, "C25 is not in checks.DEFAULT yet")
+# C25, C27 and C28 run by default once everything they judge is in the studio. The tests of the default run wait for
+# those files, and never for the default itself: that is what they hold.
+AWAITED = [rel for rel in ("catalog/game-map.json", "tools/experiment.py") if not (ROOT / rel).is_file()]
+once_all_is_here = unittest.skipIf(AWAITED, "not here yet: " + ", ".join(AWAITED))
 
 
 def good_request(**over):
@@ -55,6 +58,13 @@ def good_request(**over):
     return req
 
 
+def with_yes(req):
+    """The record as `request.py approve` leaves it: an approved one also says what the person said yes to."""
+    if req.get("status") != "approved" or "approved_content" in req:
+        return req
+    return dict(req, approved_content=request_schema.content_digest(req))
+
+
 OUTCOMES = [o["outcome"] for o in good_request()["done_when"]]
 
 
@@ -69,15 +79,15 @@ class GameDirCase(unittest.TestCase):
         (self.game / "tickets").mkdir()
 
     def put(self, req):
-        (self.game / "requests" / (req["id"] + ".json")).write_text(json.dumps(req), encoding="utf-8")
+        (self.game / "requests" / (req["id"] + ".json")).write_text(json.dumps(with_yes(req)), encoding="utf-8")
 
-    def ticket(self, tid, *request_refs, accept=None):
+    def ticket(self, tid, *request_refs, accept=None, stage="backlog"):
         """Write a ticket. By default it carries every outcome of good_request()."""
         refs = "".join("request_ref: %s\n" % ref for ref in request_refs) or "request_ref: \n"
         lines = ["- [ ] %s" % o for o in OUTCOMES] if accept is None else accept
         (self.game / "tickets" / (tid + ".md")).write_text(
-            "---\nid: %s\ntitle: t\nstage: backlog\nspec_ref: \n%s---\n\n# %s\n\n## Acceptance criteria\n%s\n"
-            "## Out of scope\n- x\n" % (tid, refs, tid, "".join(line + "\n" for line in lines)), encoding="utf-8")
+            "---\nid: %s\ntitle: t\nstage: %s\nspec_ref: \n%s---\n\n# %s\n\n## Acceptance criteria\n%s\n"
+            "## Out of scope\n- x\n" % (tid, stage, refs, tid, "".join(line + "\n" for line in lines)), encoding="utf-8")
 
 
 class TicketRequestLinkTests(GameDirCase):
@@ -106,9 +116,9 @@ class TicketRequestLinkTests(GameDirCase):
                          ["T-0001: request_ref R-0001, but R-0001 does not list T-0001 in 'tickets'; run `request.py tickets R-0001` to add it"])
 
     def test_ticket_points_at_a_request_with_no_tickets_list_at_all(self):
-        # Since finding A only an approved request is held to its tickets, so a draft is not.
-        self.put(dict(DRAFT))
-        self.ticket("T-0001", "R-0002")
+        # Since finding A only an approved request is held to its tickets, so a superseded one is not.
+        self.put(dict(DRAFT, status="superseded"))
+        self.ticket("T-0001", "R-0002", stage="done")
         self.assertEqual(self.problems(), [])
         # An approved request with no list at all is one fault, reported as the record's own.
         req = good_request()
@@ -120,15 +130,16 @@ class TicketRequestLinkTests(GameDirCase):
     def test_request_lists_a_ticket_that_has_no_request_ref(self):
         self.put(good_request(tickets=["T-0001"]))
         self.ticket("T-0001")
-        self.assertEqual(self.problems(), ["R-0001: lists ticket T-0001, but T-0001 has no request_ref"])
+        said = "R-0001: lists ticket T-0001, but T-0001 has no request_ref" + REPAIR
+        self.assertEqual(self.problems(), [said])
         (self.game / "tickets" / "T-0001.md").write_text("# no front matter\nrequest_ref: R-0001\n", encoding="utf-8")
-        self.assertEqual(self.problems(), ["R-0001: lists ticket T-0001, but T-0001 has no request_ref"])
+        self.assertEqual(self.problems(), [said])
 
     def test_request_lists_a_ticket_that_belongs_to_another_request(self):
         self.put(good_request(tickets=["T-0001"]))
-        self.put(dict(DRAFT, tickets=["T-0001"]))
-        self.ticket("T-0001", "R-0002")
-        self.assertEqual(self.problems(), ["R-0001: lists ticket T-0001, but T-0001 has request_ref R-0002"])
+        self.put(good_request(id="R-0002", status="superseded", tickets=["T-0001"]))
+        self.ticket("T-0001", "R-0002", stage="done")
+        self.assertEqual(self.problems(), ["R-0001: lists ticket T-0001, but T-0001 has request_ref R-0002" + REPAIR])
 
     def test_one_wrong_link_is_reported_once(self):
         # T-0001 names R-0002, R-0001 lists T-0001, R-0002 does not list it: one fault, one message.
@@ -137,7 +148,7 @@ class TicketRequestLinkTests(GameDirCase):
         self.put(good_request(id="R-0002", tickets=["T-0002"]))
         self.ticket("T-0002", "R-0002")
         self.ticket("T-0001", "R-0002")
-        self.assertEqual(self.problems(), ["R-0001: lists ticket T-0001, but T-0001 has request_ref R-0002"])
+        self.assertEqual(self.problems(), ["R-0001: lists ticket T-0001, but T-0001 has request_ref R-0002" + REPAIR])
 
     def test_a_ticket_with_two_refs_must_be_listed_by_both(self):
         self.put(good_request(tickets=["T-0001"]))
@@ -154,7 +165,7 @@ class TicketRequestLinkTests(GameDirCase):
         self.ticket("T-0003", "R-0003")
         self.ticket("T-0001", "R-0002", "R-0003")
         self.assertEqual(self.problems(),
-                         ["R-0001: lists ticket T-0001, but T-0001 has request_ref R-0002, R-0003",
+                         ["R-0001: lists ticket T-0001, but T-0001 has request_ref R-0002, R-0003" + REPAIR,
                           "T-0001: request_ref R-0003, but R-0003 does not list T-0001 in 'tickets'; run `request.py tickets R-0003` to add it"])
 
     def test_a_request_ref_already_reported_is_not_reported_again(self):
@@ -167,8 +178,8 @@ class TicketRequestLinkTests(GameDirCase):
 
     def test_a_tickets_field_of_the_wrong_shape_is_reported_once(self):
         for bad in ("T-0001", 5, {"T-0001": 1}):
-            self.put(dict(DRAFT, tickets=bad))
-            self.ticket("T-0001", "R-0002")
+            self.put(dict(DRAFT, status="rejected", tickets=bad))
+            self.ticket("T-0001", "R-0002", stage="done")
             self.assertEqual(self.problems(),
                              ["R-0002.json: 'tickets' must be a list of ticket ids like T-0001"], bad)
             self.put(good_request(id="R-0002", tickets=bad))  # approved: still one fault, one message
@@ -184,7 +195,7 @@ class TicketRequestLinkTests(GameDirCase):
 
     def test_a_listed_ticket_that_does_not_exist_is_reported_once(self):
         self.put(good_request(tickets=["T-0007"]))
-        self.assertEqual(self.problems(), ["R-0001: ticket T-0007 does not exist"])
+        self.assertEqual(self.problems(), ["R-0001: ticket T-0007 does not exist" + REPAIR])
 
     def test_a_listed_ticket_that_cannot_be_read_is_reported_once(self):
         self.put(good_request(tickets=["T-0001"]))
@@ -198,7 +209,7 @@ class TicketRequestLinkTests(GameDirCase):
         (self.game / "tickets" / "T-0001.md").mkdir()
         problems = self.problems()
         self.assertEqual(len(problems), 2, problems)
-        self.assertEqual(problems[0], "R-0001: ticket T-0007 does not exist")
+        self.assertEqual(problems[0], "R-0001: ticket T-0007 does not exist" + REPAIR)
         self.assertTrue(problems[1].startswith("T-0001: cannot read: "), problems)
 
     def test_request_problems_come_before_ticket_problems(self):
@@ -206,7 +217,7 @@ class TicketRequestLinkTests(GameDirCase):
         self.ticket("T-0001")
         self.ticket("T-0002", "R-0001")
         self.assertEqual(self.problems(),
-                         ["R-0001: lists ticket T-0001, but T-0001 has no request_ref",
+                         ["R-0001: lists ticket T-0001, but T-0001 has no request_ref" + REPAIR,
                           "T-0002: request_ref R-0001, but R-0001 does not list T-0002 in 'tickets'; run `request.py tickets R-0001` to add it"])
 
 
@@ -222,23 +233,23 @@ class OnlyApprovedRequestsAreHeldToTheirTicketsTests(GameDirCase):
             self.put(good_request(status=status, tickets=["T-0007"]))
             self.assertEqual(self.problems(), [], status)
         self.put(good_request(tickets=["T-0007"]))
-        self.assertEqual(self.problems(), ["R-0001: ticket T-0007 does not exist"])
+        self.assertEqual(self.problems(), ["R-0001: ticket T-0007 does not exist" + REPAIR])
 
     def test_a_ticket_that_points_elsewhere_matters_only_for_an_approved_request(self):
-        self.put(dict(DRAFT, tickets=[]))
+        self.put(dict(DRAFT, status="superseded", tickets=[]))
         for status in ("superseded", "rejected", "draft"):
             self.put(good_request(status=status, tickets=["T-0001", "T-0002"]))
             self.ticket("T-0001")
-            self.ticket("T-0002", "R-0002")
+            self.ticket("T-0002", "R-0002", stage="done")
             self.assertEqual(self.problems(), [], status)
         self.put(good_request(tickets=["T-0001", "T-0002"]))
-        self.assertEqual(self.problems(), ["R-0001: lists ticket T-0001, but T-0001 has no request_ref",
-                                           "R-0001: lists ticket T-0002, but T-0002 has request_ref R-0002"])
+        self.assertEqual(self.problems(), ["R-0001: lists ticket T-0001, but T-0001 has no request_ref" + REPAIR,
+                                           "R-0001: lists ticket T-0002, but T-0002 has request_ref R-0002" + REPAIR])
 
     def test_a_ticket_naming_a_request_that_is_not_approved_need_not_be_listed_by_it(self):
-        for status in ("superseded", "rejected", "draft"):
+        for status in ("superseded", "rejected"):
             self.put(good_request(status=status, tickets=[]))
-            self.ticket("T-0001", "R-0001")
+            self.ticket("T-0001", "R-0001", stage="done")
             self.assertEqual(self.problems(), [], status)
         self.put(good_request(tickets=["T-0002"]))
         self.ticket("T-0002", "R-0001")
@@ -253,7 +264,7 @@ class OnlyApprovedRequestsAreHeldToTheirTicketsTests(GameDirCase):
     def test_the_stuck_state_is_gone_once_the_request_is_superseded(self):
         self.put(good_request(status="superseded", tickets=["T-0001", "T-0003"]))
         self.put(good_request(id="R-0002", supersedes="R-0001", tickets=["T-0002"]))
-        self.ticket("T-0001", "R-0001")
+        self.ticket("T-0001", "R-0001", stage="blocked")
         self.ticket("T-0002", "R-0002")
         self.assertEqual(self.problems(), [])
         self.assertEqual(checks.check_c25(checks.Runner(self.game))[0], "pass")
@@ -438,17 +449,18 @@ class OutcomeCoverageTests(GameDirCase):
         self.assertEqual(self.problems(), [self.missing(self.LIGHTS)])
 
     def test_only_an_approved_request_is_held_to_its_outcomes(self):
-        self.ticket("T-0001", "R-0001", accept=["- [ ] Anything goes."])
-        for status in ("draft", "rejected", "superseded"):
+        self.ticket("T-0001", "R-0001", accept=["- [ ] Anything goes."], stage="done")
+        self.ticket("T-0002", "R-0001", accept=["- [ ] Anything goes."], stage="blocked")
+        for status in ("rejected", "superseded"):
             self.put(good_request(status=status, tickets=["T-0001", "T-0002"]))
             self.assertEqual(self.problems(), [], status)
 
     def test_one_fault_gives_one_message(self):
         # a missing ticket is reported as missing, not also as each outcome it carried
         os.remove(self.game / "tickets" / "T-0001.md")
-        self.assertEqual(self.problems(), ["R-0001: ticket T-0001 does not exist"])
+        self.assertEqual(self.problems(), ["R-0001: ticket T-0001 does not exist" + REPAIR])
         self.ticket("T-0001", accept=["- [ ] x"])
-        self.assertEqual(self.problems(), ["R-0001: lists ticket T-0001, but T-0001 has no request_ref"])
+        self.assertEqual(self.problems(), ["R-0001: lists ticket T-0001, but T-0001 has no request_ref" + REPAIR])
         os.remove(self.game / "tickets" / "T-0001.md")
         (self.game / "tickets" / "T-0001.md").mkdir()
         self.assertEqual(len(self.problems()), 1)
@@ -584,7 +596,7 @@ class C25CheckTests(GameDirCase):
     def test_one_way_link_fails(self):
         self.put(good_request(tickets=["T-0001"]))
         self.ticket("T-0001")
-        self.assertEqual(self.c25(), ("fail", "R-0001: lists ticket T-0001, but T-0001 has no request_ref"))
+        self.assertEqual(self.c25(), ("fail", "R-0001: lists ticket T-0001, but T-0001 has no request_ref" + REPAIR))
 
     def test_invalid_catalog_fails_even_with_no_requests(self):
         root = one_topic_catalog(self.tmp / "catalog", "{nope")
@@ -649,7 +661,7 @@ class C25CheckTests(GameDirCase):
 class MainTests(unittest.TestCase):
     """main() with every check patched out: the control list, the table, the events."""
 
-    IDS = tuple(checks.NAMES)  # every control, in order
+    IDS = tuple(checks.NAMES)  # every control, in the order of the default run
 
     def setUp(self):
         self.emitted = []
@@ -673,11 +685,11 @@ class MainTests(unittest.TestCase):
             code = checks.main([str(TEMPLATE), *args])
         return code, out.getvalue(), err.getvalue()
 
-    @in_the_default_run
+    @once_all_is_here
     def test_default_runs_every_check_in_order(self):
         code, out, _ = self.main()
         self.assertEqual(code, 0)
-        self.assertEqual([c for c, _ in self.ran], list(checks.DEFAULT))
+        self.assertEqual([c for c, _ in self.ran], list(self.IDS))
         self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
 
     def test_c25_alone_runs_only_c25(self):
@@ -748,10 +760,10 @@ class MainTests(unittest.TestCase):
             checks.main(["--help"])
         return " ".join(out.getvalue().split())
 
-    @in_the_default_run
+    @once_all_is_here
     def test_help_and_docstring_say_that_c25_runs_by_default(self):
         self.assertIn("default C7,C8,C9,C25", self.help())
-        self.assertIn("[--controls %s]" % ",".join(checks.DEFAULT), checks.__doc__)
+        self.assertIn("[--controls %s]" % ",".join(checks.NAMES), checks.__doc__)
 
     def test_help_and_docstring_name_every_control(self):
         self.assertIn("C7, C8, C9, C25", self.help())
@@ -847,7 +859,7 @@ class RunTests(TemplateCopyCase):
         (self.game / "requests").mkdir(exist_ok=True)
         (self.game / "tickets").mkdir(exist_ok=True)
         (self.game / "requests" / "R-0001.json").write_text(
-            json.dumps(good_request(tickets=["T-0001"])), encoding="utf-8")
+            json.dumps(with_yes(good_request(tickets=["T-0001"]))), encoding="utf-8")
         (self.game / "tickets" / "T-0001.md").write_text(
             "---\nid: T-0001\ntitle: t\nstage: backlog\nspec_ref: \nrequest_ref: R-0001\n---\n\n"
             "## Acceptance criteria\n%s" % "".join("- [ ] %s\n" % o for o in OUTCOMES), encoding="utf-8")
@@ -856,7 +868,7 @@ class RunTests(TemplateCopyCase):
         self.assertIn("1 request valid (1 approved); 1 ticket checked", p.stdout)
 
 
-@in_the_default_run
+@once_all_is_here
 @unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")
 class DefaultRunTests(TemplateCopyCase):
     """The default control list, run for real."""
@@ -865,7 +877,7 @@ class DefaultRunTests(TemplateCopyCase):
         p = self.run_checks()
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         rows = [line.split()[0] for line in p.stdout.splitlines()[1:-1]]
-        self.assertEqual(rows, list(checks.DEFAULT))
+        self.assertEqual(rows, list(checks.NAMES))
         for cid in rows:
             self.assertRegex(p.stdout, rf"(?m)^{cid}\s+\S.*PASS")
         self.assertRegex(p.stdout, r"C25\s+request contract\s+PASS\s+\d+ catalog topics valid; no requests; no tickets")
