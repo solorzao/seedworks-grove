@@ -150,8 +150,11 @@ class ManyAtOnceTests(Base):
                 process.stdin.close()
             self.assertEqual([process.wait(60) for process, _ in started], [2, 0] * 10)
         events = self.log()[3:]  # json.loads of every line: none is torn
-        self.assertEqual(sorted((e["type"], e["data"]["agent_id"]) for e in events),
-                         sorted(("tool.used" if n % 2 else "budget.exceeded", "a%d-%d" % (turn, n)) for turn in range(4) for n in range(20)))
+        self.assertEqual(sorted((e["data"]["agent_id"], e["type"] == "tool.used") for e in events),
+                         sorted(("a%d-%d" % (turn, n), n % 2 == 1) for turn in range(4) for n in range(20)))
+        stops = [e["type"] for e in events if e["type"] != "tool.used"]
+        self.assertEqual({*stops}, {"budget.exceeded", "control.blocked"})
+        self.assertLessEqual(stops.count("budget.exceeded"), 10)  # those of the first moment; each later stop sees one of them
 
 
 class FallbackTests(Base):

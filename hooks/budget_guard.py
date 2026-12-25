@@ -5,12 +5,18 @@ P3 enforce don't ask.
 
 PreToolUse for Edit|Write|NotebookEdit and Bash|PowerShell. Counts `tool.used` events in the trace
 for the ticket (and project, when known) of whoever asks; tools/factory_common.py `asker` knows who
-that is. If the count has reached studio.json budgets.tool_calls_per_ticket, emit budget.exceeded and
-block (exit 2). No ticket = allow. Any internal error = allow (exit 0).
+that is. If the count has reached studio.json budgets.tool_calls_per_ticket, emit an event and block
+(exit 2). No ticket = allow. Any internal error = allow (exit 0).
 
 - The builder is held to what builders did for the ticket, in every session and as every agent.
 - A session with STUDIO_TICKET is held to everything that was done for it, whatever the role.
 - QA, the reviewer and the person are not stopped: the ticket can still be looked at, landed or taken back.
+- Nothing from before the game's last project.created counts: a new game can have the name of an old one.
+
+The trace lies on this machine alone. So the first stop at a cap is a `budget.exceeded`, which goes to the
+log that is kept in git: on every other machine the count goes on from its data.used, and the ticket
+stays stopped until the cap is higher. Every later stop at that cap is a `control.blocked`. (Calls that
+are stopped in the same moment can each be the first.)
 
 Two commands go through after the cap, or the work would be lost: `python tools/worktree.py save` and
 `python tools/ticket.py move ... blocked`, one or both, for this ticket and with nothing else in the
@@ -19,10 +25,9 @@ message shows how the two are typed.
 
 A cap that is missing or not a whole number is the default (150), not "no cap".
 A game.json that is malformed does not stop the count: the project is then "studio",
-which counts every event of the ticket, and events logged under "studio" count for
-the ticket in any game. The trace lies on this machine alone: on another one the count begins at 0.
-To continue after a block, a human raises the budget in studio.json or
-splits the ticket (P4).
+which counts every event of the ticket, and calls logged under "studio" count for
+the ticket in any game. To continue after a block, a human raises the budget in
+studio.json or splits the ticket (P4).
 """
 import json
 import os
@@ -34,7 +39,6 @@ STUDIO_HOME = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(STUDIO_HOME / "tools"))
 
 DEFAULT_BUDGET = 150
-BLOCK = 1 << 18  # bytes of the trace that are read at a time
 UNKNOWN = "\0"  # stands in a word for what only the shell knows, such as $NAME. No path and no ticket has this sign
 
 # A plain command line, for each shell: what may stand between two words, the pieces a word is made of, and what double
@@ -67,40 +71,54 @@ def budget_cap(studio):
         return DEFAULT_BUDGET
 
 
-def trace_about(word):
-    """The events of the trace whose line holds this word, the last one written first.
+def events_about(path, word):
+    """The events of one log whose line holds this word. No other line is parsed.
 
-    No other line is parsed. This runs before every call, and a ticket has some hundred lines among all those that the
-    trace ever gets.
+    This runs before every call, and a ticket has some hundred lines among all those that the trace ever gets.
     """
-    import factory_common as fc
     word = json.dumps(word, ensure_ascii=False)[1:-1].encode("utf-8")  # as it stands in a line
+    events = []
     try:
-        with open(fc.trace_path(), "rb") as fh:
-            at, behind = fh.seek(0, os.SEEK_END), b""
-            while at:
-                size = min(at, BLOCK)
-                at -= size
-                fh.seek(at)
-                block = fh.read(size) + behind
-                cut = block.find(b"\n") + 1 if at else 0  # the first line may begin in the block that is read next
-                if at and not cut:
-                    behind = block
-                    continue
-                behind = block[:cut]
-                if word not in block:
-                    continue
-                for line in reversed(block[cut:].split(b"\n")):
-                    if word not in line:
-                        continue
+        with open(path, "rb") as fh:
+            for line in fh:
+                if word in line:
                     try:
-                        event = json.loads(line.decode("utf-8-sig", "replace"))
+                        events.append(json.loads(line.decode("utf-8-sig", "replace")))
                     except (ValueError, RecursionError):  # a line that was cut off
-                        continue
-                    if isinstance(event, dict):
-                        yield event
-    except OSError:  # there is no trace yet
+                        pass
+    except OSError:  # there is no such log yet
         pass
+    return [event for event in events if isinstance(event, dict)]
+
+
+def calls_used(ticket, project, builders_only):
+    """(how many calls the ticket has used, the caps at which it was stopped before), from both logs."""
+    import factory_common as fc
+    kept = fc.events_path()
+    logs = [events_about(log, ticket) for log in dict.fromkeys((kept, fc.trace_path()))]  # tests have one file for both
+    used, stopped_at = 0, []
+    for ev in fc.in_order(events_about(kept, "project.created"), *logs):
+        if ev.get("type") == "project.created" and ev.get("project") == project:
+            used, stopped_at = 0, []
+        if ev.get("ticket") != ticket:
+            continue
+        if ev.get("type") == "budget.exceeded":
+            # It holds for the game that it names and for no other. One under "studio" has the calls of all games in it: see below.
+            if project in ("studio", ev.get("project")):
+                data = ev.get("data") if isinstance(ev.get("data"), dict) else {}
+                stopped_at.append(data.get("cap"))
+                if isinstance(data.get("used"), int):  # another machine may have counted more than this one knows of
+                    used = max(used, data["used"])
+            continue
+        # "studio" is the fallback slug: the event was written when the game could not be
+        # named (game.json missing or malformed at the time). Like an event with no project,
+        # it counts for the ticket, so breaking game.json for a while does not hide calls.
+        if project != "studio" and ev.get("project") not in (project, None, "studio"):
+            continue
+        # What QA, the reviewer or the person did for the ticket is not the builder's.
+        if ev.get("type") == "tool.used" and (ev.get("actor") == "builder" or not builders_only):
+            used += 1
+    return used, stopped_at
 
 
 def text_of(piece, in_quotes):
@@ -191,33 +209,21 @@ def main():
     payload = json.loads(raw) if raw.strip() else {}
     who = fc.asker(payload)
     ticket, project = who.ticket, who.project
-    a_session = bool(os.environ.get("STUDIO_TICKET"))
+    a_session = bool((os.environ.get("STUDIO_TICKET") or "").strip())
     if not ticket or not (a_session or who.role == "builder"):
         return 0
     cap = budget_cap(fc.load_studio_json())
-    used = 0
-    for ev in trace_about(ticket):
-        if ev.get("type") != "tool.used" or ev.get("ticket") != ticket:
-            continue
-        # "studio" is the fallback slug: the event was written when the game could not be
-        # named (game.json missing or malformed at the time). Like an event with no project,
-        # it counts for the ticket, so breaking game.json for a while does not hide calls.
-        if project != "studio" and ev.get("project") not in (project, None, "studio"):
-            continue
-        # What QA, the reviewer or the person did for the ticket is not the builder's.
-        if not a_session and ev.get("actor") != "builder":
-            continue
-        used += 1
+    used, stopped_at = calls_used(ticket, project, builders_only=not a_session)
     if used < cap or only_ends_the_work(payload, ticket):
         return 0
+    fact = "C14 budget (P4): ticket %s has used %d tool calls (cap %d)" % (ticket, used, cap)
     # The message shows the two commands as they have to be typed where this call was made.
     go = "" if is_tool(os.path.join(str(payload.get("cwd")), "tools", "ticket.py"), "ticket.py") else (
         'cd "%s"%s ' % (STUDIO_HOME, ";" if payload.get("tool_name") == "PowerShell" else " &&"))
-    msg = ("C14 budget (P4): ticket %s has used %d tool calls (cap %d). Stop here. Two commands still work, with nothing else "
-           "in the call: `%spython tools/worktree.py save --project-dir <game> %s -m \"<what is done and what is not>\"` keeps what "
-           "is good, and `%spython tools/ticket.py move --project-dir <game> %s blocked` hands the ticket back. Then report status, "
-           "and ask the human to split the ticket or raise budgets.tool_calls_per_ticket "
-           "in studio.json." % (ticket, used, cap, go, ticket, go, ticket))
+    msg = ("%s. Stop here. Two commands still work, with nothing else in the call: `%spython tools/worktree.py save --project-dir "
+           "<game> %s -m \"<what is done and what is not>\"` keeps what is good, and `%spython tools/ticket.py move --project-dir "
+           "<game> %s blocked` hands the ticket back. Then report status, and ask the human to split the ticket or raise "
+           "budgets.tool_calls_per_ticket in studio.json." % (fact, go, ticket, go, ticket))
     # The block is decided. Nothing below may undo it.
     try:  # the message may name a folder that Windows' own code page cannot write
         sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
@@ -227,11 +233,11 @@ def main():
         sys.stderr.write("BLOCKED [C14] %s\n" % msg)
     except Exception:
         pass
-    try:
+    try:  # the event has the fact alone: the message can name a folder of this machine, and one of the two logs is in git
         data = {"used": used, "cap": cap}
         data.update((k, v) for k, v in (("agent_id", who.agent_id), ("agent_type", who.agent_type)) if v)
-        fc.emit("budget.exceeded", msg, project=project, actor=who.role, ticket=ticket,
-                control="C14", status="blocked", data=data)
+        fc.emit("control.blocked" if cap in stopped_at else "budget.exceeded", fact, project=project, actor=who.role,
+                ticket=ticket, control="C14", status="blocked", data=data)
     except BaseException:
         pass
     return 2

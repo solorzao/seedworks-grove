@@ -79,10 +79,12 @@ class WhoIsHeldTests(AgentBase):
                 r = self.ask(tool=tool, **given)
                 self.assertEqual((r.returncode, r.stdout), (2, ""))
                 self.assertTrue(r.stderr.startswith("BLOCKED [C14] C14 budget (P4): ticket T-0001 has used 3 tool calls (cap 3)."), r.stderr)
-        e = self.log()[-1]
-        self.assertEqual((e["type"], e["control"], e["status"], e["actor"], e["ticket"], e["project"]),
-                         ("budget.exceeded", "C14", "blocked", "builder", "T-0001", "pong"))
-        self.assertEqual(e["data"], {"used": 3, "cap": 3, "agent_id": "a1", "agent_type": "builder"})
+        stops = self.log()[3:]  # every stop leaves its event, and the first one is told apart
+        self.assertEqual([e["type"] for e in stops], ["budget.exceeded"] + ["control.blocked"] * 4)
+        for e in stops:
+            self.assertEqual((e["control"], e["status"], e["actor"], e["ticket"], e["project"], e["summary"]),
+                             ("C14", "blocked", "builder", "T-0001", "pong", "C14 budget (P4): ticket T-0001 has used 3 tool calls (cap 3)"))
+            self.assertEqual(e["data"], {"used": 3, "cap": 3, "agent_id": "a1", "agent_type": "builder"})
 
     def test_all_builders_of_a_ticket_count_together(self):
         for agent in ("a1", "a2", None):
@@ -94,7 +96,7 @@ class WhoIsHeldTests(AgentBase):
         for kind in ("qa", "reviewer", "tech-lead", None):
             with self.subTest(kind):
                 self.assertEqual(self.ask(kind, agent="a9").returncode, 0)
-        self.assertEqual([e for e in self.log() if e["type"] == "budget.exceeded"], [])
+        self.assertEqual({e["type"] for e in self.log()}, {"tool.used"})
 
     def test_what_qa_does_is_not_on_the_builders_budget(self):
         self.used(5, actor="qa", agent="a2")
@@ -142,6 +144,86 @@ class WhoIsHeldTests(AgentBase):
             self.assertEqual(self.hook("budget_guard.py", dict(call, hook_event_name="PreToolUse")).returncode, 0)
             self.hook("emit_event.py", dict(call, hook_event_name=event))
         self.assertEqual(self.hook("budget_guard.py", dict(call, hook_event_name="PreToolUse")).returncode, 2)
+
+
+class KeptTests(AgentBase):
+    """That a cap was reached stands in the log that is kept in git. So it holds on a machine that knows nothing of the calls."""
+
+    def setUp(self):
+        super().setUp()
+        self.trace = self.tmp / "trace.jsonl"  # and self.events is the kept log
+        os.environ["STUDIO_TRACE"] = self.env["STUDIO_TRACE"] = str(self.trace)
+
+    def line(self, minute, type, project="pong", ticket="T-0001", **data):
+        with open(self.trace if type == "tool.used" else self.events, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"ts": "2026-01-01T00:%02d:00.000000Z" % minute, "project": project, "actor": "builder", "type": type,
+                                 "ticket": ticket, "data": data}) + "\n")
+
+    def stops(self):
+        return [(e["type"], e["data"]["used"], e["data"]["cap"]) for e in fc.read_events_raw() if e.get("status") == "blocked"]
+
+    def cap(self, calls):
+        (self.root / "studio.json").write_text(json.dumps({"budgets": {"tool_calls_per_ticket": calls}}), encoding="utf-8")
+
+    def test_a_ticket_that_was_stopped_elsewhere_is_stopped_here_until_the_cap_is_higher(self):
+        self.line(1, "budget.exceeded", used=4, cap=3)
+        r = self.ask()
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("ticket T-0001 has used 4 tool calls (cap 3)", r.stderr)
+        self.assertEqual(self.stops(), [("control.blocked", 4, 3)])  # the kept log knows already that this cap was reached
+        self.cap(4)
+        self.assertEqual(self.ask().returncode, 2)
+        self.assertEqual(self.stops()[1:], [("budget.exceeded", 4, 4)])
+        self.cap(6)
+        for _ in range(2):  # it goes on from 4, not from 0
+            self.assertEqual(self.ask().returncode, 0)
+            self.used(1)
+        self.assertEqual([self.ask().returncode, self.ask().returncode], [2, 2])
+        self.assertEqual(self.stops()[2:], [("budget.exceeded", 6, 6), ("control.blocked", 6, 6)])
+
+    def test_the_calls_that_led_to_a_stop_are_not_counted_twice(self):
+        for minute in range(3):
+            self.line(minute, "tool.used")
+        self.line(3, "budget.exceeded", used=3, cap=3)
+        self.line(4, "tool.used")
+        self.assertEqual(budget_guard.calls_used("T-0001", "pong", True), (4, [3]))
+
+    def test_a_new_game_with_the_name_of_an_old_one_begins_at_nothing(self):
+        for minute in range(3):
+            self.line(minute, "tool.used")
+        self.line(3, "budget.exceeded", used=3, cap=3)
+        self.line(4, "project.created", project="tetris", ticket=None)
+        self.assertEqual(self.ask().returncode, 2)
+        self.line(5, "project.created", ticket=None)
+        for minute in (6, 7):
+            self.assertEqual(self.ask().returncode, 0)
+            self.line(minute, "tool.used")
+        self.line(8, "tool.used", project="studio")
+        self.assertEqual(self.ask().returncode, 2)
+        self.assertEqual(self.stops()[-1], ("budget.exceeded", 3, 3))  # the first stop of the new game's ticket
+
+    def test_the_stop_of_another_game_or_ticket_is_not_this_ones(self):
+        self.line(1, "budget.exceeded", ticket="T-0002", used=9, cap=3)
+        self.line(1, "budget.exceeded", project="tetris", used=9, cap=3)
+        self.line(1, "budget.exceeded", project="studio", used=9, cap=3)  # the calls of all games, while one could not be named
+        self.assertEqual(self.ask().returncode, 0)
+        self.assertEqual(self.ask(None, cwd=self.root, env={"STUDIO_TICKET": "T-0001"}).returncode, 2)  # no game can be named here
+
+    def test_a_kept_line_that_makes_no_sense_changes_nothing(self):
+        with open(self.events, "w", encoding="utf-8") as fh:
+            for data in (None, [], "x", {}, {"used": "many", "cap": 3}, {"used": None}, {"used": [9], "cap": [3]}, {"used": -5, "cap": {}}, {"cap": 1e400}):
+                fh.write(json.dumps({"type": "budget.exceeded", "project": "pong", "ticket": "T-0001", "data": data}) + "\n")
+            fh.write('{"type": "budget.exceeded", "ticket": "T-0001"\n["T-0001"]\n')
+        self.used(2)
+        self.assertEqual(self.ask().returncode, 0)
+        self.used(1)
+        self.assertEqual(self.ask().returncode, 2)
+
+    def test_no_folder_of_this_machine_is_in_the_event(self):
+        self.used(3)
+        self.assertIn(str(REPO), self.ask().stderr)
+        self.assertEqual(len(self.stops()), 1)
+        self.assertNotIn(REPO.name, json.dumps(fc.read_events_raw()))
 
 
 class AfterTheCapTests(AgentBase):
@@ -264,7 +346,7 @@ class AfterTheCapTests(AgentBase):
         payload = {"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": str(self.copy), "agent_id": "a1", "agent_type": "builder"}
         r = subprocess.run([sys.executable, str(home / "hooks" / "budget_guard.py")], input=json.dumps(payload).encode("utf-8"),
                            capture_output=True, env=dict(self.env, PYTHONIOENCODING="cp1252"))
-        self.assertIn('`cd "%s" && python tools/worktree.py save' % home, r.stderr.decode("utf-8"))
+        self.assertIn('`cd "%s" && python tools/worktree.py save' % home.resolve(), r.stderr.decode("utf-8"))
 
 
 class FaultTests(AgentBase):
@@ -310,40 +392,30 @@ class FaultTests(AgentBase):
 
 
 class ReadingTests(Base):
-    """The trace is read from its end, block by block, and only the lines that name the ticket are parsed."""
+    """Only the lines that name the ticket are parsed."""
 
-    def write(self):
+    def test_the_same_events_as_the_plain_way(self):
         def line(**event):
             return json.dumps(event, ensure_ascii=False).encode("utf-8")
-        self.lines = [
+        self.events.write_bytes(b"\n".join([
             b"\xef\xbb\xbf" + line(n=1, ticket="T-0001"), line(n=2, ticket="T-0002"), b"", line(n=3, ticket="T-0001", said="\u00e4\u274c" * 40),
             b'{"n": 4, "ticket": "T-0001", "torn": "', line(n=5, ticket="T-0001") + b"\r", b'{"n": 6, "ticket": "T-0001", "bad": "\xff\xc3"}', b'["T-0001"]',
-            b"   " + line(n=7, ticket="T-0001"), line(n=8, ticket="T-00011", deep={"a": ["T-0001"]}), line(n=9), b"[" * 5000 + b"T-0001", line(n=10, ticket="T-0001", long="x" * 700)]
-        self.events.write_bytes(b"\n".join(self.lines) + b"\n")
-
-    def test_the_same_events_as_the_plain_way_wherever_a_block_ends(self):
-        self.write()
-        plain = [e for e in fc._read(self.events) if "T-0001" in json.dumps(e)]
-        self.assertEqual([e["n"] for e in plain], [1, 3, 5, 6, 7, 8, 10])
-        for size in list(range(1, 60)) + [500, 1000, self.events.stat().st_size, 1 << 18]:
-            with self.subTest(block=size), mock.patch.object(budget_guard, "BLOCK", size):
-                self.assertEqual(list(budget_guard.trace_about("T-0001")), plain[::-1])
-
-    def test_a_last_line_without_an_end_is_read_too(self):
-        self.events.write_bytes(b'{"n": 1, "t": "T-0001"}\n{"n": 2, "t": "T-0001"}')
-        self.assertEqual([e["n"] for e in budget_guard.trace_about("T-0001")], [2, 1])
+            b"   " + line(n=7, ticket="T-0001"), line(n=8, ticket="T-00011", deep={"a": ["T-0001"]}), line(n=9), b"[" * 5000 + b"T-0001", line(n=10, ticket="T-0001")]))
+        found = budget_guard.events_about(self.events, "T-0001")
+        self.assertEqual([e["n"] for e in found], [1, 3, 5, 6, 7, 8, 10])
+        self.assertEqual(found, [e for e in fc._read(self.events) if "T-0001" in json.dumps(e)])
 
     def test_a_ticket_with_odd_signs_is_found_as_it_is_written(self):
         for ticket in ('a "quoted" one', "back\\slash", "\u00fcml\u00e4ut"):
             fc.emit("tool.used", "x", ticket=ticket)
-            self.assertEqual([e["ticket"] for e in budget_guard.trace_about(ticket)], [ticket])
+            self.assertEqual([e["ticket"] for e in budget_guard.events_about(self.events, ticket)], [ticket])
 
     def test_no_other_line_is_parsed(self):
         with open(self.events, "w", encoding="utf-8") as fh:
             for n in range(20000):
                 fh.write(json.dumps({"type": "tool.used", "ticket": "T-%04d" % (n // 100), "summary": "x" * 300}) + "\n")
         with mock.patch.object(budget_guard.json, "loads", side_effect=json.loads) as parsed:
-            self.assertEqual(len(list(budget_guard.trace_about("T-0007"))), 100)
+            self.assertEqual(len(budget_guard.events_about(self.events, "T-0007")), 100)
         self.assertEqual(parsed.call_count, 100)
 
 
