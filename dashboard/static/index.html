@@ -778,6 +778,9 @@ dd { overflow-wrap: anywhere; }
   .tab[aria-selected="true"] { border-bottom-color: Highlight; }
   .command code { border: 1.5px solid CanvasText; }
   .switch button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  /* the browser takes every background away that is drawn, and with it the shade that says that a box goes on: see .paper. These keep theirs, in the person's own colours */
+  .panel-all, .paper, .scroll { forced-color-adjust: none; --under: Canvas; --card: Canvas; --edge: CanvasText; --shade: color-mix(in srgb, CanvasText 60%, Canvas); color: CanvasText; border-color: CanvasText; }
+  :is(.panel-all, .paper, .scroll) > * { forced-color-adjust: auto; }
 }
 </style>
 </head>
@@ -1874,6 +1877,7 @@ const AFTER_YES = [
   [/^R-\d+: created (.+)$/, "It became these tickets: $1. Nothing in the game changes until they are built."],
   [/^(R-\d+): superseded by R-\d+$/, "It replaces $1."],
   [/^(R-\d+): blocked (.+)$/, "The unfinished tickets of $1 are put aside: $2."],
+  [/^R-\d+: (T-\d+) was already (blocked|done)$/, "$1 was already $2, and stays so."],
   [/^R-\d+: (T-\d+) not blocked: (.+)$/, "$1 is not put aside: $2"],
 ];
 const plainly = (line) => AFTER_YES.reduce((text, words) => text.replace(...words), line).replace(/\.?$/, ".");
@@ -2234,7 +2238,9 @@ function written(title, text, next) {
 function showWritten() {
   if (!just) return;
   focusOn(onCard().querySelector(".command button") || byKey("now/on"));
-  onCard().closest(".spot").scrollIntoView({ block: "nearest", behavior: "instant" });  // at once: the next look at the server follows, and would stop it half way
+  const spot = onCard().closest(".spot"), show = (block) => spot.scrollIntoView({ block, behavior: "instant" });  // at once: the next look at the server follows, and would stop it half way
+  show("nearest");
+  if (spot.getBoundingClientRect().top < 0) show("start");  // no room for all of it, in a low window or with large letters: what was decided stands at its head
 }
 function settle(title, text, next) {
   written(title, text, next);

@@ -146,6 +146,17 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('  .switch button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }',
                       self.block("(forced-colors: active)"))
 
+    def test_in_contrast_colours_too_a_box_that_goes_on_says_so(self):
+        """There the browser takes away every background that is drawn. So these three boxes keep their own, made of the person's
+        colours alone, and what stands in them is the browser's again."""
+        block = self.block("(forced-colors: active)")
+        rule = re.search(r"\n  \.panel-all, \.paper, \.scroll \{ forced-color-adjust: none; ([^}]*)\}", block).group(1)
+        self.assertIn("\n  :is(.panel-all, .paper, .scroll) > * { forced-color-adjust: auto; }", block)
+        set_here = dict(re.findall(r"(--[a-z]+|color|border-color): ([^;]+);", rule))
+        self.assertLessEqual({"--" + w for w in ("under", "card", "shade", "edge")} | {"color", "border-color"}, set(set_here))  # all that the three rules draw with
+        for said in set_here.values():
+            self.assertRegex(said, r"^(?:Canvas|CanvasText|color-mix\(in srgb, CanvasText \d\d%, Canvas\))$")
+
     def test_every_icon_exists(self):
         made = set(re.findall(r'<symbol id="([\w-]+)"', self.page))
         used = set(re.findall(r'"(i-[a-z]+)"', self.page)) | set(re.findall(r'href="#([\w-]+)"', self.page)) | set(re.findall(r'(?:drawing|icon)\("([\w-]+)"', self.page))
@@ -1084,6 +1095,21 @@ class TestPageFile(unittest.TestCase):
         told = re.search(r'"request\.approved": \(e\) => e\.summary\.replace\(/(.+)/, "\$1"\)', self.page)
         self.assertIsNotNone(told, "the line would show the id the catalog has for the choice")
         self.assertEqual(re.sub(told.group(1), r"\1", "R-0005 approved: realtime-lights"), "R-0005 approved")
+
+    def test_what_became_of_a_replaced_request_is_said_in_plain_words(self):
+        """One of these lines stood there in the tool's own words: "R-0001: T-0006 was already done"."""
+        known = [re.compile(one) for one in re.findall(r"^  \[/(.+)/, \"", self.page.split("\nconst AFTER_YES = [\n")[1].split("\n];")[0], re.M)]
+        tool = (PAGE.parents[2] / "tools" / "request.py").read_text(encoding="utf-8")
+        for form, line in (('"%s: superseded by %s" %', "R-0001: superseded by R-0002"), ('"%s: blocked %s" %', "R-0001: blocked T-0007, T-0008"),
+                           ('"%s: %s was already %s" %', "R-0001: T-0006 was already done"), ('"%s: %s not blocked: %s" %', "R-0001: T-0006 not blocked: ticket.py refused the move")):
+            self.assertIn(form, tool)
+            self.assertTrue(any(one.search(line) for one in known), line)
+
+    def test_the_answer_is_seen_where_not_all_of_its_card_has_room(self):
+        """After a yes to a request in a window of 680 by 450, or with letters twice as large, the words that it was approved stood above the window."""
+        shows = self.made("showWritten")
+        steps = ['show("nearest");', 'if (spot.getBoundingClientRect().top < 0) show("start");']
+        self.assertEqual(sorted(steps, key=shows.index), steps)
 
     def test_a_request_panel_leaves_out_what_is_empty(self):
         """A rejected request may be half empty, and nothing more will be written in it."""
