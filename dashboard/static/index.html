@@ -57,7 +57,7 @@
 
 /* ==== base ==== */
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-padding: 16px 0 120px; }  /* below: the foot of the open card lies over the page */
+html { -webkit-text-size-adjust: 100%; scroll-padding: 16px 0 calc(var(--foot, 100px) + 3rem); }  /* below: the foot of the open card lies over the page. How high it is, foot() says. 3rem more, because Firefox is content when the upper edge of a button is in sight */
 html, body { overflow-anchor: none; }  /* render() keeps the reader's place itself. For the page Chrome asks body, so html alone is not enough */
 body {
   margin: 0; font-family: var(--body); font-size: var(--t-base); line-height: 1.45; color: var(--ink); text-wrap: pretty;  /* no word alone on a last line */
@@ -129,6 +129,11 @@ body:has(.hero[hidden]) .bar { background: var(--sky); padding-bottom: 18px; bor
 :root[data-sky="night"] .cloud { fill: color-mix(in srgb, #fff 28%, var(--sky)); }
 .trees { flex: 0 1 auto; max-width: 48%; display: flex; align-items: flex-end; justify-content: flex-end; gap: 6px; margin-bottom: calc(-1 * var(--soil)); position: relative; z-index: 1; }
 .trees li { flex: 0 1 auto; width: 124px; min-width: 0; }
+/* The words in the corner stand over the trees. With one tree or none their place is as wide as those words, as far as the
+   headline leaves room for it: else the sun or the moon would come to lie under them. Where it does not fit between the two
+   any more, not even with the gaps beside it, there is no sun. */
+.trees:not(:has(li + li)) { flex-grow: 99; max-width: 11.5rem; }
+@container (max-width: 40px) { .scene:not(:has(li + li)) > .air > * { display: none; } }
 .plant { position: relative; display: grid; justify-items: center; align-items: end; width: 100%; height: 100%; padding: 0; border: 0; background: none; }
 .plant:disabled { opacity: 1; cursor: inherit; }
 .plant svg { height: 128px; width: auto; max-width: none; }
@@ -219,12 +224,12 @@ body:has(.hero[hidden]) .bar { background: var(--sky); padding-bottom: 18px; bor
   .now-body:has(> .note) > .col + .col { grid-column: 2; grid-row: span 2; }
 }
 /* the facts stand beside the buttons, or over them: in one line, and on a phone in two */
-@container (min-width: 790px) {
+@container (min-width: 49.4rem) {
   .now-foot:has(> .decide + *) { grid-template-columns: auto minmax(0, 1fr); }
   .now-foot > :not(.decide, .weigh, p), .now-foot > .decide:has(> :is(b, .off)) { grid-column: 1 / -1; }
   .weigh { justify-self: end; }
 }
-@container (max-width: 789px) { .now-foot > .weigh { order: -1; display: flex; flex-wrap: wrap; } }
+@container (max-width: 49.39rem) { .now-foot > .weigh { order: -1; display: flex; flex-wrap: wrap; } }
 @container (max-width: 560px) { .now-foot > .weigh { display: grid; justify-content: start; } }
 .now-body > * { min-width: 0; }
 .now-body > .col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; }
@@ -364,6 +369,8 @@ p + .made { margin-top: 18px; }
 .games { display: grid; gap: 12px; }
 .plot { background: var(--card); border: var(--line-calm); border-radius: var(--r-lg); overflow: clip; min-width: 0; }
 .game { display: grid; grid-template: 1fr auto auto 1fr / 44px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 10px 16px 12px 12px; }
+.game:focus-visible, .front:focus-visible { outline-offset: -4px; }  /* inside: .plot cuts off what lies outside of it */
+.game:focus-visible { border-radius: var(--r-lg); }
 .game > svg.tree { width: 44px; height: 50px; grid-row: 1 / -1; }
 .game > .game-name, .game > .pips { grid-row: 2; }
 .game:hover:enabled { background: var(--quiet); }
@@ -411,7 +418,7 @@ dialog { color: var(--ink); background: var(--card); overflow: hidden; padding: 
 dialog[open] { display: flex; flex-direction: column; }
 dialog::backdrop { background: var(--shade); }
 html:has(dialog[open]) { overflow: hidden; background: color-mix(in srgb, var(--ink) 55%, var(--mat)); }  /* the page behind a panel stands still, and the place of its scroll bar is dimmed too */
-html.bar:has(dialog[open]) { scrollbar-gutter: stable; }
+html.has-bar:has(dialog[open]) { scrollbar-gutter: stable; }
 #drawer { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(960px, 100vw - 40px); height: 100vh; height: 100dvh; max-width: none; max-height: none; border: 0; border-left: var(--line-bold); }
 .drawer-top { background: var(--sky); padding: 22px 32px 0; position: relative; overflow: clip; flex: none; }  /* clip: a box that hides could still be scrolled, by a tab that is brought into view */
 .drawer-top .row { align-items: flex-start; justify-content: flex-start; gap: 6px 16px; }
@@ -537,13 +544,13 @@ html.bar:has(dialog[open]) { scrollbar-gutter: stable; }
 .after p { flex: 1 1 14em; }
 .older { margin-top: 16px; font-size: var(--t-sm); }
 .older li { padding: 8px 0; border-top: 1.5px solid var(--hair); }
-.scroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.scroll { overflow-x: auto; background: linear-gradient(270deg, var(--card) 22px, transparent) 100% 0 / 36px 100% no-repeat local, radial-gradient(farthest-side at 100% 50%, var(--shade), transparent) calc(100% - 1px) 0 / 12px 100% no-repeat; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }  /* the shade: see .paper. 1px from the edge, or at a scale of 125% a line of it is left at the end */
 .results { width: 100%; border-collapse: collapse; }
-.results th, .results td { padding: 8px 12px 8px 0; font-size: var(--t-sm); border-top: 1.5px solid var(--hair); text-align: left; vertical-align: top; }
+.results th, .results td { padding: 8px 8px 8px 0; font-size: var(--t-sm); border-top: 1.5px solid var(--hair); text-align: left; vertical-align: top; }
 .results thead th { border-top: 0; font-weight: 600; color: var(--ink-soft); vertical-align: bottom; overflow-wrap: break-word; }  /* a column is never narrower than its longest word */
 .results tbody th { white-space: nowrap; }
 .results td b { font-family: var(--display); font-size: var(--t-base); }
-.bar-of { display: block; margin-top: 4px; min-width: 48px; }
+.bar-of { display: block; margin-top: 4px; min-width: 40px; }
 .bar-of i { display: block; height: 12px; border: 1.5px solid var(--ink); border-radius: 4px; background: var(--agent); }
 .bar-of i.base { background: #fff; }
 
@@ -611,8 +618,10 @@ p + .log { margin-top: 10px; }
 .decide p { flex: 1 1 100%; }
 .panel-body .decide + .answer:not(:empty) { margin-top: 28px; }
 .answer:empty { display: none; }
-.panel-all, .paper { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
-.paper { white-space: pre-wrap; border: var(--line-calm); border-radius: var(--r-sm); background: var(--quiet); padding: 14px 16px; max-height: clamp(7rem, 100vh - 21rem, 300px); overflow-y: auto; font-size: var(--t-sm); }  /* fits between the title and the buttons */
+/* Firefox shows no scroll bar until the mouse moves in the box. A shade at the lower edge says that the text goes on. The
+   first layer moves with the text, and lies over the shade as soon as only the empty room at the end is left. */
+.panel-all, .paper { --under: var(--card); background: linear-gradient(0deg, var(--under) 26px, transparent) 0 100% / 100% 40px no-repeat local, radial-gradient(farthest-side at 50% 100%, var(--shade), transparent) 0 100% / 100% 12px no-repeat, var(--under); scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.paper { --under: var(--quiet); white-space: pre-wrap; border: var(--line-calm); border-radius: var(--r-sm); padding: 14px 16px; max-height: clamp(7rem, 100vh - 21rem, 300px); overflow-y: auto; font-size: var(--t-sm); }  /* fits between the title and the buttons */
 .paper b { display: block; font-family: var(--display); font-size: var(--t-base); }
 textarea { display: block; width: 100%; min-height: 60px; resize: vertical; border: 1.5px solid var(--ink); border-radius: var(--r-sm); padding: 10px 12px; background: #fff; }
 dl { display: grid; gap: 10px; }
@@ -628,9 +637,12 @@ dd { overflow-wrap: anywhere; }
   #panel::after { content: none; }
   .panel-all, .panel-all:has(.decide) { --title: 0px; --row: 0px; }  /* both names: the second is the stronger one, and would keep its room */
   .panel-top, .panel-body .decide, .now-foot { position: static; }
+  html { scroll-padding-bottom: min(120px, 35vh); }  /* here the foot lies over nothing. Some room all the same, for Firefox */
   .now-body + .now-foot::before { content: none; }
   .panel-top .btn, .decide button { scroll-margin: 10px; }
   .paper { max-height: none; }
+  #drawer { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }  /* as a whole, and .drawer-all in it does not: see rolls */
+  .drawer-all { flex: none; overflow: visible; }
 }
 
 /* ==== smaller windows ==== */
@@ -720,7 +732,7 @@ dd { overflow-wrap: anywhere; }
   #next:has(.spot.open) > h2 { margin-bottom: 26px; }
   #next .trail::before { display: none; }
   /* the drawer takes the whole window */
-  #drawer { width: 100vw; border-left: 0; }
+  #drawer { width: 100%; border-left: 0; }
   .drawer-top { padding: 14px 16px 0; }
   .drawer-top .row { flex-wrap: wrap; }
   .drawer-top svg.tree { display: none; }
@@ -740,6 +752,8 @@ dd { overflow-wrap: anywhere; }
   #waiting[hidden] + #next > h2 { margin-left: 62px; }
   #waiting[hidden] + #next::before { left: 30px; height: var(--start); }
 }
+/* Low and narrow, such as half the screen of a small laptop: the sky is only words, or the card would begin with its buttons. */
+@media (max-height: 700px) and (max-width: 640px) { .trees, .hero .greet { display: none; } .words { padding-bottom: 12px; } .hills { --wood: transparent; } .firs { display: none; } }
 @media (max-width: 370px) {
   .conn .clock { display: none; }  /* beside the name there is no room for the time */
   .stages { grid-template-columns: minmax(0, 1fr); }
@@ -760,6 +774,7 @@ dd { overflow-wrap: anywhere; }
   .tab, .tab[aria-selected="true"] { background: Canvas; color: CanvasText; border-bottom: 5px solid Canvas; border-radius: 0; }
   .tab[aria-selected="true"] { border-bottom-color: Highlight; }
   .command code { border: 1.5px solid CanvasText; }
+  .switch button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
 </style>
 </head>
@@ -784,7 +799,7 @@ dd { overflow-wrap: anywhere; }
     <!-- the hills behind the trees, with a wood on them: no outlines, so they stay in the distance. Level at both ends, where they go on as in a mirror -->
     <symbol id="hills" viewBox="0 0 1600 130">
       <path d="M0 130V70C110 70 250 42 390 70S640 112 800 82 1090 24 1290 38 1510 60 1600 60V130Z" fill="var(--far)"/>
-      <path d="M842 84l11-30 11 30ZM858 80l13-37 13 37ZM880 74l10-28 10 28ZM1510 74l12-33 12 33ZM1530 75l10-26 10 26Z" fill="var(--near)"/>
+      <path class="firs" d="M842 84l11-30 11 30ZM858 80l13-37 13 37ZM880 74l10-28 10 28ZM1510 74l12-33 12 33ZM1530 75l10-26 10 26Z" fill="var(--near)"/>
       <path class="hilltop" d="M1204 38l10-28 10 28ZM1220 39l13-36 13 36ZM1243 40l10-27 10 27Z" fill="var(--near)"/>
       <path d="M0 130V104C130 104 300 96 460 112S760 124 940 100 1240 70 1390 86 1520 106 1600 106V130Z" fill="var(--near)"/>
       <g fill="var(--wood)"><path d="M960 104l14-40 14 40ZM982 100l11-31 11 31ZM1424 98l13-38 13 38ZM1444 102l16-46 16 46ZM1470 106l11-31 11 31Z"/>
@@ -1182,14 +1197,15 @@ function focusOn(node, show) {
 /* Moves nothing when the node is in view already. The browser itself, on focus() too, goes by where the foot of a card
    would stand if it did not stick to the window: then the page jumps under the person's hand. */
 function intoView(node) {
-  const box = panel.contains(node) ? panel.firstChild : sheet.contains(node) ? sheet : null, r = node.getBoundingClientRect();
+  const box = panel.contains(node) ? panel.firstChild : sheet.contains(node) ? rolls() : null, r = node.getBoundingClientRect();
   const { top, bottom } = box ? box.getBoundingClientRect() : { top: 0, bottom: innerHeight };
   if (r.top < top || r.bottom > bottom) node.scrollIntoView({ block: "nearest", behavior: "instant" });
 }
 
-/* Two things scroll: the page, and the sheet in the drawer. */
+/* Two things scroll: the page, and the sheet in the drawer. In a small window the title goes along, and what scrolls is the drawer. */
+const rolls = () => getComputedStyle(sheet).overflowY === "auto" ? sheet : drawer;
 const PAGE = { boxes: "#waiting, #next, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
-const SHEET = { boxes: "#sheet > section", at: () => sheet.scrollTop, top: () => sheet.getBoundingClientRect().top, high: () => sheet.clientHeight, end: () => sheet.scrollHeight, by: (y) => sheet.scrollBy({ top: y, behavior: "instant" }), foot: sheet };
+const SHEET = { boxes: "#sheet > section", at: () => rolls().scrollTop, top: () => rolls().getBoundingClientRect().top, high: () => rolls().clientHeight, end: () => rolls().scrollHeight, by: (y) => rolls().scrollBy({ top: y, behavior: "instant" }), foot: sheet };
 const sight = () => drawer.open ? SHEET : PAGE;
 /* The section being read, and where its top is: the one under the pointer, else the one an open panel came from,
    else the one with the focus, else the first that starts in sight, else the one that fills it. The path goes before
@@ -1419,7 +1435,7 @@ let openedBy = null, openedIn = "waiting", openedAt = 0;  // the key of the butt
 const speakFrom = () => (panel.open ? panel : drawer.open ? drawer : document.body).append(byId("live"));  // the spoken line comes along: outside an open dialog nobody hears it
 /* Opens a dialog over the page. The page loses its scroll bar then: the bar's place stays, or everything would jump. */
 function over(dialog) {
-  if (!document.querySelector("dialog[open]")) document.documentElement.classList.toggle("bar", innerWidth > document.documentElement.clientWidth);
+  if (!document.querySelector("dialog[open]")) document.documentElement.classList.toggle("has-bar", innerWidth > document.documentElement.clientWidth);
   dialog.showModal();
   speakFrom();
 }
@@ -1438,7 +1454,7 @@ function openPanel(from, title, under, ...body) {
 addEventListener("keydown", (e) => { if (sending && e.key === "Escape") e.preventDefault(); });  // an answer is on its way: stay for it, also when Tab has left the panel
 for (const d of [panel, drawer]) {
   d.addEventListener("cancel", (e) => { if (sending) e.preventDefault(); });
-  d.addEventListener("mousedown", (e) => { if (e.target === d) e.preventDefault(); });  // a click beside it leaves the focus where it is
+  d.addEventListener("mousedown", (e) => { d.beside = e.target === d; if (d.beside) e.preventDefault(); });  // a click beside it leaves the focus where it is
 }
 /* Back to the button that opened it. A decision takes that button off the list: then on to the next item. */
 panel.addEventListener("close", () => { speakFrom(); if (!focusOn(byKey(openedBy), true)) focusNear(openedIn, openedAt, true); });
@@ -1583,10 +1599,15 @@ function band(s, since, ...sub) {
   return el("header", "band with-tree", el("div", "kind", icon(s.icon, 18), s.kind, s.game ? own(short(s.game, 44)) : null, since ? el("span", "since num", since) : null), h, sub, s.plant || treeOf(s.slug));
 }
 /* The foot of the card stays in sight while the card is read. When a question comes in place of a button, the second
-   press of a double click may land beside it: that one takes the focus from nobody. */
+   press of a double click may land beside it: that one takes the focus from nobody.
+   It lies over the page and is as high as its words need. The style has to know how high, or what has the focus and the
+   line that is being typed end up under it. */
+const footHigh = new ResizeObserver(([{ target }]) => document.documentElement.style.setProperty("--foot", target.isConnected && !target.matches(".still") ? target.offsetHeight + "px" : ""));
 function foot(row, beside, cls) {
   const node = el("div", "now-foot" + (cls || ""), el("div", "answer"), row, beside);
   node.addEventListener("mousedown", (e) => { if (e.detail > 1 && !e.target.closest("code")) e.preventDefault(); });
+  footHigh.disconnect();  // one card is open at a time: the one before this goes
+  footHigh.observe(node);
   return node;
 }
 /* A card: its band, and under it the text with the foot. These two share a box, so the foot never lies over the band. */
@@ -1645,11 +1666,16 @@ function gateCard({ w, shows }) {
   paper.tabIndex = 0;
   paper.setAttribute("role", "region");
   paper.setAttribute("aria-label", "The gate brief");
+  /* Tab shows all of it, or its beginning when it is longer than the window: the browser itself would show its middle then,
+     and Firefox leaves a part of it under the foot. The focus comes from another node, or it is the first on the page. Else
+     the person only comes back from another window, and nothing moves. */
+  let first = true;
+  paper.addEventListener("focus", (e) => { if ((first || e.relatedTarget) && !paper.matches(":active")) paper.scrollIntoView({ block: paper.offsetHeight > innerHeight ? "start" : "nearest", behavior: "instant" }); first = false; });
   const note = el("textarea");
   note.id = "note";
   note.maxLength = 2000;
   note.value = drafts[key] || "";
-  note.addEventListener("focus", () => { if (!note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); });  // for a text box the browser itself only shows the line with the caret
+  note.addEventListener("focus", (e) => { if (e.relatedTarget && !note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); });  // for a text box the browser itself only shows the line with the caret. relatedTarget: not when the person comes back from another window
   note.addEventListener("input", () => { drafts[key] = note.value; });
   const label = el("label", "", el("h3", "", "A note, if you want to leave one"));
   label.htmlFor = "note";
@@ -2299,7 +2325,7 @@ function showDrawer() {
   const other = drawnFor !== shownNow(), fromOutside = !drawer.open;
   if (fromOutside) over(drawer);
   if (other || fromOutside) {  // another tab starts at its top
-    sheet.scrollTop = 0;
+    rolls().scrollTop = 0;
     fitMore(byId(tab));
     if (fromOutside) focusOn(byId("title-h"));
     byId("tab-" + tab).scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
@@ -2310,16 +2336,20 @@ drawer.addEventListener("close", () => {
   if (tab) goTo(selected);
   if (!focusOn(byKey(drawerFrom), drawerFrom !== "heading/now")) focusNear("games", 0, true);
 });
-/* The keys that move a page move the sheet from the title and the tabs too, and not only once the focus is in it. */
+/* The keys that move a page move the sheet from the title and the tabs too, and not only once the focus is in it. Where
+   the title scrolls along, the browser does so itself. */
 drawer.addEventListener("keydown", (e) => {
-  if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || !e.target.closest(".drawer-top")) return;
+  if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || !e.target.closest(".drawer-top") || rolls() === drawer) return;
   const word = !e.target.closest("button"), page = sheet.clientHeight - 56,
     by = { PageDown: page, PageUp: -page, ArrowDown: 56, ArrowUp: -56, " ": word && (e.shiftKey ? -page : page), Home: word && -sheet.scrollHeight, End: word && sheet.scrollHeight }[e.key];
   if (!by) return;
   e.preventDefault();
   sheet.scrollBy({ top: by, behavior: e.repeat ? "instant" : smoothly() });
 });
-drawer.addEventListener("click", (e) => { if (e.target === drawer && !sending) drawer.close(); });  // beside it is the page, and a click there goes back to it
+/* There Tab leads from the tabs to the beginning of the sheet: the browser itself would show its middle. */
+sheet.addEventListener("focusin", (e) => { if (rolls() === drawer && e.relatedTarget && e.target.matches("section:not(:active)")) e.target.scrollIntoView({ block: "start", behavior: "instant" }); });
+/* Beside it is the page, and a click there goes back to it. Not when the press began in the drawer: that is how text is selected. */
+drawer.addEventListener("click", (e) => { if (e.target === drawer && drawer.beside && !sending) drawer.close(); });
 /* From a list in the drawer to the card on the path: a thing is decided in one place. */
 function toCard(kind, id) {
   const w = waits(kind, selected, id);
