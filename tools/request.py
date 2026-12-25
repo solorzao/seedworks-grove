@@ -909,11 +909,6 @@ def facts(project_dir):
 
 
 def main(argv=None):
-    for stream in (sys.stdout, sys.stderr):  # a console that cannot show a character must not raise
-        try:
-            stream.reconfigure(errors="backslashreplace")
-        except (AttributeError, ValueError, OSError):
-            pass
     ap = argparse.ArgumentParser(description="Request tool (C25).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("facts", "topics", "list"):

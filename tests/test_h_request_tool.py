@@ -1118,7 +1118,7 @@ class OneLineTests(ToolBase):
             done = subprocess.run([sys.executable, str(REPO / "tools" / "request.py"), "list", "--project-dir", str(self.game)],
                                   capture_output=True, env=dict(self.env, PYTHONIOENCODING=encoding))
             self.assertEqual((done.returncode, done.stderr), (0, b""), encoding)
-            self.assertTrue(done.stdout.startswith(b"R-0001  draft "), done.stdout)
+            self.assertRegex(done.stdout.decode("utf-8"), "^R-0001  draft .*b\u00e4ttre ljus \U0001f4a1")
 
 
 class ReadOnlyCommandTests(ToolBase):
