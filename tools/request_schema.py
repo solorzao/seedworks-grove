@@ -46,8 +46,9 @@ import records
 
 STATUSES = ("draft", "approved", "rejected", "superseded")
 UNCATALOGUED = "uncatalogued"
-# What a person says yes to: all that a record says but its state (status, tickets) and its label for the game map (part).
-APPROVED_FIELDS = ("id", "ask", "goal", "topic", "engine", "facts", "answers", "choice", "ruled_out", "done_when", "supersedes")
+# What a person says yes to: all that a record says but its state (status, tickets) and its label for the map (part).
+APPROVED_FIELDS = ("id", "ask", "goal", "topic", "engine", "facts", "answers", "choice", "ruled_out", "done_when",
+                   "supersedes")
 NOT_PLAIN = "must be plain text: it holds a character that cannot be shown"
 # Lines that git writes into a file when it cannot put two versions of it together.
 _MERGE_MARK = re.compile(r"^(?:<{7}|>{7}) ", re.M)
@@ -140,11 +141,11 @@ def approval_fault(req):
     """
     kept = req.get("approved_content")
     if kept is None:
-        return ("says that it is approved, but `request.py approve` did not write that: set its status back to \"draft\" "
-                "and let the person decide")
+        return ("says that it is approved, but `request.py approve` did not write that: set its status back to "
+                "\"draft\" and let the person decide")
     if kept != content_digest(req):
-        return ("was changed after the person approved it: put it back as it was, or let the person approve a new request "
-                "that supersedes it")
+        return ("was changed after the person approved it: put it back as it was, or let the person approve a new "
+                "request that supersedes it")
     return None
 
 
@@ -191,8 +192,8 @@ def _catalog_technique(req, catalog_root):
     if data is None:
         root = Path(catalog_root or catalog_schema.CATALOG_ROOT)
         if catalog_schema._slug(name) and catalog_schema._slug(topic) and (root / name / (topic + ".json")).exists():
-            return None, "catalog/%s/%s.json cannot be read, and has to be mended before anything can be chosen from it" % (
-                name, topic)
+            return None, ("catalog/%s/%s.json cannot be read, and has to be mended before anything can be chosen from it"
+                          % (name, topic))
         return None, "topic '%s' is not in the %s catalog (use '%s' when that is intended)" % (topic, name, UNCATALOGUED)
     choice = req.get("choice")
     technique = choice.get("technique") if isinstance(choice, dict) else None
@@ -287,8 +288,8 @@ def not_json(path, error):
     except OSError:
         merged = False
     if merged:
-        return ("not valid JSON: git could not put two versions of it together and wrote both into it; keep one of them "
-                "and take out the lines that begin with <<<<<<<, ======= and >>>>>>>")
+        return ("not valid JSON: git could not put two versions of it together and wrote both into it; keep one of "
+                "them and take out the lines that begin with <<<<<<<, ======= and >>>>>>>")
     return "not valid JSON: %s; put that place right, or take the last good version from git" % error
 
 
@@ -375,8 +376,9 @@ def tickets_of(rid, tickets, requests=None, unfinished=False):
 
 def written_over(rid, tids):
     """What is wrong with a draft that has tickets: an approved request was changed in place."""
-    return ("tickets were made for it already (%s), so it was approved once and then written over; put requests/%s.json "
-            "back as it was, or reject it, move its tickets to blocked and write a new request" % (", ".join(tids), rid))
+    return ("tickets were made for it already (%s), so it was approved once and then written over; put "
+            "requests/%s.json back as it was, or reject it, move its tickets to blocked and write a new request"
+            % (", ".join(tids), rid))
 
 
 def _left_over(rid, tickets, requests):
@@ -459,7 +461,7 @@ def validate_game(game_dir, catalog_root=None):
                             % (rid, tid, tid, "request_ref " + ", ".join(refs) if refs else "no request_ref", rid))
             claimed_elsewhere.add(tid)
         sup = req.get("supersedes")
-        if records.is_request_id(sup):
+        if records.is_request_id(sup) and sup != rid:
             # A superseded or rejected request is history: what it named may be gone.
             if sup in damaged:
                 pass  # reported once, as a file that cannot be used
@@ -467,8 +469,8 @@ def validate_game(game_dir, catalog_root=None):
                 if req.get("status") in ("draft", "approved"):
                     problems.append("%s: supersedes %s, which does not exist" % (rid, sup))
             elif approved and requests[sup].get("status") != "superseded":
-                problems.append("%s: supersedes %s, so %s must have status 'superseded'; run `request.py tickets %s` to "
-                                "finish that" % (rid, sup, sup, rid))
+                problems.append("%s: supersedes %s, so %s must have status 'superseded'; run `request.py tickets %s` "
+                                "to finish that" % (rid, sup, sup, rid))
         if not approved:
             continue
         if complete:

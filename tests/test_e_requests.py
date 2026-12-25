@@ -1129,6 +1129,10 @@ class RequestGameTests(unittest.TestCase):
             self.put(dict(DRAFT, supersedes=bad))
             self.assertEqual(request_schema.validate_game(self.game),
                              ["R-0002.json: 'supersedes' must be the id of a different request"], bad)
+        (self.game / "requests" / "R-0002.json").unlink()
+        self.approved(supersedes="R-0001")  # itself: `tickets` would refuse it, so that is no way out
+        self.assertEqual(request_schema.validate_game(self.game),
+                         ["R-0001.json: 'supersedes' must be the id of a different request"])
 
     def test_ticket_request_ref_must_name_a_request_that_exists(self):
         self.put(good_request(tickets=["T-0001"]))

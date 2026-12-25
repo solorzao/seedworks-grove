@@ -110,7 +110,6 @@ import map_schema  # noqa: E402
 import project_facts  # noqa: E402
 import records  # noqa: E402
 import request_schema  # noqa: E402
-import studio_events  # noqa: E402
 import ticket  # noqa: E402
 
 LAST_NUMBER = 9999
@@ -122,53 +121,33 @@ def _stop(message):
 
 
 def _shown(value):
-    """Text from a record as one line for the screen: without the characters that move the cursor or change its colour."""
+    """Text from a record as one line for the screen, without the characters that move the cursor or change colours."""
     return re.sub(r"[\x00-\x1f\x7f-\x9f]", lambda m: "\\x%02x" % ord(m.group()), records.one_line(value))
-
-
-def _games():
-    """What to say behind a folder that is no game: the games of this studio, as studio.json names them."""
-    listed = fc.load_studio_json().get("projects")
-    listed = [p for p in listed if isinstance(p, dict) and isinstance(p.get("path"), str)] if isinstance(listed, list) else []
-    return ". The games are: %s" % ", ".join(p["path"] for p in listed) if listed else ". studio.json names no game yet"
 
 
 def _is_game(project_dir, writes=False):
     """True when project_dir is the folder of a game; otherwise says so on stderr.
 
-    A command that writes takes only the game's own folder. A ticket's copy is thrown away one day, and a request made
-    there would get the number that another one gets in the game.
+    To read, a ticket's copy will do. But a copy is thrown away one day, and a request that was made in it would get the
+    number that another one gets in the game.
     """
-    try:
-        game = Path(project_dir).resolve() if str(project_dir).strip() else None
-        found = game is not None and game.is_dir()
-    except (OSError, ValueError, RuntimeError):  # RuntimeError: a link that leads back to itself
-        found = False
-    if not found:
-        _stop("%s is not a directory, so it cannot be a game%s" % (project_dir or "''", _games()))
-        return False
-    slug, tid = fc.copy_of(str(game)) if writes else (None, None)
-    if tid:
-        beside = Path(str(game).rsplit(".worktrees", 1)[0])
-        own = next((beside / name for name in (game.name, slug) if (beside / name / "game.json").is_file()), None)
-        if own and own.is_relative_to(fc.studio_root()):  # as it is written behind --project-dir
-            own = own.relative_to(fc.studio_root())
-        _stop("%s is the copy of %s, and requests are kept in the game's own folder%s"
-              % (project_dir, tid, ": " + own.as_posix() if own else ""))
-        return False
-    if not (game / "game.json").is_file():
-        _stop("%s is no game: it has no game.json%s" % (project_dir, _games()))
-        return False
-    return True
+    wrong = ticket.folder_problem(project_dir)
+    if wrong and not writes:
+        try:
+            folder = Path(project_dir).resolve()
+            if fc.copy_of(str(folder))[1] and (folder / "game.json").is_file():
+                return True
+        except (OSError, ValueError, RuntimeError):  # `wrong` says it
+            pass
+    if wrong:
+        _stop(wrong.replace("and a ticket is kept", "and a request is kept"))
+    return not wrong
 
 
 def _log(kind, summary, project_dir, data, status="info"):
-    """Write one event. Returns "", or a line for the screen when it is not in the log: what was done stands all the same."""
-    event = fc.emit(kind, summary, project=ticket.slug_of(project_dir), actor=fc.current_role(), status=status, data=data)
-    if hasattr(fc, "not_written"):
-        why = fc.not_written(event)
-    else:  # the shared base does not have it yet
-        why = None if event in studio_events.read_log(tool_calls=False)[0] else "%s could not be written" % fc.events_path()
+    """Write one event. Returns "", or a line for the screen when it is not in the log: what was done stands."""
+    why = fc.not_written(fc.emit(kind, summary, project=ticket.slug_of(project_dir), actor=fc.current_role(),
+                                 status=status, data=data))
     return "%s: this counts, but it is not in the event log: %s\n" % (data["request"], why) if why else ""
 
 
@@ -215,13 +194,7 @@ def _refuse(project_dir, rid, message, data=None):
 
 def _not_the_person(project_dir, rid, what):
     """None when this may be recorded as the person's own decision, else the exit code of the refusal (P6)."""
-    what = "%s of %s" % (what, rid)
-    if hasattr(fc, "not_the_person"):
-        why = fc.not_the_person(what)
-    else:  # the shared base does not have it yet
-        role = fc.current_role()
-        why = "here the role %r asks" % role if role != "human" else fc.guards_seen()
-        why = why and "%s is for the person alone, and %s" % (what, why)
+    why = fc.not_the_person("%s of %s" % (what, rid))
     return _refuse(project_dir, rid, why) if why else None
 
 
@@ -236,7 +209,7 @@ def _builder(project_dir, what):
 def _logged(project_dir):
     """The ids that the log's own events of this game speak of, since the game was begun."""
     slug, found = ticket.slug_of(project_dir), []
-    for event in studio_events.read_log(tool_calls=False)[0]:
+    for event in fc.read_log(tool_calls=False, quietly=True)[0]:
         if event.get("project") == slug:
             data = event.get("data")
             if event.get("type") == "project.created":
@@ -254,8 +227,8 @@ def next_id(project_dir):
     """
     named = [ref for text in request_schema.read_tickets(project_dir).values() if isinstance(text, str)
              for ref in records.request_refs(text)]
-    used = [rid for rid in request_schema.request_ids(project_dir) + named + _logged(project_dir) if records.is_request_id(rid)]
-    number = max([int(rid[2:]) for rid in used], default=0) + 1
+    used = request_schema.request_ids(project_dir) + named + _logged(project_dir)
+    number = max([int(rid[2:]) for rid in used if records.is_request_id(rid)], default=0) + 1
     return "R-%04d" % number if number <= LAST_NUMBER else None
 
 
@@ -710,7 +683,8 @@ def _make_tickets(project_dir, rid, path, req, raw):
     outcomes = [records.one_line(o["outcome"]) for o in missing]
     unlogged = _log("request.tickets_repaired",
                     "%s: tickets repaired: created %s; no longer lists %s; added %s"
-                    % (rid, ", ".join(created) or "none", ", ".join(gone) or "none", ", ".join(adopted) or "none"), project_dir,
+                    % (rid, ", ".join(created) or "none", ", ".join(gone) or "none", ", ".join(adopted) or "none"),
+                    project_dir,
                     {"request": rid, "created": created, "adopted": adopted, "unlisted": gone, "outcomes": outcomes})
     for tid, why in gone.items():
         print("%s: %s is listed but %s" % (rid, tid, why))
@@ -905,9 +879,11 @@ def topics(project_dir):
     """Print the catalog topics for this game's engine, with the words that lead to each."""
     if not _is_game(project_dir):
         return 1
-    engine = project_facts.gather(project_dir)[0].get("engine")
+    facts, problems = _facts(project_dir)
+    engine = facts.get("engine")
     if not catalog_schema._slug(engine):  # the catalog's own rule for a folder name
-        _stop("cannot tell which engine this game uses: game.json must state 'engine'")
+        _stop("cannot tell which engine this game uses: %s"
+              % (problems[0] if engine is None else "game.json must state 'engine'"))
         return 1
     try:
         paths = sorted((catalog_schema.CATALOG_ROOT / engine).glob("*.json"), key=lambda p: p.name)
@@ -936,11 +912,6 @@ def facts(project_dir):
 
 
 def main(argv=None):
-    for stream in (sys.stdout, sys.stderr):  # a console that cannot show a character must not raise
-        try:
-            stream.reconfigure(errors="backslashreplace")
-        except (AttributeError, ValueError, OSError):
-            pass
     ap = argparse.ArgumentParser(description="Request tool (C25).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("facts", "topics", "list"):
@@ -948,7 +919,8 @@ def main(argv=None):
     c = sub.add_parser("check")
     c.add_argument("--project-dir", required=True)
     c.add_argument("request", nargs="?", help="test this one request the way approve will")
-    c.add_argument("--fingerprint", action="store_true", help="also name the version that was read, for approve --expect")
+    c.add_argument("--fingerprint", action="store_true",
+                   help="also name the version that was read, for approve --expect")
     n = sub.add_parser("new")
     n.add_argument("--project-dir", required=True)
     n.add_argument("--ask", required=True)
