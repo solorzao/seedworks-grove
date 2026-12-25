@@ -272,6 +272,9 @@ def drift(game_dir):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if list(argv) in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return 0
     if len(argv) != 1:
         sys.stderr.write("usage: python tools/project_facts.py <game_dir>\n")
         return 2

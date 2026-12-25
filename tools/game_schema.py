@@ -19,6 +19,11 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ENGINES = ("godot",)
 RENDERERS = ("forward_plus", "mobile", "gl_compatibility")
 VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+# Godot names the folder of a player's data after the title. A folder with a longer name cannot be made, and on Windows
+# none with a line break, a tab or another character of this kind in its name. The last ones are halves of characters,
+# which Godot cannot read.
+TITLE_BYTES = 255
+NOT_IN_A_TITLE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]")
 
 # field -> one-line meaning. All are non-empty strings.
 REQUIRED = {
@@ -48,6 +53,13 @@ def validate(game):
             problems.append("game.json: '%s' must be a non-empty string" % field)
     if isinstance(game.get("slug"), str) and game["slug"].strip() and not SLUG_RE.match(game["slug"]):
         problems.append("game.json: 'slug' must be lowercase letters, digits and dashes")
+    title = game.get("title")
+    if isinstance(title, str) and title.strip():
+        if NOT_IN_A_TITLE.search(title):
+            problems.append("game.json: 'title' must be one line of text, without tabs or other control characters")
+        if len(title.encode("utf-8", "surrogatepass")) > TITLE_BYTES:
+            problems.append("game.json: 'title' must not be longer than %d bytes in UTF-8, or Godot cannot make the folder "
+                            "of a player's data, which it names after the title" % TITLE_BYTES)
     if isinstance(game.get("engine"), str) and game["engine"].strip() and game["engine"] not in ENGINES:
         problems.append("game.json: 'engine' must be one of: " + ", ".join(ENGINES))
     if isinstance(game.get("godot_version"), str) and game["godot_version"].strip() \

@@ -65,7 +65,7 @@
       "id": "ambient-and-skybox",
       "name": "Adjust the overall ambient light",
       "engine_name": "WorldEnvironment with an Environment: AmbientLightSource, AmbientLightColor and AmbientLightEnergy (3D); CanvasModulate (2D)",
-      "where": "In code in Assets/Game. In 3D: one WorldEnvironment node whose Environment has AmbientLightSource Color with an AmbientLightColor and an AmbientLightEnergy, or BackgroundMode Sky with a Sky that holds a ProceduralSkyMaterial, which then lights everything as well. In 2D: one CanvasModulate node; the color of everything drawn is multiplied by its Color, so white changes nothing and gray makes everything darker.",
+      "where": "In code in Assets/Game. In 3D: one WorldEnvironment node whose Environment has AmbientLightSource Color with an AmbientLightColor and an AmbientLightEnergy, or BackgroundMode Sky with a Sky that holds a ProceduralSkyMaterial, which then lights everything as well (how strongly, BackgroundEnergyMultiplier says). In 2D: one CanvasModulate node; the color of everything drawn is multiplied by its Color, so white changes nothing, gray makes everything darker, and values above 1 make it brighter. What is on a CanvasLayer, such as the score, stays as it is.",
       "cost": {"level": "none", "note": "A setting change with no runtime cost worth naming."},
       "fits": ["Everything is too dark or too bright overall.", "You want a quick, cheap improvement first."],
       "avoid_when": ["You need shadows or a sense of depth; ambient light has no direction."],
@@ -79,7 +79,7 @@
       "id": "realtime-lights",
       "name": "Realtime lights and shadows",
       "engine_name": "OmniLight3D, SpotLight3D or DirectionalLight3D with ShadowEnabled",
-      "where": "In code in Assets/Game: add an OmniLight3D (a lamp), a SpotLight3D (a torch) or a DirectionalLight3D (the sun), set LightColor, LightEnergy and OmniRange or SpotRange, and switch ShadowEnabled on, which is off at first. In the Mobile and Compatibility renderers no more than 8 lamps and 8 torches light one object. Never in Assets/Sim (check C7 forbids engine code there).",
+      "where": "In code in Assets/Game: add an OmniLight3D (a lamp), a SpotLight3D (a torch) or a DirectionalLight3D (the sun), set LightColor, LightEnergy and OmniRange or SpotRange, and switch ShadowEnabled on, which is off at first. In the Compatibility renderer a light gets much brighter by that, so set LightEnergy afterwards. In the Mobile and Compatibility renderers no more than 8 lamps and 8 torches light one object. Never in Assets/Sim (check C7 forbids engine code there).",
       "cost": {"level": "medium", "note": "Each realtime light with shadows is drawn again every frame. Cost grows with the number of lights and shadow-casting objects."},
       "fits": ["Lights or objects move during play.", "The level is created by code when the game starts.", "You need only a few lights."],
       "avoid_when": ["The weakest target machine has no graphics card and you want many lights.", "The game is drawn in 2D; these lights only reach 3D objects."],
@@ -95,7 +95,7 @@
       "id": "lights-2d",
       "name": "Lights and shadows for a game drawn in 2D",
       "engine_name": "PointLight2D or DirectionalLight2D, with LightOccluder2D for what casts a shadow",
-      "where": "In code in Assets/Game: first make everything darker with a CanvasModulate node, or the light has nothing to stand out from. Then add a PointLight2D (a lamp) or a DirectionalLight2D (the sun) and set Color and Energy. A PointLight2D shows nothing without a Texture, which gives its shape; a GradientTexture2D with Fill Radial, made in code, will do. For shadows switch ShadowEnabled on and give each thing that casts one a LightOccluder2D with an OccluderPolygon2D. Never in Assets/Sim (check C7 forbids engine code there).",
+      "where": "In code in Assets/Game: first make everything darker with a CanvasModulate node, or the light has nothing to stand out from. Then add a PointLight2D (a lamp) or a DirectionalLight2D (the sun) and set Color and Energy. A PointLight2D shows nothing without a Texture, which gives its shape; a GradientTexture2D with Fill Radial, made in code, will do. For shadows switch ShadowEnabled on and give each thing that casts one a LightOccluder2D with an OccluderPolygon2D. Write the points of its Polygon clockwise and set CullMode CounterClockwise, or the thing lies in its own shadow. Never in Assets/Sim (check C7 forbids engine code there).",
       "cost": {"level": "medium", "note": "Each light is worked out again every frame for everything it touches. Cost grows with the number of lights, their size on screen and the shadows."},
       "fits": ["The game is drawn in 2D and should have mood or depth.", "Lights or objects move during play."],
       "avoid_when": ["Everything has to be equally easy to see all the time.", "The game is made of 3D objects; these lights only reach what is drawn in 2D."],
@@ -125,7 +125,7 @@
       "id": "baked-gi",
       "name": "Baked lighting, with light that bounces between surfaces",
       "engine_name": "LightmapGI",
-      "where": "The level has to be a saved scene, which changes only through a script run by `python tools/godot_run.py edit <game> <script.gd>`. It holds a LightmapGI node beside the level's meshes, the meshes with GIMode Static and the lights with LightBakeMode Static. The baking itself is a button that a person presses in Godot's editor: open the scene, select the LightmapGI node and choose Bake Lightmaps above the picture.",
+      "where": "The level has to be a saved scene, which changes only through a script run by `python tools/godot_run.py edit <game> <script.gd>`. It holds a LightmapGI node beside the level's meshes. The meshes need GIMode Static, which they have at first, and a second set of texture coordinates (UV2), or they are left out without a word: AddUV2 makes them for a BoxMesh and its like, LightmapUnwrap() for an ArrayMesh, and the import setting Meshes > Light Baking > Static Lightmaps for a model from a file. The lights need LightBakeMode Static; a thing that moves then throws no shadow on the level. With Dynamic, which they have at first, it does, but only the light that bounces is baked and the lamp itself is still worked out while playing. The baking is a button that a person presses in Godot's editor: open the scene, select the LightmapGI node, choose Bake Lightmaps above the picture and save the scene. The .lmbake and .exr files that this writes beside the scene belong to the game.",
       "cost": {"level": "medium", "note": "Almost free while playing. The cost is bake time in the editor and memory for the lightmaps, and it must be re-baked when the level changes."},
       "fits": ["Lights never change during play.", "The level is laid out in a saved scene.", "It must run on weak machines."],
       "avoid_when": ["The level is created by code when the game starts; there is nothing saved in the editor to bake.", "Lights switch on and off or move."],
@@ -133,7 +133,7 @@
       "terms": ["baked", "global illumination", "lightmap"],
       "default_checks": [
         {"outcome": "Shadowed areas pick up soft light from nearby surfaces and are not flat black.", "check": "human", "evidence": "Playtest note with before and after screenshots."},
-        {"outcome": "The level is baked and no light in it is worked out while playing.", "check": "godot-test", "evidence": "A test in Godot that fails if the LightmapGI has no LightData or if any Light3D in the scene has another LightBakeMode than Static."}
+        {"outcome": "The whole level is baked, and with it every light in it.", "check": "godot-test", "evidence": "A test in Godot that fails if the LightmapGI has no LightData, if GetUserCount() of its LightData is smaller than the number of meshes with GIMode Static, or if any Light3D in the scene has another LightBakeMode than Static."}
       ]
     },
     {
@@ -155,7 +155,7 @@
       "id": "ambient-occlusion",
       "name": "Darken corners and the places where things touch",
       "engine_name": "SSAO, screen-space ambient occlusion (Environment.SsaoEnabled)",
-      "where": "In code in Assets/Game, on the Environment of the WorldEnvironment node: SsaoEnabled, then SsaoRadius (how far it reaches) and SsaoIntensity (how dark it gets).",
+      "where": "In code in Assets/Game, on the Environment of the WorldEnvironment node: SsaoEnabled, then SsaoRadius (how far it reaches) and SsaoIntensity (how dark it gets). In the Compatibility renderer next to nothing can be seen with the values that they have at first (1 and 2); there 4 and 16 look about as those do in Forward+.",
       "cost": {"level": "medium", "note": "Extra work on the whole picture every frame, more on a larger screen."},
       "fits": ["It looks flat, and things seem to float above the ground.", "The level is created by code when the game starts."],
       "avoid_when": ["The style is flat and bright on purpose.", "The game is drawn in 2D; this only reaches 3D objects."],
@@ -170,7 +170,7 @@
       "id": "post-processing",
       "name": "Finish the picture with color grading and glow",
       "engine_name": "Environment: GlowEnabled, AdjustmentEnabled (AdjustmentBrightness, AdjustmentContrast, AdjustmentSaturation) and TonemapMode",
-      "where": "In code in Assets/Game, on the Environment of the WorldEnvironment node: AdjustmentEnabled with AdjustmentContrast and AdjustmentSaturation for stronger colors, GlowEnabled with GlowIntensity and GlowHdrThreshold for bright things that shine, TonemapMode for how the brightest places are drawn. What is drawn in 2D is only reached when BackgroundMode is Canvas, and glows only when GlowHdrThreshold is below 1.",
+      "where": "In code in Assets/Game, on the Environment of the WorldEnvironment node: AdjustmentEnabled with AdjustmentContrast and AdjustmentSaturation for stronger colors, GlowEnabled with GlowIntensity and GlowHdrThreshold for bright things that shine, TonemapMode for how the brightest places are drawn. What is drawn in 2D is only reached when BackgroundMode is Canvas. It shines only when UseHdr2D is on for the window (GetWindow()) and it is drawn with a color above 1, such as new Color(2, 2, 1).",
       "cost": {"level": "low", "note": "Extra work on the whole picture every frame. Each effect you add costs more."},
       "fits": ["Colors look dull or washed out.", "You want a mood or a color style."],
       "avoid_when": ["The real problem is that areas are unlit; post-processing cannot add light."],
