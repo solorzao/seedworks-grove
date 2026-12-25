@@ -88,7 +88,7 @@ _BLANKS = re.compile(r"(?:[ \t]|\\\r?\n|\r(?=\n|\Z))+")
 _COMMENT = re.compile(r"#[^\n]*")
 _END = r"(?=[\s;|&()<>]|$)"
 _STOP = re.compile(r"(?:then|do|done|fi|elif|else|esac|\})" + _END)
-_BEGIN = re.compile(r"(?:if|while|until|for|select|case|function|time|coproc|!|\{|\[\[)" + _END)
+_BEGIN = re.compile(r"(?:if|while|until|for|select|case|function|time|!|\{|\[\[)" + _END)
 _TURN = re.compile(r"(\d+|\{\w+\})?(<<<|<<-|<<|<>|<&|<(?!\()|>>|>\||>&|>(?!\()|&>>|&>)")
 _ASSIGN = re.compile(r"([A-Za-z_]\w*)(\[[^\]\n]*\])?(\+?=)")
 _NAME = re.compile(r"[A-Za-z_]\w*")
@@ -268,14 +268,10 @@ class Bash:
     def compound(self, word):
         if word == "!":
             return self.command()
-        if word in ("time", "coproc"):
-            self.blanks()
-            while word == "time" and self.at(r"-p(?=\s)|--(?=\s)"):
-                self.i += 2
-                self.blanks()
-            if self.i >= self.n or self.text[self.i] in "\n;|&":
-                return ("list", [])
-            return self.command() if word == "time" else ("back", self.command())
+        if word == "time":
+            m = self.at(r"\s+-p(?=\s)")
+            self.i = m.end() if m else self.i
+            return self.command()
         if word == "{":
             node = ("group", self.some())
             self.eat("}")
@@ -491,10 +487,6 @@ class Bash:
                 node = self.nested()
                 self.eat(")")
                 parts.append(("p", node))
-            elif c == "(" and parts and parts[-1][:1] + parts[-1][2:] in (("s",), ("t", False)) and parts[-1][1][-1:] in tuple("?*+@!"):
-                self.i = self.closing(self.i)  # !(a|b) and the like: read as a pattern that fits anything
-                before = parts.pop()
-                parts += [(before[0], before[1][:-1], *before[2:])] * (len(before[1]) > 1) + [("s", "*")]
             elif c in "*?[]{},~":
                 parts.append(("s", c))
                 self.i += 1
@@ -510,15 +502,6 @@ class Bash:
             raise Unreadable("a ' has no end")
         start, self.i = self.i + 1, end + 1
         return ("t", self.text[start:end], True)
-
-    def closing(self, i):
-        """Where the bracket ends that opens at i."""
-        level = 0
-        for m in re.compile("[()]").finditer(self.text, i, self.n):
-            level += 1 if m.group() == "(" else -1
-            if level == 0:
-                return m.end()
-        raise Unreadable("')' is missing")
 
     def quoted(self, run, end=None):
         """The parts of a text in double quotes, up to the closing one, or of a here-document, up to end."""
@@ -578,42 +561,26 @@ class Bash:
             return ("c", node, quoted)
         if text.startswith("${", i, n):
             return self.braced(quoted)
-        if text.startswith("$[", i, n) and text.find("]", i, n) > 0:
-            self.i = text.find("]", i, n) + 1
-            return ("n", [], quoted)
         if not quoted and text.startswith("$'", i, n):
             m = re.compile(r"\$'((?:[^'\\]|\\.)*)'", re.S).match(text, i, n)
             if not m:
                 raise Unreadable("a ' has no end")
             self.i = m.end()
             return ("t", re.sub(r"\\(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|.)", _ansi, m.group(1), flags=re.S), True)
-        if not quoted and text.startswith('$"', i, n):  # a text to be translated
-            self.i = i + 1
-            return ("t", "", False)
         m = _NAME.match(text, i + 1, n) or _SPECIAL.match(text, i + 1, n)
         self.i = m.end() if m else i + 1
         return ("v", m.group(), None, None, None, quoted) if m else ("t", "$", True)
 
     def backquoted(self, quoted):
-        text, i, n = self.text, self.i, self.n
-        end = i + 1
-        while end < n and text[end] != "`":
-            end += 2 if text[end] == "\\" else 1
-        if end >= n:
+        """`commands`, read where they stand: a \\ in them is taken as it is anywhere else."""
+        m = re.compile(r"(?s)`((?:[^`\\]|\\.)*)`").match(self.text, self.i, self.n)
+        if not m:
             raise Unreadable("a ` has no end")
-        raw = text[i + 1:end]
-        inner = re.sub(r"\\([\\`$%s])" % ('"' if quoted else ""), r"\1", raw)
-        if inner == raw:  # nothing had to be taken out, so it is read where it stands
-            self.i, self.n = i + 1, end
-            node = self.nested()
-            wrong = "%r stands where a command should" % text[self.i:self.i + 12] if self.i < end else None
-        else:
-            inside = Bash(inner, self.clock, self.depth + 1)
-            node, wrong = inside.parse()
-            node = ("moved", node)
-        self.i, self.n = end + 1, n
+        before, self.i, self.n = self.n, m.start(1), m.end(1)
+        node = self.nested()
+        wrong, self.i, self.n = self.i < self.n, m.end(), before
         if wrong:
-            raise Unreadable(wrong)
+            raise Unreadable("the commands in `...` cannot be read")
         return ("c", node, quoted)
 
     def nested(self):
