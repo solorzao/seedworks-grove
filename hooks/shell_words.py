@@ -2537,7 +2537,8 @@ class Programs(Reader):
             if not has(found, "k", "keep") and "zst" not in call.name or has(found, "rm"):
                 self.write(name, call.world, "gone", self.folder(name, call.world))
             stem = re.sub(r"\.(?:gz|bz2|xz|lzma|zst)\Z", "", name)
-            self.write(last(found, "o") or (stem if stem != name else name + "." + PART), call.world)
+            packed = name + {"b": ".bz2", "x": ".xz", "z": ".zst"}.get(call.name[0], ".gz")
+            self.write(last(found, "o") or (stem if stem != name else packed), call.world)
         return None
 
     def p_picture(self, call):
