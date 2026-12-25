@@ -5,7 +5,7 @@ tools/game_map.py read the labels to say how far each part is; these tests cover
 them: tools/request_schema.py (the form), tools/request.py (`new --part`, approval) and
 tools/ticket.py and tools/experiment.py (the ticket's `part:` line).
 
-Each test works on a copy of templates/unity-game in a temp dir (the ToolBase of
+Each test works on a copy of templates/godot-game in a temp dir (the ToolBase of
 test_h_request_tool.py), so the real event log is never touched.
 """
 import contextlib
@@ -22,7 +22,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
-from test_a_factory import Base  # noqa: E402
+from studio_case import Base  # noqa: E402
 from test_e_requests import good_request  # noqa: E402
 from test_h_request_tool import ToolBase  # noqa: E402
 from test_k_experiment_tool import MEASURES, VARIANTS  # noqa: E402
