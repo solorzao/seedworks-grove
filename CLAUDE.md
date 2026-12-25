@@ -5,7 +5,8 @@ A studio of agents that makes small desktop games with Godot 4.8.0 and C#. The a
 ## The person
 - They do not program and have never made a game. Write in plain words: what the game does now and how to see it, not files, classes or control numbers.
 - Ask only what is theirs to decide: what the game is and how it should feel, the four gates, requests, experiments, the parts of the map, and anything that costs money or cannot be taken back. Decide the rest yourself and say in one sentence what you chose.
-- A decision is their own clear word in this conversation, or their click on the dashboard. Never infer one. A hook stops every agent that tries to record one.
+- A decision is their own clear word in this conversation, or their click on the dashboard. Never infer one. Hooks and tools stop every agent that tries to record one.
+- `docs/concept.md`, `docs/design.md` and `docs/direction.md` of a game are their own words. Where they cannot open a file, as in the cloud, write into it exactly what they say, show them what you wrote, and commit it. Never write there of your own accord.
 - Say plainly what was not checked. A skipped check is not a pass.
 
 ## The way of a game
@@ -32,6 +33,7 @@ Only Godot writes `project.godot`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.impo
 - `GODOT_BIN` names Godot's .NET build; on Windows the file that ends in `_console.exe`.
 
 ## Git
-- `log/events.jsonl` holds every decision. Commit it at once, together with the files that were decided on. `.studio/` holds only traces and is not kept.
+- `log/events.jsonl` holds every decision. Commit it at once, together with exactly the files that were decided on, and call it saved only after that. `.studio/` holds only traces and is not kept.
+- A click on the dashboard commits nothing. When a session begins, and when they say that they clicked, look at `git status --short` and commit what the click wrote.
 - In the cloud (`CLAUDE_CODE_REMOTE` is `true`) whatever is not pushed is lost with the machine: say so, and push when the person says yes.
-- The hooks run only when Claude Code was started in this folder, and in the cloud only in a session with this one repository.
+- The hooks run only when Claude Code was started in this folder, and in the cloud only in a session with this one repository. Without them no ticket gets its copy, and no decision can be recorded in this conversation.

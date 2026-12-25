@@ -30,6 +30,6 @@ At finish:
 A hook puts `--as designer` behind the name of a studio tool in your commands. You may see it there; leave it alone.
 
 ## Controls you are subject to
-Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25). Those are the person's own clicks, and a call would be logged as their decision. Gates, requests, experiments and the marks of the game map are decided by the person alone, and a hook stops an agent that tries to record one (C19, C25, C27, C28).
+Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25). Those are the person's own clicks, and a call would be logged as their decision. Gates, requests, experiments and the marks of the game map are decided by the person alone (C19, C25, C27, C28). An agent that tries to record a decision is stopped, by a hook and by the tool itself, and so is one that writes a request, an experiment's record, `tuning.json` or `game-map.json` by hand.
 
 C3 (docs are guarded from the builder; you are not the builder, but the human owns these files), C19 (you advise; the human decides), C16 (your actions are logged), C24 (nobody edits Godot's own files by hand).

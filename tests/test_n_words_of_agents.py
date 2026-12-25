@@ -15,6 +15,7 @@ import argparse
 import contextlib
 import io
 import json
+import os
 import re
 import runpy
 import shlex
@@ -28,6 +29,7 @@ from unittest import mock
 from studio_case import REPO, Base
 
 sys.path.insert(0, str(REPO / "hooks"))
+import factory_common  # noqa: E402
 import protect_tests  # noqa: E402
 import studio_events  # noqa: E402
 import ticket  # noqa: E402
@@ -87,7 +89,7 @@ for _name, _text in TEXTS.items():
 ELSEWHERE = {
     "sed -i", "cat >", "cd <copy>", "true",  # the shell
     "git diff <branch>...ticket/<slug>-T-####", "git log <branch>..ticket/<slug>-T-####", "git branch --show-current", "-C", "-C <game>", "cd",
-    'git clone -q . "<temp>/studio"', "git fetch", "git pull", "git switch <branch>", "git status --short",
+    'git clone -q . "<temp>/studio"', "git fetch", "git pull --autostash", "git switch -m <branch>", "git status --short",
     "CLAUDE_CODE_REMOTE",  # Claude Code sets it in a session in the cloud
     "<temp>/studio",  # /verify-template makes it, and throws it away
     "extends SceneTree", "static readonly", "StringName", "NodePath", 'GetNode("Score")', 'Input.IsActionPressed("jump")',  # Godot and C#
@@ -172,6 +174,7 @@ OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_comm
            "--request-ref": "ticket", "--without-godot": "worktree"}
 # Words that come with a file of another part.
 COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
+              "incomplete": "tools/studio_events.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md"}
 
 
@@ -191,6 +194,13 @@ class Words(Base):
         if not (REPO / name).is_file():
             self.missing(name)
         return read(name)
+
+    def text_with(self, name, piece):
+        """The text of a file that another part is about to change, once this piece is in it."""
+        said = self.text_of(name)
+        if piece not in said:
+            self.missing(f"`{piece}` in {name}")
+        return said
 
 
 # ------------------------------------------------------------ command lines
@@ -373,6 +383,11 @@ class WayTests(Words):
         self.assertIn("qa", worktree.MAY_LAND)
         self.assertEqual({"qa", "human", "builder"} & set(worktree.JUDGES), {"qa", "human"})
 
+    def test_the_builder_moves_its_ticket_where_its_file_says(self):
+        self.text_with("tools/ticket.py", "BUILDER_STAGES")
+        moved = {words[-1] for words, whole, span in tool_lines()["ticket"] if whole and words[0] == "move" and "builder" in SPANS[span]}
+        self.assertEqual(moved, set(ticket.BUILDER_STAGES))
+
 
 # ------------------------------------------------------------ names
 class NameTests(Words):
@@ -494,7 +509,7 @@ class TruthTests(Words):
             with self.subTest(span):
                 word = filled(span).rstrip(":").split("=")[0].split(": ")[-1].removeprefix("data.")
                 if span in COMES_WITH:
-                    self.assertIn(word, self.text_of(COMES_WITH[span]))
+                    self.text_with(COMES_WITH[span], word)
                 else:
                     self.assertTrue(self.in_code(word) or word in written, f"no code knows {word}, said in {', '.join(SPANS[span])}")
 
@@ -591,7 +606,7 @@ class GuardTests(Words):
                     if code:
                         stopped.add((name, re.search(r"--type (\S+)|$", line)[1]))
                     elif name in AGENTS and line.startswith("python tools/"):
-                        self.assertRegex(run, rf"^python tools/[a-z_]+\.py --as {name}(/T-0001)?( |$)")
+                        self.assertRegex(run, rf"^python tools/[a-z_]+\.py --as {name}(/T-\d{{4}})?( |$)")
                     else:
                         self.assertEqual(run, filled(line))
         self.assertEqual(stopped, {("producer", "gate.decided")})  # its file says so: /gate runs that line, after the person's answer
@@ -622,6 +637,28 @@ class GuardTests(Words):
                 {"tool_name": shell, "cwd": str(REPO), "tool_input": {"command": filled(line)}}, "T-0001")}
             self.assertEqual(through, last, shell)
 
+    def test_no_agent_writes_by_hand_what_the_person_has_decided(self):
+        decided = ("requests/R-0001.json", "experiments/E-0001.json", "Assets/tuning.json", "game-map.json")
+        if self.protected(decided[0], "qa") is None:
+            self.missing("the rule of the file guard that stops every agent there")
+        for name in decided:
+            for role in AGENTS:
+                self.assertIsNotNone(self.protected(name, role), (name, role))
+        for name in decided[:2]:  # the conversation writes a draft, and mends a broken record on the person's word
+            self.assertIsNone(self.protected(name, "human"), name)
+
+    def test_the_tools_too_stop_an_agent_that_records_a_decision(self):
+        self.text_with("tools/studio_events.py", "not_the_person(")
+        words = next(words for words, _, _ in tool_lines()["studio_events"] if "gate.decided" in words)
+        said = io.StringIO()
+        with mock.patch.dict(os.environ, STUDIO_ROLE="producer"), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            self.assertEqual(studio_events._cli([w.replace("approve|reject|kill", "approve") for w in words]), 1, said.getvalue())
+        self.assertIn("C19", said.getvalue())
+        self.assertEqual([event for event in self.log() if event["type"] == "gate.decided"], [])
+        for name in ("tools/request.py", "tools/experiment.py", "tools/game_map.py"):
+            with self.subTest(name):
+                self.text_with(name, "not_the_person(")
+
     def test_qa_may_write_its_tests_and_the_builder_may_not(self):
         for name in ("tests/tapes/bug.json", "tests/expected.json", "SimTests/Tests.cs", "Assets/Tests/BootTest.cs"):
             self.assertEqual((self.protected(name, "qa"), self.protected(name)), (None, "C5"), name)
@@ -637,7 +674,15 @@ class SaidTests(Words):
             with self.subTest(name):
                 said = TEXTS[name]
                 self.assertIn("Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25).", said)
-                self.assertIn("are decided by the person alone, and a hook stops an agent that tries to record one (C19, C25, C27, C28).", said)
+                self.assertIn("are decided by the person alone (C19, C25, C27, C28). An agent that tries to record a decision is stopped, by a hook and by the tool "
+                              "itself, and so is one that writes a request, an experiment's record, `tuning.json` or `game-map.json` by hand.", said)
+
+    def test_what_is_decided_is_committed_too(self):
+        """The line in the log is lost with the next machine, or with the next `git reset`, until git has it."""
+        for name, written in (("/gate", "--type gate.decided"), ("/playtest", "--type note"), ("/bug", "--type bug.reported"), ("/build", "T-0001 blocked`")):
+            with self.subTest(name):
+                self.assertRegex(TEXTS[name].split(written)[1], r"(?i)\bcommit .*`log/events\.jsonl`")
+        self.assertIn("A click on the dashboard commits nothing.", TEXTS["CLAUDE.md"])
 
     def test_every_agent_leaves_alone_what_the_hook_puts_into_its_commands(self):
         for name in AGENTS:
