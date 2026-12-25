@@ -1251,7 +1251,7 @@ class ForeignTests(TempFolder):
             self.assertRegex(self.ask(godot_run.amiss, err=err, out=out), said)
 
     def test_what_to_do_about_it(self):
-        with mock.patch.object(godot_run.Path, "cwd", return_value=self.tmp.resolve()):
+        with contextlib.chdir(self.tmp):
             self.assertIsNone(self.ask(godot_run.amiss))
             said = self.ask(godot_run.amiss, {"Assets/a.tres": "x"})
             self.assertTrue(said.startswith("not as Godot writes it: Assets/a.tres (there is '[resource]' where Godot writes 'x'). Only Godot writes such a file"), said)
