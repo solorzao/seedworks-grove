@@ -794,6 +794,7 @@ REAL = [
 
 # Programs of Python that stand in the command, behind python3 - <<'EOF'.
 REAL_PYTHON = [r"""
+from pathlib import Path
 for p in sorted(Path.cwd().rglob('*.txt')):
     if p.name.startswith('g') or p.suffix != '.txt':
         continue
@@ -820,6 +821,7 @@ for n in os.listdir():
     if n.endswith('.txt'):
         os.truncate(n, 1)
 """, r"""
+from pathlib import Path
 p: Path = Path('x')
 p.mkdir()
 n: str
