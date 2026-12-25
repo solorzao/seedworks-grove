@@ -92,6 +92,8 @@ class AskerTests(Base):
                 self.assertEqual((who.ticket, who.project), ("T-0002", "tetris"))
         who = self.ask("builder", cwd=one, command="cat %s/a" % two)
         self.assertEqual((who.ticket, who.project), ("T-0002", "tetris"))
+        who = self.ask("builder", tool="Write", cwd=one, file_path="/x/World.cs")  # in no copy: then the folder is all there is to go by
+        self.assertEqual((who.ticket, who.project), ("T-0001", "pong"))
         self.assertEqual(self.ask("builder", project=" pacman ", tool="Read", file_path=two + "/a").project, "pacman")
         self.assertEqual(self.ask(tool="Read", file_path=str(self.game / "a.cs")).project, "demo")  # no copy at all: whose folder it is
         self.assertEqual(self.ask(cwd=self.game / "docs", command="ls").project, "demo")

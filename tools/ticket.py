@@ -527,7 +527,7 @@ def move_ticket(project_dir, tid, stage, reason=None):
 def _move(project_dir, path, tid, stage, reason):
     """The move itself, for move_ticket, which holds the ticket's lock."""
     try:
-        text = records.raw_text(path)  # with the line ends and the mark at the front that it has: only the stage changes
+        text = records.raw_text(path)  # with the line ends that it has: only the stage changes
     except OSError as e:
         sys.stderr.write("%s cannot be read, so it was not moved: %s\n" % (tid, e))
         return 1
