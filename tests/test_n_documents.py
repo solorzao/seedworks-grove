@@ -63,6 +63,7 @@ ELSEWHERE = ("PLAN.md", "BootPlayModeTests.cs", "TuningSourceTests.cs", "Assets/
 NUMBERS = (
     (README, r"runs in Godot ([\d.]+) ", "studio.json", r'"godot_version": "([\d.]+)"'),
     (README, r"the \.NET (\d+) SDK", "templates/godot-game/SimTests/SimTests.csproj", r"<TargetFramework>net(\d+)\."),
+    (README, r"git (\d+)\.(\d+) or newer", "tools/worktree.py", r"(?m)^GIT_NEEDED = \((\d+), (\d+)\)"),
     (CONTROLS, r"(\d+) steps of play", "tools/checks.py", r'"--ticks=(\d+)"'),
     (CONTROLS, r"; (\d+) when that cannot be read", "hooks/budget_guard.py", r"(?m)^DEFAULT_BUDGET = (\d+)$"),
     (LAYOUT, r"its first (\d+) characters", "hooks/emit_event.py", r"(?m)^COMMAND_SHOWN = (\d+)\b"),
@@ -552,7 +553,8 @@ class LayoutTests(Case):
 
     def test_every_environment_variable(self):
         table = {name for r in rows(section(read(LAYOUT), "## The environment variables")) for name in spans(r[0])}
-        used = {name for name in variables() if not name.startswith(("DOTNET_", "MSBUILD", "PYTHON"))}  # for dotnet and Python
+        theirs = ("DOTNET_", "MSBUILD", "PYTHON", "GIT_", "LC_", "LANG")  # dotnet's, Python's, git's, and the language it answers in
+        used = {name for name in variables() if not name.startswith(theirs)}
         self.assertEqual(sorted(used - table), [])
         self.judge_when_all_is_here(["%s is in the table and in no file" % name for name in table - used])
 

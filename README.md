@@ -21,7 +21,8 @@ and was tested on Linux.
 
 ## What you need
 
-- [Claude Code](https://claude.com/claude-code) and git
+- [Claude Code](https://claude.com/claude-code)
+- git 2.38 or newer
 - Python 3.11 or newer, as `python`
 - the .NET 10 SDK
 - Godot 4.8.0, the **.NET** build. Unpack it anywhere and keep the folder together
