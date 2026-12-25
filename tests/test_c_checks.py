@@ -403,7 +403,7 @@ class C8WiringTests(unittest.TestCase):
 
     def test_fast_tier_only(self):
         (status, detail), r = self.c8()
-        self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok"))
+        self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok; not started in Godot"))
         self.assertEqual(r.calls, [(), ("--smoke", "--ticks=600")])
 
     def test_zero_simtests_is_a_fail(self):
@@ -434,11 +434,11 @@ class C8WiringTests(unittest.TestCase):
 
     def test_windows_line_ends_are_fine(self):
         (status, detail), _ = self.c8(tests_out="  PASS  a\r\nALL 15 TESTS PASSED\r\n", smoke_out="SMOKE OK ticks=600 seed=1 hash=ab\r\n")
-        self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok"))
+        self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok; not started in Godot"))
 
     def test_the_count_in_the_detail_is_the_runners_own_even_when_more_is_printed_after_it(self):
         (status, detail), _ = self.c8(tests_out="ALL 15 TESTS PASSED\nbye\n")
-        self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok"))
+        self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok; not started in Godot"))
 
     def test_failing_simtests_and_smoke_fail(self):
         (status, detail), _ = self.c8(tests_out="  FAIL  x\n1 of 15 TESTS FAILED\n", tests_code=1)
@@ -652,7 +652,7 @@ class CheckRunTests(unittest.TestCase):
         p = self.run_checks("--controls", "C8,C9")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertNotIn("99 tests", p.stdout)
-        self.assertRegex(p.stdout, r"all \d+ tests passed; smoke 600 ticks ok")
+        self.assertRegex(p.stdout, r"all \d+ tests passed; smoke 600 ticks ok; not started in Godot")
 
     def test_a_build_left_by_hand_is_not_taken_for_the_code_as_it_is(self):
         """MSBuild compiles again only what is newer than the last build, and that one may have let warnings through."""

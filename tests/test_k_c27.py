@@ -1337,20 +1337,20 @@ class TuningAwareChecksTests(GameCase):
 
     def test_smoke_without_a_tuning_file_is_as_before(self):
         r = stub_runner(self.game)
-        self.assertEqual(checks.check_c8(r, False), ("pass", "all 15 tests passed; smoke 600 ticks ok"))
+        self.assertEqual(checks.check_c8(r, False), ("pass", "all 15 tests passed; smoke 600 ticks ok; not started in Godot"))
         self.assertEqual(r.calls, [(), ("--smoke", "--ticks=600")])
 
     def test_smoke_uses_the_games_tuning_file_and_says_so(self):
         self.tuning(WINNER)
         r = stub_runner(self.game)
-        self.assertEqual(checks.check_c8(r, False), ("pass", "all 15 tests passed; smoke 600 ticks ok (game tuning)"))
+        self.assertEqual(checks.check_c8(r, False), ("pass", "all 15 tests passed; smoke 600 ticks ok (game tuning); not started in Godot"))
         self.assertEqual(r.calls, [(), ("--smoke", "--ticks=600", "--tuning=%s" % self.tuning_path)])
         self.assertTrue(Path(r.calls[1][2].split("=", 1)[1]).is_absolute())
 
     def test_a_folder_named_tuning_json_is_not_a_tuning_file(self):
         self.tuning_path.mkdir(parents=True)
         r = stub_runner(self.game)
-        self.assertEqual(checks.check_c8(r, False)[1], "all 15 tests passed; smoke 600 ticks ok")
+        self.assertEqual(checks.check_c8(r, False)[1], "all 15 tests passed; smoke 600 ticks ok; not started in Godot")
         self.assertEqual(r.calls[1], ("--smoke", "--ticks=600"))
 
     def test_skipped_godot_tier_still_says_game_tuning(self):
@@ -1664,7 +1664,7 @@ class RealRunTests(TemplateCopyCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         rows = [line.split()[0] for line in p.stdout.splitlines()[1:-1]]
         self.assertEqual(rows, ids)
-        self.assertRegex(p.stdout, r"(?m)^C8\s+boot smoke\s+PASS\s+.*smoke 600 ticks ok$")
+        self.assertRegex(p.stdout, r"(?m)^C8\s+boot smoke\s+PASS\s+.*smoke 600 ticks ok; not started in Godot$")
         self.assertRegex(p.stdout, r"(?m)^C27\s+experiment contract\s+PASS\s+no experiments; default values$")
         self.assertEqual(p.stdout.rstrip().splitlines()[-1], "RESULT: PASS")
 
@@ -1704,7 +1704,7 @@ class RealRunTests(TemplateCopyCase):
         self.assertEqual(json.loads((self.game / SAMPLE).read_text(encoding="utf-8-sig"))["tuning"], winner)
         p = self.run_checks("--controls", "C8,C27")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertRegex(p.stdout, r"(?m)^C8\s+boot smoke\s+PASS\s+.*smoke 600 ticks ok \(game tuning\)$")
+        self.assertRegex(p.stdout, r"(?m)^C8\s+boot smoke\s+PASS\s+.*smoke 600 ticks ok \(game tuning\); not started in Godot$")
         self.assertRegex(p.stdout, r"(?m)^C27\s+experiment contract\s+PASS\s+1 experiment valid \(1 decided\); "
                                    r"tuning matches E-0001$")
         # a tuning file the runner cannot use fails the smoke run rather than falling back to the defaults

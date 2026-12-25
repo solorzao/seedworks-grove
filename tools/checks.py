@@ -30,7 +30,7 @@ C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
     ran and every test passed: "godot 4.8.0: 4/4 boot tests". Before it is
     started, its built code is read (tools/godot_names.py): it fails when a
     place in it makes one of Godot's names while the game runs, which in Godot
-    4.8.0 can crash the game at random.
+    4.8.0 can crash the game at random. Without --godot a pass ends in "not started in Godot".
     For C7, C8 and C9 SimTests is built and run from SimTests.csproj alone. The
     files MSBuild and the compiler would take from the folders above it
     (Directory.Build.props, .targets and .rsp, Directory.Packages.props,
@@ -517,6 +517,8 @@ def check_c8(r: Runner, godot: bool) -> tuple[str, str]:
         if not ok:
             return "fail", detail
         parts.append(detail)
+    else:
+        parts.append("not started in Godot")
     return "pass", "; ".join(parts)
 
 

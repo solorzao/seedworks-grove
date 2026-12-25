@@ -132,7 +132,7 @@ def _experiment(eid, status, question, variants, table, **fields):
 def _checks(slug, run, **changed):
     """One run of checks.py as the log would show it: every control passes but the ones named."""
     said = {"C7": ("pass", "static gate", "build clean; lint clean (9 Sim files); game.json valid"),
-            "C8": ("pass", "boot smoke", "all 34 tests passed; smoke 600 ticks ok"),
+            "C8": ("pass", "boot smoke", "all 34 tests passed; smoke 600 ticks ok; not started in Godot"),
             "C9": ("pass", "determinism", "1 tape(s) x2 processes identical and match expected.json"),
             "C25": ("pass", "request contract", "3 catalog topics valid; 5 requests valid"),
             "C27": ("pass", "experiment contract", "3 experiments valid (1 ran, 1 decided, 1 abandoned)"),

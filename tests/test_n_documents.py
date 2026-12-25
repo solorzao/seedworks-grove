@@ -38,38 +38,7 @@ LAYOUT, SEAMS = "docs/layout.md", "docs/engine-seams.md"
 DOCUMENTS = (README, CONTROLS, PLAYBOOK, LAYOUT, SEAMS)
 
 WHO_ASKS = "tools/factory_common.py says def not_the_person("
-# Parts of the studio that are built at the same time as these documents. While one is not there, a test that needs it is
-# skipped and names it. Once it is there it is held like everything else. When all of them are there, make this an empty
-# tuple: test_nothing_is_still_to_come then says so.
-COMING = (
-    "CLAUDE.md", ".claude/settings.json", ".claude/agents/", ".claude/commands/build.md", ".claude/commands/bug.md",
-    ".claude/commands/experiment.md", ".claude/commands/gate.md", ".claude/commands/map.md",
-    ".claude/commands/new-game.md", ".claude/commands/playtest.md", ".claude/commands/request.md",
-    ".claude/commands/verify-template.md", ".claude/skills/refine-request/", ".claude/skills/run-experiment/",
-    ".claude/skills/walk-the-map/", "catalog/game-map.json", "catalog/godot/", "dashboard/",
-    "hooks/budget_guard.py", "hooks/emit_event.py", "hooks/shell_guard.py", "hooks/shell_words.py",
-    "tools/demo_events.py", "tools/demo_studio.py", "tools/experiment.py", "tools/game_map.py", "tools/godot_files.gd",
-    "tools/godot_names.cs", "tools/godot_names.py", "tools/godot_picture.gd", "tools/new_game.py", "tools/request.py",
-    "tools/studio_view.py", "tools/worktree.py",
-    "templates/godot-game/README.md", "templates/godot-game/.gitignore", "templates/godot-game/Assets/Editor/",
-    "templates/godot-game/bugs/", "templates/godot-game/tickets/", "templates/godot-game/requests/",
-    "templates/godot-game/experiments/", "templates/godot-game/docs/",
-    "tests/test_a_budget.py", "tests/test_a_emit.py", "tests/test_a_new_game.py", "tests/test_a_worktree.py",
-    "tests/test_b_server.py", "tests/test_e_catalog.py", "tests/test_f_project_facts.py",
-    "tests/test_g_ticket_links.py", "tests/test_godot_names.py", "tests/test_h_request_tool.py", "tests/test_i_c25.py",
-    "tests/test_j_hook_failclosed.py", "tests/test_k_c27.py", "tests/test_k_experiment_tool.py",
-    "tests/test_k_hook_experiments.py", "tests/test_l_c28.py", "tests/test_l_hook_map.py", "tests/test_l_map_schema.py",
-    "tests/test_l_map_tool.py", "tests/test_l_part_labels.py", "tests/test_m_dashboard.py", "tests/test_m_page.py",
-    "tests/test_m_ready_and_runs.py", "tests/test_n_settings.py", "tests/test_n_shell_guard.py",
-    "tests/test_n_words_of_agents.py",
-    "tools/godot_run.py edit", "tools/godot_run.py sync", WHO_ASKS,
-    "tools/experiment.py says not_the_person(", "tools/game_map.py says not_the_person(",
-    "tools/checks.py says DEFAULT = tuple(NAMES)", "tools/checks.py says not started in Godot",
-    ".claude/commands/build.md says bug.fixed", "tools/worktree.py says STUDIO_OWN",
-    "tools/factory_common.py says def own_game(", "hooks/protect_tests.py says C25",
-    "hooks/protect_tests.py says .lmbake", "hooks/protect_tests.py says .remap", "templates/godot-game/.gitignore says /bugs/*/",
-    "hooks/emit_event.py says PostToolBatch", ".claude/settings.json says PostToolBatch", "hooks/shell_guard.py says BY_HAND",
-)
+COMING = ()
 
 # Names that docs/engine-seams.md takes from Seedworks Studio or from Godot to compare with.
 ELSEWHERE = ("PLAN.md", "BootPlayModeTests.cs", "TuningSourceTests.cs", "Assets/Editor/StudioSetup.cs", "test_a_factory.py")
