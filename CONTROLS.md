@@ -108,8 +108,8 @@ somebody who sets out to deceive.
   What lies outside the studio, its games and their tickets' copies is nobody's: the builder may write there, also in
   a copy of the game that it made to try something.
 - **C12**: a builder belongs to the first ticket whose copy it writes in or that it names to a tool, for as long as
-  it lives. Every role but the builder can move a ticket to `done` with `tools/ticket.py`. Whoever moves a ticket on
-  that you gave up takes that back, also an agent.
+  it lives. Every role but the builder can move a ticket to `done` with `tools/ticket.py`, and can write by hand in a
+  ticket's file, also that you gave it up. Whoever moves a ticket on that you gave up takes that back, also an agent.
 - **C7, C8, C9** do not say that a game is fun, nor that it looks right. C8 starts the game without a window: it
   proves that the game runs, takes keys and saves a bug bundle. The unit tests run in the same program
   as the rules they test. C7 knows the usual ways to bend that program, not every way.

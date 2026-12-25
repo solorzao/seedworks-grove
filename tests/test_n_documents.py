@@ -621,6 +621,9 @@ class PromiseTests(studio_case.Base, Case):
         self.assertEqual({e["type"] for e in self.log()}, {"control.blocked"})
         self.assertIn("The tools that write down a decision of yours refuse everybody", flat(CONTROLS))
         self.assertIn("take the word of whoever gives the command, and so does C12 when you give a ticket up", flat(CONTROLS))
+        self.assertIn("Every role but the builder can move a ticket to `done` with `tools/ticket.py`, and can write by hand in a ticket's file, "
+                      "also that you gave it up", flat(CONTROLS))
+        self.assertEqual({self.refused(self.game / "tickets" / "T-0001.md", role) for role in factory_common.ACTORS if role != "builder"}, {None})
         self.assertIn("Nobody else may: a guard stops an agent that tries", flat(README))
 
     def test_what_a_run_without_godot_ends_in(self):
