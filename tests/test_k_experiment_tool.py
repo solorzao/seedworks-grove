@@ -1287,8 +1287,8 @@ class PlayFileTests(ToolBase):
         eid = self.ran()
         self.ok("shortlist", eid, "a")
         path = self.game.resolve() / ".studio" / "play" / "E-0001-a.json"
-        said = '%s\nPlay it: python tools/godot_run.py play "%s" --tuning "%s" --variant E-0001/a\n' % (
-            path, self.game.resolve(), path)
+        said = '%s\nPlay it: python %s play "%s" --tuning "%s" --variant E-0001/a\n' % (
+            path, ticket._as_typed(REPO / "tools" / "godot_run.py"), self.game.resolve(), path)
         self.assertEqual(self.ok("play-file", eid, "a"), said)
         self.assertTrue(Path(str(path)).is_absolute())
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), dict(DEFAULTS, ball_speed_per_hit=30))
@@ -1305,8 +1305,8 @@ class PlayFileTests(ToolBase):
                 with self.subTest(listed=listed, variant=variant):
                     path = folder / ("E-0001-%s.json" % variant)
                     self.assertEqual(self.ok("play-file", eid, variant), (
-                        '%s\nPlay it: python tools/godot_run.py play "%s" --tuning "%s" --variant E-0001/%s\n'
-                        % (path, self.game.resolve(), path, variant)))
+                        '%s\nPlay it: python %s play "%s" --tuning "%s" --variant E-0001/%s\n'
+                        % (path, ticket._as_typed(REPO / "tools" / "godot_run.py"), self.game.resolve(), path, variant)))
                     self.assertEqual(json.loads(path.read_text(encoding="utf-8")), numbers[variant])
         self.assertEqual({p.name: json.loads(p.read_text(encoding="utf-8")) for p in folder.iterdir()},
                          {"E-0001-%s.json" % variant: values for variant, values in numbers.items()})
