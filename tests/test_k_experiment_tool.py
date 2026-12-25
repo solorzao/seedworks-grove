@@ -3669,10 +3669,11 @@ class AbandonDecidedTests(ToolBase):
     def test_a_ticket_that_is_already_blocked_is_given_up_too(self):
         self.decided()
         self.assertEqual(self.call(ticket.move_ticket, self.game, "T-0001", "blocked")[0], 0)
-        was = self.read()
+        was, moves = self.read(), len(self.events_of("ticket.moved"))
         self.assertEqual(self.ok("abandon", "E-0001", "--reason", "its values are out of date"),
                          "E-0001: abandoned\nT-0001: blocked -> blocked (given up)\n")
         self.abandoned(was)
+        self.assertEqual([e["data"]["given_up"] for e in self.events_of("ticket.moved")[moves:]], [True])
         self.assertTrue(ticket.given_up(ticket.split_front_matter(self.ticket_text())[0]))
         self.assertEqual(self.ok("check"), "experiments ok\n")
 
