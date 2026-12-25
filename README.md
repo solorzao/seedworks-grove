@@ -42,7 +42,7 @@ claude
 
 `GODOT_BIN` is the path of Godot on your computer. Take the file whose name ends in `_console.exe`.
 Next time the second and the last line are enough. Always start `claude` in this folder: the guards only
-run there.
+run there. Claude Code asks once whether you trust the folder. Say yes, or the studio's settings do not count.
 
 To see that everything is in place:
 
