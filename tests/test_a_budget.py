@@ -268,6 +268,7 @@ class AfterTheCapTests(AgentBase):
             "It's \"done\": $(nothing) runs `here`.\nEOF\n)\"",
             'python tools/worktree.py save --project-dir games/pong T-0001 -m "one\n\ntwo"',
             "python tools/worktree.py save --project-dir games/pong T-0001 -m a\r\n",
+            "python tools/worktree.py save --project-dir games/pong T-0001 -m a --put-back",
         ],
         "PowerShell": [
             'python tools/worktree.py save --project-dir games/pong T-0001 -m "The paddle moves"',
@@ -281,9 +282,11 @@ class AfterTheCapTests(AgentBase):
             "ls", "", "   ", "cd games/pong", "git add -A && git commit -m a", "python tools/checks.py games/pong",
             "python tools/worktree.py save --project-dir games/pong T-0002 -m T-0001",  # another ticket
             "python tools/worktree.py save --project-dir games/pong T-00011 -m a",
+            "python tools/worktree.py save --force --project-dir games/pong T-0001 -m a",
             "python tools/worktree.py land --project-dir games/pong T-0001",
             "python tools/worktree.py remove --force --project-dir games/pong T-0001",
             "python tools/ticket.py move --project-dir games/pong T-0001 review",
+            "python tools/ticket.py move --project-dir games/pong T-0001 blocked --put-back",
             "python tools/ticket.py move --project-dir games/pong T-0002 blocked",
             "python tools/ticket.py new --project-dir games/pong --title blocked",
             "python games/pong/tools/ticket.py move --project-dir games/pong T-0001 blocked",  # not the studio's

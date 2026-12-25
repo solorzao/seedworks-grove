@@ -196,6 +196,8 @@ def ends_the_work(words, folder, ticket):
             words = words[1:]
         elif not word.startswith("--project-dir="):
             said.append(word)
+    if said[:1] == ["save"] and "--put-back" in said:  # `save` asks for it when the builder changed what it may not change
+        said.remove("--put-back")
     return (said == ["save", ticket] and is_tool(script, "worktree.py")
             or said == ["move", ticket, "blocked"] and is_tool(script, "ticket.py"))
 
