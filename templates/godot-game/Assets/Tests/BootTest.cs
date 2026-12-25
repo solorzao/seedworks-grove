@@ -69,7 +69,8 @@ namespace Game.Tests
             {
                 string results = Argument("--results=");
                 string run = Argument("--run=");
-                _dir = Path.GetFullPath(Directory.CreateTempSubdirectory("boot test ").FullName); // a blank in it on purpose: real paths have them
+                // A blank in it on purpose: real paths have them. Its whole name, as the game gives it back: Windows can shorten one (RUNNER~1).
+                _dir = Path.GetFullPath(Directory.CreateTempSubdirectory("boot test ").FullName);
                 await Frames(1); // before that Godot would set the size once more
                 Root.Size = new Vector2I(1280, 720); // without a window it is 64 x 64, and no button has room in that
                 List<string> lines = new List<string>();
@@ -502,7 +503,7 @@ namespace Game.Tests
             await Type("y");
             Check(!Asks("Only 200 characters fit."), "the note is called too long while it still fits");
             await Type("z");
-            Check(full.Text.Length == 200 && full.Text.EndsWith("xy"), "of a note with 201 characters are left " + full.Text.Length);
+            Check(full.Text.Length == 200 && full.Text.EndsWith("xy", StringComparison.Ordinal), "of a note with 201 characters are left " + full.Text.Length);
             Check(Asks("Only 200 characters fit."), "nothing says that a note is cut off");
         }
 
@@ -539,7 +540,7 @@ namespace Game.Tests
             Thread[] threads = Enumerable.Range(0, 4).Select(t => new Thread(() => { for (int i = 0; i < each; i++) LogBuffer.Add(t + ":" + i + ":\nand a second line"); })).ToArray();
             foreach (Thread thread in threads) thread.Start();
             foreach (Thread thread in threads) thread.Join();
-            string[] kept = LogBuffer.Snapshot().Where(message => message.EndsWith(":\nand a second line")).ToArray();
+            string[] kept = LogBuffer.Snapshot().Where(message => message.EndsWith(":\nand a second line", StringComparison.Ordinal)).ToArray();
             Check(kept.Length == 500, "the log holds " + kept.Length + " messages");
             for (int t = 0; t < 4; t++)
             {
