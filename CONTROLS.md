@@ -91,8 +91,9 @@ somebody who sets out to deceive.
   said yes. A password in a command is cut out when a word such as `password` or `token` stands before it,
   and otherwise not.
 - **C19, C25, C27, C28** take the word of whoever gives the command. The conversation you talk to writes down what
-  you said and is not stopped: it is told never to guess a yes. The dashboard answers only this
-  computer and refuses a request that comes from another page, but it cannot
+  you said and is not stopped: it is told never to guess a yes, and never to say QA's yes itself (C12: `verify`
+  typed there counts as yours). The dashboard answers only this computer and refuses a request that comes
+  from another page, but it cannot
   tell an agent's shell command from the person's click. The shell guard stops the agents it can see. A
   click counts only for what the page showed: when somebody changed it in between, it is refused.
 - **C21** plays again what the rules of the game did. A fault in the picture or in the keys leaves no trace in a
