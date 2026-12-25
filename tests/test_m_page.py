@@ -122,6 +122,9 @@ class TestPageFile(unittest.TestCase):
             self.assertRegex(self.page, r"=> unchanged\(find, shown, .*\) && send\(" + re.escape(about))
         self.assertIn('const now = waits("gate", slug, gate); return now && gateStop(now).shows; }, shown = JSON.stringify(shows);', self.made("gateCard"))
         self.assertIn("shows: [w, known, ", self.made("gateStop"))  # w has its `seen`, which covers the brief and the parts too
+        for more in ("s.checks.controls.map((c) => [c.id, c.status,", "s.checks.problems", "s.checks.bugs"):  # and `seen` does not cover these
+            self.assertIn(more, self.made("gateStop").split("shows: ")[1])
+        self.assertIn("if (JSON.stringify(find() || null) === shown) return true;", self.made("unchanged"))
         self.assertIn('key = [slug, gate, last ? last.ts : ""].join("/");', self.page)  # a note is for the round it was typed in
         self.assertIn('"said bad undecided", "This changed while you were reading.', self.page)  # gone once it is decided
 
@@ -136,7 +139,93 @@ class TestPageFile(unittest.TestCase):
         line = self.made("openLine")
         self.assertIn("if (was && !fresh && (was.shows === shown || was.read)) {", line)
         self.assertIn('"This changed while it was open here."', line)
+        self.assertIn("card.read = true;", self.made("looked"))
+        # `fresh` is for the one drawing that was asked for, also when that drew nothing: left up, the next news would exchange the card
+        self.assertIn("  fresh = false;", self.made("render").split("  for (const s of sections) {")[1].split("\n  }\n")[1])
+        self.assertNotIn("fresh", self.section("waiting"))
         self.assertIn("if (e.detail > 1 ", self.made("foot"))  # a question in place of a button: the second press of a double click
+
+    def test_a_new_visit_leaves_the_open_card_alone(self):
+        """After three hours the first key or click exchanged the open card: Enter on "Approve" approved another game's gate, and
+        what was typed was gone."""
+        hand = self.made("hand")
+        for name in ("chosen", "open", "held", "doubt", "fresh"):
+            self.assertNotRegex(hand, r"\b%s\b" % name)
+        # An answer that stood there goes, and leaves no line. Nobody has read the card that comes: no key and no click may fall on it.
+        steps = ["told = just, used = document.activeElement;", "firstLook = !lastLook;", "since = lastLook || new Date(now - 864e5).toISOString();", "if (told) putAway();",
+                 'if (past.length) path.classList.add("moved");', "past.length = 0;", "lastLook = new Date(now).toISOString();", "if (studio) render();",
+                 "if (told && (!used.isConnected || used === document.body)) {", 'toOpen("instant");', 'if (e.key === "Enter" || e.key === " ") e.preventDefault();',
+                 'if (path.matches(".moved")) setTimeout(() => path.classList.remove("moved"), 1000);', "if (now - before < 1e4 && lastLook) return;"]
+        self.assertEqual(sorted(steps, key=hand.index), steps)
+        self.assertIn('const h = byId("now-h") || byId("step-h");\n  if (h) toTop(h, behavior);', self.made("toOpen"))  # its head, and not a button
+        self.assertIn('addEventListener(kind, hand, { capture: true, passive: kind === "wheel" });', self.page)  # a passive one could not stop the key
+
+    def test_the_mouse_presses_nothing_that_came_under_it_by_itself(self):
+        """The lines over the open card went and it moved up, or a gate took the place of what the page suggests: a click that was
+        meant for the note, or for "Start that", approved a gate. And where only the click was stopped, the first space that was typed did."""
+        self.assertIn("\n.path.moved button { pointer-events: none; }", self.page)
+        self.assertIn(', path = byId("waiting").parentNode;\n', self.page)
+        follow = self.made("followPath")
+        steps = ['const idle = open === "next" && !chosen;', "if (idle && handy()) return;", "if (chosen || at(open) < 0) open = ", "  held = at(open) < 0 ? null : ", 'if (idle && held) path.classList.add("moved");']
+        self.assertEqual(sorted(steps, key=follow.index), steps)
+        self.assertEqual(self.page.count('classList.remove("moved")'), 1)  # a second after the hand is back, and not before
+
+    def test_the_times_on_an_open_card_follow_the_calendar(self):
+        """The card stays as it was read, and went on saying "waiting since 14:20" the next day."""
+        self.assertIn('\nconst timed = (cls, say) => { const node = el("span", "timed " + cls, say()); node.say = say; return node; };\n', self.page)
+        self.assertIn('\nconst onTime = (card) => { for (const t of card.querySelectorAll(".timed")) if (t.textContent !== t.say()) t.textContent = t.say(); return card; };\n', self.page)
+        self.assertIn("    aside(was, null);\n    onTime(was);\n", self.made("openLine"))
+        self.assertIn("else if (d.stays) { const card = onTime(drawnLine(open)); ", self.section("waiting"))  # its item is gone, and it still stands there
+        self.assertIn('since ? timed("since num", since) : null', self.made("band"))
+        self.assertIn('line("past/" + i, "past", p.head + when(p.ts), ', self.section("waiting"))  # nor does the line of what was settled stay as it was
+        for name in ("gateCard", "requestCard", "experimentCard", "buildCard", "aside"):  # each time that can stand on an open card is said by a function
+            card = self.made(name)
+            times = re.findall(r"\b(?:when|atTime|onDay)\(", card)
+            self.assertTrue(times, name)
+            self.assertEqual(len(re.findall(r'\(\) => (?:"[^"]*" \+ |capital\()?(?:when|atTime|onDay)\(', card)), len(times), name)
+
+    def test_the_time_beside_the_checks_is_true_for_all_of_them(self):
+        """While a new run went on, its first answer gave its time to the five old ones beside it."""
+        self.assertIn("const at = controls.map((c) => c.ts).filter(Boolean).sort()[0], ", self.made("gateCard"))
+        self.assertIn('seenBox("Checked", at ? timed("", () => "last run " + atTime(at)) : "", ', self.made("gateCard"))
+
+    def test_the_answer_to_the_last_round_makes_way_for_the_new_one(self):
+        """A gate that is asked for again has the same key as the answer that still stands there: "Decide" did nothing the first time."""
+        self.assertTrue(self.made("openCard").split("\n")[1].startswith("  if (just || (key !== open && gone())) putAway();"))
+
+    def test_a_note_that_was_typed_is_kept_until_it_is_sent(self):
+        """It was gone when the page was loaded again."""
+        start, keep = self.page.split('\nconst NOTES = "seedworks-grove/notes";\n')[1].split("\nfunction keepNote(key, text) {\n")
+        self.assertIn('JSON.parse(localStorage.getItem(NOTES))).filter(([, text]) => typeof text === "string")); } catch (e) { /*', start)  # where nothing may be kept, it lasts as long as the page
+        keep = keep.split("\n}\n")[0]
+        steps = ["delete drafts[key];", "if (text) drafts[key] = text;", ".slice(-20)", "try { localStorage.setItem(NOTES, JSON.stringify(drafts)); } catch (e) {"]  # the newest twenty
+        self.assertEqual(sorted(steps, key=keep.index), steps)
+        self.assertEqual(self.page.count("setItem(NOTES"), 1)
+        card = self.made("gateCard")
+        self.assertIn('note.value = drafts[key] || "";', card)
+        self.assertIn('note.addEventListener("input", () => { keepNote(key, note.value); ', card)
+        self.assertIn("note.key = key;", card)
+        self.assertIn('if (note) keepNote(note.key, "");', self.made("written"))  # a decision takes it out, also one whose answer came later
+
+    def test_a_note_that_is_full_says_so(self):
+        """The browser cuts what is longer, and says nothing."""
+        card = self.made("gateCard")
+        self.assertIn("note.maxLength = 5000;", card)
+        self.assertIn('full = el("small", "", "It is full."), filled = () => { full.hidden = note.value.length < note.maxLength; };', card)
+        self.assertEqual(card.count("filled();"), 2)  # when the card is drawn, and with each letter
+        self.assertIn('el("h3", "split", "A note, if you want to leave one", full)', card)
+
+    def test_it_says_whether_a_click_counted(self):
+        send = self.page.split("\nasync function send(")[1].split("\n}\n")[0]
+        self.assertIn('status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. '
+                      'If it still waits for you when the page is connected again, it did not: decide once more."', send)
+        self.assertIn('status >= 500 ? "That did not work. " + (where === onCard ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. '
+                      'If it says the same again, show this to Claude Code: " : "This was refused: "', send)
+        self.assertIn("const unsure = where === onCard && (status === 0 || status === 200 || status >= 500);", send)  # only the card goes when the record has the decision after all
+        self.assertIn("if (unsure) doubt = {", send)
+        # Beside "You sent back stage 2" it is not true any more that nothing was decided. A click that came too late keeps its words.
+        self.assertIn('el("p", "said f " + (good ? "good" : unsure ? "bad unsure" : "bad"), good ? text(answer) : bad);', send)
+        self.assertRegex(self.page, r"\n\.spot\.over \.decide, .*, \.spot\.over \.answer:has\(\.unsure\) \{ display: none; \}\n")
 
     def test_a_card_whose_item_is_gone_keeps_its_place(self):
         """Somebody else answered, or its file cannot be read for a moment. No other card's button may come under the hand."""
@@ -613,6 +702,10 @@ class TestPageFile(unittest.TestCase):
         shown = poll.split("  try {\n")[2].split("  } catch (e) {")[0]
         for line in ("if (studio) { choose(); render(); }", "showConnection(trouble, again);", "if (live) readOut();"):
             self.assertIn(line, shown)  # what throws there does not end the asking
+        last = poll.split("  } finally {")[1]  # nor what throws where that is said
+        steps = ["asking = false;", "setTimeout(poll, 3000);", "syncWrites();"]
+        self.assertEqual(sorted(steps, key=last.index), steps)
+        self.assertIn('el("div", "panel-body", ...body)), byId("live"));', self.made("openPanel"))  # the spoken line is not thrown away with what an open panel showed
         self.assertIn("older = answer.status === 404;", poll)  # a server from before this page
         words = self.made("showConnection")
         self.assertIn('" This page is as of " + when(asOf) + "."', words)  # with the day, once that is another one
