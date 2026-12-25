@@ -5,7 +5,7 @@ checks of tools/checks.py (C7 to C9) for exactly what lands. C1 (no copy for a t
 one that has lost what C1 asks for).
 Principles: P2 (who builds does not grade), P3 (enforce, don't ask), P4 (small reversible steps), P5 (evidence).
 
-  python tools/worktree.py create --project-dir <game> T-0001
+  python tools/worktree.py create --project-dir <game> T-0001 [--from-main]
   python tools/worktree.py save   --project-dir <game> T-0001 -m "what changed" [--put-back]
   python tools/worktree.py update --project-dir <game> T-0001 [--put-back]
   python tools/worktree.py verify --project-dir <game> T-0001
@@ -21,41 +21,47 @@ whole copy.
 
 create  makes the copy from the last commit. Refused when the studio's guards do not run in this session (C12), when the
         ticket was never ready (C1), and when something of the game is not committed, for the copy would lack it. A branch
-        that is still there with work that has not landed is taken up again.
+        that is still there with work that has not landed is taken up again. A copy whose making was cut off is made anew.
+        Where the event log knows of work that no branch here has, it was saved on another computer: then nothing is made, and
+        the line that brings it is given. --from-main begins without that work, and only the person says so.
 save    commits everything in the copy, for whoever asks (factory_common.current_role). Each file that changed is judged
         first, by hooks/protect_tests.py and for that role, however it was written: what a builder's own program wrote went
-        past the hooks and ends here. What only Godot writes (C24) may be saved, for tools/godot_run.py writes it; when such
-        a file lies in a folder that this role may not write, that folder's rule holds. In tickets/ the builder may fill in
-        the Evidence of its own ticket and nothing else. The commit ends with the lines Studio-Ticket and Studio-Role.
-        --put-back takes back what this role may not change, and saves the rest.
+        past the hooks and ends here. In tickets/ the builder may fill in the Evidence of its own ticket and nothing else. In
+        the stages review and qa the builder saves nothing: there somebody looks at what it has handed over. The commit ends
+        with the lines Studio-Ticket and Studio-Role. --put-back takes back what this role may not change, and saves the rest.
+        What .gitignore names is never saved, and is named.
 update  brings the main branch into the copy. Where both changed the same lines, the places are marked in the files, and
         whoever solves them saves. land does the same by itself as long as there is nothing to solve. --put-back takes back
         what was brought in and is not saved.
 verify  records the yes of qa, the reviewer or the person, for what is saved at that moment (event ticket.verified). What is
-        saved later has no yes, and to send the ticket back takes the yes back.
+        saved later has no yes, and to send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved
+        a file that is no test does not say yes to it, the person apart. And what qa or the person has saved for the ticket,
+        such as a test, has to be on its branch still.
 land    brings the ticket into the game, one ticket at a time; see `land` below. The builder may not (C12).
 list    shows each copy: the ticket's stage, whether all is saved, how far it is ahead of the main branch and behind it.
 remove  takes the copy away. Refused while it holds something that is not saved or has not landed. With --force the branch
-        stays when it has commits of its own, and what was not saved is kept for some weeks in a commit without a name.
-        While a program has a file of the copy open, all of it stays, and the same command does it later.
+        stays when it has commits of its own, and what was not saved is kept for some weeks in a commit without a name. While
+        a program has a file of the copy open, all of it stays, and the same command does it later.
+
+All that a ticket's branch has and the main branch has not lands with the ticket. So `verify` and `land` stop at work of
+another ticket, at a commit that no `save` has made, and at what a copy still holds of a main branch that was written anew
+("Squash and merge", git commit --amend), and name each commit and the way out (C12).
 
 A program that a builder writes and starts reaches past the hooks, and further than the ticket's copy: to what judges the
 ticket. So `verify` and `land` stop (C3) when the studio's own files (STUDIO_OWN below), or tests/, SimTests/ and Assets/ in
-the game's own folder, hold a change that is not committed.
+the game's own folder, hold a change that is not committed, and when the ticket itself asks for something else there than in
+the last commit. When it is only what `experiment.py apply` has written, they give the two lines that commit it.
 
 A ticket's stage is kept in the game's own folder and nowhere else (tools/ticket.py move). So `save` puts the stage line
-of a ticket in the copy back as it was, and Evidence written in the copy never meets another stage at the landing. And the
-checks of a landing see every ticket in the stage that it has there.
+of a ticket in the copy back as it was, and the checks of a landing see every ticket in the stage that it has there.
 
-Where the studio's guards do not run in a session, nobody can tell an agent from the person. There the builder's rules hold
-for everybody: no test is saved, nobody says yes, nothing lands.
-
-Every refusal ends with exit code 1 and says what to do next. Whatever stops a landing, the main branch and the files in
-the main folder are then as they were before.
+Every refusal ends with exit code 1 and says what to do next. Whatever stops a landing, the main branch and the main folder
+are then as they were before. After a closed console or a computer that went off the next command sees to that (`mend`).
 """
 import argparse
 import collections
 import contextlib
+import json
 import os
 import re
 import shutil
@@ -78,6 +84,7 @@ CHECKS = Path(__file__).resolve().parent / "checks.py"
 MAY_HAVE_A_COPY = ("ready", "building", "review", "qa")  # C1 was checked on the way to ready
 MAY_LAND = ("review", "qa")
 JUDGES = ("qa", "reviewer", "human")  # whose yes counts
+ONE_TICKET = ("builder", "qa", "reviewer")  # an agent in such a role keeps one ticket for as long as it lives
 ROUNDS = 3  # how often a landing begins again because the main branch has moved
 BESIDE = (".uid", ".import")  # what Godot writes beside a script and beside a picture, whoever made that
 # What judges a ticket and what every agent and every new game begins with; and of a game what it is tested by and made of.
@@ -85,31 +92,32 @@ STUDIO_OWN = ("hooks", "tools", "catalog", "templates", "dashboard", "tests", ".
 GAME_OWN = ("tests", "SimTests", "Assets")
 # In .claude, and never committed: what this person allowed for good, and a whole studio that Claude Code made to work in.
 NOT_KEPT = (".claude/settings.local.json", ".claude/worktrees/")
+APPLIED = ("Assets/tuning.json", "tests/expected.json", "tests/tapes/sample.json")  # what `experiment.py apply` writes of these
 LONG_PATHS = os.name == "nt"  # there many programs open no file whose path is longer than about 260 characters
 LONGEST = 240
 SHOWN = 10  # files named in a message
 GONE = ".gone-"  # so begins the name of a folder that was a copy and is to be deleted. No game's slug begins with a dot
-UNKNOWN = ("%s is no copy that git knows, so it was left alone. Look at what is in it, and delete it by hand when nothing "
-           "there is needed.")
 GIT_NEEDED = (2, 38)  # `git merge-tree --write-tree`
 GIT_LIMIT = 600  # seconds for one git command
 # Git takes these before it looks at the folder it is started in. They are set inside a git hook, and mean another place.
 _NOT_OURS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
              "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX")
-_BUSY = re.compile(r"(?:\.lock'?|could not lock config file .*): File exists")  # another git is at work there
+_LOCK = re.compile(r"(?:create '(.+)\.lock'|could not lock config file (.+)): File exists")  # another git has this, .lock
 _PAUSES = (0.05, 0.1, 0.2, 0.4, 0.8, 1.6)  # seconds
 _HELD = re.compile(r"Permission denied|Access is denied|used by another process|unable to unlink", re.I)
 _MARKS = re.compile(r"^(?:<{7}|>{7})(?: |$)", re.M)  # what git puts around a place that both sides changed
 _EVIDENCE = re.compile(r"^##[ \t]+Evidence[ \t]*$.*?(?=^##[ \t]|\Z)", re.S | re.M | re.I)  # as records.section_text reads it
 _NO_TEXT = re.compile("[\0\udc80-\udcff]")  # in what `git` below gave: bytes that no UTF-8 text has
 _ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
-_GENERATED = re.compile(r"/(?:bin|obj|\.godot)/")  # .gitignore leaves these out for good reason
+# What every build, every start and every editor makes anew. No other file that .gitignore names is passed over without a word.
+_GENERATED = re.compile(r"(?:SimTests/(?:bin|obj)|\.godot|\.studio|\.vs|\.vscode|\.idea)/|(?:.+/)?__pycache__/|.+\.pyc$")
+_BEGUN = "studio-forward.json"  # what `forward` is doing in a folder, for whoever finds it cut off there
 
 Said = collections.namedtuple("Said", "code out err")  # what a git command gave
 Place = collections.namedtuple("Place", "game slug shown top prefix common branch role why")  # see find_place
 Copy = collections.namedtuple("Copy", "ticket folder game branch")
 Change = collections.namedtuple("Change", "letter path mode id")  # A new, D gone, M or T changed; the new mode, the new id
-Commit = collections.namedtuple("Commit", "id parents says subject")  # says: the role in its last lines, or ""
+Commit = collections.namedtuple("Commit", "id parents ticket says subject")  # ticket, says: its last lines, or ""
 
 
 class Stop(Exception):
@@ -142,16 +150,10 @@ def asking():
     """
     role, unguarded = fc.current_role(), fc.guards_seen()
     if unguarded and role != "builder":
-        return "builder", " Nobody can tell here whether an agent asks or the person, so the builder's rules hold: %s." % (
-            unguarded.rstrip("."))
+        return "builder", ticket_tool.UNGUARDED % unguarded.rstrip(".")
     if role == "system":
         return "builder", " An agent that is none of the studio's is held to the builder's rules here."
     return role, fc.role_note()
-
-
-def printable(text):
-    """The text with each character that UTF-8 cannot hold as its escape. A file name on Linux may be any bytes."""
-    return str(text).encode("utf-8", "backslashreplace").decode("utf-8")
 
 
 def seen_from_studio(path):
@@ -163,8 +165,12 @@ def seen_from_studio(path):
 
 
 def as_typed(path):
-    text = seen_from_studio(path)
-    return text if re.fullmatch(r"[A-Za-z0-9_./:-]+", text) else '"%s"' % text
+    """A path as a command takes it that is typed in the studio's folder."""
+    return fc.typed(path, fc.studio_root())
+
+
+def typed(paths):
+    return " ".join(as_typed(path) for path in paths)
 
 
 def command(place, name, tid, more=""):
@@ -178,13 +184,9 @@ def in_game(place, path):
 
 def some(names):
     """The first names of a list, one in each line, and how many more there are."""
-    names = [printable(name) for name in names]
+    names = list(names)
     return "\n".join(["  " + name for name in names[:SHOWN]]
                      + (["  and %d more" % (len(names) - SHOWN)] if len(names) > SHOWN else []))
-
-
-def counted(n, noun):
-    return "%d %s%s" % (n, noun, "" if n == 1 else "s")
 
 
 # --------------------------------------------------------------------------- git
@@ -216,15 +218,36 @@ def git(folder, *words, given="", index=None, fine=(0,)):
             raise Stop("git could not be started: %s" % e)
         said = Said(ran.returncode, ran.stdout.decode("utf-8", "surrogateescape"),
                     ran.stderr.decode("utf-8", "replace").strip())
-        if fine is None or said.code in fine:
+        lock = _LOCK.search(said.err) if said.code else None  # another git is at work there
+        if not lock and (fine is None or said.code in fine):
             return said
-        if pause is None or not _BUSY.search(said.err):
+        if not lock or pause is None:
             break
         time.sleep(pause)
+    if fine is None:
+        return said
+    if lock:
+        raise Stop(told_locked(folder, Path(folder) / ((lock[1] or lock[2]) + ".lock")))
     raise Stop("git %s failed in %s:\n%s%s" % (
         words[0], folder, said.err or said.out.strip() or "exit code %s" % said.code,
         "\nAnother program may have the file open, such as Godot or an editor. Close it and run this again."
         if _HELD.search(said.err) else ""))
+
+
+def told_locked(folder, lock):
+    return ("git can do nothing in %s as long as this file is there:\n  %s\nAnother git is at work there, or one was killed "
+            "and has left it. Run this again in a minute. When the file is still there and nobody uses git, delete it."
+            % (folder, lock.as_posix()))
+
+
+def no_lock(folder, otherwise):
+    """Raise Stop, beginning with `otherwise`, when a git is at work in a folder, or was killed there and has left its lock file."""
+    lock = git_home(folder) / "index.lock"
+    for pause in _PAUSES + (0,):
+        if not lock.exists():
+            return
+        time.sleep(pause)
+    raise Stop("%s: %s" % (otherwise, told_locked(folder, lock)))
 
 
 def commit_of(folder, name):
@@ -328,12 +351,10 @@ def find_place(project_dir):
     main branch; role and why: see `asking`.
     """
     game = Path(project_dir).resolve()
-    slug, tid = fc.copy_of(str(game))
+    tid = fc.copy_of(str(game))[1]
     if tid:
-        beside = Path(str(game).rsplit(".worktrees", 1)[0])
-        own = [beside / name for name in (game.name, slug) if (beside / name / "game.json").is_file()]
-        raise Stop("%s is the copy of %s. Give the game's own folder%s."
-                   % (game, tid, ": " + as_typed(own[0]) if own else ""))
+        own = fc.own_game(game)
+        raise Stop("%s is the copy of %s. Give the game's own folder%s." % (game, tid, ": " + as_typed(own) if own else ""))
     if not (game / "game.json").is_file():
         raise Stop("%s is no game: it has no game.json." % game)
     slug = slug_of(game)
@@ -352,15 +373,12 @@ def find_place(project_dir):
     if commit_of(game, "HEAD") is None:
         raise Stop("nothing is committed in %s yet, and a copy is made from the last commit. Commit the game first: "
                    "git add -A, then git commit." % top)
-    branch = branch_of(game)
-    if not branch:
-        begun = under_way(game)
-        raise Stop("%s is on no branch%s, so there is nothing a ticket could land on. %s" % (
-            top, ", for a git %s has not ended" % begun if begun else " (git calls that a detached HEAD)",
-            "End it first." if begun else "Go to the branch first: git switch <branch>."))
-    if re.fullmatch(r"ticket/.+-T-[0-9]+", branch):
-        raise Stop("%s is on %s, which is the branch of a ticket. What lands there is not in the game. Go back first:  "
-                   "git -C %s switch -" % (top, branch, as_typed(top)))
+    branch, begun = branch_of(game), under_way(game)
+    if not branch or re.fullmatch(r"ticket/.+-T-[0-9]+", branch):
+        raise Stop("%s is on %s. What lands there is not in the game. %s  git -C %s %s" % (
+            top, branch + ", which is the branch of a ticket" if branch else "no branch (git calls that a detached HEAD)",
+            "A git %s has not ended there. End it, or take it back:" % begun if begun else "Go back to the branch:", as_typed(top),
+            begun + " --abort" if begun else "switch -"))
     return Place(game, slug, as_typed(game), Path(top), prefix, Path(common), branch, *asking())
 
 
@@ -381,8 +399,6 @@ def read_ticket(place, tid):
         return records.split_front_matter(records.read_text(path))
     except FileNotFoundError:
         raise Stop("there is no ticket %s: %s is missing." % (tid, path))
-    except OSError as e:
-        raise Stop("%s cannot be read: %s" % (tid, e))
 
 
 def stage_of(place, tid):
@@ -394,20 +410,27 @@ def with_stage(text, stage):
     return records.set_front_matter(text, "stage", stage) or text
 
 
+def log_in(place):
+    """The path of the event log in the repository of a game, or "" for a repository of its own: there the log is the studio's."""
+    try:
+        return Path(fc.events_path()).resolve().relative_to(place.top.resolve()).as_posix()
+    except ValueError:
+        return ""
+
+
 def is_ticket(place, path):
     return re.fullmatch(re.escape(place.prefix) + r"tickets/T-[0-9]+\.md", path) is not None
 
 
-def worktrees(place):
-    """{folder: {word: what stands behind it}} of every worktree that git knows here, also of one whose folder is gone."""
-    said = git(place.top, "worktree", "list", "--porcelain", "-z").out
-    found = [dict(line.partition(" ")[::2] for line in entry.split("\0") if line) for entry in said.split("\0\0")]
-    return {Path(facts["worktree"]).resolve(): facts for facts in found if facts}
-
-
 def known_folders(place):
-    """{folder: branch} of the same."""
-    return {folder: facts.get("branch", "").replace("refs/heads/", "", 1) for folder, facts in worktrees(place).items()}
+    """The folder of every worktree that git knows here, also of one whose folder is gone."""
+    said = git(place.top, "worktree", "list", "--porcelain", "-z").out
+    return {Path(line[len("worktree "):]).resolve() for line in said.split("\0") if line.startswith("worktree ")}
+
+
+def being_made(place, copy):
+    """The path of a file that is there from the beginning of the making of a copy to its end, beside what all copies share."""
+    return place.common / ("studio-making-" + copy.folder.name)
 
 
 def open_copy(place, tid):
@@ -417,36 +440,34 @@ def open_copy(place, tid):
         left = commit_of(place.top, "refs/heads/" + copy.branch)
         raise Stop("%s has no copy.%s Make one: %s" % (tid, " Its branch %s is still there, and create goes on from it."
                                                        % copy.branch if left else "", command(place, "create", tid)))
+    if being_made(place, copy).exists():
+        raise Stop("the copy of %s is not whole. It is being made at this moment, or its making was cut off. This makes it whole: "
+                   " %s" % (tid, command(place, "create", tid)))
     said = git(copy.folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", fine=(0, 128)).out
     top, common = (said.split("\n") + ["", ""])[:2]
     if not _same(top, copy.folder) or not _same(common, place.common):  # git would answer for the studio around it
-        raise Stop("%s is no copy that git knows. Look at what is in it. When nothing there is needed, delete the folder "
-                   "and run create again." % copy.folder)
-    if not git(copy.folder, "ls-files", "-z").out:
-        raise Stop("the copy of %s is not whole: its making was cut off. Take it away and make it again: %s"
-                   % (tid, command(place, "remove", tid, " --force")))
-    begun = under_way(copy.folder)
+        raise Stop("%s is no copy that git knows. When the studio's folder was moved (and not copied), this makes git find it again:  "
+                   "git -C %s worktree repair %s\nWhen that does not help, look at what is in it, and delete it by hand when nothing "
+                   "there is needed."
+                   % (copy.folder, as_typed(place.top), fc.typed(copy.folder, place.top)))
+    mend(place, copy.folder)
+    begun, branch, at = under_way(copy.folder), branch_of(copy.folder), as_typed(copy.folder)
     if begun and begun != "merge":
         raise Stop("a git %s was begun in the copy of %s and has not ended. End it, or take it back: git -C %s %s --abort"
-                   % (begun, tid, as_typed(copy.folder), begun))
-    branch = branch_of(copy.folder)
+                   % (begun, tid, at, begun))
     if branch != copy.branch:
-        raise Stop("the copy of %s is on %s and not on its own. Go back there: git -C %s switch %s"
-                   % (tid, "the branch " + branch if branch else "no branch", as_typed(copy.folder), copy.branch))
+        raise Stop("the copy of %s is on %s and not on its own. This shows what was committed there:  git -C %s log --oneline %s..HEAD\n"
+                   "Then go back:  git -C %s switch %s" % (tid, "the branch " + branch if branch else "no branch", at, copy.branch,
+                                                           at, copy.branch))
     return copy
 
 
-def unsaved(place, copy):
-    """{path: two letters} of what is in the copy and not saved.
-
-    When somebody put a file into the copy outside the game's folder and took it away again, git goes on missing the file
-    that the repository has at that place. Then it is told once more that this copy never held it.
-    """
-    found = changes(copy.folder)
-    if place.prefix and any(state[1] == "D" and not path.startswith(place.prefix) for path, state in found.items()):
-        git(copy.folder, "sparse-checkout", "reapply")
-        found = changes(copy.folder)
-    return found
+def left_out(place, copy):
+    """What lies in the game in a copy and is never saved, because .gitignore names it: files, and whole folders with a / at the
+    end. What every build makes anew does not count."""
+    said = git(copy.folder, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignored=matching")
+    found = [entry[3:] for entry in said.out.split("\0") if entry.startswith("!! " + place.prefix)]
+    return [path for path in found if not _GENERATED.match(in_game(place, path))]
 
 
 def settled_copy(place, tid, so):
@@ -457,7 +478,7 @@ def settled_copy(place, tid, so):
         raise Stop("%s was brought into the copy of %s and that is not saved yet, so %s. Solve what is marked in the files, "
                    "then:  %s\nOr take it back:  %s"
                    % (place.branch, tid, so, how, command(place, "update", tid, " --put-back")))
-    left = unsaved(place, copy)
+    left = changes(copy.folder)
     if left:
         raise Stop("not everything in the copy of %s is saved, so %s:\n%s\nWhoever wrote it saves it: %s"
                    % (tid, so, some(in_game(place, path) for path in left), how))
@@ -491,7 +512,7 @@ def _judge(place, copy, role, old, new, change):
     file = copy.folder / change.path
     said = protect_tests.decide(str(file), role, str(copy.folder))
     if said and said[0] == "C24":
-        # tools/godot_run.py lets Godot write its files, and tools/checks.py --godot judges them. Their folder still counts.
+        # tools/godot_run.py lets Godot write its files, and tools/checks.py --godot finds a broken one. Their folder still counts.
         said = protect_tests.decide(str(file.with_name("x")), role, str(copy.folder))
         if said and said[0] == "C24":
             return "C24", ("Godot makes the folder .godot anew on every computer, so it is never saved. .gitignore has to "
@@ -528,7 +549,7 @@ def told_off(place, found):
     lines, rules = [], {}
     for control, change, reason in found:
         lines.append("%-4s %-8s %s" % (control, word.get(change.letter, "changed"), in_game(place, change.path)))
-        rules.setdefault(control, "%s %s" % (printable(in_game(place, change.path)), reason) if control == "C12" else reason)
+        rules.setdefault(control, "%s %s" % (in_game(place, change.path), reason) if control == "C12" else reason)
     return "\n".join([some(lines)] + list(rules.values()))
 
 
@@ -536,10 +557,7 @@ def told_off(place, found):
 def kept_events(place):
     """The events of this game, in the order of time. What stands there from before the game was made belongs to an older
     game of that name."""
-    try:
-        events = [e for e in studio_events.read_log(tool_calls=False)[0] if e.get("project") == place.slug]
-    except OSError as e:
-        raise Stop("the event log cannot be read: %s" % e)
+    events = [e for e in studio_events.read_log(tool_calls=False)[0] if e.get("project") == place.slug]
     return events[max((at for at, e in enumerate(events) if e.get("type") == "project.created"), default=0):]
 
 
@@ -550,65 +568,37 @@ def data_of(event):
 
 def note(place, tid, kind, summary, **data):
     """Write one line about a ticket into the event log. fc.not_written says whether the event that this returns is there."""
-    for key, value in data.items():
-        if isinstance(value, (list, str)):
-            data[key] = [printable(v) for v in value] if isinstance(value, list) else printable(value)
-    return fc.emit(kind, "%s: %s" % (tid, printable(summary)), project=place.slug, actor=place.role, ticket=tid,
-                   control="C12", data=data)
+    return fc.emit(kind, "%s: %s" % (tid, summary), project=place.slug, actor=place.role, ticket=tid, control="C12", data=data)
 
 
-def saved_by(place):
-    """{commit: the role that `save` made it for}, as the event log has it."""
-    return {data_of(e).get("commit"): e.get("actor") for e in kept_events(place) if e.get("type") == "ticket.saved"}
+def saves(place):
+    """{commit: the event that `save` wrote for it}."""
+    return {str(data_of(e).get("commit")): e for e in kept_events(place) if e.get("type") == "ticket.saved"}
 
 
 # --------------------------------------------------------------------------- the commits of a ticket
-def made_from(place, tid):
-    """The commits of the main branch that a ticket's copy was made from, as far as they are here."""
-    found = dict.fromkeys(str(data_of(e).get("commit")) for e in kept_events(place) if e.get("type") == "ticket.copied"
-                          and e.get("ticket") == tid and e.get("actor") not in ("builder", "system"))
-    return [commit for commit in found if _ID.fullmatch(commit) and commit_of(place.top, commit) == commit]
-
-
-def own_commits(place, tid, tip, *seen):
-    """[Commit] of a ticket, oldest first: what is in `tip`, and in none of the commits `seen` (the main branch).
-
-    What the main branch held when the copy was made is not the ticket's either. The main branch may have the same work in
-    other commits since then: "Squash and merge" on GitHub does that, and `git pull --rebase`.
-    """
+def own_commits(place, tip, *seen):
+    """[Commit] of what `tip` holds and none of `seen` does, oldest first."""
     said = git(place.top, "log", "--no-show-signature", "--reverse", "--topo-order",
-               "--format=%H%x1f%P%x1f%(trailers:key=Studio-Role,valueonly,separator=%x2C)%x1f%s%x1e",
-               tip, "--not", *seen, *made_from(place, tid))
+               "--format=%H%x1f%P%x1f%(trailers:key=Studio-Ticket,valueonly,separator=%x2C)%x1f"
+               "%(trailers:key=Studio-Role,valueonly,separator=%x2C)%x1f%s%x1e", tip, "--not", *seen)
     found = []
     for entry in said.out.split("\x1e"):
-        parts = entry.strip("\r\n").split("\x1f", 3)
-        if len(parts) == 4:
-            found.append(Commit(parts[0], parts[1].split(), parts[2].strip().lower(), parts[3]))
+        parts = entry.strip("\r\n").split("\x1f", 4)
+        if len(parts) == 5:
+            found.append(Commit(parts[0], parts[1].split(), parts[2].strip(), parts[3].strip().lower(), parts[4]))
     return found
 
 
-def brought_in(place, tid, ours, theirs):
-    """The commit that git gets when the main branch, `theirs`, comes into a ticket's branch, `ours`: most often `theirs`.
-
-    "Squash and merge" on GitHub and `git pull --rebase` write what the main branch had when the copy was made into other
-    commits. Git would then compare both sides with how it was before all of that, and stop wherever it has gone on since.
-    So it is told that the main branch follows the commit that the copy was made from. Not so when the main branch has
-    nothing of that work in one of the files: then that work is not in there, and comes with the ticket.
-    """
-    for old in reversed(made_from(place, tid)):
-        if holds(place.top, ours, old) and not holds(place.top, theirs, old):
-            begin = git(place.top, "merge-base", old, theirs, fine=(0, 1)).out.strip()
-            has = {change.path for change in between(place.top, begin, theirs)} if begin else ()
-            if begin and all(change.path in has for change in between(place.top, begin, old)):
-                return git(place.top, "commit-tree", theirs + "^{tree}", "-p", old, "-m", "as if it followed").out.strip()
-    return theirs
+def begun_at(place, tip, main):
+    """The state of the main branch that a commit of a ticket goes on from: the newest that is in both."""
+    return (git(place.top, "merge-base", main, tip, fine=(0, 1)).out.split() or [main])[0]
 
 
-def merged(place, tid, ours, theirs):
-    """(tree, [files]) of bringing the main branch into a ticket's. The files are those in which both changed the same
-    lines: in the tree they hold both versions, with git's marks around them. No branch and no file is touched."""
-    said = git(place.top, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours,
-               brought_in(place, tid, ours, theirs), fine=(0, 1))
+def merged(place, ours, theirs):
+    """(tree, [files]) of bringing two commits together. The files are those in which both changed the same lines: in the tree they
+    hold both versions, with git's marks around them. No branch and no file is touched."""
+    said = git(place.top, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours, theirs, fine=(0, 1))
     names = said.out.split("\0")
     if not _ID.fullmatch(names[0]):  # it ends with 1 for a conflict, and for a name that is no commit too
         raise Stop("git could not bring %s and %s together: %s" % (ours[:7], theirs[:7], said.err or "it does not say why"))
@@ -620,144 +610,227 @@ def named(commits):
     return some('%s "%s"' % (commit.id[:7], commit.subject[:70]) for commit in commits)
 
 
-def is_plain_merge(place, tid, commit, main):
+def is_plain_merge(place, commit, main):
     """True for a merge that brought the main branch in and in which nobody decided anything: git makes the same again."""
     if len(commit.parents) != 2 or not holds(place.top, main, commit.parents[1]):
         return False
-    tree, both = merged(place, tid, *commit.parents)
+    tree, both = merged(place, *commit.parents)
     return not both and tree == tree_of(place.top, commit.id)
 
 
-def wrong_commits(place, copy, commits):
-    """[(Commit, the role it counts for, what `judge` found)] of the commits that hold what their author may not change.
+def role_for(commit, saved):
+    """The role that a commit counts for. The one in its last line counts only when the event log knows that `save` made it for
+    that role. Any other commit counts as the builder's: whoever commits by hand can write any line into it."""
+    known = commit.id in saved and saved[commit.id].get("actor") == commit.says and commit.says in fc.ACTORS
+    return commit.says if known else "builder"
 
-    A commit counts for the role in its last line only when the event log knows that `save` made it for that role. Any other
-    counts as the builder's: whoever commits by hand can write any line into it. A merge is judged by what it holds beyond
-    what git itself makes of the two sides.
-    """
-    saved, found = saved_by(place), []
-    for commit in commits:
-        role = commit.says if commit.says in fc.ACTORS and saved.get(commit.id) == commit.says else "builder"
-        if len(commit.parents) == 2:
-            before = merged(place, copy.ticket, *commit.parents)[0]
-        elif commit.parents:  # of a merge of three or more, all that the others brought counts
-            before = commit.parents[0]
+
+def before(place, commit, main):
+    """The commit or tree with which a commit of a ticket is compared. For a merge that is what git itself makes of the two
+    sides: what it holds beyond that is its author's."""
+    if len(commit.parents) == 2:
+        return merged(place, *commit.parents)[0]
+    return commit.parents[0] if commit.parents else main
+
+
+def all_allowed(place, copy, own, main, otherwise):
+    """Raise Blocked, beginning with `otherwise`, when a commit on the ticket's branch holds what its author may not change, or is not
+    known to be this ticket's: work of another one, or what was in the main branch before that was written anew."""
+    saved, lines, wrong, ids = saves(place), [], [], []
+    for commit in own:
+        if is_plain_merge(place, commit, main):
+            continue
+        role = role_for(commit, saved)  # and the ticket: as the event log has it, else as its last lines say
+        tid = str(saved[commit.id].get("ticket")) if commit.id in saved else commit.ticket
+        if tid not in ("", copy.ticket):
+            found, whose = [], "work of %s, and %s does not have it" % (tid, place.branch)
         else:
-            before = git(copy.folder, "hash-object", "-t", "tree", "--stdin").out.strip()  # nothing at all
-        wrong = judge(place, copy, role, before, commit.id)
-        if wrong:
-            found.append((commit, role, wrong))
-    return found
-
-
-def all_allowed(place, copy, main, commits, otherwise):
-    """Raise Blocked, beginning with `otherwise`, when one of the ticket's commits holds what its author may not change."""
-    found = wrong_commits(place, copy, commits)
-    if not found:
-        return
-    lines, base = [], git(copy.folder, "merge-base", main, "HEAD").out.strip()
-    for commit in made_from(place, copy.ticket):
-        base = commit if holds(copy.folder, commit, base) and holds(copy.folder, "HEAD", commit) else base
-    for commit, role, _ in found:
-        whose = "it is by " + role
-        if role == "builder" and commit.says != role:
-            whose = "it counts as the builder's, for no save of this tool made it" if not commit.says else \
-                "it says that it is by %s, but the event log knows no such save, so it counts as the builder's" % commit.says
+            found, whose = judge(place, copy, role, before(place, commit, main), commit.id), "it is by " + role
+            if tid and not found:
+                continue
+            if commit.says != role:
+                whose = "it says that it is by %s, but the event log knows no such save, so it counts as the builder's" % commit.says \
+                    if commit.says else "it counts as the builder's, for no save of this tool made it"
         lines.append('%s "%s": %s' % (commit.id[:7], commit.subject[:60], whose))
-    wrong = [item for _, _, items in found for item in items]
+        wrong += found
+        ids.append(commit.id)
+    if not lines:
+        return
     folder = as_typed(copy.folder)
-    raise Blocked(wrong[0][0], (
-        "%s: on its branch files were changed by somebody who may not change them.\n%s\n%s\nqa decides what is right. This "
-        "makes all of the ticket's commits unsaved changes again, and loses nothing:  git -C %s reset --soft %s\nThen qa "
-        "looks through them (git -C %s diff --cached), puts right what is wrong, and saves them in its own name:  %s") % (
-            otherwise, some(lines), told_off(place, wrong), folder, base[:12], folder,
-            command(place, "save", copy.ticket, ' -m "..."')),
-        commits=[commit.id for commit, _, _ in found][:SHOWN],
-        files=[in_game(place, change.path) for _, change, _ in wrong][:SHOWN])
+    raise Blocked(wrong[0][0] if wrong else "C12", (
+        "%s: on its branch %s.\n%s%s\nWork of another ticket lands with that one first, and then:  %s\nFor all else, and when %s was written "
+        "anew since, this makes all of the ticket's commits unsaved changes again, and loses nothing. The conversation with the person "
+        "runs it, for a hook refuses it to every agent:  git -C %s reset --soft %s\nThen qa looks through them (git -C %s diff --cached), "
+        "puts right what is wrong, takes out what is not this ticket's, and saves the rest in its own name:  %s") % (
+            otherwise, "files were changed by somebody who may not change them" if wrong else "is work that is not known to be its own",
+            some(lines), "\n" + told_off(place, wrong) if wrong else "", command(place, "update", copy.ticket), place.branch,
+            folder, begun_at(place, own[-1].id, main)[:12], folder, command(place, "save", copy.ticket, ' -m "..."')),
+        commits=ids[:SHOWN], files=[in_game(place, change.path) for _, change, _ in wrong][:SHOWN])
+
+
+def _in_words(state):
+    """What `git status` says of a file in two letters, in one word."""
+    return "new" if state == "??" or "A" in state else "gone" if "D" in state else "changed"
 
 
 def _changed_outside(place):
-    """What of STUDIO_OWN and GAME_OWN was changed and not committed: [(changed, new or gone; the file)], {repository: the
-    folders in it}, and git's words when the studio lies in no repository, for then nobody can tell."""
-    found, where, unseen = [], {}, ""
+    """[(new, gone or changed; the repository; the file in it; the folder of the studio or of the game that it is in)] of what of
+    STUDIO_OWN and GAME_OWN was changed and not committed."""
+    found = []
     for folder, names in ((fc.studio_root(), STUDIO_OWN), (place.game, GAME_OWN)):
         said = git(folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--show-prefix", fine=(0, 128))
         if said.code:
-            unseen = said.err
+            print("NOTE nobody can see whether the studio's own files were changed. git says: %s" % said.err)
             continue
         top, prefix = said.out.split("\n")[:2]
-        for path, state in changes(folder, *names).items():
-            inside = path[len(prefix):]
-            if not inside.startswith(NOT_KEPT):
-                word = "new" if state == "??" or "A" in state else "gone" if "D" in state else "changed"
-                found.append("%-8s %s" % (word, seen_from_studio(Path(top) / path)))
-                where.setdefault(top, set()).add(prefix + inside.split("/")[0])
-    return found, where, unseen
+        found += [(_in_words(state), Path(top), path, prefix + path[len(prefix):].split("/")[0])
+                  for path, state in changes(folder, *names).items() if not path[len(prefix):].startswith(NOT_KEPT)]
+    return found
 
 
-def nothing_outside(place, otherwise, first=True):
+def to_look_at(place, found):
+    """What to do about files that somebody has changed and nobody has committed: how to look at them, and who decides. found: as
+    `_changed_outside` gives it."""
+    where, look, back = {}, [], []
+    for _, top, _, part in found:
+        where.setdefault(top, set()).add(part)
+    for top, parts in where.items():
+        at = "" if _same(top, fc.studio_root()) else "-C %s " % as_typed(top)
+        if any(one[1] == top and one[0] != "new" for one in found):
+            look.append("To look at it:  git %sdiff HEAD -- %s" % (at, typed(sorted(parts))))
+        back.append("When it is not, this takes it back and keeps it aside:  git %sstash push -u -- %s" % (at, typed(sorted(parts))))
+    if any(word == "new" for word, *_ in found):
+        look.append("To look at a new file, open it: git diff shows nothing of it.")
+    return "%s\n%s" % ("\n".join(look), "The person decides. When the change is right, commit it (git add, git commit).\n%s\nThen "
+                       "run this again." % "\n".join(back) if place.role == "human" else "Leave it as it is, and name it in your "
+                       "answer: the person decides whether it is committed or taken back.")
+
+
+def _applied_pick(place, found):
+    """The two lines that commit what `experiment.py apply` has written into the game, when a record says that it did and nothing else
+    was changed; else ""."""
+    picks, now, files = [], changes(place.top, place.prefix), [path for _, _, path, _ in found]
+    if not {in_game(place, path) for path in files} <= set(APPLIED):
+        return ""
+    for path in now:
+        if re.fullmatch(r"experiments/E-[0-9]+\.json", in_game(place, path)):
+            record = records.read_json(place.top / path)[0]
+            applied = record.get("applied") if isinstance(record, dict) else None
+            if isinstance(applied, dict) and records.is_ticket_id(applied.get("ticket")):
+                picks.append((applied["ticket"], Path(path).stem))
+                files += [path, ticket_file(place, applied["ticket"])]
+    if not picks:
+        return ""
+    files = [path for path in files if path in now] + [path for path in [log_in(place)] if path in changes(place.top, path)]
+    at = "" if _same(place.top, fc.studio_root()) else "-C %s " % as_typed(place.top)
+    return '  git %sadd %s\n  git %scommit -m "%s: %s, the pick of %s"' % (
+        at, " ".join(fc.typed(place.top / path, place.top) for path in dict.fromkeys(files)), at, place.slug, *picks[-1])
+
+
+def nothing_outside(place, tid, otherwise):
     """Raise Blocked, beginning with `otherwise`, when something outside the copies was changed that judges a ticket or goes
-    into the game, and nobody has committed it. No hook sees what a program does that a builder writes and starts."""
-    found, where, unseen = _changed_outside(place)
-    if unseen and first:
-        print("NOTE nobody can see whether the studio's own files were changed. git says: %s" % unseen)
+    into the game, or when the ticket itself asks for something else there, and nobody has committed it."""
+    found = _changed_outside(place)
     if found:  # it is like that for a moment while another ticket lands
         time.sleep(1)
-        found, where, _ = _changed_outside(place)
-    if not found:
-        return
-    look, back = [], []
-    for top, names in where.items():
-        at = "" if _same(top, fc.studio_root()) else "-C %s " % as_typed(top)
-        names = " ".join(as_typed(name) for name in sorted(names))
-        look.append("To look at it:  git %sdiff HEAD -- %s" % (at, names))
-        back.append("When it is not, this takes it back and keeps it aside:  git %sstash push -u -- %s" % (at, names))
-    then = ("The person decides. When the change is right, commit it.\n%s\nThen run this again." % "\n".join(back)
-            if place.role == "human" else "Leave it as it is, and name it in your answer: the person decides whether it is "
-            "committed or taken back.")
-    raise Blocked("C3", "C3 spec change control (P3, P2): %s, for something outside its copy was changed and is not "
-                  "committed. No hook sees what a program does that a builder starts, so somebody has to look at it first.\n"
-                  "%s\n%s\n%s" % (otherwise, some(found), "\n".join(look), then),
-                  files=[line.split(None, 1)[1] for line in found][:SHOWN])
+        found = _changed_outside(place)
+    pick = _applied_pick(place, found) if found else ""
+    if pick:
+        raise Stop("%s: the pick of an experiment is in the game now and not committed yet. These two lines commit it; the "
+                   "conversation with the person runs them, and then this again:\n%s" % (otherwise, pick))
+    if found:
+        files = [seen_from_studio(top / path) for _, top, path, _ in found]
+        raise Blocked("C3", "C3 spec change control (P3, P2): %s, for something outside its copy was changed and is not "
+                      "committed. No hook sees what a program does that a builder starts, so somebody has to look at it first.\n"
+                      "%s\n%s" % (otherwise, some("%-8s %s" % (one[0], file) for one, file in zip(found, files)), to_look_at(place, found)),
+                      files=files[:SHOWN])
+    path = ticket_file(place, tid)
+    if _wanted(text_in(place.top, "HEAD", path)) != _wanted(records.read_text(place.top / path, errors="surrogateescape")):
+        at = "" if _same(place.top, fc.studio_root()) else "-C %s " % as_typed(place.top)
+        raise Blocked("C3", "C3 spec change control (P1, P3): %s, for the ticket itself was changed in the game's own folder and that is "
+                      "not committed. Its copy, by which it was built and looked at, does not say the same.\nTo look at it:  git %sdiff "
+                      "HEAD -- %s\n%s" % (
+                          otherwise, at, as_typed(path), "The person decides. When the change is right, commit it, and bring it into "
+                          "the copy:  %s\nqa looks again after that. When it is not right, write the old words again, and leave the line "
+                          "stage: as it is." % command(place, "update", tid) if place.role == "human" else
+                          "Leave it as it is, and name it in your answer: the person decides."), files=[in_game(place, path)])
 
 
-def times_sent_back(events, tid):
-    """How often a ticket was sent back to be built (once more), or begun."""
-    return sum(e.get("ticket") == tid and (e.get("type") == "ticket.created" or e.get("type") == "ticket.moved"
-                                           and data_of(e).get("to") not in MAY_LAND + ("done",)) for e in events)
+def _wanted(text):
+    """What a ticket asks for: its text without its stage and its Evidence, and without the ticks before its criteria."""
+    return re.sub(r"(?m)^([ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+)\[[xX]\]", r"\1[ ]", _but_its_evidence(text or ""))
 
 
+def asks_the_same(place, tid, commit, main):
+    """True when the ticket asks for the same in the main branch as in the state of it that a commit goes on from."""
+    path = ticket_file(place, tid)
+    return _wanted(text_in(place.top, begun_at(place, commit, main), path)) == _wanted(text_in(place.top, main, path))
+
+
+# --------------------------------------------------------------------------- the yes
 def said_yes(place, tid):
-    """The events with which qa, the reviewer or the person said yes to a ticket, the newest first.
-
-    To send a ticket back takes every yes back. The times in the log do not say for certain which of the two came later, for
-    more than one computer may have written it. So a yes holds how often the ticket had been sent back by then, and it
-    counts as long as that has not happened again.
-    """
-    events = kept_events(place)
-    back = times_sent_back(events, tid)
-    return [e for e in reversed(events) if e.get("type") == "ticket.verified" and e.get("ticket") == tid
-            and e.get("actor") in JUDGES and data_of(e).get("sent_back") == back
-            and _ID.fullmatch(str(data_of(e).get("commit")))]
+    """The events with which qa, the reviewer or the person said yes to a ticket, the newest first. To send the ticket back to be
+    built takes every yes back."""
+    found = []
+    for event in kept_events(place):
+        kind, data = event.get("type"), data_of(event)
+        if event.get("ticket") != tid:
+            continue
+        if kind == "ticket.created" or kind == "ticket.moved" and data.get("to") not in MAY_LAND + ("done",):
+            found = []
+        elif kind == "ticket.verified" and event.get("actor") in JUDGES and _ID.fullmatch(str(data.get("commit"))):
+            found.insert(0, event)
+    return found
 
 
 def approved(place, copy, main, tip):
-    """The yes to what the branch holds: nothing has come to it since but the main branch. Else Stop."""
-    lacks = []
-    for yes in said_yes(place, copy.ticket):
+    """The newest yes, when it is for what the branch holds: nothing has come to it since but the main branch, and the ticket still
+    asks for the same. Else Stop."""
+    tid, lacks = copy.ticket, "nobody has said yes to it, or it was sent back since then."
+    yes = (said_yes(place, tid) + [None])[0]
+    if yes:
         commit = data_of(yes)["commit"]
-        whose = "the yes of %s was for %s" % (yes["actor"], commit[:7])
-        if commit_of(place.top, commit) != commit or not holds(place.top, tip, commit):
-            lacks.append("%s, and that is not on the branch any more." % whose)
-            continue
-        since = [c for c in own_commits(place, copy.ticket, tip, main, commit)
-                 if not is_plain_merge(place, copy.ticket, c, main)]
-        if not since:
+        whose, there = "the yes of %s was for %s" % (yes["actor"], commit[:7]), _is_in(place, tip, commit)
+        since = own_commits(place, tip, main, commit) if there else []
+        since = [one for one in since if not is_plain_merge(place, one, main)]
+        if there and not since and asks_the_same(place, tid, commit, main):
             return yes
-        lacks.append("%s, and this was saved after it.\n%s" % (whose, named(since)))
-    raise Stop("%s has not landed: %s\nqa looks at what is saved now, and says yes with:  %s" % (
-        copy.ticket, (lacks + ["nobody has said yes to it, or it was sent back since then."])[0],
-        command(place, "verify", copy.ticket)))
+        lacks = ("%s, and that is not on the branch any more." % whose if not there else
+                 "%s, and this was saved after it.\n%s" % (whose, named(since)) if since else
+                 "%s, and since then the ticket itself was changed in %s. Bring that into the copy first:  %s"
+                 % (whose, place.branch, command(place, "update", tid)))
+    raise Stop("%s has not landed: %s\nqa looks at what is saved now, and says yes with:  %s" % (tid, lacks, command(place, "verify", tid)))
+
+
+def nothing_lost(place, copy, main, tip, otherwise):
+    """Raise Stop, beginning with `otherwise`, when what somebody else than the builder saved for this ticket is not on the branch any
+    more, such as qa's tests after a `git reset`. What one of JUDGES has saved after a loss has taken it in: `save` tells them of it."""
+    lost = []
+    for event in reversed([e for e in kept_events(place) if e.get("ticket") == copy.ticket]):
+        commit, actor = str(data_of(event).get("commit")), event.get("actor")
+        there = event.get("type") == "ticket.saved" and any(_is_in(place, one, commit) for one in (tip, main))
+        if event.get("type") == "ticket.landed" or there and actor in JUDGES:
+            break
+        if event.get("type") == "ticket.saved" and not there and actor not in ("builder", "system"):
+            lost.append('%s "%s"  (%s)' % (commit[:12], str(data_of(event).get("message"))[:60], actor))
+    if lost:
+        raise Stop("%s: this was saved for it, and is not on its branch any more.\n%s\nqa looks at it: git show, with the id. To have a file "
+                   "of it back:  git -C %s checkout, the id, -- and the file. When it is gone for a good reason, qa writes that into the "
+                   "Evidence of the ticket. Then qa saves, and says yes to that." % (otherwise, some(lost), as_typed(copy.folder)))
+
+
+def saved_by_itself(place, copy, own, main, tip):
+    """The files of the game that are no tests, and that the one who says yes has saved last itself."""
+    saved, last, path, base = saves(place), {}, ticket_file(place, copy.ticket), begun_at(place, tip, main)
+    for commit in own:
+        for change in between(place.top, before(place, commit, main), commit.id):
+            if not change.path.endswith(BESIDE):
+                last[change.path] = role_for(commit, saved)
+    still = {change.path for change in between(place.top, base, tip)}
+    if _wanted(text_in(place.top, base, path)) == _wanted(text_in(place.top, tip, path)):
+        still.discard(path)
+    return sorted(one for one, who in last.items() if who == place.role and one in still
+                  and (protect_tests.decide(str(copy.folder / one), "builder", str(copy.folder)) or "?")[0] != "C5")
 
 
 # --------------------------------------------------------------------------- create
@@ -774,56 +847,81 @@ def _only_its_stage(place, path):
 
 
 def not_committed(place):
-    """The files of the game that a copy would lack, or have as they were. What every ticket changes on its way in the main
-    folder does not count: the stage line of a ticket, and the event log."""
-    logs = [os.path.normcase(str(Path(path).resolve())) for path in (fc.events_path(), fc.trace_path())]
-    return [path for path in changes(place.top, place.prefix)
-            if os.path.normcase(str((place.top / path).resolve())) not in logs and not _only_its_stage(place, path)]
+    """{path: two letters} of the files of the game that a copy would lack, or have as they were. The stage line of a ticket, which every
+    ticket changes on its way in the main folder, does not count."""
+    return {path: state for path, state in changes(place.top, place.prefix).items() if not _only_its_stage(place, path)}
 
 
-def create(place, tid):
+def saved_elsewhere(place, copy, head):
+    """The event of the last save for a ticket, when the commit `head` does not hold it. None when the ticket has landed since then or
+    was given up, which `remove` and `create --from-main` note with the name of its branch."""
+    last = [e for e in kept_events(place) if e.get("ticket") == copy.ticket and (
+        e.get("type") in ("ticket.saved", "ticket.landed") or e.get("type") == "note" and data_of(e).get("branch") == copy.branch)][-1:]
+    waits = last and last[0]["type"] == "ticket.saved" and not _is_in(place, head, data_of(last[0]).get("commit"))
+    return last[0] if waits else None
+
+
+def not_behind(place, copy, tip, otherwise):
+    """Raise Stop, beginning with `otherwise`, when the copy lacks the last save of its ticket. Then the work went on somewhere else."""
+    saved = saved_elsewhere(place, copy, tip)
+    if saved:
+        raise Stop('%s. The last save for this ticket is not in its copy: "%s", by %s. When that was made on another computer, this '
+                   "brings it, before anything else is saved here:  git -C %s pull --ff-only origin %s" % (
+                       otherwise, data_of(saved).get("message", ""), saved.get("actor"), as_typed(copy.folder), copy.branch))
+
+
+def create(place, tid, from_main=False):
     refused = fc.guards_seen()
     if refused:
         raise Blocked("C12", "%s gets no copy: %s." % (tid, refused.rstrip(".")))
     stage = stage_of(place, tid)
     if stage not in MAY_HAVE_A_COPY:
-        raise Blocked("C1", "%s gets no copy: it is in stage %s. %s" % (
-            tid, stage, "Its work is in the game." if stage == "done" else "A ticket gets one when it is ready:  "
-            "python tools/ticket.py move --project-dir %s %s ready" % (place.shown, tid)))
+        raise Blocked("C1", "%s gets no copy: it is in stage %s. %s:  python tools/ticket.py move --project-dir %s %s ready" % (
+            tid, stage, "A ticket gets one when it is ready" if stage != "done" else "When there is more to do for it", place.shown, tid))
     copy = copy_for(place, tid)
     with one_at_a_time(place, "studio-copies", 60, "%s got no copy: another command is making or removing one." % tid):
+        if being_made(place, copy).exists():  # that was cut off, and nobody has worked in it
+            _drop(place, copy)
         if copy.folder.is_dir() and any(copy.folder.iterdir()):
             open_copy(place, tid)  # says what is wrong when it is not in order
-            raise Stop("%s has its copy already: %s" % (tid, as_typed(copy.game)))
-        left = not_committed(place)
+            there = "%s has its copy already: %s" % (tid, as_typed(copy.game))
+            not_behind(place, copy, commit_of(copy.folder, "HEAD"), there)
+            raise Stop(there)
+        left, head = not_committed(place), commit_of(place.top, "HEAD")
+        said = git(place.top, "ls-tree", "-r", "-z", "--full-tree", head, *(["--", place.prefix] if place.prefix else []))
+        paths = {entry.split("\t", 1)[1]: entry.split(" ")[0] for entry in said.out.split("\0") if entry}
+        inner = [path.rstrip("/") for path in list(left) + list(paths) if path.endswith("/") or paths.get(path) == "160000"]
+        if inner:
+            raise Stop("%s gets no copy: these folders of the game are git repositories of their own, so git keeps none of their files, and "
+                       "every copy and every check would lack them.\n%s\nIn each of them the folder .git has to go, and then what is left "
+                       "has to be committed. The conversation with the person does that." % (tid, some(dict.fromkeys(inner))))
         if left:
-            raise Stop("%s gets no copy: a copy is made from the last commit, and that does not have these files as they "
-                       "are now.\n%s\nCommit them first, in %s: git add, then git commit." % (tid, some(left), place.top))
-        head = commit_of(place.top, "HEAD")
-        paths = files_of(place.top, head, place.prefix)
-        lacks = [path for path in (place.prefix + "game.json", ticket_file(place, tid)) if path not in paths]
-        if lacks:
-            raise Stop("%s gets no copy: the last commit does not hold these files, because .gitignore names them.\n%s"
-                       % (tid, some(lacks)))
-        known = known_folders(place)
-        _sweep(copy)
-        elsewhere = [folder for folder, branch in known.items() if branch == copy.branch and folder != copy.folder]
-        if elsewhere:
-            raise Stop("%s gets no copy: its branch %s is in use in %s." % (tid, copy.branch, elsewhere[0]))
-        if copy.folder in known:  # what was in it was deleted by hand
-            held = _take_away(place, copy)
-            if held:
-                raise Stop("%s gets no copy. %s" % (tid, held))
+            found = [(_in_words(state), place.top, path, path if is_ticket(place, path) else
+                      place.prefix + in_game(place, path).split("/")[0]) for path, state in left.items()]
+            raise Stop("%s gets no copy: a copy is made from the last commit, and that does not have these files as they are now.\n%s"
+                       "\nNobody commits what they do not know, for no hook sees what a program does that a builder starts.\n%s"
+                       % (tid, some("%-8s %s" % (word, path) for word, _, path, _ in found), to_look_at(place, found)))
+        _drop(place, copy)  # what git still knows of a copy whose folder somebody has deleted
         old = commit_of(place.top, "refs/heads/" + copy.branch)
-        kept = own_commits(place, tid, old, head) if old else []
-        _make(place, copy, head, old, bool(kept))
-        begin = git(place.top, "merge-base", old, head, fine=(0, 1)).out.strip() if kept else ""
-    event = note(place, tid, "ticket.copied", "its copy is made", commit=begin or head, branch=copy.branch,
-                 onto=place.branch, path=seen_from_studio(copy.game))
+        own = own_commits(place, old, head) if old else []
+        saved = None if own else saved_elsewhere(place, copy, head)
+        if saved and not (from_main and place.role == "human"):
+            raise Stop("%s gets no copy: work on it was saved on another computer, and no branch here has it. The last save is of %s UTC, "
+                       'by %s: "%s" (%s)\nThis brings it here, and then create goes on from it:  git -C %s fetch origin %s:%s\nWhen git does '
+                       "not find it there, it has to be pushed from that computer first. Only the person can say that this work is gone, or "
+                       "not wanted any more. Then:  %s" % (
+                           tid, str(saved.get("ts"))[:16].replace("T", " "), saved.get("actor"), data_of(saved).get("message", ""),
+                           str(data_of(saved).get("commit"))[:7], as_typed(place.top), copy.branch, copy.branch,
+                           command(place, "create", tid, " --from-main")))
+        _make(place, copy, head, old, bool(own))
+    if saved:
+        note(place, tid, "note", "its work on another computer is given up", branch=copy.branch, commits=[data_of(saved).get("commit")])
+    event = note(place, tid, "ticket.copied", "its copy is made", commit=begun_at(place, old, head) if own else head,
+                 branch=copy.branch, onto=place.branch, path=seen_from_studio(copy.game))
     ticket_tool._say_when_unlogged(event, "The copy of " + tid, "made")
-    if kept:
+    if own:
         print("%s has a copy again. Its branch was still there with work that has not landed, and it goes on from that:\n%s"
-              % (tid, named(kept)))
+              % (tid, named(own)))
     else:
         print("%s has a copy of the game now, made from %s at %s." % (tid, place.branch, head[:7]))
     print("The game in the copy:  %s" % as_typed(copy.game))
@@ -840,10 +938,11 @@ def create(place, tid):
 def _make(place, copy, head, old, go_on):
     """Make the copy, on its old branch as it is (go_on) or on one that begins at `head`. When it fails nothing is left.
 
-    A part of a repository has .gitattributes of the whole beside it. Without it git would not know here how the event log is
-    merged, and a ticket that changed one script could stop at the log.
+    A part of a repository has .gitattributes of the whole beside it, for it says how the event log is merged. As long as the
+    making has not ended a file says so (`being_made`): a computer that goes off leaves a half behind that looks like a copy.
     """
     how = [copy.folder, copy.branch] if go_on else ["-B", copy.branch, copy.folder, head]
+    being_made(place, copy).write_bytes(b"")
     try:
         if place.prefix:
             git(place.top, "worktree", "add", "--no-checkout", *how)
@@ -858,15 +957,17 @@ def _make(place, copy, head, old, go_on):
     except BaseException:
         with contextlib.suppress(Stop):
             _drop(place, copy)
-        if old is None:
-            git(place.top, "branch", "-q", "-D", copy.branch, fine=None)
+            if old is None:
+                git(place.top, "branch", "-q", "-D", copy.branch, fine=None)
         raise
+    being_made(place, copy).unlink()
 
 
 # --------------------------------------------------------------------------- save
 def commit_text(messages, tid, role):
     """The message of a commit: what was given, and as its last lines the ticket and the role."""
-    text = printable("\n\n".join(m.replace("\r\n", "\n").replace("\r", "\n").strip() for m in messages)).strip()
+    text = "\n\n".join(m.replace("\r\n", "\n").replace("\r", "\n").strip() for m in messages)
+    text = text.encode("utf-8", "backslashreplace").decode("utf-8").strip()  # a command line may hold half a character
     if not text:
         raise Stop("nothing was saved: say in a few words what changed, with -m.")
     if re.search(r"^[ \t]*Studio-(?:Role|Ticket)[ \t]*:", text, re.M | re.I):
@@ -881,7 +982,7 @@ def commit_text(messages, tid, role):
 def _stage_lines_back(place, copy, base):
     """Make the stage line of every ticket in the copy again what it is in `base`. Returns the tickets where it was not."""
     found = []
-    for path in unsaved(place, copy):
+    for path in changes(copy.folder):
         then = text_in(copy.folder, base, path) if is_ticket(place, path) else None
         if then is None:
             continue
@@ -897,25 +998,41 @@ def _stage_lines_back(place, copy, base):
     return found
 
 
-def _all_taken(copy):
-    """Take everything in the copy into git's index. Returns the tree of it."""
-    git(copy.folder, "add", "-A", "--sparse")
-    return git(copy.folder, "write-tree").out.strip()
+def _all_taken(copy, index=None, more=()):
+    """Take everything in the copy into git's index, or into another file of that kind, and also `more` that .gitignore names.
+    Returns the tree of it."""
+    git(copy.folder, "add", "-A", "--sparse", index=index)
+    if more:
+        git(copy.folder, "add", "-f", "--sparse", "--", *more, index=index)
+    return git(copy.folder, "write-tree", index=index).out.strip()
 
 
-def _keep_aside(copy, tree, why):
-    """Keep a state of the copy in a commit that is on no branch. Git throws such a commit away after some weeks."""
-    return git(copy.folder, "commit-tree", tree, "-p", "HEAD", "-F", "-", given=why + "\n").out.strip()
+def kept_aside(place, copy, what, more=()):
+    """Keep all that is in a copy, and also `more` that .gitignore names, in a commit that is on no branch, which git throws away after
+    some weeks, and say how to see it. The copy stays as it is, and so does git's own index."""
+    index = git_home(copy.folder) / "studio-aside"
+    shutil.copyfile(str(index.with_name("index")), str(index))
+    try:
+        tree = _all_taken(copy, index, more)
+        inner = [change.path for change in between(copy.folder, "HEAD", tree) if change.mode == "160000"]
+        if inner:
+            raise Stop("git would keep no file of a folder that is a git repository of its own. Take it out of the copy, or delete the "
+                       "folder .git in it:\n%s" % some(inner))
+        commit = git(copy.folder, "commit-tree", tree, "-p", "HEAD", "-F", "-", given="%s: %s\n" % (copy.ticket, what)).out
+    finally:
+        index.unlink()
+    print("%s is kept for some weeks:  git -C %s show %s" % (what, as_typed(place.top), commit[:12]))
 
 
 def _put_back(place, copy, base, refused):
-    """Make each of these files again what it is in `base`."""
-    for _, change, _ in refused:
-        if change.letter == "A":
-            git(copy.folder, "rm", "-q", "-f", "--cached", "--sparse", "--", change.path)
-            (copy.folder / change.path).unlink(missing_ok=True)
-        else:
-            git(copy.folder, "checkout", "-q", "--ignore-skip-worktree-bits", base, "--", change.path)
+    """Make each of these files again what it is in `base`. The new ones go first: a folder may stand where a file was."""
+    new = [change.path for _, change, _ in refused if change.letter == "A"]
+    old = [change.path for _, change, _ in refused if change.letter != "A"]
+    listed = ("--pathspec-from-file=-", "--pathspec-file-nul")
+    if new:
+        git(copy.folder, "rm", "-q", "-f", "--sparse", *listed, given="".join(path + "\0" for path in new))
+    if old:
+        git(copy.folder, "checkout", "-q", "--ignore-skip-worktree-bits", *listed, base, given="".join(path + "\0" for path in old))
     if place.prefix:
         git(copy.folder, "sparse-checkout", "reapply", fine=None)  # files outside the game go out of the copy again
 
@@ -942,20 +1059,24 @@ def save(place, tid, messages, back=False):
     role = place.role
     text = commit_text(messages, tid, role)
     with one_at_a_time(place, "studio-saving", 60, "%s was not saved: another command is saving at this moment." % tid):
-        copy = open_copy(place, tid)
+        copy, stage = open_copy(place, tid), stage_of(place, tid)
+        if role == "builder" and stage in MAY_LAND:  # else a yes would take in what nobody has looked at
+            raise Blocked("C12", "C12 worktree isolation (P4, P2): %s was not saved. It is in stage %s, and whoever looks at it there has "
+                          "to find what was handed over. To go on building, take it back first:  python tools/ticket.py move "
+                          "--project-dir %s %s building\nThen save. After that it is reviewed and looked at once more."
+                          % (tid, stage, place.shown, tid))
         head, merge = commit_of(copy.folder, "HEAD"), commit_of(copy.folder, "MERGE_HEAD")
-        base, both = merged(place, tid, head, merge) if merge else (head, [])
+        base, both = merged(place, head, merge) if merge else (head, [])
         for name in _stage_lines_back(place, copy, base):
             print("The stage of a ticket is kept in the game's own folder, so the stage line of %s in the copy was put "
                   "back." % name)
         tree = _all_taken(copy)
         refused = judge(place, copy, role, base, tree)
         if refused and back and not any(change.path in both or change.mode == "160000" for _, change, _ in refused):
-            aside = _keep_aside(copy, tree, "%s: all that was in the copy before some of it was put back" % tid)
+            kept_aside(place, copy, "Everything as it was until now")
             _put_back(place, copy, base, refused)
-            print("Put back, because role '%s' may not change them:\n%s\nEverything as it was before is kept for some "
-                  "weeks:  git -C %s show %s" % (role, some(in_game(place, change.path) for _, change, _ in refused),
-                                                as_typed(copy.folder), aside[:12]))
+            print("Put back, because role '%s' may not change them:\n%s" % (
+                role, some(in_game(place, change.path) for _, change, _ in refused)))
             tree = _all_taken(copy)
             refused = judge(place, copy, role, base, tree)
         if refused:
@@ -979,30 +1100,44 @@ def save(place, tid, messages, back=False):
                        % (tid, some(in_game(place, path) for path in marked)))
         if not merge and tree == tree_of(copy.folder, head):
             print("There is nothing to save: the copy of %s is as it was saved last (%s)." % (tid, head[:7]))
+            told_left_out(place, copy)
             return 0
+        if role in JUDGES:
+            try:
+                nothing_lost(place, copy, main_tip(place), head, "NOTE " + tid)
+            except Stop as e:
+                print(e)
         git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=text)
         commit = commit_of(copy.folder, "HEAD")
-    files = [in_game(place, change.path) for change in between(copy.folder, base, commit)]
-    subject = text.split("\n")[0]
+    files, subject = [in_game(place, change.path) for change in between(copy.folder, base, commit)], text.split("\n")[0]
+    many = "%d file%s" % (len(files), "" if len(files) == 1 else "s")
     lost = fc.not_written(note(
-        place, tid, "ticket.saved", "%s saved %s: %s" % (role, counted(len(files), "file"), subject), commit=commit,
+        place, tid, "ticket.saved", "%s saved %s: %s" % (role, many, subject), commit=commit,
         role=role, files=files[:2 * SHOWN], count=len(files), message=subject))
-    print("Saved for %s as %s, %s:\n%s" % (role, commit[:7], counted(len(files), "file"), some(files)))
-    answers = judge(place, copy, "builder", base, commit) if role != "builder" else []
+    print("Saved for %s as %s, %s" % (role, commit[:7], many + ":\n" + some(files) if files else
+                                      "%s as it is now and nothing else." % place.branch))
+    answers = [change for _, change, _ in judge(place, copy, "builder", base, commit)] if role != "builder" else []
     if answers:  # what a builder's program left in the copy would come in under another name
-        which = some(in_game(place, change.path) for _, change, _ in answers)
+        which = some(in_game(place, change.path) for change in answers)
         print("The builder may not change %s, so %s answers for them now%s\nIf you did not write one of them, somebody left "
-              "it there. Put it back as it was (git checkout HEAD~1 -- <file>, or delete a new one), and save again."
+              "it there. Make it what it was, and save again. A new one you delete."
               % (("these files", role, ".") if len(answers) == len(files) else ("some of these files", role, ":\n" + which)))
+        was = [change.path for change in answers if change.letter != "A" and change.path not in both]
+        if was:
+            print("Any other, by its name:  git -C %s checkout %s -- %s" % (as_typed(copy.folder), base[:12], typed(was[:SHOWN])))
     if lost:
         print("WARNING: the event log has no line about this save: %s.%s" % (lost, "" if role == "builder" else " So the "
               "landing will take this commit for the builder's; when it stops at it, it says what to do."))
-    said = git(copy.folder, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
-    ignored = [in_game(place, path) for path in said.out.split("\0") if not _GENERATED.search("/" + path)]
-    ignored = [path for path in ignored if path.startswith(("Assets/", "SimTests/", "tests/"))]
-    if ignored:
-        print("Left out, because .gitignore names them, so the game will not have them:\n%s" % some(ignored))
+    told_left_out(place, copy)
     return 0
+
+
+def told_left_out(place, copy):
+    """Say which files of the game are never saved, because .gitignore names them."""
+    ignored = left_out(place, copy)
+    if ignored:
+        print("Left out, because .gitignore names them, so the game will not have them:\n%s\nWhen the game needs one of them, it has to "
+              "lie in a folder with another name, or .gitignore has to change." % some(in_game(place, path) for path in ignored))
 
 
 # --------------------------------------------------------------------------- the main branch comes into the copy
@@ -1015,11 +1150,9 @@ def lands_here(place, copy):
     said = git(place.top, "for-each-ref", "--format=%(upstream)", "refs/heads/" + copy.branch)
     onto, now, top = said.out.strip().replace("refs/heads/", "", 1), place.branch, as_typed(place.top)
     if onto and onto != now:
-        back = "Let"
-        if commit_of(place.top, "refs/heads/" + onto):
-            back = "Go back there:  git -C %s switch %s\nOr let" % (top, onto)
-        raise Stop("the copy of %s was made from the branch %s, and %s is on %s now. %s the ticket land on %s:  git -C %s "
-                   "branch --set-upstream-to=%s %s" % (copy.ticket, onto, place.top, now, back, now, top, now, copy.branch))
+        raise Stop("the copy of %s was made from the branch %s, and %s is on %s now. Go back there:  git -C %s switch %s\nOr let the "
+                   "ticket land on %s:  git -C %s branch --set-upstream-to=%s %s" % (
+                       copy.ticket, onto, place.top, now, top, as_typed(onto), now, top, as_typed(now), copy.branch))
 
 
 def _by_godot(copy, path):
@@ -1027,21 +1160,15 @@ def _by_godot(copy, path):
     return protect_tests.decide(str(copy.folder / path), "human", str(copy.folder)) is not None
 
 
-def _in_commit(folder, commit, path):
-    return git(folder, "cat-file", "-e", "%s:%s" % (commit, path), fine=(0, 128)).code == 0
-
-
 def to_solve(place, copy, main, tree, both):
     """[(file, who solves it, what there is to know)] of the files in which both sides changed the same lines."""
     found = []
     for path in both:
         sides = (("the ticket", "HEAD"), (place.branch, main))
-        gone, more = [side for side, commit in sides if not _in_commit(copy.folder, commit, path)], ""
+        gone, more = [side for side, commit in sides if text_in(copy.folder, commit, path) is None], ""
         if _by_godot(copy, path):
             more = ("Godot writes it. The version of %s is taken; make the ticket's change again with tools/godot_run.py"
                     % place.branch)
-        elif len(gone) == 2:
-            more = "each side gave it a new name, and both files are there now: keep one of them"
         elif gone:
             more = "%s does not have it, and it was changed on the other side: keep it or delete it" % gone[0]
         elif not _MARKS.search(text_in(copy.folder, tree, path) or ""):
@@ -1056,21 +1183,19 @@ def told_solvers(found):
 
 def bring_in(place, copy, main, tip):
     """Merge the commit `main` into the ticket's branch, whose newest commit is `tip`, and into the copy. Returns the newest
-    commit of the branch. When both sides changed the same lines it raises Stop, and nothing has changed.
-    """
-    if holds(copy.folder, tip, main):
+    commit of the branch. When both sides changed the same lines it raises Stop, and nothing has changed."""
+    if holds(place.top, tip, main):
         return tip
-    tree, both = merged(place, copy.ticket, tip, main)
+    tree, both = merged(place, tip, main)
     if both:
         raise Stop("%s has not landed, and nothing was changed: the ticket and %s changed the same lines. Who solves it "
                    "stands behind each file.\n%s\nNext:  %s\nThat brings %s into the copy and marks these places in the "
                    "files. When they are solved and saved, qa looks again."
                    % (copy.ticket, place.branch, told_solvers(to_solve(place, copy, main, tree, both)),
                       command(place, "update", copy.ticket), place.branch))
-    sign = git(copy.folder, "config", "--type=bool", "--get", "commit.gpgsign", fine=(0, 1)).out.strip() == "true"
-    commit = git(copy.folder, "commit-tree", *(["-S"] if sign else []), tree, "-p", tip, "-p", main, "-F", "-",
+    commit = git(copy.folder, "commit-tree", tree, "-p", tip, "-p", main, "-F", "-",
                  given="Bring %s into %s\n\nStudio-Ticket: %s\n" % (place.branch, copy.branch, copy.ticket)).out.strip()
-    forward(copy.folder, tip, commit, "%s could not be brought into the copy of %s" % (place.branch, copy.ticket))
+    forward(place, copy.folder, tip, commit, "%s could not be brought into the copy of %s" % (place.branch, copy.ticket))
     return commit
 
 
@@ -1080,33 +1205,30 @@ def update(place, tid, back=False):
         if not under_way(copy.folder):
             raise Stop("nothing was brought into the copy of %s that is not saved, so there is nothing to take back." % tid)
         with one_at_a_time(place, "studio-saving", 60, "%s was left as it is: another command is saving." % tid):
-            # Into git's index first: git takes nothing back once a file that was brought in has changed after that.
-            aside = _keep_aside(copy, _all_taken(copy), "%s: all that was in the copy with %s" % (tid, place.branch))
-            git(copy.folder, "merge", "--abort")
-        print("The copy of %s is again as it was saved last (%s).\nEverything as it was before is kept for some weeks:  "
-              "git -C %s show %s" % (tid, commit_of(copy.folder, "HEAD")[:7], as_typed(copy.folder), aside[:12]))
+            kept_aside(place, copy, "Everything as it was until now")
+            _all_taken(copy)  # git takes nothing back once a file that was brought in has changed after that
+            git(copy.folder, "reset", "-q", "--merge")
+        print("The copy of %s is again as it was saved last (%s)." % (tid, commit_of(copy.folder, "HEAD")[:7]))
         return 0
     copy = settled_copy(place, tid, "%s cannot be brought in" % place.branch)
     lands_here(place, copy)
     tip, main = commit_of(copy.folder, "HEAD"), main_tip(place)
-    if holds(copy.folder, tip, main):
+    if holds(place.top, tip, main):
         print("The copy of %s has everything that is in %s (%s)." % (tid, place.branch, main[:7]))
         return 0
-    tree, both = merged(place, copy.ticket, tip, main)
+    tree, both = merged(place, tip, main)
     if not both:
         print("%s (%s) is in the copy of %s now, as %s. There was nothing to solve. See whether both work together:  python "
               "tools/checks.py %s --godot"
               % (place.branch, main[:7], tid, bring_in(place, copy, main, tip)[:7], as_typed(copy.game)))
         return 0
-    found, theirs = to_solve(place, copy, main, tree, both), brought_in(place, tid, tip, main)
-    said = git(copy.folder, "merge", "-q", "--no-ff", "--no-commit", theirs, fine=(0, 1))
+    found = to_solve(place, copy, main, tree, both)
+    said = git(copy.folder, "merge", "-q", "--no-ff", "--no-commit", main, fine=(0, 1))
     if under_way(copy.folder) != "merge":
         raise Stop("git could not bring %s into the copy of %s: %s" % (place.branch, tid, said.err or said.out.strip()))
-    if theirs != main:  # what will be saved comes from the main branch itself
-        (git_home(copy.folder) / "MERGE_HEAD").write_text(main + "\n", encoding="ascii", newline="\n")
     for path in both:
         if _by_godot(copy, path):
-            there = _in_commit(copy.folder, main, path)
+            there = text_in(copy.folder, main, path) is not None
             git(copy.folder, *(["checkout", "-q", main, "--", path] if there else ["rm", "-q", "-f", "--", path]))
     print("%s (%s) is in the copy of %s now, and not saved yet. The ticket and %s changed the same lines. Who solves it "
           "stands behind each file.\n%s" % (place.branch, main[:7], tid, place.branch, told_solvers(found)))
@@ -1122,28 +1244,42 @@ def update(place, tid, back=False):
 
 # --------------------------------------------------------------------------- verify
 def verify(place, tid):
+    """Record the yes of whoever asks to what is saved at this moment."""
     role = place.role
     if role not in JUDGES:
         raise Blocked("C5", "C5 test protection (P2): role '%s' cannot say yes to %s. Whoever builds does not grade: qa, "
                       "the reviewer or the person says it." % (role, tid))
-    stage = stage_of(place, tid)
-    if stage not in MAY_LAND:
-        raise Stop("%s is in stage %s, so there is nothing to say yes to yet. First:  python tools/ticket.py move "
-                   "--project-dir %s %s qa" % (tid, stage, place.shown, tid))
-    copy = settled_copy(place, tid, "nobody could tell what the yes is for")
-    main, tip = main_tip(place), commit_of(copy.folder, "HEAD")
-    commits = own_commits(place, tid, tip, main)
-    if not commits:
-        raise Stop("in the copy of %s nothing is saved that %s does not have, so there is nothing to say yes to."
-                   % (tid, place.branch))
-    nothing_outside(place, "%s cannot have a yes" % tid)
-    all_allowed(place, copy, main, commits, "%s cannot have a yes" % tid)
-    lost = fc.not_written(note(place, tid, "ticket.verified", "%s says yes to %s" % (role, tip[:7]), commit=tip, role=role,
-                               sent_back=times_sent_back(kept_events(place), tid)))
+    with one_at_a_time(place, "studio-saving", 60, "the yes to %s was not recorded: another command is saving." % tid):
+        stage, move = stage_of(place, tid), "python tools/ticket.py move --project-dir %s %s qa" % (place.shown, tid)
+        if stage not in MAY_LAND:
+            raise Stop("%s is in stage %s, so there is nothing to say yes to yet. First:  %s" % (tid, stage, move))
+        if role == "qa" and stage != "qa":  # a builder may take it back while qa looks, save, and hand it over once more
+            raise Stop("%s is in stage %s. qa looks at a ticket in stage qa, where the builder saves nothing. First:  %s\nThen "
+                       "look at what is saved now, for something may have come since you looked." % (tid, stage, move))
+        copy, otherwise = settled_copy(place, tid, "nobody could tell what the yes is for"), "%s cannot have a yes" % tid
+        main, tip = main_tip(place), commit_of(copy.folder, "HEAD")
+        own = own_commits(place, tip, main)
+        if not own:
+            raise Stop("in the copy of %s nothing is saved that %s does not have, so there is nothing to say yes to."
+                       % (tid, place.branch))
+        nothing_outside(place, tid, otherwise)
+        if not asks_the_same(place, tid, tip, main):
+            raise Stop("%s, for the ticket itself was changed in %s, and its copy does not have that yet. Bring it in, and look "
+                       "again:  %s" % (otherwise, place.branch, command(place, "update", tid)))
+        all_allowed(place, copy, own, main, otherwise)
+        nothing_lost(place, copy, main, tip, otherwise)
+        not_behind(place, copy, tip, otherwise)
+        itself = saved_by_itself(place, copy, own, main, tip) if role != "human" else []
+        if itself:
+            raise Blocked("C5", "C5 test protection (P2): %s of %s, for %s has saved these files itself, and they are no tests.\n%s\nWhoever "
+                          "builds does not grade: %s or the person looks at them and says yes, with the same command." % (
+                              otherwise, role, role, some(in_game(place, one) for one in itself),
+                              "the reviewer" if role == "qa" else "qa"), files=[in_game(place, one) for one in itself][:SHOWN])
+        told_left_out(place, copy)
+        lost = fc.not_written(note(place, tid, "ticket.verified", "%s says yes to %s" % (role, tip[:7]), commit=tip, role=role))
     if lost:
         raise Stop("the yes was not recorded: %s." % lost)
-    print("The yes of %s to %s is recorded, for %s and for nothing that is saved later:\n%s"
-          % (role, tid, tip[:7], named(commits)))
+    print("The yes of %s to %s is recorded, for %s and for nothing that is saved later:\n%s" % (role, tid, tip[:7], named(own)))
     print("Next:  %s" % command(place, "land", tid))
     return 0
 
@@ -1153,43 +1289,51 @@ def land(place, tid, without_godot=False):
     """Bring a ticket into the game, one ticket at a time.
 
     1. The ticket is in review or qa, and everything in its copy is saved.
-    2. Each commit of the ticket holds only what its author may change (`wrong_commits`), and nothing outside its copy was
-       changed that nobody has committed (`nothing_outside`). That is looked at once more after 6.
-    3. qa, the reviewer or the person said yes to it, and nothing was saved since (`approved`). That too once more after 6.
-    4. The main branch comes into the copy. When both changed the same lines the landing ends here.
-    5. The checks pass on exactly that commit (`check`).
-    6. The main branch has not moved meanwhile. When it has, again from 4.
-    7. The main branch and the main folder go to that commit, when nothing is in the way there.
-    8. The ticket moves to done, that and the event log are committed, and the copy and its branch go (`finish`).
+    2. Each commit of the ticket is its own and holds only what its author may change (`all_allowed`). Nothing outside its copy
+       was changed that nobody has committed, the ticket itself included (`nothing_outside`).
+    3. qa, the reviewer or the person said yes to it, and nothing was saved since (`approved`), also not on another computer
+       (`not_behind`), or got lost (`nothing_lost`).
+    4. The main branch comes into the copy, when both have not changed the same lines, and the checks pass on exactly that commit
+       (`check`). When the main branch has moved meanwhile, once more.
+    5. The main branch and the main folder go to that commit, when nothing is in the way there and 2 and 3 are still so.
+    6. The ticket moves to done, that and the event log are committed, and the copy and its branch go (`finish`).
     """
     if place.role == "builder":
         raise Blocked("C12", "C12 worktree isolation (P4, P2): the builder does not land its own work. %s lands after qa's "
                       "yes. Move it to review and end your work." % tid)
-    with one_at_a_time(place, "studio-landing", None, "%s has not landed: another ticket is landing at this moment." % tid):
+    # Who asks is settled here. The checks may last longer than the mark of the guards counts, and the move to done would be refused.
+    os.environ.pop("CLAUDECODE", None)
+    otherwise = "%s has not landed" % tid
+    with one_at_a_time(place, "studio-landing", None, "%s: another ticket is landing at this moment." % otherwise):
         copy, main = copy_for(place, tid), main_tip(place)
         tip = commit_of(place.top, "refs/heads/" + copy.branch)
         inside = [yes for yes in said_yes(place, tid) if _is_in(place, main, data_of(yes)["commit"])]
-        if inside and (tip is None or _is_in(place, main, tip)):  # cut off before, or merged by hand
+        if inside and (tip is None or holds(place.top, main, tip)):  # cut off before, or merged by hand
             return finish(place, copy, tip or data_of(inside[0])["commit"], inside[0], None, None)
         stage, lacks = stage_of(place, tid), ticket_tool.c1_problems(read_ticket(place, tid)[1])
         if stage not in MAY_LAND:
-            raise Stop("%s has not landed: it is in stage %s. A ticket lands from review or qa, after a yes." % (tid, stage))
+            raise Stop("%s: it is in stage %s. A ticket lands from review or qa, after a yes." % (otherwise, stage))
         if lacks:  # it could not go to done
-            raise Blocked("C1", "C1 ticket contract (P1): %s has not landed, for nothing stands in these sections of the "
-                          "ticket: %s. Write them first." % (tid, ", ".join(lacks)))
+            raise Blocked("C1", "C1 ticket contract (P1): %s, for nothing stands in these sections of the ticket: %s. Write "
+                          "them first." % (otherwise, ", ".join(lacks)))
         copy = settled_copy(place, tid, "it cannot land")
         begun = under_way(place.top)
         if begun:
-            raise Stop("%s has not landed: a git %s was begun in %s and has not ended. End it first."
-                       % (tid, begun, place.top))
+            raise Stop("%s: a git %s was begun in %s and has not ended. End it first." % (otherwise, begun, place.top))
         lands_here(place, copy)
-        commits = own_commits(place, tid, tip, main)
-        if not commits:
-            raise Stop("%s has not landed: nothing is saved in its copy that %s does not have. When its work is in the game "
-                       "already, that is all:  python tools/ticket.py move --project-dir %s %s done" % (
-                           tid, place.branch, place.shown, tid))
-        nothing_outside(place, "%s has not landed" % tid)
-        all_allowed(place, copy, main, commits, "%s has not landed" % tid)
+        tip = commit_of(copy.folder, "HEAD")
+        own = own_commits(place, tip, main)
+        if not own:
+            raise Stop("%s, and nothing was checked: nothing is saved in its copy that %s does not have, and nobody has said yes "
+                       "to it. When its work is missing, it was never saved here: the ticket goes back to stage building. When "
+                       "somebody has brought the work into the game by hand, the person decides. First see whether all is well "
+                       "there:  python tools/checks.py %s --godot\nOnly when that ends with RESULT: PASS and the game does what "
+                       "the ticket asks for:  python tools/ticket.py move --project-dir %s %s done" % (
+                           otherwise, place.branch, place.shown, place.shown, tid))
+        nothing_outside(place, tid, otherwise)
+        all_allowed(place, copy, own, main, otherwise)
+        nothing_lost(place, copy, main, tip, otherwise)
+        not_behind(place, copy, tip, otherwise)
         yes = approved(place, copy, main, tip)
         godot = _with_godot(tid, without_godot)
         for _ in range(ROUNDS):
@@ -1204,22 +1348,24 @@ def land(place, tid, without_godot=False):
             print("%s has moved while the checks ran, so once more." % place.branch, flush=True)
             main = now
         else:
-            raise Stop("%s has not landed: %s has moved %d times while the checks ran. Nothing in the game was changed. "
-                       "Run this again when nobody else is committing." % (tid, place.branch, ROUNDS))
-        if commit_of(copy.folder, "HEAD") != tip or unsaved(place, copy):
-            raise Stop("%s has not landed: somebody wrote in its copy while the checks ran. Nothing in the game was changed."
-                       % tid)
+            raise Stop("%s: %s has moved %d times while the checks ran. Nothing in the game was changed. "
+                       "Run this again when nobody else is committing." % (otherwise, place.branch, ROUNDS))
+        if commit_of(copy.folder, "HEAD") != tip or changes(copy.folder):
+            raise Stop("%s: somebody wrote in its copy while the checks ran. Nothing in the game was changed." % otherwise)
         if find_place(place.game).branch != place.branch:
-            raise Stop("%s has not landed: %s went to another branch while the checks ran." % (tid, place.top))
-        nothing_outside(place, "%s has not landed" % tid, first=False)  # the checks have run what the builder wrote
+            raise Stop("%s: %s went to another branch while the checks ran." % (otherwise, place.top))
+        nothing_outside(place, tid, otherwise)  # the checks have run what the builder wrote
         yes = approved(place, copy, main, tip)  # somebody may have sent the ticket back meanwhile
         nothing_in_the_way(place, copy, main, tip)
-        _into_the_game(place, copy, main, tip)
+        path = ticket_file(place, tid)
+        both = path in changes(place.top, path) and path in [change.path for change in between(place.top, main, tip)]
+        forward(place, place.top, main, tip, otherwise, path if both else "")
         return finish(place, copy, tip, yes, checks, godot)
 
 
-def _is_in(place, main, commit):
-    return commit_of(place.top, commit) == commit and holds(place.top, main, commit)
+def _is_in(place, newer, older):
+    """Whether a commit holds another one, of which the event log may know an id that git has not or not any more."""
+    return bool(_ID.fullmatch(str(older))) and commit_of(place.top, older) == older and holds(place.top, newer, older)
 
 
 def _with_godot(tid, without):
@@ -1240,32 +1386,30 @@ def _with_godot(tid, without):
 
 
 def nothing_in_the_way(place, copy, main, commit):
-    """Raise Stop when the main folder holds something that is not committed at a place where the landing would write."""
-    now = changes(place.top, place.prefix)
+    """Raise Stop when git could not write the landing into the main folder, or would write over something there that is not committed."""
+    otherwise = "%s has not landed, and nothing in the game was changed" % copy.ticket
+    no_lock(place.top, otherwise)
+    now, found = changes(place.top, place.prefix), {}
     known = {path.casefold() for path in files_of(place.top, main, place.prefix)}
-    found = []
     for change in between(place.top, main, commit):
         if change.path in now:
-            if change.path == ticket_file(place, copy.ticket) and _only_its_stage(place, change.path):
-                continue
-            same = change.letter != "D" and _id_of(place.top, change.path) == change.id
-            found.append(change.path + ("  (just what the ticket brings, so it can be thrown away)" if same else ""))
-        elif change.letter == "A" and change.path.casefold() not in known and os.path.lexists(str(place.top / change.path)):
-            found.append(change.path + "  (.gitignore names it)")  # git would write over it without a word
+            if change.path != ticket_file(place, copy.ticket) or not _only_its_stage(place, change.path):
+                found[change.path] = ""
+        elif change.letter == "A":  # git would write over a file that .gitignore names without a word
+            above = change.path.split("/")
+            for path in ["/".join(above[:n]) for n in range(1, len(above) + 1)]:
+                there = place.top / path
+                if os.path.lexists(str(there)) and path.casefold() not in known and (path == change.path or not there.is_dir()):
+                    found[path] = "" if path in now else "  (.gitignore names it)"
     if found:
-        raise Stop("%s has not landed, and nothing in the game was changed: these files in %s are not committed, and the "
-                   "ticket changes them too.\n%s\nCommit them, or put them away, and run this again."
-                   % (copy.ticket, place.top, some(found)))
-
-
-def _id_of(folder, path):
-    """The id that git gives to a file as it is now, or "" when it cannot be read."""
-    return git(folder, "hash-object", "--", path, fine=(0, 128)).out.strip()
+        raise Stop("%s: these files in %s are not committed, and the ticket brings its own to the same place.\n%s\nCommit them, or "
+                   "put them away, and run this again." % (
+                       otherwise, place.top, some(path + more for path, more in found.items())))
 
 
 def _stages_then(place, copy, game):
-    """Give every ticket in these files of the game the stage that it has after the landing. A stage is changed in the game's
-    own folder and mostly not committed, and the checks of requests, experiments and the map go by it (C25, C27, C28)."""
+    """Give every ticket in these files of the game the stage that it has after the landing, for the checks of requests, experiments
+    and the map go by it (C25, C27, C28)."""
     for file in game.glob("tickets/*.md"):
         if records.is_ticket_id(file.stem):
             with contextlib.suppress(Stop):  # somebody has deleted it there
@@ -1279,12 +1423,10 @@ def check(place, copy, commit, godot):
     """Run the checks on the game exactly as a commit has it: {control: what was found}. Raises Stop when not all pass.
 
     The copy may hold more than was saved, such as a file that .gitignore names. So the commit's files are written once more,
-    into a folder of the copy that git passes over and where no agent may write (C16). Only the tickets' stages are those
-    that they have after the landing (`_stages_then`).
+    into a folder of the copy that git passes over and where no agent may write (C16).
     """
     home = copy.folder / ".studio"
     folder, index = home / "landing", home / "landing.index"
-    (home / "landing.index.lock").unlink(missing_ok=True)  # a git that was killed leaves it, and git would wait for it
     if not _deleted(folder):
         raise Stop("%s has not landed: %s is left from a landing that was cut off, and a program has it open. Close that "
                    "program and run this again." % (copy.ticket, folder))
@@ -1328,71 +1470,71 @@ def _held_open(folder, changed):
     return found
 
 
-def forward(folder, old, new, otherwise):
+def forward(place, folder, old, new, otherwise, ticket=""):
     """Take a folder and the branch it is on from the commit `old` to a later one, `new`.
 
-    When that fails everything is put back as it was, and it raises Stop, beginning with `otherwise`.
+    ticket: one that is in another stage there than it was committed with. Git stops at such a file, so it is what was committed for
+    that moment, and gets its stage back after it. When git cannot do it everything is put back as it was, and it raises Stop,
+    beginning with `otherwise`. As long as git is at work the file _BEGUN says at what: when this is cut off, `mend` finds it.
     """
-    changed = between(folder, old, new)
-    held = _held_open(folder, changed)
+    held = _held_open(folder, between(folder, old, new))
     if held:
         raise Stop("%s, and nothing was changed: another program has these files open.\n%s\nClose it (Godot, an editor), "
                    "and run this again." % (otherwise, some(held)))
-    try:
-        said = git(folder, "merge", "--ff-only", "--no-autostash", "-q", new, fine=None)
-    except BaseException:  # Ctrl+C
-        _taken_back(folder, changed, old)
-        raise
-    if said.code == 0 and commit_of(folder, "HEAD") == new:
-        return
-    left = _taken_back(folder, changed, old)
-    now = "What it had written was put back as it was." if not left else (
-        "Some of them could not be put back as they were:\n%s\nClose the program that has them open. Then, for each:  "
-        "git -C %s checkout -- <file>" % (some(left), as_typed(folder)))
-    raise Stop("%s: git could not write the files in %s. %s\ngit says: %s" % (otherwise, folder, now, said.err or "nothing"))
+    stage = records.split_front_matter(records.read_text(folder / ticket))[0].get("stage", "backlog") if ticket else ""
+    begun, said = {"old": old, "new": new, "ticket": ticket, "stage": stage}, Said(0, "", "")
+    with one_at_a_time(place, "studio-forward", 60, "%s, and nothing was changed: another command is writing files." % otherwise):
+        records.write_atomic(git_home(folder) / _BEGUN, json.dumps(begun).encode("ascii"), own_temp=True)
+        try:
+            if ticket:
+                git(folder, "checkout", "-q", "HEAD", "--", ticket)
+            said = git(folder, "merge", "--ff-only", "--no-autostash", "-q", new, fine=None)
+        finally:  # also after Ctrl+C
+            _settle(folder, begun)
+    if commit_of(folder, "HEAD") != new:
+        raise Stop("%s: git could not write the files in %s. What it had written was put back as it was.\ngit says: %s" % (
+            otherwise, folder, said.err or "nothing"))
 
 
-def _taken_back(folder, changed, old):
-    """After `forward` broke off: put back the files that git had already written. Returns those that are not as they were.
-
-    Git moves the branch last, so that is where it was. None of the files had changes that were not committed. So one that is
-    now as the new commit has it was written by git, and one that is anything else is the work of somebody else.
-    """
-    for _ in range(2):  # a program may have let go of a file meanwhile
+def _settle(folder, begun):
+    """End what `forward` has begun in a folder. When git did not get to the end, what it had written goes out of the files again and is
+    kept for some weeks, for somebody may have written there since. The ticket has its stage in both cases."""
+    if not holds(folder, "HEAD", begun["new"]):
         now = changes(folder)
-        for change in changed:
-            file = folder / change.path
-            written = not file.exists() if change.letter == "D" else _id_of(folder, change.path) == change.id
-            if change.path in now and written:
-                if change.letter == "A":
-                    with contextlib.suppress(OSError):
-                        file.unlink()
-                        os.removedirs(str(file.parent))  # the folders above it, as long as they are empty
-                else:
-                    git(folder, "checkout", "-q", old, "--", change.path, fine=None)
-    now = changes(folder)
-    return [change.path for change in changed if change.path in now]
+        half = "".join(change.path + "\0" for change in between(folder, begun["old"], begun["new"]) if change.path in now)
+        if half:
+            try:
+                git(folder, "stash", "push", "-q", "-u", "--pathspec-from-file=-", "--pathspec-file-nul", given=half)
+            except Stop as e:
+                raise Stop("the files in %s are half written, and that could not be taken back yet. Every command of this tool tries it "
+                           "again, such as list. Put this right first:\n%s" % (folder, e))
+            print("NOTE what was half written in %s is kept for some weeks:  git -C %s stash show --include-untracked %s" % (
+                folder, as_typed(folder), commit_of(folder, "refs/stash")[:12]))
+            git(folder, "stash", "drop", "-q")
+    path = begun["ticket"]
+    if path and path not in changes(folder, path):  # else somebody has written in it since then
+        text = with_stage(records.read_text(folder / path, errors="surrogateescape"), begun["stage"])
+        records.write_atomic(folder / path, text.encode("utf-8", "surrogateescape"), own_temp=True)
+    (git_home(folder) / _BEGUN).unlink(missing_ok=True)
 
 
-def _into_the_game(place, copy, main, commit):
-    """The main branch and the main folder go to the commit that was checked.
-
-    The ticket's stage is changed there and not committed. Git stops at such a file when the commit has another version of
-    it, so the ticket is what was committed for that moment, and gets its stage back after it.
-    """
-    path, otherwise = ticket_file(place, copy.ticket), "%s has not landed" % copy.ticket
-    if path not in changes(place.top, path) or path not in [change.path for change in between(place.top, main, commit)]:
-        return forward(place.top, main, commit, otherwise)
-    file, stage = place.top / path, stage_of(place, copy.ticket)
-    data = file.read_bytes()
-    try:
-        git(place.top, "checkout", "-q", "HEAD", "--", path)
-        forward(place.top, main, commit, otherwise)
-    finally:
-        if main_tip(place) == commit:
-            data = with_stage(records.read_text(file, errors="surrogateescape"), stage).encode("utf-8", "surrogateescape")
-        if not file.exists() or file.read_bytes() != data:  # a program that has it open has stopped git before it wrote
-            records.write_atomic(file, data, own_temp=True)
+def mend(place, folder):
+    """Put a folder in order in which `forward` was cut off, because a console was closed or a computer went off. Then some of the
+    files are new and some are old, and nobody has changed them."""
+    file = git_home(folder) / _BEGUN
+    if not file.exists():
+        return
+    cut_off = "a landing was cut off while git wrote files in %s" % folder
+    with one_at_a_time(place, "studio-forward", 60, "another command is writing files in %s at this moment." % folder):
+        try:
+            begun = json.loads(file.read_text(encoding="ascii"))
+        except (FileNotFoundError, ValueError):  # it has ended meanwhile, or the computer went off before the disk had all of it
+            file.unlink(missing_ok=True)
+            return
+        no_lock(folder, cut_off)
+        _settle(folder, begun)
+        print("NOTE %s. They are in order again: all of them %s." % (
+            cut_off, "are there now" if holds(folder, "HEAD", begun["new"]) else "are what they were before"))
 
 
 def finish(place, copy, commit, yes, checks, godot):
@@ -1402,110 +1544,100 @@ def finish(place, copy, commit, yes, checks, godot):
     checks is None when the work was in the main branch already.
     """
     tid, again = copy.ticket, "It is in the game (%s). Put that right and run this again: it does what is left." % commit[:7]
-    news = stage_of(place, tid) != "done"
+    news, main = stage_of(place, tid) != "done", main_tip(place)
+    landed = any(e.get("type") == "ticket.landed" and data_of(e).get("verified") == data_of(yes)["commit"]
+                 and _is_in(place, main, data_of(e).get("commit")) for e in kept_events(place))
     if news and ticket_tool.move_ticket(place.game, tid, "done"):
         raise Stop("%s could not be moved to done. %s" % (tid, again))
-    commits = [data_of(e)["commit"] for e in said_yes(place, tid)]
-    if not any(e.get("type") == "ticket.landed" and data_of(e).get("verified") in commits for e in kept_events(place)):
-        news = True
+    if not landed:
         lost = fc.not_written(note(
             place, tid, "ticket.landed", "it is in the game now (%s)" % commit[:7], commit=commit, onto=place.branch,
             verified=data_of(yes)["commit"], by=yes["actor"], checks=checks, godot=godot))
         if lost:
             raise Stop("the event log has no line about the landing of %s: %s. %s" % (tid, lost, again))
-    problem = _commit_the_end(place, tid, news)
-    if problem:
-        raise Stop("the stage of %s and the event log could not be committed. %s\n%s" % (tid, again, problem))
-    there = copy.folder.exists() or commit_of(place.top, "refs/heads/" + copy.branch)
-    left = _take_away(place, copy) if there else ""
-    if not news and not there:
+    try:
+        _commit_the_end(place, tid, news or not landed)
+    except Stop as e:
+        raise Stop("the stage of %s and the event log could not be committed. %s\n%s" % (tid, again, e))
+    there, left = copy.folder.exists() or commit_of(place.top, "refs/heads/" + copy.branch), "Its copy and its branch are gone."
+    if not there and landed and not news:
         print("%s has landed already." % tid)
         return 0
+    try:
+        _take_away(place, copy)
+    except Stop as e:
+        left = "But %s" % e
     print("%s has landed. %s has said yes to it, and %s is at %s now."
           % (tid, yes["actor"], place.branch, main_tip(place)[:7]))
     if checks is None:
         print("Its work was in %s already when this command began, so nothing was checked by it." % place.branch)
     elif not godot:
         print("It was not started in Godot.")
-    print(left or "Its copy and its branch are gone.")
+    print(left)
     return 0
 
 
 def _commit_the_end(place, tid, news):
-    """Commit the ticket and the event log, and nothing else that lies in the main folder. When that fails it returns git's
-    words, else None."""
-    now, paths = changes(place.top), [ticket_file(place, tid)]
-    if not news and paths[0] not in now:
-        return None
-    with contextlib.suppress(ValueError):  # of a game with a repository of its own the log is the studio's
-        paths.append(Path(fc.events_path()).resolve().relative_to(place.top.resolve()).as_posix())
-    paths = [path for path in paths if path in now]
-    title = read_ticket(place, tid)[0].get("title", "")
-    try:
-        if paths:
-            git(place.top, "add", "--sparse", "--", *paths)
-            git(place.top, "commit", "-q", "--cleanup=whitespace", "-F", "-", "--", *paths,
-                given="%s is done: %s\n\nStudio-Ticket: %s\nStudio-Role: %s\n" % (tid, title, tid, place.role))
-    except Stop as e:
-        return str(e)
-    return None
+    """Commit the ticket and the event log, and nothing else that lies in the main folder."""
+    now, path = changes(place.top), ticket_file(place, tid)
+    paths = [one for one in (path, log_in(place)) if one in now]
+    if paths and (news or path in now and _only_its_stage(place, path)):
+        git(place.top, "add", "--sparse", "--", *paths)
+        git(place.top, "commit", "-q", "--cleanup=whitespace", "-F", "-", "--", *paths,
+            given="%s is done: %s\n\nStudio-Ticket: %s\nStudio-Role: %s\n" % (
+                tid, read_ticket(place, tid)[0].get("title", ""), tid, place.role))
 
 
 # --------------------------------------------------------------------------- remove and list
-def _sweep(copy):
-    """Delete what `_drop` has given another name, also what is left of that from the last time. Returns what stays."""
-    return [folder for folder in copy.folder.parent.glob(GONE + "*") if not _deleted(folder)]
-
-
 def _drop(place, copy):
-    """Take away the folder of a copy, and what git knows of it. Returns "", or why all of it is still there as it was.
+    """Take away the folder of a copy, and what git knows of it. Raises Stop when that is not possible; then all of it is there as it was.
 
-    Windows deletes no file that a program has open. git would find that out halfway, and leave a part of a copy that it does
-    not know any more. So the folder gets another name first: that is possible with all of it or not at all.
+    Windows deletes no file that a program has open, and git would find that out halfway. So the folder gets another name first:
+    that is possible with all of it or not at all.
     """
-    if "locked" in worktrees(place).get(copy.folder, {}):
-        return "somebody told git to keep it, with git worktree lock. Take that back (git worktree unlock)"
     if copy.folder.exists():
         gone = copy.folder.with_name("%s%04x" % (GONE, time.time_ns() // 10 ** 6 % 0x10000))  # hardly longer than its name
         try:
             records._past_a_meeting(lambda: os.rename(str(copy.folder), str(gone)))
         except OSError as e:
-            return ("a program has a file of it open or is in its folder, such as Godot, an editor or a console (%s). "
-                    "Close that" % (e.strerror or e))
-    git(place.top, "worktree", "remove", "--force", copy.folder, fine=None)  # it may not know the folder
-    left = _sweep(copy)
+            raise Stop("a program has a file of it open or is in its folder, such as Godot, an editor or a console (%s). Close that, and "
+                       "run this again.\n%s" % (e.strerror or e, copy.folder))
+    git(place.top, "worktree", "remove", "-f", "-f", copy.folder, fine=None)  # it may not know the folder
+    being_made(place, copy).unlink(missing_ok=True)
+    left = [folder for folder in copy.folder.parent.glob(GONE + "*") if not _deleted(folder)]
     if left:
         print("NOTE not all of it could be deleted, for a program may have a file open. The rest goes with the next copy "
               "that is made or taken away: %s" % as_typed(left[0]))
-    return ""
 
 
-def _take_away(place, copy, force=False):
-    """Remove the copy, and its branch when all of it has landed. Returns "", or why the copy is still there; then nothing in
-    it has changed. Without force it is left alone when something in it is not saved."""
+def _take_away(place, copy, force=None):
+    """Remove the copy, and its branch when all of it has landed. Returns the commits that have not. What was not saved is kept in a commit
+    without a name; without `force` it raises Stop then. force is None after a landing: a file that .gitignore names stops nothing there."""
+    tip = commit_of(place.top, "refs/heads/" + copy.branch)
+    own, left, ignored = own_commits(place, tip, main_tip(place)) if tip else [], [], []
     with contextlib.suppress(OSError):
         if copy.folder in [Path.cwd()] + list(Path.cwd().parents):  # Windows keeps a folder that a program is in
             os.chdir(str(fc.studio_root()))
-    again = command(place, "remove", copy.ticket, " --force" if force else "")
-    if copy.folder in known_folders(place):
-        if not force and copy.folder.is_dir() and any(copy.folder.iterdir()):
-            try:
-                left = unsaved(place, open_copy(place, copy.ticket))
-            except Stop as e:
-                return "Its copy was left alone: %s" % e
-            if left:
-                return ("Its copy was left alone, for something in it is not saved. When nobody needs that:  %s --force"
-                        % again)
-        held = _drop(place, copy)
-        if held:
-            return "Its copy is still there, and nothing in it has changed: %s, then:  %s" % (held, again)
-    elif copy.folder.exists():
-        return UNKNOWN % copy.folder
-    ours, main = "refs/heads/" + copy.branch, "refs/heads/" + place.branch
-    in_use = copy.branch in known_folders(place).values()
-    if commit_of(place.top, ours) and not in_use and not own_commits(place, copy.ticket, ours, main):
+    try:
+        if copy.folder.is_dir():
+            open_copy(place, copy.ticket)  # says what is wrong when it is not in order
+            left, ignored = changes(copy.folder), left_out(place, copy)
+        why = "\n".join(title + ":\n" + what for title, what in (
+            ("Not saved", some(in_game(place, path) for path in left)),
+            ("Never saved, because .gitignore names them", "" if force is None else some(in_game(place, path) for path in ignored)),
+            ("Not landed", named(own))) if what)
+        if why and not force:
+            raise Stop("this is not in the game.\n%s\nTo take it away all the same:  %s" % (
+                why, command(place, "remove", copy.ticket, " --force")))
+        if left or ignored:
+            kept_aside(place, copy, "What was not saved", ignored)
+            print(some([in_game(place, path) for path in left] + [in_game(place, path) + "  (.gitignore names it)" for path in ignored]))
+        _drop(place, copy)
+    except Stop as e:
+        raise Stop("the copy of %s was left alone, for %s" % (copy.ticket, e))
+    if tip and not own:
         git(place.top, "branch", "-q", "-D", copy.branch)
-    return ""
+    return own
 
 
 def remove(place, tid, force=False):
@@ -1514,36 +1646,13 @@ def remove(place, tid, force=False):
                       "When the work cannot go on, save what is good, move the ticket to blocked and say why." % tid)
     copy, busy = copy_for(place, tid), "the copy of %s is still there: another command is making or removing one." % tid
     with one_at_a_time(place, "studio-copies", 60, busy):
-        _sweep(copy)
-        known, tip = copy.folder in known_folders(place), commit_of(place.top, "refs/heads/" + copy.branch)
-        own = own_commits(place, tid, tip, "refs/heads/" + place.branch) if tip else []
-        if not known and copy.folder.exists():
-            raise Stop(UNKNOWN % copy.folder)
-        if not known and tip is None:
+        if not (copy.folder.is_dir() or copy.folder in known_folders(place) or commit_of(place.top, "refs/heads/" + copy.branch)):
             raise Stop("%s has no copy." % tid)
-        there = known and copy.folder.is_dir()
-        whole = there and git(copy.folder, "ls-files", "-z", fine=(0, 128)).out != ""
-        left = list(unsaved(place, copy)) if whole else []
-        why = ["Not saved:\n" + some(in_game(place, path) for path in left)] if left else []
-        why += ["It is not whole, for its making was cut off."] if there and not whole else []
-        why += ["Not landed:\n" + named(own)] if own else []
-        if why and not force:
-            raise Stop("the copy of %s was left alone.\n%s\nTo take it away all the same:  %s"
-                       % (tid, "\n".join(why), command(place, "remove", tid, " --force")))
-        aside = None
-        if left:
-            with contextlib.suppress(Stop):  # what git cannot take in cannot be kept
-                aside = _keep_aside(copy, _all_taken(copy), "%s: what was not saved when its copy was taken away" % tid)
-        held = _take_away(place, copy, force)
-        if held:
-            raise Stop("%s: %s" % (tid, held))
+        own = _take_away(place, copy, force)
     event = note(place, tid, "note", "its copy is taken away", path=seen_from_studio(copy.game), branch=copy.branch,
                  commits=[commit.id for commit in own][:SHOWN])
     ticket_tool._say_when_unlogged(event, "The copy of " + tid, "taken away")
-    print("The copy of %s is taken away." % tid if known else "%s has no copy any more." % tid)
-    if left:
-        print("What was not saved is kept for some weeks:  git -C %s show %s" % (as_typed(place.top), aside[:12]) if aside
-              else "What was not saved could not be kept.")
+    print("The copy of %s is taken away." % tid)
     if own:
         print("What has not landed is still on the branch %s, and create goes on from it:\n%s\nTo throw it away for good:  "
               "git -C %s branch -D %s" % (copy.branch, named(own), as_typed(place.top), copy.branch))
@@ -1563,26 +1672,20 @@ def list_copies(place):
             stage = stage_of(place, tid)
         except Stop:
             stage = "no ticket"
-        ours, main, ahead, behind = "refs/heads/" + copy.branch, "refs/heads/" + place.branch, "?", "?"
-        if commit_of(place.top, ours):
-            ahead = len(own_commits(place, tid, ours, main))
-            behind = git(place.top, "rev-list", "--count", main, "--not", ours).out.strip()
-        state, where = "no copy", "the branch " + copy.branch
-        if copy.folder in known:
-            state, where = _state(place, copy), as_typed(copy.game)
+        tip, main, ahead, behind = commit_of(place.top, "refs/heads/" + copy.branch), main_tip(place), "?", "?"
+        if tip:
+            ahead = len(own_commits(place, tip, main))
+            behind = git(place.top, "rev-list", "--count", main, "^" + tip).out.strip()
+        state, where = "its folder is gone" if copy.folder in known else "no copy", "the branch " + copy.branch
+        if copy.folder.is_dir():
+            where = as_typed(copy.game)
+            try:
+                left = changes(open_copy(place, tid).folder)
+                state = "a merge is not saved" if under_way(copy.folder) else "%d not saved" % len(left) if left else "saved"
+            except Stop:
+                state = "not in order"  # `save` says what is wrong
         print("%s  %-9s  %-20s  %s ahead, %s behind  %s" % (tid, stage, state, ahead, behind, where))
     return 0
-
-
-def _state(place, copy):
-    if not copy.folder.is_dir():
-        return "its folder is gone"
-    try:
-        open_copy(place, copy.ticket)
-    except Stop:
-        return "not in order"  # `save` says what is wrong
-    left = unsaved(place, copy)
-    return "a merge is not saved" if under_way(copy.folder) else "%d not saved" % len(left) if left else "saved"
 
 
 def main(argv=None):
@@ -1593,6 +1696,8 @@ def main(argv=None):
         s.add_argument("--project-dir", required=True, help="the game's own folder, never a copy")
         if name != "list":
             s.add_argument("ticket")
+        if name == "create":
+            s.add_argument("--from-main", action="store_true", help="what was saved on another computer is gone, or not wanted any more")
         if name == "save":
             s.add_argument("-m", "--message", action="append", required=True, help="what changed; may be given again")
             s.add_argument("--put-back", action="store_true", help="take back what this role may not change, save the rest")
@@ -1609,20 +1714,13 @@ def main(argv=None):
             raise Stop("%r is not a ticket id. Use the form T-0001." % (tid,))
         place = find_place(a.project_dir)
         mine = os.environ.get("STUDIO_TICKET")
-        if place.role == "builder" and None not in (tid, mine) and records.is_ticket_id(mine) and mine != tid:
-            raise Blocked("C12", "C12 worktree isolation (P4): this builder is at work on %s, so it leaves %s alone."
-                          % (mine, tid))
-        if a.cmd == "save":
-            return save(place, tid, a.message, a.put_back)
-        if a.cmd == "update":
-            return update(place, tid, a.put_back)
-        if a.cmd == "land":
-            return land(place, tid, a.without_godot)
-        if a.cmd == "remove":
-            return remove(place, tid, a.force)
-        if a.cmd == "list":
-            return list_copies(place)
-        return {"create": create, "verify": verify}[a.cmd](place, tid)
+        if place.role in ONE_TICKET and None not in (tid, mine) and records.is_ticket_id(mine) and mine != tid:
+            raise Blocked("C12", "C12 worktree isolation (P4): this %s is at work on %s, so it leaves %s alone."
+                          % (place.role, mine, tid))
+        mend(place, place.top)
+        return {"create": lambda *it: create(*it, a.from_main), "verify": verify, "list": lambda place, _: list_copies(place),
+                "save": lambda *it: save(*it, a.message, a.put_back), "update": lambda *it: update(*it, a.put_back),
+                "land": lambda *it: land(*it, a.without_godot), "remove": lambda *it: remove(*it, a.force)}[a.cmd](place, tid)
     except Blocked as e:
         sys.stdout.flush()
         fc.emit("control.blocked", str(e).split("\n")[0], project=place.slug, actor=place.role, ticket=tid,
@@ -1635,4 +1733,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit("STOP it was ended with Ctrl+C. The same command goes on where this one was.")

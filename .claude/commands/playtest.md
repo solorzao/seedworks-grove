@@ -21,7 +21,7 @@ What the human sees on screen says which values are being played. Tell them, in 
 4. Tell the human the controls: F3 debug overlay, F4 slow-mo, F9 bug report (writes `bugs/<timestamp>/`). Ask them to play for the length the gate brief says and report what felt good, bad or confusing. Record it: `python tools/studio_events.py emit --type note --actor human --project <slug> --summary "playtest notes: <short>"`. For an experiment playtest, start the summary with the label: `"playtest notes E-0001/a: <short>"`.
 5. If they played for a ticket of kind `playtest`, write their words, unedited, into its Evidence section. When they say that each of its Acceptance criteria is met, `python tools/ticket.py move --project-dir <game-dir> T-#### done`; otherwise it stays where it is, and what they want changed is a new `/request`.
 6. When the window closes, `play` names each new bundle of F9: suggest `/bug <bundle path>`. When the time limit has closed it, `play` names none: look in `<game-dir>/bugs/` for folders newer than the start (their names are the time, in UTC). A line starting `PROBLEM:` then says what went wrong inside the game meanwhile. Take it up, also when the human noticed nothing.
-7. Commit what steps 4 and 5 have recorded: `git add log/events.jsonl`, with `<game-dir>/tickets/T-####.md` behind it when step 5 wrote there, then `git commit -m "<slug>: notes from playing"`. (A game that lies outside the studio has a repository of its own: commit its ticket there, `git -C "<game-dir>" add tickets/T-####.md`, then `git -C "<game-dir>" commit -m "..."`, and the log here.)
+7. Commit what steps 4 and 5 have recorded: `git add log/events.jsonl`, with `<game-dir>/tickets/T-####.md` behind it when step 5 wrote there, then `git commit -m "<slug>: notes from playing"`.
 
 ## In the cloud
 `CLAUDE_CODE_REMOTE` is `true` there. The human plays on their own computer, from the same state of the studio. Do step 1, then make sure that everything is committed and, when the human says yes to it, pushed. Give them the lines with the folder and the branch filled in, for PowerShell, in the studio's folder:
@@ -31,7 +31,7 @@ git switch -m <branch>
 git pull --autostash
 python tools/godot_run.py play "games/<slug>"
 ```
-(The studio on that computer has usually written into `log/events.jsonl` itself. Without the options of the second and the third line git refuses then; with them nothing is lost.) For a variant, two lines take the place of the last one. The first writes the variant's file on their computer:
+(The studio on that computer has usually written into `log/events.jsonl` itself. Without the options of the second and the third line git refuses then; with them nothing is lost. When git stops at one of these lines all the same, both computers have changed the same thing. Then they delete nothing and do not start the game: they start Claude Code in that folder and tell it what git said.) For a variant, two lines take the place of the last one. The first writes the variant's file on their computer:
 ```powershell
 python tools/experiment.py play-file --project-dir "games/<slug>" E-0001 a
 python tools/godot_run.py play "games/<slug>" --tuning "games/<slug>/.studio/play/E-0001-a.json" --variant E-0001/a

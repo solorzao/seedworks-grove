@@ -144,7 +144,7 @@ it is not working.** *(...)* Does your game need this: yes, no, or decide later?
 **Person:** no. it's a weekend toy for my kids, we stop when they get bored of it
 
 ```
-python tools/game_map.py mark --project-dir games/block-drop kill-criteria not-needed --reason "it's a weekend toy for my kids, we stop when they get bored of it"
+python tools/game_map.py mark --project-dir games/block-drop kill-criteria not-needed --reason ' it'\''s a weekend toy for my kids, we stop when they get bored of it'
 ```
 
 ```
@@ -196,7 +196,7 @@ I will ask easier questions.
 
 ```
 python tools/request.py facts --project-dir games/block-drop
-python tools/request.py new --project-dir games/block-drop --ask "the piece should slide left and right when I hold the arrow keys and fall faster when I hold down" --part controls
+python tools/request.py new --project-dir games/block-drop --ask ' the piece should slide left and right when I hold the arrow keys and fall faster when I hold down' --part controls
 ```
 
 ```

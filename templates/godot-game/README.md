@@ -7,9 +7,11 @@ A Godot 4.8 game in C#, made in Seedworks Grove. Studio version `__STUDIO_VERSIO
 > Godot (`checks.py --godot`): the game builds itself, the simulation ticks at no more than 60 Hz, the test presses
 > the keys and buttons of this page and looks at what comes of it, a bug report replays to the state it was made in,
 > and Godot prints no error from its start to its end. That test has no window: it knows where something is drawn,
-> but sees no colour, no word and no picture of a bug report. A program has also played the template in a window on
+> but sees no colour, no word and no picture of a bug report. The studio's own tests run it once more in a window on
+> Linux, where a bug report's picture is looked at too. A program has also played the template in a window on
 > Linux, and its pictures were looked at: large, small and very wide, with the debug line, a bug report, a variant
-> and values that cannot be used. It has **not yet been played by a person**, and nobody has seen its window on Windows.
+> and values that cannot be used. On Windows a machine of GitHub's has drawn one picture of it, which looks the same. It
+> has **not yet been played by a person**.
 
 ## How the Sim / Game split works
 
@@ -329,7 +331,6 @@ fails if a field is missing or empty (the shape is defined in the studio's `tool
 |---|---|
 | `slug` | project id: lowercase letters, digits and dashes |
 | `title` | display name; Godot puts it on the window |
-| `company` | publisher name |
 | `studio_version` | studio version the game was scaffolded with |
 | `engine` | `godot` |
 | `godot_version` | exact version of Godot, three numbers; check C7 fails if the project or `Game.csproj` says otherwise |

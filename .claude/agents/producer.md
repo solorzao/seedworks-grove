@@ -26,7 +26,7 @@ concept, slice (vertical slice), milestone, release.
    (the `/gate` command runs this after the human answers; a hook stops an agent that does).
 
 ## Commands
-A hook puts `--as producer` behind the name of a studio tool in your commands. You may see it there; leave it alone.
+A hook puts `--as producer` behind the name of a studio tool in your commands. You may see it there; leave it alone. Give each of these commands a call of its own, with nothing else in it: Claude Code lets it through as it stands, and what is mixed with it is now and then refused.
 
 ## Controls you are subject to
 Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25). Those are the person's own clicks, and a call would be logged as their decision.

@@ -45,9 +45,10 @@ import math
 import re
 from pathlib import Path
 
+import factory_common
 import records
 import request_schema
-from ticket import STAGES, _as_typed  # the stages a ticket may be in, and how a path is typed: tools/ticket.py
+from ticket import STAGES  # the stages a ticket may be in: tools/ticket.py
 
 STATUSES = ("draft", "approved", "ran", "decided", "abandoned")
 KINDS = {"ratio": 2, "gap": 2, "value": 1}  # kind of measure: how many counters it reads
@@ -84,8 +85,8 @@ def command(game_dir, words, tool="experiment.py"):
     --project-dir games/pong E-0001`.
     """
     name, _, rest = words.partition(" ")
-    return " ".join(["python", _as_typed(Path(__file__).resolve().parent / tool), name, "--project-dir",
-                     _as_typed(Path(game_dir).resolve())] + ([rest] if rest else []))
+    return " ".join(["python", factory_common.typed(Path(__file__).resolve().parent / tool), name, "--project-dir",
+                     factory_common.typed(Path(game_dir).resolve())] + ([rest] if rest else []))
 
 
 def _text(value):
@@ -605,7 +606,8 @@ def load_all(game_dir):
             continue
         value, _, error = records.read_json(path)
         if error is not None:
-            experiments[path.stem] = ("cannot read: %s" if isinstance(error, OSError) else "not valid JSON: %s") % error
+            experiments[path.stem] = "cannot read: %s" % error if isinstance(error, OSError) else \
+                "not valid JSON: %s" % (request_schema.two_versions(path) or error)
         elif not isinstance(value, dict):
             experiments[path.stem] = "experiment must be a JSON object"
         else:
@@ -927,17 +929,6 @@ def _sample_problems(game_dir, tuning):
             "restore both from version control" % (SAMPLE_TAPE, record, EXPECTED)]
 
 
-def record_problems(game_dir, limits=None):
-    """What check C27 reports about the game's experiment records themselves; empty when every one is sound.
-
-    That is the first two rules of `contract_problems`: a file that is not named as an
-    experiment id, cannot be read or fails `validate`, and a record that is no longer what
-    was approved and run. Each problem starts with the record's id (or its file name) and
-    a colon. `experiment.py apply` asks this before it gives an apply its number.
-    """
-    return _record_problems(game_dir, limits)[0]
-
-
 def link_problems(game_dir, limits=None):
     """What check C27 reports between the sound records, the requests they answer and the tickets that apply them.
 
@@ -949,7 +940,7 @@ def link_problems(game_dir, limits=None):
 
 
 def open_problems(game_dir, limits=None):
-    """`record_problems` without those of abandoned records: what stands in the way of `new` and `apply`.
+    """What is wrong with the records that are not abandoned: it stands in the way of `new` and `apply`.
 
     A record that is not abandoned and is broken can be fixed, or abandoned. An abandoned
     record cannot be changed by any command, so a fault in one never stops another

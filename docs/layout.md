@@ -21,7 +21,7 @@ studio.json                  the versions of the studio and of Godot, the budget
 .gitattributes
 .gitignore
 .github/
-  workflows/windows.yml      every test once more on a Windows machine of GitHub's, after a push to main
+  workflows/windows.yml      every test once more on two Windows machines of GitHub's, after a push to main
 .claude/
   settings.json              starts the hooks; what may run without a question, and what nobody may edit
   agents/                    one file for each role
@@ -80,7 +80,7 @@ tools/
   checks.py                  C7, C8, C9, C25, C27 and C28 for one game
   godot_run.py               every start of Godot (C8, C24)
   godot_setup.gd             lets Godot write a new game's own files
-  godot_files.gd             lets Godot load and save a game's files, to find those that it did not write
+  godot_files.gd             lets Godot load a game's files, to find those that are broken
   godot_picture.gd           plays the game for a while with nobody at the keys, and saves a picture of it
   godot_names.py             finds code that makes Godot's names while the game runs (C8)
   godot_names.cs             reads the built game for it
@@ -106,13 +106,13 @@ These are made while the studio runs and are not in git:
 | `.studio/kept.jsonl` | every line of `log/events.jsonl` once more: git can put that file back, and no decision may be lost by it (C16) |
 | `.studio/agents/<agent id>` | the role, the ticket and the game of one agent, written once, after the first thing that it did for a ticket (C12, C14) |
 | `.studio/sessions/<session id>` | an empty file, renewed at every shell command: the hooks run in this session of Claude Code (C12) |
-| `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. What could not be deleted of one that was taken away, because a program had a file open, is called `.gone-` and a number. It goes when the next one is made or taken away |
+| `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. It is on this computer only; what is saved in it lies on the branch `ticket/<slug>-T-0001`, which can be pushed. What could not be deleted of one that was taken away, because a program had a file open, is called `.gone-` and a number. It goes when the next one is made or taken away |
 | `games/.worktrees/<slug>-T-0001/.studio/landing/` | what the ticket is about to bring in, while `land` runs the checks on it (C12) |
 
 ## A game
 
 ```
-game.json                    slug, title, company, versions, renderer (C7)
+game.json                    slug, title, versions, renderer (C7)
 Game.csproj                  how Godot builds the C# code
 project.godot                Godot's settings. Only Godot writes it (C24)
 README.md                    how the game is built up, for whoever works on it
@@ -152,7 +152,8 @@ the tool prints the line that makes one. `studio.json` lists its full path, and 
 Two computers can each begin a game before they meet in git. Then git stops at `studio.json`: keep the games of both,
 each in its own `{ }` with a comma between them, and take out the lines that git has put in. When both made a ticket with
 the same number git stops at that ticket. Keep one, and `python tools/ticket.py list --project-dir <game>` names the
-one that is missing.
+one that is missing. With a request or an experiment it is the same: `list` of `tools/request.py` and of
+`tools/experiment.py` names the missing one, which is made again with `new` and needs the person's yes again.
 
 ## The checks
 
@@ -203,7 +204,7 @@ One JSON object per line:
 | `ticket.moved` | `tools/ticket.py` | a ticket changes its stage | `title`, `from`, `to`; sometimes `reason` |
 | `ticket.copied` | `tools/worktree.py` | `create` made the ticket's copy | `commit`, `branch`, `onto`, `path` |
 | `ticket.saved` | `tools/worktree.py` | `save` committed work in the copy. `land` goes by this to know whose a commit is | `commit`, `role`, `files`, `count`, `message` |
-| `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit | `commit`, `role`, `sent_back` (how often the ticket had been sent back by then) |
+| `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit | `commit`, `role` |
 | `ticket.landed` | `tools/worktree.py` | `land` brought the work into the game | `commit`, `onto`, `verified`, `by`, `checks`, `godot` |
 | `request.created` | `tools/request.py` | `new` | `request`, `ask`, sometimes `part` |
 | `request.approved` | `tools/request.py` | the person's yes | `request`, `topic`, `technique`, `tickets`, `supersedes`, sometimes `part` |
@@ -224,7 +225,7 @@ One JSON object per line:
 | `bug.reported` | `.claude/commands/bug.md` | a bug bundle came in | `bundle` |
 | `bug.reproduced` | `.claude/agents/qa.md` | a test fails because of it | `bundle` |
 | `bug.fixed` | `.claude/commands/build.md` | the fix is in the game | |
-| `note` | `.claude/commands/playtest.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, anything else worth keeping | from `remove`: `path`, `branch`, `commits` |
+| `note` | `.claude/commands/playtest.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, work that `create --from-main` gave up, anything else worth keeping | from `remove`: `path`, `branch`, `commits`; from `create`: `branch`, `commits` |
 
 A game's map begins with `map.created` (written by new_game.py after `project.created`, or by the first
 mark in a game that has no `game-map.json`).
@@ -242,7 +243,7 @@ that is not the person's (C19). An agent is the actor of what it writes, whateve
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends or is stopped, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `check.run` | `tools/checks.py`, `.claude/commands/verify-template.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
-| `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `tools/studio_events.py`, `tools/new_game.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id` |
+| `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `tools/studio_events.py`, `tools/new_game.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/godot_run.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id` |
 
 A `blocked` event also carries `data.studio_role` when `STUDIO_ROLE` was set to something that is no role.
 
@@ -285,20 +286,23 @@ for the pick of an experiment.
 ticket only to `building`, `review` and `blocked` (C12). The stage is kept in the game's own folder. A copy can show an
 older one, and the checks there go by the game's.
 
-`land` lets one ticket in at a time. It judges every commit once more by the role that saved it (C3, C5),
-brings the newest state of the game into the copy, runs every check on exactly what will land,
-and only then moves the game forward, sets the ticket to `done` and takes the copy away. The checks see every other
+`land` lets one ticket in at a time. It judges every commit once more by the role that saved it (C3, C5), stops at
+one that is not this ticket's, brings the newest state of the game into the copy, runs every check on exactly what will
+land, and only then moves the game forward, sets the ticket to `done` and takes the copy away. The checks see every other
 ticket in the stage that it has in the game itself, and this one already as `done`. `verify` and `land` stop while
-the studio itself, or the tests or the code of the game itself, hold a change that is not committed (C3). Where
-the ticket and the game changed the same lines it stops, and nothing has changed: `update` marks the places
-in the copy, and after they are solved and saved QA looks again. `update --put-back` takes the marks away
-again. Without `GODOT_BIN` a ticket lands only with `--without-godot`, and the log says so.
+the studio itself, or the tests or the code of the game itself, hold a change that is not committed (C3). When that is
+the pick of an experiment, their answer holds the two lines that commit it. Where the ticket and the game changed the
+same lines it stops, and nothing has changed: `update` marks the places in the copy, and after they are solved and saved
+QA looks again. `update --put-back` takes the marks away again. Without `GODOT_BIN` a ticket lands only with
+`--without-godot`, and the log says so.
 
 A yes holds for what was saved when it was given. Whatever is saved later needs a new one, and so does a
 ticket that was sent back.
 
 `list` shows the copies there are. `remove` takes one away, and refuses while something in it is not saved
-or has not landed.
+or has not landed. `create` goes on from the branch `ticket/<slug>-T-0001` where it is still there. When the log knows
+of work that was saved on another computer and is not here, it makes nothing and gives the line that brings it.
+`create --from-main` begins without that work, when the person says that it is gone or not wanted any more.
 
 Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.py apply` in the game itself. A
 `playtest` ticket is the person's own work: it is done when they have played and say so.
@@ -324,10 +328,11 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `STUDIO_EVENTS` | tests, and the pretend studio | the file of the kept log. Without `STUDIO_TRACE` it takes both logs |
 | `STUDIO_TRACE` | tests, and the pretend studio | the file of the trace |
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
-| `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19). `dashboard/server.py` keeps them from the tools that it starts: a click is the person's |
+| `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19). `dashboard/server.py` forgets them at its start, and the first three above with them: a click is the person's |
 | `CLAUDE_CODE_REMOTE` | Claude Code | `true` in the cloud: there is no screen, and what is not pushed is lost |
 | `PATH`, `PATHEXT`, `DISPLAY`, `WAYLAND_DISPLAY` | the computer | where the tools find `git` and `dotnet`, which endings Windows gives a program, and whether there is a screen on Linux |
 | `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet. Python 3.11 does not know it |
 
 An agent's name reaches a studio tool as `--as <role>` or `--as <role>/T-0001`, straight behind the tool's name.
 `hooks/shell_guard.py` writes that into the command and `tools/factory_common.py` takes it out again. Nobody types it.
+A program that loads the tools itself, or a script that names them, gets `STUDIO_ROLE=<role> STUDIO_TICKET=<ticket>` in front.

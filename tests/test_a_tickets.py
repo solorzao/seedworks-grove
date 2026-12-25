@@ -211,6 +211,28 @@ class MoveTests(ToolCase):
             self.assertEqual(self.move("done", STUDIO_ROLE=role)[0], 0, role)
         self.assertIn("STUDIO_ROLE is set to 'bulder', which names no role", self.move("done", STUDIO_ROLE="bulder")[2])
 
+    def test_where_the_guards_do_not_run_nobody_says_that_a_ticket_is_good(self):
+        """An agent's command says there that the person asks. In a terminal of their own the person moves a ticket anywhere."""
+        without = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s1"}
+        for stage in ticket_tool.STAGES:
+            with self.subTest(stage):
+                self.assertEqual(self.move("review")[0], 0)
+                code, _, err = self.move(stage, **without)
+                self.assertEqual((code, self.stage()), (1, "review") if stage in ("qa", "done") else (0, stage))
+                self.assertEqual("BLOCKED [C12] C12 worktree isolation (P4, P2): role 'builder' moves its ticket" in err, bool(code), err)
+                self.assertEqual("Nobody can tell here whether an agent asks or the person, so the builder's rules hold: the studio's guards" in err, bool(code))
+        fc.note_guards("s1")
+        self.assertEqual([self.move(stage, **without)[0] for stage in ("qa", "done")], [0, 0])
+
+    def test_a_builder_makes_no_ticket(self):
+        """Another builder made four of them for work that it had found on its way, and nobody had asked for it."""
+        there, new = sorted((self.game / "tickets").iterdir()), ("new", "--project-dir", str(self.game), "--title", "A better sky")
+        with mock.patch.dict(os.environ, STUDIO_ROLE="builder"), self.assertRaises(SystemExit) as stop:
+            ticket_tool.main(list(new))
+        self.assertIn("BLOCKED [C3] C3 spec change control (P1): role 'builder' makes no tickets (ticket.py new).", str(stop.exception))
+        self.assertEqual([(e["type"], e["control"], e["actor"]) for e in self.log()][-1], ("control.blocked", "C3", "builder"))
+        self.assertEqual(sorted((self.game / "tickets").iterdir()), there)
+
     def test_a_builder_leaves_the_tickets_of_others_alone(self):
         code, _, err = self.move("building", STUDIO_ROLE="builder", STUDIO_TICKET="T-0002")
         self.assertEqual((code, self.stage()), (1, "backlog"))
@@ -258,7 +280,7 @@ class MoveTests(ToolCase):
         code, _, err = self.move("ready", tid="T-0044")
         self.assertEqual(code, 1)
         self.assertIn("No such ticket: ", err)
-        self.assertIn("python tools/ticket.py list --project-dir %s\n" % ticket_tool._as_typed(self.game.resolve()), err)
+        self.assertIn("python tools/ticket.py list --project-dir %s\n" % ticket_tool.fc.typed(self.game.resolve()), err)
         self.path.write_bytes(self.path.read_bytes().replace(b"Move paddle", b"Schl\xe4ger"))
         code, _, err = self.move("ready")
         self.assertEqual(code, 1)
@@ -360,9 +382,9 @@ class NumberTests(ToolCase):
         self.new("Slower ball")
         self.assertEqual(self.run_tool("list")[1], "T-0001  backlog   Slower ball\n")
         fc.emit("ticket.created", "T-0001: Sound", project="demo", ticket="T-0001", data={"title": "Sound"})
-        out = self.run_tool("list")[1]
-        self.assertIn('NOTE T-0001 was made 2 times', out)
-        self.assertIn('No ticket here is called "Sound".', out)
+        self.assertEqual(self.run_tool("list")[1], 'T-0001  backlog   Slower ball\nNOTE T-0001 was made 2 times, on different computers '
+                         'or after its file was deleted. No ticket here is called "Sound". If that work is still wanted, make a new '
+                         'ticket for it.\n')
         self.new("Sound")
         self.assertEqual(self.run_tool("list")[1], "T-0001  backlog   Slower ball\nT-0002  backlog   Sound\n")
 
@@ -399,7 +421,7 @@ class FolderTests(ToolCase):
         for project in ("games/pnog", ".", "games"):
             with self.subTest(project):
                 said = self.refused(project)
-                self.assertIn("holds no game.json, so it is no game's folder. The games of this studio are: games/pong, %s." % ticket_tool._as_typed(self.game.resolve()), said)
+                self.assertIn("holds no game.json, so it is no game's folder. The games of this studio are: games/pong, %s." % ticket_tool.fc.typed(self.game.resolve()), said)
         self.assertFalse((self.root / "games" / "pnog").exists() or (self.root / "tickets").exists())
         (self.root / "studio.json").write_text("{}", encoding="utf-8")
         self.assertIn("This studio has no game yet.", self.refused("games/pnog"))
@@ -420,7 +442,7 @@ class FolderTests(ToolCase):
         for project in ("games/pong/docs", "games/pong/SimTests/deep", "games/pong/game.json"):
             self.assertTrue(self.refused(project).endswith("holds no game.json. The game's own folder is games/pong."))
         os.chdir(self.pong / "docs")
-        self.assertIn("The game's own folder is %s." % ticket_tool._as_typed(self.pong.resolve()), self.refused("."))
+        self.assertIn("The game's own folder is %s." % ticket_tool.fc.typed(self.pong.resolve()), self.refused("."))
 
     def test_the_tickets_of_a_copy_have_the_stages_of_the_games_own_folder(self):
         """They lie in the copy as they were committed. Its checks failed over a ticket that was done long ago (C25, C27, C28)."""
@@ -444,7 +466,7 @@ class FolderTests(ToolCase):
 
     def test_a_tickets_copy_names_the_real_folder(self):
         os.chdir(self.copy.parent.parent)
-        real = ticket_tool._as_typed(self.pong.resolve())
+        real = ticket_tool.fc.typed(self.pong.resolve())
         self.assertIn(self.root.resolve().as_posix(), real)  # games/pong alone would lead into the copy again
         for project in ("games/pong", ".", str(self.copy), "games/pong/tickets"):
             with self.subTest(project):
@@ -453,7 +475,7 @@ class FolderTests(ToolCase):
         (self.game / "game.json").write_text('{"slug": "Demo"}', encoding="utf-8")
         own = self.game.parent / ".worktrees" / "Demo-T-0001"
         own.mkdir(parents=True)
-        self.assertIn("in the game's own folder: %s." % ticket_tool._as_typed(self.game.resolve()), self.refused(own))
+        self.assertIn("in the game's own folder: %s." % ticket_tool.fc.typed(self.game.resolve()), self.refused(own))
         own = self.game.parent / ".worktrees" / "nobody-T-0001"
         own.mkdir(parents=True)
         self.assertTrue(self.refused(own).endswith("and a ticket is kept in the game's own folder."))

@@ -17,7 +17,7 @@ Flat, like paper cut-outs on a table. No 3D depth.
 ```
 python tools/request.py facts --project-dir games/feel-test
 python tools/request.py topics --project-dir games/feel-test
-python tools/request.py new --project-dir games/feel-test --ask "the paddles get cut off at the sides, i cant see the whole court"
+python tools/request.py new --project-dir games/feel-test --ask ' the paddles get cut off at the sides, i cant see the whole court'
 ```
 
 Facts are as in the lighting example. `topics` lists `camera` with "cut off" and "can't see"

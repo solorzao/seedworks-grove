@@ -527,7 +527,7 @@ class TicketsInheritThePartTests(LabelBase):
                 self.call(ticket.main, ["new", "--project-dir", str(self.game), "--title", "t", "--part", part,
                                         "--request-ref", rid])
             self.assertTrue(str(stop.exception).startswith(
-                "BLOCKED [C3] C3 spec change control (P1): role 'builder' may not edit requests/ (ticket.py new "
+                "BLOCKED [C3] C3 spec change control (P1): role 'builder' makes no tickets (ticket.py new "
                 "--request-ref R-0001)."), str(stop.exception))
             self.assertEqual(self.snapshot(), before)
 

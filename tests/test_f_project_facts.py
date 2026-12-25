@@ -60,7 +60,7 @@ class GameCopy(unittest.TestCase):
 
     def command(self, what):
         """A command of the studio as a message has to give it, with the folder of this game."""
-        return "`python tools/godot_run.py %s`" % what.replace("<game>", project_facts._shown(self.game))
+        return "`python tools/godot_run.py %s`" % what.replace("<game>", project_facts.factory_common.typed(self.game.resolve()))
 
     def set_game_json(self, **fields):
         path = self.game / "game.json"
@@ -320,7 +320,7 @@ class DriftTests(GameCopy):
         self.game.rename(self.tmp / "my game")
         self.assertIn('`python tools/godot_run.py setup "my game"`', project_facts.drift(self.tmp / "my game")[0])
         os.chdir(self.tmp / "my game" / "Assets")
-        self.assertIn('`python tools/godot_run.py setup "%s"`' % (self.tmp / "my game").resolve(),
+        self.assertIn('`python tools/godot_run.py setup "%s"`' % (self.tmp / "my game").resolve().as_posix(),
                       project_facts.drift(self.tmp / "my game")[0])
 
     def test_a_version_that_differs_says_what_to_correct(self):
@@ -429,7 +429,7 @@ class CliTests(GameCopy):
 
 
 class GameSchemaTests(unittest.TestCase):
-    GOOD = {"slug": "g", "title": "G", "company": "C", "studio_version": "0.1.0",
+    GOOD = {"slug": "g", "title": "G", "studio_version": "0.1.0",
             "engine": "godot", "godot_version": "4.8.0"}
 
     def test_game_schema_accepts_renderer(self):

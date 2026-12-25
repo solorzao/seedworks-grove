@@ -1,4 +1,4 @@
-# Every test once more on a real Windows machine of GitHub's: that is where the studio is used and the games are played.
+# Every test once more on real Windows machines of GitHub's: that is where the studio is used and the games are played.
 # It runs after a push to main that changes more than words, and by hand (Actions, Windows, Run workflow).
 # It uses up minutes of the owner's GitHub account, so a newer push ends the run of an older one.
 name: Windows
@@ -14,7 +14,6 @@ on:
       - "catalog/**"
       - "dashboard/**"
       - "hooks/**"
-      - "studio.json"
       - "templates/**"
       - "tests/**"
       - "tools/**"
@@ -35,6 +34,10 @@ jobs:
   tests:
     runs-on: windows-latest
     timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/2", "2/2"]  # two machines share the tests: one had not done them all after 42 minutes
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -50,19 +53,22 @@ jobs:
         run: |
           python --version; git --version; dotnet --list-sdks; & $env:GODOT_BIN --version
           python -c "import locale, sys, os; print(locale.getpreferredencoding(False), sys.stdout.encoding, os.cpu_count(), 'processors')"
-      - name: Every test
+      - name: Half of the tests
         timeout-minutes: 42  # the two steps below still get their turn
-        run: python tests/side_by_side.py
+        run: python tests/side_by_side.py --part ${{ matrix.part }}
       - name: The template through every check
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == '1/2' }}
         run: python tools/checks.py templates/godot-game --godot
       - name: A picture of the game's window
-        # Nobody has seen this machine draw one yet, so it does not decide whether the run is green.
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: python tools/godot_run.py picture templates/godot-game picture.png
+        if: ${{ !cancelled() && matrix.part == '1/2' }}
+        run: |
+          python tools/godot_run.py picture templates/godot-game picture.png
+          $drawn = $LASTEXITCODE
+          # and as text: a session in the cloud can read this log, but may not fetch the file from GitHub's store
+          if (Test-Path picture.png) { "::group::picture.png in base64"; certutil -encode picture.png picture.txt | Out-Null; Get-Content picture.txt; "::endgroup::" }
+          exit $drawn
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == '1/2' }}
         with:
           name: picture
           path: picture.png

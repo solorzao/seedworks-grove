@@ -19,7 +19,7 @@ A studio of agents that makes small desktop games with Godot 4.8.0 and C#. The a
 
 ## Where things are
 - `games/<slug>/` is a game: `docs/` (the person's design, and the spec), `tickets/`, `requests/`, `experiments/`, `bugs/`, `Assets/Sim/` (the rules, without Godot), `Assets/Game/` (picture and input), `SimTests/` and `tests/`. `studio.json` lists the games.
-- `tools/` does the work, `hooks/` stops what is not allowed, `templates/` and `catalog/` are what games begin with and choose from, `python dashboard/server.py` shows it all on a page, in a window that the person opens for it.
+- Tickets, requests, copies and the log are files in this folder, and no entries in anybody else's system. `tools/` does the work, `hooks/` stops what is not allowed, `templates/` and `catalog/` are what games begin with and choose from, `python dashboard/server.py` shows it all on a page, in a window that the person opens for it.
 - `PRINCIPLES.md` is why, `CONTROLS.md` what each number from C1 to C28 stands for, `PLAYBOOK.md` what went wrong and was learned, `docs/layout.md` files and events, `docs/engine-seams.md` how Godot behaves.
 
 ## Godot's own files (C24)
@@ -32,11 +32,13 @@ Only Godot writes `project.godot`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.lmba
 - A game: `python tools/checks.py <game> --godot`. Only the last line `RESULT: PASS` is a pass. What starts Godot takes minutes: give it ten (`timeout: 600000`).
 - The studio's own tools: `python tests/side_by_side.py` runs every test and takes long (`run_in_background`, `timeout: 7200000`), `python tests/side_by_side.py --only test_a_tickets` one file of them.
 - `GODOT_BIN` names Godot's .NET build; on Windows the file that ends in `_console.exe`.
-- Write every folder out in a command. With a variable in it Claude Code asks the person before it runs.
+- Write every folder out in a command, and give a studio tool a call of its own. With a variable, or with something else in it, Claude Code may ask the person, or refuse.
 
 ## Git
 - `log/events.jsonl` holds every decision. Commit it at once, together with exactly the files that were decided on, and call it saved only after that. `.studio/` holds only traces and is not kept.
 - Only you commit; a hook refuses it to the studio's agents, who save their work with `tools/worktree.py`. A game that lies outside the studio has a repository of its own: its files are committed there (`git -C "<game>"`), and the log here.
 - A click on the dashboard commits nothing. When a session begins, and when they say that they clicked, look at `git status --short` and commit what the click wrote.
-- In the cloud (`CLAUDE_CODE_REMOTE` is `true`; the first lines of a session say it) whatever is not pushed is lost with the machine. Say so, and ask whether you may push it to `main`, the studio's main version on GitHub: the next session begins with that, and so does their own computer, but not with a branch of this session. On their yes `git push origin HEAD:main`. When `main` has moved on, `git pull --no-rebase origin main` first. At home offer the same when they want to go on in the cloud.
+- In the cloud (`CLAUDE_CODE_REMOTE` is `true`; the first lines of a session say it) whatever is not pushed is lost with the machine. Say so, and ask whether you may push it to `main`, the studio's main version on GitHub: the next session begins with that, and so does their own computer, but not with a branch of this session. On their yes `git push origin HEAD:main "refs/heads/ticket/*:refs/heads/ticket/*"`: what is saved of a ticket in work lies on a branch of its own, and the second part takes it along. When `main` has moved on, `git pull --no-rebase origin main` first. At home offer the same when they want to go on in the cloud. A ticket that was begun on the other computer goes on after `git fetch origin ticket/<slug>-T-0001:ticket/<slug>-T-0001`.
+- When that push says "rejected" for the branch of a ticket and for nothing else, `main` has arrived, and GitHub holds other work on that ticket. Tell the person. Only when they say that it is not wanted any more, delete that branch on GitHub and push again.
 - The hooks run only when Claude Code was started in this folder, and in the cloud only in a session with this one repository. Without them no ticket gets its copy, and no decision can be recorded in this conversation.
+- When every edit and every command is blocked "because onFailure is block", a guard's own file is broken or Python is missing. You cannot mend that. Ask the person to type `git checkout -- hooks tools` with an exclamation mark and a blank in front: such a line goes past the guards. In the cloud they begin a new session.

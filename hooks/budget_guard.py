@@ -3,10 +3,11 @@
 Control: C14 Budgets / circuit breakers.  Principles: P4 small reversible steps,
 P3 enforce don't ask.
 
-PreToolUse for Edit|Write|NotebookEdit and Bash|PowerShell. Counts the `tool.used` events that builders left in
+PreToolUse for Edit|Write|NotebookEdit and Bash|PowerShell|Monitor. Counts the `tool.used` events that builders left in
 the trace for the ticket of the builder that asks; tools/factory_common.py `asker` knows who that is. If the count
-has reached studio.json budgets.tool_calls_per_ticket, emit control.blocked and block (exit 2). Any internal error
-= allow (exit 0).
+has reached studio.json budgets.tool_calls_per_ticket, emit control.blocked and block (exit 2). A count that cannot be
+read lets everything go on (exit 0). When this file itself is broken, every edit and every command is stopped until it is
+mended, whoever asks: .claude/settings.json says `onFailure: block`, as for every guard.
 
 - All builders of a ticket count together, in every session on this machine. The trace is not in git: on another
   machine the count begins at 0.
@@ -85,6 +86,9 @@ def main():
     raw = sys.stdin.buffer.read().decode("utf-8-sig", "replace")  # as text, Windows would read it in its own code page
     payload = json.loads(raw) if raw.strip() else {}
     who = fc.asker(payload)
+    if not who.ticket and who.role in ("builder", "system"):  # nothing but its command can say what it is at work on
+        from emit_event import with_writes
+        who = fc.asker(with_writes(payload))
     if who.role != "builder" or not who.ticket:
         return 0
     cap, used = budget_cap(fc.load_studio_json()), calls_used(who.ticket, who.project)
@@ -93,10 +97,14 @@ def main():
     fact = "C14 budget (P4): ticket %s has used %d tool calls (cap %d)" % (who.ticket, used, cap)
     # The block is decided. Nothing below may undo it.
     try:
-        sys.stderr.write("BLOCKED [C14] %s. Stop here. Two commands still work: `python tools/worktree.py save` keeps what is good, and "
-                         "`python tools/ticket.py move` to `blocked` hands the ticket back. Then report status, and ask the human to split the "
-                         "ticket or raise budgets.tool_calls_per_ticket in studio.json. What you still do counts too, so the new number has "
-                         "to be well above this one.\n" % fact)
+        sys.stderr.write("BLOCKED [C14] %s. %s\n" % (fact, (
+            "Stop here. Two commands still work: `python tools/worktree.py save` keeps what is good, and `python tools/ticket.py move` to "
+            "`blocked` hands the ticket back. Then report status, and ask the human to split the ticket or raise "
+            "budgets.tool_calls_per_ticket in studio.json. What you still do counts too, so the new number has to be well above this one."
+        ) if used < cap + LAST_CALLS else (
+            "No command and no edit of yours goes through any more. End your work: say what is open and what is not saved. The conversation "
+            "with the human moves the ticket to `blocked`, and the human splits it or raises budgets.tool_calls_per_ticket in studio.json "
+            "well above this number.")))
     except Exception:
         pass
     try:

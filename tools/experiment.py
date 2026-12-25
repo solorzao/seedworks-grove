@@ -154,7 +154,8 @@ those problems). It adds one DRAFT line per draft, which never changes the exit 
 record the way `approve` will, except that it never starts the game.
 
 `list` prints a line for each experiment: its status, its question, and where a pick is
-(`applied`, or `not in the game yet` with its ticket).
+(`applied`, or `not in the game yet` with its ticket). When two computers have both opened an
+E-0002, it names the one that is missing here (ticket.note_made_twice).
 
 Every command first needs --project-dir to be a game's folder: a directory with a game.json.
 In a ticket's copy of the game (games/.worktrees/...) `check` and `list` work, and the `apply`
@@ -178,7 +179,6 @@ import argparse
 import contextlib
 import json
 import math
-import os
 import re
 import shutil
 import subprocess
@@ -343,7 +343,8 @@ def _read(path):
     if isinstance(error, OSError):  # it is there, so saying it is not would send the reader the wrong way
         return None, None, "%s cannot be read: %s" % (path.stem, getattr(error, "strerror", None) or error)
     if error is not None:
-        return None, None, "%s is not valid JSON: %s; %s" % (path.name, error, _FROM_GIT)
+        return None, None, "%s is not valid JSON: %s" % (
+            path.name, request_schema.two_versions(path) or "%s; %s" % (error, _FROM_GIT))
     if not isinstance(exp, dict):
         return None, None, "%s must hold a JSON object; %s" % (path.name, _FROM_GIT)
     return exp, raw, None
@@ -632,7 +633,7 @@ def _mend(project_dir, name):
     if exp is None:  # nobody reads that file: a copy of a record, say
         return "must be deleted or given its right name"
     if not isinstance(exp, dict):  # the reason why it cannot be read
-        return "must be made readable" if exp.startswith("cannot read") else \
+        return "must be made readable" if exp.startswith(("cannot read", "not valid JSON: git")) else \
             "must be put back from version control (or deleted, when it was never saved there)"
     if exp.get("applied") is not None:
         return "must be put back from version control"
@@ -1115,9 +1116,8 @@ def play_file(project_dir, eid, variant):
         _stop("%s: cannot write %s: %s" % (eid, path, e))
         return 1
     print(path)
-    # Always in quotes: a path may hold a blank, and a shell like Git Bash eats the backslashes of one that has none.
-    print('Play it: python %s play "%s" --tuning "%s" --variant %s/%s' % (
-        ticket._as_typed(Path(__file__).resolve().parent / "godot_run.py"), game, path, eid, variant))
+    print("Play it: python %s play %s --tuning %s --variant %s/%s" % (
+        fc.typed(Path(__file__).resolve().parent / "godot_run.py"), fc.typed(game), fc.typed(path), eid, variant))
     return 0
 
 
@@ -1778,6 +1778,8 @@ def list_experiments(project_dir):
                                   records.one_line(question) if isinstance(question, str) else "", _where_the_pick_is(exp)))
     if not experiments:
         print("no experiments yet")
+    ticket.note_made_twice(project_dir, "experiment", "question", {
+        eid: exp.get("question") if isinstance(exp, dict) else None for eid, exp in experiments.items()})
     return 1 if bad else 0
 
 
@@ -1828,11 +1830,6 @@ def _after_ctrl_c(project_dir, eid, raw):
 
 
 def main(argv=None):
-    for stream in (sys.stdout, sys.stderr):  # a console that cannot show a character must not raise
-        try:
-            stream.reconfigure(errors="backslashreplace")
-        except (AttributeError, ValueError, OSError):
-            pass
     ap = argparse.ArgumentParser(description="Experiment tool (C27).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list").add_argument("--project-dir", required=True)

@@ -282,16 +282,31 @@ def path_for(game_dir, rid):
     return Path(game_dir) / "requests" / ("%s.json" % rid)
 
 
+def two_versions(path):
+    """What puts a file right in which git wrote two versions that it could not put together; None when it holds no such lines.
+
+    Of a request or an experiment the two may be different ones, written down on two computers under the same number.
+    """
+    try:
+        if not _MERGE_MARK.search(records.read_text(path)):
+            return None
+    except OSError:
+        return None
+    said = ("git could not put two versions of it together and wrote both into it; keep one of them and take out the lines "
+            "that begin with <<<<<<<, ======= and >>>>>>>")
+    kind = "request" if records.is_request_id(path.stem) else "experiment" if records.is_experiment_id(path.stem) else None
+    if kind is None:
+        return said
+    from experiment_schema import command  # here, not at the top: that module asks this one
+    return ("%s. When it is one %s that was decided in two ways, the person says which decision holds. When they are two "
+            "different ones, keep both: the second one as a new %s (`%s`), which needs the person's yes again"
+            % (said, kind, kind, command(path.parent.parent, "new --ask ...", kind + ".py")))
+
+
 def not_json(path, error):
     """What to say of a request file that is no JSON: where it is damaged, and what puts it right."""
-    try:
-        merged = _MERGE_MARK.search(records.read_text(path)) is not None
-    except OSError:
-        merged = False
-    if merged:
-        return ("not valid JSON: git could not put two versions of it together and wrote both into it; keep one of "
-                "them and take out the lines that begin with <<<<<<<, ======= and >>>>>>>")
-    return "not valid JSON: %s; put that place right, or take the last good version from git" % error
+    return "not valid JSON: %s" % (two_versions(path) or
+                                   "%s; put that place right, or take the last good version from git" % error)
 
 
 def _read(path):

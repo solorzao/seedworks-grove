@@ -21,10 +21,12 @@ throwaway studio. It is not tried again here: each run costs money.
 - `python "${CLAUDE_PROJECT_DIR}/hooks/x.py"` would not do for every folder: Git Bash writes /c/games for C:\\games and
   puts that right for python, but not where the path has a ' or ; or ~ or [ ] in it (seen with Windows' programs under
   Wine). PowerShell's `cd` in turn does not find a folder with [ ] in its name, and then every call is blocked.
-- The matcher Bash|PowerShell catches the tool Monitor too; its command comes as one of Bash. A call that failed is
-  told as PostToolUseFailure and not as PostToolUse, and one that was refused only by PostToolBatch, which comes when all
-  calls made at the same time are over. An event that the program does not know is passed over, and the rest of the
-  settings still counts.
+- The matcher Bash|PowerShell is asked about the tool Monitor too, as if it were Bash, but the program then starts the
+  command as it was typed: what the hook had put into it, `--as system`, was lost, and an agent said yes to its own work
+  as the person. With Monitor named in the matcher the changed command is the one that runs.
+- A call that failed is told as PostToolUseFailure and not as PostToolUse, and one that was refused only by PostToolBatch,
+  which comes when all calls made at the same time are over. An event that the program does not know is passed over, and
+  the rest of the settings still counts.
 - A deny rule for Edit holds for every edit tool and for what a shell command plainly writes, moves, copies or deletes (>, >>,
   tee, sed -i, cp, mv, rm, Set-Content), whatever the case of the letters, and also where no hook runs. For the edit tools
   it speaks before the hook: the agent reads "File is in a directory that is denied by your permission settings", and
@@ -123,7 +125,7 @@ class HookSettingsTests(unittest.TestCase):
         self.assertEqual({event: [(matcher, file_of(hook)) for matcher, hook in hooks_of(event)] for event in SETTINGS["hooks"]}, {
             "SessionStart": [(None, FACTS)],
             "PreToolUse": [("Edit|Write|NotebookEdit", "protect_tests.py"), ("Edit|Write|NotebookEdit", "budget_guard.py"),
-                           ("Bash|PowerShell", "shell_guard.py"), ("Bash|PowerShell", "budget_guard.py")],
+                           ("Bash|PowerShell|Monitor", "shell_guard.py"), ("Bash|PowerShell|Monitor", "budget_guard.py")],
             "PostToolUse": [("*", RECORD)], "PostToolUseFailure": [("*", RECORD)], "PostToolBatch": [(None, RECORD)],
             "SubagentStart": [(None, RECORD)], "SubagentStop": [(None, RECORD)], "Stop": [(None, RECORD)], "SessionEnd": [(None, RECORD)]})
 
@@ -272,7 +274,8 @@ class AllowListTests(unittest.TestCase):
                         "python -m unittest discover -s tests -s other", "python -m unittest discover -s tests -p \"x.py\" -s other",
                         "python -m unittest discover -s tests -t other", "python -m unittest other/x.py",
                         "python tools/worktree.py remove --project-dir games/pong T-0001 --force", "python tools/worktree.py remove --force T-0001",
-                        "python tools/worktree.py --as qa remove --f --project-dir games/pong T-0001"):
+                        "python tools/worktree.py --as qa remove --f --project-dir games/pong T-0001",
+                        "python tools/worktree.py create --project-dir games/pong T-0001 --from-main"):
             for shell in SHELLS:
                 with self.subTest(command=command, shell=shell):
                     self.assertFalse(runs_unasked(shell, command))

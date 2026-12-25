@@ -2,7 +2,8 @@
 
 Tickets, event log, hooks, agents, gates and worktrees: the second piece of the brief.
 
-Status: written on 2026-12-25 and built without waiting for a yes to this text. Oliver had been asked
+Status: carried out on 2026-12-25. What came out otherwise than planned stands under "What became
+different". The text was written that day and built without waiting for a yes to it. Oliver had been asked
 whether to write this plan and answered "Yes continue, only stop for something you absolutely need".
 What was decided on the way is listed under "Decided without asking", so it can be turned back.
 
@@ -104,15 +105,46 @@ everything is tested once more.
 | A bug report that does not replay to the same state | C8 `--godot` |
 | Two sessions wrote to the log at the same time, on two machines | the order in which the log is read |
 
+## What came of it
+
+- A game was taken from an idea to the second gate, with real agents: a frog that crosses a river on logs.
+  It took six tickets, one of them for a bug that F9 reported. In two copies of it a wish and an experiment
+  went the whole way. Claude took the person's place, so every yes in it counts for nothing, and the game is
+  not kept. Nobody knows yet whether it is any fun.
+- Each break of the table above was tried, and each was stopped.
+- All tests passed on Linux. On GitHub's Windows machines 2,792 tests ran and four failed. The fault was
+  each time in the test and not in the studio, and is mended. The template passed every check there.
+
+## What became different
+
+- **C8 looks for broken scenes, not for foreign ones.** It was to compare every scene with what Godot itself
+  would write. To know which differences do not count took hundreds of lines, and there was always one more.
+  Now it finds a scene that Godot cannot load, or in which something is missing, and not who wrote it.
+- **The budget (C14) gives way a little.** The builder may still save its work and move the ticket to `blocked`
+  after its last call, ten calls long.
+- **The log keeps no commands.** Only of one that a guard stopped it keeps the beginning.
+- **The guard of the shell grew long**, far beyond "the usual ways", because agents write in more ways than
+  expected. `CONTROLS.md` lists what it still does not see.
+- **No guard answers "allowed".** In the cloud Claude Code judges every command of an agent itself, and now and
+  then it refuses one of the studio's tools. A guard could answer in its place. That would weaken Claude Code's
+  own check, so it was left out, and the agents are told to give each tool a call of its own.
+
 ## Decided without asking
 
 - Points 1 to 7 above. Points 5 and 6 can be seen in the repository; the others only make guards stricter.
 - A new command, `/build T-0001`, that takes a ticket from ready to done with the agents.
 - Requests, experiments, the map and the dashboard are built now and not one after the other. They
   follow the designs that Oliver approved for Studio.
+- The builder makes no tickets, which it may do in Studio: it could give itself new work, and a new budget.
+- `/map` asks about all open parts in one list with one question. In Studio it asks about one after the other.
+- No agent of the studio changes the studio: its tools, guards, tests, templates and lists. The conversation can.
+- Two finders of Godot's names were built, and the short one stayed. Its head says what it does not see.
+- A ticket in work travels to another computer as a branch, `ticket/...`. Such branches stay on GitHub until
+  somebody deletes them there, for a session in the cloud cannot.
 
 ## Not in this piece
 
 - The choice between the three drafts of the dashboard's page. That is Oliver's. Until then the page
   of Studio is in its place.
-- Anything on Windows. It is written for it and not tried there.
+- The studio in use on a person's own Windows computer. Its tests and the checks of the template run on
+  Windows machines of GitHub's.

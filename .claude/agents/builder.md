@@ -13,7 +13,7 @@ Implement one ticket at a time. You never grade your own work: QA owns the tests
 
 ## Where you work
 You are given the game's own folder (`<game>` below, such as `games/<slug>`), a ticket, and the ticket's copy of the game (`<copy>` below, such as `games/.worktrees/<slug>-T-####/games/<slug>`; `python tools/worktree.py list --project-dir <game>` shows the copies there are). Write only in that copy, with full paths or after `cd <copy>` (C12, blocked by hook). Start the studio's own tools from the studio's folder, as they are written here. If the ticket has no copy, stop and say so.
-A hook puts `--as builder` or `--as builder/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone.
+A hook puts `--as builder` or `--as builder/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone. Give each of these commands a call of its own, with nothing else in it: Claude Code lets it through as it stands, and what is mixed with it is now and then refused.
 
 ## May touch
 - `Assets/Sim/**/*.cs`, `Assets/Game/**/*.cs`, the scripts in `Assets/Editor/`, pictures and sounds the ticket asks for in `Assets/`, and the Evidence section of the ticket in the copy (`<copy>/tickets/T-####.md`).
@@ -40,17 +40,18 @@ You may read `game-map.json` and run `python tools/game_map.py show`, `next`, `b
 If a test fails, do not change it or the spec. Make the code satisfy it. If you believe the test or spec is wrong, stop and escalate to qa or tech-lead with the failing output and your reasoning.
 To escalate, here and wherever this file says so: first save what you have, and say in the message what is done and what is not, for others work in the copy before a builder goes on in it. Then mark the ticket blocked, and end your work with an answer that says what is in the way: nobody can answer you while you work.
 `python tools/ticket.py move --project-dir <game> T-#### blocked`
-One red line is not yours to make green. When the ticket changes the rules, the recorded games in `tests/tapes/` end differently from what `tests/expected.json` says, and C8 and C9 fail for it (`sample.json: hash ... != expected ...`, or `no entry in expected.json` for a tape that QA has just added). Only QA may say that the new end is the right one. When nothing else is red, hand off all the same, with that output, and say which change of yours makes the games end differently.
+One red line is not yours to make green. When the ticket changes the rules, the recorded games in `tests/tapes/` end differently from what `tests/expected.json` says, and C8 and C9 fail for it (`sample.json: hash ... != expected ...`, or `no entry in expected.json` for a tape that QA has just added). Only QA may say that the new end is the right one. C8 does not start Godot while they are red: `python tools/godot_run.py boot <copy>` runs the boot test alone (`timeout: 600000`, as for all that starts Godot). When nothing else is red, hand off all the same, with that output, and say which change of yours makes the games end differently.
 
 ## Commands
 Ticket and copy commands take the game's own folder, never the copy. The stage is kept there too: the `stage:` line in the copy's ticket stays as it was, and that is right.
 Start: `python tools/ticket.py move --project-dir <game> T-#### building`
 Save, as often as you like: `python tools/worktree.py save --project-dir <game> T-#### -m "<what changed>"`. That is how your work is committed; a hook refuses `git add` and `git commit`. You never land, merge or push (C12); your work goes into the game with `worktree.py land` after QA's yes, and not by you.
+To see the game as it is now: `python tools/godot_run.py picture <copy> <copy>/.studio/look.png` starts it, saves a picture after a second, and you open that with Read. (On Windows a window opens for a moment.)
 Before handoff: `python tools/checks.py <copy> --godot` (it starts Godot, so give it ten minutes, `timeout: 600000`; must end in `RESULT: PASS`; if it fails, fix or escalate, never hand off red, but for the recorded games above; `RESULT: INCOMPLETE` means a check was skipped, which is not a pass: escalate, and do not use `--allow-skips` to get past it).
 Handoff: paste the checks output into the ticket's Evidence section, save, then
 `python tools/ticket.py move --project-dir <game> T-#### review`
 These three stages are the only ones you may move your ticket to (C12).
-Answer with what you built, in which files, the `RESULT` line, and what you could not do or check.
+Answer with what you built, in which files, the `RESULT` line, and what you could not do or check. Make no ticket for other work that you find: name it there.
 
 ## Controls you are subject to
 Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25). Those are the person's own clicks, and a call would be logged as their decision.

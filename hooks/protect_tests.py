@@ -30,10 +30,12 @@ person, and "an agent" is every other role. An agent that is none of the studio'
   with the person writes a draft by hand; an agent says in its answer what it advises. The builder
   is kept from these names in any folder, every other agent inside a game. The template of a game
   and the map in the studio's catalog hold no decision of a game: there the next rule counts.
+- C3: for every agent, deny writes to the person's own pages in a game's docs/: concept.md, design.md,
+  direction.md and kill-criteria.md. The conversation with the person writes there what they say.
 - C3: for every agent that is one of the studio's roles, deny writes to the studio's own hooks/,
-  tools/, catalog/, templates/ and dashboard/ folders, to any .claude/ folder, and to the CLAUDE.md,
-  CLAUDE.local.md, AGENTS.md or .mcp.json in the studio's folder: no agent edits its guards, what the
-  agents that grade it are told, the engine catalog or the game template. Who works on the studio
+  tools/, tests/, catalog/, templates/ and dashboard/ folders, to any .claude/ folder, and to the
+  CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json in the studio's folder: no agent edits its guards,
+  what the agents that grade it are told, the engine catalog or the game template. Who works on the studio
   itself is the conversation, or an agent of another kind ("system"). The studio is every folder
   above the file that holds a studio.json, the one this hook runs from, and a ticket's copy that is
   no game itself: it is a copy of the studio's own repository, and what lies there becomes the
@@ -124,6 +126,7 @@ ROLE_SHOWN = 40  # characters of a STUDIO_ROLE that names no role repeated in a 
 REQUESTS_DIR = "requests"  # C25, and for every agent
 EXPERIMENTS_DIR = "experiments"  # C27, the same
 SPEC_DIRS = ("docs",)  # blocked under C3; the other protected folders are C5
+PERSONS_PAGES = ("concept.md", "design.md", "direction.md", "kill-criteria.md")  # in a game's docs/: C3 for every agent
 PATTERN_DIRS = ("templates", "catalog")  # in a studio's folder: what lies there is no game of its own
 PATH_FIELDS = ("file_path", "notebook_path")
 STUDIO_DIR = ".studio"
@@ -135,7 +138,7 @@ WORKTREES_DIR = "worktrees"  # .claude/worktrees/<name> holding a game is a plac
 ENGINE_TESTS = ("assets", "tests")  # the tests that Godot runs
 COPY = re.compile(r".+-(t-[0-9]{4,})")  # the folder of a ticket's copy, below COPIES_DIR
 COPIES_DIR = ".worktrees"
-GUARD_DIRS = ("hooks", "tools", "catalog", "templates", "dashboard", "log")  # in a studio's folder
+GUARD_DIRS = ("hooks", "tools", "tests", "catalog", "templates", "dashboard", "log")  # in a studio's folder
 STUDIO_HOME = Path(__file__).resolve().parent.parent
 DEVICE_PREFIX = re.compile(r"^(?:[\\/]{2}[?.]|[\\/]\?\?)[\\/](UNC[\\/])?", re.IGNORECASE)
 SHELL_DRIVE = re.compile(r"(?:(?:/proc)?/cygdrive|/mnt)?/([A-Za-z])(?:[\\/]|$)")  # /c/games: C:\games as Git Bash writes it
@@ -551,6 +554,9 @@ def judge(p, path_str, role, real, of_a_ticket=False):
                     "decides which values win, and then qa or tech-lead runs `python tools/experiment.py apply --project-dir "
                     "<game> E-0001`. If something in them looks wrong, say so in your answer: the person decides."
                     % (role, p.name))
+        if name in PERSONS_PAGES and any(parts[depth:-1] == list(SPEC_DIRS) for depth in games):
+            return ("C3", "C3 spec change control (P1, P6): role %r may not write docs/%s. This page holds the person's own words. Write what "
+                    "you propose into your report: the conversation with the person writes down here what they say." % (role, p.name))
 
     if role == "system":  # an agent of no studio role: it works for the conversation, also on the studio itself
         return None

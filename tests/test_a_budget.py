@@ -111,6 +111,19 @@ class WhoIsHeldTests(AgentBase):
             self.hook("emit_event.py", dict(call, hook_event_name=event))
         self.assertEqual(self.hook("budget_guard.py", dict(call, hook_event_name="PreToolUse")).returncode, 2)
 
+    def test_a_ticket_that_only_the_command_names_is_known_too(self):
+        """A call that failed binds no agent to its ticket (tools/factory_common.py): one that fails again and again would go on for ever."""
+        (self.root / "tools").mkdir()
+        (self.root / "tools" / "ticket.py").write_text("import factory_common\n", encoding="utf-8")
+        command = "timeout 60 python tools/ticket.py move --project-dir games/pong T-0001 building"
+        call = {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": command}}
+        for kind, answers in (("builder", [0, 0, 0, 2]), ("general-purpose", [2]), ("qa", [0])):
+            call.update(agent_id=kind, agent_type=kind)
+            for answer in answers:
+                self.assertEqual(self.hook("budget_guard.py", dict(call, hook_event_name="PreToolUse")).returncode, answer, kind)
+                if answer == 0:
+                    self.hook("emit_event.py", dict(call, hook_event_name="PostToolUseFailure"))
+
 
 class KeptTests(AgentBase):
     """When its game was made stands in the log that is kept in git, and the calls in the trace."""
@@ -200,8 +213,14 @@ class AfterTheCapTests(AgentBase):
     def test_they_are_no_way_to_go_on_for_ever(self):
         self.used(3 + budget_guard.LAST_CALLS - 1)
         self.assertEqual(self.ask(command=self.ENDS[0]).returncode, 0)
+        self.assertIn("Two commands still work", self.ask().stderr)
         self.used(1)
-        self.assertEqual(self.ask(command=self.ENDS[0]).returncode, 2)
+        r = self.ask(command=self.ENDS[2])
+        self.assertEqual(r.returncode, 2)
+        self.assertNotIn("still work", r.stderr)  # it was told so, and then refused one of the two
+        for part in ("has used 13 tool calls (cap 3)", "No command and no edit of yours goes through any more", "what is not saved",
+                     "The conversation with the human moves the ticket to `blocked`", "budgets.tool_calls_per_ticket in studio.json"):
+            self.assertIn(part, r.stderr)
 
     def test_a_long_command_is_read_in_a_moment(self):
         self.used(3)

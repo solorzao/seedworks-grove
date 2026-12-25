@@ -14,11 +14,15 @@ The studio is not finished.
 that keep the agents to the rules; tickets, six agents and the four gates, at which you decide whether a
 game goes on; requests, experiments and the map of what a game needs; the dashboard.
 
-**Not here yet:** a game that was built with it from the idea to the end. A finished program to give to
-somebody else: today you play a game from this folder. The last look of the dashboard: three drafts of
-the page wait for your choice. And nobody has played on Windows yet. The studio was built on Linux. After a
-change GitHub runs its tests and the checks of Pong on a Windows machine, without a window. The tab Actions of the
-repository says how the last run went.
+**Tried:** a frog that crosses a river on logs, from the idea to the second gate, with a wish, an experiment and a
+bug on the way. Claude took the person's place in that, so nobody knows yet whether it is any fun, and it was
+thrown away.
+
+**Not here yet:** a game that a person has built with it. A finished program to give to somebody else: today you
+play a game from this folder. The last look of the dashboard: three drafts of the page wait for your choice. And
+no person has played on Windows yet. The studio was built on Linux. After a change GitHub runs its tests and the
+checks of Pong on Windows machines, and has one draw a picture of the game. The tab Actions of the repository says
+how the last run went.
 
 ## What you need
 
@@ -81,6 +85,15 @@ Shift and Tab together go on to the next mode.
 
 The next time open PowerShell, type `cd seedworks-grove`, then `claude`.
 
+**When every change is refused**, with the words: blocking because onFailure is "block", a guard cannot start: its file is
+broken, or Python is missing. Claude cannot mend that, for the guards stop it too. Type this line into Claude Code yourself,
+with the `!` in front. It puts the studio's own programs back to the state that was saved last. In the cloud begin a new
+session instead.
+
+```
+! git checkout -- hooks tools
+```
+
 ## Start in the cloud
 
 At [claude.ai/code](https://claude.ai/code) Claude Code works on a computer that is not yours, and that is thrown away
@@ -101,7 +114,8 @@ writes down no decision; when you add one later, it notices a few minutes late.
 
 **3. Bring the work home.** What was not pushed, that is sent to GitHub, is lost with that computer. Say yes when
 Claude asks whether to push it to `main`: the next session in the cloud goes on from there, and so does your own
-computer. The other way round it is the same: the cloud sees what you did at home once it is pushed. There is no screen
+computer. A ticket that is only half built comes along. The other way round it is the same: the cloud sees what you did
+at home once it is pushed. There is no screen
 either: say "I want to play", and Claude gives you the lines that fetch the work to your own computer and open the game
 there.
 

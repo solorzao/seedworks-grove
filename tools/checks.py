@@ -704,14 +704,6 @@ def printable(text: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    # A detail repeats names out of files a person wrote. Nothing in one may stop the report: what
-    # the console cannot show is written as an escape (here), and so is what UTF-8 cannot hold
-    # (`printable`, before the row is printed or logged).
-    for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.reconfigure(errors="backslashreplace")
-        except (AttributeError, ValueError, OSError):
-            pass
     every = ",".join(DEFAULT)
     ap = argparse.ArgumentParser(description=f"Run studio checks {', '.join(NAMES)} on a game directory.")
     ap.add_argument("game_dir")

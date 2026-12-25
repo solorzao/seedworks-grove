@@ -24,6 +24,7 @@ TEMPLATE = ROOT / "templates" / "godot-game"
 sys.path.insert(0, str(ROOT / "tools"))
 import catalog_schema  # noqa: E402
 import checks  # noqa: E402
+import experiment_schema  # noqa: E402
 import request_schema  # noqa: E402
 
 FACTS = {"engine": "godot", "editor_version": "4.8.0", "renderer": "forward_plus", "has_scene_objects": False}
@@ -419,9 +420,15 @@ class DamagedRequestTests(GameDirCase):
 
     def test_the_marks_of_git_are_called_by_their_name(self):
         self.damage("R-0002", lambda text: "<<<<<<< HEAD\n%s\n=======\n%s\n>>>>>>> ticket/pong-T-0001\n" % (text, text))
-        self.assertEqual(self.problems(), ["R-0002.json: not valid JSON: git could not put two versions of it together and wrote "
-                                           "both into it; keep one of them and take out the lines that begin with <<<<<<<, "
-                                           "======= and >>>>>>>"])
+        keep_one = ("not valid JSON: git could not put two versions of it together and wrote both into it; keep one of them and "
+                    "take out the lines that begin with <<<<<<<, ======= and >>>>>>>")
+        self.assertEqual(self.problems(), [
+            "R-0002.json: %s. When it is one request that was decided in two ways, the person says which decision holds. When they "
+            "are two different ones, keep both: the second one as a new request (`%s`), which needs the person's yes again"
+            % (keep_one, experiment_schema.command(self.game, "new --ask ...", "request.py"))])
+        path = self.game / "game-map.json"  # of the map there is only one: which of its two versions, says /map
+        path.write_text("<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> ticket/pong-T-0001\n", encoding="utf-8")
+        self.assertEqual(request_schema.not_json(path, "Expecting value"), keep_one)
 
     def test_a_file_that_cannot_be_opened(self):
         path = self.game / "requests" / "R-0001.json"

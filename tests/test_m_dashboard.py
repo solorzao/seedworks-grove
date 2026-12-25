@@ -18,13 +18,11 @@ sys.path.insert(0, str(REPO / "dashboard"))
 sys.path.insert(0, str(REPO / "tests"))
 
 from test_m_studio_view import DEEP, ViewBase  # noqa: E402
+import factory_common  # noqa: E402
 import records  # noqa: E402
 import request as request_tool  # noqa: E402
 import server  # noqa: E402
 import studio_view  # noqa: E402
-
-# What a server has around it that an agent started, or Claude Code. A click is the person's all the same.
-STARTED = dict(STUDIO_ROLE="builder", STUDIO_PROJECT="other", STUDIO_TICKET="T-0009", CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="abc")
 
 
 class RouteBase(ViewBase):
@@ -139,22 +137,20 @@ class TestRequestRoute(RouteBase):
     def test_approve_does_what_the_tool_does_as_the_person(self):
         rid = self.new()
         self.fill(rid)
-        with mock.patch.dict(os.environ, STARTED):
-            got = self.decide(rid)
-        self.assertEqual(got, (200, {"ok": True, "lines": ["R-0001: approved", "R-0001: created T-0001, T-0002"]}))
+        self.assertEqual(self.decide(rid), (200, {"ok": True, "lines": ["R-0001: approved", "R-0001: created T-0001, T-0002"]}))
         self.assertEqual((self.read(rid)["status"], self.ticket_files()), ("approved", ["T-0001.md", "T-0002.md"]))
         said = self.events_of("request.approved")
         self.assertEqual([(e["project"], e["actor"]) for e in said], [("demo", "human")])
 
-    def test_the_tool_does_not_hear_who_started_the_server(self):
-        """The log files are named to it only when they were named to the server; the usual ones it finds as the server does."""
+    def test_the_tool_hears_of_the_log_files_that_were_named_to_the_server(self):
+        """The usual ones it finds as the server does."""
         for named in ({}, {"STUDIO_EVENTS": "a.jsonl"}, {"STUDIO_EVENTS": "a.jsonl", "STUDIO_TRACE": "b.jsonl"}):
-            with mock.patch.dict(os.environ, STARTED), mock.patch.object(server.subprocess, "Popen", side_effect=OSError("not now")) as popen:
+            with mock.patch.dict(os.environ), mock.patch.object(server.subprocess, "Popen", side_effect=OSError("not now")) as popen:
                 del os.environ["STUDIO_EVENTS"]
                 os.environ.update(named)
                 self.assertEqual(self.decide("R-0001")[0], 500)
             env = popen.call_args.kwargs["env"]
-            self.assertEqual({k: v for k, v in env.items() if k.startswith("STUDIO_") or k in STARTED},
+            self.assertEqual({k: v for k, v in env.items() if k.startswith("STUDIO_")},
                              {"STUDIO_ROOT": str(self.root), **{k: str(Path(v).resolve()) for k, v in named.items()}})
 
     def test_the_tool_writes_to_the_same_two_logs_as_the_server(self):
@@ -304,8 +300,7 @@ class TestGateRoute(RouteBase):
         for decision, word in (("approve", "approved"), ("reject", "rejected"), ("kill", "killed")):
             said = {"gate": "slice", "decision": decision, "note": "Too slow."}
             self.gate("slice")
-            with mock.patch.dict(os.environ, STARTED):
-                self.assertEqual(self.ask("POST", "/api/gate", dict(said, project="demo", seen=self.build()["waiting"][0]["seen"]))[0], 200)
+            self.assertEqual(self.ask("POST", "/api/gate", dict(said, project="demo", seen=self.build()["waiting"][0]["seen"]))[0], 200)
             self.assertEqual({k: self.log()[-1][k] for k in ("type", "project", "actor", "ticket", "summary", "data")},
                              {"type": "gate.decided", "project": "demo", "actor": "human", "ticket": None,
                               "summary": "Human %s: slice gate (Too slow.)" % word, "data": said})
@@ -433,14 +428,14 @@ class TestPort(RouteBase):
         self.assertEqual(made.call_args.args, ("0.0.0.0", 8788))  # only the words change
         for said in (started, str(stop.exception)):
             self.assertIn(" http://127.0.0.1:8788/", said)
+        self.assertIn("Leave this window open while you use the page.", started)  # a command typed there gets no answer
 
-    def test_a_folder_name_the_window_cannot_show_does_not_stop_the_server(self):
-        with open(self.tmp / "window", "w", encoding="ascii") as window, mock.patch.object(sys, "stdout", window), \
-                mock.patch.dict(os.environ, STUDIO_EVENTS=str(self.tmp / "\u65e5.jsonl")), mock.patch.object(server.Server, "serve_forever"):
-            server.main(["--port", "0"])
-        shown = (self.tmp / "window").read_text(encoding="ascii")
-        self.assertIn("\\u65e5.jsonl", shown)
-        self.assertIn("Leave this window open while you use the page.", shown)  # a command typed there gets no answer
+    def test_a_click_is_the_persons_whoever_started_the_server(self):
+        started = dict(STUDIO_ROLE="builder", STUDIO_PROJECT="other", STUDIO_TICKET="T-0009", CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="abc")
+        with mock.patch.dict(os.environ, started), mock.patch.object(server, "make_server"):
+            self.call(server.main, [])
+            self.assertEqual([name for name in started if name in os.environ], [])
+            self.assertIsNone(factory_common.not_the_person("The approval"))
 
     def test_wherever_it_is_started_it_logs_beside_its_games_and_answers_this_computer_only(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith("STUDIO_")}

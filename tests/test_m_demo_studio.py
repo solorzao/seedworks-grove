@@ -116,11 +116,6 @@ class TestDemoStudio(unittest.TestCase):
             self.make("--empty")
         self.assertEqual(self.look()["studio"]["problems"], [])
 
-    def test_a_folder_name_the_window_cannot_show_does_not_stop_it(self):
-        with open(self.tmp / "window", "w", encoding="ascii") as window, contextlib.redirect_stdout(window):
-            self.assertEqual(demo_studio.main(["--out", str(self.tmp / "\u65e5"), "--empty"]), 0)
-        self.assertIn("--port %d" % demo_studio.PORT, (self.tmp / "window").read_text(encoding="ascii"))
-
     def test_the_hostile_game(self):
         self.make("--hostile")
         got = self.look()

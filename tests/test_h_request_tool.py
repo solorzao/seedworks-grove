@@ -952,6 +952,31 @@ class NumberTests(ToolBase):
             factory_common.emit(kind, "x", project=project, data={"request": rid})
         self.assertEqual(self.new(), "R-0003")
 
+    def test_a_number_that_two_computers_gave_out_is_named_until_both_wishes_are_there(self):
+        """Git stops at the file, and one of the two is kept. The other one was in no list any more."""
+        def listed(game=self.game):
+            return self.cli("list", "--project-dir", str(game))
+
+        self.set_game_json(slug="demo")
+        factory_common.emit("request.created", "an older game with this name", project="demo", data={"request": "R-0001", "ask": "x"})
+        factory_common.emit("project.created", "made again", project="demo")
+        self.path("R-0001").write_text(json.dumps({"id": "R-0001", "status": "draft", "ask": "louder hits"}), encoding="utf-8")
+        for ask in ("louder hits", "sparks\nwhen it scores"):
+            factory_common.emit("request.created", "R-0001: " + ask, project="demo", data={"request": "R-0001", "ask": ask})
+        row = "R-0001  draft      -            louder hits\n"
+        self.assertEqual(listed(), (0, row + 'NOTE R-0001 was made 2 times, on different computers or after its file was deleted: '
+                                             '"louder hits" and "sparks when it scores". No request here is called "sparks when it '
+                                             'scores". If that work is still wanted, make a new request for it.\n', ""))
+        copy = self.game.parent / ".worktrees" / "demo-T-0001"  # it has the requests of the day on which it was made
+        shutil.copytree(self.game, copy)
+        self.assertEqual(listed(copy), (0, row, ""))
+        whole = self.path("R-0001").read_text(encoding="utf-8")
+        self.put("R-0001", "<<<<<<< HEAD\n%s\n=======\n%s\n>>>>>>> origin/main\n" % (whole, whole.replace("louder hits", "sparks")))
+        self.assertEqual(listed()[:2], (1, ""))  # both are in the file yet, and its line says what to do
+        self.put("R-0001", whole)
+        self.assertEqual(self.new("sparks\nwhen it scores"), "R-0002")
+        self.assertEqual(listed(), (0, row + "R-0002  draft      -            sparks when it scores\n", ""))
+
 
 class WhichFolderTests(ToolBase):
     """A request belongs to a game's own folder: a folder that is none is refused, and so is a ticket's copy when
@@ -1102,7 +1127,7 @@ class OneLineTests(ToolBase):
     """The person's words are printed as one line, whatever is in them and whatever the console can show."""
 
     def test_an_ask_makes_one_row_and_changes_no_colour(self):
-        rid = self.new("make the ball glow\nR-0007  approved   lighting     and make it louder")
+        self.new("make the ball glow\nR-0007  approved   lighting     and make it louder")
         self.put("R-0002", {"id": "R-0002", "status": "draft", "ask": "red \x1b[31mlight\x07"})
         rc, out, err = self.cli("list", "--project-dir", str(self.game))
         self.assertEqual((rc, out, err), (0, "R-0001  draft      -            make the ball glow R-0007 approved lighting and make "
@@ -2572,6 +2597,8 @@ class BuilderRoleTests(ToolBase):
 
     WHY = ("C3 spec change control (P1): role 'builder' may not edit requests/ (%s). Escalate to "
            "tech-lead or the human; do not change the request.")
+    NO_TICKETS = ("C3 spec change control (P1): role 'builder' makes no tickets (%s). Say in your answer what is missing: "
+                  "tech-lead or the human decides what is built.")
 
     def setUp(self):
         super().setUp()
@@ -2626,12 +2653,12 @@ class BuilderRoleTests(ToolBase):
                                              "--request-ref", self.done])):
             with self.assertRaises(SystemExit) as cm:
                 self.call(attempt)
-            self.assertEqual(str(cm.exception), "BLOCKED [C3] %s" % (self.WHY % what))
+            self.assertEqual(str(cm.exception), "BLOCKED [C3] %s" % (self.NO_TICKETS % what))
             self.assertEqual(self.snapshot(), before)
         new = self.log()[len(events):]
         self.assertEqual([(e["type"], e["control"], e["status"], e["actor"], e["project"], e["summary"],
                            e["data"]["request_ref"]) for e in new],
-                         [("control.blocked", "C3", "blocked", "builder", "godot-game", self.WHY % what,
+                         [("control.blocked", "C3", "blocked", "builder", "godot-game", self.NO_TICKETS % what,
                            self.done)] * 2)
 
     def test_builder_refusal_comes_before_any_other_answer(self):
@@ -2664,7 +2691,7 @@ class BuilderRoleTests(ToolBase):
             self.assertEqual(len(self.events_of("control.blocked")), blocked, role)
             os.environ.pop("STUDIO_ROLE", None)
 
-    def test_builder_may_still_read_and_make_plain_tickets(self):
+    def test_builder_may_still_read(self):
         os.environ["STUDIO_ROLE"] = "builder"
         before = self.snapshot()
         for cmd in ("facts", "topics", "check", "list"):
@@ -2678,8 +2705,6 @@ class BuilderRoleTests(ToolBase):
         self.assertEqual(self.cli("check", "--project-dir", str(self.game), self.draft),
                          (0, "%s: ready to approve\n" % self.draft, ""))
         self.assertEqual(self.snapshot(), before)
-        tid = ticket.new_ticket(self.game, "Plain builder ticket")
-        self.assertTrue((self.game / "tickets" / (tid + ".md")).is_file())
         self.assertEqual(self.events_of("control.blocked"), [])
         self.assertEqual(self.read(self.done)["tickets"], [])
 
@@ -2927,7 +2952,7 @@ class WorkedExampleTests(ToolBase):
             names.append(name)
             said.append(out)
             if name == "new":
-                self.assertEqual((out, rest), (rid + "\n", ["--ask", record["ask"]]))
+                self.assertEqual((out, rest), (rid + "\n", ["--ask", " " + record["ask"]]))
                 fresh = self.read(rid)
                 for field in ("id", "status", "ask", "engine", "facts", "tickets"):
                     self.assertEqual(record[field], fresh[field], field)

@@ -210,10 +210,9 @@ class CommandTests(GameCase):
 
     def test_from_another_folder_both_are_named_whole(self):
         """The game's own folder, say: the tool is not in there, and a command that begins with tools/ would find nothing."""
-        self.assertEqual(self.command_from(self.game, self.game), "python %s apply --project-dir . E-0001"
-                         % (self.tmp / "tools" / "experiment.py").as_posix())
-        self.assertEqual(self.command_from(self.game / "tickets", self.game), "python %s apply --project-dir %s E-0001"
-                         % ((self.tmp / "tools" / "experiment.py").as_posix(), self.game.as_posix()))
+        tool, game = ('"%s"' % p if " " in p else p for p in ((self.tmp / "tools" / "experiment.py").as_posix(), self.game.as_posix()))
+        self.assertEqual(self.command_from(self.game, self.game), "python %s apply --project-dir . E-0001" % tool)
+        self.assertEqual(self.command_from(self.game / "tickets", self.game), "python %s apply --project-dir %s E-0001" % (tool, game))
 
     def test_every_command_in_a_message_can_be_split_as_a_shell_splits_it(self):
         """Taken from the messages themselves, and given to the tools' own parsers: each names a game and an id."""
@@ -570,10 +569,10 @@ class AbandonedTests(GameCase):
         nothing = [{"id": "a", "values": {"paddle_speed": 1200}, "tests": "changes nothing"}]
         self.put(draft(variants=nothing))
         self.assertEqual(self.problems(), ["E-0001: variant a changes nothing"])
-        self.assertEqual(es.record_problems(self.game, LIMITS), ["E-0001: variant a changes nothing"])
+        self.assertEqual(es._record_problems(self.game, LIMITS)[0], ["E-0001: variant a changes nothing"])
         self.put(draft(variants=nothing, status="abandoned", abandon_reason="needs code, not a number"))
         self.assertEqual(self.result(), ([], "1 experiment valid (1 abandoned); default values"))
-        self.assertEqual(es.record_problems(self.game, LIMITS), [])
+        self.assertEqual(es._record_problems(self.game, LIMITS)[0], [])
         self.put(draft(variants=[{"id": "a", "values": {"ball_spin": 5}, "tests": "spin"}], measures="x", fixed=None,
                        status="abandoned"))
         self.assertEqual(self.problems(), [])
@@ -628,7 +627,7 @@ class AbandonedTests(GameCase):
         self.put(draft("E-0002", question=""))
         self.put("{nope", "E-0003.json")
         self.put(draft("E-0004"), "E-4.json")
-        every = es.record_problems(self.game, LIMITS)
+        every = es._record_problems(self.game, LIMITS)[0]
         self.assertEqual(len(every), 4)
         self.assertEqual(es.open_problems(self.game, LIMITS), every[1:])
         self.assertEqual(es.open_problems(self.game), every[1:])

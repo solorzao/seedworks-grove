@@ -33,9 +33,9 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 | `tools/new_game.py` | A game lies in `games/<slug>/` and belongs to the studio's own repository. In the cloud the hooks run only in a session with one repository, so a game with a repository of its own would be built without guards. `--dest` still puts one elsewhere, where it needs a repository of its own. Godot writes the title at the end; without Godot the game is made all the same, and the last lines say what is left to do. Every folder that is not the game holds an empty `.gdignore`. A short name is refused while branches such as `ticket/<slug>-T-0001` are left from an older game. |
 | `tools/worktree.py` | Studio's makes a copy for a ticket and takes it away. Here it also saves, records QA's yes and brings the work into the game. It stops while the studio or the game holds a change that nobody committed. A copy of a game in `games/` holds that game's folder and `.gitattributes`, nothing else. |
 | `tools/factory_common.py`, `tools/studio_events.py` | Two log files, of which one is kept in git, read as one in the order of time. That one lies a second time in `.studio/`, because git can put a file back. `asker` tells a hook which agent makes a call, and for which ticket; `--as` tells a tool. `guards_seen` says whether the hooks run in this session, and `not_the_person` stops a decision that is not the person's own. |
-| `hooks/protect_tests.py` | Godot's own files instead of Unity's. The builder may be an ordinary agent, and then writes only in the copy of its ticket. No agent writes the files that hold a decision of the person's, none of the studio's agents the studio's own files, and nobody the event log. Also closed are `.git`, what agents are told (`AGENTS.md`, `.mcp.json` and the like) and a path that names no certain folder. |
+| `hooks/protect_tests.py` | Godot's own files instead of Unity's. The builder may be an ordinary agent, and then writes only in the copy of its ticket. No agent writes the files that hold a decision of the person's, or their own pages in a game's `docs/`, none of the studio's agents the studio's own files, and nobody the event log. Also closed are `.git`, what agents are told (`AGENTS.md`, `.mcp.json` and the like) and a path that names no certain folder. |
 | `hooks/budget_guard.py`, `hooks/emit_event.py` | Both know an ordinary agent when they see one. The budget is counted over all sessions, and a call that failed or was refused counts too. It is also asked before shell commands, and stops the builder alone. Ten calls more go through after that, for saving the work and reporting. What a command said is not kept: it can hold a password. |
-| `.claude/settings.json` | Guards also stand before shell commands. They go to the studio's folder first, block when they cannot start (`onFailure`), and have a time limit. The settings deny the edit tools Godot's own files and the event log as well, which holds without hooks. |
+| `.claude/settings.json` | Guards also stand before shell commands. They go to the studio's folder first, block when they cannot start (`onFailure`), and have a time limit. The settings deny the edit tools Godot's own files and the event log as well, which holds when a hook is broken, but not in a session that was started somewhere else: there Claude Code does not read these settings at all. |
 | `.claude/agents/`, `.claude/commands/` | In Studio the builder is a second terminal that the person starts with `STUDIO_ROLE`. Here every agent is an ordinary one, which `/build` starts, so the person starts nothing. `/build` is new. |
 | `.claude/skills/` | Method, questions and tone are Studio's. A game may lie in the studio's folder, and a session in the cloud has no screen for the person. For a request the agent also reads from the game's view whether it is drawn in 2D or made of 3D objects: no fact says so, and many techniques reach only one of the two. The commands and what they print in the examples come from real runs here. |
 | `catalog/godot/` | The same three topics and the same questions; the techniques are Godot's. Many of them reach only a game drawn in 2D, or only one made of 3D objects. |
@@ -57,8 +57,8 @@ was written and tested for C# 9.
 | `tools/godot_setup.gd` | `Assets/Editor/StudioSetup.cs` | Lets Godot write `project.godot` and the boot scene. GDScript, because C# has to be built first and the build needs `project.godot`. |
 | `tools/godot_names.py`, `tools/godot_names.cs` | none | Reads the built game and finds nearly every place that makes one of Godot's names while it runs (fault 2 below). |
 | `tools/godot_picture.gd` | none | Plays the game for a while with nobody at the keys, and saves a picture of it. So an agent can look at what it has built. |
-| `hooks/shell_guard.py` | none | Reads a shell command before it runs. In Studio what an agent writes in the shell goes past the guards. |
-| `tests/side_by_side.py`, `.github/workflows/windows.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on a Windows machine after a push to `main` that changes more than words, with every check of the template. That uses minutes of the owner's GitHub account, to which the owner said yes on 2026-12-25. |
+| `hooks/shell_guard.py`, `hooks/shell_words.py` | none | Read a shell command before it runs: which files it writes and which of the studio's tools it starts. In Studio what an agent writes in the shell goes past the guards. |
+| `tests/side_by_side.py`, `.github/workflows/windows.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on two Windows machines, which share the tests, after a push to `main` that changes more than words, with every check of the template. That uses minutes of the owner's GitHub account, to which the owner said yes on 2026-12-25. On that day one run took 37 minutes of both machines together: $0.37 by GitHub's price list, of the $12 that a free account has each month. |
 | `docs/layout.md` | part of `PLAN.md` | Every folder, event, stage and environment variable. A test compares its names, lists and commands with the code. |
 | `CLAUDE.md` | none | What the conversation with the person has to know. |
 | `tools/cloud_setup.sh` | none | Gives a computer in the cloud .NET and Godot. |
@@ -78,15 +78,15 @@ was written and tested for C# 9.
 - When Godot cannot import a picture or a sound, it says so once, writes `valid=false` into the `.import` file
   and is silent from then on. So the tools take such a file away and let Godot try again.
 - Opening the project in the editor and closing it changes no file that is in git.
-- A scene, a resource or a `project.godot` that Godot has written comes out the same when Godot loads and
-  saves it once more, but for ids, the last digits of a long number, and a few values that depend on the computer or the
-  code. So C8 `--godot` can tell when something else has written one. `python tools/godot_run.py edit` is the way to
+- A scene that Godot has written does not always come out the same when Godot loads and saves it once more: ids, the
+  last digits of a long number, and values that depend on the computer or the code can change. So nothing tells who
+  has written one, and C8 `--godot` looks only for one that is broken. `python tools/godot_run.py edit` is the way to
   change one.
 - A script that changes a scene opens it with `PackedScene.GEN_EDIT_STATE_MAIN`. Otherwise the scenes inside it
   are copied into it and no longer follow their own files.
 - Where an `override.cfg` lies, it wins over `project.godot`, and Godot writes its settings into that file at the next
-  save. Where a `project.binary` lies, Godot reads that one and not `project.godot`. The studio makes neither, C7 reads
-  the first along, and C8 `--godot` fails on the second.
+  save. Where a `project.binary` lies, Godot reads that one and not `project.godot`. The studio makes neither, and C7
+  fails on both.
 - One word without quotes in `project.godot`, such as `config/name=Pong`, makes Godot give up on the whole file. The
   game then runs without its name and its settings, and the exit code is 0. C7 refuses the same files.
 - An error in GDScript ends the function it happens in and not the program. When `quit()` stands further down,
@@ -155,7 +155,9 @@ time limit catches it.
 In ordinary running .NET cleans up rarely, and we never saw the fault: not in 10 hours of play with
 the names, and not in 150 hours of play without them. So it would be rare, and very hard to find.
 Pong makes no such names once it has started. Every game keeps its names in `static readonly` fields, and C8 with
-`--godot` fails when one does not (`tools/godot_names.py`).
+`--godot` fails when one does not (`tools/godot_names.py`). It lets pass what Godot's own generated code makes: one
+name for each parameter of a class's methods when Godot loads the class, at the start and at every `new Enemy()` while
+no other Enemy is there. That is a handful now and then, not 60 in every frame.
 
 ## What a finished program will need
 
@@ -177,8 +179,8 @@ program stood in for one:
 
 ## Not here yet
 
-- The studio in use on a person's Windows computer. GitHub's Windows machine opens no window. At its first run
-  the template passed every check there, and 339 of 340 tests passed; the last one asked too much of a busy
-  machine. Where nothing else is said, everything above was seen on Linux.
+- The studio in use on a person's Windows computer. On a Windows machine of GitHub's the template passes every
+  check, and a picture of its window, which Godot drew there with Direct3D 12, looks as it does on Linux. Where
+  nothing else is said, everything above was seen on Linux.
 - A finished program to give to other people (see above).
 - The approved one-page design. It is on the owner's computer and has to be added from there.

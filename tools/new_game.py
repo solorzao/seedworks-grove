@@ -5,7 +5,7 @@ builder may not edit), C21 (creates bugs/), C16 (emits project.created), C24 (ha
 the title into project.godot), C28 (writes game-map.json with every part "decide later").
 Principles: P1 spec before code, P5 evidence.
 
-  python tools/new_game.py <slug> --title "My Game" [--dest <dir>] [--company "My Studio"]
+  python tools/new_game.py <slug> --title "My Game" [--dest <dir>]
 
 Emits project.created, copies templates/godot-game -> games/<slug> in the studio's own folder, writes game.json
 (the identity file whose required shape is tools/game_schema.py, checked by C7), copies
@@ -42,7 +42,6 @@ import argparse
 import json
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -61,7 +60,7 @@ SKELETON = ("Assets/Sim", "Assets/Game", "Assets/Editor", "SimTests", "tests/tap
 NOT_THE_GAME = ("bugs", "docs", "experiments", "requests", "SimTests", "tests", "tickets")  # each holds an empty .gdignore
 IGNORE = shutil.ignore_patterns("bin", "obj", ".godot", ".studio", "__pycache__")
 GODOT_VERSION = "4.8.0"  # for a studio of which neither the template nor studio.json names one
-WITH_A_VALUE = ("--title", "--dest", "--company")
+WITH_A_VALUE = ("--title", "--dest")
 FORMS = ("gate-brief.md", "ticket.md")  # blank forms in templates/docs/, filled in from there each time: no game needs a copy
 # For a game with a repository of its own; one in the studio's has the file of the studio. Without it Git for Windows gives the files
 # of a ticket's copy other line ends than Godot does, and then calls each of them changed that Godot has written.
@@ -120,7 +119,7 @@ def _listed(target, root):
         return str(target)
 
 
-def scaffold(slug, title, dest=None, root=None, company=None):
+def scaffold(slug, title, dest=None, root=None):
     root = Path(root) if root else fc.studio_root()
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
         raise SystemExit("slug must be lowercase letters, digits and dashes: %r" % slug)
@@ -132,7 +131,7 @@ def scaffold(slug, title, dest=None, root=None, company=None):
     target, studio_path = Path(os.path.expanduser(dest or root / "games")).resolve() / slug, root / "studio.json"
     try:
         with records.locked(studio_path):
-            return _scaffold(slug, title, target, root, studio_path, company)
+            return _scaffold(slug, title, target, root, studio_path)
     except records.Busy as e:
         raise SystemExit("refusing to scaffold, so nothing was made: %s" % e)
 
@@ -236,7 +235,7 @@ def _told_of(slug):
     return any(kind != "map.created" for kind in mine[begun + 1:])
 
 
-def _scaffold(slug, title, target, root, studio_path, company):
+def _scaffold(slug, title, target, root, studio_path):
     """scaffold() once the slug is a good one and the lock of studio.json is held."""
     try:
         studio = _read_studio(studio_path)
@@ -288,15 +287,13 @@ def _scaffold(slug, title, target, root, studio_path, company):
         raise SystemExit("refusing to scaffold: %s must be a JSON object" % (template / "game.json"))
     game = dict(template_game)
     game.update({"slug": slug, "title": title,
-                 "company": company or studio.get("name") or "DefaultCompany",
                  "studio_version": studio.get("version", "0.1.0"),
                  "engine": studio.get("engine", "godot")})
     game.setdefault("godot_version", studio.get("godot_version", GODOT_VERSION))  # the template's, whose project is made for it
     # The renderer is stated from the copied project itself, further down, never carried over from the template's game.json.
     problems = game_schema.validate({field: value for field, value in game.items() if field != "renderer"})
     if problems:
-        came = {"title": "--title", "company": "--company" if company else "name in %s" % studio_path,
-                "studio_version": "version in %s" % studio_path, "engine": "engine in %s" % studio_path,
+        came = {"title": "--title", "studio_version": "version in %s" % studio_path, "engine": "engine in %s" % studio_path,
                 "godot_version": "godot_version in %s" % (template / "game.json" if "godot_version" in template_game else studio_path)}
         raise SystemExit("refusing to write an invalid game.json, so nothing was made: " + "; ".join(
             problem + "".join(". It comes from %s and is %s" % (came[field], ascii(game[field])[:60])
@@ -409,17 +406,6 @@ def _title_undone(target):
     return None
 
 
-def _typed(path):
-    """A path as a command takes it. Between double quotes bash and PowerShell put something else for $ and `, and bash also for !."""
-    if path[:1] in ("-", ":"):  # an option for every command, and a pattern for git
-        path = "./" + path
-    if re.fullmatch(r"[A-Za-z0-9_./-]+", path):
-        return path
-    if not re.search(r"[$`!\"]", path):
-        return "\"%s\"" % path
-    return "'%s'" % path.replace("'", "''") if os.name == "nt" else shlex.quote(path)
-
-
 def _as_one(argv):
     """The arguments, with a value in one word with its option: argparse takes a title that begins with a dash for another option."""
     words = []
@@ -432,16 +418,10 @@ def _as_one(argv):
 
 
 def main(argv=None):
-    for stream in (sys.stdout, sys.stderr):  # a console that cannot show a character must not raise
-        try:
-            stream.reconfigure(errors="backslashreplace")
-        except (AttributeError, ValueError, OSError):
-            pass
     ap = argparse.ArgumentParser(description="Create a new game from the template.")
     ap.add_argument("slug")
     ap.add_argument("--title", required=True)
     ap.add_argument("--dest", help="parent directory of a game outside the studio; without it the game goes in games/<slug>")
-    ap.add_argument("--company", help="publisher name; default is the studio's name in studio.json")
     a = ap.parse_args(_as_one(sys.argv[1:] if argv is None else argv))
     if fc.current_role() == "builder":
         msg = ("C3 spec change control (P1): role 'builder' may not begin a game: studio.json, game.json and docs/ are not the "
@@ -449,13 +429,13 @@ def main(argv=None):
         fc.emit("control.blocked", msg, project=a.slug, actor="builder", control="C3", status="blocked", data={"command": "new_game.py"})
         sys.stderr.write("BLOCKED [C3] %s%s\n" % (msg, fc.role_note()))
         return 1
-    target, root = scaffold(a.slug, a.title, a.dest, company=a.company), fc.studio_root()
+    target, root = scaffold(a.slug, a.title, a.dest), fc.studio_root()
     print("Created %s" % target)
     if os.environ.get("GODOT_BIN"):
         print("Godot is writing the title \"%s\" into project.godot. This takes a few seconds." % a.title, flush=True)
     undone = _title_undone(target)
     listed = _listed(target, root)
-    shown, elsewhere, git = _typed(listed), Path(listed).is_absolute(), shutil.which("git")
+    shown, elsewhere, git = fc.typed(listed), Path(listed).is_absolute(), shutil.which("git")
     changed = [] if elsewhere else [shown]
     changed += ["studio.json"] + (["log"] if fc.events_path().parent == root / "log" else [])  # STUDIO_EVENTS can name another file
     lines = ["git add %s" % " ".join(changed), "git commit -m \"New game: %s\"" % a.slug]
