@@ -129,6 +129,8 @@ _VERSION = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?\.([a-z]+\d*)\.(.+)")
 _COLOUR = re.compile(r"\x1b\[[0-9;]*m")
 _ERROR = re.compile(r"(?:[A-Z]+ )?ERROR: ")
 _WARNING = re.compile(r"(?:[A-Z]+ )?WARNING: ")
+_LOOKED_FOR = re.compile(r"\s+at: .*\(drivers[\\/]")  # stands below an error over what this computer lacks: Vulkan, a sound card
+_ANOTHER_WAY = re.compile(r"WARNING: (.*(?:switching|falling back) to .*)")
 _TUNING = re.compile(r"(?:ERROR: )?(tuning:.*)")  # what a game says about the values it plays with (Assets/Game/TuningSource.cs)
 _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
 _TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one of its tests
@@ -291,11 +293,17 @@ def completed(cmd, cwd, timeout):
 
 def errors(ran):
     """Every complaint in what Godot printed: a line that says ERROR anywhere, and whatever else stands on the error
-    stream, except warnings. Lines that belong to the one above them are indented and are left out."""
-    found = [line.strip() for line in ran.out.split("\n") if _ERROR.match(line)]
-    for line in ran.err.split("\n"):
-        if line.strip() and not line[0].isspace() and not _WARNING.match(line):
-            found.append(line.strip())
+    stream, except warnings. Lines that belong to the one above them are indented and are left out. What this computer
+    lacks is no fault of the game when Godot goes on without it."""
+    found = []
+    for text, all_of_it in (ran.out, False), (ran.err, True):
+        lines, lacks = text.split("\n"), []
+        for line, below in zip(lines, [*lines[1:], ""]):
+            if _ANOTHER_WAY.match(line):
+                lacks = []
+            elif _ERROR.match(line) or all_of_it and line.strip() and not line[0].isspace() and not _WARNING.match(line):
+                (lacks if _LOOKED_FOR.match(below) else found).append(line.strip())
+        found += lacks
     return found
 
 
@@ -814,17 +822,11 @@ def foreign(godot, game, made):
             ["{} (there is {} where Godot writes {})".format(name, *_place(*line)) for name, line in odd.items() if line])
 
 
-def _shown(game):
-    """The folder of a game as a command takes it: from the working folder when it lies below that."""
-    game = Path(game).resolve()
-    name = game.relative_to(Path.cwd()).as_posix() if game.is_relative_to(Path.cwd()) else str(game)
-    return name if re.fullmatch(r"[A-Za-z0-9_./-]+", name) else f'"{name}"'
-
-
 def amiss(godot, game, made):
     """What is wrong with the files of a game that only Godot writes (C8, C24), in one line with the command to run, or None.
     `made` is a prepared copy of the game."""
-    sync, edit = f"`python tools/godot_run.py sync {_shown(game)}`", f"`python tools/godot_run.py edit {_shown(game)} <script.gd>`"
+    typed = factory_common.typed(Path(game).resolve())
+    sync, edit = f"`python tools/godot_run.py sync {typed}`", f"`python tools/godot_run.py edit {typed} <script.gd>`"
     twins = _twins(game)
     scenes = [names for names in twins if any(name.lower().endswith((".tscn", ".tres")) for name in names)]
     if scenes:
@@ -1339,6 +1341,12 @@ class _Values:
         return problem
 
 
+def _another_way(ran, report):
+    """Say what Godot did without on this computer: with another way to draw a game may look a little different."""
+    for line in _ANOTHER_WAY.findall(ran.out + "\n" + ran.err):
+        report(f"About this computer, Godot says: {line}")
+
+
 def play(game_dir, tuning=None, variant=None, report=_say):
     """Open a copy of the game in a window, with the values of a variant when `tuning` names the file that holds them.
     Returns a Problem when something was wrong meanwhile, or None."""
@@ -1359,6 +1367,7 @@ def play(game_dir, tuning=None, variant=None, report=_say):
     report(f"The game was open for {seconds:.{0 if seconds >= 10 else 1}f} seconds.")
     for name in sorted(bundles() - before):
         report(f"New bug report: {bugs / name}")
+    _another_way(ran, report)
     problem = values.verdict(ran)
     if not problem and seconds < SHORT:
         problem = f"the window closed after {seconds:.1f} seconds, so nobody can have played it. Does the game end by itself?"
@@ -1420,6 +1429,7 @@ def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
             file.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(work / "picture.png", file)
             report(f"Saved: {file}")
+    _another_way(ran, report)
     problem = values.verdict(ran) or (None if there else "the game ended before the picture was taken")
     return Problem(problem, _said(ran)) if problem else None
 

@@ -70,6 +70,24 @@ class ErrorsTests(unittest.TestCase):
     def test_a_warning_does_not(self):
         self.assertEqual(godot_run.errors(ran(err="WARNING: pushed warning\n     at: void Game.Runtime.Boot._Ready()\n\n")), [])
 
+    def test_what_a_computer_lacks_is_no_error_when_godot_goes_on_without_it(self):
+        """GitHub's Windows machine has no Vulkan. The game was drawn all the same, and `play` said that something was wrong."""
+        vulkan = ("ERROR: Required Vulkan instance extension VK_KHR_surface not found.\n"
+                  "   at: _initialize_instance_extensions (drivers/vulkan/rendering_context_driver_vulkan.cpp:494)\n"
+                  "ERROR: Condition \"err != OK\" is true. Returning: err\n   at: initialize (drivers/vulkan/rendering_context_driver_vulkan.cpp:918)\n")
+        drawn = "WARNING: Your video card drivers seem not to support Vulkan, switching to Direct3D 12.\n     at: x (platform/windows/x.cpp:1)\n"
+        sound = "ERROR: Condition \"status < 0\" is true. Returning: ERR_CANT_OPEN\n   at: init_output_device (drivers/alsa/audio_driver_alsa.cpp:97)\n"
+        silent = "WARNING: All audio drivers failed, falling back to the dummy driver.\n     at: initialize (servers/audio/audio_driver.cpp:244)\n"
+        for lacks, instead in ((vulkan, drawn), (sound, silent), (vulkan + drawn + sound, silent)):
+            for stream in ("out", "err"):
+                with self.subTest(instead, stream=stream):
+                    self.assertEqual(godot_run.errors(ran(**{stream: lacks + instead})), [])
+                    self.assertTrue(godot_run.errors(ran(**{stream: lacks})))  # and then nothing: the game did not go on
+                    self.assertEqual(godot_run.errors(ran(**{stream: lacks + "ERROR: boom\n   at: x (Boot.cs:1)\n" + instead})), ["ERROR: boom"])
+        said = []
+        godot_run._another_way(ran(out=HEADER + vulkan + drawn, err=sound + silent), said.append)
+        self.assertEqual([line.split("says: ")[1][:20] for line in said], ["Your video card driv", "All audio drivers fa"])
+
     def test_of_an_endless_output_the_beginning_and_the_end_are_shown(self):
         self.assertEqual(godot_run._shortened("one\ntwo"), "one\ntwo")
         said = godot_run._shortened("\n".join(f"{n} " + "x" * 9000 for n in range(5000))).split("\n")
@@ -1258,8 +1276,6 @@ class ForeignTests(TempFolder):
             self.assertEqual(self.ask(godot_run.amiss), "Assets/Scenes/Boot.tscn and Assets/a.tres have the same uid, because one is a copy of the other, and Godot takes "
                              "one for the other. A script that loads the copy and saves it takes the uid away from it: "
                              '`python tools/godot_run.py edit "my game" <script.gd>`')
-            self.assertEqual(godot_run._shown(self.tmp / "games" / "pong"), "games/pong")
-            self.assertIn("pong", godot_run._shown(self.tmp.parent / "pong"))
 
 
 class PlayTests(TempFolder):
@@ -1941,7 +1957,7 @@ func _initialize() -> void:
                                           '[node name="Shadow" type="Sprite2D" parent="Bal"]\n', encoding="utf-8")
         self.assertEqual(self.amiss(), "not sound: Assets/Scenes/Hand.tscn (its node Hand is a Node2D, which has no speed, its node Ball is a Bal, and Godot has no "
                                        "such kind, its node Shadow is below Bal, which is not in the scene). Put back what is gone, or mend the scene with a script and "
-                                       f"`python tools/godot_run.py edit {godot_run._shown(self.game)} <script.gd>`")
+                                       f"`python tools/godot_run.py edit {godot_run.factory_common.typed(self.game)} <script.gd>`")
 
     def test_what_a_first_import_complains_of_although_nothing_is_wrong(self):
         # project.godot names a theme with a picture and a mouse cursor, and Godot looks for both before this import has made them.

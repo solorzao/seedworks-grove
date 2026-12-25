@@ -101,7 +101,8 @@ def _build_reader(dotnet):
                              "-p:RunAnalyzers=false", *factory_common.DOTNET_RUN_ALONE, "--artifacts-path", folder / "out"], folder, LIMIT)
         built = folder / "out" / "bin" / READER.stem / "debug" / (READER.stem + ".dll")
         if ran.code != 0 or not built.is_file():
-            why = f"it did not end within {LIMIT} seconds" if ran.code is None else (ran.out + ran.err).strip()[-300:]
+            why = f"it did not end within {LIMIT} seconds" if ran.code is None else (ran.out + ran.err).strip()[-300:] or (
+                f"dotnet said nothing, ended with exit code {ran.code}, and there is no {built.relative_to(folder).as_posix()}")
             raise Problem(f"tools/{READER.name} does not build: {why}")
         _reader = built
     return _reader
