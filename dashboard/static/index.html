@@ -1545,6 +1545,8 @@ const COMMANDS = {
   gate: (slug, stage) => ["Ask for the gate", "It shows what is done and what is still open in stage " + stageNumber(stage) + ", and then asks you whether the game goes on.", ["/gate " + stage + " " + slug, null]],
   plan: (slug) => ["Ask for the plan", "The tech lead writes down the rules of your game and the first tickets. You read them, and say yes or what to change. Nothing is built before that.",
     ["Stage 1 of " + slug + " is approved. Save that if it is not saved yet, then go on with the plan: steps 7 and 8 in .claude/commands/gate.md.", null]],
+  mend: (slug, stage) => ["Go through it", "Claude Code suggests what to do about each point. You choose where to begin, and nothing is built before your yes.",
+    ["Stage " + stageNumber(stage) + " of " + slug + " was sent back. Save that if it is not saved yet, then go through what should be different: steps 7 and 8 in .claude/commands/gate.md.", null]],
   ask: (slug) => ["Ask for something", "It asks what you want. Say it in your own words. It asks a few questions back and writes a request for you to read.",
     ["/request", nameIt(slug)]],
   request: (slug, id) => ["Continue " + id, "It goes on with this request where it stopped.", ["/request " + id, nameIt(slug)]],
@@ -1741,8 +1743,8 @@ function weigh(s, gate) {
     s.map.problems.length ? [false, "Map damaged"] : needed.length ? [done === needed.length || null, done + " of " + plural(needed.length, "part") + " done"] : [null, "No part marked needed"],
     bugs ? [false, plural(bugs, "open bug")] : null].filter(Boolean).sort((a, b) => AGAINST_FIRST.indexOf(a[0]) - AGAINST_FIRST.indexOf(b[0]));
 }
-/* A stage that was sent back is mended in the conversation. The page can only say so. */
-const SENT_BACK = "Tell Claude Code, opened in the studio folder, what should be different, and ask for this gate again after that.";
+/* A stage that was sent back is mended in the conversation. The page can only say so, and give the words for it (nextStep). */
+const SENT_BACK = "Go through what should be different with Claude Code, and ask for this gate again after that.";
 /* The lines of a brief, still only text, but without the signs that Markdown is written with: a row of a table becomes "first cell: the others".
    The line under a table's head and the marks round a block go. A mark without a partner in its line is meant as it stands, and so are two stars before a blank or a slash. */
 function briefLines(brief) {
@@ -2344,9 +2346,10 @@ function nextStep() {
     el("p", "", "If you change your mind, ask for this gate again."), commandButton("btn", "next/again", "Ask for the gate again", "gate", slug, stage));
   if (!stage) return say("Finished", "Play it, or show it to somebody", "All four stages are approved. You can still ask for something new.", "Look", null, commandButton(go, "next/play", "Play the game", "play", slug), commandButton("btn", "next/ask", "Ask for something", "ask", slug));
   if ([s.tickets, s.requests].some((x) => x.problems.some((p) => !STRAY.test(p)))) return null;
-  const { state: gate, by, note } = s.gates.stages[stage] || {}, part = map.rows.find((r) => r.id === map.next), mine = map.rows.filter((r) => r.stage === stage);
-  if (gate === "rejected" && !(part && part.stage === stage)) return underWay(slug) ? null : say("The gate of stage " + n, "Stage " + n + " was sent back", note ? (by === "human" ? "Your note: " : "The note: ") + cut(note, 240) : SENT_BACK, "Look",
-    note ? el("p", "", SENT_BACK) : null, commandButton(go, "next/again", "Ask for the gate again", "gate", slug, stage));
+  const { state: gate, by, note, ts } = s.gates.stages[stage] || {}, since = s.recent.filter((e) => e.ts > ts), part = map.rows.find((r) => r.id === map.next), mine = map.rows.filter((r) => r.stage === stage);
+  const untold = since.length < s.recent.length && !since.some((e) => /^(request|experiment|ticket)\.created$/.test(e.type));  // nothing came of it yet: then what the person has just said goes before a part of the map
+  if (gate === "rejected" && (untold || !(part && part.stage === stage))) return underWay(slug) ? null : say("The gate of stage " + n, "Stage " + n + " was sent back", note ? (by === "human" ? "Your note: " : "The note: ") + cut(note, 240) : SENT_BACK, "Look",
+    note ? el("p", "", SENT_BACK) : null, commandButton(go, "next/mend", note ? "Go through the note" : "Say what should be different", "mend", slug, stage), commandButton("btn", "next/again", "Ask for the gate again", "gate", slug, stage));
   if (stage === "slice" && ![s.tickets, s.requests].some((x) => x.list.length)) return underWay(slug) ? null : say("Suggested next", "The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built.", "Look",
     null, commandButton(go, "next/plan", "Ask for the plan", "plan", slug));
   if (!part || (mine.some(settled) && !mine.some((r) => LEFT_TO_DO.includes(r.state)))) return waits("gate", slug, stage) || underWay(slug) ? null : say("Stage " + n + " has all it needs", "Ask for the gate of stage " + n,

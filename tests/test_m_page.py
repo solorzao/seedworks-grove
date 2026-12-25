@@ -754,6 +754,7 @@ class TestPageFile(unittest.TestCase):
     def test_what_a_command_is_said_to_do_stands_in_its_file(self):
         texts = PAGE.parents[2] / ".claude"
         said = {name: re.search(r'\n  "?%s"?: \(\w*\) => (.+(?:\n    .+)?)\n' % name, self.page).group(1) for name in ("new-game", "tailor", "plan")}
+        said["mend"] = re.search(r"\n  mend: \(slug, stage\) => (.+\n    .+)\n", self.page).group(1)
         self.assertIn("It asks what your game is called, and what it is.", said["new-game"])
         new = (texts / "commands" / "new-game.md").read_text(encoding="utf-8")
         self.assertIn("Ask only when nothing they said can serve as a title.", new)
@@ -766,20 +767,30 @@ class TestPageFile(unittest.TestCase):
         gate = (texts / "commands" / "gate.md").read_text(encoding="utf-8")
         self.assertRegex(gate, r"(?m)^7\. Commit at once exactly what belongs to the decision")
         self.assertRegex(gate, r"(?m)^8\. .*After the concept gate that is the plan: the `tech-lead` agent writes the spec and the first tickets, and the human reads them and says yes or what to change")
+        # and so is what comes after a no. The person has just written what should be different: they are not asked to say it again
+        self.assertIn('" was sent back. Save that if it is not saved yet, then go through what should be different: steps 7 and 8 in .claude/commands/gate.md."', said["mend"])
+        self.assertIn("Claude Code suggests what to do about each point. You choose where to begin, and nothing is built before your yes.", said["mend"])
+        for promise in ("If reject, go with them through what should be different, point by point: their note, or without one what they tell you now. Say for each what you suggest: ",
+                        "They choose where to begin, and nothing is built before their yes. "):
+            self.assertIn(promise, gate)
 
     def test_the_next_step_comes_from_the_gate_before_it_comes_from_the_map(self):
         """After a yes to the first stage the page led past the plan, after a no it went on to the next stage, and a stage in
         which all was done had its gate in a pale line below a part of the next one."""
         step = self.made("nextStep")
         steps = ["if (s.stopped) return", "if (!stage) return", "if ([s.tickets, s.requests].some((x) => x.problems.some((p) => !STRAY.test(p)))) return null;",
-                 'if (gate === "rejected" && !(part && part.stage === stage)) return',
+                 'if (gate === "rejected" && (untold || !(part && part.stage === stage))) return',
                  'if (stage === "slice" && ![s.tickets, s.requests].some((x) => x.list.length)) return',
                  "if (!part || (mine.some(settled) && !mine.some((r) => LEFT_TO_DO.includes(r.state)))) return", 'NEXT_BUTTON[part.state] || ["Start that", "start"]']
         self.assertEqual([step.count(line) for line in steps], [1] * 7)
         self.assertEqual(sorted(steps, key=step.index), steps)
         self.assertIn('"Stage " + n + " was sent back", note ? ', step)
-        self.assertIn('commandButton(go, "next/again", "Ask for the gate again", "gate", slug, stage)', step)
-        self.assertIn('part.stage === stage)) return underWay(slug) ? null : say("The gate of stage " + n, ', step)  # nor while somebody changes what was sent back, or writes the new brief
+        # what the person has just written goes before a part of the map, until something has come of it. A log that has moved on does not hold the no any more
+        self.assertIn("since = s.recent.filter((e) => e.ts > ts)", step)
+        self.assertIn("const untold = since.length < s.recent.length && !since.some((e) => /^(request|experiment|ticket)\\.created$/.test(e.type));", step)
+        self.assertIn('commandButton(go, "next/mend", note ? "Go through the note" : "Say what should be different", "mend", slug, stage), '
+                      'commandButton("btn", "next/again", "Ask for the gate again", "gate", slug, stage)', step)
+        self.assertIn('part.stage === stage))) return underWay(slug) ? null : say("The gate of stage " + n, ', step)  # nor while somebody changes what was sent back, or writes the new brief
         self.assertIn('"The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built."', step)
         self.assertIn('commandButton(go, "next/plan", "Ask for the plan", "plan", slug)', step)
         self.assertIn('x.list.length)) return underWay(slug) ? null : say(', step)  # not a second time while it is being written
@@ -787,7 +798,7 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('return waits("gate", slug, stage) || underWay(slug) ? null : say("Stage " + n + " has all it needs", ', step)  # it stands on the path then, or its brief is being written
         self.assertIn('(n < studio.stages.length ? "goes on to the next stage." : "is finished.")', step)
         # what to do after a no is said in one place, for the answer to the click and for every day after it
-        self.assertEqual(self.page.count("Tell Claude Code, opened in the studio folder, what should be different, and ask for this gate again after that."), 1)
+        self.assertEqual(self.page.count("Go through what should be different with Claude Code, and ask for this gate again after that."), 1)
         self.assertIn('decision === "reject" ? "\\nNothing changes by itself. " + SENT_BACK', self.made("gateCard"))
         self.assertEqual(step.count("SENT_BACK"), 2)  # with a note and without one
         # the line for the gate stands beside a part of the map, and beside nothing that is about a gate itself. The map marks that part, and no other
