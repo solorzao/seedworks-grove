@@ -348,7 +348,14 @@ class MoveTests(ToolCase):
         self.assertEqual((code, out), (1, ""))
         self.assertTrue(err.startswith("T-0002 was not given up: it puts the pick of an experiment into the game. "), err)
         self.assertTrue(err.endswith('  python tools/experiment.py abandon --project-dir %s E-0007 --reason "..."\n' % there), err)
+        experiment = self.game / "experiments" / "E-0007.json"
+        experiment.parent.mkdir()
+        experiment.write_text(json.dumps({"id": "E-0007", "status": "decided", "applied": {"ticket": "T-0002"}}), encoding="utf-8")
+        self.assertEqual(self.give_up(tid="T-0002"), (1, "", "T-0002 was not given up: the pick of E-0007 is in the game. When it is not "
+                                                             "wanted any more, that is a new question: /experiment.\n"))
         self.assertEqual(([p.read_bytes() for p in sorted(self.path.parent.iterdir())], len(self.log())), (before, told))
+        experiment.write_text(json.dumps({"id": "E-0007", "status": "abandoned", "applied": None}), encoding="utf-8")
+        self.assertEqual(self.give_up(tid="T-0002"), (0, "T-0002: backlog -> blocked (given up)\n", ""))  # before, nobody could any more
 
     def test_a_refusal_says_what_to_do(self):
         code, _, err = self.move("ready", tid="T-0044")

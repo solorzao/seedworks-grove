@@ -31,7 +31,8 @@ without the studio's guards nobody can tell who asks, so there nobody moves one 
 matter says `given_up: yes`: nobody takes it up, and it does not hold its part of the map open (C28). The
 file stays, for the request that it was made for needs it (C25). Only the person gives a ticket up (P6;
 factory_common.not_the_person). Whoever moves it on later, or to `blocked` without that word, takes that
-back, and the line says `no`.
+back, and the line says `no`. The ticket of an experiment is given up with the experiment
+(tools/experiment.py abandon).
 
 C25: `--request-ref` must look like R-0001 and name an approved request in the game's
 requests/ directory. The new ticket id is then appended to that request's `tickets`
@@ -515,9 +516,16 @@ def _give_up_problem(project_dir, meta):
     if meta.get("stage") in FINISHED_STAGES:
         return "it is done. When what it brought into the game is not wanted any more, that is a new wish: /request."
     if meta.get("kind") == EXPERIMENT_KIND:
-        return ("it puts the pick of an experiment into the game. Give the experiment up, and the ticket goes to blocked with it:  "
-                "python tools/experiment.py abandon --project-dir %s %s --reason \"...\"" % (
-                    fc.typed(Path(project_dir).resolve()), meta.get("experiment_ref") or "E-0001"))
+        import experiment_schema  # here, not at the top: it asks this file for the stages
+        eid = meta.get("experiment_ref") or "E-0001"
+        exp = experiment_schema.load_all(project_dir).get(eid)
+        exp = exp if isinstance(exp, dict) else {}  # what is wrong with it says the command below
+        if exp.get("applied") is not None:
+            return "the pick of %s is in the game. When it is not wanted any more, that is a new question: /experiment." % eid
+        if exp.get("status") != "abandoned":
+            return ("it puts the pick of an experiment into the game. Give the experiment up, and the ticket goes to blocked with it:  "
+                    "python tools/experiment.py abandon --project-dir %s %s --reason \"...\"" % (
+                        fc.typed(Path(project_dir).resolve()), eid))
     return None
 
 

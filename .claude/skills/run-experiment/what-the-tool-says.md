@@ -31,7 +31,7 @@ The lines of the tool, what each means and what to do. `SKILL.md` beside this fi
 | `BLOCKED [C27] ... cannot be decided: 'decision.reason' must be non-empty` | no reason given | ask the person for one line of why |
 | `BLOCKED [C27] ... E-0001 cannot be abandoned: it was applied (T-0001), and what is in the game stands` / `cannot be abandoned: it is already abandoned` | an applied experiment is final; so is an abandoned one | to change the game again, open a new experiment |
 | `BLOCKED [C27] ... E-0008 cannot be abandoned: 'question' must be a non-empty single line; correct that in experiments/E-0008.json first` (or `'id' must match the file name E-0008.json; correct that ...`) | the record could not be read even as an abandoned one: the field the line names, most often its id or its question, is wrong | nothing changed. In your own draft, put that field right (the person's words as the question, the file's name as the id) and `abandon` again. In any other record: tell the person, and put that one field right in the same way when they say so; nothing else in the file is yours |
-| `E-0002: abandoned` then a second line about its work item, such as `T-0002: building -> blocked` (from `abandon` on a decided experiment that was not applied) | the experiment was given up after its pick; the record keeps the old decision as `abandoned_decision`. The second line says what became of the work item and has seven forms | see "The second line of `abandon`" below the table |
+| `E-0002: abandoned` then a second line about its work item, such as `T-0002: building -> blocked (given up)` (from `abandon` on a decided experiment that was not applied) | the experiment was given up after its pick; the record keeps the old decision as `abandoned_decision`. The second line says what became of the work item and has six forms | see "The second line of `abandon`" below the table |
 | `STOP E-0003 must be fixed or abandoned before a new experiment can be opened: variant a: 'ball_spin' is not one of this game's values` (from `new`; nothing was written) | another experiment's record has a fault and is not abandoned; no new experiment is opened until it is dealt with | if E-0003 is your own draft from this conversation, fix it (`check E-0003`) or abandon it. If it is someone else's, tell the person: on their word, abandon it. Then run `new` again |
 | the same line with `must be corrected in experiments/E-0003.json`, `must be put back from version control (or deleted, when it was never saved there)`, `must be made readable` or `must be deleted or given its right name` in place of `must be fixed or abandoned` | that record cannot be abandoned: its id or its question is wrong, its pick is in the game, the file is damaged or cannot be opened, or it is a copy under a wrong name | tell the person which file it is. When they say so, do what the line says and nothing more: correct the one field that the reason names, take the file back with `git restore <file>`, or delete it. Then run `new` again |
 | `STOP the game's values cannot be a baseline: tuning.json ...` (from `new`; nothing was written, and `check` without an id gives the same reason as a `PROBLEM` line) | the game's file of numbers is not what the last pick left there. The rest of the line says how it stands and what helps, see "The game's file of numbers" below the table | tell the person, and do what stands there. Then run `new` again |
@@ -75,7 +75,7 @@ it stands, and so do `new` and every command that compares with the game:
 ### The second line of `abandon`
 
 Abandoning a decided experiment that was not applied always prints `E-0002: abandoned`
-first and exits 0: the experiment is given up in all seven cases. When its `apply` had been
+first and exits 0: the experiment is given up in all six cases. When its `apply` had been
 cut off, a line in between says
 `its values were in the game, because its apply was cut off; ... are as they were before`:
 the game plays as it did before that pick. Tell the person that, and what the last line
@@ -83,8 +83,7 @@ means:
 
 | Second line | Meaning | Do |
 |---|---|---|
-| `T-0002: building -> blocked` (the first word is the stage it was in, often `backlog`) | the work item was moved to blocked | nothing more |
-| `T-0002: is already blocked` | it was there already | nothing more |
+| `T-0002: building -> blocked (given up)` (the first word is the stage it was in, often `backlog`) | the work item was given up with it, so its part of the game map does not wait for it | nothing more |
 | `T-0002: is done and stays there; move it to blocked (python tools/ticket.py move --project-dir <game> T-0002 blocked)` | the tool never moves finished work | the tech lead moves it; until then `check` reports `names E-0002, which was abandoned` |
 | `T-0002: is missing, so there is no ticket to block` | the work item's file is gone | nothing to move; say so |
 | `T-0002: does not name E-0002 as its experiment_ref, so it was left as it is` | the work item was edited and no longer belongs to this experiment | the tech lead looks at that work item |

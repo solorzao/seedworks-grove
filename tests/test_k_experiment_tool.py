@@ -2919,7 +2919,7 @@ class InterruptedTests(ToolBase):
         self.ok("check")
 
     TAKEN_OUT = ("%s: abandoned\n%s: its values were in the game, because its apply was cut off; tuning.json, "
-                 "tests/tapes/sample.json and tests/expected.json are as they were before\n%s: building -> blocked\n")
+                 "tests/tapes/sample.json and tests/expected.json are as they were before\n%s: building -> blocked (given up)\n")
 
     def tape_is_right(self, values):
         """The sample tape was recorded with these values, and its hash is the expected one."""
@@ -3011,7 +3011,7 @@ class InterruptedTests(ToolBase):
                 self.assertEqual(self.read()["status"], "decided")
                 if step == "the record":  # the last one: the game has its values back already
                     self.assertEqual((self.tuning.exists(), self.cli("check")), (False, (0, "experiments ok\n", "")))
-                    said = "E-0001: abandoned\nT-0001: building -> blocked\n"
+                    said = "E-0001: abandoned\nT-0001: building -> blocked (given up)\n"
                 else:  # until then it looks as the killed `apply` left it, and either command does the rest
                     self.assertEqual(self.cli("check"), (1, "PROBLEM " + self.cut_off(eid), ""))
                     said = self.TAKEN_OUT % (eid, eid, "T-0001")
@@ -3039,7 +3039,7 @@ class InterruptedTests(ToolBase):
     def test_a_pick_that_is_not_in_the_game_is_given_up_without_a_look_at_the_game(self):
         eid = self.building()
         calls, files = len(self.fake.calls), [self.sample.read_bytes(), self.expected.read_bytes()]
-        self.assertEqual(self.ok("abandon", eid, "--reason", "r"), "E-0001: abandoned\nT-0001: building -> blocked\n")
+        self.assertEqual(self.ok("abandon", eid, "--reason", "r"), "E-0001: abandoned\nT-0001: building -> blocked (given up)\n")
         self.assertEqual((len(self.fake.calls), [self.sample.read_bytes(), self.expected.read_bytes()]), (calls, files))
 
     def test_a_second_try_that_fails_too_leaves_what_it_found_and_a_third_works(self):
@@ -3071,7 +3071,7 @@ class InterruptedTests(ToolBase):
         self.assertIn("the game's values changed after it was opened", self.refused("C27", "apply", second))
         self.ok("check")
         winner = self.tuning.read_bytes()  # and to give the second one up takes nothing out: these are the first one's values
-        self.assertEqual(self.ok("abandon", second, "--reason", "r"), "E-0002: abandoned\nT-0002: building -> blocked\n")
+        self.assertEqual(self.ok("abandon", second, "--reason", "r"), "E-0002: abandoned\nT-0002: building -> blocked (given up)\n")
         self.assertEqual(self.tuning.read_bytes(), winner)
         self.ok("check")
 
@@ -3528,7 +3528,7 @@ class PrintedCommandTests(ToolBase):
                 self.fake.defaults["paddle_speed"] = 1200
                 said = self.typed_in_a_shell(command)
                 self.assertEqual((said.returncode, said.stdout, said.stderr),
-                                 (0, "E-0001: abandoned\nT-0001: building -> blocked\n", ""))
+                                 (0, "E-0001: abandoned\nT-0001: building -> blocked (given up)\n", ""))
 
                 self.afresh()
                 self.decided()
@@ -3608,7 +3608,7 @@ class NeverADeadEndTests(ToolBase):
 
 
 class AbandonDecidedTests(ToolBase):
-    """A decided experiment that was never applied can be abandoned: what was decided is kept, its ticket is parked."""
+    """A decided experiment that was never applied can be abandoned: what was decided is kept, its ticket is given up with it."""
     KEPT = {"choice": "a", "reason": "it felt right", "ticket": "T-0001"}
 
     @property
@@ -3634,9 +3634,10 @@ class AbandonDecidedTests(ToolBase):
                     self.assertEqual(self.call(ticket.move_ticket, self.game, "T-0001", stage)[0], 0)
                 was, text = self.read(), self.ticket_text()
                 self.assertEqual(self.ok("abandon", "E-0001", "--reason", " its values are out of date "),
-                                 "E-0001: abandoned\nT-0001: %s -> blocked\n" % stage)
+                                 "E-0001: abandoned\nT-0001: %s -> blocked (given up)\n" % stage)
                 self.abandoned(was)
-                self.assertEqual(self.ticket_text(), text.replace("stage: %s\n" % stage, "stage: blocked\n"))
+                self.assertEqual(self.ticket_text(), text.replace("stage: %s\n" % stage, "stage: blocked\n").replace(
+                    "\n---\n", "\ngiven_up: yes\n---\n", 1))  # so it does not hold its part of the map open (C28)
                 self.assertEqual(self.ok("check"), "experiments ok\n")
                 event = self.events_of("experiment.abandoned")[-1]
                 self.assertEqual((event["actor"], event["ticket"]), ("human", "T-0001"))
@@ -3644,7 +3645,8 @@ class AbandonDecidedTests(ToolBase):
                                                  "was": "decided", "decision": self.KEPT, "ticket": "T-0001"})
                 moved = self.events_of("ticket.moved")[-1]
                 self.assertEqual((moved["ticket"], moved["actor"], moved["data"]["from"], moved["data"]["to"],
-                                  moved["data"]["reason"]), ("T-0001", "human", stage, "blocked", "E-0001 was abandoned"))
+                                  moved["data"]["reason"], moved["data"]["given_up"]),
+                                 ("T-0001", "human", stage, "blocked", "E-0001 was abandoned", True))
 
     def test_a_ticket_that_is_done_is_left_and_c27_says_what_to_do(self):
         self.decided()
@@ -3664,14 +3666,14 @@ class AbandonDecidedTests(ToolBase):
         self.assertEqual(self.call(ticket.move_ticket, self.game, "T-0001", "blocked")[0], 0)
         self.assertEqual(self.ok("check"), "experiments ok\n")
 
-    def test_a_ticket_that_is_already_blocked_is_not_moved_again(self):
+    def test_a_ticket_that_is_already_blocked_is_given_up_too(self):
         self.decided()
         self.assertEqual(self.call(ticket.move_ticket, self.game, "T-0001", "blocked")[0], 0)
-        was, moves = self.read(), len(self.events_of("ticket.moved"))
+        was = self.read()
         self.assertEqual(self.ok("abandon", "E-0001", "--reason", "its values are out of date"),
-                         "E-0001: abandoned\nT-0001: is already blocked\n")
+                         "E-0001: abandoned\nT-0001: blocked -> blocked (given up)\n")
         self.abandoned(was)
-        self.assertEqual(len(self.events_of("ticket.moved")), moves)
+        self.assertTrue(ticket.given_up(ticket.split_front_matter(self.ticket_text())[0]))
         self.assertEqual(self.ok("check"), "experiments ok\n")
 
     def test_a_ticket_that_is_missing_or_not_its_own_is_said_and_the_record_is_still_abandoned(self):
@@ -3760,7 +3762,7 @@ class AbandonDecidedTests(ToolBase):
     def test_a_decided_record_that_is_not_valid_can_still_be_abandoned(self):
         self.building()
         self.edit(decision="oops", variants="oops")
-        self.assertEqual(self.ok("abandon", "E-0001", "--reason", "r"), "E-0001: abandoned\nT-0001: building -> blocked\n")
+        self.assertEqual(self.ok("abandon", "E-0001", "--reason", "r"), "E-0001: abandoned\nT-0001: building -> blocked (given up)\n")
         exp = self.read()
         self.assertEqual(exp["abandoned_decision"], {"choice": None, "reason": None, "ticket": "T-0001"})
         self.assertEqual(experiment_schema.validate(exp), [])
@@ -3788,7 +3790,7 @@ class AbandonDecidedTests(ToolBase):
             "was 60 when E-0002 was opened. Abandon it (%s) and open a new experiment from the current values.\n"
             % self.typed('abandon E-0002 --reason "..."').strip("`")))
         self.assertEqual(self.ok("abandon", "E-0002", "--reason", "E-0001 changed the game"),
-                         "E-0002: abandoned\nT-0002: building -> blocked\n")
+                         "E-0002: abandoned\nT-0002: building -> blocked (given up)\n")
         self.assertEqual(self.stage("T-0002"), "blocked")
         self.assertEqual(self.tuning.read_bytes(), winner)
         self.assertEqual(self.ok("check"), "experiments ok\n")
@@ -4475,7 +4477,7 @@ class RealDotnetTests(Base):
         # the way out the refusal names: E-0002 is abandoned, what was decided is kept, its ticket is parked
         decided = self.record("E-0002")
         self.assertEqual(cli("abandon", "E-0002", "--reason", "E-0001 changed the game"),
-                         "E-0002: abandoned\nT-0001: building -> blocked\n")
+                         "E-0002: abandoned\nT-0001: building -> blocked (given up)\n")
         self.assertEqual(self.record("E-0002"), dict(
             decided, status="abandoned", abandon_reason="E-0001 changed the game", decision=None, ticket=None,
             abandoned_decision={"choice": "b", "reason": "it felt right", "ticket": "T-0001"}))
