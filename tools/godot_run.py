@@ -1054,9 +1054,6 @@ def _tell(written, gone, nothing=""):
 
 
 def main(argv=None):
-    for stream in (sys.stdout, sys.stderr):  # a console that cannot show a character must not end the command
-        with contextlib.suppress(AttributeError, ValueError, OSError):
-            stream.reconfigure(errors="backslashreplace")
     argv = list(sys.argv[1:] if argv is None else argv)
     cut = argv.index("--") if "--" in argv else len(argv)  # by hand: argparse does it differently from one Python to the next
     ap = argparse.ArgumentParser(description="Start Godot for a game of this studio.")
