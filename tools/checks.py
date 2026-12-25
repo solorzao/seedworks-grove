@@ -27,7 +27,10 @@ C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
     its tape. That passes only if Godot is the version game.json names, ends by
     itself within its time limit with exit code 0, prints no error, and leaves a
     results file that carries this run's own id and says that at least one test
-    ran and every test passed: "godot 4.8.0: 4/4 boot tests".
+    ran and every test passed: "godot 4.8.0: 4/4 boot tests". Before it is
+    started, its built code is read (tools/godot_names.py): it fails when a
+    place in it makes one of Godot's names while the game runs, which in Godot
+    4.8.0 can crash the game at random.
     For C7, C8 and C9 SimTests is built and run from SimTests.csproj alone. The
     files MSBuild and the compiler would take from the folders above it
     (Directory.Build.props, .targets and .rsp, Directory.Packages.props,
@@ -107,6 +110,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import experiment_schema  # noqa: E402
 import factory_common  # noqa: E402
 import game_schema  # noqa: E402
+import godot_names  # noqa: E402
 import godot_run  # noqa: E402
 import map_schema  # noqa: E402
 import project_facts  # noqa: E402
@@ -456,6 +460,9 @@ def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
         problem = godot_run.prepare(godot, r.game, work / "game") or godot_run.amiss(godot, r.game, work / "game")
         if problem:
             return False, "godot: " + problem
+        names = godot_names.verdict(work / "game")
+        if names:
+            return False, "godot: " + names
         ok, text = godot_run.boot_test(godot, work / "game", work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
