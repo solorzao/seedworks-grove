@@ -1038,7 +1038,7 @@ class GitTests(ShellCase):
                     self.assertEqual(got, "C12")
                     self.assertIn("python tools/worktree.py save --project-dir <game> T-0001 -m", said)
                     self.assertEqual("git restore <file>" in said, "stash" in command or "reset" in command)
-            self.expect(("person", "copy", command, "through"), ("helper", "studio", command, "through"))
+            self.expect(("person", "copy", command, "through"), ("helper", "studio", command, "through"), ("helper", "copy", command, "C12"))
         self.expect(*((who, "copy", command, "through") for who in roles for command in (
             "git stash list", "git stash show -p", "git diff --cached --stat", "git merge-base HEAD main", "git log --grep='git commit'")))
         with mock.patch.dict(os.environ, {"STUDIO_ROLE": "bulder"}):  # a slip in the name of a role is held to the builder's rules
