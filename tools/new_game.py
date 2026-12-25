@@ -42,7 +42,6 @@ import argparse
 import json
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -407,17 +406,6 @@ def _title_undone(target):
     return None
 
 
-def _typed(path):
-    """A path as a command takes it. Between double quotes bash and PowerShell put something else for $ and `, and bash also for !."""
-    if path[:1] in ("-", ":"):  # an option for every command, and a pattern for git
-        path = "./" + path
-    if re.fullmatch(r"[A-Za-z0-9_./-]+", path):
-        return path
-    if not re.search(r"[$`!\"]", path):
-        return "\"%s\"" % path
-    return "'%s'" % path.replace("'", "''") if os.name == "nt" else shlex.quote(path)
-
-
 def _as_one(argv):
     """The arguments, with a value in one word with its option: argparse takes a title that begins with a dash for another option."""
     words = []
@@ -430,11 +418,6 @@ def _as_one(argv):
 
 
 def main(argv=None):
-    for stream in (sys.stdout, sys.stderr):  # a console that cannot show a character must not raise
-        try:
-            stream.reconfigure(errors="backslashreplace")
-        except (AttributeError, ValueError, OSError):
-            pass
     ap = argparse.ArgumentParser(description="Create a new game from the template.")
     ap.add_argument("slug")
     ap.add_argument("--title", required=True)
@@ -452,7 +435,7 @@ def main(argv=None):
         print("Godot is writing the title \"%s\" into project.godot. This takes a few seconds." % a.title, flush=True)
     undone = _title_undone(target)
     listed = _listed(target, root)
-    shown, elsewhere, git = _typed(listed), Path(listed).is_absolute(), shutil.which("git")
+    shown, elsewhere, git = fc.typed(listed), Path(listed).is_absolute(), shutil.which("git")
     changed = [] if elsewhere else [shown]
     changed += ["studio.json"] + (["log"] if fc.events_path().parent == root / "log" else [])  # STUDIO_EVENTS can name another file
     lines = ["git add %s" % " ".join(changed), "git commit -m \"New game: %s\"" % a.slug]

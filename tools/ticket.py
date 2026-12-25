@@ -28,10 +28,9 @@ C25: `--request-ref` must look like R-0001 and name an approved request in the g
 requests/ directory. The new ticket id is then appended to that request's `tickets`
 list. Anything else is refused before a ticket is written, and emits control.blocked.
 
-C3: linking a ticket writes to the request's file, and hooks/protect_tests.py keeps the
-builder role out of requests/. The same rule holds here, so running this tool is not a way
-round the hook: with STUDIO_ROLE=builder, `--request-ref` is refused (control.blocked, C3)
-before any file is touched.
+C3: what is to be built is not the builder's to decide, so for the builder role `new` is refused
+(control.blocked, C3) before any file is touched. With `--request-ref` it would also write in
+requests/, and hooks/protect_tests.py keeps the builder out of there.
 
 A linked ticket and its request change together or not at all: the request is replaced in
 one step, and if that fails the new ticket is removed and the tool stops with a message.
@@ -163,8 +162,10 @@ def refuse_builder(project_dir, what, data=None):
     """
     if fc.current_role() != "builder":
         return None
-    msg = ("C3 spec change control (P1): role 'builder' may not edit requests/ (%s). Escalate to "
-           "tech-lead or the human; do not change the request." % what)
+    msg = "C3 spec change control (P1): role 'builder' " + (
+        "makes no tickets (%s). Say in your answer what is missing: tech-lead or the human decides what is built."
+        if what.startswith("ticket.py new") else
+        "may not edit requests/ (%s). Escalate to tech-lead or the human; do not change the request.") % what
     fc.emit("control.blocked", msg, project=slug_of(project_dir), actor="builder", control="C3",
             status="blocked", data=dict(data or {}, command=what))
     return "BLOCKED [C3] %s%s" % (msg, fc.role_note())
@@ -183,15 +184,6 @@ def fill_section(text, name, lines):
     return "%s\n## %s\n%s" % (text if text.endswith("\n") else text + "\n", name, block)
 
 
-def _as_typed(path):
-    """A path as it can be typed in the folder that this command was started in, on Windows too."""
-    try:
-        text = Path(path).relative_to(Path.cwd().resolve()).as_posix()
-    except (OSError, ValueError):
-        text = Path(path).as_posix()
-    return text if re.fullmatch(r"[\w./:~-]+", text) else '"%s"' % text
-
-
 def folder_problem(project_dir):
     """None when this is the folder of a game, else a sentence that says which folder to give instead.
 
@@ -208,22 +200,22 @@ def folder_problem(project_dir):
             except (OSError, ValueError, RecursionError) as e:
                 fault = str(e)
             return fault and ("the game.json of %s cannot be read (%s), so the log could not say which game this is. Put it in "
-                              "order first; git has it as it was last saved." % (_as_typed(folder), fault))
+                              "order first; git has it as it was last saved." % (fc.typed(folder), fault))
     except (OSError, ValueError, RuntimeError) as e:  # ValueError: a null character; RuntimeError: links that go in a circle
         return "%s cannot be a game's folder (%s)." % (ascii(str(project_dir)), e)
     if tid:
         own = fc.own_game(folder)
         return "%s lies in the copy of %s, and a ticket is kept in the game's own folder%s." % (
-            _as_typed(folder), tid, ": " + _as_typed(own.resolve()) if own else "")
+            fc.typed(folder), tid, ": " + fc.typed(own.resolve()) if own else "")
     own = fc.find_game_root(folder)
     if own:
-        return "%s holds no game.json. The game's own folder is %s." % (_as_typed(folder), _as_typed(own))
+        return "%s holds no game.json. The game's own folder is %s." % (fc.typed(folder), fc.typed(own))
     games = fc.load_studio_json().get("projects")
     games = [fc.studio_root() / p["path"] for p in (games if isinstance(games, list) else ())
              if isinstance(p, dict) and isinstance(p.get("path"), str)]
-    games = [_as_typed(g.resolve()) for g in games if (g / "game.json").is_file()]
+    games = [fc.typed(g.resolve()) for g in games if (g / "game.json").is_file()]
     known = "The games of this studio are: %s." % ", ".join(games) if games else "This studio has no game yet."
-    return "%s holds no game.json, so it is no game's folder. %s" % (_as_typed(folder), known)
+    return "%s holds no game.json, so it is no game's folder. %s" % (fc.typed(folder), known)
 
 
 def _told(project_dir):
@@ -366,11 +358,10 @@ def new_ticket(project_dir, title, spec_ref="", request_ref="", kind="code", acc
     wrong = folder_problem(project_dir)
     if wrong:
         raise SystemExit("STOP the ticket was not created: %s" % wrong)
-    if request_ref:
-        refused = refuse_builder(project_dir, "ticket.py new --request-ref %s" % (request_ref,),
-                                 {"request_ref": request_ref})
-        if refused:
-            raise SystemExit(refused)
+    refused = refuse_builder(project_dir, "ticket.py new" + (" --request-ref %s" % request_ref if request_ref else ""),
+                             {"request_ref": request_ref} if request_ref else None)
+    if refused:
+        raise SystemExit(refused)
     if kind not in KINDS:
         raise SystemExit("%r is not a ticket kind. Use one of: %s" % (kind, ", ".join(KINDS)))
     if experiment_ref != "" and not records.is_experiment_id(experiment_ref):
@@ -543,7 +534,7 @@ def move_ticket(project_dir, tid, stage, reason=None):
     path = Path(project_dir) / "tickets" / (tid + ".md")
     if not path.is_file():
         sys.stderr.write("No such ticket: %s\nThis shows the tickets there are:  python tools/ticket.py list --project-dir "
-                         "%s\n" % (path, _as_typed(Path(project_dir).resolve())))
+                         "%s\n" % (path, fc.typed(Path(project_dir).resolve())))
         return 1
     try:
         with records.locked(path):  # another command may be moving it too: then one of the two sees what the other did

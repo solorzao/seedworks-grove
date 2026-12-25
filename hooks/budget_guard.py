@@ -3,7 +3,7 @@
 Control: C14 Budgets / circuit breakers.  Principles: P4 small reversible steps,
 P3 enforce don't ask.
 
-PreToolUse for Edit|Write|NotebookEdit and Bash|PowerShell. Counts the `tool.used` events that builders left in
+PreToolUse for Edit|Write|NotebookEdit and Bash|PowerShell|Monitor. Counts the `tool.used` events that builders left in
 the trace for the ticket of the builder that asks; tools/factory_common.py `asker` knows who that is. If the count
 has reached studio.json budgets.tool_calls_per_ticket, emit control.blocked and block (exit 2). Any internal error
 = allow (exit 0).

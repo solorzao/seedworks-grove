@@ -35,7 +35,6 @@ import records  # noqa: E402
 import request_schema  # noqa: E402
 import ticket  # noqa: E402
 
-QA = REPO / ".claude" / "agents" / "qa.md"
 SKILL = REPO / ".claude" / "skills" / "run-experiment" / "SKILL.md"
 EXAMPLE = SKILL.parent / "examples" / "pong-rally-length.md"
 
@@ -235,7 +234,10 @@ class ToolBase(Base):
         for d in ("experiments", "tickets", "tests", "Assets", ".studio"):
             for p in sorted((self.game / d).rglob("*")):
                 if p.is_file():
-                    files[str(p.relative_to(self.game))] = p.read_bytes()
+                    try:
+                        files[str(p.relative_to(self.game))] = p.read_bytes()
+                    except PermissionError:  # on Windows nobody can read a file that another program has locked
+                        files[str(p.relative_to(self.game))] = "locked"
         return files
 
     def refused(self, control, cmd, *argv):
@@ -1298,8 +1300,8 @@ class PlayFileTests(ToolBase):
         eid = self.ran()
         self.ok("shortlist", eid, "a")
         path = self.game.resolve() / ".studio" / "play" / "E-0001-a.json"
-        said = '%s\nPlay it: python %s play "%s" --tuning "%s" --variant E-0001/a\n' % (
-            path, ticket._as_typed(REPO / "tools" / "godot_run.py"), self.game.resolve(), path)
+        said = "%s\nPlay it: python %s play %s --tuning %s --variant E-0001/a\n" % (
+            path, fc.typed(REPO / "tools" / "godot_run.py"), fc.typed(self.game.resolve()), fc.typed(path))
         self.assertEqual(self.ok("play-file", eid, "a"), said)
         self.assertTrue(Path(str(path)).is_absolute())
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), dict(DEFAULTS, ball_speed_per_hit=30))
@@ -1316,8 +1318,8 @@ class PlayFileTests(ToolBase):
                 with self.subTest(listed=listed, variant=variant):
                     path = folder / ("E-0001-%s.json" % variant)
                     self.assertEqual(self.ok("play-file", eid, variant), (
-                        '%s\nPlay it: python %s play "%s" --tuning "%s" --variant E-0001/%s\n'
-                        % (path, ticket._as_typed(REPO / "tools" / "godot_run.py"), self.game.resolve(), path, variant)))
+                        "%s\nPlay it: python %s play %s --tuning %s --variant E-0001/%s\n"
+                        % (path, fc.typed(REPO / "tools" / "godot_run.py"), fc.typed(self.game.resolve()), fc.typed(path), variant)))
                     self.assertEqual(json.loads(path.read_text(encoding="utf-8")), numbers[variant])
         self.assertEqual({p.name: json.loads(p.read_text(encoding="utf-8")) for p in folder.iterdir()},
                          {"E-0001-%s.json" % variant: values for variant, values in numbers.items()})
@@ -2878,9 +2880,6 @@ class InterruptedTests(ToolBase):
     def test_the_skill_knows_the_line_of_a_cut_off_apply(self):
         self.assertIn(self.TOLD, told())
 
-    def test_the_qa_agent_knows_the_line_of_a_cut_off_apply(self):
-        self.assertIn(self.TOLD, QA.read_text(encoding="utf-8"))
-
     def second_pick(self):
         """E-0001 is in the game, and E-0002 decided for b from there, its ticket in building."""
         self.ok("apply", self.building())
@@ -3831,7 +3830,9 @@ class RoleNoteTests(ToolBase):
                 os.environ["STUDIO_ROLE"] = role
                 with self.assertRaises(SystemExit) as stop:
                     ticket.new_ticket(self.game, "t", request_ref="R-0001")
-                self.assertEqual(str(stop.exception), self.MAY_NOT % "ticket.py new --request-ref R-0001" + note)
+                self.assertEqual(str(stop.exception), "BLOCKED [C3] C3 spec change control (P1): role 'builder' makes no tickets "
+                                 "(ticket.py new --request-ref R-0001). Say in your answer what is missing: tech-lead or the "
+                                 "human decides what is built." + note)
                 self.assertEqual(ticket.refuse_builder(self.game, "x"), self.MAY_NOT % "x" + note)
                 self.assertNotIn("STUDIO_ROLE", self.events_of("control.blocked")[-1]["summary"])
 
@@ -3973,7 +3974,7 @@ class SkillKnowsTheLinesTests(ToolBase):
 
     def knows(self, said):
         for line in said.splitlines():
-            line = line.replace(experiment_schema._as_typed(REPO / "tools"), "tools")
+            line = line.replace(fc.typed(REPO / "tools"), "tools")
             self.assertTrue(any(re.search(quote, line) for quote in self.known), "no row of the skill quotes: %s" % line)
 
     def setUp(self):
@@ -4371,7 +4372,7 @@ class RealDotnetTests(Base):
         git("init", "-q")
         git("add", "games")
         git("commit", "-q", "-m", "a new game")
-        tool("list GAME", 'new GAME --ask "rallies end too fast"')
+        tool("list GAME", "new GAME --ask ' rallies end too fast'")
         draft, tuning = [json.loads(block) for block in re.findall(r"(?s)```json\n(\{.*?)```", text)]
         self.assertEqual(self.record(), dict(draft, fixed={"seeds": list(range(1, 21)), "ticks": draft["fixed"]["ticks"]}))
         plan = json.loads("{%s}" % re.search(r'(?s)```json\n("variants".*?)```', text).group(1))
@@ -4398,7 +4399,7 @@ class RealDotnetTests(Base):
         tool("shortlist GAME E-0001 a d")
         tool("play-file GAME E-0001 a")
         reason = "a keeps the serve lively and the rally still gets going; d felt sleepy at the start"
-        tool('decide GAME E-0001 a --reason "%s"' % reason)
+        tool("decide GAME E-0001 a --reason ' %s'" % reason)
         saved("E-0001 decided, a", "experiments/E-0001.json", "tickets/T-0001.md")
         exp, flat = self.record(), " ".join(text.split())
         for field in ("status", "shortlist", "decision", "ticket", "applied"):

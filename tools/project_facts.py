@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import factory_common  # noqa: E402,F401  (it takes the `--as <role>` that a hook puts into an agent's command)
+import factory_common  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import game_schema  # noqa: E402
 
 RENDERERS = ("forward_plus", "mobile", "gl_compatibility")
@@ -138,13 +138,6 @@ def has_scene_objects(game_dir):
     return any(_holds_nodes(s, 2 if s == boot else 1) for s in scenes)
 
 
-def _shown(game_dir):
-    """The folder of a game as a command takes it: from the working folder when it lies below that."""
-    game, here = Path(game_dir).resolve(), Path.cwd().resolve()
-    name = game.relative_to(here).as_posix() if game.is_relative_to(here) else str(game)
-    return name if re.fullmatch(r"[A-Za-z0-9_./-]+", name) else f'"{name}"'
-
-
 def gather(game_dir):
     """Return (facts, problems). problems names every fact that could not be read, and then what `drift` finds.
 
@@ -163,7 +156,7 @@ def gather(game_dir):
         "renderer": renderer(game_dir),
         "has_scene_objects": has_scene_objects(game_dir),
     }
-    problems = ["cannot determine '%s': %s" % (name, hints[name].replace("<game>", _shown(game_dir)))
+    problems = ["cannot determine '%s': %s" % (name, hints[name].replace("<game>", factory_common.typed(Path(game_dir).resolve())))
                 for name, value in facts.items() if value is None]
     return facts, problems + drift(game_dir)
 
@@ -173,7 +166,7 @@ def drift(game_dir):
 
     What game.json does not state is not compared, and what is wrong with game.json itself is for game_schema to say.
     """
-    game, problems, shown = _game_json(game_dir), [], _shown(game_dir)
+    game, problems, shown = _game_json(game_dir), [], factory_common.typed(Path(game_dir).resolve())
     wanted, title, declared = game.get("godot_version"), _text(game.get("title")), game.get("renderer")
     short = re.fullmatch(r"([0-9]+\.[0-9]+)\.[0-9]+", wanted) if isinstance(wanted, str) else None
     if short:

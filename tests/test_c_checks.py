@@ -252,7 +252,8 @@ class LintTests(unittest.TestCase):
             walk = [("game", ["Assets"], []), (os.path.join("game", "Assets"), [], list(names))]
             with mock.patch.object(checks.os, "walk", return_value=walk):  # Windows could not make these files for the test
                 return checks.names_not_for_windows(Path("game"))
-        for name in ("con.wav", "Aux.cs", "NUL", "com1.txt", "lpt9.tar.gz", "hit: loud.wav", "What next?.md", 'a"b', "a|b", "a<b", "a\\b", "a\tb", "end.", "end "):
+        for name in ("con.wav", "Aux.cs", "NUL", "com1.txt", "lpt9.tar.gz", "hit: loud.wav", "What next?.md", 'a"b', "a|b", "a<b", "a\tb", "end.", "end ") + (
+                () if os.name == "nt" else ("a\\b",)):  # there it is a folder and a file
             self.assertEqual(judged(name), ["Windows cannot hold a file or folder of this name, so give it another one: " + ascii("Assets/" + name)], name)
         self.assertEqual(judged("Hit.cs", "hit.cs", "hits.cs"), ["to Windows these two names are one, so give one of them another: 'Assets/Hit.cs' and 'Assets/hit.cs'"])
         self.assertEqual(judged("console.cs", "com.cs", "com10.cs", "icon.png", ".gdignore", "a b.md", "caf\u00e9.md", "auxiliary"), [])

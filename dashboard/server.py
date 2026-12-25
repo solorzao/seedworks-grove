@@ -54,8 +54,6 @@ SLUG_RE = studio_view.SLUG_RE
 MAX_BODY = 16 * 1024
 REQUEST_DECISIONS = ("approve", "reject")
 TOOL_WAIT = 60  # seconds an answer waits for tools/request.py
-# These say who started the server. A click is the person's all the same, so no tool gets to see them.
-WHO_STARTED_IT = ("STUDIO_ROLE", "STUDIO_PROJECT", "STUDIO_TICKET", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID")
 _deciding = threading.Lock()  # one request decision at a time
 
 
@@ -108,7 +106,7 @@ def decide_request(game_dir, rid, decision, seen):
     """
     if not _deciding.acquire(timeout=TOOL_WAIT):
         return 503, {"error": "another decision was still running after %d seconds, so this one was not started" % TOOL_WAIT}
-    env = {k: v for k, v in os.environ.items() if k not in WHO_STARTED_IT}
+    env = dict(os.environ)
     env.update({k: str(Path(env[k]).resolve()) for k in ("STUDIO_EVENTS", "STUDIO_TRACE") if env.get(k)},
                STUDIO_ROOT=str(factory_common.studio_root()), PYTHONIOENCODING="utf-8")
     try:
@@ -386,10 +384,9 @@ def main(argv=None):
     if args.host not in LISTENS_ON:
         raise SystemExit("--host %s cannot be used: this server answers only the computer it runs on, whatever it listens on. Leave "
                          "--host out, and open http://127.0.0.1:%d/" % (args.host, args.port))
-    try:
-        sys.stdout.reconfigure(errors="backslashreplace")  # a folder name it cannot show must not stop the server
-    except (AttributeError, ValueError, OSError):
-        pass
+    # They say who started the server. A click is the person's all the same.
+    for name in ("STUDIO_ROLE", "STUDIO_PROJECT", "STUDIO_TICKET", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID"):
+        os.environ.pop(name, None)
     # One root for the log and for the games: the two modules fall back differently without it.
     os.environ.setdefault("STUDIO_ROOT", str(factory_common.studio_root()))
     at = "127.0.0.1" if args.host == "0.0.0.0" else args.host  # 0.0.0.0 is an address to listen on, not one to open

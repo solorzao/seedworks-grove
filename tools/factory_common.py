@@ -168,6 +168,29 @@ def log_files():
     return kept, copy, None if _one_file(kept, trace) else trace
 
 
+def typed(path, start=None):
+    """A path as a command takes it that runs in `start`, the working folder when nothing is said."""
+    try:
+        text = Path(path).relative_to(Path(start or ".").resolve()).as_posix()
+    except (OSError, ValueError):
+        text = Path(path).as_posix()
+    return _quoted(text)
+
+
+def _quoted(text):
+    """Between double quotes bash and PowerShell put something else for $ and `, and bash also for !."""
+    if text[:1] in ("-", ":"):  # an option for every command, and a pattern for git
+        text = "./" + text
+    if re.fullmatch(r"[A-Za-z0-9_./:-]+", text):
+        return text
+    if not re.search(r"[$`!\"]", text):
+        return '"%s"' % text
+    if os.name == "nt":
+        return "'%s'" % text.replace("'", "''")
+    import shlex  # no hook needs it
+    return shlex.quote(text)
+
+
 def load_studio_json():
     """studio.json as a dict; {} when it is missing, unreadable, not JSON or not an object."""
     try:  # new_game.py replaces the file, and a look that meets that instant must not take it for an empty studio
@@ -686,7 +709,11 @@ def write_event(event):
     A line of the studio's own kept log is written into its second copy as well (log_files). Git does not know that file, and
     `git stash`, `git checkout -- .` or `git reset --hard` take the lines that are not committed out of the log. What is
     missing there goes back with the next line that is written.
+
+    No agent writes as the person: a decision that a program of its own puts down in their name gets the agent's.
     """
+    if event.get("actor") == "human" and current_role() != "human":
+        event = dict(event, actor=current_role())
     kept, copy, trace = log_files()
     # One file for both is as long as a trace, so its end has to do; but not where the copy is held against it.
     lines, copied = _lines(kept, None if trace or copy else _TRACE_END), _lines(copy) or []

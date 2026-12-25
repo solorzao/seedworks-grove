@@ -60,7 +60,7 @@ class GameCopy(unittest.TestCase):
 
     def command(self, what):
         """A command of the studio as a message has to give it, with the folder of this game."""
-        return "`python tools/godot_run.py %s`" % what.replace("<game>", project_facts._shown(self.game))
+        return "`python tools/godot_run.py %s`" % what.replace("<game>", project_facts.factory_common.typed(self.game.resolve()))
 
     def set_game_json(self, **fields):
         path = self.game / "game.json"

@@ -816,7 +816,7 @@ class FileTests(MapBase):
         for argv in WRITERS:
             with self.subTest(argv=argv):
                 self.assertEqual(self.stopped(*argv), "STOP %s lies in the copy of T-0001, and the game map is kept in "
-                                 "the game's own folder: %s.\n" % tuple(ticket._as_typed(p.resolve()) for p in (copy, own)))
+                                 "the game's own folder: %s.\n" % tuple(ticket.fc.typed(p.resolve()) for p in (copy, own)))
         for argv in READERS + (("check",),):
             self.ok(*argv)
         self.assertEqual(sorted(p.name for p in copy.iterdir() if p.is_file()), ["game-map.json", "game.json"])

@@ -61,7 +61,7 @@ class Base(unittest.TestCase):
         That a hook works as a program of its own, in any code page, is held by the tests that start one themselves
         (HookInputTests and OtherToolsBrokenTests in test_j_hook_failclosed.py, CommandTests in test_n_settings.py)."""
         given = io.TextIOWrapper(io.BytesIO(json.dumps(payload, ensure_ascii=False).encode("utf-8", "backslashreplace")), encoding="utf-8")
-        out, err = (io.TextIOWrapper(io.BytesIO(), encoding="utf-8", errors="backslashreplace", write_through=True) for _ in range(2))
+        out, err = (io.TextIOWrapper(io.BytesIO(), "utf-8", "backslashreplace", newline="", write_through=True) for _ in range(2))
         path, code = str(REPO / "hooks" / script), 0
         with mock.patch.multiple(sys, stdin=given, stdout=out, stderr=err, argv=[path], path=list(sys.path)), \
                 mock.patch.dict(os.environ, dict(self.env, **extra_env), clear=True):

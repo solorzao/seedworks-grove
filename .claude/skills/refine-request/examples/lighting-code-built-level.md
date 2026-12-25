@@ -25,7 +25,7 @@ python tools/request.py facts --project-dir games/feel-test
 
 ```
 python tools/request.py topics --project-dir games/feel-test
-python tools/request.py new --project-dir games/feel-test --ask "can we make the lighting better? it looks kind of flat"
+python tools/request.py new --project-dir games/feel-test --ask ' can we make the lighting better? it looks kind of flat'
 ```
 
 `topics` lists `lighting` with "looks flat" among its everyday words. `new` prints `R-0001`.
