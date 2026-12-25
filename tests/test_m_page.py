@@ -93,6 +93,14 @@ class TestPageFile(unittest.TestCase):
         """100vw is the scroll bar of the page too. Firefox cut that much off the beginning of every line."""
         self.assertIn("  #drawer { width: 100%; border-left: 0; }", self.block("(max-width: 640px)"))
 
+    def test_in_a_narrow_window_all_the_tabs_are_seen(self):
+        """Their row has no scroll bar. In a window of 500 pixels the last tab lay beyond the edge, and nothing said so."""
+        self.assertIn(" overflow-x: auto; scrollbar-width: none; }\n.tab { flex: none; ", self.page)  # else this rule is not needed
+        closer = "\n@media (max-width: 720px) { .tabs { gap: 0; } .tab { padding-inline: 7px; gap: 4px; } }"
+        self.assertIn(closer, self.page)
+        self.assertLess(self.page.index("\n.tab { "), self.page.index(closer))  # the later rule counts
+        self.assertIn("  .tabs { margin: 12px -16px 0; padding-inline: 4px; }", self.block("(max-width: 640px)"))
+
     def test_nothing_jumps_when_a_drawer_or_a_panel_opens(self):
         """The page keeps the room of its scroll bar then. The class that says there was one is the name of nothing else:
         "bar" is the head of the page, and brought its padding along."""
@@ -108,6 +116,18 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("  .hilltop { display: none; }", self.block("(max-width: 640px)"))
         hills = self.page.split('<symbol id="hills"')[1].split("</symbol>")[0]
         self.assertEqual(re.findall(r'<path class="(\w+)"', hills), ["firs", "hilltop"])
+
+    def test_the_hills_reach_both_ends_of_a_very_wide_window(self):
+        """There are screens of 5120 pixels, and there the hills ended before the window did, as if cut with a knife. The pieces are
+        1600 long and stand side by side. The one that is as drawn ends where the 1440 pixels of the page end."""
+        begin, long = map(int, re.search(r'class: "hills", viewBox: "(-\d+) 0 (\d+) 130"', self.page).groups())
+        self.assertIn("\n.hills { position: absolute; bottom: var(--soil); right: calc(var(--beside, max(0px, (100% - 1440px) / 2)) - "
+                      + "%dpx); width: %dpx; height: 130px; }\n" % (begin + long - 1600, long), self.page)
+        moves = re.search(r'\n    \[(.*"")\]\.map\(\(transform\) => shape\("use", \{ href: "#hills", width: 1600, ', self.page).group(1)
+        at = sorted(int(x or 0) - (1600 if turned else 0) for x, turned in re.findall(r'"(?:translate\((-?\d+)\)( scale\(-1 1\))?)?"', moves))
+        self.assertTrue(all(b - a <= 1600 for a, b in zip(at, at[1:])), at)  # no gap
+        self.assertLessEqual(at[0], 1600 - (5120 + 1440) // 2)
+        self.assertGreaterEqual(at[-1] + 1600, 1600 + (5120 - 1440) // 2)
 
     def test_the_sun_does_not_lie_under_the_words_in_the_corner(self):
         """Those stand over the trees, and one tree is narrower than they are. Where there is no room beside them, there is
@@ -145,6 +165,15 @@ class TestPageFile(unittest.TestCase):
         """Windows puts its own colours in place of the page's. Without this both halves look alike."""
         self.assertIn('  .switch button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }',
                       self.block("(forced-colors: active)"))
+
+    def test_in_contrast_colours_the_words_of_a_pill_can_be_read(self):
+        """It keeps its own ground there. In Firefox its words took the person's own colour, and in a dark theme "Review" was white
+        on white. So whatever keeps its ground and has words on it says itself which colour they have."""
+        block = self.block("(forced-colors: active)")
+        self.assertRegex(block, r"\n  \.stone, \.state, [^{\n]*\.box, [^{\n]* \{ forced-color-adjust: none; \}\n")
+        self.assertIn("\n  .state, .box { color: var(--ink); }", block)
+        self.assertRegex(self.page, r"\n\.stone \{[^}\n]* color: var\(--ink\); ")
+        self.assertIn("\n.state.doing { background: var(--agent); color: #fff; }", self.page)  # the longer rule counts
 
     def test_in_contrast_colours_too_a_box_that_goes_on_says_so(self):
         """There the browser takes away every background that is drawn. So these three boxes keep their own, made of the person's
@@ -373,6 +402,16 @@ class TestPageFile(unittest.TestCase):
         # Beside "You sent back stage 2" it is not true any more that nothing was decided. A click that came too late keeps its words.
         self.assertIn('el("p", "said f " + (good ? "good" : unsure ? "bad unsure" : "bad"), good ? text(answer) : bad);', send)
         self.assertRegex(self.page, r"\n\.spot\.over \.decide, .*, \.spot\.over \.answer:has\(\.unsure\) \{ display: none; \}\n")
+
+    def test_nothing_was_decided_is_not_said_any_more_once_something_was(self):
+        """The gate had changed, so the press counted for nothing and the card said so, in the page's words or in the server's. Then
+        the gate was decided in Claude Code, and the same card said "Nothing was decided" and "You approved stage 1"."""
+        self.assertIn("\n.spot.over .undecided { display: none; }", self.page)
+        self.assertIn('"said bad undecided", "This changed while you were reading. Here it is as it is now. Nothing was decided.");', self.made("unchanged"))
+        self.assertIn('  if (/, then decide\\.$/.test(bad)) note.classList.add("undecided");', self.page.split("\nasync function send(")[1].split("\n}\n")[0])
+        server = (PAGE.parents[1] / "server.py").read_text(encoding="utf-8")
+        self.assertRegex(server, r'\nGATE_CHANGED = "Nothing was decided\. [^"\n]*, then decide\."\n')
+        self.assertRegex(server, r'\nGATE_GONE = "Nothing was decided\. [^"\n]* any more\."\n')  # a click that came too late keeps its words
 
     def test_a_card_whose_item_is_gone_keeps_its_place(self):
         """Somebody else answered, or its file cannot be read for a moment. No other card's button may come under the hand."""

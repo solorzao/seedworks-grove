@@ -114,7 +114,7 @@ body:has(.hero[hidden]) .bar { background: var(--sky); padding-bottom: 18px; bor
 .words > p:last-child { margin-top: 8px; max-width: 46em; }
 .words bdi { font-weight: 600; }
 /* The middle of its three pictures ends a little to the right of the grove, so the wood stands beside the games and not behind them. */
-.hills { position: absolute; bottom: var(--soil); right: calc(var(--beside, max(0px, (100% - 1440px) / 2)) - 1600px); width: 4800px; height: 130px; }
+.hills { position: absolute; bottom: var(--soil); right: calc(var(--beside, max(0px, (100% - 1440px) / 2)) - 3200px); width: 8000px; height: 130px; }
 .air { container-type: inline-size; flex: 1 1 0; min-width: 0; align-self: stretch; margin-top: -64px; position: relative; z-index: -1; }  /* behind the hills: there the sun comes up and goes down */
 .sun { position: absolute; left: calc((100% - 68px) * var(--way)); top: calc(14px + 82px * (1 - var(--up))); width: 68px; height: 68px; border-radius: 50%; border: var(--line-bold); background: var(--yours); }
 .sun.moon { background: var(--card); box-shadow: inset -13px -4px 0 var(--near); }
@@ -250,6 +250,7 @@ body:has(.hero[hidden]) .bar { background: var(--sky); padding-bottom: 18px; bor
 .gone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
 .gone > div { flex: 1 1 20em; }
 .gone b { font-family: var(--display); font-weight: 800; font-size: var(--t-md); letter-spacing: -0.015em; }
+.spot.over .undecided { display: none; }  /* "Nothing was decided" stood over "You approved stage 1" */
 .now-foot.still { position: static; }
 .now-body + .now-foot.still::before { content: none; }
 .now-foot .decide > section { flex: 1; min-width: 0; }
@@ -434,6 +435,7 @@ html.has-bar:has(dialog[open]) { scrollbar-gutter: stable; }
 .drawer-top h2:focus-visible { outline-offset: 0; }
 .tabs { display: flex; gap: 2px; margin: 18px -32px 0; padding: 6px 28px 0; background: var(--ink); overflow-x: auto; scrollbar-width: none; }
 .tab { flex: none; background: none; border: 0; color: #fff; font-size: var(--t-sm); font-weight: 600; padding: 9px 14px 11px; border-radius: 11px 11px 0 0; display: inline-flex; align-items: center; gap: 7px; }
+@media (max-width: 720px) { .tabs { gap: 0; } .tab { padding-inline: 7px; gap: 4px; } }  /* all seven are seen in a window of 500px: no scroll bar would say that their row goes on */
 .tab:not([aria-selected="true"]):hover:enabled { background: color-mix(in srgb, var(--card) 16%, transparent); }
 .tab[aria-selected="true"] { background: var(--card); color: var(--ink); font-weight: 700; }
 .tab:focus-visible { outline-color: #fff; outline-offset: -4px; }
@@ -741,7 +743,7 @@ dd { overflow-wrap: anywhere; }
   .drawer-top svg.tree { display: none; }
   .drawer-top .of { order: 3; flex-basis: 100%; }
   .drawer-top .acts { flex: 1; justify-content: space-between; margin-bottom: 8px; }
-  .tabs { margin: 12px -16px 0; padding-inline: 10px; }
+  .tabs { margin: 12px -16px 0; padding-inline: 4px; }
   .drawer-all { padding: 20px 16px calc(40px + var(--room, 0px)); }
   .stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stage:nth-child(odd) { border-left: 0; }
@@ -769,6 +771,7 @@ dd { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (forced-colors: active) {
   .stone, .state, .pips i, .box, .meter i, .bar-of i, .lane .pile i, .dot { forced-color-adjust: none; }
+  .state, .box { color: var(--ink); }  /* they keep their own ground. Firefox hands the person's colour for words on to them, and white on white is no word */
   .now, .fold, .plot, #drawer, #panel { border-color: CanvasText; }
   .pips i, .dot, .box.open { border-color: CanvasText; }
   .box.open { background: Canvas; }
@@ -1511,8 +1514,8 @@ section("hello", () => { const { head, line } = standing(); return { words: asTe
   }));
   trees.setAttribute("aria-hidden", "true");
   /* On a wide screen the hills go on to both sides as in a mirror. */
-  const hills = shape("svg", { class: "hills", viewBox: "-1600 0 4800 130", "aria-hidden": "true" },
-    ["translate(1) scale(-1 1)", "translate(3199) scale(-1 1)", ""].map((transform) => shape("use", { href: "#hills", width: 1600, height: 130, transform })));
+  const hills = shape("svg", { class: "hills", viewBox: "-3200 0 8000 130", "aria-hidden": "true" },
+    ["translate(-3198)", "translate(1) scale(-1 1)", "translate(3198)", "translate(3199) scale(-1 1)", ""].map((transform) => shape("use", { href: "#hills", width: 1600, height: 130, transform })));
   return [hills, el("div", "scene", el("div", "words", el("p", "greet", (hour < 5 ? "Hello." : GREET[part]) + " It is " + new Date().toLocaleDateString(ENGLISH, { weekday: "long", day: "numeric", month: "long" }) + "."), h1, el("p", "f", line)), air, trees)];
 });
 // ==== the panel: a command to copy, or a request to read ====
@@ -1664,6 +1667,7 @@ async function send(route, body, { title, text, next, where }) {
   poll();
   if (!box.isConnected || (where === onPanel && !panel.open)) return;
   const note = el("p", "said f " + (good ? "good" : unsure ? "bad unsure" : "bad"), good ? text(answer) : bad);  // unsure: it holds while the card waits, and goes when that is over
+  if (/, then decide\.$/.test(bad)) note.classList.add("undecided");  // that the gate changed is over too when somebody has decided it. That it waits no more stays
   note.setAttribute("role", "alert");
   box.replaceChildren(note);
   if (good) {  // the panel now says what was decided, not what there is to decide
