@@ -29,6 +29,13 @@ import map_schema  # noqa: E402
 
 BLOCKED_C28 = "BLOCKED [C28] C28 map contract (P6): "
 WRITERS = (("mark", "controls", "needed"), ("done", "controls"), ("reopen", "controls"))
+READERS = (("show",), ("show", "controls"), ("next",), ("brief", "--gate", "slice"))
+DASHBOARD = (" A part of the map is marked in the conversation or in such a terminal; the dashboard only shows the map.\n")
+UNREAD = """\
+Work may be missing here, because this cannot be read:
+- requests/R-0002.json: request must be a JSON object
+- tickets/T-0001.md: it does not begin with a line ---, its fields and a second line ---
+"""
 LATER = {"needed": "later", "reason": "", "done": None}
 NEEDED = {"needed": "yes", "reason": "", "done": None}
 
@@ -122,7 +129,7 @@ What it is: What idea is.
 Why it matters: Why idea matters.
 Enough for now: Enough for idea.
 Often not needed when: The game has no use for idea.
-Already answered in: docs/concept.md, heading Hook
+Where the answer goes: docs/concept.md, heading Hook
 
 Starter questions:
 1. First question about idea?
@@ -200,10 +207,17 @@ class MapBase(Base):
     def events_of(self, kind):
         return [e for e in self.log() if e["type"] == kind]
 
-    def decide(self, gate, decision, project="demo"):
+    def decide(self, gate, decision, project="demo", actor="human"):
         """Record a gate decision as .claude/commands/gate.md has it recorded."""
-        game_map.fc.emit("gate.decided", "%s: %s" % (gate, decision), project=project, actor="human",
+        game_map.fc.emit("gate.decided", "%s: %s" % (gate, decision), project=project, actor=actor,
                          data={"gate": gate, "decision": decision})
+
+    def spoil(self):
+        """A request and a ticket on `controls` that are open and that nobody can read. See UNREAD."""
+        (self.game / "requests" / "R-0002.json").write_text("[]", encoding="utf-8")
+        self.ticket("T-0001", "controls")
+        path = self.game / "tickets" / "T-0001.md"
+        path.write_text("\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
 
     def ticket(self, tid, part_id, stage="building", request_ref=""):
         (self.game / "tickets" / (tid + ".md")).write_text(
@@ -281,6 +295,17 @@ class ShowTests(MapBase):
                          status="waiting", data={"gate": "concept"})
         self.assertEqual(self.ok("show"), FRESH)
 
+    def test_only_a_decision_of_the_persons_is_shown(self):
+        """An agent's line in the log was shown as the person's decision, and one that came later replaced it."""
+        self.decide("concept", "approve", actor="producer")
+        self.assertEqual(self.ok("show"), FRESH)
+        self.decide("concept", "reject")
+        for agent in ("qa", "producer", "system"):
+            self.decide("concept", "approve", actor=agent)
+        out = self.ok("show")
+        self.assertIn("  gate decision recorded: reject\n", out)
+        self.assertEqual(out.count("gate decision recorded"), 1)
+
     def test_an_event_log_with_bytes_that_are_not_utf8_is_still_read(self):
         self.decide("slice", "reject")
         with open(self.events, "ab") as fh:  # a torn line: half a character, then a line cut in two
@@ -296,7 +321,8 @@ class ShowTests(MapBase):
     def test_a_gate_event_whose_data_is_not_an_object_is_passed_over(self):
         with open(self.events, "ab") as fh:
             for data in ('"x"', "[1]", "5", "null", '{"gate": ["concept"], "decision": {}}'):
-                fh.write(('{"type": "gate.decided", "project": "demo", "data": %s}\n' % data).encode("utf-8"))
+                fh.write(('{"type": "gate.decided", "project": "demo", "actor": "human", "data": %s}\n'
+                          % data).encode("utf-8"))
         self.assertEqual(self.ok("show"), FRESH)
         self.decide("concept", "kill")
         self.assertIn("  gate decision recorded: kill", self.ok("show").splitlines())
@@ -324,6 +350,39 @@ class ShowTests(MapBase):
         self.ok("mark", "controls", "needed")
         self.assertIn("     in progress          Controls that feel right (controls); open: T-0002, R-0001",
                       self.ok("show").splitlines())
+
+    def test_open_work_on_a_part_that_is_marked_done_is_named_too(self):
+        """Check C28 reported it, and neither the map nor the brief of the gate said a word."""
+        for pid in ("idea", "controls"):
+            self.ok("mark", pid, "needed")
+            self.ok("done", pid)
+        self.ticket("T-0007", "controls", "building")
+        self.request("R-0003", "idea")
+        lines = self.ok("show").splitlines()
+        self.assertIn("     done for this stage  Controls that feel right (controls); open: T-0007", lines)
+        self.assertIn("     done for this stage  The idea in one sentence (idea); open: R-0003", lines)
+        self.assertEqual(self.ok("show", "controls").splitlines()[2], "State: done for this stage; open: T-0007")
+        brief = self.ok("brief", "--gate", "slice").splitlines()
+        self.assertIn("- Controls that feel right: done for this stage; open: T-0007", brief)
+        self.assertIn("- The idea in one sentence: confirmed at concept; open: R-0003; still right?", brief)
+        rc, out, _ = self.cli("check")
+        self.assertEqual((rc, out.count("PROBLEM ")), (1, 2), out)
+
+    def test_a_request_or_a_ticket_that_nobody_can_read_is_named_wherever_the_map_is_shown(self):
+        """The map called such a part "not started", with no word of the file."""
+        self.spoil()
+        self.assertEqual(self.ok("show"), FRESH.replace("Suggested next:", UNREAD + "\nSuggested next:"))
+        self.assertEqual(self.ok("next"), NEXT_IDEA.replace("needs it.\n", "needs it.\n" + UNREAD))
+        self.assertIn("State: decide later\n" + UNREAD + "\nWhat it is: What controls is.\n", self.ok("show", "controls"))
+        self.assertIn(UNREAD + "Waits for a later stage: ", self.ok("brief", "--gate", "slice"))
+        rc, out, _ = self.cli("check")
+        self.assertEqual((rc, [line.split(": ")[0] for line in out.splitlines()]),
+                         (1, ["PROBLEM requests/R-0002.json", "PROBLEM tickets/T-0001.md"]))
+        for pid in IDS:
+            self.ok("mark", pid, "not-needed", "--reason", "not in this game")
+        nothing = "Every part is done or not needed. Nothing to suggest.\n"
+        self.assertEqual(self.ok("next"), nothing + UNREAD)
+        self.assertTrue(self.ok("show").endswith(UNREAD + "\n" + nothing))
 
     def test_a_part_the_game_file_lacks_reads_as_decide_later(self):
         data = json.loads(self.file.read_text(encoding="utf-8"))
@@ -361,7 +420,7 @@ class NextTests(MapBase):
                                                 "Stage: Before the slice gate: one thin playable path",
                                                 "State: in progress; open: T-0001, R-0001",
                                                 "Reason: Work on it is still open."])
-        self.assertNotIn("Already answered in:", out)
+        self.assertNotIn("Where the answer goes:", out)
 
     def test_an_earlier_stage_comes_first_whatever_its_state(self):
         for pid in IDS:
@@ -439,17 +498,27 @@ class BriefTests(MapBase):
 
 class MarkTests(MapBase):
     def test_needed(self):
-        os.environ["STUDIO_ROLE"] = "producer"
         self.assertEqual(self.ok("mark", "controls", "needed", "--reason", " yes, it has a paddle "),
-                         "controls: needed\n")
+                         "controls: needed\nreason: yes, it has a paddle\n")
         self.assertEqual(self.parts()["controls"], NEEDED)
         event = self.log()[-1]
         self.assertEqual((event["type"], event["actor"], event["project"], event["summary"], event["data"]),
-                         ("map.marked", "producer", "demo", "controls: needed: yes, it has a paddle",
+                         ("map.marked", "human", "demo", "controls: needed: yes, it has a paddle",
                           {"part": "controls", "needed": "yes", "reason": "yes, it has a paddle"}))
 
+    def test_the_reason_is_printed_back_as_it_was_recorded(self):
+        """A shell takes `$5` and a double quote out of a sentence without a word. Printed back, somebody can see it."""
+        self.assertEqual(self.ok("mark", "menus", "not-needed", "--reason", "no, it costs 0 and a\n save button"),
+                         "menus: not needed\nreason: no, it costs 0 and a save button\n")
+        said = "no, it costs $50, a \"save\" button, `x` and 'y'"
+        self.assertEqual(self.ok("mark", "menus", "not-needed", "--reason", said),
+                         "menus: not needed\nreason: %s\n" % said)
+        self.assertEqual(self.parts()["menus"]["reason"], said)
+        self.assertEqual(self.ok("mark", "menus", "later"), "menus: decide later\n")
+
     def test_not_needed_keeps_the_reason(self):
-        self.assertEqual(self.ok("mark", "menus", "not-needed", "--reason", "one screen only"), "menus: not needed\n")
+        self.assertEqual(self.ok("mark", "menus", "not-needed", "--reason", "one screen only"),
+                         "menus: not needed\nreason: one screen only\n")
         self.assertEqual(self.parts()["menus"], {"needed": "no", "reason": "one screen only", "done": None})
         event = self.log()[-1]
         self.assertEqual((event["actor"], event["summary"], event["data"]),
@@ -548,6 +617,22 @@ class DoneTests(MapBase):
                 self.assertEqual(self.refused("C28", "done", "controls"), BLOCKED_C28 +
                                  "controls still has open work (%s); finish it or close it first\n" % named)
 
+    def test_a_request_or_a_ticket_that_nobody_can_read_refuses(self):
+        """Its work was passed over, and the part went through as done although a ticket on it was open."""
+        for pid in ("controls", "menus"):
+            self.ok("mark", pid, "needed")
+        self.ok("done", "menus")
+        self.spoil()
+        for pid in ("controls", "menus"):  # its label cannot be read either, so it may be on any part
+            self.assertEqual(self.refused("C28", "done", pid), BLOCKED_C28 +
+                             "%s cannot be marked done now: there may be open work on it in what cannot be read "
+                             "(requests/R-0002.json, tickets/T-0001.md); put that right first, `check` says what is "
+                             "wrong\n" % pid)
+        self.assertEqual(self.ok("reopen", "menus"), "menus: reopened\n")  # what takes a claim back is not held up
+        (self.game / "requests" / "R-0002.json").unlink()
+        self.ticket("T-0001", "controls", "done")
+        self.assertEqual(self.ok("done", "controls"), "controls: done for the slice stage\n")
+
     def test_a_part_that_is_not_needed_or_undecided_refuses(self):
         self.assertEqual(self.refused("C28", "done", "controls"), BLOCKED_C28 +
                          "controls is not marked as needed (it is \"decide later\"); mark it needed first\n")
@@ -593,12 +678,11 @@ class ReopenTests(MapBase):
     def test_reopen_clears_the_mark(self):
         self.ok("mark", "idea", "needed")
         self.ok("done", "idea")
-        os.environ["STUDIO_ROLE"] = "qa"
         self.assertEqual(self.ok("reopen", "idea"), "idea: reopened\n")
         self.assertEqual(self.parts()["idea"], NEEDED)
         event = self.log()[-1]
         self.assertEqual((event["type"], event["actor"], event["summary"], event["data"]),
-                         ("map.reopened", "qa", "idea: reopened", {"part": "idea"}))
+                         ("map.reopened", "human", "idea: reopened", {"part": "idea"}))
 
     def test_a_part_that_is_not_done_stops(self):
         self.assertEqual(self.stopped("reopen", "idea"),
@@ -624,19 +708,56 @@ class BuilderTests(MapBase):
         self.assertEqual(self.log()[-1]["data"],
                          {"command": "game_map.py mark controls needed", "studio_role": "bulder"})
 
-    def test_other_roles_are_not_refused_by_the_tool(self):
-        # The stated limit: only the skill keeps an agent that is not the builder from marking.
-        for role in ("producer", "designer", "tech-lead", "qa", "reviewer"):
-            os.environ["STUDIO_ROLE"] = role
-            self.ok("mark", "controls", "later" if self.parts()["controls"]["needed"] == "yes" else "needed")
-        self.assertEqual([e["actor"] for e in self.events_of("map.marked")],
-                         ["producer", "designer", "tech-lead", "qa", "reviewer"])
-
     def test_the_builder_is_refused_before_the_part_is_looked_at(self):
         os.environ["STUDIO_ROLE"] = "builder"
         err = self.refused("C3", "mark", "nope", "needed")
         self.assertIn("(game_map.py mark nope needed)", err)
         self.assertNotIn("is not a part of the game map", err)
+
+
+class PersonTests(MapBase):
+    """Only the person marks a part, finishes it or opens it again (P6), and the tool holds to it."""
+
+    def test_no_agent_can_mark_a_part_finish_it_or_open_it_again(self):
+        self.ok("mark", "controls", "needed")
+        self.ok("done", "controls")
+        agents = [role for role in game_map.fc.ACTORS if role not in ("human", "builder")]
+        self.assertGreater(len(agents), 5)
+        for role in agents:
+            os.environ["STUDIO_ROLE"] = role
+            for argv in WRITERS:
+                with self.subTest(role=role, argv=argv):
+                    err = self.refused("C28", *argv)
+                    self.assertTrue(err.startswith(BLOCKED_C28 + "The mark on controls is for the person alone, and here "
+                                                   "the role %r asks. " % role), err)
+                    self.assertTrue(err.endswith(DASHBOARD), err)
+                    event = self.log()[-1]
+                    self.assertEqual((event["actor"], event["data"]), (role, {"part": "controls"}))
+        self.assertEqual([e["actor"] for e in self.log() if e["type"].startswith("map.")], ["human", "human"])
+
+    def test_in_a_session_without_the_guards_nobody_can(self):
+        """Nobody can tell an agent from the person there."""
+        os.environ.update(CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="s1")
+        for argv in WRITERS:
+            with self.subTest(argv=argv):
+                err = self.refused("C28", *argv)
+                self.assertIn("nobody can tell here whether the person asks or an agent: ", err)
+                self.assertTrue(err.endswith(DASHBOARD), err)
+        for argv in READERS:
+            self.ok(*argv)
+        mark = self.events.parent / "sessions" / "s1"  # what the guards leave before every command
+        mark.parent.mkdir(exist_ok=True)
+        mark.write_text("", encoding="utf-8")
+        self.assertEqual(self.ok("mark", "controls", "needed"), "controls: needed\n")
+        self.assertEqual(self.log()[-1]["actor"], "human")
+
+    def test_an_agent_is_refused_before_the_part_is_looked_at_and_before_any_file_is_touched(self):
+        os.environ["STUDIO_ROLE"] = "qa"
+        self.file.unlink()
+        with mock.patch.object(game_map.records, "locked", side_effect=AssertionError("an agent took the lock")):
+            err = self.refused("C28", "mark", "nope", "needed")
+        self.assertNotIn("is not a part of the game map", err)
+        self.assertEqual(sorted(p.name for p in self.game.iterdir() if p.is_file()), ["game.json"])
 
 
 class FileTests(MapBase):
@@ -665,7 +786,57 @@ class FileTests(MapBase):
         self.file.write_text("{not json", encoding="utf-8")
         for argv in (("show",), ("next",), ("brief", "--gate", "slice")) + WRITERS:
             with self.subTest(argv=argv):
-                self.assertTrue(self.stopped(*argv).startswith("STOP this game's map cannot be used: "))
+                err = self.stopped(*argv)
+                self.assertTrue(err.startswith("STOP this game's map cannot be used: "), err)
+                self.assertTrue(err.endswith("; put that place right, or take the last good version from git\n"), err)
+
+    def test_a_game_json_that_does_not_name_the_game_stops_every_command_but_check(self):
+        """The log knows a game by its slug alone: the marks were logged for a game called "studio", and the map
+        forgot what the person had decided at a gate."""
+        self.decide("concept", "approve")
+        path = self.game / "game.json"
+        for text, why in (("{", "not valid JSON: "), ("", "not valid JSON: "), ("[]", 'it has no "slug"'),
+                          ("{}", 'it has no "slug"'), ('{"slug": " "}', 'it has no "slug"'),
+                          ('{"slug": 5}', 'it has no "slug"')):
+            path.write_text(text, encoding="utf-8")
+            for argv in READERS + WRITERS:
+                with self.subTest(text=text, argv=argv):
+                    err = self.stopped(*argv)
+                    self.assertTrue(err.startswith("STOP %s cannot be used: %s" % (path, why)), err)
+                    self.assertEqual(len(err.splitlines()), 1)
+            self.assertTrue(self.ok("check").startswith("game map ok ("))  # check C7 reports this file
+
+    def test_in_a_tickets_copy_nothing_is_marked(self):
+        """The mark went into the copy and was lost with it, and the log said that the person had made it."""
+        own = self.root / "games" / "demo"
+        copy = self.root / "games" / ".worktrees" / "demo-T-0001" / "games" / "demo"
+        shutil.copytree(self.game, own)
+        shutil.copytree(self.game, copy)
+        self.game, self.file = copy, copy / "game-map.json"
+        for argv in WRITERS:
+            with self.subTest(argv=argv):
+                self.assertEqual(self.stopped(*argv), "STOP %s is the copy of T-0001, and the game map is kept in the "
+                                                      "game's own folder: games/demo\n" % copy)
+        for argv in READERS + (("check",),):
+            self.ok(*argv)
+        shutil.rmtree(own)
+        self.assertEqual(self.stopped("mark", "controls", "needed"),
+                         "STOP %s is the copy of T-0001, and the game map is kept in the game's own folder\n" % copy)
+        self.assertEqual(sorted(p.name for p in copy.iterdir() if p.is_file()), ["game-map.json", "game.json"])
+
+    def test_a_mark_that_the_log_does_not_have_says_so(self):
+        self.ok("mark", "idea", "needed")
+        self.events.unlink()
+        self.events.mkdir()  # no line can be written there
+        for argv, said in ((("mark", "controls", "needed"), "controls: needed\n"),
+                           (("done", "idea"), "idea: done for the concept stage\n"),
+                           (("reopen", "idea"), "idea: reopened\n")):
+            with self.subTest(argv=argv):
+                rc, out, err = self.cli(*argv)
+                self.assertEqual((rc, out), (0, said))
+                self.assertTrue(err.startswith("NOTE %s: this counts, but it is not in the event log: " % argv[1]), err)
+                self.assertEqual(len(err.splitlines()), 1)
+        self.assertEqual(self.parts()["controls"], NEEDED)
 
     def test_a_studio_map_that_cannot_be_used_stops(self):
         path = self.catalog / "game-map.json"
@@ -809,7 +980,7 @@ class FileTests(MapBase):
         os.environ["STUDIO_ROLE"] = "builder"
         with mock.patch.object(game_map.records, "locked", side_effect=AssertionError("the builder took the lock")):
             self.refused("C3", "mark", "controls", "needed")
-        os.environ["STUDIO_ROLE"] = "producer"
+        del os.environ["STUDIO_ROLE"]
         self.stopped("mark", "nope", "needed")
         self.assertEqual(sorted(p.name for p in self.game.iterdir() if p.is_file()), ["game-map.json", "game.json"])
 
@@ -909,10 +1080,9 @@ class AffectedTests(MapBase):
         self.ticket("T-0001", "sound")
         self.assertEqual(self.affected()[1].splitlines()[0], "demo: T-0001 is labelled 'sound'")
 
-    def test_a_map_file_that_cannot_be_read_is_said_and_the_game_counts(self):
-        closing = ("1 game looked at. 1 names a part the studio map (version 1) does not have. Nothing mends a "
-                   "game for you: in each one, delete or rename the entry in game-map.json and correct the part "
-                   "on each record, by hand.\n")
+    def test_a_map_file_that_cannot_be_read_is_said_and_the_game_is_not_called_clean(self):
+        closing = ("1 game looked at. None names a part the studio map (version 1) does not have, as far as the files can "
+                   "be read. Put right what could not be read, then run this again.\n")
         said = "demo: game-map.json could not be read, so it was not checked: "
         for raw in (b"\xff{", b"{not json"):
             with self.subTest(raw=raw):
@@ -930,8 +1100,25 @@ class AffectedTests(MapBase):
                                                    + closing, ""))
         self.file.write_bytes(b"\xff{")
         self.ticket("T-0001", "sound")  # the labels are still read
-        self.assertEqual(self.affected()[1].splitlines()[1], "demo: T-0001 is labelled 'sound'")
+        lines = self.affected()[1].splitlines()
+        self.assertEqual(lines[1], "demo: T-0001 is labelled 'sound'")
+        self.assertTrue(lines[2].startswith("1 game looked at. 1 names a part the studio map (version 1) does not have. "
+                                            "Nothing mends a game for you: "), lines)
+        self.assertTrue(lines[2].endswith(" Put right what could not be read, then run this again."), lines)
         self.assertEqual(self.log(), [])
+
+    def test_a_request_or_a_ticket_that_cannot_be_read_is_said(self):
+        """It may carry the label that is looked for, and nothing was said of it."""
+        self.spoil()
+        self.drop("controls")
+        said = "demo: %s could not be read, so it was not checked: "
+        rc, out, err = self.affected()
+        lines = out.splitlines()
+        self.assertEqual((rc, err, len(lines)), (0, "", 4))
+        self.assertTrue(lines[0].startswith(said % "requests/R-0002.json"), out)
+        self.assertTrue(lines[1].startswith(said % "tickets/T-0001.md"), out)
+        self.assertEqual(lines[2], "demo: game-map.json names 'controls'")
+        self.assertTrue(lines[3].endswith(" Put right what could not be read, then run this again."), out)
 
     def test_a_listed_game_that_is_not_there_is_said_and_passed_over(self):
         gone = str(self.tmp / "g" / "gone")
@@ -1062,16 +1249,17 @@ class InsideTheStudioTests(Base):
                          [(kind, "demo", "human") for kind in ("map.created", "map.marked", "map.done")])
         self.assertFalse((self.root / "game-map.json").exists())
 
-    def test_an_agents_mark_is_refused_to_the_builder_and_never_counts_as_the_persons(self):
+    def test_an_agents_mark_is_refused_and_never_counts_as_the_persons(self):
         # An agent is known by the `--as <role>` that a hook puts into its command. The person's own has none.
         mark = ("mark", "--project-dir", "games/demo", "idea", "needed")
-        rc, out, err = self.tool(self.root, "--as", "builder/T-0001", *mark)
-        self.assertEqual((rc, out), (1, ""))
-        self.assertTrue(err.startswith("BLOCKED [C3] "), err)
-        self.assertFalse((self.game / "game-map.json").exists())
-        self.assertEqual(self.tool(self.root, "--as", "qa", *mark), (0, "idea: needed\n", ""))
+        for agent, control in (("builder/T-0001", "C3"), ("qa/T-0001", "C28"), ("producer", "C28"), ("system", "C28")):
+            with self.subTest(agent=agent):
+                rc, out, err = self.tool(self.root, "--as", agent, *mark)
+                self.assertEqual((rc, out), (1, ""))
+                self.assertTrue(err.startswith("BLOCKED [%s] " % control), err)
+                self.assertFalse((self.game / "game-map.json").exists())
         self.assertEqual([(e["type"], e["actor"]) for e in game_map.fc.read_events_raw()],
-                         [("control.blocked", "builder"), ("map.created", "qa"), ("map.marked", "qa")])
+                         [("control.blocked", agent) for agent in ("builder", "qa", "producer", "system")])
 
 
 @waits_for(REPO / "tools" / "request.py")
@@ -1167,7 +1355,7 @@ class RealProcessTests(Base):
                 self.assertEqual(sorted(p.name for p in self.game.iterdir() if p.is_file()),
                                  ["game-map.json", "game.json"])
 
-    def test_a_console_that_cannot_show_a_character_does_not_raise(self):
+    def test_a_console_with_another_code_page_gets_utf8_like_everything_the_studio_prints(self):
         pid = map_schema.part_ids(self.studio)[0]
         data = map_schema.new_game_map(self.studio)
         data["parts"][pid] = {"needed": "no", "reason": "\u65e5\u672c \u2192 no", "done": None}
@@ -1177,7 +1365,7 @@ class RealProcessTests(Base):
             with self.subTest(argv=argv):
                 p = subprocess.run(self.argv(*argv), env=env, capture_output=True, timeout=120)
                 self.assertEqual((p.returncode, p.stderr), (0, b""))
-                self.assertIn(b"not needed (\\u65e5\\u672c \\u2192 no)", p.stdout)
+                self.assertIn("not needed (\u65e5\u672c \u2192 no)".encode("utf-8"), p.stdout)
 
 
 if __name__ == "__main__":
