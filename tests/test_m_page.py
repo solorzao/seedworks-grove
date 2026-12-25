@@ -150,14 +150,21 @@ class TestPageFile(unittest.TestCase):
         hand = self.made("hand")
         for name in ("chosen", "open", "held", "doubt", "fresh"):
             self.assertNotRegex(hand, r"\b%s\b" % name)
-        self.assertIn("since = lastLook || new Date(now - 864e5).toISOString();", hand)
         # An answer that stood there goes, and leaves no line. Nobody has read the card that comes: no key and no click may fall on it.
-        steps = ["told = just, used = document.activeElement;", "if (told) { putAway(); woken = performance.now(); }", "past.length = 0;", "lastLook = new Date(now).toISOString();", "if (studio) render();",
-                 "if (told && (!used.isConnected || used === document.body)) {", 'toOpen("instant");', 'if (e.key === "Enter" || e.key === " ") e.preventDefault();']
+        steps = ["told = just, used = document.activeElement;", "firstLook = !lastLook;", "since = lastLook || new Date(now - 864e5).toISOString();", "if (told) putAway();",
+                 'if (past.length) path.classList.add("moved");', "past.length = 0;", "lastLook = new Date(now).toISOString();", "if (studio) render();",
+                 "if (told && (!used.isConnected || used === document.body)) {", 'toOpen("instant");', 'if (e.key === "Enter" || e.key === " ") e.preventDefault();',
+                 'if (path.matches(".moved")) setTimeout(() => path.classList.remove("moved"), 1000);', "if (now - before < 1e4 && lastLook) return;"]
         self.assertEqual(sorted(steps, key=hand.index), steps)
         self.assertIn('const h = byId("now-h") || byId("step-h");\n  if (h) toTop(h, behavior);', self.made("toOpen"))  # its head, and not a button
         self.assertIn('addEventListener(kind, hand, { capture: true, passive: kind === "wheel" });', self.page)  # a passive one could not stop the key
-        self.assertIn('byId("waiting").parentNode.addEventListener("click", (e) => { if (e.detail && e.timeStamp - woken < 1000) e.stopPropagation(); }, true);', self.page)
+
+    def test_the_mouse_presses_nothing_that_came_under_it_by_itself(self):
+        """The lines over the open card went and it moved up: a click that was meant for the note approved the gate. And where only
+        the click was stopped, the first space that was typed did."""
+        self.assertIn("\n.path.moved button { pointer-events: none; }", self.page)
+        self.assertIn(', path = byId("waiting").parentNode;\n', self.page)
+        self.assertEqual(self.page.count('classList.remove("moved")'), 1)  # a second after the hand is back, and not before
 
     def test_the_times_on_an_open_card_follow_the_calendar(self):
         """The card stays as it was read, and went on saying "waiting since 14:20" the next day."""
