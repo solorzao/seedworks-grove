@@ -280,7 +280,8 @@ class TestPageFile(unittest.TestCase):
                  "if (told && (used === document.body || !(used.isConnected || again))) {", 'toOpen("instant");', 'if (e.key === "Enter" || e.key === " ") e.preventDefault();',
                  'if (path.matches(".moved")) setTimeout(() => path.classList.remove("moved"), 1000);', "if (now - before < 1e4 && lastLook) return;"]
         self.assertEqual(sorted(steps, key=hand.index), steps)
-        self.assertIn('const h = byId("now-h") || byId("step-h");\n  if (h) toTop(h, behavior);', self.made("toOpen"))  # its head, and not a button
+        self.assertIn('const h = byId("now-h") || byId("step-h");\n  if (h) toTop(h, behavior); else focusNear("waiting", 0, true);', self.made("toOpen"))  # its head, and not a button
+        self.assertIn("putAway();\n  render();\n  toOpen(smoothly());", self.made("onward"))
         self.assertIn('addEventListener(kind, hand, { capture: true, passive: kind === "wheel" });', self.page)  # a passive one could not stop the key
 
     def test_the_mouse_presses_nothing_that_came_under_it_by_itself(self):
@@ -298,7 +299,8 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('\nconst timed = (cls, say) => { const node = el("span", "timed " + cls, say()); node.say = say; return node; };\n', self.page)
         self.assertIn('\nconst onTime = (card) => { for (const t of card.querySelectorAll(".timed")) if (t.textContent !== t.say()) t.textContent = t.say(); return card; };\n', self.page)
         self.assertIn("    aside(was, null);\n    onTime(was);\n", self.made("openLine"))
-        self.assertIn("else if (d.stays) { const card = onTime(drawnLine(open)); ", self.section("waiting"))  # its item is gone, and it still stands there
+        self.assertIn("if (just) lines.splice(just.at, 0, doneLine(items > 0));\n  else if (d.stays) { const card = onTime(drawnLine(open)); lines.splice(held.at, 0, b ? aside(card, b, items > 0) : card); }",
+                      self.section("waiting"))  # its item is gone, and it still stands there
         self.assertIn('since ? timed("since num", since) : null', self.made("band"))
         self.assertIn('line("past/" + i, "past", p.head + when(p.ts), ', self.section("waiting"))  # nor does the line of what was settled stay as it was
         for name in ("gateCard", "requestCard", "experimentCard", "buildCard", "aside"):  # each time that can stand on an open card is said by a function
@@ -439,6 +441,8 @@ class TestPageFile(unittest.TestCase):
         """With nine things to decide it ended with "Nothing else waits for your yes or no", and three of them stood behind "Show all"."""
         waiting = self.section("waiting")
         self.assertIn('d.end && (d.all || !hidden.some((s) => !s.quiet)) ? line("end", ', waiting)
+        self.assertIn('some = list.filter((s, i) => s.w ? i < 6 : s.key === "mend" || list.slice(items, i).length < 3)', waiting)  # six to decide, three others, and what is damaged always
+        self.assertIn('return list.some((s) => !s.quiet) ? ["Then you are done.", ', self.made("ending"))
         self.assertIn("hidden = list.filter((s) => !some.includes(s) && (just || s.key !== open));", waiting)  # the open card is there to be read, wherever it stands
         # and with the keys what comes in is seen: the button stands below it, and in a small window only its word changed
         self.assertIn('if (d.all) backInView(byKey("all/waiting")); else focusOn(byKey(hidden[0].key), !e.detail);', waiting)
@@ -476,7 +480,8 @@ class TestPageFile(unittest.TestCase):
         """It passed, and then a file that it looks at was damaged. The log says PASS until the checks run again."""
         self.assertIn('const outOfDate = (s, c) => c.status === "pass" && has(READS, c.id) && ', self.page)
         self.assertIn("c.status === status && !outOfDate(s, c)).length", self.made("weigh"))  # beside the yes
-        self.assertIn('ran = controls.filter((c) => c.status === "pass" && !old.includes(c))', self.made("gateCard"))
+        self.assertIn('old = controls.filter((c) => outOfDate(s, c)), ran = controls.filter((c) => c.status === "pass" && !old.includes(c)), bad = controls.filter((c) => c.status === "fail"), '
+                      "not = controls.filter((c) => !ran.includes(c) && !bad.includes(c) && !old.includes(c));", self.made("gateCard"))  # each stands in one list, and none in no list
         self.assertIn('checks.verdict === "PASS" && old.length ? OLD_PASS : VERDICT[checks.verdict]', self.page)  # and in Health
 
     def test_a_game_that_was_not_started_is_not_said_to_start(self):
@@ -589,16 +594,20 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('d.blocked.length ? commandButton("link", "work/blocked", "See what is in the way", "unblock", d.slug, d.blocked) : null', work)
 
     def test_a_ticket_that_was_put_aside_waits_for_nobody(self):
-        """Its file says "blocked" too: the person gave it up, or the experiment that it belongs to, or replaced its request."""
+        """Its file says "blocked" too: the person gave it up, or the experiment that it belongs to, or replaced or closed its request."""
         aside = self.made("putAside")
         self.assertIn('t.stage === "blocked" && (t.given_up || over.includes(t.request_ref) || over.includes(t.experiment_ref))', aside)
         self.assertIn('const over = [...replacedIn(s), ...s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id)];', aside)
+        # the same as on the map and in the news, or the page says of one ticket both that it waits and that it does not
+        over = re.findall(r'"(\w+)"', re.search(r"\nconst replacedIn = .*?\[(\[.+?\])\.includes", self.page)[1])
+        self.assertEqual(sorted(over), sorted(map_schema._RETIRED))
+        self.assertIn('if r["status"] in ("%s", "abandoned")}' % '", "'.join(over), (REPO / "tools" / "studio_view.py").read_text(encoding="utf-8"))
         work = self.section("work")
         self.assertIn("replaced: replacedIn(s),", work)  # the drawer says why, by the same rule
         self.assertIn('stuck = blocked.filter((t) => !d.put.includes(t.id))', work)
         self.assertIn('stage === "blocked" ? stuck.length : ', work)  # not on the pile either
         self.assertIn('plural(list.length, "ticket") + (put ? ", " + put + " of them put aside" : "")', work)
-        for why in ('" with a request you replaced", ', '" with an experiment you gave up", ', 'aside.push([", because you gave " + (alone.length === 1 ? "it" : "them") + " up", alone'):
+        for why in ('" with a request you replaced or closed", ', '" with an experiment you gave up", ', 'aside.push([", because you gave " + (alone.length === 1 ? "it" : "them") + " up", alone'):
             self.assertEqual(work.count(why), 1, why)
         self.assertIn("tickets = s.tickets.list.length - putAside(s).length, ", self.made("fronts"))
 
@@ -630,7 +639,7 @@ class TestPageFile(unittest.TestCase):
         self.assertRegex(self.page, r'\nconst goingOn = \(slug\) => .*\.going_on \|\| "";\n')
         self.assertIn("quiet: busy, ", self.made("buildStop"))  # it is no move of the person's then
         self.assertIn('quiet ? whoIsOn(slug) + " at work on this game now. " + mayNot(slug, ', self.made("buildCard"))
-        self.assertIn('busy ? t.stage === "backlog" && asked.includes(t.request_ref) : ', self.made("unstarted"))
+        self.assertIn('busy ? t.stage === "backlog" && asked.includes(t.request_ref) : t.stage === "backlog" || t.stage === "ready")', self.made("unstarted"))
         work = self.section("work")
         self.assertIn("unstarted: underWay(selected) ? [] : unstarted(selected), ", work)
         # also when no ticket is open any more: else the drawer said "No agent is at work" beside "Claude Code at work"
@@ -1010,9 +1019,10 @@ class TestPageFile(unittest.TestCase):
         news, kinds, checks = self.section("news"), self.page.split("\nconst NEWS = {\n")[1].split("\n};")[0], self.made("checkNews")
         for words in ('plural(n, "ticket") + " done"', 'plural(n, "ticket") + " blocked"', 'plural(n, "bug") + " found"', '(n === 1 ? "An experiment has" : n + " experiments have") + " run"', '"New numbers in the game"'):
             self.assertIn(words, kinds)
-        for words in ('bad.length + " of " + all + " failed", names(bad)', '(last.length - not.length) + " of " + all + " passed", "Not checked: " + names(not)', 'all + " passed", ""'):
+        for words in ('bad = last.filter((c) => c.status === "fail"), not = last.filter((c) => c.status !== "pass"), ', 'return bad.length ? ["bad", ', ' : not.length ? ["", ', 'bad.length + " of " + all + " failed", names(bad)', '(last.length - not.length) + " of " + all + " passed", "Not checked: " + names(not)', 'all + " passed", ""'):
             self.assertIn(words, checks)
         self.assertIn("[...x.told, (gameOf(x.slug) || { title: x.slug }).title, when(x.ts)]", news)
+        self.assertIn("kinds.set(key, [...(kinds.get(key) || []), n]);", news)
         self.assertIn("ts: some.map((x) => x.ts).sort().pop() });", news)  # a line has the time of the newest thing in it
         self.assertIn('d.first ? "Since yesterday" : "While you were away"', news)  # on a first visit nobody was away
         self.assertIn('localStorage.setItem(LOOKED, since + " " + lastLook + (firstLook ? " first" : ""));', self.made("hand"))  # and it is still the first one when the page is loaded again
@@ -1306,7 +1316,7 @@ class TestWhichTicketIsDamaged(ViewBase):
 
     def test_the_newer_request_names_the_one_that_it_replaced(self):
         """The file of the old one was damaged, and the tickets that were put aside with it stood on the path as blocked."""
-        self.assertIn('\nconst replacedIn = (s) => s.requests.list.flatMap((r) => [r.status === "superseded" ? r.id : "", ["approved", "superseded"].includes(r.status) ? r.supersedes : ""]).filter(Boolean);\n', PAGE.read_text(encoding="utf-8"))
+        self.assertIn('\nconst replacedIn = (s) => s.requests.list.flatMap((r) => [["superseded", "rejected"].includes(r.status) ? r.id : "", ["approved", "superseded"].includes(r.status) ? r.supersedes : ""]).filter(Boolean);\n', PAGE.read_text(encoding="utf-8"))
 
         def replaced():
             """The same rule, for what the server says now."""

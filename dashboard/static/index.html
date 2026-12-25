@@ -1117,11 +1117,11 @@ function begun(slug) {
   const s = studio.game[slug];
   return s.stopped || underWay(slug) ? [] : s.tickets.list.filter((t) => BEGUN.includes(t.stage)).map((t) => t.id);
 }
-/* The numbers of the requests that the person replaced. The newer one names the old one too, and that counts while the
+/* The numbers of the requests that the person replaced or closed. The newer one names the old one too, and that counts while the
    file of the old one cannot be read. */
-const replacedIn = (s) => s.requests.list.flatMap((r) => [r.status === "superseded" ? r.id : "", ["approved", "superseded"].includes(r.status) ? r.supersedes : ""]).filter(Boolean);
+const replacedIn = (s) => s.requests.list.flatMap((r) => [["superseded", "rejected"].includes(r.status) ? r.id : "", ["approved", "superseded"].includes(r.status) ? r.supersedes : ""]).filter(Boolean);
 /* Tickets whose file says "blocked", and that wait for nobody: the person gave them up, or the experiment that they
-   belong to, or their request was replaced. */
+   belong to, or their request was replaced or closed. */
 function putAside(s) {
   const over = [...replacedIn(s), ...s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id)];
   return s.tickets.list.filter((t) => t.stage === "blocked" && (t.given_up || over.includes(t.request_ref) || over.includes(t.experiment_ref)));
@@ -2720,7 +2720,7 @@ section("work", () => {
     titles: studio.games.map((g) => [g.slug, g.title]) };
 }, (d) => {
   const list = d.tickets.list, busy = list.filter((t) => BEGUN.includes(t.stage)), blocked = list.filter((t) => t.stage === "blocked");
-  const aside = [[" with a request you replaced", blocked.filter((t) => d.replaced.includes(t.request_ref))], [" with an experiment you gave up", blocked.filter((t) => d.givenUp.includes(t.experiment_ref))]];
+  const aside = [[" with a request you replaced or closed", blocked.filter((t) => d.replaced.includes(t.request_ref))], [" with an experiment you gave up", blocked.filter((t) => d.givenUp.includes(t.experiment_ref))]];
   const stuck = blocked.filter((t) => !d.put.includes(t.id)), put = d.put.length, alone = blocked.filter((t) => d.put.includes(t.id) && !aside.some((a) => a[1].includes(t)));
   aside.push([", because you gave " + (alone.length === 1 ? "it" : "them") + " up", alone]);
   /* The piles are to scale: when one is high, a block stands for more than one ticket. What was put aside is not blocked. */

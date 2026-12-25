@@ -1384,6 +1384,14 @@ class TestWaiting(ViewBase):
             req = self.fill(rid, goal=goal)
             self.assertEqual(self.demo()["requests"]["list"][0]["seen"], records.fingerprint(req))
 
+    def test_a_damaged_ticket_that_is_still_listed_leaves_no_doubt(self):
+        """It is named as damaged. Nothing that needs a yes or no hangs on it, so the page does not say that something may be waiting."""
+        self.emit("project.created")
+        self.call(ticket.new_ticket, self.game, "Move the piece")
+        (self.game / "tickets" / "T-0001.md").write_text("Only words.\n", encoding="utf-8")
+        got = self.build()
+        self.assertEqual((len(got["game"]["demo"]["tickets"]["problems"]), got["games"][0]["unsure"]), (1, False))
+
     def test_a_game_that_may_hold_more_is_marked(self):
         """What cannot be read may be the very thing that waits. The page then does not say that nothing does."""
         def marked():
