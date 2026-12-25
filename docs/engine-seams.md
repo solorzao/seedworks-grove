@@ -26,7 +26,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 | `studio.json`, `tools/game_schema.py`, `tools/project_facts.py` | The engine is `godot`, and `godot_version` must be exact, such as `4.8.0`. The fact on which techniques depend is the renderer, not Unity's render pipeline. C7 compares title, version and renderer with what stands in Godot's own files. There is no list of packages: Godot has none. |
 | `tools/ticket.py`, `tools/catalog_schema.py`, `tools/request.py` | The kind of check called `unity-test` is `godot-test` here. What can change under a draft request is the renderer or the version of Godot, not a package. |
 | `tools/experiment.py`, `tools/experiment_schema.py` | A game's numbers are in `Assets/tuning.json`. A variant to play lies in `.studio/play/`, and the tool prints the line that plays it. |
-| `tools/new_game.py` | A game lies in `games/<slug>/` and belongs to the studio's own repository. In the cloud the hooks run only in a session with one repository, so a game with a repository of its own would be built without guards. `--dest` still puts one elsewhere. Godot writes the title. Every folder that is not the game holds a `.gdignore`. |
+| `tools/new_game.py` | A game lies in `games/<slug>/` and belongs to the studio's own repository. In the cloud the hooks run only in a session with one repository, so a game with a repository of its own would be built without guards. `--dest` still puts one elsewhere, with a repository of its own. Godot writes the title at the end; without Godot the game is made all the same, and the last lines say what is left to do. Every folder that is not the game holds an empty `.gdignore`. A short name is refused while branches such as `ticket/<slug>-T-0001` are left from an older game. |
 | `tools/worktree.py` | Studio's makes a copy for a ticket and takes it away. Here it also saves, records QA's yes and brings the work into the game. A copy of a game in `games/` holds that game's folder and `.gitattributes`, nothing else. |
 | `tools/factory_common.py`, `tools/studio_events.py` | Two log files, of which one is kept in git, read as one in the order of time. `asker` tells a hook which agent makes a call; `--as` tells a tool. `guards_seen` says whether the hooks run in this session. |
 | `hooks/protect_tests.py` | Godot's own files instead of Unity's. The builder may be an ordinary agent, and then writes only in the copy of its ticket. Nobody edits the event log. `StudioPlay` is gone: those files lie in `.studio/play/`. |
@@ -89,11 +89,21 @@ was written and tested for C# 9.
   own shadow, unless `OccluderPolygon2D.CullMode` is `CounterClockwise`.
 - Stretching a window's content makes the picture larger or smaller. What was drawn outside stays outside.
 - The first frame can be long: up to 8 steps of the simulation run in it.
+- Godot names the folder for a player's data after the game's title, so every run of a game leaves such a
+  folder on that computer. On Linux a title of more than 255 bytes cannot be started.
+- The window is called `Godot` until the game has begun, and then by its title.
 
 ## Faults of Godot 4.8.0 and how we stay clear of them
 
-Moving to another version means: change it in `studio.json` and in the three places that C7
-compares, run every check, and run `python tools/godot_run.py crashes templates/godot-game`.
+Moving to another version means: change it
+
+- in `studio.json`, and in `GODOT_VERSION` of `tools/new_game.py`,
+- in the three files of `templates/godot-game` that C7 compares: `game.json`, `Game.csproj` and
+  `project.godot`. Only Godot writes the last one (C24),
+- in `.github/workflows/windows.yml`: the name of the download, and its checksum,
+- in the texts for people and agents: `README.md`, `CLAUDE.md` and the template's own `README.md`.
+
+Then run every check, and `python tools/godot_run.py crashes templates/godot-game`.
 
 `crashes` starts Godot 30 times in each of four ways: the boot test, a long run while .NET cleans up its
 memory, an import as the checks do it, and an import with the C# project in place, which the studio never
