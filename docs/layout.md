@@ -80,7 +80,7 @@ tools/
   checks.py                  C7, C8, C9, C25, C27 and C28 for one game
   godot_run.py               every start of Godot (C8, C24)
   godot_setup.gd             lets Godot write a new game's own files
-  godot_files.gd             lets Godot load and save a game's files, to find those that it did not write
+  godot_files.gd             lets Godot load a game's files, to find those that are broken
   godot_picture.gd           plays the game for a while with nobody at the keys, and saves a picture of it
   godot_names.py             finds code that makes Godot's names while the game runs (C8)
   godot_names.cs             reads the built game for it
