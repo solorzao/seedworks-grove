@@ -463,6 +463,20 @@ class TestWorking(LineBase):
         self.stops("a1")
         self.assertEqual((self.working("agent_id"), self.build()["agents"]["builder"]["status"]), ([], "idle"))
 
+    def test_a_new_agent_is_at_the_game_of_its_conversation(self):
+        """Its first call came seconds later, or a minute, and the turn of its conversation was over by then. So "It is your move"
+        stood there with a command to build, just after an agent had begun."""
+        self.line("tool.used", "human", "Bash", ticket="T-0001", session_id="s1")
+        self.line("tool.used", "human", "Bash", project="other", session_id="s2")
+        self.starts("a1", role="reviewer")
+        self.line("agent.stopped", "human", "Stop", project="studio", hook_event="Stop", session_id="s1")
+        self.assertEqual(self.build()["games"][0]["going_on"], "")
+        self.assertEqual(self.working("role", "project", "ticket"), [("reviewer", "demo", "")])
+        self.calls("a1", role="reviewer", project="studio")  # it still has not named one
+        self.assertEqual(self.working("project"), ["demo"])
+        self.calls("a1", role="reviewer", project="other", ticket="T-0007")  # what it says itself counts more
+        self.assertEqual(self.working("project", "ticket"), [("other", "T-0007")])
+
     def test_the_hook_itself_tells_two_builders_apart(self):
         """Started as Claude Code starts it: when an agent begins, after each of its calls, and when it ends."""
         for agent, copy in (("a1", self.copy("T-0001")), ("a2", self.copy("T-0002", elsewhere=True))):

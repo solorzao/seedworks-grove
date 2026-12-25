@@ -1888,8 +1888,8 @@ function goOn(slug, tickets, name = "build") {
 }
 /* The tickets that the tool says it made. Only their numbers are taken out of its words. */
 const madeOf = (a) => (a.lines || []).flatMap((line) => (/^R-\d+: created (.+)$/.exec(line) || ["", ""])[1].match(/\bT-\d+\b/g) || []);
-/* Which tickets of a request nobody has begun with. As long as the page has not looked at the game again it knows of none: then all that were made. */
-const toBegin = (slug, id, made) => { const { tickets } = requestOf(slug, id) || { tickets: [] }; return tickets.length ? unstarted(slug).filter((t) => tickets.includes(t)) : made; };
+/* Which tickets of a request nobody has begun with. Right after a yes the page knows none of them yet: then all that were made. */
+const toBegin = (slug, id, made) => { const r = requestOf(slug, id); return !r ? [] : r.tickets.length ? unstarted(slug).filter((t) => r.tickets.includes(t)) : made; };
 /* The yes and the no to a request, wherever they stand. The no is asked once more: a request that is closed stays closed. */
 function decideRequest(slug, r, find, shown, again, where) {
   const id = r.id, row = el("div", "decide"), tests = r.done_when.filter((x) => x.check.endsWith("-test")).length;  // each of these becomes a ticket to be built, and the rest one to play, which is made last (_ticket_plan in tools/request.py)

@@ -252,7 +252,8 @@ def _working(events):
     writes down when an agent starts, each of its calls and when it stops, with its id. Only by that id can two agents of
     one session be told apart: without it they are one entry here, which ends with the session's turn. So it is with a
     session that has a STUDIO_ROLE: it has no agent_id, and it is one agent. At its start an agent names neither a game nor
-    a ticket. Its calls do, and the last one that does counts. The summary is its last call.
+    a ticket. Its calls do, and the last one that does counts. Before that it is at the game that its conversation named last:
+    the turn of that is over by then, and nobody seemed to be at work on the game. The summary is its last call.
 
     role says whose rules hold for it, and agent_type what Claude Code calls it. An agent that is none of the studio's goes
     by the builder's rules as soon as it works in a ticket's copy (factory_common.asker), and is no builder for that.
@@ -260,16 +261,18 @@ def _working(events):
     One that was cut off never says that it stopped. last is when it was heard of last, quiet that this is longer
     ago than QUIET, and after LONGEST_WORK it is not listed any more.
     """
-    found = {}  # by the agent's id, or the session's
+    found, named = {}, {}  # by the agent's id, or the session's; the game that each session named last
     for e in events:
         kind, data, ts = e.get("type"), _dict(e.get("data")), e.get("ts") or ""
         aid, session = _ids(e)
+        if session and e.get("project") not in ("studio", "", None):
+            named[session] = e["project"]
         if kind == "project.created":  # as in studio_events.state: nothing of an older game with this name counts
             found = {key: a for key, a in found.items() if a["project"] != e.get("project")}
         elif kind == "agent.stopped" or data.get("tool_name") == "SubagentHandback":  # its last call: the line comes just after its end
             found.pop(aid or session, None)
         elif kind in ("agent.started", "tool.used") and (aid or session) and e.get("actor") in studio_events.ROLES:
-            was = found.get(aid or session, {"project": "", "ticket": "", "since": ts})
+            was = found.get(aid or session, {"project": named.get(session, ""), "ticket": "", "since": ts})
             project = was["project"] if e.get("project") in ("studio", "", None) else e["project"]
             called = data.get("agent_type") if isinstance(data.get("agent_type"), str) else ""
             found[aid or session] = {

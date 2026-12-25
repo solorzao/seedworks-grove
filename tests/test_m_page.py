@@ -528,8 +528,8 @@ class TestPageFile(unittest.TestCase):
 
     def test_an_answer_that_stays_offers_only_what_is_left_to_do(self):
         """While a builder was at work, and after both tickets were done, the answer still said "Get it built", with the command to copy."""
-        self.assertIn("\nconst toBegin = (slug, id, made) => { const { tickets } = requestOf(slug, id) || { tickets: [] }; "
-                      "return tickets.length ? unstarted(slug).filter((t) => tickets.includes(t)) : made; };\n", self.page)  # until the page has looked again, all that the tool made
+        self.assertIn("\nconst toBegin = (slug, id, made) => { const r = requestOf(slug, id); "
+                      "return !r ? [] : r.tickets.length ? unstarted(slug).filter((t) => r.tickets.includes(t)) : made; };\n", self.page)  # all that were made only until the page has looked again
         done = self.made("doneLine")
         self.assertIn("const way = next ? next() : null, ", done)
         self.assertIn("JSON.stringify([title, sizeOf(g), left, way && way.textContent])", done)  # so the card is drawn again when that changes
