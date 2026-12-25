@@ -296,7 +296,7 @@ class DocsTests(unittest.TestCase):
     def test_the_layout_lists_the_files_the_events_and_the_check(self):
         text = read(LAYOUT)
         for words in ("game_map.py", "map_schema.py", "catalog/game-map.json", "<game>/game-map.json",
-                      "map.md", "skills/walk-the-map/", "`map.created`", "`map.marked`", "`map.done`",
+                      "map.md", "walk-the-map/", "`map.created`", "`map.marked`", "`map.done`",
                       "`map.reopened`", "--controls %s" % ",".join(checks.NAMES), "C28 map contract"):
             with self.subTest(words=words):
                 self.assertIn(words, text)

@@ -1,8 +1,8 @@
 # Example: the first map of a falling-blocks game
 
 The conversation is written by hand to show its shape. The commands and their output are
-from a real run of `tools/game_map.py` and `tools/request.py` on 2026-12-25 against a copy of
-the template at `games/block-drop`, in the studio's own folder.
+from a real run of `tools/game_map.py` and `tools/request.py` on 2026-12-25 against a game
+scaffolded from the template at `games/block-drop`, in the studio's own folder.
 
 Setup: `games/block-drop`, scaffolded from the template a minute ago. Every part of the map
 is undecided. The person has never made a game.
