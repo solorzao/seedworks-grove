@@ -13,8 +13,14 @@ throwaway studio. It is not tried again here: each run costs money.
   conversation from ending. That is why the command that writes the record ends in `; exit 0`.
 - A hook's command runs in sh, on Windows in the one that comes with Git, and in PowerShell where that is missing.
   For PowerShell the program turns ${CLAUDE_PROJECT_DIR} into ${env:CLAUDE_PROJECT_DIR}, and it knows only the form
-  with the braces. `python`, the quotes, `;` and `exit` mean the same in both. It runs in the folder that the conversation
-  has gone to, while the program itself stays in the one it was started in.
+  with the braces. `cd`, `python`, the quotes, `;` and `exit` mean the same in both. The PowerShell that comes with Windows
+  knows no `&&`.
+- It begins in the folder that the conversation has gone to, or in the one of an agent that has a worktree of its own, while
+  the program itself stays where it was started. A hook looks for the studio's log from the folder it runs in, so the command
+  goes to the studio first. In a session that has a worktree of its own CLAUDE_PROJECT_DIR is that worktree.
+- `python "${CLAUDE_PROJECT_DIR}/hooks/x.py"` would not do for every folder: Git Bash writes /c/games for C:\\games and
+  puts that right for python, but not where the path has a ' or ; or ~ or [ ] in it (seen with Windows' programs under
+  Wine). PowerShell's `cd` in turn does not find a folder with [ ] in its name, and then every call is blocked.
 - The matcher Bash|PowerShell catches the tool Monitor too; its command comes as one of Bash. A call that failed is
   told as PostToolUseFailure and not as PostToolUse.
 - A deny rule for Edit holds for every edit tool and for what a shell command plainly writes, moves, copies or deletes (>, >>,
@@ -30,6 +36,8 @@ throwaway studio. It is not tried again here: each run costs money.
 - What only reads git (status, log, diff, show, branch, grep, ls-files, worktree list) runs without a question by
   itself, but not with -C or behind a cd. There is no rule for `git blame`, which PowerShell asks about: with --output it
   empties a file.
+- `dotnet run x.cs` runs a single file without a project. An agent that is stopped at a file could write a program that
+  writes it, and nobody would be asked. So only `dotnet run --project` has a rule: the builder writes no project (C5).
 - An ask rule outranks an allow rule. `--force` may be shortened to `--f`.
 - What is allowed counts only in a folder that the person has said to trust. In a session that was started in another
   folder than the studio's, also in a game's, nothing of this file counts.
@@ -55,7 +63,7 @@ import protect_tests  # noqa: E402
 SHELLS = ("Bash", "PowerShell")
 ASKED = hook_tests.OtherToolsBrokenTests.ASKED  # hook -> (the call it is told of, what a sound one answers)
 RECORD = "emit_event.py"  # writes down what happened, and never stops anything
-COMMAND = re.compile(r'python "\$\{CLAUDE_PROJECT_DIR\}/hooks/([a-z_]+\.py)"(; exit 0)?')
+COMMAND = re.compile(r'cd "\$\{CLAUDE_PROJECT_DIR\}"; python hooks/([a-z_]+\.py)(; exit 0)?')
 # These write wherever --out says, and are for somebody who looks around once.
 ASKED_ABOUT = ("tools/demo_events.py", "tools/demo_studio.py")
 
@@ -153,7 +161,7 @@ class DenyListTests(unittest.TestCase):
 
 class AllowListTests(unittest.TestCase):
     """What runs without a question: the studio's own tools, dotnet's builds and runs, and what reads git."""
-    OTHERS = ("python -m unittest discover -s tests", "dotnet build", "dotnet run", "git ls-tree")
+    OTHERS = ("python -m unittest discover -s tests", "dotnet build", "dotnet run --project", "git ls-tree")
 
     def programs(self):
         """The studio's programs that are started from the command line, such as tools/ticket.py. A single file of tests is none."""
@@ -206,6 +214,7 @@ class AllowListTests(unittest.TestCase):
                         "winget install Godot", "dotnet add package X", "dotnet tool install x", "dotnet restore", "dotnet nuget push x",
                         "curl https://example.com", "Invoke-WebRequest https://example.com", "gh pr create", "ssh host",
                         "python", "python -c \"import shutil\"", "python x.py", "python tools/other.py", "python tools/checks.py.txt",
+                        "dotnet run x.cs", "dotnet run --file x.cs", "dotnet run x.cs -- --project SimTests", "dotnet x.cs", "dotnet x.dll",
                         "python tools/../hooks/emit_event.py", "python other/tools/checks.py games/pong", "python -m unittest discover -s other",
                         "python tools/worktree.py remove --project-dir games/pong T-0001 --force", "python tools/worktree.py remove --force T-0001",
                         "python tools/worktree.py --as qa remove --f --project-dir games/pong T-0001"):
@@ -247,9 +256,11 @@ class CommandTests(Base):
 
     def setUp(self):
         super().setUp()
-        self.home = self.tmp / "Meine Spiele (neu) & $HOME it's für Übung"
-        for folder in ("hooks", "tools"):
-            shutil.copytree(REPO / folder, self.home / folder, ignore=shutil.ignore_patterns("__pycache__"))
+        self.homes = {}
+        for shell, _, _ in shells():
+            self.homes[shell] = self.tmp / shell / ("Meine Spiele %s; ~1 & $HOME it's für Übung" % ("[neu]" if shell == "sh" else "(neu)"))
+            for folder in ("hooks", "tools"):
+                shutil.copytree(REPO / folder, self.homes[shell] / folder, ignore=shutil.ignore_patterns("__pycache__"))
         self.commands = {file_of(hook): hook["command"] for event in SETTINGS["hooks"] for _, hook in hooks_of(event)}
         with open(self.events, "w", encoding="utf-8") as fh:
             for _ in range(3):  # the cap of the test studio, so that the budget has something to stop
@@ -264,13 +275,16 @@ class CommandTests(Base):
 
     def run_command(self, shell, name, path):
         """What the command for this hook ends with, and the beginning of the hook's own line on stderr. The shell may say something too."""
-        _, begin, made = shell
+        kind, begin, made = shell
         event, tool, tool_input = ASKED[name][0]
+        home = str(self.homes[kind])
+        if kind == "sh" and os.name == "nt":  # C:\games as Git Bash writes it
+            home = "/%s%s" % (home[0].lower(), home[2:].replace("\\", "/"))
         if "file_path" in tool_input:
             tool_input = {"file_path": str(self.game / tool_input["file_path"])}
         payload = {"hook_event_name": event, "tool_name": tool, "tool_input": tool_input, "cwd": str(self.game), "session_id": "s1"}
         r = subprocess.run(begin + [made(self.commands[name])], input=json.dumps(payload).encode("utf-8"), capture_output=True, cwd=str(self.game),
-                           env=dict(self.env, STUDIO_ROLE="builder", STUDIO_TICKET="T-0001", CLAUDE_PROJECT_DIR=str(self.home), PATH=str(path)))
+                           env=dict(self.env, STUDIO_ROLE="builder", STUDIO_TICKET="T-0001", CLAUDE_PROJECT_DIR=home, PATH=str(path)))
         return r.returncode, re.search(r"^BLOCKED.*|\Z", r.stderr.decode("utf-8", "replace"), re.M).group()[:13]
 
     def test_a_shell_was_found(self):
@@ -290,7 +304,7 @@ class CommandTests(Base):
             for name in self.commands:
                 with self.subTest(shell=shell[0], hook=name, missing="python"):
                     self.assertEqual(self.run_command(shell, name, nothing)[0] == 0, name == RECORD)
-                (self.home / "hooks" / name).unlink(missing_ok=True)
+                (self.homes[shell[0]] / "hooks" / name).unlink(missing_ok=True)
                 with self.subTest(shell=shell[0], hook=name, missing="the hook"):
                     self.assertEqual(self.run_command(shell, name, self.python)[0], 0 if name == RECORD else 2)
 

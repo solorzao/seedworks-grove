@@ -4,15 +4,15 @@
       {
         "matcher": "Edit|Write|NotebookEdit",
         "hooks": [
-          { "type": "command", "command": "python \"${CLAUDE_PROJECT_DIR}/hooks/protect_tests.py\"", "timeout": 60, "onFailure": "block" },
-          { "type": "command", "command": "python \"${CLAUDE_PROJECT_DIR}/hooks/budget_guard.py\"", "timeout": 60, "onFailure": "block" }
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/protect_tests.py", "timeout": 60, "onFailure": "block" },
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/budget_guard.py", "timeout": 60, "onFailure": "block" }
         ]
       },
       {
         "matcher": "Bash|PowerShell",
         "hooks": [
-          { "type": "command", "command": "python \"${CLAUDE_PROJECT_DIR}/hooks/shell_guard.py\"", "timeout": 60, "onFailure": "block" },
-          { "type": "command", "command": "python \"${CLAUDE_PROJECT_DIR}/hooks/budget_guard.py\"", "timeout": 60, "onFailure": "block" }
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/shell_guard.py", "timeout": 60, "onFailure": "block" },
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/budget_guard.py", "timeout": 60, "onFailure": "block" }
         ]
       }
     ],
@@ -20,7 +20,7 @@
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "python \"${CLAUDE_PROJECT_DIR}/hooks/emit_event.py\"; exit 0", "timeout": 30 }
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
         ]
       }
     ],
@@ -28,28 +28,28 @@
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "python \"${CLAUDE_PROJECT_DIR}/hooks/emit_event.py\"; exit 0", "timeout": 30 }
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
         ]
       }
     ],
     "SubagentStart": [
       {
         "hooks": [
-          { "type": "command", "command": "python \"${CLAUDE_PROJECT_DIR}/hooks/emit_event.py\"; exit 0", "timeout": 30 }
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
         ]
       }
     ],
     "SubagentStop": [
       {
         "hooks": [
-          { "type": "command", "command": "python \"${CLAUDE_PROJECT_DIR}/hooks/emit_event.py\"; exit 0", "timeout": 30 }
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "python \"${CLAUDE_PROJECT_DIR}/hooks/emit_event.py\"; exit 0", "timeout": 30 }
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
         ]
       }
     ]
@@ -90,7 +90,7 @@
       "Bash(python -m unittest discover -s tests *)",
       "Bash(python tests/side_by_side.py *)",
       "Bash(dotnet build *)",
-      "Bash(dotnet run *)",
+      "Bash(dotnet run --project *)",
       "Bash(git ls-tree *)",
       "PowerShell(python tools/checks.py *)",
       "PowerShell(python tools/experiment.py *)",
@@ -107,7 +107,7 @@
       "PowerShell(python -m unittest discover -s tests *)",
       "PowerShell(python tests/side_by_side.py *)",
       "PowerShell(dotnet build *)",
-      "PowerShell(dotnet run *)",
+      "PowerShell(dotnet run --project *)",
       "PowerShell(git ls-tree *)"
     ]
   }
