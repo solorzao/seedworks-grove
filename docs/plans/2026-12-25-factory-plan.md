@@ -114,6 +114,7 @@ everything is tested once more.
 - Each break of the table above was tried, and each was stopped.
 - All 2,792 tests pass on Linux and on GitHub's Windows machines, where seven of them are left out, each with
   its reason. The template passes every check there.
+- Of the three drafts of the dashboard's page Oliver took the one that shows one thing at a time.
 
 ## What became different
 
@@ -144,7 +145,5 @@ everything is tested once more.
 
 ## Not in this piece
 
-- The choice between the three drafts of the dashboard's page. That is Oliver's. Until then the page
-  of Studio is in its place.
 - The studio in use on a person's own Windows computer. Its tests and the checks of the template run on
   Windows machines of GitHub's.

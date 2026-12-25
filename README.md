@@ -8,7 +8,7 @@ You do not have to know how to program. When a word is new to you, ask Claude.
 
 ## Where it stands
 
-The studio is not finished.
+Everything that was planned is built. No person has made a game with it yet.
 
 **Here:** a small Pong that runs in Godot 4.8.0 and is the start of every new game; the checks; the guards
 that keep the agents to the rules; tickets, six agents and the four gates, at which you decide whether a
@@ -18,9 +18,8 @@ game goes on; requests, experiments and the map of what a game needs; the dashbo
 bug on the way. Claude took the person's place in that, so nobody knows yet whether it is any fun, and it was
 thrown away.
 
-**Not here yet:** a game that a person has built with it. A finished program to give to somebody else: today you
-play a game from this folder. The last look of the dashboard: three drafts of the page wait for your choice. And
-no person has played on Windows yet. The studio was built on Linux. After a change GitHub runs its tests and the
+**Not here yet:** a finished program to give to somebody else: today you play a game from this folder. And no
+person has played on Windows yet. The studio was built on Linux. After a change GitHub runs its tests and the
 checks of Pong on Windows machines, and has one draw a picture of the game. The tab Actions of the repository says
 how the last run went.
 
@@ -160,7 +159,8 @@ python tools/game_map.py show --project-dir games/my-game           # what the g
 python tools/checks.py games/my-game --godot                        # is the game sound? (C7, C8, C9, C25, C27, C28)
 ```
 
-The dashboard is a page that shows your games, what waits for you, and one next step. You can say yes or no there too:
+The dashboard is a page that shows what waits for you, one thing at a time, and beside it how your games stand. You can
+say yes or no there too:
 
 ```powershell
 python dashboard/server.py
