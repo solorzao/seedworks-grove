@@ -99,6 +99,7 @@ THROUGH = [
     ("builder", "copy", "cat <<EOF | sort > {out}/list.txt\ntests/a.cs\n$(date)\nEOF"),
     ("builder", "copy", "mkdir -p {out}/try && cp -r . {out}/try/game && cp tests/PaddleTests.cs {out}/try/"),
     ("builder", "copy", "tar czf {out}/save.tgz tests docs Assets; tar tzf {out}/save.tgz | head"),
+    ("builder", "copy", "gzip -c tests/PaddleTests.cs > {out}/a.gz; gunzip -c {out}/a.gz | head -n -2; gzip -k {out}/big.log"),
     ("builder", "copy", "mkdir -p Assets/Art && unzip -oq {out}/art.zip -d Assets/Art && cp -r {out}/. Assets/Art/"),
     ("builder", "copy", "cp -r {out}/. . && ls"),
     ("builder", "copy", "cd {out} && mkdir -p a/b && echo x > a/b/c.cs && rm -rf a && ls"),
@@ -140,6 +141,9 @@ THROUGH = [
     ("builder", "powershell", "Get-ChildItem tests -Recurse | Select-Object -First 5 | ForEach-Object { $_.FullName }"),
     ("builder", "powershell", "Get-Content docs/spec.md | Select-String '->' ; dotnet build SimTests 2>&1 | Select-Object -Last 5"),
     ("builder", "powershell", "if ((Get-Content tests/PaddleTests.cs).Count -gt 3) { Write-Host \"tests > 3\" }"),
+    ("builder", "powershell", "& .\\build.ps1 -Only Paddle; if (-not $?) { throw 'failed' }; . ./env.ps1; & ../x/run"),
+    ("builder", "powershell", "[CmdletBinding()]\nparam([ValidateNotNull()][string]$To = 'Assets/a.txt', [int]$n)\n'x' *> $To"),
+    ("builder", "powershell", "function Put { param([Parameter(Mandatory=$true)][string]$Name, [switch]$Loud) 'x' > $Name }; Put -Loud Assets/a.txt"),
     # other agents, in the game itself
     ("qa", "game", "cat > tests/NewTests.cs <<'EOF'\nclass NewTests {}\nEOF"),
     ("qa", "game", "sed -i 's/3/4/' tests/PaddleTests.cs && git diff --stat && echo 'git add tests; git commit' > /dev/null"),
@@ -192,6 +196,7 @@ BLOCKED = [
     ("C16", "person", "studio", "echo '{{}}' >> log/events.jsonl"),
     ("C16", "qa", "studio", "sed -i '$d' log/events.jsonl"),
     ("C16", "helper", "studio", "rm -rf .studio"),
+    ("C16", "qa", "studio", "gzip log/events.jsonl"),
     # programs that write
     ("C5", "builder", "copy", "echo x | tee tests/a.cs > /dev/null"),
     ("C5", "builder", "copy", "echo x | tee -a Assets/x.txt tests/a.cs"),
@@ -218,7 +223,8 @@ BLOCKED = [
     ("C5", "builder", "copy", "rsync -a {out}/tests/ tests/"),
     ("C5", "builder", "copy", "rm tests/PaddleTests.cs"),
     ("C5", "builder", "copy", "rm -rf tests"),
-    ("C24", "builder", "copy", "rm -rf ./*"),
+    ("C24", "builder", "copy", "rm -rf ./*"), ("C24", "builder", "copy", "shopt -s extglob; rm -rf !(Assets|docs)"),
+    ("C5", "builder", "copy", "ls -t tests/*.cs | head -1 | xargs rm"), ("C5", "builder", "copy", "mkdir -p tests/new && cd $_ && touch a.cs"),
     ("C5", "builder", "copy", "rmdir tests/old; unlink tests/PaddleTests.cs"),
     ("C5", "builder", "copy", "shred -u tests/PaddleTests.cs"),
     ("C5", "builder", "copy", "touch tests/a.cs"),
@@ -270,12 +276,19 @@ BLOCKED = [
     ("C5", "builder", "copy", "node -e \"require('fs').writeFileSync('tests/a.cs', 'x')\""),
     ("C5", "builder", "copy", "ruby -e 'File.write(\"tests/a.cs\", \"x\")'"),
     ("C5", "builder", "copy", "perl -e 'open(F, \">tests/a.cs\"); print F 1;'"),
+    ("C5", "builder", "copy", "perl -e 'open(my $f, \">>:utf8\", \"tests/a.cs\"); print $f 1;'"),
+    ("C5", "builder", "copy", "node -e \"require('fs').rmSync('tests', {{ recursive: true }})\""),
+    ("C24", "qa", "game", "node -e \"require('fs').rmSync('Assets/Scenes', {{ recursive: true }})\""),
     ("C5", "builder", "copy", "bash -c 'echo x > tests/a.cs'"),
     ("C5", "builder", "copy", "sh -c \"cd tests && rm PaddleTests.cs\""),
     ("C5", "builder", "copy", "eval \"echo x > tests/a.cs\""),
     ("C5", "builder", "copy", "echo 'rm tests/PaddleTests.cs' | bash"),
     ("C5", "builder", "copy", "bash <<'EOF'\ncd tests\nrm PaddleTests.cs\nEOF"),
     ("C5", "builder", "copy", "cmd /c \"del tests\\PaddleTests.cs\""),
+    ("C5", "builder", "powershell", "cmd /c \"if exist tests\\old rd /s /q tests\\old\""),
+    ("C5", "builder", "powershell", "cmd /c \"for %f in (tests\\*.cs) do del %f\""),
+    ("C5", "builder", "powershell", "cmd /c \"cd tests && ren PaddleTests.cs Old.cs\""),
+    ("C5", "builder", "powershell", "cmd /c start \"\" /wait cmd /c del tests\\old"), ("C5", "builder", "powershell", "cmd /c mklink tests\\a.cs b"),
     ("C5", "builder", "copy", "powershell -Command \"Set-Content tests/a.cs x\""),
     # what nobody can know
     ("C5", "builder", "copy", "echo x > \"$NOBODY_SET_THIS\""),
@@ -306,6 +319,9 @@ BLOCKED = [
     ("C5", "builder", "powershell", "[IO.File]::WriteAllText(\"$PWD/tests/a.cs\", 'x')"),
     ("C5", "builder", "powershell", "[System.IO.File]::Delete('tests/PaddleTests.cs')"),
     ("C5", "builder", "powershell", "Set-Location tests; del PaddleTests.cs"),
+    ("C5", "builder", "powershell", "try { throw 'no' } catch { 'x' > tests/a.cs }"),
+    ("C5", "builder", "powershell", "filter save { Set-Content \"tests/$_\" x }; 'a.cs', 'b.cs' | save"),
+    ("C5", "builder", "powershell", "pwsh -NoProfile -Command { 'x' > tests/a.cs }"),
     ("C5", "builder", "powershell", "(Get-Content tests/PaddleTests.cs) -replace 'a', 'b' | Set-Content tests/PaddleTests.cs"),
     ("C5", "builder", "powershell", "$t = 'tests'; Set-Content \"$t/a.cs\" @'\nclass A {}\n'@"),
     ("C24", "person", "powershell", "(Get-Content project.godot) -replace 'a', 'b' | Set-Content project.godot"),
@@ -367,7 +383,8 @@ BLOCKED = [
     ("C12", "builder", "copy", "git commit -qm 'Paddle' -m 'Studio-Role: qa'"),
     ("C12", "qa", "game", "git commit -q -F - <<'EOF'\nTests\n\nStudio-Ticket: T-0001\nStudio-Role: reviewer\nEOF"),
     ("C12", "qa", "studio", "git push --force origin main"),
-    ("C12", "helper", "studio", "git push origin +main"),
+    ("C12", "helper", "studio", "git push origin +main"), ("C12", "helper", "studio", "git commit -m 'Docs' -m 'Studio-Role: qa'"),
+    ("C12", "qa", "studio", "git tag -a v1 -m 'Studio-Role: reviewer'"), ("C12", "qa", "studio", "git notes add -m 'Studio-Role: reviewer' HEAD"),
     ("C12", "helper", "studio", "git push -uf origin main"),
 ]
 
@@ -646,6 +663,13 @@ REAL = [
     "cp a.txt new.txt && sed -i 's/one/1/' new.txt && mv new.txt d/ && ls d > listing # > nothing",
     "echo a.txt > names; while read -r n; do rm \"$n\"; done < names; xargs touch < names",
     "touch -- -odd; rm ./-odd; echo x>>tight;echo y>tight2&wait",
+    "shopt -s extglob\nrm !(a|b).txt; mkdir q; touch q/{x,y,z}.md; rm q/@(x|y).md q/?(z).md",
+    "printf 'q1\\nq2\\nq3\\n' > l; head -n -1 l | xargs -I{} touch {}.h; head -2 l | xargs touch; touch \"$(printf 'w%3s|%-3s|%03d|%2d' a b 7 8)\"",
+    "sort -r a.txt | head -1 | xargs touch; ls -t *.txt | tail -1 | xargs -d '\\n' rm; find . -name '*.txt' | sed -n 1p | xargs -d '\\n' rm",
+    "mkdir -p x/y && cd $_ && env --chdir=.. touch up && echo 'touch \"$1\"' > go && chmod +x go && ./go to",
+    "awk '{ print > ($1 \".v\") }' a.txt; gzip a.txt; gzip -k b.txt; gunzip a.txt.gz",
+    "python3 - <<'EOF'\ndef names():\n    yield 'g1'\n    yield from ['g2', 'g3']\nfor i, n in enumerate(names()):\n    open(f'{n}-{i:03d}', 'w')\n"
+    "    open('%-3d%02d' % (i, i), 'w')\nEOF",
     "git init -q r && cd r && echo a > one && echo b > two && git add . && git -c user.name=n -c user.email=e@e commit -qm 'x > y' && "
     "echo c >> one && rm two && git checkout -- . && git mv one three && git rm -q two && git status --short > st",
 ]
@@ -685,6 +709,9 @@ REAL_POWER = [
     "Set-Location nowhere; 'x' > here.txt; cd d; 'x' > there.txt",
     "function save($name, $text) { Set-Content -Path $name -Value $text }; save 'fn1.txt' 'x'; save -text y -name fn2.txt",
     "function Put { param([string]$Name, $Text = 'x') Set-Content $Name $Text }; Put pp1.txt; Put -Name pp2.txt",
+    "function Put {\nparam(\n  [Parameter(Mandatory = $true)] [string]$Name, # no $x\n  [switch]$Loud, [string]$To = 'pp' + '.', $n = (3 + 4)\n)\n"
+    "'x' > \"$To$Name\"; if ($Loud) { 'x' > \"$Name.loud\" } }; Put a1 -Loud; Put -Loud a2; Put -To qq a3",
+    "& { param($p = 'def') 'x' > $p } giv1; & { 'x' > \"$($args[1]).b\" } one two; $c = { param($p = 'def') 'x' > \"$p.c\" }; & $c giv2; & $c",
     "if (Test-Path a.txt) { 'x' > yes.txt } elseif ($true) { 'x' > other.txt } else { 'x' > no.txt }",
     "[IO.File]::WriteAllText(\"$PWD/io1.txt\", 'x'); [System.IO.File]::Copy(\"$PWD/a.txt\", \"$PWD/io2.txt\"); [IO.File]::Delete(\"$PWD/b.txt\")",
     "(Get-Content a.txt) -replace 'one', '1' | Set-Content a.txt; (Get-Content b.txt).Replace('four', '4') | Out-File b.txt",
@@ -703,6 +730,11 @@ REAL_POWER = [
     "$s = Get-Content a.txt -Raw; $s | Out-File -Encoding utf8 -FilePath \"$((Get-Location).Path)/raw.txt\"",
     "'a.txt', 'b.txt' | ForEach-Object { Add-Content -LiteralPath $_ 'x' }; 'b.txt' | Remove-Item; Get-Item a.txt | Rename-Item -NewName z.txt",
     "$x = if ($true) { 'c1.txt' } else { 'c2.txt' }; 'x' > $x; 'x' > $(if ($false) { 'c3.txt' } else { 'c4.txt' })",
+    "[CmdletBinding()]\nparam([ValidateNotNull()][string]$n = 'at')\n'x' > $n; [ValidateNotNull()][string]$m = 'au'; 'x' *> $m",
+    "\"'x' > ran\" > s.ps1; & ./s.ps1; Rename-Item ran ran2; . ./s.ps1; pwsh -NoProfile -Command { 'x' > blk }",
+    "$i = 0; do { 'x' > \"do$i\"; $i++ } while ($i -lt 2); do { 'x' > \"un$i\"; $i++ } until ($i -gt 3)",
+    "trap { 'x' > trapped; continue }; try { throw 'no' } catch { 'x' > caught }; throw 'no'; 'x' > behind",
+    "using namespace System.IO; function two { process { 'x' > \"$_.two\" } }; 'a1', 'a2' | two; filter three { 'x' > \"$_.three\" }; 'b1' | three",
 ]
 
 
