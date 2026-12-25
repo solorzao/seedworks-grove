@@ -1117,10 +1117,13 @@ function begun(slug) {
   const s = studio.game[slug];
   return s.stopped || underWay(slug) ? [] : s.tickets.list.filter((t) => BEGUN.includes(t.stage)).map((t) => t.id);
 }
+/* The numbers of the requests that the person replaced. The newer one names the old one too, and that counts while the
+   file of the old one cannot be read. */
+const replacedIn = (s) => s.requests.list.flatMap((r) => [r.status === "superseded" ? r.id : "", ["approved", "superseded"].includes(r.status) ? r.supersedes : ""]).filter(Boolean);
 /* Tickets whose file says "blocked", and that wait for nobody: the person gave them up, or the experiment that they
    belong to, or their request was replaced. */
 function putAside(s) {
-  const over = [...s.requests.list.filter((r) => r.status === "superseded"), ...s.experiments.list.filter((e) => e.status === "abandoned")].map((x) => x.id);
+  const over = [...replacedIn(s), ...s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id)];
   return s.tickets.list.filter((t) => t.stage === "blocked" && (t.given_up || over.includes(t.request_ref) || over.includes(t.experiment_ref)));
 }
 /* Tickets that cannot go on without a word of the person. While the work on the game goes on, its agents try first. */
@@ -1138,13 +1141,20 @@ function leftIn(slug) {
   const s = studio.game[slug];
   return s.stopped || underWay(slug) ? [] : s.experiments.list.filter((x) => x.stalled && !x.problem && !x.changed);
 }
+/* What the server says of damaged tickets: some of it stands beside the tickets, and some beside the requests that name them. */
+const damagedTickets = (s) => [...s.tickets.problems, ...s.requests.problems];
 /* Tickets that the person plays: [the ticket, what else of the same wish is still to be built, whether any of it was
-   built, whether there was anything else]. All that came from no request and no experiment counts as one wish. */
+   built, whether there was anything else]. All that came from no request and no experiment counts as one wish. Of a ticket
+   in a damaged file nobody knows whether it is built, so it is still to be built. Only its number is known: its request
+   names it, or the server does. */
 function playtests(slug) {
   const s = studio.game[slug], aside = putAside(s), sameWish = (t, x) => t.request_ref ? x.request_ref === t.request_ref : !x.request_ref && !x.experiment_ref;
+  const known = [...s.tickets.list.map((t) => t.id), ...s.requests.list.flatMap((r) => r.tickets)];
+  const lost = damagedTickets(s).map((p) => p.split(":")[0]).filter((id) => /^T-\d+$/.test(id) && !known.includes(id));
   return s.stopped ? [] : s.tickets.list.filter((t) => t.kind === "playtest" && ["backlog", "ready"].includes(t.stage)).map((t) => {
-    const wish = s.tickets.list.filter((x) => x.kind !== "playtest" && sameWish(t, x));
-    return [t, wish.filter((x) => x.stage !== "done" && !aside.includes(x)), wish.some((x) => x.stage === "done"), wish.length > 0];
+    const all = s.tickets.list.filter((x) => sameWish(t, x)), wish = all.filter((x) => x.kind !== "playtest"), r = requestOf(slug, t.request_ref);
+    const unread = r ? r.tickets.filter((id) => !all.some((x) => x.id === id)) : lost;
+    return [t, [...wish.filter((x) => x.stage !== "done" && !aside.includes(x)), ...unread.map((id) => ({ id }))], wish.some((x) => x.stage === "done"), wish.length > 0];
   });
 }
 const toPlay = (slug) => playtests(slug).filter(([, rest, built, more]) => !rest.length && (built || !more)).map(([t]) => t);  // when all else of a wish was given up, there is nothing to play
@@ -1158,6 +1168,9 @@ const unsureOf = () => [...(studio.studio.problems.length ? ["the studio"] : [])
    lost with all that is in it. */
 const RECORD = { T: ["ticket ", "tickets/", ".md"], R: ["request ", "requests/", ".json"], E: ["experiment ", "experiments/", ".json"] };
 const STRAY = /file name must look like/;
+/* The map is worked out from the tickets and requests that can be read. */
+const halfKnown = (s) => [s.tickets, s.requests].some((x) => x.problems.some((p) => !STRAY.test(p)));
+const MAY_BE_FURTHER = "Not every ticket and request of this game can be read, so a part may be further than it says here.";
 function damaged(slug) {
   const s = stateOf(slug), g = gameOf(slug), found = new Map(), strays = {}, said = [];
   const add = (list, name, file) => {
@@ -1749,7 +1762,7 @@ function gateStop(w) {
   const s = stateOf(w.game), n = stageNumber(w.id), known = listed(w.game);
   return { key: keyOf(w), w, icon: "i-flag", kind: "Gate of stage " + n, game: w.title, slug: w.game, title: "Is stage " + n + " done?", text: known ? stageTitle(w.id) : "The studio has no game with this short name.", go: "Decide",
     shows: [w, known, whatGame(w.game), s && s.gates.stages[w.id], s && s.map.problems, s && s.map.rows.filter((r) => r.stage === w.id).map((r) => [r.title, r.needed, r.state]),
-      s && s.checks.controls.map((c) => [c.id, c.status, c.summary, outOfDate(s, c)]), s && s.checks.problems, s && s.checks.bugs], card: gateCard };
+      s && s.checks.controls.map((c) => [c.id, c.status, c.summary, outOfDate(s, c)]), s && s.checks.problems, s && s.checks.bugs, s && halfKnown(s)], card: gateCard };
 }
 /* What speaks for a yes and what against it, in a few words, right beside the buttons. true: for it, false: against it,
    null: open. What speaks against it comes first. Only when all of it speaks for a yes is that button the green one: else
@@ -1819,7 +1832,7 @@ function gateCard({ w, shows }) {
   const against = el("ul", "weigh", facts.map(([ok, words]) => tick(ok, words)), tick(null, "Is it fun? You say"));
   against.setAttribute("aria-label", "What speaks for it and what against it");
   const controls = s ? s.checks.controls : [], name = asks, old = controls.filter((c) => outOfDate(s, c)), ran = controls.filter((c) => c.status === "pass" && !old.includes(c)), bad = controls.filter((c) => c.status === "fail"), not = controls.filter((c) => !ran.includes(c) && !bad.includes(c) && !old.includes(c));
-  const at = controls.map((c) => c.ts).filter(Boolean).sort()[0], needed = rows.filter((r) => r.needed === "yes"), bugs = s ? s.checks.bugs : 0, damage = (words) => el("p", "small", words, " ", button("link small", "paste/map/" + slug, (e) => mendPanel(e.currentTarget, slug), "What to paste"));
+  const at = controls.map((c) => c.ts).filter(Boolean).sort()[0], needed = rows.filter((r) => r.needed === "yes"), bugs = s ? s.checks.bugs : 0;
   return [
     band(gateStop(w), w.ts ? () => "waiting since " + when(w.ts) : "", el("p", "sub", listed(slug) ? stageTitle(gate) + "." : "")),
     el("div", "now-body",
@@ -1834,9 +1847,9 @@ function gateCard({ w, shows }) {
           ran.length > 2 ? tick(true, (ran.length === controls.length ? "All " : "") + ran.length + " checks passed", el("small", "", ran.map(name).join(". ") + ".")) : ran.map((c) => tick(true, name(c)))],
           [ran.some(notStarted) ? tick(null, "Whether it starts in Godot") : null, old.map((c) => tick(null, name(c), el("small", "", timed("", () => "Passed " + atTime(c.ts)), ", but a file is damaged now."))),
             not.map((c) => tick(null, name(c), c.status === "skipped" ? el("small", "f", "Skipped: " + checkSays(c)) : null)), tick(null, el("b", "", "Whether it is fun."), " No check can say that. You can.")], "Nothing on this computer yet."),
-        s.map.problems.length ? part("The parts of this stage", damage("They cannot be shown, because the map of this game is damaged. So nobody can see here what is still open."))
+        s.map.problems.length ? part("The parts of this stage", damage("card/" + slug, slug, "They cannot be shown, because the map of this game is damaged. So nobody can see here what is still open."))
           : rows.length ? el("section", "", el("h3", "split", "The parts of this stage", needed.length ? el("small", "num", needed.filter(settled).length + " of " + needed.length + " needed done") : null),
-            el("ul", "parts-of", rows.map((r) => el("li", r.needed === "yes" ? "" : "off", el("span", "", r.title), stateChip(r)))), el("p", "soft small", "Unfinished parts do not stop the gate.")) : null) : null,
+            el("ul", "parts-of", rows.map((r) => el("li", r.needed === "yes" ? "" : "off", el("span", "", r.title), stateChip(r)))), halfKnown(s) ? damage("card/" + slug, slug, MAY_BE_FURTHER) : null, el("p", "soft small", "Unfinished parts do not stop the gate.")) : null) : null,
       SLUG.test(slug) ? el("div", "note", label, note) : null),
     foot(SLUG.test(slug) ? row : null, SLUG.test(slug) ? against : null)];  // no button that is always refused
 }
@@ -2117,6 +2130,7 @@ function mendCard({ list, quiet }) {
     foot(el("div", "decide", part("Have it mended", command(text, pasteIt(), "Copy", " first"))), null, " still")];
 }
 /* The same in the panel, for one game: it is asked for from where something cannot be shown. */
+const damage = (key, slug, words) => el("p", "small", words, " ", button("link small", "paste/" + key, (e) => mendPanel(e.currentTarget, slug), "What to paste"));
 function mendPanel(from, slug) {
   const d = damaged(slug), [what, text] = mendBody([d]);
   openPanel(from, asText(damageWords([d])), null, what, part("Have it mended", command(text, pasteIt())));
@@ -2162,9 +2176,10 @@ function became({ key, slug, w, id = w && w.id, tickets }) {
   if (!w && s && s.stopped) return { head: "This game is stopped" };
   if (tickets) {
     /* What is said of another ticket, or of a copy under another name, may stay so for good. But one that is not in the list may be in what is damaged. */
-    const hurt = (t) => s.tickets.problems.some((p) => p.startsWith(t + ":") || !s.tickets.list.some((x) => x.id === t));
+    const hurt = (t) => damagedTickets(s).some((p) => p.startsWith(t + ":") || !s.tickets.list.some((x) => x.id === t));
     const blocked = key.startsWith("blocked/"), play = key.startsWith("play/");
-    return s && !play && underWay(slug) ? { head: "Claude Code is at work on this game now" } : !s || tickets.some(hurt) ? { lost: true }
+    const unread = () => play && playtests(slug).some(([t, rest]) => tickets.includes(t.id) && rest.some((x) => !x.stage));  // another ticket of the same wish cannot be read
+    return s && !play && underWay(slug) ? { head: "Claude Code is at work on this game now" } : !s || tickets.some(hurt) || unread() ? { lost: true }
       : { head: blocked ? "Nothing is blocked any more" : play ? "This does not wait to be played any more" : tickets.length === 1 ? "This ticket does not wait any more" : "These tickets do not wait any more" };
   }
   if (w && w.kind === "gate") {
@@ -2173,7 +2188,7 @@ function became({ key, slug, w, id = w && w.id, tickets }) {
   }
   if (w && w.kind === "request") {
     const r = requestOf(slug, w.id);
-    if (!r || (r.status === "draft" && r.ready)) return away(w.id, (x) => x.requests.problems);
+    if (!r || (r.status === "draft" && (r.ready || s.problems.length))) return away(w.id, (x) => [...x.requests.problems, ...x.problems]);  // without game.json no draft can be judged
     return r.status === "approved" ? { did: "approved " + r.id, head: r.id + " was approved", ts: r.decided } : r.status === "rejected" ? { by: r.by, did: "rejected " + r.id, ts: r.decided }
       : r.status === "superseded" ? { head: r.id + " was replaced by a newer request" } : { head: r.id + " is not ready for your yes any more", text: "Still missing: " + missing(r).join(", ") + "." };
   }
@@ -2366,7 +2381,7 @@ function nextStep() {
   if (s.stopped) return say("Stopped", stoppedBy() === "human" ? "You stopped this game" : "This game is stopped", "The gate of stage " + n + " was decided with a stop. Everything is kept.", "Look",
     el("p", "", "If you change your mind, ask for this gate again."), commandButton("btn", "next/again", "Ask for the gate again", "gate", slug, stage));
   if (!stage) return say("Finished", "Play it, or show it to somebody", "All four stages are approved. You can still ask for something new.", "Look", null, commandButton(go, "next/play", "Play the game", "play", slug), commandButton("btn", "next/ask", "Ask for something", "ask", slug));
-  if ([s.tickets, s.requests].some((x) => x.problems.some((p) => !STRAY.test(p)))) return null;
+  if (halfKnown(s)) return null;
   const { state: gate, by, note, ts } = s.gates.stages[stage] || {}, since = s.recent.filter((e) => e.ts > ts), part = map.rows.find((r) => r.id === map.next), mine = map.rows.filter((r) => r.stage === stage);
   const untold = since.length < s.recent.length && !since.some((e) => /^(request|experiment|ticket)\.created$/.test(e.type));  // nothing came of it yet: then what the person has just said goes before a part of the map
   if (gate === "rejected" && (untold || !(part && part.stage === stage))) return busy ? null : say("The gate of stage " + n, "Stage " + n + " was sent back", note ? (by === "human" ? "Your note: " : "The note: ") + cut(note, 240) : SENT_BACK, "Look",
@@ -2655,12 +2670,13 @@ const folded = {};  // "slug/stage": true or false, once the person (and not thi
 const NAMES_OPEN_WORK = ["in progress", "decide later", "not needed", "done for this stage"];  // where game_map.py show names open work
 section("map", () => {
   const s = state();
-  return s && { slug: selected, map: Object.assign({}, s.map, { next: (nextStep() || {}).on || null }), stage_now: s.stage_now, stopped: s.stopped, gates: s.gates.stages, stages: studio.stages, folded };  // the mark is for what the page itself suggests
+  return s && { slug: selected, map: Object.assign({}, s.map, { next: (nextStep() || {}).on || null }), half: halfKnown(s), stage_now: s.stage_now, stopped: s.stopped, gates: s.gates.stages, stages: studio.stages, folded };  // the mark is for what the page itself suggests
 }, (d) => {
   const rows = d.map.rows, count = (f) => rows.filter(f).length;
   const top = el("div", "top", heading("map", "The game map", "h3"), rows.length ? el("span", "aside num", plural(rows.length, "part")) : null);
   if (d.map.problems.length) return [top, faults(d.map.problems, d.slug)];
   return [top,
+    d.half ? damage("map/" + d.slug, d.slug, MAY_BE_FURTHER) : null,
     d.map.has_file ? null : el("p", "small", "This game has no map of its own yet. The first mark makes it."),
     el("ul", "tally num", [["needed", (r) => r.needed === "yes"], ["marked done", settled], ["to decide later", (r) => r.needed === "later"], ["not needed", (r) => r.needed === "no"]]
       .map(([word, f]) => el("li", "", el("b", "", count(f)), " " + word))),
@@ -2698,7 +2714,7 @@ const isOpen = (t) => !["done", "blocked"].includes(t.stage) && t.kind !== "play
 const LANES = { backlog: "Backlog", ready: "Ready", building: "Building", review: "Review", qa: "QA", done: "Done", blocked: "Blocked" };
 section("work", () => {
   const s = state();
-  return s && { slug: selected, tickets: s.tickets, put: putAside(s).map((t) => t.id), blocked: blockedIn(selected).map((t) => t.id), play: toPlay(selected).map((t) => t.id), replaced: s.requests.list.filter((r) => r.status === "superseded").map((r) => r.id),
+  return s && { slug: selected, tickets: s.tickets, put: putAside(s).map((t) => t.id), blocked: blockedIn(selected).map((t) => t.id), play: toPlay(selected).map((t) => t.id), replaced: replacedIn(s),
     givenUp: s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id), agents: agents().map(({ role, agent_type, project, ticket, since, quiet, last }) => ({ role, agent_type, project, ticket, since, quiet: !!quiet, last: quiet ? last : "" })),
     unstarted: underWay(selected) ? [] : unstarted(selected), begun: begun(selected), lost: quietSince(selected), goingOn: !s.stopped && !atWork(selected) ? goingOn(selected) : "", open: s.tickets.list.some(isOpen),
     titles: studio.games.map((g) => [g.slug, g.title]) };

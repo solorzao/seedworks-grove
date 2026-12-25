@@ -375,7 +375,7 @@ class TestPageFile(unittest.TestCase):
         """No click decides these, so the page has only the game's own record to go by. One whose file cannot be read may come back."""
         became = self.made("became")
         for words in ('if (!w && s && s.stopped) return { head: "This game is stopped" };',
-                      's && !play && underWay(slug) ? { head: "Claude Code is at work on this game now" } : !s || tickets.some(hurt) ? { lost: true }',  # hurt: TestWhichTicketIsDamaged
+                      's && !play && underWay(slug) ? { head: "Claude Code is at work on this game now" } : !s || tickets.some(hurt) || unread() ? { lost: true }',  # hurt: TestWhichTicketIsDamaged
                       'blocked ? "Nothing is blocked any more" : play ? "This does not wait to be played any more" : ',
                       'if (!w && ["approved", "ran"].includes(x.status)) return { by: x.by, did: "said yes to the plan of " + id };',  # and by whom
                       'x.status === "abandoned" ? { head: x.id + " was given up" }'):
@@ -558,8 +558,9 @@ class TestPageFile(unittest.TestCase):
         nothing said that only the person can go on now."""
         made = self.made("playtests")
         self.assertIn('t.kind === "playtest" && ["backlog", "ready"].includes(t.stage)', made)
-        self.assertIn('const wish = s.tickets.list.filter((x) => x.kind !== "playtest" && sameWish(t, x));', made)
-        self.assertIn('return [t, wish.filter((x) => x.stage !== "done" && !aside.includes(x)), wish.some((x) => x.stage === "done"), wish.length > 0];', made)  # what of it is not built yet, whether anything is, and whether there was anything else
+        self.assertIn('const all = s.tickets.list.filter((x) => sameWish(t, x)), wish = all.filter((x) => x.kind !== "playtest"), ', made)
+        # what of it is not built yet or cannot be read (TestWhichTicketIsDamaged), whether anything is, and whether there was anything else
+        self.assertIn('return [t, [...wish.filter((x) => x.stage !== "done" && !aside.includes(x)), ...unread.map((id) => ({ id }))], wish.some((x) => x.stage === "done"), wish.length > 0];', made)
         self.assertIn("sameWish = (t, x) => t.request_ref ? x.request_ref === t.request_ref : !x.request_ref && !x.experiment_ref;", made)
         # nothing was built for a wish whose other tickets were all given up: the page asked to have it played, and said "This is built" beside "0 done"
         self.assertIn("\nconst toPlay = (slug) => playtests(slug).filter(([, rest, built, more]) => !rest.length && (built || !more)).map(([t]) => t);", self.page)
@@ -591,8 +592,9 @@ class TestPageFile(unittest.TestCase):
         """Its file says "blocked" too: the person gave it up, or the experiment that it belongs to, or replaced its request."""
         aside = self.made("putAside")
         self.assertIn('t.stage === "blocked" && (t.given_up || over.includes(t.request_ref) || over.includes(t.experiment_ref))', aside)
-        self.assertIn('const over = [...s.requests.list.filter((r) => r.status === "superseded"), ...s.experiments.list.filter((e) => e.status === "abandoned")].map((x) => x.id);', aside)
+        self.assertIn('const over = [...replacedIn(s), ...s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id)];', aside)
         work = self.section("work")
+        self.assertIn("replaced: replacedIn(s),", work)  # the drawer says why, by the same rule
         self.assertIn('stuck = blocked.filter((t) => !d.put.includes(t.id))', work)
         self.assertIn('stage === "blocked" ? stuck.length : ', work)  # not on the pile either
         self.assertIn('plural(list.length, "ticket") + (put ? ", " + put + " of them put aside" : "")', work)
@@ -812,6 +814,20 @@ class TestPageFile(unittest.TestCase):
                         "They choose where to begin, and nothing is built before their yes. "):
             self.assertIn(promise, gate)
 
+    def test_a_part_may_be_further_than_the_map_says(self):
+        """The map is worked out from the tickets and requests that can be read. "Not started" stood on the gate card for work that was
+        done, and nothing beside it said that a file is damaged."""
+        self.assertIn("\nconst halfKnown = (s) => [s.tickets, s.requests].some((x) => x.problems.some((p) => !STRAY.test(p)));\n", self.page)
+        self.assertIn('halfKnown(s) ? damage("card/" + slug, slug, MAY_BE_FURTHER) : null, ', self.made("gateCard"))
+        self.assertIn("s && halfKnown(s)], card: gateCard };", self.made("gateStop"))  # so an open card says that something changed
+        drawer = self.section("map")
+        self.assertIn("half: halfKnown(s), ", drawer)
+        self.assertIn('d.half ? damage("map/" + d.slug, d.slug, MAY_BE_FURTHER) : null,', drawer)
+
+    def test_a_draft_is_not_judged_without_the_facts_of_the_game(self):
+        """While game.json was half written, the open card said "Still missing: the project facts cannot be read, ... JSON: Expecting"."""
+        self.assertIn('if (!r || (r.status === "draft" && (r.ready || s.problems.length))) return away(w.id, (x) => [...x.requests.problems, ...x.problems]);', self.made("became"))
+
     def test_nothing_is_suggested_while_the_history_of_the_game_is_missing(self):
         """Without the log every stage is open again: the page suggested the gate of stage 1 for a game in stage 2."""
         step = self.made("nextStep")
@@ -822,7 +838,7 @@ class TestPageFile(unittest.TestCase):
         """After a yes to the first stage the page led past the plan, after a no it went on to the next stage, and a stage in
         which all was done had its gate in a pale line below a part of the next one."""
         step = self.made("nextStep")
-        steps = ["if (s.stopped) return", "if (!stage) return", "if ([s.tickets, s.requests].some((x) => x.problems.some((p) => !STRAY.test(p)))) return null;",
+        steps = ["if (s.stopped) return", "if (!stage) return", "if (halfKnown(s)) return null;",
                  'if (gate === "rejected" && (untold || !(part && part.stage === stage))) return',
                  'if (stage === "slice" && ![s.tickets, s.requests].some((x) => x.list.length)) return',
                  "if (!part || (mine.some(settled) && !mine.some((r) => LEFT_TO_DO.includes(r.state)))) return", 'NEXT_BUTTON[part.state] || ["Start that", "start"]']
@@ -1222,13 +1238,15 @@ class TestWhichTicketIsDamaged(ViewBase):
     def test_a_card_about_tickets_finds_its_own_in_what_the_server_says(self):
         """The card waits for a ticket that cannot be read. It waited for good when a copy of a ticket's file lay in the folder, or
         another ticket was damaged, and said so of a ticket that was done."""
-        self.assertIn('\n    const hurt = (t) => s.tickets.problems.some((p) => p.startsWith(t + ":") || !s.tickets.list.some((x) => x.id === t));\n', PAGE.read_text(encoding="utf-8"))
+        self.assertIn("\nconst damagedTickets = (s) => [...s.tickets.problems, ...s.requests.problems];\n", PAGE.read_text(encoding="utf-8"))
+        self.assertIn('\n    const hurt = (t) => damagedTickets(s).some((p) => p.startsWith(t + ":") || !s.tickets.list.some((x) => x.id === t));\n', PAGE.read_text(encoding="utf-8"))
 
         def hurt():
             """The same rule, for what the server says now."""
-            got = self.demo()["tickets"]
-            listed = [t["id"] for t in got["list"]]
-            return [t for t in ("T-0001", "T-0002", "T-0003", "T-0004", "T-0005", "T-0006") if any(p.startswith(t + ":") or t not in listed for p in got["problems"])]
+            got = self.demo()
+            listed = [t["id"] for t in got["tickets"]["list"]]
+            return [t for t in ("T-0001", "T-0002", "T-0003", "T-0004", "T-0005", "T-0006")
+                    if any(p.startswith(t + ":") or t not in listed for p in got["tickets"]["problems"] + got["requests"]["problems"])]
         folder = self.game / "tickets"
         folder.mkdir(exist_ok=True)
         for n in range(1, 7):
@@ -1243,6 +1261,65 @@ class TestWhichTicketIsDamaged(ViewBase):
         self.assertEqual(hurt(), ["T-0001", "T-0002", "T-0003", "T-0004"])
         with mock.patch("studio_view._tickets", side_effect=OSError("locked")):  # nor any of them
             self.assertEqual(len(hurt()), 6)
+
+    def test_a_ticket_whose_file_is_gone_is_damaged_while_its_request_names_it(self):
+        """"Nothing is blocked any more" stood on the open card when the file of the blocked ticket was taken away."""
+        self.approved()
+        self.ticket_path("T-0001").unlink()
+        got = self.demo()
+        self.assertEqual((got["tickets"]["problems"], [t["id"] for t in got["tickets"]["list"]]), ([], ["T-0002"]))
+        self.assertIn("T-0001 does not exist", " ".join(got["requests"]["problems"]))  # it is told there alone
+
+    def test_nothing_is_called_built_while_a_ticket_of_the_same_wish_cannot_be_read(self):
+        """"This is built" stood above the ticket to play. The file of another one, that nobody had built yet, was damaged."""
+        page = PAGE.read_text(encoding="utf-8")
+        made = page.split("\nfunction playtests(")[1].split("\n}\n")[0]
+        for line in ("const known = [...s.tickets.list.map((t) => t.id), ...s.requests.list.flatMap((r) => r.tickets)];",
+                     'const lost = damagedTickets(s).map((p) => p.split(":")[0]).filter((id) => /^T-\\d+$/.test(id) && !known.includes(id));',
+                     "const unread = r ? r.tickets.filter((id) => !all.some((x) => x.id === id)) : lost;"):
+            self.assertIn(line, made)
+        # and the open card of the one to play does not say that it is over
+        self.assertIn("const unread = () => play && playtests(slug).some(([t, rest]) => tickets.includes(t.id) && rest.some((x) => !x.stage));", page)
+
+        def unread(tid):
+            """The same rule, for what the server says now."""
+            got = self.demo()
+            tickets, asked = got["tickets"]["list"], {r["id"]: r["tickets"] for r in got["requests"]["list"]}
+            ref = next(t["request_ref"] for t in tickets if t["id"] == tid)
+            known = [t["id"] for t in tickets] + sum(asked.values(), [])
+            return ([t for t in asked[ref] if t not in [x["id"] for x in tickets if x["request_ref"] == ref]] if ref in asked else
+                    [t for t in (p.split(":")[0] for p in got["tickets"]["problems"] + got["requests"]["problems"]) if re.search(r"^T-\d+$", t) and t not in known])
+        self.approved()  # T-0001 is for a builder, and T-0002 is to be played
+        for tid in ("T-0003", "T-0004"):  # these two came from no request
+            self.ticket_path(tid).write_text("---\nid: %s\nkind: %s\nstage: ready\n---\n" % (tid, "code" if tid == "T-0003" else "playtest"), encoding="utf-8")
+        self.assertEqual((unread("T-0002"), unread("T-0004")), ([], []))
+        builders = [self.ticket_path(tid) for tid in ("T-0001", "T-0003")]
+        for text in ("", "Only words.\n", "---\nid: T-0001\nsta"):  # nothing in it, or only a part of it is written
+            builders[0].write_text(text, encoding="utf-8")
+            self.assertEqual((unread("T-0002"), unread("T-0004")), (["T-0001"], []), text)
+        for path in builders:
+            path.unlink()
+        self.assertEqual(unread("T-0002"), ["T-0001"])
+        for path in builders:
+            path.mkdir()  # nothing can read it
+        self.assertEqual((unread("T-0002"), unread("T-0004")), (["T-0001"], ["T-0003"]))
+
+    def test_the_newer_request_names_the_one_that_it_replaced(self):
+        """The file of the old one was damaged, and the tickets that were put aside with it stood on the path as blocked."""
+        self.assertIn('\nconst replacedIn = (s) => s.requests.list.flatMap((r) => [r.status === "superseded" ? r.id : "", ["approved", "superseded"].includes(r.status) ? r.supersedes : ""]).filter(Boolean);\n', PAGE.read_text(encoding="utf-8"))
+
+        def replaced():
+            """The same rule, for what the server says now."""
+            asked = self.demo()["requests"]["list"]
+            return {i for r in asked for i in (r["id"] if r["status"] == "superseded" else "", r["supersedes"] if r["status"] in ("approved", "superseded") else "") if i}
+        first = self.approved()
+        second = self.approved("darker", supersedes=first)
+        self.fill(self.new("darker still"), supersedes=second)  # a draft replaces nothing yet
+        self.assertEqual(replaced(), {first})
+        self.put(first, self.path(first).read_text(encoding="utf-8")[:300])
+        self.assertEqual(replaced(), {first})
+        self.path(first).unlink()
+        self.assertEqual(replaced(), {first})
 
 
 if __name__ == "__main__":
