@@ -41,7 +41,6 @@ import request as request_tool  # noqa: E402
 import request_schema  # noqa: E402
 import studio_events  # noqa: E402
 import ticket  # noqa: E402
-import worktree  # noqa: E402
 
 SLUG_RE = studio_events.SLUG_RE  # what a route accepts as a game
 MAX_TEXT = 4000    # characters of one text
@@ -323,34 +322,19 @@ def _map(dir_, studio_map, map_problems, requests, tickets):
 NO_TICKETS = {"problems": [], "by_stage": {}, "list": []}
 
 
-def _in_copy(copy, tid, stage):
-    """The stage of a ticket in its builder's worktree (C12) when it is further on there, else "".
-
-    A builder moves its ticket inside the worktree. The game's own file says so only once the branch is merged.
-    """
-    try:
-        text = records.read_text(copy / "tickets" / (tid + ".md"))
-    except OSError:  # most tickets have no worktree
-        return ""
-    there = records.split_front_matter(text)[0].get("stage", "").strip().lower()
-    order = ticket.STAGES.index
-    return there if there in ticket.STAGES and stage in ticket.STAGES and order(there) > order(stage) else ""
-
-
 def _tickets(dir_, tickets):
     """Every ticket file, by its own `stage` line (not by the event log).
 
     `ticket.py list` shows a file whose name is no ticket id, and every other tool passes over it.
+
+    in_copy is always "". In Studio a builder moves its ticket in its own copy of the game (C12). Here the game's own folder
+    alone holds the stage (tools/worktree.py), and what a copy says can be an old one: a ticket that QA sent back to
+    building was told as being in QA.
     """
     out = []
     problems = ["%s: file name must look like T-0001.md" % p.name for p in sorted((dir_ / "tickets").glob("T-*.md"))
                 if not records.is_ticket_id(p.stem)]
     by_stage = {stage: 0 for stage in ticket.STAGES}
-    copies = str(worktree.worktree_path(dir_, ""))  # and then the ticket's id
-    try:  # the copy of a game in the studio holds the game where the studio has it; a game elsewhere is all there is in its copy
-        inside = dir_.resolve().relative_to(fc.studio_root())
-    except ValueError:
-        inside = ""
     for tid, text in tickets.items():
         if isinstance(text, OSError):
             problems.append("tickets/%s.md cannot be read: %s" % (tid, _text(str(text), 300)))
@@ -367,7 +351,7 @@ def _tickets(dir_, tickets):
         out.append({"id": tid, "title": _text(meta.get("title", "")), "stage": _text(stage, 60),
                     "kind": _text(meta.get("kind", ""), 60), "request_ref": _text(meta.get("request_ref", ""), 60),
                     "experiment_ref": _text(meta.get("experiment_ref", ""), 60),
-                    "part": _text(meta.get("part", ""), 60), "in_copy": _in_copy(Path(copies + tid) / inside, tid, stage)})
+                    "part": _text(meta.get("part", ""), 60), "in_copy": ""})
     return {"problems": problems, "by_stage": by_stage, "list": out}
 
 

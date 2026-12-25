@@ -130,7 +130,7 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(json.loads(stages), [s for s in ticket.STAGES if s not in ("backlog", "ready", "done", "blocked")])
         begun = self.page.split("\nfunction begun(")[1].split("\n}\n")[0]
         self.assertIn("return s.stopped || atWork(slug) ? [] : ", begun)
-        self.assertIn("BEGUN.includes(t.in_copy || t.stage)", begun)  # a builder moves its ticket in its own copy of the game
+        self.assertIn("BEGUN.includes(t.stage)", begun)
         work = self.page.split('\nsection("work"')[1].split("\n});\n")[0]
         for words in ("begun: begun(selected)", "nobody is working on it now. ", "nobody is working on them now. ", "to go on with "):
             self.assertIn(words, work)

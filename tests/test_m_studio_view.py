@@ -137,13 +137,8 @@ class TestGames(ViewBase):
         brief = self.game / "docs" / "gates" / "concept-brief.md"
         brief.parent.mkdir(parents=True, exist_ok=True)
         brief.write_text("# Read me", encoding="utf-8")
-        copy = worktree.worktree_path(self.game, "T-0001") / "tickets"
-        copy.mkdir(parents=True)
-        (copy / "T-0001.md").write_text(self.ticket_path("T-0001").read_text(encoding="utf-8").replace("backlog", "review"), encoding="utf-8")
         before, real = self.build(), Path.open
-        self.assertEqual(before["game"]["demo"]["tickets"]["list"][0]["in_copy"], "review")
-        for name in ("studio.json", rid + ".json", self.game.name + "/tickets/T-0001.md", copy.parent.name + "/tickets/T-0001.md",
-                     "game-map.json", "concept-brief.md"):
+        for name in ("studio.json", rid + ".json", self.game.name + "/tickets/T-0001.md", "game-map.json", "concept-brief.md"):
             refused = []
 
             def twice_refused(path, *a, **kw):
@@ -580,28 +575,17 @@ class TestTicketsAndRequests(ViewBase):
         self.assertEqual(got["problems"], ["T-0003: its stage is 'nowhere', which is not a stage", "T-0004: it has no front "
                                            "matter (the lines at its top), so it is counted in the backlog"])
 
-    def test_a_ticket_that_its_builder_moved_in_the_worktree(self):
-        """C12: the builder moves its ticket there. It counts here once the branch is merged, and until then it is said."""
+    def test_the_stage_that_a_tickets_copy_has_does_not_count(self):
+        """C12: tools/worktree.py keeps the stage in the game's own folder. `update` brings what was committed there into the
+        copy, and when QA then sends the ticket back, the copy still says that it is in QA."""
         ticket.new_ticket(self.game, "Draw it", acceptance=["- [ ] a"], out_of_scope=["- b"])
-        copy = self.game.parent / ".worktrees" / "demo-T-0001"
+        self.call(ticket.move_ticket, self.game, "T-0001", "qa")
+        copy = worktree.worktree_path(self.game, "T-0001")
         shutil.copytree(self.game, copy)
-        self.assertEqual(self.demo()["tickets"]["list"][0]["in_copy"], "")
-        self.call(ticket.move_ticket, copy, "T-0001", "ready")
+        self.call(ticket.move_ticket, self.game, "T-0001", "building")
         got = self.demo()["tickets"]
-        self.assertEqual((got["by_stage"]["backlog"], got["list"][0]["stage"], got["list"][0]["in_copy"]), (1, "backlog", "ready"))
-        self.call(ticket.move_ticket, self.game, "T-0001", "ready")
-        self.assertEqual(self.demo()["tickets"]["list"][0]["in_copy"], "")
-
-    def test_the_copy_of_a_game_in_the_studio_holds_it_where_the_studio_has_it(self):
-        """Such a copy is one of the studio's own repository: games/.worktrees/demo-T-0001/games/demo."""
-        ticket.new_ticket(self.game, "Draw it", acceptance=["- [ ] a"], out_of_scope=["- b"])
-        home, copy = self.root / "games" / "demo", self.root / "games" / ".worktrees" / "demo-T-0001"
-        shutil.copytree(self.game, home)
-        shutil.copytree(self.game, copy / "games" / "demo")
-        self.call(ticket.move_ticket, copy / "games" / "demo", "T-0001", "ready")
-        for path in ("games/demo", str(home)):  # listed by either way to it
-            self.list_games({"slug": "demo", "path": path})
-            self.assertEqual(self.demo()["tickets"]["list"][0]["in_copy"], "ready", path)
+        self.assertEqual((got["by_stage"]["building"], got["by_stage"]["qa"]), (1, 0))
+        self.assertEqual((got["list"][0]["stage"], got["list"][0]["in_copy"]), ("building", ""))
 
     def test_a_ticket_that_lost_its_stage_line_is_said(self):
         (self.game / "tickets").mkdir(exist_ok=True)

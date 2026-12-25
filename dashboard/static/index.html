@@ -687,18 +687,17 @@ const listBroken = () => !studio.games.length && studio.studio.problems.some((p)
 const listed = (slug) => listBroken() || studio.games.some((g) => g.slug === slug);  // false for a gate asked for under a name that is no game's short name, such as its title
 const atWork = (slug) => has(studio.game, slug) && (Object.values(studio.game[slug].agents).some((a) => a.status === "working") || studio.working.some((a) => a.project === slug));
 /* Tickets that wait while no agent is at work on the game. None starts by itself, so the page says how to go on.
-   One to play that is ready is not among them: that is the person's own to do. Nor is one that is further on in its
-   builder's copy of the game: that one waits for the copy to be merged. */
+   One to play that is ready is not among them: that is the person's own to do. */
 function unstarted(slug) {
   const s = studio.game[slug];
-  return s.stopped || atWork(slug) ? [] : s.tickets.list.filter((t) => !t.in_copy && (t.stage === "backlog" || (t.stage === "ready" && t.kind !== "playtest"))).map((t) => t.id);
+  return s.stopped || atWork(slug) ? [] : s.tickets.list.filter((t) => t.stage === "backlog" || (t.stage === "ready" && t.kind !== "playtest")).map((t) => t.id);
 }
 /* Tickets that were begun and are not done, while no agent is at work on the game: its session was closed, or its work
-   ended there. None goes on by itself. A builder moves its ticket in its own copy of the game. */
+   ended there. None goes on by itself. */
 const BEGUN = ["building", "review", "qa"];
 function begun(slug) {
   const s = studio.game[slug];
-  return s.stopped || atWork(slug) ? [] : s.tickets.list.filter((t) => BEGUN.includes(t.in_copy || t.stage)).map((t) => t.id);
+  return s.stopped || atWork(slug) ? [] : s.tickets.list.filter((t) => BEGUN.includes(t.stage)).map((t) => t.id);
 }
 /* Where something is broken that may hold an item for the person: then what waits is not known in full. */
 const unsureOf = () => [...(studio.studio.problems.length ? ["the studio"] : []), ...studio.games.filter((g) => g.unsure).map((g) => g.title)];
@@ -1343,7 +1342,7 @@ section("work", () => {
 }, (d) => {
   const list = d.tickets.list, busy = list.filter((t) => BEGUN.includes(t.stage)), blocked = list.filter((t) => t.stage === "blocked");
   const aside = [["a request you replaced", blocked.filter((t) => d.replaced.includes(t.request_ref))], ["an experiment you gave up", blocked.filter((t) => d.givenUp.includes(t.experiment_ref))]];
-  const stuck = blocked.filter((t) => !aside.some((a) => a[1].includes(t))), copied = list.filter((t) => t.in_copy);
+  const stuck = blocked.filter((t) => !aside.some((a) => a[1].includes(t)));
   const [shown, more] = upTo(5, busy, "busy/" + d.slug, "work", (t) => el("li", "", el("span", "id num", t.id), el("div", "", longText("p", "", t.title || "(no title)", "ticket/" + d.slug + "/" + t.id)), chip(t.stage === "building" ? "doing" : "", t.stage === "building" ? "i-half" : "i-ring", LANES[t.stage])));
   const crew = el("ul", "crew", Object.keys(ROLES).flatMap((role) => {
     const all = d.working.filter((a) => a.role === role).sort((a, b) => (b.project === d.slug) - (a.project === d.slug));  // this game first: two builders can be at work, each on a ticket of its own
@@ -1362,7 +1361,6 @@ section("work", () => {
       return el("li", "lane " + stage, pile, el("div", "", el("b", "", n), el("span", "", LANES[stage])));
     })) : d.tickets.problems.length ? null : el("p", "", "No tickets yet. A ticket is one small piece of work. Tickets appear when you approve a request."),
     shown.length ? el("ul", "tickets", shown) : null, more,
-    copied.length ? el("p", "soft small num", "Moved in a builder's own copy of the game: " + copied.slice(0, 12).map((t) => t.id + " (" + LANES[t.in_copy] + ")").join(", ") + (copied.length > 12 ? " and more." : ".") + " It counts here once that copy is merged.") : null,
     stuck.length ? el("p", "stuck num", icon("i-warn", 16), el("span", "", (stuck.length === 1 ? "1 ticket is blocked: " : stuck.length + " tickets are blocked: ") + stuck.slice(0, 12).map((t) => t.id).join(", ") + (stuck.length > 12 ? " and more." : "."))) : null,
     aside.map(([what, mine]) => mine.length ? el("p", "soft small num", "Put aside with " + what + ": " + mine.slice(0, 12).map((t) => t.id).join(", ") + (mine.length > 12 ? " and more." : ".")) : null),
     d.begun.length ? el("div", "foot", el("p", "num", d.begun.slice(0, 12).join(", ") + (d.begun.length > 12 ? " and more" : "") + (d.begun.length === 1 ? " was begun, and nobody is working on it now. " : " were begun, and nobody is working on them now. ")
