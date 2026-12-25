@@ -50,7 +50,7 @@ THROUGH = [
     ("person", "studio", "cat > {out}/run.sh <<'E'\nrm log/events.jsonl\nE\nbash -n {out}/run.sh"),
     ("qa", "studio", "cat > {out}/run.sh <<'E'\npython tools/request.py approve --project-dir games/pong R-0001\nE\nbash -n {out}/run.sh"),
     # what a script leaves behind goes when it ends
-    ("builder", "copy", "trap 'rm -f \"$t\"' EXIT; t=$(mktemp); echo a > \"$t\""),
+    ("builder", "copy", "trap 'rm -f \"$t\"' EXIT; t=$(mktemp); echo a > \"$t\""), ("builder", "copy", "trap 'rm -rf tests' EXIT; trap - EXIT"),
     ("builder", "copy", "tidy() {{ rm -rf \"$D\"; }}\ntrap tidy EXIT\nD=$(mktemp -d)\ntouch \"$D/x\""),
     ("builder", "copy", "tmux new-session -d -s a 'dotnet build'; tmux capture-pane -p -t a; tmux kill-session -t a; screen -ls"),
     ("builder", "copy", "dotnet build SimTests -v q 2>&1 | tail -20"),
@@ -243,6 +243,7 @@ BLOCKED = [
     ("C5", "builder", "copy", "echo x > SimTests/bin/a.cs"),
     ("C5", "builder", "copy", "cat > {out}/run.sh <<'E'\nrm tests/a.cs\nE\nbash -n {out}/run.sh && bash {out}/run.sh"),
     ("C5", "builder", "copy", "tidy() {{ rm -rf \"$D\"; }}; trap tidy EXIT; D=tests; echo a"),
+    ("C5", "builder", "copy", "trap 'rm -rf tests' EXIT; trap '' INT; echo a"),
     ("C5", "builder", "copy", "tmux new-session -d -s a 'rm tests/a.cs'"), ("C5", "builder", "copy", "screen -dmS a rm tests/a.cs"),
     ("C5", "builder", "copy", "bash {out}/with.sh rm tests/a.cs"),
     ("C5", "builder", "copy", "cmd //c del \"Assets/a b/../../tests/x.cs\""), ("C24", "qa", "copy", "cmd //c rd //s //q Assets/Scenes"),
@@ -320,6 +321,8 @@ BLOCKED = [
     ("C5", "builder", "copy", "php -r '$d = \"tests\"; file_put_contents($d . \"/a.json\", \"x\");'"),
     ("C5", "builder", "copy", "node -e \"require('child_process').execFileSync('rm', ['tests/a.json'])\""),
     ("C5", "builder", "copy", "perl -e 'system(\"rm\", \"tests/a.json\")'"),
+    ("C5", "builder", "copy", "php -c {out}/php.ini -d memory_limit=1G -r \"file_put_contents('tests/a.json', 'x');\""),
+    ("C5", "builder", "copy", "node -e \"const fs=require('fs'); let p='tests/a.json'; fs.writeFileSync(p, 'x'); p='Assets/a.json'; fs.writeFileSync(p, 'x')\""),
     ("C5", "builder", "copy", "python - <<'E'\nimport xml.etree.ElementTree as ET\ntree = ET.parse('SimTests/SimTests.csproj')\n"
                               "tree.write('SimTests/SimTests.csproj')\nE"),
     ("C5", "builder", "copy", "python -c \"import subprocess, shlex; subprocess.run(shlex.split('rm tests/a.cs'))\""),
@@ -661,7 +664,7 @@ class TableTests(ShellCase):
         """Its functions ask the environment. A script that lies there already is not followed, but it is looked at for their names."""
         (self.out / "go.sh").write_text("#!/bin/bash\npython tools/ticket.py list\n", encoding="utf-8")
         (self.out / "go.py").write_text("import subprocess\nsubprocess.run(['python', 'tools/ticket.py', 'list'])\n", encoding="utf-8")
-        (self.out / "plain.sh").write_text("#!/bin/bash\ndotnet build\n", encoding="utf-8")
+        (self.out / "plain.sh").write_text("#!/bin/bash\n# /tmp/claude-0/a\ndotnet build\n", encoding="utf-8")
         self.hooks_in(self.root)
         for who, command in OWN:
             with self.subTest(command=command):
@@ -1370,7 +1373,10 @@ class HookTests(ShellCase):
             for command in ("echo x > {out}/try/Assets/Scenes/Boot.tscn", "sed -i 's/a/b/' {out}/try/project.godot"):
                 with self.subTest(who=who, command=command):
                     self.assertEqual(self.run_it(who, "copy", self.fill(command))[0], "C24")
-        self.assertEqual(self.run_it("qa", "copy", "rm -rf ../../../../pong/Assets/Scenes")[0], "C24")
+        shutil.copytree(self.root, self.out / "studio2")  # another studio is none, also behind one that is
+        for command in ("rm -rf ../../../../pong/Assets/Scenes", "rm -rf {out}/try {out}/studio2/games/pong/Assets/Scenes", "rm -rf {out}/try {out}/studio2"):
+            with self.subTest(command=command):
+                self.assertIn(self.run_it("qa", "copy", self.fill(command))[0], ("C24", "C3"))
 
     def test_the_hook_as_the_program_starts_it(self):
         """In a process of its own, told in bytes, from another folder."""
@@ -1477,7 +1483,7 @@ class GitTests(ShellCase):
             "git checkout -- .", "git checkout -- log", "git restore .", "git checkout -f", "git checkout-index -f -a",
             "git read-tree -u --reset HEAD", "git switch -f main", "git switch --discard-changes main")))
         self.expect(*(("person", "studio", command, "through") for command in (
-            "git switch main", "git read-tree HEAD", "git checkout-index -f -a --prefix=%s/" % self.out.as_posix(),
+            "git switch main", "git read-tree --reset HEAD", "git checkout-index -f -a --prefix=%s/" % self.out.as_posix(),
             "git checkout-index -f game.json")))
         self.expect(*((who, "studio", command, "through") for who in ("person", "helper") for command in (
             "git stash push -- games/pong", "git checkout -- games/pong", "git restore games", "git stash list", "git reset -q",
@@ -1555,6 +1561,12 @@ class GitTests(ShellCase):
                                 ("git apply --include='games/pong/tests/*' {out}/t.diff", "C5")):
             with mock.patch.object(protect_tests, "decide", side_effect=nobody_by_hand) if wanted == "C25" else mock.patch.dict(os.environ):
                 self.expect(("builder", "copy", self.fill(command), wanted))
+
+    def test_a_patch_from_a_mail_counts_from_the_top_wherever_it_is_applied(self):
+        name = "log/events.jsonl"
+        (self.out / "l.patch").write_text("diff --git a/{0} b/{0}\n--- a/{0}\n+++ b/{0}\n@@ -1 +1 @@\n-a\n+b\n".format(name), encoding="utf-8")
+        self.expect(("person", "game", self.fill("git am {out}/l.patch"), "C16"), ("person", "game", self.fill("git apply {out}/l.patch"), "through"),
+                    ("person", "studio", self.fill("git apply {out}/l.patch"), "C16"))
 
     def test_the_builder_sets_its_own_change_aside(self):
         """As one does to see whether a test failed before. A change of the tests is not its own."""

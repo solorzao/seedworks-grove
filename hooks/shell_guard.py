@@ -219,9 +219,10 @@ class Files:
     def thrown_away(self, path):
         """True where somebody only tries something: in no studio, no ticket's copy, and no game but a copy of one that nobody keeps. There
         a folder comes and goes as a whole, with what only Godot writes (C24)."""
-        key = "thrown away", path.rpartition("/")[0]
+        inside = (path if os.path.isdir(path) else path.rpartition("/")[0]) + "/x"
+        key = "thrown away", inside
         if key not in self.answers:
-            p = Path(os.path.realpath(path)) / "x"
+            p = Path(os.path.realpath(inside))
             try:
                 self.answers[key] = not (self.guard.in_the_studio(p) or self.guard.in_a_copy(p)) and self.guard.is_scratch(
                     p, self.guard.holding(p, "game.json"))

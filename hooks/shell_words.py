@@ -1590,7 +1590,8 @@ class Programs(Reader):
         """A script or a program that lies there already is not followed. If it names the studio's tools, who asks goes along; the studio's own,
         such as its tests and the dashboard, are left as they are."""
         above = norm(self.place(name, world)).rpartition("/")[0].rpartition("/")[0]
-        if re.search(r"\btools[\\/.]\w|['\"]tools['\"]|\bclaude\b", self.content(name, world)) and not os.path.isfile(above + "/studio.json"):
+        if re.search(r"(?m)\btools[\\/.]\w|['\"]tools['\"]|(?:^|[\s;|&(\"'])claude(?:[\s\"']|$)", self.content(name, world)) and not os.path.isfile(
+                above + "/studio.json"):
             self.program(world)
 
     # ---- the shell's own words
@@ -1657,8 +1658,10 @@ class Programs(Reader):
 
     def p_trap(self, call):
         names = call.world.names
-        if len(call.args) > 1:  # `trap - EXIT` takes it back
-            names["trap "] = names.get("trap ", "") + call.args[0] + "\n" if call.args[0] not in ("", "-") else ""
+        if call.args[1:] and call.args[0] not in ("", "-"):
+            names["trap "] = names.get("trap ", "") + call.args[0] + "\n"
+        elif {"EXIT", "0"} & set(call.args[1:]):  # `trap - EXIT` takes it back
+            names["trap "] = ""
         return ""
 
     def p_shell(self, call):
@@ -2332,11 +2335,12 @@ class Repository(Programs):
 
     def git_switch(self, args, world, stdin):
         self.moves = True
-        self.git_read_tree(args, world, stdin)
+        self.git_read_tree(args, world, stdin, ("f", "force", "discard-changes"))
 
-    def git_read_tree(self, args, world, stdin):
-        """switch and read-tree throw away what is not committed only when they are told to."""
-        if has(options(args)[0], "f", "force", "discard-changes", "reset"):
+    def git_read_tree(self, args, world, stdin, flags=("reset",)):
+        """switch and read-tree throw away what is not committed only when they are told to, and read-tree only with -u."""
+        found = options(args)[0]
+        if has(found, *flags) and ("f" in flags or has(found, "u")):
             self.back([self.top(world.cwd) or "."], world, ["HEAD"])
 
     def git_checkout_index(self, args, world, stdin):
@@ -2379,7 +2383,11 @@ class Repository(Programs):
         if len(names) > 1:
             self.copied(names[:-1], names[-1], world, len(names) > 2, True, True)
 
-    def git_apply(self, args, world, stdin):
+    def git_am(self, args, world, stdin):
+        """Like apply, from the top of the repository."""
+        self.git_apply(args, world, stdin, True)
+
+    def git_apply(self, args, world, stdin, everywhere=False):
         """The names in a patch that git made count from the top of the repository, wherever it is applied, and those outside the folder that
         git is started in are left out. In any other patch they count from that folder."""
         found, others = options(args, "pC", ("directory", "exclude", "include", "whitespace"))
@@ -2394,11 +2402,10 @@ class Repository(Programs):
 
         def counts(path):
             name = path[len(top) + 1:]
-            return (path + "/").startswith(world.cwd.rstrip("/") + "/") and (any(fitting(name, o) for o in only) or not only and not any(
-                fitting(name, o) for o in out))
+            here = everywhere or path.startswith(world.cwd.rstrip("/") + "/")
+            return here and (any(fitting(name, o) for o in only) or not only and not any(fitting(name, o) for o in out))
         self.patched(text, top + "/" + folder if folder else top if whole else world.cwd, world, 1 if strip is None else strip, counts)
 
-    git_am = git_apply
 
     def said(self, args, world, stdin):
         """commit, tag, merge, notes: the text that goes with it."""
@@ -2540,12 +2547,12 @@ class Inline(Repository):
         while args and args[0][:1] == "-" and args[0] != "-":
             self.clock.tick()
             a = args.pop(0)
-            if a in ("--check", "-c", "-wc", "-cw") or a == "-l" and call.name == "php":  # it only looks whether that can be read
+            if a in (("-l", "--syntax-check") if call.name == "php" else ("--check", "-c", "-wc", "-cw")):  # it only looks whether that can be read
                 return None
             change = change or call.name in ("perl", "ruby") and bool(re.match(r"-[a-hj-z0-9]*i", a))
             if re.match(r"-\w*[eE]\Z|--eval\Z|--print\Z", a) or a == ("-r" if call.name == "php" else "-p" if call.name in ("node", "bun") else "-e"):
                 texts.append(args.pop(0) if args else "")
-            elif a in ("-r", "--require", "--import"):
+            elif a in ("-r", "--require", "--import") or call.name == "php" and a in ("-c", "-d"):
                 args[:1] = []
         for name in args if change else ():
             self.write(name, world)
@@ -2591,11 +2598,14 @@ class Inline(Repository):
             self.named_in([m.group(1) or m.group(2) or m.group(3) or "" for m in QUOTED.finditer(text)] + list(more), world)
 
     def filled(self, text):
-        """A program with each name's text in the place of the name, and with 'a' + 'b' and path.join('a', 'b') as one text."""
+        """A program with each name's text in the place of the name, and with 'a' + 'b' and path.join('a', 'b') as one text. A name that is
+        given two texts stays as it is: then every path in the program counts."""
         text = re.sub(r"\b(?:__dirname|__DIR__|process\.cwd\(\)|Dir\.pwd)", "'.'", text)
         for _ in range(4):  # a name may be made of others
             self.clock.tick()
-            held, before = dict(_HELD.findall(text)), text
+            held, before = set(_HELD.findall(text)), text
+            often = collections.Counter(name for name, _ in held)
+            held = {name: value for name, value in held if often[name] == 1}
 
             def put(m):
                 return held.get(m.group(1), m.group()) if m.group(1) else re.sub(r"[$#]\{(\w+)\}|(\$\w+)", lambda v: held.get(
