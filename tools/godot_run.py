@@ -280,7 +280,7 @@ def errors(ran):
             if _ANOTHER_WAY.match(line):
                 lacks = []
             elif _ERROR.match(line) or all_of_it and line.strip() and not line[0].isspace() and not _WARNING.match(line):
-                (lacks if _LOOKED_FOR.match(below) else found).append(line.strip())
+                (lacks if _LOOKED_FOR.match(below) or line.startswith("ALSA lib ") else found).append(line.strip())  # ALSA: Linux's own words over sound
         found += lacks
     return found
 

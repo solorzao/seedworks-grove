@@ -76,7 +76,8 @@ class ErrorsTests(unittest.TestCase):
                   "   at: _initialize_instance_extensions (drivers/vulkan/rendering_context_driver_vulkan.cpp:494)\n"
                   "ERROR: Condition \"err != OK\" is true. Returning: err\n   at: initialize (drivers/vulkan/rendering_context_driver_vulkan.cpp:918)\n")
         drawn = "WARNING: Your video card drivers seem not to support Vulkan, switching to Direct3D 12.\n     at: x (platform/windows/x.cpp:1)\n"
-        sound = "ERROR: Condition \"status < 0\" is true. Returning: ERR_CANT_OPEN\n   at: init_output_device (drivers/alsa/audio_driver_alsa.cpp:97)\n"
+        sound = ("ALSA lib confmisc.c:855:(parse_card) cannot find card '0'\n"
+                 "ERROR: Condition \"status < 0\" is true. Returning: ERR_CANT_OPEN\n   at: init_output_device (drivers/alsa/audio_driver_alsa.cpp:97)\n")
         silent = "WARNING: All audio drivers failed, falling back to the dummy driver.\n     at: initialize (servers/audio/audio_driver.cpp:244)\n"
         for lacks, instead in ((vulkan, drawn), (sound, silent), (vulkan + drawn + sound, silent)):
             for stream in ("out", "err"):
