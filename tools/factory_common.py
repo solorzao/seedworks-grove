@@ -543,7 +543,7 @@ def guards_seen():
 
 
 def not_the_person(what):
-    """None when a decision may be recorded as the person's, else why not (P6; C19, C25, C27, C28).
+    """None when a decision may be recorded as the person's, else why not (P6; C12, C19, C25, C27, C28).
 
     what: the decision, as the sentence begins: "The approval of R-0001".
 
