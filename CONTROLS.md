@@ -31,7 +31,7 @@ What a control that is ON cannot do stands below the table. Read that part too.
 | C18 | Reproducible builds / pinned engine | P5 | Half of it is here: C7 fails when the version of Godot is not the same in the three places that name it, and C8 `--godot` when another Godot is started. The version of .NET is not pinned, and no two builds are compared | off | A build differs between machines, or after an update of .NET. |
 | C19 | Four human gates | P6 | `/gate` and the `producer` write the brief; the person decides, in the conversation or on the dashboard (`POST /api/gate`). `hooks/shell_guard.py` stops every agent that tries to record a decision | ON | `tests/test_n_shell_guard.py`, `tests/test_b_events.py`, `tests/test_b_server.py`, `tests/test_m_dashboard.py` |
 | C20 | Kill criteria written at concept gate | P6 | `templates/docs/kill-criteria.md` lies in every new game; nothing asks whether it was filled in | off | You catch yourself continuing a game out of habit. |
-| C21 | Bug-to-regression | P7 | F9 in the game saves a bug bundle that plays the bug again. `/bug` and `.claude/agents/qa.md`: first a test that fails because of it, then the fix. C8 `--godot` saves such a bundle and checks that it ends in the same state without Godot | ON | `Assets/Tests/BootTest.cs` in the game, `tests/test_godot.py` |
+| C21 | Bug-to-regression | P7 | F9 in the game saves a bug bundle that plays the bug again. `/bug` and `.claude/agents/qa.md`: first a test that fails because of it, then the fix. C8 `--godot` makes such a bundle, plays its tape again and fails when it ends in another state | ON | `Assets/Tests/BootTest.cs` in the game, `tests/test_godot.py` |
 | C22 | Escape review | P7 | nothing yet; for each bug found after a gate, note which control should have caught it | off | The first bug escapes past a gate. |
 | C23 | Factory metrics | P7 | nothing yet; how often something was blocked, escaped or done twice, from the log | off | You have two or more finished games' worth of events. |
 | C24 | Scene safety | P3 | Nobody, in any role, writes by hand what only Godot writes: `project.godot`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.import`, `*.uid`, `export_presets.cfg`, `override.cfg` and anything in `.godot/`. `hooks/protect_tests.py`, `hooks/shell_guard.py` and the `deny` list in `.claude/settings.json`. They change through `python tools/godot_run.py edit <game> <script.gd>` | ON | `tests/test_a_protect.py`, `tests/test_n_settings.py`, `tests/test_n_shell_guard.py`, `tests/test_godot.py` |
@@ -92,7 +92,8 @@ somebody who sets out to deceive.
   tell an agent's shell command from the person's click. The shell guard stops the agents it can see. A
   click counts only for what the page showed: when somebody changed it in between, it is refused.
 - **C21** plays again what the rules of the game did. A fault in the picture or in the keys leaves no trace in a
-  tape; there the picture and the log of the bundle have to do.
+  tape; there the picture and the log of the bundle have to do. A bundle stays on the computer where F9
+  was pressed, because its log can name folders there; git leaves it out.
 - **C24** says who wrote a scene, not whether it is right.
 - **C25, C28** hold records to each other. They do not say whether a request was a good idea, or a part good
   enough. A ticket's `part:` line can be edited by hand.
