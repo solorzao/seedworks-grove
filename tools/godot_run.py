@@ -42,7 +42,7 @@ A script for `edit`, here Assets/Editor/add_menu.gd. `res://` is the copy of the
 To change a scene that is there, it opens the scene as the editor does (GEN_EDIT_STATE_MAIN). Else the values of every
 scene inside it would be copied into it, and it would no longer follow them. A node without an owner is not saved:
 
-      var there: PackedScene = load("res://Assets/Scenes/Menu.tscn")
+      var there: PackedScene = load("res://Assets/Scenes/Boot.tscn")
       var root := there.instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
       var title := Label.new()
       title.name = "Title"
@@ -457,13 +457,14 @@ def unsynced(game, made):
     Returns (missing, left over), two lists of names. `made` is a copy of the game that Godot has imported.
 
     An import also unpacks the pictures out of a 3D model, every time anew. They are not in the game, so their .import
-    files are not missing in it. An .import file that only says that Godot could not import its file counts as missing.
+    files are not missing in it. An .import file from a time when its file was broken counts as missing.
     """
     here, there = set(_names(game)), set(_names(made))
+    mended = {name for name in here & there if _failed(game, name) and not _failed(made, name)}
 
     def beside(names, a_file_of_the_game):
         return sorted(name for name in names if name.endswith(WRITTEN) and (name.rpartition(".")[0] in here) == a_file_of_the_game)
-    return beside(there - {name for name in here if not _failed(game, name)}, True), beside(here, False)
+    return beside(there - here | mended, True), beside(here, False)
 
 
 def _load(godot, made, names, save=False):

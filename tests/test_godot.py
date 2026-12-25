@@ -353,9 +353,14 @@ class NamesTests(TempFolder):
         made = here + ("Assets/new.cs.uid", "Assets/new.png.import", "Assets/model.glb.import", "Assets/model_skin.png", "Assets/model_skin.png.import")
         self.assertEqual(godot_run.unsynced(self.files("game", *here), self.files("made", *made)),
                          (["Assets/model.glb.import", "Assets/new.cs.uid", "Assets/new.png.import"], ["Assets/gone.cs.uid", "Assets/gone.png.import"]))
-        (self.tmp / "game/Assets/new.png.import").write_text("[remap]\n\nvalid=false\n", encoding="utf-8")  # it was broken once
-        (self.tmp / "game/Assets/new.cs.uid").write_text("x", encoding="utf-8")
-        self.assertEqual(godot_run.unsynced(self.tmp / "game", self.tmp / "made")[0], ["Assets/model.glb.import", "Assets/new.png.import"])
+
+    def test_a_file_that_was_broken_once_and_one_where_godot_never_looks(self):
+        broken = "[remap]\n\nvalid=false\n"
+        for folder in ("game", "made"):
+            self.files(folder, "Assets/now_sound.png", "Assets/now_sound.png.import", "notes/.gdignore", "notes/old.png", "notes/old.png.import")
+            (self.tmp / folder / "notes/old.png.import").write_text(broken, encoding="utf-8")
+        (self.tmp / "game/Assets/now_sound.png.import").write_text(broken, encoding="utf-8")
+        self.assertEqual(godot_run.unsynced(self.tmp / "game", self.tmp / "made"), (["Assets/now_sound.png.import"], []))
 
 
 class OddLineTests(unittest.TestCase):
@@ -1344,14 +1349,20 @@ class GodotRunTests(TempFolder):
             return godot_run.prepare(os.environ["GODOT_BIN"], self.game, made) or godot_run.amiss(os.environ["GODOT_BIN"], self.game, made)
 
     def test_the_edit_that_the_documentation_shows(self):
-        # Both pieces in one script: a new scene that the game starts with, and the same scene changed.
-        script, change = (godot_run.__doc__.split(words + ":\n\n")[1].split("\n\nTo ")[0] for words in ("is the copy of the game", "without an owner is not saved"))
+        # Both pieces in one script: a new scene that the game starts with, and a node in the scene of the template.
+        script, change = (godot_run.__doc__.split(words + ":\n\n")[1].split("\n\nTo ")[0]
+                          for words in ("is the copy of the game", "without an owner is not saved"))
+        boot = self.game / "Assets/Scenes/Boot.tscn"
+        was = boot.read_text(encoding="utf-8")
         done, said = self.edit(re.sub(r"(?m)^  ", "", script.replace("      quit()", change + "\n      quit()")))
-        self.assertEqual((done, said), ({"Assets/Editor/change.gd.uid": "new", "Assets/Scenes/Menu.tscn": "new", "project.godot": "changed"}, ""))
+        self.assertEqual((done, said), ({"Assets/Editor/change.gd.uid": "new", "Assets/Scenes/Boot.tscn": "changed",
+                                         "Assets/Scenes/Menu.tscn": "new", "project.godot": "changed"}, ""))
         self.assertIn('run/main_scene="res://Assets/Scenes/Menu.tscn"\n', (self.game / "project.godot").read_text(encoding="utf-8"))
-        self.assertRegex((self.game / "Assets/Scenes/Menu.tscn").read_text(encoding="utf-8"), r'\n\[node name="Title" type="Label" parent="\."')
+        now = boot.read_text(encoding="utf-8")
+        self.assertEqual(now[:len(was)], was)
+        self.assertRegex(now[len(was):], r'\A\n\[node name="Title" type="Label" parent="\."[^\n]*\]\n\Z')
         # The game has a scene of its own now. Nothing puts the old one back.
-        (self.game / "Assets/Scenes/Boot.tscn").unlink()
+        boot.unlink()
         self.assertEqual(godot_run.setup(self.game), [])
         self.assertEqual([p.name for p in (self.game / "Assets/Scenes").iterdir()], ["Menu.tscn"])
 
