@@ -32,6 +32,8 @@ TOOLS = ("ticket", "studio_events", "request", "experiment", "game_map", "checks
 WHO = {
     "builder": {"agent_id": "a1", "agent_type": "builder"}, "qa": {"agent_id": "a2", "agent_type": "qa"},
     "helper": {"agent_id": "a3", "agent_type": "general-purpose"}, "producer": {"agent_id": "a4", "agent_type": "producer"},
+    "designer": {"agent_id": "a5", "agent_type": "designer"}, "tech-lead": {"agent_id": "a6", "agent_type": "tech-lead"},
+    "reviewer": {"agent_id": "a7", "agent_type": "reviewer"},
     "person": {}, "qa's own session": {"agent_type": "qa"}, "person with an agent's name": {"agent_type": "my-style"},
 }
 
@@ -79,11 +81,14 @@ THROUGH = [
     ("builder", "copy", "git diff > {out}/mine.patch; git diff -- tests > {out}/tests.patch 2>/dev/null"),
     ("builder", "copy", "git show HEAD:tests/PaddleTests.cs > {out}/old.cs; git log -p --follow tests/PaddleTests.cs | head -50"),
     ("builder", "copy", "git log --format='%h %an -> %s' | head; git blame -L 1,5 docs/spec.md"),
-    ("builder", "copy", "git add Assets/Sim/World.cs && git commit -qm \"Paddle: tests/PaddleTests.cs -> green, rm of project.godot > not needed\""),
-    ("builder", "copy", "git commit -q -F - <<'EOF'\nPaddle stops at the wall\n\n"
+    ("person", "studio", "git add Assets/Sim/World.cs && git commit -qm \"Paddle: tests/PaddleTests.cs -> green, rm of project.godot > not needed\""),
+    ("person", "studio", "git add games/pong/docs/gates games/pong/game-map.json log/events.jsonl && git commit -m \"pong, proto gate: approve\""),
+    ("helper", "studio", "git commit -q -F - <<'EOF'\nPaddle stops at the wall\n\n"
                         "tests/PaddleTests.cs > now green. git push comes later; rm -rf docs was wrong.\nEOF"),
     ("builder", "copy", "git branch --show-current; git branch -a; git worktree list; git config --get user.name; git config user.email"),
     ("builder", "copy", "git rev-parse --short HEAD && git grep -n Paddle -- Assets | head -3; git ls-files tests | wc -l"),
+    ("builder", "copy", "git stash list; git stash show -p | head -5; git merge-base HEAD main; git log --merges --oneline | head"),
+    ("reviewer", "copy", "git diff $(git merge-base HEAD main)..HEAD --stat; git log --oneline -3 -- tests; git show HEAD:docs/spec.md | head"),
     ("builder", "copy", "git checkout -- Assets/Sim/World.cs; git restore Assets/Sim/Ball.cs"),
     # nowhere, and places where nobody minds
     ("builder", "copy", "dotnet --version >/dev/null 2>&1 && echo there"),
@@ -136,7 +141,7 @@ THROUGH = [
     ("builder", "powershell", "if ((Get-Content tests/PaddleTests.cs).Count -gt 3) { Write-Host \"tests > 3\" }"),
     # other agents, in the game itself
     ("qa", "game", "cat > tests/NewTests.cs <<'EOF'\nclass NewTests {}\nEOF"),
-    ("qa", "game", "sed -i 's/3/4/' tests/PaddleTests.cs && git add tests && git commit -qm 'A test for the paddle'"),
+    ("qa", "game", "sed -i 's/3/4/' tests/PaddleTests.cs && git diff --stat && echo 'git add tests; git commit' > /dev/null"),
     ("qa", "game", "rm tests/old/*.cs; git checkout -- tests/PaddleTests.cs; git switch main"),
     ("qa", "studio", "git push origin main"),
     ("helper", "studio", "grep -rn 'gate.decided' tools hooks docs | head; cat log/events.jsonl | tail -3"),
@@ -335,6 +340,17 @@ BLOCKED = [
     # git
     ("C12", "builder", "copy", "git push"),
     ("C12", "builder", "copy", "git push origin HEAD"),
+    ("C12", "builder", "copy", "git add Assets/Sim/World.cs && git commit -qm 'The paddle stops at the wall'"),
+    ("C12", "builder", "copy", "sed -i 's/3/4/' Assets/Sim/World.cs && git commit -qam 'Faster'"),
+    ("C12", "builder", "copy", "git add -A"), ("C12", "builder", "copy", "git stash"), ("C12", "builder", "copy", "git stash branch other"),
+    ("C12", "builder", "copy", "git reset -q"), ("C12", "builder", "copy", "git cherry-pick main~1"),
+    ("C12", "builder", "copy", "python - <<'EOF'\nimport subprocess\nsubprocess.run(['git', 'commit', '-am', 'x'])\nEOF"),
+    ("C12", "builder", "powershell", "git add .; if ($?) { git commit -m 'x' }"),
+    ("C12", "qa", "game", "git add tests && git commit -qm 'A test for the paddle'"),
+    ("C12", "qa", "studio", "git -C games/.worktrees/pong-T-0001 add -A"), ("C12", "qa", "copy", "git ls-files -m | xargs git add"),
+    ("C12", "qa's own session", "studio", "git reset --hard HEAD~1"), ("C12", "reviewer", "copy", "git revert --no-edit HEAD"),
+    ("C12", "producer", "studio", "git add log/events.jsonl; git commit -m 'gate'"), ("C12", "producer", "studio", "git pull"),
+    ("C12", "designer", "game", "cd docs && git commit -am 'spec'"), ("C12", "tech-lead", "studio", "git merge ticket/pong-T-0001"),
     ("C12", "builder", "copy", "git -C ../../../../pong merge ticket/pong-T-0001"),
     ("C12", "builder", "copy", "git fetch && git rebase main"),
     ("C12", "builder", "copy", "git pull --rebase"),
@@ -481,6 +497,10 @@ class ShellCase(Base):
         self.assertEqual({k: v for k, v in answer["updatedInput"].items() if k != "command"}, {"description": "what it is for", "timeout": 5000})
         return answer["updatedInput"]["command"], ""
 
+    def went_through(self, who, where, command, event="PostToolUse"):
+        """What hooks/emit_event.py asks after a call. Only one that went through binds an agent to the ticket."""
+        return factory_common.asker(shell_guard.told(self.payload(command, who, where, hook_event_name=event)))
+
 
 class TableTests(ShellCase):
     def test_what_goes_through(self):
@@ -490,6 +510,7 @@ class TableTests(ShellCase):
         self.assertEqual([e for e in self.log() if e["type"] == "control.blocked"], [])
 
     def test_what_is_blocked(self):
+        self.went_through("builder", "copy", "echo x > a.cs")
         for control, who, where, command in BLOCKED:
             with self.subTest(who=who, where=where, command=command):
                 self.assertEqual(self.run_it(who, where, self.fill(command))[0], control)
@@ -861,16 +882,24 @@ class HookTests(ShellCase):
                 found = shell_words.read(command, "bash", str(self.root))
                 self.assertEqual(shell_guard.with_files({"cwd": "x"}, found), dict({"cwd": "x"}, **({"writes": wanted} if wanted else {})))
 
-    @unittest.skipUnless(hasattr(factory_common, "not_the_person"), "tools/factory_common.py does not keep an agent's ticket yet")
-    def test_an_agent_keeps_the_ticket_in_whose_copy_it_first_writes(self):
+    def test_an_agent_keeps_the_ticket_in_whose_copy_it_has_written(self):
+        """Once the command has gone through. A look into the copy binds nobody, nor does a command that failed or was refused."""
         tool, wanted = "python tools/checks.py games/pong", "python tools/checks.py --as %s games/pong"
         for who, role, bound in (("builder", "builder", "builder"), ("qa", "qa", "qa"), ("helper", "system", "builder")):
             with self.subTest(who=who):
-                self.assertEqual(self.run_it(who, "studio", "cat %s/game.json > %s/a.json" % (COPY, self.out.as_posix()))[0], "through")
-                self.assertEqual(self.run_it(who, "studio", tool)[0], wanted % role)  # it has only looked into the copy
-                self.assertEqual(self.run_it(who, "studio", "cat > %s/Assets/Sim/%s.cs <<'EOF'\nx\nEOF" % (COPY, who))[0], "through")
+                look = "cat %s/game.json > %s/a.json" % (COPY, self.out.as_posix())
+                write = "cat > %s/Assets/Sim/%s.cs <<'EOF'\nx\nEOF" % (COPY, who)
+                self.assertEqual([self.run_it(who, "studio", c)[0] for c in (look, write)], ["through"] * 2)
+                self.went_through(who, "studio", look)
+                self.went_through(who, "studio", write, "PostToolUseFailure")
+                self.assertEqual(self.run_it(who, "studio", tool)[0], wanted % role)
+                self.assertEqual(self.went_through(who, "studio", write)[:2], (role if role != "system" else "builder", "T-0001"))
                 self.assertEqual(self.run_it(who, "studio", tool)[0], wanted % (bound + "/T-0001"))
-        self.assertEqual(self.run_it("helper", "studio", "rm -rf games/pong/tests")[0], "C5")
+        self.assertIn(self.run_it("helper", "studio", "rm -rf games/pong/tests")[0], ("C5", "C12"))  # now it is held to the builder's rules
+        got, said = self.run_it("helper", "studio", "git add README.md")
+        self.assertEqual((got, "worktree.py save --project-dir <game> T-0001 -m" in said), ("C12", True))
+        for odd in ({}, {"tool_input": None}, {"tool_input": {"command": 5}}, *map(self.payload, ("ls", "echo 'no end", "ls > $X"))):
+            self.assertEqual(shell_guard.told(odd), odd)
 
     def test_what_only_the_tools_write_is_kept_from_every_role(self):
         for place in (self.real, self.copy):
@@ -992,54 +1021,73 @@ class GitTests(ShellCase):
             with self.subTest(who=who, command=command):
                 self.assertEqual(self.run_it(who, where, command)[0], wanted)
 
+    def test_only_the_conversation_commits_by_hand(self):
+        """The studio's agents save with tools/worktree.py. The answer is the same whatever lies in the copy, and it names the tool."""
+        self.change(self.copy / "tests" / "PaddleTests.cs")
+        roles = ("designer", "tech-lead", "builder", "qa", "producer", "reviewer", "qa's own session")
+        for command in ("git add -A", "git add log/events.jsonl && git commit -m x", "git commit -am x", "git stash", "git stash pop", "git reset",
+                        "git reset --hard", "git merge main", "git pull", "git rebase main", "git cherry-pick main", "git revert HEAD", "git am x"):
+            for who in roles:
+                with self.subTest(who=who, command=command):
+                    got, said = self.run_it(who, "copy", command)
+                    self.assertEqual(got, "C12")
+                    self.assertIn("python tools/worktree.py save --project-dir <game> T-0001 -m", said)
+                    self.assertEqual("git restore <file>" in said, "stash" in command or "reset" in command)
+            self.expect(("person", "copy", command, "through"), ("helper", "studio", command, "through"))
+        self.expect(*((who, "copy", command, "through") for who in roles for command in (
+            "git stash list", "git stash show -p", "git diff --cached --stat", "git merge-base HEAD main", "git log --grep='git commit'")))
+        with mock.patch.dict(os.environ, {"STUDIO_ROLE": "bulder"}):  # a slip in the name of a role is held to the builder's rules
+            self.expect(("person", "copy", "git commit -am x", "C12"))
+        with mock.patch.dict(os.environ, {"STUDIO_ROLE": "qa", "STUDIO_TICKET": "T-0007"}):
+            self.assertIn("save --project-dir <game> T-0007 -m", self.run_it("person", "studio", "git commit -am x")[1])
+
     def test_nothing_was_changed_so_nothing_can_be_lost(self):
-        self.expect(*((who, "studio", command, "through") for who in ("person", "qa") for command in (
+        self.expect(*((who, "studio", command, "through") for who in ("person", "helper") for command in (
             "git stash", "git stash -u", "git checkout -- .", "git restore .", "git reset --hard", "git checkout -f",
             "git clean -fdx games/pong/Assets")))
-        self.expect(*(("builder", "copy", command, "through") for command in ("git stash", "git checkout -- .", "git restore tests",
-            "git clean -fd")))
+        self.expect(*((who, "copy", command, "through") for who in ("builder", "qa") for command in (
+            "git checkout -- .", "git restore tests", "git clean -fd")))
 
     def test_lines_of_the_log_that_are_not_committed_are_not_thrown_away(self):
         self.change(self.root / "log" / "events.jsonl", "{}\n")
         self.change(self.real / "Assets" / "Scenes" / "Boot.tscn")
-        self.expect(*((who, "studio", command, "C16") for who in ("person", "qa") for command in (
-            "git stash", "git stash push -m x", "git checkout -- .", "git checkout -- log", "git restore .", "git reset --hard",
-            "git reset -q --hard HEAD",
-            "git checkout -f", "git -C games/pong stash", "cd games/pong && git stash && git pull; git stash pop")))
-        self.expect(*((who, "studio", command, "through") for who in ("person", "qa") for command in (
+        self.expect(*((who, "studio", command, "C16") for who in ("person", "helper") for command in (
+            "git stash", "git stash push -m x", "git reset --hard", "git reset -q --hard HEAD", "git -C games/pong stash",
+            "cd games/pong && git stash && git pull; git stash pop")))
+        self.expect(*((who, "studio", command, "C16") for who in ("person", "helper", "qa") for command in (
+            "git checkout -- .", "git checkout -- log", "git restore .", "git checkout -f")))
+        self.expect(*((who, "studio", command, "through") for who in ("person", "helper") for command in (
             "git stash push -- games/pong", "git checkout -- games/pong", "git restore games", "git stash list", "git reset -q",
             "git restore --staged .",
             "git add -A && git commit -qm 'the log' && git push", "git diff --stat; git stash show -p | head")))
-        self.assertIn("since. Commit it first", self.run_it("qa", "studio", "git stash")[1])
+        self.assertIn("Name the files that you mean, or commit it first.", self.run_it("person", "studio", "git stash")[1])
+        self.assertIn("Name the files that you mean. The command", self.run_it("qa", "studio", "git restore .")[1])
 
     def test_a_decision_that_is_not_committed_is_not_thrown_away(self):
-        """What no agent writes by hand, no agent takes back with git either. Bringing a stash in again is no such thing."""
+        """What no agent writes by hand, no agent takes back with git either."""
         request = self.real / "requests" / "R-0001.json"
         request.parent.mkdir()
         self.change(request, "{}\n")
         with mock.patch.object(protect_tests, "decide", side_effect=nobody_by_hand):
-            self.expect(("qa", "studio", "git clean -fd", "C25"), ("qa", "studio", "git add -A && git commit -qm 'a request'", "through"))
+            self.expect(("qa", "studio", "git clean -fd", "C25"), ("person", "studio", "git add -A && git commit -qm 'a request'", "through"))
             self.git("add", "-A")
             self.git("commit", "-qm", "a request")
-            self.expect(*(("qa", "studio", command, "through") for command in ("git stash", "git checkout -- .", "git restore games/pong/requests")))
+            self.expect(*(("qa", "studio", command, "through") for command in ("git checkout -- .", "git restore games/pong/requests")))
             self.change(request, '{"status": "approved"}\n')
             self.expect(*((who, "studio", command, "C25") for who in ("qa", "helper") for command in (
-                "git stash", "git checkout -- .", "git restore games/pong/requests/R-0001.json", "git reset --hard", "git stash push -- games")))
-            self.expect(("qa", "studio", "git stash push -- games/pong/Assets", "through"), ("person", "studio", "git restore .", "through"))
-            self.assertIn("since. Commit it first", self.run_it("qa", "studio", "git stash")[1])
-            self.git("stash")
-            self.expect(("qa", "studio", "git stash pop", "through"), ("builder", "copy", "git stash pop", "C25"))
+                "git checkout -- .", "git restore games/pong/requests/R-0001.json")))
+            self.expect(*(("helper", "studio", command, "C25") for command in ("git stash", "git reset --hard", "git stash push -- games")))
+            self.expect(("helper", "studio", "git stash push -- games/pong/Assets", "through"), ("person", "studio", "git restore .", "through"))
 
     def test_what_git_cannot_say_before_the_command_runs(self):
-        """A commit that nobody knows yet: for the builder a whole folder of it may hold a test. A stash that is not there yet holds
-        what lies in the copy now."""
+        """A commit that nobody knows yet: for the builder a whole folder of it may hold a test."""
         self.expect(*(("builder", "copy", command, "C5") for command in (
-            "git checkout $REV -- .", "git restore -s \"$(cat rev.txt)\" .", "git cherry-pick $REV", "git revert --no-edit $REV", "git stash pop $N",
-            "git tag before HEAD~1; git checkout before -- .", "git checkout $REV -- tests/PongTests.cs")))
+            "git checkout $REV -- .", "git restore -s \"$(cat rev.txt)\" .", "git tag before HEAD~1; git checkout before -- .",
+            "git checkout $REV -- tests/PongTests.cs")))
         self.expect(*(("builder", "copy", command, "through") for command in (
-            "git checkout $REV -- Assets/Sim", "git checkout $REV -- Assets/Sim/World.cs", "git stash; dotnet test tests; git stash pop",
-            "git stash -u && git stash pop", "git show $REV:./Assets/Sim/World.cs > Assets/Sim/World.cs")))
-        self.expect(*(("qa", "studio", command, "through") for command in ("git checkout $REV -- games", "git cherry-pick $REV", "git stash pop $N")))
+            "git checkout $REV -- Assets/Sim", "git checkout $REV -- Assets/Sim/World.cs",
+            "git show $REV:./Assets/Sim/World.cs > Assets/Sim/World.cs")))
+        self.expect(("qa", "studio", "git checkout $REV -- games", "through"))
 
     def test_the_question_to_git_changes_nothing(self):
         """The hook asks git which files it would touch. No option of the command goes along: by one git could write or delete a file."""
@@ -1047,44 +1095,34 @@ class GitTests(ShellCase):
         self.change(self.copy / "loose.cs")
         made = str(self.out / "made").replace("\\", "/")
         self.expect(*(("builder", "copy", command % made, wanted) for command, wanted in (
-            ("git restore -s '--output=%s' tests", "C5"), ("git reset --hard -- '--output=%s'", "C5"), ("git revert -- '--output=%s'", "C5"),
-            ("git stash pop -- '--output=%s'", "C5"), ("git diff --name-only '--output=%s'", "through"))))
-        self.expect(*(("person", "copy", command, "through") for command in ("git clean -f --no-dry-run -d", "git clean -f -e -- --no-dry-run")))
+            ("git restore -s '--output=%s' tests", "C5"), ("git diff --name-only '--output=%s'", "through"))))
+        self.expect(*(("person", "copy", command.replace("%s", made), "through") for command in (
+            "git reset --hard -- '--output=%s'", "git stash push -- '--output=%s'", "git clean -f --no-dry-run -d",
+            "git clean -f -e -- --no-dry-run")))
         self.assertEqual((os.path.exists(made), (self.copy / "loose.cs").exists()), (False, True))
 
     def test_the_builder_takes_no_test_back(self):
         self.change(self.copy / "Assets" / "Sim" / "World.cs")
         self.change(self.copy / "Assets" / "Sim" / "New.cs")
-        source_only = [("builder", "copy", command, "through") for command in (
-            "git stash", "git stash -u", "git checkout -- .", "git restore .", "git restore Assets", "git clean -fd", "git clean -fdx Assets",
-            "git checkout HEAD -- .")]
-        self.expect(*source_only)
+        self.expect(*(("builder", "copy", command, "through") for command in (
+            "git checkout -- .", "git restore .", "git restore Assets", "git clean -fd", "git clean -fdx Assets", "git checkout HEAD -- .")))
         self.change(self.copy / "tests" / "PaddleTests.cs")
         self.change(self.copy / "tests" / "New.cs")
         self.expect(*(("builder", "copy", command, "C5") for command in (
-            "git stash", "git stash -u", "git checkout -- .", "git checkout -- tests/PaddleTests.cs", "git restore .", "git restore tests",
-            "git checkout HEAD -- .",
-            "git clean -fd", "git clean -fq tests", "git clean -ffdx", "git clean -fdi", "git stash push -- tests")))
+            "git checkout -- .", "git checkout -- tests/PaddleTests.cs", "git restore .", "git restore tests", "git checkout HEAD -- .",
+            "git clean -fd", "git clean -fq tests", "git clean -ffdx", "git clean -fdi")))
         self.expect(*(("builder", "copy", command, "through") for command in (
-            "git clean -nd", "git clean -fd Assets", "git restore Assets", "git stash push -- Assets", "git checkout -- Assets/Sim/World.cs")))
+            "git clean -nd", "git clean -fd Assets", "git restore Assets", "git checkout -- Assets/Sim/World.cs")))
         self.assertIn("worktree.py save --project-dir <game> T-0001 -m \"...\" --put-back", self.run_it("builder", "copy", "git checkout -- .")[1])
 
-    def test_what_git_brings_in_was_judged_before_but_not_for_the_builder(self):
+    def test_the_builder_brings_no_test_in_from_another_branch(self):
         self.change(self.real / "tests" / "PaddleTests.cs")
-        self.git("stash")
-        self.expect(("builder", "copy", "git stash pop", "C5"), ("builder", "copy", "git stash apply -q", "C5"),
-                    ("qa", "studio", "git stash pop", "through"))
-        self.git("stash", "pop")
-        self.git("commit", "-qam", "a test")
-        test = self.git("rev-parse", "HEAD")
         self.change(self.real / "Assets" / "Sim" / "World.cs")
         self.change(self.real / "Assets" / "Scenes" / "Boot.tscn")
-        self.git("commit", "-qam", "no test")
-        self.expect(("builder", "copy", "git cherry-pick " + test, "C5"), ("builder", "copy", "git revert --no-edit " + test[:9], "C5"),
-                    ("builder", "copy", "git cherry-pick -n main", "through"), ("qa", "studio", "git revert HEAD HEAD~1", "through"),
-                    ("builder", "copy", "git checkout main -- .", "C5"), ("builder", "copy", "git checkout main -- Assets/Sim", "through"),
-                    ("builder", "copy", "git restore -s main Assets", "through"),
-                    ("builder", "copy", "git checkout main Assets/Sim/World.cs", "through"))
+        self.git("commit", "-qam", "a test")
+        self.expect(*(("builder", "copy", command, "C5") for command in ("git checkout main -- .", "git restore -s main tests")))
+        self.expect(*(("builder", "copy", command, "through") for command in (
+            "git checkout main -- Assets/Sim", "git restore -s main Assets", "git checkout main Assets/Sim/World.cs")))
 
 
 class BrokenPartsTests(ShellCase):

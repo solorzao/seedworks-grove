@@ -49,9 +49,8 @@ LONG_PATH = 5000  # characters of a path; Linux takes 4096
 SKIPPED = (".git", ".godot", "bin", "obj", "node_modules", "__pycache__", ".vs")  # folders nobody looks into for files of a game
 
 # path: absolute, with / between the names. kind: "write", "gone" (deleted or moved away), "git" (git puts back what a commit
-# holds, and what was not committed is lost) or "pop" (git brings in what a stash or a commit holds). tree: everything below
-# the folder too; then source is the folder that is copied there, if there is one, and names are the files that git says it
-# would touch, or None when it did not say.
+# holds, and what was not committed is lost). tree: everything below the folder too; then source is the folder that is copied
+# there, if there is one, and names are the files that git says it would touch, or None when it did not say.
 Write = collections.namedtuple("Write", "path kind tree source names", defaults=(False, None, None))
 # tool: "ticket". at: where in the command --as belongs, or None, and then why says what stands in the way. typed: the places of
 # an --as that is there already. role, ticket: what the command itself has set STUDIO_ROLE and STUDIO_TICKET to by then, "" for
@@ -2718,16 +2717,15 @@ class Find:
 
 NETWORK = re.compile(r"(?i)https?:|urlopen|urllib|http\.client|requests|socket|fetch\(|axios|net::|lwp|curl|webclient|httpclient")
 # What a question to git may hold in front of a --. Any other option could come out of the command, and make git write or delete a file.
-QUESTION = re.compile(r"(?s)-?|[^-].*|-[zmocdxX]|--(?:name-only|cached|staged|others|modified|exclude-standard|porcelain|no-renames|dry-run|format="
-                      r"|include-untracked|untracked-files=(?:all|no)|exclude=.*)")
+QUESTION = re.compile(r"(?s)-?|[^-].*|-[zmocdxX]|--(?:name-only|cached|staged|others|modified|exclude-standard|porcelain|no-renames|dry-run"
+                      r"|untracked-files=(?:all|no)|exclude=.*)")
 
 
 class Repository(Programs):
     """What git does to files, and what it is asked for."""
 
     def ask(self, cwd, *args):
-        """What git itself answers to a question that changes nothing: a text, False when it says no, None when it was not asked or did
-        not answer in time. It is asked a few times in one command at most."""
+        """What git itself answers to a question that changes nothing, else None. It is asked a few times in one command at most."""
         words = args[:args.index("--")] if "--" in args else args
         if not exact(cwd) or not exact("".join(args)) or not all(map(QUESTION.fullmatch, words)) or self.asked > 9 or self.waited > 5:
             return None
@@ -2743,7 +2741,7 @@ class Repository(Programs):
             return None
         finally:
             self.waited += time.monotonic() - begun
-        return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else False
+        return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else None
 
     def top(self, cwd):
         """The folder of the repository that a folder lies in, else None."""
@@ -2756,11 +2754,11 @@ class Repository(Programs):
             cwd = above
         return None
 
-    def named_by(self, world, *question, no=None):
-        """The files that git names in its answer, as whole paths; None when it could not be asked, and `no` when it says no."""
+    def named_by(self, world, *question):
+        """The files that git names in its answer, as whole paths, or None when it gave none."""
         top = self.top(world.cwd)
         answer = self.ask(world.cwd, *question) if top else None
-        return tuple(top + "/" + name for name in answer.split("\0") if name) if isinstance(answer, str) else no if answer is False else None
+        return None if answer is None else tuple(top + "/" + name for name in answer.split("\0") if name)
 
     def back(self, paths, world, *question):
         """git puts files back as a commit holds them: those below these paths that are not like that already."""
@@ -2829,7 +2827,7 @@ class Repository(Programs):
             self.back([self.top(world.cwd) or "."], world, "diff", "--name-only", "-z", *(others[:1] or ["HEAD"]))
 
     def git_stash(self, args, world, stdin):
-        """push takes the changes of every file away; pop and apply put them back, into the copy that asks, whoever stashed them."""
+        """push takes the changes of every file away. What pop and apply bring in was written before, and was judged then."""
         verb = args[0] if args and args[0][:1] != "-" else "push"
         found, others = options(args[1:] if args[:1] == [verb] else args, "m", ("message",))
         top = self.top(world.cwd) or "."
@@ -2837,11 +2835,8 @@ class Repository(Programs):
             loose = ["--untracked-files=all"] if has(found, "u", "a", "include-untracked", "all") else ["--untracked-files=no"]
             only = ["--"] + others if others and verb == "push" else []
             answer = self.ask(world.cwd, "status", "--porcelain", "-z", "--no-renames", *loose, *only)
-            names = tuple(top + "/" + line[3:] for line in answer.split("\0") if len(line) > 3) if isinstance(answer, str) else None
+            names = None if answer is None else tuple(top + "/" + line[3:] for line in answer.split("\0") if len(line) > 3)
             self.write(top, world, "git", True, None, names)
-        elif verb in ("pop", "apply", "branch"):  # no: there is no stash yet, as in `git stash; ...; git stash pop`
-            names = self.named_by(world, "stash", "show", "--name-only", "--include-untracked", "-z", *others[-1:], no=())
-            self.write(top, world, "pop", True, None, names)
 
     def git_clean(self, args, world, stdin):
         found, paths = options(args, "e", ("exclude",))
@@ -2850,9 +2845,9 @@ class Repository(Programs):
         flags = ["-" + letter for letter in "dxX" if has(found, letter)] + [
             "--exclude=" + v for name in ("e", "exclude") for v in found.get(name, []) if v is not True]
         answer = self.ask(world.cwd, "clean", "--dry-run", *flags, "--", *paths)
-        if isinstance(answer, str):
+        if answer is not None:
             paths = [line[len("Would remove "):].strip('"') for line in answer.splitlines() if line.startswith("Would remove ")]
-        for path in paths if isinstance(answer, str) else paths or ["."]:
+        for path in paths if answer is not None else paths or ["."]:
             self.write(path, world, "gone", True)
 
     def git_rm(self, args, world, stdin):
@@ -2876,14 +2871,6 @@ class Repository(Programs):
         self.patched(text, top + "/" + folder if folder else world.cwd, world, 1 if number(strip) is None else number(strip))
 
     git_am = git_apply
-
-    def picked(self, args, world, stdin):
-        """cherry-pick and revert: the files that these commits touch."""
-        for commit in options(args, "mXS", ("strategy", "strategy-option", "mainline", "gpg-sign"))[1]:
-            names = self.named_by(world, "show", "--name-only", "--format=", "-z", commit)
-            self.write(self.top(world.cwd) or ".", world, "pop", True, None, names)
-
-    git_cherry_pick = git_revert = picked
 
     def said(self, args, world, stdin):
         """commit, tag, merge, notes: the text that goes with it."""
@@ -2911,7 +2898,7 @@ class Repository(Programs):
     def git_ls_files(self, args, world, stdin):
         if all(a[:1] != "-" or a in ("-z", "-m", "-o", "-c", "--others", "--modified", "--cached", "--exclude-standard", "--") for a in args):
             answer = self.ask(world.cwd, "ls-files", *(a.replace(STAR, "*").replace(ONE, "?") for a in args)) if self.heard else ""
-            if isinstance(answer, str):
+            if answer is not None:
                 return answer
         return SOME + "\n"
 
