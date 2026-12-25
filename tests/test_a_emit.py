@@ -308,6 +308,7 @@ class CommandTests(HookBase):
             "curl -u me:hunter2 x.com": "curl -u *** x.com",
             # as it is typed on Windows
             "setx GITHUB_TOKEN hunter2": "setx GITHUB_TOKEN ***",
+            "setenv GITHUB_TOKEN hunter2": "setenv GITHUB_TOKEN ***",
             'setx /M GITHUB_TOKEN "hunter2 x"': "setx /M GITHUB_TOKEN ***",
             "set DB_PASSWORD=hunter2&& ./run": "set DB_PASSWORD=***&& ./run",
             '[Environment]::SetEnvironmentVariable("GITHUB_TOKEN", "hunter2 x", "User")': '[Environment]::SetEnvironmentVariable("GITHUB_TOKEN", ***, "User")',
@@ -324,16 +325,19 @@ class CommandTests(HookBase):
             "dotnet user-secrets set Smtp:Pin hunter2": "dotnet user-secrets set Smtp:Pin ***",
             "aws configure set aws_secret_access_key hunter2": "aws configure set aws_secret_access_key ***",
             "npm config set //registry.npmjs.org/:_authToken hunter2": "npm config set //registry.npmjs.org/:_authToken ***",
-            "git config --global user.password hunter2": "git config --global user.password ***",
-            "gh secret set DEPLOY --body 'hunter2 x'": "gh secret set DEPLOY --body ***",
+            **{"%s config set --global x.password hunter2" % tool: "%s config set --global x.password ***" % tool for tool in (
+                "git", "npm", "pnpm", "yarn", "nuget", "gcloud")},
+            **{"gh secret set DEPLOY %s 'hunter2 x'" % option: "gh secret set DEPLOY %s ***" % option for option in ("--body", "--value", "-b")},
             "gh auth login --with-token <<< hunter2": "gh auth login --with-token <<< ***",
-            "echo hunter2 | docker login -u me --password-stdin": "echo *** | docker login -u me --password-stdin",
+            **{"%s hunter2 | %s" % (say, reads): "%s *** | %s" % (say, reads) for say, reads in (
+                ("echo", "docker login -u me --password-stdin"), ("printf", "gh auth login --with-token"), ("Write-Output", "sudo -S ls"))},
             '<add key="ClearTextPassword" value="hunter2 x" />': '<add key="ClearTextPassword" value=*** />',
             "<password>hunter2 x</password>": "<password>***</password>",
             # each word that says so
             **{typed + "=hunter2": typed + "=***" for typed in (
-                "Token", "client_secret", "passwort", "passwd", "PASSPHRASE", "PGPWD", "azure_credential", "pw", "pass", "p:pass", "sshpass",
-                "apiKey", "access-key", "ACCOUNT_KEY", "private_key", "encryption_key", "shared-key", "signing_key", "map_key", "_auth", "DB_PAT", "x_pw")},
+                "Token", "client_secret", "passwort", "passwd", "PASSPHRASE", "PGPWD", "azure_credential", "pw", "pass", "p:pass", "DBPASS", "sshpass",
+                "storepass", "keypass", "userpass", "rootpass", "adminpass", "apiKey", "AccessKey", "AccountKey", "privatekey", "encryptionKey",
+                "SharedKey", "signingkey", "map_key", "api-key", "_auth", "DB_PAT", "x_pw")},
             "os.environ['API_TOKEN'] = 'hunter2'": "os.environ['API_TOKEN'] = ***",
             "Cookie: sid=hunter2; b=hunter2": "Cookie: ***",
             "curl --cookie 'sid=hunter2 x' x.com": "curl --cookie *** x.com",
@@ -345,11 +349,12 @@ class CommandTests(HookBase):
             "curl -su 'me:hunter2 x' x.com": "curl -su *** x.com",
             "curl -ume:hunter2 x.com": "curl -u*** x.com",
             "git clone https://me@corp:hunter2@hunter2@x.com/a.git": "git clone https://***@x.com/a.git",
-            "curl 'https://x.com/v1?key=hunter2&b=2'": "curl 'https://x.com/v1?key=***&b=2'",
-            "curl 'https://x.com/v1?a=1&sig=hunter2'": "curl 'https://x.com/v1?a=1&sig=***'",
+            **{"curl 'https://x.com/v1?a=1&%s=hunter2&b=2'" % name: "curl 'https://x.com/v1?a=1&%s=***&b=2'" % name for name in (
+                "key", "sig", "signature", "auth", "pass")},
             # the tokens that are known by how they begin
             **{"echo %shunter2.hunter2 x" % known: "echo *** x" for known in (
                 "ghp_", "gho_", "github_pat_", "glpat-", "xoxb-", "sk-ant-", "sk_live_", "dckr_pat_", "pypi-", "hf_", "AKIA", "AIza", "eyJhbGci.")},
+            "echo npm_%s x" % ("hunter2" * 5): "echo *** x",
             "x" * 110 + " token=" + "hunter2" * 20: "x" * 110 + " token=***",
             "x" * 100 + " https://" + "hunter2" * 20 + "@x.com": "x" * 100 + " https://***@x.com",
         }.items():
@@ -363,7 +368,8 @@ class CommandTests(HookBase):
                       'git commit -m "The paddle: it moves" --author="a b"', "python tools/ticket.py --as builder/T-0001 move T-0001 blocked",
                       "cd $PWD/x && ls keys", "ssh git@github.com", "x --password-stdin --name me", "dotnet build SimTests -warnaserror",
                       "docker run -u 1000:1000 x", "git config credential.helper store", "gh secret set DEPLOY < file", "setx PATH D:/godot",
-                      "x --token-file a.txt", "KEY_PATH=a ./run", "git log --author=me -b", "echo a | sort", "[ $a == token ] && ls"):
+                      "x --token-file a.txt --token-path a", "TOKEN_FILE=a ./run", "SECRET_PATH=a ./run", "docker login --password-stdin x.com",
+                      "git log --author=me -b", "echo a | sort", "[ $a == token ] && ls", "iwr -uri:localhost:8080", "npm_config_registry=x npm ci"):
             with self.subTest(typed):
                 self.assertEqual(without_secrets(typed), typed)
 

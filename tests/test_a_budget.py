@@ -540,6 +540,22 @@ class AfterTheCapTests(AgentBase):
                     payload = {"tool_name": shell, "cwd": str(self.copy), "tool_input": {"command": command + rest}}
                     self.assertFalse(budget_guard.only_ends_the_work(payload, "T-0001", "pong"))
 
+    def test_a_program_goes_over_the_link_first_and_up_from_there(self):
+        """The other way round: by name `link/../tools/ticket.py` is the studio's own tool, and python starts the one beside the link's end."""
+        for folder, slug in ((self.root, "pong"), (self.tmp / "other", "tetris")):
+            for path, text in (("tools/ticket.py", "print(1)"), ("games/x/game.json", json.dumps({"slug": slug})), ("hooks/a", "")):
+                (folder / path).parent.mkdir(parents=True, exist_ok=True)
+                (folder / path).write_text(text, encoding="utf-8")
+        link(self.root / "link", self.tmp / "other" / "hooks")
+        by_name = os.name == "nt"  # there a program goes up by name as well
+        with mock.patch.object(budget_guard, "STUDIO_HOME", self.root):
+            for shell in ("Bash", "PowerShell"):
+                for tool, game, wanted in (("tools", "games/x", True), ("link/../tools", "games/x", by_name), ("tools", "link/../games/x", by_name)):
+                    command = "python %s/ticket.py move --project-dir %s T-0001 blocked" % (tool, game)
+                    with self.subTest(shell, command=command):
+                        payload = {"tool_name": shell, "cwd": str(self.root), "tool_input": {"command": command}}
+                        self.assertEqual(budget_guard.only_ends_the_work(payload, "T-0001", "pong"), wanted)
+
     def test_a_studio_behind_a_link_is_the_same_studio(self):
         link(self.tmp / "studio-link", REPO)
         for command in ("python tools/ticket.py", 'python "%s/tools/ticket.py"' % (self.tmp / "studio-link").as_posix(),

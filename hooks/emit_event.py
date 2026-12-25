@@ -71,7 +71,7 @@ SECRET = r"""
   | ( (?<!\S) (?: --cookie | -b (?= \s+ ["']? [^\s="'/]+ = ) ) [\s=]+ ) %(value)s  # curl -b sid=x
   | ( (?<!\S) (?: (?: --user | (?-i: -[a-zA-Z]{0,8}u ) ) [\s=]+ | (?-i: -u (?! ri|pd|se|ns ) ) ) (?= ["']? [^\s:"'/]+ : [^\s/"'] ) (?! \d+:\d+\b ) ) %(value)s  # -u me:x
   | ( :// ) [^/?\#\s"'\1\2]+ (?=@)  # https://me:x@host
-  | ( [?&] (?: key | sig | signature | auth | pass ) = ) [^&\#\s"'\1\2]+  # https://host/?key=x
+  | ( [?&] (?: key | sig | signature | auth ) = ) [^&\#\s"'\1\2]+  # https://host/?key=x
   | ( < [\w:.-]{0,40} %(name)s [\w:.-]{0,40} > ) [^<]+  # <password>x</password>
   | ( %(name)s ["'\1\2] \s+ value \s* = \s* ) %(value)s  # <add key="ClearTextPassword" value="x" />
   | ( -----BEGIN [ A-Z]{0,30} PRIVATE\ KEY----- ) [\s\S]+? (?= -----END | \Z )
