@@ -343,6 +343,7 @@ class NewGameTests(NoOtherGit):
             if broken == "the template's game.json":
                 shutil.rmtree(tpl)
         self.assertIn("builders' copies of tickets of an older game with this short name: %s." % kept, str(stop.exception))
+        self.assertTrue(str(stop.exception).endswith("when nobody needs that work any more, move those folders away or delete them."))
         for other in ("g1-T-0007-old", "g1-x-T-0007", "g1-T-x"):  # none of these is one
             (kept.parent / other).mkdir()
         kept.rmdir()

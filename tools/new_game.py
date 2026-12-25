@@ -220,7 +220,10 @@ def _cannot_be_made(target):
 def _reason(e):
     """What went wrong with a file, for a message. copytree goes on with the others and gives a list at the end: [(from, to, why)]."""
     files = e.args[0] if isinstance(e, shutil.Error) and isinstance(e.args[0], list) else []
-    return "%s: %s%s" % (files[0][1], files[0][2], " (and %d more files)" % (len(files) - 1) if files[1:] else "") if files else str(e)
+    if not files:
+        return str(e)
+    _, to, why = files[0]
+    return (why if str(to) in why else "%s: %s" % (to, why)) + (" (and %d more files)" % (len(files) - 1) if files[1:] else "")
 
 
 def _told_of(slug):
@@ -264,7 +267,7 @@ def _scaffold(slug, title, target, root, studio_path, company):
         told, how = [], []
         if copies:
             told.append("These folders are builders' copies of tickets of an older game with this short name: %s." % _some(copies))
-            how.append("move those folders away or delete them")
+            how.append("move those folders away or delete them" + ("" if branches else "."))
         if branches:
             told.append("These branches hold the work on tickets of an older game with this short name: %s." % _some(branches))
             how.append("run these two lines in the studio's folder, %s. They delete the branches for good:\n  git worktree prune\n"
