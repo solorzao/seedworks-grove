@@ -37,8 +37,10 @@ throwaway studio. It is not tried again here: each run costs money.
   could write a program that writes it, and nobody would be asked. So there is none for `python x.py` or `dotnet run x.cs`.
   `python -m unittest discover -s tests` has one as it stands and with nothing behind it, for the last -s wins: with
   `-s <folder>` it would run that folder. Some of the tests: `python tests/side_by_side.py --only <name>`.
-- `dotnet run --project SimTests` runs what the builder wrote in C#, as it must. What changed in a ticket's copy is
-  looked at once more by `python tools/worktree.py save` and `land`.
+- Even so the rules save questions and are no wall. They go by the words alone: `cd <folder> && python tools/checks.py`
+  runs that folder's own checks.py, and nobody is asked, also when an agent has just written it. And `dotnet run --project
+  SimTests` runs what the builder wrote in C#, as it must. What came of it is looked at once more by `python
+  tools/worktree.py save` and `land`.
 - A command is taken apart at &&, ; and |, and every part needs its own rule. One with $(...) is asked about.
 - What only reads git (status, log, diff, show, branch, grep, ls-files, worktree list) runs without a question by
   itself, but not with -C or behind a cd. There is no rule for `git blame`, which PowerShell asks about: with --output it
