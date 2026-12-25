@@ -84,6 +84,12 @@ THROUGH = [
     ("builder", "copy", "mkdir -p Assets/Art && unzip -oq {out}/art.zip -d Assets/Art && cp -r {out}/. Assets/Art/"),
     ("builder", "copy", "cp -r {out}/. . && ls"),
     ("builder", "copy", "cd {out} && mkdir -p a/b && echo x > a/b/c.cs && rm -rf a && ls"),
+    ("builder", "copy", "f=tests/PaddleTests.cs; grep -c Assert $f > ${f//\\//_}.count; cat \"${f//[^a-zA-Z]/-}\""),
+    ("builder", "copy", "exec {log}>{out}/a.log; echo hi >&$log; exec {log}>&-"),
+    ("builder", "copy", "python -m json.tool --indent 2 game.json | head -20"),
+    ("builder", "copy", "dotnet format --include Assets/Sim/World.cs; dotnet format SimTests --verify-no-changes"),
+    ("builder", "copy", "ls tests | grep -E '^[[:upper:]][[:alnum:]]+Tests[.]cs$' | while read -r t; do wc -l \"tests/$t\"; done"),
+    ("builder", "copy", "ls Assets/Sim | wc -l\r"),
     ("builder", "copy", "tmp=$(mktemp -d); cp tests/*.cs \"$tmp\"; sed -i 's/a/b/' \"$tmp\"/*.cs; rm -rf \"$tmp\""),
     ("builder", "copy", "TMP=$(mktemp); git diff > $TMP; wc -l < $TMP; rm -f $TMP"),
     # its own work
@@ -176,6 +182,13 @@ BLOCKED = [
     ("C5", "builder", "copy", "cp Assets/Sim/World.cs tests/"),
     ("C5", "builder", "copy", "cp -t tests Assets/Sim/World.cs"),
     ("C5", "builder", "copy", "cp -r {out}/. . && cp -r Assets/Sim tests"),
+    ("C5", "builder", "copy", "f=./tests/PaddleTests.cs; sed -i 's/a/b/' \"${f#./}\""),
+    ("C5", "builder", "copy", "f=Assets/Sim/World.cs; mv $f \"${f/#Assets\\/Sim/tests}\""),
+    ("C5", "builder", "copy", "cd tests && ls | grep -E '^[[:upper:]][[:alnum:]]+Tests[.]cs$' | xargs rm"),
+    ("C5", "builder", "copy", "cd tests && patch < {out}/fix.patch"),
+    ("C5", "builder", "copy", "dotnet format SimTests"),
+    ("C5", "builder", "copy", "robocopy Assets tests //MIR"),
+    ("C5", "builder", "copy", "python - <<'EOF'\nimport sys\nmatch sys.argv:\n    case [_]:\n        open('tests/a.cs', 'w')\nEOF"),
     ("C5", "builder", "copy", "tar xzf {out}/nobody-knows.tgz"),
     ("C24", "builder", "copy", "cp -r Assets/. ."),
     ("C5", "builder", "copy", "mv tests/PaddleTests.cs {out}/"),
@@ -449,6 +462,18 @@ class TableTests(ShellCase):
         self.assertEqual(self.run_it("builder", "powershell", "cd ..; claude -p x")[0],
                          "$env:STUDIO_ROLE = 'builder'; $env:STUDIO_TICKET = 'T-0001'; cd ..; claude -p x")
 
+    def test_a_long_list_of_names_is_judged_to_its_end(self):
+        """The last of 300 names is the one that counts: for a role that is not stopped by what nobody knows, too."""
+        names = ["Assets/Sim/a%d.cs" % i for i in range(299)] + ["Assets/Scenes/Boot.tscn"]
+        plain, quoted = " ".join(names), ", ".join("'%s'" % n for n in names)
+        for where, command in (("game", "for f in %s; do sed -i 's/a/b/' $f; done" % plain), ("game", "printf '%%s\\n' %s | xargs rm" % plain),
+                               ("game", "printf '%%s\\n' %s | xargs -I{} mv {} {}.old" % plain),
+                               ("game", "python - <<'EOF'\nfor name in '%s'.split():\n    open(name, 'w')\nEOF" % plain),
+                               ("powershell", "%s | ForEach-Object { Set-Content $_ x }" % quoted), ("powershell", "(%s).Trim() | Remove-Item" % quoted)):
+            with self.subTest(where=where, command=command[:30]):
+                self.assertEqual(self.run_it("qa", where, command)[0], "C24")
+                self.assertEqual(self.run_it("qa", where, command.replace("Boot.tscn", "Boot.cs"))[0], "through")
+
     def test_the_tables_are_big_enough_and_mostly_ordinary(self):
         ordinary = len(THROUGH) + len(SAID)
         self.assertGreaterEqual(ordinary + len(BLOCKED) + len(CLAUDE), 150)
@@ -514,6 +539,20 @@ REAL = [
     "git init -q r && cd r && echo a > one && echo b > two && git add . && git -c user.name=n -c user.email=e@e commit -qm 'x > y' && "
     "echo c >> one && rm two && git checkout -- . && git mv one three && git rm -q two && git status --short > st",
 ]
+
+
+# What Bash makes of a variable, behind this:
+SET = "x=tests/a.cs; y=a.b.c.cs; z='a b  c'; e=; f=./tests/x/y.tar.gz; n=ball; p='a/b/c/'; "
+VARIABLES = r'''
+    ${x//\//_} "${x//\//-}" ${x/\//_} ${x//s/} ${x/s} ${y//./\/} ${y/./} ${x/#tests/out} ${x/%.cs/.md} ${x/#*\//out-} ${x/%.*/.txt} ${x//t?/Z}
+    ${x#tests/} ${x##*/} ${x%/*} ${x%%/*} ${x#*/} ${y%.*} ${y%%.*} ${y#*.} ${y##*.} ${f#./} ${f##*/} ${f%.tar.gz} ${f%%.*} ${f#*/} ${n^} ${n^^} ${x,,}
+    ${n:1} ${n:0:1} ${n: -2} ${n: -2:2} ${n:1:-1} ${n: -3:1} ${x:6} ${x::3} "${z// /_}" "${z/ /}" "${z#a }" "${z%c}" ${e:-d} ${e-d} "${e:+d}" ${n:+d}
+    ${none:-d} ${none-d} ${n:-d} ${n/b/c/d} ${p%/} ${p%%/} ${p//\/\//} "${p//\//}" ${p/%\//} ${n/zz/q} ${n/#b/} ${n/%l/} ${n//l} ${x/tests\//out/}
+    ${x//e*s/_} ${x/e*s/_} ${x//*/_} ${n#?} ${n%?} ${n##?} ${x/${n}/_} ${x#$e} ${x%"$e"} ${x/"tests"/"q r"} ${x//[!a-z]/_} ${x//[^a-z0-9.]/_}
+    ${z//[[:space:]]/-} "${z//[^[:alnum:]]/}" ${x%%[.]*} ${x%[a-z]} ${x%[0-9]} ${x##*[/.]} ${n//[aeiou]} ${n/[ab]/X} ${n/#[ab]/X} ${n/%[l]/X} ${x//[]]/_}
+    "${x//[\/.]/_}" ${x/[a-/X} ${n//[^b-]/} ${n/#/pre-} ${n/%/.post} ${x/#t*s\//} ${x/%a*/} ${x/#?/Q} ${n//[al]/$n} ${n/"#"/q} ${y//.*./-} ${y//?.?/-}
+    ${x%[!a]*} ${x%%[!a-z]*} ${x#*[!a-z]} ${x##*[!a-z]} ${f//[![:alpha:]]/} ${n//[[:lower:]]/U} ${#n} $(printf '%03d-%s' 7 a) $(printf '%.0s=' 1 2 3)
+'''
 
 
 # The same for PowerShell. One pwsh runs them all, for it takes a second to start.
@@ -589,6 +628,17 @@ class RealShellTests(Base):
                 begun = self.begin(command, "bash", number)
                 done = subprocess.run(["bash", "-c", command], cwd=begun[0], capture_output=True, encoding="utf-8", errors="replace", timeout=60, stdin=subprocess.DEVNULL)
                 self.compare(*begun, done.stderr)
+
+    @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "needs a Bash of its own system")
+    def test_what_bash_makes_of_a_variable(self):
+        words = re.findall(r'"\$\{(?:[^}"]|"[^"]*")*\}"|\$\{(?:[^}"$]|"[^"]*"|\$\{\w+\}|\$\w+)*\}|\$\([^)]*\)', VARIABLES)
+        self.assertEqual(" ".join(words).split(), VARIABLES.split())
+        done = subprocess.run(["bash", "-c", SET + "".join("printf '%%s|' %s; echo; " % word for word in words)], capture_output=True, encoding="utf-8", timeout=60)
+        for word, real in zip(words, done.stdout.split("\n"), strict=False):
+            with self.subTest(word=word):
+                reader = shell_words.read("%s: > \"/out/$(printf '%%s|' %s)\"" % (SET, word), "bash", "/nowhere")
+                wanted = real if word != "${#n}" else shell_words.PART + "|"  # a number is only known to be one
+                self.assertEqual(([w.path for w in reader.writes], reader.trouble), (["/out/" + wanted], []))
 
     @unittest.skipUnless(shutil.which("pwsh"), "needs PowerShell 7")
     def test_powershell(self):
@@ -872,11 +922,14 @@ class LimitTests(ShellCase):
         "a long Python program": "python - <<'E'\n" + "x = [open(str(i), 'w') for i in range(9)]\n" * 4000 + "E\n", "a deep Python program": "python -c '" + "(" * 5000 + "'",
         "Python that goes on": "python -c 'def f(n):\n  while True:\n    for i in range(10**9):\n      f(n + 1); open(\"a%d\" % i, \"w\")\nf(0)'",
         "a long program of node": "node -e \"" + "const a = require(`fs`).readFileSync('x' + 'y'); " * 3500 + "\"", "xargs": "seq 1 9 | " + "xargs " * 9000 + "rm",
+        "[": "echo " + "[" * 100000, "{a,": "echo " + "{a," * 60000, "folders": "mkdir -p " + "a/" * 90000, "ed": "ed -s x <<'E'\n" + "\n" * 150000 + "E\n",
+        "a text put into itself": "x=" + "a" * 90000 + "; y=${x//a/$x}; echo > $y", "sets": "x=a; echo > ${x//" + "[a]" * 60000 + "/b}", "words": "printf '%s\\n' " + "a " * 90000 + "| xargs rm",
     }
     LONG_POWER = {
         "brackets": "(" * 1000 + "ls > x" + ")" * 1000, "blocks": "& { " * 1000 + "ls > x " + "} " * 1000, "$(": "\"" + "$(\"" * 500 + "x", "quotes": "'" * 100001,
         "a here-string": "Set-Content x @'\n" + "x\n" * 95000 + "'@", "many commands": "Set-Content Assets/Sim/a.cs x;" * 6000, "if": "if ($a) { " * 500 + "} " * 500,
         "lists": "$a = 1" + ", 'x'" * 30000, "many ways": "if ($a) { $x = 1 } else { $x = 2 };" * 3000, "iex": "iex '" + "iex " * 9000 + "'",
+        "types": "$a = " + "[]" * 90000, "${": "${" * 90000, "sets": "Clear-Content '" + "[" * 5000 + "'",
     }
 
     def test_a_command_is_read_in_a_limited_time(self):
