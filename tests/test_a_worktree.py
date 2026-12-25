@@ -1405,17 +1405,26 @@ class LandTests(Repos):
         self.yes("land", "T-0001")
 
     def test_when_somebody_ends_it_in_the_middle_all_is_put_back(self):
-        copy = self.built("T-0001", {"Assets/Game/View.cs": "class View { }\n", "Assets/Game/New.cs": "x\n"})
+        self.yes("create", "T-0001")
+        copy = self.copy_of("T-0001")
+        with open(copy / "tickets" / "T-0001.md", "a", encoding="utf-8", newline="\n") as f:
+            f.write("RESULT: PASS\n")  # so git writes the ticket too, whose stage is not committed in the game
+        self.built("T-0001", {"Assets/Game/View.cs": "class View { }\n", "Assets/Game/New.cs": "x\n"})
         real, before = worktree.git, self.picture()
+        for step in (("checkout", "-q", "HEAD"), ("merge", "--ff-only")):
 
-        def ended(at, *words, **more):
-            if words[:2] == ("merge", "--ff-only"):
-                write(self.game, {"Assets/Game/View.cs": (copy / "Assets/Game/View.cs").read_text(encoding="utf-8")})
+            def ended(at, *words, **more):
+                if words[:len(step)] != step:
+                    return real(at, *words, **more)
+                if step[0] == "checkout":
+                    real(at, *words, **more)
+                else:
+                    write(self.game, {"Assets/Game/View.cs": (copy / "Assets/Game/View.cs").read_text(encoding="utf-8")})
                 raise KeyboardInterrupt
-            return real(at, *words, **more)
-        with mock.patch.object(worktree, "git", ended), self.assertRaises(KeyboardInterrupt):
-            self.tool("land", "T-0001")
-        self.assertEqual(self.picture(), before)
+            with self.subTest(step):
+                with mock.patch.object(worktree, "git", ended), self.assertRaises(KeyboardInterrupt):
+                    self.tool("land", "T-0001")
+                self.assertEqual(self.picture(), before)
         self.yes("land", "T-0001")
 
     @unittest.skipUnless(os.name == "nt", "only Windows keeps others from a file that is open")

@@ -1366,13 +1366,14 @@ def _into_the_game(place, copy, main, commit):
         return forward(place.top, main, commit, otherwise)
     file, stage = place.top / path, stage_of(place, copy.ticket)
     data = file.read_bytes()
-    git(place.top, "checkout", "-q", "HEAD", "--", path)
     try:
+        git(place.top, "checkout", "-q", "HEAD", "--", path)
         forward(place.top, main, commit, otherwise)
     finally:
         if main_tip(place) == commit:
             data = with_stage(records.read_text(file, errors="surrogateescape"), stage).encode("utf-8", "surrogateescape")
-        records.write_atomic(file, data, own_temp=True)
+        if not file.exists() or file.read_bytes() != data:  # a program that has it open has stopped git before it wrote
+            records.write_atomic(file, data, own_temp=True)
 
 
 def finish(place, copy, commit, yes, checks, godot):
