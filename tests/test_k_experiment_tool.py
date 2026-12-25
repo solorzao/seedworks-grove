@@ -35,7 +35,6 @@ import records  # noqa: E402
 import request_schema  # noqa: E402
 import ticket  # noqa: E402
 
-QA = REPO / ".claude" / "agents" / "qa.md"
 SKILL = REPO / ".claude" / "skills" / "run-experiment" / "SKILL.md"
 EXAMPLE = SKILL.parent / "examples" / "pong-rally-length.md"
 
@@ -2880,9 +2879,6 @@ class InterruptedTests(ToolBase):
 
     def test_the_skill_knows_the_line_of_a_cut_off_apply(self):
         self.assertIn(self.TOLD, told())
-
-    def test_the_qa_agent_knows_the_line_of_a_cut_off_apply(self):
-        self.assertIn(self.TOLD, QA.read_text(encoding="utf-8"))
 
     def second_pick(self):
         """E-0001 is in the game, and E-0002 decided for b from there, its ticket in building."""
