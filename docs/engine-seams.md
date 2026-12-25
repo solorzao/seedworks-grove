@@ -9,7 +9,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 
 - `PRINCIPLES.md`
 - `.claude/commands/`: `experiment.md`, `map.md`, `request.md`
-- `tools/`: `request_schema.py`, `map_schema.py`, `game_map.py`, `records.py`
+- `tools/`: `request_schema.py`, `map_schema.py`, `records.py`
 - `templates/docs/`: the blank documents of a new game.
 - `templates/godot-game/`: the rules of the game in `Assets/Sim/`, but for the comments that named Unity;
   `SimTests/Measure.cs`; the sample tape and its expected result. The same final state is the proof that the
@@ -26,6 +26,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 | `studio.json`, `tools/game_schema.py`, `tools/project_facts.py` | The engine is `godot`, and `godot_version` must be exact, such as `4.8.0`. The fact on which techniques depend is the renderer, not Unity's render pipeline. C7 compares title, version and renderer with what stands in Godot's own files. There is no list of packages: Godot has none. |
 | `tools/ticket.py`, `tools/catalog_schema.py`, `tools/request.py` | The kind of check called `unity-test` is `godot-test` here. What can change under a draft request is the renderer or the version of Godot, not a package. |
 | `tools/ticket.py` | C1 is asked for every stage but `backlog` and `blocked`, not only on the way to `ready`. The builder moves a ticket to `building`, `review` and `blocked` only. The tool works in the game itself, never in a ticket's copy. |
+| `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` | They refuse a decision that is not the person's own, whoever asks. In Studio they refuse only the builder. `tools/game_map.py` differs in nothing else. |
 | `tools/experiment.py`, `tools/experiment_schema.py` | A game's numbers are in `Assets/tuning.json`. A variant to play lies in `.studio/play/`, and the tool prints the line that plays it. |
 | `tools/new_game.py` | A game lies in `games/<slug>/` and belongs to the studio's own repository. In the cloud the hooks run only in a session with one repository, so a game with a repository of its own would be built without guards. `--dest` still puts one elsewhere, with a repository of its own. Godot writes the title at the end; without Godot the game is made all the same, and the last lines say what is left to do. Every folder that is not the game holds an empty `.gdignore`. A short name is refused while branches such as `ticket/<slug>-T-0001` are left from an older game. |
 | `tools/worktree.py` | Studio's makes a copy for a ticket and takes it away. Here it also saves, records QA's yes and brings the work into the game. A copy of a game in `games/` holds that game's folder and `.gitattributes`, nothing else. |
