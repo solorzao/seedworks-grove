@@ -42,7 +42,9 @@ def good_topic():
              "fits": ["Everything is too dark."], "avoid_when": ["You need shadows."],
              "requires": {}, "terms": [],
              "default_checks": [{"outcome": "The scene is readable.", "check": "human",
-                                 "evidence": "Playtest note."}]},
+                                 "evidence": "Playtest note."},
+                                {"outcome": "The ambient light is on.", "check": "godot-test",
+                                 "evidence": "A boot test that reads the Environment."}]},
         ],
     }
 
@@ -70,10 +72,11 @@ class CatalogSchemaTests(unittest.TestCase):
         topic["techniques"][0]["terms"] = ["probe"]
         self.assertTrue(any("probe" in p for p in catalog_schema.validate(topic, "lighting", "godot")))
 
-    def test_costly_technique_needs_a_machine_check(self):
-        topic = good_topic()
-        topic["techniques"][0]["default_checks"][0]["check"] = "human"
-        self.assertTrue(any("baked-gi" in p for p in catalog_schema.validate(topic, "lighting", "godot")))
+    def test_every_technique_needs_a_test(self):
+        for i, name in enumerate(("baked-gi", "ambient")):  # the second costs nothing
+            topic = good_topic()
+            topic["techniques"][i]["default_checks"][-1]["check"] = "human"
+            self.assertTrue(any(name in p for p in catalog_schema.validate(topic, "lighting", "godot")), name)
 
     def test_topic_must_be_an_object(self):
         for bad in ([], [good_topic()], "lighting", 5, None):
@@ -144,15 +147,19 @@ class CatalogRuleTests(unittest.TestCase):
         self.assertProblem(lambda t: t["techniques"][0].pop("default_checks"),
                            "baked-gi", "default_checks must be a non-empty list")
 
-    def test_machine_check_rule_follows_the_cost_level(self):
-        def human_only(level):
+    def test_a_technique_needs_a_test_whatever_it_costs(self):
+        def only(check, level):
             def mutate(topic):
                 topic["techniques"][0]["cost"]["level"] = level
-                topic["techniques"][0]["default_checks"][0]["check"] = "human"
+                topic["techniques"][0]["default_checks"][0]["check"] = check
             return mutate
-        for level in ("low", "medium", "high"):
-            self.assertProblem(human_only(level), "baked-gi", "has a cost, so default_checks needs")
-        self.assertEqual(problems_of(human_only("none")), [])
+        for level in catalog_schema.COST_LEVELS:
+            for check in ("human", "measure"):
+                self.assertEqual(problems_of(only(check, level)), [
+                    "technique 'baked-gi': 'default_checks' needs at least one outcome that a test can see "
+                    "(sim-test or godot-test): only these become work for a builder"], (check, level))
+            for check in ("sim-test", "godot-test"):
+                self.assertEqual(problems_of(only(check, level)), [], (check, level))
 
     def test_requires_is_required(self):
         self.assertProblem(lambda t: t["techniques"][0].pop("requires"), "baked-gi", "'requires' must")
@@ -303,13 +310,14 @@ class CatalogMalformedInputTests(unittest.TestCase):
         self.assertEqual(catalog_schema.misfits({"requires": {"has_scene_objects": [False]}},
                                                 {"has_scene_objects": False}), [])
 
-    def test_has_machine_check_is_false_for_a_non_list(self):
+    def test_has_test_is_false_for_a_non_list(self):
         for bad in (5, True, None, "sim-test", {"check": "sim-test"}):
-            self.assertFalse(catalog_schema.has_machine_check(bad), bad)
-        self.assertTrue(catalog_schema.has_machine_check([{"check": "sim-test"}]))
-        self.assertFalse(catalog_schema.has_machine_check([{"check": "human"}, "sim-test", {"check": ["measure"]}]))
-        self.assertFalse(catalog_schema.has_machine_check([{"check": "vibes"}]))
-        self.assertFalse(catalog_schema.has_machine_check([]))
+            self.assertFalse(catalog_schema.has_test(bad), bad)
+        self.assertTrue(catalog_schema.has_test([{"check": "human"}, {"check": "sim-test"}]))
+        self.assertTrue(catalog_schema.has_test([{"check": "godot-test"}]))
+        self.assertFalse(catalog_schema.has_test([{"check": "human"}, "sim-test", {"check": ["godot-test"]}]))
+        self.assertFalse(catalog_schema.has_test([{"check": "vibes"}, {"check": "measure"}]))
+        self.assertFalse(catalog_schema.has_test([]))
 
 
 class CatalogFileTests(unittest.TestCase):
@@ -450,12 +458,12 @@ class RequestSchemaTests(unittest.TestCase):
             del req[field]
             self.assertTrue(any(field in p for p in request_schema.validate(req)), field)
 
-    def test_costly_choice_needs_a_machine_check(self):
+    def test_a_yes_needs_an_outcome_that_a_test_can_see(self):
         req = good_request()
+        self.assertEqual(request_schema.validate(req, approving=True), [])
         req["done_when"] = [req["done_when"][0]]
-        self.assertTrue(any("human" in p for p in request_schema.validate(req)))
-        req["choice"]["cost"] = "none"
-        self.assertEqual(request_schema.validate(req), [])
+        self.assertTrue(any(p.startswith("'done_when'") for p in request_schema.validate(req, approving=True)))
+        self.assertEqual(request_schema.validate(req), [])  # this one has its yes already
 
     def test_bad_values(self):
         for over in ({"choice": {"technique": "x"}}, {"done_when": []}, {"answers": [{"question": "q"}]},
@@ -484,7 +492,7 @@ class RequestRuleTests(unittest.TestCase):
         self.assertTrue(any(all(part in p for part in parts) for p in problems), (parts, problems))
 
     def assertNoProblem(self, req, part):
-        problems = request_schema.validate(req)
+        problems = request_schema.validate(req, approving=True)
         self.assertFalse(any(part in p for p in problems), (part, problems))
 
     def test_request_must_be_an_object(self):
@@ -587,13 +595,14 @@ class RequestRuleTests(unittest.TestCase):
         for cost in ("low", "medium", "high"):
             self.assertEqual(request_schema.validate(good_request(choice=dict(good, cost=cost))), [])
 
-    def test_a_bad_choice_is_reported_once_not_also_as_a_missing_machine_check(self):
+    def test_a_bad_choice_is_reported_once_and_a_missing_test_beside_it(self):
         req = good_request()
-        req["done_when"] = [req["done_when"][0]]
         for cost in ("huge", ["medium"], 2):
             req["choice"]["cost"] = cost
-            self.assertEqual(len(request_schema.validate(req)), 1, cost)
+            self.assertEqual(len(request_schema.validate(req, approving=True)), 1, cost)
             self.assertProblem(req, "'choice' must be")
+            human_only = dict(req, done_when=req["done_when"][:1])
+            self.assertEqual([p.split()[0] for p in request_schema.validate(human_only, approving=True)], ["'choice'", "'done_when'"], cost)
 
     def test_ruled_out_entries_need_a_technique_and_a_reason(self):
         for bad in ([{"technique": "x"}], [{"reason": "r"}], [{"technique": " ", "reason": "r"}],
@@ -623,20 +632,26 @@ class RequestRuleTests(unittest.TestCase):
         for check in ("sim-test", "godot-test", "measure"):
             self.assertEqual(request_schema.validate(good_request(done_when=[dict(good[0], check=check)])), [])
 
-    def test_machine_check_rule_follows_the_cost(self):
-        message = "the chosen technique has a cost, so 'done_when' needs at least one check that is not 'human'"
+    def test_a_yes_needs_a_test_whatever_the_choice_costs(self):
+        message = ("'done_when' needs at least one outcome that a test can see (sim-test or godot-test): "
+                   "only these become work for a builder")
         human = good_request()["done_when"][0]
-        choice = good_request()["choice"]
-        for cost in ("low", "medium", "high"):
-            self.assertEqual(request_schema.validate(
-                good_request(choice=dict(choice, cost=cost), done_when=[human, dict(human, outcome="It reads well.")])), [message], cost)
-        self.assertEqual(request_schema.validate(good_request(choice=dict(choice, cost="none"), done_when=[human])), [])
+        measured = dict(human, outcome="It stays fast.", check="measure")
+        for cost in catalog_schema.COST_LEVELS:
+            choice = dict(good_request()["choice"], cost=cost)
+            for done in ([human], [measured], [human, measured], [human, dict(human, outcome="It reads well.")]):
+                req = good_request(choice=choice, done_when=done)
+                self.assertEqual(request_schema.validate(req, approving=True), [message], (cost, done))
+                self.assertEqual(request_schema.validate(req), [], "what was approved before this was asked keeps its yes")
+            for check in ("sim-test", "godot-test"):
+                req = good_request(choice=choice, done_when=[human, measured, dict(human, outcome="It is there.", check=check)])
+                self.assertEqual(request_schema.validate(req, approving=True), [], (cost, check))
 
-    def test_a_broken_done_when_is_not_also_reported_as_a_missing_machine_check(self):
+    def test_a_broken_done_when_is_not_also_reported_as_a_missing_test(self):
         human = good_request()["done_when"][0]
         for bad in ([], "human", [human, 5], [dict(human, evidence="")], [dict(human, check="vibes")]):
-            self.assertNoProblem(good_request(done_when=bad), "has a cost")
-            self.assertTrue(request_schema.validate(good_request(done_when=bad)), bad)
+            self.assertNoProblem(good_request(done_when=bad), "needs at least one outcome")
+            self.assertTrue(request_schema.validate(good_request(done_when=bad), approving=True), bad)
 
     def test_an_outcome_or_evidence_may_not_hold_comment_syntax(self):
         good = good_request()["done_when"]
@@ -1198,6 +1213,13 @@ class RequestGameTests(unittest.TestCase):
         self.assertEqual(request_schema.validate_game(self.game),
                          ["R-0001: technique 'baked-gi' does not fit this project: "
                           "needs has_scene_objects to be one of [true], but it is false"])
+
+    def test_a_request_that_was_approved_without_a_test_stays_as_it_is(self):
+        """Nobody asked for one then. A check that turned red over it would ask the person for a second yes to the same."""
+        human, test = good_request()["done_when"]
+        for technique, cost in (("ambient-and-skybox", "none"), ("post-processing", "low"), ("realtime-lights", "medium")):
+            self.approved(choice=dict(good_request()["choice"], technique=technique, cost=cost), done_when=[human, dict(test, check="measure")])
+            self.assertEqual(request_schema.validate_game(self.game), [], technique)
 
     def test_only_an_approved_request_is_checked_against_the_catalog(self):
         for status in ("draft", "rejected", "superseded"):

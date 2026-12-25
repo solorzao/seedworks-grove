@@ -118,8 +118,10 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
    | `measure` | a number with a limit, such as frame time | "a number written down by hand at the playtest, for now" |
    | `human` | judged by a person playing | "you judge this by playing it" |
 
-   How it looks or feels is always `human`. Never claim a machine can verify that. If the
-   technique's cost is not `none`, at least one outcome must not be `human`.
+   How it looks or feels is always `human`. Never claim a machine can verify that. But at
+   least one outcome must be a `sim-test` or a `godot-test`, whatever the technique costs: a
+   test sees that the change is there, the person says whether it is right. Only what a test
+   can see becomes work for a builder. The rest is the person's own to play.
 5. **If no technique fits the facts**, say so plainly and name what would have to change
    as its own separate request.
 
@@ -220,7 +222,8 @@ Record as usual with these differences:
   `high`), and you tell the person it is an estimate.
 - `ruled_out` may be empty, or hold the alternatives the documentation offers under short
   names of your own. Propose an automatic check only for something the documentation shows
-  can be tested; otherwise use a measured number.
+  can be tested; otherwise use a measured number. One there must be here too: at the least,
+  that the setting or the part you chose is really there while the game runs.
 - If it needs an account, an online service or money, say so plainly before recommending.
   You never create accounts or agree to prices; the person does.
 - Tell the person what you could not confirm (a price, which versions fit, whether it can

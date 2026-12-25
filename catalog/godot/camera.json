@@ -57,7 +57,8 @@
       "requires": {},
       "terms": ["orthogonal", "perspective", "field of view"],
       "default_checks": [
-        {"outcome": "The whole play area is visible and nothing important is cut off.", "check": "human", "evidence": "Playtest note with a screenshot."}
+        {"outcome": "The whole play area is visible and nothing important is cut off.", "check": "human", "evidence": "Playtest note with a screenshot."},
+        {"outcome": "Every corner of the play area lies inside the window, also when the window gets another shape.", "check": "godot-test", "evidence": "A test in Godot that makes the window wide, then narrow, and checks each time that every corner of the play area lies inside it: with IsPositionInFrustum() of the Camera3D, or in 2D by comparing where the corner is drawn (GetGlobalTransformWithCanvas()) with GetViewportRect()."}
       ]
     },
     {
@@ -71,7 +72,8 @@
       "requires": {},
       "terms": [],
       "default_checks": [
-        {"outcome": "Nothing important is cut off in a small, a large and a very wide window.", "check": "human", "evidence": "Playtest note with a screenshot of each."}
+        {"outcome": "Nothing important is cut off in a small, a large and a very wide window.", "check": "human", "evidence": "Playtest note with a screenshot of each."},
+        {"outcome": "The whole picture grows and shrinks with the window.", "check": "godot-test", "evidence": "A test in Godot that makes the window (GetWindow()) smaller than ContentScaleSize, once wide and once narrow, and checks each time that GetVisibleRect() still holds all of ContentScaleSize. While ContentScaleMode is Disabled, as it is at first, it does not."}
       ]
     },
     {
@@ -85,7 +87,8 @@
       "requires": {},
       "terms": ["orthogonal", "perspective"],
       "default_checks": [
-        {"outcome": "The view has the intended flat or deep look.", "check": "human", "evidence": "Playtest note with a screenshot."}
+        {"outcome": "The view has the intended flat or deep look.", "check": "human", "evidence": "Playtest note with a screenshot."},
+        {"outcome": "The camera shows the world as it was chosen, flat or deep.", "check": "godot-test", "evidence": "A test in Godot that fails if no Camera3D is in use (GetViewport().GetCamera3D()), or if its Projection is not the chosen one."}
       ]
     },
     {

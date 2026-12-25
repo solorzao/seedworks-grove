@@ -66,8 +66,12 @@ def _pairs(value, a, b, allow_empty):
     return all(isinstance(v, dict) and _text(v.get(a)) and _text(v.get(b)) for v in value)
 
 
-def validate(req):
-    """Return a list of problems with a parsed request; empty means valid."""
+def validate(req, approving=False):
+    """Return a list of problems with a parsed request; empty means valid.
+
+    `approving`: the person is about to say yes to it. Only then does it need an outcome that a test can see. A request
+    that was approved without one, when nobody asked for it yet, keeps its yes.
+    """
     if not isinstance(req, dict):
         return ["request must be a JSON object"]
     problems = []
@@ -109,7 +113,6 @@ def validate(req):
             or choice.get("cost") not in catalog_schema.COST_LEVELS):
         problems.append("'choice' must be {technique, engine_name, reason, cost: %s}"
                         % "|".join(catalog_schema.COST_LEVELS))
-        choice = {}
     if not _pairs(req.get("ruled_out"), "technique", "reason", allow_empty=True):
         problems.append("'ruled_out' must be a list of {technique, reason}")
     elif any(holds_controls(r["technique"]) or holds_controls(r["reason"]) for r in req["ruled_out"]):
@@ -119,8 +122,8 @@ def validate(req):
     problems += ["'done_when' " + p[len("done_when "):] if p.startswith("done_when ") else p for p in done_problems]
     if not done_problems:
         problems += _outcome_problems(done)
-    if not done_problems and choice.get("cost") not in (None, "none") and not catalog_schema.has_machine_check(done):
-        problems.append("the chosen technique has a cost, so 'done_when' needs at least one check that is not 'human'")
+    if approving and not done_problems and not catalog_schema.has_test(done):
+        problems.append("'done_when' " + catalog_schema.NO_TEST)
     return problems
 
 

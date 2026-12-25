@@ -19,6 +19,8 @@ from pathlib import Path
 
 CATALOG_ROOT = Path(__file__).resolve().parent.parent / "catalog"
 CHECKS = ("sim-test", "godot-test", "measure", "human")
+TESTS = ("sim-test", "godot-test")  # tools/request.py makes work for a builder out of these; the rest is the person's to play
+NO_TEST = "needs at least one outcome that a test can see (%s): only these become work for a builder" % " or ".join(TESTS)
 COST_LEVELS = ("none", "low", "medium", "high")
 _SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -68,10 +70,8 @@ def _same(a, b):
     return _scalar(a) and _scalar(b) and a == b
 
 
-def has_machine_check(checks):
-    if not isinstance(checks, list):
-        return False
-    return any(isinstance(c, dict) and c.get("check") in CHECKS and c.get("check") != "human" for c in checks)
+def has_test(checks):
+    return isinstance(checks, list) and any(isinstance(c, dict) and c.get("check") in TESTS for c in checks)
 
 
 def _unique_ids(items, where):
@@ -147,7 +147,6 @@ def validate(topic, stem, engine):
         cost = t.get("cost")
         if not isinstance(cost, dict) or cost.get("level") not in COST_LEVELS or not _text(cost.get("note")):
             problems.append("%s: 'cost' must be {level: %s, note}" % (label, "|".join(COST_LEVELS)))
-            cost = {}
         for field in ("fits", "avoid_when"):
             if not _text_list(t.get(field)):
                 problems.append("%s: '%s' must be a non-empty list of strings" % (label, field))
@@ -160,8 +159,8 @@ def validate(topic, stem, engine):
         check_terms(t, label)
         check_problems = validate_checks(t.get("default_checks"), "%s: default_checks" % label)
         problems += check_problems
-        if not check_problems and cost.get("level") not in (None, "none") and not has_machine_check(t["default_checks"]):
-            problems.append("%s: has a cost, so default_checks needs at least one check that is not 'human'" % label)
+        if not check_problems and not has_test(t["default_checks"]):
+            problems.append("%s: 'default_checks' %s" % (label, NO_TEST))
     problems += _unique_ids(techniques, "techniques")
     return problems
 

@@ -72,7 +72,8 @@
       "requires": {},
       "terms": ["ambient light"],
       "default_checks": [
-        {"outcome": "Every part of the play area can be seen clearly.", "check": "human", "evidence": "Playtest note with before and after screenshots."}
+        {"outcome": "Every part of the play area can be seen clearly.", "check": "human", "evidence": "Playtest note with before and after screenshots."},
+        {"outcome": "The chosen ambient light is on.", "check": "godot-test", "evidence": "A test in Godot that fails if the Environment of the WorldEnvironment node has neither AmbientLightSource Color with the chosen AmbientLightColor (black at first) and AmbientLightEnergy, nor BackgroundMode Sky with a Sky. In 2D it fails if there is no visible CanvasModulate with the chosen Color (white at first)."}
       ]
     },
     {
@@ -118,6 +119,7 @@
       "terms": ["global illumination", "realtime", "renderer"],
       "default_checks": [
         {"outcome": "Shadowed areas pick up soft light from nearby surfaces and are not flat black.", "check": "human", "evidence": "Playtest note with before and after screenshots."},
+        {"outcome": "Bounced light is on, and walls and floors send it on.", "check": "godot-test", "evidence": "A test in Godot that fails if SdfgiEnabled is off in the Environment of the WorldEnvironment node, or if no visible MeshInstance3D has GIMode Static."},
         {"outcome": "Frame time stays under the agreed limit on the weakest target machine.", "check": "measure", "evidence": "Frame time in milliseconds recorded at playtest."}
       ]
     },
@@ -163,6 +165,7 @@
       "terms": ["ambient occlusion", "renderer"],
       "default_checks": [
         {"outcome": "Things look as if they stand on the ground, and corners have depth.", "check": "human", "evidence": "Playtest note with before and after screenshots."},
+        {"outcome": "The darkening of corners is on, and there is ambient light for it to darken.", "check": "godot-test", "evidence": "A test in Godot that fails if SsaoEnabled is off in the Environment of the WorldEnvironment node, or if that gives no ambient light: neither AmbientLightSource Color with an AmbientLightColor that is not black, nor BackgroundMode Sky with a Sky."},
         {"outcome": "Frame time stays under the agreed limit on the weakest target machine.", "check": "measure", "evidence": "Frame time in milliseconds recorded at playtest."}
       ]
     },
@@ -178,6 +181,7 @@
       "terms": ["post-processing", "renderer"],
       "default_checks": [
         {"outcome": "The picture has the intended color mood.", "check": "human", "evidence": "Playtest note with before and after screenshots."},
+        {"outcome": "The chosen effects are on, each with a value that changes the picture.", "check": "godot-test", "evidence": "A test in Godot that fails if a chosen effect is missing in the Environment of the WorldEnvironment node: GlowEnabled, AdjustmentEnabled with a value that is not 1, or a TonemapMode that is not Linear. In a game drawn in 2D it also fails if BackgroundMode is not Canvas, or if GlowEnabled is on and UseHdr2D of the window is not."},
         {"outcome": "Frame time stays under the agreed limit with effects on.", "check": "measure", "evidence": "Frame time in milliseconds recorded at playtest."}
       ]
     }
