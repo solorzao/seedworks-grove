@@ -21,15 +21,16 @@ In this order:
    same rules and the same message as for the edit tools.
    - `*`, `?` and find mean the files that are there and fit, and one with a made-up name: `rm Assets/*.tscn` is a scene.
    - A folder that is deleted, moved or copied as a whole stands for what lies in it, as far as the studio, its games and
-     their copies go. A game that goes as a whole takes its scenes along (C24 does not mind), and `rm -rf .godot` is
-     allowed: Godot makes that folder anew.
+     their copies go. A game that goes as a whole takes along what only Godot or the studio's tools write (C24, C16, C25,
+     C27 and C28 do not mind), and `rm -rf .godot` is allowed: Godot makes that folder anew.
    - A .uid or .import file may be deleted or moved with the file it belongs to, or when that file is gone.
    - A path with a part that nobody knows before the command runs: what is known of it is judged. The builder is stopped
      (C5) when the beginning is not known, or when the rest could lead into a protected place of the studio or a game.
-   - What git puts back (checkout -- file, restore, reset --hard, stash) or brings in (stash pop, cherry-pick, revert) was
-     judged when it was committed, so C24 does not count. The other rules do: the builder brings no test back, and nobody
-     throws away lines of log/events.jsonl that are not committed yet (after a `git stash` the next tool writes a line there,
-     and then git refuses the `stash pop`). git itself is asked which files it would touch.
+   - What git puts back (checkout -- file, restore, reset --hard, stash) was judged when it was committed, so C24 does not
+     count. The other rules do: the builder brings no test back, nobody throws away lines of log/events.jsonl that are not
+     committed yet (after a `git stash` the next tool writes a line there, and then git refuses the `stash pop`), and no
+     agent a decision of the person's. git itself is asked which files it would touch. What git brings in (stash pop,
+     cherry-pick, revert) is judged for the builder alone.
 3. What only the person records: gates (C19), requests (C25), experiments (C27), the game map (C28), with the studio's
    tools or through the dashboard. Every agent is stopped, and every session whose STUDIO_ROLE is not the human. The
    conversation with the person is not: it writes down the person's own words.
@@ -69,6 +70,7 @@ FILES = 5000  # how many of them
 # Commands that only look, without a sign that could make them more than that: nothing in them has to be read closely.
 HARMLESS = re.compile(r"\s*(?:ls|pwd|cat|head|tail|wc|grep|which|whoami|date|sleep|true|git (?:status|log|diff|show))"
                       r"(?:[ \t]+(?!--output|-o)[\w./=:,@%+-]+)*\s*")
+NOT_BY_HAND = ("C16", "C24", "C25", "C27", "C28")  # these keep files that only the studio's tools write, or Godot
 STUDIO_TOOL = re.compile(r"\btools[\\/]+\w+\.py\b")
 TICKET = re.compile(r"T-[0-9]{4,}")
 COPY = re.compile(r"(?i)/[.]worktrees/[^/]+-T-[0-9]{4,}(?:/|\Z)")
@@ -236,7 +238,7 @@ class Files:
                 if self.tired():
                     return None if self.role != "builder" else self.too_many(top)
                 result = self.ask(top.rstrip("/") + below + "/" + name)
-                if result and result[0] in ("C24", "C16") and below in whole:
+                if result and result[0] in NOT_BY_HAND and below in whole:
                     result = None if self.role != "builder" else self.ask(top.rstrip("/") + below + "/x")
                 if result and result[0] == "C24" and os.path.splitext(name)[1] in (".uid", ".import") and os.path.splitext(name)[0] in files:
                     continue  # it goes with its file, which is judged itself
@@ -250,18 +252,20 @@ class Files:
 
     def git(self, write, path):
         """Judge what git puts back or brings in. Its content was judged when it was committed, so C24 does not count."""
+        if write.kind == "pop" and self.role != "builder":
+            return None
         for one in [n.rstrip("/") for n in write.names] if write.names is not None else [path + "/x" if os.path.isdir(path) else path]:
             if self.tired():
                 return None if self.role != "builder" else self.too_many(path)
             result = self.ask(one)
             if result and (result[0] == "C24" or result[0] == "C16" and write.kind == "pop"):
                 result = self.ask(one.rpartition("/")[0] + "/x")
-            if result and result[0] == "C16":
-                return ("C16", result[1] + " Here lines of it would be lost that are not committed yet. Commit it first, or name the files that "
-                        "you mean.", one)
-            if result and result[0] in ("C3", "C5"):
+            if result and self.role == "builder" and result[0] not in ("C12", "C16"):
                 return (result[0], result[1] + " To take back a change of your own there: python tools/worktree.py save --project-dir <game> "
                         "T-0001 -m \"...\" --put-back", one)
+            if result and result[0] != "C12":
+                return (result[0], result[1] + " Here a change would be lost that is not committed yet. Commit it first, or name the files that "
+                        "you mean.", one)
             if result:
                 return result
         return None

@@ -30,6 +30,7 @@ Python programs are read as Python; in other languages the names of files are lo
 """
 import collections
 import fnmatch
+import io
 import itertools
 import os
 import posixpath
@@ -1544,7 +1545,6 @@ def cut(value, operation, given, fits, by):
 API = re.compile(r"/api/(gate|request)(?![\w-])")  # the dashboard's own addresses for what the person decides
 FILES = 8000  # how many files a look into a folder may pass before it gives up
 HEAVY = 30000000  # how many bytes of files a search may read
-ARCHIVE = 5000000  # how big a tar archive may be that is looked into: all of it has to be unpacked for the names in it
 # Programs that run another one: the letters and names of their options that take a value, and how many words come before it.
 WRAPPERS = {
     "sudo": ("ughpCrtTUDR", ("user", "group", "host", "prompt", "chdir"), 0), "nohup": ("", (), 0), "setsid": ("", (), 0),
@@ -1900,6 +1900,11 @@ class Programs(Reader):
     def p_other(self, call):
         """A program that is not known here. It may be a script that runs what stands behind it, as `nice` does."""
         args = call.all
+        for a, value in zip(args[1:], args[2:] + [""]):  # `-o docs/a.html`; what has no . and no / in it is something else, as in `ps -o pid`
+            m = re.match(r"(?:-o|-out|--out|--output|--outfile|--output-file)(?:=(.+))?\Z", a, re.S)
+            value = m and (m.group(1) or value)
+            if value and re.search(r"[./]", value) and not re.search(r"\A-|[=,]", value):
+                self.write(value, call.world)
         for i in range(1, min(len(args), 12)):
             if short(args[i]) == "python" and any(self.tool(a, call.world) for a in args[i + 1:i + 6]):
                 return self.process(args[i:], call.world, call.stdin)
@@ -2392,14 +2397,15 @@ class Programs(Reader):
         args = list(call.args)
         if args and args[0][:1] != "-":  # tar xzf name
             args[0] = arg("-" + args[0])
-        found, names = options(args, "fCTXbIgHKN", ("file", "directory", "exclude", "files-from", "exclude-from", "use-compress-program"))
+        found, names = options(args, "fCTXbIgHKN", ("file", "directory", "exclude", "files-from", "exclude-from", "use-compress-program",
+                                                    "strip-components"))
         source, folder = last(found, "f", "file"), last(found, "C", "directory") or "."
         if has(found, "x", "extract", "get") and not has(found, "O", "to-stdout"):
-            held = []
-            if source and source != "-" and exact(self.place(source, call.world)):
-                held = _names_in(self.place(source, call.world))
-            for name in held or names or [SOME]:
-                self.write(folder.rstrip("/") + "/" + name, call.world)
+            held, cut = self.names_in(source, call.world), number(last(found, "strip-components")) or 0
+            for name in self.taken(held, names, found.get("exclude", [])) if held else names or [SOME]:
+                parts = [p for p in name.split("/") if p][cut:]
+                if parts or not held:  # a name that could not be looked up may be a folder
+                    self.write(folder.rstrip("/") + "/" + ("/".join(parts) or SOME), call.world, "write", not held and bool(parts) and name != SOME)
         elif source and source != "-" and has(found, "c", "create", "r", "append", "u", "update"):
             self.write(source, call.world)
         if has(found, "remove-files"):
@@ -2411,9 +2417,35 @@ class Programs(Reader):
         found, names = options(call.args, "dxP")
         if not names or has(found, "l", "t", "p", "v", "Z", "z"):
             return None
-        source, folder = self.place(names[0], call.world), last(found, "d") or "."
-        for name in (_names_in(source) if exact(source) else []) or names[1:] or [SOME]:
-            self.write(folder.rstrip("/") + "/" + name, call.world)
+        folder, held, names = last(found, "d") or ".", self.names_in(names[0], call.world), names[1:] if not has(found, "x") else []
+        for name in self.taken(held, names, ()) if held else names or [SOME]:
+            self.write(folder.rstrip("/") + "/" + (base(name) if has(found, "j") else name), call.world)
+        return None
+
+    def names_in(self, archive, world):
+        """The names of the files in an archive, as far as they are known. It may take the first half of the time for reading."""
+        path = self.place(archive, world) if archive and archive != "-" else ANY
+        return _names_in(path, self.clock.end - SECONDS / 2) if exact(path) else []
+
+    def taken(self, held, names, left_out):
+        """The files that come out of an archive: all, or those that are named and what lies below them, without those left out."""
+        def fits(parts, patterns, anywhere):
+            return any(fitting("/".join(parts[first:end]), pattern) for pattern in patterns for first in range(len(parts) if anywhere else 1)
+                       for end in range(first + 1, len(parts) + 1))
+        names = [n.rstrip("/") for n in names] if exact("".join(names)) else []
+        left_out, done = [p for p in left_out if p is not True and exact(p)], []
+        for name in held:
+            self.clock.tick()
+            parts = name.split("/")
+            if name == SOME or len(parts) > 40 or (not names or fits(parts, names, False)) and not fits(parts, left_out, True):
+                done.append(name)
+        return done
+
+    def p_picture(self, call):
+        """Programs that make a picture, a film or a sound of others: the last word is the file."""
+        name = call.args[-1] if call.args else "-"
+        if name[:1] != "-" and call.args[-2:-1] != ["-i"] and call.args[0] != "identify" and ":" not in name[2:]:
+            self.write(name, call.world)
         return None
 
     def p_net(self, call):
@@ -2495,26 +2527,37 @@ class Programs(Reader):
         return None
 
 
-def _names_in(path):
-    """The names of the files in an archive that lies there, as far as they can be read; SOME stands for more of them."""
+class _Timed(io.FileIO):
+    """A file that nobody can read any more once the time is up: all of an archive is unpacked for the names in it, and a small
+    one can hold a great deal."""
+    until = 0.0
+
+    def read(self, size=-1):
+        if time.process_time() > self.until:
+            raise OSError("it takes too long")
+        return super().read(size)
+
+
+def _names_in(path, until):
+    """The names of the files in an archive that lies there, as far as they can be read by then; SOME stands for more of them."""
     import tarfile
     import zipfile
+    names = []
     try:
         if zipfile.is_zipfile(path):
             with zipfile.ZipFile(path) as z:
                 names = [n for n in z.namelist() if not n.endswith("/")]
                 return names[:FILES] + ([SOME] if len(names) > FILES else [])
-        names = []
-        if os.path.getsize(path) > ARCHIVE:
-            return names
-        with tarfile.open(path) as t:
-            for one in t:
-                names += [one.name] if not one.isdir() else []
-                if len(names) >= FILES:
-                    return names + [SOME]
-        return names
-    except Exception:  # not there, not an archive, broken: whatever it is, its names are not known
-        return []
+        with _Timed(path) as f:
+            f.until = until
+            with tarfile.open(fileobj=f) as t:
+                for one in t:
+                    names += [one.name] if not one.isdir() else []
+                    if len(names) >= FILES:
+                        break
+            return names + ([SOME] if len(names) >= FILES else [])
+    except Exception:  # not there, not an archive, broken, too big: what may come behind the names that were read is not known
+        return names + [SOME] if names else []
 
 
 class Find:
@@ -4764,7 +4807,7 @@ class Windows(Inline):
             if name == "compress-archive":
                 self.write(to if to.endswith(".zip") else to + ".zip", world)
             else:
-                held = [n for p in paths if exact(p) for n in _names_in(p)]
+                held = [n for p in paths for n in self.names_in(p, world)]
                 for one in held or [SOME]:
                     self.write(to.rstrip("/") + "/" + one, world)
             return ""
@@ -5071,6 +5114,7 @@ def _programs():
         "p_realpath": "realpath readlink", "p_mktemp": "mktemp", "p_ls": "ls dir", "p_grep": "grep rg ag", "p_find": "find",
         "p_write": "touch truncate", "p_tee": "tee sponge", "p_rm": "rm unlink shred rmdir", "p_mkdir": "mkdir",
         "p_copy": "cp mv ln install", "p_rsync": "rsync", "p_dd": "dd", "p_sed": "sed", "p_patch": "patch", "p_tar": "tar bsdtar",
+        "p_picture": "import montage convert magick ffmpeg",
         "p_unzip": "unzip", "p_net": "curl wget http https xh nc ncat", "p_editor": "ed ex vi vim nvim", "p_change": " ".join(CHANGERS),
         "p_claude": "claude",
         "p_dotnet": "dotnet", "p_wrap": " ".join(WRAPPERS), "p_git": "git", "p_python": "python", "p_language": "node bun ruby perl php lua",

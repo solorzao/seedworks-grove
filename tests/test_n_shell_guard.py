@@ -4,6 +4,7 @@ The tables say who asks, from where, and what must come out. The commands are wh
 them have to go through, for a guard that is in the way is switched off. Where Bash is there, it runs a part of them for real
 in a folder of its own, and every file that it changed must be one that the reader named.
 """
+import gzip
 import io
 import json
 import os
@@ -11,8 +12,10 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -20,6 +23,7 @@ from studio_case import REPO, Base
 
 sys.path.insert(0, str(REPO / "hooks"))
 import factory_common  # noqa: E402
+import protect_tests  # noqa: E402
 import shell_guard  # noqa: E402
 import shell_words  # noqa: E402
 
@@ -59,6 +63,8 @@ THROUGH = [
     ("builder", "copy", "find . -newer game.json -type f -not -path './.godot/*' | xargs ls -la"),
     ("builder", "copy", "find Assets -name '*.cs' -exec grep -l Paddle {} +"),
     ("builder", "copy", "ls -la .godot tests docs; stat -c '%y %n' tests/*.cs"),
+    ("builder", "studio", "ps -o etimes= -p 1; ps -eo pid,args | grep [d]otnet; ps -o comm"),
+    ("builder", "copy", "ffmpeg -i tests/hit.wav 2>&1 | grep Duration; ffmpeg -y -i tests/hit.wav Assets/Audio/hit.ogg; convert tests/a.png info:"),
     ("builder", "copy", "rg -n 'rm -rf tests' docs || true"),
     ("builder", "copy", "diff <(sort tests/PaddleTests.cs) <(sort SimTests/Program.cs) | head"),
     ("builder", "copy", "diff -r tests {out}/tests; cmp tests/PaddleTests.cs {out}/a.cs && echo same"),
@@ -206,6 +212,8 @@ BLOCKED = [
     ("C5", "builder", "copy", "truncate -s 0 tests/PaddleTests.cs"),
     ("C5", "builder", "copy", "dd if=/dev/null of=tests/PaddleTests.cs"),
     ("C5", "builder", "copy", "patch -p1 <<'EOF'\n--- a/tests/PaddleTests.cs\n+++ b/tests/PaddleTests.cs\n@@ -1 +1 @@\n-a\n+b\nEOF"),
+    ("C5", "builder", "copy", "gcc a.c -o tests/a.out; iconv -f latin1 a.txt -o a.txt"),
+    ("C3", "builder", "copy", "import -window root docs/shot.png"),
     ("C5", "builder", "copy", "git apply <<'EOF'\ndiff --git a/tests/PaddleTests.cs b/tests/PaddleTests.cs\n--- a/tests/PaddleTests.cs\n+++ b/tests/PaddleTests.cs\n@@ -1 +1 @@\n-a\n+b\nEOF"),
     ("C5", "builder", "copy", "git checkout HEAD~1 -- tests/PaddleTests.cs"),
     ("C5", "builder", "copy", "git restore --source HEAD~1 tests"),
@@ -374,6 +382,14 @@ CLAUDE = [  # a session of its own that an agent starts, and where its role has 
 ]
 
 
+def nobody_by_hand(path, role, cwd, of_a_ticket=False, real=protect_tests.decide):
+    """The file guard with the rule that no agent, whatever its role, writes a request, an experiment's record, tuning.json or the map
+    by hand (C25, C27, C28). A stand-in for that rule: so these tests hold with a file guard that has it and with one that lacks it."""
+    name = path.rpartition("/")[2]
+    control = ("C25" if "/requests/" in path else "C27" if "/experiments/" in path or name == "tuning.json" else "C28" if name == "game-map.json" else None)
+    return (control, "only a tool writes %s." % name) if control and role != "human" else real(path, role, cwd, of_a_ticket)
+
+
 class ShellCase(Base):
     """A studio with a game, a ticket's copy of the game and stand-ins for the tools, and a folder outside of it."""
 
@@ -528,6 +544,7 @@ REAL = [
     "eval 'n=e1; echo x > $n'; echo 'echo x > piped' | bash; cat run.sh | sh > ran",
     "cat > s.sh <<'EOF'\nfor a in \"$@\"; do echo $a > $a.out; done\nEOF\nbash s.sh k l",
     "tar cf t.tar d && mkdir -p un && tar xf t.tar -C un",
+    "tar cf t.tar d *.txt && mkdir one two && tar xf t.tar -C one --strip-components=1 && tar xf t.tar -C two d/e && tar xf t.tar -C two --exclude='*.txt'",
     "[[ -f a.txt && 2 > 1 ]] && echo x > yes; [ -f none ] && echo x > no; true",
     "case a.txt in *.md) echo x > md;; *.txt) echo x > txt;; esac",
     "if grep -q one a.txt; then echo x > then; else echo x > else; fi",
@@ -789,6 +806,41 @@ class HookTests(ShellCase):
                 self.assertEqual(self.run_it(who, "studio", tool)[0], wanted % (bound + "/T-0001"))
         self.assertEqual(self.run_it("helper", "studio", "rm -rf games/pong/tests")[0], "C5")
 
+    def test_what_only_the_tools_write_is_kept_from_every_role(self):
+        for place in (self.real, self.copy):
+            for name in ("requests/R-0001.json", "experiments/E-0001.json", "Assets/tuning.json", "game-map.json"):
+                (place / name).parent.mkdir(exist_ok=True)
+                (place / name).write_text("{}\n", encoding="utf-8")
+        with mock.patch.object(protect_tests, "decide", side_effect=nobody_by_hand):
+            for command, wanted in (
+                    ("sed -i 's/proposed/approved/' requests/*.json", "C25"), ("rm -rf requests", "C25"), ("mv experiments old", "C27"),
+                    ("python - <<'EOF'\nfrom pathlib import Path\np = Path('experiments') / 'E-0001.json'\np.write_text(p.read_text())\nEOF", "C27"),
+                    ("cp {out}/t.json Assets/tuning.json", "C27"), ("jq . game-map.json > {out}/m.json && mv {out}/m.json game-map.json", "C28"),
+                    ("cat requests/R-0001.json experiments/*.json > {out}/all.txt", "through"), ("echo x > Assets/Sim/World.cs", "through"),
+                    ("cp -r ../pong {out}/pong; cp -r ../pong ../pong-2; rm -rf ../pong", "through")):  # a game as a whole takes them along
+                for who, where in (("qa", "game"), ("helper", "game"), ("producer", "game"), ("person", "game"), ("builder", "copy")):
+                    if who != "builder" or "../pong" not in command:
+                        with self.subTest(who=who, command=command):
+                            got = self.run_it(who, where, self.fill(command))[0]
+                            self.assertEqual(wanted if who == "builder" and got == "C3" else got, wanted if who != "person" else "through")
+
+    def test_what_comes_out_of_an_archive(self):
+        """The names in it count: those that the command takes out, and where it puts them."""
+        with tarfile.open(self.out / "a.tgz", "w:gz") as t, zipfile.ZipFile(self.out / "a.zip", "w") as z:
+            for name in ("tests/A.cs", "docs/a.md", "Assets/B.cs"):
+                t.addfile(tarfile.TarInfo("pong-1/" + name))
+                z.writestr("pong-1/" + name, "")
+        for command, wanted in (("tar xzf {out}/a.tgz -C {out} pong-1/Assets", "through"), ("tar xzf {out}/a.tgz --strip-components=1", "C5"),
+                                ("tar xzf {out}/a.tgz --strip-components=1 pong-1/Assets", "through"), ("tar xzf {out}/a.tgz -C Assets pong-1/Assets/B.cs", "through"),
+                                ("tar xzf {out}/a.tgz --strip-components 1 --exclude=docs --exclude='*/tests'", "through"),
+                                ("tar xzf {out}/a.tgz --strip-components=1 --exclude=tests", "C3"), ("tar xzf {out}/a.tgz -C tests --strip-components=2", "C5"),
+                                ("curl -sL http://127.0.0.1/a.tgz | tar xz", "C5"), ("curl -sL http://127.0.0.1/a.tgz | tar xz -C {out}", "through"),
+                                ("curl -sL http://127.0.0.1/a.tgz | tar xz --strip-components=1 a/tests", "C5"),
+                                ("unzip -qo {out}/a.zip 'pong-1/Assets/*' -d {out}/x", "through"), ("cd .. && unzip -qo {out}/a.zip && mv pong-1/* pong/", "C5"),
+                                ("unzip -jo {out}/a.zip '*.cs' -d Assets", "through"), ("unzip -jo {out}/a.zip '*.cs' -d tests", "C5")):
+            with self.subTest(command=command):
+                self.assertEqual(self.run_it("builder", "copy", self.fill(command))[0], wanted)
+
     def test_godots_files_go_with_what_they_belong_to(self):
         """C24: a .uid or .import file is moved and deleted with its file; one that is made up is not Godot's."""
         for command, wanted in (("mv Assets/Sim/World.cs Assets/Game/ && mv Assets/Sim/World.cs.uid Assets/Game/", "through"), ("rm Assets/Sim/World.cs*", "through"),
@@ -881,6 +933,24 @@ class GitTests(ShellCase):
             "git add -A && git commit -qm 'the log' && git push", "git diff --stat; git stash show -p | head")))
         self.assertIn("not committed yet", self.run_it("qa", "studio", "git stash")[1])
 
+    def test_a_decision_that_is_not_committed_is_not_thrown_away(self):
+        """What no agent writes by hand, no agent takes back with git either. Bringing a stash in again is no such thing."""
+        request = self.real / "requests" / "R-0001.json"
+        request.parent.mkdir()
+        self.change(request, "{}\n")
+        with mock.patch.object(protect_tests, "decide", side_effect=nobody_by_hand):
+            self.expect(("qa", "studio", "git clean -fd", "C25"), ("qa", "studio", "git add -A && git commit -qm 'a request'", "through"))
+            self.git("add", "-A")
+            self.git("commit", "-qm", "a request")
+            self.expect(*(("qa", "studio", command, "through") for command in ("git stash", "git checkout -- .", "git restore games/pong/requests")))
+            self.change(request, '{"status": "approved"}\n')
+            self.expect(*((who, "studio", command, "C25") for who in ("qa", "helper") for command in (
+                "git stash", "git checkout -- .", "git restore games/pong/requests/R-0001.json", "git reset --hard", "git stash push -- games")))
+            self.expect(("qa", "studio", "git stash push -- games/pong/Assets", "through"), ("person", "studio", "git restore .", "through"))
+            self.assertIn("not committed yet", self.run_it("qa", "studio", "git stash")[1])
+            self.git("stash")
+            self.expect(("qa", "studio", "git stash pop", "through"), ("builder", "copy", "git stash pop", "C25"))
+
     def test_the_builder_takes_no_test_back(self):
         self.change(self.copy / "Assets" / "Sim" / "World.cs")
         self.change(self.copy / "Assets" / "Sim" / "New.cs")
@@ -970,6 +1040,17 @@ class LimitTests(ShellCase):
                     begun = time.process_time()
                     self.run_it("builder", where, command)
                     self.assertLess(time.process_time() - begun, 8)  # 2 s for the reading, 1.5 s for the files, and a slow machine
+
+    def test_a_small_archive_that_holds_a_great_deal(self):
+        """All of it would have to be unpacked for the names in it: 4 MB for 4 GB."""
+        head, zeros = tarfile.TarInfo("a.cs"), gzip.compress(bytes(10 ** 7))
+        head.size = 400 * 10 ** 7
+        (self.out / "a.tgz").write_bytes(gzip.compress(head.tobuf()) + zeros * 400)
+        for who, wanted in (("builder", "C5"), ("person", "through")):
+            with self.subTest(who=who):
+                begun = time.process_time()
+                self.assertEqual(self.run_it(who, "copy", self.fill("tar xzf {out}/a.tgz"))[0], wanted)
+                self.assertLess(time.process_time() - begun, 3)
 
     def test_what_nobody_can_read_stops_the_builder_alone(self):
         for where, command in (("copy", "echo 'no end"), ("copy", "echo x > Assets/Sim/a.cs )"), ("copy", "( " * 1000 + "ls > x" + ")" * 1000), ("copy", "if true; then ls > x"),
