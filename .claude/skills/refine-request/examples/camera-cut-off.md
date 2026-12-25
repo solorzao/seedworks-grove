@@ -1,10 +1,11 @@
 # Example: things are cut off at the edges
 
-Written by hand against `catalog/unity/camera.json` and the facts of `templates/unity-game`
-(editor 6000.3.8f1). The conversation is written by hand to show its shape. The commands, their output and the tickets are from a real run of `tools/request.py` on 2026-12-20 against a game scaffolded from the template, with paths shortened to `games/feel-test`.
+Written by hand against `catalog/godot/camera.json` and the facts of `templates/godot-game`
+(Godot 4.8.0). The conversation is written by hand to show its shape. The commands, their output and the tickets are from a real run of `tools/request.py` on 2026-12-25 against a copy of the template, with paths shortened to `games/feel-test`.
 
-Setup: the same game, `games/feel-test`. This time the person has filled in part of
-`docs/direction.md`:
+Setup: the same game, `games/feel-test`. Its view has been changed since: it now draws the
+court at one fixed size, and both ends lie outside the window. This time the person has
+filled in part of `docs/direction.md`:
 
 ```markdown
 ## Look
@@ -24,7 +25,8 @@ among its everyday words. `new` prints `R-0002`.
 
 What is already answered:
 
-- No camera technique has a `requires`, so the facts rule nothing out.
+- No camera technique has a `requires`, so the facts rule nothing out. The game's view is a
+  `Node2D`, though: `projection-choice` is only there for games made of 3D objects. Out.
 - `what-is-wrong`: the ask says it, "cut off at the sides".
 - `look`: the direction file says flat, no depth. Skip it and say so.
 - `world-size` is still open. Ask it.
@@ -58,11 +60,11 @@ It prints `R-0002: ready to approve`.
 
 **Skill:** Here is what I recommend.
 
-**Set the view once so it shows the whole court, and keep it still.** In Unity this is the
-*Camera* component on the Main Camera: its Projection, its Size and its position. Your
-notes ask for a flat look, so it will use the flat kind of view where things stay the same
-size however far away they are (Unity calls this *orthographic*). Your level is built by
-code, so these get set from code in Assets/Game.
+**Set the view so it shows the whole court, and keep it still.** So you can look it up: in
+Godot this is the Position and the Zoom of a *Camera2D*. Your game draws its whole picture by
+itself and has no camera, so the same is done in its own code in Assets/Game: it works out
+how large it may draw the court so that all of it fits into the window with a margin, and
+does so again when the window gets another size.
 
 - What it costs: nothing while the game runs. It is a settings change.
 - What it will not do: if the court ever grows bigger than one screen, a still view cannot
@@ -70,12 +72,15 @@ code, so these get set from code in Assets/Game.
 
 What I ruled out, and why:
 
-- **Only switching between a flat view and a view with depth:** your notes already settle
-  the flat look, and on its own this would not stop things being cut off.
+- **Making the whole picture grow and shrink with the window** (Godot calls this
+  *stretch*): the court does not fit even in the window the game opens in, so this would only
+  make the cut-off picture larger or smaller.
+- **Choosing between a flat view and a view with depth:** only a game made of 3D objects has
+  that choice. Yours is drawn in 2D, and your notes already settle the flat look.
 - **A view that follows the player, written as a small script:** the whole court fits on
   one screen, so there is nothing to follow.
-- **A following view built with Cinemachine** (a Unity add-on of ready-made camera
-  behaviours): same reason, and it would add a new package for no gain.
+- **Godot's own following view for 2D games** (a *Camera2D* that glides along behind
+  something): same reason.
 
 How we will know it worked:
 
@@ -109,14 +114,12 @@ reviews it before work starts.
   "ask": "the paddles get cut off at the sides, i cant see the whole court",
   "goal": "The whole court with a little margin around it, on any window size.",
   "topic": "camera",
-  "engine": {"name": "unity", "editor_version": "6000.3.8f1"},
+  "engine": {"name": "godot", "editor_version": "4.8.0"},
   "facts": {
-    "engine": "unity",
-    "unity_version": "6",
-    "editor_version": "6000.3.8f1",
-    "render_pipeline": "built-in",
-    "has_scene_objects": false,
-    "packages": ["com.unity.multiplayer.center", "com.unity.test-framework"]
+    "engine": "godot",
+    "editor_version": "4.8.0",
+    "renderer": "forward_plus",
+    "has_scene_objects": false
   },
   "answers": [
     {"question": "Does the whole play area fit on one screen, or is the world bigger than that?", "answer": "Everything fits on one screen"},
@@ -124,14 +127,15 @@ reviews it before work starts.
   ],
   "choice": {
     "technique": "fixed-framing",
-    "engine_name": "Camera component: Projection, Size (orthographic) or Field of view (perspective), and the camera's Transform position",
-    "reason": "The ask says things are cut off at the edges and the whole play area fits on one screen. docs/direction.md asks for a flat look with no depth, so the projection is orthographic. The level is created by code, so the settings are applied from code in Assets/Game.",
+    "engine_name": "Camera2D: Position and Zoom; or Camera3D: Position, and Size (orthogonal) or Fov (perspective)",
+    "reason": "The ask says things are cut off at the edges and the whole play area fits on one screen. docs/direction.md asks for a flat look with no depth, and the game is drawn in 2D. Its view draws everything itself, so it needs no camera: the code in Assets/Game fits the court into the window.",
     "cost": "none"
   },
   "ruled_out": [
-    {"technique": "projection-choice", "reason": "The direction notes already settle the flat look, and changing only the projection would not stop things being cut off."},
+    {"technique": "window-stretch", "reason": "The court does not fit even in the window the game opens in; this would only make the cut-off picture larger or smaller."},
+    {"technique": "projection-choice", "reason": "Only a game made of 3D objects has this choice. This one is drawn in 2D, and the direction notes already settle the flat look."},
     {"technique": "follow-script", "reason": "The whole play area fits on one screen, so there is nothing to follow."},
-    {"technique": "cinemachine-follow", "reason": "The whole play area fits on one screen; a still camera does the job without a new package."}
+    {"technique": "camera2d-follow", "reason": "The whole play area fits on one screen; a still view does the job."}
   ],
   "done_when": [
     {"outcome": "The whole court is visible with a margin and neither paddle is cut off, at each window size tried.", "check": "human", "evidence": "Playtest note with a screenshot at each window size."}
@@ -150,9 +154,10 @@ at the sides, i cant see the whole court":
 - [ ] The whole court is visible with a margin and neither paddle is cut off, at each window size tried. (human: Playtest note with a screenshot at each window size.)
 
 ## Out of scope
-- Do not use projection-choice: The direction notes already settle the flat look, and changing only the projection would not stop things being cut off.
+- Do not use window-stretch: The court does not fit even in the window the game opens in; this would only make the cut-off picture larger or smaller.
+- Do not use projection-choice: Only a game made of 3D objects has this choice. This one is drawn in 2D, and the direction notes already settle the flat look.
 - Do not use follow-script: The whole play area fits on one screen, so there is nothing to follow.
-- Do not use cinemachine-follow: The whole play area fits on one screen; a still camera does the job without a new package.
+- Do not use camera2d-follow: The whole play area fits on one screen; a still view does the job.
 - Anything R-0002 does not ask for.
 ```
 
@@ -163,4 +168,4 @@ at the sides, i cant see the whole court":
   because the question was not asked.
 - Cost is `none`, so a single `human` outcome is allowed. Approval creates one playtest
   ticket and nothing else.
-- "Cinemachine" was explained the first time it appeared.
+- "Stretch" was explained the first time it appeared.

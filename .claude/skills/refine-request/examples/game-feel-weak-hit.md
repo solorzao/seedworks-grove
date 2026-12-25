@@ -1,7 +1,7 @@
 # Example: the hit feels weak, and the direction file says no shaking
 
-Written by hand against `catalog/unity/game-feel.json` and the facts of
-`templates/unity-game` (editor 6000.3.8f1). The conversation is written by hand to show its shape. The commands, their output and the tickets are from a real run of `tools/request.py` on 2026-12-20 against a game scaffolded from the template, with paths shortened to `games/feel-test`.
+Written by hand against `catalog/godot/game-feel.json` and the facts of
+`templates/godot-game` (Godot 4.8.0). The conversation is written by hand to show its shape. The commands, their output and the tickets are from a real run of `tools/request.py` on 2026-12-25 against a copy of the template, with paths shortened to `games/feel-test`.
 
 Setup: the same game, `games/feel-test`. `docs/direction.md` now also has:
 
@@ -78,9 +78,9 @@ It prints `R-0003: ready to approve`.
 **Skill:** Here is what I recommend.
 
 **A small burst of sparks where the ball meets the paddle.** The sparks are many small,
-short-lived images that together make one effect (Unity calls each one a *particle*, and
-the feature is the *Particle System* component). It gets added from code in Assets/Game and
-goes off whenever the game's rules record a paddle hit.
+short-lived images that together make one effect (Godot calls each one a *particle*, and
+the feature is *CpuParticles2D*). It gets added from code in Assets/Game and goes off
+whenever the game's rules record a paddle hit.
 
 - What it costs: low. A few sparks are cheap; the cost grows with how many are alive at
   once, and a cap keeps that small.
@@ -141,14 +141,12 @@ The tech lead reviews both before work starts. Shall I start the request for the
   "ask": "when the ball hits the paddle it feels like nothing happened. can you add some screen shake or something",
   "goal": "A paddle hit feels like you actually smacked the ball: a little pop.",
   "topic": "game-feel",
-  "engine": {"name": "unity", "editor_version": "6000.3.8f1"},
+  "engine": {"name": "godot", "editor_version": "4.8.0"},
   "facts": {
-    "engine": "unity",
-    "unity_version": "6",
-    "editor_version": "6000.3.8f1",
-    "render_pipeline": "built-in",
-    "has_scene_objects": false,
-    "packages": ["com.unity.multiplayer.center", "com.unity.test-framework"]
+    "engine": "godot",
+    "editor_version": "4.8.0",
+    "renderer": "forward_plus",
+    "has_scene_objects": false
   },
   "answers": [
     {"question": "Your notes say to avoid anything that shakes the whole screen, and you suggested screen shake. Which should win?", "answer": "Keep my notes: no screen shake, find another way"},
@@ -157,7 +155,7 @@ The tech lead reviews both before work starts. Shall I start the request for the
   ],
   "choice": {
     "technique": "particles",
-    "engine_name": "Particle System component",
+    "engine_name": "CpuParticles2D or CpuParticles3D with OneShot; GpuParticles2D or GpuParticles3D for thousands at once",
     "reason": "The moment is a hit (from the ask) and the strength is Clear. docs/direction.md rules out anything that shakes the whole screen, and the person confirmed that. A particle burst makes the impact visible without moving the view.",
     "cost": "low"
   },
@@ -169,7 +167,7 @@ The tech lead reviews both before work starts. Shall I start the request for the
   ],
   "done_when": [
     {"outcome": "A paddle hit feels like you actually smacked the ball.", "check": "human", "evidence": "Playtest note."},
-    {"outcome": "After 100 paddle hits there are no more particle objects than before the first.", "check": "unity-test", "evidence": "A Unity test that triggers the effect 100 times and checks that the number of particle objects returns to its starting value."}
+    {"outcome": "After 100 paddle hits there are no more particle nodes than before the first.", "check": "godot-test", "evidence": "A test in Godot that triggers the effect 100 times and checks that the number of particle nodes returns to its starting value."}
   ],
   "tickets": []
 }
@@ -185,8 +183,8 @@ R-0002  approved   camera       the paddles get cut off at the sides, i cant see
 R-0003  approved   game-feel    when the ball hits the paddle it feels like nothing happened. can you add some screen shake or something
 ```
 
-- `tickets/T-0004.md`, kind `unity-test`, titled "After 100 paddle hits there are no more
-  particle objects than before the first."
+- `tickets/T-0004.md`, kind `godot-test`, titled "After 100 paddle hits there are no more
+  particle nodes than before the first."
 - `tickets/T-0005.md`, kind `playtest`, titled "Playtest: when the ball hits the paddle it
   feels like nothing happened. can you add some screen shake or something", with one
   criterion: "A paddle hit feels like you actually smacked the ball. (human: Playtest note.)"

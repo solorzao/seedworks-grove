@@ -22,17 +22,20 @@ Run every command from the studio root (the folder that holds `tools/`).
    has `game.json`; else the only project in `studio.json`; else ask which game, listing
    the titles from `studio.json`.
 2. **Read the project facts.** `python tools/request.py facts --project-dir <game>`.
-   If it prints a `PROBLEM` line (`PROBLEM cannot determine 'render_pipeline': open the
-   project in Unity once so ...`), stop: tell the person in plain words which fact could
-   not be read and what the line says will fix it. `STOP <dir> is not a directory` means
-   you have the wrong game folder. Never guess a fact, and never say more than a fact says:
+   If it prints a `PROBLEM` line (`PROBLEM cannot determine 'renderer': <what to do>`),
+   stop: tell the person in plain words which fact could not be read and what the line says
+   will fix it. `STOP <dir> is not a directory` means you have the wrong game folder. Never
+   guess a fact, and never say more than a fact says:
 
    | Fact | Say to the person |
    |---|---|
-   | `render_pipeline` | which of Unity's three ways of drawing the picture the project uses (give the glossary sentence) |
-   | `has_scene_objects: false` | "nothing in your game is laid out and saved in the Unity editor ahead of time" (true of a level built by code, and of a project that is still empty) |
-   | `has_scene_objects: true` | "your game has things laid out and saved in the Unity editor" |
-   | `packages` | the add-ons installed in the project |
+   | `renderer` | which of Godot's three ways of drawing the picture the project uses (give the glossary sentence) |
+   | `has_scene_objects: false` | "nothing in your game is laid out and saved ahead of time" (true of a level built by code, and of a project that is still empty) |
+   | `has_scene_objects: true` | "your game has things laid out and saved ahead of time" |
+
+   The facts do not say whether the game is drawn in 2D or made of 3D objects, and in Godot
+   many techniques reach only one of the two (their `avoid_when` says so). Read it from the
+   game's view in `<game>/Assets/Game`: a `Node2D` draws in 2D, a `Node3D` is a 3D object.
 3. **Read the creative direction.** Read `<game>/docs/direction.md` if it exists. It is the
    person's own statement of what the game is, the feeling it should give, its look, sound,
    writing tone and things to avoid. A section that holds only its `<!-- -->` prompt is
@@ -66,17 +69,17 @@ question together with the recommendation.
   (this may share a message with the next question):
   - by the facts, when the question's `why` and its choices' `means` only decide between
     techniques the facts have already ruled out. Example: "Nothing in your game is laid
-    out and saved in the Unity editor ahead of time, so there is nothing lighting could be
-    worked out for in advance. That settles two questions I would otherwise ask."
+    out and saved ahead of time, so there is nothing lighting could be worked out for in
+    advance. That settles two questions I would otherwise ask."
   - by `docs/direction.md`. Example: "Your direction notes say the game should look flat,
     like paper cut-outs, so I won't ask about that."
   - by what they already said in their ask.
 - **Define every engine term the first time the person sees it**, using the catalog
-  `glossary` sentence, plain words first: "worked out once ahead of time and saved (Unity
+  `glossary` sentence, plain words first: "worked out once ahead of time and saved (Godot
   calls this *baked*)". Check each message before sending: any word a person who has never
-  opened Unity would not know is either defined right there or removed. This covers ids
+  opened Godot would not know is either defined right there or removed. This covers ids
   too: say "realtime lights and shadows", never `realtime-lights`. Everyday computing
-  words the glossary lacks (frame, package, editor) you may explain in your own words
+  words the glossary lacks (frame, window, editor) you may explain in your own words
   ("one picture the game draws"); anything about what the engine can do comes only from
   the catalog.
 - "I don't know": explain the trade-off in one or two sentences using the choices' `means`,
@@ -97,13 +100,14 @@ then send the recommendation as one message. That message is the summary the per
 approves: it ends with "approve, change or reject?" and nothing else is asked in it.
 
 1. **Rule out by facts.** For each technique, compare `requires` with the facts. A
-   technique that does not match is out, whatever the person prefers. Say which and why in
-   one plain sentence each ("Lighting that is worked out ahead of time needs a level laid
-   out in the editor; yours is built by code").
+   technique that does not match is out, whatever the person prefers. So is one that only
+   reaches 3D objects when the game is drawn in 2D, and the other way round. Say which and
+   why in one plain sentence each ("Lighting that is worked out ahead of time needs a level
+   that is laid out and saved; yours is built by code").
 2. **Recommend one** of the rest, using `fits`, `avoid_when` and their answers. Give: its
    plain `name`; then, in one sentence marked as "so you can look it up", its real engine
-   name (`engine_name`) and the short version of where it lives (`where`: the menu path,
-   or "added from code" when nothing is laid out in the editor); what it costs
+   name (`engine_name`) and the short version of where it lives (`where`: "added from
+   code", or "in the game's saved scene" when it is laid out there); what it costs
    (`cost.note`); what it will not do (from `avoid_when` and the cost note); and why it
    fits their answers.
 3. **Name every other technique in the topic** with one plain sentence on why not. If one
@@ -117,7 +121,7 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
    | `check` | Meaning | Say to the person |
    |---|---|---|
    | `sim-test` | automatic test of the game's rules | "checked automatically" |
-   | `unity-test` | automatic test that runs inside Unity | "checked automatically" |
+   | `godot-test` | automatic test that runs inside Godot | "checked automatically" |
    | `measure` | a number with a limit, such as frame time | "a number written down by hand at the playtest, for now" |
    | `human` | judged by a person playing | "you judge this by playing it" |
 
@@ -139,7 +143,7 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
    | `answers` | `[{"question": "<the question as asked>", "answer": "<what they said>"}]`, asked questions only |
    | `choice` | `{"technique": "<catalog id>", "engine_name": "<catalog engine_name>", "reason": "...", "cost": "<catalog cost.level>"}`. `cost` is one of `none`, `low`, `medium`, `high`. The tool does not fill in `cost`; copy the technique's level exactly. Put whatever settled a question without asking (a fact, a direction note, their ask) in `reason`. |
    | `ruled_out` | `[{"technique": "<catalog id>", "reason": "<one plain sentence>"}]`, every other technique in the topic. Each becomes a "Do not use ..." line in every ticket, so the reason must make sense on its own. |
-   | `done_when` | `[{"outcome": "...", "check": "<kind>", "evidence": "..."}]`. Each `sim-test` or `unity-test` outcome becomes the title of its own ticket, so write it as one short statement. Each outcome is one line, worded differently from every other outcome in the request, and neither it nor its evidence may contain `<!--` or `-->`. |
+   | `done_when` | `[{"outcome": "...", "check": "<kind>", "evidence": "..."}]`. Each `sim-test` or `godot-test` outcome becomes the title of its own ticket, so write it as one short statement. Each outcome is one line, worded differently from every other outcome in the request, and neither it nor its evidence may contain `<!--` or `-->`. |
    | `supersedes` | only when this replaces an approved request: that request's id; otherwise leave the field out |
    | `part` | written by `new --part`; leave it as the tool wrote it. Change it in a draft only after the person has said which part is right, and use the part's id from `catalog/game-map.json`. A request that fits no part has no `part` field. |
 
@@ -189,7 +193,7 @@ work around one, and never pass a raw tool line to the person: say what it means
 | `DRAFT R-0001: not ready to approve (5 things missing); run check R-0001 for details` / `DRAFT R-0001: ready to approve` | `check` without an id, describing a draft | for your own draft, run `check <id>`; for another, leave it |
 | `... 'choice.cost' must be 'medium', the cost the catalog gives technique 'realtime-lights'` | `cost` differs from the catalog | copy the catalog's `cost.level` |
 | `... technique 'baked-gi' does not fit this project: needs has_scene_objects to be one of [true], but it is false` | the facts rule that technique out | choose another technique; never edit `facts` |
-| `... technique 'x' is not in catalog topic 'lighting'` / `topic 'x' is not in the unity catalog (use 'uncatalogued' when that is intended)` | not a catalog id | use the catalog's id, or follow the uncatalogued section |
+| `... technique 'x' is not in catalog topic 'lighting'` / `topic 'x' is not in the godot catalog (use 'uncatalogued' when that is intended)` | not a catalog id | use the catalog's id, or follow the uncatalogued section |
 | `... done_when[0]: 'outcome' must not contain '<!--' or '-->'; say it without those characters` / `'outcome' must be a single line` / `'outcome' cannot be told apart from done_when[1]'s in a ticket; word one of them differently` | an outcome is copied into a ticket as one line and found there again by its exact words | reword the outcome |
 | `... 'ruled_out' names 'x', which is not in catalog topic 'lighting'` / `'ruled_out' names 'realtime-lights', which is the chosen technique` | `ruled_out` holds the catalog ids of the other techniques in the topic, never the chosen one | use the catalog's ids; take the chosen technique out |
 | `... the chosen technique has a cost, so 'done_when' needs at least one check that is not 'human'` | only a person would judge a choice that costs something | add an automatic check or a measured number |
@@ -336,7 +340,7 @@ changed since it was opened.
 - You cannot verify that something looks or feels good. Say so when it matters.
 - Never set `status` by hand, and never run `approve` on your own judgement.
 - Write only inside `requests/`. Never edit code, tickets, `docs/` (including
-  `docs/direction.md`) or Unity files.
+  `docs/direction.md`) or Godot's files.
 - The person never types a part's id. Propose the part by its title; set `part` only on their yes.
 
 ## Worked examples
