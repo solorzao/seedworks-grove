@@ -132,7 +132,8 @@ class CommandTests(TempFolder):
             return godot_names.main([str(self.tmp)]), said
 
     def test_a_folder_that_is_no_game(self):
-        p = subprocess.run([sys.executable, str(ROOT / "tools" / "godot_names.py"), str(self.tmp)], capture_output=True, text=True, timeout=60)
+        p = subprocess.run([sys.executable, str(ROOT / "tools" / "godot_names.py"), str(self.tmp)], capture_output=True,
+                           encoding="utf-8", errors="replace", timeout=60)
         self.assertEqual((p.returncode, p.stdout), (1, ""))
         self.assertTrue(p.stderr.startswith("PROBLEM: ") and "is not a Godot game of this studio" in p.stderr and p.stderr.count("\n") == 1, p.stderr)
 
@@ -835,7 +836,8 @@ class BuiltTests(TempFolder):
             "using Godot;\nnamespace Game.Runtime\n{\n    public partial class Boot : Node\n    {\n"
             '        public override void _Ready()\n        {\n            Name = "Boot";\n        }\n    }\n}\n', encoding="utf-8")
         before = sorted(game.rglob("*"))
-        p = subprocess.run([sys.executable, str(ROOT / "tools" / "godot_names.py"), str(game)], capture_output=True, text=True, timeout=300)
+        p = subprocess.run([sys.executable, str(ROOT / "tools" / "godot_names.py"), str(game)], capture_output=True,
+                           encoding="utf-8", errors="replace", timeout=300)
         self.assertEqual((p.stdout, p.stderr, p.returncode), (f"Assets/Game/Boot.cs:8: makes a name each time it runs (Boot._Ready). {KEPT}\n1 found.\n", "", 1))
         self.assertEqual(sorted(game.rglob("*")), before, "it left something in the game")
 
@@ -848,7 +850,7 @@ class BuiltTests(TempFolder):
             file.write_text(stop, encoding="utf-8")
         ask = "import sys; sys.path.insert(0, sys.argv[1]); import godot_names; print('\\n'.join(godot_names.found(sys.argv[2])))"
         env = dict(os.environ, Configuration="Release", TMPDIR=str(temp), TEMP=str(temp), TMP=str(temp))
-        both = [subprocess.Popen([sys.executable, "-c", ask, str(tools), str(self.dll)], env=env, text=True,
+        both = [subprocess.Popen([sys.executable, "-c", ask, str(tools), str(self.dll)], env=env, encoding="utf-8", errors="replace",
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(2)]
         for p in both:
             self.addCleanup(p.kill)
