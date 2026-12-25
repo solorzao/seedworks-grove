@@ -931,7 +931,7 @@ class GitTests(ShellCase):
         self.expect(*((who, "studio", command, "through") for who in ("person", "qa") for command in (
             "git stash push -- games/pong", "git checkout -- games/pong", "git restore games", "git stash list", "git reset -q", "git restore --staged .",
             "git add -A && git commit -qm 'the log' && git push", "git diff --stat; git stash show -p | head")))
-        self.assertIn("not committed yet", self.run_it("qa", "studio", "git stash")[1])
+        self.assertIn("since. Commit it first", self.run_it("qa", "studio", "git stash")[1])
 
     def test_a_decision_that_is_not_committed_is_not_thrown_away(self):
         """What no agent writes by hand, no agent takes back with git either. Bringing a stash in again is no such thing."""
@@ -947,9 +947,31 @@ class GitTests(ShellCase):
             self.expect(*((who, "studio", command, "C25") for who in ("qa", "helper") for command in (
                 "git stash", "git checkout -- .", "git restore games/pong/requests/R-0001.json", "git reset --hard", "git stash push -- games")))
             self.expect(("qa", "studio", "git stash push -- games/pong/Assets", "through"), ("person", "studio", "git restore .", "through"))
-            self.assertIn("not committed yet", self.run_it("qa", "studio", "git stash")[1])
+            self.assertIn("since. Commit it first", self.run_it("qa", "studio", "git stash")[1])
             self.git("stash")
             self.expect(("qa", "studio", "git stash pop", "through"), ("builder", "copy", "git stash pop", "C25"))
+
+    def test_what_git_cannot_say_before_the_command_runs(self):
+        """A commit that nobody knows yet: for the builder a whole folder of it may hold a test. A stash that is not there yet holds
+        what lies in the copy now."""
+        self.expect(*(("builder", "copy", command, "C5") for command in (
+            "git checkout $REV -- .", "git restore -s \"$(cat rev.txt)\" .", "git cherry-pick $REV", "git revert --no-edit $REV", "git stash pop $N",
+            "git tag before HEAD~1; git checkout before -- .", "git checkout $REV -- tests/PongTests.cs")))
+        self.expect(*(("builder", "copy", command, "through") for command in (
+            "git checkout $REV -- Assets/Sim", "git checkout $REV -- Assets/Sim/World.cs", "git stash; dotnet test tests; git stash pop",
+            "git stash -u && git stash pop", "git show $REV:./Assets/Sim/World.cs > Assets/Sim/World.cs")))
+        self.expect(*(("qa", "studio", command, "through") for command in ("git checkout $REV -- games", "git cherry-pick $REV", "git stash pop $N")))
+
+    def test_the_question_to_git_changes_nothing(self):
+        """The hook asks git which files it would touch. No option of the command goes along: by one git could write or delete a file."""
+        self.git("config", "clean.requireForce", "false")
+        self.change(self.copy / "loose.cs")
+        made = str(self.out / "made").replace("\\", "/")
+        self.expect(*(("builder", "copy", command % made, wanted) for command, wanted in (
+            ("git restore -s '--output=%s' tests", "C5"), ("git reset --hard -- '--output=%s'", "C5"), ("git revert -- '--output=%s'", "C5"),
+            ("git stash pop -- '--output=%s'", "C5"), ("git diff --name-only '--output=%s'", "through"))))
+        self.expect(*(("person", "copy", command, "through") for command in ("git clean -f --no-dry-run -d", "git clean -f -e -- --no-dry-run")))
+        self.assertEqual((os.path.exists(made), (self.copy / "loose.cs").exists()), (False, True))
 
     def test_the_builder_takes_no_test_back(self):
         self.change(self.copy / "Assets" / "Sim" / "World.cs")
@@ -1051,6 +1073,11 @@ class LimitTests(ShellCase):
                 begun = time.process_time()
                 self.assertEqual(self.run_it(who, "copy", self.fill("tar xzf {out}/a.tgz"))[0], wanted)
                 self.assertLess(time.process_time() - begun, 3)
+        with zipfile.ZipFile(self.out / "a.zip", "w") as z:  # one with a list of names that is bigger than anybody wants to read
+            for i in range(25000):
+                z.writestr("Assets/%s%d.cs" % ("a" * 200, i), "")
+        found = shell_words.read(self.fill("unzip {out}/a.zip"), "bash", str(self.copy))
+        self.assertEqual([w.path.rpartition("/")[2] for w in found.writes], [shell_words.SOME])
 
     def test_what_nobody_can_read_stops_the_builder_alone(self):
         for where, command in (("copy", "echo 'no end"), ("copy", "echo x > Assets/Sim/a.cs )"), ("copy", "( " * 1000 + "ls > x" + ")" * 1000), ("copy", "if true; then ls > x"),

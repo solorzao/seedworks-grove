@@ -50,7 +50,7 @@ SKIPPED = (".git", ".godot", "bin", "obj", "node_modules", "__pycache__", ".vs")
 # path: absolute, with / between the names. kind: "write", "gone" (deleted or moved away), "git" (git puts back what a commit
 # holds, and what was not committed is lost) or "pop" (git brings in what a stash or a commit holds). tree: everything below
 # the folder too; then source is the folder that is copied there, if there is one, and names are the files that git says it
-# would touch, or None when it was not asked.
+# would touch, or None when it did not say.
 Write = collections.namedtuple("Write", "path kind tree source names", defaults=(False, None, None))
 # tool: "ticket". at: where in the command --as belongs, or None, and then why says what stands in the way. typed: the places of
 # an --as that is there already. role, ticket: what the command itself has set STUDIO_ROLE and STUDIO_TICKET to by then, "" for
@@ -2401,9 +2401,9 @@ class Programs(Reader):
                                                     "strip-components"))
         source, folder = last(found, "f", "file"), last(found, "C", "directory") or "."
         if has(found, "x", "extract", "get") and not has(found, "O", "to-stdout"):
-            held, cut = self.names_in(source, call.world), number(last(found, "strip-components")) or 0
+            held, less = self.names_in(source, call.world), number(last(found, "strip-components")) or 0
             for name in self.taken(held, names, found.get("exclude", [])) if held else names or [SOME]:
-                parts = [p for p in name.split("/") if p][cut:]
+                parts = [p for p in name.split("/") if p][less:]
                 if parts or not held:  # a name that could not be looked up may be a folder
                     self.write(folder.rstrip("/") + "/" + ("/".join(parts) or SOME), call.world, "write", not held and bool(parts) and name != SOME)
         elif source and source != "-" and has(found, "c", "create", "r", "append", "u", "update"):
@@ -2528,12 +2528,12 @@ class Programs(Reader):
 
 
 class _Timed(io.FileIO):
-    """A file that nobody can read any more once the time is up: all of an archive is unpacked for the names in it, and a small
-    one can hold a great deal."""
+    """A file that nobody can read any more once the time is up: all of a tar is unpacked for the names in it, and a small one can
+    hold a great deal. A zip has them all in one piece, which may not be too big."""
     until = 0.0
 
     def read(self, size=-1):
-        if time.process_time() > self.until:
+        if time.process_time() > self.until or size > HEAVY / 5:
             raise OSError("it takes too long")
         return super().read(size)
 
@@ -2544,12 +2544,13 @@ def _names_in(path, until):
     import zipfile
     names = []
     try:
-        if zipfile.is_zipfile(path):
-            with zipfile.ZipFile(path) as z:
-                names = [n for n in z.namelist() if not n.endswith("/")]
-                return names[:FILES] + ([SOME] if len(names) > FILES else [])
         with _Timed(path) as f:
             f.until = until
+            if zipfile.is_zipfile(f):
+                with zipfile.ZipFile(f) as z:
+                    names = [n for n in z.namelist() if not n.endswith("/")]
+                    return names[:FILES] + ([SOME] if len(names) > FILES else [])
+            f.seek(0)
             with tarfile.open(fileobj=f) as t:
                 for one in t:
                     names += [one.name] if not one.isdir() else []
@@ -2679,14 +2680,19 @@ class Find:
 # ---------------------------------------------------------------- git
 
 NETWORK = re.compile(r"(?i)https?:|urlopen|urllib|http\.client|requests|socket|fetch\(|axios|net::|lwp|curl|webclient|httpclient")
+# What a question to git may hold in front of a --. Any other option could come out of the command, and make git write or delete a file.
+QUESTION = re.compile(r"(?s)-?|[^-].*|-[zmocdxX]|--(?:name-only|cached|staged|others|modified|exclude-standard|porcelain|no-renames|dry-run|format="
+                      r"|include-untracked|untracked-files=(?:all|no)|exclude=.*)")
 
 
 class Repository(Programs):
     """What git does to files, and what it is asked for."""
 
     def ask(self, cwd, *args):
-        """What git itself answers to a question that changes nothing, else None. It is asked a few times in one command at most."""
-        if not exact(cwd) or not exact("".join(args)) or self.asked > 9 or self.waited > 5:
+        """What git itself answers to a question that changes nothing: a text, False when it says no, None when it was not asked or did
+        not answer in time. It is asked a few times in one command at most."""
+        words = args[:args.index("--")] if "--" in args else args
+        if not exact(cwd) or not exact("".join(args)) or not all(map(QUESTION.fullmatch, words)) or self.asked > 9 or self.waited > 5:
             return None
         self.asked += 1
         begun = time.monotonic()
@@ -2700,7 +2706,7 @@ class Repository(Programs):
             return None
         finally:
             self.waited += time.monotonic() - begun
-        return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else None
+        return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else False
 
     def top(self, cwd):
         """The folder of the repository that a folder lies in, else None."""
@@ -2713,11 +2719,11 @@ class Repository(Programs):
             cwd = above
         return None
 
-    def named_by(self, world, *question):
-        """The files that git names in its answer, as whole paths, or None when it could not be asked."""
-        top, answer = self.top(world.cwd), None
+    def named_by(self, world, *question, no=None):
+        """The files that git names in its answer, as whole paths; None when it could not be asked, and `no` when it says no."""
+        top = self.top(world.cwd)
         answer = self.ask(world.cwd, *question) if top else None
-        return None if answer is None or top is None else tuple(top + "/" + name for name in answer.split("\0") if name)
+        return tuple(top + "/" + name for name in answer.split("\0") if name) if isinstance(answer, str) else no if answer is False else None
 
     def back(self, paths, world, *question):
         """git puts files back as a commit holds them: those below these paths that are not like that already."""
@@ -2791,21 +2797,22 @@ class Repository(Programs):
             loose = ["--untracked-files=all"] if has(found, "u", "a", "include-untracked", "all") else ["--untracked-files=no"]
             only = ["--"] + others if others and verb == "push" else []
             answer = self.ask(world.cwd, "status", "--porcelain", "-z", "--no-renames", *loose, *only)
-            names = None if answer is None else tuple(top + "/" + line[3:] for line in answer.split("\0") if len(line) > 3)
+            names = tuple(top + "/" + line[3:] for line in answer.split("\0") if len(line) > 3) if isinstance(answer, str) else None
             self.write(top, world, "git", True, None, names)
-        elif verb in ("pop", "apply", "branch"):
-            names = self.named_by(world, "stash", "show", "--name-only", "--include-untracked", "-z", *others[-1:])
+        elif verb in ("pop", "apply", "branch"):  # no: there is no stash yet, as in `git stash; ...; git stash pop`
+            names = self.named_by(world, "stash", "show", "--name-only", "--include-untracked", "-z", *others[-1:], no=())
             self.write(top, world, "pop", True, None, names)
 
     def git_clean(self, args, world, stdin):
         found, paths = options(args, "e", ("exclude",))
         if has(found, "n", "dry-run") or not has(found, "f", "force"):
             return None
-        flags = [re.sub("[fqi]", "", a) if re.fullmatch("-[a-zA-Z]+", a) else a for a in args if a not in ("--force", "--quiet", "--interactive")]
-        answer = self.ask(world.cwd, "clean", "--dry-run", *[a for a in flags if a != "-"])
-        if answer is not None:
+        flags = ["-" + letter for letter in "dxX" if has(found, letter)] + [
+            "--exclude=" + v for name in ("e", "exclude") for v in found.get(name, []) if v is not True]
+        answer = self.ask(world.cwd, "clean", "--dry-run", *flags, "--", *paths)
+        if isinstance(answer, str):
             paths = [line[len("Would remove "):].strip('"') for line in answer.splitlines() if line.startswith("Would remove ")]
-        for path in paths if answer is not None else paths or ["."]:
+        for path in paths if isinstance(answer, str) else paths or ["."]:
             self.write(path, world, "gone", True)
 
     def git_rm(self, args, world, stdin):
@@ -2864,7 +2871,7 @@ class Repository(Programs):
     def git_ls_files(self, args, world, stdin):
         if all(a[:1] != "-" or a in ("-z", "-m", "-o", "-c", "--others", "--modified", "--cached", "--exclude-standard", "--") for a in args):
             answer = self.ask(world.cwd, "ls-files", *(a.replace(STAR, "*").replace(ONE, "?") for a in args)) if self.heard else ""
-            if answer is not None:
+            if isinstance(answer, str):
                 return answer
         return SOME + "\n"
 
@@ -5103,7 +5110,7 @@ def _programs():
     steps = {}
     for step, names in {
         "p_quiet": ": true false sleep wait kill pkill killall chmod chown chgrp chattr test [ shopt ulimit umask hash alias unalias bind stty "
-                   "clear jobs fg bg disown export local declare typeset readonly let getopts compgen complete enable logout suspend times ulimit "
+                   "clear jobs fg bg disown export local declare typeset readonly let getopts compgen complete enable logout suspend times "
                    "sync renice",
         "p_number": "date nproc id whoami hostname uname wc expr bc tty arch uuidgen getconf cksum tput logname groups",
         "p_cd": "cd pushd popd chdir", "p_leave": "exit return break continue", "p_set": "set", "p_shift": "shift", "p_unset": "unset",

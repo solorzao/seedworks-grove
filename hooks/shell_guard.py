@@ -141,7 +141,7 @@ class Files:
 
     def __init__(self, found, role, of_a_ticket, words, guard):
         self.role, self.of_a_ticket, self.words, self.guard = role, of_a_ticket, words, guard
-        self.end, self.count, self.answers, self.writes = time.process_time() + SECONDS, 0, {}, found.writes
+        self.end, self.count, self.answers, self.writes, self.top = time.process_time() + SECONDS, 0, {}, found.writes, found.top
         self.gone, self.made = set(), set()
 
     def first(self):
@@ -254,6 +254,10 @@ class Files:
         """Judge what git puts back or brings in. Its content was judged when it was committed, so C24 does not count."""
         if write.kind == "pop" and self.role != "builder":
             return None
+        if write.names is None and self.role == "builder" and os.path.isdir(path) and self.top(path):  # it did not say which files
+            result = self.unknown(path + "/" + self.words.SOME)
+            if result:
+                return result
         for one in [n.rstrip("/") for n in write.names] if write.names is not None else [path + "/x" if os.path.isdir(path) else path]:
             if self.tired():
                 return None if self.role != "builder" else self.too_many(path)
@@ -264,8 +268,8 @@ class Files:
                 return (result[0], result[1] + " To take back a change of your own there: python tools/worktree.py save --project-dir <game> "
                         "T-0001 -m \"...\" --put-back", one)
             if result and result[0] != "C12":
-                return (result[0], result[1] + " Here a change would be lost that is not committed yet. Commit it first, or name the files that "
-                        "you mean.", one)
+                return (result[0], result[1] + " Here git would take away what was written there since. Commit it first, or name the files "
+                        "that you mean.", one)
             if result:
                 return result
         return None
