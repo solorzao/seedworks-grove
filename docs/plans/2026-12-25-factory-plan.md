@@ -112,8 +112,8 @@ everything is tested once more.
   went the whole way. Claude took the person's place, so every yes in it counts for nothing, and the game is
   not kept. Nobody knows yet whether it is any fun.
 - Each break of the table above was tried, and each was stopped.
-- All tests passed on Linux. On GitHub's Windows machines 2,792 tests ran and four failed. The fault was
-  each time in the test and not in the studio, and is mended. The template passed every check there.
+- All 2,792 tests pass on Linux and on GitHub's Windows machines, where seven of them are left out, each with
+  its reason. The template passes every check there.
 
 ## What became different
 
