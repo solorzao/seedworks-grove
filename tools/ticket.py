@@ -590,27 +590,46 @@ def _move(project_dir, path, tid, stage, reason):
     return 0
 
 
+def note_made_twice(project_dir, kind, words, here):
+    """What `list` says of a number that was given out more than once, while one of those that got it is not here.
+
+    kind: "ticket", "request" or "experiment"; words: the field of its `created` event by which a person knows it; here:
+    {id: the same of its file, or None when nobody can read that, and then its own problem is named}.
+    """
+    if folder_problem(project_dir):  # a ticket's copy has the files of the day on which it was made
+        return
+    slug, made = slug_of(project_dir), {}
+    for event in fc.read_log(tool_calls=False, quietly=True)[0]:
+        if event.get("project") != slug:
+            continue
+        data = event.get("data")
+        if event.get("type") == "project.created":
+            made = {}
+        elif event.get("type") == kind + ".created" and isinstance(data, dict):
+            made.setdefault(str(data.get(kind, event.get("ticket"))), []).append(str(data.get(words, "")))
+    for one, names in made.items():
+        lost = [name for name in dict.fromkeys(names) if name not in here.values()]
+        if len(names) > 1 and lost and here.get(one, "") is not None:
+            each = "" if kind == "ticket" else ': "%s"' % '" and "'.join(dict.fromkeys(names))
+            print(records.one_line('NOTE %s was made %d times, on different computers or after its file was deleted%s. No %s here '
+                                   'is called "%s". If that work is still wanted, make a new %s for it.' % (
+                                       one, len(names), each, kind, '" or "'.join(lost), kind)))
+
+
 def list_tickets(project_dir):
     wrong = folder_problem(project_dir)
     if wrong:
         raise SystemExit("STOP %s" % wrong)
-    tdir, titles, made = Path(project_dir) / "tickets", set(), {}
+    tdir, titles = Path(project_dir) / "tickets", {}
     for p in sorted(tdir.glob("T-*.md")):
         try:
             meta, _ = split_front_matter(records.read_text(p))
         except OSError as e:  # one that is held or damaged hides none of the others
             print("%s  %-9s %s" % (p.stem, "?", "cannot be read: %s" % (e.strerror or e)))
             continue
-        titles.add(meta.get("title", ""))
+        titles[p.stem] = meta.get("title", "")
         print("%s  %-9s %s" % (meta.get("id", p.stem), meta.get("stage", "?"), meta.get("title", "")))
-    for event in _told(project_dir):
-        if event["type"] == "ticket.created" and isinstance(event.get("data"), dict):
-            made.setdefault(event["ticket"], []).append(str(event["data"].get("title", "")))
-    for tid, names in made.items():
-        lost = [name for name in dict.fromkeys(names) if name not in titles]
-        if len(names) > 1 and lost:
-            print('NOTE %s was made %d times, on different computers or after its file was deleted. No ticket here is called '
-                  '"%s". If that work is still wanted, make a new ticket for it.' % (tid, len(names), '" or "'.join(lost)))
+    note_made_twice(project_dir, "ticket", "title", titles)
 
 
 def main(argv=None):

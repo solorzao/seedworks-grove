@@ -606,7 +606,8 @@ def load_all(game_dir):
             continue
         value, _, error = records.read_json(path)
         if error is not None:
-            experiments[path.stem] = ("cannot read: %s" if isinstance(error, OSError) else "not valid JSON: %s") % error
+            experiments[path.stem] = "cannot read: %s" % error if isinstance(error, OSError) else \
+                "not valid JSON: %s" % (request_schema.two_versions(path) or error)
         elif not isinstance(value, dict):
             experiments[path.stem] = "experiment must be a JSON object"
         else:

@@ -152,7 +152,8 @@ the tool prints the line that makes one. `studio.json` lists its full path, and 
 Two computers can each begin a game before they meet in git. Then git stops at `studio.json`: keep the games of both,
 each in its own `{ }` with a comma between them, and take out the lines that git has put in. When both made a ticket with
 the same number git stops at that ticket. Keep one, and `python tools/ticket.py list --project-dir <game>` names the
-one that is missing.
+one that is missing. With a request or an experiment it is the same: `list` of `tools/request.py` and of
+`tools/experiment.py` names the missing one, which is made again with `new` and needs the person's yes again.
 
 ## The checks
 

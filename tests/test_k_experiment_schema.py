@@ -1127,6 +1127,14 @@ class LoadAll(unittest.TestCase):
         self.assertIsInstance(error, str)
         self.assertTrue(error.startswith("not valid JSON: "), error)
 
+    def test_two_versions_that_git_wrote_are_called_by_their_name(self):
+        """"Expecting value: line 1 column 1" told nobody that the record of another computer stood in it too."""
+        self.put("E-0001.json", "<<<<<<< HEAD\n%s\n=======\n%s\n>>>>>>> origin/main\n" % ((json.dumps(draft()),) * 2))
+        error = es.load_all(self.game)["E-0001"]
+        self.assertTrue(error.startswith("not valid JSON: git could not put two versions of it together and wrote both into it; "), error)
+        self.assertTrue(error.endswith("When they are two different ones, keep both: the second one as a new experiment (`%s`), which "
+                                       "needs the person's yes again" % es.command(self.game, "new --ask ...")), error)
+
     def test_not_an_object_is_an_error_string(self):
         self.put("E-0001.json", "[1, 2]")
         self.assertEqual(es.load_all(self.game)["E-0001"], "experiment must be a JSON object")

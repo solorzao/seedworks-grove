@@ -952,6 +952,31 @@ class NumberTests(ToolBase):
             factory_common.emit(kind, "x", project=project, data={"request": rid})
         self.assertEqual(self.new(), "R-0003")
 
+    def test_a_number_that_two_computers_gave_out_is_named_until_both_wishes_are_there(self):
+        """Git stops at the file, and one of the two is kept. The other one was in no list any more."""
+        def listed(game=self.game):
+            return self.cli("list", "--project-dir", str(game))
+
+        self.set_game_json(slug="demo")
+        factory_common.emit("request.created", "an older game with this name", project="demo", data={"request": "R-0001", "ask": "x"})
+        factory_common.emit("project.created", "made again", project="demo")
+        self.path("R-0001").write_text(json.dumps({"id": "R-0001", "status": "draft", "ask": "louder hits"}), encoding="utf-8")
+        for ask in ("louder hits", "sparks\nwhen it scores"):
+            factory_common.emit("request.created", "R-0001: " + ask, project="demo", data={"request": "R-0001", "ask": ask})
+        row = "R-0001  draft      -            louder hits\n"
+        self.assertEqual(listed(), (0, row + 'NOTE R-0001 was made 2 times, on different computers or after its file was deleted: '
+                                             '"louder hits" and "sparks when it scores". No request here is called "sparks when it '
+                                             'scores". If that work is still wanted, make a new request for it.\n', ""))
+        copy = self.game.parent / ".worktrees" / "demo-T-0001"  # it has the requests of the day on which it was made
+        shutil.copytree(self.game, copy)
+        self.assertEqual(listed(copy), (0, row, ""))
+        whole = self.path("R-0001").read_text(encoding="utf-8")
+        self.put("R-0001", "<<<<<<< HEAD\n%s\n=======\n%s\n>>>>>>> origin/main\n" % (whole, whole.replace("louder hits", "sparks")))
+        self.assertEqual(listed()[:2], (1, ""))  # both are in the file yet, and its line says what to do
+        self.put("R-0001", whole)
+        self.assertEqual(self.new("sparks\nwhen it scores"), "R-0002")
+        self.assertEqual(listed(), (0, row + "R-0002  draft      -            sparks when it scores\n", ""))
+
 
 class WhichFolderTests(ToolBase):
     """A request belongs to a game's own folder: a folder that is none is refused, and so is a ticket's copy when

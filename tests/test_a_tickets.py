@@ -369,9 +369,9 @@ class NumberTests(ToolCase):
         self.new("Slower ball")
         self.assertEqual(self.run_tool("list")[1], "T-0001  backlog   Slower ball\n")
         fc.emit("ticket.created", "T-0001: Sound", project="demo", ticket="T-0001", data={"title": "Sound"})
-        out = self.run_tool("list")[1]
-        self.assertIn('NOTE T-0001 was made 2 times', out)
-        self.assertIn('No ticket here is called "Sound".', out)
+        self.assertEqual(self.run_tool("list")[1], 'T-0001  backlog   Slower ball\nNOTE T-0001 was made 2 times, on different computers '
+                         'or after its file was deleted. No ticket here is called "Sound". If that work is still wanted, make a new '
+                         'ticket for it.\n')
         self.new("Sound")
         self.assertEqual(self.run_tool("list")[1], "T-0001  backlog   Slower ball\nT-0002  backlog   Sound\n")
 
