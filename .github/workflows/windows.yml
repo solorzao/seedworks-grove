@@ -59,7 +59,12 @@ jobs:
         # Nobody has seen this machine draw one yet, so it does not decide whether the run is green.
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: python tools/godot_run.py picture templates/godot-game picture.png
+        run: |
+          python tools/godot_run.py picture templates/godot-game picture.png
+          $drawn = $LASTEXITCODE
+          # and as text: a session in the cloud can read this log, but may not fetch the file from GitHub's store
+          if (Test-Path picture.png) { "::group::picture.png in base64"; certutil -encode picture.png picture.txt | Out-Null; Get-Content picture.txt; "::endgroup::" }
+          exit $drawn
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
