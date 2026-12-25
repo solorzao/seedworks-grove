@@ -35,7 +35,7 @@ When an agent has ended, go by what is there and not only by its answer: `python
 - `land` says that something was saved after QA's yes: step 6 again.
 - **At most three rounds** for one ticket, whoever mends. After the third no, or when the budget guard has stopped the builder (C14): `python tools/ticket.py move --project-dir <game> T-0001 blocked`, commit the ticket and `log/events.jsonl`, leave the copy where it is, and tell the person why in plain words: what was wanted, what does not work, and what you suggest.
 - `create`, `verify` or `land` refuses because something in `<game>` or in the studio's own files is not committed: commit what the studio itself wrote (tickets, requests, experiments, the map, bug bundles, `log/`) or the person's own documents, and say so in the report. Anything whose origin you do not know, above all a change of tests, tools or hooks, may come from a program that a builder has run: commit none of it, stop and ask.
-- `create` says that the studio's guards do not run in this session: stop, and tell the person what its line says. There is no way around it.
+- `create`, `verify` or `land` says that the studio's guards do not run in this session: do what its line says, once. If the answer stays the same, stop and tell the person what the line says. There is no way around it.
 - `land` offers `--without-godot`: whether something may land that was never started in Godot, only the person decides.
 - A ticket has its copy already, because an earlier run was cut off: `python tools/worktree.py list --project-dir <game>` says how far it got, and the ticket's branch what was saved. Go on from there, with a fresh agent for the step that was under way. When the folder is gone, `create` makes it again from that branch.
 
