@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run every test, several at the same time.
 
-  python tests/side_by_side.py [--jobs 4] [--only TEXT]
+  python tests/side_by_side.py [--jobs 4] [--only TEXT] [--part 1/2]
 
 `python -m unittest discover -s tests` runs the same tests one after the other. Here each class of
 tests is a program of its own, and so is every single test of the classes that start Godot or dotnet
@@ -52,6 +52,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Run every test, several at the same time.")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 2, help="how many programs at once")
     ap.add_argument("--only", default="", help="only tests whose name contains this")
+    ap.add_argument("--part", default="1/1", help="1/2: every second program of tests, and 2/2 the others, for two computers that share the work")
     args = ap.parse_args(argv)
     for name in [name for name in os.environ if name.startswith("STUDIO_")]:
         del os.environ[name]
@@ -72,7 +73,8 @@ def main(argv=None):
         if args.only in test and test not in failed:
             of = test.rsplit(".", 1)[0]
             groups.setdefault(test if of.rsplit(".", 1)[-1] in ONE_BY_ONE else of, []).append(test)
-    order = sorted(groups, key=lambda name: name.split(".")[1] not in ONE_BY_ONE)  # the long ones first
+    this, of = map(int, args.part.split("/"))
+    order = sorted(groups, key=lambda name: name.split(".")[1] not in ONE_BY_ONE)[this - 1::of]  # the long ones first
     ran, left_out, slowest, at_work, told = 0, collections.Counter(), [], [], began
 
     def one(name):
