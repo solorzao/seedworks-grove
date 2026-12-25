@@ -52,8 +52,9 @@ ticket. So `verify` and `land` stop (C3) when the studio's own files (STUDIO_OWN
 the game's own folder, hold a change that is not committed, and when the ticket itself asks for something else there than in
 the last commit. When it is only what `experiment.py apply` has written, they give the two lines that commit it.
 
-A ticket's stage is kept in the game's own folder and nowhere else (tools/ticket.py move). So `save` puts the stage line
-of a ticket in the copy back as it was, and the checks of a landing see every ticket in the stage that it has there.
+A ticket's stage is kept in the game's own folder and nowhere else, and so is whether the person has given it up (tools/ticket.py
+move). So `save` puts the stage line of a ticket in the copy back as it was, the checks of a landing see every ticket as it is
+there, and a ticket in which only that has changed counts as unchanged.
 
 Every refusal ends with exit code 1 and says what to do next. Whatever stops a landing, the main branch and the main folder
 are then as they were before. After a closed console or a computer that went off the next command sees to that (`mend`).
@@ -405,9 +406,11 @@ def stage_of(place, tid):
     return read_ticket(place, tid)[0].get("stage", "backlog").strip().lower()
 
 
-def with_stage(text, stage):
-    """A ticket's text with this stage. A text without front matter has no stage, and stays as it is."""
-    return records.set_front_matter(text, "stage", stage) or text
+def with_stage(text, stage, given_up=""):
+    """A ticket's text with this stage, and with this word on whether it was given up when there is one. A text without front matter
+    has neither, and stays as it is."""
+    text = records.set_front_matter(text, "stage", stage) or text
+    return given_up and records.set_front_matter(text, "given_up", given_up) or text
 
 
 def log_in(place):
@@ -757,8 +760,8 @@ def nothing_outside(place, tid, otherwise):
 
 
 def _wanted(text):
-    """What a ticket asks for: its text without its stage and its Evidence, and without the ticks before its criteria."""
-    return re.sub(r"(?m)^([ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+)\[[xX]\]", r"\1[ ]", _but_its_evidence(text or ""))
+    """What a ticket asks for: its text without what a move writes and without its Evidence, and without the ticks before its criteria."""
+    return re.sub(r"(?m)^([ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+)\[[xX]\]", r"\1[ ]", _but_its_evidence(with_stage(text or "", "-", "-")))
 
 
 def asks_the_same(place, tid, commit, main):
@@ -835,7 +838,7 @@ def saved_by_itself(place, copy, own, main, tip):
 
 # --------------------------------------------------------------------------- create
 def _only_its_stage(place, path):
-    """True for a ticket in the main folder that differs from the last commit in its stage and in nothing else."""
+    """True for a ticket in the main folder that differs from the last commit only in what a move writes: its stage, and given_up."""
     if not is_ticket(place, path):
         return False
     try:
@@ -843,12 +846,12 @@ def _only_its_stage(place, path):
     except (OSError, UnicodeDecodeError):
         return False
     then = text_in(place.top, "HEAD", path)
-    return then is not None and with_stage(then, "-") == with_stage(now, "-")
+    return then is not None and with_stage(then, "-", "-") == with_stage(now, "-", "-")
 
 
 def not_committed(place):
-    """{path: two letters} of the files of the game that a copy would lack, or have as they were. The stage line of a ticket, which every
-    ticket changes on its way in the main folder, does not count."""
+    """{path: two letters} of the files of the game that a copy would lack, or have as they were. What `ticket.py move` writes into a
+    ticket on its way in the main folder does not count."""
     return {path: state for path, state in changes(place.top, place.prefix).items() if not _only_its_stage(place, path)}
 
 
@@ -1408,15 +1411,17 @@ def nothing_in_the_way(place, copy, main, commit):
 
 
 def _stages_then(place, copy, game):
-    """Give every ticket in these files of the game the stage that it has after the landing, for the checks of requests, experiments
-    and the map go by it (C25, C27, C28)."""
+    """Give every ticket in these files of the game the stage that it has after the landing, and the word on whether it was given up, for
+    the checks of requests, experiments and the map go by both (C25, C27, C28)."""
     for file in game.glob("tickets/*.md"):
         if records.is_ticket_id(file.stem):
             with contextlib.suppress(Stop):  # somebody has deleted it there
-                now = "done" if file.stem == copy.ticket else read_ticket(place, file.stem)[0].get("stage")
                 text = records.read_text(file, errors="surrogateescape")
-                if now and now != records.split_front_matter(text)[0].get("stage"):
-                    file.write_bytes(with_stage(text, now).encode("utf-8", "surrogateescape"))
+                here, there = records.split_front_matter(text)[0], read_ticket(place, file.stem)[0]
+                now = "done" if file.stem == copy.ticket else there.get("stage")
+                given_up = there.get("given_up", "")
+                if now and (now, given_up) != (here.get("stage"), here.get("given_up", "")):
+                    file.write_bytes(with_stage(text, now, given_up).encode("utf-8", "surrogateescape"))
 
 
 def check(place, copy, commit, godot):
@@ -1473,16 +1478,17 @@ def _held_open(folder, changed):
 def forward(place, folder, old, new, otherwise, ticket=""):
     """Take a folder and the branch it is on from the commit `old` to a later one, `new`.
 
-    ticket: one that is in another stage there than it was committed with. Git stops at such a file, so it is what was committed for
-    that moment, and gets its stage back after it. When git cannot do it everything is put back as it was, and it raises Stop,
+    ticket: one that was moved there and not committed since. Git stops at such a file, so it is what was committed for that
+    moment, and is moved back after it. When git cannot do it everything is put back as it was, and it raises Stop,
     beginning with `otherwise`. As long as git is at work the file _BEGUN says at what: when this is cut off, `mend` finds it.
     """
     held = _held_open(folder, between(folder, old, new))
     if held:
         raise Stop("%s, and nothing was changed: another program has these files open.\n%s\nClose it (Godot, an editor), "
                    "and run this again." % (otherwise, some(held)))
-    stage = records.split_front_matter(records.read_text(folder / ticket))[0].get("stage", "backlog") if ticket else ""
-    begun, said = {"old": old, "new": new, "ticket": ticket, "stage": stage}, Said(0, "", "")
+    meta = records.split_front_matter(records.read_text(folder / ticket))[0] if ticket else {}
+    begun = {"old": old, "new": new, "ticket": ticket, "stage": meta.get("stage", "backlog"), "given_up": meta.get("given_up", "")}
+    said = Said(0, "", "")
     with one_at_a_time(place, "studio-forward", 60, "%s, and nothing was changed: another command is writing files." % otherwise):
         records.write_atomic(git_home(folder) / _BEGUN, json.dumps(begun).encode("ascii"), own_temp=True)
         try:
@@ -1498,7 +1504,7 @@ def forward(place, folder, old, new, otherwise, ticket=""):
 
 def _settle(folder, begun):
     """End what `forward` has begun in a folder. When git did not get to the end, what it had written goes out of the files again and is
-    kept for some weeks, for somebody may have written there since. The ticket has its stage in both cases."""
+    kept for some weeks, for somebody may have written there since. The ticket is in its stage in both cases, and given up or not."""
     if not holds(folder, "HEAD", begun["new"]):
         now = changes(folder)
         half = "".join(change.path + "\0" for change in between(folder, begun["old"], begun["new"]) if change.path in now)
@@ -1513,7 +1519,7 @@ def _settle(folder, begun):
             git(folder, "stash", "drop", "-q")
     path = begun["ticket"]
     if path and path not in changes(folder, path):  # else somebody has written in it since then
-        text = with_stage(records.read_text(folder / path, errors="surrogateescape"), begun["stage"])
+        text = with_stage(records.read_text(folder / path, errors="surrogateescape"), begun["stage"], begun.get("given_up", ""))
         records.write_atomic(folder / path, text.encode("utf-8", "surrogateescape"), own_temp=True)
     (git_home(folder) / _BEGUN).unlink(missing_ok=True)
 

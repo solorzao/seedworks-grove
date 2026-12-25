@@ -363,7 +363,7 @@ def read_tickets(game_dir):
     In a ticket's copy the tickets lie as they were committed, and the stage of each is kept in the game's own folder. So the
     stage is taken from there, and whether it was given up, or a check could fail in the copy over a ticket that is long done.
     One that is done or given up in the copy stays so: when it was opened again since, the copy's map still has its part marked
-    done, and rightly so. What a landing writes below the copy's .studio/ to check it has the right stages already
+    done, and rightly so. What a landing writes below the copy's .studio/ to check it has both as they are there already
     (tools/worktree.py).
     """
     own = None if ".studio" in Path(game_dir).resolve().parts else factory_common.own_game(game_dir)
