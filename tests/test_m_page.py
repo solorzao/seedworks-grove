@@ -520,12 +520,20 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('if (said !== null && said !== words) byId("live").textContent = words;', self.made("readOut"))
         self.assertIn("|| moves().filter((m) => !m.quiet).map((m) => gameOf(m.slug))[0]", self.made("choose"))
 
+    def test_an_agent_that_fell_silent_before_it_touched_a_game_is_told_too(self):
+        """Its very first call waited for an answer in Claude Code. The log knew no game of it yet, so the page said "no agent on this computer
+        is at work", and offered in yellow to have the plan begun once more."""
+        self.assertIn("a.quiet && !gameOf(a.project)", self.made("quietNowhere"))
+        self.assertIn('some((s) => goneOn(s, last)) ? "" : last;', self.made("quietNowhere"))  # cut off, and somebody has gone on
+        self.assertIn('!silent.length && quietNowhere() ? ["For a while nothing was heard of an agent. Perhaps', self.made("standing"))
+
     def test_an_agent_that_fell_silent_is_told_also_when_it_has_no_ticket(self):
         """The tech lead with the plan, or the producer with the brief of a gate, waited for an answer in Claude Code. After a quarter of an
         hour the page said "no agent on this computer is at work", and offered in yellow to have the same thing begun once more."""
         self.assertIn("\n  const silent = studio.games.filter((x) => !x.stopped && quietSince(x.slug)).map((x) => x.slug);\n", self.made("standing"))
         # Its window was closed, and a second one has written the plan by now. The first still counts for six hours, and nobody waits there
-        self.assertIn('return last && s && !begun(slug).length && s.recent.some((e) => e.ts > last && who(e) !== "You" && !ofYes(s, e)) ? "" : last;', self.made("quietSince"))
+        self.assertIn('return last && s && !begun(slug).length && goneOn(s, last) ? "" : last;', self.made("quietSince"))
+        self.assertIn('\nconst goneOn = (s, since) => s.recent.some((e) => e.ts > since && who(e) !== "You" && !ofYes(s, e));\n', self.page)
         self.assertIn("busy = underWay(slug), lost = quietSince(slug), ", self.made("buildStop"))  # two tickets of a plan are written, and none is begun
         step = self.made("nextStep")
         self.assertIn('lost = s && !s.stopped ? quietSince(g.slug) : "";', step)
@@ -672,7 +680,7 @@ class TestPageFile(unittest.TestCase):
     def test_a_ticket_that_is_blocked_waits_for_the_person(self):
         """The drawer gave its number and nothing to do about it."""
         self.assertIn('return s.stopped || underWay(slug) ? [] : s.tickets.list.filter((t) => t.stage === "blocked" && !aside.includes(t));', self.made("blockedIn"))  # during a run the agents try first
-        self.assertIn("aside = putAside(s);", self.made("blockedIn"))
+        self.assertIn("aside = [...putAside(s), ...mayBeAside(s)];", self.made("blockedIn"))
         work = self.section("work")
         self.assertIn("blocked: blockedIn(selected).map((t) => t.id)", work)
         self.assertIn('stuck.length === 1 && stuck[0].title ? [own(stuck[0].title.', work)
@@ -1504,6 +1512,29 @@ class TestWhichTicketIsDamaged(ViewBase):
         self.assertEqual(replaced(), {first})
         self.path(first).unlink()
         self.assertEqual(replaced(), {first})
+
+    def test_a_blocked_ticket_whose_request_cannot_be_looked_up_is_not_called_blocked(self):
+        """The folder of the requests was gone, and tickets that were put aside with a replaced one came back on the path as blocked."""
+        page = PAGE.read_text(encoding="utf-8")
+        self.assertIn("  const unread = (id, from) => id && from.problems.length > 0 && !from.list.some((x) => x.id === id), aside = putAside(s);\n", page)
+        self.assertIn('t.stage === "blocked" && !aside.includes(t) && (unread(t.request_ref, s.requests) || unread(t.experiment_ref, s.experiments))', page)
+        self.assertIn("unknown: mayBeAside(s).map((t) => t.id)", page)
+        self.assertIn('blocked = list.filter((t) => t.stage === "blocked" && !d.unknown.includes(t.id));', page)  # nor in the drawer
+        first = self.approved()
+        self.approved("darker", supersedes=first)
+        aside = [t for t in self.demo()["tickets"]["list"] if t["request_ref"] == first]
+        self.assertTrue(aside and all(t["stage"] == "blocked" for t in aside))
+
+        def unknown():
+            """The same rule, for what the server says now."""
+            game = self.demo()
+            asked = game["requests"]
+            return [t["id"] for t in game["tickets"]["list"] if t["stage"] == "blocked" and asked["problems"] and t["request_ref"] not in [r["id"] for r in asked["list"]]]
+        self.assertEqual(unknown(), [])
+        for file in self.path(first).parent.iterdir():
+            file.unlink()
+        self.path(first).parent.rmdir()
+        self.assertEqual(unknown(), [t["id"] for t in aside])
 
 
 if __name__ == "__main__":

@@ -1111,12 +1111,19 @@ const mayBeOn = (slug) => underWay(slug) || working().some((a) => !gameOf(a.proj
 /* A line that the tool writes into the log when the person says yes to a request: its tickets are made, and those of the one that
    it replaces are put aside. The log calls nobody by name there, and no agent did it. */
 const ofYes = (s, e) => (e.type === "ticket.created" && s.requests.list.some((r) => r.tickets.includes(e.ticket))) || / was superseded by R-\d+$/.test(e.facts.reason);
+/* Somebody has done something in the game since then: not the person, and not the tool at the person's yes. */
+const goneOn = (s, since) => s.recent.some((e) => e.ts > since && who(e) !== "You" && !ofYes(s, e));
 /* When an agent on the game was heard of last, or "" while the work goes on, and when there was none. It need not have a
    ticket: it writes the plan, or the brief of a gate. Then it counts until something else is done in the game: somebody
    has gone on by then, and the silent one was cut off. What the person decides on this page is no such sign. */
 function quietSince(slug) {
   const last = underWay(slug) ? "" : agentsOn(slug).map((a) => a.last || "").sort().pop() || "", s = stateOf(slug);
-  return last && s && !begun(slug).length && s.recent.some((e) => e.ts > last && who(e) !== "You" && !ofYes(s, e)) ? "" : last;
+  return last && s && !begun(slug).length && goneOn(s, last) ? "" : last;
+}
+/* The same for an agent that has not touched a game yet, so that nobody knows which one it is for: at its first call it may wait for an answer like any other. */
+function quietNowhere() {
+  const last = agents().filter((a) => a.quiet && !gameOf(a.project)).map((a) => a.last || "").sort().pop() || "";
+  return working().length || studio.games.some((x) => goingOn(x.slug)) || Object.values(studio.game).some((s) => goneOn(s, last)) ? "" : last;
 }
 /* Tickets that wait to be built. None starts by itself, so the page says how to go on. Agents and checks are known on
    their own computer only (.studio/trace.jsonl is not in git), so the page says that. One to play is never among them:
@@ -1142,9 +1149,14 @@ function putAside(s) {
   const over = [...replacedIn(s), ...s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id)];
   return s.tickets.list.filter((t) => t.stage === "blocked" && (t.given_up || over.includes(t.request_ref) || over.includes(t.experiment_ref)));
 }
+/* Blocked tickets of which nobody can say whether they were put aside: the request or the experiment that they name cannot be read. */
+function mayBeAside(s) {
+  const unread = (id, from) => id && from.problems.length > 0 && !from.list.some((x) => x.id === id), aside = putAside(s);
+  return s.tickets.list.filter((t) => t.stage === "blocked" && !aside.includes(t) && (unread(t.request_ref, s.requests) || unread(t.experiment_ref, s.experiments)));
+}
 /* Tickets that cannot go on without a word of the person. While the work on the game goes on, its agents try first. */
 function blockedIn(slug) {
-  const s = studio.game[slug], aside = putAside(s);
+  const s = studio.game[slug], aside = [...putAside(s), ...mayBeAside(s)];
   return s.stopped || underWay(slug) ? [] : s.tickets.list.filter((t) => t.stage === "blocked" && !aside.includes(t));
 }
 /* Experiments whose plan is written. Nothing of one runs before the person says yes to it. */
@@ -1493,6 +1505,7 @@ function standing() {
   const silent = studio.games.filter((x) => !x.stopped && quietSince(x.slug)).map((x) => x.slug);
   const [one, two, more] = [
     silent.length ? ["For a while nothing was heard of an agent on ", namesOf(silent), ". Perhaps it waits for your answer in Claude Code."] : null,
+    !silent.length && quietNowhere() ? ["For a while nothing was heard of an agent. Perhaps it waits for your answer in Claude Code."] : null,
     say("blocked", (games, n) => [n === 1 ? "A ticket is" : n + " tickets are", " blocked in ", games, "."]),
     say("plan", (games, n) => n === 1 ? ["The plan of an experiment in ", games, " waits for your yes."] : [n + " plans in ", games, " wait for your yes."]),
     say("run", (games, n) => n === 1 ? ["An experiment in ", games, " was approved, but it did not run."] : [n + " experiments in ", games, " were approved, but they did not run."]),
@@ -2750,12 +2763,12 @@ const isOpen = (t) => !["done", "blocked"].includes(t.stage) && t.kind !== "play
 const LANES = { backlog: "Backlog", ready: "Ready", building: "Building", review: "Review", qa: "QA", done: "Done", blocked: "Blocked" };
 section("work", () => {
   const s = state();
-  return s && { slug: selected, tickets: s.tickets, put: putAside(s).map((t) => t.id), blocked: blockedIn(selected).map((t) => t.id), play: toPlay(selected).map((t) => t.id), replaced: replacedIn(s),
+  return s && { slug: selected, tickets: s.tickets, put: putAside(s).map((t) => t.id), unknown: mayBeAside(s).map((t) => t.id), blocked: blockedIn(selected).map((t) => t.id), play: toPlay(selected).map((t) => t.id), replaced: replacedIn(s),
     givenUp: s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id), agents: agents().map(({ role, agent_type, project, ticket, since, quiet, last }) => ({ role, agent_type, project, ticket, since, quiet: !!quiet, last: quiet ? last : "" })),
     unstarted: underWay(selected) ? [] : unstarted(selected), begun: begun(selected), lost: quietSince(selected), goingOn: !s.stopped && !atWork(selected) ? goingOn(selected) : "", open: s.tickets.list.some(isOpen),
     titles: studio.games.map((g) => [g.slug, g.title]) };
 }, (d) => {
-  const list = d.tickets.list, busy = list.filter((t) => BEGUN.includes(t.stage)), blocked = list.filter((t) => t.stage === "blocked");
+  const list = d.tickets.list, busy = list.filter((t) => BEGUN.includes(t.stage)), blocked = list.filter((t) => t.stage === "blocked" && !d.unknown.includes(t.id));
   const aside = [[" with a request you replaced or closed", blocked.filter((t) => d.replaced.includes(t.request_ref))], [" with an experiment you gave up", blocked.filter((t) => d.givenUp.includes(t.experiment_ref))]];
   const stuck = blocked.filter((t) => !d.put.includes(t.id)), put = d.put.length, alone = blocked.filter((t) => d.put.includes(t.id) && !aside.some((a) => a[1].includes(t)));
   aside.push([", because you gave " + (alone.length === 1 ? "it" : "them") + " up", alone]);
@@ -2789,6 +2802,7 @@ section("work", () => {
     stuck.length ? el("p", "stuck num", icon("i-warn", 16), el("span", "", areBlocked(stuck.length) + ": ", ids(stuck.map((t) => t.id), 8), ". ", stuck.length === 1 && stuck[0].title ? [own(stuck[0].title.replace(/([^.!?])$/, "$1.")), " "] : null,
       d.blocked.length ? commandButton("link", "work/blocked", "See what is in the way", "unblock", d.slug, d.blocked) : null)) : null,
     aside.map(([what, mine]) => mine.length ? el("p", "soft small num", "Put aside" + what + ": ", ids(mine.map((t) => t.id), 8), ".") : null),
+    d.unknown.length ? el("p", "soft small num", "Blocked, or put aside by you: ", ids(d.unknown, 8), ". Which of the two cannot be seen before the damaged files are mended.") : null,
     d.begun.length || d.unstarted.length ? el("div", "foot", el("p", "num", waiting(d.begun.length, d.unstarted.length, d.lost)),
       d.begun.length ? commandButton("btn small", "work/go-on", "Go on with " + (d.begun.length === 1 ? "it" : "them"), "go-on", d.slug, [...d.begun, ...d.unstarted])
         : commandButton("btn small", "work/build", "Get " + (d.unstarted.length === 1 ? "it" : "them") + " built", "build", d.slug, d.unstarted)) : null,
