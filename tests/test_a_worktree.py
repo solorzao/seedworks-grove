@@ -1234,6 +1234,22 @@ class LandTests(Repos):
         with mock.patch.dict(os.environ, {"FAKE_DO": "import subprocess; subprocess.run(['git', '-C', %r, 'commit', '-q', '--allow-empty', '-m', 'x'], check=True)" % str(copy)}):
             self.no("land", "T-0001", says="somebody wrote in its copy while the checks ran")
 
+    def test_somebody_works_in_the_game_while_the_checks_run(self):
+        self.built("T-0001", {"Assets/Game/New.cs": "x\n", "Assets/Game/key.txt": "x\n"})
+        write(self.root, {".git/info/exclude": "key.txt\n"})
+        for name in ("Assets/Game/New.cs", "Assets/Game/key.txt"):  # git itself would stop at the first, and write over the second
+            with mock.patch.dict(os.environ, {"FAKE_DO": "Path(%r).write_text('mine')" % str(self.game / name)}):
+                code, said = self.tool("land", "T-0001")
+            self.assertEqual((code, (self.game / name).read_text(encoding="utf-8")), (1, "mine"), said)
+            self.assertIn("T-0001 has not landed, and nothing in the game was changed: these files in", said)
+            (self.game / name).unlink()
+        with mock.patch.dict(os.environ, {"FAKE_DO": "import subprocess; subprocess.run(['git', '-C', %r, 'switch', '-q', '-c', 'other'], check=True)" % str(self.root)}):
+            code, said = self.tool("land", "T-0001")
+        self.assertEqual((code, self.git("rev-parse", "main")), (1, self.git("rev-parse", "other")), said)
+        self.assertIn("went to another branch while the checks ran", said)
+        self.git("switch", "-q", "main")
+        self.yes("land", "T-0001")
+
     def test_one_landing_at_a_time(self):
         self.built("T-0001")
         with mock.patch.object(records, "LOCK_WAIT", 0.1), records.locked(self.root / ".git" / "studio-landing"):
@@ -1317,6 +1333,16 @@ class LandTests(Repos):
         self.assertTrue((self.game / "Assets" / "Game" / "New.cs").is_file())
         hook.unlink()
         self.yes("land", "T-0001")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_when_the_ticket_cannot_go_to_done_the_work_is_in_all_the_same(self):
+        self.built("T-0001")
+        with mock.patch.object(ticket, "move_ticket", return_value=1):
+            code, said = self.tool("land", "T-0001")
+        self.assertEqual(code, 1)
+        self.assertIn("T-0001 could not be moved to done. It is in the game (", said)
+        self.assertTrue((self.game / "Assets" / "Game" / "New.cs").is_file())
+        self.assertIn("Its work was in main already when this command began", self.yes("land", "T-0001"))
         self.assertEqual(self.git("status", "--porcelain"), "")
 
     def test_a_copy_that_cannot_be_removed_is_said_and_the_ticket_is_in(self):
