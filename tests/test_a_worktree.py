@@ -1860,7 +1860,7 @@ class RemoveTests(Repos):
         with open(copy / "Assets" / "Game" / "View.cs", "rb"):
             code, said = self.tool("remove", "T-0001")
             if code:
-                self.assertIn("Its copy is still there, and nothing in it has changed: a program has a file of it open", said)
+                self.assertIn("the copy of T-0001 was left alone, for a program has a file of it open", said)
                 self.assertEqual(self.picture(copy)[2], before)
             else:
                 self.assertIn("NOTE not all of it could be deleted", said)
