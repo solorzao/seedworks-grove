@@ -16,7 +16,7 @@ Run this from beginning to end in this conversation, without asking the person b
 - Tickets that do not touch the same files can be built at the same time, each in its own copy and by its own agents: start the agents of all of them in one message. The tech lead's answer says which tickets these are; if it does not, compare what they ask for. Two that change the rules of the game (`Assets/Sim`) always touch the same file, `tests/expected.json`: it holds how the recorded games end. In doubt, one after the other. They land one after the other in any case.
 
 ## The steps
-An agent begins with an empty head. Hand each one `<game>`, `<copy>`, the ticket's id and what you want from it now; for a ticket that fixes a bug also the bundle; in a later round the exact output that sent the work back. Do not hand on what another agent thinks of its own work.
+An agent begins with an empty head. Hand each one `<game>`, `<copy>`, the ticket's id and what you want from it now; for a ticket that fixes a bug also the path of the bundle, which lies in `<game>` and not in `<copy>`; in a later round the exact output that sent the work back. Do not hand on what another agent thinks of its own work.
 When an agent has ended, go by what is there and not only by its answer: `python tools/worktree.py list --project-dir <game>` says what is saved in the copy, `python tools/ticket.py list` the stage. What is missing goes back to an agent of the same kind.
 
 1. The ticket is in `ready` and committed: its copy is made from what is committed.

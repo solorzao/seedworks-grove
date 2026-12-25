@@ -36,17 +36,17 @@ A hook puts `--as qa` or `--as qa/T-####` behind the name of a studio tool in yo
 ## After the builder: your verdict
 1. `python tools/ticket.py move --project-dir <game> T-#### qa`
 2. `python tools/checks.py <copy> --godot`. Only `RESULT: PASS` verifies; `RESULT: INCOMPLETE` means a check was skipped.
-   When the ticket changes the rules, the recorded games end differently, and C8 and C9 fail for that alone (`sample.json: hash ... != expected ...`). Be sure first that the ticket asks for the change that causes it. Then `dotnet run --project SimTests -- --replay=tests/tapes/sample.json` in the copy prints the new `STATE_HASH`: write it into `tests/expected.json`, the same for every other tape named, save, and run the checks again. A ticket that does not change the rules may not change a hash: that is a no.
+   When the ticket changes the rules, the recorded games end differently, and C8 and C9 fail for that alone (`sample.json: hash ... != expected ...`, or `no entry in expected.json` for a new tape). Be sure first that the ticket asks for the change that causes it. Then `dotnet run --project SimTests -- --replay=tests/tapes/sample.json` in the copy prints the new `STATE_HASH`: write it into `tests/expected.json`, the same for every other tape named, save, and run the checks again. A ticket that does not change the rules may not change a hash: that is a no.
 3. Go through the acceptance criteria one by one: which test shows it, and does the code do it for every case or only for the ones your tests try? Look at Out of scope too. If a test of yours was too weak, write the better one now and save it.
 4. Yes: `python tools/worktree.py verify --project-dir <game> T-####`. It records your yes for exactly what is saved at that moment; when anything is saved after it, look again and give it again.
 5. No: `python tools/ticket.py move --project-dir <game> T-#### building`, and answer with the exact output that failed.
 You do not land the ticket.
 
 ## Bug to regression (C21)
-1. Replay the bundle: `dotnet run --project SimTests -- --replay=bugs/<id>/tape.json` (run in the game dir). Record the `STATE_HASH` and `TICKS`.
-2. In the copy of the ticket that will fix it, write a regression test or tape under `tests/` or `SimTests/` that fails because of the bug. Run it and confirm it fails for the right reason. Emit `bug.reproduced`.
+1. Replay the bundle: `dotnet run --project SimTests -- --replay=bugs/<id>/tape.json` (run in the game's own folder: git leaves bundles out, so the ticket's copy has none). Record the `STATE_HASH` and `TICKS`.
+2. In the copy of the ticket that will fix it: put the bundle's `tape.json` there as `tests/tapes/<id>.json`, and write a test in `SimTests/Tests.cs` that replays it and fails because of the bug. It asks for what has to be true in the game, not for a hash. A fault in the picture or the keys leaves no trace in a tape: write a boot test for it instead. Run it and confirm it fails for the right reason. Emit `bug.reproduced`.
 3. Only then may the builder begin. No fix without a failing test first.
-4. After the fix passes, emit `bug.fixed`, and add a PLAYBOOK.md note if a control should have caught it (P7, C22 when on).
+4. Until the fix is there nobody can say how the new tape has to end, and C9 fails with `no entry in expected.json`. After the fix passes, write its hash there (see your verdict), emit `bug.fixed`, and add a PLAYBOOK.md note if a control should have caught it (P7, C22 when on).
 
 ## Applying an experiment's pick (C27)
 A ticket of kind `tuning` with an `experiment_ref` was created by the human's decision in `/experiment`. It needs no test from you, no builder and no copy: you apply it in the game's own folder with the tool, which is the only thing that may write the game's values.

@@ -18,6 +18,7 @@ import json
 import re
 import runpy
 import shlex
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -44,7 +45,7 @@ LAYER = GAME + "Assets/Game/"  # what a player sees: the picture, F3, F4, F9 and
 
 # What the other parts of the studio bring.
 OTHERS = ("CONTROLS.md", "PLAYBOOK.md", "docs/layout.md", "dashboard/server.py", "hooks/shell_guard.py", "tools/worktree.py", "tools/new_game.py",
-          "tools/request.py", "tools/experiment.py", "tools/game_map.py", "tools/studio_view.py", LAYER + "TuningSource.cs", GAME + "Assets/Editor",
+          "tools/request.py", "tools/experiment.py", "tools/game_map.py", "tools/studio_view.py", LAYER + "TuningSource.cs", GAME + "Assets/Editor", GAME + ".gitignore",
           "catalog/game-map.json", ".claude/settings.json", ".claude/skills/walk-the-map/SKILL.md",
           ".claude/commands/new-game.md", ".claude/commands/request.md", ".claude/commands/experiment.md", ".claude/commands/map.md")
 WHOLE = all((REPO / name).exists() for name in OTHERS)
@@ -114,6 +115,7 @@ MESSAGES = {
     "PROBLEM T-0002: stage 'Doing' is not one of: backlog, ready, building, review, qa, done, blocked": (RECORDS, " is not one of: "),
     "RESULT: PASS": ("tools/checks.py", "RESULT: PASS"),
     "RESULT: INCOMPLETE": ("tools/checks.py", "RESULT: INCOMPLETE"),
+    "no entry in expected.json": ("tools/checks.py", "no entry in expected.json"),
     "sample.json: hash ... != expected ...": ("tools/checks.py", ": hash ", " != expected "),
     "godot 4.8.0: 4/4 boot tests": ("tools/checks.py", "godot ", ": ", " boot tests"),
     "30 of 30 sound": ("tools/godot_run.py", " of ", " sound"),
@@ -144,6 +146,7 @@ MADE = {
     **{name: (LAYER, f'"{name}"') for name in ("tape.json", "meta.json", "state.json", "log.txt", "screenshot.png")},
     "docs/gates": ("tools/studio_view.py", '"gates"'),
     "docs/critique-x.md": (".claude/agents/designer.md", "docs/critique-<topic>.md"),  # only people read it
+    "tests/tapes/x.json": (".claude/agents/qa.md", "as `tests/tapes/<id>.json`"),
     "games/pong": ("tools/new_game.py", '"games"'),
     "games/.worktrees": ("tools/worktree.py", '".worktrees"'),
 }
@@ -384,6 +387,13 @@ class TruthTests(Words):
                 else:
                     self.assertTrue(self.in_code(word) or word in written, f"no code knows {word}, said in {', '.join(SPANS[span])}")
 
+    def test_git_leaves_bug_bundles_out(self):
+        """So a ticket's copy has none of them, and a session in the cloud neither."""
+        self.text_of(GAME + ".gitignore")
+        for name, left_out in (("tape.json", True), ("log.txt", True), ("screenshot.png", True), ("notes.md", False)):
+            asked = subprocess.run(["git", "check-ignore", f"{GAME}bugs/20261225T101500Z/{name}"], cwd=REPO, capture_output=True, text=True)
+            self.assertEqual(asked.returncode, 0 if left_out else 1, (name, asked.stderr))
+
     def test_the_two_routes_of_the_person_are_routes_of_the_page(self):
         page = self.text_of("dashboard/server.py")
         for span in self.of("route"):
@@ -435,6 +445,7 @@ class GuardTests(Words):
     def test_godots_own_files_are_the_same_everywhere(self):
         """The list in CLAUDE.md, the one in the builder's file and the one in the hook; and the hook stops everybody."""
         own = {"*" + suffix for suffix in protect_tests.GODOT_SUFFIXES} | set(protect_tests.GODOT_FILES)
+        own.discard("project.binary")  # the hook stops it too, but no game here has one
         for text in ("CLAUDE.md", "builder"):
             said = next(line for line in TEXTS[text].splitlines() if "`*.scn`" in line)
             self.assertEqual({s for s in re.findall(r"`([^`]+)`", said) if s in own}, own, text)

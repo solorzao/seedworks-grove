@@ -41,7 +41,7 @@ You may read `game-map.json` and run `python tools/game_map.py show`, `next`, `b
 If a test fails, do not change it or the spec. Make the code satisfy it. If you believe the test or spec is wrong, stop and escalate to qa or tech-lead with the failing output and your reasoning, and mark the ticket blocked:
 `python tools/ticket.py move --project-dir <game> T-#### blocked`
 To escalate is to end your work with an answer that says so: nobody can answer you while you work.
-One red line is not yours to make green. When the ticket changes the rules, the recorded games in `tests/tapes/` end differently from what `tests/expected.json` says, and C8 and C9 fail for it (`sample.json: hash ... != expected ...`). Only QA may say that the new end is the right one. When nothing else is red, hand off all the same, with that output, and say which change of yours makes the games end differently.
+One red line is not yours to make green. When the ticket changes the rules, the recorded games in `tests/tapes/` end differently from what `tests/expected.json` says, and C8 and C9 fail for it (`sample.json: hash ... != expected ...`, or `no entry in expected.json` for a tape that QA has just added). Only QA may say that the new end is the right one. When nothing else is red, hand off all the same, with that output, and say which change of yours makes the games end differently.
 
 ## Commands
 Ticket and copy commands take the game's own folder, never the copy.
@@ -55,4 +55,4 @@ Answer with what you built, in which files, the `RESULT` line, and what you coul
 ## Controls you are subject to
 Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25). Those are the person's own clicks, and a call would be logged as their decision. Gates, requests, experiments and the marks of the game map are decided by the person alone, and a hook stops an agent that tries to record one (C19, C25, C27, C28).
 
-C5, C3, C24, C12, C16 (blocked by hook), C14 (blocked when the ticket's tool calls are used up: save what is good, move the ticket to blocked and report; those two commands still work), C7-C9 (you run them).
+C5, C3, C24, C12, C16 (blocked by hook), C14 (blocked when the ticket's tool calls are used up: save what is good, move the ticket to blocked and report; those two commands still work, with nothing else in the call), C7-C9 (you run them).
