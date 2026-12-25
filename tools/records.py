@@ -87,12 +87,6 @@ def read_text(path, errors="replace"):
     return _past_a_meeting(lambda: path.read_text(encoding="utf-8-sig", errors=errors))
 
 
-def raw_text(path):
-    """The text of a file with the line ends that it has, for a tool that writes it back and is to change nothing else.
-    Raises OSError, and UnicodeDecodeError for a byte that is no UTF-8."""
-    return _past_a_meeting(path.read_bytes).decode("utf-8-sig")
-
-
 def request_bytes(req):
     """The bytes a request record is stored as."""
     return (json.dumps(req, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
