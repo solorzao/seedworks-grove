@@ -64,9 +64,13 @@ class NewGameTests(NoOtherGit):
         for d in made:
             (tpl / d).mkdir(parents=True)
             (tpl / d / "junk.dll").write_text("", encoding="utf-8")
+        (tpl / "bugs" / "20261225-101112").mkdir(parents=True)  # somebody played the template and pressed F9
+        for name in ("bugs/.gdignore", "bugs/20261225-101112/tape.json"):
+            (tpl / name).write_text("", encoding="utf-8")
         target = new_game.scaffold("g1", "G1", self.tmp / "out2", root=self.root)
         self.assertTrue((target / "Assets" / "Sim" / "World.cs").is_file())
         self.assertEqual([d for d in made if (target / d).exists()], [])
+        self.assertEqual([f.name for f in (target / "bugs").iterdir()], [".gdignore"], "a bug of the template's is none of the new game's")
         game = json.loads((target / "game.json").read_text(encoding="utf-8"))
         self.assertEqual(game["slug"], "g1")
         import game_schema

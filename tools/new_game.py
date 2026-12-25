@@ -79,8 +79,9 @@ def _ignore_for(template):
     One the template carried would be nobody's decisions, so it is never copied: a copy
     that is read-only or a folder could not be removed or replaced afterwards. The temp file
     is game-map.json.tmp or game-map.json.<pid>.tmp, the lock file game-map.json.lock.
+    What F9 wrote while somebody played the template (bugs/<time>/) is no bug of the new game either.
     """
-    top = str(template)
+    top, bugs = str(template), str(Path(template) / "bugs")
     name = map_schema.MAP_FILE.lower()
 
     def carried(n):
@@ -91,6 +92,8 @@ def _ignore_for(template):
         skip = set(IGNORE(directory, names))
         if str(directory) == top:
             skip.update(n for n in names if carried(n))
+        elif str(directory) == bugs:
+            skip.update(n for n in names if n != ".gdignore")
         return skip
     return ignore
 
