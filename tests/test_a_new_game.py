@@ -112,7 +112,7 @@ class NewGameTests(Base):
 
     def test_new_games_at_the_same_moment_take_turns(self):
         import new_game
-        real, others, said = getattr(new_game.project_facts, "renderer", lambda target: None), [], {}
+        real, others, said = new_game.project_facts.renderer, [], {}
 
         def make(slug, folder):
             try:
@@ -128,7 +128,7 @@ class NewGameTests(Base):
                 time.sleep(0.3)
             return real(target)
 
-        with mock.patch.object(new_game.project_facts, "renderer", meanwhile, create=True), \
+        with mock.patch.object(new_game.project_facts, "renderer", meanwhile), \
                 contextlib.redirect_stderr(io.StringIO()):
             make("g1", "out")
             made = said.pop(("g1", "out"))
@@ -272,7 +272,7 @@ class NewGameTests(Base):
             self.assertEqual(ticket.main(["new", "--project-dir", game, "--title", "Left \u2192 right"]), 0)
             self.assertEqual(ticket.main(["list", "--project-dir", game]), 0)
         said = (self.tmp / "window").read_text(encoding="ascii")
-        self.assertIn("concept.md yourself and run /gate concept", said)
+        self.assertIn("Then write the game's docs/concept.md yourself and run /gate concept.", said)
         self.assertIn("Left \\u2192 right", said)
 
     def scaffold_quietly(self, slug, **kw):
@@ -513,13 +513,11 @@ class PlaceTests(CommandBase):
         self.assertIn("already has a game with the short name g1, in games/g1, so nothing was made", str(stop.exception))
 
     def test_a_folder_in_the_studio_is_named_from_there_and_any_other_one_whole(self):
-        self.addCleanup(os.chdir, os.getcwd())
-        os.chdir(self.root)
         elsewhere, beside = self.tmp / "out", self.root.with_name(self.root.name + " two")  # its name only begins like the studio's
         for slug, dest, path in (("g1", "games", "games/g1"), ("g2", self.root / "games", "games/g2"), ("g3", "", "games/g3"),
                                  ("g4", self.root / "more" / "of them", "more/of them/g4"),
                                  ("g5", elsewhere, str(elsewhere.resolve() / "g5")), ("g6", beside, str(beside.resolve() / "g6"))):
-            with self.subTest(dest=str(dest)):
+            with self.subTest(dest=str(dest)), contextlib.chdir(self.root):
                 self.command(slug, "--title", "G", "--dest", str(dest))
                 self.assertEqual(self.projects()[-1], {"slug": slug, "title": "G", "path": path})
                 self.assertEqual(self.log()[-1]["data"]["path"], path)
@@ -559,8 +557,9 @@ class GitTests(CommandBase):
         return lines
 
     def test_two_lines_save_a_game_in_the_studio_and_leave_nothing_out(self):
+        import new_game
         said = self.command("g1", "--title", 'It\'s "G1", $HOME and `x`')
-        self.assertIn("These two lines do it, in %s:\n" % self.root.resolve(), said)
+        self.assertIn("These two lines do it, in the studio's folder, %s:\n" % new_game.fc.studio_root(), said)
         self.assertNotEqual(self.git("status", "--porcelain"), "")
         self.assertEqual(self.follow(said), ["git add games/g1 studio.json log", 'git commit -m "New game: g1"'])
         self.assertEqual(self.git("status", "--porcelain", "--ignored"), "")
@@ -678,7 +677,7 @@ class FilesTests(CommandBase):
         import new_game
         self.put("game.json", json.dumps({"godot_version": "4.8.0", "renderer": "mobile"}))
         for slug, found, stated in (("g1", "gl_compatibility", {"renderer": "gl_compatibility"}), ("g2", None, {})):
-            with self.subTest(slug), mock.patch.object(new_game.project_facts, "renderer", return_value=found, create=True) as renderer:
+            with self.subTest(slug), mock.patch.object(new_game.project_facts, "renderer", return_value=found) as renderer:
                 self.command(slug, "--title", "G")
                 target = (self.root / "games" / slug).resolve()
                 renderer.assert_called_once_with(target)
@@ -690,6 +689,31 @@ class FilesTests(CommandBase):
         self.command("g1", "--title", "Gr\u00fc\u00dfe \U0001F680")
         self.assertEqual((self.root / "games" / "g1" / "README.md").read_bytes(),
                          "# Gr\u00fc\u00dfe \U0001F680\nStudio `0.1.0`, slug `g1`.\n".encode("utf-8"))
+
+
+class WordsTests(CommandBase):
+    """/new-game tells an agent nothing that the tool does not do."""
+
+    def test_its_command_line_its_words_and_its_files_are_the_tools(self):
+        text = (REPO / ".claude" / "commands" / "new-game.md").read_text(encoding="utf-8")
+        self.assertRegex(text.split("\n")[1], r"^description: [^:]+ \((C\d+, )*C\d+; P\d\)$")  # a second colon is not YAML
+        self.assertIn("$ARGUMENTS", text)
+        line = re.search(r"`python tools/new_game\.py ([^`]*)`", text)[1]
+        dest = re.search(r"` (--dest [^`]*)`", text)[1]
+        for words, there in ((line, self.root / "games"), (line + " " + dest, self.tmp / "out of here")):
+            slug = "g%d" % len(self.projects())
+            for name, value in (("slug", slug), ("title", "The Game"), ("folder", self.tmp / "out of here")):
+                words = words.replace("<%s>" % name, str(value).replace("\\", "/"))  # shlex reads it as bash does
+            with self.subTest(words):
+                self.assertNotIn("<", words)
+                said = self.command(*shlex.split(words))
+                self.assertTrue((there / slug / "game.json").is_file())
+                self.assertIn("\nSTILL TO DO", said)  # without Godot, as here
+                self.assertEqual(len(re.findall(r"(?m)^  git ", said)), 2 if there.parent == self.root else 1)
+        self.assertIn("`STILL TO DO`", text)
+        written = set(re.findall(r"`(docs/[a-z-]+\.md)`", text)) - {"docs/engine-seams.md"}  # that one is the studio's
+        self.assertGreater(len(written), 2)
+        self.assertEqual([name for name in written if not (REPO / "templates" / name).is_file()], [])
 
 
 @unittest.skipUnless(GODOT and shutil.which("dotnet"), "GODOT_BIN is not set or dotnet is not installed")

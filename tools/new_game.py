@@ -223,7 +223,7 @@ def _scaffold(slug, title, target, root, studio_path, company):
         for d in SKELETON:
             (target / d).mkdir(parents=True, exist_ok=True)
 
-    renderer = getattr(project_facts, "renderer", lambda game_dir: None)(target)
+    renderer = project_facts.renderer(target)
     if renderer:
         game["renderer"] = renderer
     else:
@@ -308,16 +308,16 @@ def main(argv=None):
     listed = _listed(target, root)
     shown = listed if re.fullmatch(r"[A-Za-z0-9_./-]+", listed) else "\"%s\"" % listed  # as a command takes it
     if Path(listed).is_absolute():
-        print("The new files are not saved in git yet. This line does it, in a repository of their own:")
+        print("The new files are not saved in git yet. This line (PowerShell) gives the game a repository of its own and saves them there:")
         print("  git -C \"%s\" init; git -C \"%s\" add -A; git -C \"%s\" commit -m \"Initial scaffold\"" % (target, target, target))
     else:
         log = " log" if fc.events_path().parent == root / "log" else ""  # STUDIO_EVENTS can name another file
-        print("The new files are not saved in git yet. These two lines do it, in %s:" % root)
+        print("The new files are not saved in git yet. These two lines do it, in the studio's folder, %s:" % root)
         print("  git add %s studio.json%s" % (shown, log))
         print("  git commit -m \"New game: %s\"" % a.slug)
     print("Next:")
     print("  python tools/checks.py %s" % shown)
-    print("  Then write %s yourself and run /gate concept." % (Path(listed) / "docs" / "concept.md"))
+    print("  Then write the game's docs/concept.md yourself and run /gate concept.")
     if (target / map_schema.MAP_FILE).is_file():
         print("  /map shows the parts a small game needs and suggests the next one.")
     if undone:
