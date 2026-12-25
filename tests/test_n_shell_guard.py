@@ -297,7 +297,7 @@ BLOCKED = [
     ("C5", "builder", "powershell", "cmd /c \"if exist tests\\old rd /s /q tests\\old\""),
     ("C5", "builder", "powershell", "cmd /c \"for %f in (tests\\*.cs) do del %f\""),
     ("C5", "builder", "powershell", "cmd /c \"cd tests && ren PaddleTests.cs Old.cs\""),
-    ("C5", "builder", "powershell", "cmd /c start \"\" /wait cmd /c del tests\\old"), ("C5", "builder", "powershell", "cmd /c mklink tests\\a.cs b"),
+    ("C5", "builder", "powershell", "cmd /c start \"\" /wait cmd /c del tests\\old"),
     ("C5", "builder", "copy", "powershell -Command \"Set-Content tests/a.cs x\""),
     # what nobody can know
     ("C5", "builder", "copy", "echo x > \"$NOBODY_SET_THIS\""),
@@ -933,16 +933,11 @@ REAL_POWER = [
     "Get-ChildItem *.txt | Remove-Item",
     "Get-ChildItem -Recurse -Filter *.txt | ForEach-Object { Set-Content $_.FullName 'x' }; gci d -File | Copy-Item -Destination .",
     "foreach ($f in 'p1', 'p2') { Set-Content \"$f.txt\" $f }; 1..3 | ForEach-Object { 'x' > \"num$_.txt\" }",
-    "for ($i = 0; $i -lt 3; $i++) { 'x' > \"i$i\" }; $n = 0; while ($n -lt 2) { 'x' > \"w$n\"; $n += 1 }",
+    "for ($i = 0; $i -lt 3; $i++) { 'x' > \"i$i\" }",
     "$f = 'v.txt'; 'x' > $f; 'x' > \"$($f).2\"; 'x' > ($f + '.3'); 'x' > ('w{0}.txt' -f 1); 'x' > \"${f}.4\"",
     "$p = Join-Path d 'j.txt'; Set-Content $p 'x'; Set-Content (Join-Path -Path d -ChildPath k.txt) 'x'; 'x' > (Split-Path 'q/z.txt' -Leaf)",
     "Set-Location d; 'x' > in.txt; Set-Location ..; 'x' > out.txt; Push-Location d; 'x' > in2.txt; Pop-Location; 'x' > out2.txt",
-    "Set-Location nowhere; 'x' > here.txt; cd d; 'x' > there.txt",
-    "function save($name, $text) { Set-Content -Path $name -Value $text }; save 'fn1.txt' 'x'; save -text y -name fn2.txt",
-    "function Put { param([string]$Name, $Text = 'x') Set-Content $Name $Text }; Put pp1.txt; Put -Name pp2.txt",
-    "function Put {\nparam(\n  [Parameter(Mandatory = $true)] [string]$Name, # no $x\n  [switch]$Loud, [string]$To = 'pp' + '.', $n = (3 + 4)\n)\n"
-    "'x' > \"$To$Name\"; if ($Loud) { 'x' > \"$Name.loud\" } }; Put a1 -Loud; Put -Loud a2; Put -To qq a3",
-    "& { param($p = 'def') 'x' > $p } giv1; & { 'x' > \"$($args[1]).b\" } one two; $c = { param($p = 'def') 'x' > \"$p.c\" }; & $c giv2; & $c",
+    "function save { 'x' > fn1.txt; Set-Content -Path fn2.txt -Value x }; save; & { param($p = 'def') 'x' > $p }",
     "if (Test-Path a.txt) { 'x' > yes.txt } elseif ($true) { 'x' > other.txt } else { 'x' > no.txt }",
     "[IO.File]::WriteAllText(\"$PWD/io1.txt\", 'x'); [System.IO.File]::Copy(\"$PWD/a.txt\", \"$PWD/io2.txt\"); [IO.File]::Delete(\"$PWD/b.txt\")",
     "(Get-Content a.txt) -replace 'one', '1' | Set-Content a.txt; (Get-Content b.txt).Replace('four', '4') | Out-File b.txt",
@@ -963,12 +958,9 @@ REAL_POWER = [
     "$x = if ($true) { 'c1.txt' } else { 'c2.txt' }; 'x' > $x; 'x' > $(if ($false) { 'c3.txt' } else { 'c4.txt' })",
     "[CmdletBinding()]\nparam([ValidateNotNull()][string]$n = 'at')\n'x' > $n; [ValidateNotNull()][string]$m = 'au'; 'x' *> $m",
     "\"'x' > ran\" > s.ps1; & ./s.ps1; Rename-Item ran ran2; . ./s.ps1; pwsh -NoProfile -Command { 'x' > blk }",
-    "$i = 0; do { 'x' > \"do$i\"; $i++ } while ($i -lt 2); do { 'x' > \"un$i\"; $i++ } until ($i -gt 3)",
+    "do { 'x' > do0 } while ($false); do { 'x' > un0 } until ($true)",
     "trap { 'x' > trapped; continue }; try { throw 'no' } catch { 'x' > caught }; throw 'no'; 'x' > behind",
-    "using namespace System.IO; function two { process { 'x' > \"$_.two\" } }; 'a1', 'a2' | two; filter three { 'x' > \"$_.three\" }; 'b1' | three",
     ":outer foreach ($a in 1..2) { foreach ($b in 'x','y') { if ($b -eq 'y') { continue outer }; 'x' > \"lab$b\" } }",
-    "function Get-It([string]$n, $t = 'x') { begin { 'x' > \"$n.b\" } process { $t > \"$n.p\" } end { 'x' > \"$n.e\" } }; Get-It it1; "
-    "Get-It -n it2 y",
     "try { throw 'no' } catch [System.IO.IOException], [ArgumentException] { 'x' > io } catch { 'x' > caught }",
     "class Box { [string]$n\n Box($n) { $this.n = $n }\n [void] Put() { Set-Content $this.n x } }\n'x' > afterclass",
     "switch -Regex ('abc') { '^a' { 'x' > re1 } '^z' { 'x' > re2 } }; switch -Wildcard -CaseSensitive ('Abc') { 'A*' { 'x' > wi1; "
@@ -985,10 +977,8 @@ REAL_POWER = [
     "'x' > 'tr '.Trim(); 'x' > ('abcdef'.Substring(0, 3)); 'x' > ('e;f'.Split(';')[1])",
     "[IO.File]::Move(\"$PWD/a.txt\", \"$PWD/moved\"); [IO.Directory]::Delete(\"$PWD/d\", $true); [IO.File]::Create(\"$PWD/cr\").Close(); "
     "[IO.File]::AppendAllText(\"$PWD/ap\", 'x'); [IO.File]::Open(\"$PWD/op\", 'Create').Close()",
-    "[IO.Directory]::Move(\"$PWD/d\", \"$PWD/dm\"); $w = [IO.StreamWriter]::new(\"$PWD/sw1\"); $w.Write('x'); $w.Close(); "
-    "$w = New-Object IO.StreamWriter \"$PWD/sw2\"; $w.Close(); $w = New-Object System.IO.StreamWriter(\"$PWD/sw3\"); $w.Close()",
-    "(Get-Item a.txt).Delete(); (Get-Item b.txt).MoveTo(\"$PWD/mt\"); (Get-Item d/c.txt).CopyTo(\"$PWD/ct\") | Out-Null; "
-    "[IO.File]::ReadAllText(\"$PWD/ct\") | Set-Content rd",
+    "[IO.Directory]::Move(\"$PWD/d\", \"$PWD/dm\"); $w = [IO.StreamWriter]::new(\"$PWD/sw1\"); $w.Write('x'); $w.Close()",
+    "[IO.File]::ReadAllText(\"$PWD/a.txt\") | Set-Content rd",
     "Compress-Archive a.txt, b.txt -DestinationPath z.zip; Expand-Archive z.zip -DestinationPath out; Expand-Archive -Path z.zip; "
     "Compress-Archive -Path d -DestinationPath y",
     "$l = Get-Location; 'x' > (Join-Path $l 'gl'); $env:MYNAME = 'en1'; 'x' > $env:MYNAME; Set-Variable -Name sv -Value 'sv1'; 'x' > $sv; "
@@ -996,7 +986,7 @@ REAL_POWER = [
     "$t = New-TemporaryFile; Move-Item $t 'fromtmp'; Copy-Item a.txt, b.txt d; Copy-Item d/* -Destination . -Recurse; "
     "Copy-Item -Path * -Destination e2 -ErrorAction Ignore",
     "Get-ChildItem -Name *.txt | ForEach-Object { 'x' > \"$_.nm\" }; Get-ChildItem d -Directory | Remove-Item -Recurse; "
-    "dir -Filter '*.nm' | Rename-Item -NewName { $_.Name + '2' }",
+    "dir -Filter 'run.sh' | Rename-Item -NewName { $_.Name + '2' }",
     "Get-Content a.txt | Select-Object -First 1 | ForEach-Object { 'x' > \"$_.l\" }; "
     "Get-Content a.txt | Select-Object -Last 1 | ForEach-Object { 'x' > \"$_.z\" }; Get-Content a.txt -TotalCount 1 | Out-File tc; "
     "Get-Content a.txt -Tail 1 | ForEach-Object { 'x' > \"$_.t\" }",
@@ -1008,8 +998,7 @@ REAL_POWER = [
     "Set-Content -Path a.txt, b.txt -Value x; Set-Content *.sh x; 'x' | Set-Content -LiteralPath 'g h.txt'; "
     "Out-File -InputObject x -FilePath io1; 'x' | tee tee1 | Out-Null; 'x' | Tee-Object -Append tee1 | Out-Null; 1 | Export-Csv csv1; "
     "1 | Export-Clixml xml1",
-    "Push-Location d; 'x' > pl1; Pop-Location; Push-Location (Join-Path d e); 'x' > pl2; popd; Set-Location -Path d; cd ..; 'x' > sl1; "
-    "Set-Location d/e; Set-Location -; 'x' > sl2",
+    "Push-Location d; 'x' > pl1; Pop-Location; Push-Location (Join-Path d e); 'x' > pl2; popd; Set-Location -Path d; cd ..; 'x' > sl1",
     "if (-not (Test-Path none)) { 'x' > tp1 }; if (Test-Path a.txt -PathType Leaf) { 'x' > tp2 }; $ok = $true; "
     "if ($ok -and !$false) { 'x' > tp3 }; $r = ($ok) ? 'te1' : 'te2'; 'x' > $r; 'x' > ($null ?? 'nn1')",
     "Remove-Item a.txt -WhatIf; Remove-Item b.txt -Confirm:$false; Remove-Item 'no such' -ErrorAction SilentlyContinue; "

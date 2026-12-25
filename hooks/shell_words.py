@@ -715,12 +715,8 @@ DRIVE = re.compile(r"[A-Za-z]:")
 
 
 class Arg(str):
-    """A word as a program gets it. word: the Word of the command that it is, or None when it is made of something else.
-
-    block and source: the commands in { ... } and their text, when PowerShell hands such a thing over.
-    """
-    word = block = None
-    source = ""
+    """A word as a program gets it. word: the Word of the command that it is, or None when it is made of something else."""
+    word = None
 
 
 def arg(text, word=None):
@@ -851,7 +847,6 @@ class Reader:
         self.heard = False  # something reads what is printed now, so it is worth finding out
         self.power = False  # reading PowerShell or cmd, where a \\ parts the names of a path on every system
         self.unused = {}  # functions that nothing has called yet: name -> (function, world)
-        self.held = {}  # PowerShell: { ... } as a value, by the text that stands for it: that text -> function
         self.mixed = set()  # texts whose lines come in an order that is not known: which of them `head` takes nobody can say
 
     @property
@@ -1082,8 +1077,6 @@ class Reader:
         _, name, words, body = node
         if words is None:
             values = list(world.given)
-        elif self.power:  # a list is one line for each of its values there, and blanks do not part them
-            values = [line for word in words for line in self.text(word, world).split("\n") if line]
         else:
             values = [a for word in words for a in self.fields(word, world)]
         if len(values) > 1 and all(v.isdigit() for v in values):
@@ -1118,7 +1111,7 @@ class Reader:
             world.names[name], rest = head, ANY if ANY in head and not sign else tail.strip(" \t")
 
     def do_func(self, node, world, stdin):
-        made = world.functions[node[1]] = (node[2], self.inside, self.power)
+        made = world.functions[node[1]] = (node[2], self.inside)
         self.unused.setdefault(node[1], (made, world.copy(out="")))
         return [world]
 
@@ -1126,26 +1119,8 @@ class Reader:
         """Look at the functions that nothing called: they may be started in a way that is not seen here."""
         self.guess = True
         while self.unused:
-            _, ((body, self.inside, self.power), world) = self.unused.popitem()
-            world.given = [ANY] * 9 if self.power else world.given
+            _, ((body, self.inside), world) = self.unused.popitem()
             self.run(body, [world], None)
-
-    def do_params(self, node, world, stdin):
-        """The parameters of a function of PowerShell get their values from the arguments of its call."""
-        given, free = {}, []
-        args = list(world.given)
-        while args:
-            self.clock.tick()
-            a = args.pop(0)
-            name, _, switch = next((p for p in node[1] if a[:1] == "-" and p[0].startswith(a[1:].lower()) and a[1:]), (None, None, False))
-            if name:
-                given[name] = "True" if switch else args.pop(0) if args else ""
-            else:
-                free.append(a)
-        for name, value, switch in node[1]:
-            other = self.text(value, world) if value else "" if switch else ANY
-            world.names[name] = str(given[name] if name in given else free.pop(0) if free and not switch else other)
-        return [world]
 
     def do_test(self, node, world, stdin):
         for word in node[1]:
@@ -1174,10 +1149,10 @@ class Reader:
         def act(w, given):
             if not args:
                 return [w]
-            if self.inside is None and not self.power:
+            if self.inside is None:
                 self.front = words[0].start
             worlds = self.call(args, w, given)
-            for w in worlds if not self.power else ():
+            for w in worlds:
                 w.names["_"] = str(args[-1])  # mkdir x && cd $_
             if not declares:  # NAME=value in front of a command holds for that command alone
                 for w in worlds:
@@ -1198,8 +1173,6 @@ class Reader:
         value, old = self.text(value, world), world.names.get(name, "")
         if index is not None or isinstance(old, list):
             world.names[name] = (old if isinstance(old, list) else [old] if old else []) + [value]
-        elif op == "+=" and self.power and old and MARKS.sub("0", old).isdigit() and MARKS.sub("0", value).isdigit():
-            world.names[name] = PART
         else:
             world.names[name] = (old + value if op == "+=" else value)[:LONGEST]
 
@@ -1266,11 +1239,6 @@ class Reader:
         parts, place = word.parts, word if self.inside is None else None
         if len(parts) == 1 and parts[0][0] == "t":
             return [arg(parts[0][1], place)]
-        if len(parts) == 1 and parts[0][0] == "b":
-            made = arg("{%d}" % id(parts[0]), place)
-            made.block, made.source = parts[0][1:]
-            self.held[made] = (made.block, self.inside, True)
-            return [made]
         ways = braces(parts, self.clock) if any(p[0] == "s" and p[1] == "{" for p in parts) else [parts]
         texts = [t for way in ways for t in self.pieces(way, world, split=True)]
         names = [name for t in texts for name in ([t] if isinstance(t, Arg) else self.there(t, world))]
@@ -1342,11 +1310,9 @@ class Reader:
                 value = self.variable(part, world)
             elif kind == "c":
                 value = self.apart(part[1], world, None).rstrip("\n")
-            elif kind == "n":
+            else:
                 self.pieces(part[1], world)
                 value = PART
-            else:
-                value = self.part(part, world)
             values = value if isinstance(value, list) else [value]
             if len(now) + sum(map(len, values)) > LONGEST:
                 raise Unreadable("a text in it grows too long")
@@ -1444,7 +1410,7 @@ class Reader:
             at = number(index or "0")
             return value[at] if at is not None and -len(value) <= at < len(value) else ANY
         if name in ("@", "*"):
-            return "\n".join(world.given) if self.power else list(world.given)
+            return list(world.given)
         if name in NUMBERS:
             return PART
         if name.isdigit():
@@ -1683,15 +1649,15 @@ class Programs(Reader):
         self.clock.tick()
         name = args[0].partition("\n")[0]  # "$(which python3 || which python)": one of them
         name = name.lower() if self.power else name
-        if name in world.functions or name in self.held:
+        if name in world.functions:
             return self.function(name, args[1:], world, stdin)
-        tool, step = self.tool(name, world), self.cmdlet(name, args) if self.power else None
+        tool = self.tool(name, world)
         if tool:
             self.start(tool, args, world)
             done = None
         else:
             kind = short(self.slashes(name))
-            step = step or PROGRAMS.get(kind, Programs.p_other)
+            step = PROGRAMS.get(kind, Programs.p_other)
             if (WINDOWS or self.power) and step in BY_NAME:
                 args = args[:1] + [arg(self.slashes(a), a.word) for a in args[1:]]
             done = step(self, Call(kind, args, world, stdin))
@@ -1703,22 +1669,15 @@ class Programs(Reader):
         return [world]
 
     def function(self, name, args, world, stdin):
-        (body, inside, power), given, outer, names = world.functions.get(name) or self.held[name], world.given, world.outer, dict(world.names)
+        (body, inside), given, outer, before = world.functions[name], world.given, world.outer, self.inside
         self.unused.pop(name, None)
         if self.depth > 11:  # it calls itself
             return [world]
-        before = self.inside, self.power
-        self.depth, self.inside, self.power, world.given, world.outer = self.depth + 1, inside or self.inside, power, args, {}
-        worlds = [world]
-        for line in [x for x in stdin.split("\n") if x][:VALUES] if power and stdin else [None]:  # filter, process { }: $_ is each of them
-            for w in worlds:
-                w.names, w.left = dict(w.names, _=line) if line else w.names, None if w.left == "return" else w.left
-            worlds = self.run(body, worlds, stdin)
-        self.depth, (self.inside, self.power) = self.depth - 1, before
+        self.depth, self.inside, world.given, world.outer = self.depth + 1, inside or self.inside, args, {}
+        worlds = self.run(body, [world], stdin)
+        self.depth, self.inside = self.depth - 1, before
         for w in worlds:
             w.given, w.left = given, None if w.left == "return" else w.left
-            if power:  # PowerShell: all that a function sets is its own
-                w.names = dict(names)
             for local, value in w.outer.items():
                 w.names[local] = value
                 if value is None:
@@ -2352,6 +2311,8 @@ class Programs(Reader):
 
     def p_copy(self, call):
         """cp, mv, ln, install: the last argument, or -t, says where to."""
+        if call.name in ("robocopy", "xcopy"):  # their options begin with a /, in Git Bash with two
+            return self.write(([a for a in call.args if not re.match(r"//?[A-Za-z][\w:+-]*\Z", a)] + ["", ""])[1], call.world, "write", True)
         found, names = options(call.args, "tSmogZ" if call.name == "install" else "tS",
                                ("target-directory", "suffix", "mode", "owner", "group"))
         if call.name == "install" and has(found, "d", "directory"):
@@ -3698,1063 +3659,411 @@ class Python:
             self.reader.process(words, self.world, stdin if isinstance(stdin, str) else None)
 
 
-# ---------------------------------------------------------------- PowerShell
+# ---------------------------------------------------------------- PowerShell, and cmd
 
-_PS_BLANK = re.compile(r"(?:[ \t\r\f\v\u00a0]|`\r?\n|<#.*?#>)+", re.S)
-_PS_WORD = re.compile(r"[^\s;|&(){},'\"`$@#<>]+")
-_PS_KEYWORD = re.compile(
-    r"(?i)(if|foreach|for|while|do|switch|function|filter|try|param|return|exit|throw|break|continue|begin|process|end|clean|dynamicparam|class|"
-    r"enum|using|trap|data)(?=[\s({;}]|$)")
-_PS_TYPE = r"\[[\w., `]*\]"  # [int], and below [string[]] and [Dictionary[string, List[int]]]
-for _ in range(2):
-    _PS_TYPE = r"\[[\w., `]*(?:%s[\w., `]*)*\]" % _PS_TYPE
-_PS_ASSIGN = re.compile(
-    r"(?:" + _PS_TYPE + r"\s*)*\$(?:\{([^}\n]{1,300})\}|((?:\w+:)?\w+))((?:\.\w+|\[[^\]\n]*\])*)\s*(=(?!=)|\+=|-=|\*=|/=|%=|\?\?=)\s*")
-_PS_COUNT = re.compile(r"(?:\+\+|--)?\$(?:\{([^}\n]{1,300})\}|((?:\w+:)?\w+))(?:\+\+|--)?(?=\s*(?:[;)}\n]|$))")
-_PS_NAME = re.compile(r"\$(?:\{([^}\n]{1,300})\}|((?:\w+:(?!:))?\w+|[?$^]))")
-_PS_TURN = re.compile(r"([*1-6])?(>>?)(&[12])?")
-_PS_OPERATOR = re.compile(r"-[A-Za-z]+(?![\w-])|\.\.|\?\?|\*(?![=>])|[/%+-](?!=)|\?|:|=")
-_PS_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", "a": "\a", "b": "\b", "f": "\f", "v": "\v", "e": "\x1b"}
-
-
-class Power(Bash):
-    """Reads PowerShell's grammar into the same nodes as Bash's.
-
-    A value is a text here, and a list one line for each of its values. Parts of its own: ("m", parts, name, arguments) for
-    value.name and value.name(...), ("b", commands) for { ... }, ("l", words) for a, b, ("u", words) for a value that is
-    worked out from others.
-    """
-
-    def blanks(self):
-        while self.i < self.n:
-            m = _PS_BLANK.match(self.text, self.i, self.n)
-            if m:
-                self.i = m.end()
-            elif self.text[self.i] == "#":
-                self.i = _COMMENT.match(self.text, self.i, self.n).end()
-            else:
-                return
-
-    def lines(self):
-        self.blanks()
-        while self.i < self.n and self.text[self.i] in "\n;":
-            self.i += 1
-            self.blanks()
-
-    def commands(self, done=None):
-        done = [] if done is None else done
-        while True:
-            self.lines()
-            if self.i >= self.n or self.text[self.i] in ")}":
-                return ("list", done)
-            self.clock.tick()
-            done.append(self.statement())
-            self.blanks()
-            if self.i < self.n and self.text[self.i] not in "\n;)}" and done[-1][0] not in ("if", "for", "loop", "func", "list", "case"):
-                raise Unreadable("%r stands where a command should end" % self.text[self.i:self.i + 12])
-
-    def sign(self, sign):
-        self.lines()
-        if not self.ahead(sign):
-            raise Unreadable("%r is missing" % sign)
-        self.i += len(sign)
-
-    def block(self):
-        """{ commands }"""
-        self.deeper(1)
-        self.sign("{")
-        node = self.commands()
-        self.sign("}")
-        self.deeper(-1)
-        return node
-
-    def round(self):
-        """( commands )"""
-        self.deeper(1)
-        self.sign("(")
-        node = self.commands()
-        self.sign(")")
-        self.deeper(-1)
-        return node
-
-    def follows(self, word):
-        """Pass over a word if it comes next, also behind line ends."""
-        at = self.i
-        self.lines()
-        m = self.at(r"(?i)%s\b" % word)
-        self.i = m.end() if m else at
-        return bool(m)
-
-    def statement(self):
-        m = self.at(r"\[[\w.]+\(")
-        while m:  # [CmdletBinding()] and the like
-            self.i = self.closing(m.end() - 1)
-            self.sign("]")
-            self.lines()
-            m = self.at(r"\[[\w.]+\(")
-        if self.ahead(":") and self.at(r":\w+\s+(?=(?i:foreach|for|while|do|switch)\b)"):
-            self.i = self.at(r":\w+\s+").end()
-        m = _PS_KEYWORD.match(self.text, self.i, self.n)
-        if not m:
-            return self.chain()
-        word, self.i = m.group(1).lower(), m.end()
-        if word == "if":
-            found, other = [(self.round(), self.block())], None
-            while self.follows("elseif"):
-                found.append((self.round(), self.block()))
-            if self.follows("else"):
-                other = self.block()
-            return ("if", found, other)
-        if word == "foreach":
-            self.blanks()
-            if self.at("(?i)-parallel"):
-                self.i += 9
-            self.sign("(")
-            self.blanks()
-            m = _PS_NAME.match(self.text, self.i, self.n)
-            if not m:
-                raise Unreadable("the name behind 'foreach' is missing")
-            self.i = m.end()
-            if not self.follows("in"):
-                raise Unreadable("'in' is missing")
-            start = self.i
-            node = self.commands()
-            self.sign(")")
-            return ("for", self.named(m), [Word([("c", node, False)], start, self.i)], self.block())
-        if word in ("for", "while"):
-            asked = self.round()
-            return ("loop", asked, self.block())
-        if word == "do":
-            body = self.block()
-            if not self.follows("while") and not self.follows("until"):
-                raise Unreadable("'while' is missing")
-            return ("list", [body, ("loop", self.round(), body)])
-        if word == "switch":
-            return self.switch()
-        if word in ("function", "filter"):
-            self.blanks()
-            m = self.at(r"[\w:.-]+")
-            if not m:
-                raise Unreadable("a name is missing")
-            self.i = m.end()
-            self.blanks()
-            given = self.params() if self.ahead("(") else []
-            return ("func", m.group().lower(), ("list", given + [self.block()]))
-        if word == "try":
-            found = [self.block()]
-            while self.follows("catch"):
-                self.blanks()
-                m = self.at(r"(?:\[[^\]]*\][\s,]*)+")
-                self.i = m.end() if m else self.i
-                found.append(("if", [(("list", []), self.block())], None))
-            if self.follows("finally"):
-                found.append(self.block())
-            return ("list", found)
-        if word in ("begin", "process", "end", "clean", "dynamicparam", "trap", "data"):
-            self.blanks()
-            m = self.at(r"(?:\[[^\]]*\]|\w+)\s*(?=\{)")
-            self.i = m.end() if m else self.i
-            return ("list", [("sub", self.block()) if word == "trap" else self.block()])
-        if word in ("class", "enum"):
-            self.i = max(self.text.find("{", self.i, self.n), self.i)
-            self.closing(self.i, "{}")
-            self.i = self.closing(self.i, "{}")
-            return ("list", [])
-        if word == "using":
-            self.i = self.at(r"[^\n;]*").end()
-            return ("list", [])
-        if word == "param":
-            self.blanks()
-            return ("list", self.params())
-        self.blanks()
-        found = [] if self.i >= self.n or self.text[self.i] in "\n;)}" else [self.chain()]
-        if word == "throw":  # a catch may go on from here
-            return ("list", found)
-        return ("list", found + [("simple", [], [Word([("t", word, False)], m.start(), m.end())], [])])
-
-    def params(self):
-        """What stands in the brackets behind a function's name or behind param: (name, its value when nobody gives one, whether it is a switch)."""
-        end, found = self.closing(self.i), []
-        self.i += 1
-        while True:
-            self.lines()
-            if self.i >= end - 1:
-                self.i = end
-                return [("params", found)]
-            m, attribute = self.at(r"(?i)(\[switch\]\s*)?\$(\w+)\s*(=)?"), self.at(r"\[[\w.]+\(")
-            if m:
-                self.i = start = m.end()
-                found.append((m.group(2).lower(), Word(self.expression(False), start, self.i) if m.group(3) else None, bool(m.group(1))))
-            else:
-                self.i = self.closing(attribute.end() - 1) if attribute else self.i + 1
-
-    def switch(self):
-        self.blanks()
-        while self.at(r"-\w+"):
-            self.i = self.at(r"-\w+").end()
-            self.blanks()
-        what = Word([("c", self.round(), False)], self.i, self.i) if self.ahead("(") else self.argument()
-        self.sign("{")
-        found = []
-        while True:
-            self.lines()
-            if self.ahead("}"):
-                self.i += 1
-                return ("case", what, found)
-            pattern_ = Word(self.unit(), self.i, self.i) if self.ahead("{") else self.argument()
-            found.append(([pattern_], self.block()))
-
-    def closing(self, i, pair="()"):
-        """Where the bracket ends that opens at i; what stands in quotes does not count."""
-        level = 0
-        for m in re.compile(r"'[^']*'|\"(?:[^\"`]|`.)*\"|#[^\n]*|[(){}]", re.S).finditer(self.text, i, self.n):
-            if m.group() in pair:
-                level += 1 if m.group() == pair[0] else -1
-                if level == 0:
-                    return m.end()
-        raise Unreadable("%r is missing" % pair[1])
-
-    # ---- pipelines
-
-    def pipeline(self):
-        self.lines()
-        m = _PS_ASSIGN.match(self.text, self.i, self.n)
-        if m:
-            self.i = m.end()
-            start, value = self.i, self.statement()
-            index = m.group(3) or None
-            name = self.named(m)
-            word, sign = Word([("c", value, True)], start, self.i), m.group(4)
-            if sign in ("-=", "*=", "/=", "%="):
-                word = Word([("n", word.parts, True)], start, self.i)
-            return ("simple", [(name, None, "+=" if sign == "+=" else "=", word)] if not index else [("_member", None, "=", word)], [], [])
-        m = _PS_COUNT.match(self.text, self.i, self.n)
-        if m and m.group()[-2:] in ("++", "--") or m and m.group()[:1] in "+-":  # $i++
-            self.i = m.end()
-            return ("simple", [(self.named(m), None, "=", Word([("t", PART, True)], m.start(), m.end()))], [], [])
-        nodes = [self.command()]
-        while True:
-            self.blanks()
-            at = self.i
-            if self.ahead("\n") and self.at(r"\s*\|(?!\|)"):
-                self.lines()
-            if not self.ahead("|") or self.ahead("||"):
-                self.i = at
-                break
-            self.i += 1
-            self.lines()
-            nodes.append(self.command())
-        if self.ahead("&") and not self.ahead("&&"):
-            self.i += 1
-            return ("back", ("pipe", nodes))
-        return ("pipe", nodes) if len(nodes) > 1 else nodes[0]
-
-    def command(self):
-        self.deeper(1)
-        self.clock.tick()
-        self.blanks()
-        if self.i >= self.n:
-            raise Unreadable("a command is missing")
-        node = None
-        if self.at(r"(?:&(?!&)|\.(?=[\s\"'$({]))\s*[^\s&;|)}]"):
-            self.i += 1
-            self.blanks()
-        elif self.text[self.i] in "$\"'([@{+-!,0123456789" and not self.at(r"\d+[A-Za-z_]\w*\b"):
-            start = self.i
-            node = ("say", [Word(self.expression(), start, self.i)])
-        node = node or self.simple()
-        turns = self.turns() if node[0] != "simple" else []
-        self.deeper(-1)
-        return ("with", node, turns) if turns else node
-
-    def turns(self):
-        found = []
-        while True:
-            self.blanks()
-            m = _PS_TURN.match(self.text, self.i, self.n)
-            if not m:
-                return found
-            self.i = m.end()
-            if m.group(3):
-                found.append([">&", Word([("t", m.group(3)[1:], True)], m.start(), m.end()), m.group(1)])
-                continue
-            self.blanks()
-            word = self.argument()
-            if self.text[word.start:word.end].lower() == "$null":
-                word = Word([("t", "/dev/null", True)], word.start, word.end)
-            found.append([("&>" if m.group(1) == "*" else m.group(2)), word, None if m.group(1) == "*" else m.group(1)])
-
-    def simple(self):
-        words, turns = [], []
-        while True:
-            self.blanks()
-            if self.i >= self.n or self.text[self.i] in "\n;|&)}":
-                break
-            if self.at(r"[*1-6]?>"):
-                turns += self.turns()
-                continue
-            if self.ahead("--%"):
-                m = self.at(r"--%([^\n|]*)")
-                for one in re.finditer(r"\"([^\"]*)\"|\S+", m.group(1)):
-                    at = m.start(1)
-                    words.append(Word([("t", one.group(1) or one.group(), True)], at + one.start(), at + one.end()))
-                self.i = m.end()
-                continue
-            words.append(self.argument())
-        if not words:
-            raise Unreadable("%r stands where a command should" % self.text[self.i:self.i + 12])
-        return ("simple", [], words, turns)
-
-    def argument(self):
-        """One argument of a command; a, b is one that holds two."""
-        start, found = self.i, [self.one()]
-        while True:
-            at = self.i
-            self.blanks()
-            if not self.ahead(","):
-                self.i = at
-                break
-            self.i += 1
-            self.lines()
-            found.append(self.one())
-        return found[0] if len(found) == 1 else Word([("l", found)], start, self.i)
-
-    def one(self):
-        start, parts = self.i, []
-        while self.i < self.n:
-            c = self.text[self.i]
-            m = _PS_WORD.match(self.text, self.i, self.n)
-            if m:
-                parts.append(("t", m.group(), False))
-                self.i = m.end()
-            elif c in "'\"":
-                parts += self.string()
-                if len(parts) == 1 and self.at(r"\.\w+\("):
-                    parts = self.behind(parts)
-            elif c == "`" and self.i + 1 < self.n:
-                parts.append(("t", _PS_ESCAPES.get(self.text[self.i + 1], self.text[self.i + 1]), True))
-                self.i += 2
-            elif c == "$" or not parts and (c in "({" or c == "@" and self.at(r"@[({\"'\w]")):
-                parts += self.behind(self.unit()) if not parts else self.unit()
-                if c in "({@":
-                    break
-            elif c in "@#$<>" or c == "`":
-                parts.append(("t", c, False))
-                self.i += 1
-            else:
-                break
-        if self.i == start:
-            raise Unreadable("%r stands where a word should" % self.text[self.i:self.i + 12])
-        return Word(parts, start, self.i)
-
-    # ---- expressions
-
-    def expression(self, lists=True):
-        """The parts of a value: + puts texts behind each other, a comma makes a list, everything else is worked out by nobody."""
-        found, parts = [], self.behind(self.unary())
-        while True:
-            self.blanks()
-            if lists and self.ahead(","):
-                self.i += 1
-                self.lines()
-                found.append(Word(parts, self.i, self.i))
-                parts = self.behind(self.unary())
-                continue
-            m = _PS_OPERATOR.match(self.text, self.i, self.n)
-            if not m or self.at(r"\+\+|--"):
-                self.i += 2 if m else 0
-                break
-            self.i = m.end()
-            self.lines()
-            if self.i >= self.n or self.text[self.i] in ")};|":
-                break
-            other = self.behind(self.unary())
-            both = [("u", [Word(parts, 0, 0), Word(other, 0, 0)])]
-            parts = parts + other if m.group() == "+" else [("t", PART, True)] if m.group() == ".." else both
-        return [("l", found + [Word(parts, self.i, self.i)])] if found else parts
-
-    def unary(self):
-        self.blanks()
-        m = self.at(r"(?i)-(?:not|bnot|join|split|csplit|isplit)\b|!|\+\+|--|[+,-](?=[\s$(\"'\d])")
-        if m:
-            self.i = m.end()
-            return [("u", [Word(self.behind(self.unary()), 0, 0)])]
-        return self.unit()
-
-    def unit(self):
-        """A text, a variable, (...), @(...), { ... }, [Type]... or a number."""
-        self.blanks()
-        text, i = self.text, self.i
-        if i >= self.n:
-            raise Unreadable("a value is missing")
-        c = text[i]
-        if c in "'\"" or c == "@" and text[i + 1:i + 2] in ("'", '"'):
-            return self.string()
-        if text.startswith("$(", i) or text.startswith("@(", i):
-            self.i += 1
-            return [("c", self.round(), True)]
-        if c == "(":
-            return [("c", self.round(), True)]
-        if c == "{":
-            node = self.block()
-            return [("b", node, text[i + 1:self.i - 1])]
-        if text.startswith("@{", i):
-            return self.table()
-        if c == "@":
-            self.i = self.at(r"@\w*").end()
-            return [("t", ANY, True)]
-        if c == "$":
-            m = _PS_NAME.match(text, i, self.n)
-            self.i = m.end() if m else i + 1
-            return [self.variable(m)] if m else [("t", "$", True)]
-        if c == "[":
-            m = self.at(r"\[([\w.]+)(?:\[[\w.,\s\[\]]*\])?\]")
-            if not m:
-                raise Unreadable("%r cannot be read" % text[i:i + 12])
-            self.i = m.end()
-            call = self.at(r"::(\w+)")
-            if not call:
-                self.blanks()
-                alone = self.i >= self.n or self.text[self.i] in ")]};,|&\n" or self.at(r"-(?:and|or|eq|ne)\b")
-                return [("t", m.group(1), True)] if alone else self.behind(self.unary())  # a type itself, or a cast
-            self.i = call.end()
-            name = "[%s]::%s" % (re.sub(r"\Asystem\.", "", m.group(1).lower()), call.group(1).lower())
-            words = [Word([("t", name, True)], i, self.i)] + (self.given() if self.ahead("(") else [])
-            return [("c", ("simple", [], words, []), True)]
-        m = self.at(r"(?i)\d\w*(?:\.\d\w*)?|\.\d+")
-        if m:
-            self.i = m.end()
-            return [("t", m.group(), True)]
-        m = _PS_WORD.match(text, i, self.n)
-        if not m:
-            raise Unreadable("%r stands where a value should" % text[i:i + 12])
-        self.i = m.end()
-        return [("t", m.group(), True)]
-
-    def given(self):
-        """The arguments in the brackets of a call."""
-        self.sign("(")
-        found = []
-        while True:
-            self.lines()
-            if self.ahead(")"):
-                self.i += 1
-                return found
-            if found:
-                self.sign(",")
-                self.lines()
-            start, parts = self.i, self.expression()
-            words = parts[0][1] if len(parts) == 1 and parts[0][0] == "l" else [Word(parts, start, self.i)]
-            found += words
-
-    def behind(self, parts):
-        """.name, .name(...), [index] and ::name behind a value."""
-        while True:
-            m = self.at(r"(?:\?)?\.(\w+)|::(\w+)")
-            if m:
-                self.i = m.end()
-                parts = [("m", parts, (m.group(1) or m.group(2)).lower(), self.given() if self.ahead("(") else None)]
-            elif self.ahead("[") and parts and parts[-1][0] != "t":
-                self.i += 1
-                index = self.expression()
-                self.sign("]")
-                parts = [("m", parts, "[]", [Word(index, 0, 0)])]
-            else:
-                return parts
-
-    def table(self):
-        """@{ name = value; ... }: read for the commands in it."""
-        self.i += 1
-        self.sign("{")
-        words = []
-        while True:
-            self.lines()
-            if self.ahead("}"):
-                self.i += 1
-                return [("u", words)]
-            self.unit()
-            self.blanks()
-            self.sign("=")
-            self.lines()
-            words.append(Word([("c", self.statement(), True)], self.i, self.i))
-
-    def named(self, m):
-        """The variable that a match names. The environment's keep their letters, all others are small."""
-        name = m.group(1) or m.group(2)
-        space, sign, rest = name.rpartition(":")
-        if space.lower() == "env":
-            return rest
-        return {"home": "HOME", "pwd": "PWD", "psitem": "_"}.get(rest.lower(), rest.lower())
-
-    def variable(self, m):
-        name = self.named(m)
-        if name in ("null", "true", "false"):
-            return ("t", {"null": "", "true": "True"}.get(name, "False"), True)
-        return ("v", name if name != "args" else "@", None, None, None, True)
-
-    def string(self):
-        """'...', "...", and the here-strings @'...'@ and @"..."@."""
-        text, i, n = self.text, self.i, self.n
-        if text[i] == "@":
-            sign = text[i + 1]
-            m = re.compile(r"@%s[ \t\r]*\n(.*?)(?:\r?\n|(?<=\n))%s@" % (sign, sign), re.S).match(text, i, n)
-            if not m:
-                raise Unreadable("a here-string has no end")
-            self.i = m.end()
-            return [("t", m.group(1), True)] if sign == "'" else self.filled(m.start(1), m.end(1), False)
-        if text[i] == "'":
-            m = re.compile(r"'((?:[^']|'')*)'").match(text, i, n)
-            if not m:
-                raise Unreadable("a ' has no end")
-            self.i = m.end()
-            return [("t", m.group(1).replace("''", "'"), True)]
-        self.i += 1
-        return self.filled(self.i, n, True)
-
-    def filled(self, start, end, closes):
-        """The parts of a text in double quotes, up to the closing one, or up to end."""
-        parts, i, text = [], start, self.text
-        while i < end:
-            m = re.compile(r"[^\"`$]+").match(text, i, end)
-            if m:
-                parts.append(("t", m.group(), True))
-                i = m.end()
-            elif text[i] == '"':
-                if closes and text[i + 1:i + 2] != '"':
-                    self.i = i + 1
-                    return parts or [("t", "", True)]
-                parts.append(("t", '"', True))
-                i += 2 if closes else 1
-            elif text[i] == "`":
-                parts.append(("t", _PS_ESCAPES.get(text[i + 1:i + 2], text[i + 1:i + 2]), True))
-                i += 2
-            elif text.startswith("$(", i):
-                back, self.i = self.i, i + 1
-                parts.append(("c", self.round(), True))
-                i, self.i = self.i, back
-            else:
-                m = _PS_NAME.match(text, i, end)
-                parts.append(self.variable(m) if m else ("t", "$", True))
-                i = m.end() if m else i + 1
-        if closes:
-            raise Unreadable('a " has no end')
-        return parts
-
-
-# Cmdlets that matter here: which parameters their free arguments fill, in this order.
+_PS_VARIABLE = r"\$(?:\{([^}\n]{1,300})\}|((?:\w+:(?!:))?\w+|[?$^]))"
+_PS_WORD = re.compile(
+    r"(?P<blank>(?:[ \t\r\f\v\u00a0]|`\r?\n|<#.*?#>|(?<![^\s;|&(){},])#[^\n]*)+)|(?P<here>@(?P<sign>['\"])[ \t\r]*\n(?P<lines>.*?)\r?\n?(?P=sign)@)"
+    r"|(?P<plain>'(?:[^']|'')*')|(?P<filled>\"(?:[^\"`$]|`.|\"\"|\$(?!\()|\$\((?:[^()\"']|\"[^\"]*\"|'[^']*'|\([^()]*\))*\))*\")"
+    r"|(?P<turn>[*1-6]?>>?)(?P<to>&[12])?|(?P<type>\[[\w.]+(?:\[[\w.,\[\] ]*\])?\])(?:::(?P<call>\w+))?"
+    r"|(?P<sign_>&&|\|\||[;\n|&(){},]|@(?=[({]))|(?P<bare>(?:`.|<[\w ,.'-]+>|[^\s;|&(){},'\"<>`])+)|(?P<other>.)", re.S)
+_PS_SET = re.compile(r"(?:\[[^\]\n]+\]+\s*)*" + _PS_VARIABLE + r"((?:\.\w+|\[[^\]\n]*\])*)\s*(\+|-|\*|/|%|\?\?)?=(?!=)\s*")
+_PS_LOOP = re.compile(r"(?i)foreach\s*(?:-parallel\s*)?\(\s*\$(\w+)\s+in\s")
+_PS_KEYWORDS = ("if", "else", "elseif", "foreach", "for", "while", "do", "until", "switch", "try", "catch", "finally", "param", "return", "exit",
+                "throw", "break", "continue", "begin", "process", "end", "trap", "in")
+_PS_SWITCH = re.compile(r"(?i)-(?:r|rf|s|f|rec\w*|fo\w*|app\w*|pass\w*|non\w*|nocl\w*|noty\w*|wi|what\w*|conf\w*|ver\w*|deb\w*|raw|wait|"
+                        r"dir\w*|file|hidden|as\w+|use\w*|leaf\w*|parent|extension|quiet|unique|list|simple\w*|case\w*|notm\w*|allm\w*|container)\Z")
+_PS_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0"}
 CMDLETS = {
-    "set-content": ("path", "value"), "add-content": ("path", "value"), "clear-content": ("path",), "out-file": ("filepath", "encoding"),
-    "tee-object": ("filepath",), "new-item": ("path",), "copy-item": ("path", "destination"), "move-item": ("path", "destination"),
-    "remove-item": ("path",), "rename-item": ("path", "newname"), "clear-item": ("path",), "set-item": ("path", "value"),
-    "export-csv": ("path", "delimiter"), "export-clixml": ("path",), "start-transcript": ("path",),
-    "invoke-webrequest": ("uri",), "invoke-restmethod": ("uri",), "expand-archive": ("path", "destinationpath"),
-    "compress-archive": ("path", "destinationpath"), "set-location": ("path",), "push-location": ("path",), "pop-location": (),
-    "get-childitem": ("path", "filter"), "get-content": ("path",), "get-item": ("path",), "resolve-path": ("path",), "convert-path": ("path",),
-    "get-command": ("name",),
-    "join-path": ("path", "childpath", "additionalchildpath"), "split-path": ("path",), "test-path": ("path",), "get-location": (),
-    "start-process": ("filepath", "argumentlist"), "invoke-expression": ("command",), "foreach-object": ("process",),
-    "where-object": ("filterscript",), "invoke-command": ("scriptblock",), "start-job": ("scriptblock",), "start-threadjob": ("scriptblock",),
-    "measure-command": ("expression",), "write-output": (), "write-host": (), "write-error": (), "write-warning": (), "write-verbose": (),
-    "out-null": (), "out-string": (), "select-object": (), "sort-object": (), "select-string": ("pattern", "path"), "get-unique": (),
-    "tee": (), "new-object": ("typename", "argumentlist"), "new-temporaryfile": (), "get-date": (), "get-random": (), "start-sleep": (),
-    "set-variable": ("name", "value"), "import-module": (), "set-psdebug": (), "set-strictmode": (), "out-host": (), "out-default": (),
-}
-CMDLET_NAMES = {
-    "sc": "set-content", "ac": "add-content", "clc": "clear-content", "tee": "tee-object", "ni": "new-item", "mkdir": "mkdir", "md": "mkdir",
-    "cp": "copy-item", "copy": "copy-item", "cpi": "copy-item", "mv": "move-item", "move": "move-item", "mi": "move-item", "rm": "remove-item",
-    "ri": "remove-item", "del": "remove-item", "erase": "remove-item", "rd": "remove-item", "rmdir": "remove-item", "ren": "rename-item",
-    "rni": "rename-item", "cli": "clear-item", "si": "set-item", "epcsv": "export-csv", "iwr": "invoke-webrequest", "irm": "invoke-restmethod",
+    "sc": "set-content", "ac": "add-content", "clc": "clear-content", "tee": "tee-object", "ni": "new-item", "md": "mkdir", "cp": "copy-item",
+    "copy": "copy-item", "cpi": "copy-item", "mv": "move-item", "move": "move-item", "mi": "move-item", "rm": "remove-item", "ri": "remove-item",
+    "del": "remove-item", "erase": "remove-item", "rd": "remove-item", "rmdir": "remove-item", "ren": "rename-item", "rni": "rename-item",
+    "epcsv": "export-csv", "iwr": "invoke-webrequest", "curl": "invoke-webrequest", "wget": "invoke-webrequest", "irm": "invoke-restmethod",
     "cd": "set-location", "chdir": "set-location", "sl": "set-location", "pushd": "push-location", "popd": "pop-location", "ls": "get-childitem",
     "dir": "get-childitem", "gci": "get-childitem", "cat": "get-content", "gc": "get-content", "type": "get-content", "gi": "get-item",
-    "gcm": "get-command",
-    "rvpa": "resolve-path", "cvpa": "convert-path", "gl": "get-location", "pwd": "get-location", "saps": "start-process", "start": "start-process",
-    "iex": "invoke-expression", "%": "foreach-object", "foreach": "foreach-object", "?": "where-object", "where": "where-object",
-    "icm": "invoke-command", "sajb": "start-job", "echo": "write-output", "write": "write-output", "select": "select-object",
-    "sort": "sort-object", "sls": "select-string", "gu": "get-unique", "sleep": "start-sleep", "sv": "set-variable", "ipmo": "import-module",
+    "gcm": "get-command", "saps": "start-process", "start": "start-process", "iex": "invoke-expression", "%": "foreach-object",
+    "foreach": "foreach-object", "?": "where-object", "where": "where-object", "echo": "write-output", "write": "write-output",
+    "select": "select-object", "sort": "sort-object", "pwd": "get-location", "gl": "get-location", "sls": "select-string",
 }
-SWITCHES = ("recurse", "force", "append", "whatif", "passthru", "nonewline", "asbytestream", "confirm", "verbose", "debug", "noclobber",
-            "raw", "wait", "nonewwindow", "directory", "file", "name", "hidden", "leaf", "parent", "leafbase", "extension", "qualifier",
-            "noqualifier", "resolve", "container", "usebasicparsing", "asjob", "unique", "simplematch", "quiet", "list", "allmatches",
-            "casesensitive", "notmatch", "readonly", "notypeinformation", "update", "relative", "isvalid", "passthrough", "useculture",
-            "utc", "asstring", "system", "skipcertificatecheck")
-PARAMETERS = {"lp": "literalpath", "pspath": "literalpath", "target": "value", "type": "itemtype", "args": "argumentlist", "outf": "outfile",
-              "s": "recurse", "r": "recurse", "rf": "recurse", "fr": "recurse", "f": "force", "ea": "erroraction", "command": "scriptblock"}
+# Which file a cmdlet writes: the parameters that may name it. What stands without a name comes first, or second behind a path.
+WRITING = ("set-content", "add-content", "clear-content", "out-file", "tee-object", "export-csv", "export-clixml", "set-item", "clear-item",
+           "start-transcript")
+
+
+class Power:
+    """Reads PowerShell as words, without its grammar. What stands between ; | { } ( ) and line ends is a command, and all of them are followed
+    in the order of the text, also those that perhaps never run; a loop is followed once for each value. A value is a text, and a list
+    one line for each of its values. What is worked out in any other way is not known."""
+
+    def __init__(self, reader, text, world):
+        self.reader, self.text, self.world, self.i = reader, text, world, 0
+
+    def run(self, comes="", comma="list", ends=""):
+        """Commands, up to the bracket that closes them or to the end. comes: what comes in for the first; comma: what a , makes of the
+        word behind it; ends: the bracket that has to come. Gives what they print."""
+        printed, words, target, held, turns, value, glued, call = "", [], None, "", [], False, False, False
+
+        def end(more=False):
+            """The command ends here. more: what it prints goes on to the next one."""
+            nonlocal printed, words, target, held, turns, value, call, comes
+            out = ""
+            if words:
+                out = "\n".join(words) + "\n" if value and not call else self.command(words, comes)
+            for to in turns:
+                self.reader.write(to.replace("\\", "/"), self.world)
+            comes, words, turns, value, call = out if more else "", [], [], False, False
+            if not more:
+                if target:
+                    self.world.names[target] = held if held == PART else (held + out).rstrip("\n")
+                printed, target, held = printed + out if not target else printed, None, ""
+
+        while self.i < len(self.text):
+            self.reader.clock.tick()
+            m = not words and target is None and _PS_LOOP.match(self.text, self.i)
+            if m:
+                self.i = m.end()
+                items = self.run().split("\n")
+                self.i = self.text.find("{", self.i) + 1 or len(self.text)
+                printed += self.block(m.group(1).lower(), [i for i in items if i] or [ANY])
+                continue
+            m = not words and target is None and _PS_SET.match(self.text, self.i)
+            if m:
+                self.i, target = m.end(), self.name(m) if not m.group(3) else "_member"
+                held = self.world.names.get(target, "") if m.group(4) == "+" else ""
+                held = PART if held.isdigit() or held == PART else held
+                continue
+            m = _PS_WORD.match(self.text, self.i)
+            kind, text, at, self.i = m.lastgroup, m.group(), self.i, m.end()
+            kind = "sign_" if m.group("sign_") else "here" if m.group("here") else "type" if m.group("type") else "turn" if m.group("turn") else kind
+            if kind == "blank":
+                glued = glued == comma and comma
+                continue
+            if kind == "sign_" and text in ("(", "{", "@"):
+                if text == "@":  # @( ) and @{ }
+                    continue
+                if text == "{":
+                    name = CMDLETS.get(words[0].lower(), words[0].lower()) if words and not (value and not call) else None
+                    lines = [line for line in comes.split("\n") if line]
+                    if name == "foreach-object":
+                        comes, words = self.block("_", lines or [ANY]), [arg("write-output")]
+                    else:
+                        out = self.block("_", lines[:1] or [ANY])
+                        if target:  # $x = if (...) { ... } else { ... }
+                            held, words, value = held + out, [], False
+                        elif not words or value and not call:
+                            printed, words, value = printed + out, [], False
+                        elif name == "rename-item":
+                            words.append(arg(out.rstrip("\n")))
+                    glued = False
+                    continue
+                had = glued and words
+                text = self.run("", comma, ")").rstrip("\n")
+                if had:  # the arguments of a method: what it gives nobody knows
+                    text = self.static(words[-1], text)
+                    words[-1] = arg(text)
+                    continue
+                value = value or not words
+            elif kind == "sign_":
+                if text == "," and comma:
+                    glued = comma
+                elif text == "&" and not words:
+                    call = True
+                elif text in (")", "}"):
+                    break
+                elif text != "\n" or words or target is None:
+                    if text != "\n" or words or not comes:  # a pipe goes on in the next line
+                        end(text == "|")
+                    glued = False
+                continue
+            elif kind == "turn":
+                if not m.group("to"):
+                    to = self.one_word()
+                    turns.append(to)
+                continue
+            elif kind == "bare":
+                low = text.lower()
+                if not words and not call and (low in _PS_KEYWORDS or text == "."):
+                    if low == "param":  # its commas part the parameters
+                        self.i = self.text.find("(", self.i) + 1 or len(self.text)
+                        self.run("", None, ")")
+                    continue
+                if not words and low in ("function", "filter"):
+                    self.function()
+                    continue
+                if re.fullmatch(r"\$\w+(?:\+\+|--)|-?\w+\.\.-?[\w$]+", text):  # $i++ and 1..9: which number nobody follows
+                    self.world.names[text[1:-2].lower()], text = PART, PART
+                if glued and text[:1] == "." and words:
+                    words[-1] = arg(self.member(words[-1], text))
+                    continue
+                value = value or not words and (text[0] in "$-!+@" + PART or text[0].isdigit())
+                text = self.fill(text, True)
+            elif kind == "type":
+                if m.group("call"):
+                    text, value = "%s::%s" % (m.group("type").lower().replace("[system.", "["), m.group("call").lower()), value or not words
+                elif words and not value:
+                    text = self.fill(text, True)
+                else:
+                    continue
+            else:  # a text in quotes
+                value = value or not words
+                text = (m.group("lines") if m.group("sign") == "'" else self.fill(m.group("lines"))) if kind == "here" else (
+                    text[1:-1].replace("''", "'") if kind == "plain" else self.fill(text[1:-1].replace('""', '`"')) if kind == "filled" else text)
+                if kind == "other" and text in "'\"":
+                    raise Unreadable("a %s has no end" % text)
+            if glued == "list" and words:
+                words[-1] = arg(words[-1] + "\n" + text)
+            elif glued and words:
+                words[-1] = arg(words[-1] + text)
+            elif value and not call and words:  # + puts texts behind each other; what any other sign makes of them nobody knows
+                words = [arg(words[0] + ("" if text == "+" else text) if text == "+" or value == "+" else ANY)]
+                value = "+" if text == "+" else True
+            else:
+                words.append(arg(text, Word([], at, self.i) if self.reader.inside is None else None))
+            glued = True
+        end()
+        if ends and self.text[self.i - 1:self.i] != ends:
+            raise Unreadable("%r is missing" % ends)
+        return printed
+
+    def one_word(self):
+        """The word that follows, as the file of a redirection."""
+        m = re.compile(r"[ \t]*\$?\(").match(self.text, self.i)
+        if m:
+            self.i = m.end()
+            return self.run("", "list", ")").rstrip("\n") or ANY
+        m = re.compile(r"[ \t]*('(?:[^']|'')*'|\"(?:[^\"`]|`.)*\"|[^\s;|&(){}]+)").match(self.text, self.i)
+        if not m:
+            return ANY
+        self.i, text = m.end(), m.group(1)
+        return text[1:-1] if text[0] == "'" else self.fill(text.strip('"'), text[0] != '"')
+
+    def name(self, m):
+        """The variable that a match names. The environment's keep their letters, all others are small."""
+        space, _, rest = (m.group(1) or m.group(2)).rpartition(":")
+        return rest if space.lower() == "env" else {"home": "HOME", "pwd": "PWD", "psitem": "_"}.get(rest.lower(), rest.lower())
+
+    def fill(self, text, bare=False):
+        """A text with the values of its variables. bare: it is not in quotes, so $x.Name is a member of $x."""
+        def put(m):
+            if m.group()[0] == "`":
+                return _PS_ESCAPES.get(m.group()[1:], m.group()[1:])
+            if m.group().startswith("$("):
+                inner = Power(self.reader, m.group()[2:-1], self.world)
+                return inner.run().rstrip("\n")
+            name = self.name(m)
+            value = {"null": "", "true": "True", "false": "False"}.get(name)
+            value = self.reader.named(name, None, self.world) if value is None else value
+            value = value if isinstance(value, str) else ANY
+            return self.member(value, m.group(3)) if bare and m.group(3) else value + (m.group(3) or "")
+        return re.sub(r"`.|\$\((?:[^()\"']|\"[^\"]*\"|'[^']*'|\([^()]*\))*\)|" + _PS_VARIABLE + r"((?:\.[A-Za-z]\w*|\[[^\]\n]*\])*)",
+                      put, text, flags=re.S)
+
+    def member(self, value, names):
+        """What .FullName, .Name and the like give, for each line of a value."""
+        name = names.strip(".").lower().rpartition(".")[2]
+        if name in ("fullname", "path", "source", "providerpath", "line", "trim", "trimend", "tostring") or name[-1:] == "]":
+            return value
+        lines = [line.replace("\\", "/") for line in value.split("\n")]
+        whole = [base(line).replace(ANY, PART) for line in lines]
+        if name == "basename":
+            whole = [w.rpartition(".")[0] or w for w in whole]
+        elif name in ("directoryname", "directory", "parent"):
+            whole = [line.rpartition("/")[0] or ANY for line in lines]
+        elif name not in ("name", "pschildname"):
+            whole = [PART if name in ("count", "length") else ANY]
+        return "\n".join(whole)
+
+    def static(self, name, text):
+        """[IO.File]::WriteAllText(...) and the like, or a method of a value."""
+        kind, sign, name = name.partition("::")
+        if not sign:  # what a method gives nobody knows, but for the few that `member` has a value for
+            return kind
+        given, reader, world = [t.replace("\\", "/") for t in text.split("\n")], self.reader, self.world
+        if kind in ("[io.file]", "[file]", "[io.directory]", "[directory]"):
+            if name in ("move", "copy", "replace"):
+                reader.copied(given[:1], (given + [ANY])[1], world, False, name != "copy", "dir" in kind, True)
+            elif name == "delete" or name.startswith(("write", "append", "create", "open")) and "dir" not in kind:
+                reader.write(given[0], world, "gone" if name == "delete" else "write", "dir" in kind)
+        if kind in ("[io.streamwriter]", "[streamwriter]") and name == "new":
+            reader.write(given[0], world)
+        return "/".join(given) if kind in ("[io.path]", "[path]") and name in ("combine", "join") else given[0] if name == "getfullpath" else ANY
+
+    def block(self, name, items):
+        """The commands in { ... }, behind its first bracket, once for each value of a variable."""
+        start, printed, world = self.i, "", self.world
+        had = world.names.get(name)
+        for item in items[:VALUES]:
+            self.i, world.names[name] = start, item
+            printed += self.run(ends="}")
+        world.names[name] = had if had is not None else ANY
+        return printed
+
+    def function(self):
+        """Its commands are looked at where they stand, and nobody knows what it will be given."""
+        m = re.compile(r"\s*[\w:.-]+\s*").match(self.text, self.i)
+        self.i = m.end() if m else self.i
+        given = re.findall(r"\$(\w+)", self.text[self.i:self.text.find("{", self.i)])
+        self.i = self.text.find("{", self.i) + 1 or len(self.text)
+        self.world.names.update((name.lower(), ANY) for name in given)
+        before, self.reader.guess = self.reader.guess, True
+        self.block("_", [ANY])
+        self.reader.guess = before
+
+    def command(self, words, comes):
+        """One command, given as its words."""
+        world, before = self.world, self.world.out
+        world.out = ""
+        if words[0].partition(".")[0].lower() in ("curl", "wget") and words[0].lower().endswith(".exe"):
+            words[0] = arg(words[0][:-4], words[0].word)
+        elif not re.match(r"[\w%?.-]+\Z", words[0]) or not self.cmdlet(CMDLETS.get(words[0].lower(), words[0].lower()), words, comes):
+            words = [words[0]] + [arg(w.replace("\\", "/"), w.word) for w in words[1:]]
+            if words[0] == ANY + "" and len(words) == 1:
+                return ANY + "\n"
+            self.world = self.reader.call(words, world, comes)[0]
+        printed, self.world.out = self.world.out, before
+        return printed
+
+    def cmdlet(self, name, words, comes):
+        """A cmdlet that matters here. False for every other name."""
+        reader, world, given, free, args = self.reader, self.world, {}, [], words[1:]
+        while args:
+            reader.clock.tick()
+            a, args = args[0], args[1:]
+            m = re.match(r"-([A-Za-z]\w*)(?::(.*))?\Z", a, re.S)
+            if not m or name == "write-output":
+                free.append(a)
+            elif _PS_SWITCH.match(a) and not m.group(2):
+                given["-" + m.group(1)[0].lower()] = ""
+            else:
+                given[m.group(1).lower()], args = (m.group(2), args) if m.group(2) else (args[0] if args else "", args[1:])
+        free = [f.replace("\\", "/") for f in free]
+        named = [v.replace("\\", "/") for k, v in given.items() if k in ("path", "literalpath", "filepath", "lp", "pspath")]
+        tree, paths = "-r" in given or "-s" in given, []
+        for text in (named or free[:1] or [comes]):
+            for one in filter(None, text.split("\n")):
+                paths += reader.there(re.sub(r"\[[^\]/]{1,99}\]", ONE, one).replace("*", STAR).replace("?", ONE), world)
+        other = (free[0 if named else 1:] or [ANY])[0]
+        if "-w" in given and name != "start-process":  # -WhatIf
+            return True
+        if name in WRITING:
+            for path in paths:
+                reader.write(path, world)
+                reader.keep(path, given.get("value", comes), world, name == "add-content" or "-a" in given)
+            world.out = comes if name == "tee-object" else ""
+        elif name in ("new-item", "mkdir"):
+            for path in [p + "/" + given["name"] for p in (named or free[:1] or ["."])] if "name" in given else named or free[:1]:
+                if name == "mkdir" or (given.get("itemtype") or given.get("type") or "f")[0].lower() in "dj":
+                    reader.p_mkdir(Call("mkdir", ["mkdir", path], world, None))
+                else:
+                    reader.write(path, world)
+        elif name == "remove-item":
+            for path in paths:
+                reader.write(path, world, "gone", tree)
+        elif name in ("copy-item", "move-item"):
+            to = (given.get("destination") or given.get("dest") or (other if other != ANY else ".")).replace("\\", "/")
+            reader.copied(paths, to, world, False, name == "move-item", tree or name == "move-item")
+        elif name == "rename-item":
+            for path in paths:
+                reader.write(path, world, "gone", True)
+                reader.write((path.rpartition("/")[0] or ".") + "/" + given.get("newname", other), world)
+        elif name in ("invoke-webrequest", "invoke-restmethod"):
+            reader.api("\n".join(words))
+            reader.write(given.get("outfile", "").replace("\\", "/"), world)
+            world.out = ANY + "\n"
+        elif name in ("expand-archive", "compress-archive"):
+            to = (given.get("destinationpath") or (other if other != ANY else ".")).replace("\\", "/")
+            reader.write(to + "/" + SOME if name == "expand-archive" else to, world)
+        elif name in ("set-location", "push-location", "pop-location"):
+            if name[:2] == "po":
+                world.cwd, world.stack = world.stack[-1] if world.stack else ANY, world.stack[:-1]
+            else:
+                world.stack += (world.cwd,) if name[:2] == "pu" else ()
+                world.cwd = norm(reader.place(paths[0], world)) if paths else reader.home(world)
+        elif name in ("get-childitem", "get-item", "resolve-path"):
+            wanted = given.get("filter") or given.get("include") or "*"
+            for path in paths or ["."]:
+                folder = name == "get-childitem" and exact(path) and reader.folder(path, world)
+                world.out += "".join(p + "\n" for p in ([path] if not folder else self.listed(path, wanted, tree)))
+        elif name == "get-content":
+            world.out = "".join(reader.content(p, world) + "\n" for p in paths)
+        elif name == "start-process":
+            line = " ".join(w.replace("\n", " ") for w in [given.get("filepath", ""), *free, given.get("argumentlist", "")] if w)
+            for key in ("redirectstandardoutput", "redirectstandarderror"):
+                reader.write(given.get(key, "").replace("\\", "/"), world)
+            there = world.copy(out="")
+            there.cwd = norm(reader.place(given["workingdirectory"], world)) if "workingdirectory" in given else world.cwd
+            reader.powershell("& " + line, [there], None, "Start-Process")
+        elif name == "invoke-expression":
+            reader.powershell(given.get("command") or (free or [comes])[0], [world], None, "Invoke-Expression")
+        elif name == "join-path":
+            world.out = "\n".join("/".join([one.rstrip("/")] + [t.strip("/") for t in free[1:]]) for one in (free or [ANY])[0].split("\n")) + "\n"
+        elif name == "split-path":
+            world.out = self.member((free or named or [comes])[0], "name" if "-l" in given else "parent") + "\n"
+        elif name in ("write-output", "get-command"):
+            world.out = "".join(f + "\n" for f in free[:1 if name == "get-command" else None]) or comes
+        elif name in ("select-object", "sort-object", "where-object", "get-unique", "out-string"):
+            world.out = comes
+        elif name == "get-location":
+            world.out = world.cwd + "\n"
+        elif not re.match(r"[a-z]+-[a-z]+\Z", name):
+            return False
+        elif name.startswith(("get-", "new-", "convert")):
+            world.out = ANY + "\n"
+        return True
+
+    def listed(self, top, wanted, tree):
+        """The files in a folder that Get-ChildItem gives."""
+        found = []
+        for entry in self.reader.walk(self.reader.place(top, self.world), lambda *_: tree):
+            if entry is None or fitting(entry[1].lower(), wanted.lower()):
+                found.append(top.rstrip("/") + "/" + (entry[0] if entry else SOME))
+        return found or [top.rstrip("/") + "/" + (DEEP + "/" if tree else "") + wanted.replace("*", STAR)]
 
 
 class Windows(Inline):
-    """PowerShell's cmdlets, and cmd."""
+    """The shells of Windows."""
 
     def powershell(self, text, worlds, stdin=None, inside=None):
         """Follow a text of PowerShell, as `bash` follows one of Bash."""
         if text.strip() in (ANY, SOME):
             self.trouble.append("what %s runs is not known before it runs" % (inside or "it"))
             return worlds
-        self.depth += 1
         before, self.inside, power, self.power = self.inside, inside or self.inside, self.power, True
+        self.depth += 1
         try:
             if self.depth > 12:
                 raise Unreadable("it is nested too deep")
-            node, wrong = Power(text, self.clock).parse()
-            worlds = self.run(node, worlds, stdin)
-            if wrong:
-                self.trouble.append(wrong)
+            for world in worlds:
+                world.out += Power(self, text, world).run()
         finally:
             self.depth -= 1
             self.inside, self.power = before, power
         return worlds
 
-    def cmdlet(self, name, args):
-        """The step for a cmdlet, or None when the name is that of another program."""
-        if name[:1] == "[" and "::" in name:
-            return Windows.p_dotnet_call
-        if name in ("curl", "wget") and any(re.match(r"(?i)-(?:outf|uri|usebasic|method|body)", a) for a in args):
-            return Windows.p_cmdlet
-        return Windows.p_cmdlet if name in CMDLETS or name in CMDLET_NAMES else None
-
-    def do_say(self, node, world, stdin):
-        """The value of an expression, which goes on to the next command or to the screen."""
-        for word in node[1]:
-            text = self.text(word, world)
-            world.out += text + "\n" if text else ""
-        return [world]
-
-    def part(self, part, world):
-        """The value of a part that only PowerShell has."""
-        kind = part[0]
-        if kind == "l":
-            return "\n".join(self.text(w, world) for w in part[1])
-        if kind == "b":  # kept for later: what it would do is looked at like a function that nothing calls
-            name = "{%d}" % id(part)
-            made = self.held[name] = (part[1], self.inside, True)
-            self.unused[name] = (made, world.copy(out=""))
-            return name
-        if kind == "u":
-            for word in part[1]:
-                self.text(word, world)
-            return ANY
-        return self.member("".join(self.pieces(part[1], world)), part[2], [self.text(w, world) for w in part[3] or []], world)
-
-    def member(self, value, name, given, world):
-        """value.name or value.name(...). A value of several lines is a list, and each of them is asked."""
-        if "\n" in value and name not in ("count", "length"):
-            self.clock.tick()
-            return "\n".join(self.member(line, name, given, world) for line in value.split("\n"))
-        path = value.replace("\\", "/")
-        whole = base(path).replace(ANY, PART)
-        stem = whole.rpartition(".")[0] or whole
-        if name == "delete":
-            self.write(path, world, "gone", True)
-        elif name in ("moveto", "copyto") and given:
-            self.copied([path], given[0].replace("\\", "/"), world, False, name == "moveto", True)
-        elif name == "downloadfile" and len(given) > 1:
-            self.write(given[1].replace("\\", "/"), world)
-        elif name in ("uploadstring", "downloadstring", "uploaddata", "getstringasync", "postasync"):
-            self.api("\n".join(given))
-        elif name in ("fullname", "path", "source", "providerpath", "tostring", "value", "trim", "line"):
-            return self.place(path, world) if name == "fullname" and path else value
-        elif name in ("name", "pschildname"):
-            return whole
-        elif name == "basename":
-            return stem
-        elif name == "extension":
-            return whole[len(stem):]
-        elif name in ("directoryname", "directory", "parent", "psparentpath"):
-            return self.place(path, world).rpartition("/")[0] or ANY
-        elif name == "replace" and len(given) == 2 and exact(value):
-            return value.replace(given[0], given[1]) if given[0] else value
-        elif name == "[]":
-            return value
-        elif name in ("count", "length"):
-            return PART
-        return ANY
-
-    def bound(self, call, places):
-        """The arguments of a cmdlet by the names of its parameters, and those that are left over."""
-        given, free, args = {}, [], list(call.args)
-        known = (*places, "literalpath", "include", "exclude", "outfile", "filepath", "itemtype", "encoding", "stream", "erroraction", *SWITCHES)
-        while args:
-            self.clock.tick()
-            a = args.pop(0)
-            m = re.match(r"-([A-Za-z]\w*)(?::(.*))?\Z", a, re.S) if a.block is None else None
-            if not m:
-                free.append(a)
-                continue
-            name = m.group(1).lower()
-            name = name if name in known else PARAMETERS.get(name) or next((k for k in known if k.startswith(name)), name)
-            if name == "path" and "filepath" in places:
-                name = "filepath"
-            if name in SWITCHES and not (name == "name" and "typename" not in places and places[:1] == ("path",) and len(places) == 1):
-                if (m.group(2) or "").lower() != "false":
-                    given[name] = "True"
-            elif m.group(2):
-                given[name] = arg(m.group(2))
-            else:
-                given[name] = args.pop(0) if args else arg("")
-        for place in places:
-            if place in given or place in ("path", "filepath") and "literalpath" in given:
-                continue
-            if free:
-                given[place] = free.pop(0)
-        return given, free
-
-    def files_of(self, given, world, stdin=None, name="path"):
-        """The paths that a cmdlet is given: behind -LiteralPath as they are, behind -Path with * and ?, or what comes in."""
-        if "literalpath" in given:
-            text = given["literalpath"]
-        elif name in given:
-            text = re.sub(r"\[[^\]/\\\n]{1,99}\]", ONE, given[name]).replace("*", STAR).replace("?", ONE)
-        else:
-            text = stdin or ""
-        return [self.place(name, world) for t in text.split("\n") if t for name in self.there(t.replace("\\", "/"), world)]
-
-    def p_cmdlet(self, call):
-        name = call.all[0].lower()
-        name = {"curl": "invoke-webrequest", "wget": "invoke-webrequest"}.get(name) or CMDLET_NAMES.get(name, name)
-        world, stdin = call.world, call.stdin
-        if name == "mkdir":
-            return self.p_mkdir(call)
-        given, free = self.bound(call, CMDLETS.get(name, ()))
-        if "whatif" in given:
-            return ""
-        paths = self.files_of(given, world, stdin)
-        if name in ("set-content", "add-content", "clear-content", "out-file", "export-csv", "export-clixml", "set-item", "tee-object",
-                    "start-transcript", "clear-item"):
-            text = given.get("value", stdin or "") if name != "clear-content" else ""
-            for path in self.files_of(given, world, None, "filepath" if name in ("out-file", "tee-object") else "path"):
-                self.write(path, world)
-                self.keep(path, text + "\n", world, name == "add-content" or "append" in given)
-            return stdin or "" if name == "tee-object" else ""
-        if name == "new-item":
-            folder = "itemtype" in given and given["itemtype"].lower().startswith(("d", "j"))
-            for path in paths or [world.cwd] if "name" in given else paths:
-                path += "/" + given["name"].replace("\\", "/") if "name" in given else ""
-                if folder:
-                    self.p_mkdir(Call("mkdir", ["mkdir", path], world, None))
-                else:
-                    self.write(path, world)
-            return "".join(p + "\n" for p in paths)
-        if name == "remove-item":
-            for path in paths:
-                self.write(path, world, "gone", "recurse" in given)
-            return ""
-        if name in ("copy-item", "move-item"):
-            to = given.get("destination", ".").replace("\\", "/")
-            self.copied(paths, to, world, False, name == "move-item", name == "move-item" or "recurse" in given)
-            return ""
-        if name == "rename-item":
-            for path in paths:
-                self.write(path, world, "gone", True)
-                to = given.get("newname", arg(ANY))
-                to = PART if getattr(to, "block", None) else to.replace("\\", "/")
-                self.write(path.rpartition("/")[0] + "/" + to, world, "write", self.folder(path, world), path if self.folder(path, world) else None)
-            return ""
-        if name in ("invoke-webrequest", "invoke-restmethod"):
-            self.api("\n".join(call.args))
-            if "outfile" in given:
-                self.write(given["outfile"].replace("\\", "/"), world)
-            return None
-        if name in ("expand-archive", "compress-archive"):
-            to = given.get("destinationpath", arg(".")).replace("\\", "/")
-            if name == "compress-archive":
-                self.write(to if to.endswith(".zip") else to + ".zip", world)
-            else:
-                held = [n for p in paths for n in self.names_in(p, world)]
-                for one in held or [SOME]:
-                    self.write(to.rstrip("/") + "/" + one, world)
-            return ""
-        if name in ("set-location", "push-location", "pop-location"):
-            word = {"set-location": "cd", "push-location": "pushd", "pop-location": "popd"}[name]
-            return self.p_cd(Call(word, [arg(word)] + ([arg("-")] if given.get("path") == "-" else [arg(p) for p in paths[:1]]), world, None))
-        if name in ("get-childitem", "get-item", "resolve-path", "convert-path"):
-            return self.listed(name, given, paths, world) if self.heard else None
-        if name == "get-content":
-            return "".join(self.content(p, world) for p in paths)
-        if name == "get-location":
-            return world.cwd + "\n"
-        if name == "get-command":  # (Get-Command python).Source
-            return given.get("name", ANY) + "\n"
-        if name == "join-path":
-            pieces = [t.replace("\\", "/") for t in [given.get(k, "") for k in ("path", "childpath", "additionalchildpath")] + free]
-            return "\n".join("/".join([one.rstrip("/")] + [p.strip("/") for p in pieces[1:] if p]) for one in pieces[0].split("\n")) + "\n"
-        if name == "split-path":
-            kind = "name" if "leaf" in given else "basename" if "leafbase" in given else "extension" if "extension" in given else "directoryname"
-            return "".join(self.member(p, kind, [], world) + "\n" for p in paths)
-        if name == "test-path":
-            return "True\n"
-        if name == "start-process":
-            listed = given.get("argumentlist", "").split("\n")
-            words = [arg(given.get("filepath", ""))] + [arg(w.strip('"')) for one in listed for w in re.findall(r"\"[^\"]*\"|\S+", one)]
-            for k in ("redirectstandardoutput", "redirectstandarderror"):
-                self.write(given.get(k, "").replace("\\", "/"), world)
-            before, self.inside, there = self.inside, self.inside or "Start-Process", world.copy(out="")
-            if "workingdirectory" in given:
-                there.cwd = norm(self.place(given["workingdirectory"], world))
-            printed = self.process(words, there, None)
-            world.files.update(there.files)
-            self.inside = before
-            return printed
-        if name == "invoke-expression":
-            return self.powershell(given.get("command") or stdin or "", [world], None, "Invoke-Expression")
-        if name in ("foreach-object", "where-object", "invoke-command", "start-job", "start-threadjob", "measure-command"):
-            return self.blocks(name, call, given, free)
-        if name in ("write-output",):
-            return "".join(a + "\n" for a in free) if free else stdin or ""
-        if name in ("select-object", "sort-object", "get-unique", "out-string"):
-            return stdin or ""
-        if name == "select-string":
-            return "".join(p + "\n" for p in paths) if "path" in given else stdin or ""
-        if name == "new-object":
-            kind = given.get("typename", "").lower()
-            if re.search(r"streamwriter|filestream", kind):
-                self.write(given.get("argumentlist", "").split("\n")[0].replace("\\", "/"), world)
-            return None
-        if name == "new-temporaryfile":
-            return temp() + "/" + PART + "\n"
-        if name in ("get-date", "get-random"):
-            return PART + "\n" if not any("/" in a or "\\" in a for a in call.args) else None
-        if name == "set-variable":
-            world.names[given.get("name", "").lower()] = given.get("value", ANY)
-        return "" if name in CMDLETS else None
-
-    def listed(self, name, given, paths, world):
-        """Get-ChildItem and Get-Item: whole paths, one in each line."""
-        only = [t.replace(STAR, "*").replace(ONE, "?") for k in ("filter", "include") for t in given.get(k, "").split("\n") if t]
-        printed = []
-        for path in paths or [world.cwd]:
-            head, _, tail = path.rpartition("/")
-            wanted = only
-            if name == "get-childitem" and STAR in tail and exact(head) and os.path.isdir(head):
-                path, wanted = head, only or [tail.replace(STAR, "*").replace(ONE, "?")]
-            if name != "get-childitem" or not exact(path) or not os.path.isdir(path):
-                printed.append(path if not only else path + "/" + (DEEP + "/" if "recurse" in given else "") + only[0].replace("*", STAR))
-                continue
-            for entry in self.walk(path, lambda *_: "recurse" in given):
-                if entry is None:
-                    printed.append(path + "/" + SOME)
-                    break
-                below, one, _, folder = entry
-                if not (folder and "file" in given or not folder and "directory" in given) and (
-                        not wanted or any(fitting(one.lower(), w.lower()) for w in wanted)):
-                    printed.append(one if "name" in given else path + "/" + below)
-        return "".join(p + "\n" for p in printed)
-
-    def blocks(self, name, call, given, free):
-        """Cmdlets that run { ... }: once for each thing that comes in, or once."""
-        world, words = call.world, [a for a in list(given.values()) + free if getattr(a, "block", None)]
-        lines = [line for line in (call.stdin or "").split("\n") if line]
-        if name == "where-object":
-            m = re.fullmatch(r"\s*\$_\.(name|extension|fullname|basename)\s+-(not)?(eq|ne|like|match)\s+['\"]([^'\"]*)['\"]\s*",
-                             words[0].source if words else "", re.I)
-            if m:
-                def fits(line):
-                    value = self.member(line, m.group(1).lower(), [], world).lower()
-                    if not exact(value):
-                        return True
-                    kind, text = m.group(3).lower(), m.group(4).lower()
-                    test = matcher(text, True) if kind == "match" else None
-                    hit = value == text if kind in ("eq", "ne") else fitting(value, text) if kind == "like" else test(value) if test else None
-                    return hit is None or hit != (bool(m.group(2)) or kind == "ne")
-                lines = [line for line in lines if fits(line)]
-            else:
-                for word in words:
-                    self.block(word, world, lines[0] if lines else ANY)
-            return "".join(line + "\n" for line in lines)
-        if name != "foreach-object":
-            return "".join(self.block(w, world, ANY) for w in words) if words else None
-        if not words:
-            wanted = (given.get("process") or arg("")).lower()
-            return "".join(self.member(line, wanted, [], world) + "\n" for line in lines)
-        printed = ""
-        for line in lines[:FILES] + ([ANY] if not lines or len(lines) > FILES else []):
-            before, self.guess = self.guess, self.guess or not lines
-            printed += "".join(self.block(w, world, line) for w in words)
-            self.guess = before
-        return printed
-
-    def block(self, word, world, item):
-        """Run { ... } with $_ set. It changes the variables around it. What a cmdlet gives it as arguments is not known."""
-        had, given = world.names.get("_"), world.given
-        world.names["_"], world.given = item, [ANY] * 9
-        out, world.out = world.out, ""
-        ends = self.run(word.block, [world], item)
-        printed = one_of([e.out for e in ends])
-        for end in ends[:1]:
-            world.names, world.cwd = end.names, end.cwd
-        world.out, world.given = out, given
-        world.left = None
-        if had is None:
-            world.names.pop("_", None)
-        else:
-            world.names["_"] = had
-        return printed
-
-    def p_dotnet_call(self, call):
-        """[IO.File]::WriteAllText(...) and the like."""
-        kind, _, name = call.all[0].partition("::")
-        given, world = [a.replace("\\", "/") for a in call.args], call.world
-        first = given[0] if given else ""
-        if kind in ("[io.file]", "[file]"):
-            if name.startswith(("write", "append", "create", "openwrite")) or name == "open" and len(given) > 1 and "read" not in given[-1].lower():
-                self.write(first, world)
-            elif name == "delete":
-                self.write(first, world, "gone")
-            elif name in ("move", "copy", "replace") and len(given) > 1:
-                self.copied([first], given[1], world, False, name != "copy", False, True)
-            elif name.startswith("read"):
-                return self.content(first, world)
-            return ""
-        if kind in ("[io.directory]", "[directory]") and name in ("delete", "move"):
-            self.write(first, world, "gone", True)
-            if name == "move" and len(given) > 1:
-                self.write(given[1], world, "write", True, self.place(first, world))
-            return ""
-        if kind in ("[io.streamwriter]", "[io.filestream]") and name == "new":
-            self.write(first, world)
-        if kind == "[io.path]":
-            if name in ("combine", "join"):
-                done = ""
-                for one in given:
-                    done = one if one.startswith("/") or DRIVE.match(one) or not done else done.rstrip("/") + "/" + one
-                return done + "\n"
-            if name in ("gettemppath", "gettempfilename"):
-                return temp() + ("/" if name == "gettemppath" else "/" + PART) + "\n"
-            wanted = {"getfilename": "name", "getfilenamewithoutextension": "basename", "getextension": "extension",
-                      "getdirectoryname": "directoryname"}
-            if name in wanted:
-                return self.member(first, wanted[name], [], world) + "\n"
-            return self.place(first, world) + "\n" if name == "getfullpath" else PART + "\n" if name == "getrandomfilename" else None
-        if kind in ("[environment]",) and name == "currentdirectory":
-            return world.cwd + "\n"
-        return PART + "\n" if kind in ("[guid]", "[math]", "[datetime]", "[int]") else None
-
     def p_powershell(self, call):
-        """powershell and pwsh, started from another shell or from itself."""
-        args, text = list(call.args), None
-        while args:
-            self.clock.tick()
-            a = args.pop(0)
-            low = a.lower()
-            if a.block is not None:
-                return self.block(a, call.world, ANY)
-            if low[:1] == "-" and "-command".startswith(low) and low != "-":
-                if args and args[0].block is not None:
-                    continue
-                text = " ".join(args)
-                break
-            if low in ("-e", "-ec", "-en", "-enc") or low.startswith("-enco"):
-                import base64
-                try:
-                    text = base64.b64decode(args[0]).decode("utf-16-le") if args else ""
-                except ValueError:
-                    text = ANY
-                break
-            if low[:2] == "-f" or low[:1] != "-":
-                name = args[:1][0] if low[:2] == "-f" and args else a
-                held = call.world.files.get(self.place(name.replace("\\", "/"), call.world))
-                if low[:1] == "-" or a.lower().endswith(".ps1"):
-                    text = held if isinstance(held, str) and held.strip() != ANY else ""  # not seen, like every script that lies there already
-                else:
-                    text = a + " " + " ".join(args)
-                break
-            if low.startswith(("-ex", "-ep", "-w", "-o", "-inp", "-v", "-co", "-se", "-cu")):
-                args[:1] = []
+        """powershell and pwsh, started from another shell or from itself: a text behind -Command, or what comes in."""
+        args = list(call.args)
+        while args and re.match(r"(?i)-(?:e[xp]|(?![cef]))", args[0]):
+            args = args[2 if args[0].lower().startswith(("-ex", "-ep", "-w", "-o", "-inp", "-v")) else 1:]
+        if args and args[0][:2].lower() == "-f":
+            return None  # not seen, like every script that lies there already
+        if args and args[0][:2].lower() == "-e":
+            text = ANY  # -EncodedCommand
         else:
-            text = call.stdin
-        if text == "-":
-            text = call.stdin
-        if not text:
-            return None
-        ends = self.powershell(text, [call.world.copy(out="")], None, "powershell -Command")
-        for end in ends:
-            call.world.files.update(end.files)
-        return one_of([end.out for end in ends])
-
-    # ---- cmd
+            text = " ".join(args[args[0][:1] == "-":]) if args else call.stdin or ""
+        world = call.world.copy(out="")
+        self.powershell(text, [world], None, "powershell -Command")
+        call.world.files.update(world.files)
+        return world.out
 
     def p_cmd(self, call):
-        """cmd /c text"""
-        args = list(call.args)
-        while args and args[0][:1] == "/" and args[0].lower().strip("/")[:1] not in ("c", "k", "r"):
-            self.clock.tick()
-            args.pop(0)
-        if not args or args[0][:1] != "/":
-            return None
-        text = " ".join([args[0].lstrip("/")[1:]] + args[1:]).strip()
-        if text[:1] == '"' and text[-1:] == '"' and text.count('"') != 2:
-            text = text[1:-1]
-        world, power = call.world.copy(out=""), self.power
-        before, self.inside, self.power = self.inside, "cmd /c", True
-        try:
-            self.batch(text, world)
-        finally:
-            self.inside, self.power = before, power
-        call.world.files.update(world.files)
+        """cmd /c text: its commands are read like PowerShell's, which has most of their names too."""
+        text = re.sub(r"(?i)\A(?://?[a-z]\s+)*//?[ckr]\s*", "", " ".join(call.args)).strip()
+        text = re.sub(r"(?i)\bif\s+(?:not\s+)?exist\s+(?:\"[^\"]*\"|\S+)|\bfor\s.*?\bdo\b|\bcall\b|\bstart\s+\"[^\"]*\"|@", ";", text)
+        text = re.sub(r"(?i)(?<=\s)//?([a-z])(?::?\w{0,3})(?=\s|\Z)", lambda m: "-r" if m.group(1) in "sS" else "", text)
+        text = re.sub(r"%(\w+)%|%%?~?\w+", lambda m: "$env:" + m.group(1) if m.group(1) else ANY, text)
+        self.powershell(text, [call.world.copy(out="")], None, "cmd /c")
         return None
-
-    def p_batch(self, call):
-        """A program of Windows whose options begin with / (// in Git Bash)."""
-        self.batch_command([arg(call.name)] + [arg(re.sub(r"\A//", "/", a)) for a in call.args], call.world)
-        return None
-
-    def batch(self, text, world):
-        """The commands of a line for cmd: read one after the other, whatever joins them."""
-        for line in re.findall(r"(?:\^.|\"[^\"]*\"|[^&|\n^\"()])+", text):
-            self.clock.tick()
-            line = re.sub(r"\^(.)", r"\1", line)
-            line = re.sub(r"%(\w+)%|!(\w+)!", lambda m: world.cwd if (m.group(1) or m.group(2)).lower() == "cd" else self.named(
-                (m.group(1) or m.group(2)).upper(), None, world) or ANY, line)
-            line = re.sub(r"%%?~?\w+", ANY, line)
-            for m in re.finditer(r"(?<![0-9&])([012]?)>>?(?!&)\s*(\"[^\"]+\"|[^\s>]+)|&?\d?>&\d", line):
-                if m.group(2):
-                    self.write(m.group(2).strip('"').replace("\\", "/"), world)
-            line = re.sub(r"\d?>>?(?:&\d|\s*(?:\"[^\"]+\"|[^\s>]+))|<\s*\S+", " ", line)
-            words = [arg((a or b).strip('"')) for a, b in re.findall(r"\"([^\"]*)\"|(\S+)", line)]
-            while words and words[0].lower().lstrip("@") in ("if", "else", "do", "for", "call", "start", "not", "exist", "in", ""):
-                self.clock.tick()
-                word = words.pop(0).lower()
-                if word == "exist" and words:
-                    words.pop(0)
-                elif word == "for":
-                    while words and words[0].lower() != "do":
-                        words.pop(0)
-                elif word == "start":  # start "" /wait program
-                    while words and words[0][:1] in ("/", ""):
-                        words.pop(0)
-            if words:
-                words[0] = arg(words[0].lstrip("@"))
-                self.batch_command(words, world)
-
-    def batch_command(self, words, world):
-        name, paths = words[0].lower(), [w.replace("\\", "/") for w in words[1:]]
-        flags = [p.lower() for p in paths if re.fullmatch(r"/[A-Za-z?](?::\S+)?|/mov(e)?|/mir", p, re.I)]
-        paths = [arg(name) for p in paths if p.lower() not in flags for name in self.there(p.replace("*", STAR).replace("?", ONE), world)]
-        if name in ("del", "erase", "rd", "rmdir"):
-            for path in paths:
-                self.write(path, world, "gone", "/s" in flags)
-        elif name in ("copy", "move", "xcopy", "robocopy") and paths:
-            to = paths[1] if len(paths) > 1 else "."
-            if name == "robocopy":
-                self.write(to, world, "write", True, self.place(paths[0], world))
-                if "/mir" in flags or "/purge" in flags:
-                    self.write(to, world, "gone", True)
-            else:
-                self.copied(paths[:1], to, world, False, name == "move", name != "copy")
-            if name == "robocopy" and any(f.startswith("/mov") for f in flags):
-                self.write(paths[0], world, "gone", True)
-        elif name in ("ren", "rename") and len(paths) > 1:
-            self.write(paths[0], world, "gone", True)
-            self.write((paths[0].rpartition("/")[0] or ".") + "/" + paths[1], world)
-        elif name == "mklink" and paths:
-            self.write(paths[0], world)
-        elif name in ("cd", "chdir", "pushd") and paths:
-            world.cwd = norm(self.place(paths[0], world))
-        elif name in ("md", "mkdir"):
-            self.p_mkdir(Call("mkdir", [arg("mkdir")] + paths, world, None))
-        elif name == "set" and paths:
-            key, _, value = " ".join(words[1:]).partition("=")
-            world.names[key.upper()] = value
-        elif name not in ("echo", "type", "rem", "dir", "exit", "cls", "ver", "vol", "title", "echo.", "where", "findstr", "find", "sort", "more"):
-            self.call(words, world, None)
 
 
 def _programs():
@@ -4772,12 +4081,12 @@ def _programs():
         "p_words": "cut tr awk rev fold fmt paste join comm jq", "p_pwd": "pwd", "p_basename": "basename", "p_dirname": "dirname",
         "p_realpath": "realpath readlink", "p_mktemp": "mktemp", "p_ls": "ls dir", "p_grep": "grep rg ag", "p_find": "find",
         "p_write": "touch truncate", "p_tee": "tee sponge", "p_rm": "rm unlink shred rmdir", "p_mkdir": "mkdir",
-        "p_copy": "cp mv ln install", "p_rsync": "rsync", "p_dd": "dd", "p_sed": "sed", "p_patch": "patch", "p_tar": "tar bsdtar",
+        "p_copy": "cp mv ln install robocopy xcopy", "p_rsync": "rsync", "p_dd": "dd", "p_sed": "sed", "p_patch": "patch", "p_tar": "tar bsdtar",
         "p_picture": "import montage convert magick ffmpeg", "p_pack": "gzip gunzip bzip2 bunzip2 xz unxz zstd unzstd",
         "p_unzip": "unzip", "p_net": "curl wget http https xh nc ncat", "p_editor": "ed ex vi vim nvim", "p_change": " ".join(CHANGERS),
         "p_claude": "claude",
         "p_dotnet": "dotnet", "p_wrap": " ".join(WRAPPERS), "p_git": "git", "p_python": "python", "p_language": "node bun ruby perl php lua",
-        "p_deno": "deno", "p_powershell": "powershell", "p_cmd": "cmd", "p_batch": "robocopy xcopy",
+        "p_deno": "deno", "p_powershell": "powershell", "p_cmd": "cmd",
     }.items():
         steps.update(dict.fromkeys(names.split(), getattr(Windows, step)))
     return steps
