@@ -1062,6 +1062,17 @@ class InsideTheStudioTests(Base):
                          [(kind, "demo", "human") for kind in ("map.created", "map.marked", "map.done")])
         self.assertFalse((self.root / "game-map.json").exists())
 
+    def test_an_agents_mark_is_refused_to_the_builder_and_never_counts_as_the_persons(self):
+        # An agent is known by the `--as <role>` that a hook puts into its command. The person's own has none.
+        mark = ("mark", "--project-dir", "games/demo", "idea", "needed")
+        rc, out, err = self.tool(self.root, "--as", "builder/T-0001", *mark)
+        self.assertEqual((rc, out), (1, ""))
+        self.assertTrue(err.startswith("BLOCKED [C3] "), err)
+        self.assertFalse((self.game / "game-map.json").exists())
+        self.assertEqual(self.tool(self.root, "--as", "qa", *mark), (0, "idea: needed\n", ""))
+        self.assertEqual([(e["type"], e["actor"]) for e in game_map.fc.read_events_raw()],
+                         [("control.blocked", "builder"), ("map.created", "qa"), ("map.marked", "qa")])
+
 
 EXAMPLE = REPO / ".claude" / "skills" / "walk-the-map" / "examples" / "falling-blocks-first-map.md"
 
