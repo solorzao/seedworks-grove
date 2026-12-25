@@ -217,6 +217,15 @@ def run(cmd, cwd, timeout, watch=None):
     return Ran(code, said[0], said[1], time.monotonic() - started)
 
 
+def completed(cmd, cwd, timeout):
+    """`run` with the answers of subprocess.run: a CompletedProcess, or TimeoutExpired. `dotnet run` starts the game's rules as
+    a program of their own, and rules that never end went on using a processor after the one that was started had been ended."""
+    ran = run(cmd, cwd, timeout)
+    if ran.code is None:
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    return subprocess.CompletedProcess(cmd, ran.code, ran.out, ran.err)
+
+
 def errors(ran):
     """Every complaint in what Godot printed: a line that says ERROR anywhere, and whatever else stands on the error
     stream, except warnings. Lines that belong to the one above them are indented and are left out."""

@@ -607,27 +607,27 @@ class NewTests(ToolBase):
     def test_real_runner_calls_dotnet_run_in_the_game(self):
         seen = []
 
-        def run(cmd, **kw):
-            seen.append((cmd, kw.get("cwd")))
+        def run(cmd, cwd, timeout):
+            seen.append((cmd, cwd))
             return done("built\n" if "build" in cmd else "x\n")
         with mock.patch.object(experiment.shutil, "which", return_value="dotnet-exe"), \
-                mock.patch.object(fc, "build_folder", return_value="new"), mock.patch.object(experiment.subprocess, "run", run):
+                mock.patch.object(fc, "build_folder", return_value="new"), mock.patch.object(experiment.godot_run, "completed", run):
             self.assertEqual(self.real_runner(self.game, "--measure", "--ticks=60").stdout, "x\n")
         self.assertEqual([cmd for cmd, _ in seen], [
             ["dotnet-exe", "build", "SimTests", "-nologo", "-v:q", "--artifacts-path", "new", *fc.DOTNET_BUILD_ALONE],
             ["dotnet-exe", "run", "--no-build", "--artifacts-path", "new", *fc.DOTNET_RUN_ALONE, "--project", "SimTests", "--",
              "--measure", "--ticks=60"]])
-        self.assertEqual([cwd for _, cwd in seen], [str(self.game)] * 2)
+        self.assertEqual([cwd for _, cwd in seen], [self.game] * 2)
 
     def test_real_runner_says_the_first_error_of_a_build_that_failed_and_runs_nothing(self):
         seen = []
 
-        def run(cmd, **kw):
+        def run(cmd, cwd, timeout):
             seen.append(cmd)
             return subprocess.CompletedProcess(cmd, 1, "\n  Assets\\Sim\\X.cs(3,1): error CS1002: ; expected [x.csproj]\n"
                                                "  X.cs(9,1): error CS0246: no Y\n\nTime Elapsed 00:00:01\n", "")
         with mock.patch.object(experiment.shutil, "which", return_value="dotnet-exe"), \
-                mock.patch.object(experiment.subprocess, "run", run):
+                mock.patch.object(experiment.godot_run, "completed", run):
             result = self.real_runner(self.game, "--measure")
         self.assertEqual(len(seen), 1)
         self.assertEqual(result.returncode, 1)
@@ -640,7 +640,7 @@ class NewTests(ToolBase):
             text = ("The command could not be loaded, possibly because:\n  * You intended to execute a .NET SDK command:\n      %s\n\n"
                     "Learn about SDK resolution:\nhttps://aka.ms/dotnet/sdk-not-found\n" % said)
             with mock.patch.object(experiment.shutil, "which", return_value="dotnet-exe"), \
-                    mock.patch.object(experiment.subprocess, "run", return_value=done("", text, 155)):
+                    mock.patch.object(experiment.godot_run, "completed", return_value=done("", text, 155)):
                 result = self.real_runner(self.game, "--measure")
             self.assertEqual(experiment._last_line(result), "the game's SimTests do not build: " + said)
 
@@ -655,7 +655,7 @@ class NewTests(ToolBase):
     def test_real_runner_turns_a_crash_into_a_failed_result(self):
         for error in (OSError("no exec"), subprocess.TimeoutExpired("dotnet", 5)):
             with mock.patch.object(experiment.shutil, "which", return_value="dotnet-exe"), \
-                    mock.patch.object(experiment.subprocess, "run", side_effect=error):
+                    mock.patch.object(experiment.godot_run, "completed", side_effect=error):
                 result = self.real_runner(self.game, "--measure")
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue(result.stderr.strip())
@@ -1873,7 +1873,7 @@ class AbandonTests(ToolBase):
     def test_abandon(self):
         for status in ("draft", "approved", "ran"):
             with self.subTest(status=status):
-                shutil.rmtree(self.edir, ignore_errors=True)
+                self.afresh()
                 self.state(status)
                 before = self.read()
                 self.assertEqual(self.ok("abandon", "E-0001", "--reason", " the question changed "), "E-0001: abandoned\n")
@@ -3233,12 +3233,12 @@ class BuildOnceTests(ToolBase):
     def test_the_real_runner_gives_no_build_to_dotnet_not_to_the_game(self):
         seen = {}
 
-        def run(cmd, **kw):
+        def run(cmd, cwd, timeout):
             seen.update(cmd=cmd)
             return done("x\n")
         with mock.patch.object(experiment.shutil, "which", return_value="dotnet-exe"), \
                 mock.patch.object(fc, "build_folder", side_effect=["first", "second"]), \
-                mock.patch.object(experiment.subprocess, "run", run):
+                mock.patch.object(experiment.godot_run, "completed", run):
             for args in (("--measure",), ("--no-build", "--measure", "--ticks=60")):
                 self.real_runner(self.game, *args)
         self.assertEqual(seen["cmd"], ["dotnet-exe", "run", "--no-build", "--artifacts-path", "first", *fc.DOTNET_RUN_ALONE,

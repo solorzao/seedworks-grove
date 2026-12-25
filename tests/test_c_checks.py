@@ -32,6 +32,13 @@ TYPES = [(r"\b(?:class|struct|record|interface|enum|delegate)\s+Assert\b", "type
          (r"\b(?:class|struct|record|interface|enum)\s*#", "a type that a symbol gives its name")]
 
 
+def _bytes(path):
+    try:
+        return path.read_bytes()
+    except OSError:  # the program ended meanwhile
+        return b""
+
+
 class LintTests(unittest.TestCase):
     """Pure-Python lint behaviour; needs no dotnet."""
 
@@ -569,13 +576,14 @@ class MainTests(unittest.TestCase):
         self.assertEqual(self.emitted[0][:2], ("C7", "fail"))
 
     def test_a_check_that_times_out_is_a_fail(self):
-        def slow(r):
-            raise subprocess.TimeoutExpired(["dotnet"], 600)
-        with mock.patch.object(checks, "check_c9", slow):
-            code, out, _ = self.main()
-        self.assertEqual(code, 1)
-        self.assertRegex(out, r"C9\s+determinism\s+FAIL\s+timed out")
-        self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C9)"))
+        for word, why in (("build", ""), ("run", ": a step of the rules may never end")):
+            def slow(r):
+                raise subprocess.TimeoutExpired(["dotnet", word], 180)
+            with mock.patch.object(checks, "check_c9", slow):
+                code, out, _ = self.main()
+            self.assertEqual(code, 1)
+            self.assertRegex(out, r"C9\s+determinism\s+FAIL\s+timed out after 180 seconds%s\n" % why)
+            self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C9)"))
 
 
 class EmitterTests(unittest.TestCase):
@@ -740,6 +748,20 @@ class CheckRunTests(unittest.TestCase):
         p = self.run_checks("--controls", ",")
         self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
         self.assertNotIn("RESULT", p.stdout)
+
+    def test_rules_that_never_end_are_ended_with_all_that_was_started(self):
+        """`while (x > 0) { }` in a step is an ordinary slip. `dotnet run` starts the rules as a program of their own."""
+        world = self.game / "Assets" / "Sim" / "World.cs"
+        text = world.read_text(encoding="utf-8")
+        self.assertEqual(text.count("Tick++;"), 1)
+        world.write_text(text.replace("Tick++;", "Tick++; while (Tick > 0) { }"), encoding="utf-8")
+        runner = checks.Runner(self.game)
+        self.assertTrue(runner.build()[0], runner.build()[1])
+        with mock.patch.object(checks, "RULES_LIMIT", 15), self.assertRaises(subprocess.TimeoutExpired):
+            runner.simtests("--smoke", "--ticks=600")
+        if sys.platform == "linux":
+            time.sleep(0.5)
+            self.assertEqual([p for p in Path("/proc").glob("[0-9]*/cmdline") if runner._folder.encode() in _bytes(p)], [])
 
     def test_system_random_in_sim_fails_c7(self):
         (self.game / "Assets" / "Sim" / "Sneaky.cs").write_text(
