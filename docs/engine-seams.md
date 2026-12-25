@@ -40,7 +40,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 | `.claude/skills/` | Method, questions and tone are Studio's. A game may lie in the studio's folder, and a session in the cloud has no screen for the person. For a request the agent also reads from the game's view whether it is drawn in 2D or made of 3D objects: no fact says so, and many techniques reach only one of the two. The commands and what they print in the examples come from real runs here. |
 | `catalog/godot/` | The same three topics and the same questions; the techniques are Godot's. Many of them reach only a game drawn in 2D, or only one made of 3D objects. |
 | `catalog/game-map.json` | The same parts. Games are for Windows, Mac and Linux, not for phones or web pages. Each kind of computer needs a build of its own, and every build must carry the licence texts of the free programs in it. |
-| `dashboard/`, `tools/studio_view.py`, `tools/demo_studio.py`, `tools/demo_events.py` | Several builders can be at work, so the page lists each agent with its ticket. What was checked, and who is at work, is known on one computer only, and the page says so. |
+| `dashboard/`, `tools/studio_view.py`, `tools/demo_studio.py`, `tools/demo_events.py` | Several builders can be at work, so the page lists each agent with its ticket. What was checked, and who is at work, is known on one computer only, and the page says so. It has a port of its own, 8788, so that both studios can be open at once. |
 | `tests/` | Follow those changes. Studio's `test_a_factory.py` is cut up here, one file for each tool or hook, and `tests/studio_case.py` is the small studio that they work in. |
 
 The simulation is held to C# 9, as in Seedworks Studio. Godot allows newer C#, but the lint in C7

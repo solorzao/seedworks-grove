@@ -103,6 +103,7 @@ FACTS = (
     (LAYOUT, r"and this one already as `(\w+)`", "tools/worktree.py", r'now = "(\w+)" if file\.stem == copy\.ticket'),
     (LAYOUT, r"keep the games of both, (each in its own) `\{ \}` with a comma between them", "tools/new_game.py",
      r'keep the games of both, (each in its own) "\s+"\{ \} with a comma between them'),
+    (SEAMS, r"a port of its own, (\d+)", "dashboard/server.py", r'"--port", type=int, default=(\d+)'),
     (SEAMS, r"starts Godot (\d+) times in each", "tools/godot_run.py", r'"--times", type=int, default=(\d+)'),
     (SEAMS, r"machine of GitHub's does (\d+) of each", ".github/workflows/windows.yml", r"crashes templates/godot-game --times (\d+)"),
 )
