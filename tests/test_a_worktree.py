@@ -1087,7 +1087,7 @@ class LandTests(Repos):
     def test_a_conflict_in_the_tests_is_qas(self):
         copy = self.conflict("SimTests/Tests.cs", ("// three", "// three\n    // left"), ("// three", "// three\n    // right"), role="qa")
         self.no("land", "T-0002", says="  SimTests/Tests.cs  (qa)\n")
-        self.assertIn("qa saves, after everything is solved", self.yes("update", "T-0002"))
+        self.assertIn("\nqa saves, after everything is solved", self.yes("update", "T-0002"))
         text = (copy / "SimTests" / "Tests.cs").read_text(encoding="utf-8")
         write(copy, {"SimTests/Tests.cs": re.sub(r"(?m)^(?:<<<<<<<|=======|>>>>>>>).*\n", "", text)})
         for more in ((), ("--put-back",)):
@@ -1097,6 +1097,22 @@ class LandTests(Repos):
         self.yes("land", "T-0002")
         text = (self.game / "SimTests" / "Tests.cs").read_text(encoding="utf-8")
         self.assertIn("// three\n    // right\n    // left\n", text)
+
+    def test_a_conflict_in_what_the_person_has_decided_is_the_persons(self):
+        """Such as the game map (C28): the file guard keeps every agent from it, so to send qa there would lead nowhere."""
+        real = worktree.protect_tests.decide
+
+        def decide(path, role, *more):
+            return ("C28", "only the person decides that") if path.endswith("game-map.json") and role != "human" else real(path, role, *more)
+        self.commit_in_game({"game-map.json": "{}\n"})
+        copy = self.conflict("game-map.json", ("{}", '{"left": 1}'), ("{}", '{"right": 1}'), role="human")
+        with mock.patch.object(worktree.protect_tests, "decide", decide):
+            self.no("land", "T-0002", says="  game-map.json  (the person)\n")
+            self.assertIn("\nthe person saves, after everything is solved", self.yes("update", "T-0002"))
+            write(copy, {"game-map.json": '{"left": 1, "right": 1}\n'})
+            for role in ("builder", "qa"):
+                self.no("save", "T-0002", "-m", "x", role=role, says=("BLOCKED [C28]", "only the person may solve that"))
+            self.yes("save", "T-0002", "-m", "T-0002: both")
 
     def test_a_merge_does_not_hang_on_the_settings_of_the_computer(self):
         self.git("config", "merge.conflictStyle", "diff3")
@@ -1547,7 +1563,7 @@ class RemoveTests(Repos):
             self.yes("create", "T-0001")
             with mock.patch("shutil.rmtree"):
                 said = self.yes("remove", "T-0001")
-            self.assertRegex(said, r"NOTE a program has a file open that was in it\. .*: games/\.worktrees/\.gone-[0-9a-f]{4}\nThe copy of T-0001 is taken away\.")
+            self.assertRegex(said, r"NOTE not all of it could be deleted, .*: games/\.worktrees/\.gone-[0-9a-f]{4}\nThe copy of T-0001 is taken away\.")
             self.assertIn("No ticket of pong has a copy.", self.yes("list"))
             self.assertEqual(len(list(home.iterdir())), 1)
             self.assertEqual(self.tool(later, "T-0001")[0], 0 if later == "create" else 1)
@@ -1566,7 +1582,7 @@ class RemoveTests(Repos):
                 self.assertIn("Its copy is still there, and nothing in it has changed: a program has a file of it open", said)
                 self.assertEqual(self.picture(copy)[2], before)
             else:
-                self.assertIn("NOTE a program has a file open that was in it.", said)
+                self.assertIn("NOTE not all of it could be deleted", said)
         if code:
             self.yes("remove", "T-0001")
         self.yes("create", "T-0001")

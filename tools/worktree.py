@@ -299,6 +299,21 @@ def _same(a, b):
         return False
 
 
+def _deleted(folder):
+    """Delete a folder with all that is in it, as far as that is possible. Returns whether it is gone."""
+    whole = str(folder)
+    if os.name == "nt" and re.match(r"[A-Za-z]:", whole):
+        whole = "\\\\?\\" + whole  # so Windows finds a file however long its path is
+    shutil.rmtree(whole, ignore_errors=True)
+    for path, _, names in os.walk(whole):  # it deletes no file that is marked as read-only
+        for file in [os.path.join(path, name) for name in names]:
+            with contextlib.suppress(OSError):
+                if not os.path.islink(file):  # what a link leads to is somebody else's
+                    os.chmod(file, stat.S_IWRITE | stat.S_IREAD)
+    shutil.rmtree(whole, ignore_errors=True)
+    return not folder.exists()
+
+
 # --------------------------------------------------------------------------- the game and its copies
 def find_place(project_dir):
     """Where a game lies and who asks, as a Place. Raises Stop when the folder is a copy or no game, or when nothing could
@@ -899,11 +914,18 @@ def _put_back(place, copy, base, refused):
         git(copy.folder, "sparse-checkout", "reapply", fine=None)  # files outside the game go out of the copy again
 
 
-def _way_out(refused, role, both):
-    """What somebody can do whose files were refused."""
-    if any(change.path in both for _, change, _ in refused):
-        return ("The ticket and the main branch changed the same lines in one of them, and only qa may solve that. Stop and "
-                "say so: qa solves what is marked, and saves all of it.")
+def solver(place, copy, tree, path):
+    """Who may make one text of a file in which both sides changed the same lines: the builder, else qa, else the person."""
+    both = Change("M", path, "100644", "")
+    return next((role for role in ("builder", "qa") if not _judge(place, copy, role, "HEAD", tree, both)), "the person")
+
+
+def _way_out(refused, role, solvers):
+    """What somebody can do whose files were refused. solvers: who may solve those of them that both sides changed."""
+    if solvers:
+        who = "the person" if "the person" in solvers else "qa"
+        return ("The ticket and the main branch changed the same lines in one of them, and only %s may solve that. Stop and "
+                "say so: %s solves what is marked, and saves all of it." % (who, who))
     more = "If they changed by accident, the same command with --put-back makes them what they were and saves the rest."
     if role == "builder" and {control for control, _, _ in refused} & {"C3", "C5"}:
         return "If qa wrote them, qa saves them first. %s If a test or the spec is wrong, stop and say so." % more
@@ -935,7 +957,9 @@ def save(place, tid, messages, back=False):
                 git(copy.folder, "reset", "-q")
             raise Blocked(refused[0][0], "%s was not saved: role '%s' may not change %s.\n%s\n%s" % (
                 tid, role, "this file" if len(refused) == 1 else "these files", told_off(place, refused),
-                _way_out(refused, role, both)), files=[in_game(place, change.path) for _, change, _ in refused][:SHOWN])
+                _way_out(refused, role, {solver(place, copy, tree, change.path) for _, change, _ in refused
+                                         if change.path in both})),
+                files=[in_game(place, change.path) for _, change, _ in refused][:SHOWN])
         broken = [change.path for change in between(copy.folder, base, tree) if is_ticket(place, change.path)
                   and _NO_TEXT.search(text_in(copy.folder, tree, change.path) or "")]
         if broken:  # after the landing no tool could move it to done
@@ -1004,7 +1028,6 @@ def to_solve(place, copy, main, tree, both):
     """[(file, who solves it, what there is to know)] of the files in which both sides changed the same lines."""
     found = []
     for path in both:
-        who = "qa" if _judge(place, copy, "builder", "HEAD", tree, Change("M", path, "100644", "")) else "builder"
         sides = (("the ticket", "HEAD"), (place.branch, main))
         gone, more = [side for side, commit in sides if not _in_commit(copy.folder, commit, path)], ""
         if _by_godot(copy, path):
@@ -1016,7 +1039,7 @@ def to_solve(place, copy, main, tree, both):
             more = "%s does not have it, and it was changed on the other side: keep it or delete it" % gone[0]
         elif not _MARKS.search(text_in(copy.folder, tree, path) or ""):
             more = "it is no text, so nothing is marked. The ticket's version is there; say which of the two it shall be"
-        found.append((in_game(place, path), who, more))
+        found.append((in_game(place, path), solver(place, copy, tree, path), more))
     return found
 
 
@@ -1083,8 +1106,9 @@ def update(place, tid, back=False):
     print("In the files the ticket's version stands between <<<<<<< and =======, that of %s between ======= and >>>>>>>. "
           "Make one text of the two so that both work, take the marks out, and run the checks. Then:  %s"
           % (place.branch, command(place, "save", tid, ' -m "..."')))
-    if any(who == "qa" for _, who, _ in found):
-        print("qa saves, after everything is solved: the builder may not save the files that qa solves.")
+    last = max((who for _, who, _ in found), key=("builder", "qa", "the person").index)
+    if last != "builder":
+        print("%s saves, after everything is solved: nobody else may save each of these files." % last)
     print("To take all of this back:  %s" % command(place, "update", tid, " --put-back"))
     return 0
 
@@ -1240,8 +1264,7 @@ def check(place, copy, commit, godot):
     home = copy.folder / ".studio"
     folder, index = home / "landing", home / "landing.index"
     (home / "landing.index.lock").unlink(missing_ok=True)  # a git that was killed leaves it, and git would wait for it
-    shutil.rmtree(folder, ignore_errors=True)
-    if folder.exists():
+    if not _deleted(folder):
         raise Stop("%s has not landed: %s is left from a landing that was cut off, and a program has it open. Close that "
                    "program and run this again." % (copy.ticket, folder))
     folder.mkdir(parents=True)
@@ -1254,7 +1277,7 @@ def check(place, copy, commit, godot):
                              cwd=str(fc.studio_root()), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
     finally:
-        shutil.rmtree(folder, ignore_errors=True)
+        _deleted(folder)
         with contextlib.suppress(OSError):
             index.unlink()
     text = ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n").strip()
@@ -1402,20 +1425,6 @@ def _commit_the_end(place, tid, news):
 
 
 # --------------------------------------------------------------------------- remove and list
-def _deleted(folder):
-    """Delete a folder with all that is in it, as far as that is possible. Returns whether it is gone."""
-    whole = str(folder)
-    if os.name == "nt" and re.match(r"[A-Za-z]:", whole):
-        whole = "\\\\?\\" + whole  # so Windows finds a file however long its path is
-    shutil.rmtree(whole, ignore_errors=True)
-    for path, _, names in os.walk(whole):  # it deletes no file that is marked as read-only
-        for name in names:
-            with contextlib.suppress(OSError):
-                os.chmod(os.path.join(path, name), stat.S_IWRITE | stat.S_IREAD)
-    shutil.rmtree(whole, ignore_errors=True)
-    return not folder.exists()
-
-
 def _sweep(copy):
     """Delete what `_drop` has given another name, also what is left of that from the last time. Returns what stays."""
     return [folder for folder in copy.folder.parent.glob(GONE + "*") if not _deleted(folder)]
@@ -1439,8 +1448,8 @@ def _drop(place, copy):
     git(place.top, "worktree", "remove", "--force", copy.folder, fine=None)  # it may not know the folder
     left = _sweep(copy)
     if left:
-        print("NOTE a program has a file open that was in it. So this stays for now, and goes with the next copy that is "
-              "made or taken away: %s" % as_typed(left[0]))
+        print("NOTE not all of it could be deleted, for a program may have a file open. The rest goes with the next copy "
+              "that is made or taken away: %s" % as_typed(left[0]))
     return ""
 
 
