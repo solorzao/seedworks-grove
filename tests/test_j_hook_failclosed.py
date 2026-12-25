@@ -1170,10 +1170,9 @@ class NewRulesFailClosedTests(JudgeBase):
             self.assertEqual(self.run_main("c:\\zz-studio-test\\Assets\\Sim\\World.cs")[0], 0)
 
     def test_an_unreadable_studio_events_value_is_not_a_way_in(self):
-        self.addCleanup(os.chdir, os.getcwd())
-        os.chdir(self.root)  # some of these are good names elsewhere than on Windows, and the event is written there
         for value in ("::", "*?<>|", " ", "x" * 5000, "\\\\?\\", "//", "C:"):
-            with self.subTest(value=value), mock.patch.dict(os.environ, {"STUDIO_EVENTS": value}):
+            # Some of these are good names elsewhere than on Windows, and the event is written in the current folder.
+            with self.subTest(value=value), contextlib.chdir(self.root), mock.patch.dict(os.environ, {"STUDIO_EVENTS": value}):
                 self.assertEqual(self.run_main(self.game / "tests" / "a.cs")[0], 2)
                 self.assertEqual(self.run_main(self.game / "game.json")[0], 2)
                 self.assertEqual(self.run_main(self.root / ".studio" / "events.jsonl")[0], 2)
@@ -1262,6 +1261,22 @@ class HookInputTests(MalformedBase):
     """What a hook is given is UTF-8. On Windows a program reads a pipe in the system's code page unless it says otherwise,
     and a sign that this page does not know would be an error: no decision, so the call would go through."""
 
+    def ask(self, hook, event, tool, tool_input, page):
+        """Start it as the builder of a ticket, on a machine with this code page."""
+        payload = {"hook_event_name": event, "tool_name": tool, "tool_input": tool_input, "cwd": str(self.game)}
+        return subprocess.run([sys.executable, str(REPO / "hooks" / hook)], capture_output=True, input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                              env=dict(self.env, STUDIO_ROLE="builder", STUDIO_TICKET="T-0001", PYTHONIOENCODING=page))
+
+    def test_what_a_guard_says_is_utf_8_too(self):
+        """The name of the file is in it, and Claude Code reads it as UTF-8."""
+        name = "Gr\u00fc\u00dfe \u4e16\u754c.tscn"
+        for hook, tool, tool_input in (("protect_tests.py", "Write", {"file_path": str(self.game / name)}),
+                                       ("shell_guard.py", "Bash", {"command": "echo x > '%s'" % name})):
+            for page in ("cp1252", "ascii", "utf-8") if (REPO / "hooks" / hook).exists() else ():
+                with self.subTest(hook=hook, page=page):
+                    r = self.ask(hook, "PreToolUse", tool, tool_input, page)
+                    self.assertEqual((r.returncode, name.encode("utf-8") in r.stderr), (2, True), r.stderr)
+
     def test_signs_that_the_code_page_does_not_know_open_nothing(self):
         asked = OtherToolsBrokenTests.ASKED
         with open(self.events, "w", encoding="utf-8") as fh:
@@ -1274,13 +1289,10 @@ class HookInputTests(MalformedBase):
             if "file_path" in tool_input:
                 tool_input = {"file_path": str(self.game / tool_input["file_path"])}
             for text in ("plain", "a \u201cquoted\u201d word", "\u4e16\u754c \U0001f600"):
-                payload = {"hook_event_name": event, "tool_name": tool, "tool_input": dict(tool_input, content=text), "cwd": str(self.game)}
                 for page in ("cp1252", "ascii", "utf-8"):
                     with self.subTest(hook=hook, text=text, page=page):
                         before = len(self.log())
-                        r = subprocess.run([sys.executable, str(REPO / "hooks" / hook)], capture_output=True,
-                                           input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                                           env=dict(self.env, STUDIO_ROLE="builder", STUDIO_TICKET="T-0001", PYTHONIOENCODING=page))
+                        r = self.ask(hook, event, tool, dict(tool_input, content=text), page)
                         self.assertEqual((r.returncode, r.stderr[:13].decode("ascii")), answer)
                         self.assertEqual(len(self.log()), before + 1)
 

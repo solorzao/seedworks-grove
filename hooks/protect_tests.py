@@ -123,8 +123,8 @@ STUDIO_HOME = Path(__file__).resolve().parent.parent
 DEVICE_PREFIX = re.compile(r"^(?:[\\/]{2}[?.]|[\\/]\?\?)[\\/](UNC[\\/])?", re.IGNORECASE)
 SHELL_DRIVE = re.compile(r"(?:(?:/proc)?/cygdrive|/mnt)?/([A-Za-z])(?:[\\/]|$)")  # /c/games: C:\games as Git Bash writes it
 HALF_A_PATH = re.compile(r"[A-Za-z]:(?![\\/])|[\\/](?![\\/])")  # C:games, \games: Windows adds a folder or a drive to them
-# /proc/self/cwd/ is another folder for each program: this hook runs where the conversation is by now, and the program that
-# writes stays where it was started.
+# /proc/self/cwd/ is another folder for each program: this hook runs in the studio's, a shell where the conversation is by
+# now, and the program that writes stays where it was started.
 OF_A_PROCESS = re.compile(r"/(?:proc/(?:self|thread-self|\d+)/(?:task/\d+/)?(?:cwd|root|fd/\d+)|dev/fd/\d+)/", re.IGNORECASE)
 # Whitespace and byte order marks as trim() of JavaScript knows them. Python's \s takes \x1c to \x1f and \x85 as well:
 # "\x1c/../a" is a file in the current folder to the write tools, and would be /../a here.
@@ -532,6 +532,10 @@ def report(result, path_str, role, payload, ticket=None):
     here is caught in main(), after the exit code is already settled.
     """
     control, reason = result
+    try:  # Claude Code reads UTF-8, and on Windows python would write a file's name in the system's code page
+        sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
+    except Exception:
+        pass
     try:
         sys.stderr.write("BLOCKED [%s] %s%s\n" % (control, reason, role_note()))
     except Exception:

@@ -48,7 +48,8 @@ class Base(unittest.TestCase):
         return [json.loads(l) for l in self.events.read_text(encoding="utf-8").splitlines() if l.strip()]
 
     def hook(self, script, payload, **extra_env):
+        """Start a hook as Claude Code does: it is given UTF-8, and what it says is read as UTF-8. Another code page shows as \\xfc."""
         env = dict(self.env)
         env.update(extra_env)
-        return subprocess.run([sys.executable, str(REPO / "hooks" / script)],
-                              input=json.dumps(payload), capture_output=True, text=True, env=env)
+        return subprocess.run([sys.executable, str(REPO / "hooks" / script)], input=json.dumps(payload, ensure_ascii=False),
+                              capture_output=True, encoding="utf-8", errors="backslashreplace", env=env)
