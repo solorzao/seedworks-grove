@@ -5,7 +5,7 @@
 //   tape.json       seed + every Command so far: replay with
 //                   dotnet run --project SimTests -- --replay=bugs/<id>/tape.json
 //   state.json      tick, seed, hash and the canonical state text at report time
-//   log.txt         recent lines of Godot's console (LogBuffer)
+//   log.txt         the last lines of Godot's console before F9 (LogBuffer)
 //   meta.json       note, seed, tick, state hash, Godot version, UTC time, git commit, picture
 // meta.json's stateHash must equal the STATE_HASH printed by the replay: if it does not, the bug is
 // outside the simulation (view/input), and meta says so.
@@ -14,6 +14,7 @@
 // starts it says where the bundles go and which commit it is: --bugs=<folder> --commit=<text>.
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -39,6 +40,7 @@ namespace Game.Runtime
         private bool _open;
         private DateTime _began;
         private ulong _showAtFrame;
+        private List<string> _log;
         private Image _picture;
 
         private CenterContainer _dialog;
@@ -72,6 +74,7 @@ namespace Game.Runtime
             Runner.Paused = true;
             _open = true;
             _began = DateTime.UtcNow;
+            _log = LogBuffer.Snapshot(); // now: a game that goes on printing errors would soon push out what came before F9
             _showAtFrame = Engine.GetProcessFrames() + 1; // by then this frame, the state that is reported, is on screen
         }
 
@@ -150,7 +153,7 @@ namespace Game.Runtime
             state.Append(",\n  \"canonical\": ").Append(MiniJson.Quote(world.CanonicalState())).Append("\n}\n");
             File.WriteAllText(Path.Combine(dir, "state.json"), state.ToString(), utf8);
 
-            File.WriteAllText(Path.Combine(dir, "log.txt"), string.Join("\n", LogBuffer.Snapshot()), utf8);
+            File.WriteAllText(Path.Combine(dir, "log.txt"), string.Join("\n", _log), utf8);
 
             StringBuilder meta = new StringBuilder();
             meta.Append("{\n");

@@ -106,8 +106,8 @@ variant when one is being played; the yellow variant tag in the corner stays whe
 
 1. Play, hit **F9**, type a one-line note, press Enter (Escape leaves nothing behind). The game stands still
    meanwhile. It writes `bugs/<utc-timestamp>/`: `screenshot.png`, `tape.json`, `state.json`, `log.txt` (the last 500
-   lines that Godot printed), `meta.json` (note, seed, tick, state hash, Godot version, UTC time, git commit, and
-   whether there is a picture: without a window there is none).
+   lines that Godot printed before F9), `meta.json` (note, seed, tick, state hash, Godot version, UTC time, git
+   commit, and whether there is a picture: without a window there is none).
 2. Replay it without Godot:
    ```powershell
    dotnet run --project SimTests -- --replay=bugs/<id>/tape.json
@@ -266,8 +266,8 @@ run of something else (`ERROR: unknown argument '--mesure'`, exit code 1).
 
 **Playing a variant.** `/playtest <this game dir> experiment E-0001 a` runs
 `python tools/experiment.py play-file --project-dir <this game dir> E-0001 a`, which writes that variant's
-values to `.studio/play/E-0001-a.json` (outside version control) and prints the path. The game is then
-started with `python tools/godot_run.py play <this game dir> --tuning <that path> --variant E-0001/a`. None of the
+values to `.studio/play/E-0001-a.json` (outside version control) and prints the path and the line that starts the
+game with it: `python tools/godot_run.py play <this game dir> --tuning <that path> --variant E-0001/a`. None of the
 game's tracked files change.
 
 What you see on screen tells you what is being played:

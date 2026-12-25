@@ -293,6 +293,7 @@ namespace Game.Tests
             Press(Key.S, false);
             await Ticks(5, "the game does not tick");
 
+            GD.Print("printed before the bug report");
             await Tap(Key.F9);
             int tick = _runner.World.Tick;
             string hash = _runner.World.StateHash();
@@ -301,8 +302,10 @@ namespace Game.Tests
             await Seconds(0.1);
             Check(_runner.World.Tick == tick, "the game went on while the note was written");
             Check(!Directory.Exists(bugs), "something was written before Enter");
+            GD.Print("printed during the bug report");
             await Tap(Key.Enter);
             Check(Root.GuiGetFocusOwner() == null, "the question is still there after Enter");
+            Printed("Bug bundle written: " + bugs);
             await Ticks(5, "the game does not go on after the report");
 
             string[] made = Directory.GetDirectories(bugs);
@@ -312,7 +315,6 @@ namespace Game.Tests
             bool window = DisplayServer.GetName() != "headless";
             string files = string.Join(" ", Directory.GetFiles(dir).Select(Path.GetFileName).OrderBy(name => name, StringComparer.Ordinal));
             Check(files == "log.txt meta.json " + (window ? "screenshot.png " : "") + "state.json tape.json", "the bug report holds " + files);
-            Printed("Bug bundle written: " + dir);
 
             Dictionary<string, object> meta = Json(dir, "meta.json");
             Is(meta, "note", note);
@@ -327,7 +329,9 @@ namespace Game.Tests
             Is(state, "tick", tick);
             Is(state, "seed", _runner.Seed);
             Is(state, "hash", hash);
-            Check(File.ReadAllText(Path.Combine(dir, "log.txt")).Contains("\ntuning: E-0001/a " + Good), "log.txt does not hold what the game printed at the start");
+            string log = File.ReadAllText(Path.Combine(dir, "log.txt"));
+            Check(log.Contains("printed before the bug report"), "log.txt does not hold what was printed before F9");
+            Check(!log.Contains("printed during the bug report"), "log.txt goes on after F9");
 
             Tape tape = Tape.Load(Path.Combine(dir, "tape.json"));
             Check(tape.Entries.Count > 0, "the tape of the bug report is empty although a key was held");
