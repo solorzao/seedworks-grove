@@ -62,6 +62,78 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(set(re.search(r"^  (.+) \{ --title: 0px; --row: 0px; \}", small, re.M).group(1).split(", ")), keep)
         self.assertIn(".panel-top .btn, .decide button { scroll-margin: 10px; }", small)  # or the edge cuts their outline
 
+    def test_in_a_small_window_the_drawer_scrolls_as_a_whole(self):
+        """There its title takes half of it, so the title goes along with the text. Which of the two boxes scrolls, rolls()
+        says: whoever asked the sheet itself would lose the line that is being read."""
+        small = self.block("(max-height: 520px), (max-width: 480px)")
+        self.assertIn("  #drawer { overflow-y: auto; ", small)
+        self.assertIn("  .drawer-all { flex: 1 0 auto; overflow: visible; }", small)  # and fills it: a click under a short tab is no click beside the drawer
+        self.assertIn('\nconst rolls = () => getComputedStyle(sheet).overflowY === "auto" ? sheet : drawer;\n', self.page)
+        self.assertIn("sheet.contains(node) ? rolls() : null", self.made("intoView"))
+        keys = self.page.split('\ndrawer.addEventListener("keydown", ')[1].split("\n});\n")[0]
+        self.assertIn('!e.target.closest(".drawer-top") || rolls() === drawer) return;', keys)  # the rest is for the sheet alone
+        self.assertNotRegex(self.page.replace(keys, ""), r"\bsheet\.(?:scroll|client|offset|getB)")
+        # and Tab leads from the tabs to the beginning of the sheet, where the browser itself would show its middle
+        self.assertIn('if (rolls() === drawer && e.relatedTarget && e.target.matches("section:not(:active)")) '
+                      'e.target.scrollIntoView({ block: "start", behavior: "instant" });', self.page)
+
+    def test_in_a_narrow_window_the_drawer_is_as_wide_as_the_page(self):
+        """100vw is the scroll bar of the page too. Firefox cut that much off the beginning of every line."""
+        self.assertIn("  #drawer { width: 100%; border-left: 0; }", self.block("(max-width: 640px)"))
+
+    def test_nothing_jumps_when_a_drawer_or_a_panel_opens(self):
+        """The page keeps the room of its scroll bar then. The class that says there was one is the name of nothing else:
+        "bar" is the head of the page, and brought its padding along."""
+        self.assertIn("\nhtml.has-bar:has(dialog[open]) { scrollbar-gutter: stable; }\n", self.page)
+        self.assertIn('document.documentElement.classList.toggle("has-bar", innerWidth > document.documentElement.clientWidth);', self.made("over"))
+        self.assertEqual(self.page.count("has-bar"), 2)
+
+    def test_low_and_narrow_the_sky_is_only_words(self):
+        """Such as half the screen of a small laptop: else nothing of the card is seen but its buttons. And as the words then
+        stand on the hills, no tree stands there: each one has the colour --wood, or one of two names."""
+        self.assertIn("\n@media (max-height: 700px) and (max-width: 640px) { .trees, .hero .greet { display: none; } "
+                      ".words { padding-bottom: 12px; } .hills { --wood: transparent; } .firs { display: none; } }\n", self.page)
+        self.assertIn("  .hilltop { display: none; }", self.block("(max-width: 640px)"))
+        hills = self.page.split('<symbol id="hills"')[1].split("</symbol>")[0]
+        self.assertEqual(re.findall(r'<path class="(\w+)"', hills), ["firs", "hilltop"])
+
+    def test_the_sun_does_not_lie_under_the_words_in_the_corner(self):
+        """Those stand over the trees, and one tree is narrower than they are. Where there is no room beside them, there is
+        no sun."""
+        self.assertIn("\n.trees:not(:has(li + li)) { flex-grow: 99; max-width: 11.5rem; }\n", self.page)
+        self.assertIn("\n@container (max-width: 40px) { .scene:not(:has(li + li)) > .air > * { display: none; } }\n", self.page)
+        style, was = self.page.split("</style>")[0], ""
+        while style != was:
+            was, style = style, re.sub(r"(?<!:has)\([^()]*\)", "", style)
+        self.assertNotRegex(style, r":has\([^)]*:has\(")  # a browser drops a rule with one inside the other, and says nothing
+
+    def test_larger_letters_get_the_facts_over_the_buttons_in_time(self):
+        """How much room the facts need beside the buttons goes by the letters, so the style asks in rem. Where they do not
+        stand beside them, they stand over them."""
+        self.assertIn("\n@container (min-width: 49.4rem) {\n  .now-foot:has(> .decide + *) { grid-template-columns: ", self.page)
+        self.assertIn("\n@container (max-width: 49.39rem) { .now-foot > .weigh { order: -1; ", self.page)
+
+    def test_the_table_of_an_experiment_is_no_wider_than_it_has_to_be(self):
+        """Seven columns are usual, and the last ones are what was measured."""
+        self.assertIn("\n.results th, .results td { padding: 8px 8px 8px 0; ", self.page)
+        self.assertRegex(self.page, r"\n\.bar-of \{[^}]* min-width: 40px; \}")
+
+    def test_a_box_that_goes_on_says_so(self):
+        """Firefox shows no scroll bar until the mouse moves in the box. So there is a shade at the edge behind which there is
+        more. The cover before it moves with the text ("local"): it is as long as the shade and the empty room at the end."""
+        self.assertIn("\n.scroll { overflow-x: auto; background: linear-gradient(270deg, var(--card) 22px, transparent) 100% 0 / 36px 100% no-repeat local, "
+                      "radial-gradient(farthest-side at 100% 50%, var(--shade), transparent) calc(100% - 1px) 0 / 12px 100% no-repeat; ", self.page)
+        self.assertIn("\n.panel-all, .paper { --under: var(--card); background: linear-gradient(0deg, var(--under) 26px, transparent) 0 100% / 100% 40px no-repeat local, "
+                      "radial-gradient(farthest-side at 50% 100%, var(--shade), transparent) 0 100% / 100% 12px no-repeat, var(--under); ", self.page)
+        brief = re.search(r"\n\.paper \{ (--under: var\(--quiet\); [^}]*)\}", self.page).group(1)
+        self.assertIn(" padding: 14px 16px; ", brief)
+        self.assertNotIn("background", brief)  # one of its own would take the shade away
+
+    def test_in_contrast_colours_the_chosen_half_of_a_switch_stands_out(self):
+        """Windows puts its own colours in place of the page's. Without this both halves look alike."""
+        self.assertIn('  .switch button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }',
+                      self.block("(forced-colors: active)"))
+
     def test_every_icon_exists(self):
         made = set(re.findall(r'<symbol id="([\w-]+)"', self.page))
         used = set(re.findall(r'"(i-[a-z]+)"', self.page)) | set(re.findall(r'href="#([\w-]+)"', self.page)) | set(re.findall(r'(?:drawing|icon)\("([\w-]+)"', self.page))
@@ -102,6 +174,37 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('b.dataset.write = "";', self.page.split("\nfunction writer(")[1].split("\n")[0])
         self.assertEqual(len(re.findall(r'"button",|<button', self.page)), 1, "a button made without that rule")
         self.assertNotIn('".decide button"', self.page)  # the first one is Approve: a refusal never puts the focus there
+
+    def test_a_press_that_began_in_the_drawer_does_not_close_it(self):
+        """That is how text is selected: the mouse is let go beside the drawer."""
+        self.assertIn('d.addEventListener("mousedown", (e) => { d.beside = e.target === d; if (d.beside) e.preventDefault(); });', self.page)
+        self.assertIn('drawer.addEventListener("click", (e) => { if (e.target === drawer && drawer.beside && !sending) drawer.close(); });', self.page)
+
+    def test_the_ring_of_the_keys_is_seen_on_a_game(self):
+        """It lies inside, because the frame around a game cuts off what is outside of it."""
+        self.assertRegex(self.page, r"\n\.plot \{[^}]* overflow: clip; ")
+        self.assertIn("\n.game:focus-visible, .front:focus-visible { outline-offset: -4px; }", self.page)
+        self.assertIn("\n.game:focus-visible { border-radius: var(--r-lg); }", self.page)
+
+    def test_what_has_the_focus_does_not_lie_under_the_foot_of_the_card(self):
+        """The foot lies over the page, and with larger letters it is higher. The browser keeps as much of the page free as
+        the style says, and the style knows it from the foot of the one card that is open."""
+        self.assertIn(" scroll-padding: 16px 0 calc(var(--foot, 100px) + 3rem); }", self.page)
+        self.assertIn('documentElement.style.setProperty("--foot", target.isConnected && !target.matches(".still") ? target.offsetHeight + "px" : "")', self.page)
+        foot = self.made("foot")
+        self.assertLess(foot.index("footHigh.disconnect();"), foot.index("footHigh.observe(node);"))
+        # where the foot scrolls along it lies over nothing, and its height would be most of the window
+        self.assertIn("  html { scroll-padding-bottom: min(120px, 35vh); }", self.block("(max-height: 520px), (max-width: 480px)"))
+
+    def test_tab_leads_to_the_beginning_of_the_brief(self):
+        """There may be no room for all of it, and the browser itself would show its middle. Somebody who comes back from another
+        window finds the page where it was: the focus comes from no other node then."""
+        card = self.made("gateCard")
+        self.assertIn('if ((first || e.relatedTarget) && !paper.matches(":active")) paper.scrollIntoView('
+                      '{ block: paper.getBoundingClientRect().top < 0 ? "start" : "nearest", behavior: "instant" }); first = false; });', card)
+        # a gate without a brief: there the note is the first one, and it must not lie under the foot
+        self.assertIn('if ((first || e.relatedTarget) && !note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); first = false; });', card)
+        self.assertEqual(card.count("let first = true;"), 1)
 
     def test_it_asks_only_the_three_routes(self):
         self.assertEqual(set(re.findall(r"/api/\w+", self.page)), {"/api/studio", "/api/gate", "/api/request"})
@@ -695,6 +798,10 @@ class TestPageFile(unittest.TestCase):
     def section(self, name):
         """The lines that pick and draw one section of the page."""
         return self.page.split('\nsection("%s"' % name)[1].split("\n});\n")[0]
+
+    def block(self, when):
+        """The rules of the style for one kind of window."""
+        return self.page.split("\n@media %s {" % when)[1].split("\n}\n")[0]
 
     def test_the_page_goes_on_when_the_answer_does_not_come_or_cannot_be_shown(self):
         # Again only the lines: stop the server of a pretend studio and look at the page.
