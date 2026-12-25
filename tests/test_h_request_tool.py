@@ -1290,8 +1290,10 @@ class TicketRequestRefusalEventTests(ToolBase):
         rid = self.new()
         self.put("R-0002", {"id": "R-0007", "status": "approved", "ask": "x", "tickets": []})
         self.put("R-0003", {"id": "R-0003", "status": "approved", "ask": "x", "tickets": "T-0001"})
+        self.put("R-0004", {"id": "R-0004", "status": "approved", "ask": "x", "tickets": []})  # typed into the file by hand
         cases = ((rid, "is not an approved request"), ("../R-0001", "is not a request id"),
-                 ("R-0002", "holds request id"), ("R-0003", "is not"), ("R-0099", "is not an approved request"))
+                 ("R-0002", "holds request id"), ("R-0003", "is not"), ("R-0004", "`request.py approve` did not write that"),
+                 ("R-0099", "is not an approved request"))
         for n, (ref, needle) in enumerate(cases, 1):
             before = self.snapshot()
             with self.assertRaises(SystemExit) as cm:
@@ -1309,7 +1311,8 @@ class TicketRequestRefusalEventTests(ToolBase):
         self.assertEqual(self.events_of("ticket.created"), [])
 
     def test_allowed_link_emits_no_block(self):
-        self.put("R-0001", {"id": "R-0001", "status": "approved", "ask": "x", "tickets": []})
+        agreed = {"id": "R-0001", "status": "approved", "ask": "x", "tickets": []}
+        self.put("R-0001", dict(agreed, approved_content=request_schema.content_digest(agreed)))
         ticket.new_ticket(self.game, "Add two lights", request_ref="R-0001")
         ticket.new_ticket(self.game, "No request")
         self.assertEqual(self.events_of("control.blocked"), [])
