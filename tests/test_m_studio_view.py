@@ -492,6 +492,8 @@ class TestUnsaved(ViewBase):
     """The log is kept in git, but a click commits nothing."""
     def setUp(self):
         super().setUp()
+        for key in [k for k in os.environ if k.startswith("GIT_")]:  # git sets some for its hooks, and they name another repository
+            del os.environ[key]
         os.environ["GIT_CEILING_DIRECTORIES"] = str(self.tmp.parent)  # nor does a repository around the temp folder count
         self.clock = 0
         patch = mock.patch.object(studio_view.time, "monotonic", lambda: self.clock)
