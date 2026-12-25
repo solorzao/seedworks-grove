@@ -381,8 +381,9 @@ class ShellCase(Base):
         os.environ["CLAUDE_CODE_SESSION_ID"] = "s-1"
 
     def fill(self, command):
+        """The command with the folders of this run in it, in quotes where a blank is in their names, as one types them."""
         for name, path in (("{copy}", COPY), ("{out}", self.out.as_posix()), ("{studio}", self.root.as_posix())):
-            command = command.replace(name, path)
+            command = command.replace(name, '"%s"' % path if " " in path else path)
         return command.replace("{{", "{").replace("}}", "}")
 
     def payload(self, command, who="person", where="studio", **more):
@@ -738,7 +739,7 @@ class HookTests(ShellCase):
         code, _, err = said("rm 'tests/Gr\u00f6\u00dfe \u4e16.cs'", "builder")
         self.assertEqual(code, 2)
         self.assertIn("Gr\u00f6\u00dfe \u4e16.cs", err)
-        code, out, _ = said("python {0}/tools/ticket.py new --title 'Gr\u00f6\u00dfe \u4e16'".format(self.root.as_posix()), "qa")
+        code, out, _ = said(self.fill("python {studio}/tools/ticket.py new --title 'Gr\u00f6\u00dfe \u4e16'"), "qa")
         self.assertEqual(code, 0)
         self.assertTrue(json.loads(out)["hookSpecificOutput"]["updatedInput"]["command"].endswith(" --as qa/T-0001 new --title 'Gr\u00f6\u00dfe \u4e16'"))
 
