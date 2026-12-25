@@ -671,7 +671,7 @@ def _ansi(m):
 
 FOLDER = object()  # among World.files: a folder that the command itself made
 WORLDS = 12  # how many ways through a command are followed side by side
-VALUES = 5000  # how often the body of a loop is followed, each time with its own value
+VALUES = 3000  # how often the bodies of loops are followed, each time with their own value
 NUMBERS = ("?", "$", "!", "#", "RANDOM", "SECONDS", "LINENO", "UID", "EUID", "PPID", "BASHPID", "EPOCHSECONDS", "SRANDOM", "COLUMNS")
 DEVICES = re.compile(r"/dev/(?!shm/)|(?i:(?:.*/)?(?:nul|con|aux|prn))\Z")
 MSYS = re.compile(r"/(?:cygdrive/)?([A-Za-z])(?=/|\Z)")
@@ -809,6 +809,7 @@ class Reader:
         self.pipes = 0
         self.asked = 0  # how often git was asked
         self.seen = 0  # how many files were passed in looking into folders
+        self.turns = 0  # how often the body of a loop was followed, all loops together
         self.running = []  # programs of Python that are followed now, one within the other
         self.guess = False  # following something that perhaps never runs: a write to an unknown place does not count
         self.heard = False  # something reads what is printed now, so it is worth finding out
@@ -1010,8 +1011,9 @@ class Reader:
 
     def rounds(self, body, worlds, stdin, values, setter):
         """The body of a loop, once for each value."""
-        if len(values) > VALUES:
-            values = values[:VALUES] + [ANY]
+        self.turns += len(values)
+        if self.turns > VALUES:  # all loops together: one in the other makes many
+            values = values[:max(5, VALUES - self.turns + len(values))] + [ANY]
         if not values:  # it may be that the list was read wrongly: look at the body all the same
             before, self.guess = self.guess, True
             for world in worlds:
@@ -1701,9 +1703,14 @@ class Programs(Reader):
         tmux, args = call.name == "tmux", call.args
         while tmux and args and (args[0][:1] == "-" or not re.match("new|split|respawn|send", args[0])):  # tmux -L name kill-server
             args = args[2 if args[0] in ("-L", "-S", "-f") else 1:]
-        words = [w for w in behind(args[tmux:], "csnxyteFlSTph") if w not in ("Enter", "C-m")]
-        return "" if not words else self.process(words, call.world, None) if len(words) > 1 else self.p_shell(
-            Call("bash", [arg(call.name), arg("-c")] + words, call.world, None))
+        words, known = [w for w in behind(args[tmux:], "csnxyteFlSTph") if w not in ("Enter", "C-m")], len(self.trouble)
+        if len(words) > 1:
+            self.process(words, call.world, None)
+        elif words:
+            self.p_shell(Call("bash", [arg(call.name), arg("-c")] + words, call.world, None))
+        if args[:1] and args[0][:4] == "send":  # keys may be meant for any program, and need not be a command
+            del self.trouble[known:]
+        return ""
 
     def p_command(self, call):
         if call.args[:1] == ["-v"]:
@@ -2461,6 +2468,7 @@ class Repository(Programs):
 
 # ---------------------------------------------------------------- programs written into a command
 
+BEHIND = re.compile(r"\s*[$\w.]+\s*[+.]\s*(['\"`])([^'\"`\n]{1,300})\1")  # a name and, joined to it, a text
 QUOTED = re.compile(r"(?s)\"((?:[^\"\\\n]|\\.)*)\"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`")
 PATHLIKE = re.compile(r"(?:[A-Za-z]:)?[\w.~@+\ue000-\ue005 -]*(?:[/\\][\w.~@+\ue000-\ue005 -]*)*")
 # Calls that write, move or delete in JavaScript, Ruby, Perl, PHP and Lua. Behind each stand the files, or the way to open one.
@@ -2472,7 +2480,7 @@ CHANGES = re.compile(
 _TEXT = r"(?:\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\$]|\\.)*`)"  # one in quotes
 _HELD = re.compile(r"(?<![\w.])([$@]?[A-Za-z_]\w*)\s*=\s*(%s)(?=\s*(?:[;,)\n]|\Z))" % _TEXT)  # const p = 'a/b';
 _NAMED = re.compile(_TEXT + r"|`(?:[^`\\]|\\.)*`|(?<![\w.$@])([$@]?[A-Za-z_]\w*)(?!\w|\s*=[^=])")
-_JOINED = re.compile(r"(\b(?:path|File|posix)\.(?:join|resolve)\(\s*)?(%s)\s*(,|\+|\.)\s*(%s)" % (_TEXT, _TEXT))
+_JOINED = re.compile(r"((?:\b(?:path|File|posix)|\brequire\(@\))\.(?:join|resolve)\(\s*)(@)\s*,\s*(@)|(@)\s*[+.]\s*(@)|@|`(?:[^`\\]|\\.)*`".replace("@", _TEXT))
 SHELLS = re.compile(r"\b(?:execSync|exec|system|spawnSync|spawn|shell_exec|passthru|popen|os\.execute|execFileSync)\s*[( ]\s*")
 
 
@@ -2587,7 +2595,9 @@ class Inline(Repository):
             elif given and not m.group("both"):
                 self.write(given[0], world, "gone" if re.search("unlink|rm|delete|remove", verb) else "write", self.folder(given[0], world))
             else:
-                blind = True
+                blind, behind = True, BEHIND.match(text, m.end())
+                if behind and m.group("one"):  # d + "/tests/a.cs" is judged as if d were here
+                    self.write(behind.group(2).lstrip("/"), world)
         for m in SHELLS.finditer(text):
             given = self.literals(text, m.end())
             if len(given) > 1 and (" " not in given[0] or re.match(r"[^\[;\n]*,\s*\[", text[m.end():])):  # a program and its arguments
@@ -2612,8 +2622,8 @@ class Inline(Repository):
                     v.group(1) or v.group(2), " %s " % v.group())[1:-1], m.group())
 
             def join(m):
-                between = "/" if m.group(1) and m.group(3) == "," else "" if m.group(3) != "," else None
-                return m.group() if between is None else (m.group(1) or "") + m.group(2)[:-1] + between + m.group(4)[1:-1] + m.group(2)[0]
+                start, a, b, c, d = m.groups()
+                return start + a[:-1] + "/" + b[1:-1] + a[0] if start else c[:-1] + d[1:-1] + c[0] if c else m.group()
             text = re.sub(r"[\w.]+\.(?:join|resolve)\(\s*(%s)\s*\)" % _TEXT, r"\1", _JOINED.sub(join, _NAMED.sub(put, text) if held else text))
             if text == before:
                 break
@@ -2917,6 +2927,11 @@ class Python:
             return {"sys.argv": list(self.argv), "sys.path": [self.parent(self.argv[0])]}.get(owner + "." + name, Dotted(owner + "." + name))
         if not isinstance(owner, str):
             return None
+        if name == "parents":
+            ups = [self.parent(owner)]
+            while self.parent(ups[-1]) != ups[-1] and len(ups) < DEEPEST:
+                ups.append(self.parent(ups[-1]))
+            return ups
         whole = base(self.reader.slashes(owner)).replace(ANY, PART)
         stem, dot, end = whole.rpartition(".")
         return {"name": whole, "stem": stem or whole, "suffix": dot + end if stem else "", "parent": self.parent(owner), "path": str(owner),

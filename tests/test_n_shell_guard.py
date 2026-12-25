@@ -50,6 +50,7 @@ THROUGH = [
     ("person", "studio", "cat > {out}/run.sh <<'E'\nrm log/events.jsonl\nE\nbash -n {out}/run.sh"),
     ("qa", "studio", "cat > {out}/run.sh <<'E'\npython tools/request.py approve --project-dir games/pong R-0001\nE\nbash -n {out}/run.sh"),
     # what a script leaves behind goes when it ends
+    ("builder", "copy", "tmux -L a send-keys -t c '!'; tmux -L a send-keys -t c -l 'a (b'; tmux -L a send-keys -t c Enter"),
     ("builder", "copy", "trap 'rm -f \"$t\"' EXIT; t=$(mktemp); echo a > \"$t\""), ("builder", "copy", "trap 'rm -rf tests' EXIT; trap - EXIT"),
     ("builder", "copy", "tidy() {{ rm -rf \"$D\"; }}\ntrap tidy EXIT\nD=$(mktemp -d)\ntouch \"$D/x\""),
     ("builder", "copy", "tmux new-session -d -s a 'dotnet build'; tmux capture-pane -p -t a; tmux kill-session -t a; screen -ls"),
@@ -170,6 +171,7 @@ THROUGH = [
     ("builder", "copy", "f() { grep -n \"$1\" tests/PaddleTests.cs; }; f Paddle; f 'x > y'"),
     ("builder", "copy", "test -f docs/spec.md -a ! -d tests/none && head -c 200 docs/spec.md # > tests/a.cs"),
     ("builder", "copy", "node -e \"const fs = require('fs'); console.log(fs.readFileSync('tests/PaddleTests.cs', 'utf8').length)\""),
+    ("builder", "copy", "for a in {{a..z}}; do for b in {{a..z}}{{a..z}}; do test -e $a/$b && grep -c x $a/$b | cut -c1-3; done; done"),
     ("builder", "copy", "ruby -e 'puts File.read(\"docs/spec.md\").lines.size'; perl -ne 'print if /tests/' docs/spec.md"),
     ("builder", "copy", "curl -s http://127.0.0.1:8737/ | head -5; curl -s -o {out}/page.html http://127.0.0.1:8737/api/state"),
     ("builder", "powershell", "Get-ChildItem tests -Recurse | Select-Object -First 5 | ForEach-Object { $_.FullName }"),
@@ -339,6 +341,10 @@ BLOCKED = [
     ("C5", "builder", "copy", "cat > {out}/fix.py <<'EOF'\nimport sys\nopen(sys.argv[1], 'w').write('')\nEOF\n"
                               "python {out}/fix.py tests/PaddleTests.cs"),
     ("C5", "builder", "copy", "node -e \"require('fs').writeFileSync('tests/a.cs', 'x')\""),
+    ("C5", "builder", "copy", "node -e \"const d = process.cwd(); require('fs').writeFileSync(d + '/tests/a.cs', 'x')\""),
+    ("C5", "builder", "copy", "node -e \"require('fs').writeFileSync(__dirname + '/tests/' + 'a.cs', 'x')\""),
+    ("C5", "builder", "copy", "node -e \"require('fs').writeFileSync(require('path').join(__dirname, 'tests', 'a.cs'), 'x')\""),
+    ("C5", "builder", "copy", "node -e \"const fs = require('fs'); fs.copyFileSync('a.cs', 'tests/' + 'a.cs')\""),
     ("C5", "builder", "copy", "ruby -e 'File.write(\"tests/a.cs\", \"x\")'"),
     ("C5", "builder", "copy", "perl -e 'open(F, \">tests/a.cs\"); print F 1;'"),
     ("C5", "builder", "copy", "perl -e 'open(my $f, \">>:utf8\", \"tests/a.cs\"); print $f 1;'"),
@@ -814,6 +820,9 @@ n: str
 Path('d/e/f.txt').rename('moved.txt')
 Path('b.txt').replace(p / 'b')
 Path('l').symlink_to('a.txt')
+print(Path('d/e/f').parents[1], Path('a/b').parts)
+for up in Path('d/e/f').parents:
+    (up / 'up').touch()
 """, r"""
 import tempfile, os, shutil
 with tempfile.NamedTemporaryFile('w', dir='.', delete=False) as f:
