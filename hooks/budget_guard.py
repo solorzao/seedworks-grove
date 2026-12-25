@@ -38,14 +38,14 @@ BLOCK = 1 << 18  # bytes of the trace that are read at a time
 UNKNOWN = "\0"  # stands in a word for what only the shell knows, such as $NAME. No path and no ticket has this sign
 
 # A plain command line, for each shell: what may stand between two words, the pieces a word is made of, and what double
-# quotes leave to the shell. A pipe, a redirect, a wildcard, a bracket, a variable outside of quotes and anything that the
-# shell would run inside of them ($(...), `...`) is not in here, so a line with one of these is not read. The one exception is a
-# text of several lines, as agents hand it over: the here-document that `cat` reads, and PowerShell's here-string. No line of
-# the text may begin with the word that ends it: Bash ends it there too when a ) comes behind.
+# quotes leave to the shell. A pipe, a redirect (but for 2>&1), a wildcard, a bracket, a variable outside of quotes and
+# anything that the shell would run inside of them ($(...), `...`) is not in here, so a line with one of these is not read. The
+# one exception is a text of several lines, as agents hand it over: the here-document that `cat` reads, and PowerShell's
+# here-string. No line of the text may begin with the word that ends it: Bash ends it there too when a ) comes behind.
 SHELLS = {
     "Bash": (r"(?:[ \t]|\\\n)+|\#[^\r\n]*|2>&1(?=[ \t\n;&]|\Z)", r"""
         (?P<bare>[\w.,:=+@%/^-]+) | \\(?P<sign>[^\r\n]) | '(?P<single>[^']*)'
-      | "\$\(cat[ ]?<<[ ]?'(?P<end>\w+)'\n(?P<here>(?:(?!(?P=end)).*\n)*)(?P=end)\n\s*\)"
+      | "\$\(cat[ ]?<<[ ]?'(?P<end>\w+)'\n(?P<here>(?:(?!(?P=end)).*\n)*)(?P=end)\n[ \t\n]*\)"
       | "(?P<double>(?:[^"\\`$]|\\[\s\S]|\$(?![({\[]))*)" """, r'\\([$`"\\])|\\\n|\$'),
     "PowerShell": (r"(?:[ \t]|`\n)+|\#[^\r\n]*|2>&1(?=[ \t\n;&]|\Z)", r"""
         (?P<bare>(?!~)[\w.:=+/\\~^-]+) | '(?P<single>(?:[^'\u2018-\u201b]|'')*)'
@@ -120,7 +120,7 @@ def commands_in(line, shell):
     commands, at = [[]], 0
     while at < len(line):
         gap = between.match(line, at)
-        if gap:
+        if gap and (commands[-1] or gap.group() != "2>&1"):  # in front, PowerShell takes that for the name of a program
             at = gap.end()
             continue
         if line.startswith(("&&", ";", "\n"), at):
@@ -142,7 +142,7 @@ def is_tool(path, name):
     """True if path is this studio's own tools/<name>. Another file of that name could do anything."""
     try:
         same = {os.path.normcase(os.path.realpath(p)) for p in (path, STUDIO_HOME / "tools" / name)}
-    except (OSError, ValueError):  # ValueError: UNKNOWN is in it
+    except Exception:  # ValueError: UNKNOWN is in it
         return False
     return len(same) == 1
 
@@ -187,7 +187,7 @@ def only_ends_the_work(payload, ticket):
 
 def main():
     import factory_common as fc
-    raw = sys.stdin.buffer.read()  # bytes: Windows reads text in its own code page, and stops at a sign that it lacks
+    raw = sys.stdin.buffer.read().decode("utf-8-sig", "replace")  # as text, Windows would read it in its own code page
     payload = json.loads(raw) if raw.strip() else {}
     who = fc.asker(payload)
     ticket, project = who.ticket, who.project
@@ -204,6 +204,7 @@ def main():
         # it counts for the ticket, so breaking game.json for a while does not hide calls.
         if project != "studio" and ev.get("project") not in (project, None, "studio"):
             continue
+        # What QA, the reviewer or the person did for the ticket is not the builder's.
         if not a_session and ev.get("actor") != "builder":
             continue
         used += 1
@@ -218,8 +219,11 @@ def main():
            "and ask the human to split the ticket or raise budgets.tool_calls_per_ticket "
            "in studio.json." % (ticket, used, cap, go, ticket, go, ticket))
     # The block is decided. Nothing below may undo it.
+    try:  # the message may name a folder that Windows' own code page cannot write
+        sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
+    except Exception:
+        pass
     try:
-        sys.stderr.reconfigure(encoding="utf-8")  # the message may name a folder that Windows' code page cannot write
         sys.stderr.write("BLOCKED [C14] %s\n" % msg)
     except Exception:
         pass

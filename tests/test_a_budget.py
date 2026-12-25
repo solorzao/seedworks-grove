@@ -192,20 +192,22 @@ class AfterTheCapTests(AgentBase):
             "PYTHONPATH=x python tools/ticket.py move --project-dir games/pong T-0001 blocked",
             "python $TOOL move --project-dir games/pong T-0001 blocked",
             'python "$TOOL" move --project-dir games/pong T-0001 blocked',
-            "bash -c 'python tools/ticket.py move --project-dir games/pong T-0001 blocked'"]
+            "bash -c 'python tools/ticket.py move --project-dir games/pong T-0001 blocked'",
+            "python tools/ticket.py move --project-dir games/pong T-0001 blocked ''2>&1"]  # the word 2
             + ["python tools/ticket.py move --project-dir games/pong T-0001 blocked" + more for more in (
                 " && ls", "; ls", "\nls", " & ls", " | sh", " || ls", " > x", " >> x", " < x", " 2>x", " $(ls)", " `ls`", " <(ls)", " &", " {a,b}", " *",
                 " extra", "\r ls")]
             + ["python tools/worktree.py save --project-dir games/pong T-0001 -m " + said for said in (
                 '"$(ls)"', '"`ls`"', '"${x:=y}"', '"$[1+1]"', "$x", "$'a'", '"open', "'open", '"a" ls | sh', '"a"$(ls)', "a\\",
                 '"$(cat <<EOF\n$(ls)\nEOF\n)"',  # the shell reads this text
-                '"$(cat <<\'EOF\'\na\nEOF\nls)"', '"$(cat <<\'EOF\'\na\nEOF\n)" ; ls',
+                '"$(cat <<\'EOF\'\na\nEOF\nls)"', '"$(cat <<\'EOF\'\na\nEOF\n\u00a0)"', '"$(cat <<\'EOF\'\na\nEOF\n)" ; ls',
                 '"$(cat <<\'EOF\'\na\nEOF)"; ls "$(cat <<\'EOF\'\nb\nEOF\n)"',  # bash ends the text at EOF)
                 '"$(cat x <<\'EOF\'\na\nEOF\n)"')],
         "PowerShell": [
             "dir", "", "git commit -m a",
             "cd ~/..; python tools/ticket.py move --project-dir games/pong T-0001 blocked",
             "& python tools/ticket.py move --project-dir games/pong T-0001 blocked",
+            "2>&1 python tools/ticket.py move --project-dir games/pong T-0001 blocked",  # that would be a program's name
             "$x = 1; python tools/ticket.py move --project-dir games/pong T-0001 blocked"]
             + ["python tools/ticket.py move --project-dir games/pong T-0001 blocked" + more for more in (
                 "; dir", " | iex", " > x", " $(dir)", " (dir)", " @x", " --% x", "\ndir", " && dir", " {dir}", " a,b")]

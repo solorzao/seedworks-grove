@@ -1,11 +1,12 @@
 """Hook: write one event per tool call / agent start / agent stop to the trace.
 
 Control: C16 Event log.  Principle: P5 Everything leaves evidence.
-Registered in .claude/settings.json for PostToolUse, SubagentStart, SubagentStop and Stop.
-Reads the hook JSON on stdin. Never blocks, never prints and never crashes: exit 0 always.
+Registered in .claude/settings.json for PostToolUse, PostToolUseFailure, SubagentStart, SubagentStop
+and Stop. Reads the hook JSON on stdin. Never blocks, never prints and never crashes: exit 0 always.
 
 - PostToolUse gives `tool.used`; C14 (hooks/budget_guard.py) counts these. PostToolUseFailure gives the
-  same with data.failed: Claude Code has that event of its own for a call that failed.
+  same with data.failed. Claude Code starts that one instead when a call failed, also for a command
+  that ended with an error, and a builder that goes in circles makes many of those.
 - SubagentStart gives `agent.started`, SubagentStop `agent.stopped`, each for that very agent.
 - Stop gives `agent.stopped` for the conversation itself: it came to the end of a turn.
 
@@ -54,7 +55,7 @@ def whole(text):
 
 def main():
     import factory_common as fc
-    raw = sys.stdin.buffer.read()  # bytes: Windows reads text in its own code page, and stops at a sign that it lacks
+    raw = sys.stdin.buffer.read().decode("utf-8-sig", "replace")  # as text, Windows would read it in its own code page
     payload = json.loads(raw) if raw.strip() else {}
     event_name = payload.get("hook_event_name", "")
     tool_input = payload.get("tool_input") or {}
