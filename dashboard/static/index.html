@@ -1262,6 +1262,7 @@ function render() {
   views.forEach((view, i) => keep(view, read[i]));
   showDrawer();
   drawnFor = shownNow();
+  fresh = false;  // it was for this drawing alone: left up, it would let the next news exchange the open card without a word
   looked();
   syncWrites();
 }
@@ -1311,10 +1312,11 @@ async function poll() {
     if (live) { trouble = "The page could not show the server's answer: " + e.message + ". Load the page again."; again = ""; }
     live = false;
     showConnection(trouble, again);
+  } finally {  // first of all the next look: whatever goes wrong here, the page does not stand still
+    asking = false;
+    if (askAgain) { askAgain = false; poll(); } else timer = setTimeout(poll, 3000);
+    syncWrites();
   }
-  syncWrites();
-  asking = false;
-  if (askAgain) { askAgain = false; poll(); } else timer = setTimeout(poll, 3000);
 }
 function showConnection(trouble, again) {
   const box = byId("conn"), lost = box.classList.contains("lost"), place = reading(PAGE);
@@ -1428,7 +1430,7 @@ function openPanel(from, title, under, ...body) {
   const h = heading("panel", title);
   panel.replaceChildren(el("div", "panel-all",
     el("div", "panel-top", el("div", "", h, under ? el("p", "f", under) : null), button("btn small", "panel/close", () => panel.close(), "Close")),
-    el("div", "panel-body", ...body)));
+    el("div", "panel-body", ...body)), byId("live"));  // an open panel is drawn anew too, and has the spoken line in it
   if (!panel.open) over(panel);
   h.focus({ preventScroll: true });  // the box that scrolls would take it otherwise
   panel.firstChild.tabIndex = -1;  // a click on plain text gives it the focus: from the panel itself, Page Down and Space move nothing
@@ -1508,7 +1510,17 @@ function commandButton(cls, key, label, name, slug, what) {  // what: the part, 
 }
 
 // ==== deciding: the person's own click, and never an agent's ====
-const drafts = {};  // notes typed but not sent, by gate and by its last decision: a gate that is asked for again starts with an empty one
+/* Notes typed but not sent, by gate and by its last decision: a gate that is asked for again starts with an empty one. The
+   browser keeps the newest twenty, so they are still there when the page is loaded again. */
+const NOTES = "seedworks-grove/notes";
+let drafts = {};
+try { drafts = Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(NOTES))).filter(([, text]) => typeof text === "string")); } catch (e) { /* there is none, or it may not be kept: then a note lasts as long as the page */ }
+function keepNote(key, text) {
+  delete drafts[key];
+  if (text) drafts[key] = text;  // the newest stands last
+  drafts = Object.fromEntries(Object.entries(drafts).slice(-20));
+  try { localStorage.setItem(NOTES, JSON.stringify(drafts)); } catch (e) { /* see above */ }
+}
 /* A decision is made on the open card of the path, or in the panel. Each holds .decide, .answer and what goes once it is decided. */
 const onCard = () => document.querySelector("#waiting .now"), onPanel = () => panel;
 /* title and text say what was decided, once it is; text(answer) may use the server's words. next(answer), if any, is how to go on. */
@@ -1531,9 +1543,9 @@ async function send(route, body, { title, text, next, where }) {
   clearTimeout(slow);
   sending = false;
   syncWrites();
-  const good = status === 200 && answer.ok, bad = status === 0 || status === 200 ? "The dashboard server did not answer. It is not known whether anything changed. Look at it again when the page is connected."
+  const good = status === 200 && answer.ok, bad = status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. If it still waits for you when the page is connected again, it did not: decide once more."
     : answer.reason ? answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "") : status === 504 ? "It is not known whether anything changed. Look at the request."
-    : (status >= 500 ? "Something went wrong: " : "This was refused: ") + (answer.error || "no reason was given").replace(/\.?$/, ".");
+    : (status >= 500 ? "That did not work. " + (where === onCard ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. If it says the same again, show this to Claude Code: " : "This was refused: ") + (answer.error || "no reason was given").replace(/\.?$/, ".");  // the card goes when the record has the decision after all, and a panel stays
   const after = good && next ? () => next(answer) : null;  // made anew each time it is drawn: what stands on a card can stand there only once
   if (good && where === onCard) { settle(title, text(answer), after); poll(); return; }  // before the next look at the server, which finds the item gone
   if (where === onCard && (status === 0 || status === 200 || status >= 500)) doubt = { key: open, title, next, at: began };  // it may be written down all the same: the next look at the server tells
@@ -1575,12 +1587,16 @@ const stateChip = (r) => chip(...STATE_CHIP[r.state], capital(r.state));
 const settled = (r) => r.state === "done for this stage";
 
 // ==== the cards ====
+/* A time on a card. The card stays as it was read, but what was "at 14:20" is "yesterday, 14:20" the next day. So the
+   element keeps how it is said, and onTime() has it said again. */
+const timed = (cls, say) => { const node = el("span", "timed " + cls, say()); node.say = say; return node; };
+const onTime = (card) => { for (const t of card.querySelectorAll(".timed")) if (t.textContent !== t.say()) t.textContent = t.say(); return card; };
 /* A card says the same things in the same places, whatever it is about: what it is, what was checked and what was not,
    how to try it, and at its foot what to press. */
 function band(s, since, ...sub) {
   const h = heading("now", s.title);
   h.className = "title";
-  return el("header", "band with-tree", el("div", "kind", icon(s.icon, 18), s.kind, s.game ? own(short(s.game, 44)) : null, since ? el("span", "since num", since) : null), h, sub, s.plant || treeOf(s.slug));
+  return el("header", "band with-tree", el("div", "kind", icon(s.icon, 18), s.kind, s.game ? own(short(s.game, 44)) : null, since ? timed("since num", since) : null), h, sub, s.plant || treeOf(s.slug));
 }
 /* The foot of the card stays in sight while the card is read. When a question comes in place of a button, the second
    press of a double click may land beside it: that one takes the focus from nobody. */
@@ -1645,20 +1661,22 @@ function gateCard({ w, shows }) {
   paper.tabIndex = 0;
   paper.setAttribute("role", "region");
   paper.setAttribute("aria-label", "The gate brief");
-  const note = el("textarea");
+  const note = el("textarea"), full = el("small", "", "It is full."), filled = () => { full.hidden = note.value.length < note.maxLength; };  // the browser cuts what is longer, and says nothing
   note.id = "note";
-  note.maxLength = 2000;
+  note.key = key;
+  note.maxLength = 5000;
   note.value = drafts[key] || "";
+  filled();
   note.addEventListener("focus", () => { if (!note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); });  // for a text box the browser itself only shows the line with the caret
-  note.addEventListener("input", () => { drafts[key] = note.value; });
-  const label = el("label", "", el("h3", "", "A note, if you want to leave one"));
+  note.addEventListener("input", () => { keepNote(key, note.value); filled(); });
+  const label = el("label", "", el("h3", "split", "A note, if you want to leave one", full));
   label.htmlFor = "note";
   const n = stageNumber(gate), nth = "stage " + n, play = g && !g.problem && gate !== "concept" ? COMMANDS.play(slug)[2] : null;
   const SAID = { approve: ["You approved " + nth, "You approved it."], reject: ["You sent back " + nth, "You sent it back."], kill: ["You stopped the game", "You stopped the game."] };
   const after = (decision) => decision === "reject" ? "\nNothing changes by itself. Tell Claude Code, opened in the studio folder, what should be different, and ask for this gate again after that."
     : decision === "kill" && (agentsOn(slug).length || goingOn(slug)) ? "\nClaude Code may still be at work on it. It stops only when you tell it to, there." : "";
   const decide = (decision) => unchanged(find, shown, () => drawAnew(w)) && send("/api/gate", { project: slug, gate, decision, seen: w.seen, note: note.value },
-    { title: SAID[decision][0], text: () => { delete drafts[key]; return SAID[decision][1] + " It is written down." + after(decision); }, where: onCard });
+    { title: SAID[decision][0], text: () => SAID[decision][1] + " It is written down." + after(decision), where: onCard });
   const facts = weigh(s, gate), clear = facts.every(([ok]) => ok), row = el("div", "decide");
   const ask = () => row.replaceChildren(
     meaning(writer("btn" + (clear ? " yes" : ""), "gate/approve", "Approve", () => decide("approve")), "Stage " + n + " is done"),
@@ -1674,9 +1692,9 @@ function gateCard({ w, shows }) {
   const against = el("ul", "weigh", facts.map(([ok, words]) => tick(ok, words)), tick(null, "Is it fun? You say"));
   against.setAttribute("aria-label", "What speaks for it and what against it");
   const controls = s ? s.checks.controls : [], name = (c) => wordsFor(ASKS, c.id, capital(c.name)), old = controls.filter((c) => outOfDate(s, c)), ran = controls.filter((c) => c.status === "pass" && !old.includes(c)), bad = controls.filter((c) => c.status === "fail"), not = controls.filter((c) => !ran.includes(c) && !bad.includes(c) && !old.includes(c));
-  const at = controls.map((c) => c.ts).sort().pop(), needed = rows.filter((r) => r.needed === "yes"), bugs = s ? s.checks.bugs : 0, damage = (words) => el("p", "small", words, " ", button("link small", "paste/map/" + slug, (e) => mendPanel(e.currentTarget, slug), "What to paste"));
+  const at = controls.map((c) => c.ts).filter(Boolean).sort()[0], needed = rows.filter((r) => r.needed === "yes"), bugs = s ? s.checks.bugs : 0, damage = (words) => el("p", "small", words, " ", button("link small", "paste/map/" + slug, (e) => mendPanel(e.currentTarget, slug), "What to paste"));
   return [
-    band(gateStop(w), w.ts ? "waiting since " + when(w.ts) : "", el("p", "sub", listed(slug) ? stageTitle(gate) + "." : "")),
+    band(gateStop(w), w.ts ? () => "waiting since " + when(w.ts) : "", el("p", "sub", listed(slug) ? stageTitle(gate) + "." : "")),
     el("div", "now-body",
       el("div", "col",
         listed(slug) ? null : el("p", "said bad", "The studio has no game with the short name \u201c", own(slug), "\u201d, so a decision here reaches no game."),
@@ -1685,9 +1703,9 @@ function gateCard({ w, shows }) {
         listed(slug) ? part("The brief", brief ? paper : el("p", "soft", s ? "There is no brief at docs/gates/" + gate + "-brief.md in the game's folder." :
           "The files of this game cannot be read, so its brief and the parts of this stage cannot be shown.")) : null),
       s ? el("div", "col",
-        seenBox("Checked", at ? "last run " + atTime(at) : "", [bad.map((c) => tick(false, name(c), el("small", "f", "Failed: " + checkSays(c)))), bugs ? tick(false, plural(bugs, "open bug"), openBugs(s).map((words) => el("small", "f", words))) : null,
+        seenBox("Checked", at ? timed("", () => "last run " + atTime(at)) : "", [bad.map((c) => tick(false, name(c), el("small", "f", "Failed: " + checkSays(c)))), bugs ? tick(false, plural(bugs, "open bug"), openBugs(s).map((words) => el("small", "f", words))) : null,
           ran.length > 2 ? tick(true, (ran.length === controls.length ? "All " : "") + ran.length + " checks passed", el("small", "", ran.map(name).join(". ") + ".")) : ran.map((c) => tick(true, name(c)))],
-          [old.map((c) => tick(null, name(c), el("small", "", "Passed " + atTime(c.ts) + ", but a file is damaged now."))),
+          [old.map((c) => tick(null, name(c), el("small", "", timed("", () => "Passed " + atTime(c.ts)), ", but a file is damaged now."))),
             not.map((c) => tick(null, name(c), c.status === "skipped" ? el("small", "f", "Skipped: " + checkSays(c)) : null)), tick(null, el("b", "", "Whether it is fun."), " No check can say that. You can.")], "Nothing on this computer yet."),
         s.map.problems.length ? part("The parts of this stage", damage("They cannot be shown, because the map of this game is damaged. So nobody can see here what is still open."))
           : rows.length ? el("section", "", el("h3", "split", "The parts of this stage", needed.length ? el("small", "num", needed.filter(settled).length + " of " + needed.length + " needed done") : null),
@@ -1767,7 +1785,7 @@ function requestCard({ w, shows }) {
   const slug = w.game, r = requestOf(slug, w.id), s = stateOf(slug), about = s.map.rows.find((x) => x.id === r.part), p = requestParts(slug, r);
   const find = () => { const now = waits("request", slug, w.id); return now && requestStop(now).shows; }, shown = JSON.stringify(shows);
   return [
-    band(requestStop(w), w.ts ? "written " + atTime(w.ts) : "", el("div", "sub", longText("p", "", r.ask, "ask/now/" + r.id, "\u201c", "\u201d")), about ? el("p", "about small", "For the part: " + about.title) : null),
+    band(requestStop(w), w.ts ? () => "written " + atTime(w.ts) : "", el("div", "sub", longText("p", "", r.ask, "ask/now/" + r.id, "\u201c", "\u201d")), about ? el("p", "about small", "For the part: " + about.title) : null),
     el("div", "now-body",
       el("div", "col", p.goal, p.choice, p.ruled, p.answers),
       el("div", "col",
@@ -1813,7 +1831,7 @@ function differs(t, variant) {
 function experimentCard({ w }) {
   const slug = w.game, id = w.id, x = experimentOf(slug, id), some = x.shortlist.length > 0;
   return [
-    band(experimentStop(w), x.ran ? "ran " + atTime(x.ran) : "", el("div", "sub", longText("p", "", x.question, "question/now/" + id))),
+    band(experimentStop(w), x.ran ? () => "ran " + atTime(x.ran) : "", el("div", "sub", longText("p", "", x.question, "question/now/" + id))),
     el("div", "now-body",
       some ? el("div", "wide", part("Play each one", el("ol", "versions", x.shortlist.map((v) => el("li", "", el("p", "", el("b", "", "Version " + v), differs(x.table, v).length ? el("span", "f", differs(x.table, v).join(", ")) : null),
         command(...withFolder("/playtest", slug, "experiment " + id + " " + v), "Copy " + v)))), el("p", "soft small f", "One at a time. " + pasteIt() + " A small yellow tag in the corner of the game says which version you are playing."))) : null,
@@ -1878,7 +1896,7 @@ function buildCard(stop) {
   const { slug, left, tickets, list, quiet, lost, asks } = stop, [, happens, build] = COMMANDS[left.length ? "go-on" : "build"](slug, tickets), most = list.length > 9 ? 8 : 9, some = left.length < list.length, it = left.length === 1 ? "it" : "them";
   return [
     band(stop, "", asks.length ? el("p", "sub f clamp", asks.join(", ")) : null, el("p", asks.length ? "about small" : "sub", quiet ? whoIsOn(slug) + " at work on this game now. " + mayNot(slug, "these") + "."
-      : lost ? "Nothing was heard of an agent here since " + when(lost) + ". Look into Claude Code first: perhaps it waits for your answer." : "Nobody is at work on this game. These tickets wait until you say so.")),
+      : lost ? ["Nothing was heard of an agent here since ", timed("", () => when(lost)), ". Look into Claude Code first: perhaps it waits for your answer."] : "Nobody is at work on this game. These tickets wait until you say so.")),
     el("div", "now-body", el("div", "wide",
       left.length ? el("p", "", (some ? left.length + " of them " : left.length === 1 ? "It " : "They ") + (left.length === 1 ? "was" : "were") + " begun"
         + (lost ? ". If that agent's window was closed, nobody goes on with " + it + "." : " and left. The work on " + it + " goes on " + (some ? "first." : "where it stopped."))) : null,
@@ -1977,7 +1995,7 @@ const smoothly = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? 
 const toTop = (h, behavior) => { focusOn(h); h.closest(".spot").scrollIntoView({ block: "start", behavior }); };
 /* Opens a card, and the one that was open is folded. The card goes to the top of the window. */
 function openCard(key) {
-  if (key !== open && (just || gone())) putAway();
+  if (just || (key !== open && gone())) putAway();  // the answer to the last round has the same key
   chosen = key;
   fresh = true;
   render();
@@ -1994,6 +2012,8 @@ function drawAnew(w) {
 }
 /* What was decided stands on the card itself, in the place where the question was. */
 function written(title, text, next) {
+  const note = byId("note");
+  if (note) keepNote(note.key, "");  // it went along with the decision
   just = { key: open, item: JSON.stringify(held.stop.w), at: held.at, stop: held.stop, title, text, next, ts: new Date().toISOString() };
   doubt = null;
   byId("live").textContent = title + ".";
@@ -2017,8 +2037,12 @@ function putAway() {
 function onward() {
   putAway();
   render();
+  toOpen(smoothly());
+}
+/* To the head of the card that came, and not to a button on it: nobody has read that yet. */
+function toOpen(behavior) {
   const h = byId("now-h") || byId("step-h");
-  if (h) toTop(h, smoothly()); else focusNear("waiting", 0, true);
+  if (h) toTop(h, behavior); else focusNear("waiting", 0, true);
 }
 
 const inStone = (what) => typeof what === "number" ? el("span", "w", what) : what;
@@ -2043,6 +2067,7 @@ function openLine(stop, n) {
   if (was && !fresh && (was.shows === shown || was.read)) {
     const told = was.querySelector(".changed");
     aside(was, null);
+    onTime(was);
     was.firstChild.replaceChildren(inStone(stoneOf(stop, n)));
     if (was.shows === shown && told) told.remove();
     if (was.shows !== shown && !told) {
@@ -2067,7 +2092,7 @@ function aside(node, b, left) {
   const on = b.lost ? null : button("btn go", "now/on", onward, left ? "On to the next one" : "Done");
   if (on) on.dataset.late = "";
   const told = el("div", "gone", el("div", "", el("b", "f", b.lost ? "This cannot be read just now, so nothing can be decided here" : headOf(b), "."), el("p", "small", b.lost ? "Its file, or the list of your games, is damaged or is being written. It comes back by itself."
-    : [b.ts ? capital(atTime(b.ts)) + ". " : "", b.text || (held.stop.w ? "There is nothing left to decide here." : ""), typed ? " Your note was not sent. Copy it if you want to keep it." : ""])), on);
+    : [b.ts ? timed("", () => capital(atTime(b.ts)) + ". ") : "", b.text || (held.stop.w ? "There is nothing left to decide here." : ""), typed ? " Your note was not sent. Copy it if you want to keep it." : ""])), on);
   told.setAttribute("role", "status");
   told.sign = sign;
   foot.append(told);
@@ -2105,8 +2130,7 @@ section("waiting", () => {
   const list = stops(), b = gone(), items = onPath().length, some = list.filter((s, i) => s.w ? i < 6 : s.key === "mend" || list.slice(items, i).length < 3), hidden = list.filter((s) => !some.includes(s));
   const lines = list.map((s, i) => s.key === open && !just ? openLine(s, i + 1) : d.all || some.includes(s) ? foldLine(s, i + 1) : null), unsaved = unsavedWords(d.unsaved, d.out, "path");
   if (just) lines.splice(just.at, 0, doneLine(items > 0));
-  else if (d.stays) { const card = drawnLine(open); lines.splice(held.at, 0, b ? aside(card, b, items > 0) : card); }
-  fresh = false;
+  else if (d.stays) { const card = onTime(drawnLine(open)); lines.splice(held.at, 0, b ? aside(card, b, items > 0) : card); }
   put(trail, [...past.map((p, i) => line("past/" + i, "past", p.head, icon("i-check", 24), el("p", "f clamp", el("b", "", p.head, "."), " ", own(short(p.game)), when(p.ts) ? ", " + when(p.ts) : "", p.about ? [". ", own(p.about)] : null))), ...lines,
     hidden.length ? line("more", "more", String(d.all) + list.length, icon("i-dots", 24), button("link", "all/waiting", () => {
       d.all ? opened.delete("waiting") : opened.add("waiting");
@@ -2265,18 +2289,27 @@ section("news", () => {
 ]);
 
 /* When the person was last here: the browser keeps it. After three hours without a hand on the page the next look is a
-   new visit. Then the first card is open again, and "While you were away" begins where the last visit ended. */
+   new visit. Then "While you were away" begins where the last visit ended, and what was settled is put away. An open card
+   stays as it is, with all that is typed in it: the key or the click that wakes the page is meant for that one. Where an
+   answer stood, the next card comes, and nobody has read that yet: so that key, and a click on the path in the first
+   second, press nothing. */
 const LOOKED = "seedworks-grove/last-look", AWAY = 3 * 36e5;
-let since = "", lastLook = "", firstLook = false;
+let since = "", lastLook = "", firstLook = false, woken = -1e4;
 try { [since, lastLook] = (localStorage.getItem(LOOKED) || " ").split(" ").map((ts) => dateOf(ts) ? ts : ""); } catch (e) { /* it may not be kept: then every visit is the first */ }
-function hand() {
+function hand(e) {
   const now = Date.now(), before = lastLook ? Date.parse(lastLook) : 0;
   if (now - before > AWAY || !since) {
+    const told = just, used = document.activeElement;
     firstLook = !lastLook;
     since = lastLook || new Date(now - 864e5).toISOString();
-    if (!sending) { chosen = open = just = held = doubt = null; past.length = 0; fresh = true; }
-    lastLook = "";
+    if (told) { putAway(); woken = performance.now(); }
+    past.length = 0;
+    lastLook = new Date(now).toISOString();  // the person is at it, and what came in stays a line of the path: see handy
     if (studio) render();
+    if (told && (!used.isConnected || used === document.body)) {
+      toOpen("instant");
+      if (e.key === "Enter" || e.key === " ") e.preventDefault();
+    }
   }
   if (now - before < 1e4 && lastLook) return;
   lastLook = new Date(now).toISOString();
@@ -2623,7 +2656,8 @@ window.addEventListener("hashchange", follow);
 window.addEventListener("resize", () => fitMore(document));
 document.addEventListener("toggle", (e) => fitMore(e.target), true);  // a stage of the map was opened
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") poll(); });  // a window that was behind others asks less often
-for (const kind of ["pointermove", "pointerdown", "keydown", "wheel"]) addEventListener(kind, hand, { capture: true, passive: true });
+for (const kind of ["pointermove", "pointerdown", "keydown", "wheel"]) addEventListener(kind, hand, { capture: true, passive: kind === "wheel" });
+byId("waiting").parentNode.addEventListener("click", (e) => { if (e.detail && e.timeStamp - woken < 1000) e.stopPropagation(); }, true);
 hand();
 favicon();
 poll();
