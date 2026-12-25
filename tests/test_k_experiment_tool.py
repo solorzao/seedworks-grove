@@ -4136,8 +4136,9 @@ class RealDotnetTests(Base):
         super().setUp()
         self.game = self.root / "games" / "pong-exp"
         shutil.copytree(TEMPLATE, self.game, ignore=LEFT_OUT)
+        # Its title stays the template's: only Godot writes the name of the window, and C7 holds the two to each other.
         identity = json.loads((self.game / "game.json").read_text(encoding="utf-8"))
-        (self.game / "game.json").write_text(json.dumps(dict(identity, slug="pong-exp", title="Pong Exp")), encoding="utf-8")
+        (self.game / "game.json").write_text(json.dumps(dict(identity, slug="pong-exp")), encoding="utf-8")
         self.tuning = self.game / "Assets" / "tuning.json"
 
     def run_cli(self, *argv):

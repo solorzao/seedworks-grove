@@ -504,6 +504,34 @@ class DoneTicketTests(GameCase):
         self.ticket("T-0003", "E-0001")
         self.assertEqual(self.problems(), [])
 
+    def test_a_copy_that_is_older_than_the_pick_is_sound(self):
+        """While one ticket is built in its copy, a pick goes into the game. The builder's checks failed over that: of a
+        copy's tickets request_schema.read_tickets gives the stage that they have in the game's own folder."""
+        self.put(decided())
+        self.ticket("T-0003", "E-0001", stage="building")
+        read = es.request_schema.read_tickets
+        with mock.patch.object(es.request_schema, "read_tickets", lambda folder: {
+                tid: text.replace("stage: building", "stage: done") for tid, text in read(folder).items()}):
+            self.assertEqual(self.problems(), [])
+            self.ticket("T-0003", "E-0001", stage="Done ")  # it says so in the copy too: then the record has to know it
+            self.assertEqual(self.problems(), [self.never()])
+        self.assertEqual(self.problems(), [self.never()])
+
+    def test_the_same_with_the_folders_of_a_real_copy(self):
+        own, copy = self.tmp / "games" / "pong", self.tmp / "games" / ".worktrees" / "pong-T-0009" / "games" / "pong"
+        for folder, exp, stage in ((own, applied(), "done"), (copy, decided(), "building")):
+            self.game = folder
+            (folder / "experiments").mkdir(parents=True)
+            (folder / "tickets").mkdir()
+            (folder / "game.json").write_text('{"slug": "pong"}', encoding="utf-8")
+            self.put(exp)
+            self.ticket("T-0003", "E-0001", stage=stage)
+        self.tuning_path = own / "Assets" / "tuning.json"
+        self.tuning(WINNER)
+        with mock.patch.dict(os.environ, {"STUDIO_ROOT": str(self.tmp)}):
+            self.assertEqual(es.contract_problems(own, LIMITS), ([], "1 experiment valid (1 decided); tuning matches E-0001"))
+            self.assertEqual(es.contract_problems(copy, LIMITS), ([], "1 experiment valid (1 decided); default values"))
+
     def test_a_ticket_that_names_no_experiment_may_have_any_stage(self):
         self.put(decided())
         self.ticket("T-0003", "E-0001")
