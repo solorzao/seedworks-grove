@@ -85,7 +85,7 @@ for _name, _text in TEXTS.items():
 
 # ------------------------------------------------------------ what is not the studio's own
 ELSEWHERE = {
-    "sed -i", "cat >", "cd <copy>", "true", "OK", "skipped=",  # the shell, and Python's test runner
+    "sed -i", "cat >", "cd <copy>", "true",  # the shell
     "git -C <copy> diff <branch>...HEAD", "git -C <copy> log <branch>..HEAD", "git -C <game> branch --show-current",
     'git clone -q . "<temp>/studio"', "git fetch", "git pull", "git switch <branch>", "git status --short",
     "CLAUDE_CODE_REMOTE",  # Claude Code sets it in a session in the cloud
@@ -123,6 +123,7 @@ MESSAGES = {
     "godot 4.8.0: 4/4 boot tests": ("tools/checks.py", "godot ", ": ", " boot tests"),
     "30 of 30 sound": ("tools/godot_run.py", " of ", " sound"),
     "as opening the editor does it": ("tools/godot_run.py", "as opening the editor does it"),
+    ", 0 programs of tests failed": ("tests/side_by_side.py", " programs of tests failed"),
     "STILL TO DO": ("tools/new_game.py", "STILL TO DO"),
     "invalid --data JSON": ("tools/studio_events.py", "invalid --data JSON"),
     "done for this stage": ("tools/map_schema.py", "done for this stage"),
@@ -248,6 +249,19 @@ class CommandLineTests(Words):
                 with self.subTest(span):
                     self.assertIn(span.split()[0], OPTIONS)
                     self.assertIn(f'"{span.split()[0]}"', self.text_of(f"tools/{OPTIONS[span.split()[0]]}.py"))
+
+    def test_every_other_program_is_there(self):
+        """The page, all tests at once, one file of tests, and what the test program of a game is asked for."""
+        named = set(re.findall(r"python ((?!tools/)\w+/\w+\.py)", "\n".join(SPANS)))
+        named.update("tests/" + name for name in re.findall(r'-p "(\w+\.py)"', "\n".join(SPANS)))
+        self.assertGreater(len(named), 2)
+        for name in sorted(named):
+            with self.subTest(name):
+                self.text_of(name)
+        asked = set(re.findall(r"dotnet run --project SimTests -- (--\w+)=", "\n".join(SPANS)))
+        self.assertTrue(asked)
+        for option in asked:
+            self.assertIn(f'"{option}"', self.text_of(GAME + "SimTests/Program.cs"))
 
     def test_the_lines_that_write_the_log_write_it(self):
         """They are carried out here, into the log of this test: what is wrong with a gate or with --data shows no earlier."""

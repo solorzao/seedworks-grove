@@ -28,7 +28,7 @@ Only Godot writes `project.godot`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.impo
 
 ## Checks and tests
 - A game: `python tools/checks.py <game> --godot`. Only the last line `RESULT: PASS` is a pass.
-- The studio's own tools: `python -m unittest discover -s tests`, or one file with `-p "test_a_tickets.py"`.
+- The studio's own tools: `python tests/side_by_side.py` runs every test, `python -m unittest discover -s tests -p "test_a_tickets.py"` one file of them.
 - `GODOT_BIN` names Godot's .NET build; on Windows the file that ends in `_console.exe`.
 
 ## Git

@@ -9,7 +9,7 @@ Run this from beginning to end in this conversation, without asking the person b
 `<game>` is the game's own folder, such as `games/<slug>`, and `<copy>` the folder of the same game in the ticket's copy, which step 2 prints. Ticket and copy commands take `<game>`, never `<copy>`.
 
 ## Which tickets
-- `python tools/ticket.py list --project-dir <game>` shows them. No ticket named means every ticket in `ready`, and before them those that an earlier run has left in `building`, `review` or `qa`; when there are none of these, every one in `backlog`.
+- `python tools/ticket.py list --project-dir <game>` shows them. No ticket named means every ticket in `ready`, and before them those that an earlier run has left in `building`, `review` or `qa`; when there are none of these, every one in `backlog`. One that was left may be in the hands of another conversation right now: when `python tools/studio_events.py state` shows under `recent` that an agent worked on it in the last half hour, leave it out, and tell the person that `/build <game> T-0001` takes it up all the same.
 - In `backlog`: hand it to the `tech-lead` agent first, who goes through it and moves it to `ready`.
 - `kind: playtest` is the person's own work: offer `/playtest <game>`.
 - `kind: tuning` needs no copy and no builder: the `qa` agent applies the pick in `<game>` ("Applying an experiment's pick" in its file). Commit what it changed, and report.
