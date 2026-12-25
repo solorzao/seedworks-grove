@@ -52,7 +52,8 @@ command, and it can say no. C3, C5, C12, C14, C16, C19, C24, C25, C27 and C28 le
   game's folder or in a ticket's copy it runs none of them. In the cloud they run only in a session with this one
   repository. With a second one, or when one is added later, no hook runs. Nobody says so.
 - What holds then: `tools/worktree.py` makes no copy, so no ticket can be built. It believes nobody who says
-  yes to one, and lands none. The tools that write down a decision of yours refuse everybody, because they cannot
+  yes to one, and lands none. `tools/ticket.py` moves none to `qa` or `done`.
+  The tools that write down a decision of yours refuse everybody, because they cannot
   tell who asks. Decide in a session with this one repository, on the dashboard, or in a terminal outside
   Claude Code. The checks run as always. Everything else in this table that names a hook is a written rule there.
   The tools go by a mark that the shell guard renews at every command, and believe it for 10 minutes. For so

@@ -503,6 +503,78 @@ class CreateTests(Repos):
                 self.yes("remove", "T-0001")
 
 
+class NextComputerTests(Repos):
+    """The event log comes along with the main branch. What was saved for a ticket lies on a branch of its own, and may not be there."""
+
+    def next_computer(self, *before):
+        """A ticket is half built, git does `before`, the main branch is pushed, and it goes on in a new clone. Returns the first one's folder."""
+        self.yes("create", "T-0001")
+        self.move("T-0001", "building")
+        write(self.copy_of("T-0001"), {"Assets/Game/New.cs": "class New { }\n"})
+        self.yes("save", "T-0001", "-m", "The ball is red", role="builder")
+        self.git("commit", "-q", "-a", "-m", "The log")
+        self.git(*before or ["status"])
+        first, hub, there = self.root, self.tmp / "hub", self.tmp / "next"
+        self.git("init", "-q", "--bare", "-b", "main", hub)
+        self.git("remote", "add", "origin", hub)
+        self.git("push", "-q", "origin", "HEAD:main")
+        self.git("clone", "-q", hub, there)
+        os.environ["STUDIO_ROOT"] = str(there)
+        self.root, self.game, self.events = there, there / "games" / "pong", there / "log" / "events.jsonl"
+        return first
+
+    def test_what_was_saved_on_another_computer_is_not_begun_anew(self):
+        first, copy = self.next_computer(), self.copy_of("T-0001")
+        saved = self.kept("ticket.saved")[0]
+        says = ('T-0001 gets no copy: work on it was saved on another computer, and no branch here has it. The last save is of %s UTC, by builder: '
+                '"The ball is red" (%s)\n' % (saved["ts"][:16].replace("T", " "), saved["data"]["commit"][:7]), "it has to be pushed from that computer first")
+        for words, role in (((), None), (("--from-main",), "qa"), (("--from-main",), "system")):  # only the person can give it up
+            said = self.no("create", "T-0001", *words, role=role, says=says)
+            self.assertEqual((copy.parent.parent.exists(), self.git("branch", "--list", "ticket/*")), (False, ""))
+        line = re.search(r"This brings it here, and then create goes on from it:  (git .*)", said)[1]
+        for pushed in (False, True):
+            if pushed:  # and the clone knows the branch as that of `origin`
+                self.git("push", "-q", "origin", "refs/heads/ticket/*:refs/heads/ticket/*", at=first)
+                self.git("fetch", "-q")
+                self.no("create", "T-0001", says=says)
+            ran = subprocess.run(shlex.split(line), cwd=str(self.root), capture_output=True)
+            self.assertEqual(ran.returncode == 0, pushed, ran)
+        self.assertIn('has a copy again. Its branch was still there with work that has not landed, and it goes on from that:\n  %s "The ball is red"'
+                      % saved["data"]["commit"][:7], self.yes("create", "T-0001"))
+        self.built("T-0001", {"tests/new.json": "x\n"}, role="qa")
+        self.yes("land", "T-0001")
+        self.assertTrue((self.game / "Assets" / "Game" / "New.cs").is_file())
+
+    def test_the_person_gives_it_up_once(self):
+        self.next_computer()
+        said = self.no("create", "T-0001", says="Only the person can say that this work is gone, or not wanted any more.")
+        self.assertIn("has a copy of the game now, made from main at", self.printed(said, "create"))
+        self.assertFalse((self.copy_of("T-0001") / "Assets" / "Game" / "New.cs").exists())
+        event = self.kept("note")[0]
+        self.assertEqual((event["actor"], event["summary"], event["data"]), ("human", "T-0001: its work on another computer is given up", {
+            "branch": "ticket/pong-T-0001", "commits": [self.kept("ticket.saved")[0]["data"]["commit"]]}))
+        remove_tree(self.copy_of("T-0001").parent.parent)  # before anything was saved in it
+        self.yes("create", "T-0001")
+        self.assertEqual(len(self.kept("note")), 1)
+
+    def test_what_has_landed_or_was_given_up_is_not_waited_for(self):
+        begin = self.git("rev-parse", "HEAD")
+        self.built("T-0001")
+        self.yes("land", "T-0001")
+        self.git("reset", "-q", "--soft", begin)
+        self.git("commit", "-q", "-m", "All in one")  # the main branch was written anew, so it holds no commit of the ticket
+        self.move("T-0001", "building")
+        self.assertIn("made from main at", self.yes("create", "T-0001"))
+        self.built("T-0002", {"Assets/Game/Two.cs": "x\n"})
+        self.typed(re.search(r"To throw it away for good:  (git .*)", self.yes("remove", "T-0002", "--force"))[1])
+        self.assertIn("made from main at", self.yes("create", "T-0002"))
+
+    def test_what_somebody_has_merged_by_hand_came_along_with_the_main_branch(self):
+        self.next_computer("merge", "-q", "ticket/pong-T-0001")
+        self.assertIn("made from main at", self.yes("create", "T-0001"))
+        self.assertTrue((self.copy_of("T-0001") / "Assets" / "Game" / "New.cs").is_file())
+
+
 class SaveTests(Repos):
     def setUp(self):
         super().setUp()
@@ -768,8 +840,14 @@ class SaveTests(Repos):
         self.no("save", "T-0001", "-m", "x", says=("a git rebase was begun in the copy of T-0001", "rebase --abort"))
         (home / "rebase-merge").rmdir()
         self.yes("save", "T-0001", "-m", "x")
+        write(self.root, {"games/blocks/new.txt": "x\n"})
+        self.git("add", "games/blocks/new.txt")
         (self.copy.parent.parent / ".git").unlink()  # git would now answer for the studio around the copy
-        self.no("save", "T-0001", "-m", "x", says="is no copy that git knows")
+        around = self.git("status", "--porcelain", "--", ":!log")
+        for words in (("save", "T-0001", "-m", "x"), ("save", "T-0001", "-m", "x", "--put-back"), ("update", "T-0001", "--put-back"), ("create", "T-0001"),
+                      ("remove", "T-0001", "--force")):
+            self.no(*words, says="is no copy that git knows")
+            self.assertEqual(self.git("status", "--porcelain", "--", ":!log"), around, words)
 
     def test_line_ends_as_windows_writes_them(self):
         self.git("config", "core.autocrlf", "true")
@@ -868,6 +946,14 @@ class LandTests(Repos):
         for role in ("builder", "system", "bulder"):
             self.no("land", "T-0001", role=role, says="BLOCKED [C12] C12 worktree isolation (P4, P2): the builder does not land its own work")
         self.yes("land", "T-0001", role="tech-lead")
+
+    def test_a_landing_may_last_longer_than_the_mark_of_the_guards_counts(self):
+        self.built("T-0001")
+        mark = self.root / ".studio" / "sessions" / "s1"
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s1", "FAKE_DO": "os.utime(%r, (0, 0))" % str(mark)}):
+            fc.note_guards("s1")
+            self.yes("land", "T-0001")
+        self.assertEqual((mark.stat().st_mtime, self.kept("ticket.landed")[0]["actor"]), (0, "human"))
 
     def test_nobody_can_write_a_yes_that_is_not_theirs(self):
         self.yes("create", "T-0001")

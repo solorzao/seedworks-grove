@@ -224,7 +224,7 @@ One JSON object per line:
 | `bug.reported` | `.claude/commands/bug.md` | a bug bundle came in | `bundle` |
 | `bug.reproduced` | `.claude/agents/qa.md` | a test fails because of it | `bundle` |
 | `bug.fixed` | `.claude/commands/build.md` | the fix is in the game | |
-| `note` | `.claude/commands/playtest.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, anything else worth keeping | from `remove`: `path`, `branch`, `commits` |
+| `note` | `.claude/commands/playtest.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, work that `create --from-main` gave up, anything else worth keeping | from `remove`: `path`, `branch`, `commits`; from `create`: `branch`, `commits` |
 
 A game's map begins with `map.created` (written by new_game.py after `project.created`, or by the first
 mark in a game that has no `game-map.json`).
@@ -299,7 +299,9 @@ A yes holds for what was saved when it was given. Whatever is saved later needs 
 ticket that was sent back.
 
 `list` shows the copies there are. `remove` takes one away, and refuses while something in it is not saved
-or has not landed.
+or has not landed. `create` goes on from the branch `ticket/<slug>-T-0001` where it is still there. When the log knows
+of work that was saved on another computer and is not here, it makes nothing and gives the line that brings it.
+`create --from-main` begins without that work, when the person says that it is gone or not wanted any more.
 
 Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.py apply` in the game itself. A
 `playtest` ticket is the person's own work: it is done when they have played and say so.
