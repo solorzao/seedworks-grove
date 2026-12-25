@@ -44,7 +44,8 @@ ticket. So `verify` and `land` stop (C3) when the studio's own files (STUDIO_OWN
 the game's own folder, hold a change that is not committed.
 
 A ticket's stage is kept in the game's own folder and nowhere else (tools/ticket.py move). So `save` puts the stage line
-of a ticket in the copy back as it was, and Evidence written in the copy never meets another stage at the landing.
+of a ticket in the copy back as it was, and Evidence written in the copy never meets another stage at the landing. And the
+checks of a landing see every ticket in the stage that it has there.
 
 Where the studio's guards do not run in a session, nobody can tell an agent from the person. There the builder's rules hold
 for everybody: no test is saved, nobody says yes, nothing lands.
@@ -1259,11 +1260,24 @@ def _id_of(folder, path):
     return git(folder, "hash-object", "--", path, fine=(0, 128)).out.strip()
 
 
+def _stages_then(place, copy, game):
+    """Give every ticket in these files of the game the stage that it has after the landing. A stage is changed in the game's
+    own folder and mostly not committed, and the checks of requests, experiments and the map go by it (C25, C27, C28)."""
+    for file in game.glob("tickets/*.md"):
+        if records.is_ticket_id(file.stem):
+            with contextlib.suppress(Stop):  # somebody has deleted it there
+                now = "done" if file.stem == copy.ticket else read_ticket(place, file.stem)[0].get("stage")
+                text = records.read_text(file, errors="surrogateescape")
+                if now and now != records.split_front_matter(text)[0].get("stage"):
+                    file.write_bytes(with_stage(text, now).encode("utf-8", "surrogateescape"))
+
+
 def check(place, copy, commit, godot):
     """Run the checks on the game exactly as a commit has it: {control: what was found}. Raises Stop when not all pass.
 
     The copy may hold more than was saved, such as a file that .gitignore names. So the commit's files are written once more,
-    into a folder of the copy that git passes over and where no agent may write (C16).
+    into a folder of the copy that git passes over and where no agent may write (C16). Only the tickets' stages are those
+    that they have after the landing (`_stages_then`).
     """
     home = copy.folder / ".studio"
     folder, index = home / "landing", home / "landing.index"
@@ -1277,6 +1291,7 @@ def check(place, copy, commit, godot):
         git(copy.folder, "read-tree", commit, index=index)
         git(copy.folder, "checkout-index", "-f", "-z", "--stdin", "--prefix=.studio/landing/", index=index,
             given="".join(path + "\0" for path in files_of(copy.folder, commit, place.prefix)))
+        _stages_then(place, copy, folder / place.prefix)
         ran = subprocess.run([sys.executable, str(CHECKS), str(folder / place.prefix)] + (["--godot"] if godot else []),
                              cwd=str(fc.studio_root()), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONIOENCODING="utf-8"))

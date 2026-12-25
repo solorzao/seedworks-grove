@@ -795,15 +795,20 @@ class LandTests(Repos):
         self.assertEqual(self.kept()[-1]["type"], "ticket.landed")
         self.assertEqual(self.git("status", "--porcelain"), "M log/events.jsonl", "its events are in the studio's log")
 
-    def test_the_checks_see_exactly_what_lands(self):
+    def test_the_checks_see_exactly_what_the_game_is_then(self):
+        """Also each ticket's stage, which is changed in the game's own folder and mostly not committed. C25, C27 and C28 go by it: no
+        part of the map is done while a ticket for it is open."""
         copy = self.built("T-0001")
         self.commit_in_game({"docs/more.md": "x\n"})
+        self.move("T-0002", "done")
         write(copy, {"Assets/Game/key.local": "only here", ".godot/x": "x", "SimTests/obj/x.json": "x"})
         self.yes("land", "T-0001")
         run = self.seen()[0]
-        self.assertEqual(run["files"], {name: data.decode("utf-8", "replace").replace("stage: done", "stage: ready")
-                                        for name, data in self.picture()[2].items()})
+        self.assertEqual(run["files"], {name: data.decode("utf-8", "replace") for name, data in self.picture()[2].items()})
         self.assertIn("docs/more.md", run["files"])
+        for tid, then in (("T-0001", "done"), ("T-0002", "ready")):  # the landing commits its own ticket and no other
+            self.assertIn("\nstage: done\n", run["files"]["tickets/%s.md" % tid])
+            self.assertIn("\nstage: %s\n" % then, self.git("show", "HEAD:games/pong/tickets/%s.md" % tid))
         self.assertEqual(run["argv"][1:], ["--godot"])
         self.assertIn("pong-T-0001", run["argv"][0])  # how the dashboard knows whose checks these are
         self.assertTrue(os.path.samefile(run["cwd"], self.root))
