@@ -6,12 +6,16 @@ what waits for the person and decides nothing).
 
   build() -> the answer of GET /api/studio (dashboard/server.py)
 
-This module only reads. It writes no file, emits no event and takes no lock. A read that meets
-a write of the studio's own tools is tried again (records.read_json, records.read_text). It works no rule out for
-itself: the map comes from map_schema, requests from request_schema and request.py,
-experiments from experiment_schema, tickets from records, gates and agents from
-studio_events.state, and the word of a check run from checks.summarize. So the page and the
-command line cannot disagree.
+This module only reads. It writes no file, emits no event and locks none. A read that meets
+a write of the studio's own tools is tried again (records.read_json, records.read_text). What a tool
+has a rule for is not worked out here a second time: the map comes from map_schema, requests from
+request_schema and request.py, experiments from experiment_schema, tickets from records, gates and
+the crew from studio_events.state, and the word of a check run from checks.summarize. So the page and
+the command line cannot disagree about them.
+
+Three things no tool says, so they are worked out here: every single agent that is at work (`_working`;
+the crew has one entry for each role), whether the work on a game goes on between two agents
+(`_going_on`), and which of the person's decisions the last git commit lacks (`_unsaved`, which asks git).
 
 Every piece of a game is built inside its own guard (`_piece`). A file that cannot be used
 puts a plain sentence in that piece's `problems` and leaves the other pieces, and the other
@@ -25,9 +29,11 @@ Python stdlib only.
 """
 import json
 import math
+import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -53,6 +59,51 @@ RUNS = 8           # check runs shown for a game
 NOT_A_GAME = "%s is not a game folder (no game.json)"
 NO_FOLDER = "studio.json gives no folder for this game"
 _UNSAFE_IN_COMMAND = re.compile(r"[\"\u201c\u201d\u201e`$%\x00-\x1f\x7f-\x9f\u2028\u2029]")
+LONGEST_WORK = timedelta(hours=6)  # far more than an agent takes for one ticket (budgets.tool_calls_per_ticket)
+QUIET = timedelta(minutes=15)      # an agent is heard of after each of its calls, and none of its commands runs longer than ten
+
+
+# --------------------------------------------------------------------------- time, in the log's own form
+def _log_time(moment):
+    return moment.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _ago(span):
+    """The time that long ago."""
+    return _log_time(datetime.now(timezone.utc) - span)
+
+
+class _Clock:
+    """When a line of the log was written, as far as this computer can know: clock(the time that it has).
+
+    A line gets a time after that of every line before it (factory_common.write_event). So once a clock ran ahead, here or
+    where a pulled log comes from, every new line lies ahead too, by the same hours or years. By such times an agent that
+    was cut off would be at work for as long, and "since" would be a day to come. What can be known of a line that lies
+    ahead: it was there when it was seen here first, and when the trace was written last. Every other time stands as it is.
+    """
+    _met = {}  # the time of a line that lies ahead -> the earliest time at which it is known to have been there
+
+    def __init__(self):
+        self.now, self.before, self.met = _ago(timedelta()), _Clock._met, {}
+
+    def __call__(self, ts):
+        if ts <= self.now:
+            return ts
+        if ts not in self.met:
+            self.met[ts] = self.before.get(ts) or min(self.now, _written(studio_events.trace_path()) or self.now)
+        return self.met[ts]
+
+    def remember(self):
+        """Keep what was asked for this time, and nothing else."""
+        _Clock._met = self.met
+
+
+def _written(path):
+    """When a file was written last, "" when it is not there."""
+    try:
+        return _log_time(datetime.fromtimestamp(os.stat(path).st_mtime, timezone.utc))
+    except (OSError, OverflowError, ValueError):
+        return ""
 
 
 # --------------------------------------------------------------------------- text
@@ -119,6 +170,60 @@ def _shown_event(event):
     return shown
 
 
+_WHOLE_TIME = re.compile(rb'\{"ts": "[^"]+"')  # how a line begins; no two lines have the same time
+_read = {}  # what was read -> (its files as they were then, what was found)
+_reading = threading.Lock()  # two pages that ask at the same moment: one reads, and the other gets what it found
+
+
+def _again(what, files, read):
+    """read(), or what it found last time when none of these files has changed since.
+
+    The page asks every three seconds, and nothing makes the trace shorter: read whole each time, it would keep the
+    computer busy for as long as the page is open. Nobody may change what comes back.
+    """
+    def as_it_is(path):
+        try:
+            file = os.stat(path)
+        except (OSError, TypeError):  # TypeError: there is no such file for this log (None)
+            return str(path), None
+        return str(path), file.st_ino, file.st_size, file.st_mtime_ns
+    with _reading:
+        now = [as_it_is(path) for path in files]  # before it is read: what is written meanwhile is a change
+        before, found = _read.get(what, (None, None))
+        if before != now:
+            found = read()
+            _read[what] = now, found
+        return found
+
+
+def _read_all():
+    """({"events", "lost", "trace_lost"}) of both logs: the events in the order of time, and how many lines hold none.
+
+    A tool call from before LONGEST_WORK tells nothing here, and there are very many. A line of the kept log that was cut
+    off stays in it for good. It is lost only while its whole text stands nowhere: the next kept event brings that back out
+    of the second copy (factory_common.write_event).
+    """
+    kept, copy, _ = fc.log_files()
+    events, lost = studio_events.read_log(tool_calls=_ago(LONGEST_WORK))
+    torn, whole = [], []
+    if lost:
+        for line in dict.fromkeys(fc._lines(kept) or ()):
+            (torn if fc._event_in(line) is None else whole).append(line)
+        whole += fc._lines(copy) or ()
+    begun = [line.split(b"\0")[0] for line in torn]  # a power cut can leave zero bytes behind the first half
+    return {"events": [e for e in events if _sound(e)], "trace_lost": max(0, lost - len(torn)),
+            "lost": sum(1 for part in begun if not (_WHOLE_TIME.match(part) and any(line.startswith(part) for line in whole)))}
+
+
+def _log():
+    return _again("log", fc.log_files(), _read_all)
+
+
+def sound_events():
+    """Every event of the log that can be used, in the order of time, but none of the old tool calls. Not to be changed."""
+    return _log()["events"]
+
+
 def _noise(event):
     """One line per tool call, and one per turn of Claude Code whose only words are the hook's name
     (hooks/emit_event.py). They would push everything else off the list. An agent's own "builder done" stays."""
@@ -130,44 +235,58 @@ def _recent(events):
     return [_shown_event(e) for e in reversed(kept[-RECENT:])]
 
 
-LONGEST_WORK = timedelta(hours=6)  # far more than an agent takes for one ticket (budgets.tool_calls_per_ticket)
+def _board(events, *kinds):
+    """studio_events.state of these kinds of events alone. With those of tickets it would read every ticket file of the
+    game, each time, and nothing here takes a ticket from there (_tickets)."""
+    kinds += ("project.created",)
+    return studio_events.state([e for e in events if e.get("type") in kinds])
 
 
-def _longest_ago():
-    """The time that LONGEST_WORK ago was, in the log's own form."""
-    return (datetime.now(timezone.utc) - LONGEST_WORK).strftime("%Y-%m-%dT%H:%M:%S")
+AGENTS = ("agent.started", "agent.stopped")
 
 
-def _crew(board):
+def _crew(events, clock):
     """{role: what its last start or stop says}.
 
     An agent whose session was closed never says that it stopped. So one that began longer ago than LONGEST_WORK
     counts as idle: else the page would call it at work for good, and never say that its ticket waits for somebody.
     """
-    longest_ago = _longest_ago()
+    longest_ago = _ago(LONGEST_WORK)
     crew = {}
-    for role, agent in board["agents"].items():
+    for role, agent in _board(events, *AGENTS)["agents"].items():
         said = crew[_text(role, 60)] = {k: _text(v, 600) for k, v in agent.items()}
+        said["ts"] = clock(said["ts"])
         if said["ts"] < longest_ago:
             said["status"] = "idle"
     return crew
 
 
-def _working(events):
-    """Every agent that is at work, the one that began first in front: [{role, project, ticket, agent_id, since, summary}].
+def _ids(event):
+    """(agent_id, session_id) that the hook wrote into an event, "" for what is not there."""
+    data = _dict(event.get("data"))
+    return tuple(v if isinstance(v, str) else "" for v in (data.get("agent_id"), data.get("session_id")))
+
+
+def _working(events, clock):
+    """Every agent that is at work, the one that began first in front:
+    [{role, agent_type, project, ticket, agent_id, since, last, quiet, summary}].
 
     A crew has one entry for each role, and two builders can be at work, each on a ticket of its own. hooks/emit_event.py
-    writes down when an agent starts, each of its calls and when it stops, with its id. A session that has a STUDIO_ROLE
-    has no such id: it goes by the session's, and agent_id is "". At its start an agent names neither a game nor a ticket.
-    Its calls do, and the last one that does counts. The summary is its last call.
+    writes down when an agent starts, each of its calls and when it stops, with its id. Only by that id can two agents of
+    one session be told apart: without it they are one entry here, which ends with the session's turn. So it is with a
+    session that has a STUDIO_ROLE: it has no agent_id, and it is one agent. At its start an agent names neither a game nor
+    a ticket. Its calls do, and the last one that does counts. The summary is its last call.
 
-    One whose session was closed never says that it stopped, so it is gone when its last sign of life is longer ago than
-    LONGEST_WORK.
+    role says whose rules hold for it, and agent_type what Claude Code calls it. An agent that is none of the studio's goes
+    by the builder's rules as soon as it works in a ticket's copy (factory_common.asker), and is no builder for that.
+
+    One whose session was closed never says that it stopped. last is when it was heard of last, quiet that this is longer
+    ago than QUIET, and after LONGEST_WORK it is not listed any more.
     """
     found = {}  # by the agent's id, or the session's
     for e in events:
         kind, data, ts = e.get("type"), _dict(e.get("data")), e.get("ts") or ""
-        aid, session = (v if isinstance(v, str) else "" for v in (data.get("agent_id"), data.get("session_id")))
+        aid, session = _ids(e)
         if kind == "project.created":  # as in studio_events.state: nothing of an older game with this name counts
             found = {key: a for key, a in found.items() if a["project"] != e.get("project")}
         elif kind == "agent.stopped":
@@ -175,14 +294,45 @@ def _working(events):
         elif kind in ("agent.started", "tool.used") and (aid or session) and e.get("actor") in studio_events.ROLES:
             was = found.get(aid or session, {"project": "", "ticket": "", "since": ts})
             project = was["project"] if e.get("project") in ("studio", "", None) else e["project"]
+            called = data.get("agent_type") if isinstance(data.get("agent_type"), str) else ""
             found[aid or session] = {
-                "role": e["actor"], "project": project, "agent_id": aid, "since": ts if kind == "agent.started" else was["since"],
+                "role": e["actor"], "agent_type": called.rsplit(":", 1)[-1].strip().lower(),  # of a plugin: plugin:name
+                "project": project, "agent_id": aid, "since": ts if kind == "agent.started" else was["since"],
                 "ticket": e.get("ticket") or (was["ticket"] if project == was["project"] else ""),  # a number says nothing without its game
                 "summary": "" if "hook_event" in data else e.get("summary"), "last": ts}  # at the start it is only the hook's name
-    longest_ago = _longest_ago()
-    return [{"role": _text(a["role"], 60), "project": _text(a["project"], 600) or "studio", "ticket": _text(a["ticket"], 600),
-             "agent_id": _text(a["agent_id"], 600), "since": _text(a["since"], 60), "summary": _text(a["summary"], 600)}
-            for a in sorted(found.values(), key=lambda a: a["since"]) if a["last"] >= longest_ago]
+    longest_ago, quiet, out = _ago(LONGEST_WORK), _ago(QUIET), []
+    for a in sorted(found.values(), key=lambda a: a["since"]):
+        last = clock(a["last"])
+        if last >= longest_ago:
+            out.append({"role": _text(a["role"], 60), "agent_type": _text(a["agent_type"], 60),
+                        "project": _text(a["project"], 600) or "studio", "ticket": _text(a["ticket"], 600),
+                        "agent_id": _text(a["agent_id"], 600), "since": _text(min(clock(a["since"]), last), 60),
+                        "last": _text(last, 60), "quiet": last < quiet, "summary": _text(a["summary"], 600)})
+    return out
+
+
+def _going_on(events, clock):
+    """{game: time of the last step} of each game on whose tickets Claude Code is at work, also between two agents.
+
+    The conversation that runs /build is no agent, and it does much by itself: it moves a ticket, or lands one, and that
+    takes minutes of checks. In that time nobody is in `_working`, and a page that says "nobody works on it" would make the
+    person start a second /build beside the first. The turn of a conversation that had to do with a ticket goes on until its
+    hook says that it is over. One whose window was closed never says so: after QUIET without a step it counts no more.
+    """
+    turns, steps = {}, {}  # session -> the games it had to do with in this turn; game -> its last step
+    for e in events:
+        (aid, session), game, ts = _ids(e), e.get("project"), e.get("ts") or ""
+        if e.get("type") == "agent.stopped" and session and not aid:
+            turns.pop(session, None)
+            continue
+        about = game not in ("studio", "", None) and bool(e.get("ticket") or e.get("type") == "check.run")
+        if session and about:
+            turns.setdefault(session, set()).add(game)
+        for one in turns.get(session, ()) if session else (game,) if about else ():
+            steps[one] = ts
+    quiet = _ago(QUIET)
+    last = {game: clock(steps[game]) for games in turns.values() for game in games}
+    return {game: ts for game, ts in last.items() if ts >= quiet}
 
 
 # What the person decides, as the tools write it down.
@@ -214,18 +364,28 @@ def _committed(log):
 
 
 def _unsaved(events):
-    """How many of the person's decisions the last commit does not hold, None when git cannot say.
+    """(how many of the person's decisions the last commit does not hold, how many of those the log itself lacks too).
 
-    A click is written into the log, and nobody commits it there and then. Until somebody does, only this computer
-    knows it. (One that only another branch holds counts here too.) The page asks every three seconds; git is asked once
-    a minute at most, and only while something is unsaved.
+    A click is written into the log, and nobody commits it there and then. Until somebody does, only this computer knows
+    it. (One that only another branch holds counts here too.) The first is None when git cannot say. git is asked once a
+    minute at most, and also while nothing is missing: a commit can be taken back.
+
+    What git takes out of the log, with a checkout or a stash, is still in the second copy and counts. But a commit does not
+    save it: there is nothing to commit until the next kept event has brought it back (factory_common.write_event).
     """
-    log, mine = studio_events.log_path(), _decisions(events)
-    asked, saved = _in_git.get(log, (-math.inf, set()))
-    if (saved is None or mine - saved) and time.monotonic() - asked > 60:
+    mine, (log, copy, _) = _decisions(events), fc.log_files()
+    if not mine:
+        return 0, 0
+    asked, saved = _in_git.get(log, (-math.inf, None))
+    if time.monotonic() - asked > 60:
         saved = _committed(log)
         _in_git[log] = time.monotonic(), saved
-    return None if saved is None else len(mine - saved)
+    if saved is None:
+        return None, 0
+    unsaved, there = mine - saved, mine
+    if unsaved and copy:
+        there = _again("kept", [log], lambda: _decisions(studio_events.read_log(log, tool_calls=False)[0]))
+    return len(unsaved), len(unsaved - there)
 
 
 def _times(events, kind, field, what="ts"):
@@ -291,6 +451,16 @@ def command_path(path):
     """
     text = str(path)
     return "" if _UNSAFE_IN_COMMAND.search(text) or text.endswith("\\") else text
+
+
+def terminal_path(path):
+    """The same for a terminal that is opened in the studio's folder. A game that lies in it is named from there, so what the
+    folders above are called does not matter. For bash and zsh "!" is a sign as well, also between double quotes."""
+    try:
+        path = path.relative_to(fc.TOOLS_DIR.parent).as_posix()
+    except ValueError:
+        pass
+    return "" if "!" in str(path) else command_path(path)
 
 
 # --------------------------------------------------------------------------- the pieces of one game
@@ -390,6 +560,8 @@ def _tickets(dir_, tickets):
         if "stage" not in meta:  # the tools count such a ticket in the backlog too, but a lost stage must not look fine
             problems.append("%s: it has no %s, so it is counted in the backlog"
                             % (tid, "stage line" if meta else "front matter (the lines at its top)"))
+        elif map_schema.ticket_fault(text):  # two versions of it in one file: each has a stage of its own
+            problems.append("%s: %s" % (tid, _text(map_schema.ticket_fault(text), 300)))
         stage = meta.get("stage", "backlog").strip().lower()
         if stage in by_stage:
             by_stage[stage] += 1
@@ -511,11 +683,25 @@ def _verdict(rows):
     return line.split()[1], line
 
 
+def _landed(event):
+    """What a landing says about the checks, as the events of a check run: [event].
+
+    tools/worktree.py runs them in a folder of the ticket's copy, on exactly what the game is from then on, and lands
+    nothing when one does not pass. Those runs stand in the trace with that folder and count for nothing here, as the check
+    of a copy does. That the ticket is in the game stands in the kept log, with what each check found.
+    """
+    found = _dict(_dict(event.get("data")).get("checks"))  # None when the work was in the game already: nothing was checked
+    ran = [c for c in checks.NAMES if isinstance(found.get(c), str)]
+    return [dict(event, type="check.run", control=c, status="pass", summary="%s %s pass: %s" % (c, checks.NAMES[c], found[c]),
+                 data={"run": "%s landed, %s" % (event.get("ticket"), event.get("ts")), "controls": ran}) for c in ran]
+
+
 def _checks(slug, dir_, events):
     """The latest result of every control that runs, and the last runs, in the game's own folder.
 
     A builder checks its ticket's worktree (C12) under the game's slug. What that finds says nothing yet about the
-    game, so a check of another folder is left out here. It stays in the activity.
+    game, so a check of another folder is left out here. It stays in the activity. When the ticket has landed, what was
+    checked is the game (_landed).
 
     The verdict is over the latest result of each control in checks.NAMES. A control that was
     never run counts as skipped: PASS here means that every one of them ran and passed. In the
@@ -527,8 +713,8 @@ def _checks(slug, dir_, events):
     def elsewhere(event):
         folder = _dict(event.get("data")).get("game_dir")
         return event.get("type") == "check.run" and isinstance(folder, str) and Path(folder) != home
-    events = [e for e in events if not elsewhere(e)]
-    project = _dict(studio_events.state(events)["projects"].get(slug))
+    events = [one for e in events for one in (_landed(e) if e.get("type") == "ticket.landed" else () if elsewhere(e) else (e,))]
+    project = _dict(_board(events, "check.run", "bug.reported", "bug.fixed")["projects"].get(slug))
     latest = _dict(project.get("checks"))
     controls = []
     for cid, name in checks.NAMES.items():
@@ -580,7 +766,7 @@ def _unsure(state):
                 or any(e["problem"] for e in experiments["list"]))
 
 
-def _game(game, board, events, studio_map, map_problems, limits):
+def _game(game, board, events, studio_map, map_problems, limits, clock):
     slug, dir_ = game["slug"], game["dir"]
     mine = [e for e in events if e.get("project") == slug]
     made = [i for i, e in enumerate(mine) if e.get("type") == "project.created"]
@@ -603,7 +789,7 @@ def _game(game, board, events, studio_map, map_problems, limits):
         "requests": _piece(NO_REQUESTS, lambda: _requests(dir_, requests, request_problems, stage_of, mine)),
         "experiments": _piece(NO_EXPERIMENTS, lambda: _experiments(dir_, limits, mine)),
         "checks": _piece(NO_CHECKS, lambda: _checks(slug, dir_, mine)),
-        "agents": _crew(studio_events.state(mine)), "recent": _recent(mine)}
+        "agents": _crew(mine, clock), "recent": _recent(mine)}
 
 
 # --------------------------------------------------------------------------- waiting for the person
@@ -648,31 +834,36 @@ def build():
     games, problems = list_games(studio)
     if not studio:
         problems.append("studio.json is missing or cannot be read, so no game is listed")
-    events, lost = studio_events.read_log(tool_calls=_longest_ago())  # an older tool call tells nothing here
-    if lost:
+    log = _log()
+    if log["lost"]:
         problems.append("%d line%s of the event log cannot be read, so what was written there is missing on this page (%s)"
-                        % (lost, "" if lost == 1 else "s", " and ".join(
-                            _text(str(p), 400) for p in dict.fromkeys((studio_events.log_path(), studio_events.trace_path())))))
+                        % (log["lost"], "" if log["lost"] == 1 else "s", _text(str(studio_events.log_path()), 400)))
     problems += ["catalog " + _text(p, 600) for p in catalog_schema.validate_all()[1]]  # no request can be judged by it then
-    events = [e for e in events if _sound(e)]
-    working = _working(events)
-    events = [e for e in events if e.get("type") != "tool.used"]  # nothing else here tells a single tool call
-    board = studio_events.state(events)
+    clock = _Clock()
+    working, going_on = _working(log["events"], clock), _going_on(log["events"], clock)
+    events = [e for e in log["events"] if e.get("type") != "tool.used"]  # nothing else here tells a single tool call
+    board = _board(events, "gate.requested", "gate.decided")
     studio_map, map_problems = map_schema.read_map()
     limits = experiment_schema.limits_from(studio)
-    states = {g["slug"]: _game(g, board, events, studio_map, map_problems, limits)
+    states = {g["slug"]: _game(g, board, events, studio_map, map_problems, limits, clock)
               for g in games if not g["problem"]}
     waiting = _waiting(games, states, board)
     stages = [{"id": s["id"], "title": s["title"], "leaves_out": s["leaves_out"]} for s in studio_map["stages"]] \
         if studio_map else [{"id": s, "title": s.capitalize(), "leaves_out": ""} for s in map_schema.STAGES]
+    agents = _crew(events, clock)
+    clock.remember()
+    unsaved, taken_out = _unsaved(events)
     return {
         "studio": {"name": _text(studio.get("name"), 200), "folder": _text(str(fc.TOOLS_DIR.parent), 600),  # where Claude Code finds the commands
-                   "problems": problems + [_text(p, 600) for p in map_problems], "unsaved": _unsaved(events)},
+                   "problems": problems + [_text(p, 600) for p in map_problems], "unsaved": unsaved, "taken_out": taken_out,
+                   # which hurts nothing but the checks and the crew: no decision and nothing that waits stands in that file
+                   "trace_lost": log["trace_lost"], "trace": _text(str(studio_events.trace_path()), 400)},
         "stages": stages,
         "games": [{"slug": g["slug"], "title": g["title"], "folder": command_path(g["dir"]) if g["dir"] else "",
+                   "terminal": terminal_path(g["dir"]) if g["dir"] else "", "going_on": _text(going_on.get(g["slug"]), 60),
                    "problem": g["problem"], "stage_now": _dict(states.get(g["slug"])).get("stage_now"),
                    "stopped": _dict(states.get(g["slug"])).get("stopped", False),
                    "unsure": g["slug"] not in states or _unsure(states[g["slug"]]),
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states,
-        "agents": _crew(board), "working": working, "recent": _recent(events)}
+        "agents": agents, "working": working, "recent": _recent(events)}

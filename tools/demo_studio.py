@@ -11,13 +11,13 @@ It prints the two lines that start the dashboard on it, on a port of its own (PO
 dashboard that is open on 8787 is never taken for the pretend one. The games:
 
   block-drop    half way: marks on the map, a request in every status, tickets in every
-                stage, two builders at work, experiments, a gate waiting for you, checks
-                with one failure
+                stage, two builders at work, one agent whose window was closed, experiments,
+                a gate waiting for you, checks with one failure
   rally         just made: nothing decided yet
   lantern-maze  its game-map.json is broken on purpose
 
 --out must be a new or empty folder. Everything is written inside it: its own studio.json,
-its own copy of templates/ and catalog/game-map.json, its own two log files. The real log, the
+its own copy of templates/ and catalog/game-map.json, its own log files. The real log, the
 real studio.json and the real games are never touched: while it runs, STUDIO_ROOT, STUDIO_EVENTS
 and STUDIO_TRACE point into --out.
 
@@ -25,7 +25,8 @@ The games, marks, requests, tickets and gates are made by the studio's own tools
 functions. Four things are written by hand, because making them for real needs dotnet or
 Godot: the experiment records (with numbers nobody measured), the check results, who worked
 when, and the title of each game's window. At the end the log's times are spread over the
-last two days, so the page has a history to show.
+last two days, so the page has a history to show. Nobody writes into it any more, so a quarter of
+an hour later the page has not heard from the two builders either.
 
 Python stdlib only.
 """
@@ -41,7 +42,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import factory_common  # noqa: E402,F401  (it takes the `--as <role>` that a hook puts into an agent's command)
+import factory_common  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import experiment_schema  # noqa: E402
 import game_map  # noqa: E402
 import new_game  # noqa: E402
@@ -153,14 +154,17 @@ def _gate(slug, gate, decision=None, note=""):
                data={"gate": gate, "decision": decision, "note": note})
 
 
-def _agent(role, agent_id, slug, *calls, ticket=None, stops=False):
-    """An agent at work, as hooks/emit_event.py writes it down: only its calls name the game and the ticket."""
-    who = {"session_id": "demo", "agent_id": agent_id, "agent_type": role}
-    _event("agent.started", "SubagentStart", "studio", role, data=dict(who, hook_event="SubagentStart"))
-    for call in calls:
-        _event("tool.used", call, slug, role, ticket=ticket, data=dict(who, tool_name=call.split()[0]))
-    if stops:
-        _event("agent.stopped", "SubagentStop", slug, role, ticket=ticket, data=dict(who, hook_event="SubagentStop"))
+def _agents(slug, session, *said):
+    """Agents of one session at work, as hooks/emit_event.py writes it down: (number, role, ticket, what it says) for each
+    line, "start" and "stop" among them. Only its calls name the game and the ticket."""
+    for number, role, tid, word in said:
+        who = {"session_id": session, "agent_id": "demo-agent-%d" % number, "agent_type": role}
+        if word == "start":
+            _event("agent.started", "SubagentStart", "studio", role, data=dict(who, hook_event="SubagentStart"))
+        elif word == "stop":
+            _event("agent.stopped", "SubagentStop", slug, role, ticket=tid, data=dict(who, hook_event="SubagentStop"))
+        else:
+            _event("tool.used", word, slug, role, ticket=tid, data=dict(who, tool_name=word.split()[0]))
 
 
 # --------------------------------------------------------------------------- the games
@@ -231,11 +235,16 @@ def _block_drop(root):
                      "- C9 was skipped once this week.\n\n## No check says whether it is fun\nYou do.\n",
                      encoding="utf-8", newline="\n")
     _event("bug.reported", "The piece sticks to the left wall", slug, "qa", status="fail")
-    _agent("tech-lead", "demo-agent-1", slug, "Read T-0005.md", stops=True)
+    _agents(slug, "demo", (1, "tech-lead", None, "start"), (1, "tech-lead", None, "Read T-0005.md"), (1, "tech-lead", None, "stop"))
+    _agents(slug, "demo-closed", (2, "qa", "T-0008", "start"), (2, "qa", "T-0008", "Read World.cs"))
     _gate(slug, "slice")
-    _agent("builder", "demo-agent-2", slug, "Read World.cs", "Edit World.cs", ticket="T-0005")
-    _agent("builder", "demo-agent-3", slug, "Edit Pieces.cs", ticket="T-0006")
     return game
+
+
+def _at_work():
+    """The two builders, as the last thing that happens: an agent of which nothing was heard for a while looks different."""
+    _agents("block-drop", "demo", (3, "builder", "T-0005", "start"), (4, "builder", "T-0006", "start"),
+            (3, "builder", "T-0005", "Read World.cs"), (3, "builder", "T-0005", "Edit World.cs"), (4, "builder", "T-0006", "Edit Pieces.cs"))
 
 
 def _lantern_maze(root):
@@ -265,13 +274,15 @@ def _hostile(root):
 
 
 # --------------------------------------------------------------------------- the whole studio
-def _spread(log, trace, now):
-    """Give the events of both logs times over the last two days, in the order they were written."""
+def _spread(now):
+    """Give the events of both logs times over the last two days, in the order they were written. The second copy of the
+    kept log gets them too: by any other time each event would be there twice."""
     events = studio_events.read_events()
     for i, event in enumerate(events):
         back = datetime.timedelta(hours=46) * ((len(events) - 1 - i) / max(1, len(events) - 1)) ** 1.6
         event["ts"] = (now - back).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    for path, traced in ((log, False), (trace, True)):
+    log, copy, trace = factory_common.log_files()
+    for path, traced in ((log, False), (copy, False), (trace, True)):
         path.write_text("".join(json.dumps(e) + "\n" for e in events if (e["type"] in studio_events.TRACE_TYPES) == traced),
                         encoding="utf-8", newline="\n")
 
@@ -303,7 +314,8 @@ def make(out, empty=False, hostile=False, now=None):
             _lantern_maze(root)
             if hostile:
                 _hostile(root)
-            _spread(log, trace, now or datetime.datetime.now(datetime.timezone.utc))
+            _at_work()
+            _spread(now or datetime.datetime.now(datetime.timezone.utc))
     finally:
         for key in [k for k in os.environ if k.startswith("STUDIO_")]:
             del os.environ[key]

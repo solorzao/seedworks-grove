@@ -64,10 +64,13 @@ class TestDemoStudio(unittest.TestCase):
                          [("ran", ""), ("abandoned", ""), ("decided", "")])
         self.assertEqual([r["verdict"] for r in game["checks"]["runs"]], ["INCOMPLETE", "FAIL", "PASS"])
         self.assertIn("One round.", game["gates"]["stages"]["slice"]["brief"])
-        self.assertEqual({role: agent["status"] for role, agent in got["agents"].items()}, {"builder": "working", "tech-lead": "idle"})
-        self.assertEqual([(w["role"], w["project"], w["ticket"], w["summary"]) for w in got["working"]],
-                         [("builder", "block-drop", "T-0005", "Edit World.cs"), ("builder", "block-drop", "T-0006", "Edit Pieces.cs")])
-        self.assertEqual({t["stage"] for t in game["tickets"]["list"] if t["id"] in ("T-0005", "T-0006")}, {"building"})
+        self.assertEqual({role: agent["status"] for role, agent in got["agents"].items()},
+                         {"builder": "working", "qa": "working", "tech-lead": "idle"})
+        self.assertEqual([(w["role"], w["project"], w["ticket"], w["summary"], w["quiet"]) for w in got["working"]],
+                         [("qa", "block-drop", "T-0008", "Read World.cs", True), ("builder", "block-drop", "T-0005", "Edit World.cs", False),
+                          ("builder", "block-drop", "T-0006", "Edit Pieces.cs", False)])
+        self.assertEqual([t["stage"] for t in game["tickets"]["list"] if t["id"] in ("T-0005", "T-0006", "T-0008")],
+                         ["building", "building", "qa"])
         self.assertEqual(game["checks"]["bugs"], 1)
         self.assertTrue(got["game"]["lantern-maze"]["map"]["problems"])
 
@@ -83,6 +86,14 @@ class TestDemoStudio(unittest.TestCase):
         both = [e["type"] for e in studio_events.in_order(kept, trace) if e["project"] == "block-drop"]
         self.assertLess(both.index("gate.decided"), both.index("check.run"))
         self.assertLess(both.index("check.run"), len(both) - 1 - both[::-1].index("gate.requested"))
+
+    def test_nothing_happened_twice(self):
+        """The log has a second copy (.studio/kept.jsonl). With the times that its lines had at first, each event was there twice,
+        a game was made again after its own history, and all of that seemed to be from a log that nobody had saved."""
+        log, _ = demo_studio.make(self.tmp / "demo")
+        self.assertEqual((self.tmp / "demo" / ".studio" / "kept.jsonl").read_bytes(), log.read_bytes())
+        made = [e["project"] for e in self.look()["recent"] if e["type"] == "project.created"]
+        self.assertEqual(sorted(made), sorted(set(made)))
 
     def test_its_tools_do_not_hear_who_runs_it(self):
         """They refuse a person's decision to an agent, and to Claude Code where the studio's guards do not run."""
