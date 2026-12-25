@@ -88,6 +88,7 @@
       "Bash(python tools/worktree.py *)",
       "Bash(python dashboard/server.py *)",
       "Bash(python -m unittest discover -s tests *)",
+      "Bash(python tests/side_by_side.py *)",
       "Bash(dotnet build *)",
       "Bash(dotnet run *)",
       "Bash(git ls-tree *)",
@@ -104,6 +105,7 @@
       "PowerShell(python tools/worktree.py *)",
       "PowerShell(python dashboard/server.py *)",
       "PowerShell(python -m unittest discover -s tests *)",
+      "PowerShell(python tests/side_by_side.py *)",
       "PowerShell(dotnet build *)",
       "PowerShell(dotnet run *)",
       "PowerShell(git ls-tree *)"

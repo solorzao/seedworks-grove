@@ -152,9 +152,9 @@ class AllowListTests(unittest.TestCase):
     OTHERS = ("python -m unittest discover -s tests", "dotnet build", "dotnet run", "git ls-tree")
 
     def programs(self):
-        """The studio's programs that are started from the command line, such as tools/ticket.py."""
-        return sorted("%s/%s" % (folder, path.name) for folder in ("tools", "dashboard") for path in (REPO / folder).glob("*.py")
-                      if '__name__ == "__main__"' in path.read_text(encoding="utf-8"))
+        """The studio's programs that are started from the command line, such as tools/ticket.py. A single file of tests is none."""
+        return sorted("%s/%s" % (folder, path.name) for folder in ("tools", "dashboard", "tests") for path in (REPO / folder).glob("*.py")
+                      if not path.name.startswith("test_") and '__name__ == "__main__"' in path.read_text(encoding="utf-8"))
 
     def test_each_rule_is_for_one_program_that_exists(self):
         for rule in SETTINGS["permissions"]["allow"]:
@@ -163,7 +163,7 @@ class AllowListTests(unittest.TestCase):
                 self.assertTrue(found, "no * but the last sign, or it stands for more than anybody meant")
                 command = found.group(1)
                 if command not in self.OTHERS:
-                    file = re.fullmatch(r"python ((?:tools|dashboard)/[a-z_]+\.py)", command)
+                    file = re.fullmatch(r"python ((?:tools|dashboard|tests)/[a-z_]+\.py)", command)
                     self.assertTrue(file, "not one of the studio's own programs")
                     self.assertTrue((REPO / file.group(1)).exists() or is_to_come(file.group(1)), "there is no such program")
 
@@ -188,6 +188,7 @@ class AllowListTests(unittest.TestCase):
                         "python tools/worktree.py remove --project-dir games/pong T-0001",  # it refuses while something would be lost
                         "python tools/godot_run.py play games/pong", "python dashboard/server.py --port 8788",
                         "python -m unittest discover -s tests", "python -m unittest discover -s tests -p \"test_a_tickets.py\"",
+                        "python tests/side_by_side.py --only Ticket",
                         "dotnet build Game.csproj", "dotnet run --project SimTests -- --smoke --ticks=600", "git ls-tree HEAD games"):
             for shell in SHELLS:
                 with self.subTest(command=command, shell=shell):
@@ -212,7 +213,7 @@ class AllowListTests(unittest.TestCase):
         """Every start of a tool that an agent, a command or a skill names, or CLAUDE.md."""
         texts = [path for path in [REPO / "CLAUDE.md"] + sorted((REPO / ".claude").rglob("*.md")) if path.exists()]
         for path in texts:
-            for command in re.findall(r"(?:^|`)(python (?:tools/|dashboard/|-m )[^`\n]+|dotnet [a-z][^`\n]*)", path.read_text(encoding="utf-8"), re.M):
+            for command in re.findall(r"(?:^|`)(python (?:tools/|dashboard/|tests/|-m )[^`\n]+|dotnet [a-z][^`\n]*)", path.read_text(encoding="utf-8"), re.M):
                 if not command.startswith(tuple("python " + program for program in ASKED_ABOUT)):
                     with self.subTest(file=path.name, command=command):
                         self.assertTrue(runs_unasked("Bash", command.strip()))
