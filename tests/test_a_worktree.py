@@ -519,9 +519,12 @@ class NextComputerTests(Repos):
         self.git("remote", "add", "origin", hub)
         self.git("push", "-q", "origin", "HEAD:main")
         self.git("clone", "-q", hub, there)
+        self.at(there)
+        return first
+
+    def at(self, there):
         os.environ["STUDIO_ROOT"] = str(there)
         self.root, self.game, self.events = there, there / "games" / "pong", there / "log" / "events.jsonl"
-        return first
 
     def test_what_was_saved_on_another_computer_is_not_begun_anew(self):
         first, copy = self.next_computer(), self.copy_of("T-0001")
@@ -544,6 +547,27 @@ class NextComputerTests(Repos):
         self.built("T-0001", {"tests/new.json": "x\n"}, role="qa")
         self.yes("land", "T-0001")
         self.assertTrue((self.game / "Assets" / "Game" / "New.cs").is_file())
+
+    def test_a_copy_that_is_here_may_be_behind(self):
+        """The ticket went on in the cloud, and at home its copy stands as it was left. It would land without that work."""
+        home, both = self.next_computer(), "refs/heads/ticket/*:refs/heads/ticket/*"
+        self.git("push", "-q", "origin", both, at=home)
+        self.git("fetch", "-q", "origin", both)
+        self.yes("create", "T-0001")
+        write(self.copy_of("T-0001"), {"Assets/Game/Cloud.cs": "x\n"})
+        self.yes("save", "T-0001", "-m", "Made in the cloud", role="builder")
+        self.move("T-0001", "review")
+        self.git("commit", "-q", "-a", "-m", "The log")
+        self.git("push", "-q", "origin", "HEAD:main", both)
+        self.at(home)
+        self.git("pull", "-q", "--no-rebase", "origin", "main")
+        for name, role in (("land", None), ("verify", "reviewer"), ("create", None)):
+            said = self.no(name, "T-0001", role=role, says='The last save for this ticket is not in its copy: "Made in the cloud", by builder.')
+        self.typed(re.search(r"before anything else is saved here:  (git .*)", said)[1])
+        self.assertNotIn("The last save", self.no("create", "T-0001", says="has its copy already"))
+        self.yes("verify", "T-0001", role="reviewer")
+        self.yes("land", "T-0001")
+        self.assertTrue((self.game / "Assets" / "Game" / "Cloud.cs").is_file())
 
     def test_the_person_gives_it_up_once(self):
         self.next_computer()

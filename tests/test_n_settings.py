@@ -274,7 +274,8 @@ class AllowListTests(unittest.TestCase):
                         "python -m unittest discover -s tests -s other", "python -m unittest discover -s tests -p \"x.py\" -s other",
                         "python -m unittest discover -s tests -t other", "python -m unittest other/x.py",
                         "python tools/worktree.py remove --project-dir games/pong T-0001 --force", "python tools/worktree.py remove --force T-0001",
-                        "python tools/worktree.py --as qa remove --f --project-dir games/pong T-0001"):
+                        "python tools/worktree.py --as qa remove --f --project-dir games/pong T-0001",
+                        "python tools/worktree.py create --project-dir games/pong T-0001 --from-main"):
             for shell in SHELLS:
                 with self.subTest(command=command, shell=shell):
                     self.assertFalse(runs_unasked(shell, command))

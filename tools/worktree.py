@@ -861,6 +861,15 @@ def saved_elsewhere(place, copy, head):
     return last[0] if waits else None
 
 
+def not_behind(place, copy, tip, otherwise):
+    """Raise Stop, beginning with `otherwise`, when the copy lacks the last save of its ticket. Then the work went on somewhere else."""
+    saved = saved_elsewhere(place, copy, tip)
+    if saved:
+        raise Stop('%s. The last save for this ticket is not in its copy: "%s", by %s. When that was made on another computer, this '
+                   "brings it, before anything else is saved here:  git -C %s pull --ff-only origin %s" % (
+                       otherwise, data_of(saved).get("message", ""), saved.get("actor"), as_typed(copy.folder), copy.branch))
+
+
 def create(place, tid, from_main=False):
     refused = fc.guards_seen()
     if refused:
@@ -875,7 +884,9 @@ def create(place, tid, from_main=False):
             _drop(place, copy)
         if copy.folder.is_dir() and any(copy.folder.iterdir()):
             open_copy(place, tid)  # says what is wrong when it is not in order
-            raise Stop("%s has its copy already: %s" % (tid, as_typed(copy.game)))
+            there = "%s has its copy already: %s" % (tid, as_typed(copy.game))
+            not_behind(place, copy, commit_of(copy.folder, "HEAD"), there)
+            raise Stop(there)
         left, head = not_committed(place), commit_of(place.top, "HEAD")
         said = git(place.top, "ls-tree", "-r", "-z", "--full-tree", head, *(["--", place.prefix] if place.prefix else []))
         paths = {entry.split("\t", 1)[1]: entry.split(" ")[0] for entry in said.out.split("\0") if entry}
@@ -1257,6 +1268,7 @@ def verify(place, tid):
                        "again:  %s" % (otherwise, place.branch, command(place, "update", tid)))
         all_allowed(place, copy, own, main, otherwise)
         nothing_lost(place, copy, main, tip, otherwise)
+        not_behind(place, copy, tip, otherwise)
         itself = saved_by_itself(place, copy, own, main, tip) if role != "human" else []
         if itself:
             raise Blocked("C5", "C5 test protection (P2): %s of %s, for %s has saved these files itself, and they are no tests.\n%s\nWhoever "
@@ -1279,7 +1291,8 @@ def land(place, tid, without_godot=False):
     1. The ticket is in review or qa, and everything in its copy is saved.
     2. Each commit of the ticket is its own and holds only what its author may change (`all_allowed`). Nothing outside its copy
        was changed that nobody has committed, the ticket itself included (`nothing_outside`).
-    3. qa, the reviewer or the person said yes to it, and nothing was saved since (`approved`) or got lost (`nothing_lost`).
+    3. qa, the reviewer or the person said yes to it, and nothing was saved since (`approved`), also not on another computer
+       (`not_behind`), or got lost (`nothing_lost`).
     4. The main branch comes into the copy, when both have not changed the same lines, and the checks pass on exactly that commit
        (`check`). When the main branch has moved meanwhile, once more.
     5. The main branch and the main folder go to that commit, when nothing is in the way there and 2 and 3 are still so.
@@ -1319,8 +1332,9 @@ def land(place, tid, without_godot=False):
                            otherwise, place.branch, place.shown, place.shown, tid))
         nothing_outside(place, tid, otherwise)
         all_allowed(place, copy, own, main, otherwise)
-        yes = approved(place, copy, main, tip)
         nothing_lost(place, copy, main, tip, otherwise)
+        not_behind(place, copy, tip, otherwise)
+        yes = approved(place, copy, main, tip)
         godot = _with_godot(tid, without_godot)
         for _ in range(ROUNDS):
             tip = bring_in(place, copy, main, tip)
