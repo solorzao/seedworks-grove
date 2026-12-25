@@ -26,6 +26,7 @@ import experiment_schema  # noqa: E402
 import factory_common  # noqa: E402
 import game_map  # noqa: E402
 import map_schema  # noqa: E402
+import new_game  # noqa: E402
 import records  # noqa: E402
 import request as request_tool  # noqa: E402
 import request_schema  # noqa: E402
@@ -149,6 +150,20 @@ class TestGames(ViewBase):
 
             with self.subTest(file=name), mock.patch.object(Path, "open", twice_refused):
                 self.assertEqual((self.build(), len(refused)), (before, 2))
+
+    def test_every_game_that_new_game_makes_is_shown(self):
+        """In the studio's own folder studio.json names it as seen from there. The longest short name is shown too, and one
+        that this page would pass over is refused before anything is made."""
+        inside, elsewhere = self.root / "games" / ("a" * 64), self.tmp / "my games" / "elsewhere"
+        self.call(new_game.scaffold, inside.name, "A game", root=self.root)
+        self.call(new_game.scaffold, elsewhere.name, "Another", elsewhere.parent, root=self.root)
+        got = self.build()
+        self.assertEqual([(g["slug"], g["title"], g["folder"], g["problem"]) for g in got["games"][1:]],
+                         [(inside.name, "A game", str(inside), ""), (elsewhere.name, "Another", str(elsewhere), "")])
+        self.assertEqual([got["game"][folder.name]["problems"] for folder in (inside, elsewhere)], [[], []])
+        for slug in ("studio", "a" * 65):
+            self.assertEqual(studio_view.list_games({"projects": [{"slug": slug, "path": "x"}]})[0], [])
+            self.assertRaisesRegex(SystemExit, "slug must", new_game.scaffold, slug, "A game", root=self.root)
 
     def test_an_empty_studio(self):
         self.list_games()

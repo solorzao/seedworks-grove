@@ -7,8 +7,8 @@ tools/request.py). Principles P5: Everything leaves evidence, P6: humans decide.
 
 The two POST routes are the person's own clicks. No agent may call them: an
 agent's call would be logged as the person's decision. The server cannot tell the
-two apart, so this is a written rule (CONTROLS.md C19 and C25, .claude/agents/),
-as it is for tools/request.py and tools/game_map.py.
+two apart. hooks/shell_guard.py stops an agent's command that calls them; for what
+it does not see, this is a written rule (CONTROLS.md C19 and C25, .claude/agents/).
 
 Usage: python dashboard/server.py [--port 8787] [--host 127.0.0.1]
 
