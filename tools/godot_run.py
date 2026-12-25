@@ -41,7 +41,8 @@ A script for `edit`, here Assets/Editor/add_menu.gd. `res://` is the copy of the
 
 To delete or rename a scene it uses DirAccess, as in DirAccess.remove_absolute("res://Assets/Scenes/Old.tscn"). It may
 change what Godot owns (`of_godot`) and nothing else. That holds inside the copy: a script can write anywhere on the
-computer, and nothing here can stop it or undo it.
+computer, and nothing here can stop it or undo it. An edit may begin with a game that does not start, to mend it, but
+afterwards the game has to start.
 
 GODOT_BIN is the path of Godot's .NET build. On Windows take the file whose name ends in
 _console.exe: it waits for Godot and passes on what it prints.
@@ -466,7 +467,8 @@ def _load(godot, made, names, save=False):
 
 _HEAD = re.compile(r"^\[(?:gd_scene|gd_resource|ext_resource) .*", re.M)
 _ELSEWHERE = re.compile(r"^(?:path(?:\.\w+)?=.*|dest_files=.*|metadata=\{\n(?:.*\n)*?\})\n", re.M)
-_NEVER_THE_SAME = re.compile(r'^\[(?:gd|sub)_resource type="(?:Cubemap|CubemapArray|ImageTexture|ImageTexture3D|Texture2DArray|GLTFNode)"', re.M)
+_NEVER_THE_SAME = re.compile(
+    r'^\[(?:gd|sub)_resource type="(?:Cubemap|CubemapArray|ImageTexture|ImageTexture3D|Texture2DArray|GLTFNode)"', re.M)
 _OF_CODE = re.compile(r"^(?:script|shader) = ", re.M)
 _PART = re.compile(r"\[[a-z_]+[ \]]")  # [node name="..."] or [resource], and not a list
 _QUOTE = re.compile(r'(?<!\\)(?:\\\\)*"')
@@ -526,8 +528,8 @@ def foreign(godot, game, made):
 
     Godot loads each of them and saves it where it lies. Seen with 4.8.0 and scenes and resources of every kind that it
     can make: what it wrote comes out the same, but for what `_odd_line` leaves out. Not looked at: .scn and .res files,
-    which come out differently the first time; export_presets.cfg and override.cfg, which only the editor's windows and
-    nobody write; and addons/, which holds what somebody else has made, maybe with another Godot.
+    which come out differently the first time; export_presets.cfg and override.cfg, which Godot does not write when it
+    saves a project; and addons/, which holds what somebody else has made, maybe with another Godot.
     """
     made = Path(made)
     names = [name for name in _names(made, seen=True) if not name.startswith("addons/")]
@@ -751,7 +753,8 @@ def _without(known, text):
 def _run_edit(godot, made, script, arguments, known):
     """Run an edit script. Returns what it printed. `known` is what Godot complains of without it, too."""
     with _aside(made, "override.cfg"):  # Godot would mix its settings into project.godot
-        ran = windowless(godot, made, "--script", "res://" + script, "--", *arguments, timeout=EDIT_LIMIT, log=Path(made).parent / "edit.log",
+        ran = windowless(godot, made, "--script", "res://" + script, "--", *arguments,
+                         timeout=EDIT_LIMIT, log=Path(made).parent / "edit.log",
                          watch=lambda line: ERROR_LIMIT if _ERROR.match(line) and line.strip() not in known else None)
     ran.out, ran.err = _without(known, ran.out), _without(known, ran.err)
     said = "\n".join(line for line in [*ran.out.rstrip("\n").split("\n"), *ran.err.split("\n")] if not HEADER.match(line)).strip()
@@ -785,7 +788,8 @@ def _change(godot, made, script, arguments, report):
     changed = _differ(there, everything())
     others = [name for name in changed if not of_godot(name)]
     if others:
-        raise Problem(f"{script} also changed {_few(others)}. An edit is for the files that only Godot writes; the others you change yourself")
+        raise Problem(f"{script} also changed {_few(others)}. An edit is for the files that only Godot writes; "
+                      "the others you change yourself")
     if not changed:
         raise Problem(f"{script} came to its end and changed nothing. Did it save, with ResourceSaver.save() or ProjectSettings.save()?")
     if unsound:  # from the beginning, because Godot says some things only once

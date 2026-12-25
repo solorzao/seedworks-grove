@@ -414,7 +414,7 @@ class GodotWritesTests(TempFolder):
         for name, text in (("Assets/Scenes/Old.tscn", "[gd_scene format=3]\n"), ("Assets/Editor/change.gd", "func _initialize():\n\tquit()\n"),
                            ("Assets/Editor/change.gd.uid", "uid://made\n")):
             (self.game / name).parent.mkdir(exist_ok=True)
-            (self.game / name).write_text(text, encoding="utf-8")
+            (self.game / name).write_text(text, encoding="utf-8", newline="\n")
         self.script = self.import_does = lambda made: None
         self.start, self.import_says, self.before_the_first, self.did = ran(), "", "", []
         for name, value in (("binary", lambda: "godot"), ("build", lambda made: self.did.append("build")), ("windowless", self.godot)):
@@ -435,7 +435,7 @@ class GodotWritesTests(TempFolder):
             for name in godot_run._names(made, seen=True):
                 ending = {".cs": ".uid", ".gd": ".uid", ".png": ".import"}.get(Path(name).suffix)
                 if ending and not (made / (name + ending)).exists():
-                    (made / (name + ending)).write_text("uid://made\n", encoding="utf-8")
+                    (made / (name + ending)).write_text("uid://made\n", encoding="utf-8", newline="\n")
             return ran(err=self.import_says)
         if what == "godot_files.gd":  # a scene is broken when a file that it names is gone
             said = ""
