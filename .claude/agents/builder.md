@@ -44,7 +44,7 @@ To escalate is to end your work with an answer that says so: nobody can answer y
 One red line is not yours to make green. When the ticket changes the rules, the recorded games in `tests/tapes/` end differently from what `tests/expected.json` says, and C8 and C9 fail for it (`sample.json: hash ... != expected ...`, or `no entry in expected.json` for a tape that QA has just added). Only QA may say that the new end is the right one. When nothing else is red, hand off all the same, with that output, and say which change of yours makes the games end differently.
 
 ## Commands
-Ticket and copy commands take the game's own folder, never the copy.
+Ticket and copy commands take the game's own folder, never the copy. The stage is kept there too: the `stage:` line in the copy's ticket stays as it was, and that is right.
 Start: `python tools/ticket.py move --project-dir <game> T-#### building`
 Save, as often as you like: `python tools/worktree.py save --project-dir <game> T-#### -m "<what changed>"`. That is how your work is committed. You never land, merge or push (C12); your work goes into the game with `worktree.py land` after QA's yes, and not by you.
 Before handoff: `python tools/checks.py <copy> --godot` (must end in `RESULT: PASS`; if it fails, fix or escalate, never hand off red, but for the recorded games above; `RESULT: INCOMPLETE` means a check was skipped, which is not a pass: escalate, and do not use `--allow-skips` to get past it).

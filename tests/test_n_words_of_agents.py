@@ -90,6 +90,9 @@ ELSEWHERE = {
     "sed -i", "cat >", "cd <copy>", "true",  # the shell
     "git diff <branch>...ticket/<slug>-T-####", "git log <branch>..ticket/<slug>-T-####", "git branch --show-current", "-C", "-C <game>", "cd",
     'git clone -q . "<temp>/studio"', "git fetch", "git pull --autostash", "git switch -m <branch>", "git status --short",
+    "git add <game>/docs/gates <game>/game-map.json log/events.jsonl", 'git commit -m "<slug>, <gate> gate: <decision>"',
+    "git add log/events.jsonl", 'git commit -m "<slug>: notes from playing"',
+    "git add <game>/tickets/T-####.md <game>/bugs/<bundle-id> log/events.jsonl", 'git commit -m "<slug>: ticket for the bug <bundle-id>"',
     "CLAUDE_CODE_REMOTE",  # Claude Code sets it in a session in the cloud
     "<temp>/studio",  # /verify-template makes it, and throws it away
     "extends SceneTree", "static readonly", "StringName", "NodePath", 'GetNode("Score")', 'Input.IsActionPressed("jump")',  # Godot and C#
@@ -375,6 +378,24 @@ class WayTests(Words):
         self.assertIn("RESULT: PASS", landed)
         self.assertTrue((game / "tests" / "new.txt").is_file() and (game / "Assets" / "Sim" / "new.txt").is_file())
 
+    def test_each_commit_takes_exactly_what_belongs_to_it(self):
+        """The two lines with which /gate, /playtest and /bug save what was decided. What somebody else has changed meanwhile stays out."""
+        belongs = {"/gate": ("docs/gates/slice-brief.md", "game-map.json"), "/playtest": (), "/bug": ("tickets/T-0001.md", "bugs/x/tape.json")}
+        self.git("init", "-q", "-b", "main")
+        other = "games/pong/tickets/T-0002.md"
+        for text, files in belongs.items():
+            for name in ("log/events.jsonl", other, *("games/pong/" + name for name in files)):
+                (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+                with open(self.root / name, "a", encoding="utf-8") as written:
+                    written.write(text + "\n")
+            lines = [shlex.split(filled(line))[1:] for line in code(TEXTS[text]) if line.startswith(("git add ", "git commit "))]
+            with self.subTest(text):
+                self.assertEqual([words[0] for words in lines], ["add", "commit"])
+                for words in lines:
+                    self.git(*words)
+                in_it = self.git("show", "--name-only", "--format=").split()
+                self.assertEqual(sorted(in_it), sorted(["log/events.jsonl", *("games/pong/" + name for name in files)]))
+
     def test_who_may_do_what_on_that_way(self):
         """The builder does not grade, and a yes that comes from the conversation is the person's: so /build never runs `verify` itself."""
         self.text_of("tools/worktree.py")
@@ -512,6 +533,12 @@ class TruthTests(Words):
                     self.text_with(COMES_WITH[span], word)
                 else:
                     self.assertTrue(self.in_code(word) or word in written, f"no code knows {word}, said in {', '.join(SPANS[span])}")
+
+    def test_godot_starts_only_when_the_other_tests_pass(self):
+        """qa.md says in which order to write the tests, because nobody sees a boot test fail while a test of the rules is red."""
+        c8 = self.text_of("tools/checks.py").split("def check_c8(")[1].split("\ndef ")[0]
+        self.assertLess(c8.index("unit tests failed: "), c8.index("godot_tier("))
+        self.assertIn("C8 starts Godot only when the tests in `SimTests/` pass", TEXTS["qa"])
 
     def test_git_shows_a_bug_bundle(self):
         """/bug commits the bundle with its ticket. If git left it out, that sentence would have to go."""
@@ -679,9 +706,9 @@ class SaidTests(Words):
 
     def test_what_is_decided_is_committed_too(self):
         """The line in the log is lost with the next machine, or with the next `git reset`, until git has it."""
-        for name, written in (("/gate", "--type gate.decided"), ("/playtest", "--type note"), ("/bug", "--type bug.reported"), ("/build", "T-0001 blocked`")):
-            with self.subTest(name):
-                self.assertRegex(TEXTS[name].split(written)[1], r"(?i)\bcommit .*`log/events\.jsonl`")
+        for name, written, committed in (("/gate", "--type gate.decided", "`git commit "), ("/playtest", "--type note", "`git commit "),
+                                         ("/bug", "--type bug.reported", "`git commit "), ("/build", "T-0001 blocked`", "commit the ticket and `log/events.jsonl`")):
+            self.assertIn(committed, TEXTS[name].split(written)[1], name)
         self.assertIn("A click on the dashboard commits nothing.", TEXTS["CLAUDE.md"])
 
     def test_every_agent_leaves_alone_what_the_hook_puts_into_its_commands(self):
