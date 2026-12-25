@@ -143,6 +143,19 @@ everything is tested once more.
 - A ticket in work travels to another computer as a branch, `ticket/...`. Such branches stay on GitHub until
   somebody deletes them there, for a session in the cloud cannot.
 
+Oliver chose the third of the three drafts of the dashboard. While it was tried out, this was decided too:
+
+- **A yes to a request needs something that a test can see.** Without it the person only got something to
+  play, and nobody made the change. In Studio the person's own look can be enough. Every technique in the
+  catalog now names such a test.
+- **A ticket can be given up**, by the person and nobody else: `tools/ticket.py move ... blocked --given-up`.
+  From then on it holds no part of the map open. In Studio it stays open work for good.
+- **Claude hears of a click on the dashboard** with the person's next message, and commits it before
+  anything else. A hook tells it (`hooks/session_facts.py`).
+- A note at a gate can have 5,000 characters. It was 2,000, and a long one was cut without a word.
+- An experiment that had its yes and did not run is offered on the page again after 15 minutes.
+- Why a ticket is blocked stands in the message of the commit that blocked it. Before, only the conversation knew it.
+
 ## Not in this piece
 
 - The studio in use on a person's own Windows computer. Its tests and the checks of the template run on
