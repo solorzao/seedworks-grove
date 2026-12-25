@@ -377,6 +377,8 @@ class TestPageFile(unittest.TestCase):
         for cell, drawn in (("---", True), (":--:", True), ("-", True), ("-5", False), ("a - b", False)):
             self.assertEqual(bool(dashes.search(cell)), drawn, cell)
         self.assertIn('if (!line.trimStart().startsWith("|")) return [line];', made)  # a "|" inside a sentence makes no table of it
+        cells = re.search(r'line\.split\(/(.+?)/\)\.map\(\(cell\) => cell\.replaceAll\("\\\\\|", "\|"\)\.trim\(\)\)', made).group(1)
+        self.assertEqual(re.split(cells, r"| a \| b | c |"), ["", r" a \| b ", " c ", ""])  # "\|" is that sign itself, inside a cell
         self.assertIn('return first ? ["- " + first + (others.length ? ": " + others.join(", ") : "")] : [];', made)
         for wild in (" " * 20000, "*" * 20000, "`" * 20000, "**a" * 7000, "[" * 20000, "[a](" * 5000, "](" * 10000, "-" * 20000 + "x"):  # one that goes back again and again would stand still here
             plain(wild), fence.search(wild), dashes.search(wild)
@@ -428,13 +430,30 @@ class TestPageFile(unittest.TestCase):
         copy, where it has to fail at first."""
         news, kinds = self.section("news"), self.page.split("\nconst NEWS = {\n")[1].split("\n};")[0]
         self.assertEqual(re.findall(r'^  "([a-z.]+)": ', kinds, re.M), ["ticket.done", "ticket.blocked", "bug", "experiment.ran", "experiment.applied"])  # no check among them
-        self.assertIn("for (const n of studio.news) if (has(NEWS, n.kind) && n.ts > since) ", news)
-        self.assertIn("s.checks.controls.filter((c) => c.ts > since && !outOfDate(s, c));", news)  # what Health has, and nothing that a damaged file overtook
+        self.assertIn('for (const n of studio.news) if (has(NEWS, n.kind) && n.ts > since) { const key = n.project + "/" + n.kind; ', news)  # two games never share a line
+        self.assertIn("s.checks.controls.filter((c) => c.ts > since && !outOfDate(s, c));\n    if (last.length) line(slug, last, checkNews(last));\n", news)  # what Health has, and nothing that a damaged file overtook
         self.assertEqual(re.findall(r"studio\.recent\b[^;]*;", news), [  # the last lines are only counted
             "studio.recent.at(-1);", 'studio.recent.filter((e) => e.ts > since && who(e) !== "You" && !told.has(e.ts)).length : 0;'])
 
     def test_an_older_server_is_not_told_as_no_news(self):
         self.assertIn("\n  if (!studio.games.length || !studio.news) return null;", self.section("news"))  # else: "Nothing that you need to know."
+
+    def test_what_is_damaged_is_not_told_as_no_news(self):
+        """The server reads the news out of the games' files. From a game that cannot be read there are none, whatever happened in it."""
+        news = self.section("news")
+        self.assertIn("hurt: allDamaged().length > 0, ", news)
+        self.assertIn(': el("p", "small", d.hurt ? "Something is damaged, so there may be news that this page cannot show." : "Nothing that you need to know."),', news)
+        self.assertEqual(self.page.count('"Nothing that you need to know."'), 1)
+
+    def test_the_news_say_what_happened_where_and_when(self):
+        news, kinds, checks = self.section("news"), self.page.split("\nconst NEWS = {\n")[1].split("\n};")[0], self.made("checkNews")
+        for words in ('plural(n, "ticket") + " done"', 'plural(n, "ticket") + " blocked"', 'plural(n, "bug") + " found"', '(n === 1 ? "An experiment has" : n + " experiments have") + " run"', '"New numbers in the game"'):
+            self.assertIn(words, kinds)
+        for words in ('bad.length + " of " + all + " failed", names(bad)', '(last.length - not.length) + " of " + all + " passed", "Not checked: " + names(not)', 'all + " passed", ""'):
+            self.assertIn(words, checks)
+        self.assertIn("[...x.told, (gameOf(x.slug) || { title: x.slug }).title, when(x.ts)]", news)
+        self.assertIn("ts: some.map((x) => x.ts).sort().pop() });", news)  # a line has the time of the newest thing in it
+        self.assertIn('d.first ? "Since yesterday" : "While you were away"', news)  # on a first visit nobody was away
 
     def test_the_news_begin_with_what_went_wrong(self):
         """Only five have their place. A check that failed must not be the one that is left out, and the rest is counted."""
@@ -479,9 +498,11 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('el("b", "", "Version " + v), first ? el("span", "f", first) : null), tries && numbers ? el("p", "soft small f", capital(numbers) + ".") : null]', card)
 
     def test_it_says_what_the_numbers_of_an_experiment_are(self):
-        """They count the whole time that the script played, with many rounds in it. Read as those of one round, they make a better version look worse."""
+        """They count the whole time that the script played, with many rounds in it. Read as those of one round, they make a better version look worse.
+        But a plan can ask for the rows in a round too, a "ratio" of two counters. So the page must not say either that none of them is for one round."""
         card = self.made("experimentCard")
-        self.assertIn('tick(true, "A small script played each version by itself, always for the same time. The numbers are averages for that whole time, not for one round.")', card)
+        self.assertIn('tick(true, "A small script played each version by itself, always for the same time. The numbers are averages for that whole time, and many rounds can fit into it.")', card)
+        self.assertIn("ratio", experiment_schema.KINDS)
         self.assertIn('el("div", "wide", x.table ? part("The numbers", ', card)  # in half of the card its last column was out of sight
 
     def test_an_approval_is_told_without_the_tools_id_for_the_choice(self):
@@ -562,7 +583,7 @@ class TestWhatIsDamaged(ViewBase):
         super().setUp()
         self.page = PAGE.read_text(encoding="utf-8")
         self.made = self.page.split("\nfunction damaged(")[1].split("\n}\n")[0]
-        rules = re.search(r"const n = \(!/(.+?)/\.test\(p\) && /(.+?)/\.exec\(p\) \|\| \[\]\), .*\n      const folder = \(/(.+?)/\.exec\(p\) \|\| \[\]\)\[1\];", self.made)
+        rules = re.search(r"const stray = /(.+?)/\.test\(p\), n = \(!stray && /(.+?)/\.exec\(p\) \|\| \[\]\), .*\n      const folder = \(/(.+?)/\.exec\(p\) \|\| \[\]\)\[1\];", self.made)
         self.wrong_name, self.record, self.folder = (re.compile(rule) for rule in rules.groups())
 
     def test_a_copy_beside_a_record_is_not_the_record(self):
@@ -601,7 +622,15 @@ class TestWhatIsDamaged(ViewBase):
         for name in ("tickets", "requests", "experiments"):
             self.assertEqual(self.folder.search("the folder %s of this game cannot be opened: [Errno 2] No such file or directory" % name).group(1), name)
         self.assertIn('folder ? "its " + folder : name, rec ? rec[1] + at + rec[2] : folder || file);', self.made)
-        self.assertIn('list[0].names[0] !== "its " + list[0].files[0];', self.page)  # and it is not "a file"
+        self.assertIn('!list[0].names[0].endsWith(" " + list[0].files[0]);', self.page)  # and it is not "a file"
+
+    def test_files_with_a_wrong_name_are_counted(self):
+        """They have no number of their own. If nobody counted them, two of them would be "a request" and "a file"."""
+        for name in ("R-0004 - Copy.json", "R-0005 - Copy.json"):
+            (self.game / "requests" / name).write_text("{}", encoding="utf-8")
+        self.assertEqual([bool(self.wrong_name.search(p)) for p in self.demo()["requests"]["problems"]], [True, True])  # one line for each of them
+        self.assertIn("if (stray) strays[file] = (strays[file] || 0) + 1;", self.made)
+        self.assertIn('names: [...found].map(([name, file]) => strays[file] > 1 ? strays[file] + " " + file : name), ', self.made)  # "2 requests"
 
     def test_one_file_and_many_have_the_same_words(self):
         """One line says it of both, so it must not say "in them"."""

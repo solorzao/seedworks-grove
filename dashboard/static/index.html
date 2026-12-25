@@ -1094,14 +1094,16 @@ function begun(slug) {
 const unsureOf = () => [...(studio.studio.problems.length ? ["the studio"] : []), ...studio.games.filter((g) => g.unsure).map((g) => g.title)];
 /* What is damaged: [its name for a person, its file for Claude Code], and what the tools say of it. A file's name comes from here,
    and out of a tool's words only the number of a record: the rest of them may hold any text. A file with a wrong name, such as
-   "R-0005 - Copy.json", is not the record of that number, and a folder that cannot be opened is lost with all that is in it. */
+   "R-0005 - Copy.json", is not the record of that number, so such files are only counted. A folder that cannot be opened is
+   lost with all that is in it. */
 const RECORD = { T: ["ticket ", "tickets/", ".md"], R: ["request ", "requests/", ".json"], E: ["experiment ", "experiments/", ".json"] };
 function damaged(slug) {
-  const s = stateOf(slug), g = gameOf(slug), found = new Map(), said = [];
+  const s = stateOf(slug), g = gameOf(slug), found = new Map(), strays = {}, said = [];
   const add = (list, name, file) => {
     for (const p of list) {
-      const n = (!/file name must look like/.test(p) && /^(?:tickets\/)?([TRE])-(\d{4,9})\b/.exec(p) || []), rec = n[1] && RECORD[n[1]], at = rec && n[1] + "-" + n[2];
+      const stray = /file name must look like/.test(p), n = (!stray && /^(?:tickets\/)?([TRE])-(\d{4,9})\b/.exec(p) || []), rec = n[1] && RECORD[n[1]], at = rec && n[1] + "-" + n[2];
       const folder = (/^the folder (tickets|requests|experiments) of this game cannot be opened/.exec(p) || [])[1];
+      if (stray) strays[file] = (strays[file] || 0) + 1;
       found.set(rec ? rec[0] + at : folder ? "its " + folder : name, rec ? rec[1] + at + rec[2] : folder || file);
       said.push(p);
     }
@@ -1119,7 +1121,7 @@ function damaged(slug) {
     add(s.experiments.list.filter((e) => e.problem).map((e) => e.id + ": " + e.problem), "an experiment", "experiments");
     add(s.checks.problems, "its checks", "log/events.jsonl");
   }
-  return { slug, title: slug ? (g || { title: slug }).title : "The studio", whole: !!(g && g.problem), names: [...found.keys()], files: [...new Set(found.values())], said };
+  return { slug, title: slug ? (g || { title: slug }).title : "The studio", whole: !!(g && g.problem), names: [...found].map(([name, file]) => strays[file] > 1 ? strays[file] + " " + file : name), files: [...new Set(found.values())], said };
 }
 /* All of it: the studio's own first, then game by game. */
 const allDamaged = () => [...(studio.studio.problems.length ? [""] : []), ...studio.games.map((g) => g.slug)].map(damaged).filter((d) => d.said.length);
@@ -1841,7 +1843,7 @@ function experimentCard({ w }) {
       some ? el("div", "wide", part("Play each one", el("ol", "versions", x.shortlist.map((v) => el("li", "", version(v),
         command(...withFolder("/playtest", slug, "experiment " + id + " " + v), "Copy " + v)))), el("p", "soft small f", "One at a time. " + pasteIt() + " A small yellow tag in the corner of the game says which version you are playing."))) : null,
       el("div", "wide", x.table ? part("The numbers", results(x.table, "now/" + id)) : null),
-      el("div", "col", seenBox("Checked", "", [tick(true, "A small script played each version by itself, always for the same time. The numbers are averages for that whole time, not for one round.")], [tick(null, el("b", "", "What feels better."), " No number can say that. You can.")]))),
+      el("div", "col", seenBox("Checked", "", [tick(true, "A small script played each version by itself, always for the same time. The numbers are averages for that whole time, and many rounds can fit into it.")], [tick(null, el("b", "", "What feels better."), " No number can say that. You can.")]))),
     foot(el("div", "decide", part(some ? "Then say which one you pick" : "Say which ones to play", command("/experiment " + id,
       pasteIt() + (some ? " Name the version you pick, or none, and one line of why. " : " It asks which versions you want to play. ") + nameIt(slug)))), null, " still")];
 }
@@ -1911,7 +1913,7 @@ function buildCard(stop) {
 }
 
 /* Damaged files. They are not counted either. One line for all of them: they are mended in one go. */
-const oneFile = (list) => list.length === 1 && list[0].files.length === 1 && list[0].names[0] !== "its " + list[0].files[0];  // a folder that is lost holds many
+const oneFile = (list) => list.length === 1 && list[0].files.length === 1 && !list[0].names[0].endsWith(" " + list[0].files[0]);  // "its requests" and "2 requests" stand for more than one
 const hurtGames = (list) => list.filter((d) => d.slug).map((d) => own(d.title));
 function damageWords(list) {
   const games = hurtGames(list), whose = [...(games.length < list.length ? ["the studio"] : []), ...(games.length > 2 ? [games.length + " games"] : games)];
@@ -2262,8 +2264,8 @@ section("games", () => ({ games: studio.games.map((g) => ({ ...g, hint: hint(g) 
 ]);
 
 /* What is news to somebody who comes back: what got done, what went wrong and what was tried, while it still is so
-   (_news in tools/studio_view.py). Of a kind that happened more than once in a game there is one line. The many small steps
-   between are only counted; the drawer has them all. */
+   (_news in tools/studio_view.py). The files of the games say so, and one that is damaged says nothing. Of a kind that happened
+   more than once in a game there is one line. The many small steps between are only counted; the drawer has them all. */
 const NEWS = {
   "ticket.done": (n) => ["good", plural(n, "ticket") + " done"],
   "ticket.blocked": (n) => ["bad", plural(n, "ticket") + " blocked"],
@@ -2290,11 +2292,11 @@ section("news", () => {
   /* The server hands over the newest lines of the log alone. Where they do not reach back to the last visit, nobody can say here how many there were. */
   const told = new Set(list.flatMap((x) => x.some.map((one) => one.ts))), oldest = studio.recent.at(-1);
   const steps = oldest && oldest.ts <= since ? studio.recent.filter((e) => e.ts > since && who(e) !== "You" && !told.has(e.ts)).length : 0;
-  return { since: when(since), first: firstLook, steps, more: list.length - MOST_NEWS, list: list.slice(0, MOST_NEWS).map((x) => [...x.told, (gameOf(x.slug) || { title: x.slug }).title, when(x.ts)]) };
+  return { since: when(since), first: firstLook, hurt: allDamaged().length > 0, steps, more: list.length - MOST_NEWS, list: list.slice(0, MOST_NEWS).map((x) => [...x.told, (gameOf(x.slug) || { title: x.slug }).title, when(x.ts)]) };
 }, (d) => [
   el("header", "", heading("news", d.first ? "Since yesterday" : "While you were away"), d.first || !d.since ? null : el("span", "aside num", "since " + d.since)),
   d.list.length ? el("ul", "", d.list.map(([cls, what, text, title, at]) => el("li", cls, cls === "i-play" ? icon(cls, 18) : el("span", "box" + (cls === "bad" ? " no" : cls ? "" : " open"), cls ? icon(cls === "bad" ? "i-cross" : "i-check", 12) : null),
-    el("div", "", el("b", "", what), text ? el("p", "f clamp", text) : null, el("small", "f", own(short(title)), at ? ", " + at : ""))))) : el("p", "small", "Nothing that you need to know."),
+    el("div", "", el("b", "", what), text ? el("p", "f clamp", text) : null, el("small", "f", own(short(title)), at ? ", " + at : ""))))) : el("p", "small", d.hurt ? "Something is damaged, so there may be news that this page cannot show." : "Nothing that you need to know."),
   d.more > 0 ? el("p", "small", "And " + plural(d.more, "more thing") + ".") : null,
   button("link small", "news/all", (e) => { everyGame = true; openDrawer(e.currentTarget, selected, "activity"); }, d.steps ? "And " + plural(d.steps, "small step") : "See all that happened"),
 ]);
