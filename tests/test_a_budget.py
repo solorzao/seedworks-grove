@@ -249,7 +249,7 @@ class KeptTests(AgentBase):
 class AfterTheCapTests(AgentBase):
     """Two commands go through after the cap, and no other call does."""
 
-    GO = {  # {repo} is the studio's folder. Each is typed in the studio's folder.
+    GO = {  # {repo} is the studio's folder, {/repo} the same as Git Bash writes it on Windows. Each is typed in the studio's folder.
         "Bash": [
             'python tools/worktree.py save --project-dir games/pong T-0001 -m "The paddle moves"',
             "python tools/ticket.py move --project-dir games/pong T-0001 blocked",
@@ -257,6 +257,7 @@ class AfterTheCapTests(AgentBase):
             "py -3 ./tools/ticket.py move --project-dir 'games/my pong' T-0001 blocked",
             'cd "{repo}" && python tools/worktree.py save --project-dir "games/pong" T-0001 -m "a" -m "b"',
             'python "{repo}/tools/worktree.py" save --project-dir games/pong T-0001 -m a',
+            'cd "{/repo}" && python tools/ticket.py move --project-dir "{/repo}/games/pong" T-0001 blocked',
             "python tools/worktree.py --as builder/T-0001 save --project-dir games/pong T-0001 -m a 2>&1",
             'python tools/worktree.py save --project-dir games/pong T-0001 -m "a" && '
             "python tools/ticket.py move --project-dir games/pong T-0001 blocked",
@@ -329,8 +330,8 @@ class AfterTheCapTests(AgentBase):
                 "@'\na\n'@; dir; @'\nb\n'@", "@'\na\n\u2019@; dir; @'\nb\n'@", '@"\n$(dir)\n"@')]}
 
     def ends(self, shell, command):
-        payload = {"tool_name": shell, "cwd": str(REPO), "tool_input": {"command": command.replace("{repo}", str(REPO))}}
-        return budget_guard.only_ends_the_work(payload, "T-0001")
+        command = command.replace("{repo}", str(REPO)).replace("{/repo}", re.sub("^([A-Za-z]):", r"/\1", REPO.as_posix()))
+        return budget_guard.only_ends_the_work({"tool_name": shell, "cwd": str(REPO), "tool_input": {"command": command}}, "T-0001")
 
     def test_the_two_commands_however_they_are_typed(self):
         for shell, commands in self.GO.items():
