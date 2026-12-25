@@ -1,7 +1,7 @@
 # Example: better lighting in a game whose level is built by code
 
 Written by hand against `catalog/godot/lighting.json` and the facts of `templates/godot-game`
-(Godot 4.8.0). The conversation is written by hand to show its shape. The commands, their output and the tickets are from a real run of `tools/request.py` on 2026-12-25 against a copy of the template, with paths shortened to `games/feel-test`.
+(Godot 4.8.0). The conversation is written by hand to show its shape. The commands, their output and the tickets are from a real run of `tools/request.py` on 2026-12-25 against a copy of the template at `games/feel-test`.
 
 Setup: a game made from the template at `games/feel-test`. `docs/direction.md` is
 still empty.
@@ -163,7 +163,7 @@ have fewer questions next time. That file is yours; I won't write it.
   "choice": {
     "technique": "lights-2d",
     "engine_name": "PointLight2D or DirectionalLight2D, with LightOccluder2D for what casts a shadow",
-    "reason": "The ask says it looks flat, which points to missing shadows. The level is created by code when the game starts (has_scene_objects is false), so lighting must be worked out as the game runs. The game's view is a Node2D, so only lights for 2D reach it. Two lights at most, because the weakest machine is an older laptop.",
+    "reason": "The ask says it looks flat, which points to missing shadows. The level is created by code when the game starts (has_scene_objects is false), so lighting must be worked out as the game runs. The game's view is a Node2D, so only lights for 2D reach it. The table is almost black, where a shadow hardly shows, so it gets a lighter colour with this. Two lights at most, because the weakest machine is an older laptop.",
     "cost": "medium"
   },
   "ruled_out": [

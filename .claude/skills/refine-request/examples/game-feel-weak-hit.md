@@ -1,7 +1,7 @@
 # Example: the hit feels weak, and the direction file says no shaking
 
 Written by hand against `catalog/godot/game-feel.json` and the facts of
-`templates/godot-game` (Godot 4.8.0). The conversation is written by hand to show its shape. The commands, their output and the tickets are from a real run of `tools/request.py` on 2026-12-25 against a copy of the template, with paths shortened to `games/feel-test`.
+`templates/godot-game` (Godot 4.8.0). The conversation is written by hand to show its shape. The commands, their output and the tickets are from a real run of `tools/request.py` on 2026-12-25 against a copy of the template at `games/feel-test`.
 
 Setup: the same game, `games/feel-test`. `docs/direction.md` now also has:
 
