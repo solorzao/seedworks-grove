@@ -515,11 +515,21 @@ class SaveTests(Repos):
         self.change(self.copy, "SimTests/Tests.cs", "// three", "// three\n    // red")
         write(self.copy, {"tests/tapes/new.json": "{}\n", "Assets/Game/Stub.cs": "x\n"})
         said = self.yes("save", "T-0001", "-m", "T-0001: tests that fail", role="qa")
-        self.assertIn("so qa answers for them now:\n  SimTests/Tests.cs\n  tests/tapes/new.json\nIf you did not write", said)
+        self.assertIn("may not change some of these files, so qa answers for them now:\n  SimTests/Tests.cs\n  tests/tapes/new.json\nIf you", said)
         write(self.copy, {"Assets/Game/New.cs": "x\n"})
         self.assertNotIn("answers for them", self.yes("save", "T-0001", "-m", "T-0001: built", role="builder"))
         self.assertEqual(self.git("log", "--format=%(trailers:key=Studio-Role,valueonly,separator=)", self.first + "..", at=self.copy).split(),
                          ["builder", "qa"])
+
+    def test_what_a_builder_left_there_is_not_taken_for_the_work_of_qa_without_a_word(self):
+        old = (self.copy / "tests" / "expected.json").read_bytes()
+        write(self.copy, {"tests/expected.json": "easy\n"})
+        said = self.yes("save", "T-0001", "-m", "x", role="qa")
+        self.assertIn("The builder may not change these files, so qa answers for them now.\nIf you did not write one of them", said)
+        self.git("checkout", "HEAD~1", "--", "tests/expected.json", at=self.copy)  # as the message says
+        self.yes("save", "T-0001", "-m", "x", role="qa")
+        self.assertEqual((self.copy / "tests" / "expected.json").read_bytes(), old)
+        self.assertEqual(self.saved(), {})
 
     def test_what_only_godot_writes_may_be_saved(self):
         files = {"project.godot": "x\n", "Assets/Scenes/Boot.tscn": "x\n", "Assets/Game/New.cs.uid": "uid://x\n", "Assets/new.png.import": "x\n",
