@@ -8,7 +8,7 @@
     "perspective": "A view that works like an eye or a real camera: things farther away look smaller. The usual choice for a 3D look.",
     "field of view": "How wide an angle a perspective camera sees, in degrees. A larger number shows more of the world and makes everything look smaller.",
     "damping": "Letting the camera catch up with its target gradually, so the view glides after it and does not snap. Godot calls it smoothing.",
-    "dead zone": "An area of the screen the target can move around in without the camera moving at all. Godot sets it with drag margins.",
+    "dead zone": "An area of the screen the target can move around in without the camera moving at all. Godot's Camera2D sets it with drag margins.",
     "look-ahead": "Shifting the view toward where the target is heading, so the player sees more of what is coming."
   },
   "questions": [
@@ -50,7 +50,7 @@
       "id": "fixed-framing",
       "name": "Frame the whole play area with a still camera",
       "engine_name": "Camera2D: Position and Zoom; or Camera3D: Position, and Size (orthogonal) or Fov (perspective)",
-      "where": "In code in Assets/Game, where the view makes its objects. In 2D: a Camera2D whose Position is the middle of the play area and whose Zoom is small enough that all of it fits. A view that draws everything itself needs no camera: it fits the play area into GetViewportRect().Size, as PongView in the template does. In 3D: a Camera3D with its Position and, depending on its Projection, its Size or its Fov. Work it out again when the window gets another size (the SizeChanged event of GetViewport()).",
+      "where": "In code in Assets/Game, where the view makes its objects. In 2D: a Camera2D whose Position is the middle of the play area and whose Zoom is small enough that all of it fits. A view that draws everything itself needs no camera: it fits the play area into GetViewportRect().Size, as PongView in the template does. In 3D: a Camera3D with its Position, its RotationDegrees (at first it looks level and misses a play area that lies below it) and, depending on its Projection, its Size or its Fov. Work it out again when the window gets another size (the SizeChanged event of GetViewport()).",
       "cost": {"level": "none", "note": "A setting change with no runtime cost."},
       "fits": ["The whole play area fits on one screen.", "You cannot see enough, or things are cut off at the edges."],
       "avoid_when": ["The world is bigger than one screen; a still camera cannot show all of it at a readable size."],
@@ -64,10 +64,10 @@
       "id": "window-stretch",
       "name": "Make the whole picture grow and shrink with the window",
       "engine_name": "Window: ContentScaleMode, ContentScaleAspect and ContentScaleSize (project settings display/window/stretch)",
-      "where": "In code in Assets/Game when the game starts, on GetWindow(): ContentScaleSize is the window size the game was drawn for, ContentScaleMode CanvasItems makes everything drawn in 2D grow and shrink with the window, and ContentScaleAspect says what happens when the window has another shape (Keep adds black bars, Expand shows more of the world). The same can be set once for the whole project with the settings display/window/stretch/mode and display/window/stretch/aspect; project settings change only through a script run by `python tools/godot_run.py edit <game> <script.gd>`.",
+      "where": "In code in Assets/Game when the game starts, on GetWindow(): ContentScaleSize is the window size the game was drawn for, ContentScaleMode CanvasItems makes everything drawn in 2D grow and shrink with the window, and ContentScaleAspect says what happens when the window has another shape (Keep adds black bars, Expand shows more of the world). A picture of 3D objects grows and shrinks with the window by itself, but a narrow window cuts off its sides. There Keep helps, for it keeps the shape of the whole picture; Expand does not. The same can be set once for the whole project with the settings display/window/stretch/mode and display/window/stretch/aspect; project settings change only through a script run by `python tools/godot_run.py edit <game> <script.gd>`.",
       "cost": {"level": "none", "note": "A setting change with no runtime cost worth naming."},
-      "fits": ["Things are cut off, too small or in the wrong place as soon as the window has another size.", "The game is drawn in 2D."],
-      "avoid_when": ["The view fits itself into the window already, as PongView in the template does.", "The game is made of 3D objects; the setting only reaches what is drawn in 2D, such as the score."],
+      "fits": ["Things are cut off, too small or in the wrong place as soon as the window has another size.", "The game is drawn in 2D, or it is made of 3D objects and loses its sides in a narrow window."],
+      "avoid_when": ["The view fits itself into the window already, as PongView in the template does.", "The game is made of 3D objects and must not have black bars; then its Camera3D needs another Size or Fov for each window (fixed-framing)."],
       "requires": {},
       "terms": [],
       "default_checks": [
@@ -92,12 +92,12 @@
       "id": "follow-script",
       "name": "A simple camera that follows the player",
       "engine_name": "A script that moves the Camera3D or Camera2D in _Process with smoothing",
-      "where": "A new script in Assets/Game, on the camera. It reads where the target is drawn and never goes in Assets/Sim (check C7 forbids engine code there). Give the camera a higher ProcessPriority than the target, so that it moves after the target in every frame.",
-      "cost": {"level": "low", "note": "Negligible while playing. The cost is a small script to write and tune."},
-      "fits": ["The world is bigger than one screen.", "The needs are simple: keep one thing in view, smoothly.", "The game is made of 3D objects; Godot's Camera3D has no following of its own."],
+      "where": "A new script in Assets/Game, on the camera. It reads where the target is drawn and never goes in Assets/Sim (check C7 forbids engine code there). Give the camera a higher ProcessPriority than the target, so that it moves after the target in every frame. In a game made of 3D objects the script also has to do what Camera2D brings along for 2D, a few lines each: a dead zone (Camera3D.UnprojectPosition() says where on the screen the target is), looking ahead, stopping at the edges of the world, and gliding to another viewpoint (Transform3D.InterpolateWith()).",
+      "cost": {"level": "low", "note": "Negligible while playing. The cost is a small script to write and tune; a dead zone, looking ahead and further viewpoints each make it longer."},
+      "fits": ["The world is bigger than one screen.", "The needs are simple: keep one thing in view, smoothly.", "The game is made of 3D objects, also when the camera should hold still while the player moves a little (a dead zone), look ahead of where the player is heading, or glide between several viewpoints; Godot's Camera3D has none of this ready."],
       "avoid_when": ["The game is drawn in 2D and the camera should also hold still while the player moves a little, or stop at the edges of the world; Camera2D does that by itself."],
       "requires": {},
-      "terms": ["damping"],
+      "terms": ["damping", "dead zone", "look-ahead"],
       "default_checks": [
         {"outcome": "The view follows the action smoothly and does not feel stiff or dizzying.", "check": "human", "evidence": "Playtest note."},
         {"outcome": "The camera stays within a set distance of its target.", "check": "godot-test", "evidence": "A test in Godot that moves the target and checks the camera's distance from it."}
@@ -107,15 +107,15 @@
       "id": "camera2d-follow",
       "name": "Godot's own following camera for 2D games",
       "engine_name": "Camera2D with PositionSmoothingEnabled, drag margins and limits",
-      "where": "In code in Assets/Game: add a Camera2D as a child of the object it should follow. PositionSmoothingEnabled and PositionSmoothingSpeed make it glide. DragHorizontalEnabled and DragVerticalEnabled, with DragLeftMargin, DragRightMargin, DragTopMargin and DragBottomMargin, make a dead zone. Offset shifts the view, for looking ahead. LimitLeft, LimitTop, LimitRight and LimitBottom are the edges of the world; only Offset can push the view past them. Put the score and other text on a CanvasLayer, or it moves away with the world. Never in Assets/Sim (check C7 forbids engine code there).",
+      "where": "In code in Assets/Game: add a Camera2D as a child of the object it should follow. PositionSmoothingEnabled and PositionSmoothingSpeed make it glide. DragHorizontalEnabled and DragVerticalEnabled, with DragLeftMargin, DragRightMargin, DragTopMargin and DragBottomMargin, make a dead zone. Offset shifts the view, for looking ahead. LimitLeft, LimitTop, LimitRight and LimitBottom are the edges of the world. The view goes past them when Offset pushes it, and when the window shows more than the whole world: make the world at least as large as the largest view, or hold the view to one size with Window.ContentScaleAspect Keep (window-stretch). To glide to another viewpoint, set TopLevel and give the camera the GlobalPosition of that place; under another parent it jumps there. Put the score and other text on a CanvasLayer, or it moves away with the world. Never in Assets/Sim (check C7 forbids engine code there).",
       "cost": {"level": "low", "note": "Negligible while playing. The cost is a view made of single objects, and settings to tune."},
-      "fits": ["The world is bigger than one screen.", "You need the camera to hold still while the player moves a little (a dead zone), to look ahead of where the player is heading, or to stop at the edges of the world."],
+      "fits": ["The world is bigger than one screen.", "You need the camera to hold still while the player moves a little (a dead zone), to look ahead of where the player is heading, to stop at the edges of the world, or to glide between several viewpoints."],
       "avoid_when": ["A still camera would do.", "The game is made of 3D objects; Camera2D only moves what is drawn in 2D.", "The view draws everything itself in one piece and fits it into the window, as PongView in the template does; it has to be made of single objects first."],
       "requires": {},
       "terms": ["damping", "dead zone", "look-ahead"],
       "default_checks": [
         {"outcome": "The view follows the action smoothly and does not feel stiff or dizzying.", "check": "human", "evidence": "Playtest note."},
-        {"outcome": "The camera follows its target and does not look past the edges of the world.", "check": "godot-test", "evidence": "A test in Godot that moves the target and checks GetScreenCenterPosition() against the target and the limits."}
+        {"outcome": "The camera follows its target and does not look past the edges of the world.", "check": "godot-test", "evidence": "A test in Godot that moves the target and checks GetScreenCenterPosition(), with half of GetViewportRect().Size to each side of it, against the target and the limits."}
       ]
     }
   ]
