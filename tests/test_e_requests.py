@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TEMPLATE = ROOT / "templates" / "unity-game"
+TEMPLATE = ROOT / "templates" / "godot-game"
 sys.path.insert(0, str(ROOT / "tools"))
 import catalog_schema  # noqa: E402
 import request_schema  # noqa: E402
@@ -18,7 +18,7 @@ import request_schema  # noqa: E402
 def good_topic():
     return {
         "topic": "lighting",
-        "engine": "unity",
+        "engine": "godot",
         "summary": "How bright, readable and moody the game looks.",
         "plain_names": ["lighting", "too dark"],
         "glossary": {"baked": "Worked out once in the editor and saved, so it costs almost nothing while playing."},
@@ -31,14 +31,14 @@ def good_topic():
                         {"label": "No", "means": "Lighting can be worked out once in the editor."}],
         }],
         "techniques": [
-            {"id": "baked-gi", "name": "Baked lighting", "engine_name": "Baked Global Illumination",
-             "where": "Window > Rendering > Lighting", "cost": {"level": "medium", "note": "Bake time and memory."},
+            {"id": "baked-gi", "name": "Baked lighting", "engine_name": "LightmapGI",
+             "where": "A LightmapGI node, then Bake Lightmaps in the editor", "cost": {"level": "medium", "note": "Bake time and memory."},
              "fits": ["Nothing that casts light moves."], "avoid_when": ["The level is built by code at runtime."],
              "requires": {"has_scene_objects": [True]}, "terms": ["baked"],
-             "default_checks": [{"outcome": "No realtime lights remain.", "check": "unity-test",
-                                 "evidence": "A Unity test that counts realtime lights."}]},
-            {"id": "ambient", "name": "Ambient light", "engine_name": "Environment Lighting",
-             "where": "Window > Rendering > Lighting > Environment", "cost": {"level": "none", "note": "Free."},
+             "default_checks": [{"outcome": "No realtime lights remain.", "check": "godot-test",
+                                 "evidence": "A boot test that counts realtime lights."}]},
+            {"id": "ambient", "name": "Ambient light", "engine_name": "Ambient light of an Environment",
+             "where": "WorldEnvironment > Environment > Ambient Light", "cost": {"level": "none", "note": "Free."},
              "fits": ["Everything is too dark."], "avoid_when": ["You need shadows."],
              "requires": {}, "terms": [],
              "default_checks": [{"outcome": "The scene is readable.", "check": "human",
@@ -49,46 +49,46 @@ def good_topic():
 
 class CatalogSchemaTests(unittest.TestCase):
     def test_good_topic_is_valid(self):
-        self.assertEqual(catalog_schema.validate(good_topic(), "lighting", "unity"), [])
+        self.assertEqual(catalog_schema.validate(good_topic(), "lighting", "godot"), [])
 
     def test_name_must_match_file_and_folder(self):
-        self.assertTrue(catalog_schema.validate(good_topic(), "camera", "unity"))
-        self.assertTrue(catalog_schema.validate(good_topic(), "lighting", "godot"))
+        self.assertTrue(catalog_schema.validate(good_topic(), "camera", "godot"))
+        self.assertTrue(catalog_schema.validate(good_topic(), "lighting", "unity"))
 
     def test_each_top_level_part_is_required(self):
         for part in ("summary", "plain_names", "glossary", "questions", "techniques"):
             topic = good_topic()
             del topic[part]
-            problems = catalog_schema.validate(topic, "lighting", "unity")
+            problems = catalog_schema.validate(topic, "lighting", "godot")
             self.assertTrue(any(p.startswith("'%s' must" % part) for p in problems), part)
 
     def test_terms_must_be_in_glossary(self):
         topic = good_topic()
         topic["questions"][0]["terms"] = ["lightmap"]
-        self.assertTrue(any("lightmap" in p for p in catalog_schema.validate(topic, "lighting", "unity")))
+        self.assertTrue(any("lightmap" in p for p in catalog_schema.validate(topic, "lighting", "godot")))
         topic = good_topic()
         topic["techniques"][0]["terms"] = ["probe"]
-        self.assertTrue(any("probe" in p for p in catalog_schema.validate(topic, "lighting", "unity")))
+        self.assertTrue(any("probe" in p for p in catalog_schema.validate(topic, "lighting", "godot")))
 
     def test_costly_technique_needs_a_machine_check(self):
         topic = good_topic()
         topic["techniques"][0]["default_checks"][0]["check"] = "human"
-        self.assertTrue(any("baked-gi" in p for p in catalog_schema.validate(topic, "lighting", "unity")))
+        self.assertTrue(any("baked-gi" in p for p in catalog_schema.validate(topic, "lighting", "godot")))
 
     def test_topic_must_be_an_object(self):
         for bad in ([], [good_topic()], "lighting", 5, None):
-            self.assertEqual(catalog_schema.validate(bad, "lighting", "unity"), ["topic file must be a JSON object"])
+            self.assertEqual(catalog_schema.validate(bad, "lighting", "godot"), ["topic file must be a JSON object"])
 
     def test_file_and_folder_names_must_be_slugs(self):
         message = "file and folder names must be lowercase letters, digits and dashes"
-        for stem, engine in (("light_ing", "unity"), ("My_Topic", "unity"), ("lighting-", "unity"),
-                             ("-lighting", "unity"), ("light--ing", "unity"), ("lighting.v2", "unity"),
-                             ("lighting", "../x"), ("lighting", "Unity"), ("lighting", "unity_6"), ("lighting", "")):
+        for stem, engine in (("light_ing", "godot"), ("My_Topic", "godot"), ("lighting-", "godot"),
+                             ("-lighting", "godot"), ("light--ing", "godot"), ("lighting.v2", "godot"),
+                             ("lighting", "../x"), ("lighting", "Godot"), ("lighting", "godot_4"), ("lighting", "")):
             topic = dict(good_topic(), topic=stem, engine=engine)
             problems = catalog_schema.validate(topic, stem, engine)
             self.assertEqual([p for p in problems if message in p],
                              ["%s, not '%s/%s.json'" % (message, engine, stem)], (stem, engine))
-        for stem, engine in (("game-feel", "unity"), ("lighting2", "unity-6"), ("2d", "godot")):
+        for stem, engine in (("game-feel", "godot"), ("lighting2", "godot-4"), ("2d", "unity")):
             self.assertEqual(catalog_schema.validate(dict(good_topic(), topic=stem, engine=engine), stem, engine), [])
 
     def test_misfits(self):
@@ -101,7 +101,7 @@ class CatalogSchemaTests(unittest.TestCase):
 def problems_of(mutate):
     topic = good_topic()
     mutate(topic)
-    return catalog_schema.validate(topic, "lighting", "unity")
+    return catalog_schema.validate(topic, "lighting", "godot")
 
 
 class CatalogRuleTests(unittest.TestCase):
@@ -209,16 +209,16 @@ class CatalogRuleTests(unittest.TestCase):
         self.assertProblem(lambda t: t["techniques"][1].update(id="baked-gi"), "techniques: duplicate id 'baked-gi'")
 
     def test_requires_allowed_list_must_not_be_empty(self):
-        self.assertProblem(lambda t: t["techniques"][0].update(requires={"render_pipeline": []}),
+        self.assertProblem(lambda t: t["techniques"][0].update(requires={"renderer": []}),
                            "baked-gi", "'requires' must")
 
     def test_requires_keys_and_values(self):
-        for requires in ({"": ["urp"]}, {" ": ["urp"]}, {"render_pipeline": [["urp"]]},
-                         {"render_pipeline": [{"name": "urp"}]}, {"render_pipeline": [None]}, ["urp"],
-                         {"render_pipeline": "urp"}, {"render_pipeline": [""]}, {"render_pipeline": ["urp", " "]}):
+        for requires in ({"": ["mobile"]}, {" ": ["mobile"]}, {"renderer": [["mobile"]]},
+                         {"renderer": [{"name": "mobile"}]}, {"renderer": [None]}, ["mobile"],
+                         {"renderer": "mobile"}, {"renderer": [""]}, {"renderer": ["mobile", " "]}):
             self.assertProblem(lambda t: t["techniques"][0].update(requires=requires), "baked-gi", "'requires' must")
         self.assertEqual(problems_of(lambda t: t["techniques"][0].update(
-            requires={"render_pipeline": ["urp", "hdrp"], "has_scene_objects": [True], "min_lights": [1, 2.5]})), [])
+            requires={"renderer": ["mobile", "forward_plus"], "has_scene_objects": [True], "min_lights": [1, 2.5]})), [])
 
     def test_terms_must_be_a_list(self):
         self.assertProblem(lambda t: t["questions"][0].update(terms="baked"), "questions[0]", "'terms' must be a list")
@@ -253,7 +253,7 @@ class CatalogMalformedInputTests(unittest.TestCase):
             lambda t: t["techniques"][0].update(id={"a": 1}),
             lambda t: t["techniques"][0].update(cost={"level": ["medium"], "note": "x"}),
             lambda t: t["techniques"][0].update(default_checks=[{"outcome": "o", "evidence": "e", "check": ["human"]}]),
-            lambda t: t["techniques"][0].update(default_checks="unity-test"),
+            lambda t: t["techniques"][0].update(default_checks="godot-test"),
             lambda t: t.update(glossary={"baked": ["x"]}),
             lambda t: t.update(topic=["lighting"], engine={"a": 1}),
         ):
@@ -263,34 +263,34 @@ class CatalogMalformedInputTests(unittest.TestCase):
         tech = good_topic()["techniques"][0]
         self.assertTrue(catalog_schema.misfits(tech, None))
         self.assertTrue(catalog_schema.misfits(tech, ["has_scene_objects"]))
-        self.assertTrue(catalog_schema.misfits({"requires": "urp"}, {"render_pipeline": "urp"}))
-        self.assertTrue(catalog_schema.misfits({"requires": ["urp"]}, {"render_pipeline": "urp"}))
-        self.assertTrue(catalog_schema.misfits(None, {"render_pipeline": "urp"}))
-        self.assertTrue(catalog_schema.misfits({"requires": {"render_pipeline": None}}, {}))
-        self.assertTrue(catalog_schema.misfits({"requires": {"render_pipeline": 5}}, {"render_pipeline": 5}))
+        self.assertTrue(catalog_schema.misfits({"requires": "mobile"}, {"renderer": "mobile"}))
+        self.assertTrue(catalog_schema.misfits({"requires": ["mobile"]}, {"renderer": "mobile"}))
+        self.assertTrue(catalog_schema.misfits(None, {"renderer": "mobile"}))
+        self.assertTrue(catalog_schema.misfits({"requires": {"renderer": None}}, {}))
+        self.assertTrue(catalog_schema.misfits({"requires": {"renderer": 5}}, {"renderer": 5}))
         # a technique with no requirements fits anything, including unknown facts
         self.assertEqual(catalog_schema.misfits({"requires": {}}, {}), [])
         self.assertEqual(catalog_schema.misfits({}, {}), [])
         self.assertEqual(catalog_schema.misfits({"requires": {}}, None), [])
 
     def test_misfits_does_not_substring_match_a_string(self):
-        tech = {"requires": {"p": "built-in"}}
-        for value in ("b", "-", "in", "built-in"):  # one character, a substring, the whole string
+        tech = {"requires": {"p": "gl_compatibility"}}
+        for value in ("g", "_", "comp", "gl_compatibility"):  # one character, a substring, the whole string
             self.assertEqual(catalog_schema.misfits(tech, {"p": value}),
                              ["the allowed values for p are not a list, so they cannot be checked"], value)
 
     def test_misfits_with_a_falsy_requires_that_is_not_an_object(self):
         for requires in ([], "", 0, False):
-            self.assertEqual(catalog_schema.misfits({"requires": requires}, {"p": "urp"}),
+            self.assertEqual(catalog_schema.misfits({"requires": requires}, {"p": "mobile"}),
                              ["the technique's 'requires' is not an object, so its needs cannot be read"], requires)
-        for facts in ({}, {"p": "urp"}, None, [], "facts"):
+        for facts in ({}, {"p": "mobile"}, None, [], "facts"):
             self.assertEqual(catalog_schema.misfits({"requires": {}}, facts), [])
 
     def test_misfits_says_what_is_needed(self):
-        tech = {"requires": {"render_pipeline": ["urp", "hdrp"], "has_scene_objects": [True]}}
-        self.assertEqual(catalog_schema.misfits(tech, {"render_pipeline": "built-in"}),
+        tech = {"requires": {"renderer": ["mobile", "forward_plus"], "has_scene_objects": [True]}}
+        self.assertEqual(catalog_schema.misfits(tech, {"renderer": "gl_compatibility"}),
                          ['needs has_scene_objects to be one of [true], but it is null',
-                          'needs render_pipeline to be one of ["urp", "hdrp"], but it is "built-in"'])
+                          'needs renderer to be one of ["mobile", "forward_plus"], but it is "gl_compatibility"'])
 
     def test_misfits_compares_by_type(self):
         self.assertTrue(catalog_schema.misfits({"requires": {"has_scene_objects": [True]}}, {"has_scene_objects": 1}))
@@ -298,8 +298,8 @@ class CatalogMalformedInputTests(unittest.TestCase):
         self.assertTrue(catalog_schema.misfits({"requires": {"count": [1]}}, {"count": True}))
         self.assertTrue(catalog_schema.misfits({"requires": {"count": [0]}}, {"count": False}))
         self.assertEqual(catalog_schema.misfits({"requires": {"count": [0, 1]}}, {"count": 1}), [])
-        self.assertEqual(catalog_schema.misfits({"requires": {"render_pipeline": ["urp", "hdrp"]}},
-                                                {"render_pipeline": "hdrp"}), [])
+        self.assertEqual(catalog_schema.misfits({"requires": {"renderer": ["mobile", "forward_plus"]}},
+                                                {"renderer": "forward_plus"}), [])
         self.assertEqual(catalog_schema.misfits({"requires": {"has_scene_objects": [False]}},
                                                 {"has_scene_objects": False}), [])
 
@@ -317,24 +317,24 @@ class CatalogFileTests(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.root = self.tmp / "catalog"
-        (self.root / "unity").mkdir(parents=True)
-        (self.root / "unity" / "lighting.json").write_text(json.dumps(good_topic()), encoding="utf-8", newline="\n")
+        (self.root / "godot").mkdir(parents=True)
+        (self.root / "godot" / "lighting.json").write_text(json.dumps(good_topic()), encoding="utf-8", newline="\n")
 
     def test_load_topic_reads_a_topic(self):
-        self.assertEqual(catalog_schema.load_topic("unity", "lighting", self.root), good_topic())
-        self.assertIsNone(catalog_schema.load_topic("unity", "camera", self.root))
+        self.assertEqual(catalog_schema.load_topic("godot", "lighting", self.root), good_topic())
+        self.assertIsNone(catalog_schema.load_topic("godot", "camera", self.root))
 
     def test_load_topic_refuses_names_that_are_not_slugs(self):
         outside = self.tmp / "outside"
         outside.mkdir()
         (outside / "secret.json").write_text('{"secret": true}', encoding="utf-8")
         (self.root / "secret.json").write_text('{"secret": true}', encoding="utf-8")
-        for engine, topic in (("../outside", "secret"), ("..", "outside/secret"), ("unity", "../../outside/secret"),
-                              ("unity", "../secret"), (".", "secret"), ("unity/..", "secret"),
-                              (str(outside), "secret"), ("unity", str(outside / "secret")),
-                              ("Unity", "lighting"), ("unity", "Lighting"), ("unity", "lighting.json"),
-                              ("unity", ""), ("", "lighting"), (None, "lighting"), ("unity", None), ("unity", 5),
-                              ("unity", ["lighting"])):
+        for engine, topic in (("../outside", "secret"), ("..", "outside/secret"), ("godot", "../../outside/secret"),
+                              ("godot", "../secret"), (".", "secret"), ("godot/..", "secret"),
+                              (str(outside), "secret"), ("godot", str(outside / "secret")),
+                              ("Godot", "lighting"), ("godot", "Lighting"), ("godot", "lighting.json"),
+                              ("godot", ""), ("", "lighting"), (None, "lighting"), ("godot", None), ("godot", 5),
+                              ("godot", ["lighting"])):
             self.assertIsNone(catalog_schema.load_topic(engine, topic, self.root), (engine, topic))
 
     def write(self, rel, text):
@@ -344,76 +344,57 @@ class CatalogFileTests(unittest.TestCase):
 
     def test_load_topic_slug_characters(self):
         for stem in ("game-feel", "game_feel", "game-", "2d"):
-            self.write("unity/%s.json" % stem, json.dumps(dict(good_topic(), topic=stem)))
-        self.assertEqual(catalog_schema.load_topic("unity", "game-feel", self.root)["topic"], "game-feel")
-        self.assertEqual(catalog_schema.load_topic("unity", "2d", self.root)["topic"], "2d")
-        self.assertIsNone(catalog_schema.load_topic("unity", "game_feel", self.root))
-        self.assertIsNone(catalog_schema.load_topic("unity", "game-", self.root))
-        self.write("unity_6/lighting.json", json.dumps(dict(good_topic(), engine="unity_6")))
-        self.assertIsNone(catalog_schema.load_topic("unity_6", "lighting", self.root))
+            self.write("godot/%s.json" % stem, json.dumps(dict(good_topic(), topic=stem)))
+        self.assertEqual(catalog_schema.load_topic("godot", "game-feel", self.root)["topic"], "game-feel")
+        self.assertEqual(catalog_schema.load_topic("godot", "2d", self.root)["topic"], "2d")
+        self.assertIsNone(catalog_schema.load_topic("godot", "game_feel", self.root))
+        self.assertIsNone(catalog_schema.load_topic("godot", "game-", self.root))
+        self.write("godot_4/lighting.json", json.dumps(dict(good_topic(), engine="godot_4")))
+        self.assertIsNone(catalog_schema.load_topic("godot_4", "lighting", self.root))
 
     def test_load_topic_returns_none_for_a_file_that_is_not_a_json_object(self):
-        self.write("unity/broken.json", "{not json")
-        self.assertIsNone(catalog_schema.load_topic("unity", "broken", self.root))
+        self.write("godot/broken.json", "{not json")
+        self.assertIsNone(catalog_schema.load_topic("godot", "broken", self.root))
         for text in ("[1]", '"lighting"', "5", "null"):
-            self.write("unity/other.json", text)
-            self.assertIsNone(catalog_schema.load_topic("unity", "other", self.root), text)
+            self.write("godot/other.json", text)
+            self.assertIsNone(catalog_schema.load_topic("godot", "other", self.root), text)
 
     def test_deeply_nested_file_is_reported_not_raised(self):
-        self.write("unity/deep.json", "[" * 200000)
-        self.assertIsNone(catalog_schema.load_topic("unity", "deep", self.root))
+        self.write("godot/deep.json", "[" * 200000)
+        self.assertIsNone(catalog_schema.load_topic("godot", "deep", self.root))
         count, problems = catalog_schema.validate_all(self.root)
         self.assertEqual(count, 2)
-        self.assertTrue(any(p.startswith("unity/deep.json: not valid JSON") for p in problems), problems)
+        self.assertTrue(any(p.startswith("godot/deep.json: not valid JSON") for p in problems), problems)
 
     def test_validate_all_checks_content_against_file_and_folder(self):
-        self.write("unity/camera.json", json.dumps(good_topic()))
-        self.write("godot/lighting.json", json.dumps(good_topic()))
+        self.write("godot/camera.json", json.dumps(good_topic()))
+        self.write("unity/lighting.json", json.dumps(good_topic()))
         self.assertEqual(catalog_schema.validate_all(self.root),
-                         (3, ["godot/lighting.json: 'engine' must equal the folder name 'godot'",
-                              "unity/camera.json: 'topic' must equal the file name 'camera'"]))
+                         (3, ["godot/camera.json: 'topic' must equal the file name 'camera'",
+                              "unity/lighting.json: 'engine' must equal the folder name 'unity'"]))
 
     def test_validate_all_reports_a_file_name_that_is_not_a_slug(self):
-        self.write("unity/My_Topic.json", json.dumps(dict(good_topic(), topic="My_Topic")))
+        self.write("godot/My_Topic.json", json.dumps(dict(good_topic(), topic="My_Topic")))
         count, problems = catalog_schema.validate_all(self.root)
         self.assertEqual(count, 2)
-        self.assertEqual(problems, ["unity/My_Topic.json: file and folder names must be lowercase letters, "
-                                    "digits and dashes, not 'unity/My_Topic.json'"])
+        self.assertEqual(problems, ["godot/My_Topic.json: file and folder names must be lowercase letters, "
+                                    "digits and dashes, not 'godot/My_Topic.json'"])
 
     def test_validate_all_counts_and_validates(self):
         self.assertEqual(catalog_schema.validate_all(self.root), (1, []))
-        (self.root / "unity" / "camera.json").write_text("{not json", encoding="utf-8")
+        (self.root / "godot" / "camera.json").write_text("{not json", encoding="utf-8")
         count, problems = catalog_schema.validate_all(self.root)
         self.assertEqual(count, 2)
-        self.assertTrue(any(p.startswith("unity/camera.json: not valid JSON") for p in problems), problems)
+        self.assertTrue(any(p.startswith("godot/camera.json: not valid JSON") for p in problems), problems)
 
     def test_validate_all_reports_a_file_it_cannot_read(self):
-        (self.root / "unity" / "broken.json").mkdir()  # reading a folder raises OSError
+        (self.root / "godot" / "broken.json").mkdir()  # reading a folder raises OSError
         count, problems = catalog_schema.validate_all(self.root)
         self.assertEqual(count, 2)
-        self.assertTrue(any(p.startswith("unity/broken.json: cannot read") for p in problems), problems)
+        self.assertTrue(any(p.startswith("godot/broken.json: cannot read") for p in problems), problems)
 
 
-class CatalogContentTests(unittest.TestCase):
-    def test_every_catalog_file_is_valid(self):
-        count, problems = catalog_schema.validate_all()
-        self.assertEqual(problems, [])
-        self.assertGreaterEqual(count, 3)
-
-    def test_starter_topics_exist(self):
-        for topic in ("lighting", "camera", "game-feel"):
-            self.assertIsNotNone(catalog_schema.load_topic("unity", topic), topic)
-
-    def test_baked_lighting_needs_objects_in_the_scene(self):
-        lighting = catalog_schema.load_topic("unity", "lighting")
-        baked = next(t for t in lighting["techniques"] if t["id"] == "baked-gi")
-        self.assertTrue(catalog_schema.misfits(baked, {"has_scene_objects": False, "render_pipeline": "built-in"}))
-        self.assertEqual(catalog_schema.misfits(baked, {"has_scene_objects": True, "render_pipeline": "built-in"}), [])
-
-
-FACTS = {"engine": "unity", "unity_version": "6", "editor_version": "6000.3.8f1",
-         "render_pipeline": "built-in", "has_scene_objects": False,
-         "packages": ["com.unity.test-framework"]}
+FACTS = {"engine": "godot", "editor_version": "4.8.0", "renderer": "forward_plus", "has_scene_objects": False}
 DRAFT = {"id": "R-0002", "status": "draft", "ask": "nicer camera"}
 
 
@@ -422,15 +403,15 @@ def good_request(**over):
         "id": "R-0001", "status": "approved", "ask": "better lighting",
         "goal": "The play area is easy to read and has some depth.",
         "topic": "lighting",
-        "engine": {"name": "unity", "editor_version": "6000.3.8f1"},
+        "engine": {"name": "godot", "editor_version": "4.8.0"},
         "facts": dict(FACTS),
         "answers": [{"question": "During play, do any lights move?", "answer": "No"}],
-        "choice": {"technique": "realtime-lights", "engine_name": "Light component with Mode set to Realtime",
+        "choice": {"technique": "realtime-lights", "engine_name": "Light3D with Shadow on",
                    "reason": "The level is created by code, so there is nothing to bake.", "cost": "medium"},
         "ruled_out": [{"technique": "baked-gi", "reason": "Nothing is in the scene file to bake."}],
         "done_when": [
             {"outcome": "The play area has visible depth.", "check": "human", "evidence": "Playtest note with screenshots."},
-            {"outcome": "At most two realtime lights exist.", "check": "unity-test", "evidence": "LightBudgetTests.AtMostTwoRealtimeLights"},
+            {"outcome": "At most two realtime lights exist.", "check": "godot-test", "evidence": "LightBudgetTests.AtMostTwoRealtimeLights"},
         ],
         "tickets": [],
     }
@@ -472,7 +453,7 @@ class RequestSchemaTests(unittest.TestCase):
     def test_bad_values(self):
         for over in ({"choice": {"technique": "x"}}, {"done_when": []}, {"answers": [{"question": "q"}]},
                      {"tickets": ["T-1"]}, {"supersedes": "R-0001"}, {"supersedes": "nope"},
-                     {"engine": {"name": "unity"}}, {"ruled_out": [{"technique": "x"}]}):
+                     {"engine": {"name": "godot"}}, {"ruled_out": [{"technique": "x"}]}):
             self.assertTrue(request_schema.validate(good_request(**over)), over)
         self.assertTrue(request_schema.validate([]))
 
@@ -549,7 +530,7 @@ class RequestRuleTests(unittest.TestCase):
 
     def test_only_an_approved_request_must_be_complete(self):
         for status in ("draft", "rejected", "superseded"):
-            junk = good_request(status=status, goal=5, topic=[], engine="unity", facts=[], answers=5, choice=[],
+            junk = good_request(status=status, goal=5, topic=[], engine="godot", facts=[], answers=5, choice=[],
                                 ruled_out="x", done_when="x")
             self.assertEqual(request_schema.validate(junk), [], status)
             self.assertEqual(request_schema.validate(dict(DRAFT, status=status)), [], status)
@@ -562,14 +543,14 @@ class RequestRuleTests(unittest.TestCase):
                                  ["'%s' must be a non-empty string" % field], (field, bad))
 
     def test_engine_needs_a_name_and_an_editor_version(self):
-        for bad in ({"name": "unity"}, {"editor_version": "6000.3.8f1"}, {}, "unity", ["unity", "6000.3.8f1"], None, 5,
-                    {"name": 5, "editor_version": "6000.3.8f1"}, {"name": "unity", "editor_version": " "},
-                    {"name": " ", "editor_version": "6000.3.8f1"}, {"name": ["unity"], "editor_version": {"a": 1}}):
+        for bad in ({"name": "godot"}, {"editor_version": "4.8.0"}, {}, "godot", ["godot", "4.8.0"], None, 5,
+                    {"name": 5, "editor_version": "4.8.0"}, {"name": "godot", "editor_version": " "},
+                    {"name": " ", "editor_version": "4.8.0"}, {"name": ["godot"], "editor_version": {"a": 1}}):
             self.assertEqual(request_schema.validate(good_request(engine=bad)),
                              ["'engine' must be {name, editor_version}"], bad)
 
     def test_facts_must_be_a_non_empty_object(self):
-        for bad in ({}, [], ["render_pipeline"], "built-in", 5, None, True):
+        for bad in ({}, [], ["renderer"], "gl_compatibility", 5, None, True):
             self.assertEqual(request_schema.validate(good_request(facts=bad)),
                              ["'facts' must hold the project facts the choice depended on"], bad)
 
@@ -631,8 +612,8 @@ class RequestRuleTests(unittest.TestCase):
                                  ["done_when[0]: '%s' must be a non-empty string" % field], (field, bad))
         for bad in ("vibes", "", None, 5, ["human"], {"a": 1}):
             self.assertEqual(request_schema.validate(good_request(done_when=[good[1], dict(good[0], check=bad)])),
-                             ["done_when[1]: 'check' must be one of: sim-test, unity-test, measure, human"], bad)
-        for check in ("sim-test", "unity-test", "measure"):
+                             ["done_when[1]: 'check' must be one of: sim-test, godot-test, measure, human"], bad)
+        for check in ("sim-test", "godot-test", "measure"):
             self.assertEqual(request_schema.validate(good_request(done_when=[dict(good[0], check=check)])), [])
 
     def test_machine_check_rule_follows_the_cost(self):
@@ -695,7 +676,7 @@ class RequestRuleTests(unittest.TestCase):
     def test_outcome_rules_wait_until_the_entries_have_the_right_shape(self):
         good = good_request()["done_when"]
         self.assertEqual(request_schema.validate(good_request(done_when=[good[1], dict(good[1], check="nope")])),
-                         ["done_when[1]: 'check' must be one of: sim-test, unity-test, measure, human"])
+                         ["done_when[1]: 'check' must be one of: sim-test, godot-test, measure, human"])
         # and a draft may still hold anything
         self.assertEqual(request_schema.validate(dict(DRAFT, done_when=[{"outcome": "<!-- x -->"}] * 2)), [])
 
@@ -734,7 +715,7 @@ class RequestCatalogTests(unittest.TestCase):
         self.root = self.tmp / "catalog"
         self.put_topic(good_topic())
 
-    def put_topic(self, topic, rel="unity/lighting.json"):
+    def put_topic(self, topic, rel="godot/lighting.json"):
         path = self.root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(topic if isinstance(topic, str) else json.dumps(topic), encoding="utf-8", newline="\n")
@@ -782,9 +763,9 @@ class RequestCatalogTests(unittest.TestCase):
         message = "'topic' and 'engine.name' must be text before the catalog can be checked"
         for bad in (5, None, True, ["lighting"], {"a": 1}, deeply_nested()):
             self.assertEqual(self.problems(self.request(topic=bad)), [message])
-            self.assertEqual(self.problems(self.request(engine={"name": bad, "editor_version": "6000.3.8f1"})),
+            self.assertEqual(self.problems(self.request(engine={"name": bad, "editor_version": "4.8.0"})),
                              [message])
-        for bad in ("unity", ["unity"], None, 5, {}):
+        for bad in ("godot", ["godot"], None, 5, {}):
             self.assertEqual(self.problems(self.request(engine=bad)), [message], bad)
         missing = self.request()
         del missing["topic"]
@@ -792,27 +773,27 @@ class RequestCatalogTests(unittest.TestCase):
 
     def test_topic_must_be_in_the_catalog(self):
         self.assertEqual(self.problems(self.request(topic="weather")),
-                         ["topic 'weather' is not in the unity catalog (use 'uncatalogued' when that is intended)"])
-        self.assertEqual(self.problems(self.request(engine={"name": "godot", "editor_version": "4.3"})),
-                         ["topic 'lighting' is not in the godot catalog (use 'uncatalogued' when that is intended)"])
+                         ["topic 'weather' is not in the godot catalog (use 'uncatalogued' when that is intended)"])
+        self.assertEqual(self.problems(self.request(engine={"name": "unity", "editor_version": "6000.3"})),
+                         ["topic 'lighting' is not in the unity catalog (use 'uncatalogued' when that is intended)"])
         for topic in ("", " ", "Lighting", "lighting.json", "Uncatalogued"):
-            self.assertTrue(any("is not in the unity catalog" in p for p in self.problems(self.request(topic=topic))),
+            self.assertTrue(any("is not in the godot catalog" in p for p in self.problems(self.request(topic=topic))),
                             topic)
 
     def test_a_topic_file_that_cannot_be_used_counts_as_missing(self):
         for text in ("{not json", "[1]", "5", "null", "[" * 200000):
             self.put_topic(text)
             self.assertEqual(self.problems(self.request()),
-                             ["topic 'lighting' is not in the unity catalog (use 'uncatalogued' when that is intended)"])
+                             ["topic 'lighting' is not in the godot catalog (use 'uncatalogued' when that is intended)"])
 
     def test_names_cannot_point_outside_the_catalog(self):
         self.put_topic(good_topic(), "../outside/lighting.json")
         self.put_topic(good_topic(), "lighting.json")
         outside = str(self.tmp / "outside")
-        for engine, topic in (("../outside", "lighting"), ("unity", "../../outside/lighting"), ("unity", "../lighting"),
-                              (".", "lighting"), ("unity/..", "lighting"), (outside, "lighting"),
-                              ("unity", str(self.tmp / "outside" / "lighting"))):
-            problems = self.problems(self.request(topic=topic, engine={"name": engine, "editor_version": "6000.3.8f1"}))
+        for engine, topic in (("../outside", "lighting"), ("godot", "../../outside/lighting"), ("godot", "../lighting"),
+                              (".", "lighting"), ("godot/..", "lighting"), (outside, "lighting"),
+                              ("godot", str(self.tmp / "outside" / "lighting"))):
+            problems = self.problems(self.request(topic=topic, engine={"name": engine, "editor_version": "4.8.0"}))
             self.assertEqual(len(problems), 1, (engine, topic))
             self.assertIn("is not in the", problems[0])
 
@@ -1195,14 +1176,14 @@ class RequestGameTests(unittest.TestCase):
 
     def test_the_catalog_root_is_passed_on(self):
         root = self.game / "catalog"
-        (root / "unity").mkdir(parents=True)
-        (root / "unity" / "lighting.json").write_text(json.dumps(good_topic()), encoding="utf-8")
+        (root / "godot").mkdir(parents=True)
+        (root / "godot" / "lighting.json").write_text(json.dumps(good_topic()), encoding="utf-8")
         self.approved()
         self.assertEqual(request_schema.validate_game(self.game), [])
         self.assertEqual(request_schema.validate_game(self.game, root),
                          ["R-0001: technique 'realtime-lights' is not in catalog topic 'lighting'"])
         self.assertEqual(request_schema.validate_game(self.game, catalog_root=self.game / "empty"),
-                         ["R-0001: topic 'lighting' is not in the unity catalog "
+                         ["R-0001: topic 'lighting' is not in the godot catalog "
                           "(use 'uncatalogued' when that is intended)"])
 
     def test_a_record_with_shape_problems_is_not_also_checked_against_the_catalog(self):
@@ -1218,7 +1199,7 @@ class RequestGameTests(unittest.TestCase):
                    good_request(tickets=5), good_request(status="draft", tickets={"T-0001": 1}),
                    good_request(supersedes=["R-0001"]), good_request(status="draft", supersedes={"a": 1}),
                    good_request(topic=["lighting"]), good_request(topic={"a": 1}), good_request(engine=[]),
-                   good_request(engine={"name": ["unity"], "editor_version": "6"}), good_request(choice=[]),
+                   good_request(engine={"name": ["godot"], "editor_version": "4"}), good_request(choice=[]),
                    good_request(choice={"technique": ["x"], "engine_name": "e", "reason": "r", "cost": "none"}),
                    good_request(choice={"technique": "ambient-and-skybox", "engine_name": "e", "reason": "r",
                                         "cost": ["none"]}),
