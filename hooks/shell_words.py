@@ -2776,6 +2776,11 @@ class Python:
             return {"sys.argv": list(self.argv), "sys.path": [self.parent(self.argv[0])]}.get(owner + "." + name, Dotted(owner + "." + name))
         if not isinstance(owner, str):
             return None
+        if name == "parents":
+            ups = [self.parent(owner)]
+            while self.parent(ups[-1]) != ups[-1] and len(ups) < DEEPEST:
+                ups.append(self.parent(ups[-1]))
+            return ups
         whole = base(self.reader.slashes(owner)).replace(ANY, PART)
         stem, dot, end = whole.rpartition(".")
         return {"name": whole, "stem": stem or whole, "suffix": dot + end if stem else "", "parent": self.parent(owner), "path": str(owner),

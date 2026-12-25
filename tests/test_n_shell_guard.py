@@ -716,6 +716,9 @@ n: str
 Path('d/e/f.txt').rename('moved.txt')
 Path('b.txt').replace(p / 'b')
 Path('l').symlink_to('a.txt')
+print(Path('d/e/f').parents[1], Path('a/b').parts)
+for up in Path('d/e/f').parents:
+    (up / 'up').touch()
 """, r"""
 import tempfile, os, shutil
 with tempfile.NamedTemporaryFile('w', dir='.', delete=False) as f:
