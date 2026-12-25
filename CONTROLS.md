@@ -52,7 +52,8 @@ C3, C5, C12, C14, C16, C19, C24, C25, C27 and C28 lean on hooks, and a hook has 
   later, no hook runs, and nobody says so.
 - What holds then: `tools/worktree.py` makes no copy, so no ticket can be built. It believes nobody who says
   yes to one, and lands none. A tool that writes down a decision of yours refuses everybody, because it cannot
-  tell who asks: decide on the dashboard, or in a terminal outside Claude Code. The checks run as always.
+  tell who asks. Decide in a session with this one repository, on the dashboard, or in a terminal outside
+  Claude Code. The checks run as always.
   Everything else in this table that names a hook is a written rule in that session.
   The tools go by a mark that the shell guard renews at every command, and believe it for ten minutes. For so
   long they may not notice a second repository that is added later.
