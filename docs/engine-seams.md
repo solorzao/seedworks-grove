@@ -141,8 +141,9 @@ Pong makes no names while it runs. Every game keeps its names in `static readonl
 
 ## What a finished program will need
 
-Nothing here makes a program to give away yet. This is what copies of the template showed when they were
-exported by hand, on Linux, on 2026-12-25:
+Nothing here makes a program to give away yet, and nobody has made one by hand. This is what tries with a copy
+of the template showed on Linux, on 2026-12-25. There was no export template on that computer, so Godot's own
+program stood in for one:
 
 - Godot 4.8.0 exports no C# game for the web. C# on phones and tablets it calls experimental.
 - Each kind of computer needs its own export template from Godot, in the folder `export_templates`.
