@@ -27,8 +27,6 @@ SimTests/obj/
 /experiments/*.tmp
 /tickets/*.tmp
 
-# Bug bundles stay on this computer: a picture, and a log that names its folders. A bundle is kept in git by
-# turning it into a regression tape: copy bugs/<id>/tape.json to tests/tapes/ and add its hash to
-# tests/expected.json. Notes written beside a bundle (.md) are kept.
-/bugs/*/*
-!/bugs/*/*.md
+# Bug bundles are not left out: a ticket's copy is made from what is committed, so the bundle of a bug has to be.
+# What is kept for good is the regression tape: copy bugs/<id>/tape.json to tests/tapes/ and add its hash to
+# tests/expected.json.

@@ -118,7 +118,8 @@ variant when one is being played; the yellow variant tag in the corner stays whe
    test asserting the *correct* behaviour (state or invariant) after replaying it, and see it fail.
 4. Fix the Sim, see it pass. Record the now-correct hash in `tests/expected.json` so C9 guards it forever.
 
-A bundle stays on this computer (`.gitignore`): `log.txt` can name its folders. The tape is what goes into git.
+A bundle that is to be worked on has to be committed, because a ticket's copy of the game is made from what is committed.
+Its `log.txt` can name folders of the computer that the game ran on.
 
 The one who starts the game can say where bundles go and which commit it is, behind the `--` that ends Godot's own
 arguments: `--bugs=<folder> --commit=<text>`. `godot_run.py play` does, because it plays a copy of the game. Without
@@ -321,6 +322,12 @@ To rename the game, edit `title` here and run `python tools/godot_run.py setup <
 ## Written by Godot
 
 `project.godot`, `Assets/Scenes/Boot.tscn`, every `*.uid` and every `*.import` were written by Godot and are committed.
-Change them through Godot, never by hand (controls C24 / P3): `python tools/godot_run.py setup <this game dir>` writes
-the title, the scene to start with and the `.uid` files of new scripts. For anything else, `Assets/Editor/README.md`
-says how. `Game.csproj` was written once by hand; it belongs to the build, and the builder may not edit it (C5).
+Change them through Godot, never by hand (controls C24 / P3):
+
+```powershell
+python tools/godot_run.py setup <this game dir>              # the title, after game.json was changed
+python tools/godot_run.py sync <this game dir>               # the .uid and .import files, after a script or a picture was added or taken away
+python tools/godot_run.py edit <this game dir> <script.gd>   # anything else: see Assets/Editor/README.md
+```
+
+`Game.csproj` was written once by hand; it belongs to the build, and the builder may not edit it (C5).

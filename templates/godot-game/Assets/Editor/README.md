@@ -23,5 +23,5 @@ func _initialize() -> void:
 	quit(0 if error == OK else 1)
 ```
 
-It is GDScript because Godot can run that before the C# of the game is built. Print an error when a step fails: Godot's
-exit code alone proves little. Nothing in this folder runs while the game is played.
+It has to be GDScript, lie in this folder and end with `quit()`. Print an error when a step fails, because Godot's exit
+code alone proves little. Nothing in this folder runs while the game is played.

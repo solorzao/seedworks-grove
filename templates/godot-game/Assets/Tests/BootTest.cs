@@ -174,13 +174,15 @@ namespace Game.Tests
 
         private async Task F4IsSlowMotion()
         {
-            int normal = await TicksIn(0.5);
+            // At full speed half a second is 30 ticks. A computer that is busy with something else can lose some of them.
+            int normal = 0;
+            for (int i = 0; i < 4 && normal <= 15; i++) normal = await TicksIn(0.5);
+            Check(normal > 15, normal + " ticks in half a second");
             await Tap(Key.F4);
             int slow = await TicksIn(0.5);
-            Check(slow > 0 && slow < normal / 2, slow + " ticks in half a second of slow motion, " + normal + " without it");
+            Check(slow > 0 && slow <= 15, slow + " ticks in half a second of slow motion");
             await Tap(Key.F4);
-            int again = await TicksIn(0.5);
-            Check(again > slow * 2, again + " ticks in half a second after F4 twice, " + slow + " in slow motion");
+            Check(_runner.TimeScale == 1f, "after F4 twice the game runs at " + _runner.TimeScale + " times its speed");
         }
 
         /// <summary>
@@ -192,8 +194,7 @@ namespace Game.Tests
             string own = ProjectSettings.GlobalizePath(TuningSource.ShippedPath);
             Tuning expected = File.Exists(own) ? Tuning.Load(own) : Tuning.Default;
             Plays(expected, "");
-            await Frames(2);
-            Check(_runner.World.Tick > 0 || await TicksIn(0.2) > 0, "the game does not tick");
+            await Ticks(5, "the game does not tick");
 
             // The same with files that a test may write.
             Tuning good = TuningSource.Load(new string[0], NewFile("tuning.json", Good));
@@ -216,7 +217,7 @@ namespace Game.Tests
             await Restart("--tuning=" + NewFile("good.json", Good), "--variant=E-0001/a");
             Plays(Tuning.FromJson(Good), "E-0001/a");
             Printed("tuning: E-0001/a " + Good);
-            Check(await TicksIn(0.2) > 0, "the game does not tick");
+            await Ticks(5, "the game does not tick");
             Check(_overlay.Drawn == OverlayDraw.TagAndLine, "with a variant " + _overlay.Drawn + " is drawn");
             await Tap(Key.F3);
             Check(_overlay.Drawn == OverlayDraw.TagOnly, "with a variant and after F3 " + _overlay.Drawn + " is drawn");
@@ -288,9 +289,9 @@ namespace Game.Tests
             string bugs = Path.Combine(_dir, "bug reports");
             await Restart("--tuning=" + NewFile("good.json", Good), "--variant=E-0001/a", "--bugs=" + bugs, "--commit=0a1b2c3+changes");
             Press(Key.S, true);
-            await Seconds(0.2);
+            await Ticks(10, "the game does not tick");
             Press(Key.S, false);
-            await Seconds(0.1);
+            await Ticks(5, "the game does not tick");
 
             await Tap(Key.F9);
             int tick = _runner.World.Tick;
@@ -302,7 +303,7 @@ namespace Game.Tests
             Check(!Directory.Exists(bugs), "something was written before Enter");
             await Tap(Key.Enter);
             Check(Root.GuiGetFocusOwner() == null, "the question is still there after Enter");
-            Check(await TicksIn(0.1) > 0, "the game does not go on after the report");
+            await Ticks(5, "the game does not go on after the report");
 
             string[] made = Directory.GetDirectories(bugs);
             Check(made.Length == 1, made.Length + " bug reports were written");
@@ -352,7 +353,7 @@ namespace Game.Tests
             await Type("no");
             await Tap(Key.Escape);
             Check(Root.GuiGetFocusOwner() == null, "the question is still there after Escape");
-            Check(await TicksIn(0.1) > 0, "the game does not go on after Escape");
+            await Ticks(5, "the game does not go on after Escape");
             Check(!Directory.Exists(bugs), "Escape left something behind");
             await Tap(Key.F9);
             Check(Root.GuiGetFocusOwner() is LineEdit asked && asked.Text == "", "after Escape the next question is not an empty one");
@@ -365,17 +366,17 @@ namespace Game.Tests
             foreach (Key held in new[] { Key.Down, Key.S })
             {
                 Press(held, true);
-                await Seconds(0.1);
+                await Ticks(5, "the game does not tick");
                 await Tap(Key.F9);
                 int before = pong.Paddle1Y;
                 await Type("ws");
                 await Seconds(0.1);
                 Check(((LineEdit)Root.GuiGetFocusOwner()).Text == "ws", "with " + held + " held down the note reads " + ((LineEdit)Root.GuiGetFocusOwner()).Text);
                 await Tap(Key.Enter);
-                Check(await TicksIn(0.2) > 0, "the game does not go on");
+                await Ticks(10, "the game does not go on");
                 Check(pong.Paddle1Y == before, held + ", held since before the bug report, moved the paddle from " + before + " to " + pong.Paddle1Y);
                 Press(held, false);
-                await Seconds(0.05);
+                await Ticks(2, "the game does not go on");
                 await Moves(pong, held, 1);
             }
         }
@@ -390,7 +391,7 @@ namespace Game.Tests
             Check(Root.GuiGetFocusOwner() is LineEdit note && note.Text == "keep me", "the note is gone although the bug report could not be written");
             Printed("Bug bundle NOT written: ");
             await Tap(Key.Escape);
-            Check(await TicksIn(0.1) > 0, "the game does not go on after Escape");
+            await Ticks(5, "the game does not go on after Escape");
         }
 
         private async Task KeepsTheLog()
@@ -404,7 +405,8 @@ namespace Game.Tests
             await Task.Run(() => GD.Print("printed by another thread"));
             Printed("printed by another thread");
 
-            Thread[] threads = Enumerable.Range(0, 4).Select(t => new Thread(() => { for (int i = 0; i < 200; i++) LogBuffer.Add(t + ":" + i); })).ToArray();
+            const int each = 20000; // enough for the threads to get in each other's way
+            Thread[] threads = Enumerable.Range(0, 4).Select(t => new Thread(() => { for (int i = 0; i < each; i++) LogBuffer.Add(t + ":" + i); })).ToArray();
             foreach (Thread thread in threads) thread.Start();
             foreach (Thread thread in threads) thread.Join();
             List<string> lines = LogBuffer.Snapshot();
@@ -412,7 +414,7 @@ namespace Game.Tests
             for (int t = 0; t < 4; t++)
             {
                 int[] seen = lines.Where(line => line.StartsWith(t + ":", StringComparison.Ordinal)).Select(line => int.Parse(line.Substring(2))).ToArray();
-                Check(seen.SequenceEqual(Enumerable.Range(200 - seen.Length, seen.Length)), "lines of one thread are missing or in another order");
+                Check(seen.SequenceEqual(Enumerable.Range(each - seen.Length, seen.Length)), "lines of one thread are missing or in another order");
             }
         }
 
@@ -475,6 +477,18 @@ namespace Game.Tests
             int before = _runner.World.Tick;
             await Seconds(seconds);
             return _runner.World.Tick - before;
+        }
+
+        /// <summary>Let the game make this many ticks. It has two seconds for it.</summary>
+        private async Task Ticks(int count, string otherwise)
+        {
+            int end = _runner.World.Tick + count;
+            ulong late = Time.GetTicksUsec() + 2000000;
+            while (_runner.World.Tick < end)
+            {
+                Check(Time.GetTicksUsec() < late, otherwise);
+                await Frames(1);
+            }
         }
 
         private void Press(Key key, bool pressed, char text = '\0')

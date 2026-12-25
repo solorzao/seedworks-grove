@@ -21,7 +21,6 @@
 
 using System;
 using System.IO;
-using System.Text;
 using Game.Sim;
 using Godot;
 
@@ -136,7 +135,7 @@ namespace Game.Runtime
             if (!Exists(path)) return "file not found: " + path;
             try
             {
-                Tuning read = IsInTheGame(path) ? Tuning.FromJson(Encoding.UTF8.GetString(Godot.FileAccess.GetFileAsBytes(path))) : Tuning.Load(path);
+                Tuning read = IsInTheGame(path) ? Tuning.FromJson(ReadFromTheGame(path)) : Tuning.Load(path);
                 GameFactory.CreateSimulation(read); // throws on a name the game does not have or a value it cannot run with
                 tuning = read;
                 return null;
@@ -151,6 +150,12 @@ namespace Game.Runtime
         private static bool Exists(string path)
         {
             return IsInTheGame(path) ? Godot.FileAccess.FileExists(path) : File.Exists(path);
+        }
+
+        /// <summary>The text as File.ReadAllText gives it for a file on the disk: a byte order mark is no part of it.</summary>
+        private static string ReadFromTheGame(string path)
+        {
+            using (StreamReader reader = new StreamReader(new MemoryStream(Godot.FileAccess.GetFileAsBytes(path)))) return reader.ReadToEnd();
         }
 
         private static bool IsInTheGame(string path)

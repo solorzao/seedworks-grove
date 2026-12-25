@@ -258,7 +258,7 @@ namespace Game.Runtime
             Vector2 window = _dialog.GetViewportRect().Size;
             if (window == _window) return;
             _window = window;
-            int size = Mathf.Clamp((int)(window.Y / 40f), 12, 48);
+            int size = Mathf.Clamp((int)Mathf.Min(window.X / 71f, window.Y / 40f), 12, 48); // 18 in a window of 1280 x 720
             TextSize.DefaultFontSize = size;
             _box.CustomMinimumSize = new Vector2(Mathf.Min(window.X * 0.94f, size * 38f), 0f);
         }

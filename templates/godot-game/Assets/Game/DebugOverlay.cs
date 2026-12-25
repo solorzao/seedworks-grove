@@ -111,7 +111,7 @@ namespace Game.Runtime
                 + "  hash " + hash.Substring(0, 8)
                 + (Runner.TimeScale < 1f ? "  SLOW-MO" : string.Empty)
                 + (TuningSource.Label.Length > 0 ? "  " + TuningSource.Label : string.Empty)
-                + "\nW/S or Up/Down move   F3 overlay   F4 slow-mo   F9 report bug";
+                + "\nW/S or Up/Down move  F3 overlay  F4 slow-mo  F9 report bug";
             // In a narrow window a row ends between two of these, never inside "F3 overlay".
             text = text.Replace("  ", "\t").Replace(' ', '\u00a0').Replace("\t", "  ");
             int size = SmallSize(window);
@@ -170,9 +170,10 @@ namespace Game.Runtime
             _canvas.DrawMultilineString(Bold, box.Position + new Vector2(Margin, Margin * 0.5f + Bold.GetAscent(size)), text, HorizontalAlignment.Center, room.X, size, -1, Colors.Black, Wrap);
         }
 
+        /// <summary>16 in a window of 1280 x 720.</summary>
         private static int SmallSize(Vector2 window)
         {
-            return Mathf.Clamp((int)(window.Y / 45f), 12, 48);
+            return Mathf.Clamp((int)Mathf.Min(window.X / 80f, window.Y / 45f), 12, 48);
         }
     }
 }

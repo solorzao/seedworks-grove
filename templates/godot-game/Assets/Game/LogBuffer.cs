@@ -44,7 +44,7 @@ namespace Game.Runtime
         /// <summary>A message can be several lines; it counts as that many.</summary>
         internal static void Add(string message)
         {
-            string[] lines = message.TrimEnd('\n').Split('\n');
+            string[] lines = message.Replace("\r\n", "\n").TrimEnd('\n').Split('\n'); // on Windows the lines of a stack trace end with both
             lock (Lock)
             {
                 for (int i = 0; i < lines.Length; i++)

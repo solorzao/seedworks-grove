@@ -6,6 +6,7 @@
 // Keys are read by where they are on the keyboard, not by what is printed on them, so W and S stay
 // above each other on every layout.
 
+using System;
 using System.Collections.Generic;
 using Game.Sim;
 using Godot;
@@ -47,12 +48,12 @@ namespace Game.Runtime
         }
 
         /// <summary>
-        /// A move key that is down now counts as up until it is let go and pressed again. For when
-        /// the keys have been used for something else, such as writing the note of a bug report.
+        /// A key that is down now counts as up until it is let go and pressed again. For when the
+        /// keys have been used for something else, such as writing the note of a bug report.
         /// </summary>
         public static void IgnoreHeldKeys()
         {
-            foreach (Key key in new[] { Key.W, Key.Up, Key.S, Key.Down }) if (IsDown(key)) Ignored.Add(key);
+            foreach (Key key in Enum.GetValues<Key>()) if (IsDown(key)) Ignored.Add(key);
         }
 
         /// <summary>True in the one frame in which the key went down.</summary>
