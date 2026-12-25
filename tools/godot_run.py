@@ -988,8 +988,9 @@ def _screen():
 
 
 def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
-    """Play a copy of the game for so many ticks with nobody at the keys, and save what its window shows then. Returns what
-    was wrong meanwhile, or None. The picture is saved all the same: it may show what was wrong."""
+    """Play a copy of the game for so many ticks with nobody at the keys, and save what its window shows then. On Windows and
+    on a Mac the window opens for a moment. Returns what was wrong meanwhile, or None. The picture is saved all the same: it
+    may show what was wrong."""
     game, godot, file = _game(game_dir), _godot(), Path(file).resolve()
     if file.suffix != ".png":
         raise Problem(f"{file.name} does not end in .png, and nothing else is written")
