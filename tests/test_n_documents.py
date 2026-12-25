@@ -65,7 +65,8 @@ COMING = (
     "tools/godot_run.py edit", "tools/godot_run.py sync", WHO_ASKS,
     "tools/experiment.py says not_the_person(", "tools/game_map.py says not_the_person(",
     "tools/checks.py says DEFAULT = tuple(NAMES)", "tools/checks.py says not started in Godot",
-    "tools/worktree.py says STUDIO_OWN", "tools/factory_common.py says def own_game(", "hooks/protect_tests.py says C25",
+    ".claude/commands/build.md says bug.fixed", "tools/worktree.py says STUDIO_OWN",
+    "tools/factory_common.py says def own_game(", "hooks/protect_tests.py says C25",
     "hooks/protect_tests.py says .lmbake", "hooks/protect_tests.py says .remap", "templates/godot-game/.gitignore says /bugs/*/",
     "hooks/emit_event.py says PostToolBatch", ".claude/settings.json says PostToolBatch", "hooks/shell_guard.py says BY_HAND",
 )
@@ -914,9 +915,10 @@ class LayoutTests(Case):
                 found.append(("%s goes to the other file" % kind, still_to_come(WHO_ASKS)
                               if kind == "budget.exceeded" else None))  # it is kept from the same change on
             there = [w for w in writers if (ROOT / w).is_file()]
+            moved = still_to_come(".claude/commands/build.md says bug.fixed") if kind == "bug.fixed" else None  # from qa.md
             found += [("%s: %s is not there" % (kind, w), still_to_come(w)) for w in writers if w not in there]
-            found += [("%s does not write %s" % (w, kind), None) for w in there if kind not in re.findall(EVENT_TYPE, read(w))]
-            found += [("%s writes %s, and the table does not say so" % (w, kind), None) for w in written().get(kind, {})
+            found += [("%s does not write %s" % (w, kind), moved) for w in there if kind not in re.findall(EVENT_TYPE, read(w))]
+            found += [("%s writes %s, and the table does not say so" % (w, kind), moved) for w in written().get(kind, {})
                       if w not in writers and not w.startswith((".claude/agents/", ".claude/skills/"))]
             if len(there) == len(writers):
                 text = "\n".join(read(w) for w in there)

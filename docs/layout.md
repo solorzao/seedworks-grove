@@ -226,7 +226,7 @@ One JSON object per line:
 | `gate.decided` | `.claude/commands/gate.md`, `dashboard/server.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note` |
 | `bug.reported` | `.claude/commands/bug.md` | a bug bundle came in | `bundle` |
 | `bug.reproduced` | `.claude/agents/qa.md` | a test fails because of it | `bundle` |
-| `bug.fixed` | `.claude/agents/qa.md` | that test passes | |
+| `bug.fixed` | `.claude/commands/build.md` | the fix is in the game | |
 | `note` | `.claude/commands/playtest.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, anything else worth keeping | from `remove`: `path`, `branch`, `commits` |
 
 A game's map begins with `map.created` (written by new_game.py after `project.created`, or by the first
