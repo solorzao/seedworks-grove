@@ -284,6 +284,22 @@ def copy_of(*texts):
     return None, None
 
 
+def own_game(folder):
+    """The game's own folder, for one that lies in a ticket's copy; else None, also when it is not to be found.
+
+    The copy lies beside the game: games/.worktrees/pong-T-0001/games/pong is that of games/pong.
+    """
+    folder = Path(folder).resolve()
+    slug, ticket = copy_of(str(folder))
+    if not ticket:
+        return None
+    games = load_studio_json().get("projects")
+    games = [studio_root() / p["path"] for p in (games if isinstance(games, list) else ())
+             if isinstance(p, dict) and isinstance(p.get("path"), str)]
+    beside = Path(str(folder)[:str(folder).lower().rindex(".worktrees")])
+    return next((g for g in games + [beside / slug, beside / folder.name] if (game_slug(g) or "").lower() == slug.lower()), None)
+
+
 def asker(payload):
     """Who makes the call that a hook is told about: an Asker. Never raises.
 

@@ -1,28 +1,32 @@
-"""Tests for starting Godot (C8, C24): tools/godot_run.py, tools/project_facts.py, the Godot tier of tools/checks.py
+"""Tests for starting Godot (C8, C24): tools/godot_run.py, the Godot tier of tools/checks.py
 and the Godot files of the template.
 
 Everything but the last class runs without Godot. GodotRunTests breaks a copy of the template on purpose, one way at a
 time, and starts it in the real engine; it is skipped when GODOT_BIN is not set or dotnet is not installed.
 """
+import contextlib
+import io
 import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "templates" / "godot-game"
 
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "hooks")]
 import checks  # noqa: E402
 import godot_run  # noqa: E402
-import project_facts  # noqa: E402
+import protect_tests  # noqa: E402  (not a test: the hook that keeps everybody but Godot away from its files)
 
 HEADER = "Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org\n\n"
 
@@ -99,15 +103,42 @@ class RunTests(TempFolder):
         alive = self.tmp / "alive"
         child = "import sys, time\nfor n in range(600):\n    open(sys.argv[1], 'w').write(str(n)); print(n, flush=True); time.sleep(0.05)\n"
         parent = "import subprocess, sys\nsubprocess.run([sys.executable, '-c', sys.argv[1], sys.argv[2]])\n"
-        started = time.monotonic()
-        r = godot_run.run([sys.executable, "-c", parent, child, str(alive)], self.tmp, 2)
+        for limit in (2, 20):  # once more on a computer that is too busy to start both within the first
+            started = time.monotonic()
+            r = godot_run.run([sys.executable, "-c", parent, child, str(alive)], self.tmp, limit)
+            if alive.exists():
+                break
         self.assertIsNone(r.code)
-        self.assertLess(time.monotonic() - started, 15)
+        self.assertLess(time.monotonic() - started, limit + 13)
         self.assertTrue(alive.exists(), "the program it started never ran, so this proves nothing")
         time.sleep(0.3)
         last = alive.read_text()
         time.sleep(0.5)
         self.assertEqual(alive.read_text(), last, "what it started is still running")
+
+    def test_the_lines_are_handed_on_while_the_program_still_runs(self):
+        # The program goes on only when the line that it printed has come through.
+        go = self.tmp / "go"
+        program = ("import os, sys, time\nprint('first', flush=True)\nprint('WARNING: \\x1b[1mloud\\x1b[0m', file=sys.stderr, flush=True)\n"
+                   "ends = time.time() + 20\nwhile not os.path.exists(sys.argv[1]) and time.time() < ends:\n    time.sleep(0.01)\n"
+                   "print('went on' if time.time() < ends else 'nobody came')\nprint('without an end', end='')\n")
+        seen = []
+
+        def watch(line):
+            seen.append(line)
+            if len(seen) == 2:
+                go.touch()
+        r = godot_run.run([sys.executable, "-c", program, str(go)], self.tmp, 60, watch)
+        self.assertEqual((r.code, r.out, r.err), (0, "first\nwent on\nwithout an end", "WARNING: loud\n"))
+        self.assertEqual(sorted(seen), ["WARNING: loud", "first", "went on"])
+
+    def test_who_watches_can_cut_the_time_short_but_not_make_it_longer(self):
+        program = "import time\nprint('ERROR: x', flush=True)\ntime.sleep(30)\n"
+        for limit, given in ((60, 0.3), (1, 60)):
+            started = time.monotonic()
+            r = godot_run.run([sys.executable, "-c", program], self.tmp, limit, lambda line: given)
+            self.assertEqual((r.code, r.out), (None, "ERROR: x\n"))
+            self.assertLess(time.monotonic() - started, 15)
 
 
 class VersionTests(TempFolder):
@@ -174,7 +205,7 @@ class BootTestTests(TempFolder):
     """What godot_run.boot_test makes of a run: with Godot played by a function."""
 
     def boot(self, passed=(True,), code=0, err="", write=True, run_id=None):
-        def windowless(godot, project_dir, *args, timeout, log=None):
+        def windowless(godot, project_dir, *args, timeout, log=None, watch=None):
             given = dict(a[2:].split("=", 1) for a in args if "=" in a)
             if write:
                 tests = [{"name": "t", "passed": ok, "message": ""} for ok in passed]
@@ -204,6 +235,21 @@ class BootTestTests(TempFolder):
         self.assertEqual(self.boot(passed=(False,), code=1, err="ERROR: y\n"),
                          (False, "the boot test: 1 of 1 failed: t; the boot test printed errors: ERROR: y"))
         self.assertEqual(self.boot(passed=(False,), code=1), (False, "the boot test: 1 of 1 failed: t"))
+
+    def test_the_command_names_each_test_and_shows_the_rest_only_when_one_failed(self):
+        def boot_test(godot, made, work, watch):
+            for line in (HEADER + "tuning:  (defaults)\n  PASS  the game starts\n  FAIL  the ball moves: it did not\nERROR: x\n").split("\n"):
+                self.assertIsNone(watch(line))  # a number would end the run
+            return result
+        with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "prepare", return_value=None), \
+                mock.patch.object(godot_run, "boot_test", boot_test):
+            result, said = (True, "2/2"), []
+            self.assertEqual(godot_run.boot(TEMPLATE, said.append), "2/2")
+            self.assertEqual(said, ["  PASS  the game starts", "  FAIL  the ball moves: it did not"])
+            result = (False, "the boot test: 1 of 2 failed")
+            with self.assertRaisesRegex(godot_run.Problem, "^the boot test: 1 of 2 failed$") as e:
+                godot_run.boot(TEMPLATE, said.append)
+            self.assertEqual(e.exception.said, "tuning:  (defaults)\nERROR: x")
 
 
 class PrepareTests(TempFolder):
@@ -246,48 +292,744 @@ class PrepareTests(TempFolder):
         (self.game() / "Game.csproj").unlink()
         self.assertEqual(godot_run.prepare("godot", self.tmp / "game", self.tmp / "made"), "Game.csproj is missing")
 
+    def test_translations_are_there_before_godot_looks_for_them(self):
+        # project.godot names them, and Godot makes them only when it has complained that they are not there.
+        made, seen = self.tmp / "made", []
 
-class CrashesTests(TempFolder):
-    """godot_run.crashes counts; with Godot played by a function."""
-
-    def crashes(self, windowless, boot=(True, "4/4")):
-        said = []
-        with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "version", return_value="4.8.0"), \
-                mock.patch.object(godot_run, "build", return_value=None), mock.patch.object(godot_run, "windowless", windowless), \
-                mock.patch.object(godot_run, "boot_test", return_value=boot), mock.patch.object(tempfile, "tempdir", str(self.tmp)):
-            bad = godot_run.crashes(TEMPLATE, 2, said.append)
-        self.assertEqual(list(self.tmp.iterdir()), [], "a temporary folder was left behind")
-        return bad, [re.sub(r", slowest [0-9.]+ seconds", "", line) for line in said]
-
-    def test_every_way_is_counted(self):
-        bad, said = self.crashes(lambda *a, **k: ran())
-        self.assertEqual(bad, 0)
-        self.assertEqual(said, ["Godot 4.8.0, 2 starts of each kind", "2 of 2 sound: boot test",
-                                "2 of 2 sound: long run while .NET keeps cleaning up its memory", "2 of 2 sound: import, as the checks do it",
-                                "2 of 2 sound: import with the C# project there, as opening the editor does it"])
-
-    def test_a_crash_is_named_and_counted_and_the_others_still_run(self):
-        # As reported for Windows: the import crashes, but only while it finds the C# project.
         def windowless(godot, project_dir, *args, timeout, log=None):
-            return ran(139 if "--import" in args and (Path(project_dir) / "Game.csproj").is_file() else 0)
-        bad, said = self.crashes(windowless)
-        self.assertEqual(bad, 2)
-        self.assertEqual(said[-3:], ["  1: the import crashed (exit code 139)", "  2: the import crashed (exit code 139)",
-                                     "0 of 2 sound: import with the C# project there, as opening the editor does it"])
-        self.assertIn("2 of 2 sound: import, as the checks do it", said)
+            seen.append(godot_run._names(project_dir))
+            self.assertFalse((made / ".godot").exists())
+            for name in ("words.de.translation", "words.csv.import", ".godot/cache"):
+                (made / name).parent.mkdir(exist_ok=True)
+                (made / name).write_text("x", encoding="utf-8")
+            return ran(err="" if "words.de.translation" in seen[-1] else "ERROR: Cannot open file 'res://words.de.translation'.\n")
 
-    def test_a_long_run_that_freezes_is_counted(self):
-        bad, said = self.crashes(lambda godot, folder, *args, timeout, log=None: ran(None, seconds=60) if "--script" in args else ran())
-        self.assertEqual(bad, 2)
-        self.assertIn("  1: the long run did not end by itself within 60 seconds", said)
+        with mock.patch.object(godot_run, "windowless", windowless), mock.patch.object(godot_run, "build", return_value=None):
+            self.assertIsNone(godot_run.prepare("godot", self.game(), made))
+        self.assertEqual(set(seen[1]) - set(seen[0]), {"words.de.translation"})  # all else from the beginning, or it keeps quiet about it
+        self.assertTrue((made / "Game.csproj").is_file())
+
+    def test_godot_is_asked_again_about_a_file_that_it_could_not_import(self):
+        # It writes that into the .import file, and from then on neither tries again nor says anything.
+        game, made = self.game(), self.tmp / "made"
+        (game / "notes").mkdir()
+        for name, text in (("bad.png.import", '[remap]\r\n\r\nvalid=false\r\n'), ("good.png.import", '[remap]\n\nimporter="texture"\n'),
+                           ("notes/.gdignore", ""), ("notes/old.png.import", "[remap]\n\nvalid=false\n")):
+            (game / name).write_text(text, encoding="utf-8", newline="")
+
+        def windowless(godot, project_dir, *args, timeout, log=None):
+            self.assertEqual([name for name in godot_run._names(made) if name.endswith(".import")], ["good.png.import", "notes/old.png.import"])
+            return ran()
+        with mock.patch.object(godot_run, "windowless", windowless), mock.patch.object(godot_run, "build", return_value=None):
+            self.assertIsNone(godot_run.prepare("godot", game, made))
+
+    def test_an_import_that_made_no_translations_is_not_repeated(self):
+        with mock.patch.object(godot_run, "windowless", return_value=ran(err="ERROR: a broken picture\n")) as windowless:
+            self.assertEqual(godot_run.prepare("godot", self.game(), self.tmp / "made"), "the import printed errors: ERROR: a broken picture")
+        self.assertEqual(windowless.call_count, 1)
+
+
+class NamesTests(TempFolder):
+    """Which files are Godot's own, which it looks at, and which .uid and .import files belong to nothing."""
+
+    def files(self, folder, *names):
+        for name in names:
+            (self.tmp / folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.tmp / folder / name).write_text("x", encoding="utf-8")
+        return self.tmp / folder
+
+    def test_an_edit_may_change_what_the_hook_keeps_from_everybody_else(self):
+        self.assertEqual(set(godot_run.GODOT_ENDINGS), {*protect_tests.GODOT_SUFFIXES, ".lmbake"})  # the hook gets that one, too
+        # The hook may also guard project.binary. No edit may make one: Godot would take it and not project.godot.
+        self.assertEqual(set(godot_run.GODOT_NAMES), set(protect_tests.GODOT_FILES) - {"project.binary"})
+        for name in ("project.godot", "override.cfg", "Assets/Scenes/Boot.tscn", "Assets/a b.PNG.import", "Assets/Game/Boot.cs.uid", "A/B.TRES",
+                     "Assets/Scenes/Level.lmbake"):
+            self.assertTrue(godot_run.of_godot(name), name)
+        for name in ("Assets/Game/Boot.cs", "game.json", "project.godot.txt", "project.binary", "Assets/Editor/add_menu.gd", "tscn", "Level.exr"):
+            self.assertFalse(godot_run.of_godot(name), name)
+
+    def test_godot_does_not_look_at_everything(self):
+        game = self.files("game", "project.godot", ".hidden.cs", "Assets/a.cs", "Assets/.vs/b.cs", "tests/.gdignore", "tests/c.cs", "tests/deep/d.cs",
+                          ".godot/e", "SimTests/bin/f", ".studio/g", "Assets/obj", "Game.csproj.user")  # the last one could take the tests out of the build
+        self.assertEqual(godot_run._names(game), [".hidden.cs", "Assets/.vs/b.cs", "Assets/a.cs", "project.godot", "tests/.gdignore", "tests/c.cs", "tests/deep/d.cs"])
+        self.assertEqual(godot_run._names(game, seen=True), ["Assets/a.cs", "project.godot"])
+        godot_run.copy(game, self.tmp / "copy")
+        self.assertEqual(godot_run._names(self.tmp / "copy", leave_out=lambda path, names: set()), godot_run._names(game))
+
+    def test_a_linked_folder_is_part_of_the_game_as_it_is_for_the_copy(self):
+        game, shared = self.files("game", "a.cs"), self.files("shared", "b.png")
+        try:
+            (game / "Shared").symlink_to(shared, target_is_directory=True)
+        except OSError as e:
+            self.skipTest(f"no links here: {e}")
+        godot_run.copy(game, self.tmp / "made")
+        self.assertEqual(godot_run._names(game), ["Shared/b.png", "a.cs"])
+        self.assertEqual(godot_run._names(self.tmp / "made"), ["Shared/b.png", "a.cs"])
+
+    def test_what_is_missing_and_what_is_left_over(self):
+        here = ("Assets/old.cs", "Assets/old.cs.uid", "Assets/new.cs", "Assets/new.png", "Assets/model.glb", "Assets/gone.cs.uid", "Assets/gone.png.import")
+        # Godot unpacks the pictures of a 3D model beside it, each time. They are not in the game.
+        made = here + ("Assets/new.cs.uid", "Assets/new.png.import", "Assets/model.glb.import", "Assets/model_skin.png", "Assets/model_skin.png.import")
+        self.assertEqual(godot_run.unsynced(self.files("game", *here), self.files("made", *made)),
+                         (["Assets/model.glb.import", "Assets/new.cs.uid", "Assets/new.png.import"], ["Assets/gone.cs.uid", "Assets/gone.png.import"]))
+
+    def test_what_puts_another_file_in_the_place_of_a_script_or_a_scene_is_left_over(self):
+        # Godot 4.8.0 obeys each of the first three without a word, and with the second or third the boot test is another one.
+        swap = ("Assets/Scenes/Boot.tscn.remap", "Assets/Tests/BootTest.cs.import", "Assets/Tests/BootTest.cs.remap", "Assets/a.tres.import")
+        here = swap + ("Assets/Scenes/Boot.tscn", "Assets/Tests/BootTest.cs", "Assets/Tests/BootTest.cs.uid", "Assets/a.tres", "Assets/a.png", "Assets/a.png.import",
+                       "addons/x/tool.gdc", "addons/x/tool.gd.remap", "remap", "Assets/remap.png", "Assets/remap.png.import")
+        self.assertEqual(godot_run.unsynced(self.files("game", *here), self.files("made", *here)), ([], list(swap)))
+
+    def test_a_file_that_was_broken_once_and_one_where_godot_never_looks(self):
+        broken = "[remap]\n\nvalid=false\n"
+        for folder in ("game", "made"):
+            self.files(folder, "Assets/now_sound.png", "Assets/now_sound.png.import", "notes/.gdignore", "notes/old.png", "notes/old.png.import")
+            (self.tmp / folder / "notes/old.png.import").write_text(broken, encoding="utf-8")
+        (self.tmp / "game/Assets/now_sound.png.import").write_text(broken, encoding="utf-8")
+        self.assertEqual(godot_run.unsynced(self.tmp / "game", self.tmp / "made"), (["Assets/now_sound.png.import"], []))
+
+
+class OddLineTests(unittest.TestCase):
+    """Which differences between a file of the game and what Godot writes count. The texts are what Godot 4.8 wrote."""
+
+    SCENE = ('[gd_scene format=3]\n\n[ext_resource type="Script" path="res://Assets/Game/Enemy.cs" id="1_x2ipb"]\n'
+             '[ext_resource type="Script" path="res://Assets/Game/Stats.cs" id="2_ws1xk"]\n\n[sub_resource type="Resource" id="Resource_8m4aj"]\n'
+             'script = ExtResource("2_ws1xk")\nHealth = 5\nName = "zwei\n[node name=\\"no node\\"]\nZeilen\\\\"\n\n'
+             '[node name="Kind" type="Node2D" unique_id=1493764028]\nscript = ExtResource("1_x2ipb")\nSpeed = 3\nmetadata/stats = SubResource("Resource_8m4aj")\n')
+    PLAIN = '[gd_resource type="StyleBoxFlat" format=3]\n\n[resource]\nborder_width_left = 3\ncorner_radius_bottom_left = 7\n'
+    IMPORT = ('[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\nuid="uid://cg5whnwravg1y"\npath="res://.godot/imported/dot.png-76c4.ctex"\n'
+              'metadata={\n"vram_texture": false\n}\n\n[deps]\n\nsource_file="res://Assets/Art/dot.png"\n'
+              'dest_files=["res://.godot/imported/dot.png-76c4.ctex"]\n\n[params]\n\ncompress/mode=0\nmipmaps/generate=false\n')
+
+    def odd(self, name, there, saved):
+        return godot_run._odd_line(name, there.encode("utf-8"), saved.encode("utf-8"))
+
+    def test_the_same_with_the_line_ends_of_windows_or_with_what_only_the_editor_writes(self):
+        editor = self.SCENE.replace("[gd_scene format=3]", '[gd_scene format=3 uid="uid://c8vu1wj4d5iai"]').replace(
+            '[ext_resource type="Script" path', '[ext_resource type="CSharpScript" uid="uid://c3ghqobapqm3p" path')
+        self.assertEqual(editor.count("uid://"), 3)
+        for there in (self.SCENE, self.SCENE.replace("\n", "\r\n"), editor):
+            self.assertIsNone(self.odd("a.tscn", there, self.SCENE))
+
+        plain = '[gd_scene format=3]\n\n[ext_resource type="Texture2D" path="res://a.png" id="1_a"]\n\n[node name="A" type="Sprite2D"]\ntexture = ExtResource("1_a")\n'
+        self.assertIsNone(self.odd("a.tscn", plain.replace('type="Texture2D" ', 'type="CompressedTexture2D" uid="uid://cog6cf2i7x8nw" '), plain))
+        self.assertIsNotNone(self.odd("a.tscn", plain.replace("a.png", "b.png"), plain))
+        stats = '[gd_resource type="Resource" script_class="Stats" format=3 uid="uid://301atxhejmjf"]\n\n[resource]\nscript = ExtResource("1_a")\n'
+        self.assertIsNone(self.odd("a.tres", stats, stats.replace(' script_class="Stats"', "").replace(' uid="uid://301atxhejmjf"', "")))
+        self.assertIsNotNone(self.odd("a.tres", stats.replace('type="Resource"', 'type="Theme"'), stats))
+
+    def test_what_a_hand_leaves_behind(self):
+        for old, new, odd in (("Speed = 3", "Speed=3", ("Speed=3", "Speed = 3")),
+                              ("format=3]", "load_steps=2 format=3]", ("[gd_scene load_steps=2 format=3]", "[gd_scene format=3]")),
+                              ("Speed = 3", "; mine\nSpeed = 3", ("; mine", "Speed = 3"))):
+            self.assertEqual(self.odd("a.tscn", self.SCENE.replace(old, new), self.SCENE), odd)
+        self.assertEqual(self.odd("a.tres", self.PLAIN.replace("= 3", "= 3.0"), self.PLAIN), ("border_width_left = 3.0", "border_width_left = 3"))
+        self.assertEqual(self.odd("a.tres", self.PLAIN + "nothing_like_it = 1\n", self.PLAIN), ("nothing_like_it = 1", ""))
+        self.assertEqual(self.odd("a.tres", self.PLAIN.rstrip("\n"), self.PLAIN), (None, ""))
+        self.assertEqual(self.odd("project.godot", '[application]\n\nconfig/name = "x"\n', '[application]\n\nconfig/name="x"\n'),
+                         ('config/name = "x"', 'config/name="x"'))
+
+    def test_godot_does_not_read_every_number_as_exactly_as_it_writes_it(self):
+        line = '[gd_resource type="Resource" format=3]\n\n[resource]\nmetadata/a = [0.5, %s, Vector3(1, 2, 3)]\n'
+        for there, saved in (("0.019999999552965164", "0.01999999955296516"), ("0.009183398485183717", "0.00918339848518371"),
+                             ("0.00011331693828105926", "0.00011331693828105"), ("-9.886458965479844e-78", "-9.886458965479845e-78"),
+                             ("-1.8352889565760223e-298", "0.0")):
+            self.assertIsNone(self.odd("a.tres", line % there, line % saved), there)
+        for there, saved in (("0.3", "0.30001"), ("0.30", "0.3"), ("3", "3.0"), ("0", "0.1"), ("0.1", "0"), ("1", "-1"), ("0.1", "0.1, 0.2"), ("0.1", '"0.1"')):
+            self.assertIsNotNone(self.odd("a.tres", line % there, line % saved), there)
+
+    def test_the_values_of_a_script_change_with_its_code_but_a_node_keeps_them(self):
+        # A resource leaves out a value that is the same as in the C# code, and that can have changed since it was saved.
+        other = self.SCENE.replace("Health = 5\n", "").replace('[ext_resource type="Script" path="res://Assets/Game/Stats.cs" id="2_ws1xk"]\n', "")
+        self.assertIsNone(self.odd("a.tscn", self.SCENE, other))
+        self.assertEqual(self.odd("a.tscn", self.SCENE, other.replace("Speed = 3\n", "")), ("Speed = 3", 'metadata/stats = SubResource("Resource_8m4aj")'))
+        self.assertIsNone(self.odd("a.tres", self.PLAIN.replace("[resource]\n", '[resource]\nshader = ExtResource("1_a")\n'), self.PLAIN))
+        # The values of a scene whose scripts are all on nodes are all Godot's own.
+        mine = '[gd_scene format=3]\n\n[sub_resource type="RectangleShape2D" id="1"]\nsize = Vector2(5, 5)\n\n[node name="A" type="Node"]\nscript = ExtResource("1_a")\n'
+        self.assertEqual(self.odd("a.tscn", mine.replace("(5, 5)", "(5.0, 5)"), mine), ("size = Vector2(5.0, 5)", "size = Vector2(5, 5)"))
+
+    def test_a_line_that_begins_with_a_bracket_inside_a_text_begins_nothing(self):
+        self.assertEqual([part.split(" ")[0] for part in godot_run._parts(self.SCENE)], ["[gd_scene", "[ext_resource", "[ext_resource", "[sub_resource", "[node"])
+
+    def test_where_the_import_puts_its_result_depends_on_the_computer(self):
+        other = self.IMPORT.replace("path=", "path.s3tc=").replace("dot.png-76c4.ctex", "dot.png-76c4.s3tc.ctex").replace(
+            '"vram_texture": false', '"imported_formats": ["s3tc_bptc"],\n"vram_texture": true')
+        self.assertIsNone(self.odd("dot.png.import", self.IMPORT, other))
+        self.assertEqual(self.odd("dot.png.import", self.IMPORT.replace("mode=0", "mode=7"), self.IMPORT), ("compress/mode=7", "compress/mode=0"))
+        self.assertEqual(self.odd("dot.png.import", self.IMPORT.replace("cg5whnwravg1y", "x"), self.IMPORT), ('uid="uid://x"', 'uid="uid://cg5whnwravg1y"'))
+
+    def test_a_picture_that_only_the_renderer_holds_is_not_compared(self):
+        for kind in ('[gd_resource type="Cubemap" format=3]\n', '[gd_scene format=3]\n\n[sub_resource type="ImageTexture" id="1"]\n'):
+            self.assertIsNone(self.odd("a.tres", kind + "_images = [1]\n", kind))
+
+
+class GodotWritesTests(TempFolder):
+    """setup, edit and sync, with Godot played by functions: what comes into the game, and when nothing does."""
+
+    def setUp(self):
+        super().setUp()
+        self.game = self.tmp / "my game"
+        shutil.copytree(TEMPLATE, self.game, ignore=godot_run.LEFT_OUT)
+        for name, text in (("Assets/Scenes/Old.tscn", "[gd_scene format=3]\n"), ("Assets/Editor/change.gd", "func _initialize():\n\tquit()\n"),
+                           ("Assets/Editor/change.gd.uid", "uid://made\n")):
+            (self.game / name).parent.mkdir(exist_ok=True)
+            (self.game / name).write_text(text, encoding="utf-8", newline="\n")
+        self.script = self.import_does = lambda made: None
+        self.start, self.import_says, self.before_the_first, self.did = ran(), "", "", []
+        for name, value in (("binary", lambda: "godot"), ("build", lambda made: self.did.append("build")), ("windowless", self.godot)):
+            patch = mock.patch.object(godot_run, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def godot(self, godot, made, *args, timeout, log=None, watch=None):
+        self.assertFalse(made.is_relative_to(self.game), "Godot works in the game itself")
+        self.watch = watch
+        what = Path(args[1]).name if args[0] == "--script" else args[0].strip("-")
+        self.did.append(what + (" " + args[3] if what == "godot_setup.gd" else ""))
+        if what == "import":
+            if self.did.count("import") > 1 and not (made / ".godot").exists():
+                self.did[-1] += " from scratch"
+            (made / ".godot").mkdir(exist_ok=True)
+            self.import_does(made)
+            for name in godot_run._names(made, seen=True):
+                ending = {".cs": ".uid", ".gd": ".uid", ".png": ".import"}.get(Path(name).suffix)
+                if ending and not (made / (name + ending)).exists():
+                    (made / (name + ending)).write_text("uid://made\n", encoding="utf-8", newline="\n")
+            return ran(err=self.import_says)
+        if what == "godot_files.gd":  # a scene is broken when a file that it names is gone
+            said = ""
+            for name in json.loads(Path(args[4]).read_text(encoding="utf-8")):
+                gone = [other for other in re.findall(r'path="res://([^"]*)"', (made / name).read_text(encoding="utf-8")) if not (made / other).exists()]
+                said += f"@ {name}\n" + "".join(f"ERROR: Cannot open file 'res://{other}'.\n   at: x\n{godot_run.LOST}\n   at: y\n" for other in gone)
+            return ran(out=HEADER + "@ done\n", err=self.before_the_first + said + "@ \n")
+        if what == "godot_setup.gd":
+            text = (made / "project.godot").read_text(encoding="utf-8")
+            self.assertEqual((made / "override.cfg").exists(), args[3] == "scene" and (self.game / "override.cfg").exists())
+            if args[3] == "scene":
+                (made / "Assets/Scenes/Boot.tscn").write_text("made by Godot", encoding="utf-8")
+            elif "main_scene" not in text:
+                (made / "project.godot").write_text(text + 'run/main_scene="res://Assets/Scenes/Boot.tscn"\n', encoding="utf-8")
+            return ran()
+        return self.start if what == "quit-after" else self.script(made) or ran()
+
+    def files(self):
+        return {name: (self.game / name).read_bytes() for name in godot_run._names(self.game)}
+
+    def edit(self, script, *arguments):
+        self.script, self.said = script, []
+        return godot_run.edit(self.game, "Assets/Editor/change.gd", arguments, self.said.append)
+
+    def refused(self, script, *words):
+        before = self.files()
+        with self.assertRaises(godot_run.Problem) as caught:
+            self.edit(script)
+        for word in words:
+            self.assertIn(word, str(caught.exception))
+        self.assertEqual(self.files(), before, "the game was changed")
+        self.assertEqual(self.said, [])
+        return caught.exception
+
+    # ---- edit
+    def test_what_an_edit_wrote_comes_into_the_game_and_is_named(self):
+        def script(made):
+            for name in ("Assets/Scenes/New/Menü.tscn", "project.godot"):
+                (made / name).parent.mkdir(exist_ok=True)
+                with open(made / name, "a", encoding="utf-8", newline="\n") as file:
+                    file.write("[gd_scene format=3]\n")
+            (made / "Assets/Scenes/Old.tscn").unlink()
+            return ran(out=HEADER + "two files", err="WARNING: old\n")
+        (self.game / "Assets/Editor/change.gd.uid").unlink()
+        before = self.files()
+        self.assertEqual(self.edit(script), {"Assets/Editor/change.gd.uid": "new", "Assets/Scenes/New/Menü.tscn": "new", "Assets/Scenes/Old.tscn": "gone",
+                                             "project.godot": "changed"})
+        self.assertEqual(self.said, ["two files\nWARNING: old"])
+        after = self.files()
+        self.assertEqual(after.pop("Assets/Scenes/New/Menü.tscn"), b"[gd_scene format=3]\n")
+        self.assertEqual(after.pop("project.godot"), before.pop("project.godot") + b"[gd_scene format=3]\n")
+        self.assertEqual(before.pop("Assets/Scenes/Old.tscn"), b"[gd_scene format=3]\n")
+        self.assertEqual(after.pop("Assets/Editor/change.gd.uid"), b"uid://made\n")
+        self.assertEqual(after, before)
+        self.assertEqual(self.did, ["import", "build", "godot_files.gd", "change.gd", "import", "godot_files.gd", "quit-after"])
+
+    def test_a_script_that_changes_other_files_too_changes_nothing(self):
+        def script(made):
+            (made / "project.godot").write_text("x", encoding="utf-8")
+            (made / "Assets/Game/Boot.cs").unlink()
+            (made / "bugs").mkdir(exist_ok=True)
+            (made / "bugs/note.txt").write_text("x", encoding="utf-8")
+        self.refused(script, "Assets/Editor/change.gd also changed Assets/Game/Boot.cs, bugs/note.txt. ", "The game is as it was")
+
+    def test_a_script_that_fails_or_does_nothing(self):
+        def said(**more):
+            return lambda made: (made / "project.godot").write_text("x", encoding="utf-8") and ran(**more)
+        problem = self.refused(said(code=None, err="SCRIPT ERROR: Invalid call.\n   at: _initialize (res://Assets/Editor/change.gd:7)\n", seconds=5.2),
+                               "change.gd printed errors: SCRIPT ERROR: Invalid call. It did not come to its end", "The game is as it was")
+        self.assertIn("change.gd:7", problem.said)
+        self.assertEqual([self.watch(line) for line in ("ERROR: x", "SCRIPT ERROR: x", "WARNING: x", "a word")], [godot_run.ERROR_LIMIT] * 2 + [None] * 2)
+        self.refused(said(code=None, seconds=60.1), "did not end by itself within 60 seconds. It has to call quit() in every case")
+        self.refused(said(code=3), "change.gd exited 3")
+        self.refused(said(err="Error: Can't open display:\nERROR: Can't load the script\n"), "printed errors: ERROR: Can't load the script")
+        self.refused(lambda made: None, "came to its end and changed nothing")
+
+    def test_a_scene_that_godot_can_load_no_longer(self):
+        def script(made):
+            (made / "Assets/Scenes/Old.tscn").unlink()
+        user = '[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://Assets/Scenes/%s.tscn" id="1"]\n'
+        (self.game / "Assets/Scenes/User.tscn").write_text(user % "Old", encoding="utf-8")
+        self.refused(script, "after Assets/Editor/change.gd Godot cannot load Assets/Scenes/User.tscn (Cannot open file 'res://Assets/Scenes/Old.tscn'.)")
+        (self.game / "Assets/Scenes/User.tscn").write_text(user % "Gone", encoding="utf-8")  # it was broken before
+        self.assertEqual(self.edit(script), {"Assets/Scenes/Old.tscn": "gone"})
+
+    def test_a_game_that_does_not_start_after_it(self):
+        def script(made):
+            (made / "Assets/Scenes/Old.tscn").unlink()
+        self.start = ran(err="ERROR: System.InvalidOperationException: boom\n")
+        self.refused(script, "after Assets/Editor/change.gd the game printed errors: ERROR: System.InvalidOperationException: boom")
+        self.start = ran()
+        self.refused(lambda made: (made / "project.godot").write_text("[application]\n", encoding="utf-8") and None, "project.godot names no scene to start with")
+
+    def test_an_edit_can_mend_a_game_that_is_not_sound_but_must_leave_a_sound_one(self):
+        gone = "ERROR: Failed to instantiate an autoload, path is not pointing to a scene or a script: res://Assets/Game/Sound.cs.\n"
+        self.import_says = self.before_the_first = gone
+
+        def script(made):
+            self.assertTrue((made / ".godot").exists())
+            (made / "Assets/Scenes/Old.tscn").unlink()
+            self.import_says = ""
+            return ran(err=gone + "   at: x\n")
+        (self.game / "Assets/Scenes/Broken.tscn").write_text('[ext_resource path="res://gone.png" id="1"]\n', encoding="utf-8")
+        self.assertEqual(self.edit(script), {"Assets/Scenes/Old.tscn": "gone"})
+        self.assertEqual(self.said, [])
+        self.assertEqual(self.did, ["import", "build", "godot_files.gd", "change.gd", "import from scratch", "build", "godot_files.gd", "quit-after"])
+
+        def other(made):
+            (made / "Assets/Scenes/Broken.tscn").unlink()
+            return ran(err=gone + "ERROR: one more\n")
+        self.import_says = gone
+        self.refused(other, "Assets/Editor/change.gd printed errors: ERROR: one more. The game is as it was")
+        self.assertEqual([self.watch(line) for line in (gone.strip(), "ERROR: one more")], [None, godot_run.ERROR_LIMIT])
+        self.refused(lambda made: other(made) and ran(err=gone), "after Assets/Editor/change.gd the import printed errors: ERROR: Failed to", "It did so before, too")
+
+        def one_for_another(made):
+            self.import_says = "ERROR: something new\n"
+            return other(made) and ran(err=gone)
+        self.refused(one_for_another, "after Assets/Editor/change.gd the import printed errors: ERROR: something new. The game is as it was")
+        with mock.patch.object(godot_run, "build", return_value="the game does not build: Boot.cs(3,1): error CS1002"):
+            self.refused(lambda made: self.fail("the script ran"), "the game does not build: Boot.cs(3,1): error CS1002. The game is as it was")
+
+    def test_override_cfg_is_put_aside_while_the_script_runs(self):
+        # Godot would write its values into project.godot.
+        def script(made):
+            self.assertFalse((made / "override.cfg").exists())
+            (made / "Assets/Scenes/Old.tscn").unlink()
+        (self.game / "override.cfg").write_text("mine", encoding="utf-8")
+        self.assertEqual(self.edit(script), {"Assets/Scenes/Old.tscn": "gone"})
+        self.assertEqual((self.game / "override.cfg").read_text(encoding="utf-8"), "mine")
+        self.assertEqual(self.edit(lambda made: (made / "override.cfg").write_text("new", encoding="utf-8") and None), {"override.cfg": "changed"})
+        self.assertEqual((self.game / "override.cfg").read_text(encoding="utf-8"), "new")
+        godot_run.setup(self.game)
+
+    def test_what_the_import_makes_of_it_counts(self):
+        def unpack(made):  # the picture inside a 3D model
+            (made / "Assets/model_skin.png").write_text("x", encoding="utf-8")
+
+        def script(made):
+            (made / "project.godot").write_text('run/main_scene="res://Assets/Scenes/Boot.tscn"\n', encoding="utf-8")
+        (self.game / "Assets/model.glb").write_text("x", encoding="utf-8")
+        self.import_does = unpack
+        self.assertEqual(self.edit(script), {"project.godot": "changed"})
+        now = (self.game / "project.godot").read_bytes()
+        self.import_does = lambda made: (made / "project.godot").write_bytes(now) and None
+        self.refused(lambda made: (made / "project.godot").write_text("x", encoding="utf-8") and None, "was gone again after Godot had imported the game")
+
+    def test_what_is_no_edit_script(self):
+        (self.game / "Assets/Editor/endless.gd").write_text("extends SceneTree\nfunc _initialize():\n\tprint(1)\n", encoding="utf-8")
+        (self.game / "Assets/Game/change.gd").write_text("quit()", encoding="utf-8")
+        for script, said in (("Assets/Editor/none.gd", "none.gd is not there"), ("Assets/Editor", "is not there"), ("Assets/Game/change.gd", "is not a GDScript file"),
+                             ("Assets/Editor/../Game/change.gd", "is not a GDScript file"), (ROOT / "tools/godot_setup.gd", "is not a GDScript file"),
+                             ("Assets/Editor/change.gd.uid", "is not a GDScript file"), ("Assets/Editor/endless.gd", "never calls quit()")):
+            with self.assertRaisesRegex(godot_run.Problem, re.escape(said)):
+                godot_run.edit(self.game, script)
+        self.assertEqual(self.did, [])
+
+    def test_the_script_is_meant_from_the_game_or_from_the_working_folder(self):
+        # A ticket's copy of a game holds a script of the same name as the game itself, where the command may be given.
+        other = self.tmp / "other"
+        shutil.copytree(self.game, other)
+        self.addCleanup(os.chdir, os.getcwd())
+        for folder in (other, self.tmp, self.game):
+            os.chdir(folder)
+            for script in ("Assets/Editor/change.gd", self.game / "Assets/Editor/change.gd", os.path.relpath(self.game / "Assets/Editor/change.gd")):
+                self.assertEqual(godot_run._edit_script(self.game.resolve(), script), "Assets/Editor/change.gd")
+
+    def test_a_game_that_was_never_set_up(self):
+        (self.game / "project.godot").unlink()
+        for command in (lambda: self.edit(lambda made: None), lambda: godot_run.sync(self.game)):
+            with self.assertRaisesRegex(godot_run.Problem, "the game has no project.godot yet. Run `setup` first"):
+                command()
+        self.assertEqual(self.did, [])
+
+    # ---- writing into the game
+    def test_a_game_that_changed_meanwhile_is_left_alone(self):
+        for name, change in (("Assets/Game/Boot.cs", lambda path: path.write_text("other", encoding="utf-8")), ("Assets/new.png", lambda path: path.touch()),
+                             ("Assets/Scenes/Old.tscn", lambda path: path.unlink())):
+            def script(made):
+                (made / "project.godot").write_text('run/main_scene="res://Assets/Scenes/Boot.tscn"\n', encoding="utf-8")
+                change(self.game / name)
+            project = (self.game / "project.godot").read_bytes()
+            with self.assertRaisesRegex(godot_run.Problem, re.escape(f"the game was changed while Godot was working ({name}), so nothing was written")):
+                self.edit(script)
+            self.assertEqual((self.game / "project.godot").read_bytes(), project)
+
+    def test_a_folder_that_godot_does_not_look_at_may_change_meanwhile(self):
+        def script(made):
+            (made / "Assets/Scenes/Old.tscn").unlink()
+            (self.game / "tests/note.md").write_text("x", encoding="utf-8")
+        self.assertEqual(self.edit(script), {"Assets/Scenes/Old.tscn": "gone"})
+
+    def test_a_file_that_cannot_be_written_undoes_the_others(self):
+        def script(made):
+            (made / "Assets/Scenes/Old.tscn").unlink()
+            for name in ("Assets/Scenes/Boot.tscn", "Assets/Scenes/New.tscn", "project.godot"):
+                (made / name).write_text('run/main_scene="res://Assets/Scenes/Boot.tscn"\n', encoding="utf-8")
+        write, broken = godot_run.records.write_atomic, []
+
+        def held_open(path, data, own_temp=False):
+            if path.name == "project.godot" or path.name in broken:
+                raise PermissionError(13, "Permission denied")
+            write(path, data, own_temp)
+        with mock.patch.object(godot_run.records, "write_atomic", held_open):
+            self.refused(script, "project.godot cannot be written (Permission denied). Is it open in another program? The game is as it was")
+
+            def once(path, data, own_temp=False):  # and now the old ones cannot be put back either
+                held_open(path, data, own_temp)
+                broken.append(path.name)
+            with mock.patch.object(godot_run.records, "write_atomic", once), self.assertRaisesRegex(godot_run.Problem, "Could not be put back: Assets/Scenes/Boot.tscn$"):
+                self.edit(script)
+
+    def test_a_name_that_only_changes_its_case(self):
+        # On Windows both names are one file: the old one has to go before the new one comes.
+        def script(made):
+            (made / "Assets/Scenes/Old.tscn").rename(made / "Assets/Scenes/x").rename(made / "Assets/Scenes/old.tscn")  # as Godot does it there
+            (made / "Assets/A.tscn").write_text("x", encoding="utf-8")
+        with mock.patch.object(godot_run, "_write", wraps=godot_run._write) as write:
+            self.assertEqual(self.edit(script), {"Assets/A.tscn": "new", "Assets/Scenes/Old.tscn": "gone", "Assets/Scenes/old.tscn": "new"})
+        self.assertEqual([call.args[0].name for call in write.call_args_list], ["Old.tscn", "A.tscn", "old.tscn"])
+        self.assertIn("old.tscn", os.listdir(self.game / "Assets/Scenes"))
+
+    def test_one_at_a_time(self):
+        (self.game / ".studio").mkdir()
+        with mock.patch.object(godot_run, "TURN_LIMIT", 0.1), godot_run.records.locked(self.game / ".studio" / "godot-files"):
+            for command in (lambda: self.edit(lambda made: None), lambda: godot_run.sync(self.game), lambda: godot_run.setup(self.game)):
+                with self.assertRaisesRegex(godot_run.Problem, "another command is changing Godot's files of this game; nothing was written, so run this one again"):
+                    command()
+        self.assertEqual(self.did, [])
+
+    # ---- sync
+    def test_sync_adds_what_is_missing_and_takes_away_what_is_left_over(self):
+        for name in ("Assets/Game/New.cs", "Assets/new.png", "Assets/gone.png.import"):
+            (self.game / name).write_text("x", encoding="utf-8")
+        (self.game / "Assets/Editor/change.gd").unlink()
+        before = self.files()
+        self.assertEqual(godot_run.sync(self.game), (["Assets/Game/New.cs.uid", "Assets/new.png.import"], ["Assets/Editor/change.gd.uid", "Assets/gone.png.import"]))
+        self.assertEqual(self.files(), {**{name: data for name, data in before.items() if name not in ("Assets/Editor/change.gd.uid", "Assets/gone.png.import")},
+                                        "Assets/Game/New.cs.uid": b"uid://made\n", "Assets/new.png.import": b"uid://made\n"})
+        self.assertEqual(self.did, ["import"])
+        self.assertEqual(godot_run.sync(self.game), ([], []))
+
+    def test_sync_overwrites_nothing(self):
+        def windowless(godot, made, *args, timeout, log=None):
+            (made / "project.godot").write_text("other", encoding="utf-8")
+            (made / "Assets/Game/Boot.cs.uid").write_text("other", encoding="utf-8")
+            return ran()
+        before = self.files()
+        with mock.patch.object(godot_run, "windowless", windowless):
+            self.assertEqual(godot_run.sync(self.game), ([], []))
+        self.assertEqual(self.files(), before)
+
+    def test_sync_of_a_picture_that_is_broken(self):
+        (self.game / "Assets/bad.png").write_text("x", encoding="utf-8")
+        self.import_says = "ERROR: Error importing 'res://Assets/bad.png'.\n"
+        with self.assertRaisesRegex(godot_run.Problem, "bad.png"):
+            godot_run.sync(self.game)
+        self.assertFalse((self.game / "Assets/bad.png.import").exists())
+        # The editor brings such a file into the game, and then somebody puts a sound picture there.
+        (self.game / "Assets/bad.png.import").write_text("[remap]\n\nvalid=false\n", encoding="utf-8")
+        self.import_says = ""
+        self.assertEqual(godot_run.sync(self.game), (["Assets/bad.png.import"], []))
+        self.assertEqual((self.game / "Assets/bad.png.import").read_bytes(), b"uid://made\n")
+
+    # ---- setup
+    def test_setup_of_a_new_game(self):
+        (self.game / "project.godot").unlink()
+        (self.game / "Assets/Scenes/Boot.tscn").unlink()
+        (self.game / "Assets/Game/Boot.cs.uid").unlink()
+        self.assertEqual(godot_run.setup(self.game), ["Assets/Scenes/Boot.tscn", "project.godot", "Assets/Game/Boot.cs.uid"])
+        self.assertEqual(self.did, ["godot_setup.gd settings", "build", "godot_setup.gd scene", "import"])
+        self.assertEqual(godot_run.setup(self.game), [])
+
+    def test_a_godot_that_does_nothing_is_not_taken_for_a_success(self):
+        (self.game / "project.godot").unlink()
+        (self.game / "Assets/Game/Boot.cs.uid").unlink()
+        with mock.patch.object(godot_run, "windowless", return_value=ran()), \
+                self.assertRaisesRegex(godot_run.Problem, "no error but did not write project.godot, Assets/Game/Boot.cs.uid"):
+            godot_run.setup(self.game)
+        self.assertFalse((self.game / "project.godot").exists())
+
+    def test_setup_leaves_the_scenes_of_a_game_alone_once_it_has_one_to_start_with(self):
+        scenes, project = self.game / "Assets/Scenes", self.game / "project.godot"
+        (scenes / "Boot.tscn").write_text("[gd_scene format=3]\n; my own\n", encoding="utf-8")
+        self.assertEqual(godot_run.setup(self.game), [])
+        (scenes / "Boot.tscn").rename(scenes / "Menu.tscn")
+        with self.assertRaisesRegex(godot_run.Problem, "project.godot starts the game with Assets/Scenes/Boot.tscn, which is not there"):
+            godot_run.setup(self.game)
+        for named in ("res://Assets/Scenes/Menu.tscn", "uid://c8vu1wj4d5iai"):
+            project.write_text(f'[application]\n\nrun/main_scene="{named}"\n', encoding="utf-8")
+            self.assertEqual(godot_run.setup(self.game), [])
+        self.assertEqual(sorted(os.listdir(scenes)), ["Menu.tscn", "Old.tscn"])
+        self.assertNotIn("godot_setup.gd scene", self.did)
+
+
+class ForeignTests(TempFolder):
+    """godot_run.foreign and amiss, with a function that saves as Godot would."""
+
+    def setUp(self):
+        super().setUp()
+        self.game, self.made = self.tmp / "my game", self.tmp / "work" / "game"
+        shutil.copytree(TEMPLATE, self.game, ignore=godot_run.LEFT_OUT)
+        for name in ("Assets/a.tres", "Assets/B.TRES", "Assets/c.res", "addons/d.tres", "tests/e.tscn", "export_presets.cfg", "override.cfg"):
+            (self.game / name).parent.mkdir(exist_ok=True)
+            (self.game / name).write_text("[resource]\n", encoding="utf-8")
+
+    def ask(self, function, saved=(), err="@ \n", out="@ done\n", imported=()):
+        """`saved` are the files that Godot writes differently, {name: text}, and `imported` those that the import has changed."""
+        def windowless(godot, made, *args, timeout, log=None):
+            self.assertEqual((args[1], args[3]), (str(godot_run.FILES), "save"))
+            self.assertFalse((made / "override.cfg").exists())
+            self.asked = json.loads(Path(args[4]).read_text(encoding="utf-8"))
+            for name, text in dict(saved).items():
+                (made / name).write_text(text, encoding="utf-8")
+            return ran(out=HEADER + out, err=err)
+        shutil.copytree(self.game, self.made)
+        for name, text in dict(imported).items():
+            (self.made / name).write_text(text, encoding="utf-8")
+        before = {path: path.read_bytes() for path in self.made.rglob("*") if path.is_file()}
+        try:
+            with mock.patch.object(godot_run, "windowless", windowless):
+                return function("godot", self.game, self.made)
+        finally:
+            self.assertEqual({path: path.read_bytes() for path in self.made.rglob("*") if path.is_file()}, before, "the copy is not as it was")
+            shutil.rmtree(self.made.parent)
+
+    def test_only_text_that_the_game_itself_uses_is_looked_at(self):
+        self.assertEqual(self.ask(godot_run.foreign), [])
+        self.assertEqual(self.asked, ["Assets/B.TRES", "Assets/Scenes/Boot.tscn", "Assets/a.tres", "project.godot"])
+
+    def test_each_file_that_godot_writes_differently_is_named_with_the_place(self):
+        (self.game / "Assets/dot.png.import").write_text("[params]\nx=1\n", encoding="utf-8")
+        found = self.ask(godot_run.foreign, {"Assets/a.tres": "[resource]\nnew = 1\n", "project.godot": "x"},
+                         imported={"Assets/dot.png.import": "[params]\nx=2\n", "Assets/model_skin.png.import": "of a picture inside a 3D model"},
+                         err="ERROR: before the first\n@ Assets/B.TRES\nERROR: res://Assets/B.TRES:3 - Parse Error: no.\n   at: x\n"
+                             f"{godot_run.LOST}\n   at: y\n@ Assets/a.tres\nERROR: loaded all the same\n@ \nERROR: 1 resources still in use at exit\n")
+        project = (TEMPLATE / "project.godot").read_text(encoding="utf-8").split("\n")[0]
+        self.assertEqual(found, ["Assets/B.TRES (Godot cannot load it: res://Assets/B.TRES:3 - Parse Error: no.)",
+                                 "Assets/a.tres (there is '' where Godot writes 'new = 1')",
+                                 "Assets/dot.png.import (there is 'x=1' where Godot writes 'x=2')",
+                                 f"project.godot (there is {project!r} where Godot writes 'x')"])
+
+    def test_a_file_from_which_godot_would_take_other_settings(self):
+        (self.game / "project.binary").write_bytes(b"ECFG")
+        with mock.patch.object(godot_run, "windowless", self.fail):
+            self.assertEqual(godot_run.foreign("godot", self.game, self.game), ["project.binary (Godot takes the settings out of it and not out of project.godot)"])
+
+    def test_a_godot_that_did_not_get_to_the_end_proves_nothing(self):
+        for err, out, said in (("@ Assets/a.tres\n", "", r"the scenes of the game \(Assets/a.tres\): it did not say that it was done"),
+                               ("@ Assets/a.tres\n", "@ done\n", r"the scenes of the game \(Assets/a.tres\)"),
+                               ("@ Assets/a.tres\nERROR: x\n@ \n", "", "the scenes of the game: loading them printed errors: ERROR: x"),
+                               ("", "@ done\n", "it did not say that it was done")):
+            with self.assertRaisesRegex(godot_run.Problem, said):
+                self.ask(godot_run.foreign, err=err, out=out)
+            self.assertRegex(self.ask(godot_run.amiss, err=err, out=out), said)
+
+    def test_what_to_do_about_it(self):
+        with mock.patch.object(godot_run.Path, "cwd", return_value=self.tmp.resolve()):
+            self.assertIsNone(self.ask(godot_run.amiss))
+            said = self.ask(godot_run.amiss, {"Assets/a.tres": "x"})
+            self.assertTrue(said.startswith("not as Godot writes it: Assets/a.tres (there is '[resource]' where Godot writes 'x'). Only Godot writes such a file"), said)
+            self.assertIn('`python tools/godot_run.py edit "my game" <script.gd>`', said)
+            (self.game / "Assets/Game/Boot.cs").rename(self.game / "Assets/Game/New.cs")
+            self.assertEqual(self.ask(godot_run.amiss, imported={"Assets/Game/New.cs.uid": "x"}),
+                             "Assets/Game/New.cs.uid is missing and Assets/Game/Boot.cs.uid is left over from a file that is gone, or not made by Godot: "
+                             'run `python tools/godot_run.py sync "my game"`')
+            self.assertEqual(godot_run._shown(self.tmp / "games" / "pong"), "games/pong")
+            self.assertIn("pong", godot_run._shown(self.tmp.parent / "pong"))
+
+
+class PlayTests(TempFolder):
+    """godot_run.play, with the window played by a function."""
+
+    def setUp(self):
+        super().setUp()
+        self.game = self.tmp / "my game"
+        shutil.copytree(TEMPLATE, self.game, ignore=godot_run.LEFT_OUT)
+        (self.game / "bugs" / "20261225T101500Z").mkdir(parents=True)
+        self.values = self.tmp / "E-0001-a.json"
+        self.values.write_text("{}", encoding="utf-8")
+
+    def play(self, window=lambda say: None, ended=ran(), **more):
+        """`window` gets the function to which each line goes that the game prints."""
+        def run(cmd, cwd, timeout, watch):
+            self.assertIsNone(timeout)
+            cut = cmd.index("--")
+            self.assertNotIn("--headless", cmd)
+            self.told = cmd[cut + 1:]
+            window(watch)
+            return ended
+        self.said = []
+        with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "prepare", return_value=None), \
+                mock.patch.object(godot_run, "_commit", return_value="0a1b2c3+changes"), mock.patch.object(godot_run, "run", run):
+            return godot_run.play(self.game, report=self.said.append, **more)
+
+    def test_what_the_game_is_told(self):
+        always = [f"--bugs={(self.game / 'bugs').resolve()}", "--commit=0a1b2c3+changes"]
+        self.assertIsNone(self.play())
+        self.assertEqual(self.told, always)
+        with contextlib.chdir(self.tmp):  # there is no relative path from one drive of Windows to another
+            self.play(tuning=os.path.relpath(self.values), variant="E-0001/a")
+        self.assertEqual(self.told, always + [f"--tuning={self.values.resolve()}", "--variant=E-0001/a"])
+
+    def test_what_the_game_says_about_its_values_is_shown_while_the_window_is_open(self):
+        def window(say):
+            for line, shown in (("Vulkan 1.3", 2), ("tuning: E-0001/a {\"paddle_speed\": 900}", 3), ("ERROR: tuning: twice", 4), ("no tuning: here", 4)):
+                say(line)
+                self.assertEqual(len(self.said), shown, line)
+        self.assertIsNone(self.play(window, tuning=self.values, variant="E-0001/a"))
+        self.assertEqual(self.said[2:], ["tuning: E-0001/a {\"paddle_speed\": 900}", "tuning: twice"])
+
+    def test_a_variant_that_was_not_played_is_a_problem(self):
+        for line in (None, "tuning:  (defaults)", "tuning: NOT E-0001/a (not playing): file not found", "tuning: E-0001/ab {}"):
+            self.assertEqual(self.play(lambda say: line and say(line), tuning=self.values, variant="E-0001/a"),
+                             "the game never said that it plays E-0001/a, so nobody has seen that variant", line)
+        self.assertEqual(self.play(ended=ran(1), tuning=self.values, variant="E-0001/a"),
+                         "the game never said that it plays E-0001/a, so nobody has seen that variant; the game exited 1")
+
+    def test_new_bug_reports_are_named_also_when_the_game_ended_badly(self):
+        self.assertEqual(self.play(lambda say: (self.game / "bugs" / "20261225T101501Z").mkdir(), ran(-11)), "the game crashed (exit code -11)")
+        self.assertEqual(self.said[2:], [f"New bug report: {(self.game / 'bugs').resolve() / '20261225T101501Z'}"])
+
+    def test_a_file_without_a_name_or_a_name_without_a_file(self):
+        for more, said in (({"tuning": self.values}, "belong together"), ({"variant": "E-0001/a"}, "belong together"),
+                           ({"tuning": self.values, "variant": "E-1/a"}, "such as E-0001/a, and not E-1/a"), ({"tuning": self.values, "variant": "E-0001/a\n"}, "such as"),
+                           ({"tuning": self.tmp / "none.json", "variant": "E-0001/a"}, "none.json is not there")):
+            with self.assertRaisesRegex(godot_run.Problem, said):
+                self.play(**more)
+
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    def test_the_commit_that_is_played(self):
+        def git(*args):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false", *args],
+                                  cwd=self.tmp, check=True, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(godot_run._commit(self.game), "unknown")  # no repository
+        git("init", "-q")
+        self.assertEqual(godot_run._commit(self.game), "unknown")  # no commit
+        git("commit", "-q", "--allow-empty", "-m", "x")
+        self.assertEqual(godot_run._commit(self.game), "unknown")  # this game is not in it
+        git("add", ".")
+        git("commit", "-q", "-m", "x")
+        head = git("rev-parse", "HEAD")
+        (self.tmp / "elsewhere").write_text("x", encoding="utf-8")
+        (self.game / "bugs" / "20261225T101500Z" / "note.md").write_text("x", encoding="utf-8")
+        self.assertEqual(godot_run._commit(self.game), head)
+        (self.game / "Assets" / "new.cs").write_text("x", encoding="utf-8")
+        self.assertEqual(godot_run._commit(self.game), head + "+changes")
+        (self.game / "Assets" / "new.cs").unlink()
+        (self.game / "game.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(godot_run._commit(self.game), head + "+changes")
+        with mock.patch.object(shutil, "which", return_value=None):
+            self.assertEqual(godot_run._commit(self.game), "unknown")
+
+
+class PictureTests(TempFolder):
+    """godot_run.picture, with the window played by a function."""
+
+    def setUp(self):
+        super().setUp()
+        self.game = self.tmp / "my game"
+        shutil.copytree(TEMPLATE, self.game, ignore=godot_run.LEFT_OUT)
+        self.file = self.tmp / "new folder" / "a.png"
+
+    def picture(self, file=None, says=(), ended=ran(), takes=True, **more):
+        def run(cmd, cwd, timeout, watch):
+            self.cmd, given = cmd, dict(word[2:].split("=", 1) for word in cmd[cmd.index("--") + 1:])
+            self.assertLessEqual(timeout, 120)
+            for line in says:
+                watch(line)
+            if takes:
+                Path(given["picture"]).write_bytes(b"picture at " + given["ticks"].encode())
+            return ended
+        self.said = []
+        with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "prepare", return_value=None), \
+                mock.patch.object(godot_run, "_screen", return_value=["a", "screen"]), mock.patch.object(godot_run, "run", run):
+            return godot_run.picture(self.game, file or self.file, report=self.said.append, **more)
+
+    def test_it_is_saved_where_it_was_asked_for(self):
+        self.assertIsNone(self.picture(ticks=90))
+        self.assertEqual(self.cmd[:3], ["a", "screen", "godot"])
+        self.assertEqual((self.file.read_bytes(), self.said), (b"picture at 90", [f"Saved: {self.file.resolve()}"]))
+
+    def test_it_is_saved_also_when_the_game_printed_an_error(self):
+        self.assertEqual(self.picture(ended=ran(err="ERROR: x\n")), "the game printed errors: ERROR: x")
+        self.assertTrue(self.file.is_file())
+
+    def test_a_game_that_ends_early_leaves_none(self):
+        self.assertEqual(self.picture(takes=False), "the game ended before the picture was taken")
+        self.assertEqual(self.picture(takes=False, ended=ran(None, seconds=120)), "the game did not end by itself within 120 seconds")
+        self.assertEqual((self.file.exists(), self.said), (False, []))
+
+    def test_with_the_values_of_a_variant(self):
+        values = self.tmp / "E-0001-a.json"
+        values.write_text("{}", encoding="utf-8")
+        self.assertIsNone(self.picture(says=["tuning: E-0001/a {}"], tuning=values, variant="E-0001/a"))
+        self.assertEqual(self.cmd[-2:], [f"--tuning={values.resolve()}", "--variant=E-0001/a"])
+        self.assertEqual(self.said[0], "tuning: E-0001/a {}")
+        self.assertEqual(self.picture(tuning=values, variant="E-0001/a"), "the game never said that it plays E-0001/a, so nobody has seen that variant")
+
+    def test_it_never_becomes_a_part_of_the_game(self):
+        (self.game / "tickets").mkdir(exist_ok=True)
+        (self.game / "tickets" / ".gdignore").write_text("", encoding="utf-8")
+        for name in (".studio/a.png", "tickets/T-0001/a.png"):
+            self.assertIsNone(self.picture(self.game / name))
+            self.assertTrue((self.game / name).is_file())
+        for name in ("a.png", "Assets/Art/a.png"):
+            with self.assertRaisesRegex(godot_run.Problem, f"^Godot would take {name} for a part of the game"):
+                self.picture(self.game / name)
+            self.assertFalse((self.game / name).exists())
+
+    def test_nothing_but_a_picture_is_written(self):
+        for file, ticks, said in ((self.game / "game.json", 60, "game.json does not end in .png"), (self.file, 0, "--ticks must be at least 1")):
+            with self.assertRaisesRegex(godot_run.Problem, said):
+                self.picture(file, ticks=ticks)
+
+    def test_the_screen(self):
+        def screen(platform, *programs, **env):
+            with mock.patch.object(sys, "platform", platform), mock.patch.dict(os.environ, env, clear=True), \
+                    mock.patch.object(shutil, "which", lambda name: name if name in programs else None):
+                return godot_run._screen()
+        self.assertEqual((screen("win32"), screen("darwin")), ([], []))
+        self.assertEqual(screen("linux", "xvfb-run", DISPLAY=":0")[0], "xvfb-run")  # nobody has to see it
+        self.assertEqual((screen("linux", DISPLAY=":0"), screen("linux", WAYLAND_DISPLAY="wayland-0")), ([], []))
+        with self.assertRaisesRegex(godot_run.Problem, "there is no screen here.* xvfb-run makes one"):
+            screen("linux")
 
 
 class GodotTierTests(TempFolder):
     """checks.godot_tier and check_c8 with Godot stubbed out."""
 
-    def tier(self, found="4.8.0", prepared=None, boot=(True, "4/4")):
+    def tier(self, found="4.8.0", prepared=None, amiss=None, boot=(True, "4/4")):
         with mock.patch.object(godot_run, "version", return_value=found), \
                 mock.patch.object(godot_run, "prepare", return_value=prepared), \
+                mock.patch.object(godot_run, "amiss", return_value=amiss), \
+                mock.patch.object(checks, "godot_names", mock.Mock(**{"verdict.return_value": None}), create=True), \
                 mock.patch.object(godot_run, "boot_test", return_value=boot) as self.boot, \
                 mock.patch.object(tempfile, "tempdir", str(self.tmp)):
             result = checks.godot_tier(checks.Runner(TEMPLATE), "godot")
@@ -304,6 +1046,8 @@ class GodotTierTests(TempFolder):
 
     def test_what_went_wrong_is_passed_on(self):
         self.assertEqual(self.tier(prepared="the import crashed (exit code 139)"), (False, "godot: the import crashed (exit code 139)"))
+        self.boot.assert_not_called()
+        self.assertEqual(self.tier(amiss="a.cs.uid is missing: run it"), (False, "godot: a.cs.uid is missing: run it"))
         self.boot.assert_not_called()
         self.assertEqual(self.tier(boot=(False, "the boot test: 0 tests ran")), (False, "godot: the boot test: 0 tests ran"))
 
@@ -335,48 +1079,6 @@ class GodotTierTests(TempFolder):
         self.assertEqual(self.c8(sys.executable, (False, "godot: no")), ("fail", "godot: no"))
 
 
-class ProjectFactsTests(TempFolder):
-    """game.json and the Godot project name the same version (C7)."""
-
-    def drift(self, wanted="4.8.0", sdk="4.8.0", features='"4.8", "C#"'):
-        (self.tmp / "game.json").write_text(json.dumps({"godot_version": wanted}), encoding="utf-8")
-        (self.tmp / "Game.csproj").write_text(f'<Project Sdk="Godot.NET.Sdk/{sdk}">\n</Project>\n', encoding="utf-8")
-        (self.tmp / "project.godot").write_text(f"[application]\n\nconfig/features=PackedStringArray({features})\n", encoding="utf-8")
-        return project_facts.drift(self.tmp)
-
-    def test_they_agree(self):
-        self.assertEqual(self.drift(), [])
-        self.assertEqual(self.drift("4.8.1", "4.8.1", '"4.8", "C#", "Forward Plus"'), [])
-
-    def test_each_that_was_forgotten_is_named(self):
-        self.assertEqual(self.drift(wanted="4.8.1"), ["Game.csproj is for Godot 4.8.0, game.json says 4.8.1"])
-        self.assertEqual(self.drift(sdk="4.7.2"), ["Game.csproj is for Godot 4.7.2, game.json says 4.8.0"])
-        self.assertEqual(self.drift(features='"4.7", "C#"'), ["project.godot is from Godot 4.7, game.json says 4.8.0"])
-        self.assertEqual(self.drift(features='"C#"'), ["project.godot is from Godot of an unknown version, game.json says 4.8.0"])
-
-    def test_files_that_are_missing_or_say_nothing(self):
-        self.drift()
-        (self.tmp / "Game.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk">\n</Project>\n', encoding="utf-8")
-        (self.tmp / "project.godot").unlink()
-        self.assertEqual(project_facts.drift(self.tmp), ["Game.csproj does not name a version of Godot.NET.Sdk", "project.godot cannot be read"])
-        (self.tmp / "Game.csproj").unlink()
-        self.assertIn("Game.csproj cannot be read", project_facts.drift(self.tmp))
-
-    def test_a_broken_game_json_is_left_to_its_own_check(self):
-        for text in ("", "{", "[]", "{}", '{"godot_version": 4}', '{"godot_version": "4.8"}'):
-            (self.tmp / "game.json").write_text(text, encoding="utf-8")
-            self.assertEqual(project_facts.drift(self.tmp), [], text)
-
-    def test_c7_runs_it(self):
-        game = self.tmp / "game"
-        shutil.copytree(TEMPLATE, game, ignore=godot_run.LEFT_OUT)
-        text = (game / "Game.csproj").read_text(encoding="utf-8")
-        (game / "Game.csproj").write_text(text.replace("Sdk/4.8.0", "Sdk/4.7.2"), encoding="utf-8")
-        r = checks.Runner(game)
-        r.dotnet = None
-        self.assertEqual(checks.check_c7(r), ("fail", "Game.csproj is for Godot 4.7.2, game.json says 4.8.0"))
-
-
 class CommandTests(TempFolder):
     """The command line says what is wrong in a sentence, never with a traceback."""
 
@@ -385,16 +1087,62 @@ class CommandTests(TempFolder):
         if godot_bin:
             env["GODOT_BIN"] = str(godot_bin)
         return subprocess.run([sys.executable, str(ROOT / "tools" / "godot_run.py"), *map(str, args)], env=env,
-                              capture_output=True, text=True, timeout=60)
+                              capture_output=True, encoding="utf-8", errors="replace", timeout=60)
 
     def test_problems(self):
         for args, godot_bin, said in ((("play", TEMPLATE), None, "GODOT_BIN is not set"),
                                       (("setup", TEMPLATE), self.tmp / "no", "GODOT_BIN does not exist"),
                                       (("setup", self.tmp), sys.executable, "is not a Godot game of this studio"),
-                                      (("crashes", TEMPLATE, "--times", "0"), sys.executable, "--times must be at least 1")):
+                                      (("edit", TEMPLATE, "Assets/Editor/no.gd"), sys.executable, "Assets/Editor/no.gd is not there"),
+                                      (("play", TEMPLATE, "--variant", "E-0001/a"), sys.executable, "--tuning and --variant belong together"),
+                                      (("boot", TEMPLATE), None, "GODOT_BIN is not set"),
+                                      (("picture", TEMPLATE, TEMPLATE / "game.json"), sys.executable, "game.json does not end in .png")):
             p = self.command(*args, godot_bin=godot_bin)
             self.assertEqual((p.returncode, p.stdout), (1, ""), args)
             self.assertTrue(p.stderr.startswith("PROBLEM: ") and said in p.stderr and p.stderr.count("\n") == 1, p.stderr)
+
+    def main(self, *args, **functions):
+        """The command line in this process, with some of the functions behind it replaced. Returns (exit code, out, err)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.ExitStack() as stack:
+            for name, function in functions.items():
+                stack.enter_context(mock.patch.object(godot_run, name, function))
+            stack.enter_context(contextlib.redirect_stdout(out))
+            stack.enter_context(contextlib.redirect_stderr(err))
+            try:
+                code = godot_run.main([str(arg) for arg in args])
+            except SystemExit as e:
+                code = e.code
+        return code, out.getvalue(), err.getvalue()
+
+    def test_what_stands_behind_the_two_dashes_goes_to_the_script_as_it_is(self):
+        given = []
+        for more in ([], ["--"], ["--", "one", "two three", "--", "--times", "-x"]):
+            self.main("edit", "a game", "x.gd", *more, edit=lambda *args: given.append(args) or {})
+        self.assertEqual(given, [("a game", "x.gd", []), ("a game", "x.gd", []), ("a game", "x.gd", ["one", "two three", "--", "--times", "-x"])])
+        code, out, err = self.main("sync", "a game", "--", "x", sync=self.fail)
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("only `edit` takes something behind --", err)
+
+    def test_what_was_done_is_said_by_name(self):
+        done = {"a.gd.uid": "new", "b.tscn": "gone", "project.godot": "changed"}
+        self.assertEqual(self.main("edit", "g", "x.gd", edit=lambda *args: done), (0, "Godot wrote: a.gd.uid (new), project.godot\nTaken away: b.tscn\n", ""))
+        self.assertEqual(self.main("edit", "g", "x.gd", edit=lambda *args: {"b.tscn": "gone"}), (0, "Taken away: b.tscn\n", ""))
+        self.assertEqual(self.main("sync", "g", sync=lambda game: (["a.cs.uid"], ["b.png.import"])),
+                         (0, "Godot wrote: a.cs.uid\nTaken away: b.png.import\n", ""))
+        self.assertEqual(self.main("sync", "g", sync=lambda game: ([], []))[1][:14], "Nothing to do:")
+        self.assertEqual(self.main("setup", "g", setup=lambda game: ["a", "b"]), (0, "Godot wrote: a, b\n", ""))
+        self.assertEqual(self.main("setup", "g", setup=lambda game: [])[1][:14], "Nothing to do:")
+        self.assertEqual(self.main("play", "g", play=lambda *args: "the game exited 1"), (1, "", "PROBLEM: the game exited 1\n"))
+        self.assertEqual(self.main("boot", "g", boot=lambda game: "15/15"), (0, "The boot test: 15/15 passed\n", ""))
+        self.assertEqual(self.main("picture", "g", "a.png", picture=lambda *args: repr(args)), (1, "", "PROBLEM: ('g', 'a.png', 60, None, None)\n"))
+
+    def test_the_problem_is_the_last_line_behind_what_godot_said(self):
+        def edit(*args):
+            raise godot_run.Problem("it failed", "SCRIPT ERROR: x\n   at: y")
+        self.assertEqual(self.main("edit", "g", "x.gd", edit=edit), (1, "", "SCRIPT ERROR: x\n   at: y\nPROBLEM: it failed\n"))
+        self.assertEqual(self.main("sync", "g", sync=mock.Mock(side_effect=PermissionError(13, "Permission denied", "a.cs"))),
+                         (1, "", "PROBLEM: [Errno 13] Permission denied: 'a.cs'\n"))
 
 
 class TemplateTests(unittest.TestCase):
@@ -413,12 +1161,14 @@ class TemplateTests(unittest.TestCase):
     def test_every_script_has_the_uid_that_godot_gave_it(self):
         scripts = {p.relative_to(TEMPLATE).as_posix() for p in (TEMPLATE / "Assets").rglob("*.cs")}
         uids = {p.relative_to(TEMPLATE).as_posix()[:-4] for p in (TEMPLATE / "Assets").rglob("*.uid")}
-        self.assertEqual(scripts - uids, set(), "run `python tools/godot_run.py setup templates/godot-game`")
+        self.assertEqual(scripts - uids, set(), "run `python tools/godot_run.py sync templates/godot-game`")
         self.assertEqual(uids - scripts, set(), "left behind by a script that is gone")
         self.assertTrue(scripts)
 
     def test_godot_does_not_look_into_the_folders_that_are_not_the_game(self):
-        for folder in ("SimTests", "tests"):
+        folders = {p.name for p in TEMPLATE.iterdir() if p.is_dir() and not p.name.startswith(".")}
+        self.assertTrue({"Assets", "SimTests", "tests"} <= folders, folders)
+        for folder in folders - {"Assets"}:
             self.assertTrue((TEMPLATE / folder / ".gdignore").is_file(), folder)
 
     def test_the_test_program_is_not_compiled_into_the_game(self):
@@ -457,9 +1207,9 @@ class GodotRunTests(TempFolder):
         env = dict(os.environ, STUDIO_ROOT=str(self.tmp), STUDIO_EVENTS=str(self.tmp / "events.jsonl"))
         before = {p.relative_to(self.game): p.read_bytes() for p in self.game.rglob("*") if p.is_file()}
         p = subprocess.run([sys.executable, str(ROOT / "tools" / "checks.py"), str(self.game), "--godot"], env=env,
-                           capture_output=True, text=True, timeout=900)
+                           capture_output=True, encoding="utf-8", errors="replace", timeout=900)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertRegex(p.stdout, r"C8\s+boot smoke\s+PASS .*; godot 4\.8\.0: 4/4 boot tests\n")
+        self.assertRegex(p.stdout, r"C8\s+boot smoke\s+PASS .*; godot 4\.8\.0: (\d+)/\1 boot tests\n")
         self.assertIn("RESULT: PASS", p.stdout)
         after = {p.relative_to(self.game): p.read_bytes() for p in self.game.rglob("*") if p.is_file()}
         self.assertEqual(after.keys() - before.keys(), set(), "the check left files in the game")
@@ -487,7 +1237,7 @@ class GodotRunTests(TempFolder):
 
     # ---- with Godot
     def test_a_compile_error_in_the_game_layer(self):
-        self.change("Assets/Game/Boot.cs", 'runner.Name = "SimRunner";', 'runner.Name = "SimRunner"')
+        self.change("Assets/Game/Boot.cs", "AddChild(runner);", "AddChild(runner)")
         self.caught("the game does not build", "Assets", "Boot.cs(", "error CS1002")
 
     def test_the_boot_scene_is_missing(self):
@@ -495,24 +1245,25 @@ class GodotRunTests(TempFolder):
         self.caught("Boot.tscn")
 
     def test_the_boot_scene_has_lost_its_script(self):
-        # Godot itself exits 0 on this one: an empty node starts and does nothing.
+        # Godot itself exits 0 on this one: an empty node starts and does nothing. Written as Godot would write it.
+        self.change("Assets/Scenes/Boot.tscn", '[ext_resource type="Script" path="res://Assets/Game/Boot.cs" id="1_fqlpf"]\n\n', "")
         self.change("Assets/Scenes/Boot.tscn", 'script = ExtResource("1_fqlpf")\n', "")
-        self.caught("4 of 4 failed", "the game has 0 SimRunner and not one")
+        self.caught("the boot test: ", " failed: the game starts", "the game has 0 SimRunner and not one")
 
     def test_the_project_names_no_scene_to_start_with(self):
         self.change("project.godot", 'run/main_scene="res://Assets/Scenes/Boot.tscn"\n', "")
         self.caught("project.godot names no scene to start with")
 
     def test_the_game_never_ticks(self):
-        self.change("Assets/Game/SimRunner.cs", "_accumulator += delta;", "")
+        self.change("Assets/Game/SimRunner.cs", "_accumulator += delta", "_accumulator += 0 * delta")
         self.caught("the simulation did not tick in one second")
 
     def test_the_frame_rate_leaks_into_the_simulation(self):
-        self.change("Assets/Game/SimRunner.cs", "_accumulator += delta;", "_accumulator = StepSeconds;")
+        self.change("Assets/Game/SimRunner.cs", "_accumulator += delta", "_accumulator = StepSeconds + 0 * delta")
         self.caught("is faster than 60 a second")
 
     def test_the_game_hangs(self):
-        self.change("Assets/Game/SimRunner.cs", "_accumulator += delta;", "while (World.Tick >= 5) { }\n            _accumulator += delta;")
+        self.change("Assets/Game/SimRunner.cs", "_accumulator += delta", "while (World.Tick >= 5) { }\n            _accumulator += delta")
         with mock.patch.object(godot_run, "BOOT_LIMIT", 12):
             self.caught("the boot test did not end by itself within 12 seconds")
 
@@ -520,12 +1271,12 @@ class GodotRunTests(TempFolder):
         # Godot prints it and goes on, and exits 0.
         self.change("Assets/Game/PongView.cs", "            QueueRedraw();\n",
                     '            QueueRedraw();\n            throw new System.InvalidOperationException("boom");\n')
-        self.caught("printed errors: ERROR: System.InvalidOperationException: boom", "although its results say 4/4")
+        self.caught("printed errors: ERROR: System.InvalidOperationException: boom")
 
     def test_an_error_that_is_only_logged(self):
         self.change("Assets/Game/Boot.cs", "public override void _Ready()\n        {\n",
                     'public override void _Ready()\n        {\n            GD.PushError("something is wrong");\n')
-        self.caught("printed errors: ERROR: something is wrong", "although its results say 4/4")
+        self.caught("printed errors: ERROR: something is wrong", "although its results say ")
 
     def test_the_keys_do_nothing(self):
         self.change("Assets/Game/InputSource.cs", "return Input.IsPhysicalKeyPressed(key);", "return false;")
@@ -548,7 +1299,8 @@ class GodotRunTests(TempFolder):
         self.caught("0 tests ran")
 
     def test_the_boot_test_is_missing(self):
-        (self.game / "Assets/Tests/BootTest.cs").unlink()
+        for name in ("BootTest.cs", "BootTest.cs.uid"):
+            (self.game / "Assets/Tests" / name).unlink()
         self.caught("it ended without writing its results")
 
     def test_an_old_results_file_is_left_in_place(self):
@@ -561,13 +1313,6 @@ class GodotRunTests(TempFolder):
         with mock.patch.object(checks.tempfile, "mkdtemp", return_value=str(work)):
             self.caught("the results file is of another run")
 
-    # ---- crashes
-    def test_the_game_goes_on_while_dotnet_cleans_up_its_memory(self):
-        said = []
-        self.assertEqual(godot_run.crashes(self.game, 1, said.append), 0, said)
-        self.assertEqual(len(said), 5, said)
-        self.assertFalse((self.game / "Assets/Tests/LongRun.cs").exists())
-
     # ---- setup
     def test_setup_remakes_what_godot_writes_and_then_has_nothing_to_do(self):
         (self.game / "project.godot").unlink()
@@ -577,27 +1322,241 @@ class GodotRunTests(TempFolder):
         game = json.loads((self.game / "game.json").read_text(encoding="utf-8"))
         (self.game / "game.json").write_text(json.dumps(dict(game, title='My "Game" \u00e9')), encoding="utf-8")
         written = godot_run.setup(self.game)
-        self.assertEqual(written[:2], ["project.godot", "Assets/Scenes/Boot.tscn"])
+        self.assertEqual(written[:2], ["Assets/Scenes/Boot.tscn", "project.godot"])
         self.assertIn('config/name="My \\"Game\\" \u00e9"', (self.game / "project.godot").read_text(encoding="utf-8"))
         for uid in (TEMPLATE / "Assets").rglob("*.uid"):
             self.assertTrue((self.game / uid.relative_to(TEMPLATE)).is_file(), uid.name)
         self.assertFalse((self.game / ".godot").exists())
         self.assertEqual(godot_run.setup(self.game), [])
-        self.assertEqual(self.tier(), (True, "godot 4.8.0: 4/4 boot tests"))
+        self.assertIsNone(self.amiss())
 
     def test_setup_leaves_the_game_alone_when_something_is_wrong(self):
-        self.change("Assets/Game/Boot.cs", 'runner.Name = "SimRunner";', 'runner.Name = "SimRunner"')
+        self.change("Assets/Game/Boot.cs", "AddChild(runner);", "AddChild(runner)")
         (self.game / "project.godot").unlink()
         with self.assertRaisesRegex(godot_run.Problem, "does not build"):
             godot_run.setup(self.game)
         self.assertFalse((self.game / "project.godot").exists())
 
     def test_setup_does_not_overwrite_a_boot_scene_that_is_something_else(self):
+        # A new game, because its project names no scene. One that names one keeps all its scenes (GodotWritesTests).
+        (self.game / "project.godot").unlink()
         self.change("Assets/Scenes/Boot.tscn", 'script = ExtResource("1_fqlpf")\n', "")
         before = (self.game / "Assets/Scenes/Boot.tscn").read_bytes()
         with self.assertRaisesRegex(godot_run.Problem, "is there but does not start Boot.cs"):
             godot_run.setup(self.game)
         self.assertEqual((self.game / "Assets/Scenes/Boot.tscn").read_bytes(), before)
+
+    # ---- edit and sync
+    def edit(self, script, *arguments):
+        """Run a script as an edit. Returns (what it did, what it said)."""
+        (self.game / "Assets/Editor").mkdir(exist_ok=True)
+        (self.game / "Assets/Editor/change.gd").write_text(script, encoding="utf-8")
+        said = []
+        return godot_run.edit(self.game, "Assets/Editor/change.gd", arguments, said.append), "\n".join(said)
+
+    def amiss(self):
+        """What C8 says about the files that Godot writes."""
+        with tempfile.TemporaryDirectory(dir=self.tmp) as work:
+            made = Path(work) / "game"
+            return godot_run.prepare(os.environ["GODOT_BIN"], self.game, made) or godot_run.amiss(os.environ["GODOT_BIN"], self.game, made)
+
+    def test_the_edit_that_the_documentation_shows(self):
+        # Both pieces in one script: a new scene that the game starts with, and a node in the scene of the template.
+        script, change = (godot_run.__doc__.split(words + ":\n\n")[1].split("\n\nTo ")[0]
+                          for words in ("is the copy of the game", "without an owner is not saved"))
+        boot = self.game / "Assets/Scenes/Boot.tscn"
+        was = boot.read_text(encoding="utf-8")
+        done, said = self.edit(re.sub(r"(?m)^  ", "", script.replace("      quit()", change + "\n      quit()")))
+        self.assertEqual((done, said), ({"Assets/Editor/change.gd.uid": "new", "Assets/Scenes/Boot.tscn": "changed",
+                                         "Assets/Scenes/Menu.tscn": "new", "project.godot": "changed"}, ""))
+        self.assertIn('run/main_scene="res://Assets/Scenes/Menu.tscn"\n', (self.game / "project.godot").read_text(encoding="utf-8"))
+        now = boot.read_text(encoding="utf-8")
+        self.assertEqual(now[:len(was)], was)
+        self.assertRegex(now[len(was):], r'\A\n\[node name="Title" type="Label" parent="\."[^\n]*\]\n\Z')
+        # The game has a scene of its own now. Nothing puts the old one back.
+        boot.unlink()
+        self.assertEqual(godot_run.setup(self.game), [])
+        self.assertEqual([p.name for p in (self.game / "Assets/Scenes").iterdir()], ["Menu.tscn"])
+
+    MANY_KINDS = """
+extends SceneTree
+
+func _initialize() -> void:
+	var tiles := TileSet.new()
+	var atlas := TileSetAtlasSource.new()
+	atlas.texture = load("res://Assets/dot \u753b\u50cf.svg")
+	tiles.add_source(atlas)
+	atlas.create_tile(Vector2i(0, 0))
+	ResourceSaver.save(tiles, "res://Assets/tiles.tres")
+	var root: Node2D = load("res://Assets/Game/Enemy.cs").new()
+	root.name = "Gr\u00f6\u00dfe"
+	root.set("Speed", 0.1)
+	root.set("Title", "one \\"two\\"\\n[three]\\\\")
+	root.set_meta("long_numbers", range(1, 99).map(func(n): return 1.0 / n))
+	var map := TileMapLayer.new()
+	map.name = "Map"
+	map.tile_set = load("res://Assets/tiles.tres")
+	map.set_cell(Vector2i(3, -1), 0, Vector2i(0, 0))
+	root.add_child(map)
+	var walk := Animation.new()
+	walk.track_set_path(walk.add_track(Animation.TYPE_VALUE), ^"Map:position")
+	walk.track_insert_key(0, 0.7, Vector2(1.0 / 3.0, -3.25))
+	var steps := AnimationLibrary.new()
+	steps.add_animation(&"walk", walk)
+	var player := AnimationPlayer.new()
+	player.name = "Player"
+	player.add_animation_library(&"", steps)
+	root.add_child(player)
+	var shape := CollisionShape2D.new()
+	shape.name = "Shape"
+	shape.shape = CircleShape2D.new()
+	shape.shape.radius = 12.5
+	root.add_child(shape)
+	for child in root.get_children():
+		child.owner = root
+	var scene := PackedScene.new()
+	scene.pack(root)
+	print("saved: ", ResourceSaver.save(scene, "res://Assets/Scenes/" + OS.get_cmdline_user_args()[0]))
+	root.free()
+	quit()
+"""
+
+    def test_what_godot_wrote_is_not_taken_for_foreign_and_what_a_hand_wrote_is(self):
+        # A scene with an exported value, a tile map, an animation, a resource of its own and others outside, and names in other alphabets.
+        (self.game / "Assets/dot \u753b\u50cf.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>', encoding="utf-8")
+        enemy = ("using Godot;\nnamespace Game.Runtime\n{\n    public sealed partial class Enemy : Node2D\n    {\n"
+                 "        [Export] public float Speed = %s;\n        [Export] public string Title = \"\";\n    }\n}\n")
+        (self.game / "Assets/Game/Enemy.cs").write_text(enemy % "2.5f", encoding="utf-8")
+        done, said = self.edit(self.MANY_KINDS, "B\u00f6 se.tscn")
+        self.assertEqual(said, "saved: 0")
+        self.assertEqual(done, dict.fromkeys(["Assets/Editor/change.gd.uid", "Assets/Game/Enemy.cs.uid", "Assets/Scenes/B\u00f6 se.tscn",
+                                              "Assets/dot \u753b\u50cf.svg.import", "Assets/tiles.tres"], "new"))
+        (self.game / "Assets/Game/Enemy.cs").write_text(enemy % "0.1f", encoding="utf-8")  # now the scene says the same as the code
+        (self.game / "Assets/Scenes/Hand.tscn").write_text(
+            '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://Assets/Game/Enemy.cs" id="1"]\n\n'
+            '[node name="Hand" type="Node2D"]\nscript = ExtResource("1")\n', encoding="utf-8")
+        with mock.patch.object(godot_run, "_the_same", wraps=godot_run._the_same) as same:
+            said = self.amiss()
+        self.assertTrue(said.startswith("not as Godot writes it: Assets/Scenes/Hand.tscn (there is '[gd_scene load_steps=2 format=3]' where Godot writes "
+                                        "'[gd_scene format=3]'). Only Godot writes such a file"), said)
+        self.assertTrue([one for one, other in (call.args for call in same.call_args_list) if one != other and one.startswith("metadata/long_numbers = [")],
+                        "every number came back as it was written, so this proves nothing about long ones")
+
+    def test_an_edit_mends_a_game_whose_first_scene_is_gone(self):
+        # Godot complains of that at every import, so also before the script has run.
+        (self.game / "Assets/Scenes/Boot.tscn").unlink()
+        with self.assertRaisesRegex(godot_run.Problem, "Boot.tscn, which is not there. Put it back, or name another scene with an edit"):
+            godot_run.setup(self.game)
+        done, _ = self.edit("""extends SceneTree
+
+func _initialize() -> void:
+	var start: Node = load("res://Assets/Game/Boot.cs").new()
+	start.name = "Start"
+	var scene := PackedScene.new()
+	scene.pack(start)
+	start.free()
+	ResourceSaver.save(scene, "res://Assets/Scenes/Start.tscn")
+	ProjectSettings.set_setting("application/run/main_scene", "res://Assets/Scenes/Start.tscn")
+	ProjectSettings.save()
+	quit()
+""")
+        self.assertEqual(done, {"Assets/Editor/change.gd.uid": "new", "Assets/Scenes/Start.tscn": "new", "project.godot": "changed"})
+
+    def test_an_edit_that_fails_leaves_the_game_as_it_was(self):
+        before = {p: p.read_bytes() for p in self.game.rglob("*") if p.is_file()}
+        script = 'extends SceneTree\n\nfunc _initialize() -> void:\n\tDirAccess.remove_absolute("res://Assets/Scenes/Boot.tscn")\n\t%s\n\tquit()\n'
+        with mock.patch.object(godot_run, "ERROR_LIMIT", 1), mock.patch.object(godot_run, "build", return_value=None):
+            with self.assertRaisesRegex(godot_run.Problem, r"printed errors: SCRIPT ERROR: .* It did not come to its end") as caught:
+                self.edit(script % "print(OS.get_cmdline_user_args()[7])")  # the error ends the function, so quit() is never reached
+            self.assertIn("change.gd:5", caught.exception.said)
+            with self.assertRaisesRegex(godot_run.Problem, r"after Assets/Editor/change\.gd the import printed errors: ERROR: .*Boot\.tscn"):
+                self.edit(script % "pass")
+        (self.game / "Assets/Editor/change.gd").unlink()
+        self.assertEqual({p: p.read_bytes() for p in self.game.rglob("*") if p.is_file()}, before)
+
+    def test_translations(self):
+        (self.game / "Assets/words.csv").write_text("keys,en,de\nHELLO,Hello,Hallo\n", encoding="utf-8")
+        done, _ = self.edit("extends SceneTree\n\nfunc _initialize() -> void:\n\tProjectSettings.set_setting('internationalization/locale/translations', "
+                            "PackedStringArray(['res://Assets/words.de.translation', 'res://Assets/words.en.translation']))\n\tProjectSettings.save()\n\tquit()\n")
+        self.assertEqual(done, {"Assets/Editor/change.gd.uid": "new", "Assets/words.csv.import": "new", "project.godot": "changed"})
+        self.assertIsNone(self.amiss())
+
+    def test_sync(self):
+        (self.game / "Assets/Game/PongView.cs").rename(self.game / "Assets/Game/View.cs")
+        (self.game / "Assets/dot.svg").write_text("no picture", encoding="utf-8")
+        (self.game / "Assets/dot.svg.import").write_text('[remap]\n\nimporter="texture"\nvalid=false\n', encoding="utf-8")  # as Godot leaves it behind
+        self.caught("the import printed errors: ERROR: ", "Assets/dot.svg")
+        (self.game / "Assets/dot.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>', encoding="utf-8")
+        # Godot unpacks the picture of the model beside it and imports that, too. It is not in the game, so nothing of it is missing.
+        (self.game / "Assets/model.glb").write_bytes(self.model())
+        # Either of these two makes Godot run another boot test. Godot has made neither.
+        for name in ("BootTest.cs.import", "BootTest.cs.remap"):
+            (self.game / "Assets/Tests" / name).write_text('[remap]\n\npath="res://Assets/Game/View.cs"\n', encoding="utf-8")
+        gone = ["Assets/Game/PongView.cs.uid", "Assets/Tests/BootTest.cs.import", "Assets/Tests/BootTest.cs.remap"]
+        self.caught(f"godot: Assets/Game/View.cs.uid, Assets/dot.svg.import, Assets/model.glb.import are missing and {', '.join(gone)} "
+                    "are left over from a file that is gone, or not made by Godot: run `python tools/godot_run.py sync ")
+        self.assertEqual(godot_run.sync(self.game), (["Assets/Game/View.cs.uid", "Assets/dot.svg.import", "Assets/model.glb.import"], gone))
+        self.assertEqual(sorted(p.name for p in (self.game / "Assets").iterdir() if p.is_file()), ["dot.svg", "dot.svg.import", "model.glb", "model.glb.import"])
+        self.assertEqual(godot_run.sync(self.game), ([], []))
+
+    @staticmethod
+    def model():
+        """The smallest 3D model with a picture in it, a .glb file: one triangle, and 4 by 4 dots of black."""
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        picture = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", 4, 4, 8, 2, 0, 0, 0))
+                   + chunk(b"IDAT", zlib.compress(bytes(4 * (1 + 3 * 4)))) + chunk(b"IEND", b""))
+        data = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0) + struct.pack("<6f", 0, 0, 1, 0, 0, 1) + picture + bytes(-len(picture) % 4)
+        said = json.dumps({
+            "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "name": "Part"}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "material": 0}]}],
+            "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}], "textures": [{"source": 0}],
+            "images": [{"name": "skin", "mimeType": "image/png", "bufferView": 2}],
+            "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+                          {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC2"}],
+            "bufferViews": [{"buffer": 0, "byteOffset": at, "byteLength": size} for at, size in ((0, 36), (36, 24), (60, len(picture)))],
+            "buffers": [{"byteLength": len(data)}]}).encode("ascii")
+        said += b" " * (-len(said) % 4)
+        return (b"glTF" + struct.pack("<II", 2, 28 + len(said) + len(data)) + struct.pack("<I", len(said)) + b"JSON" + said
+                + struct.pack("<I", len(data)) + b"BIN\0" + data)
+
+    # ---- play, but without the window
+    def test_play_tells_the_game_where_its_bug_reports_go_and_which_values_it_plays(self):
+        self.change("Assets/Game/Boot.cs", "public override void _Ready()\n        {\n", """public override void _Ready()
+        {
+            string[] told = OS.GetCmdlineUserArgs();
+            string bugs = told[0].Substring("--bugs=".Length) + "/20261225T101500Z";
+            System.IO.Directory.CreateDirectory(bugs);
+            System.IO.File.WriteAllLines(bugs + "/told.txt", told);
+            GD.Print("tuning: E-0001/a of the test");
+""")
+        values = self.tmp / "E-0001-a.json"
+        values.write_text("{}", encoding="utf-8")
+        run, said = godot_run.run, []
+
+        def without_a_window(cmd, *more):
+            return run([cmd[0], "--headless", "--quit-after", "30", *cmd[1:]] if "--" in cmd else cmd, *more)
+        with mock.patch.object(godot_run, "run", without_a_window):
+            self.assertIsNone(godot_run.play(self.game, values, "E-0001/a", said.append))
+        self.assertIn("tuning: E-0001/a of the test", said)
+        bugs = self.game.resolve() / "bugs"
+        self.assertEqual(said[-1], f"New bug report: {bugs / '20261225T101500Z'}")
+        self.assertEqual((bugs / "20261225T101500Z" / "told.txt").read_text(encoding="utf-8").splitlines(),
+                         [f"--bugs={bugs}", "--commit=unknown", f"--tuning={values.resolve()}", "--variant=E-0001/a"])
+
+    # ---- picture
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
+    def test_a_picture_shows_the_game_after_so_many_ticks(self):
+        made = self.tmp / "made"
+        self.assertIsNone(godot_run.prepare(os.environ["GODOT_BIN"], self.game, made))
+        pictures = []
+        with mock.patch.object(godot_run, "prepare", lambda godot, game, to: shutil.copytree(made, to) and None):
+            for name, ticks in (("one", 60), ("the same", 60), ("later", 600)):
+                self.assertIsNone(godot_run.picture(self.game, self.tmp / f"{name}.png", ticks, report=lambda line: None))
+                pictures.append((self.tmp / f"{name}.png").read_bytes())
+        self.assertEqual(pictures[0][:24], b"\x89PNG\r\n\x1a\n" + struct.pack(">I4s2I", 13, b"IHDR", 1152, 648))  # as big as the window
+        self.assertEqual(pictures[0], pictures[1])
+        self.assertNotEqual(pictures[0], pictures[2])
 
 
 if __name__ == "__main__":

@@ -18,6 +18,11 @@ may be faulty, which is often why it was abandoned, and a fault nobody may repai
 stand in the way of anything. A decided experiment that was abandoned before it was applied
 keeps what was decided as `abandoned_decision`: {choice, reason, ticket}.
 
+A run in which the second counter of a ratio stayed 0 has no ratio: a rally that never ended has no
+hits per point. It is no part of that average, and the row of the results says how many such runs there
+were, by measure, in `left_out`. The names that the game no longer had when a pick was applied once more
+stand in `applied.dropped`; `applied.values` then holds the rest.
+
 `contract_problems` is everything check C27 holds a game to: each record, the digests that
 pin an approved plan and its results table, the request a record answers, the tickets that
 apply a winner and what they say, the game's tuning file against the experiment that was
@@ -42,7 +47,7 @@ from pathlib import Path
 
 import records
 import request_schema
-from ticket import STAGES  # the stages a ticket may be in have one home: tools/ticket.py
+from ticket import STAGES, _as_typed  # the stages a ticket may be in, and how a path is typed: tools/ticket.py
 
 STATUSES = ("draft", "approved", "ran", "decided", "abandoned")
 KINDS = {"ratio": 2, "gap": 2, "value": 1}  # kind of measure: how many counters it reads
@@ -55,8 +60,9 @@ INT_MIN, INT_MAX = -2 ** 31, 2 ** 31 - 1  # the rules code holds each value and 
 CURRENT = "current"  # the results row for the baseline; never a variant id
 NO_CHOICE = "none"   # the decision that keeps the current values
 
-TUNING_FILE = "Assets/StreamingAssets/tuning.json"  # the game's own values; only `experiment.py apply` writes it
+TUNING_FILE = "Assets/tuning.json"  # the game's own values; only `experiment.py apply` writes it
 SAMPLE_TAPE = "tests/tapes/sample.json"  # `apply` records it again with the values it wrote
+EXPECTED = "tests/expected.json"  # and puts the tape's new hash there
 DONE_STAGE = "done"  # the ticket stage that says the work is over (tools/ticket.py)
 PARKED_STAGES = ("blocked", "backlog")  # where the ticket of an abandoned experiment may stay
 CHECKS_PASS = "python tools/checks.py ends in RESULT: PASS"  # the last acceptance line of every apply ticket
@@ -68,6 +74,18 @@ VARIANT_ID = re.compile(r"[a-z]")
 
 _NEEDS_VARIANT = "'variants' needs at least one variant"
 _NEEDS_MEASURE = "'measures' needs at least one measure"
+_TUNING_BACK = "; restore %s from version control, or delete it when no experiment was applied" % TUNING_FILE
+
+
+def command(game_dir, words, tool="experiment.py"):
+    """A command of the studio as it can be copied and typed where this one was started, the game's folder in it.
+
+    words is the command and what follows the folder: "apply E-0001" gives `python tools/experiment.py apply
+    --project-dir games/pong E-0001`.
+    """
+    name, _, rest = words.partition(" ")
+    return " ".join(["python", _as_typed(Path(__file__).resolve().parent / tool), name, "--project-dir",
+                     _as_typed(Path(game_dir).resolve())] + ([rest] if rest else []))
 
 
 def _text(value):
@@ -228,7 +246,7 @@ def _results_problems(exp, ids, measure_names):
     want = [CURRENT] + ids
     if [row.get("variant") if isinstance(row, dict) else None for row in rows] != want:
         return ["'results.rows' must be one row each for: %s (in that order)" % ", ".join(want)]
-    problems = []
+    problems, ratios = [], {m["name"] for m in exp["measures"] if m["kind"] == "ratio"}
     for row in rows:
         variant = row["variant"]
         if not _same_values(row.get("values"), full_values(exp, variant)):
@@ -238,6 +256,10 @@ def _results_problems(exp, ids, measure_names):
         if missing:
             problems.append("results row %s: 'measures' must hold a number for every measure; not so for: %s"
                             % (variant, ", ".join(missing)))
+        left_out = row.get("left_out")
+        if left_out is not None and not (isinstance(left_out, dict) and set(left_out) <= ratios
+                                         and all(_whole(n) and n >= 1 for n in left_out.values())):
+            problems.append("results row %s: 'left_out' must be an object of ratio measure to number of runs" % variant)
     return problems
 
 
@@ -365,8 +387,14 @@ def validate(exp, limits=None):
             if records.is_ticket_id(ticket) and not (isinstance(applied.get("ticket"), str)
                                                      and applied.get("ticket") == ticket):
                 problems.append("'applied.ticket' must be the experiment's ticket, %s" % ticket)
-            if sound and not _same_values(applied.get("values"), full_values(exp, chosen)):
-                problems.append("'applied.values' must be variant %s's full values" % chosen)
+            dropped = applied.get("dropped", [])  # what the game no longer had when it was applied once more
+            if not (isinstance(dropped, list) and all(_name(name) for name in dropped)
+                    and len(set(dropped)) == len(dropped)):
+                problems.append("'applied.dropped' must be a list of distinct names")
+            elif sound and not _same_values(applied.get("values"), {
+                    name: value for name, value in full_values(exp, chosen).items() if name not in dropped}):
+                problems.append("'applied.values' must be variant %s's full values%s"
+                                % (chosen, ", without those in 'applied.dropped'" if dropped else ""))
             if not (_whole(applied.get("seq")) and applied.get("seq") >= 1):
                 problems.append("'applied.seq' must be a whole number, 1 or more")
     return problems
@@ -502,19 +530,19 @@ def pin_problems(exp):
 
 
 def _applies(game_dir):
-    """`applied` of every experiment whose pick was put into the game, the last one last.
+    """(id, `applied`) of every experiment whose pick was put into the game, the last one last.
 
     A record that cannot be read, or whose `applied` holds no whole number as its seq, is
     passed over.
     """
-    return sorted((exp["applied"] for exp in load_all(game_dir).values()
+    return sorted(((eid, exp["applied"]) for eid, exp in load_all(game_dir).items()
                    if isinstance(exp, dict) and isinstance(exp.get("applied"), dict) and _whole(exp["applied"].get("seq"))),
-                  key=lambda applied: applied["seq"])
+                  key=lambda found: found[1]["seq"])
 
 
 def next_seq(game_dir):
     """The `applied.seq` the next apply writes: 1 more than the highest among the game's experiments, 1 for the first."""
-    return max([applied["seq"] for applied in _applies(game_dir)] + [0]) + 1
+    return max([applied["seq"] for _, applied in _applies(game_dir)] + [0]) + 1
 
 
 def last_applied(game_dir):
@@ -523,7 +551,13 @@ def last_applied(game_dir):
     Only call this while every record that is not abandoned is sound (`open_problems`).
     """
     applies = _applies(game_dir)
-    return applies[-1]["values"] if applies else {}
+    return applies[-1][1]["values"] if applies else {}
+
+
+def last_applied_id(game_dir):
+    """The experiment that was applied last, None when there was none. As `last_applied`, for sound records only."""
+    applies = _applies(game_dir)
+    return applies[-1][0] if applies else None
 
 
 def limits_from(studio):
@@ -673,7 +707,9 @@ def _link_problems(game_dir, sound, known):
         if exp.get("status") != "decided" or tid is None:
             continue
         if tid not in ref_of:
-            problems.append("%s: its ticket %s does not exist" % (eid, tid))
+            problems.append("%s: its ticket %s does not exist; %s" % (eid, tid, (
+                "restore tickets/%s.md from version control" % tid if exp.get("applied") is not None else
+                "`%s` makes it again" % command(game_dir, "apply %s" % eid))))
         elif ref_of[tid] is not None and ref_of[tid] != eid:
             problems.append("%s: its ticket %s has %s" % (eid, tid, (
                 "experiment_ref %s, not %s" % (ref_of[tid], eid) if ref_of[tid] else
@@ -682,7 +718,8 @@ def _link_problems(game_dir, sound, known):
         elif ref_of[tid] is not None and not describes(tickets[tid], exp, exp["decision"]["choice"]):
             # No pin holds the decision or the ticket: the two are held to each other instead.
             problems.append("%s: its ticket %s does not describe variant %s; the decision or the ticket was "
-                            "changed after it was made" % (eid, tid, exp["decision"]["choice"]))
+                            "changed after it was made: put that file back from version control"
+                            % (eid, tid, exp["decision"]["choice"]))
     for tid, ref in ref_of.items():
         if ref is None:
             problems.append("%s: cannot read: %s" % (tid, tickets[tid]))
@@ -691,8 +728,7 @@ def _link_problems(game_dir, sound, known):
         elif not records.is_experiment_id(ref):
             problems.append("%s: experiment_ref '%s' must look like E-0001" % (tid, ref))
         elif ref not in known:
-            problems.append("%s: experiment_ref %s does not exist; correct the experiment_ref line in "
-                            "tickets/%s.md or delete that file" % (tid, ref, tid))
+            problems.append("%s: experiment_ref %s does not exist; %s" % (tid, ref, _not_its_ticket(tid)))
         elif ref in sound:
             exp = sound[ref]
             # The stage as written, trimmed, whatever its case: "Done " says done as much as "done" does.
@@ -705,21 +741,44 @@ def _link_problems(game_dir, sound, known):
                 elif stage not in PARKED_STAGES:
                     problems.append("%s: names %s, which was abandoned; move it to blocked" % (tid, ref))
             elif exp.get("status") != "decided":
-                problems.append("%s: experiment_ref %s, but %s is not decided (its status is %s)"
-                                % (tid, ref, ref, exp.get("status")))
+                # A `decide` that was killed leaves its ticket here. The next one uses it, or takes it away.
+                problems.append("%s: experiment_ref %s, but %s is not decided (its status is %s); %s%s"
+                                % (tid, ref, ref, exp.get("status"),
+                                   "decide it, or " if exp.get("status") == "ran" else "", _not_its_ticket(tid)))
             elif exp.get("ticket") is None:
-                problems.append("%s: experiment_ref %s, but %s was decided for none and has no ticket" % (tid, ref, ref))
+                problems.append("%s: experiment_ref %s, but %s was decided for none and has no ticket; %s"
+                                % (tid, ref, ref, _not_its_ticket(tid)))
             elif exp.get("ticket") != tid:
-                problems.append("%s: experiment_ref %s, but %s's ticket is %s" % (tid, ref, ref, exp.get("ticket")))
+                problems.append("%s: experiment_ref %s, but %s's ticket is %s; %s"
+                                % (tid, ref, ref, exp.get("ticket"), _not_its_ticket(tid)))
             elif stage not in STAGES:
                 # A stage nobody knows could be read as finished: the done rule must not be spelt round.
                 problems.append(_unknown_stage(tid, written))
-            elif stage == DONE_STAGE and exp.get("applied") is None:
+            elif stage == DONE_STAGE and exp.get("applied") is None and _done_here(game_dir, tid):
                 # Done says the winner is in the game, and only `apply` puts it there.
-                problems.append("%s: is done, but %s was never applied; move %s back to building and run "
-                                "`experiment.py apply %s`, or abandon %s if its values are out of date"
-                                % (tid, ref, tid, ref, ref))
+                problems.append("%s: is done, but %s was never applied; move %s back to building (`%s`) and run `%s`, "
+                                "or abandon %s if its values are out of date"
+                                % (tid, ref, tid, command(game_dir, "move %s building" % tid, "ticket.py"),
+                                   command(game_dir, "apply %s" % ref), ref))
     return problems
+
+
+def _done_here(game_dir, tid):
+    """False when the ticket's own file in this folder names another stage than done.
+
+    In a ticket's copy of the game each stage is the one of the game's own folder (request_schema.read_tickets). A pick may
+    have gone in there since the copy was made. In the copy the record and its ticket lie as they were committed: both say
+    that it is not in yet, and `worktree.py update` or the landing brings it.
+    """
+    try:
+        text = records.read_text(Path(game_dir) / "tickets" / (tid + ".md"))
+    except OSError:
+        return True
+    return records.split_front_matter(text)[0].get("stage", "backlog").lower() == DONE_STAGE
+
+
+def _not_its_ticket(tid):
+    return "correct the experiment_ref line in tickets/%s.md or delete that file" % tid
 
 
 def _unknown_stage(tid, written):
@@ -736,17 +795,18 @@ def read_tuning(game_dir):
     values, _, error = records.read_json(Path(game_dir) / TUNING_FILE)
     if isinstance(error, FileNotFoundError):
         return None, []
+    if isinstance(error, OSError):
+        return None, ["tuning.json: cannot read: %s" % error]
     if error is not None:
-        return None, ["tuning.json: %s" % (("cannot read: %s" if isinstance(error, OSError) else
-                                           "not valid JSON: %s") % error)]
+        return None, ["tuning.json: not valid JSON: %s%s" % (error, _TUNING_BACK)]
     if not isinstance(values, dict):
-        return None, ["tuning.json: must be a JSON object of name to whole number"]
+        return None, ["tuning.json: must be a JSON object of name to whole number%s" % _TUNING_BACK]
     problems = []
     for name in sorted(values):
         if not _name(name):
-            problems.append("tuning.json: name '%s' must be lowercase letters, digits and underscore" % name)
+            problems.append("tuning.json: name '%s' must be lowercase letters, digits and underscore%s" % (name, _TUNING_BACK))
         elif not _int32(values[name]):
-            problems.append("tuning.json: '%s' must be a whole number from %d to %d" % (name, INT_MIN, INT_MAX))
+            problems.append("tuning.json: '%s' must be a whole number from %d to %d%s" % (name, INT_MIN, INT_MAX, _TUNING_BACK))
     return (None, problems) if problems else (values, [])
 
 
@@ -758,6 +818,12 @@ def half_applied(exp, tuning):
     """
     return (tuning is not None and exp["status"] == "decided" and exp.get("applied") is None
             and tuning == full_values(exp, exp["decision"]["choice"]))
+
+
+def _given_up(exp, tuning):
+    """True when the tuning file holds what was decided for in this abandoned experiment. Nothing in its plan is sure to be sound."""
+    was = exp.get("abandoned_decision")
+    return exp["status"] == "abandoned" and isinstance(was, dict) and tuning == full_values(exp, was.get("choice"))
 
 
 def values_changed(exp, tuning):
@@ -774,7 +840,7 @@ def values_changed(exp, tuning):
     return any(exp["baseline"].get(name) != value for name, value in (tuning or {}).items())
 
 
-def _tuning_problems(tuning, sound):
+def _tuning_problems(game_dir, tuning, sound):
     """Return (problems, the experiment the tuning file matches; None when there is none).
 
     tuning is the file's values, None when the game has no tuning file. `apply` numbers
@@ -782,7 +848,8 @@ def _tuning_problems(tuning, sound):
     `applied.values` of the experiment with the highest number: the one applied last. Two
     experiments with the same number leave no telling which that is; the file is then not
     judged. A file that holds a pick which is not noted as applied (`half_applied`) is not
-    to be deleted or put back: another `apply` finishes it.
+    to be deleted or put back: another `apply` finishes it, and `abandon` takes it out again.
+    Every message says what helps, in the order in which it has to be done.
     """
     applied = {eid: exp["applied"] for eid, exp in sound.items() if exp.get("applied") is not None}
     by_seq = {}
@@ -804,16 +871,30 @@ def _tuning_problems(tuning, sound):
     for eid, exp in sorted(sound.items()):
         if half_applied(exp, tuning):
             return ["tuning.json holds %s's pick, but %s is not noted as applied: its apply was cut off or is still at "
-                    "work; run `experiment.py apply %s` again" % (eid, eid, eid)], None
+                    "work; run `%s` again" % (eid, eid, command(game_dir, "apply %s" % eid))], None
+    given_up = next((eid for eid, exp in sorted(sound.items()) if _given_up(exp, tuning)), None)
     if last is None:
-        return ["tuning.json was not written by an experiment; run /experiment, or delete the file to go back to "
-                "the defaults"], None
+        # Without the file the game is on its defaults. A tape that carries values was then recorded with others.
+        tape = "" if not _sample_problems(game_dir, None) else (
+            "; %s was recorded with changed values too: restore it and %s from version control" % (SAMPLE_TAPE, EXPECTED))
+        if given_up:
+            return ["tuning.json holds %s's pick, but %s was abandoned; delete the file to go back to the defaults%s"
+                    % (given_up, given_up, tape)], None
+        return ["tuning.json was not written by an experiment; note its values and delete the file: the game is then on "
+                "its defaults, and /experiment can try those values as a version%s" % tape], None
+    if given_up:
+        return ["tuning.json holds %s's pick, but %s was abandoned; restore %s, %s and %s from version control"
+                % (given_up, given_up, TUNING_FILE, SAMPLE_TAPE, EXPECTED)], None
     values = applied[last]["values"]
     names = sorted(name for name in set(tuning) | set(values)
                    if name not in tuning or name not in values or tuning[name] != values[name])
     shown = ", ".join(names[:4]) + (", +%d more" % (len(names) - 4) if len(names) > 4 else "")
+    # Only names are missing: so it also looks when `apply` was cut off while it left out what the game no longer has.
+    again = "" if any(name in tuning for name in names) else (
+        ". When the game no longer has %s, run `%s` instead"
+        % ("that number" if len(names) == 1 else "those numbers", command(game_dir, "apply %s" % last)))
     return ["tuning.json differs from %s's applied values (%s); only `experiment.py apply` writes this file, so "
-            "restore it from version control" % (last, shown)], None
+            "restore it from version control%s" % (last, shown, again)], None
 
 
 def _sample_problems(game_dir, tuning):
@@ -822,17 +903,18 @@ def _sample_problems(game_dir, tuning):
     `apply` records tests/tapes/sample.json again with the values it writes, and a tape
     carries the values it was recorded with as its "tuning" object. So with a tuning file
     the tape carries exactly its values, and without one it carries none: no "tuning" key,
-    or an empty one. A game with no sample tape is not judged here, and neither, on the
-    default values, is a tape that cannot be read: whether a tape replays is C9's question.
-    Nothing is run. The message gives both remedies: record the tape again (with --tuning
-    when the game has a tuning file, without it on the default values) and update
-    tests/expected.json, or restore both files from version control.
+    or an empty one. A tuning file that names no value is like none. A game with no sample
+    tape is not judged here, and neither, on the default values, is a tape that cannot be
+    read: whether a tape replays is C9's question. Nothing is run. The message gives both
+    remedies: record the tape again (with --tuning when the game has a tuning file, without
+    it on the default values) and update tests/expected.json, or restore both files from
+    version control.
     """
     tape, _, error = records.read_json(Path(game_dir) / SAMPLE_TAPE)
     if isinstance(error, FileNotFoundError):
         return []
     readable = error is None and isinstance(tape, dict)
-    if tuning is None:
+    if not tuning:
         ok = not readable or "tuning" not in tape or (isinstance(tape["tuning"], dict) and not tape["tuning"])
     else:
         ok = readable and _same_values(tape.get("tuning"), tuning)
@@ -840,9 +922,9 @@ def _sample_problems(game_dir, tuning):
         return []
     # The two ways to a right tape: record it again as the game's README says (Adding a mechanic), or go back.
     record = "`dotnet run --project SimTests -- --record-sample=%s" % SAMPLE_TAPE
-    record += "` (without --tuning: the game is on its default values)" if tuning is None else " --tuning=%s`" % TUNING_FILE
-    return ["%s was not recorded with the game's values; record it again with %s and update tests/expected.json, or "
-            "restore both from version control" % (SAMPLE_TAPE, record)]
+    record += "` (without --tuning: the game is on its default values)" if not tuning else " --tuning=%s`" % TUNING_FILE
+    return ["%s was not recorded with the game's values; record it again in the game's folder with %s and update %s, or "
+            "restore both from version control" % (SAMPLE_TAPE, record, EXPECTED)]
 
 
 def record_problems(game_dir, limits=None):
@@ -895,7 +977,7 @@ def tuning_problems(game_dir, limits=None, read=None):
     broken, sound, _ = _record_problems(game_dir, limits, open_only=True)
     if broken and tuning is not None:
         return ["tuning.json cannot be held to the experiment applied last while a record is broken (%s)" % broken[0]]
-    return _tuning_problems(tuning, sound)[0]
+    return _tuning_problems(game_dir, tuning, sound)[0]
 
 
 def contract_problems(game_dir, limits=None):
@@ -923,10 +1005,12 @@ def contract_problems(game_dir, limits=None):
       tools/ticket.py knows, and not in stage done while its experiment was never applied;
       a ticket that names an abandoned experiment is in blocked or backlog;
     - no two applied experiments have the same `applied.seq`;
-    - Assets/StreamingAssets/tuning.json, when there is one, is a flat object of name to
+    - Assets/tuning.json, when there is one, is a flat object of name to
       whole number, and is exactly the `applied.values` of the experiment applied last
       (the highest `applied.seq`); when an experiment is applied the file is there; a file
-      that holds a pick whose record does not say `applied` is named as an apply cut off;
+      that holds a pick whose record does not say `applied` is named as an apply cut off,
+      and one that holds the pick of an abandoned experiment as that. Whether the game
+      still has every number the file names only the game can say: C8 and C9 start it;
     - tests/tapes/sample.json, when there is one, was recorded with the game's values: it
       carries the tuning file's values as its "tuning" object, and none when the game has
       no tuning file. The tape is read, never replayed: this check starts nothing.
@@ -948,7 +1032,7 @@ def contract_problems(game_dir, limits=None):
     problems += found
     match, tuning_ok = None, not found
     if records_ok and not found:
-        found, match = _tuning_problems(tuning, sound)
+        found, match = _tuning_problems(game_dir, tuning, sound)
         problems += found
         tuning_ok = not found
     if tuning_ok:

@@ -16,12 +16,18 @@ C28 cannot disagree.
 Both files can be written by hand, so nothing here raises on a wrong shape: the validators
 return problems and the loaders return a safe value. Only `write_game_map` raises (OSError).
 
+A request or a ticket file that nobody can read may hold open work on any part. `read_work` lists
+those files: tools/game_map.py names them wherever it shows the map, and marks no part done while
+there is one.
+
 `contract_problems` is everything check C28 holds a game to: the studio's map and its guides,
-the game's own file, the done marks against the labelled work, and every part label.
+the game's own file, the done marks against the labelled work, beside such a file the request and
+ticket files that cannot be read, and every part label.
 
 Python stdlib only.
 """
 import json
+import re
 from pathlib import Path
 
 import catalog_schema
@@ -58,7 +64,7 @@ _FILE_KEYS = ("map_version", "parts")
 _ENTRY_KEYS = ("needed", "reason", "done")
 _RETIRED = ("rejected", "superseded")  # requests whose work no longer counts
 # How a game is mended after the studio map lost or renamed a part. Nothing does it for the person.
-_MEND = ("the person deletes this entry by hand, or renames it to the part's new id "
+_MEND = ("once the person says so, delete this entry, or rename it to the part's new id "
          "(python tools/game_map.py affected lists every one)")
 
 _SHOWN = 60  # the most characters of a key a problem repeats
@@ -82,6 +88,11 @@ def _shown(name):
     if isinstance(name, str) and len(name) > _SHOWN:
         return "%r (%d characters)" % (name[:_SHOWN] + "...", len(name))
     return repr(name)
+
+
+def unusable(path, error):
+    """What to say of a file that records.read_json gave this error for."""
+    return "cannot read: %s" % error if isinstance(error, OSError) else request_schema.not_json(path, error)
 
 
 def _unknown_keys(obj, allowed, label):
@@ -169,8 +180,7 @@ def read_map(catalog_root=None):
     if isinstance(error, FileNotFoundError):
         return None, ["catalog/%s is missing" % MAP_FILE]
     if error is not None:
-        return None, ["catalog/%s: %s" % (MAP_FILE, ("cannot read: %s" if isinstance(error, OSError)
-                                                     else "not valid JSON: %s") % error)]
+        return None, ["catalog/%s: %s" % (MAP_FILE, unusable(map_path(catalog_root), error))]
     problems = ["catalog/%s: %s" % (MAP_FILE, p) for p in validate_map(value)]
     return (None, problems) if problems else (value, [])
 
@@ -297,8 +307,7 @@ def read_game_map(game_dir, game_map=None):
     if isinstance(error, FileNotFoundError):
         return None, []
     if error is not None:
-        return None, ["%s: %s" % (MAP_FILE, ("cannot read: %s" if isinstance(error, OSError)
-                                             else "not valid JSON: %s") % error)]
+        return None, ["%s: %s" % (MAP_FILE, unusable(game_map_path(game_dir), error))]
     problems = ["%s: %s" % (MAP_FILE, p) for p in validate_game_map(value, game_map)]
     return (None, problems) if problems else (value, [])
 
@@ -354,6 +363,46 @@ def _retired(requests, rid):
     return isinstance(req, dict) and req.get("status") in _RETIRED
 
 
+_GIT_MARK = re.compile(r"^(?:<{7}|>{7}) ", re.M)  # git writes such lines around two versions it cannot put together
+
+
+def _front_matter(text):
+    """The front matter of a ticket's text as it stands there, or None when it has none."""
+    found = records._FRONT_MATTER.match(text)
+    return found.group(2) if found else None
+
+
+def ticket_fault(text):
+    """Why nobody can tell a ticket's part and stage, or None. text: its text, or the OSError that stopped the read.
+
+    Two versions in the front matter, as git leaves them, are such a reason too: each has a stage
+    of its own, and reading only the last one would call a ticket finished that is not.
+    """
+    if isinstance(text, OSError):
+        return "cannot read: %s" % text
+    front = _front_matter(text)
+    if _GIT_MARK.search(text if front is None else front):
+        return ("git could not put two versions of it together and wrote both into it; keep one of them and take out "
+                "the lines that begin with <<<<<<<, ======= and >>>>>>>")
+    return "it does not begin with a line ---, its fields and a second line ---" if front is None else None
+
+
+def read_work(game_dir):
+    """A game's requests and tickets, and which of the files nobody can read: (requests, tickets, unread).
+
+    requests and tickets are what `rows` takes. unread is [(the file, seen from the game's folder; why)].
+    """
+    requests, problems = request_schema.load_all(game_dir)
+    unread = []
+    for name, _, why in (problem.partition(": ") for problem in problems):
+        rid = name[:-len(".json")]
+        if records.is_request_id(rid) and rid not in requests:
+            unread.append(("requests/" + name, why))
+    tickets = request_schema.read_tickets(game_dir)
+    faults = [(tid, ticket_fault(text)) for tid, text in tickets.items()]
+    return requests, tickets, unread + [("tickets/%s.md" % tid, why) for tid, why in faults if why]
+
+
 def labels(requests, tickets):
     """Every label as it is written: [(request or ticket id, part label)], sorted by id.
 
@@ -376,9 +425,10 @@ def work_by_part(requests, tickets):
       `request_ref` names.
     - A ticket is finished when its stage is one of ticket.FINISHED_STAGES. Every other
       stage is open, blocked too, and so is a stage nobody knows.
-    - A ticket that cannot be read counts as open for the part of the request that lists it.
-    - A draft request is open work. An approved request is judged by its tickets; with no
-      ticket file naming it, it is open work itself.
+    - A ticket that cannot be read, or that has no front matter, counts as open for the part of
+      the request that lists it. One whose front matter holds two versions is open.
+    - A draft request is open work, and so is one whose status nobody knows. An approved request
+      is judged by its tickets; with no ticket file naming it, it is open work itself.
     - A rejected or superseded request is not counted, and neither are the tickets that
       name it: they stay blocked for ever and would hold the part open.
     """
@@ -391,7 +441,8 @@ def work_by_part(requests, tickets):
 
     for tid in sorted(tickets):
         text = tickets[tid]
-        if isinstance(text, OSError):
+        fault = ticket_fault(text)
+        if fault and (isinstance(text, OSError) or _front_matter(text) is None):
             owners = [rid for rid in sorted(requests) if isinstance(requests[rid], dict)
                       and isinstance(requests[rid].get("tickets"), list) and tid in requests[rid]["tickets"]]
             named.update(owners)
@@ -407,11 +458,10 @@ def work_by_part(requests, tickets):
         part = meta.get("part", "").strip() or _request_part(requests, ref)
         if part:
             stage = meta.get("stage", "backlog").strip().lower()
-            add(part, "finished" if stage in FINISHED_STAGES else "open", tid)
+            add(part, "finished" if stage in FINISHED_STAGES and not fault else "open", tid)
     for rid in sorted(requests):
         part = _request_part(requests, rid)
-        status = requests[rid].get("status") if part else None
-        if status == "draft" or (status == "approved" and rid not in named):
+        if part and not _retired(requests, rid) and (requests[rid].get("status") != "approved" or rid not in named):
             add(part, "open", rid)
     return work
 
@@ -495,8 +545,7 @@ def contract_problems(game_dir, catalog_root=None):
         return problems, ""  # a game is not held to a map that is itself wrong
 
     game_file, problems = read_game_map(game_dir, game_map)  # (None, []) when the game has no file
-    requests = request_schema.load_all(game_dir)[0]
-    tickets = request_schema.read_tickets(game_dir)
+    requests, tickets, unread = read_work(game_dir)
     part_rows = rows(game_map, game_file, requests, tickets)
     if game_file is not None:  # only a sound file has done marks worth judging
         for row in part_rows:
@@ -511,6 +560,8 @@ def contract_problems(game_dir, catalog_root=None):
                                 "(%s); finish that work or have the person reopen the part: python "
                                 "tools/game_map.py reopen --project-dir <game> %s"
                                 % (MAP_FILE, row["id"], row["done"]["stage"], ", ".join(row["open"]), row["id"]))
+        problems += ["%s: %s; until it can be read, nobody can tell which part it is about and whether its work is open"
+                     % found for found in unread]
     known = set(part_ids(game_map))
     for record_id, label in labels(requests, tickets):  # every record, whatever its status
         if label not in known:

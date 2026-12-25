@@ -1,0 +1,472 @@
+{
+  "version": 1,
+  "words": {
+    "stage": "One of the four steps a game goes through. Each ends with a decision that only you make.",
+    "gate": "The point at the end of a stage where you decide whether the game goes on. Only you decide.",
+    "the studio": "The set of helpers that builds the game with you. You are the only person in it unless you invite others.",
+    "round": "One play of the game from start to finish, ending in a win, a loss or a final score.",
+    "core loop": "The few steps the player repeats for the whole game, such as: a piece falls, you place it, a full row disappears.",
+    "playtest": "Someone plays the game on purpose to judge it, while you watch what they do. That someone can be you.",
+    "first playable version": "The roughest form of the game you can actually play, with plain shapes and no sound.",
+    "placeholder": "A plain stand-in, such as a grey box or a beep, used until the real picture or sound is made.",
+    "build": "A copy of the game packed so it runs on a computer without the tools used to make it. Windows, Mac and Linux each need their own.",
+    "kill criteria": "The signs, written down before building starts, that mean the idea should be changed or dropped. The map says \"signs to stop\".",
+    "controller": "A handheld game pad with sticks and buttons, plugged into the computer. Also called a gamepad.",
+    "gamepad": "Another word for a controller.",
+    "concept note": "The one-page note in your game's docs folder (docs/concept.md) that holds your answers for the first stage.",
+    "guide": "A set of ready questions and tested answers the studio has for one subject. Where a part has none, the studio asks the starter questions and suggests answers.",
+    "lives": "The number of tries the player has left before the round is over.",
+    "freeze": "The game stops answering and nothing on screen moves, though the window is still open.",
+    "camera": "How much of the game world the screen shows, and whether the view stays still or follows the player.",
+    "level": "One separate place or challenge with its own end.",
+    "animation": "A thing changes shape as it moves, for example legs that step, not a picture that just slides along.",
+    "important moments": "A short list of the events that matter most in your game, such as a hit or a point scored.",
+    "settings screen": "The screen in the game where a player changes keys, loudness and similar choices.",
+    "pause": "The game stands still on purpose while it stays open, and carries on when the player says so.",
+    "full screen": "The game fills the whole screen and is not shown in a window.",
+    "screenshot": "One still picture of what the screen shows.",
+    "release": "The day you give the game to people other than you. It happens only after you say yes at the gate of the last stage.",
+    "version number": "A number such as 1.0 shown in the game, so you can tell which copy someone is talking about. Each later fix raises it (1.1, 1.2).",
+    "credits": "A screen that names who made the game and whose art, sound, music or fonts it uses.",
+    "known problems list": "One written list of everything you know is still wrong or missing in the game. There is only one such list.",
+    "stutter": "The picture moves in jerks, or stops for a moment, when it should move evenly.",
+    "safety warning": "A message a computer shows before it starts a downloaded program from a maker it does not know.",
+    "new player": "Someone who has never seen or played the game before."
+  },
+  "stages": [
+    {
+      "id": "concept",
+      "title": "Decide what the game is",
+      "leaves_out": "Nothing is built at this stage, so controls, pictures, sound, menus, levels and difficulty all wait for later stages and are not forgotten."
+    },
+    {
+      "id": "slice",
+      "title": "One short path through the game that you can really play, start to finish",
+      "leaves_out": "This stage leaves these for later stages on purpose: the game getting harder, more levels or variety, showing the keys on screen, menus and pause, stronger feedback on actions, the real art and animation, music, saved scores, and a copy other people can install."
+    },
+    {
+      "id": "milestone",
+      "title": "A whole game, rough",
+      "leaves_out": "This stage leaves four things for the last stage, \"Finished and ready to give to other people\": a check by people who have never played, speed on other computers, a version other people can install with credits, and the written list of known problems."
+    },
+    {
+      "id": "release",
+      "title": "Finished and ready to give to other people",
+      "leaves_out": "This stage leaves for after release: sending fixed versions to people who already have the game, selling it, and other languages. Playing on a phone or inside a web browser is not among them: the studio makes games for Windows, Mac and Linux computers only."
+    }
+  ],
+  "parts": [
+    {
+      "id": "idea",
+      "stage": "concept",
+      "title": "The idea in two lines, and who it is for",
+      "what": "Two short lines. Line one says what you do in the game and how it ends. Line two says who plays it and for how long. Example, for a simple tennis-like game seen from above: Line one: \"Two players each slide a bar up and down to hit a ball back, and the first to 11 points wins.\" Line two: \"For two friends at one keyboard who want a five-minute match.\" This part stops at the two lines. The exact steps, the scoring rule and the size of the game each have their own part below.",
+      "why": "Every later choice gets checked against these lines. Without them you may add a long story to a game meant to last five minutes, or build for one player when you wanted two.",
+      "enough": "Your concept note has the two lines. Read them back the next day. It is enough when they say what you do in the game and who would play it, and you have nothing to add out loud. Read them to someone else if you have one.",
+      "starter_questions": [
+        "If you had ten seconds to tell a friend what your game is, what would you say?",
+        "Who do you picture playing it: you alone, a child, or friends sharing one screen? Playing with people over the internet is a lot more work, so leave it out of a first game unless it is the whole point.",
+        "How long will someone play before they put it down: a couple of minutes, half an hour, a whole evening? This is the whole visit, not one round.",
+        "Is there a game you already know that it is a bit like? If yours is different, say how. If it is the same, that is fine for a first game.",
+        "What should the player feel most of the time: calm, tense, clever, silly?"
+      ],
+      "guides": [],
+      "answered_in": "docs/concept.md, heading \"Hook\". If docs/direction.md already has \"What the game is\" and \"The feeling it should give\", those answers count too.",
+      "often_not_needed_when": "Every game needs this."
+    },
+    {
+      "id": "core-loop",
+      "stage": "concept",
+      "title": "What the player does over and over",
+      "what": "The few steps the player repeats for the whole game. Game makers call this the core loop. Example, for a game where blocks of different shapes fall from the top of the screen and you fit them together at the bottom: a block appears, you move and turn it, it lands, any row filled from side to side disappears, the next block appears. A step is one thing the player does or one thing the game shows back, and it takes a few seconds at most. This part stops at the repeated steps and what gets in the way. How a round ends belongs to the part \"How a round ends and how the player knows how well they did\".",
+      "why": "The player spends nearly all their time doing this. If it is dull, adding levels, pictures and sound later will not save the game. At this stage you only describe it clearly. Whether it is fun gets tested as soon as there is something to play.",
+      "enough": "Your concept note lists three to five steps in order. Each starts with what the player does or what the player sees. Read them and walk through one pass on paper or with your hands, first step to last. It is enough when you never have to stop and make something up. If you have more than five steps, you are describing more than the repeated part.",
+      "starter_questions": [
+        "What is the player mostly doing in the game: moving something, aiming, choosing between things, pressing at the right moment?",
+        "What happens on screen right after they do it?",
+        "What gets in the player's way: another player, a computer-run opponent, obstacles, a clock, or nothing?",
+        "After they do it once, why would they do it again? A guess is fine, such as \"to beat their last try\". If you do not know, say so and it gets tested with the first playable version.",
+        "How long does one pass through the steps take: a second, ten seconds, a minute? If you cannot say, we can try a few and compare once there is something to play."
+      ],
+      "guides": [],
+      "answered_in": "docs/concept.md, heading \"Core loop\".",
+      "often_not_needed_when": "Every game needs this."
+    },
+    {
+      "id": "win-lose-score",
+      "stage": "concept",
+      "title": "How a round ends and how the player knows how well they did",
+      "what": "The full rule for when a round is over and what is counted. A round is one play of the game from start to finish. You may have mentioned this in passing in the part \"The idea in two lines, and who it is for\"; here you spell it out. In the tennis-like game: miss the ball and the other player gets a point, and the first to 11 points wins. In the falling-blocks game: the blocks pile up, you lose when the pile reaches the top of the screen, and your score is the number of rows you made disappear. This part stops at the rule and what the player sees when the round ends. Building that end screen comes in later stages.",
+      "why": "Without it the player has no goal and no reason to try harder, and the game never ends. They cannot tell a good round from a bad one.",
+      "enough": "The rule is written in plain sentences. Read it and answer three things from the words alone: how does a round end, how do I know I did well, what do I see when it is over. It is enough when you can answer all three without adding anything. For most games the last answer is one screen showing the result and a way to play again.",
+      "starter_questions": [
+        "Can the player lose? What does losing look like on screen?",
+        "Can the player win, or does the game go on until they fail? If they can win, what do they see when they do?",
+        "What should the game count: points, time survived, things collected? If you want no score at all, say so, and say what the player is trying to do instead.",
+        "When a round ends, what can the player do next? The usual choices are play again, go back to a start screen, or quit.",
+        "How long should one round last, from start to win or loss? This is longer than one pass through the repeated steps. If you cannot say, we can try a few and compare."
+      ],
+      "guides": [],
+      "answered_in": "docs/design.md, heading \"Mechanics\". docs/concept.md has no heading for this, so a sentence under \"Core loop\" there also counts.",
+      "often_not_needed_when": "You can skip the win, lose and score rules if the game has no goal, such as a drawing game, but still say how the player clears everything and starts fresh."
+    },
+    {
+      "id": "size-and-platform",
+      "stage": "concept",
+      "title": "How big it is and what it is played on",
+      "what": "Three limits, set before anything is built. One: how big the game is and how long you will spend on it, such as \"one screen, one kind of round, two weekends\". Two: the kind of computer it runs on, which is Windows, Mac or Linux. The studio makes no games for phones, tablets or web pages. Three: what the player holds, which is keyboard, mouse or controller. A short list of what the game will not have belongs here too. This part stops at setting the limits. What you do if you go past them belongs to the part \"Signs to stop if it is not working\".",
+      "why": "A game with no size limit grows until it is never finished. What the player holds changes how the game is controlled and what its screens say, so changing that later means redoing work. The kind of computer changes less: each further kind needs a build of its own at the end, and someone who tries the game on it.",
+      "enough": "Your concept note names a size limit, a time limit, one computer and one way to play. Look at each and ask: could I tell, by looking at the finished game, whether it stayed inside this? \"Small\" fails that test. \"One screen and no levels\" passes. It is enough when all four pass and at least one thing is listed as left out.",
+      "starter_questions": [
+        "How much time do you want to give this game before you can play all of it: a weekend, two weekends, a month?",
+        "Does the whole game fit on one screen, or does the view move or change to other places?",
+        "What kind of computer will it be played on: Windows, Mac or Linux? If it is the kind you are using now, say so. This studio cannot make a game for a phone, a tablet or a web page.",
+        "What does the player hold: keyboard, mouse, or a controller? Pick one to start with.",
+        "Name two things this game will not have, such as a story, levels, or play over the internet."
+      ],
+      "guides": [],
+      "answered_in": "docs/concept.md, heading \"Scope\". The computer and the way it is played have no heading there yet, so write them under \"Scope\" as well.",
+      "often_not_needed_when": "Every game needs this. Even a practice game needs a limit to get finished."
+    },
+    {
+      "id": "kill-criteria",
+      "stage": "concept",
+      "title": "Signs to stop if it is not working",
+      "what": "A short list, written before building starts, of the signs that the idea is not working and should be changed or dropped. Game makers call these kill criteria. Each sign is something you can see or count. Bad: \"it does not feel fun\". Good: \"I play three rounds and do not want a fourth\". This part uses the time limit you set in the part \"How big it is and what it is played on\" and says what you will do when you reach it. It does not set new limits.",
+      "why": "Without it, people keep building a game that is not fun because they have already put so much work in. Deciding the signs now, while you care less, makes it easier to be honest later.",
+      "enough": "The list has at least two signs. Each one names something you can see or count while playing or watching a playtest, and says when you will check it, such as \"when the first playable version exists\" or \"when the two weekends are up\". Read each sign and ask: would I know for certain, yes or no, whether this has happened? It is enough when the answer is yes for every sign.",
+      "starter_questions": [
+        "When you try the first playable version, what would tell you it is not fun? Examples: you are bored within a minute, or you do not want a second round.",
+        "Look at the repeated steps you wrote earlier. Which single step must feel good, or the game fails?",
+        "Will anyone besides you try the game? If yes, what would they have to do or say for you to keep going? If no, pick a sign you can check on yourself, such as \"I played it three days in a row\".",
+        "When you reach the time limit you set and the game is not done, what will you do: cut something, give it one more weekend, or stop?",
+        "If a sign shows up, what happens next? A common rule is to change one thing and test once more, then drop the idea if the sign shows up again."
+      ],
+      "guides": [],
+      "answered_in": "docs/kill-criteria.md. Signs you see while playing go under \"Fun test\". What you do at the time limit goes under \"Time and effort\". What happens when a sign shows up goes under \"Decision rule\". \"Scope\" and \"Technical\" may stay empty for a small game.",
+      "often_not_needed_when": "The game is only for practice and you will not share it, in which case the time limit from the part \"How big it is and what it is played on\" is enough."
+    },
+    {
+      "id": "controls",
+      "stage": "slice",
+      "title": "Controls that feel right",
+      "what": "How the player's key presses move the thing they control, and how quickly the game answers. In a two-paddle ball game, the paddle moves up and down as soon as you press the keys. This part is only about pressing and moving. The rules of the game belong to the part \"The thing the player does over and over, working on screen\".",
+      "why": "If the game answers late, or moves in a way the player did not expect, every mistake feels like the game's fault. People stop playing before they see anything else.",
+      "enough": "Start the game as it is now, and for one minute only move. You can put the thing you control where you want it. The game never misses a press and never moves further than you meant. If you have someone else, tell them the keys once and ask them the same two things. If you have nobody, try again the next day with fresh hands.",
+      "starter_questions": [
+        "What does the player control directly: a character, a paddle, a pointer, a falling piece?",
+        "What can the player do with it, in plain words? For example move left and right, jump, turn a piece.",
+        "Which keys should do each action? If you have no preference, the studio suggests the arrow keys and the space bar.",
+        "When the player lets go of a key, should the thing stop at once or slide a little? If you do not know, say so. We can try a few and compare.",
+        "Do you know a game that feels good to control? It is fine to say no. Then the studio suggests a starting point and you judge it by playing."
+      ],
+      "guides": [],
+      "often_not_needed_when": "You can skip this only if the player never presses anything while playing, such as a game that plays itself."
+    },
+    {
+      "id": "core-loop-playable",
+      "stage": "slice",
+      "title": "The thing the player does over and over, working on screen",
+      "what": "The steps the player repeats (the core loop) happen on screen, and the game follows its rules by itself. Nobody has to pretend. In a falling-blocks game: a piece falls, you place it, a full row disappears, the next piece arrives. This part stops before winning, losing and starting again. Those belong to the part \"One complete round: a start, an end, and a way to play again\".",
+      "why": "Without it there is nothing to judge. You cannot tell whether an idea is fun from a description. You can only tell by playing it.",
+      "enough": "Write down the steps, for example: piece falls, I place it, row disappears, next piece comes. Play through the steps ten times in a row. Every step happens every time. The game never freezes and never closes by itself. Then say in one sentence what you were trying to do while playing. It matches what you meant the game to be. If you have someone else, ask them for their sentence too.",
+      "starter_questions": [
+        "What does the player do over and over? Describe it once from start to finish, step by step. If you already said this at an earlier stage, we show your answer and you only confirm it.",
+        "What is the player trying to get, and what can go wrong for them? For example the ball gets past you, or a full row disappears.",
+        "If something plays against the player, is it a second person at the same keyboard or the computer? A second person is the simpler choice for now.",
+        "Should the player see the whole play area at once, or should the view follow them?",
+        "Should the start feel slow and calm, or quick and tense? The studio picks a speed from your answer. We can try a few and compare."
+      ],
+      "guides": [
+        "camera"
+      ],
+      "answered_in": "docs/design.md, heading \"Core loop\"",
+      "often_not_needed_when": "Every game needs this."
+    },
+    {
+      "id": "one-round",
+      "stage": "slice",
+      "title": "One complete round: a start, an end, and a way to play again",
+      "what": "A round is one full play from the first moment until the game says it is over. This part makes a round begin, end, and begin again without closing the game. In a two-paddle ball game: the ball starts moving, players score points, someone reaches the winning score, the game says who won, and one key starts a new round. The one line shown when the round ends belongs here. What you read while still playing belongs to the part \"What the player must be able to read while playing\".",
+      "why": "If a round never ends, nothing the player does matters. If they must close and reopen the game to try again, most people will not try again.",
+      "enough": "Start a round, play until the game says it is over, and start again. Do this three times without closing the window and without the studio's help. Each new round begins as the first one did: score at zero, everything back in its starting place. If your game has no winner, \"over\" means the moment you lose.",
+      "starter_questions": [
+        "How does a round begin: straight away, after a key press, or after a short countdown?",
+        "What ends a round: a score is reached, the player runs out of tries (often called lives), time runs out, or something else?",
+        "What one line should the game show when the round ends? For example who won, or the final score.",
+        "How does the player start again: one key, or by itself after a short wait?",
+        "About how long should one round take? If you already said this at an earlier stage, we show your answer and you only confirm it. If you are not sure, one to three minutes is a common start. We can try a few and compare."
+      ],
+      "guides": [],
+      "often_not_needed_when": "If your game has no ending, such as a drawing or building toy, skip the ending and keep only one key that clears everything and starts over."
+    },
+    {
+      "id": "on-screen-info",
+      "stage": "slice",
+      "title": "What the player must be able to read while playing",
+      "what": "The few facts the player needs on screen during a round: numbers and words such as the score or lives left, and a visible sign when something important happens, such as a flash or a short word. In a falling-blocks game: the score, the next piece, and a flash when a row disappears. This part covers what is seen. Sounds for the same moments belong to the part \"Plain shapes and beeps for now, chosen with care\", which reuses the list of important moments you make here.",
+      "why": "Without it the player cannot tell whether they are doing well or why they lost. The game feels random even when it is fair.",
+      "enough": "Play a round and stop three times. Each time, look only at the screen and answer: what is the score, or how far along am I? If the game can be lost, how close am I to losing? Right after a point, a lost life or a cleared row, the screen shows that it happened. You can read every word without leaning in, with the game at the size it opens in. It does not need to look good yet. If you have someone else, ask them the same questions while they watch. The studio shows you, in the conversation, the list of important moments built from your answers, and you agree nothing is missing. It belongs in docs/design.md under Feel notes. That file is yours: paste the list in yourself, or say \"write it in\" and the studio puts in exactly what it showed you.",
+      "starter_questions": [
+        "What does the player need to know at every moment to play well? For example the score, lives left, time left.",
+        "Which moments must the player never miss? For example a point scored, a life lost, a row cleared.",
+        "Where on the screen does the action happen? We keep the numbers and words away from that spot.",
+        "Is there anything to show only for a moment when it happens, and then hide? For example \"+100\" or \"Level up!\"."
+      ],
+      "guides": [],
+      "often_not_needed_when": "A game where everything the player needs is already visible in the play area, with no score, lives or timer, may not need this."
+    },
+    {
+      "id": "placeholder-look-and-sound",
+      "stage": "slice",
+      "title": "Plain shapes and beeps for now, chosen with care",
+      "what": "Simple stand-in shapes, colours and sounds (placeholders), chosen so the game can be played and judged before any real art exists. In a two-paddle ball game: plain rectangles for the paddles, a square for the ball, and one short beep when the ball is hit. This part stops at telling things apart and hearing the key moments. The real art, animation and music come in the stage \"A whole game, rough\".",
+      "why": "If you wait for real art, you spend weeks on pictures for a game that may not be fun. If the plain shapes are confusing, you end up judging the mess and not the game.",
+      "enough": "Start a round, take your hands off the keys and look at the screen for five seconds. If the game will not wait, take a screenshot and look at that. You can point to each kind of thing: what you control, what hurts you and what you collect if your game has these, and the background. Two or three chosen moments each make one sound. The studio shows you a list of every shape and sound that is temporary, and you agree the list is complete. If you have someone else, show them the screen or the screenshot and ask them to point.",
+      "starter_questions": [
+        "What are the different kinds of things on screen that the player must tell apart?",
+        "From the moments the player must never miss, which two or three should also make a sound, even a plain beep?",
+        "For now we use plain shapes and flat colours. The real look comes in a later stage. Would that spoil the idea? If so, which one thing must look right already, and why?"
+      ],
+      "guides": [],
+      "often_not_needed_when": "If your game is mainly about how it looks or sounds, make that one thing for real now, such as one finished song or one finished picture, and keep everything else plain."
+    },
+    {
+      "id": "more-to-play",
+      "stage": "milestone",
+      "title": "Enough different things to do",
+      "what": "Playing a second time should not feel exactly like the first. In a falling-blocks game, seven different shapes arrive in a mixed order. In a maze game, there are several mazes. This part is about how many different things there are. How hard they are is the part \"The game gets harder the longer you last\".",
+      "why": "Without it the player has seen everything in one round and has no reason to play again.",
+      "enough": "1. docs/design.md, under Content list, says what changes from one round to the next, for example \"5 mazes\" or \"3 kinds of enemy\". The studio drafts it from your answers and shows it to you in the conversation. That file is yours: paste the list in yourself, or say \"write it in\" and the studio puts in exactly what it showed you. 2. Every item on that list is in the game and works, even if it looks rough. 3. You play until you have met every item on the list at least once. If you cannot get far enough to reach one, ask the studio to start you at it.",
+      "starter_questions": [
+        "Which is your game? A: separate levels, each with its own end. B: enemies or obstacles that keep coming until you lose. C: one short round that you simply play again. If you already said this at an earlier stage, we show your answer and you only confirm it.",
+        "What should be different the second time someone plays: new places, new enemies or obstacles, new tools for the player, or the same things in a mixed order?",
+        "Should every player meet the same things in the same order, or should each round be mixed up?",
+        "How many different things is enough for now, for example 3 levels or 4 kinds of enemy? If you are unsure, we can try a few and compare.",
+        "We will suggest three things that could be added to your game. Which one do you want first? You can also name your own."
+      ],
+      "guides": [],
+      "answered_in": "docs/design.md, heading Content list",
+      "often_not_needed_when": "Your game is one short round that is meant to be repeated exactly, such as a ball game for two friends."
+    },
+    {
+      "id": "first-minute",
+      "stage": "milestone",
+      "title": "A new player understands what to do in the first minute",
+      "what": "The game itself shows a new player what to do, without a page of instructions. In a falling-blocks game, the first block falls slowly and a small picture of the arrow keys sits beside the play area until the player moves a block. This part is about knowing what to do. Whether the game is too hard once you know is the part \"The game gets harder the longer you last\".",
+      "why": "A player who does not understand what to do in the first minute blames the game and closes it. Most people do not read instructions.",
+      "enough": "Start a round as a new player would and say nothing. 1. Every key or button the player needs is shown on screen before it is first needed. 2. The goal is shown on screen, in words or pictures, within the first minute. 3. You, or someone else if you have one, do the thing the game is about (jump, shoot, move a block) more than once in the first minute, using only what the screen shows. If someone else tries it, ask what they are trying to do. Their answer matches yours.",
+      "starter_questions": [
+        "Finish this sentence: \"In my game you press ___ to ___, and you try to ___.\"",
+        "How should the game show that: a picture of the keys, one short line of text, a safe first moment with no danger, or something else?",
+        "What do you expect a new player to get wrong first?",
+        "Should the help appear every time, or only the first time someone plays? Only the first time means the game must remember it, so the part \"The game remembers things after you close it\" becomes needed.",
+        "Is there one person near you, family or a friend, who could try the game for two minutes? The studio cannot find people for you. If there is nobody, you check it yourself."
+      ],
+      "guides": [],
+      "often_not_needed_when": "The game is for you alone and nobody else will ever play it."
+    },
+    {
+      "id": "difficulty",
+      "stage": "milestone",
+      "title": "The game gets harder the longer you last",
+      "what": "Within one round, the challenge grows. Picture a game where two players each move a bar to knock a ball back and forth. The ball gets a little faster after every hit. The longer nobody misses, the tenser it gets. This part is about one round, from start to winning or losing. New things to meet are the part \"Enough different things to do\".",
+      "why": "If the challenge never changes, a player who has learned the game gets bored and stops. If it starts too hard, a new player gives up in the first minute.",
+      "enough": "Check this after the part \"A new player understands what to do in the first minute\" is done. 1. You can say in one sentence what gets harder, for example \"enemies arrive faster\", and docs/design.md says the same under Progression. That file is yours: put the sentence in yourself, or say \"write it in\" and the studio puts in exactly what you said. 2. You, or someone else if you have one, last at least one minute in a first round. 3. You play ten rounds. You still lose at least three of them, and your later rounds last longer than your first ones. If two people play against each other (you can play both sides yourself), check this instead: over five rounds, the last minute of a round feels tenser than the first, and no round ends in under a minute. If the game can be won, count wins as well: you do not win all ten.",
+      "starter_questions": [
+        "What should get harder as a round goes on: speed, the number of things on screen, less time, smarter opponents, or something else?",
+        "Should it get harder bit by bit all the time, or in sudden jumps?",
+        "How long should one round last for a good player? If you already said this at an earlier stage, we show your answer and you only confirm it. Two to five minutes is a common choice for a small game. If you are unsure, we can try a few lengths and compare.",
+        "How should the first minute feel for someone new: gentle, or a real test straight away?",
+        "Do you want the player to pick easy, normal or hard before playing? This is extra work and most first games skip it. If yes, the choice goes on the settings screen in the part \"Screens around the game: start, pause, end and settings\"."
+      ],
+      "guides": [],
+      "answered_in": "docs/design.md, heading Progression",
+      "often_not_needed_when": "Nobody can lose in your game, for example a drawing toy or a game where you just build things freely."
+    },
+    {
+      "id": "menus",
+      "stage": "milestone",
+      "title": "Screens around the game: start, pause, end and settings",
+      "what": "Four screens around the game: a start screen, a pause screen, an end screen that shows how you did, and a settings screen where you change things like how loud the sound is. Example: you press the Esc key, the ball stops, and three buttons appear: Continue, Restart and Quit. The part \"One complete round: a start, an end, and a way to play again\" already gave you a bare way to start, end and play again. This part turns that into proper screens. What is shown during play, such as score and lives, belongs to the part \"What the player must be able to read while playing\".",
+      "why": "Without these screens the game looks like something still being built, not something you can hand to a friend. The player cannot stop for a moment or leave without closing the window by force.",
+      "enough": "Open the game and go through each screen you chose, in this order, using only buttons in the game and the keyboard, mouse or gamepad you chose in the part \"How big it is and what it is played on\": start, pause, continue, lose and see the end screen, play again, change the volume, quit. Leave out any step whose screen you chose not to have. If your game can be won, also win once and see a screen that says so. Each step works and every button does what its label says. The screens may look plain for now. They get the game's look in the part \"The real look: one style and things that move\".",
+      "starter_questions": [
+        "What should a person see first when the game opens: a start screen, or straight into play?",
+        "When the player pauses, what should they be able to do: continue, restart, change settings, quit?",
+        "What should the end screen show when the player loses: the score, the best score, why they lost, a button to play again? A best score that is still there tomorrow makes the part \"The game remembers things after you close it\" needed.",
+        "Can your game be won or finished? If yes, what should the player see at that moment: a win screen, a final score, a short thank you?",
+        "Which of these should the player be able to change? How loud the sound is (small job). How loud the music is (small job). Whether the game fills the whole screen (small job). Which key does what (big job, most first games skip it). The last stage, \"Finished and ready to give to other people\" asks about it again. If you still skip it then, it goes on the known problems list."
+      ],
+      "guides": [],
+      "often_not_needed_when": "A very small game needs only a way to start again and a way to quit, which the part \"One complete round: a start, an end, and a way to play again\" already gave it."
+    },
+    {
+      "id": "action-feedback",
+      "stage": "milestone",
+      "title": "The game reacts when something important happens",
+      "what": "Each thing that matters answers the player at once with something they can see. In a falling-blocks game, a finished row flashes and the rows above drop with a small bump. This part is what happens for a split second when something important occurs. How things look all the time is the part \"The real look: one style and things that move\". The sound for each moment is made in the part \"Music and sound effects\".",
+      "why": "Without it the player is not sure whether their action worked. The game feels flat and slow to answer even when the rules are good.",
+      "enough": "1. The list of important moments from the part \"What the player must be able to read while playing\", in docs/design.md under Feel notes, now has 3 to 8 lines, such as \"the player gets hit\" or \"a point is scored\". If that part was not needed, the list starts now. The studio drafts the new lines from your answers and shows them to you in the conversation. That file is yours: paste them in yourself, or say \"write it in\" and the studio puts in exactly what it showed you. 2. You play, and for each line you can say: I saw something happen, and it happened at the same instant, not a moment after. 3. In one whole round, no key press leaves you unsure whether it worked.",
+      "starter_questions": [
+        "Which moments in your game matter most to the player? Name three to five, such as a hit, a point scored or a life lost.",
+        "Put those moments in order from biggest to smallest. The biggest gets the strongest reaction.",
+        "Play one round now. Was there a time you pressed a key and could not tell if it worked? Tell us when.",
+        "Should big moments shake the picture a little? Should they flash? Strong flashing can harm some people, so if you want flashes, say that they are to be short and soft. A switch to turn them off is part of the last stage, \"Finished and ready to give to other people\".",
+        "Is there a game whose hits or jumps feel the way you want yours to feel?"
+      ],
+      "guides": [
+        "game-feel",
+        "camera"
+      ],
+      "answered_in": "docs/design.md, heading Feel notes",
+      "often_not_needed_when": "Almost never: only a game where nothing happens by surprise, such as a slow puzzle, can keep this very small."
+    },
+    {
+      "id": "real-look",
+      "stage": "milestone",
+      "title": "The real look: one style and things that move",
+      "what": "Until now the game used placeholders, simple boxes and circles, so it could be built fast. In this part they are replaced with the real pictures, all in one chosen style. Animation is added too: a thing changes shape as it moves, for example legs that step. This part is how things look all the time. The split-second reactions to events are the part \"The game reacts when something important happens\".",
+      "why": "If pieces look like they come from different games, or nothing moves except by sliding, the game looks unfinished. Important things can also be hard to tell apart from the background.",
+      "enough": "1. docs/direction.md, under Look, describes the style in a sentence or two. The studio drafts it from your answers and shows it to you in the conversation. That file is yours: paste it in yourself, or say \"write it in\" and the studio puts in exactly what it showed you. 2. Play one round from start to end. You see no leftover plain boxes or circles, unless plain shapes are your chosen style. 3. Take one screenshot and look at it for five seconds, or show it to someone else if you have one. It is easy to point to the thing you control, the things that hurt you and the background. 4. The three things you named as most looked at each do more than slide when they move or act: they change shape, turn, squash, leave a trail or similar. If a thing is meant to stay rigid, such as a ball, say so and it passes. 5. Nothing looks borrowed from a different game. This includes the screens around the game, which now use the same colours and lettering as the rest.",
+      "starter_questions": [
+        "Can you name a game, film or picture that looks the way you want yours to look?",
+        "Which three things on screen does the player look at most? Those get the real look first.",
+        "What should move by itself, even when the player does nothing?",
+        "Who makes the pictures? A: you draw them. B: the studio makes simple ones, such as shapes, glows and plain drawings. It cannot do detailed hand-painted art. C: free ready-made packs. Keep a note of where each pack comes from and who made it: the last stage, \"Finished and ready to give to other people\" checks that you may use them.",
+        "Your game is already built either flat like a cartoon or solid like toys on a table. We will tell you which. Changing it now means rebuilding a lot. Do you want to keep it?"
+      ],
+      "guides": [
+        "lighting",
+        "camera"
+      ],
+      "answered_in": "docs/direction.md, heading Look",
+      "often_not_needed_when": "Plain shapes are your final style on purpose and they already look like one game."
+    },
+    {
+      "id": "music-and-sound",
+      "stage": "milestone",
+      "title": "Music and sound effects",
+      "what": "A sound for each thing that happens, and music or a quiet background sound behind play. Picture the game with two bars and a ball: one sound when a bar hits the ball, another for a wall, another for a point, and a quiet tune during play. This part uses the same list of important moments as the part \"The game reacts when something important happens\". That part makes what you see. This part makes what you hear.",
+      "why": "A silent game feels broken, and players miss events they are not looking at. Sounds that are too loud or repeat too often make people turn the sound off.",
+      "enough": "If your game has a settings screen, do the part \"Screens around the game: start, pause, end and settings\" first, because the volume control lives there. 1. Every line on the \"important moments\" list makes its own sound. 2. During play and on the screens around the game there is music, or a quiet steady sound such as wind or a hum, or you decided on purpose to have neither. 3. With your computer at its usual loudness, no sound makes you flinch. 4. You play five rounds in a row and do not want to turn the sound off. 5. If the game has a settings screen, its volume control makes the sound louder and quieter.",
+      "starter_questions": [
+        "Which three sounds would you miss most if the game were silent?",
+        "What mood should the music have: calm, tense, cheerful, strange? Or do you want no music?",
+        "Should the music speed up or change when the game gets harder? This is extra work. A first game is fine with one tune.",
+        "Who makes the sounds? A: you make or record them. B: the studio makes simple ones, such as beeps, clicks and short tones. C: free ready-made ones. Keep a note of where each one comes from and who made it: the last stage, \"Finished and ready to give to other people\" checks that you may use them.",
+        "Is there a game whose sound you like?"
+      ],
+      "guides": [
+        "game-feel"
+      ],
+      "answered_in": "docs/direction.md, heading Sound",
+      "often_not_needed_when": "The game is meant to be played in silence; if you only want no music, keep the part and say \"no music\"."
+    },
+    {
+      "id": "saved-progress",
+      "stage": "milestone",
+      "title": "The game remembers things after you close it",
+      "what": "The game keeps some things after it is closed and opened again. A falling-blocks game remembers the best score. A game with levels remembers which ones the player has finished. Settings such as volume count too. Pause is different: it holds the game still while it stays open, and it belongs to the part \"Screens around the game: start, pause, end and settings\".",
+      "why": "If the game forgets, a player who comes back the next day has lost what they earned and often does not start over. Settings they chose, such as volume, also reset every time.",
+      "enough": "1. The studio shows you, in the conversation, a list called \"what the game remembers\", built from your answers. It belongs in docs/design.md. That file is yours: paste the list in yourself, or say \"write it in\" and the studio puts in exactly what it showed you. 2. Close the game fully, so the window is gone, and open it again. Every item on the list is still there. 3. If you said the player may wipe everything, there is a button that does it, and it asks \"are you sure?\" first.",
+      "starter_questions": [
+        "If someone closes the game and comes back tomorrow, what should still be there: best score, finished levels, things collected, settings?",
+        "Should the player be able to close the game in the middle of a round and pick up at the same spot tomorrow? That is a big job. Most small games only remember things between rounds.",
+        "Will several people share one computer and each want their own best score? Most first games say no. Saying yes adds a \"who is playing?\" screen.",
+        "Should the player be able to wipe everything and start again?"
+      ],
+      "guides": [],
+      "often_not_needed_when": "Your game has no best score, no levels to unlock and no settings the player can change."
+    },
+    {
+      "id": "fresh-player-check",
+      "stage": "release",
+      "title": "New players try the game while you watch",
+      "what": "People who have never seen the game play it while you watch. You do not explain anything and you do not answer questions. The game has to explain itself. You watch for three things: where they get stuck, where they look bored, and where they stop. In a two-paddle ball game, you would see whether a new player can return the first few balls and whether a round feels too long or too short. This part is about confusion and boredom. Stutters belong to the part \"Runs smoothly on the slowest computer you want to support\". Installing belongs to the part \"A copy of the game other people can install, with a version number and credits\".",
+      "why": "You know the game too well to notice what is confusing, too hard or dull. Without new players, the first people who download the game hit those spots and stop playing.",
+      "enough": "At least three people who had not played before have each played without help, until the game ended or for fifteen minutes, whichever came first. You wrote down where each one got stuck, looked bored or stopped. Each of those spots is either fixed or written on the known problems list. There is one such list. This part adds to it and the part \"Known problems written down\" finishes it. If you can only find one or two people, say so and we note that the check was smaller. If you can find nobody, say so. Leave the game alone for a week, then play it yourself as if for the first time and write down the same three things. We write on the known problems list that no new player tried it.",
+      "starter_questions": [
+        "Who can you ask to play who has not seen the game yet, and how many of them?",
+        "What is the first thing a new player should succeed at, and by when? For example: \"score one point within two minutes\".",
+        "Is there a spot where you already suspect people will get stuck or bored?",
+        "How many minutes should one round last? If you already said this at an earlier stage, we show your answer and you only confirm it. If you do not know, time the new players and see when they stop.",
+        "After the watching: of the spots where people got stuck, bored or stopped, which one do you want fixed first?"
+      ],
+      "guides": [],
+      "often_not_needed_when": "Only skip this if nobody but you will ever play the game."
+    },
+    {
+      "id": "performance",
+      "stage": "release",
+      "title": "Runs smoothly on the slowest computer you want to support",
+      "what": "The game keeps moving evenly, without stutters or long waits, on the slowest computer you expect players to use. In a falling-blocks game, the blocks should fall at an even speed even when the screen is full and a row is clearing. The kind of computer was chosen earlier, in the part \"How big it is and what it is played on\". This part reuses that answer and only asks how slow a computer of that kind may be. It covers smoothness and starting time. Installing the game belongs to the part \"A copy of the game other people can install, with a version number and credits\".",
+      "why": "If the game stutters or freezes, the player's key presses land late and they lose through no fault of their own. Many will decide the game is broken and close it.",
+      "enough": "You have named the slowest computer the game should run on. Someone played the game on it, or on one about as old, for ten minutes, including the moment when the most is happening on screen. The person playing saw no stutter or freeze. The game was ready to play within the number of seconds you chose. Ten seconds is a common limit for a small game. If you only have one computer, say so. We test on that one and write on the known problems list that slower computers were not tried.",
+      "starter_questions": [
+        "What is the oldest or slowest computer you want the game to run on? A description such as \"my five-year-old laptop\" is fine.",
+        "Do you have that computer, or one about as old, to try the game on?",
+        "When is the most happening on screen at once?",
+        "Play for a minute on the slow computer. Does anything move in jerks, or does the game react late when you press a key? Yes or no is enough.",
+        "How many seconds may the game take from double-click to the first screen before you would call it too slow? If you are not sure, we can try it and you say how it felt."
+      ],
+      "guides": [
+        "lighting"
+      ],
+      "often_not_needed_when": "Skip this if the game will only ever be played on the computer it was made on, and it already runs smoothly there."
+    },
+    {
+      "id": "accessibility-basics",
+      "stage": "release",
+      "title": "Settings that let more people play: keys, text size, loudness, shaking and flashing",
+      "what": "Five things that let more people play. Players can choose their own keys. Text is large and clear enough to read. Music and sound effects each have their own loudness control. Shaking and flashing can be turned down or off. Nothing has to be told apart by colour alone. In a two-paddle ball game, a left-handed player could move the paddle keys to the other side of the keyboard. The settings screen itself is made in the part \"Screens around the game: start, pause, end and settings\". This part only checks that these five things are on it or in the game.",
+      "why": "Without these, some people cannot play at all. They cannot reach the keys, cannot read the score, or have to mute the computer to stop the music. Strong shaking or flashing can make some players feel unwell. Some players cannot tell red from green.",
+      "enough": "The game has a settings screen. On it a player can change every key, and the change is still there after closing and reopening the game. Music and sound effects each have their own loudness control. You, sitting an arm's length from a laptop screen, can read every piece of text without leaning in. Any shaking or flashing can be turned down or off. Nothing has to be told apart by colour alone. A shape, mark or label differs too. Anything on this list that is left out is written on the known problems list.",
+      "starter_questions": [
+        "Which keys does the game use today? Does it also use a mouse or a game controller? Should the player be able to change all of them?",
+        "Is there any text a player must read to play, and where does it appear?",
+        "Does the game have both music and sound effects? If it has only one of them, one loudness control is enough.",
+        "Does anything on screen shake, flash or move fast enough that some players would want to turn it down?",
+        "Some players cannot tell red from green. Is there anything in the game, such as two teams or safe and dangerous squares, that differs only by colour?"
+      ],
+      "guides": [
+        "game-feel"
+      ],
+      "often_not_needed_when": "A game with one button, no text and no sound can skip the lines about keys, text and loudness, but always keeps the line about shaking and flashing."
+    },
+    {
+      "id": "installable-build",
+      "stage": "release",
+      "title": "A copy of the game other people can install, with a version number and credits",
+      "what": "A build is one package of the game that someone else can download and start on their own computer. They do not need any of the programs that were used to make the game. The studio cannot make this package yet: that has to be added to the studio before this part can be finished. One build fits one kind of computer: a build for Windows does not start on a Mac or on Linux. The build shows a version number, such as 1.0. It has a credits screen that names who made the game and whose art, sound, music or fonts it uses. Every build also carries free programs made by others, for example the one that draws the picture. Their rules ask for a text with their names and conditions beside each copy. Making that text belongs to this part. A short list of steps for installing, starting, quitting and removing the game comes with it. This part covers the package, the steps, the version number, the credits and the right to use borrowed pieces. Listing what is still wrong belongs to the part \"Known problems written down\".",
+      "why": "Without it, nobody but you can play the game. Without a version number you cannot tell which copy a problem report is about. Art, sound, music and fonts made by others come with rules. Some must be named in the credits, and some may not be used at all. If you do not know the rules for a piece, we check before release.",
+      "enough": "Someone else installed and started the game on a computer that has never been used to make games, using only the short written list of steps that comes with the game. If their computer showed a safety warning, or did not start the game at first, the steps say what to do. On that installed copy, one round was played from start to end without the game closing by itself, and the player could quit the game from inside it. The version number can be seen in the game. The credits name every person who worked on it and every piece of art, sound, music or font that came from somewhere else. For each such piece the studio shows you where it came from and what its rules say in plain words, and you agree it may be used. A piece whose rules nobody can find is taken out. The text about the free programs can be read in the credits or in a file beside the game. If you give out builds for more than one kind of computer, all of this holds for each of them. If you have no second computer or second person, say so. We install it in a fresh folder on yours and write that on the known problems list, together with every kind of computer the game was not tried on.",
+      "starter_questions": [
+        "What kind of computer do the people have who will get it: Windows, Mac or Linux? If you already said this at an earlier stage, we show your answer and you only confirm it. Each further kind needs a build of its own, and someone who tries it on such a computer.",
+        "How will people get it: a file you send them, or a web page where they download it? If you want a page, we will suggest one.",
+        "What should the game be called on the file and on the download page, and can you describe it in one sentence? The first release is usually called 1.0, and each later fix raises the number (1.1, 1.2). If you want another number, say so.",
+        "Who worked on the game, and how should each name appear in the credits?",
+        "For each piece of art, sound, music or font that came from somewhere else, where did you get it, and did that place say how it may be used? If you do not know, we check before release."
+      ],
+      "guides": [],
+      "often_not_needed_when": "Skip this if the game was made only to learn and nobody else will ever install it."
+    },
+    {
+      "id": "known-problems",
+      "stage": "release",
+      "title": "Known problems written down",
+      "what": "A short written list of what is still wrong or missing on the day you give the game to other people. Where the player can avoid a problem, the list says how. For a falling-blocks game it might say: \"The game sometimes does not notice a key press right after a pause. Press the key again.\" There is one list. The earlier parts of this stage add to it and this part finishes it. This part does not fix anything. It decides what gets fixed first and what is released as it is.",
+      "why": "A player who hits a problem nobody mentioned thinks the whole game is broken, or that it is their own fault. A list tells them it is known. It also saves you answering the same report many times.",
+      "enough": "One list holds every problem you know of that is not fixed. That includes those found by new players, on the slow computer, in the settings check and while installing. Each is one plain sentence saying what happens and, where possible, what the player can do. No problem on the list stops the game, loses the player's progress, or makes the game impossible to finish. The list is a text file in the same folder as the game, or it is shown on the download page. It ends with one way to reach you, such as an email address, for problems that are not on it. You have read the list and agree to release the game with those problems in it. If you know of no problems, the list says \"No known problems\" and that counts as done.",
+      "starter_questions": [
+        "What do you already know is wrong or unfinished in the game?",
+        "For each problem, can the player do something to get around it?",
+        "Does any problem stop the game, lose the player's progress, or make the game impossible to finish? Those are fixed before release. The rest can go on the list.",
+        "Where should players see the list: in a text file next to the game, or on the download page?",
+        "How should players reach you about a problem that is not on the list? An email address is enough."
+      ],
+      "guides": [],
+      "often_not_needed_when": "Only skip this if nobody else will ever play the game."
+    }
+  ]
+}

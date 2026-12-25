@@ -129,9 +129,14 @@ part: {part}
 """
 
 
+def _read_game(project_dir):
+    """What game.json holds, as C7 reads it. Raises OSError, ValueError or RecursionError."""
+    return json.loads((Path(project_dir) / "game.json").read_text(encoding="utf-8-sig"))
+
+
 def game_info(project_dir):
     try:
-        game = json.loads((Path(project_dir) / "game.json").read_text(encoding="utf-8-sig"))  # as C7 reads it
+        game = _read_game(project_dir)
     except (OSError, ValueError, RecursionError):
         return {}
     return game if isinstance(game, dict) else {}
@@ -192,27 +197,30 @@ def folder_problem(project_dir):
 
     A slip of the finger made a ticket in a folder that nobody looks into. One that was made in a folder inside the game
     was another T-0001 of that game in the event log. And in a ticket's copy the game has a second set of tickets, which
-    nobody sees either.
+    nobody sees either. A game whose game.json cannot be read has no name, and the log would tell of it under another one.
     """
     try:
         folder = Path(project_dir).resolve()
         slug, tid = fc.copy_of(str(folder))
         if not tid and (folder / "game.json").is_file():
-            return None
+            try:
+                fault = None if isinstance(_read_game(folder), dict) else "it holds no { ... }"
+            except (OSError, ValueError, RecursionError) as e:
+                fault = str(e)
+            return fault and ("the game.json of %s cannot be read (%s), so the log could not say which game this is. Put it in "
+                              "order first; git has it as it was last saved." % (_as_typed(folder), fault))
     except (OSError, ValueError, RuntimeError) as e:  # ValueError: a null character; RuntimeError: links that go in a circle
         return "%s cannot be a game's folder (%s)." % (ascii(str(project_dir)), e)
-    games = fc.load_studio_json().get("projects")
-    games = [fc.studio_root() / p["path"] for p in (games if isinstance(games, list) else ())
-             if isinstance(p, dict) and isinstance(p.get("path"), str)]
     if tid:
-        beside = Path(str(folder)[:str(folder).lower().rindex(".worktrees")])
-        own = next((g for g in games + [beside / slug, beside / folder.name]
-                    if (g / "game.json").is_file() and slug_of(g).lower() == slug.lower()), None)
+        own = fc.own_game(folder)
         return "%s lies in the copy of %s, and a ticket is kept in the game's own folder%s." % (
             _as_typed(folder), tid, ": " + _as_typed(own.resolve()) if own else "")
     own = fc.find_game_root(folder)
     if own:
         return "%s holds no game.json. The game's own folder is %s." % (_as_typed(folder), _as_typed(own))
+    games = fc.load_studio_json().get("projects")
+    games = [fc.studio_root() / p["path"] for p in (games if isinstance(games, list) else ())
+             if isinstance(p, dict) and isinstance(p.get("path"), str)]
     games = [_as_typed(g.resolve()) for g in games if (g / "game.json").is_file()]
     known = "The games of this studio are: %s." % ", ".join(games) if games else "This studio has no game yet."
     return "%s holds no game.json, so it is no game's folder. %s" % (_as_typed(folder), known)
@@ -245,6 +253,21 @@ def _in_copies(project_dir):
             if (inside / "game.json").is_file():
                 yield from (path.stem for path in (inside / "tickets").glob("T-*.md"))
                 break
+
+
+def logged_ids(project_dir, kind):
+    """The ids of a game's requests ("request") or experiments ("experiment") that the log's own events of them speak of, since
+    the game was begun. A number is given out once, also when its file is gone: the new one would take over the old one's work.
+    """
+    slug, found = slug_of(project_dir), []
+    for event in fc.read_log(tool_calls=False, quietly=True)[0]:
+        if event.get("project") == slug:
+            data = event.get("data")
+            if event.get("type") == "project.created":
+                found = []
+            elif str(event.get("type")).startswith(kind + ".") and isinstance(data, dict):
+                found.append(data.get(kind))
+    return found
 
 
 def next_id(tickets_dir):
@@ -301,6 +324,10 @@ def _approved_request(project_dir, request_ref):
         refuse("%s holds request id %r, not %s." % (path.name, req.get("id"), request_ref))
     if not isinstance(req.get("tickets", []), list):
         refuse("the tickets field of %s is not a list." % request_ref)
+    import request_schema  # here, not at the top: only a ticket for a request needs it
+    fault = request_schema.approval_fault(req)
+    if fault:
+        refuse("%s %s." % (request_ref, fault))
     return path, req
 
 
@@ -578,7 +605,11 @@ def list_tickets(project_dir):
         raise SystemExit("STOP %s" % wrong)
     tdir, titles, made = Path(project_dir) / "tickets", set(), {}
     for p in sorted(tdir.glob("T-*.md")):
-        meta, _ = split_front_matter(records.read_text(p))
+        try:
+            meta, _ = split_front_matter(records.read_text(p))
+        except OSError as e:  # one that is held or damaged hides none of the others
+            print("%s  %-9s %s" % (p.stem, "?", "cannot be read: %s" % (e.strerror or e)))
+            continue
         titles.add(meta.get("title", ""))
         print("%s  %-9s %s" % (meta.get("id", p.stem), meta.get("stage", "?"), meta.get("title", "")))
     for event in _told(project_dir):

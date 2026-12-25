@@ -1,5 +1,6 @@
 # Studio runtime data
 .studio/
+/.claude/settings.local.json
 .worktrees/
 /studio.json.lock
 /studio.json.tmp

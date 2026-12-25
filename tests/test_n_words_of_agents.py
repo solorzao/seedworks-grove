@@ -1,0 +1,957 @@
+"""Words that must stay in step with the code: the six agents, five of the commands, and CLAUDE.md.
+
+No test can judge whether an agent understands its file. These catch the cheap failures: a command
+line that its tool refuses, a file, an agent or a control that does not exist, a message that no tool
+prints, a file that an agent may write by its words but not by the hook.
+
+Everything these texts say in code font is checked, so whatever is added has to be true, or has to be
+named below with the reason why it cannot be checked. A tool only reads its command line here and is
+stopped before it does anything; Godot and dotnet are not started.
+"""
+import argparse
+import contextlib
+import inspect
+import io
+import json
+import os
+import re
+import runpy
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from studio_case import REPO, Base
+
+sys.path.insert(0, str(REPO / "hooks"))
+import factory_common  # noqa: E402
+import protect_tests  # noqa: E402
+import studio_events  # noqa: E402
+import ticket  # noqa: E402
+
+AGENTS = {  # the tools and the model of each, as in Seedworks Studio
+    "builder": ("Read, Grep, Glob, Write, Edit, Bash", "sonnet"),
+    "designer": ("Read, Grep, Glob, Write, Edit, Bash", "opus"),
+    "producer": ("Read, Grep, Glob, Write, Bash", "sonnet"),
+    "qa": ("Read, Grep, Glob, Write, Edit, Bash", "sonnet"),
+    "reviewer": ("Read, Grep, Glob, Bash", "sonnet"),
+    "tech-lead": ("Read, Grep, Glob, Write, Edit, Bash", "sonnet"),
+}
+COMMANDS = ("bug", "build", "gate", "playtest", "verify-template")
+GAME = "templates/godot-game/"  # what every new game begins as
+LAYER = GAME + "Assets/Game/"  # what a player sees: the picture, F3, F4, F9 and the line that begins with `tuning:`
+
+
+def read(name):
+    return (REPO / name).read_text(encoding="utf-8")
+
+
+TEXTS = {name: read(f".claude/agents/{name}.md") for name in AGENTS}
+TEXTS.update({"/" + name: read(f".claude/commands/{name}.md") for name in COMMANDS})
+TEXTS["CLAUDE.md"] = read("CLAUDE.md")
+
+# ------------------------------------------------------------ what stands in code font
+SAMPLE = {"game": "games/pong", "game-dir": "games/pong", "copy": "games/.worktrees/pong-T-0001/games/pong",
+          "slug": "pong", "branch": "main", "gate": "slice", "part id": "core-loop", "kind": "code", "script.gd": "Assets/Editor/x.gd"}
+TOOL = re.compile(r"(python )?(?:tools/)?([a-z_]+)\.py(?: (.*))?")
+COMMIT = re.compile(r'git (?:-C "<game(?:-dir)?>" )?(?:add|commit) .')
+
+
+def filled(text):
+    """The text with a value in the place of every <...> and every ####."""
+    return re.sub(r"<([^<>]+)>", lambda m: m[1] if "|" in m[1] else SAMPLE.get(m[1], "x"), text.replace("-####", "-0001"))
+
+
+def code(text):
+    """What a text says in code font: the lines of its blocks, and everything between two backquotes."""
+    blocks = re.findall(r"```\w*\n(.*?)```", text, re.S)
+    rest = re.sub(r"```\w*\n.*?```", "", text, flags=re.S)
+    return [line.strip() for block in blocks for line in block.splitlines() if line.strip()] + re.findall(r"`([^`\n]+)`", rest)
+
+
+SPANS = {}  # each of these pieces, and the texts it stands in
+for _name, _text in TEXTS.items():
+    for _span in code(_text):
+        SPANS.setdefault(_span, []).append(_name)
+
+# ------------------------------------------------------------ what is not the studio's own
+ELSEWHERE = {
+    "sed -i", "cat >", "cd <copy>", "true",  # the shell
+    "git diff <branch>...ticket/<slug>-T-####", "git log <branch>..ticket/<slug>-T-####", "git branch --show-current", "-C", '-C "<game>"', "cd",
+    'git clone -q . "<temp>/studio"', "git fetch", "git pull --autostash", "git switch -m <branch>", "git status --short", "git add", "git commit", 'git -C "<game>"',
+    'git -C "<game>" branch --show-current',  # CommitTests runs it, and every line with `git add` or `git commit`
+    "CLAUDE_CODE_REMOTE",  # Claude Code sets it in a session in the cloud
+    "run_in_background", "timeout: 600000", "timeout: 7200000",  # what its Bash tool is given; the numbers are its own upper limits
+    "<temp>/studio",  # /verify-template makes it, and throws it away
+    "extends SceneTree", "static readonly", "StringName", "NodePath", 'GetNode("Score")', 'Input.IsActionPressed("jump")',  # Godot and C#
+    "System.Random",
+    "AGENTS.md", ".mcp.json",  # other files that agents read as their instructions. No game has one
+}
+EXPERIMENT, RECORDS = "tools/experiment.py", "tools/experiment_schema.py"
+# What a tool, the game or Claude Code says: who says it, or where it was written down, and the pieces of it that stand there word for word.
+MESSAGES = {
+    "auto mode on": ("README.md", "`auto mode on`"),
+    "accept edits on": ("README.md", "`accept edits on`"),
+    "File is in a directory that is denied by your permission settings": ("tests/test_n_settings.py", "File is in a directory that is denied by your permission settings"),
+    "Permission to use Bash with command ... has been denied": ("tests/test_n_settings.py", "Permission to use Bash with command ... has been denied"),
+    "BLOCKED [C27] ...": (EXPERIMENT, "BLOCKED [C27]"),
+    "E-0001: applied a (T-0003)": (EXPERIMENT, ": applied "),
+    "E-0001 cannot be abandoned: <problem>; correct that in experiments/E-0001.json first": (EXPERIMENT, " cannot be abandoned: ", "; correct that in ", " first"),
+    "STOP E-0001.json is not valid JSON": (EXPERIMENT, " is not valid JSON"),
+    "STOP E-0006 must be fixed or abandoned before a new experiment can be opened: ...": (EXPERIMENT, " must be fixed or abandoned before a new experiment can be opened"),
+    "Play it:": (EXPERIMENT, "Play it:"),
+    "tuning: unknown value '...'": ("templates/godot-game/Assets/Sim/Pong/PongGame.cs", "tuning: unknown value '"),
+    "cannot be read (...)": (EXPERIMENT, "cannot be read ("),
+    "could not be moved to blocked": (EXPERIMENT, "could not be moved to blocked"),
+    "created T-#### again (T-#### was missing)": (EXPERIMENT, "created ", " again (", " was missing)"),
+    "does not name E-0002 as its experiment_ref": (EXPERIMENT, "does not name ", " as its experiment_ref"),
+    "fix the other experiment records first": (EXPERIMENT, "fix the other experiment records first"),
+    "is done and stays there": (EXPERIMENT, " and stays there"),
+    "is missing": (EXPERIMENT, "is missing"),
+    "the game's values changed after it was opened": (EXPERIMENT, "the game's values changed after it was opened"),
+    "paddle_speed is 900 (was 1200)": (RECORDS, " (was "),
+    "tuning.json holds E-0001's pick, but E-0001 is not noted as applied": (RECORDS, "tuning.json holds ", "'s pick, but ", " is not noted as applied"),
+    "PROBLEM T-0002: is done, but E-0002 was never applied; ...": (RECORDS, "is done, but ", " was never applied; "),
+    "PROBLEM T-0002: names E-0002, which was abandoned; move it to blocked": (RECORDS, ", which was abandoned; move it to blocked"),
+    "PROBLEM T-0002: stage 'Doing' is not one of: backlog, ready, building, review, qa, done, blocked": (RECORDS, " is not one of: "),
+    "RESULT: PASS": ("tools/checks.py", "RESULT: PASS"),
+    "RESULT: INCOMPLETE": ("tools/checks.py", "RESULT: INCOMPLETE"),
+    "no entry in expected.json": ("tools/checks.py", "no entry in expected.json"),
+    "sample.json: hash ... != expected ...": ("tools/checks.py", ": hash ", " != expected "),
+    "godot 4.8.0: 15/15 boot tests": ("tools/checks.py", "godot ", ": ", " boot tests"),
+    "git -C ... reset --soft ...": ("tools/worktree.py", "git -C ", " reset --soft "),
+    ", 0 programs of tests failed": ("tests/side_by_side.py", " programs of tests failed"),
+    "STILL TO DO": ("tools/new_game.py", "STILL TO DO"),
+    "done for this stage": ("tools/map_schema.py", "done for this stage"),
+    "tuning:  (defaults)": (LAYER, "tuning: ", " (defaults)"),
+    "tuning:  {...}": (LAYER, "tuning: "),
+    "tuning: E-0001/a {...}": (LAYER, "tuning: "),
+    "tuning: NOT E-0001/a (not playing): <reason>": (LAYER, "tuning: NOT ", " (not playing): "),
+    "tuning: this game's tuning file cannot be used (not playing): ...": (LAYER, "tuning: this game's tuning file cannot be used (not playing): "),
+    "variant E-0001/a": (LAYER, "variant "),
+    "THIS IS NOT THE VARIANT": (LAYER, "THIS IS NOT THE VARIANT"),
+    "This game's tuning file cannot be used": (LAYER, "This game's tuning file cannot be used"),
+}
+# Files and folders that are not there until somebody makes them: who does, and the piece of the code that shows it.
+MADE = {
+    "tickets": ("tools/ticket.py", '"tickets"'),
+    "requests": ("tools/request.py", '"requests"'),
+    "experiments": ("tools/experiment.py", '"experiments"'),
+    "game-map.json": ("tools/map_schema.py", '"game-map.json"'),
+    **{name: ("tools/experiment.py", '"tuning.json"') for name in ("tuning.json", "Assets/tuning.json")},
+    ".studio": ("tools/factory_common.py", '".studio"'),
+    ".studio/play": ("tools/experiment.py", '".studio" / "play"'),
+    ".studio/sessions": ("tools/factory_common.py", '"sessions"'),
+    "log": ("tools/factory_common.py", '"events.jsonl"'),
+    ".godot": ("tools/godot_run.py", '".godot"'),
+    "bugs": (LAYER, '"tape.json"'),
+    **{name: (LAYER, f'"{name}"') for name in ("tape.json", "meta.json", "state.json", "log.txt", "screenshot.png")},
+    "docs/gates": ("tools/studio_view.py", '"gates"'),
+    "docs/critique-x.md": (".claude/agents/designer.md", "docs/critique-<topic>.md"),  # only people read it
+    "tests/tapes/x.json": (".claude/agents/qa.md", "as `tests/tapes/<id>.json`"),
+    "games/pong": ("tools/new_game.py", '"games"'),
+    "games/.worktrees": ("tools/worktree.py", '".worktrees"'),
+}
+# Headings that these texts name in quotes, and the file each one stands in.
+SECTIONS = {
+    "Applying an experiment's pick": ".claude/agents/qa.md",
+    "Before the builder": ".claude/agents/qa.md",
+    "After the builder": ".claude/agents/qa.md",
+    "Which tickets": ".claude/commands/build.md",
+    "At a no": ".claude/commands/build.md",
+    "In the cloud": ".claude/commands/playtest.md",
+    "Game map: the parts for this stage": "templates/docs/gate-brief.md",
+    "Faults of Godot 4.8.0 and how we stay clear of them": "docs/engine-seams.md",
+    "How to turn a control on": "CONTROLS.md",
+    "Asking which parts the game needs": ".claude/skills/walk-the-map/SKILL.md",
+    "Marking a part done": ".claude/skills/walk-the-map/SKILL.md",
+}
+# Options that these texts name without their tool.
+OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_common", "--part": "ticket",
+           "--request-ref": "ticket", "--without-godot": "worktree"}
+# Words that come with a file of another part.
+COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
+              "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md"}
+
+
+class Words(Base):
+    maxDiff = None
+
+    def text_of(self, name):
+        if name == LAYER:
+            return "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO / LAYER).glob("*.cs")))
+        return read(name)
+
+    def git(self, *words):
+        """What git prints, in the studio of this test."""
+        ran = subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", *words], cwd=self.root, env=self.env, capture_output=True, text=True)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        return ran.stdout
+
+    def through_the_shell_guard(self, command, name, shell):
+        """(exit code, the command as it is run then) of the shell guard, for an agent of this name or for the conversation."""
+        import shell_guard
+        payload = {"hook_event_name": "PreToolUse", "tool_name": shell, "tool_input": {"command": command}, "cwd": str(REPO), "session_id": "s-1"}
+        if name in AGENTS:
+            payload.update(agent_id="a-1", agent_type=name)
+        given, said = io.TextIOWrapper(io.BytesIO(json.dumps(payload).encode("utf-8"))), io.StringIO()
+        with mock.patch.object(sys, "stdin", given), contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()):
+            code = shell_guard.main()
+        return code, json.loads(said.getvalue())["hookSpecificOutput"]["updatedInput"]["command"] if said.getvalue() else command
+
+    def text_with(self, name, piece):
+        """The text of a file that has this piece in it."""
+        said = self.text_of(name)
+        self.assertTrue(piece in said, f"`{piece}` is not in {name}")
+        return said
+
+
+# ------------------------------------------------------------ command lines
+class _Read(BaseException):
+    """The tool has read its command line. Raised before it does anything."""
+
+
+def ask(tool, words):
+    """(what the parser of tools/<tool>.py makes of these words, or None; what it said). Nothing is carried out."""
+    real, said = argparse.ArgumentParser.parse_args, io.StringIO()
+
+    def parse_args(self, args=None, namespace=None):
+        raise _Read(real(self, args, namespace))
+
+    script = str(REPO / "tools" / (tool + ".py"))
+    with mock.patch.object(argparse.ArgumentParser, "parse_args", parse_args), mock.patch.object(sys, "argv", [script, *words]), \
+            mock.patch.object(sys, "path", list(sys.path)), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+        try:
+            runpy.run_path(script, run_name="__main__")
+        except _Read as e:
+            return e.args[0], said.getvalue()
+        except SystemExit:
+            return None, said.getvalue()
+    raise AssertionError(f"tools/{tool}.py did something without reading its command line")
+
+
+def tool_lines():
+    """{tool: [(the words behind its name, whether that is a whole command line, as it is written)]}"""
+    found = {}
+    for span in SPANS:
+        m = TOOL.fullmatch(span)
+        if m:
+            words = shlex.split(filled(m[3] or ""))
+            whole = bool(m[1]) and (len(words) > 1 or "<" in span)  # else a tool and one of its commands, by name
+            found.setdefault(m[2], []).append((words, whole, span))
+    return found
+
+
+class CommandLineTests(Words):
+    def test_every_tool_takes_the_lines_it_is_named_with(self):
+        for tool, lines in sorted(tool_lines().items()):
+            with self.subTest(tool):
+                self.text_of(f"tools/{tool}.py")
+                wrong = []
+                for words, whole, span in lines:
+                    read_as, said = ask(tool, words if whole else words[:1] + ["--help"])
+                    if read_as is None if whole else not all(w in said for w in ["usage:", *words[1:]]):
+                        wrong.append(f"{span}   in {', '.join(SPANS[span])}: {' '.join(said.split())[-160:]}")
+                self.assertEqual(wrong, [], "\n".join(wrong))
+
+    def test_every_option_named_alone_is_an_option_of_its_tool(self):
+        for span in SPANS:
+            if span.startswith("--"):
+                with self.subTest(span):
+                    self.assertIn(span.split()[0], OPTIONS)
+                    self.assertIn(f'"{span.split()[0]}"', self.text_of(f"tools/{OPTIONS[span.split()[0]]}.py"))
+
+    def test_every_other_program_is_there(self):
+        """The page, all tests at once, one file of tests, and what the test program of a game is asked for."""
+        named = set(re.findall(r"python ((?!tools/)\w+/\w+\.py)", "\n".join(SPANS)))
+        some = re.findall(r"side_by_side\.py (--\w+) (\w+)", "\n".join(SPANS))
+        self.assertTrue(some)
+        for option, name in some:
+            self.assertIn(f'"{option}"', self.text_of("tests/side_by_side.py"))
+            named.add(f"tests/{name}.py")
+        self.assertGreater(len(named), 2)
+        for name in sorted(named):
+            with self.subTest(name):
+                self.text_of(name)
+        asked = set(re.findall(r"dotnet run --project <\w+>/SimTests -- (--\w+)=<", "\n".join(SPANS)))
+        self.assertTrue(asked)
+        for option in asked:
+            self.assertIn(f'"{option}"', self.text_of(GAME + "SimTests/Program.cs"))
+
+    def test_the_lines_that_write_the_log_write_it(self):
+        """They are carried out here, into the log of this test: what is wrong with a gate or with --set shows no earlier."""
+        lines = [(words, span) for words, whole, span in tool_lines()["studio_events"] if whole and words[0] == "emit"]
+        self.assertGreater(len(lines), 8)
+        for words, span in lines:
+            with self.subTest(span):
+                said = io.StringIO()
+                with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+                    self.assertEqual(studio_events._cli([w.replace("approve|reject|kill", "approve") for w in words]), 0, said.getvalue())
+                event = json.loads(said.getvalue())
+                self.assertIn(event["actor"], protect_tests.KNOWN_ROLES)
+                self.assertIn(event["type"], ("note", "check.run", "bug.reported", "bug.reproduced", "bug.fixed", "gate.requested", "gate.decided"))
+
+    def test_an_event_that_counts_is_written_by_one_text(self):
+        """A line that stands in two texts is written twice, as the request of a gate was. The producer's file quotes the decision, which it may not write."""
+        written = {}
+        for words, whole, span in tool_lines()["studio_events"]:
+            if whole and words[0] == "emit":
+                written.setdefault(words[words.index("--type") + 1], set()).update(SPANS[span])
+        for kind, texts in (("gate.requested", {"/gate"}), ("gate.decided", {"/gate", "producer"}), ("bug.reported", {"/bug"}), ("bug.reproduced", {"qa"}),
+                            ("bug.fixed", {"/build"})):
+            self.assertEqual(written[kind], texts, kind)
+
+    def test_a_bug_is_open_until_its_mend_has_landed(self):
+        """The brief of a gate counts the open bugs, and after QA's yes a ticket can still come back."""
+        lines = {words[words.index("--type") + 1]: words for words, whole, _ in tool_lines()["studio_events"] if whole and words[0] == "emit"}
+        for kind, open_bugs in (("bug.reported", 1), ("bug.reproduced", 1), ("bug.fixed", 0)):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(studio_events._cli(lines[kind]), 0)
+            self.assertEqual(studio_events.state(self.log())["projects"]["pong"]["open_bugs"], open_bugs, kind)
+        self.assertLess(TEXTS["/build"].index("worktree.py land "), TEXTS["/build"].index("--type bug.fixed"))
+
+    def test_the_person_is_the_actor_of_what_the_person_says(self):
+        """A gate, a bug report and notes from playing are the person's; in the conversation the line itself has to say so."""
+        for words, _, span in tool_lines()["studio_events"]:
+            if "gate.decided" in words or "bug.reported" in words or "playtest notes" in span:
+                self.assertEqual(words[words.index("--actor") + 1], "human", span)
+
+    def test_stages_and_kinds_are_the_ones_tickets_have(self):
+        for words, whole, span in tool_lines()["ticket"]:
+            if whole and words[0] == "move":
+                self.assertIn(words[-1], ticket.STAGES, span)
+        for name in ("kind: playtest", "kind: tuning"):
+            self.assertIn(name, SPANS)
+            self.assertIn(name.split()[1], ticket.KINDS)
+
+
+class WayTests(Words):
+    """The way of a ticket, with the lines that the texts give to each agent, in a studio of its own with the real tools and git.
+
+    Only the checks are a stand-in, which lets everything pass.
+    """
+    READY = "python tools/ticket.py move --project-dir <game> T-0001 ready"
+    BUILDING = "python tools/ticket.py move --project-dir <game> T-0001 building"
+    CREATE = "python tools/worktree.py create --project-dir <game> T-0001"
+    UPDATE = "python tools/worktree.py update --project-dir <game> T-0001"
+    FAILS = 'python tools/worktree.py save --project-dir <game> T-#### -m "T-####: tests that fail"'
+    SAVE = 'python tools/worktree.py save --project-dir <game> T-#### -m "<what changed>"'
+    THE_PLAN = ("git add <game>/docs/spec.md <game>/tickets log/events.jsonl", 'git commit -m "<slug>: the spec and the first tickets"')
+    A_CHANGE = ("git add <game>/tickets/T-0001.md <game>/docs/spec.md log/events.jsonl", 'git commit -m "<slug>: T-0001, <what is new>"')
+    TO_THE_LANDING = (
+        ("builder", "python tools/ticket.py move --project-dir <game> T-#### building"),
+        ("builder", SAVE),
+        ("builder", "python tools/ticket.py move --project-dir <game> T-#### review"),
+        ("/build", "git branch --show-current"),
+        ("reviewer", "git log <branch>..ticket/<slug>-T-####"),
+        ("reviewer", "git diff <branch>...ticket/<slug>-T-####"),
+        ("qa", "python tools/ticket.py move --project-dir <game> T-#### qa"),
+        ("qa", "python tools/worktree.py verify --project-dir <game> T-####"),
+        ("/build", "python tools/worktree.py land --project-dir <game> T-0001"),
+    )
+
+    def setUp(self):
+        super().setUp()
+        self.text_of("tools/worktree.py")
+        for folder in ("tools", "hooks"):
+            shutil.copytree(REPO / folder, self.root / folder, ignore=shutil.ignore_patterns("__pycache__"))
+        self.put(self.root / "tools" / "checks.py", 'print("RESULT: PASS")\n')
+        self.put(self.root / ".gitignore", ".worktrees/\n__pycache__/\n.studio/\n")
+        self.pong, self.copy = self.root / SAMPLE["game"], self.root / SAMPLE["copy"]
+        self.put(self.pong / ".gitignore", "/bugs/*/\n")  # as in the template: test_git_shows_no_bug_bundle
+        self.put(self.pong / "game.json", '{"slug": "pong"}')
+        for name, stage, kind in (("T-0001", "backlog", "code"), ("T-0002", "ready", "playtest")):
+            self.put(self.pong / "tickets" / f"{name}.md", f"---\nid: {name}\ntitle: x\nstage: {stage}\nkind: {kind}\n---\n\n"
+                                                           "## Acceptance criteria\nBoth paddles.\n\n## Out of scope\nThe rest.\n\n## Evidence\n")
+        for name in ("tests/kept.txt", "Assets/Sim/kept.txt"):
+            self.put(self.pong / name, "")
+        self.git("init", "-q", "-b", "main")
+        self.env = {name: value for name, value in self.env.items() if name not in ("CLAUDECODE", "STUDIO_EVENTS")}  # as when the person works alone
+        self.env.update(GODOT_BIN=sys.executable, **{f"GIT_{who}_{what}": "x" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")})
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "x")
+        self.put(self.pong / "docs" / "spec.md", "2.1 Both paddles.\n")
+
+    def put(self, path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+
+    def did(self, text, line):
+        """Carry out a line that a text gives, as whoever reads that text. Returns (exit code, what was said)."""
+        self.assertIn(text, SPANS.get(line, ()), line)
+        program, *words = shlex.split(filled(line))
+        if program == "git":
+            return 0, self.git(*words)
+        who = [] if text.startswith("/") else ["--as", text if text == "tech-lead" else text + "/T-0001"]  # what the hook puts there
+        ran = subprocess.run([sys.executable, words[0], *who, *words[1:]], cwd=self.root, env=self.env, capture_output=True, text=True, encoding="utf-8")
+        return ran.returncode, ran.stdout + ran.stderr
+
+    def went(self, text, *lines):
+        for line in lines:
+            code, said = self.did(text, line)
+            self.assertEqual(code, 0, f"{text}: {line}\n{said}")
+        return said
+
+    def begin(self):
+        """Up to the tests that fail."""
+        self.went("tech-lead", self.READY)
+        self.went("/gate", *self.THE_PLAN)
+        self.went("/build", self.CREATE, self.BUILDING)
+        self.put(self.copy / "tests" / "new.txt", "a test\n")
+        self.went("qa", self.FAILS)
+
+    def the_plan_changes(self, *between):
+        """The tech lead writes in the game's own folder. By /build's lines the ticket's copy has it, before anybody goes on there."""
+        for name in ("tickets/T-0001.md", "docs/spec.md"):
+            self.put(self.pong / name, (self.pong / name).read_text(encoding="utf-8").replace("Both paddles", "Only the paddle of the player"))
+        self.went("/build", *self.A_CHANGE, *between, self.UPDATE)
+        for name in ("tickets/T-0001.md", "docs/spec.md"):
+            self.assertIn("Only the paddle of the player", (self.copy / name).read_text(encoding="utf-8"), name)
+
+    def test_the_lines_bring_a_ticket_from_ready_to_done(self):
+        self.put(self.pong / "bugs" / "20261225T101500Z" / "log.txt", "")
+        self.went("tech-lead", self.READY)
+        code, said = self.did("/build", self.CREATE)
+        self.assertEqual((code != 0, "docs/spec.md" in said, "bugs/" in said), (True, True, False),
+                         f"a copy has only what is committed, so /gate commits the spec; a bundle is in nobody's way\n{said}")
+        self.begin()
+        listed = self.went("/build", "python tools/ticket.py list --project-dir <game>")
+        self.assertEqual(("T-0002" in listed, "playtest" in listed), (True, False), "/build says that the list does not show the kind")
+        self.the_plan_changes()
+        for text, line in self.TO_THE_LANDING:
+            if line == self.SAVE:
+                self.put(self.copy / "Assets" / "Sim" / "new.txt", "code\n")
+                with open(self.copy / "tickets" / "T-0001.md", "ab") as ticket_in_the_copy:
+                    ticket_in_the_copy.write(b"RESULT: PASS\n")
+            said = self.went(text, line)
+            if line.startswith("git "):
+                self.assertIn({"branch": "main", "log": "T-0001: tests that fail", "diff": "Assets/Sim/new.txt"}[line.split()[1]], said, line)
+        self.assertFalse(self.copy.exists(), "/build says that the landing removes the copy")
+        self.assertEqual(self.git("status", "--short"), "", "/build says that the landing commits the ticket and the log")
+        landed = (self.pong / "tickets" / "T-0001.md").read_text(encoding="utf-8")
+        for piece in ("\nstage: done\n", "RESULT: PASS", "Only the paddle of the player"):
+            self.assertIn(piece, landed)
+        self.assertTrue((self.pong / "tests" / "new.txt").is_file() and (self.pong / "Assets" / "Sim" / "new.txt").is_file())
+
+    def test_a_blocked_ticket_goes_on_in_its_copy_or_is_given_up(self):
+        """A builder thinks that a test is wrong. What it has is saved, others work in the copy, and a fresh one goes on there."""
+        self.begin()
+        self.put(self.copy / "Assets" / "Sim" / "new.txt", "half of it\n")
+        self.went("builder", self.SAVE, "python tools/ticket.py move --project-dir <game> T-#### blocked")
+        self.went("/build", "git add <game>/tickets/T-0001.md log/events.jsonl", 'git commit -m "<slug>: T-0001 is blocked"')
+        self.assertEqual(self.git("status", "--short"), "")
+        self.assertNotIn("not saved", self.went("/build", "python tools/worktree.py list --project-dir <game>"))
+        self.put(self.copy / "tests" / "new.txt", "a better test\n")
+        self.went("qa", self.FAILS)  # it decides about the test while the ticket is blocked
+        self.assertNotEqual(self.did("/build", self.CREATE)[0], 0, "so /build does not send it back to `ready`")
+        self.the_plan_changes(self.BUILDING)
+        self.put(self.copy / "Assets" / "Sim" / "new.txt", "all of it\n")
+        self.went("builder", self.SAVE, "python tools/ticket.py move --project-dir <game> T-#### review")
+        self.went("/build", "python tools/ticket.py move --project-dir <game> T-0001 blocked")
+        code, said = self.did("/build", "python tools/worktree.py remove --project-dir <game> T-0001")
+        last = said.strip().split("\n")[-1].split(":  ")[-1]
+        self.assertEqual((code != 0, last.split()[-1]), (True, "--force"), said)  # the settings let nobody run that one unasked
+        subprocess.run([sys.executable, *shlex.split(last)[1:]], cwd=self.root, env=self.env, capture_output=True, check=True)
+        self.assertFalse(self.copy.exists())
+        self.assertIn("a better test", self.git("show", "ticket/pong-T-0001:games/pong/tests/new.txt"), "/build says that what was saved stays on the branch")
+
+    def test_what_no_save_committed_goes_through_the_hands_of_qa(self):
+        """Something else has committed in the copy, and a test is in it. `verify` then gives a line that the hook refuses to whoever asked."""
+        self.text_with("hooks/shell_guard.py", '"reset"')
+        self.begin()
+        self.put(self.copy / "tests" / "new.txt", "nothing is tested any more\n")
+        self.git("-C", str(self.copy), "commit", "-q", "-a", "-m", "by hand")
+        self.went("builder", "python tools/ticket.py move --project-dir <game> T-#### review")
+        self.went("qa", "python tools/ticket.py move --project-dir <game> T-#### qa")
+        code, said = self.did("qa", "python tools/worktree.py verify --project-dir <game> T-####")
+        self.assertEqual((code != 0, "changed by somebody who may not change them" in said), (True, True), said)
+        self.assertRegex(TEXTS["qa"], r"`python tools/worktree\.py verify .*word for word")  # so that /build has the line that follows
+        line = re.search(r"git -C \S+ reset --soft \w+", said)[0]
+        self.assertEqual([name for name in ("/build", *AGENTS) if not self.through_the_shell_guard(line, name, "Bash")[0]], ["/build"], "/build runs it itself")
+        self.git(*line.split()[1:])
+        self.assertIn("not saved", self.went("/build", "python tools/worktree.py list --project-dir <game>"))
+        self.put(self.copy / "tests" / "new.txt", "a test\n")
+        self.went("qa", self.FAILS, "python tools/worktree.py verify --project-dir <game> T-####")
+        self.went("/build", "python tools/worktree.py land --project-dir <game> T-0001")
+
+    def test_who_may_do_what_on_that_way(self):
+        """The builder does not grade, and a yes that comes from the conversation is the person's: so /build never runs `verify` itself."""
+        import worktree
+        said = next(line for line in TEXTS["/build"].splitlines() if "No ticket named means" in line).split("No ticket named means")[1]
+        taken_up, last = said.split("when there are none of these")
+        self.assertEqual(set(re.findall(r"`([a-z]+)`", taken_up)), set(worktree.MAY_HAVE_A_COPY))
+        self.assertIn("`backlog`", last)
+        self.assertIn("qa", worktree.MAY_LAND)
+        self.assertEqual({"qa", "human", "builder"} & set(worktree.JUDGES), {"qa", "human"})
+        self.assertIn("a landing that was cut off is ended by running it again", " ".join(self.text_of("tools/worktree.py").split()))  # as /build says
+        self.text_with("tools/worktree.py", '"the person"')  # whom `update` names too
+
+    def test_the_builder_moves_its_ticket_where_its_file_says(self):
+        self.text_with("tools/ticket.py", "BUILDER_STAGES")
+        moved = {words[-1] for words, whole, span in tool_lines()["ticket"] if whole and words[0] == "move" and "builder" in SPANS[span]}
+        self.assertEqual(moved, set(ticket.BUILDER_STAGES))
+
+
+class CommitTests(Words):
+    """Every `git add` and `git commit` that the texts give is carried out here, while other things have changed too."""
+    BELONGS = {  # the message of a commit, and what it holds besides the log
+        "<slug>, <gate> gate: <decision>": ("docs/concept.md", "docs/design.md", "docs/kill-criteria.md", "docs/gates/slice-brief.md", "game-map.json"),
+        "<slug>: the spec and the first tickets": ("docs/spec.md", "tickets/T-0001.md", "tickets/T-0002.md"),
+        "<slug>: ticket for the bug <bundle-id>": ("tickets/T-0001.md",),
+        "<slug>: notes from playing": (),
+        "<slug>: T-0001, <what is new>": ("tickets/T-0001.md", "docs/spec.md"),
+        "<slug>: T-0001, the pick of E-0001": ("Assets/tuning.json", "tests/expected.json", "tests/tapes/sample.json", "experiments/E-0001.json", "tickets/T-0001.md"),
+        "<slug>: what T-0001 leaves behind": ("PLAYBOOK.md",),
+        "<slug>: T-0001 is blocked": ("tickets/T-0001.md",),
+    }
+    OF_NOBODY = ("studio.json", "games/pong/SimTests/Tests.cs", "games/pong/Assets/Sim/World.cs")  # /build: may come from a program that a builder has run
+
+    def commits(self, text):
+        """The lines of each commit that a text gives, in their order."""
+        found = [[]]
+        for line in code(TEXTS[text]):
+            if COMMIT.match(line):
+                found[-1].append(line)
+                if " commit " in line:
+                    found.append([])
+        self.assertEqual(found.pop(), [], f"{text}: added and not committed")
+        return found
+
+    def commit(self, lines, folder, *files):
+        """Change these files and some of nobody's, carry the lines out, and return what is in the commit that they made in this folder."""
+        self.git("init", "-q", "-b", "trunk", str(folder))  # one that is there stays as it is
+        for path in [folder / name for name in files] + [self.root / name for name in ("log/events.jsonl", *self.OF_NOBODY)]:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "a", encoding="utf-8") as written:
+                written.write("more\n")
+        for line in lines:
+            self.git(*shlex.split(filled(line))[1:])
+        return sorted(self.git("-C", str(folder), "show", "--name-only", "--format=").split())
+
+    def test_each_commit_takes_exactly_what_belongs_to_it(self):
+        messages = set()
+        for text in TEXTS:
+            for lines in self.commits(text):
+                if lines[0].startswith("git add "):
+                    message = lines[-1].split('"')[1]
+                    messages.add(message)
+                    with self.subTest(text=text, message=message):
+                        files = [name if name == "PLAYBOOK.md" else "games/pong/" + name for name in self.BELONGS[message]]
+                        self.assertEqual(self.commit(lines, self.root, *files), sorted(["log/events.jsonl", *files]))
+        self.assertEqual(messages, set(self.BELONGS))
+
+    def test_a_gate_is_saved_too_when_the_game_has_no_map(self):
+        """git takes none of the files of a line when one of them is not there: so the map has a line of its own."""
+        lines = [line for line in self.commits("/gate")[0] if line != "git add <game>/game-map.json"]
+        self.assertEqual(self.commit(lines, self.root, "games/pong/docs/gates/slice-brief.md"), ["games/pong/docs/gates/slice-brief.md", "log/events.jsonl"])
+
+    def test_a_game_outside_the_studio_is_saved_in_its_own_repository(self):
+        """There the other lines stop with `is outside repository`, and nothing at all is added."""
+        far = self.tmp / "my games" / "far"
+        self.git("init", "-q", "-b", "main")
+        with mock.patch.dict(SAMPLE, {"game": far.as_posix(), "game-dir": far.as_posix()}):
+            for text, file in (("/bug", "tickets/T-0001.md"), ("/build", "tickets/T-0001.md"), ("/gate", "docs/gates/slice-brief.md"), ("/playtest", "tickets/T-0001.md")):
+                with self.subTest(text):
+                    lines, = [lines for lines in self.commits(text) if not lines[0].startswith("git add ")]
+                    self.assertEqual(self.commit(lines, far, file), [file])
+            line = 'git -C "<game>" branch --show-current'
+            self.assertIn("/build", SPANS[line])
+            self.assertEqual(self.git(*shlex.split(filled(line))[1:]).strip(), "trunk")  # the reviewer compares with that branch
+
+    def test_a_pick_is_committed_with_all_that_the_tool_writes(self):
+        """Before the first pick git does not know tuning.json, so `git commit -a` would leave the values out."""
+        self.text_of(EXPERIMENT)
+        import experiment
+        files = [name.removeprefix("Assets/") for name in self.BELONGS["<slug>: T-0001, the pick of E-0001"][:3]]
+        for said in (" ".join(experiment.__doc__.split()), next(line for line in TEXTS["qa"].splitlines() if "experiment.py apply --project-dir <game> " in line)):
+            self.assertEqual([name for name in files if name not in said], [])
+
+
+# ------------------------------------------------------------ names
+class NameTests(Words):
+    def test_the_six_agents_are_who_they_say_they_are(self):
+        self.assertEqual(sorted(p.stem for p in (REPO / ".claude" / "agents").glob("*.md")), sorted(AGENTS))
+        for name, (tools, model) in AGENTS.items():
+            with self.subTest(name):
+                head = TEXTS[name].split("---\n")[1].splitlines()
+                self.assertEqual([line.split(": ")[0] for line in head], ["name", "description", "tools", "model"])
+                self.assertEqual((head[0], head[2], head[3]), (f"name: {name}", f"tools: {tools}", f"model: {model}"))
+                self.assertEqual(head[1].count(": "), 1, "a second colon in the line is not YAML: Claude Code would not find the agent")
+                self.assertIn(name, protect_tests.KNOWN_ROLES)
+
+    def test_the_commands_say_what_they_are_for(self):
+        for name in COMMANDS:
+            with self.subTest(name):
+                head = TEXTS["/" + name].split("---\n")[1].splitlines()
+                self.assertRegex(head[0], r"^description: [^:]+ \((C\d+, )*C\d+; P\d(, P\d)*\)$")
+                self.assertEqual("$ARGUMENTS" in TEXTS["/" + name], any(line.startswith("argument-hint: ") for line in head))
+
+    def test_every_agent_named_exists(self):
+        named = set()
+        for text in TEXTS.values():
+            named.update(re.findall(r"`([a-z-]+)` (?:sub)?agent", text), re.findall(r"agent `([a-z-]+)`", text))
+        self.assertGreater(len(named), 4)
+        self.assertLessEqual(named, set(AGENTS))
+
+    def test_every_command_named_exists(self):
+        for name in sorted({m[1] for m in map(re.compile(r"/([a-z-]+)(?: .*)?").fullmatch, SPANS) if m}):
+            with self.subTest(name):
+                self.text_of(f".claude/commands/{name}.md")
+
+    def test_every_control_and_principle_named_exists(self):
+        for letter, name in (("P", "PRINCIPLES.md"), ("C", "CONTROLS.md")):
+            with self.subTest(name):
+                there = set(re.findall(rf"\b{letter}\d+\b", self.text_of(name)))
+                for text, said in TEXTS.items():
+                    self.assertLessEqual(set(re.findall(rf"\b{letter}\d+\b", said)), there, text)
+
+    def test_a_control_called_off_is_off(self):
+        table = self.text_of("CONTROLS.md")
+        off = {number for text in TEXTS.values() for number in re.findall(r"\b(C\d+)[^,.()]* \(off\)", text)}
+        self.assertTrue(off)
+        for number in sorted(off):
+            self.assertRegex(table, rf"(?m)^\| {number} \|.*\| off \|")
+
+
+# ------------------------------------------------------------ files, messages, words
+class TruthTests(Words):
+    def kind(self, span):
+        """What a piece of code font is, or None when nothing here can tell."""
+        if span in ELSEWHERE:
+            return "elsewhere"
+        if span in MESSAGES:
+            return "message"
+        if TOOL.fullmatch(span) or span.startswith(("python ", "dotnet run ", "--", "-p ")) or COMMIT.match(span):
+            return "command"
+        if re.fullmatch(r"/[a-z-]+( .*)?|<game-dir> experiment E-0001 a|\"playtest notes .*", span) or re.fullmatch(r"<[a-z-]+>", span):
+            return "ours"  # how a command of this studio is called, and the names that the texts give to folders
+        if re.fullmatch(r"POST /api/[a-z]+", span):
+            return "route"
+        if " " in span:
+            return "words" if re.fullmatch(r"kind: \w+", span) else None
+        return "path" if "/" in span or re.search(r"\.(md|json|jsonl|cs|gd|cfg|config|txt|png|godot|csproj|user|props|targets|rsp|tscn|scn|tres|res|lmbake|import|uid)$", span) \
+            else "word"
+
+    def of(self, *kinds):
+        return sorted(span for span in SPANS if self.kind(span) in kinds)
+
+    def test_everything_in_code_font_is_of_a_kind_that_is_checked(self):
+        self.assertEqual({span: SPANS[span] for span in SPANS if self.kind(span) is None}, {})
+        for text, said in TEXTS.items():
+            odd = [line[:80] for line in said.splitlines() if line.count("`") % 2 and not line.lstrip().startswith("```")]
+            self.assertEqual(odd, [], f"{text}: a backquote without its partner")
+
+    def test_what_is_named_here_is_still_said(self):
+        self.assertEqual(sorted(set(MESSAGES) - set(SPANS)), [])
+        self.assertEqual(sorted(ELSEWHERE - set(SPANS)), [])
+
+    def test_every_message_is_one_that_its_tool_prints(self):
+        for source in sorted({source for source, *_ in MESSAGES.values()}):
+            with self.subTest(source):
+                said = self.text_with(source, "`/build` cannot run through by itself") if source == "README.md" else self.text_of(source)
+                said += " ".join(said.split())  # a sentence goes on in the next line
+                pieces = [(quote, piece) for quote, (where, *pieces) in MESSAGES.items() if where == source for piece in pieces]
+                self.assertEqual([(quote, piece) for quote, piece in pieces if piece.strip("`") not in quote or piece not in said], [])
+
+    def test_every_heading_named_is_there(self):
+        everything = "\n".join(TEXTS.values())
+        for heading, name in SECTIONS.items():
+            with self.subTest(heading):
+                self.assertIn(f'"{heading}"', everything)
+                self.assertRegex(self.text_of(name), rf"(?m)^#+ {re.escape(heading)}")
+
+    def test_every_file_named_is_there_or_has_a_maker(self):
+        for span in self.of("path"):
+            with self.subTest(span):
+                name = re.sub(r"^(games/\.worktrees/pong-T-0001/)?games/pong/(?=.)", "", filled(span)).rstrip("/")
+                folders = name.split("/")
+                made = next((MADE[key] for n in range(len(folders), 0, -1) if (key := "/".join(folders[:n])) in MADE), None)
+                if made:
+                    self.assertIn(made[1], self.text_of(made[0]))
+                elif "*" in name or span in (".uid", ".import") or name in protect_tests.BUILD_FILES + protect_tests.GODOT_FILES:
+                    continue  # what may not be written, or by whom: GuardTests
+                elif not any((REPO / folder / name).exists() for folder in ("", GAME, "templates")):
+                    self.fail(f"nobody makes {name}")
+
+    def in_code(self, word):
+        """Whether the word stands, as a word, in the studio's code or in the game that games begin as."""
+        if not hasattr(TruthTests, "sources"):
+            files = [p for folder in ("tools", "hooks", "catalog", "templates", "dashboard") if (REPO / folder).is_dir()
+                     for p in sorted((REPO / folder).rglob("*")) if p.suffix in (".py", ".cs", ".gd", ".json", ".md", ".godot", ".html", ".csproj")]
+            TruthTests.sources = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in files + [REPO / "studio.json"])
+        return re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", TruthTests.sources) is not None
+
+    def test_every_word_in_code_font_is_one_the_code_knows(self):
+        written = {words[words.index("--type") + 1] for words, _, _ in tool_lines()["studio_events"] if "--type" in words}  # by these texts
+        for span in self.of("word", "words"):
+            with self.subTest(span):
+                word = filled(span).rstrip(":").split("=")[0].split(": ")[-1].removeprefix("data.")
+                if span in COMES_WITH:
+                    self.text_with(COMES_WITH[span], word)
+                else:
+                    self.assertTrue(self.in_code(word) or word in written, f"no code knows {word}, said in {', '.join(SPANS[span])}")
+
+    def test_a_replay_is_compared_with_fields_that_the_report_has(self):
+        """The same thing is called `hash` in state.json."""
+        written = set(re.findall(r'meta\.Append\("[^;]*?\\"(\w+)\\": ', self.text_of(LAYER)))
+        said = [span for line in TEXTS["/bug"].splitlines() if "STATE_HASH" in line for span in re.findall(r"`([a-z]\w*)`(?=[^.`]*(?:`\w+` )?in `meta\.json`)", line)]
+        self.assertEqual(len(said), 3, said)
+        self.assertLessEqual(set(said), written)
+
+    def test_the_line_of_a_landing_says_what_the_producer_reads_in_it(self):
+        """With it a brief for a gate needs no second run of the checks, as long as nothing was committed in the game since."""
+        said = re.search(r"its `ticket\.landed` line in `log/events\.jsonl` says the same: `(\w+)` what each one found, `(\w+)` whether Godot was started", TEXTS["producer"])
+        row, = [line for line in (REPO / "docs" / "layout.md").read_text(encoding="utf-8").splitlines() if line.startswith("| `ticket.landed` |")]
+        for field in said.groups():
+            self.assertIn("`%s`" % field, row)
+
+    def test_one_last_line_is_a_pass_and_no_other(self):
+        self.text_of("tools/checks.py")
+        import checks
+        passed, left_out = (checks.summarize([("C7", "", "pass", ""), ("C8", "", how, "")])[0] for how in ("pass", "skipped"))
+        for text, said in (("CLAUDE.md", "Only the last line `%s` is a pass"), ("builder", "must end in `%s`"), ("qa", "Only `%s` verifies"),
+                           ("qa", "Only `%s` lets you move the ticket to done"), ("/verify-template", "The last line must be `%s`")):
+            self.assertIn(said % passed, TEXTS[text], text)
+        for text, said in (("builder", "`%s` means a check was skipped, which is not a pass"), ("qa", "`%s` means a check was skipped"),
+                           ("/verify-template", "`%s` means a check was skipped; that is not a pass"), ("/build", "without Godot the checks end in `%s`")):
+            self.assertIn(said % left_out.split(" (")[0], TEXTS[text], text)
+
+    def test_what_setup_leaves_alone_is_mended_with_a_script(self):
+        """`setup` says that there is nothing to do, also when the first scene has lost its script (seen with Godot 4.8.0), and it leaves the .uid
+        of a script that is gone, which `sync` takes away."""
+        self.text_of("tools/godot_run.py")
+        import godot_run
+        said = next(line for line in TEXTS["/verify-template"].splitlines() if line.startswith("5. "))
+        self.assertIn("only the title, the .uid and the .import files are brought up to date", " ".join(godot_run.setup.__doc__.split()))
+        for words in ("For the title, the `.uid` and the `.import` files: `python tools/godot_run.py setup templates/godot-game`",
+                      "`python tools/godot_run.py edit templates/godot-game Assets/Editor/<name>.gd`",
+                      "delete the script and run `python tools/godot_run.py sync templates/godot-game`"):
+            self.assertIn(words, said)
+        left = self.game / "Assets" / "Editor" / "x.gd.uid"
+        left.parent.mkdir()
+        left.write_text("uid://x\n", encoding="utf-8")
+        self.assertEqual(godot_run.unsynced(self.game, self.game)[1], ["Assets/Editor/x.gd.uid"])
+
+    def test_godot_starts_only_when_the_other_tests_pass(self):
+        """qa.md says in which order to write the tests, because nobody sees a boot test fail while a test of the rules is red."""
+        c8 = self.text_of("tools/checks.py").split("def check_c8(")[1].split("\ndef ")[0]
+        self.assertLess(c8.index("unit tests failed: "), c8.index("godot_tier("))
+        self.assertIn("C8 starts Godot only when the tests in `SimTests/` pass", TEXTS["qa"])
+
+    def test_git_shows_no_bug_bundle(self):
+        """It names folders of the person's computer, and one that git shows would keep every ticket from getting its copy. /bug and qa.md build on that."""
+        self.text_with(GAME + ".gitignore", "/bugs/*/")
+        for name, left_out in (("bugs/20261225T101500Z/tape.json", 0), ("bugs/20261225T101500Z/log.txt", 0), ("tests/tapes/20261225T101500Z.json", 1)):
+            asked = subprocess.run(["git", "check-ignore", GAME + name], cwd=REPO, capture_output=True, text=True)
+            self.assertEqual(asked.returncode, left_out, asked.stdout + asked.stderr)
+
+    def test_the_two_routes_of_the_person_are_routes_of_the_page(self):
+        page = self.text_of("dashboard/server.py")
+        for span in self.of("route"):
+            self.assertIn(span.split()[1], page)
+
+
+# ------------------------------------------------------------ what the hooks say to it
+class GuardTests(Words):
+    def setUp(self):
+        super().setUp()
+        self.copy = self.root / SAMPLE["copy"]
+        self.copy.mkdir(parents=True)
+        (self.copy / "game.json").write_text('{"slug": "pong"}', encoding="utf-8")
+
+    def protected(self, name, role="builder"):
+        """The control that stops this role from writing a file of the game, in the ticket's copy, or None."""
+        found = protect_tests.decide(str(self.copy / name), role, str(self.copy), role == "builder")
+        return found and found[0]
+
+    def bullets(self, text, begins):
+        found = [line for line in TEXTS[text].splitlines() if line.startswith(begins)]
+        self.assertTrue(found, begins)
+        return found
+
+    def files(self, line):
+        """The files and folders a line names, each as a file that could be written."""
+        for span in re.findall(r"`([^`]+)`", line):
+            if not TOOL.fullmatch(span) and re.search(r"[/.*]", span) and " " not in span and "(" not in span:
+                yield span, filled(span).replace("**/", "a/").replace("*", "x") + ("x" if span.endswith("/") else "")
+
+    def test_the_builder_may_write_what_its_file_says(self):
+        for line in self.bullets("builder", "- `Assets/Sim/**/*.cs`"):
+            for span, name in self.files(line):
+                with self.subTest(span):
+                    self.assertIsNone(self.protected(name.removeprefix(SAMPLE["copy"] + "/")))
+        self.assertIsNone(self.protected("Assets/Editor/change.gd"))
+        self.assertIsNone(self.protected("Assets/ball.png"))
+
+    def test_the_hook_stops_the_builder_where_its_file_says_never(self):
+        never, by_hand = self.bullets("builder", "- Never")
+        for span, name in [*self.files(never), *self.files(by_hand)]:
+            if span.startswith((".uid", ".import", "Assets/Editor/")):
+                continue  # named there as what Godot makes, and as the way to do it
+            with self.subTest(span):
+                ours = span.rstrip("/") in protect_tests.GUARD_DIRS  # the studio's own folder, not one of the game's
+                at = str(REPO / name) if ours else name
+                self.assertIsNotNone(self.protected(at), f"the hook lets the builder write {name}")
+                if line_says := re.search(rf"`{re.escape(span)}`[^`]*? \((C\d+)", never):
+                    self.assertEqual(self.protected(at), line_says[1])
+        for folder in protect_tests.GUARD_DIRS:
+            self.assertIn(f"`{folder}/`", never)
+
+    def test_godots_own_files_are_the_same_everywhere(self):
+        """The list in CLAUDE.md, the one in the builder's file and the one in the hook; and the hook stops everybody."""
+        own = {"*" + suffix for suffix in protect_tests.GODOT_SUFFIXES} | set(protect_tests.GODOT_FILES)
+        own.discard("project.binary")  # the hook stops it too, but no game here has one
+        for text in ("CLAUDE.md", "builder"):
+            said = next(line for line in TEXTS[text].splitlines() if "`*.scn`" in line)
+            self.assertEqual({s for s in re.findall(r"`([^`]+)`", said) if s in own}, own, text)
+        for name in own:
+            for role in ("human", *AGENTS):
+                self.assertEqual(self.protected(name.replace("*", "Assets/x"), role), "C24", (name, role))
+
+    def test_only_the_conversation_commits(self):
+        """What an agent wrote in a copy it saves with worktree.py. The rest it names, and the conversation commits it."""
+        self.text_with("hooks/shell_guard.py", '"commit"')
+        lines = {filled(line) for line in SPANS if COMMIT.match(line)}
+        self.assertGreater(len(lines), 9)
+        for line in sorted(lines):
+            for shell in ("Bash", "PowerShell"):
+                with self.subTest(line=line, shell=shell):
+                    self.assertEqual([name for name in ("/build", *AGENTS) if not self.through_the_shell_guard(line, name, shell)[0]], ["/build"])
+
+    def test_a_session_at_work_leaves_a_mark_that_others_can_read(self):
+        """So /build sees that a ticket is in other hands, whichever agent works there. `recent` in the state is 50 events long: a few minutes."""
+        self.text_of("hooks/shell_guard.py")
+        said = next(line for line in TEXTS["/build"].splitlines() if "in the hands of another one" in line)
+        mark = factory_common.trace_path().parent / "sessions" / "s-1"
+        self.assertIn(f"`.studio/{mark.parent.name}/` holds a file for each session", said)
+        self.assertNotIn("`recent`", TEXTS["/build"])
+        for name in ("/build", "builder"):
+            self.through_the_shell_guard("git status --short", name, "Bash")
+            self.assertLess(time.time() - mark.stat().st_mtime, 60, name)
+            os.utime(mark, (0, 0))  # and now it is long ago
+
+    def test_the_shell_guard_lets_everybody_run_their_own_lines(self):
+        self.text_of("hooks/shell_guard.py")
+        stopped = set()
+        for line, name in sorted({(line, name) for line, names in SPANS.items() for name in names if re.match(r"python tools/|git |dotnet ", line)}):
+            for shell in ("Bash", "PowerShell"):
+                with self.subTest(line=line, name=name, shell=shell):
+                    code, run = self.through_the_shell_guard(filled(line), name, shell)
+                    if code:
+                        stopped.add((name, line.split(" --actor ")[0]))
+                    elif name in AGENTS and line.startswith("python tools/"):
+                        self.assertRegex(run, rf"^python tools/[a-z_]+\.py --as {name}(/T-\d{{4}})?( |$)")
+                    else:
+                        self.assertEqual(run, filled(line))
+        self.assertEqual(stopped, {  # as their files say: /gate runs that line after the person's answer, and the conversation commits
+            ("producer", "python tools/studio_events.py emit --type gate.decided"), *((name, "git " + word) for name in ("builder", "qa") for word in ("add", "commit"))})
+
+    def test_nobody_is_asked_about_the_tools_that_these_texts_start(self):
+        """/build promises to run from beginning to end without a question, so the settings have to let these lines through.
+
+        What only reads git is let through by Claude Code itself, but not with -C or behind a cd (tests/test_n_settings.py says what was seen).
+        So a -C is there only for a game that lies outside the studio, or where the text says that the person may be asked.
+        """
+        self.assertEqual([line for line in SPANS if re.match(r"cd .*[;&]", line)], [])
+        for text, said in TEXTS.items():
+            self.assertEqual([part for part in re.split(r"(?<=[^.]\.) |\n", said) if "`git -C" in part and not re.search(r"game (that lies )?outside the studio|may ask the person", part)], [], text)
+        allowed = json.loads(self.text_of(".claude/settings.json"))["permissions"]["allow"]
+        for shell in ("Bash", "PowerShell"):
+            rules = [rule[len(shell) + 1:-1] for rule in allowed if rule.startswith(shell + "(")]
+            asked = [line for line in SPANS if re.match(r"python (tools/|tests/|-m unittest )|dotnet |git (add|commit) .", line)
+                     and not any(re.fullmatch(re.escape(rule).replace(r"\*", ".*"), filled(line) + " ") for rule in rules)]
+            self.assertEqual(asked, [], shell)
+
+    def test_two_lines_of_the_builder_still_work_when_its_budget_is_used_up(self):
+        said = next(line for line in TEXTS["builder"].splitlines() if "C14 (" in line)
+        self.assertIn("nothing else in the call", said)
+        self.text_of("hooks/budget_guard.py")
+        import budget_guard
+        last = {"python tools/ticket.py move --project-dir <game> T-#### blocked", 'python tools/worktree.py save --project-dir <game> T-#### -m "<what changed>"'}
+        lines = {line for line, names in SPANS.items() if "builder" in names and line.startswith("python tools/")}
+        self.assertLess(last, lines)
+        self.assertEqual({line for line in lines if budget_guard.ENDS.search(filled(line))}, last)
+
+    def test_no_agent_writes_by_hand_what_the_person_has_decided(self):
+        decided = ("requests/R-0001.json", "experiments/E-0001.json", "Assets/tuning.json", "game-map.json")
+        for name in decided:
+            for role in AGENTS:
+                self.assertIsNotNone(self.protected(name, role), (name, role))
+        for name in decided[:2]:  # the conversation writes a draft, and mends a broken record on the person's word
+            self.assertIsNone(self.protected(name, "human"), name)
+
+    def test_the_tools_too_stop_an_agent_that_records_a_decision(self):
+        self.text_with("tools/studio_events.py", "not_the_person(")
+        words = next(words for words, _, _ in tool_lines()["studio_events"] if "gate.decided" in words)
+        said = io.StringIO()
+        with mock.patch.dict(os.environ, STUDIO_ROLE="producer"), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            self.assertEqual(studio_events._cli([w.replace("approve|reject|kill", "approve") for w in words]), 1, said.getvalue())
+        self.assertIn("C19", said.getvalue())
+        self.assertEqual([event for event in self.log() if event["type"] == "gate.decided"], [])
+        for name in ("tools/request.py", "tools/experiment.py", "tools/game_map.py"):
+            with self.subTest(name):
+                self.text_with(name, "not_the_person(")
+
+    def test_qa_may_write_its_tests_and_the_builder_may_not(self):
+        for name in ("tests/tapes/bug.json", "tests/expected.json", "SimTests/Tests.cs", "Assets/Tests/BootTest.cs"):
+            self.assertEqual((self.protected(name, "qa"), self.protected(name)), (None, "C5"), name)
+        for name, role in (("docs/spec.md", "tech-lead"), ("tickets/T-0001.md", "tech-lead"), ("docs/critique-loop.md", "designer"),
+                           ("docs/gates/slice-brief.md", "producer")):
+            self.assertIsNone(self.protected(name, role), (name, role))
+
+
+# ------------------------------------------------------------ what has to be said
+class SaidTests(Words):
+    def test_what_is_decided_is_committed_too(self):
+        """The line in the log is lost with the next machine, or with the next `git reset`, until git has it."""
+        for name, written in (("/gate", "--type gate.decided"), ("/playtest", "--type note"), ("/bug", "--type bug.reported"), ("/build", "T-0001 blocked`"),
+                              ("/build", "--type bug.fixed")):
+            self.assertIn("`git commit ", TEXTS[name].split(written)[1], name)
+        self.assertIn("A click on the dashboard commits nothing.", TEXTS["CLAUDE.md"])
+
+    def test_a_long_command_is_given_its_time(self):
+        """Claude Code ends a command after two minutes and one in the background after thirty, unless the call says otherwise."""
+        for text, said in TEXTS.items():
+            lines = re.sub(r"```\w*\n.*?```", "", said, flags=re.S).splitlines()  # what the person types in a window of their own has no limit
+            for started, limit, again in ((r"`python (tools/godot_run\.py play |tests/side_by_side\.py`)", "`timeout: 7200000`", "same time limit"),
+                                          (r"`python tools/(worktree\.py land |checks\.py \S+ --godot`)", "`timeout: 600000`", "")):
+                there = [line for line in lines if re.search(started, line)]
+                for line in there:
+                    self.assertTrue(limit in line or again and again in line or f"{limit}, here and below" in there[0], f"{text}: {line[:120]}")
+
+    def test_the_page_that_is_read_first_does_not_contradict_the_others(self):
+        page = TEXTS["CLAUDE.md"]
+        self.assertIn("but for the numbers of an experiment, which `qa` applies with the tool", page)
+        self.assertIn("`dotnet run --project <game>/SimTests`", page)
+        self.assertEqual([line for line in SPANS if line.startswith("dotnet ") and not re.match(r"dotnet run --project <(game|copy)>/SimTests\b", line)], [])
+        for name in ("concept.md", "design.md", "direction.md", "kill-criteria.md"):
+            for text in ("CLAUDE.md", "tech-lead"):
+                self.assertIn(f"`docs/{name}`", TEXTS[text], text)
+
+    def test_a_ticket_goes_through_the_steps_in_their_order(self):
+        said = TEXTS["/build"].split("## The steps")[1].split("## At a no")[0]
+        at = [said.index(step) for step in ("worktree.py create", "the `qa` agent writes them", "the `builder` agent", "the `reviewer` agent",
+                                            "worktree.py verify", "worktree.py land")]
+        self.assertEqual(at, sorted(at))
+        self.assertIn("**At most three rounds**", TEXTS["/build"])
+
+    def test_no_word_of_unity_is_left(self):
+        pattern = re.compile(r"unity|\.meta\b|prefab|\.asset\b|\.unity|StreamingAssets|StudioPlay|Library/|EditMode|PlayMode|batchmode|executeMethod"
+                             r"|MonoBehaviour|Build/Game|Packages/|ProjectSettings|worktree per|second terminal", re.I)
+        for text, said in TEXTS.items():
+            self.assertEqual(pattern.findall(said), [], text)
+
+    def test_the_files_are_written_as_the_others_are(self):
+        names = [f".claude/agents/{name}.md" for name in AGENTS] + [f".claude/commands/{name}.md" for name in COMMANDS] + ["CLAUDE.md"]
+        for name in names:
+            raw = (REPO / name).read_bytes()
+            self.assertEqual((raw[:3] == b"\xef\xbb\xbf", b"\r" in raw, raw[-1:], b"\xe2\x80\x94" in raw), (False, False, b"\n", False), name)
+        self.assertLessEqual(len(TEXTS["CLAUDE.md"].splitlines()), 60, "it is read at every start")
+
+
+if __name__ == "__main__":
+    unittest.main()

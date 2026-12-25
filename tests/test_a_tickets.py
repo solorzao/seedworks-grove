@@ -14,6 +14,7 @@ from studio_case import REPO, Base
 
 import factory_common as fc
 import records
+import request_schema
 import ticket as ticket_tool
 
 FILLED = {"acceptance": ["- [ ] The ball bounces off the wall."], "out_of_scope": ["- Sound."]}
@@ -344,6 +345,17 @@ class NumberTests(ToolCase):
             given = list(pool.map(lambda n: begin.wait() is None or self.new("t%d" % n), range(10)))
         self.assertEqual(sorted(given), ["T-%04d" % n for n in range(1, 11)])
 
+    def test_one_that_cannot_be_read_hides_none_of_the_others(self):
+        for title in ("Slower ball", "Sound", "Colours"):
+            self.assertEqual(self.run_tool("new", "--title", title)[0], 0)
+        damaged = self.game / "tickets" / "T-0002.md"
+        damaged.unlink()
+        damaged.mkdir()  # as good as any file that is held, or whose disk is broken
+        code, out, err = self.run_tool("list")
+        lines = out.splitlines()
+        self.assertEqual((code, err, lines[0], lines[2]), (0, "", "T-0001  backlog   Slower ball", "T-0003  backlog   Colours"))
+        self.assertRegex(lines[1], r"\AT-0002  \?         cannot be read: \w")
+
     def test_a_number_that_two_computers_gave_out_is_named_until_both_tickets_are_there(self):
         self.new("Slower ball")
         self.assertEqual(self.run_tool("list")[1], "T-0001  backlog   Slower ball\n")
@@ -393,11 +405,42 @@ class FolderTests(ToolCase):
         self.assertIn("This studio has no game yet.", self.refused("games/pnog"))
         self.assertRegex(self.refused("games/\0"), "cannot be a game's folder|holds no game.json")  # Python says it on Linux, and not on Windows
 
+    def test_a_game_whose_name_cannot_be_read_gets_no_ticket(self):
+        """Its events went into the log for a project "studio"."""
+        for text, why in (('{"slug": "pong"', "Expecting ',' delimiter: line 1 column 16 (char 15)"), ("[1]", "it holds no { ... }"),
+                          ("[" * 100000, "recursion"), ("", "Expecting value: line 1 column 1 (char 0)")):
+            with self.subTest(text[:20]):
+                (self.pong / "game.json").write_text(text, encoding="utf-8")
+                said = self.refused("games/pong")
+                self.assertIn(why, said)
+                self.assertTrue(said.startswith("the game.json of games/pong cannot be read ("), said)
+                self.assertTrue(said.endswith("Put it in order first; git has it as it was last saved."), said)
+
     def test_a_folder_inside_a_game_names_the_games_own(self):
         for project in ("games/pong/docs", "games/pong/SimTests/deep", "games/pong/game.json"):
             self.assertTrue(self.refused(project).endswith("holds no game.json. The game's own folder is games/pong."))
         os.chdir(self.pong / "docs")
         self.assertIn("The game's own folder is %s." % ticket_tool._as_typed(self.pong.resolve()), self.refused("."))
+
+    def test_the_tickets_of_a_copy_have_the_stages_of_the_games_own_folder(self):
+        """They lie in the copy as they were committed. Its checks failed over a ticket that was done long ago (C25, C27, C28)."""
+        def write(folder, **stages):
+            (folder / "tickets").mkdir(parents=True, exist_ok=True)
+            for tid, stage in stages.items():
+                (folder / "tickets" / (tid.replace("_", "-") + ".md")).write_text("---\nid: x\nstage: %s\n---\n\n%s\n" % (stage, folder), encoding="utf-8")
+
+        def stages(folder):
+            return {tid: records.split_front_matter(text)[0].get("stage") for tid, text in request_schema.read_tickets(folder).items()}
+        landing = self.copy.parent.parent / ".studio" / "landing" / "games" / "pong"
+        write(self.pong, T_0001="building", T_0002="done", T_0004="done", T_0006="building")
+        write(self.copy, T_0001="ready", T_0002="review", T_0003="ready", T_0006="done")  # T-0006 was opened again since
+        write(landing, T_0001="done", T_0002="review")  # what tools/worktree.py lays down for the checks of a landing stays as it is
+        (self.pong / "tickets" / "T-0005.md").write_text("no front matter\n", encoding="utf-8")
+        (self.copy / "tickets" / "T-0005.md").write_text("---\nstage: qa\n---\n", encoding="utf-8")
+        self.assertEqual(stages(self.copy), {"T-0001": "building", "T-0002": "done", "T-0003": "ready", "T-0005": "qa", "T-0006": "done"})
+        self.assertIn(str(self.copy), request_schema.read_tickets(self.copy)["T-0002"])  # all else is the copy's own
+        self.assertEqual(stages(landing), {"T-0001": "done", "T-0002": "review"})
+        self.assertEqual(stages(self.pong), {"T-0001": "building", "T-0002": "done", "T-0004": "done", "T-0005": None, "T-0006": "building"})
 
     def test_a_tickets_copy_names_the_real_folder(self):
         os.chdir(self.copy.parent.parent)

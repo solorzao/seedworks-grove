@@ -32,6 +32,13 @@ TYPES = [(r"\b(?:class|struct|record|interface|enum|delegate)\s+Assert\b", "type
          (r"\b(?:class|struct|record|interface|enum)\s*#", "a type that a symbol gives its name")]
 
 
+def _bytes(path):
+    try:
+        return path.read_bytes()
+    except OSError:  # the program ended meanwhile
+        return b""
+
+
 class LintTests(unittest.TestCase):
     """Pure-Python lint behaviour; needs no dotnet."""
 
@@ -240,6 +247,21 @@ class LintTests(unittest.TestCase):
         status, detail = checks.check_c7(runner)
         self.assertEqual((status, detail), ("fail", "not saved as UTF-8, so what it says is up to the computer it is built on: Cafe.cs"))
 
+    def test_c7_flags_a_name_that_windows_cannot_hold(self):
+        """git merges nothing there any more: `error: invalid path 'games/pong/Assets/Sounds/con.wav'`, and that at every pull."""
+        def judged(*names):
+            walk = [("game", ["Assets"], []), (os.path.join("game", "Assets"), [], list(names))]
+            with mock.patch.object(checks.os, "walk", return_value=walk):  # Windows could not make these files for the test
+                return checks.names_not_for_windows(Path("game"))
+        for name in ("con.wav", "Aux.cs", "NUL", "com1.txt", "lpt9.tar.gz", "hit: loud.wav", "What next?.md", 'a"b', "a|b", "a<b", "a\\b", "a\tb", "end.", "end "):
+            self.assertEqual(judged(name), ["Windows cannot hold a file or folder of this name, so give it another one: " + ascii("Assets/" + name)], name)
+        self.assertEqual(judged("Hit.cs", "hit.cs", "hits.cs"), ["to Windows these two names are one, so give one of them another: 'Assets/Hit.cs' and 'Assets/hit.cs'"])
+        self.assertEqual(judged("console.cs", "com.cs", "com10.cs", "icon.png", ".gdignore", "a b.md", "caf\u00e9.md", "auxiliary"), [])
+        runner = self.template_game()
+        self.assertEqual(checks.names_not_for_windows(runner.game), [])
+        with mock.patch.object(checks, "names_not_for_windows", return_value=["a name"]):
+            self.assertEqual(checks.check_c7(runner), ("fail", "a name"))
+
     def test_a_long_run_of_empty_lines_is_read_quickly(self):
         started = time.monotonic()
         for patterns in (checks.FORBIDDEN, checks.CSHARP10):
@@ -283,7 +305,7 @@ class GameSchemaTests(unittest.TestCase):
 
     def test_valid_and_optional_fields(self):
         self.assertEqual(checks.game_schema.validate(self.GOOD), [])
-        self.assertEqual(checks.game_schema.validate(dict(self.GOOD, extra=1)), [])
+        self.assertEqual(checks.game_schema.validate(dict(self.GOOD, renderer="mobile", extra=1)), [])
 
     def test_each_required_field_is_required(self):
         for field in checks.game_schema.REQUIRED:
@@ -293,9 +315,21 @@ class GameSchemaTests(unittest.TestCase):
 
     def test_bad_values(self):
         for bad in ({"title": ""}, {"title": "  "}, {"company": 7}, {"slug": "Bad Slug"},
-                    {"engine": "unity"}, {"godot_version": ""}, {"godot_version": "4.8"}, {"godot_version": "4.8.0\n"}):
+                    {"engine": "unity"}, {"godot_version": ""}, {"godot_version": "4.8"}, {"godot_version": "4.8.0\n"},
+                    {"renderer": ""}, {"renderer": "Forward+"}):
             self.assertTrue(checks.game_schema.validate(dict(self.GOOD, **bad)), bad)
         self.assertTrue(checks.game_schema.validate([]))
+
+    def test_a_title_that_no_folder_can_be_named_after(self):
+        for title in ("a" * 255, "\u00e9" * 127 + "a", "\U0001f600" * 63 + "abc", "Caf\u00e9 \"One\": 50 % off"):
+            self.assertEqual(checks.game_schema.validate(dict(self.GOOD, title=title)), [], ascii(title))
+        for title, says in (("a" * 256, "255 bytes"), ("\u00e9" * 128, "255 bytes"), ("\U0001f600" * 64, "255 bytes"),
+                            ("Two\nlines", "one line"), ("Two\r\nlines", "one line"), ("End\n", "one line"), ("Two\u2028lines", "one line"),
+                            ("Two\x85lines", "one line"), ("A\ttab", "one line"), ("Zero\x00", "one line"), ("Half \ud83d", "one line")):
+            problems = checks.game_schema.validate(dict(self.GOOD, title=title))
+            self.assertEqual(len(problems), 1, (ascii(title), problems))
+            self.assertIn("game.json: 'title' must", problems[0])
+            self.assertIn(says, problems[0])
 
     def test_template_game_json_is_valid(self):
         self.assertEqual(checks.game_schema.validate_file(TEMPLATE / "game.json"), [])
@@ -391,7 +425,7 @@ class C8WiringTests(unittest.TestCase):
 
     def test_fast_tier_only(self):
         (status, detail), r = self.c8()
-        self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok"))
+        self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok; not started in Godot"))
         self.assertEqual(r.calls, [(), ("--smoke", "--ticks=600")])
 
     def test_zero_simtests_is_a_fail(self):
@@ -422,11 +456,11 @@ class C8WiringTests(unittest.TestCase):
 
     def test_windows_line_ends_are_fine(self):
         (status, detail), _ = self.c8(tests_out="  PASS  a\r\nALL 15 TESTS PASSED\r\n", smoke_out="SMOKE OK ticks=600 seed=1 hash=ab\r\n")
-        self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok"))
+        self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok; not started in Godot"))
 
     def test_the_count_in_the_detail_is_the_runners_own_even_when_more_is_printed_after_it(self):
         (status, detail), _ = self.c8(tests_out="ALL 15 TESTS PASSED\nbye\n")
-        self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok"))
+        self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok; not started in Godot"))
 
     def test_failing_simtests_and_smoke_fail(self):
         (status, detail), _ = self.c8(tests_out="  FAIL  x\n1 of 15 TESTS FAILED\n", tests_code=1)
@@ -477,7 +511,7 @@ class MainTests(unittest.TestCase):
         self.emitted = []
         self.ran = []
         patches = [mock.patch.object(checks, "make_emitter", lambda slug: lambda *a: self.emitted.append(a))]
-        for cid in ("c7", "c8", "c9"):
+        for cid in ("c7", "c8", "c9", "c25", "c27", "c28"):
             patches.append(mock.patch.object(checks, "check_" + cid, self.fake(cid.upper())))
         for p in patches:
             p.start()
@@ -495,17 +529,12 @@ class MainTests(unittest.TestCase):
             code = checks.main([str(TEMPLATE), *args])
         return code, out.getvalue(), err.getvalue()
 
-    def test_default_runs_the_fast_checks_and_passes(self):
+    def test_a_run_without_a_list_does_every_check_and_passes(self):
         code, out, _ = self.main()
         self.assertEqual(code, 0)
-        self.assertEqual([c for c, _ in self.ran], ["C7", "C8", "C9"])
+        self.assertEqual([c for c, _ in self.ran], ["C7", "C8", "C9", "C25", "C27", "C28"])
         self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
 
-    def test_the_help_says_what_runs_by_default(self):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
-            checks.main(["--help"])
-        self.assertIn("default C7,C8,C9", " ".join(out.getvalue().split()))
 
     def test_empty_control_list_is_a_usage_error(self):
         for value in ("", ",", " , ,", "  "):
@@ -547,13 +576,14 @@ class MainTests(unittest.TestCase):
         self.assertEqual(self.emitted[0][:2], ("C7", "fail"))
 
     def test_a_check_that_times_out_is_a_fail(self):
-        def slow(r):
-            raise subprocess.TimeoutExpired(["dotnet"], 600)
-        with mock.patch.object(checks, "check_c9", slow):
-            code, out, _ = self.main()
-        self.assertEqual(code, 1)
-        self.assertRegex(out, r"C9\s+determinism\s+FAIL\s+timed out")
-        self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C9)"))
+        for word, why in (("build", ""), ("run", ": a step of the rules may never end")):
+            def slow(r):
+                raise subprocess.TimeoutExpired(["dotnet", word], 180)
+            with mock.patch.object(checks, "check_c9", slow):
+                code, out, _ = self.main()
+            self.assertEqual(code, 1)
+            self.assertRegex(out, r"C9\s+determinism\s+FAIL\s+timed out after 180 seconds%s\n" % why)
+            self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C9)"))
 
 
 class EmitterTests(unittest.TestCase):
@@ -597,6 +627,21 @@ class CheckRunTests(unittest.TestCase):
             self.assertRegex(p.stdout, rf"{cid}\s+\S.*PASS")
         self.assertIn("RESULT: PASS", p.stdout)
 
+    def test_the_name_of_a_test_arrives_whole(self):
+        """C8 reads UTF-8. Left to itself, .NET writes in the code page of the computer. A German Windows has one; here it is told to Linux."""
+        name, reason = "Schl\u00e4ger wird gr\u00f6\u00dfer", "um 5 \u20ac"
+        tests_cs = self.game / "SimTests" / "Tests.cs"
+        first = "All =\n        {\n"
+        src = tests_cs.read_text(encoding="utf-8")
+        self.assertEqual(src.count(first), 1)
+        tests_cs.write_text(src.replace(first, first + f'            T("{name}", () => throw new Exception("{reason}")),\n'), encoding="utf-8")
+        r = checks.Runner(self.game)
+        if os.name != "nt":
+            r.env["LC_ALL"] = "de_DE.ISO-8859-1"
+        status, detail = checks.check_c8(r, False)
+        self.assertEqual(status, "fail", detail)
+        self.assertIn(f"FAIL  {name}: Exception: {reason}", detail)
+
     def test_a_simulation_that_ends_the_program_early_does_not_pass(self):
         (self.game / "Assets" / "Sim" / "Quick.cs").write_text(
             "using System;\nnamespace Game.Sim\n{\n    internal static class Quick\n    {\n"
@@ -624,7 +669,7 @@ class CheckRunTests(unittest.TestCase):
         p = self.run_checks("--controls", "C8,C9")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertNotIn("99 tests", p.stdout)
-        self.assertRegex(p.stdout, r"all \d+ tests passed; smoke 600 ticks ok")
+        self.assertRegex(p.stdout, r"all \d+ tests passed; smoke 600 ticks ok; not started in Godot")
 
     def test_a_build_left_by_hand_is_not_taken_for_the_code_as_it_is(self):
         """MSBuild compiles again only what is newer than the last build, and that one may have let warnings through."""
@@ -703,6 +748,20 @@ class CheckRunTests(unittest.TestCase):
         p = self.run_checks("--controls", ",")
         self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
         self.assertNotIn("RESULT", p.stdout)
+
+    def test_rules_that_never_end_are_ended_with_all_that_was_started(self):
+        """`while (x > 0) { }` in a step is an ordinary slip. `dotnet run` starts the rules as a program of their own."""
+        world = self.game / "Assets" / "Sim" / "World.cs"
+        text = world.read_text(encoding="utf-8")
+        self.assertEqual(text.count("Tick++;"), 1)
+        world.write_text(text.replace("Tick++;", "Tick++; while (Tick > 0) { }"), encoding="utf-8")
+        runner = checks.Runner(self.game)
+        self.assertTrue(runner.build()[0], runner.build()[1])
+        with mock.patch.object(checks, "RULES_LIMIT", 15), self.assertRaises(subprocess.TimeoutExpired):
+            runner.simtests("--smoke", "--ticks=600")
+        if sys.platform == "linux":
+            time.sleep(0.5)
+            self.assertEqual([p for p in Path("/proc").glob("[0-9]*/cmdline") if runner._folder.encode() in _bytes(p)], [])
 
     def test_system_random_in_sim_fails_c7(self):
         (self.game / "Assets" / "Sim" / "Sneaky.cs").write_text(

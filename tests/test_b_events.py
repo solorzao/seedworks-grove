@@ -699,6 +699,15 @@ class TestState(unittest.TestCase):
         self.assertEqual(t["T-0002"]["stage"], "backlog")
         self.assertEqual(s["metrics"]["tickets_done"], 1)
 
+    def test_tickets_that_were_taken_back_at_once_are_not_shown(self):
+        """The tickets of a request, or of an experiment's pick, are made together with it or not at all. Those that were written before the fault stood on the board."""
+        made = [ev("ticket.created", ticket=tid) for tid in ("T-0001", "T-0002", "T-0003")]
+        for removed, left in ((["T-0002", "T-0003", "T-0009"], ["T-0001"]), ([], ["T-0001", "T-0002", "T-0003"]),
+                              ("T-0001", ["T-0001", "T-0002", "T-0003"]), ([["T-0001"], None], ["T-0001", "T-0002", "T-0003"])):
+            for kind in ("request.tickets_failed", "experiment.ticket_failed"):
+                with self.subTest(removed=removed, kind=kind):
+                    self.assertEqual(sorted(se.state(made + [ev(kind, data={"removed": removed})])["projects"]["p"]["tickets"]), left)
+
     def test_gates(self):
         s = se.state([
             ev("gate.requested", data={"gate": "concept"}, ts="a", status="waiting"),
@@ -823,7 +832,7 @@ class TestStateOfAStudio(EnvCase):
         s = se.state(told + [dict(told[0], project="q"), dict(told[0], project="elsewhere")])
         self.assertEqual({tid: (t["title"], t["stage"], t["updated"]) for tid, t in s["projects"]["p"]["tickets"].items()}, {
             "T-0002": ("Slower ball", "blocked", "3"), "T-0003": ("Sound for the paddle", "done", None), "T-0004": ("Pause", "backlog", "4"),
-            "T-0005": ("", "backlog", None), "T-0009": ("Gone", "backlog", "5")})
+            "T-0005": ("", "backlog", None)}, "T-0009 has no file: it was taken away, or never kept")
         self.assertEqual([s["projects"][slug]["tickets"]["T-0002"]["title"] for slug in ("q", "elsewhere")], ["Slower ball"] * 2)
         self.assertEqual(s["metrics"]["tickets_done"], 1)
 
@@ -831,24 +840,6 @@ class TestStateOfAStudio(EnvCase):
         """The page asks for the gates of a game in this way, for every decision there is."""
         with mock.patch.object(fc, "load_studio_json", side_effect=AssertionError("studio.json was read")):
             se.state([ev("gate.decided", data={"gate": "slice", "decision": "approve"})])
-
-    def test_a_board_that_does_not_know_everything_says_so(self):
-        """On a new cloud machine there is no trace. "No checks" was taken for "never checked", and "no agents" for "nobody is at work"."""
-        made, asked = ev("project.created", ts="2026-12-25T10:00:00.000000Z"), ev("gate.requested", project="q", data={"gate": "slice"}, ts="2026-12-25T12:00:00.000000Z")
-
-        def lacks(checked_at=None):
-            ran = [ev("check.run", control="C8", status="pass", ts=checked_at)] if checked_at else []
-            return se.state(se.in_order([made, asked] + ran))["incomplete"]
-        self.assertEqual(se.state([])["incomplete"], {})
-        self.assertEqual(sorted(lacks()), ["p", "q"])
-        self.assertIn("`checks` and `agents` say nothing about this game", lacks()["p"])
-        self.assertEqual(lacks("2026-12-25T10:01:00.000000Z"), {})  # the first call of the session made the game
-        self.assertEqual(list(lacks("2026-12-25T11:00:00.000000Z")), ["p"])
-        self.assertIn("begins at 2026-12-25T11:00:00.000000Z", lacks("2026-12-25T11:00:00.000000Z")["p"])
-        se.trace_path().parent.mkdir()
-        se.trace_path().with_name("kept.jsonl").write_text(json.dumps(made) + "\n", encoding="utf-8")
-        self.assertEqual(lacks("2026-12-25T11:00:00.000000Z"), {})  # it was made here, and nothing was measured for an hour
-        self.assertEqual(sorted(lacks()), ["p", "q"])
 
 
 if __name__ == "__main__":

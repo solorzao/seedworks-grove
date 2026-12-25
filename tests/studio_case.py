@@ -2,14 +2,17 @@
 
 STUDIO_ROOT and STUDIO_EVENTS point there, so the real studio and its real log are never touched.
 """
+import io
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
@@ -23,7 +26,7 @@ def of_a_session(name):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="studio-test-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="studio-test-")).resolve()  # TEMP can hold a short name on Windows: RUNNER~1
         self.root = self.tmp / "studio"
         self.root.mkdir()
         (self.root / "studio.json").write_text(json.dumps(
@@ -54,8 +57,16 @@ class Base(unittest.TestCase):
         return [json.loads(l) for l in self.events.read_text(encoding="utf-8").splitlines() if l.strip()]
 
     def hook(self, script, payload, **extra_env):
-        """Start a hook as Claude Code does: it is given UTF-8, and what it says is read as UTF-8. Another code page shows as \\xfc."""
-        env = dict(self.env)
-        env.update(extra_env)
-        return subprocess.run([sys.executable, str(REPO / "hooks" / script)], input=json.dumps(payload, ensure_ascii=False),
-                              capture_output=True, encoding="utf-8", errors="backslashreplace", env=env)
+        """What a hook answers, asked in this process: a program for every question would be most of the time of these tests.
+        That a hook works as a program of its own, in any code page, is held by the tests that start one themselves
+        (HookInputTests and OtherToolsBrokenTests in test_j_hook_failclosed.py, CommandTests in test_n_settings.py)."""
+        given = io.TextIOWrapper(io.BytesIO(json.dumps(payload, ensure_ascii=False).encode("utf-8", "backslashreplace")), encoding="utf-8")
+        out, err = (io.TextIOWrapper(io.BytesIO(), encoding="utf-8", errors="backslashreplace", write_through=True) for _ in range(2))
+        path, code = str(REPO / "hooks" / script), 0
+        with mock.patch.multiple(sys, stdin=given, stdout=out, stderr=err, argv=[path], path=list(sys.path)), \
+                mock.patch.dict(os.environ, dict(self.env, **extra_env), clear=True):
+            try:
+                runpy.run_path(path, run_name="__main__")
+            except SystemExit as end:
+                code = end.code or 0
+        return subprocess.CompletedProcess([path], code, *(said.buffer.getvalue().decode("utf-8") for said in (out, err)))

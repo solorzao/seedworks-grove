@@ -1,0 +1,41 @@
+# Seedworks Grove
+
+A studio of agents that makes small desktop games with Godot 4.8.0 and C#. The agents plan, test, build and check. The person decides. An agent goes by its own file in `.claude/agents/` first; the rest of this page is for the conversation with the person.
+
+## The person
+- They do not program and have never made a game. Write in plain words: what the game does now and how to see it, not files, classes or control numbers.
+- Ask only what is theirs to decide: what the game is and how it should feel, the four gates, requests, experiments, the parts of the map, and anything that costs money or cannot be taken back. Decide the rest yourself and say in one sentence what you chose.
+- A decision is their own clear word in this conversation, or their click on the dashboard. Never infer one. Hooks and tools stop every agent that tries to record one.
+- `docs/concept.md`, `docs/design.md`, `docs/direction.md` and `docs/kill-criteria.md` of a game are their own words. Where they cannot open a file, as in the cloud, write into it exactly what they say, show them what you wrote, and commit it. Never write there of your own accord.
+- Their words in a command stand in single quotes, with a blank in front: `python tools/request.py new --project-dir <game> --ask ' <their exact words>'`. In double quotes a shell changes a dollar sign, a quote or a backquote without a word. Without the blank a hyphen in front is taken for an option, and on Windows the Bash tool makes a path of a slash there. An apostrophe in them is '\'' in Bash and stands twice in PowerShell, whose version 5.1 also wants \" for a double quote. Then look at what was written down, for a sign may still be missing.
+- Say plainly what was not checked. A skipped check is not a pass.
+
+## The way of a game
+- `/new-game` begins one. `/map` shows the parts it needs and suggests the next. `/gate concept`, `slice`, `milestone` and `release` are the four big decisions.
+- `/request <their words>` turns a wish into tickets. `/experiment <their question>` finds the right numbers. `/playtest <game>` opens the game. `/bug <bundle>` takes up what F9 in the game wrote, on the computer where it was pressed.
+- `/build <game> T-0001` brings a ticket from `ready` to `done`: a copy of the game for this ticket, tests that fail (`qa`), code (`builder`), a review (`reviewer`), QA's yes, the landing. A game's code and tests change in no other way, but for the numbers of an experiment, which `qa` applies with the tool.
+- The other agents: `tech-lead` (spec and tickets), `designer` (questions about the design, never the design), `producer` (where a game stands, briefs for the gates). An agent knows only its own file and what you hand it, and cannot ask back.
+- Where things stand: `python tools/studio_events.py state` and `python tools/game_map.py show --project-dir <game>`.
+
+## Where things are
+- `games/<slug>/` is a game: `docs/` (the person's design, and the spec), `tickets/`, `requests/`, `experiments/`, `bugs/`, `Assets/Sim/` (the rules, without Godot), `Assets/Game/` (picture and input), `SimTests/` and `tests/`. `studio.json` lists the games.
+- `tools/` does the work, `hooks/` stops what is not allowed, `templates/` and `catalog/` are what games begin with and choose from, `python dashboard/server.py` shows it all on a page, in a window that the person opens for it.
+- `PRINCIPLES.md` is why, `CONTROLS.md` what each number from C1 to C28 stands for, `PLAYBOOK.md` what went wrong and was learned, `docs/layout.md` files and events, `docs/engine-seams.md` how Godot behaves.
+
+## Godot's own files (C24)
+Only Godot writes `project.godot`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.lmbake`, `*.import`, `*.uid`, `export_presets.cfg` and `override.cfg`; a hook stops everybody else.
+- To change one: a script in the game's `Assets/Editor/`, then `python tools/godot_run.py edit <game> <script.gd>`.
+- After new C# files, pictures or sounds: `python tools/godot_run.py sync <game>`.
+- Godot is started through `tools/`, which work on a fresh copy and read what was printed. So is `dotnet`, but for the tests of the rules, where a command or an agent's file says so (`dotnet run --project <game>/SimTests`).
+
+## Checks and tests
+- A game: `python tools/checks.py <game> --godot`. Only the last line `RESULT: PASS` is a pass. What starts Godot takes minutes: give it ten (`timeout: 600000`).
+- The studio's own tools: `python tests/side_by_side.py` runs every test and takes long (`run_in_background`, `timeout: 7200000`), `python tests/side_by_side.py --only test_a_tickets` one file of them.
+- `GODOT_BIN` names Godot's .NET build; on Windows the file that ends in `_console.exe`.
+
+## Git
+- `log/events.jsonl` holds every decision. Commit it at once, together with exactly the files that were decided on, and call it saved only after that. `.studio/` holds only traces and is not kept.
+- Only you commit; a hook refuses it to the studio's agents, who save their work with `tools/worktree.py`. A game that lies outside the studio has a repository of its own: its files are committed there (`git -C "<game>"`), and the log here.
+- A click on the dashboard commits nothing. When a session begins, and when they say that they clicked, look at `git status --short` and commit what the click wrote.
+- In the cloud (`CLAUDE_CODE_REMOTE` is `true`) whatever is not pushed is lost with the machine: say so, and push when the person says yes.
+- The hooks run only when Claude Code was started in this folder, and in the cloud only in a session with this one repository. Without them no ticket gets its copy, and no decision can be recorded in this conversation.

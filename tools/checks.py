@@ -7,19 +7,17 @@ C16 (event log) by emitting `check.run` events when tools/studio_events.py exist
 Principles: machine-checked gates instead of trust; same checks for humans and agents.
 
 Usage:
-    python tools/checks.py <game_dir> [--controls C7,C8,C9] [--godot] [--allow-skips]
-
-C7, C8 and C9 run by default. C25, C27 and C28 are here as copied from Seedworks Studio and run
-only when named: the tools and the catalog they judge have not been brought over yet.
+    python tools/checks.py <game_dir> [--controls C7,C8,C9,C25,C27,C28] [--godot] [--allow-skips]
 
 C7  `dotnet build SimTests -warnaserror`, forbidden-API lint over Assets/Sim,
     no type there outside a namespace and no #if (the tests are built without
     Godot, so they would check other code than the game runs), a lint for C# 10+
-    syntax anywhere in Assets/, and game.json validated against
-    tools/game_schema.py and, for the version of Godot, against the Godot
-    project itself (tools/project_facts.py).
+    syntax anywhere in Assets/, no file name that Windows cannot hold (a pull
+    there would fail from then on), and game.json validated against
+    tools/game_schema.py and, for the title, the version of Godot and the
+    renderer, against the Godot project itself (tools/project_facts.py).
 C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
-    game has Assets/StreamingAssets/tuning.json, so the smoke run plays the
+    game has Assets/tuning.json, so the smoke run plays the
     game's own values; the detail then says "(game tuning)"). The exit code alone
     is never enough: a SimTests run that reports zero tests is a fail, or one
     that does not say exactly once how many passed, and so is a smoke run that
@@ -30,7 +28,10 @@ C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
     its tape. That passes only if Godot is the version game.json names, ends by
     itself within its time limit with exit code 0, prints no error, and leaves a
     results file that carries this run's own id and says that at least one test
-    ran and every test passed: "godot 4.8.0: 4/4 boot tests".
+    ran and every test passed: "godot 4.8.0: 4/4 boot tests". Before it is
+    started, its built code is read (tools/godot_names.py): it fails when a
+    place in it makes one of Godot's names while the game runs, which in Godot
+    4.8.0 can crash the game at random. Without --godot a pass ends in "not started in Godot".
     For C7, C8 and C9 SimTests is built and run from SimTests.csproj alone. The
     files MSBuild and the compiler would take from the folders above it
     (Directory.Build.props, .targets and .rsp, Directory.Packages.props,
@@ -57,7 +58,7 @@ C27 every experiments/E-*.json validated against tools/experiment_schema.py and
     exists; every decided experiment's ticket and every ticket experiment_ref
     resolved, the two agreeing, the ticket's acceptance criteria still saying
     what the decided variant changes, and no such ticket done while its
-    experiment was never applied; Assets/StreamingAssets/tuning.json, when
+    experiment was never applied; Assets/tuning.json, when
     there is one, exactly the values the experiment applied last wrote, and
     there when one is applied; tests/tapes/sample.json carrying those values
     as its "tuning" (none on the default values; the tape is read, not
@@ -110,6 +111,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import experiment_schema  # noqa: E402
 import factory_common  # noqa: E402
 import game_schema  # noqa: E402
+import godot_names  # noqa: E402
 import godot_run  # noqa: E402
 import map_schema  # noqa: E402
 import project_facts  # noqa: E402
@@ -119,8 +121,8 @@ import request_schema  # noqa: E402
 NAMES = {"C7": "static gate", "C8": "boot smoke", "C9": "determinism", "C25": "request contract",
          "C27": "experiment contract", "C28": "map contract"}
 
-# What a run without --controls does. The others join it when the tools they judge do.
-DEFAULT = ("C7", "C8", "C9")
+# What a run without --controls does.
+DEFAULT = tuple(NAMES)
 
 # A type that using gives a short name, or whose members it lets one name without it.
 _SHORT = r"\busing\s+(?:static\b|\w+\s*=)[^;{}()]*\b%s\s*;"
@@ -296,6 +298,7 @@ def _interpolated(text: str, i: int) -> tuple[str, int]:
     return "".join(out), j
 
 
+RULES_LIMIT = 180  # seconds for one start of the rules' own program, which takes about two. An agent's command has ten minutes for all
 _CODE_PAGE = "mbcs" if os.name == "nt" else "cp1252"  # of this computer; the compiler takes the western one where there is none
 
 
@@ -375,18 +378,31 @@ def conditional(path: Path) -> list[str]:
     return [f"{path.name}:{text.count(chr(10), 0, m.start()) + 1}: #{m[1]}" for m in _CONDITIONAL.finditer(text)]
 
 
+_NOT_ON_WINDOWS = re.compile(r"""(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\..*)?|.*[<>:"|?*\\\0-\x1f].*|.*[. ]""", re.I | re.S)
+
+
+def names_not_for_windows(game: Path) -> list[str]:
+    """Files and folders that a computer with Windows cannot hold beside the others. Git brings in nothing there any more once
+    such a name is committed, and the person at that computer cannot rename what never arrives."""
+    seen: dict[str, str] = {}
+    problems = []
+    for folder, folders, files in os.walk(game):
+        folders[:] = sorted(name for name in folders if name not in (".git", ".godot", ".studio", ".worktrees", "bin", "obj"))
+        for name in folders + sorted(files):
+            path = Path(folder, name).relative_to(game).as_posix()
+            twin = seen.setdefault(path.lower(), path)
+            if _NOT_ON_WINDOWS.fullmatch(name):
+                problems.append(f"Windows cannot hold a file or folder of this name, so give it another one: {ascii(path)}")
+            elif twin != path:
+                problems.append(f"to Windows these two names are one, so give one of them another: {ascii(twin)} and {ascii(path)}")
+    return problems
+
+
 # --------------------------------------------------------------------------- helpers
 class Runner:
     def __init__(self, game: Path) -> None:
         self.game = game
         self.dotnet = shutil.which("dotnet")
-        self.env = dict(os.environ)
-        self.env.update(
-            DOTNET_CLI_TELEMETRY_OPTOUT="1",
-            DOTNET_NOLOGO="1",
-            MSBUILDDISABLENODEREUSE="1",
-            DOTNET_CLI_UI_LANGUAGE="en",
-        )
         self._built: tuple[bool, str] | None = None
         self._folder = ""  # where build() put it
 
@@ -395,10 +411,7 @@ class Runner:
         return self.game / "SimTests" / "SimTests.csproj"
 
     def run(self, cmd: list[str], timeout: int = 600) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            cmd, cwd=str(self.game), env=self.env, capture_output=True,
-            text=True, encoding="utf-8", errors="replace", timeout=timeout,
-        )
+        return godot_run.completed(cmd, self.game, timeout)
 
     def build(self) -> tuple[bool, str]:
         """Build SimTests once per invocation, warnings as errors, in a new folder."""
@@ -413,7 +426,7 @@ class Runner:
 
     def simtests(self, *args: str) -> subprocess.CompletedProcess:
         return self.run([self.dotnet, "run", "--no-build", "--artifacts-path", self._folder,
-                         *factory_common.DOTNET_RUN_ALONE, "--project", str(self.csproj), "--", *args])
+                         *factory_common.DOTNET_RUN_ALONE, "--project", str(self.csproj), "--", *args], RULES_LIMIT)
 
 
 # --------------------------------------------------------------------------- controls
@@ -430,6 +443,7 @@ def check_c7(r: Runner) -> tuple[str, str]:
         problems += [f"code that depends on a symbol {p}" for p in conditional(f)]
     for f in sorted((r.game / "Assets").rglob("*.cs")):
         problems += [f"C# 10+ {p}" for p in lint_file(f, CSHARP10)]
+    problems += names_not_for_windows(r.game)
     problems += game_schema.validate_file(r.game / "game.json")
     problems += project_facts.drift(r.game)
 
@@ -456,9 +470,12 @@ def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
         return False, f"GODOT_BIN is Godot {found}, the game is made with {wanted}"
     work = Path(tempfile.mkdtemp(prefix="studio-godot-"))
     try:
-        problem = godot_run.prepare(godot, r.game, work / "game")
+        problem = godot_run.prepare(godot, r.game, work / "game") or godot_run.amiss(godot, r.game, work / "game")
         if problem:
             return False, "godot: " + problem
+        names = godot_names.verdict(work / "game")
+        if names:
+            return False, "godot: " + names
         ok, text = godot_run.boot_test(godot, work / "game", work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -513,6 +530,8 @@ def check_c8(r: Runner, godot: bool) -> tuple[str, str]:
         if not ok:
             return "fail", detail
         parts.append(detail)
+    else:
+        parts.append("not started in Godot")
     return "pass", "; ".join(parts)
 
 
@@ -738,8 +757,8 @@ def main(argv: list[str] | None = None) -> int:
                 status, detail = check_c28(r)
             else:  # an id in NAMES with no branch here must not run some other check under its name
                 raise ValueError(f"no check is wired for {cid}")
-        except subprocess.TimeoutExpired:
-            status, detail = "fail", "timed out"
+        except subprocess.TimeoutExpired as e:
+            status, detail = "fail", f"timed out after {e.timeout:.0f} seconds" + ": a step of the rules may never end" * ("run" in e.cmd)
         except Exception as e:  # a crashing check is a failing check
             status, detail = "fail", f"checker error: {type(e).__name__}: {e}"
         detail = printable(detail)  # the one place a detail passes on its way to the table and the log

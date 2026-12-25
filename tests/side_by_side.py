@@ -5,9 +5,10 @@
 
 `python -m unittest discover -s tests` runs the same tests one after the other. Here each class of
 tests is a program of its own, and so is every single test of the classes that start Godot or dotnet
-again and again (ONE_BY_ONE), because those take most of the time. At the end it says how many ran,
-which failed, and which were left out for what reason. Exit 0 only when every test could be loaded
-and none failed. On GitHub what failed also stands on the page of the run.
+again and again (ONE_BY_ONE), because those take most of the time. What fails is shown when it has
+failed, and every minute it says what is at work. At the end it says how many ran, which failed, and
+which were left out for what reason. Exit 0 only when every test could be loaded and none failed. On
+GitHub what failed also stands on the page of the run.
 Python stdlib only.
 """
 import argparse
@@ -16,14 +17,16 @@ import collections
 import concurrent.futures
 import os
 import re
-import subprocess
 import sys
 import time
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
-ONE_BY_ONE = ("CheckRunTests", "GodotRunTests")
-LIMIT = 1800  # seconds for one program
+sys.path.insert(0, str(TESTS.parent / "tools"))
+import godot_run  # noqa: E402
+
+ONE_BY_ONE = ("CheckRunTests", "GodotRunTests", "RealDotnetTests")
+LIMIT = 1200  # seconds for one program; on GitHub's Windows machine LandTests may need half of it
 LIST = """import unittest
 def walk(suite):
     for test in suite:
@@ -34,14 +37,9 @@ NOT_LOADED = "unittest.loader._FailedTest"
 
 
 def run(cmd, limit):
-    """(exit code, what it said). The exit code is None when the time limit ended it."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("STUDIO_")}
-    try:
-        ran = subprocess.run(cmd, cwd=TESTS, env=dict(env, PYTHONDONTWRITEBYTECODE="1"), stdin=subprocess.DEVNULL,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=limit)
-    except subprocess.TimeoutExpired as e:
-        return None, (e.stdout or b"").decode("utf-8", "replace") + "\nended by the time limit"
-    return ran.returncode, ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
+    """(exit code, what it said). The exit code is None when the time limit ended it, with everything that it had started."""
+    ran = godot_run.run(cmd, TESTS, limit)
+    return ran.code, "\n".join([ran.out.rstrip(), ran.err.rstrip()] + ["ended by the time limit"] * (ran.code is None))
 
 
 def annotate(kind, title, text):
@@ -55,8 +53,9 @@ def main(argv=None):
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 2, help="how many programs at once")
     ap.add_argument("--only", default="", help="only tests whose name contains this")
     args = ap.parse_args(argv)
-    for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8", errors="replace")  # what a test prints may not fit the console's code page
+    for name in [name for name in os.environ if name.startswith("STUDIO_")]:
+        del os.environ[name]
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     began = time.monotonic()
     code, said = run([sys.executable, "-c", LIST], 300)
     ids = [line.strip() for line in said.split("\n") if re.fullmatch(r"\w+(\.\w+)+", line.strip())]
@@ -74,24 +73,34 @@ def main(argv=None):
             of = test.rsplit(".", 1)[0]
             groups.setdefault(test if of.rsplit(".", 1)[-1] in ONE_BY_ONE else of, []).append(test)
     order = sorted(groups, key=lambda name: name.split(".")[1] not in ONE_BY_ONE)  # the long ones first
-    ran, left_out, slowest = 0, collections.Counter(), []
+    ran, left_out, slowest, at_work, told = 0, collections.Counter(), [], [], began
 
     def one(name):
+        at_work.append(name)
         started = time.monotonic()
-        return (name, *run([sys.executable, "-m", "unittest", "-v", *groups[name]], LIMIT), time.monotonic() - started)
+        result = run([sys.executable, "-m", "unittest", "-v", *groups[name]], LIMIT)
+        at_work.remove(name)
+        return (name, *result, time.monotonic() - started)
 
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
-        for name, code, said, seconds in pool.map(one, order):
-            count = re.search(r"^Ran (\d+) tests? in", said, re.M)
-            ran += int(count.group(1)) if count else 0
-            left_out.update(ast.literal_eval(m.group(1)) for m in re.finditer(r" \.\.\. skipped ('.*'|\".*\")$", said, re.M))
-            slowest.append((seconds, name))
-            if code != 0:
-                failed.append(name)
-                tail = "\n".join(said.rstrip().split("\n")[-60:])
-                print("=== FAILED: %s (%s, %.0f s)\n%s" % (name, "time limit" if code is None else "exit %d" % code, seconds, tail), flush=True)
-                if len(failed) < 10:
-                    annotate("error", name, tail[-3000:])
+        waiting = {pool.submit(one, name) for name in order}
+        while waiting:
+            ended, waiting = concurrent.futures.wait(waiting, 60, concurrent.futures.FIRST_COMPLETED)
+            for name, code, said, seconds in (each.result() for each in ended):
+                count = re.search(r"^Ran (\d+) tests? in", said, re.M)
+                ran += int(count.group(1)) if count else 0
+                left_out.update(ast.literal_eval(m.group(1)) for m in re.finditer(r" \.\.\. skipped ('.*'|\".*\")$", said, re.M))
+                slowest.append((seconds, name))
+                if code != 0:
+                    failed.append(name)
+                    tail = "\n".join(said.rstrip().split("\n")[-60:])
+                    print("=== FAILED: %s (%s, %.0f s)\n%s" % (name, "time limit" if code is None else "exit %d" % code, seconds, tail), flush=True)
+                    if len(failed) < 10:
+                        annotate("error", name, tail[-3000:])
+            if waiting and time.monotonic() - told >= 60:
+                told = time.monotonic()
+                print("after %.0f s: %d tests ran, %d programs of tests still to end; at work: %s" % (
+                    told - began, ran, len(waiting), ", ".join(at_work)), flush=True)
     text = "%d tests ran in %.0f seconds, %d left out, %d programs of tests failed" % (ran, time.monotonic() - began, sum(left_out.values()), len(failed))
     lines = [text] + ["left out %d: %s" % (n, why) for why, n in left_out.most_common()]
     lines += ["failed: " + name for name in failed]

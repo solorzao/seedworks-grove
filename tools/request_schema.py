@@ -8,6 +8,11 @@ A request records what a person asked for in their own words, the engine feature
 answer it, the alternatives ruled out, and how each outcome will be verified. A draft may
 be incomplete; an approved request must be complete.
 
+`request.py approve` keeps in the record what the person said yes to: `approved_content`, the
+digest of APPROVED_FIELDS. An approved request without it, or with another content by now, has
+nobody's yes behind it: that is all that is said about it, and no tickets are made for it. The
+digest catches a status written by hand and a careless edit. It is not a signature.
+
 Only an approved request is held to its tickets: it must list at least one, every ticket it
 lists must exist and point back at it, and every `done_when` outcome must still be in the
 "Acceptance criteria" of one of them. A superseded or rejected request keeps its `tickets`
@@ -16,24 +21,38 @@ ever. A broken link or a missing outcome has a way out with tools/request.py alo
 `tickets <id>` repairs an approved request, and approving a request that supersedes it
 retires it. Only a ticket that names a request which does not exist is mended by hand.
 
+Tickets are made for an approved request only. So a draft that has some was written over after
+the yes, and one of a rejected or a superseded request that is neither done nor blocked is work
+that nobody wants any more: both are reported.
+
 A request may carry `part`, the id of the part of the game map it works on (see
 catalog/game-map.json). It is optional and is left out when there is none. Only its form is
 checked here; that the part is on the map is checked by tools/request.py before approval and
 by check C28.
 
 Request records are written by a person or an agent, so nothing here raises on a wrong
-shape: the validators return problems and the loaders return a safe value.
+shape: the validators return problems and the loaders return a safe value. A file that is
+there and cannot be used is reported once, and nothing is said about what points at it.
 
 Python stdlib only.
 """
 import json
+import re
+import unicodedata
 from pathlib import Path
 
 import catalog_schema
+import factory_common
 import records
 
 STATUSES = ("draft", "approved", "rejected", "superseded")
 UNCATALOGUED = "uncatalogued"
+# What a person says yes to: all that a record says but its state (status, tickets) and its label for the map (part).
+APPROVED_FIELDS = ("id", "ask", "goal", "topic", "engine", "facts", "answers", "choice", "ruled_out", "done_when",
+                   "supersedes")
+NOT_PLAIN = "must be plain text: it holds a character that cannot be shown"
+# Lines that git writes into a file when it cannot put two versions of it together.
+_MERGE_MARK = re.compile(r"^(?:<{7}|>{7}) ", re.M)
 
 
 def _text(value):
@@ -72,6 +91,8 @@ def validate(req):
     if not approved:
         return problems
 
+    if _text(req.get("ask")) and holds_controls(req["ask"]):
+        problems.append("'ask' " + NOT_PLAIN)
     for field in ("goal", "topic"):
         if not _text(req.get(field)):
             problems.append("'%s' must be a non-empty string" % field)
@@ -91,6 +112,8 @@ def validate(req):
         choice = {}
     if not _pairs(req.get("ruled_out"), "technique", "reason", allow_empty=True):
         problems.append("'ruled_out' must be a list of {technique, reason}")
+    elif any(holds_controls(r["technique"]) or holds_controls(r["reason"]) for r in req["ruled_out"]):
+        problems.append("'ruled_out' " + NOT_PLAIN)
     done = req.get("done_when")
     done_problems = catalog_schema.validate_checks(done, "done_when")
     problems += ["'done_when' " + p[len("done_when "):] if p.startswith("done_when ") else p for p in done_problems]
@@ -101,12 +124,43 @@ def validate(req):
     return problems
 
 
+def content_digest(req):
+    """The digest of what the person approves (APPROVED_FIELDS), or None when it cannot be written as JSON.
+
+    `request.py approve` stores it as `approved_content`. How the record is laid out in its file does not change it.
+    """
+    try:
+        return records.fingerprint({field: req.get(field) for field in APPROVED_FIELDS})
+    except (TypeError, ValueError, RecursionError):
+        return None
+
+
+def approval_fault(req):
+    """Why nobody's yes stands behind a request that says it is approved, or None when one does.
+
+    Only call this on an approved record that passed `validate`. One fault gives one message.
+    """
+    kept = req.get("approved_content")
+    if kept is None:
+        return ("says that it is approved, but `request.py approve` did not write that: set its status back to "
+                "\"draft\" and let the person decide")
+    if kept != content_digest(req):
+        return ("was changed after the person approved it: put it back as it was, or let the person approve a new "
+                "request that supersedes it")
+    return None
+
+
+def holds_controls(text):
+    """True when text holds a character that nobody can see and that is no space or line break."""
+    return any(unicodedata.category(c) == "Cc" and not c.isspace() for c in text)
+
+
 def _outcome_problems(done):
     """Problems with how the outcomes of a well-formed done_when list are worded.
 
     Each outcome is written into a ticket as one line and looked for there again (C25), so
-    it must be one line, must not open or close a comment (the ticket would hide it), and
-    must not read the same as another outcome of the request.
+    it must be one line, must not open or close a comment (the ticket would hide it), must hold
+    no character that nobody can see, and must not read the same as another outcome of the request.
     """
     problems = []
     for i, entry in enumerate(done):
@@ -114,9 +168,14 @@ def _outcome_problems(done):
             if any(mark in entry[field] for mark in records.COMMENT_MARKS):
                 problems.append("done_when[%d]: '%s' must not contain '<!--' or '-->'; say it without those "
                                 "characters" % (i, field))
+            if holds_controls(entry[field]):
+                problems.append("done_when[%d]: '%s' %s" % (i, field, NOT_PLAIN))
         if len(entry["outcome"].strip().splitlines()) != 1:
             problems.append("done_when[%d]: 'outcome' must be a single line" % i)
-        twin = next((j for j in range(i) if records.same_criterion(done[j], entry)), None)
+        if holds_controls(entry["outcome"]):
+            continue  # reported above; what it reads like in a ticket cannot be told
+        twin = next((j for j in range(i) if not holds_controls(done[j]["outcome"])
+                     and records.same_criterion(done[j], entry)), None)
         if twin is not None:
             problems.append("done_when[%d]: 'outcome' cannot be told apart from done_when[%d]'s in a ticket; "
                             "word one of them differently" % (i, twin))
@@ -132,6 +191,10 @@ def _catalog_technique(req, catalog_root):
         return None, "'topic' and 'engine.name' must be text before the catalog can be checked"
     data = catalog_schema.load_topic(name, topic, catalog_root)
     if data is None:
+        root = Path(catalog_root or catalog_schema.CATALOG_ROOT)
+        if catalog_schema._slug(name) and catalog_schema._slug(topic) and (root / name / (topic + ".json")).exists():
+            return None, ("catalog/%s/%s.json cannot be read, and has to be mended before anything can be chosen from it"
+                          % (name, topic))
         return None, "topic '%s' is not in the %s catalog (use '%s' when that is intended)" % (topic, name, UNCATALOGUED)
     choice = req.get("choice")
     technique = choice.get("technique") if isinstance(choice, dict) else None
@@ -219,12 +282,32 @@ def path_for(game_dir, rid):
     return Path(game_dir) / "requests" / ("%s.json" % rid)
 
 
+def not_json(path, error):
+    """What to say of a request file that is no JSON: where it is damaged, and what puts it right."""
+    try:
+        merged = _MERGE_MARK.search(records.read_text(path)) is not None
+    except OSError:
+        merged = False
+    if merged:
+        return ("not valid JSON: git could not put two versions of it together and wrote both into it; keep one of "
+                "them and take out the lines that begin with <<<<<<<, ======= and >>>>>>>")
+    return "not valid JSON: %s; put that place right, or take the last good version from git" % error
+
+
 def _read(path):
     """Return (parsed JSON, None), or (None, why the file could not be used)."""
     value, _, error = records.read_json(path)
     if error is None:
         return value, None
-    return None, ("cannot read: %s" if isinstance(error, OSError) else "not valid JSON: %s") % error
+    return None, "cannot read: %s" % error if isinstance(error, OSError) else not_json(path, error)
+
+
+def request_ids(game_dir):
+    """The id of every request that has a file, whether that file can be used or not, in order."""
+    try:
+        return sorted(p.stem for p in (Path(game_dir) / "requests").glob("R-*.json") if records.is_request_id(p.stem))
+    except OSError:
+        return []
 
 
 def load_all(game_dir):
@@ -258,7 +341,13 @@ def read_tickets(game_dir):
     """Every ticket file of a game: {ticket id: its text, or the OSError that stopped the read}.
 
     Only a file named as a ticket id is a ticket; "T-0001 copy.md" or "T-1.md" is not read.
+
+    In a ticket's copy the tickets lie as they were committed, and the stage of each is kept in the game's own folder. So the
+    stage is taken from there, or a check could fail in the copy over a ticket that is long done. One that is done in the copy
+    stays done: when it was opened again since, the copy's map still has its part marked done, and rightly so. What a landing
+    writes below the copy's .studio/ to check it has the right stages already (tools/worktree.py).
     """
+    own = None if ".studio" in Path(game_dir).resolve().parts else factory_common.own_game(game_dir)
     try:
         paths = sorted((Path(game_dir) / "tickets").glob("T-*.md"), key=lambda p: p.name)
     except OSError:
@@ -271,7 +360,55 @@ def read_tickets(game_dir):
             tickets[path.stem] = records.read_text(path)
         except OSError as e:
             tickets[path.stem] = e
+            continue
+        if own and records.split_front_matter(tickets[path.stem])[0].get("stage") != "done":
+            try:
+                stage = records.split_front_matter(records.read_text(own / "tickets" / path.name))[0].get("stage")
+            except OSError:  # it is not there, or no longer
+                continue
+            tickets[path.stem] = stage and records.set_front_matter(tickets[path.stem], "stage", stage) or tickets[path.stem]
     return tickets
+
+
+def tickets_of(rid, tickets, requests=None, unfinished=False):
+    """The ids of the tickets that were made for one request, of read_tickets' answer.
+
+    A ticket that names a second request too may have been made for that one. It counts only when that one is in
+    `requests` ({id: request}) and is not approved. `unfinished`: only those that are neither done nor blocked.
+    """
+    from ticket import FINISHED_STAGES  # here, not at the top, so that ticket.py can ask this module
+    found = []
+    for tid, text in tickets.items():
+        refs = records.request_refs(text) if isinstance(text, str) else []
+        others = [(requests or {}).get(ref) for ref in refs if ref != rid]
+        if rid in refs and all(other is not None and other.get("status") != "approved" for other in others):
+            stage = records.split_front_matter(text)[0].get("stage", "backlog")
+            if not unfinished or stage not in FINISHED_STAGES + ("blocked",):
+                found.append(tid)
+    return found
+
+
+def written_over(rid, tids):
+    """What is wrong with a draft that has tickets: an approved request was changed in place."""
+    return ("tickets were made for it already (%s), so it was approved once and then written over; put "
+            "requests/%s.json back as it was, or reject it, move its tickets to blocked and write a new request"
+            % (", ".join(tids), rid))
+
+
+def _left_over(rid, tickets, requests):
+    """Problems with the tickets of a request that is not approved: none, or one message."""
+    status = requests[rid].get("status")
+    by = next((other for other, req in requests.items()
+               if req.get("status") == "approved" and req.get("supersedes") == rid), None)
+    if by and status != "superseded":
+        return []  # the way out is the one that is named for that request: `tickets <by>` retires this one
+    if status == "draft":
+        tids = tickets_of(rid, tickets, requests)
+        return ["%s: is a draft, but %s" % (rid, written_over(rid, tids))] if tids else []
+    tids = tickets_of(rid, tickets, requests, unfinished=True) if status in ("rejected", "superseded") else []
+    return ["%s: is %s, but still has open tickets (%s); %s"
+            % (rid, status, ", ".join(tids), "run `request.py tickets %s` to block them" % by if by else
+               "move them to blocked with tools/ticket.py")] if tids else []
 
 
 def uncovered_outcomes(req, ticket_texts):
@@ -292,10 +429,14 @@ def validate_game(game_dir, catalog_root=None):
     An approved request and its tickets must point at each other: each ticket's request_ref
     names the request, and the request's 'tickets' lists the ticket. It must list at least
     one, and together they must still carry every done_when outcome. A request that is not
-    approved is not held to its tickets. One fault gives one message.
+    approved is not held to its tickets, but nobody may be at work for it. One fault gives one
+    message: a file that cannot be read, or an approval that nobody gave, is all that is said
+    about that request and about what points at it.
     """
     game_dir = Path(game_dir)
     requests, problems = load_all(game_dir)
+    damaged = set(request_ids(game_dir)) - set(requests)
+    unsettled = set()  # approved requests without anybody's yes
     tickets = read_tickets(game_dir)
     # refs_of[tid] is None when the ticket could not be read
     refs_of = {tid: None if isinstance(text, OSError) else records.request_refs(text)
@@ -305,13 +446,21 @@ def validate_game(game_dir, catalog_root=None):
     claimed_elsewhere = set()  # tickets already reported as listed by a request they do not name
     for rid, req in requests.items():
         approved = req.get("status") == "approved"
+        complete = approved and not validate(req)
+        fault = approval_fault(req) if complete else None
+        if fault:
+            unsettled.add(rid)
+            problems.append("%s: %s" % (rid, fault))
+            continue
+        problems += _left_over(rid, tickets, requests)
         listed = req.get("tickets")
         linked = True  # every listed ticket exists and points back
         for tid in listed if approved and isinstance(listed, list) else []:
             if not isinstance(tid, str):
                 continue
             if tid not in refs_of:
-                problems.append("%s: ticket %s does not exist" % (rid, tid))
+                problems.append("%s: ticket %s does not exist; run `request.py tickets %s` to put its list right"
+                                % (rid, tid, rid))
                 linked = False
                 continue
             refs = refs_of[tid]
@@ -322,20 +471,22 @@ def validate_game(game_dir, catalog_root=None):
             # reported below, once.
             if refs is None or not all(ref in requests for ref in refs):
                 continue
-            problems.append("%s: lists ticket %s, but %s has %s"
-                            % (rid, tid, tid, "request_ref " + ", ".join(refs) if refs else "no request_ref"))
+            problems.append("%s: lists ticket %s, but %s has %s; run `request.py tickets %s` to put its list right"
+                            % (rid, tid, tid, "request_ref " + ", ".join(refs) if refs else "no request_ref", rid))
             claimed_elsewhere.add(tid)
         sup = req.get("supersedes")
-        if records.is_request_id(sup):
+        if records.is_request_id(sup) and sup != rid:
             # A superseded or rejected request is history: what it named may be gone.
-            if sup not in requests:
+            if sup in damaged:
+                pass  # reported once, as a file that cannot be used
+            elif sup not in requests:
                 if req.get("status") in ("draft", "approved"):
                     problems.append("%s: supersedes %s, which does not exist" % (rid, sup))
             elif approved and requests[sup].get("status") != "superseded":
-                problems.append("%s: supersedes %s, so %s must have status 'superseded'" % (rid, sup, sup))
+                problems.append("%s: supersedes %s, so %s must have status 'superseded'; run `request.py tickets %s` "
+                                "to finish that" % (rid, sup, sup, rid))
         if not approved:
             continue
-        complete = not validate(req)
         if complete:
             problems += ["%s: %s" % (rid, p) for p in catalog_problems(req, catalog_root)]
         if isinstance(listed, list) and not listed:
@@ -349,6 +500,8 @@ def validate_game(game_dir, catalog_root=None):
     problems += ticket_problems
     for tid, refs in refs_of.items():
         for ref in refs or []:
+            if ref in damaged or ref in unsettled:
+                continue
             if not records.is_request_id(ref):
                 problems.append("%s: request_ref '%s' must look like R-0001" % (tid, ref))
             elif ref not in requests:
