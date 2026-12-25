@@ -2875,22 +2875,21 @@ class WorkedExampleTests(ToolBase):
     written by hand, and so is the game's view that it speaks of."""
 
     GAME = "games/feel-test"
-    GIT = dict(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
-               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
 
     def setUp(self):
         """The game lies in the studio, and both are in git: the examples also save what was decided."""
         super().setUp()
         del os.environ["STUDIO_EVENTS"]  # the log lies where the examples say it does
         shutil.copy(REPO / ".gitignore", self.root)
-        shutil.move(self.game, self.root / self.GAME)
-        self.game = self.root / self.GAME
+        (self.root / "games").mkdir()
+        self.game = Path(shutil.move(self.game, self.root / self.GAME))
         self.rdir = self.game / "requests"
         for words in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "a new game"]):
             self.git(*words)
 
     def git(self, *words):
-        done = subprocess.run(["git", *words], cwd=self.root, env=dict(self.env, **self.GIT), capture_output=True, encoding="utf-8")
+        done = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *words],
+                              cwd=self.root, env=self.env, capture_output=True, encoding="utf-8")
         self.assertEqual(done.returncode, 0, (words, done.stderr))
         return done.stdout
     ASKED = {"R-0001": "weakest-machine", "R-0002": "world-size", "R-0003": "how-strong"}  # the one question out of the catalog
