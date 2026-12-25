@@ -9,7 +9,7 @@
     "playtest": "Someone plays the game on purpose to judge it, while you watch what they do. That someone can be you.",
     "first playable version": "The roughest form of the game you can actually play, with plain shapes and no sound.",
     "placeholder": "A plain stand-in, such as a grey box or a beep, used until the real picture or sound is made.",
-    "build": "A copy of the game packed so it runs on a computer without the tools used to make it.",
+    "build": "A copy of the game packed so it runs on a computer without the tools used to make it. Windows, Mac and Linux each need their own.",
     "kill criteria": "The signs, written down before building starts, that mean the idea should be changed or dropped. The map says \"signs to stop\".",
     "controller": "A handheld game pad with sticks and buttons, plugged into the computer. Also called a gamepad.",
     "gamepad": "Another word for a controller.",
@@ -52,7 +52,7 @@
     {
       "id": "release",
       "title": "Finished and ready to give to other people",
-      "leaves_out": "This stage leaves for after release: sending fixed versions to people who already have the game, selling it, playing on phones or inside a web browser, and other languages."
+      "leaves_out": "This stage leaves for after release: sending fixed versions to people who already have the game, selling it, and other languages. Playing on a phone or inside a web browser is not among them: the studio makes games for Windows, Mac and Linux computers only."
     }
   ],
   "parts": [
@@ -114,13 +114,13 @@
       "id": "size-and-platform",
       "stage": "concept",
       "title": "How big it is and what it is played on",
-      "what": "Three limits, set before anything is built. One: how big the game is and how long you will spend on it, such as \"one screen, one kind of round, two weekends\". Two: the computer it runs on, such as a Windows PC. Three: what the player holds, which is keyboard, mouse or controller. A short list of what the game will not have belongs here too. This part stops at setting the limits. What you do if you go past them belongs to the part \"Signs to stop if it is not working\".",
+      "what": "Three limits, set before anything is built. One: how big the game is and how long you will spend on it, such as \"one screen, one kind of round, two weekends\". Two: the kind of computer it runs on, which is Windows, Mac or Linux. The studio makes no games for phones, tablets or web pages. Three: what the player holds, which is keyboard, mouse or controller. A short list of what the game will not have belongs here too. This part stops at setting the limits. What you do if you go past them belongs to the part \"Signs to stop if it is not working\".",
       "why": "A game with no size limit grows until it is never finished. The computer and the way it is played change how almost everything is built, so changing them later means redoing work.",
       "enough": "Your concept note names a size limit, a time limit, one computer and one way to play. Look at each and ask: could I tell, by looking at the finished game, whether it stayed inside this? \"Small\" fails that test. \"One screen and no levels\" passes. It is enough when all four pass and at least one thing is listed as left out.",
       "starter_questions": [
         "How much time do you want to give this game before you can play all of it: a weekend, two weekends, a month?",
         "Does the whole game fit on one screen, or does the view move or change to other places?",
-        "What computer will it be played on? If it is the one you are using now, say so.",
+        "What kind of computer will it be played on: Windows, Mac or Linux? If it is the kind you are using now, say so. This studio cannot make a game for a phone, a tablet or a web page.",
         "What does the player hold: keyboard, mouse, or a controller? Pick one to start with.",
         "Name two things this game will not have, such as a story, levels, or play over the internet."
       ],
@@ -438,15 +438,15 @@
       "id": "installable-build",
       "stage": "release",
       "title": "A copy of the game other people can install, with a version number and credits",
-      "what": "A build is one package of the game that someone else can download and start on their own computer. They do not need any of the programs that were used to make the game. The build shows a version number, such as 1.0. It has a credits screen that names who made the game and whose art, sound, music or fonts it uses. A short list of steps for installing, starting, quitting and removing the game comes with it. This part covers the package, the steps, the version number, the credits and the right to use borrowed pieces. Listing what is still wrong belongs to the part \"Known problems written down\".",
+      "what": "A build is one package of the game that someone else can download and start on their own computer. They do not need any of the programs that were used to make the game. One build fits one kind of computer: a build for Windows does not start on a Mac or on Linux. The build shows a version number, such as 1.0. It has a credits screen that names who made the game and whose art, sound, music or fonts it uses. Every build also carries free programs made by others, for example the one that draws the picture. Their rules ask for a text with their names and conditions beside each copy, and the studio puts it there. A short list of steps for installing, starting, quitting and removing the game comes with it. This part covers the package, the steps, the version number, the credits and the right to use borrowed pieces. Listing what is still wrong belongs to the part \"Known problems written down\".",
       "why": "Without it, nobody but you can play the game. Without a version number you cannot tell which copy a problem report is about. Art, sound, music and fonts made by others come with rules. Some must be named in the credits, and some may not be used at all. If you do not know the rules for a piece, we check before release.",
-      "enough": "Someone else installed and started the game on a computer that has never been used to make games, using only the short written list of steps that comes with the game. If their computer showed a safety warning, the steps say what to do. On that installed copy, one round was played from start to end without the game closing by itself, and the player could quit the game from inside it. The version number can be seen in the game. The credits name every person who worked on it and every piece of art, sound, music or font that came from somewhere else. For each such piece the studio shows you where it came from and what its rules say in plain words, and you agree it may be used. A piece whose rules nobody can find is taken out. If you have no second computer or second person, say so. We install it in a fresh folder on yours and write that on the known problems list.",
+      "enough": "Someone else installed and started the game on a computer that has never been used to make games, using only the short written list of steps that comes with the game. If their computer showed a safety warning, or did not start the game at first, the steps say what to do. On that installed copy, one round was played from start to end without the game closing by itself, and the player could quit the game from inside it. The version number can be seen in the game. The credits name every person who worked on it and every piece of art, sound, music or font that came from somewhere else. For each such piece the studio shows you where it came from and what its rules say in plain words, and you agree it may be used. A piece whose rules nobody can find is taken out. The text about the free programs can be read in the credits or in a file beside the game. If you give out builds for more than one kind of computer, all of this holds for each of them. If you have no second computer or second person, say so. We install it in a fresh folder on yours and write that on the known problems list, together with every kind of computer the game was not tried on.",
       "starter_questions": [
+        "What kind of computer do the people have who will get it: Windows, Mac or Linux? If you already said this at an earlier stage, we show your answer and you only confirm it. Each further kind needs a build of its own, and someone who tries it on such a computer.",
         "How will people get it: a file you send them, or a web page where they download it? If you want a page, we will suggest one.",
-        "What should the game be called on the file and on the download page, and can you describe it in one sentence?",
+        "What should the game be called on the file and on the download page, and can you describe it in one sentence? The first release is usually called 1.0, and each later fix raises the number (1.1, 1.2). If you want another number, say so.",
         "Who worked on the game, and how should each name appear in the credits?",
-        "For each piece of art, sound, music or font that came from somewhere else, where did you get it, and did that place say how it may be used? If you do not know, we check before release.",
-        "The first release is usually called 1.0, and each later fix raises the number (1.1, 1.2). Is 1.0 fine?"
+        "For each piece of art, sound, music or font that came from somewhere else, where did you get it, and did that place say how it may be used? If you do not know, we check before release."
       ],
       "guides": [],
       "often_not_needed_when": "Skip this if the game was made only to learn and nobody else will ever install it."

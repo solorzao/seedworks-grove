@@ -115,7 +115,9 @@ game. Some name a list in `docs/design.md` or `docs/direction.md`. Those two fil
 person's and nobody in the studio writes in them: the list is shown in the conversation and
 the person pastes it in. Never write it there yourself, and never say that the studio will.
 The first time you give a line that tells them to play, say first how the game is started:
-"To start the game, type /playtest and the studio opens it for you." If nothing can be played yet (no part
+"To start the game, type /playtest and the studio opens it for you." In a cloud session
+nothing can open on their screen; say there: "To start the game, type /playtest and the studio
+tells you how to start it on your own computer." If nothing can be played yet (no part
 of the second stage is `work finished` or `done for this stage`), say that instead: there is
 nothing to start yet, and this is what they will check once the work is finished. Say "the
 game as it is now". Use "build" only for the packed copy other people install, with its
@@ -147,7 +149,8 @@ compose them, tidy them or add to them.
 Tell them, in plain words:
 
 - where the file is: in the game's folder, with the path written out, for example
-  `<game>/docs/concept.md`. Call it by its line in `words` when it has one ("concept note");
+  `<game>/docs/concept.md`. When the path begins with `games/`, say that this folder is in the
+  studio's folder. Call the file by its line in `words` when it has one ("concept note");
 - what a heading is: a line in that file that starts with `## `, such as `## Hook`. Their
   answer goes under that line. The line in `<!-- -->` below it is only a hint and may be
   deleted;
@@ -159,7 +162,8 @@ Tell them, in plain words:
 Then ask one question, with its answers named: "Will you write it yourself, shall I open the
 file for you, or shall I ask you a few questions and write your answers in? Say 'I will
 write it', 'open it' or 'ask me'." A bare "yes" names none of the three: ask once which
-they mean.
+they mean. In a cloud session nothing can open on their screen: leave "open it" out, here and
+in what you tell them above.
 
 - **"I will write it".** Say: "Tell me when it is written." Change nothing.
 - **"Open it".** Open the file in the computer's text editor (on Windows:
@@ -386,7 +390,7 @@ the line.
 | `BLOCKED [C28] ... menus is not marked as needed (it is "decide later"); mark it needed first` (also `"not needed"`) | only a needed part can be done | ask whether the game needs it first |
 | `BLOCKED [C28] ... controls still has open work (R-0001); finish it or close it first` (more than one id is listed with commas) | a request or work item for this part is not finished | tell the person which, in plain words; it can be marked when that work is finished or set aside. Only an unfinished request (`status` `draft`) can be set aside, and only on the person's word: see "Any other part", step 1 |
 | `BLOCKED [C28] ... idea is marked done for the concept stage; reopen it before changing whether the game needs it` | a done part cannot be set to not needed or to decide later | ask whether they want to reopen it |
-| `BLOCKED [C3] ... role 'builder' may not edit game-map.json (...)` | this session runs as the builder | stop; the map is walked in the person's own session |
+| `BLOCKED [C3] ... role 'builder' may not edit game-map.json (...)` | the builder ran this command | stop; the map is walked in the person's own conversation |
 | `STOP this game's map cannot be used: game-map.json: part 'sound': is not a part of the studio map; the person deletes this entry by hand, or renames it to the part's new id (python tools/game_map.py affected lists every one)` | the studio's list no longer has a part this game still names: it was removed or renamed there | tell the person in plain words which entry it is, and that nothing mends it for them: they delete that entry from `<game>/game-map.json` themselves, or rename it to the part's new id. Never edit the file for them. `python tools/game_map.py affected` lists every game and record that still names such a part |
 | `STOP the studio's game map cannot be used: ...` / any other `STOP this game's map cannot be used: ...` | one of the two files is broken | not yours to repair by hand: tell the person what the line says |
 | `PROBLEM ...` lines from `python tools/game_map.py check --project-dir <game>`, or `game map ok (...)` | what the studio's check C28 would report | a problem in the game's file or in a label is not yours to repair by hand: tell the person what the line says |
