@@ -23,7 +23,8 @@ throwaway studio. It is not tried again here: each run costs money.
   Wine). PowerShell's `cd` in turn does not find a folder with [ ] in its name, and then every call is blocked.
 - The matcher Bash|PowerShell catches the tool Monitor too; its command comes as one of Bash. A call that failed is
   told as PostToolUseFailure and not as PostToolUse, and one that was refused only by PostToolBatch, which comes when all
-  calls made at the same time are over.
+  calls made at the same time are over. An event that the program does not know is passed over, and the rest of the
+  settings still counts.
 - A deny rule for Edit holds for every edit tool and for what a shell command plainly writes, moves, copies or deletes (>, >>,
   tee, sed -i, cp, mv, rm, Set-Content), whatever the case of the letters, and also where no hook runs. For the edit tools
   it speaks before the hook: the agent reads "File is in a directory that is denied by your permission settings", and
