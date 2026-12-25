@@ -244,6 +244,11 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("\n.game:focus-visible, .front:focus-visible { outline-offset: -4px; }", self.page)
         self.assertIn("\n.game:focus-visible { border-radius: var(--r-lg); }", self.page)
 
+    def test_a_game_that_is_chosen_stays_under_the_hand(self):
+        """The rows of the game above it go, and that is a third of a window. Its name stood above the edge then."""
+        self.assertIn("      line.dataset.line = g.slug;", self.page)
+        self.assertIn('lines.find((n) => n.matches(".open:hover") || n.querySelector("[data-key]:hover")) || (inUse && lines.find((n) => n.contains(document.activeElement)))', self.page)
+
     def test_what_has_the_focus_does_not_lie_under_the_foot_of_the_card(self):
         """The foot lies over the page, and with larger letters it is higher. The browser keeps as much of the page free as
         the style says, and the style knows it from the foot of the one card that is open."""

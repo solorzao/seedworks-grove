@@ -2520,11 +2520,13 @@ section("games", () => ({ games: studio.games.map((g) => ({ ...g, hint: hint(g) 
     d.games.map((g) => {
       const at = g.slug === d.selected, b = button("game", "game/" + g.slug, () => goTo(g.slug), treeOf(g.slug, true), el("span", "game-name f clamp", g.title), pips(g), el("span", "game-hint", [g.hint.stage, g.hint.more].filter(Boolean).join(". "), g.hint.hurt ? el("span", "hurts", icon("i-warn", 14), g.hint.hurt) : null));
       b.setAttribute("aria-pressed", String(at));
-      return el("li", "plot" + (at ? " at" : ""), b, at ? [el("ul", "fronts", d.fronts.map(([id, cls, text]) => {
+      const line = el("li", "plot" + (at ? " at" : ""), b, at ? [el("ul", "fronts", d.fronts.map(([id, cls, text]) => {
         const f = button("front", "front/" + id, (e) => openDrawer(e.currentTarget, g.slug, id), el("b", "", TABS[id]), el("span", cls, cls === "on" ? el("i", "dot") : cls === "bad" ? icon("i-warn", 14) : null, text), icon("i-chev", 14));
         f.setAttribute("aria-haspopup", "dialog");
         return el("li", "", f);
       })), g.problem ? null : el("div", "play", commandButton("btn small", "play", "Play the game", "play", g.slug))] : null);
+      line.dataset.line = g.slug;  // it keeps its place under the hand while the rows of the game above it go: see reading()
+      return line;
     }),
     d.broken || !d.games.length ? null : el("li", "", button("new-game", "new-game", (e) => commandPanel("new-game", e.currentTarget), icon("i-plus"), "Start a new game"))),
   d.games.length || d.broken ? null : el("p", "soft small", "Every game that you start gets a tree here."),
