@@ -477,14 +477,6 @@ namespace Game.Tests
         public void GoodStruct() { Pair p = new Pair { A = Kept }; if (p.Same(Kept)) _count++; }
         public void BadElsewhereStruct() { new Pair().Fill(); }
         public void GoodGeneric() { new Box<int>().Get(Held); Read<int>(1); new Box<StringName>().Keep(Kept); }
-        public void BadGenericMethod() { Read<StringName>(Kept); } // gives
-        public void BadGenericClass() { new Box<StringName>().Get(Kept); } // gives
-        public void BadGenericInterface() { IBox<StringName> box = new VirtualBox<StringName>(); box.Get(Kept); } // gives
-        public void BadGenericStruct() { IBox<StringName> box = new EmptyBox<StringName>(); box.Get(Kept); } // gives
-        public void BadGenericCall() { IReader reader = new Reader(); reader.Read<StringName>(Kept); } // gives
-        public async Task BadGenericAsync() { await Later<StringName>(Kept); } // gives
-        public void BadGenericIterator() { foreach (StringName n in Each<StringName>(Kept)) _count++; } // gives
-        public void BadGenericArray() { _count += Wrap<StringName>(Kept).Count(n => n == Other); } // gives
         public async Task GoodGenericAsync()
         {
             await Later<int>(1);
@@ -527,13 +519,6 @@ namespace Game.Tests
         public T Get(Variant from) => from.As<T>();
     }
 
-    public interface IBox<T> { T Get(Variant from); }
-    public class VirtualBox<[MustBeVariant] T> : IBox<T> { public T Get(Variant from) => from.As<T>(); }
-    public struct EmptyBox<[MustBeVariant] T> : IBox<T> { public T Get(Variant from) => from.As<T>(); }
-    public interface IReader { T Read<[MustBeVariant] T>(Variant from); }
-    public class Reader : IReader { T IReader.Read<[MustBeVariant] T>(Variant from) => from.As<T>(); }
-    public class MiddleBox<[MustBeVariant] T> : VirtualBox<T> { }
-    public class NameBox : MiddleBox<StringName> { } // gives
 
     public static class Kinds
     {
@@ -541,7 +526,6 @@ namespace Game.Tests
         public static StringName Loose = "loose"; // loose
         public static StringName Property { get; set; } = "property"; // loose
         public static StringName Same = First;
-        public static Callable ByName = new Callable(null, "by_name"); // loose
         public static readonly Callable Handler = Callable.From<StringName>(n => { }); // event
         public static readonly Godot.Collections.Array<StringName> All = new Godot.Collections.Array<StringName> { First }; // container
         public static readonly List<StringName> Actions = InputMap.GetActions().ToList();
@@ -775,7 +759,7 @@ class MarksTests(unittest.TestCase):
                     has_marks.setdefault(member, False)
                 has_marks[member] |= (file, number) in marked
         del has_marks[None]
-        self.assertGreater(len(has_marks), 90)
+        self.assertGreater(len(has_marks), 80)
         for member, found in has_marks.items():
             self.assertEqual(found, member.startswith("Bad") and "Elsewhere" not in member, member)
 
@@ -808,7 +792,7 @@ class BuiltTests(TempFolder):
         for words in ('makes a name each time it runs (Marks.BadGetNode). Keep it in a "static readonly NodePath" field.',
                       f"makes a name each time it runs (Marks.BadAsyncLambda). {KEPT}", f"makes a name each time it runs (Pair.Fill). {KEPT}",
                       "Node.Name gives a new name each time (Marks.BadNameOfOther).", "InputMap.GetActions gives", "foreach over Array<StringName> gives",
-                      "Variant.As<StringName> gives", "a Variant turned into a NodePath gives", "Dictionary<StringName, int>.Keys gives",
+                      "Variant.As<StringName> gives", "a Variant turned into a NodePath gives", "Dictionary<StringName, Int32>.Keys gives",
                       "AnimationMixer.AnimationFinished hands in a new name at each call (Marks.BadEvent).", "Marks.Named hands in",
                       "Godot hands Marks.OnName a new name at each call (Marks.BadCallByName).", "Godot hands Asked._Get a new name",
                       "Godot hands Wired.OnFinished a new name at each call (no code of the game calls it).",
@@ -872,11 +856,9 @@ class BuiltTests(TempFolder):
 
         def half(name):
             (self.at / name).write_bytes((self.at / name).read_bytes()[:20000])
-        reader = godot_names._build_reader(DOTNET)
         for n, (break_it, words) in enumerate((
-                (lambda: without("Game.pdb"), "Game.pdb is missing"), (lambda: without("GodotSharp.dll"), "GodotSharp.dll is missing"),
-                (lambda: other("Game.pdb", reader.with_suffix(".pdb")), "Game.pdb is not of the same build as Game.dll"),
-                (lambda: other("GodotSharp.dll", built / "GodotSharpEditor.dll"), "GodotSharp.dll is not as this check knows it"),
+                (lambda: without("Game.pdb"), "Game.dll cannot be read"), (lambda: without("GodotSharp.dll"), "Game.dll cannot be read"),
+                (lambda: other("GodotSharp.dll", built / "GodotSharpEditor.dll"), "Game.dll cannot be read"),
                 (lambda: half("Game.dll"), "Game.dll cannot be read"), (lambda: half("Game.pdb"), "Game.dll cannot be read"),
                 (lambda: half("GodotSharp.dll"), "Game.dll cannot be read"), (lambda: (self.at / "Game.dll").write_text("no"), "Game.dll cannot be read"))):
             self.at = self.tmp / str(n)

@@ -31,6 +31,7 @@ once: make the name in the line of the field. What it cannot see:
   code that an #if keeps out of the build it reads, which is the Debug build of this computer
   a method that takes a name, when the game calls it itself and a scene file connects it to a signal as well
   names that are made through reflection or `dynamic`
+  a method or a class of the game's own with a T in it, when a name takes the place of T
   a name that a static constructor makes and does not keep
 
 And it leaves out what a game cannot help: when a class of the game is loaded, Godot's generated code makes a name for each
