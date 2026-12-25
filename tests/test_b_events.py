@@ -180,6 +180,18 @@ class TestEmitRead(EnvCase):
                            env=env, capture_output=True, text=True, encoding="utf-8")
         self.assertNotEqual(r.returncode, 0)
 
+    def test_data_can_be_given_without_quotes(self):
+        """Windows PowerShell 5.1 takes the double quotes out of --data '{"gate":"slice"}', and the event was refused."""
+        def data(*given):
+            code, said, why = self.cli("emit", "--type", "gate.requested", "--summary", "s", "--project", "p", *given)
+            return json.loads(said)["data"] if code == 0 else (code, why)
+        self.assertEqual(data("--set", "gate=slice"), {"gate": "slice"})
+        self.assertEqual(data("--set", "gate=slice", "--set", "note=a=b, 2", "--set=empty="), {"gate": "slice", "note": "a=b, 2", "empty": ""})
+        self.assertEqual(data("--data", '{"gate": "concept", "n": 1}', "--set", "gate=slice"), {"gate": "slice", "n": 1})
+        for odd in ("gate", "=slice", " =slice", ""):
+            with self.subTest(odd):
+                self.assertEqual(data("--set", odd), (2, "--set takes a name and a value, as in --set gate=concept, and not %r\n" % odd))
+
     def test_a_gate_is_asked_for_under_a_slug_or_not_at_all(self):
         """The dashboard takes no decision for another name, so such a gate would wait there for ever."""
         def ask(*project, kind="gate.requested"):
