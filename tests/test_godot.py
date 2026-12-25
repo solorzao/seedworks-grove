@@ -291,6 +291,20 @@ class PrepareTests(TempFolder):
         self.assertEqual(set(seen[1]) - set(seen[0]), {"words.de.translation"})  # all else from the beginning, or it keeps quiet about it
         self.assertTrue((made / "Game.csproj").is_file())
 
+    def test_godot_is_asked_again_about_a_file_that_it_could_not_import(self):
+        # It writes that into the .import file, and from then on neither tries again nor says anything.
+        game, made = self.game(), self.tmp / "made"
+        (game / "notes").mkdir()
+        for name, text in (("bad.png.import", '[remap]\r\n\r\nvalid=false\r\n'), ("good.png.import", '[remap]\n\nimporter="texture"\n'),
+                           ("notes/.gdignore", ""), ("notes/old.png.import", "[remap]\n\nvalid=false\n")):
+            (game / name).write_text(text, encoding="utf-8", newline="")
+
+        def windowless(godot, project_dir, *args, timeout, log=None):
+            self.assertEqual([name for name in godot_run._names(made) if name.endswith(".import")], ["good.png.import", "notes/old.png.import"])
+            return ran()
+        with mock.patch.object(godot_run, "windowless", windowless), mock.patch.object(godot_run, "build", return_value=None):
+            self.assertIsNone(godot_run.prepare("godot", game, made))
+
     def test_an_import_that_made_no_translations_is_not_repeated(self):
         with mock.patch.object(godot_run, "windowless", return_value=ran(err="ERROR: a broken picture\n")) as windowless:
             self.assertEqual(godot_run.prepare("godot", self.game(), self.tmp / "made"), "the import printed errors: ERROR: a broken picture")
@@ -339,6 +353,9 @@ class NamesTests(TempFolder):
         made = here + ("Assets/new.cs.uid", "Assets/new.png.import", "Assets/model.glb.import", "Assets/model_skin.png", "Assets/model_skin.png.import")
         self.assertEqual(godot_run.unsynced(self.files("game", *here), self.files("made", *made)),
                          (["Assets/model.glb.import", "Assets/new.cs.uid", "Assets/new.png.import"], ["Assets/gone.cs.uid", "Assets/gone.png.import"]))
+        (self.tmp / "game/Assets/new.png.import").write_text("[remap]\n\nvalid=false\n", encoding="utf-8")  # it was broken once
+        (self.tmp / "game/Assets/new.cs.uid").write_text("x", encoding="utf-8")
+        self.assertEqual(godot_run.unsynced(self.tmp / "game", self.tmp / "made")[0], ["Assets/model.glb.import", "Assets/new.png.import"])
 
 
 class OddLineTests(unittest.TestCase):
@@ -686,6 +703,11 @@ class GodotWritesTests(TempFolder):
         with self.assertRaisesRegex(godot_run.Problem, "bad.png"):
             godot_run.sync(self.game)
         self.assertFalse((self.game / "Assets/bad.png.import").exists())
+        # The editor brings such a file into the game, and then somebody puts a sound picture there.
+        (self.game / "Assets/bad.png.import").write_text("[remap]\n\nvalid=false\n", encoding="utf-8")
+        self.import_says = ""
+        self.assertEqual(godot_run.sync(self.game), (["Assets/bad.png.import"], []))
+        self.assertEqual((self.game / "Assets/bad.png.import").read_bytes(), b"uid://made\n")
 
     # ---- setup
     def test_setup_of_a_new_game(self):
@@ -764,6 +786,11 @@ class ForeignTests(TempFolder):
                                  "Assets/a.tres (there is '' where Godot writes 'new = 1')",
                                  "Assets/dot.png.import (there is 'x=1' where Godot writes 'x=2')",
                                  f"project.godot (there is {project!r} where Godot writes 'x')"])
+
+    def test_a_file_from_which_godot_would_take_other_settings(self):
+        (self.game / "project.binary").write_bytes(b"ECFG")
+        with mock.patch.object(godot_run, "windowless", self.fail):
+            self.assertEqual(godot_run.foreign("godot", self.game, self.game), ["project.binary (Godot takes the settings out of it and not out of project.godot)"])
 
     def test_a_godot_that_did_not_get_to_the_end_proves_nothing(self):
         for err, out, said in (("@ Assets/a.tres\n", "", r"the scenes of the game \(Assets/a.tres\): it did not say that it was done"),
@@ -1297,10 +1324,12 @@ class GodotRunTests(TempFolder):
             return godot_run.prepare(os.environ["GODOT_BIN"], self.game, made) or godot_run.amiss(os.environ["GODOT_BIN"], self.game, made)
 
     def test_the_edit_that_the_documentation_shows(self):
-        script = godot_run.__doc__.split("add_menu.gd. `res://` is the copy of the game:\n\n")[1].split("\n\nTo delete")[0]
-        done, said = self.edit(re.sub(r"(?m)^  ", "", script))
+        # Both pieces in one script: a new scene that the game starts with, and the same scene changed.
+        script, change = (godot_run.__doc__.split(words + ":\n\n")[1].split("\n\nTo ")[0] for words in ("is the copy of the game", "without an owner is not saved"))
+        done, said = self.edit(re.sub(r"(?m)^  ", "", script.replace("      quit()", change + "\n      quit()")))
         self.assertEqual((done, said), ({"Assets/Editor/change.gd.uid": "new", "Assets/Scenes/Menu.tscn": "new", "project.godot": "changed"}, ""))
         self.assertIn('run/main_scene="res://Assets/Scenes/Menu.tscn"\n', (self.game / "project.godot").read_text(encoding="utf-8"))
+        self.assertRegex((self.game / "Assets/Scenes/Menu.tscn").read_text(encoding="utf-8"), r'\n\[node name="Title" type="Label" parent="\."')
         # The game has a scene of its own now. Nothing puts the old one back.
         (self.game / "Assets/Scenes/Boot.tscn").unlink()
         self.assertEqual(godot_run.setup(self.game), [])
@@ -1407,6 +1436,9 @@ func _initialize() -> void:
 
     def test_sync(self):
         (self.game / "Assets/Game/PongView.cs").rename(self.game / "Assets/Game/View.cs")
+        (self.game / "Assets/dot.svg").write_text("no picture", encoding="utf-8")
+        (self.game / "Assets/dot.svg.import").write_text('[remap]\n\nimporter="texture"\nvalid=false\n', encoding="utf-8")  # as Godot leaves it behind
+        self.caught("the import printed errors: ERROR: ", "Assets/dot.svg")
         (self.game / "Assets/dot.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>', encoding="utf-8")
         self.caught("godot: Assets/Game/View.cs.uid, Assets/dot.svg.import are missing and Assets/Game/PongView.cs.uid is left over from a file that is gone: "
                     "run `python tools/godot_run.py sync ")

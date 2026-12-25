@@ -39,6 +39,19 @@ A script for `edit`, here Assets/Editor/add_menu.gd. `res://` is the copy of the
       ProjectSettings.save()
       quit()
 
+To change a scene that is there, it opens the scene as the editor does (GEN_EDIT_STATE_MAIN). Else the values of every
+scene inside it would be copied into it, and it would no longer follow them. A node without an owner is not saved:
+
+      var there: PackedScene = load("res://Assets/Scenes/Menu.tscn")
+      var root := there.instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
+      var title := Label.new()
+      title.name = "Title"
+      root.add_child(title)
+      title.owner = root
+      there.pack(root)
+      ResourceSaver.save(there)
+      root.free()
+
 To delete or rename a scene it uses DirAccess, as in DirAccess.remove_absolute("res://Assets/Scenes/Old.tscn"). It may
 change what Godot owns (`of_godot`) and nothing else. That holds inside the copy: a script can write anywhere on the
 computer, and nothing here can stop it or undo it. An edit may begin with a game that does not start, to mend it, but
@@ -350,6 +363,11 @@ def _aside(project_dir, name):
             away.replace(path)
 
 
+def _failed(folder, name):
+    """Is this an .import file that says that Godot could not import its file?"""
+    return name.endswith(".import") and b"\nvalid=false" in (Path(folder) / name).read_bytes()
+
+
 def import_assets(godot, project_dir):
     """Let Godot import what lies in the project. Returns what is wrong, or None.
 
@@ -358,6 +376,9 @@ def import_assets(godot, project_dir):
     only for a copy: in the game itself an import that is cut off would leave it without its project.
     """
     project_dir = Path(project_dir)
+    for name in _names(project_dir, seen=True):
+        if _failed(project_dir, name):  # Godot would neither try again nor say a word about it
+            (project_dir / name).unlink()
     before = set(_names(project_dir))
     with _aside(project_dir, PROJECT):
         problem = verdict(windowless(godot, project_dir, "--import", timeout=600), "the import")
@@ -436,13 +457,13 @@ def unsynced(game, made):
     Returns (missing, left over), two lists of names. `made` is a copy of the game that Godot has imported.
 
     An import also unpacks the pictures out of a 3D model, every time anew. They are not in the game, so their .import
-    files are not missing in it.
+    files are not missing in it. An .import file that only says that Godot could not import its file counts as missing.
     """
     here, there = set(_names(game)), set(_names(made))
 
     def beside(names, a_file_of_the_game):
         return sorted(name for name in names if name.endswith(WRITTEN) and (name.rpartition(".")[0] in here) == a_file_of_the_game)
-    return beside(there - here, True), beside(here, False)
+    return beside(there - {name for name in here if not _failed(game, name)}, True), beside(here, False)
 
 
 def _load(godot, made, names, save=False):
@@ -532,6 +553,8 @@ def foreign(godot, game, made):
     saves a project; and addons/, which holds what somebody else has made, maybe with another Godot.
     """
     made = Path(made)
+    if (made / "project.binary").exists():
+        return ["project.binary (Godot takes the settings out of it and not out of project.godot)"]
     names = [name for name in _names(made, seen=True) if not name.startswith("addons/")]
     scenes = [name for name in names if name.lower().endswith((".tscn", ".tres")) or name == "project.godot"]
     there, saved = {name: (made / name).read_bytes() for name in scenes}, {}
