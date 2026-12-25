@@ -24,7 +24,7 @@ When an agent has ended, go by what is there and not only by its answer: `python
 3. The tests: the `qa` agent writes them in `<copy>`, sees them fail for the right reason and saves them ("Before the builder" in its file). If the game does it already, or a criterion cannot be understood, the ticket goes back to the `tech-lead` agent with QA's words.
 4. The code: the `builder` agent. Tell it which tests fail now, and every name QA's tests ask for. It hands off green, but for one thing: when the ticket changes the rules, the recorded games end differently, and only QA may say, in step 6, that the new end is right.
 5. The review: the `reviewer` agent, a fresh one. Give it also the branch that the game itself is on (`git branch --show-current`).
-6. The verdict: the `qa` agent, a fresh one ("After the builder" in its file). Its yes is `python tools/worktree.py verify --project-dir <game> T-0001`. Never run that line yourself: from this conversation it would count as the person's yes.
+6. The verdict: the `qa` agent, a fresh one ("After the builder" in its file). Give it also what the reviewer says about the tests: whether one of them is too weak is for QA to decide. Its yes is `python tools/worktree.py verify --project-dir <game> T-0001`. Never run that line yourself: from this conversation it would count as the person's yes.
 7. The landing: `python tools/worktree.py land --project-dir <game> T-0001`. It brings the ticket's work into the game, checks both together, moves the ticket to `done` and removes the copy.
 8. Commit a note that QA has written into `PLAYBOOK.md`. Then the report, as below.
 
