@@ -1,9 +1,8 @@
 # Example: the first map of a falling-blocks game
 
 The conversation is written by hand to show its shape. The commands and their output are
-from a real run of `tools/game_map.py` and `tools/request.py` on 2026-12-21 against a game
-scaffolded from the template, with paths shortened to `games/block-drop`. The scratch game
-was named `map-walk`; its name is written as `block-drop` here too.
+from a real run of `tools/game_map.py` and `tools/request.py` on 2026-12-25 against a copy of
+the template at `games/block-drop`, in the studio's own folder.
 
 Setup: `games/block-drop`, scaffolded from the template a minute ago. Every part of the map
 is undecided. The person has never made a game.
@@ -87,11 +86,12 @@ idea: needed
 
 **Skill:** Recorded as needed. This part is not built, it is written. It goes in your
 concept note, the one-page note that holds your answers for the first stage. The file is in
-your game's folder: `games/block-drop/docs/concept.md`. In it, the line `## Hook` is a
-heading, and your answer goes under that line. *(the part's `enough`, two sentences.)* You
-do not have to find the file yourself: I can open it for you, or write your answers into it
-word for word. Will you write it yourself, shall I open the file for you, or shall I ask you
-a few questions and write your answers in? Say "I will write it", "open it" or "ask me".
+your game's folder, which is in the studio's folder: `games/block-drop/docs/concept.md`. In
+it, the line `## Hook` is a heading, and your answer goes under that line. *(the part's
+`enough`, two sentences.)* You do not have to find the file yourself: I can open it for you,
+or write your answers into it word for word. Will you write it yourself, shall I open the
+file for you, or shall I ask you a few questions and write your answers in? Say "I will write
+it", "open it" or "ask me".
 
 **Person:** later. first go through which parts I need
 
@@ -175,15 +175,10 @@ python tools/request.py new --project-dir games/block-drop --ask "the piece shou
 
 ```
 {
-  "engine": "unity",
-  "unity_version": "6",
-  "editor_version": "6000.3.8f1",
-  "render_pipeline": "built-in",
-  "has_scene_objects": false,
-  "packages": [
-    "com.unity.multiplayer.center",
-    "com.unity.test-framework"
-  ]
+  "engine": "godot",
+  "editor_version": "4.8.0",
+  "renderer": "forward_plus",
+  "has_scene_objects": false
 }
 R-0001
 ```

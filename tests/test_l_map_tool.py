@@ -7,6 +7,9 @@ import contextlib
 import io
 import json
 import os
+import re
+import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -1009,7 +1012,6 @@ class TemplateIgnoreTests(Base):
         self.assertIn("/game-map.json*.tmp", lines)
 
     def test_git_ignores_them_and_not_the_game_map(self):
-        import shutil
         git = shutil.which("git")
         if git is None:
             self.skipTest("git is not installed")
@@ -1058,6 +1060,49 @@ class InsideTheStudioTests(Base):
         self.assertEqual([(e["type"], e["project"], e["actor"]) for e in game_map.fc.read_events_raw()],
                          [(kind, "demo", "human") for kind in ("map.created", "map.marked", "map.done")])
         self.assertFalse((self.root / "game-map.json").exists())
+
+
+EXAMPLE = REPO / ".claude" / "skills" / "walk-the-map" / "examples" / "falling-blocks-first-map.md"
+
+
+@unittest.skipUnless((REPO / "tools" / "request.py").is_file(), "tools/request.py is not here yet")
+class WorkedExampleTests(Base):
+    """The walk-the-map skill's worked example stays true: in a new game the tools print and write what it quotes."""
+
+    def setUp(self):
+        super().setUp()
+        self.game = self.root / "games" / "block-drop"
+        shutil.copytree(REPO / "templates" / "godot-game", self.game,
+                        ignore=shutil.ignore_patterns("bin", "obj", ".godot", ".studio"))
+        about = json.loads((self.game / "game.json").read_text(encoding="utf-8"))
+        (self.game / "game.json").write_text(json.dumps(dict(about, slug="block-drop")), encoding="utf-8")
+        map_schema.write_game_map(self.game, map_schema.new_game_map(map_schema.load_map()))
+
+    def test_the_tools_print_and_write_what_the_example_says(self):
+        text = EXAMPLE.read_text(encoding="utf-8")
+        # a block of commands and the block with what they print, or one short mark inside a sentence
+        quoted = re.findall(r"^```\n(python tools/.*?)^```\n\n```\n(.*?)^```$|`mark \.\.\. (.+?)` prints `(.+?)`",
+                            text, re.M | re.S)
+        self.assertEqual(len(quoted), 7)
+        for commands, output, mark, answer in quoted:
+            if mark:
+                commands = "python tools/game_map.py mark --project-dir games/block-drop " + mark
+                output = answer + "\n"
+            printed = ""
+            for line in commands.splitlines():
+                script, *argv = shlex.split(line)[1:]
+                p = subprocess.run([sys.executable, str(REPO / script)] + argv, cwd=str(self.root), env=self.env,
+                                   capture_output=True, text=True, timeout=120)
+                self.assertEqual((p.returncode, p.stderr), (0, ""), line)
+                printed += p.stdout
+            self.assertEqual(printed, output, commands)
+        shown = json.loads(re.search(r"^```json\n(.*?)^```$", text, re.M | re.S)[1])["parts"]
+        parts = json.loads((self.game / "game-map.json").read_text(encoding="utf-8"))["parts"]
+        self.assertEqual({pid: parts.pop(pid) for pid in shown}, shown)
+        self.assertEqual(list(parts.values()), [LATER] * 17)
+        self.assertEqual([(e["type"], e["data"]["part"]) for e in self.log()],
+                         [("map.marked", pid) for pid in ("idea", "core-loop", "win-lose-score", "kill-criteria",
+                                                          "controls")] + [("request.created", "controls")])
 
 
 class RealProcessTests(Base):
