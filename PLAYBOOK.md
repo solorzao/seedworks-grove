@@ -145,7 +145,7 @@ title in quotes. Lessons about Unity alone stayed there.
   its stumble counted as a yes.
 - What holds it: `hooks/protect_tests.py` settles its answer first; whatever fails afterwards cannot take it back.
   The builder may not write `game.json` or `studio.json`. Names are read as Windows reads them. An error
-  while a path is judged is a no for the builder. `tests/test_j_hook_failclosed.py` breaks every other tool and
+  while a path is judged is a no for every agent. `tests/test_j_hook_failclosed.py` breaks every other tool and
   looks whether the file guard and the shell guard still hold.
 - Story: "A malformed game.json switched the builder's guards off"
 - Control(s) affected: C3, C5, C14, C16, C24
