@@ -63,7 +63,8 @@ an edit gives the new one to the scenes that name the old one: root.set_script(l
 A MultiMesh keeps nothing without a window that is set for one instance alone. Its `buffer` takes the numbers of all of
 them, for each one those of its Transform2D `t`: t.x.x, t.y.x, 0, t.origin.x, t.x.y, t.y.y, 0, t.origin.y. Of a Transform3D
 they are t.basis.x.x, t.basis.y.x, t.basis.z.x, t.origin.x, then the same four with .y at the end, and with .z. Behind them
-stand four for its colour and four of its own data, when it uses these.
+stand four for its colour and four of its own data, when it uses these. The pictures inside a Cubemap, a Texture2DArray or a
+PortableCompressedTexture2D are lost without a window, and nobody says so: let Godot import such a picture from a file of its own.
 
 A script may change what Godot owns (`of_godot`) and nothing else. That holds inside the copy: it can write anywhere on the
 computer. What it changes in the game itself is found and named, but nothing here can stop it or undo it. An edit may begin
