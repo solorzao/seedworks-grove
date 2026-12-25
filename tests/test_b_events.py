@@ -180,6 +180,18 @@ class TestEmitRead(EnvCase):
                            env=env, capture_output=True, text=True, encoding="utf-8")
         self.assertNotEqual(r.returncode, 0)
 
+    def test_data_can_be_given_without_quotes(self):
+        """Windows PowerShell 5.1 takes the double quotes out of --data '{"gate":"slice"}', and the event was refused."""
+        def data(*given):
+            code, said, why = self.cli("emit", "--type", "gate.requested", "--summary", "s", "--project", "p", *given)
+            return json.loads(said)["data"] if code == 0 else (code, why)
+        self.assertEqual(data("--set", "gate=slice"), {"gate": "slice"})
+        self.assertEqual(data("--set", "gate=slice", "--set", "note=a=b, 2", "--set=empty="), {"gate": "slice", "note": "a=b, 2", "empty": ""})
+        self.assertEqual(data("--data", '{"gate": "concept", "n": 1}', "--set", "gate=slice"), {"gate": "slice", "n": 1})
+        for odd in ("gate", "=slice", " =slice", ""):
+            with self.subTest(odd):
+                self.assertEqual(data("--set", odd), (2, "--set takes a name and a value, as in --set gate=concept, and not %r\n" % odd))
+
     def test_a_gate_is_asked_for_under_a_slug_or_not_at_all(self):
         """The dashboard takes no decision for another name, so such a gate would wait there for ever."""
         def ask(*project, kind="gate.requested"):
@@ -508,6 +520,14 @@ class TestSecondCopy(EnvCase):
         with mock.patch("builtins.open", held), mock.patch.object(fc.time, "sleep"):
             se.emit("note", "c")
         self.assertEqual(self.summaries(self.log), ["a", "b", "c"])
+
+    def test_a_long_log_gets_back_only_what_is_missing(self):
+        """STUDIO_EVENTS alone makes one file of log and trace. Only the end of that was looked at, so all before it seemed to be missing."""
+        os.environ.update(STUDIO_EVENTS=str(self.log))
+        with mock.patch.object(fc, "_TRACE_END", 300):
+            for n in range(9):
+                se.emit("note", str(n))
+        self.assertEqual([len(path.read_bytes().splitlines()) for path in (self.log, self.copy)], [9, 9])
 
     def test_a_copy_that_cannot_be_written_stops_nothing(self):
         se.emit("note", "a")
