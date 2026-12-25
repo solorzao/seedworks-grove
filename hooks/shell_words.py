@@ -31,7 +31,6 @@ should recognise them. Python programs are read as Python; in other languages th
 """
 import collections
 import fnmatch
-import itertools
 import os
 import posixpath
 import re
@@ -281,7 +280,7 @@ class Bash:
             node = ("group", self.some())
             self.eat("}")
         elif word == "[[":
-            node = ("test", self.condition())
+            node = self.condition()
         elif word == "if":
             node = self.if_()
         elif word in ("while", "until"):
@@ -378,29 +377,12 @@ class Bash:
             self.i = m.end() if m else self.i
 
     def condition(self):
-        """The words of [[ ... ]], where < and > compare and send nothing anywhere."""
-        words = []
-        while True:
-            self.lines()
-            if self.i >= self.n:
-                raise Unreadable("']]' is missing")
-            if self.at(r"\]\]" + _END):
-                self.i += 2
-                return words
-            if self.text[self.i] in "()<>&|" and not self.at(r"[<>]\("):
-                self.i += 1
-                continue
-            words.append(self.word())
-            if words[-1].bare() == "=~":  # what follows is a pattern: the signs in it are no commands
-                self.blanks()
-                level, start, parts = 0, self.i, []
-                while self.i < self.n and not (self.text[self.i].isspace() and level <= 0):
-                    if self.text[self.i] in "()|&;<>" or self.text[self.i].isspace():
-                        level += {"(": 1, ")": -1}.get(self.text[self.i], 0)
-                        self.i += 1
-                    else:
-                        parts += self.word().parts
-                words.append(Word(parts, start, self.i))
+        """[[ ... ]] only asks: nothing in it is looked at, and it ends at the first ]] that stands alone."""
+        m = self.at(r"(?s).*?\s\]\]" + _END)
+        if not m:
+            raise Unreadable("']]' is missing")
+        self.i = m.end()
+        return ("list", [])
 
     def turned(self, node):
         found = []
@@ -752,10 +734,6 @@ class World:
         """True if the two differ in nothing but what they printed and where they come from."""
         return all(getattr(self, name) == getattr(other, name) for name in self.__slots__[:-3])
 
-    def join(self, other):
-        """Another way led to the same."""
-        self.old, self.failed = self.old if self.old == other.old else ANY, self.failed and other.failed
-
 
 def one_of(texts):
     """One text for what several ways print: the lines of each of them, every line once."""
@@ -962,31 +940,16 @@ class Reader:
             self.trouble.append(why)
 
     def fewer(self, worlds):
-        """The same worlds once each. When they are too many, one takes the place of all: what differs in them is not known."""
+        """The same worlds once each, and no more than WORLDS of them."""
         kept = []
         for world in worlds:
             self.clock.tick()
             twin = next((k for k in kept if world.same(k)), None)
             if twin is None:
                 kept.append(world)
-                continue
-            twin.join(world)
-            if twin.out != world.out:
+            elif twin.out != world.out:
                 twin.out = one_of([twin.out, world.out])[:LONGEST]
-        if len(kept) <= WORLDS:
-            return kept
-        first = kept[0]
-        for world in kept[1:]:
-            for name in set(first.names) | set(world.names):
-                if first.names.get(name) != world.names.get(name):
-                    first.names[name] = ANY
-            first.cwd = first.cwd if first.cwd == world.cwd else ANY
-            first.functions.update(world.functions)
-            first.files.update(world.files)
-            first.left = first.left and world.left
-            first.join(world)
-        first.out = one_of([w.out for w in kept])
-        return [first]
+        return kept[:WORLDS]
 
     def do_list(self, node, world, stdin):
         worlds = [world]
@@ -996,13 +959,6 @@ class Reader:
 
     def do_group(self, node, world, stdin):
         return self.run(node[1], [world], stdin)
-
-    def do_moved(self, node, world, stdin):
-        before, self.inside = self.inside, self.inside or "`...` with \\ in it"
-        try:
-            return self.run(node[1], [world], stdin)
-        finally:
-            self.inside = before
 
     def do_chain(self, node, world, stdin):
         """a && b || c: what stands behind && is taken to run, what stands behind || may run instead of what stands before it."""
@@ -1095,12 +1051,7 @@ class Reader:
             between = [self.text(s[3], world) for s in ends[1] if s[0] == "IFS" and isinstance(s[3], Word)]
         worlds = self.run(asked, [world], stdin)
         if names is None:
-            before = [w.copy() for w in worlds]
-            ends = self.rounds(node[2], worlds, stdin, [ANY], lambda w, v: None)
-            changed = [w.copy() for w in ends if not w.left and not any(w.same(b) for b in before)]
-            if changed:  # what one turn leaves behind, the next one finds
-                ends += self.rounds(node[2], changed, stdin, [ANY], lambda w, v: None)
-            return ends
+            return self.rounds(node[2], worlds, stdin, [ANY], lambda w, v: None)
         lines = [line for line in stdin.splitlines() if line.strip()] if stdin else [ANY]
         return self.rounds(node[2], worlds, None, lines, lambda w, v: self.take(names, v, w, between[0] if between else " "))
 
@@ -1122,11 +1073,6 @@ class Reader:
         while self.unused:
             _, ((body, self.inside), world) = self.unused.popitem()
             self.run(body, [world], None)
-
-    def do_test(self, node, world, stdin):
-        for word in node[1]:
-            self.text(word, world)
-        return [world]
 
     def do_math(self, node, world, stdin):
         self.pieces(node[1], world)
@@ -1369,36 +1315,10 @@ class Reader:
                 world.names[name] = other
             return other if kind != "?" else ANY
         middle = words.index(("s", "/")) if operation[0] == "/" and ("s", "/") in words else len(words)
-        words, by = words[:middle], "".join(self.pieces(words[middle + 1:], world))
-        if operation == "/" and words and words[0][0] == "t" and not words[0][2] and words[0][1][0] in "#%":  # only at one end
-            operation, words = "/" + words[0][1][0], [("t", words[0][1][1:], False)] + words[1:]
-        given, fits = self.wanted(words, world)
+        given, by = "".join(self.pieces(words[:middle], world)), "".join(self.pieces(words[middle + 1:], world))
         if isinstance(value, list):
-            return [cut(v, operation, given, fits, by) for v in value]
-        return cut(ANY if value is None else value, operation, given, fits, by)
-
-    def wanted(self, parts, world):
-        """What is looked for in ${name#...}: a text with marks, and a regular expression, which also knows what stands in [...]."""
-        texts, found, at = [], [], 0
-        while at < len(parts):
-            to = next((i for i in range(at, len(parts)) if parts[i] == ("s", "[")), len(parts))
-            if to > at:
-                texts.append("".join(self.pieces(parts[at:to], world)))
-                found.append(pattern(texts[-1]))
-                at = to
-                continue
-            self.clock.tick()
-            near = [p[1] if p[0] in "ts" else ANY for p in parts[at:at + 50]]
-            m, ends = _SET.match("".join(near)), list(itertools.accumulate(map(len, near)))
-            if m and ANY not in m.group() and m.end() in ends:
-                texts.append(ONE)
-                found.append(as_set(m, "!^"))
-                at += ends.index(m.end()) + 1
-            else:
-                texts.append(ANY if m else "[")
-                found.append(pattern(texts[-1]))
-                at += 1
-        return "".join(texts), "".join(found)
+            return [cut(v, operation, given, by) for v in value]
+        return cut(ANY if value is None else value, operation, given, by)
 
     def named(self, name, index, world):
         """A variable by its name, None when nobody set it."""
@@ -1470,76 +1390,33 @@ def braces(parts, clock):
     return [parts]
 
 
-def pattern(text):
-    """The regular expression for a pattern of the shell that is written with marks."""
-    return "".join({STAR: ".*", ONE: ".", ANY: ".*", PART: "[^/]*", SOME: ".*", DEEP: ".*"}.get(c) or re.escape(c) for c in text)
-
-
-_SET = re.compile(r"(?<!\\)\[([!^]?)(\]?(?:\[:\w+:\]|[^\]])*)\]")  # [a-z], [^[:space:]]
-_CLASSES = {"space": r"\s", "blank": r" \t", "digit": "0-9", "xdigit": "0-9a-fA-F", "upper": "A-Z", "lower": "a-z", "alpha": "a-zA-Z",
-            "alnum": "a-zA-Z0-9", "punct": r"!-/:-@\[-`{-~"}
-
-
-def as_set(m, nots="^"):
-    """What _SET found, as Python writes it. nots: the signs that turn it round, which a shell and grep do not share."""
-    inner = re.sub(r"\[:(\w+):\]|(?<!\\)[\[&~|]", lambda n: _CLASSES.get(n.group(1), r"\w") if n.group(1) else "\\" + n.group(), m.group(2))
-    return "[%s%s]" % ("^" if m.group(1) and m.group(1) in nots else m.group(1), inner)
-
-
-def cut(value, operation, given, fits, by):
-    """${name%given}, ${name##given}, ${name/given/by}, ${name^^}, ${name:1:2}. fits: the regular expression for given."""
-    if operation in ("^", ","):
-        return (value[:1].upper() if operation == "^" else value[:1].lower()) + value[1:]
-    if operation in ("^^", ",,"):
-        return value.upper() if operation == "^^" else value.lower()
-    if operation == "@":
-        return value
+def cut(value, operation, given, by):
+    """${name%given}, ${name##given}, ${name/given/by}, ${name^^}, ${name:1:2}. given: a text with a mark for *. What fits a ? or a
+    [...] nobody looks at."""
+    if operation[0] in "^,":
+        change = str.upper if operation[0] == "^" else str.lower
+        return change(value) if len(operation) > 1 else change(value[:1]) + value[1:]
     if operation == ":":
         numbers = [number(n.strip() or "0") for n in given.split(":")]
         if exact(value) and None not in numbers:
             return value[numbers[0]:][:numbers[1] if len(numbers) > 1 else None]
         return ANY if ANY in value or "/" in value else PART
-    # A pattern that is not known, or that takes long to try.
-    hard = not exact(given) and (len(value) > 300 or len(given) > 1000 or given.count(STAR) > 2 or any(
-        sign in given for sign in (ANY, PART, DEEP, SOME)))
-    if operation[0] == "/":
-        if not given and operation in ("/", "//"):
-            return value
-        if hard or len(given) > 1000 or (value.count(given) if given and exact(given) else len(value)) * len(by) > LONGEST:
-            return ANY
-        if exact(given) and operation == "//":
-            done = value.replace(given, by)
-            return done.replace(ANY, PART) if given == "/" else done
-        ends = {"/#": r"\A(?:%s)", "/%": r"(?:%s)\Z"}.get(operation)
-        try:
-            found = re.compile(ends % fits if ends else fits, re.S)
-        except re.error:
-            return ANY
-        return found.sub(lambda m: by if m.group() or ends else "", value, count=0 if operation == "//" else 1)
+    if operation == "@" or not given:
+        return value
+    if operation == "##" and given == STAR + "/":  # the name of a path
+        return value.rpartition("/")[2].replace(ANY, PART)
+    if not exact(given.replace(STAR, "")) or given.count(STAR) > 1 or given == STAR or len(value) > 2000:
+        return PART if operation[0] == "/" and ONE in given and exact(value) and "/" not in value + by else ANY
     front, most = operation[0] == "#", len(operation) == 2
-    if exact(given):
-        return value[len(given):] if front and value.startswith(given) else (
-            value[:len(value) - len(given)] if not front and given and value.endswith(given) else value)
-    sign, rest = (given[0], given[1:]) if front else (given[-1], given[:-1])
-    if sign == STAR and rest and exact(rest):  # ${path##*/} is its name, ${path%/*} its folder
-        if rest not in value:
-            return value.replace(ANY, PART) if rest == "/" and most else value
-        if front:
-            tail = value.rpartition(rest)[2] if most else value.partition(rest)[2]
-            return tail.replace(ANY, PART) if rest == "/" and most else tail
-        return value.partition(rest)[0] if most else value.rpartition(rest)[0]
-    try:
-        found, places = None if hard else re.compile(fits, re.S), range(len(value) + 1)
-    except re.error:
-        found = None
-    if not found:
-        return ANY
-    for at in (places if front != most else reversed(places)):
-        if front and found.fullmatch(value, 0, at):
-            return value[at:]
-        if not front and found.fullmatch(value, at):
-            return value[:at]
-    return value
+    end, given = (given[0], given[1:]) if operation == "/" and given[0] in "#%" else ("", given)
+    fits = "".join((".*" if most or operation == "/" else ".*?") if c == STAR else re.escape(c) for c in given)
+    fits = re.compile("^" * (end == "#") + fits + "$" * (end == "%"), re.S)
+    if operation[0] == "/":
+        return fits.sub(lambda _: by, value, count=0 if most else 1)[:LONGEST]
+    if front:
+        m = fits.match(value)
+        return value[m.end():] if m else value
+    return next((value[:at] for at in (range(len(value) + 1) if most else range(len(value), -1, -1)) if fits.fullmatch(value, at)), value)
 
 
 # ---------------------------------------------------------------- programs

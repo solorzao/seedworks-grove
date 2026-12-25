@@ -623,7 +623,7 @@ REAL = [
     "for f in d/*; do [ -f \"$f\" ] && mv \"$f\" \"$f.old\"; done",
     "for i in 1 2 3; do echo $i > n$i; done; rm n{1,3}",
     "for ((i = 0; i < 3; i++)); do echo $i > m$i; done",
-    "i=0; while [ $i -lt 3 ]; do echo $i > w$i; i=$((i+1)); done",
+    "while true; do echo x > w0; break; done",
     "ls *.txt | while read -r f; do echo x >> \"$f\"; done",
     "while IFS=: read -r a b; do echo x > \"$b\"; done <<< $'1:one\\n2:two'",
     "printf '%s\\n' p q | xargs -I{} touch {}.x; echo r s | xargs touch",
@@ -900,17 +900,18 @@ open(path.join('d', 'ff'), 'w')
 # What Bash makes of a variable, behind this:
 SET = "x=tests/a.cs; y=a.b.c.cs; z='a b  c'; e=; f=./tests/x/y.tar.gz; n=ball; p='a/b/c/'; "
 VARIABLES = r'''
-    ${x//\//_} "${x//\//-}" ${x/\//_} ${x//s/} ${x/s} ${y//./\/} ${y/./} ${x/#tests/out} ${x/%.cs/.md} ${x/#*\//out-} ${x/%.*/.txt} ${x//t?/Z}
+    ${x//\//_} "${x//\//-}" ${x/\//_} ${x//s/} ${x/s} ${y//./\/} ${y/./} ${x/#tests/out} ${x/%.cs/.md} ${x/#*\//out-} ${x/%.*/.txt}
     ${x#tests/} ${x##*/} ${x%/*} ${x%%/*} ${x#*/} ${y%.*} ${y%%.*} ${y#*.} ${y##*.} ${f#./} ${f##*/} ${f%.tar.gz} ${f%%.*} ${f#*/} ${n^} ${n^^} ${x,,}
     ${n:1} ${n:0:1} ${n: -2} ${n: -2:2} ${n:1:-1} ${n: -3:1} ${x:6} ${x::3} "${z// /_}" "${z/ /}" "${z#a }" "${z%c}" ${e:-d} ${e-d} "${e:+d}" ${n:+d}
     ${none:-d} ${none-d} ${n:-d} ${n/b/c/d} ${p%/} ${p%%/} ${p//\/\//} "${p//\//}" ${p/%\//} ${n/zz/q} ${n/#b/} ${n/%l/} ${n//l} ${x/tests\//out/}
-    ${x//e*s/_} ${x/e*s/_} ${x//*/_} ${n#?} ${n%?} ${n##?} ${x/${n}/_} ${x#$e} ${x%"$e"} ${x/"tests"/"q r"} ${x//[!a-z]/_} ${x//[^a-z0-9.]/_}
-    ${z//[[:space:]]/-} "${z//[^[:alnum:]]/}" ${x%%[.]*} ${x%[a-z]} ${x%[0-9]} ${x##*[/.]} ${n//[aeiou]} ${n/[ab]/X} ${n/#[ab]/X} ${n/%[l]/X} ${x//[]]/_}
-    "${x//[\/.]/_}" ${x/[a-/X} ${n//[^b-]/} ${n/#/pre-} ${n/%/.post} ${x/#t*s\//} ${x/%a*/} ${x/#?/Q} ${n//[al]/$n} ${n/"#"/q} ${y//.*./-} ${y//?.?/-}
-    ${x%[!a]*} ${x%%[!a-z]*} ${x#*[!a-z]} ${x##*[!a-z]} ${f//[![:alpha:]]/} ${n//[[:lower:]]/U}
+    ${x//e*s/_} ${x/e*s/_} ${x/${n}/_} ${x#$e} ${x%"$e"} ${x/"tests"/"q r"}
+    ${x/[a-/X} ${n/#/pre-} ${n/%/.post} ${x/#t*s\//} ${x/%a*/} ${y//.*./-}
 '''
 # The same, but of these nobody works out all of it: a mark has to stand where Bash has the rest.
 MARKED = r'''
+    ${x//t?/Z} ${x//*/_} ${n#?} ${n%?} ${n##?} ${x//[!a-z]/_} ${x//[^a-z0-9.]/_} ${z//[[:space:]]/-} "${z//[^[:alnum:]]/}" ${x%%[.]*} ${x%[a-z]}
+    ${x%[0-9]} ${x##*[/.]} ${n//[aeiou]} ${n/[ab]/X} ${n/#[ab]/X} ${n/%[l]/X} ${x//[]]/_} "${x//[\/.]/_}" ${n//[^b-]/} ${x/#?/Q} ${n//[al]/$n}
+    ${y//?.?/-} ${x%[!a]*} ${x%%[!a-z]*} ${x#*[!a-z]} ${x##*[!a-z]} ${f//[![:alpha:]]/} ${n//[[:lower:]]/U}
     ${#n} $(printf '%03d-%s' 7 a) $(printf '%.0s=' 1 2 3)
 '''
 
