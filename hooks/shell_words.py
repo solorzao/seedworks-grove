@@ -843,6 +843,7 @@ class Reader:
         self.pipes = 0
         self.asked = 0  # how often git was asked
         self.seen = 0  # how many files were passed in looking into folders
+        self.running = []  # programs of Python that are followed now, one within the other
         self.guess = False  # following something that perhaps never runs: a write to an unknown place does not count
         self.heard = False  # something reads what is printed now, so it is worth finding out
         self.power = False  # reading PowerShell or cmd, where a \\ parts the names of a path on every system
@@ -2502,18 +2503,13 @@ class Repository(Programs):
 
 QUOTED = re.compile(r"(?s)\"((?:[^\"\\\n]|\\.)*)\"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`")
 PATHLIKE = re.compile(r"(?:[A-Za-z]:)?[\w.~@+\ue000-\ue005 -]*(?:[/\\][\w.~@+\ue000-\ue005 -]*)*")
-# Calls that write, move or delete in JavaScript, Ruby, Perl, PHP, Lua and C#. Behind each stand the files, or the way to open one.
+# Calls that write, move or delete in JavaScript, Ruby, Perl, PHP and Lua. Behind each stand the files, or the way to open one.
 CHANGES = re.compile(
-    r"\b(?P<both>rename(?:Sync)?|copyFile(?:Sync)?|cpSync|moveSync|FileUtils\.(?:mv|cp|cp_r|copy|move|install|ln_s\w*)|os\.rename|"
-    r"File\.(?:Move|Copy|rename|Replace))"
-    r"\s*[( ]"
-    r"|\b(?P<one>(?:write|append|output)File(?:Sync)?|createWriteStream|unlink(?:Sync)?|rm(?:dir)?Sync|truncate(?:Sync)?|file_put_contents|"
-    r"File\.(?:write|binwrite|delete|unlink|truncate|WriteAll\w+|AppendAll\w+|Create|CreateText|OpenWrite|AppendText|Delete)|IO\.(?:bin)?write|"
-    r"Directory\.Delete|new\s+(?:[\w.]+\.)?(?:StreamWriter|FileStream(?=\s*\([^;]{0,300}FileMode\.(?:Create|OpenOrC|Append|Truncate)))|"
-    r"FileUtils\.(?:rm\w*|touch|remove\w*)|os\.remove|Deno\.(?:write\w+|remove)|fs\.rm|Pathname\.new)\s*[( ]"
+    r"\b(?P<both>rename(?:Sync)?|copyFile(?:Sync)?|cpSync|moveSync|FileUtils\.(?:mv|cp|cp_r|copy|move|install|ln_s\w*)|os\.rename|File\.rename)\s*[( ]"
+    r"|\b(?P<one>(?:write|append)File(?:Sync)?|createWriteStream|unlink(?:Sync)?|rm(?:dir)?Sync|truncate(?:Sync)?|file_put_contents|"
+    r"File\.(?:write|binwrite|delete|unlink|truncate)|IO\.(?:bin)?write|FileUtils\.(?:rm\w*|touch|remove\w*)|os\.remove|fs\.rm)\s*[( ]"
     r"|\b(?P<open>File\.(?:open|new)|fopen|io\.open|openSync|open)\s*[( ]")
-SHELLS = re.compile(r"\b(?:execSync|exec|system|spawnSync|spawn|shell_exec|passthru|popen|os\.execute|execFileSync|Process\.Start|"
-                    r"ProcessStartInfo)\s*[( ]\s*")
+SHELLS = re.compile(r"\b(?:execSync|exec|system|spawnSync|spawn|shell_exec|passthru|popen|os\.execute|execFileSync)\s*[( ]\s*")
 
 
 class Inline(Repository):
@@ -2522,57 +2518,44 @@ class Inline(Repository):
     def p_python(self, call):
         args, world = call.args, call.world
         while args and short(args[0]) == "python":  # $(which python3 || echo python) prints one of them
-            self.clock.tick()
             args = args[1:]
-        while args:
+        while args and args[0][:1] == "-" and args[0] != "-":
             self.clock.tick()
             a, args = args[0], args[1:]
-            if a[:1] != "-" or a == "-":
-                break
-            letters = a[1:] if a[1:2] != "-" else ""
-            if "c" in letters and not letters.startswith(("W", "X")):
-                text = letters.partition("c")[2] or (args[0] if args else "")
-                return self.python(text, [arg("-c")] + args[letters.endswith("c"):], world, "python -c")
-            if "m" in letters and not letters.startswith(("W", "X")):
-                name = letters.partition("m")[2]
-                name, args = (name, args) if name else (args[0] if args else "", args[1:])
-                return self.module(name, args, call)
-            args = args[1:] if letters[-1:] in ("W", "X") or a == "--check-hash-based-pycs" else args
-            a = ""
-        else:
-            a = "-"
-        if a in ("-", "/dev/stdin"):
-            return self.python(call.stdin, [arg("-")] + args, world, "a program that python reads")
-        tool = self.tool(a, world)
+            m = re.match(r"-[a-zA-Z]*?([cmWX])(.*)", a, re.S) if a[:2] != "--" else None
+            if m:
+                value, args = (m.group(2), args) if m.group(2) else ((args or [""])[0], args[1:])
+                if m.group(1) == "c":
+                    return self.python(value, [arg("-c")] + args, world, "python -c")
+                if m.group(1) == "m":
+                    return self.module(value, args, call)
+        if not args or args[0] in ("-", "/dev/stdin"):
+            return self.python(call.stdin, args or [arg("-")], world, "a program that python reads")
+        tool = self.tool(args[0], world)
         if tool:
-            self.start(tool, [a] + args, world)
+            self.start(tool, args, world)
             return None
-        text = world.files.get(self.place(a, world))
+        text = world.files.get(self.place(args[0], world))
         if not isinstance(text, str) or text.strip() == ANY:
             return None  # not seen, like every program that lies there already
-        return self.python(text, [a] + args, world, "a file that this command writes")
+        return self.python(text, args, world, "a file that this command writes")
 
     def module(self, name, args, call):
-        """python -m name: some modules run a script that is named behind them."""
+        """python -m name."""
         path = name.replace(".", "/") + ".py"
-        tool = self.tool(path, call.world) or self.tool("tools/" + path, call.world) if name.partition(".")[0] not in ("json", "unittest") else None
+        tool = self.tool(path, call.world) or self.tool("tools/" + path, call.world)
         if tool:
             self.start(tool, [arg(path)] + args, call.world, "python -m")
-        elif name in ("pdb", "cProfile", "profile", "trace", "coverage", "tracemalloc"):
-            rest = behind(args[1:] if args[:1] == ["run"] else args, "osm", ("source", "omit", "include"))
-            return self.p_python(Call("python", ["python"] + rest, call.world, call.stdin))
         elif name == "json.tool":
             for target in options(args, long=("indent",))[1][1:2]:
                 self.write(target, call.world)
-        elif name in ("zipfile", "tarfile") and args[:1] in (["-e"], ["--extract"]):
-            self.write((args[2] if len(args) > 2 else ".").rstrip("/") + "/" + SOME, call.world)
-        elif name in ("zipfile", "tarfile") and args[:1] in (["-c"], ["--create"]) and args[1:]:
-            self.write(args[1], call.world)
+        elif name in ("black", "zipfile", "tarfile") and args:
+            return self.p_write(Call(name, [arg(name)] + args[-1:], call.world, None)) if "-l" not in args else None
         return None
 
     def python(self, text, argv, world, inside):
         """A program of Python, followed through its syntax tree; one that cannot be parsed is searched as text."""
-        if not text or text is FOLDER:
+        if not text or text is FOLDER or text in self.running:  # it starts itself once more
             return ""
         if text.strip() == ANY:
             self.trouble.append("the text of %s is not known before it runs" % inside)
@@ -2580,6 +2563,7 @@ class Inline(Repository):
         if API.search(text) and NETWORK.search(text):
             self.api(text)
         before, self.inside = self.inside, inside
+        self.running.append(text)
         try:
             import ast
             import warnings
@@ -2591,101 +2575,70 @@ class Inline(Repository):
         else:
             Python(self, world, argv, text).program(tree)
         finally:
+            self.running.pop()
             self.inside = before
         return None
 
     def p_language(self, call):
-        """node, deno, bun, ruby, perl, php, lua: a text behind -e, a file that this command wrote, or what comes in."""
-        args, texts, world, files = list(call.args), [], call.world, []
-        while args:
+        """node, bun, ruby, perl, php, lua: a text behind -e, a file that this command wrote, or what comes in. -i: it changes the files."""
+        args, texts, world, change = list(call.args), [], call.world, False
+        while args and args[0][:1] == "-" and args[0] != "-":
             self.clock.tick()
             a = args.pop(0)
-            if a[:1] != "-" or a == "-":
-                files = [a] + args
-                break
-            if call.name == "perl" and a[1:2] not in ("I", "M", "m", "x", "-"):
-                at = next((i for i, c in enumerate(a[1:], 1) if c in "eEi"), None)
-                if at and a[at] == "i":  # -i.bak: files are changed in their place
-                    files.append("-i")
-                    at = None if a[-1] not in "eE" or "." in a else len(a) - 1
-                if at:
-                    texts.append(a[at + 1:] or (args.pop(0) if args else ""))
-            elif call.name == "ruby" and re.match(r"-[a-hj-z]*i", a):
-                files.append("-i")
-                if a.endswith("e"):
-                    texts.append(args.pop(0) if args else "")
-            elif a in ("-r", "--require", "--import", "--loader") and call.name in ("node", "bun"):
-                args[:1] = []
-            elif a in ("-e", "-p", "-pe", "--eval", "--print", "-r", "-ne", "-lane", "-E", "eval") or a[-1:] == "e" and a[:2] != "--":
+            change = change or call.name in ("perl", "ruby") and bool(re.match(r"-[a-hj-z0-9]*i", a))
+            if re.match(r"-\w*[eE]\Z|--eval\Z|--print\Z", a) or a == ("-r" if call.name == "php" else "-p" if call.name in ("node", "bun") else "-e"):
                 texts.append(args.pop(0) if args else "")
-        inplace = "-i" in files or call.name in ("perl", "ruby") and any(re.match(r"-[a-hj-z0-9]*i", a) for a in call.args)
-        named = [f for f in files if f != "-i"]
-        if inplace:
-            for name in named:
-                self.write(name, world)
-        elif not texts and (not named or named[0] == "-"):
-            texts = [call.stdin or ""]
-        elif not texts:
-            held = world.files.get(self.place(named[0], world))
-            texts = [held] if isinstance(held, str) and held.strip() != ANY else []
+            elif a in ("-r", "--require", "--import"):
+                args[:1] = []
+        for name in args if change else ():
+            self.write(name, world)
+        if not texts and not change:
+            texts = [call.stdin or "" if args[:1] in ([], ["-"]) else world.files.get(self.place(args[0], world))]
         for text in texts:
-            if text.strip() == ANY:
+            if isinstance(text, str) and text.strip() == ANY and not args:
                 self.trouble.append("the program that %s runs is not known before it runs" % call.name)
-                continue
-            before, self.inside = self.inside, call.name + " -e"
-            self.searched(text, world, files)
-            self.inside = before
+            elif isinstance(text, str):
+                before, self.inside = self.inside, call.name + " -e"
+                self.searched(text, world, args)
+                self.inside = before
         return None
-
-    def p_deno(self, call):
-        return self.p_language(Call("node", [call.all[0], "-e"] + call.args[1:], call.world, call.stdin)) if call.args[:1] == ["eval"] else None
 
     def searched(self, text, world, more=()):
         """A program in a language that is not followed: the files that its writing calls name, or every path in it and in its arguments."""
-        self.clock.tick()
         if API.search(text) and NETWORK.search(text):
             self.api(text)
         blind = False
         for m in CHANGES.finditer(text):
             self.clock.tick()
-            given = self.literals(text, m.end())
-            if m.group("open"):
-                ways = [g for g in given[1:3] if re.fullmatch(r"\+?[<>|+:a-z0-9-]*", g.strip())]
-                sign = re.match(r"\s*\+?>+(?!>)\s*(?!:)(?=\S)", given[0]) if given else None
-                if sign:  # perl: open(F, ">name")
-                    self.write(given[0][sign.end():], world)
-                elif any(">" in w for w in given[:2]) and len(given) > 1:
-                    self.write(given[-1], world)
-                elif given and any(re.match("[wax]|r\\+", w) for w in ways):
-                    self.write(given[0], world)
-                elif re.match(r"[^;\n]{0,200}?(['\"])(?:\+?>+|[wax][bt+]*)\1", text[m.end():m.end() + 220]):
-                    blind = True
-                continue
-            verb = m.group("both") or m.group("one")
-            if m.group("both") and len(given) > 1:
+            given, verb = self.literals(text, m.end()), m.group("both") or m.group("one")
+            if m.group("open"):  # open(name, "w"), and Perl's open(F, ">", name) and open(F, ">name")
+                way = re.search(r"['\"](\+?>+|[wax][bt+]*|r\+)(?::\w+)?(?=['\"\w./])([^'\"]*)['\"](?:\s*,\s*['\"]([^'\"]+))?", text[m.end():m.end() + 300].split(";")[0])
+                if way and way.group(1)[0] in "wrax":
+                    given, blind = given[:1], blind or not given or given[0] == way.group(1)
+                else:
+                    given = [way.group(2) or way.group(3) or ANY] if way else []
+                self.write(given[0] if given else "", world)
+            elif m.group("both") and len(given) > 1:
                 self.copied(given[:1], given[1], world, False, not re.search("(?i)cop|cp|ln|install", verb), True, "Utils" not in verb)
-            elif given:
-                gone = bool(re.search("(?i)unlink|rm|delete|remove", verb))
-                self.write(given[0], world, "gone" if gone else "write", gone and self.folder(given[0], world))
-            blind = blind or len(given) < (2 if m.group("both") else 1)
+            elif given and not m.group("both"):
+                self.write(given[0], world, "gone" if re.search("unlink|rm|delete|remove", verb) else "write", self.folder(given[0], world))
+            else:
+                blind = True
         for m in SHELLS.finditer(text):
             given = self.literals(text, m.end())
             if given:
-                self.bash(given[0] if not given[1:] else " ".join(given), [world.copy(out="")], None, "a program")
+                self.bash(" ".join(given), [world.copy(out="")], None, "a program")
         if blind:
             self.named_in([m.group(1) or m.group(2) or m.group(3) or "" for m in QUOTED.finditer(text)] + list(more), world)
 
     def literals(self, text, at):
-        """The texts in quotes that stand at a place one behind the other, with commas, brackets and names between them."""
+        """The texts in quotes that stand at a place one behind the other, with commas and brackets between them."""
         found = []
         while len(found) < 6:
-            before = re.compile(r"[\s,(\[]*(?:my\s+)?(?:\$?\w+\s*,\s*(?=['\"`]))?([$@]{0,2}(?=\"))?").match(text, at)
-            m = QUOTED.match(text, before.end())
+            m = QUOTED.match(text, re.compile(r"[\s,(\[]*").match(text, at).end())
             if not m:
                 return found
-            inner = m.group(1) if m.group(1) is not None else m.group(2) if m.group(2) is not None else m.group(3)
-            inner = inner if "@" in (before.group(1) or "") else ansi(inner)  # C#: a \ in @"..." is a \
-            found.append(re.sub(r"\$\{[^}]{0,500}\}|#\{[^}]{0,500}\}|(?<!\\)\$\w+", ANY, inner))
+            found.append(re.sub(r"\$\{[^}]{0,500}\}|#\{[^}]{0,500}\}|(?<!\\)\$\w+", ANY, ansi(m.group(1) or m.group(2) or m.group(3) or "")))
             at = m.end()
             if re.compile(r"\s*[+.]\s*[\w(\"'`$]").match(text, at):  # more of it follows that is not written out
                 found[-1] += ANY
@@ -3622,7 +3575,7 @@ def _programs():
         "p_tee": "tee sponge", "p_rm": "rm unlink shred rmdir", "p_mkdir": "mkdir", "p_copy": "cp mv ln install rsync robocopy xcopy", "p_dd": "dd",
         "p_sed": "sed", "p_patch": "patch", "p_tar": "tar bsdtar unzip", "p_picture": "import montage convert magick ffmpeg",
         "p_net": "curl wget http https xh nc ncat", "p_claude": "claude", "p_dotnet": "dotnet", "p_wrap": " ".join(WRAPPERS), "p_git": "git",
-        "p_python": "python", "p_language": "node bun ruby perl php lua", "p_deno": "deno", "p_powershell": "powershell", "p_cmd": "cmd",
+        "p_python": "python", "p_language": "node bun deno ruby perl php lua", "p_powershell": "powershell", "p_cmd": "cmd",
     }.items():
         steps.update(dict.fromkeys(names.split(), getattr(Windows, step)))
     return steps
