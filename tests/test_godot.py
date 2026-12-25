@@ -953,6 +953,7 @@ class GodotTierTests(TempFolder):
         with mock.patch.object(godot_run, "version", return_value=found), \
                 mock.patch.object(godot_run, "prepare", return_value=prepared), \
                 mock.patch.object(godot_run, "amiss", return_value=amiss), \
+                mock.patch.object(checks, "godot_names", mock.Mock(**{"verdict.return_value": None}), create=True), \
                 mock.patch.object(godot_run, "boot_test", return_value=boot) as self.boot, \
                 mock.patch.object(tempfile, "tempdir", str(self.tmp)):
             result = checks.godot_tier(checks.Runner(TEMPLATE), "godot")
