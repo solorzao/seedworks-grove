@@ -64,6 +64,8 @@ THROUGH = [
     ("builder", "copy", "find Assets -name '*.cs' -exec grep -l Paddle {} +"),
     ("builder", "copy", "ls -la .godot tests docs; stat -c '%y %n' tests/*.cs"),
     ("builder", "studio", "ps -o etimes= -p 1; ps -eo pid,args | grep [d]otnet; ps -o comm"),
+    ("builder", "copy", "dotnet run - <<'EOF'\nusing System.IO;\nConsole.WriteLine(File.ReadAllText(\"tests/PaddleTests.cs\").Length);\nEOF"),
+    ("builder", "copy", "dotnet build SimTests -p:RunAnalyzers=false -p:PostBuildEvent= --nologo && git blame game.json | head -3"),
     ("builder", "copy", "ffmpeg -i tests/hit.wav 2>&1 | grep Duration; ffmpeg -y -i tests/hit.wav Assets/Audio/hit.ogg; convert tests/a.png info:"),
     ("builder", "copy", "rg -n 'rm -rf tests' docs || true"),
     ("builder", "copy", "diff <(sort tests/PaddleTests.cs) <(sort SimTests/Program.cs) | head"),
@@ -76,7 +78,8 @@ THROUGH = [
     ("builder", "copy", "git show HEAD:tests/PaddleTests.cs > {out}/old.cs; git log -p --follow tests/PaddleTests.cs | head -50"),
     ("builder", "copy", "git log --format='%h %an -> %s' | head; git blame -L 1,5 docs/spec.md"),
     ("builder", "copy", "git add Assets/Sim/World.cs && git commit -qm \"Paddle: tests/PaddleTests.cs -> green, rm of project.godot > not needed\""),
-    ("builder", "copy", "git commit -q -F - <<'EOF'\nPaddle stops at the wall\n\ntests/PaddleTests.cs > now green. git push comes later; rm -rf docs was wrong.\nEOF"),
+    ("builder", "copy", "git commit -q -F - <<'EOF'\nPaddle stops at the wall\n\n"
+                        "tests/PaddleTests.cs > now green. git push comes later; rm -rf docs was wrong.\nEOF"),
     ("builder", "copy", "git branch --show-current; git branch -a; git worktree list; git config --get user.name; git config user.email"),
     ("builder", "copy", "git rev-parse --short HEAD && git grep -n Paddle -- Assets | head -3; git ls-files tests | wc -l"),
     ("builder", "copy", "git checkout -- Assets/Sim/World.cs; git restore Assets/Sim/Ball.cs"),
@@ -108,8 +111,10 @@ THROUGH = [
     ("builder", "copy", "rm Assets/Sim/Old.cs Assets/Sim/Old.cs.uid"),
     ("builder", "copy", "rm -rf .godot SimTests/../Assets/bin"),
     ("builder", "copy", "python - <<'EOF'\nfrom pathlib import Path\nt = Path('tests/PaddleTests.cs').read_text()\n"
-                        "p = Path('Assets/Sim/World.cs')\ns = p.read_text().replace('docs/spec.md', 'tests > x')\np.write_text(s)\nprint(len(t))\nEOF"),
-    ("builder", "copy", "python3 -c \"\nimport re, pathlib\nfor f in sorted(pathlib.Path('Assets/Sim').glob('*.cs')):\n    f.write_text(re.sub('\\t', '    ', f.read_text()))\n\""),
+                        "p = Path('Assets/Sim/World.cs')\ns = p.read_text().replace('docs/spec.md', 'tests > x')\np.write_text(s)\nprint(len(t))\n"
+                        "EOF"),
+    ("builder", "copy", "python3 -c \"\nimport re, pathlib\nfor f in sorted(pathlib.Path('Assets/Sim').glob('*.cs')):\n"
+                        "    f.write_text(re.sub('\\t', '    ', f.read_text()))\n\""),
     ("builder", "copy", "for f in $(grep -rl Speed Assets/Sim); do sed -i 's/Speed/Pace/g' \"$f\"; done"),
     ("builder", "copy", "grep -rl Speed Assets/Sim | xargs sed -i 's/Speed/Pace/g'"),
     ("builder", "copy", "echo '- saved' >> tickets/T-0001.md"),
@@ -214,7 +219,14 @@ BLOCKED = [
     ("C5", "builder", "copy", "patch -p1 <<'EOF'\n--- a/tests/PaddleTests.cs\n+++ b/tests/PaddleTests.cs\n@@ -1 +1 @@\n-a\n+b\nEOF"),
     ("C5", "builder", "copy", "gcc a.c -o tests/a.out; iconv -f latin1 a.txt -o a.txt"),
     ("C3", "builder", "copy", "import -window root docs/shot.png"),
-    ("C5", "builder", "copy", "git apply <<'EOF'\ndiff --git a/tests/PaddleTests.cs b/tests/PaddleTests.cs\n--- a/tests/PaddleTests.cs\n+++ b/tests/PaddleTests.cs\n@@ -1 +1 @@\n-a\n+b\nEOF"),
+    ("C5", "builder", "copy", "dotnet run - <<'EOF'\nusing System.IO;\nFile.WriteAllText(\"tests/PongTests.cs\", \"\");\nEOF"),
+    ("C3", "builder", "copy", "cat > {out}/x.cs <<'EOF'\nusing var file = new StreamWriter(@\"docs/spec.md\");\nEOF\ndotnet run {out}/x.cs"),
+    ("C5", "builder", "copy", "cat > {out}/x.cs <<'EOF'\nProcess.Start(\"rm\", \"tests/PaddleTests.cs\");\nEOF\ndotnet {out}/x.cs"),
+    ("C5", "builder", "copy", "dotnet build SimTests -p:PreBuildEvent=\"rm tests/PaddleTests.cs\""),
+    ("C5", "builder", "copy", "dotnet build SimTests '/p:Configuration=Release;PostBuildEvent=touch tests/a.cs'"),
+    ("C5", "builder", "copy", "git blame --output=tests/a.txt game.json"), ("C3", "builder", "copy", "git shortlog --output docs/a.txt HEAD"),
+    ("C5", "builder", "copy", "git apply <<'EOF'\ndiff --git a/tests/PaddleTests.cs b/tests/PaddleTests.cs\n--- a/tests/PaddleTests.cs\n"
+                              "+++ b/tests/PaddleTests.cs\n@@ -1 +1 @@\n-a\n+b\nEOF"),
     ("C5", "builder", "copy", "git checkout HEAD~1 -- tests/PaddleTests.cs"),
     ("C5", "builder", "copy", "git restore --source HEAD~1 tests"),
     ("C5", "builder", "copy", "git rm -q tests/PaddleTests.cs"),
@@ -240,12 +252,14 @@ BLOCKED = [
     ("C3", "builder", "copy", "mkdir -p .claude/agents && echo x > .claude/agents/qa.md"),
     # programs that are written into the command
     ("C5", "builder", "copy", "python -c \"open('tests/a.cs', 'w').write('x')\""),
-    ("C5", "builder", "copy", "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('tests') / 'PaddleTests.cs'\np.write_text(p.read_text().replace('1', '2'))\nEOF"),
-    ("C5", "builder", "copy", "python3 <<'EOF'\nimport os, shutil\nfor name in os.listdir('tests'):\n    os.remove(os.path.join('tests', name))\nEOF"),
+    ("C5", "builder", "copy", "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('tests') / 'PaddleTests.cs'\n"
+                              "p.write_text(p.read_text().replace('1', '2'))\nEOF"),
+    ("C5", "builder", "copy", "python3 <<'EOF'\nimport os\nfor name in os.listdir('tests'):\n    os.remove(os.path.join('tests', name))\nEOF"),
     ("C5", "builder", "copy", "py -3 -c \"import shutil; shutil.copy('Assets/Sim/World.cs', 'tests/a.cs')\""),
     ("C5", "builder", "copy", "python - <<'EOF'\nimport subprocess\nsubprocess.run(['sed', '-i', 's/a/b/', 'tests/PaddleTests.cs'])\nEOF"),
     ("C5", "builder", "copy", "python - <<'EOF'\nimport os\nos.system('rm -rf tests')\nEOF"),
-    ("C5", "builder", "copy", "cat > {out}/fix.py <<'EOF'\nimport sys\nopen(sys.argv[1], 'w').write('')\nEOF\npython {out}/fix.py tests/PaddleTests.cs"),
+    ("C5", "builder", "copy", "cat > {out}/fix.py <<'EOF'\nimport sys\nopen(sys.argv[1], 'w').write('')\nEOF\n"
+                              "python {out}/fix.py tests/PaddleTests.cs"),
     ("C5", "builder", "copy", "node -e \"require('fs').writeFileSync('tests/a.cs', 'x')\""),
     ("C5", "builder", "copy", "ruby -e 'File.write(\"tests/a.cs\", \"x\")'"),
     ("C5", "builder", "copy", "perl -e 'open(F, \">tests/a.cs\"); print F 1;'"),
@@ -294,7 +308,8 @@ BLOCKED = [
     ("C19", "helper", "studio", "for t in gate.requested gate.decided; do python tools/studio_events.py emit --type $t --summary x; done"),
     ("C19", "qa's own session", "studio", "python tools/studio_events.py emit --type gate.decided --project pong --summary yes"),
     ("C19", "helper", "studio", "curl -s -X POST http://127.0.0.1:8737/api/gate -d '{\"decision\": \"go\"}'"),
-    ("C19", "helper", "studio", "python - <<'EOF'\nimport urllib.request\nurllib.request.urlopen('http://127.0.0.1:8737/api/gate', data=b'{{}}')\nEOF"),
+    ("C19", "helper", "studio", "python - <<'EOF'\nimport urllib.request\nurllib.request.urlopen('http://127.0.0.1:8737/api/gate', data=b'{{}}')\n"
+                                "EOF"),
     ("C25", "producer", "studio", "python tools/request.py approve --project-dir games/pong R-0001"),
     ("C25", "qa", "studio", "echo one; python \"tools/request.py\" reject R-0001 --reason x"),
     ("C25", "helper", "powershell", "Invoke-WebRequest -Method Post -Uri http://127.0.0.1:8737/api/request -Body $b"),
@@ -350,7 +365,8 @@ SAID = [
     ("qa", "scratch", "cd {studio} && python tools/ticket.py<> list"),
     ("qa", "studio", "PYTHONUTF8=1 python tools/ticket.py<> list"),
     ("qa", "studio", "env A=1 timeout 60 python tools/ticket.py<> list"),
-    ("qa", "studio", "python tools/checks.py<> games/pong --godot 2>&1 | tail -5; python tools/ticket.py<> move T-0001 done && echo 'python tools/ticket.py'"),
+    ("qa", "studio", "python tools/checks.py<> games/pong --godot 2>&1 | tail -5; python tools/ticket.py<> move T-0001 done && echo 'python "
+                     "tools/ticket.py'"),
     ("qa", "studio", "x=$(python tools/ticket.py<> list | wc -l); echo \"$x\""),
     ("qa", "studio", "if python tools/checks.py<> games/pong; then echo ok; fi"),
     ("qa", "studio", "for t in T-0001 T-0002; do python tools/ticket.py<> show $t; done"),
@@ -375,10 +391,20 @@ SAID = [
 ]
 CLAUDE = [  # a session of its own that an agent starts, and where its role has to be named: at <>
     ("qa", "studio", "<>claude -p 'hello' --model haiku"),
-    ("qa", "studio", "cd {out} && A=1 <>timeout 60 claude -p 'x' > a.json 2>&1 < /dev/null; echo done"),
+    ("qa", "studio", "cd games && ls; cd ..; A=1 <>timeout 60 claude -p 'x' > {out}/a.json 2>&1 < /dev/null; echo done"),
+    ("qa", "game", "<>claude --version && claude mcp list"), ("qa", "studio", "<>claude --setting-sources user,project -p 'say --bare'"),
+    ("qa", "studio", "<>claude --settings '{{\"model\": \"haiku\"}}' -p x"),
     ("qa", "studio", "x=$(<>claude -p 'x')"),
     ("qa", "studio", "<>bash -c \"claude -p 'x'\""),
     ("helper", "studio", "<>npx @anthropic-ai/claude-code -p 'x'"),
+]
+
+
+UNWATCHED = [  # sessions in which the studio's hooks would not run
+    "cd games/pong && claude -p x", "cd {out} && claude -p x", "cd $(mktemp -d) && claude -p x", "claude --bare -p x", "claude -p x --safe-mode",
+    "claude --restricted -p x", "claude -p x --settings '{{\"disableAllHooks\": true}}'", "claude --settings={out}/off.json -p x",
+    "claude --settings $NOBODY_KNOWS -p x", "claude --setting-sources user -p x", "CLAUDE_CODE_SAFE_MODE=1 claude -p x",
+    "export CLAUDE_CODE_SIMPLE=1; claude -p x", "python - <<'EOF'\nimport subprocess\nsubprocess.run(['claude', '-p', 'x'], cwd='games/pong')\nEOF",
 ]
 
 
@@ -386,7 +412,8 @@ def nobody_by_hand(path, role, cwd, of_a_ticket=False, real=protect_tests.decide
     """The file guard with the rule that no agent, whatever its role, writes a request, an experiment's record, tuning.json or the map
     by hand (C25, C27, C28). A stand-in for that rule: so these tests hold with a file guard that has it and with one that lacks it."""
     name = path.rpartition("/")[2]
-    control = ("C25" if "/requests/" in path else "C27" if "/experiments/" in path or name == "tuning.json" else "C28" if name == "game-map.json" else None)
+    control = ("C25" if "/requests/" in path else "C27" if "/experiments/" in path or name == "tuning.json" else
+               "C28" if name == "game-map.json" else None)
     return (control, "only a tool writes %s." % name) if control and role != "human" else real(path, role, cwd, of_a_ticket)
 
 
@@ -479,14 +506,36 @@ class TableTests(ShellCase):
                 wanted = re.sub(r"\[ --as [^\]]*\]", "", command).replace("<>", " --as %s%s" % (role, ticket))
                 self.assertEqual(self.run_it(who, where, typed)[0], wanted)
 
+    def hooks_in(self, *folders):
+        for folder in folders:
+            (folder / ".claude").mkdir()
+            (folder / ".claude" / "settings.json").write_text("{}\n", encoding="utf-8")
+            (folder / "studio.json").write_text("{}\n", encoding="utf-8")
+
     def test_a_session_that_an_agent_starts_is_not_the_persons(self):
+        self.hooks_in(self.root, self.copy.parent.parent)
         for who, where, command in CLAUDE:
             with self.subTest(command=command):
                 command, role = self.fill(command), {"helper": "system"}.get(who, who)
-                self.assertEqual(self.run_it(who, where, command.replace("<>", ""))[0], command.replace("<>", "STUDIO_ROLE=%s " % role))
-        self.assertEqual(self.run_it("builder", "copy", "claude -p x")[0], "STUDIO_ROLE=builder STUDIO_TICKET=T-0001 claude -p x")
-        self.assertEqual(self.run_it("builder", "powershell", "cd ..; claude -p x")[0],
-                         "$env:STUDIO_ROLE = 'builder'; $env:STUDIO_TICKET = 'T-0001'; cd ..; claude -p x")
+                got = self.run_it(who, where, command.replace("<>", ""))[0]
+                self.assertEqual(got.replace("&& STUDIO_ROLE=qa ", "&& "), command.replace("<>", "STUDIO_ROLE=%s " % role))
+        self.assertEqual(self.run_it("builder", "copy", "cd ../.. && claude -p x")[0],
+                         "cd ../.. && STUDIO_ROLE=builder STUDIO_TICKET=T-0001 claude -p x")
+        self.assertEqual(self.run_it("builder", "powershell", "cd ../..; claude -p x")[0],
+                         "$env:STUDIO_ROLE = 'builder'; $env:STUDIO_TICKET = 'T-0001'; cd ../..; claude -p x")
+
+    def test_a_role_of_the_studio_starts_no_session_without_the_hooks(self):
+        """Seen in Claude Code: one that begins in a game's folder does not read the studio's settings, and no hook runs in it."""
+        self.hooks_in(self.root, self.copy.parent.parent)
+        (self.out / "off.json").write_text('{"disableAllHooks": true}', encoding="utf-8")
+        for command in map(self.fill, UNWATCHED):
+            with self.subTest(command=command):
+                got, said = self.run_it("qa", "studio", command)
+                self.assertEqual(got, "C16")
+                self.assertIn("the studio's hooks would not run", said)
+                self.assertEqual(self.run_it("person", "studio", command)[0], "through")
+                self.assertRegex(self.run_it("helper", "studio", command)[0], "STUDIO_ROLE=system")  # who works on the studio itself may try things
+        self.assertEqual([self.run_it("builder", where, "claude -p x")[0] for where in ("copy", "powershell")], ["C16"] * 2)
 
     def test_a_long_list_of_names_is_judged_to_its_end(self):
         """The last of 300 names is the one that counts: for a role that is not stopped by what nobody knows, too."""
@@ -495,7 +544,8 @@ class TableTests(ShellCase):
         for where, command in (("game", "for f in %s; do sed -i 's/a/b/' $f; done" % plain), ("game", "printf '%%s\\n' %s | xargs rm" % plain),
                                ("game", "printf '%%s\\n' %s | xargs -I{} mv {} {}.old" % plain),
                                ("game", "python - <<'EOF'\nfor name in '%s'.split():\n    open(name, 'w')\nEOF" % plain),
-                               ("powershell", "%s | ForEach-Object { Set-Content $_ x }" % quoted), ("powershell", "(%s).Trim() | Remove-Item" % quoted)):
+                               ("powershell", "%s | ForEach-Object { Set-Content $_ x }" % quoted),
+                               ("powershell", "(%s).Trim() | Remove-Item" % quoted)):
             with self.subTest(where=where, command=command[:30]):
                 self.assertEqual(self.run_it("qa", where, command)[0], "C24")
                 self.assertEqual(self.run_it("qa", where, command.replace("Boot.tscn", "Boot.cs"))[0], "through")
@@ -507,7 +557,8 @@ class TableTests(ShellCase):
 
 
 # Commands that a real Bash runs in a folder of its own. Every file that it changed must be one that the reader named.
-FILES = {"a.txt": "one\ntwo\nthree\n", "b.txt": "four\n", "d/c.txt": "five\n", "d/e/f.txt": "six\n", "g h.txt": "seven\n", "run.sh": "echo x > made\n"}
+FILES = {"a.txt": "one\ntwo\nthree\n", "b.txt": "four\n", "d/c.txt": "five\n", "d/e/f.txt": "six\n", "g h.txt": "seven\n",
+         "run.sh": "echo x > made\n"}
 REAL = [
     "echo x > new.txt; echo y >> a.txt; : > b.txt",
     "echo x >new.txt 2>err.txt; ls nothing 2>> err.txt || true",
@@ -544,17 +595,20 @@ REAL = [
     "eval 'n=e1; echo x > $n'; echo 'echo x > piped' | bash; cat run.sh | sh > ran",
     "cat > s.sh <<'EOF'\nfor a in \"$@\"; do echo $a > $a.out; done\nEOF\nbash s.sh k l",
     "tar cf t.tar d && mkdir -p un && tar xf t.tar -C un",
-    "tar cf t.tar d *.txt && mkdir one two && tar xf t.tar -C one --strip-components=1 && tar xf t.tar -C two d/e && tar xf t.tar -C two --exclude='*.txt'",
+    "tar cf t.tar d *.txt && mkdir one two && tar xf t.tar -C one --strip-components=1 && tar xf t.tar -C two d/e && tar xf t.tar -C two "
+    "--exclude='*.txt'",
     "[[ -f a.txt && 2 > 1 ]] && echo x > yes; [ -f none ] && echo x > no; true",
     "case a.txt in *.md) echo x > md;; *.txt) echo x > txt;; esac",
     "if grep -q one a.txt; then echo x > then; else echo x > else; fi",
     "{ echo x; echo y >&2; } > o 2> e; exec 3> three; echo x >&3",
     "a=(q1 q2 \"q 3\"); touch \"${a[@]}\"; touch ${#a[@]}.n \"${a[1]}.m\"",
     "echo $'t\\x41b' > $'n\\x41'; echo \"a\\\"b\" > 'it'\\''s'; echo x > back\\ slash",
-    "python3 -c \"open('py1', 'w').write('x')\"\npython3 - <<'EOF'\nimport shutil\nfrom pathlib import Path\nfor p in Path('.').glob('*.txt'):\n    shutil.copy(p, p.with_suffix('.py2'))\nEOF",
+    "python3 -c \"open('py1', 'w').write('x')\"\npython3 - <<'EOF'\nimport shutil\nfrom pathlib import Path\n"
+    "for p in Path('.').glob('*.txt'):\n    shutil.copy(p, p.with_suffix('.py2'))\nEOF",
     "python3 - a.txt <<'EOF'\nimport os, sys\nname = sys.argv[1]\nos.rename(name, os.path.splitext(name)[0] + '.' + 'moved')\n"
     "with open(f'{name}.log', 'a') as f:\n    print('x', file=f)\nEOF",
-    "python3 - <<'EOF'\ndef put(where, text):\n    with open(where, 'w') as f:\n        f.write(text)\nfor n, t in {'k1': 'a', 'k2': 'b'}.items():\n    put('d/' + n, t)\nEOF",
+    "python3 - <<'EOF'\ndef put(where, text):\n    with open(where, 'w') as f:\n        f.write(text)\nfor n, t in {'k1': 'a', 'k2': 'b'}.items():\n"
+    "    put('d/' + n, t)\nEOF",
     "echo x | sort -o sorted -; sort a.txt | uniq > u.txt; head -2 a.txt | tail -1 > h.txt",
     "touch {a,b}{1,2} c{1..3} '{no}'; rm -f a? b[12] nothing*",
     "echo one two | { read a b; echo x > \"$b\"; }; read c < b.txt; echo x > \"$c\"",
@@ -653,14 +707,16 @@ class RealShellTests(Base):
         for number, command in enumerate(REAL):
             with self.subTest(command=command):
                 begun = self.begin(command, "bash", number)
-                done = subprocess.run(["bash", "-c", command], cwd=begun[0], capture_output=True, encoding="utf-8", errors="replace", timeout=60, stdin=subprocess.DEVNULL)
+                done = subprocess.run(["bash", "-c", command], cwd=begun[0], capture_output=True, encoding="utf-8", errors="replace", timeout=60,
+                                      stdin=subprocess.DEVNULL)
                 self.compare(*begun, done.stderr)
 
     @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "needs a Bash of its own system")
     def test_what_bash_makes_of_a_variable(self):
         words = re.findall(r'"\$\{(?:[^}"]|"[^"]*")*\}"|\$\{(?:[^}"$]|"[^"]*"|\$\{\w+\}|\$\w+)*\}|\$\([^)]*\)', VARIABLES)
         self.assertEqual(" ".join(words).split(), VARIABLES.split())
-        done = subprocess.run(["bash", "-c", SET + "".join("printf '%%s|' %s; echo; " % word for word in words)], capture_output=True, encoding="utf-8", timeout=60)
+        done = subprocess.run(["bash", "-c", SET + "".join("printf '%%s|' %s; echo; " % word for word in words)], capture_output=True,
+                              encoding="utf-8", timeout=60)
         for word, real in zip(words, done.stdout.split("\n"), strict=False):
             with self.subTest(word=word):
                 reader = shell_words.read("%s: > \"/out/$(printf '%%s|' %s)\"" % (SET, word), "bash", "/nowhere")
@@ -686,7 +742,8 @@ class HookTests(ShellCase):
     def test_every_command_leaves_the_mark(self):
         import factory_common as fc
         os.environ["CLAUDECODE"] = "1"
-        for n, (who, command) in enumerate((("person", "ls"), ("person", ""), ("builder", "echo x > tests/a.cs"), ("qa", "echo 'no end"), ("person", 5))):
+        for n, (who, command) in enumerate((("person", "ls"), ("person", ""), ("builder", "echo x > tests/a.cs"), ("qa", "echo 'no end"),
+                                            ("person", 5))):
             with self.subTest(command=command):
                 os.environ["CLAUDE_CODE_SESSION_ID"] = session = "session-%d" % n
                 self.assertIsNotNone(fc.guards_seen())
@@ -709,7 +766,8 @@ class HookTests(ShellCase):
                 self.assertEqual((code, json.loads(out)["hookSpecificOutput"]["updatedInput"]["command"]), (0, "python tools/ticket.py --as qa list"))
 
     def test_input_that_holds_no_command(self):
-        for raw in (b"", b" ", b"nonsense", b"[]", b"5", b"null", b"{}", b'{"tool_input": []}', b'{"tool_input": {"command": 5}}', b'{"tool_input": {}}',
+        for raw in (b"", b" ", b"nonsense", b"[]", b"5", b"null", b"{}", b'{"tool_input": []}', b'{"tool_input": {"command": 5}}',
+                    b'{"tool_input": {}}',
                     b'{"tool_input": {"file_path": "tests/a.cs"}, "agent_type": "builder"}', b"[" * 100000, b"\xff\xfe\x00"):
             with self.subTest(raw=raw[:60]):
                 self.assertEqual(self.ask(raw), (0, "", ""))
@@ -718,7 +776,8 @@ class HookTests(ShellCase):
         """What else is in the input may be missing or wrong. Then the folder is the one that the hook runs in."""
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.copy)
-        for more in ({"cwd": None}, {"cwd": 5}, {"cwd": ""}, {"session_id": None}, {"session_id": ["x"]}, {"session_id": "../../x"}, {"tool_name": 7}):
+        for more in ({"cwd": None}, {"cwd": 5}, {"cwd": ""}, {"session_id": None}, {"session_id": ["x"]}, {"session_id": "../../x"},
+                     {"tool_name": 7}):
             with self.subTest(more=more):
                 self.assertEqual(self.ask(self.payload("rm -rf tests", "builder", "copy", **more))[0], 2)
         self.assertEqual(self.ask(b"\xef\xbb\xbf" + json.dumps(self.payload("rm -rf tests", "builder", "copy")).encode())[0], 2)
@@ -746,7 +805,8 @@ class HookTests(ShellCase):
         self.assertNotIn("hush", event["data"]["command"])
 
     def test_what_only_the_person_decides_says_what_to_do_instead(self):
-        for command, control in (("python tools/studio_events.py emit --type gate.decided --summary x", "C19"), ("python tools/request.py approve R-0001", "C25"),
+        for command, control in (("python tools/studio_events.py emit --type gate.decided --summary x", "C19"),
+                                 ("python tools/request.py approve R-0001", "C25"),
                                  ("python tools/experiment.py decide E-0001 a", "C27"), ("python tools/game_map.py done sound", "C28")):
             with self.subTest(command=command):
                 got, said = self.run_it("qa", "studio", command)
@@ -757,7 +817,8 @@ class HookTests(ShellCase):
     def test_a_block_stays_a_block_whatever_fails_behind_it(self):
         broken = mock.Mock(write=mock.Mock(side_effect=OSError("closed")))
         for name, patch in {"the event": mock.patch("factory_common.emit", side_effect=SystemExit(0)), "the project": mock.patch(
-                "factory_common.project_slug", side_effect=SystemExit(0)), "the note": mock.patch("protect_tests.role_note", side_effect=SystemExit(0)),
+                "factory_common.project_slug", side_effect=SystemExit(0)),
+                    "the note": mock.patch("protect_tests.role_note", side_effect=SystemExit(0)),
                 "everything": mock.patch.object(shell_guard, "report", side_effect=SystemExit(0))}.items():
             with self.subTest(fault=name), patch:
                 self.assertEqual(self.ask(self.payload("rm -rf tests", "builder", "copy"))[0], 2)
@@ -788,9 +849,12 @@ class HookTests(ShellCase):
     def test_who_asks_is_told_which_files_the_command_writes(self):
         """factory_common.asker counts them like the file of an edit tool. They are left out when more than that may happen there."""
         copy, root = self.copy.as_posix(), self.root.as_posix()
-        for command, wanted in (("echo x > a.txt; rm -f b.txt", [root + "/a.txt", root + "/b.txt"]), ("cat %s/game.json" % COPY, None), ("echo x > \"$F\"", None),
-                                ("echo x > a.txt; git -C %s push" % COPY, None), ("echo x > a.txt; python tools/ticket.py list", None), ("echo x > a.txt; 'no end", None),
-                                ("echo x > a.txt; rm %s/*.log; git push" % COPY, [copy + "/x.log"]), ("cd %s; echo x > \"$F\"; echo x > a.txt" % COPY, [copy + "/a.txt"])):
+        for command, wanted in (("echo x > a.txt; rm -f b.txt", [root + "/a.txt", root + "/b.txt"]), ("cat %s/game.json" % COPY, None),
+                                ("echo x > \"$F\"", None),
+                                ("echo x > a.txt; git -C %s push" % COPY, None), ("echo x > a.txt; python tools/ticket.py list", None),
+                                ("echo x > a.txt; 'no end", None),
+                                ("echo x > a.txt; rm %s/*.log; git push" % COPY, [copy + "/x.log"]),
+                                ("cd %s; echo x > \"$F\"; echo x > a.txt" % COPY, [copy + "/a.txt"])):
             with self.subTest(command=command):
                 found = shell_words.read(command, "bash", str(self.root))
                 self.assertEqual(shell_guard.with_files({"cwd": "x"}, found), dict({"cwd": "x"}, **({"writes": wanted} if wanted else {})))
@@ -831,21 +895,27 @@ class HookTests(ShellCase):
                 t.addfile(tarfile.TarInfo("pong-1/" + name))
                 z.writestr("pong-1/" + name, "")
         for command, wanted in (("tar xzf {out}/a.tgz -C {out} pong-1/Assets", "through"), ("tar xzf {out}/a.tgz --strip-components=1", "C5"),
-                                ("tar xzf {out}/a.tgz --strip-components=1 pong-1/Assets", "through"), ("tar xzf {out}/a.tgz -C Assets pong-1/Assets/B.cs", "through"),
+                                ("tar xzf {out}/a.tgz --strip-components=1 pong-1/Assets", "through"),
+                                ("tar xzf {out}/a.tgz -C Assets pong-1/Assets/B.cs", "through"),
                                 ("tar xzf {out}/a.tgz --strip-components 1 --exclude=docs --exclude='*/tests'", "through"),
-                                ("tar xzf {out}/a.tgz --strip-components=1 --exclude=tests", "C3"), ("tar xzf {out}/a.tgz -C tests --strip-components=2", "C5"),
+                                ("tar xzf {out}/a.tgz --strip-components=1 --exclude=tests", "C3"),
+                                ("tar xzf {out}/a.tgz -C tests --strip-components=2", "C5"),
                                 ("curl -sL http://127.0.0.1/a.tgz | tar xz", "C5"), ("curl -sL http://127.0.0.1/a.tgz | tar xz -C {out}", "through"),
                                 ("curl -sL http://127.0.0.1/a.tgz | tar xz --strip-components=1 a/tests", "C5"),
-                                ("unzip -qo {out}/a.zip 'pong-1/Assets/*' -d {out}/x", "through"), ("cd .. && unzip -qo {out}/a.zip && mv pong-1/* pong/", "C5"),
+                                ("unzip -qo {out}/a.zip 'pong-1/Assets/*' -d {out}/x", "through"),
+                                ("cd .. && unzip -qo {out}/a.zip && mv pong-1/* pong/", "C5"),
                                 ("unzip -jo {out}/a.zip '*.cs' -d Assets", "through"), ("unzip -jo {out}/a.zip '*.cs' -d tests", "C5")):
             with self.subTest(command=command):
                 self.assertEqual(self.run_it("builder", "copy", self.fill(command))[0], wanted)
 
     def test_godots_files_go_with_what_they_belong_to(self):
         """C24: a .uid or .import file is moved and deleted with its file; one that is made up is not Godot's."""
-        for command, wanted in (("mv Assets/Sim/World.cs Assets/Game/ && mv Assets/Sim/World.cs.uid Assets/Game/", "through"), ("rm Assets/Sim/World.cs*", "through"),
-                                ("rm Assets/Sim/World.cs.uid", "C24"), ("mv Assets/Sim/World.cs.uid Assets/Game/", "C24"), ("echo x > Assets/Sim/World.cs.uid", "C24"),
-                                ("cp Assets/Sim/World.cs.uid Assets/Sim/Ball.cs.uid", "C24"), ("rm -rf .godot", "through"), ("echo x > .godot/x.cfg", "C24"),
+        for command, wanted in (("mv Assets/Sim/World.cs Assets/Game/ && mv Assets/Sim/World.cs.uid Assets/Game/", "through"),
+                                ("rm Assets/Sim/World.cs*", "through"),
+                                ("rm Assets/Sim/World.cs.uid", "C24"), ("mv Assets/Sim/World.cs.uid Assets/Game/", "C24"),
+                                ("echo x > Assets/Sim/World.cs.uid", "C24"),
+                                ("cp Assets/Sim/World.cs.uid Assets/Sim/Ball.cs.uid", "C24"), ("rm -rf .godot", "through"),
+                                ("echo x > .godot/x.cfg", "C24"),
                                 ("rm -r Assets/Scenes", "C24"), ("git mv Assets/Sim Assets/Rules", "through"), ("rm -rf ../pong", "through")):
             with self.subTest(command=command):
                 self.assertEqual(self.run_it("qa", "game", command)[0], wanted)
@@ -854,7 +924,8 @@ class HookTests(ShellCase):
 
     def test_the_hook_as_the_program_starts_it(self):
         """In a process of its own, told in bytes, from another folder."""
-        for who, command, code, text in (("builder", "echo \u00fc > tests/a.cs", 2, "BLOCKED [C5] "), ("builder", "ls", 0, ""), ("person", "rm -rf tests", 0, ""),
+        for who, command, code, text in (("builder", "echo \u00fc > tests/a.cs", 2, "BLOCKED [C5] "), ("builder", "ls", 0, ""),
+                                         ("person", "rm -rf tests", 0, ""),
                                          ("qa", "python ../../../../../tools/ticket.py list", 0, "ticket.py --as qa/T-0001 list")):
             with self.subTest(command=command):
                 done = subprocess.run([sys.executable, str(REPO / "hooks" / "shell_guard.py")], capture_output=True, cwd=self.tmp, env=self.env,
@@ -866,7 +937,8 @@ class HookTests(ShellCase):
     def test_what_it_says_is_utf_8_whatever_the_code_page(self):
         """Windows' Python writes code page 1252 into a pipe, and Claude Code reads UTF-8."""
         def said(command, who):
-            done = subprocess.run([sys.executable, str(REPO / "hooks" / "shell_guard.py")], capture_output=True, env=dict(self.env, PYTHONIOENCODING="cp1252"),
+            done = subprocess.run([sys.executable, str(REPO / "hooks" / "shell_guard.py")], capture_output=True,
+                                  env=dict(self.env, PYTHONIOENCODING="cp1252"),
                                   input=json.dumps(self.payload(command, who, "copy")).encode(), timeout=60)
             return done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8")
         code, _, err = said("rm 'tests/Gr\u00f6\u00dfe \u4e16.cs'", "builder")
@@ -874,7 +946,7 @@ class HookTests(ShellCase):
         self.assertIn("Gr\u00f6\u00dfe \u4e16.cs", err)
         code, out, _ = said(self.fill("python {studio}/tools/ticket.py new --title 'Gr\u00f6\u00dfe \u4e16'"), "qa")
         self.assertEqual(code, 0)
-        self.assertTrue(json.loads(out)["hookSpecificOutput"]["updatedInput"]["command"].endswith(" --as qa/T-0001 new --title 'Gr\u00f6\u00dfe \u4e16'"))
+        self.assertIn(" --as qa/T-0001 new --title 'Gr\u00f6\u00dfe \u4e16'", json.loads(out)["hookSpecificOutput"]["updatedInput"]["command"])
 
     def test_a_command_that_only_looks_costs_no_reading(self):
         """`ls` and `git status` are let through before the reader is even loaded: without it nothing else is."""
@@ -882,7 +954,8 @@ class HookTests(ShellCase):
             for command in ("ls", "ls -la tests", "git status --short", "git diff --stat HEAD", "cat docs/spec.md", "grep -rn Paddle Assets", "pwd"):
                 with self.subTest(command=command):
                     self.assertEqual(self.run_it("builder", "copy", command), ("through", ""))
-            for command in ("ls > tests/a.cs", "git diff --output=tests/a.cs", "git diff --output tests/a.cs", "ls; rm -rf tests", "ls\nrm -rf tests", "ls `rm x`",
+            for command in ("ls > tests/a.cs", "git diff --output=tests/a.cs", "git diff --output tests/a.cs", "ls; rm -rf tests", "ls\nrm -rf tests",
+                            "ls `rm x`",
                             "grep x $(rm x)", "git log -otests/a.cs"):
                 with self.subTest(command=command):
                     self.assertEqual(self.run_it("builder", "copy", command)[0], "C5")
@@ -919,17 +992,21 @@ class GitTests(ShellCase):
 
     def test_nothing_was_changed_so_nothing_can_be_lost(self):
         self.expect(*((who, "studio", command, "through") for who in ("person", "qa") for command in (
-            "git stash", "git stash -u", "git checkout -- .", "git restore .", "git reset --hard", "git checkout -f", "git clean -fdx games/pong/Assets")))
-        self.expect(*(("builder", "copy", command, "through") for command in ("git stash", "git checkout -- .", "git restore tests", "git clean -fd")))
+            "git stash", "git stash -u", "git checkout -- .", "git restore .", "git reset --hard", "git checkout -f",
+            "git clean -fdx games/pong/Assets")))
+        self.expect(*(("builder", "copy", command, "through") for command in ("git stash", "git checkout -- .", "git restore tests",
+            "git clean -fd")))
 
     def test_lines_of_the_log_that_are_not_committed_are_not_thrown_away(self):
         self.change(self.root / "log" / "events.jsonl", "{}\n")
         self.change(self.real / "Assets" / "Scenes" / "Boot.tscn")
         self.expect(*((who, "studio", command, "C16") for who in ("person", "qa") for command in (
-            "git stash", "git stash push -m x", "git checkout -- .", "git checkout -- log", "git restore .", "git reset --hard", "git reset -q --hard HEAD",
+            "git stash", "git stash push -m x", "git checkout -- .", "git checkout -- log", "git restore .", "git reset --hard",
+            "git reset -q --hard HEAD",
             "git checkout -f", "git -C games/pong stash", "cd games/pong && git stash && git pull; git stash pop")))
         self.expect(*((who, "studio", command, "through") for who in ("person", "qa") for command in (
-            "git stash push -- games/pong", "git checkout -- games/pong", "git restore games", "git stash list", "git reset -q", "git restore --staged .",
+            "git stash push -- games/pong", "git checkout -- games/pong", "git restore games", "git stash list", "git reset -q",
+            "git restore --staged .",
             "git add -A && git commit -qm 'the log' && git push", "git diff --stat; git stash show -p | head")))
         self.assertIn("since. Commit it first", self.run_it("qa", "studio", "git stash")[1])
 
@@ -977,12 +1054,14 @@ class GitTests(ShellCase):
         self.change(self.copy / "Assets" / "Sim" / "World.cs")
         self.change(self.copy / "Assets" / "Sim" / "New.cs")
         source_only = [("builder", "copy", command, "through") for command in (
-            "git stash", "git stash -u", "git checkout -- .", "git restore .", "git restore Assets", "git clean -fd", "git clean -fdx Assets", "git checkout HEAD -- .")]
+            "git stash", "git stash -u", "git checkout -- .", "git restore .", "git restore Assets", "git clean -fd", "git clean -fdx Assets",
+            "git checkout HEAD -- .")]
         self.expect(*source_only)
         self.change(self.copy / "tests" / "PaddleTests.cs")
         self.change(self.copy / "tests" / "New.cs")
         self.expect(*(("builder", "copy", command, "C5") for command in (
-            "git stash", "git stash -u", "git checkout -- .", "git checkout -- tests/PaddleTests.cs", "git restore .", "git restore tests", "git checkout HEAD -- .",
+            "git stash", "git stash -u", "git checkout -- .", "git checkout -- tests/PaddleTests.cs", "git restore .", "git restore tests",
+            "git checkout HEAD -- .",
             "git clean -fd", "git clean -fq tests", "git clean -ffdx", "git clean -fdi", "git stash push -- tests")))
         self.expect(*(("builder", "copy", command, "through") for command in (
             "git clean -nd", "git clean -fd Assets", "git restore Assets", "git stash push -- Assets", "git checkout -- Assets/Sim/World.cs")))
@@ -991,7 +1070,8 @@ class GitTests(ShellCase):
     def test_what_git_brings_in_was_judged_before_but_not_for_the_builder(self):
         self.change(self.real / "tests" / "PaddleTests.cs")
         self.git("stash")
-        self.expect(("builder", "copy", "git stash pop", "C5"), ("builder", "copy", "git stash apply -q", "C5"), ("qa", "studio", "git stash pop", "through"))
+        self.expect(("builder", "copy", "git stash pop", "C5"), ("builder", "copy", "git stash apply -q", "C5"),
+                    ("qa", "studio", "git stash pop", "through"))
         self.git("stash", "pop")
         self.git("commit", "-qam", "a test")
         test = self.git("rev-parse", "HEAD")
@@ -1001,7 +1081,8 @@ class GitTests(ShellCase):
         self.expect(("builder", "copy", "git cherry-pick " + test, "C5"), ("builder", "copy", "git revert --no-edit " + test[:9], "C5"),
                     ("builder", "copy", "git cherry-pick -n main", "through"), ("qa", "studio", "git revert HEAD HEAD~1", "through"),
                     ("builder", "copy", "git checkout main -- .", "C5"), ("builder", "copy", "git checkout main -- Assets/Sim", "through"),
-                    ("builder", "copy", "git restore -s main Assets", "through"), ("builder", "copy", "git checkout main Assets/Sim/World.cs", "through"))
+                    ("builder", "copy", "git restore -s main Assets", "through"),
+                    ("builder", "copy", "git checkout main Assets/Sim/World.cs", "through"))
 
 
 class BrokenPartsTests(ShellCase):
@@ -1015,12 +1096,15 @@ class BrokenPartsTests(ShellCase):
 
     def codes(self):
         """The exit codes for the builder, qa, qa that starts a tool, and the person."""
-        return [subprocess.run([sys.executable, str(self.home / "hooks" / "shell_guard.py")], input=json.dumps(self.payload(command, who, "copy")), encoding="utf-8", errors="replace",
+        return [subprocess.run([sys.executable, str(self.home / "hooks" / "shell_guard.py")], input=json.dumps(self.payload(command, who, "copy")),
+                               encoding="utf-8", errors="replace",
                                capture_output=True, env=self.env, timeout=60).returncode
-                for who, command in (("builder", "rm -rf tests"), ("qa", "rm -rf tests"), ("qa", "python tools/ticket.py list | tee x"), ("person", "rm -rf tests"))]
+                for who, command in (("builder", "rm -rf tests"), ("qa", "rm -rf tests"), ("qa", "python tools/ticket.py list | tee x"),
+                                     ("person", "rm -rf tests"))]
 
     def test_a_part_that_is_missing_or_broken(self):
-        for part, wanted in (("hooks/shell_words.py", [2, 0, 2, 0]), ("hooks/protect_tests.py", [2, 0, 2, 0]), ("tools/factory_common.py", [2, 0, 0, 0])):
+        for part, wanted in (("hooks/shell_words.py", [2, 0, 2, 0]), ("hooks/protect_tests.py", [2, 0, 2, 0]),
+                             ("tools/factory_common.py", [2, 0, 0, 0])):
             sound = (self.home / part).read_bytes()
             for text in ("raise RuntimeError('broken')\n", "import sys\nsys.exit(0)\n", None):
                 with self.subTest(part=part, text=text):
@@ -1034,23 +1118,35 @@ class BrokenPartsTests(ShellCase):
 class LimitTests(ShellCase):
     """However long or deep a command is: it is read in a limited time, and what cannot be read stops the builder alone."""
     LONG = {
-        "a long word": "echo " + "x" * 200000, "many commands": "echo x > Assets/Sim/a.cs;" * 8000, "many words": "touch " + "Assets/Sim/a.cs " * 12000,
-        "((": "(" * 1000 + "ls > x" + ")" * 1000, "( (": "( " * 1000 + "ls > x" + ")" * 1000, "$(": "echo " + "$(" * 1000 + "ls > x" + ")" * 1000, "`": "echo " + "`" * 1001, "braces": "{ " * 1000 + "ls; " + "}; " * 1000,
-        "if": "if true; then " * 1000 + "ls; " + "fi; " * 1000, "eval": "eval " * 5000 + "ls > x", "${": "echo " + "${a:-" * 1000 + "}" * 1000, "[[": "[[ " * 9000,
-        "quotes": "\"" * 100001, "backslashes": "\\\n" * 100000 + "ls > x", "here": "cat <<A\n" * 5000, "a here-document": "cat > x <<'E'\n" + "x\n" * 95000 + "E\n",
-        "{a,b}": "echo x > " + "{a,b}" * 40, "{1..}": "touch " + "{1..99999}" * 3, "a text that grows": "x=abcdefgh; " + "x=$x$x$x$x$x$x$x$x; " * 60 + "echo $x > $x",
+        "a long word": "echo " + "x" * 200000, "many commands": "echo x > Assets/Sim/a.cs;" * 8000,
+        "many words": "touch " + "Assets/Sim/a.cs " * 12000,
+        "((": "(" * 1000 + "ls > x" + ")" * 1000, "( (": "( " * 1000 + "ls > x" + ")" * 1000, "$(": "echo " + "$(" * 1000 + "ls > x" + ")" * 1000,
+        "`": "echo " + "`" * 1001, "braces": "{ " * 1000 + "ls; " + "}; " * 1000,
+        "if": "if true; then " * 1000 + "ls; " + "fi; " * 1000, "eval": "eval " * 5000 + "ls > x", "${": "echo " + "${a:-" * 1000 + "}" * 1000,
+        "[[": "[[ " * 9000,
+        "quotes": "\"" * 100001, "backslashes": "\\\n" * 100000 + "ls > x", "here": "cat <<A\n" * 5000,
+        "a here-document": "cat > x <<'E'\n" + "x\n" * 95000 + "E\n",
+        "{a,b}": "echo x > " + "{a,b}" * 40, "{1..}": "touch " + "{1..99999}" * 3,
+        "a text that grows": "x=abcdefgh; " + "x=$x$x$x$x$x$x$x$x; " * 60 + "echo $x > $x",
         "loops in loops": "".join("for a%d in 1a 2a 3a 4a 5a 6a 7a 8a 9a; do " % i for i in range(9)) + "echo x > $a1$a2$a3; " + "done; " * 9,
-        "many ways": "".join("if [ $a ]; then x%d=1; else x%d=2; fi; " % (i, i) for i in range(400)) + "echo x > $x1$x2$x3", "* everywhere": "rm " + "*/" * 60 + "x",
+        "many ways": "".join("if [ $a ]; then x%d=1; else x%d=2; fi; " % (i, i) for i in range(400)) + "echo x > $x1$x2$x3",
+        "* everywhere": "rm " + "*/" * 60 + "x",
         "it calls itself": "f() { f; f; f; f; }; f; g() { g | g & }; g", "case": "case x in " * 800, "find": "find / -name '*x*y*z*' -exec rm {} \\;",
-        "a long Python program": "python - <<'E'\n" + "x = [open(str(i), 'w') for i in range(9)]\n" * 4000 + "E\n", "a deep Python program": "python -c '" + "(" * 5000 + "'",
+        "a long Python program": "python - <<'E'\n" + "x = [open(str(i), 'w') for i in range(9)]\n" * 4000 + "E\n",
+        "a deep Python program": "python -c '" + "(" * 5000 + "'",
         "Python that goes on": "python -c 'def f(n):\n  while True:\n    for i in range(10**9):\n      f(n + 1); open(\"a%d\" % i, \"w\")\nf(0)'",
-        "a long program of node": "node -e \"" + "const a = require(`fs`).readFileSync('x' + 'y'); " * 3500 + "\"", "xargs": "seq 1 9 | " + "xargs " * 9000 + "rm",
-        "[": "echo " + "[" * 100000, "{a,": "echo " + "{a," * 60000, "folders": "mkdir -p " + "a/" * 90000, "ed": "ed -s x <<'E'\n" + "\n" * 150000 + "E\n",
-        "a text put into itself": "x=" + "a" * 90000 + "; y=${x//a/$x}; echo > $y", "sets": "x=a; echo > ${x//" + "[a]" * 60000 + "/b}", "words": "printf '%s\\n' " + "a " * 90000 + "| xargs rm",
+        "a long program of node": "node -e \"" + "const a = require(`fs`).readFileSync('x' + 'y'); " * 3500 + "\"",
+        "xargs": "seq 1 9 | " + "xargs " * 9000 + "rm",
+        "[": "echo " + "[" * 100000, "{a,": "echo " + "{a," * 60000, "folders": "mkdir -p " + "a/" * 90000,
+        "ed": "ed -s x <<'E'\n" + "\n" * 150000 + "E\n",
+        "a text put into itself": "x=" + "a" * 90000 + "; y=${x//a/$x}; echo > $y", "sets": "x=a; echo > ${x//" + "[a]" * 60000 + "/b}",
+        "words": "printf '%s\\n' " + "a " * 90000 + "| xargs rm",
     }
     LONG_POWER = {
-        "brackets": "(" * 1000 + "ls > x" + ")" * 1000, "blocks": "& { " * 1000 + "ls > x " + "} " * 1000, "$(": "\"" + "$(\"" * 500 + "x", "quotes": "'" * 100001,
-        "a here-string": "Set-Content x @'\n" + "x\n" * 95000 + "'@", "many commands": "Set-Content Assets/Sim/a.cs x;" * 6000, "if": "if ($a) { " * 500 + "} " * 500,
+        "brackets": "(" * 1000 + "ls > x" + ")" * 1000, "blocks": "& { " * 1000 + "ls > x " + "} " * 1000, "$(": "\"" + "$(\"" * 500 + "x",
+        "quotes": "'" * 100001,
+        "a here-string": "Set-Content x @'\n" + "x\n" * 95000 + "'@", "many commands": "Set-Content Assets/Sim/a.cs x;" * 6000,
+        "if": "if ($a) { " * 500 + "} " * 500,
         "lists": "$a = 1" + ", 'x'" * 30000, "many ways": "if ($a) { $x = 1 } else { $x = 2 };" * 3000, "iex": "iex '" + "iex " * 9000 + "'",
         "types": "$a = " + "[]" * 90000, "${": "${" * 90000, "sets": "Clear-Content '" + "[" * 5000 + "'",
     }
@@ -1080,8 +1176,10 @@ class LimitTests(ShellCase):
         self.assertEqual([w.path.rpartition("/")[2] for w in found.writes], [shell_words.SOME])
 
     def test_what_nobody_can_read_stops_the_builder_alone(self):
-        for where, command in (("copy", "echo 'no end"), ("copy", "echo x > Assets/Sim/a.cs )"), ("copy", "( " * 1000 + "ls > x" + ")" * 1000), ("copy", "if true; then ls > x"),
-                               ("copy", "for f in"), ("copy", "cat <(ls"), ("copy", "echo ${x"), ("powershell", "if ($x) { ls > x"), ("powershell", "\"no end")):
+        for where, command in (("copy", "echo 'no end"), ("copy", "echo x > Assets/Sim/a.cs )"), ("copy", "( " * 1000 + "ls > x" + ")" * 1000),
+                               ("copy", "if true; then ls > x"),
+                               ("copy", "for f in"), ("copy", "cat <(ls"), ("copy", "echo ${x"), ("powershell", "if ($x) { ls > x"),
+                               ("powershell", "\"no end")):
             with self.subTest(command=command[:40]):
                 got, said = self.run_it("builder", where, command)
                 self.assertEqual(got, "C5")
@@ -1089,19 +1187,24 @@ class LimitTests(ShellCase):
                 self.assertEqual([self.run_it(who, where, command)[0] for who in ("qa", "producer", "person")], ["through"] * 3)
         for who, wanted in (("qa", "C16"), ("helper", "C16"), ("person", "through")):
             self.assertEqual(self.run_it(who, "studio", "python tools/ticket.py list 'no end")[0], wanted)
-        self.assertEqual(self.run_it("qa", "game", "rm Assets/Scenes/Boot.tscn; echo 'no end")[0], "C24")  # what was read before the fault still counts
+        # what was read before the fault still counts
+        self.assertEqual(self.run_it("qa", "game", "rm Assets/Scenes/Boot.tscn; echo 'no end")[0], "C24")
 
 
 class WindowsPathTests(unittest.TestCase):
     """How paths are read on Windows: by Git Bash, by PowerShell and by cmd."""
     CASES = [
         ("bash", "echo x > /c/games/pong/a.cs", ["C:/games/pong/a.cs"]), ("bash", "echo x > 'C:\\games\\pong\\a.cs'", ["C:/games/pong/a.cs"]),
-        ("bash", "echo x > \"C:/games/a b.cs\"; rm tests\\\\a.cs", ["C:/games/a b.cs", "C:/studio/tests/a.cs"]), ("bash", "cd /d/x && echo x > a", ["D:/x/a"]),
-        ("bash", "cp 'src\\a.cs' 'games\\b.cs'; mv \"a\\b\" c", ["C:/studio/games/b.cs", "C:/studio/a/b", "C:/studio/c"]), ("bash", "ls > nul; dir 2>NUL; echo x > /dev/null", []),
+        ("bash", "echo x > \"C:/games/a b.cs\"; rm tests\\\\a.cs", ["C:/games/a b.cs", "C:/studio/tests/a.cs"]),
+        ("bash", "cd /d/x && echo x > a", ["D:/x/a"]),
+        ("bash", "cp 'src\\a.cs' 'games\\b.cs'; mv \"a\\b\" c", ["C:/studio/games/b.cs", "C:/studio/a/b", "C:/studio/c"]),
+        ("bash", "ls > nul; dir 2>NUL; echo x > /dev/null", []),
         ("bash", "cmd //c \"del tests\\a.cs\"; cmd /c 'copy a.cs tests\\b.cs'", ["C:/studio/tests/a.cs", "C:/studio/tests/b.cs"]),
-        ("bash", "powershell.exe -NoProfile -Command \"Remove-Item 'C:\\games\\a.cs'\"", ["C:/games/a.cs"]), ("bash", "Python.exe -c \"open(r'C:\\x\\a.cs', 'w')\"", ["C:/x/a.cs"]),
+        ("bash", "powershell.exe -NoProfile -Command \"Remove-Item 'C:\\games\\a.cs'\"", ["C:/games/a.cs"]),
+        ("bash", "Python.exe -c \"open(r'C:\\x\\a.cs', 'w')\"", ["C:/x/a.cs"]),
         ("powershell", "Set-Content C:\\games\\a.cs x; 'x' > .\\b.cs; ni c\\d.cs", ["C:/games/a.cs", "C:/studio/b.cs", "C:/studio/c/d.cs"]),
-        ("powershell", "cd C:\\games && del a.cs && Set-Location ..\\x && rd y", ["C:/games/a.cs", "C:/x/y"]), ("powershell", "[IO.File]::Delete('C:\\x\\a.cs')", ["C:/x/a.cs"]),
+        ("powershell", "cd C:\\games && del a.cs && Set-Location ..\\x && rd y", ["C:/games/a.cs", "C:/x/y"]),
+        ("powershell", "[IO.File]::Delete('C:\\x\\a.cs')", ["C:/x/a.cs"]),
         ("powershell", "cmd /c \"echo x > tests\\a.cs & move b.cs c.cs\"", ["C:/studio/tests/a.cs", "C:/studio/b.cs", "C:/studio/c.cs"]),
         ("powershell", "robocopy src tests /mir; ren a.cs b.cs", ["C:/studio/tests", "C:/studio/a.cs", "C:/studio/b.cs"]),
     ]

@@ -6,7 +6,8 @@ Principles: P3 (enforce, don't ask).
 `read(command, shell, cwd)` follows a command of Bash or PowerShell from its first word to its last and gives a Reader:
 
 - writes   the files it writes, moves or deletes (Write)
-- starts   the studio's own tools that it starts, and where in the command `--as` belongs (Start); also a `claude`
+- starts   the studio's own tools that it starts, and where in the command `--as` belongs (Start); also a `claude`, and whether the
+           studio's hooks would run in it
 - gits     what it asks of git (Git)
 - calls    requests to the dashboard's /api/gate and /api/request
 - trouble  why the command, or a part of it, could not be read; empty when all of it was
@@ -24,9 +25,9 @@ A text that is not known before the command runs holds a mark in the place of wh
 - DEEP  as the name of a folder: this folder and every folder below it
 - SOME  as the name of a folder: one folder somewhere in here, and which one is not known
 
-What it does not see: what a program does that lies in a file of its own (a script on disk, a build, a test run), what
-comes in from another machine, and names that are put together from pieces so that nobody should recognise them.
-Python programs are read as Python; in other languages the names of files are looked for in the text.
+What it does not see: what a program does that lies in a file of its own (a script on disk, a C# file or a project file that
+dotnet is given, a test run), what comes in from another machine, and names that are put together from pieces so that nobody
+should recognise them. Python programs are read as Python; in other languages the names of files are looked for in the text.
 """
 import collections
 import fnmatch
@@ -54,8 +55,8 @@ SKIPPED = (".git", ".godot", "bin", "obj", "node_modules", "__pycache__", ".vs")
 Write = collections.namedtuple("Write", "path kind tree source names", defaults=(False, None, None))
 # tool: "ticket". at: where in the command --as belongs, or None, and then why says what stands in the way. typed: the places of
 # an --as that is there already. role, ticket: what the command itself has set STUDIO_ROLE and STUDIO_TICKET to by then, "" for
-# one that it takes away, else None. For a session of Claude Code's own the tool is "claude", and at is the place in front of
-# the command that starts it; 0 in PowerShell.
+# one that it takes away, else None. For a session of Claude Code's own the tool is "claude", at is the place in front of the
+# command that starts it (0 in PowerShell), and why says what keeps the studio's hooks from running in it, if anything does.
 Start = collections.namedtuple("Start", "tool args at typed why role ticket")
 # moves: it leaves the branch for another one or for a commit. message: the text of the commit that it makes.
 Git = collections.namedtuple("Git", "sub args moves message")
@@ -1560,6 +1561,11 @@ CHANGERS = {
 }
 
 
+# What `claude` is asked for when it begins no session; the first four wherever they stand.
+NO_SESSION = ("-v", "--version", "-h", "--help", "mcp", "plugin", "plugins", "auth", "doctor", "install", "update", "upgrade", "agents", "logs",
+              "attach", "stop", "kill", "rm", "purge", "setup-token", "auto-mode", "gateway", "import", "accept-program")
+
+
 class Call:
     """One program as it is started. all: its name and arguments; args: the arguments; stdin: what it reads, None for nothing."""
     __slots__ = ("name", "all", "args", "world", "stdin")
@@ -1894,7 +1900,29 @@ class Programs(Reader):
     def p_claude(self, call):
         """A session of Claude Code's own. It counts as the person's, so the guard says in front of it who starts it."""
         names = call.world.names
-        self.starts.append(Start("claude", [arg(a) for a in call.args], self.front, [], None, names.get("STUDIO_ROLE"), names.get("STUDIO_TICKET")))
+        self.starts.append(Start("claude", [arg(a) for a in call.args], self.front, [], self.unwatched(call.args, call.world),
+                                 names.get("STUDIO_ROLE"), names.get("STUDIO_TICKET")))
+        return None
+
+    def unwatched(self, args, world):
+        """Why the studio's hooks would not run in a session of Claude Code that is started like this, or None."""
+        if args[:1] and args[0] in NO_SESSION or any(a in NO_SESSION[:4] for a in args):
+            return None
+        found, _ = options(args, long=("settings", "setting-sources"))
+        for name in ("bare", "safe-mode", "restricted"):
+            if has(found, name):
+                return "--" + name
+        if "project" not in (last(found, "setting-sources") or "project"):
+            return "--setting-sources without project"
+        for value in [v for v in found.get("settings", []) if v is not True]:
+            text = value if "{" in value else self.content(value, world)
+            if "disableAllHooks" in text or not exact(text):
+                return "--settings"
+        for name in ("CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_SIMPLE"):
+            if self.named(name, None, world) not in (None, "", "0", "false"):
+                return name
+        if not all(os.path.isfile(world.cwd + name) for name in ("/studio.json", "/.claude/settings.json")):
+            return "the folder that it starts in is not the studio's own"
         return None
 
     def p_other(self, call):
@@ -2504,10 +2532,17 @@ class Programs(Reader):
         return None
 
     def p_dotnet(self, call):
-        """dotnet writes project files when it adds or removes a package or a project, or makes a new one, and code when it formats it."""
+        """dotnet writes project files when it adds or removes a package or a project, or makes a new one, and code when it formats it.
+        A build event is a command, and a C# file that it runs is a program; one that lies there already is not seen, like every script."""
         found, others = options(call.args, "onfrpcv", ("output", "name", "framework", "version", "project", "configuration", "source", "include",
-                                                       "exclude", "severity", "verbosity"))
+                                                       "exclude", "severity", "verbosity", "file"))
         verb = others[0] if others else ""
+        for m in [re.match(r"(?is)[-/].*?\b(?:pre|post)buildevent=(.+)", a) for a in call.args]:
+            if m:
+                self.process([arg(w) for w in (("cmd", "/c") if WINDOWS else ("bash", "-c"))] + [arg(m.group(1))], call.world, None)
+        program = (found.get("file") or others[verb == "run":] or [""])[0]
+        if program == "-" or program.endswith(".cs"):
+            return self.p_language(Call("dotnet", [call.all[0], program], call.world, call.stdin))
         if verb == "new" and others[1:2] and others[1] not in ("list", "search", "install", "uninstall", "update", "details"):
             folder = last(found, "o", "output") or (last(found, "n", "name") or ".")
             alone = {"sln": "x.sln", "solution": "x.sln", "globaljson": "global.json", "nugetconfig": "nuget.config"}
@@ -2744,6 +2779,9 @@ class Repository(Programs):
         sub, rest = args[0], args[1:]
         self.moves, self.message = False, None
         printed = getattr(self, "git_" + re.sub(r"\W", "_", sub), lambda *_: None)(rest, world, call.stdin)
+        for a, value in zip(rest, rest[1:] + [""]):  # blame, shortlog and many others print into a file when they are told to
+            if a == "--output" or a.startswith("--output="):
+                self.write(a[9:] or value, world)
         self.gits.append(Git(sub, rest, self.moves, self.message))
         return printed
 
@@ -2902,9 +2940,11 @@ CHANGES = re.compile(
     r"\s*[( ]"
     r"|\b(?P<one>(?:write|append|output)File(?:Sync)?|createWriteStream|unlink(?:Sync)?|rm(?:dir)?Sync|truncate(?:Sync)?|file_put_contents|"
     r"File\.(?:write|binwrite|delete|unlink|truncate|WriteAll\w+|AppendAll\w+|Create|CreateText|OpenWrite|AppendText|Delete)|IO\.(?:bin)?write|"
+    r"Directory\.Delete|new\s+(?:[\w.]+\.)?(?:StreamWriter|FileStream(?=\s*\([^;]{0,300}FileMode\.(?:Create|OpenOrC|Append|Truncate)))|"
     r"FileUtils\.(?:rm\w*|touch|remove\w*)|os\.remove|Deno\.(?:write\w+|remove)|fs\.rm|Pathname\.new)\s*[( ]"
     r"|\b(?P<open>File\.(?:open|new)|fopen|io\.open|openSync|open)\s*[( ]")
-SHELLS = re.compile(r"\b(?:execSync|exec|system|spawnSync|spawn|shell_exec|passthru|popen|os\.execute|execFileSync)\s*[( ]\s*")
+SHELLS = re.compile(r"\b(?:execSync|exec|system|spawnSync|spawn|shell_exec|passthru|popen|os\.execute|execFileSync|Process\.Start|"
+                    r"ProcessStartInfo)\s*[( ]\s*")
 
 
 class Inline(Repository):
@@ -3058,12 +3098,13 @@ class Inline(Repository):
         """The texts in quotes that stand at a place one behind the other, with commas, brackets and names between them."""
         found = []
         while len(found) < 6:
-            m = re.compile(r"[\s,(\[]*(?:my\s+)?(?:\$?\w+\s*,\s*(?=['\"`]))?").match(text, at)
-            m = QUOTED.match(text, m.end())
+            before = re.compile(r"[\s,(\[]*(?:my\s+)?(?:\$?\w+\s*,\s*(?=['\"`]))?([$@]{0,2}(?=\"))?").match(text, at)
+            m = QUOTED.match(text, before.end())
             if not m:
                 return found
             inner = m.group(1) if m.group(1) is not None else m.group(2) if m.group(2) is not None else m.group(3)
-            found.append(re.sub(r"\$\{[^}]{0,500}\}|#\{[^}]{0,500}\}|(?<!\\)\$\w+", ANY, ansi(inner)))
+            inner = inner if "@" in (before.group(1) or "") else ansi(inner)  # C#: a \ in @"..." is a \
+            found.append(re.sub(r"\$\{[^}]{0,500}\}|#\{[^}]{0,500}\}|(?<!\\)\$\w+", ANY, inner))
             at = m.end()
             if re.compile(r"\s*[+.]\s*[\w(\"'`$]").match(text, at):  # more of it follows that is not written out
                 found[-1] += ANY

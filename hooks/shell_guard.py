@@ -9,9 +9,10 @@ PreToolUse for Bash and PowerShell, and for every other tool whose input holds a
 stdin. hooks/protect_tests.py sees the edit tools only; this hook sees `sed -i`, `cat > file <<EOF` and a line of Python.
 
 It is a guard against habit and haste, not against somebody who sets out to deceive. It reads the text of a command
-(hooks/shell_words.py says how, and what it does not see) and runs nothing of it. A program that lies in a file of its own
-can write what it likes, and so can a text that is put together so that nobody recognises it. What changed is looked at
-once more, however it was written, when a ticket's work is saved and when it lands (tools/worktree.py).
+(hooks/shell_words.py says how, and what it does not see) and runs nothing of it. A program that lies in a file of its own (a
+script, a C# file that dotnet runs, a project or a .targets file that it builds) can write what it likes, and so can a text
+that is put together so that nobody recognises it. What changed is looked at once more, however it was written, when a
+ticket's work is saved and when it lands (tools/worktree.py).
 
 In this order:
 
@@ -35,12 +36,14 @@ In this order:
    tools or through the dashboard. Every agent is stopped, and every session whose STUDIO_ROLE is not the human. The
    conversation with the person is not: it writes down the person's own words.
 4. Who asks. A studio tool that an agent starts gets `--as <role>` or `--as <role>/T-0001` behind its name, and one that was
-   typed there is taken out. A session of Claude Code's own that an agent starts (`claude -p`) would count as the person's:
-   it gets STUDIO_ROLE and STUDIO_TICKET in front. Nothing else in the command changes. Where that cannot be written into
-   the command (python -m, a name that comes out of a variable, bash -c, a Python program), the start is blocked (C16) and
-   the message says how to write it. The same holds where the command itself sets another role or ticket: that would count
-   for more. Which ticket an agent has is factory_common.asker's to know, and this hook tells it which files the command
-   writes: an agent keeps the first ticket in whose copy it writes.
+   typed there is taken out. Nothing else in the command changes. Where that cannot be written into the command (python -m, a
+   name that comes out of a variable, bash -c, a Python program), the start is blocked (C16) and the message says how to write
+   it. The same holds where the command itself sets another role or ticket: that would count for more. Which ticket an agent
+   has is factory_common.asker's to know, and this hook tells it which files the command writes: an agent keeps the first
+   ticket in whose copy it writes.
+   A session of Claude Code's own that an agent starts (`claude -p`) would count as the person's: it gets STUDIO_ROLE and
+   STUDIO_TICKET in front. A role of the studio starts one only where the studio's hooks run in it too (C16): in the studio's
+   folder or in a copy's, without --bare, --safe-mode, --settings that turn hooks off, and the like.
 5. git. The builder may not push, pull, merge, rebase, reset --hard, change branches or make and remove copies, nor change
    git's settings (C12): its work is saved with tools/worktree.py. No agent may push with force, or write a line
    `Studio-Role:` into a message: that line says whose work a commit is, and only tools/worktree.py writes it.
@@ -348,8 +351,12 @@ def not_said(start, role, ticket):
         if claude or given.lower() not in ("", "human") and known != "builder":  # `--as` counts more than these (factory_common)
             return ("C16", "C16 event log (P5, P3): this command sets %s itself, and %s would take that for who asks. Leave it out: a hook "
                     "says who asks." % (name, "the new session" if claude else "tools/%s.py" % start.tool), None)
-    if not start.why:
+    if not start.why or claude and role in ("human", "system"):
         return None
+    if claude:
+        return ("C16", "C16 event log (P5, P3): the studio's hooks would not run in this session of Claude Code (%s). Nobody would write down "
+                "what it does, or stop it at a test or a scene. Start it in the studio's folder, with the settings that lie there."
+                % start.why, None)
     return ("C16", "C16 event log (P5, P3): tools/%s.py has to know who asks. A hook writes that behind the tool's name, and here it cannot "
             "(%s). Start it as a command of its own, with its name written out: `python tools/%s.py ...`"
             % (start.tool, start.why, start.tool), None)
