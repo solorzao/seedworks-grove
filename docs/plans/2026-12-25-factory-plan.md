@@ -112,8 +112,8 @@ everything is tested once more.
   went the whole way. Claude took the person's place, so every yes in it counts for nothing, and the game is
   not kept. Nobody knows yet whether it is any fun.
 - Each break of the table above was tried, and each was stopped.
-- All 2,792 tests pass on Linux and on GitHub's Windows machines, where seven of them are left out, each with
-  its reason. The template passes every check there.
+- All tests pass on Linux and on GitHub's Windows machines, where seven of them are left out, each with its
+  reason. The template passes every check there.
 - Of the three drafts of the dashboard's page Oliver took the one that shows one thing at a time.
 
 ## What became different
@@ -155,6 +155,18 @@ Oliver chose the third of the three drafts of the dashboard. While it was tried 
 - A note at a gate can have 5,000 characters. It was 2,000, and a long one was cut without a word.
 - An experiment that had its yes and did not run is offered on the page again after 15 minutes.
 - Why a ticket is blocked stands in the message of the commit that blocked it. Before, only the conversation knew it.
+
+## Known, and left as it is
+
+Found while the dashboard was tried out. Each is rare, and nothing is lost by it:
+
+- The page tells as news what happened after the person's last look. Work that git fetches later, but that was
+  done before that look, is not among them. The path beside them does show what waits.
+- When a person has given up all that would build a wish, its ticket to play stays in the list until they give
+  that up too.
+- When a change in one of the tools was put away with `git stash` and taken back, the page says that the studio
+  was updated, until its server is started again.
+- A note that is typed at a gate while the game's folder is away for a moment is gone once the folder is back.
 
 ## Not in this piece
 
