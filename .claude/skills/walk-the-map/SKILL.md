@@ -180,12 +180,13 @@ Tell them, in plain words:
 
 Then ask one question, with its answers named: "Will you write it yourself, shall I open the
 file for you, or shall I ask you a few questions and write your answers in? Say 'I will
-write it', 'open it' or 'ask me'." A bare "yes" names none of the three: ask once which
-they mean.
+write it', 'open it' or 'ask me'. Say 'ask me everything' for the questions of this whole stage in
+one message." A bare "yes" names none of them: ask once which they mean.
 
 In a cloud session leave out how to find and open the file, say that you put their words into it,
 and ask instead: "Will you type your lines here, or shall I ask you a few questions? Either way
-I write in what you say, word for word. Say 'I will type them' or 'ask me'."
+I write in what you say, word for word. Say 'I will type them', 'ask me', or 'ask me everything' for
+the questions of this whole stage in one message."
 
 - **"I will write it".** Say: "Tell me when it is written." Change nothing.
 - **"Open it".** Open the file in the computer's text editor (on Windows:
@@ -207,6 +208,12 @@ I write in what you say, word for word. Say 'I will type them' or 'ask me'."
   that stand in the file: `<!-- Can the player lose? What does losing look like on screen? -->`.
   "No" or "two weekends" says nothing to whoever reads the file later without its question.
   Then do what "When they say it is written" says.
+- **"Ask me everything"** ("ask it all at once"). Put the `starter_questions` of every part of this
+  stage that is needed and not done into one message: numbered, under the parts' titles, without
+  those their words already answer. Say that short answers do, and so does "not sure", and that you
+  write their answers in word for word unless they say otherwise. Write each answer in as above,
+  show them the lines, hold each part against its `enough`, and ask one question for all of them:
+  "Shall I record these as done for this stage: <titles>?" Name what is still missing, and where.
 - **Anything else** ("later", or they pick another part). Change nothing. Say that the part
   waits for them and that they can come back to it with /map.
 
@@ -274,23 +281,35 @@ sentence, then carry on with "Any other part".
 Use this when run with `tailor`, when `/gate` asks for it, when the person asks ("which of
 these do I need?"), and for a single part when they pick one that is still `decide later`.
 
-**Which parts, in which order.** Only parts whose state is `decide later`, in the map's
-order, one stage at a time, earliest stage first.
+**Which parts.** Only parts whose state is `decide later`, in the map's order.
 
 - From `/gate concept`, from `tailor`, and when the person asks: all four stages.
 - From a later gate: only the parts of that gate's own stage that are still `decide later`.
 
-In your first message say three things. You go one stage at a time. "Decide later" is a
-normal answer, above all for parts of the later stages, which nobody has to settle now. They
-can stop at any point by saying so ("that is enough for now"): what they answered by then is
-kept, and every part not yet asked stays decide later and is asked about next time.
+**One list, one yes.** When there is more than one such part, suggest an answer for all of them
+in one message, from what the person has said about their game. If nobody has said yet what the
+game is, ask that first, as one question. The message holds, in this order:
 
-At the end of each stage, save what was recorded (see "After a mark, a walk or a stop", step 2),
-say in one line how many parts were marked and how many still wait, and ask whether to go on to
-the next stage or stop here. After the last stage to cover, say that the walk is finished and
-stop asking. Then give the next step: see "After a mark, a walk or a stop".
+1. That they get one list and one question, that nothing is recorded before they answer, and that
+   every mark can be changed later.
+2. "I suggest: needed", with the titles of these parts under the title of their stage. Every part
+   whose `often_not_needed_when` line starts "Every game needs this" is among them.
+3. "I suggest: decide later", with the titles of the parts that their words do not settle, each
+   with half a sentence from its `often_not_needed_when` line on what it hangs on. Never suggest
+   "not needed": that takes a reason of their own.
+4. One question, last: "Shall I record it like this? Say yes, or tell me what to change. Say 'one
+   by one' if you want to hear about each part first."
 
-**One part per message.** Each message holds:
+They have seen every title, so a clear yes marks every part of the first list as needed. Where
+they change something, do as they say; "we don't need <title>, because ..." is a mark with its
+reason. Run the marks in one command, one `mark` behind the other. Then give the next step: see
+"After a mark, a walk or a stop".
+
+**One by one.** When they ask for that, and for a single part: one part per message, one stage at a
+time. Say first that "decide later" is a normal answer, and that they can stop at any point ("that
+is enough for now"): what they answered by then is kept, and the rest is asked about next time. At
+the end of each stage save what was recorded, say in one line how many parts were marked and how
+many still wait, and ask whether to go on or stop here. Each message holds:
 
 - the part's title;
 - its `what` in at most two sentences, and its `why` in one;
@@ -321,10 +340,10 @@ part's question.
 what arrived, as `reason: ...`. Hold that line against their words. If a sign is missing or was
 added, run the same `mark` once more with the quotes put right.
 
-**Several parts in one answer.** "They are all needed" is not yet a mark, because the person
-has not seen what "all" covers. List the titles you take it to cover, only from the stage
-you are walking, and ask "Mark these as needed?" Mark each one on their yes. Not needed is
-never marked for several parts at once: each needs its own reason.
+**Several parts in one answer.** "They are all needed" is not yet a mark while the person has not
+seen what "all" covers. List the titles you take it to cover, and ask "Mark these as needed?"
+Mark each one on their yes. Not needed is never marked for several parts at once: each needs
+its own reason.
 
 **Changing a mark.** Any mark can be changed at any time with the same commands, on the
 person's word. `python tools/game_map.py mark --project-dir <game> <part> later` puts a part

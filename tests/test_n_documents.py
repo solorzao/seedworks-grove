@@ -53,7 +53,7 @@ FACTS = (
     (README, r"`claude --version` says ([\d.]+) or more", "tests/test_n_settings.py", r"seen in Claude Code ([\d.]+) on Linux"),
     (CONTROLS, r"tried with Claude Code ([\d.]+)\. ", "tests/test_n_settings.py", r"seen in Claude Code ([\d.]+) on Linux"),
     (PLAYBOOK, r"tried in Claude Code ([\d.]+),", "tests/test_n_settings.py", r"seen in Claude Code ([\d.]+) on Linux"),
-    (README, r"F(\d) shows a line", "templates/godot-game/Assets/Game/InputSource.cs", r'"game_debug_toggle", Key\.F(\d)'),
+    (README, r"F(\d) shows and hides", "templates/godot-game/Assets/Game/InputSource.cs", r'"game_debug_toggle", Key\.F(\d)'),
     (README, r"F(\d) is slow motion", "templates/godot-game/Assets/Game/InputSource.cs", r'"game_slow_mo", Key\.F(\d)'),
     (README, r"F(\d) reports a bug", "templates/godot-game/Assets/Game/InputSource.cs", r'"game_bug_report", Key\.F(\d)'),
     (CONTROLS, r"(\d+) steps of play", "tools/checks.py", r'"--ticks=(\d+)"'),
@@ -775,7 +775,7 @@ class ReadmeTests(Case):
         cloud = " ".join(section(read(README), "## Start in the cloud").split())
         self.assertIn("with this one repository and no other", cloud)
         self.assertIn("What was not pushed, that is sent to GitHub, is lost with that computer. Say yes when Claude asks", cloud)
-        self.assertIn("whatever is not pushed is lost with the machine: say so, and push when the person says yes", flat("CLAUDE.md"))
+        self.assertIn("whatever is not pushed is lost with the machine. Say so, and ask whether you may push it to `main`", flat("CLAUDE.md"))
 
     def test_the_person_is_told_what_to_write(self):
         """The three documents that the first gate and the plan are made from, by the map's own word, and where they lie."""

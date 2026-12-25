@@ -5,14 +5,14 @@ argument-hint: [game folder] [tailor | <a part, in your own words>]
 Show the game map: $ARGUMENTS
 
 Use the `walk-the-map` skill. With no argument, or only a game folder, show the whole map
-with the one suggested next part, and ask one question. `tailor` asks, one part per message
-and one stage at a time, whether the game needs each part nobody has decided yet. Anything else is the person's own
+with the one suggested next part, and ask one question. `tailor` suggests an answer for every
+part nobody has decided yet, in one list with one question. Anything else is the person's own
 words about one part: find the part they mean and say which one you took it to be.
 
 Stop when the person has what they came for, or wherever they stop answering. Do not change
 code or tickets, and never write `game-map.json` by hand. Mark a part needed, not
 needed, decide later, done or reopened only from the human's own clear sentence about that
-part in this conversation; never decide for them and never infer a mark. Never mark in the
+part in this conversation, or their yes to a list that names it; never decide for them and never infer a mark. Never mark in the
 turn in which you worked out which part they meant: say the part's title and what you will
 record, and wait for a plain yes. A bare yes to
 a question that offered more than one answer changes nothing: ask which they mean. A remark
