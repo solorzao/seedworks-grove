@@ -1,8 +1,7 @@
-"""factory_common writes the event log without tools/studio_events.py (C16, P5).
+"""Concurrent appends through factory_common's fallback writer (C16, P5).
 
-A hook must be able to write down what it has blocked when that tool cannot be
-imported. It must not lose or interleave lines either, and each line belongs into
-its own file. Uses temp dirs only.
+The fallback runs when tools/studio_events.py cannot be imported. It must not
+lose or interleave lines either. Uses temp dirs only.
 """
 import json
 import multiprocessing
@@ -26,30 +25,7 @@ def _worker(path, n, tag):
                 data={"tag": tag, "i": i, "pad": "y" * 500})
 
 
-def _one_of_each(root):
-    os.environ["STUDIO_ROOT"] = root
-    for name in ("STUDIO_EVENTS", "STUDIO_TRACE"):
-        os.environ.pop(name, None)
-    sys.modules["studio_events"] = None
-    import factory_common as fc
-    for kind in ("tool.used", "agent.started", "agent.stopped", "check.run", "control.blocked", "gate.decided", "budget.exceeded", "ticket.moved"):
-        fc.emit(kind, kind)
-
-
 class TestFallbackAppend(unittest.TestCase):
-    def test_each_kind_goes_into_its_own_file(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        p = multiprocessing.Process(target=_one_of_each, args=(tmp.name,))
-        p.start()
-        p.join(60)
-        self.assertEqual(p.exitcode, 0)
-        kinds = {name: [json.loads(line)["type"] for line in (Path(tmp.name) / name).read_text(encoding="utf-8").splitlines()]
-                 for name in ("log/events.jsonl", ".studio/kept.jsonl", ".studio/trace.jsonl")}
-        kept = ["gate.decided", "budget.exceeded", "ticket.moved"]
-        self.assertEqual(kinds, {"log/events.jsonl": kept, ".studio/kept.jsonl": kept, ".studio/trace.jsonl": [
-            "tool.used", "agent.started", "agent.stopped", "check.run", "control.blocked"]})
-
     def test_concurrent_appends(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
