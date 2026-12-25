@@ -3,8 +3,9 @@
 Controls: C25 (a technique's required facts are read from the project), C7 (game.json may
 not contradict the project).
 Every test works on a temp COPY of templates/godot-game or on files of its own in a temp folder,
-so the template is not touched. Needs no dotnet. One test asks Godot itself whether it reads a
-project.godot the same way; it is skipped when GODOT_BIN is not set.
+so the template is not touched. Needs no dotnet. Two tests ask Godot itself: whether it reads a
+project.godot the same way, and which place of a setting it goes by. They are skipped when GODOT_BIN
+is not set.
 """
 import contextlib
 import io
@@ -29,7 +30,7 @@ import project_facts  # noqa: E402
 
 LEVEL = '[gd_scene format=3]\n\n[node name="Level" type="Node3D"]\n'
 
-# What a project.godot can look like, and what it says. A value that is no text comes back as it is written.
+# What a project.godot can look like, and what it says. A value that is no text comes back as it is written, and null as None.
 SAYS = (
     ("", {}),
     ("; only a comment", {}),
@@ -45,12 +46,14 @@ SAYS = (
     (r'n="b\bt\tn\nf\fr\rA\u0041\U000042"', {"n": "b\bt\tn\nf\fr\rAAB"}),
     ('n="Zoë 猫 \U0001f600"\nm=""\n', {"n": "Zoë 猫 \U0001f600", "m": ""}),
     ('n="ends in a backslash \\\\"\nm="y"\n', {"n": "ends in a backslash \\", "m": "y"}),
-    ('n=&"x"\n', {"n": "x"}),
+    ('n=&"x"\nm=@"y"\n', {"n": "x", "m": "y"}),
+    ('n="C:\\\\users \\x41"\n', {"n": "C:\\users x41"}),
     # comments
     (';n="x"\nm="y" ; n="z"\n', {"m": "y"}),
     ('n= ; "z"\n "x" ; [b]\nm="y"\n', {"n": "x", "m": "y"}),
     ('n="a ; b"\n', {"n": "a ; b"}),
     ('# n="x"\nn="y"\n', {"#n": "x", "n": "y"}),  # no comment to Godot
+    ('n="x"\n;c\rm="y"\r\nk="z\r\nz\rz"\n', {"n": "x", "k": "z\r\nz\rz"}),  # only \n ends a comment
     # lines over several rows, and rows that only look like a section or a setting
     ('[a]\nn="one\n[b]\nn=\\"two\\"\n"\nm="y"\n', {"a/n": 'one\n[b]\nn="two"\n', "a/m": "y"}),
     ('n\n =\n\n  "x"\n', {"n": "x"}),
@@ -61,10 +64,12 @@ SAYS = (
      {"n": 'Array[String](["a", "b"])', "m": 'Dictionary[String, int]({\n"a": 1\n})'}),
     ('n={\n"deadzone": 0.5,\n"events": [Object(InputEventKey,"resource_name":"","device":-1,"script":null)\n, null]\n}\nm="y"\n',
      {"n": '{\n"deadzone": 0.5,\n"events": [Object(InputEventKey,"resource_name":"","device":-1,"script":null)\n, null]\n}', "m": "y"}),
-    ('n=-1.5e+10\nm=inf\nk=#ff00ff\nj=[]\ni={}\n', {"n": "-1.5e+10", "m": "inf", "k": "#ff00ff", "j": "[]", "i": "{}"}),
+    ('n=-1.5e+10\nm=-inf\nk=#ff00ff\nj=[]\ni={}\n', {"n": "-1.5e+10", "m": "-inf", "k": "#ff00ff", "j": "[]", "i": "{}"}),
+    ('n=Vector2 ; c\n (1, 2)\nm=Array [int] ([1])\n', {"n": "Vector2 ; c\n (1, 2)", "m": "Array [int] ([1])"}),
+    ('n=5m=6k=0x10j="y"\n', {"n": "5", "m": "6", "k": "0", "x10j": "y"}),  # a number ends where its digits end
     # which line counts
     ('[a]\nn="x"\nn="y"\n', {"a/n": "y"}),
-    ('[a]\nn="x"\nm="y"\nn=null\n', {"a/m": "y"}),
+    ('[a]\nn="x"\nm="y"\nn=null\nk=nil\n', {"a/n": None, "a/m": "y", "a/k": None}),
     ('[a]\nn.windows="x"\nn="y"\n', {"a/n.windows": "x", "a/n": "y"}),
     ('  n / m \t=   "x"  \n', {"n/m": "x"}),
     ('junk\nn="x"\n', {"junkn": "x"}),
@@ -72,7 +77,12 @@ SAYS = (
     ('n="x" "m"\n[a]\nk="y"\n', {"n": "x", 'm[a]k': "y"}),
 )
 # Godot gives up on these.
-DAMAGED = ('n="never ends\n[a]\nm="y"\n', 'n=PackedStringArray("a"\nm="y"\n', "n={\n", 'n=["a\n', '[a\nn="x"\n', "n=", "n=\n;\n", 'n="x\0"\n')
+DAMAGED = ('n="never ends\n[a]\nm="y"\n', 'n=PackedStringArray("a"\nm="y"\n', "n={\n", 'n=["a\n', '[a\nn="x"\n', "n=", "n=\n;\n", 'n="x\0"\n',
+           "n=Pong\n", "n=forward_plus\n", "n=True\n", "n=é\n", "n='x'\n", "n=+5\n", "n=.5\n", "n=- 5\n", 'n=& "x"\n', "n=#ff",
+           "n=Foo(1)\n", "n=Vector2\n", 'n=PackedStringArray["a"]\n', "n=Array([1])\n", "n=Array[int]\n", "n=Dictionary({})\n",
+           "n=[1)\n", "n=[(1])\n",
+           r'n="C:\users"' "\n", r'n=["\u12"]' "\n", r'n="\U0041"' "\n", '"\\u12"="x"\n',
+           '[a]\n<<<<<<< HEAD\nn="x"\n=======\nn="y"\n>>>>>>> other\n')
 
 
 class GameCopy(unittest.TestCase):
@@ -94,10 +104,17 @@ class GameCopy(unittest.TestCase):
         self.assertIn(old, text)
         self.write(rel, text.replace(old, new))
 
+    def project(self, lines):
+        """The template's project.godot with some lines more."""
+        self.write("project.godot", (TEMPLATE / "project.godot").read_text(encoding="utf-8") + "\n" + lines + "\n")
+
     def rendering(self, lines):
         """What the project says about its renderer: the lines of the section [rendering]."""
-        text = (TEMPLATE / "project.godot").read_text(encoding="utf-8")
-        self.write("project.godot", text + "\n[rendering]\n\n" + lines + "\n")
+        self.project("[rendering]\n\n" + lines)
+
+    def command(self, what):
+        """A command of the studio as a message has to give it, with the folder of this game."""
+        return "`python tools/godot_run.py %s`" % what.replace("<game>", project_facts._shown(self.game))
 
     def set_game_json(self, **fields):
         path = self.game / "game.json"
@@ -135,7 +152,11 @@ class GatherTests(GameCopy):
             self.assertIsNone(facts[fact], fact)
             self.assertEqual(len([p for p in problems if "'%s'" % fact in p]), 1, (fact, problems))
         self.assertEqual(facts["engine"], "godot")
-        self.assertEqual(problems[3:], ["Game.csproj cannot be read", "project.godot cannot be read"])
+        gone = ["Game.csproj cannot be read: put the last good one back from git",
+                "project.godot is not there: put it back from git. For a new game %s makes it" % self.command("setup <game>")]
+        self.assertEqual(problems, ["cannot determine 'editor_version': " + gone[0], "cannot determine 'renderer': " + gone[1],
+                                    "cannot determine 'has_scene_objects': there is no scene file under Assets/: put it back from git. "
+                                    "For a new game %s makes the first one" % self.command("setup <game>"), *gone])
 
     def test_missing_game_dir_never_raises(self):
         facts, problems = project_facts.gather(self.tmp / "nowhere")
@@ -186,9 +207,34 @@ class GatherTests(GameCopy):
             self.assertIsNone(facts["engine"])
             self.assertTrue(any("'engine'" in p and "game.json" in p for p in problems), problems)
 
+    def test_a_damaged_game_json_is_called_so(self):
+        for text, said in (("[1, 2", "game.json is not valid JSON: Expecting"),
+                           ('{"engine": "godot"', "game.json is not valid JSON: Expecting"),
+                           ("[]", "game.json must be a JSON object"), (None, "game.json is missing")):
+            if text is None:
+                (self.game / "game.json").unlink()
+            else:
+                self.write("game.json", text)
+            facts, problems = project_facts.gather(self.game)
+            self.assertEqual((facts["engine"], len(problems)), (None, 1), problems)
+            self.assertTrue(problems[0].startswith("cannot determine 'engine': " + said), problems)
+
+    def test_a_byte_order_mark_does_no_harm(self):
+        self.set_game_json(title="T")
+        for rel in ("game.json", "Game.csproj"):
+            (self.game / rel).write_bytes(b"\xef\xbb\xbf" + (self.game / rel).read_bytes())
+        facts, problems = project_facts.gather(self.game)
+        self.assertEqual(facts, project_facts.gather(TEMPLATE)[0])
+        self.assertEqual([p.split()[:3] for p in problems], [["game.json", "says", "title"]])
+
     def test_editor_version(self):
         self.assertEqual(project_facts.editor_version(self.game), "4.8.0")
-        for first, found in (('<Project Sdk="Godot.NET.Sdk/4.9.1">', "4.9.1"), ('<Project ToolsVersion="17" Sdk="Godot.NET.Sdk/4.8.0" >', "4.8.0"),
+        for first, found in (('<Project Sdk="Godot.NET.Sdk/4.9.1">', "4.9.1"),
+                             ('<Project ToolsVersion="17" Sdk="Godot.NET.Sdk/4.8.0" >', "4.8.0"),
+                             ("<Project Sdk = 'Godot.NET.Sdk/4.9.1'>", "4.9.1"),
+                             ('<!-- before:\n<Project Sdk="Godot.NET.Sdk/4.7.0"> -->\n<Project Sdk="Godot.NET.Sdk/4.8.0"> <!-- -->',
+                              "4.8.0"),
+                             ('<!-- <Project Sdk="Godot.NET.Sdk/4.7.0"> -->\n<Project Sdk="Microsoft.NET.Sdk">', None),
                              ('<Project Sdk="Godot.NET.Sdk/ ">', None), ('<Project Sdk="Microsoft.NET.Sdk">', None), ("<Project>", None)):
             self.write("Game.csproj", first + "\n</Project>\n")
             self.assertEqual(project_facts.editor_version(self.game), found, first)
@@ -216,7 +262,7 @@ class SettingsTests(unittest.TestCase):
         for n, text in enumerate([text for text, _ in SAYS] + list(DAMAGED)):
             (folder / f"{n}.cfg").write_bytes(text.encode("utf-8"))
         # The project itself says a little of everything, and nothing about its renderer.
-        hard = ('; a comment\nconfig_version=5\n[ application ]\nconfig/description="two\n[rendering]\n"\nconfig/name\n ='
+        hard = ('; a comment\rconfig/name="no"\nconfig_version=5\n[ application ]\nconfig/description="two\n[rendering]\n"\nconfig/name\n ='
                 r' "A \"quoted\" \\ name; Zoë \U0001f600" ; "no"' '\n').encode("utf-8").replace(rb"\U0001f600", "\U0001f600".encode("utf-8"))
         (folder / "project.godot").write_bytes(hard)
         (folder / "read.gd").write_text(
@@ -233,13 +279,70 @@ class SettingsTests(unittest.TestCase):
         *said, project = [json.loads(line) for line in (folder / "said").read_text(encoding="utf-8").split("\n")[:-1]]
         self.assertEqual(len(said), len(SAYS) + len(DAMAGED), ran.out + ran.err)
         for (error, found), (text, says) in zip(said, SAYS):
-            self.assertEqual((error, sorted(found)), (0, sorted(says)), text)
+            self.assertEqual((error, sorted(found)), (0, sorted(name for name in says if says[name] is not None)), text)
             self.assertEqual({k: v for k, v in found.items() if v is not None}, {k: says[k] for k in found if found[k] is not None}, text)
         for (error, _), text in zip(said[len(SAYS):], DAMAGED):
             self.assertNotEqual(error, 0, text)
-        mine = project_facts._project(folder)
+        mine, _ = project_facts._project(folder)
         self.assertEqual(project, [mine["application/config/name"], project_facts.renderer(folder)])
         self.assertEqual(project, ['A "quoted" \\ name; Zoë \U0001f600', "forward_plus"])
+
+
+# Files beside each other: (project.godot, the others), and the name and the renderer that Godot goes by on a desktop computer.
+A = '[application]\n\nconfig/name="A"\n%s\n[rendering]\n\nrenderer/rendering_method="mobile"\n'
+B = '[application]\n\nconfig/name="B"\n'
+PLACES = {
+    "override.cfg wins, and null in it takes a line back": (A % "", {"override.cfg": B + "\n[rendering]\n\nrenderer/rendering_method=null\n"},
+                                                            "B", "forward_plus"),
+    "a further file wins over that": (A % 'config/project_settings_override="res://more.cfg"',
+                                      {"override.cfg": B.replace("B", "no"), "more.cfg": B}, "B", "mobile"),
+    "override.cfg names it": (A % "", {"override.cfg": B.replace("B", "no") + 'config/project_settings_override="more.cfg"\n',
+                                       "more.cfg": B}, "B", "mobile"),
+    "both are switched off": (A % 'config/disable_project_settings_override=true\nconfig/project_settings_override="more.cfg"',
+                              {"override.cfg": B, "more.cfg": B}, "A", "mobile"),
+    "a further file that is gone, and a line for debug builds":
+        (A % 'config/project_settings_override="res://more.cfg"\nconfig/name.debug="B"\nconfig/name.web="no"', {}, "B", "mobile"),
+}
+
+
+class PlacesTests(unittest.TestCase):
+    """Godot takes a setting from more than one place, and what counts is what it goes by in the end."""
+
+    def folder(self, project, others):
+        folder = Path(tempfile.mkdtemp(prefix="studio-facts-"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        for name, said in {"project.godot": project, **others}.items():
+            (folder / name).write_text(said, encoding="utf-8", newline="\n")
+        return folder
+
+    def test_which_place_counts(self):
+        for which, (project, others, name, renderer) in PLACES.items():
+            folder = self.folder(project, others)
+            names = project_facts._named(project_facts._project(folder)[0], project_facts.NAME, "")
+            self.assertEqual((names.get(".debug", names[""]), project_facts.renderer(folder)), (name, renderer), which)
+
+    def test_a_file_on_the_computer_of_the_player_is_no_part_of_the_project(self):
+        folder = self.folder(A % 'config/project_settings_override="user://more.cfg"', {"more.cfg": B})
+        self.assertEqual(project_facts._project(folder)[0][project_facts.NAME], "A")
+
+    def test_with_a_project_binary_the_rest_does_not_count(self):
+        folder = self.folder(A % "", {"project.binary": "ECFG"})
+        self.assertIsNone(project_facts.renderer(folder))
+        problem = project_facts.gather(folder)[1][2]
+        self.assertTrue(problem.startswith("cannot determine 'renderer': project.binary is there, and Godot takes the settings out of it "
+                                           "and not out of project.godot: delete it"), problem)
+
+    @unittest.skipUnless(os.environ.get("GODOT_BIN"), "GODOT_BIN is not set")
+    def test_godot_goes_by_the_same(self):
+        for which, (project, others, name, renderer) in PLACES.items():
+            folder = self.folder("config_version=5\n\n" + project, others)
+            (folder / "say.gd").write_text(
+                'extends SceneTree\n\n\nfunc _initialize() -> void:\n\tvar said := []\n\tfor name in ["%s", "%s"]:\n'
+                '\t\tsaid.append(ProjectSettings.get_setting_with_override(name))\n\tvar out := FileAccess.open("res://said", FileAccess.WRITE)\n'
+                '\tout.store_string(JSON.stringify(said))\n\tout.close()\n\tquit()\n' % (project_facts.NAME, project_facts.METHOD), encoding="utf-8")
+            ran = godot_run.windowless(os.environ["GODOT_BIN"], folder, "--script", "res://say.gd", timeout=60, log=folder / "log")
+            self.assertTrue((folder / "said").is_file(), (which, ran.out + ran.err))
+            self.assertEqual(json.loads((folder / "said").read_text(encoding="utf-8")), [name, renderer], which)
 
 
 class RendererTests(GameCopy):
@@ -256,9 +359,11 @@ class RendererTests(GameCopy):
             self.assertEqual(project_facts.gather(self.game)[0]["renderer"], name)
 
     def test_a_line_for_phones_or_the_web_does_not_count(self):
-        for only in ("mobile", "web", "android", "ios", "web_windows", "web.mobile"):
+        for only in ("mobile", "web", "android", "ios", "visionos", "web_android", "web_ios", "web_linuxbsd", "web_macos", "web_windows",
+                     "web.mobile"):
             self.rendering('renderer/rendering_method.%s="gl_compatibility"' % only)
             self.assertEqual(project_facts.renderer(self.game), "forward_plus", only)
+            self.assertEqual(project_facts.drift(self.game), [], only)
         self.rendering('renderer/rendering_method="mobile"\nrenderer/rendering_method.mobile="gl_compatibility"')
         self.assertEqual(project_facts.renderer(self.game), "mobile")
 
@@ -275,21 +380,23 @@ class RendererTests(GameCopy):
             self.assertIsNone(project_facts.renderer(self.game), value)
             problems = project_facts.gather(self.game)[1]
             self.assertTrue(problems[0].startswith("cannot determine 'renderer': project.godot must"), problems)
+            self.assertNotIn("in game.json", problems[1])  # game.json cannot say such a thing, so the project has to change
 
-    def test_override_cfg_has_the_last_word(self):
-        self.rendering('renderer/rendering_method="mobile"')
-        self.write("override.cfg", '[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n')
-        self.assertEqual(project_facts.renderer(self.game), "gl_compatibility")
-        self.write("override.cfg", '[rendering\n')
-        self.assertIsNone(project_facts.renderer(self.game))
-
-    def test_what_to_do_names_override_cfg_where_it_decides(self):
-        # Godot writes the title into project.godot, and the window goes on showing the one of override.cfg.
+    def test_what_override_cfg_decides_is_said_of_override_cfg(self):
+        # Godot writes the title into project.godot, and the window would go on showing the one of override.cfg.
         self.write("override.cfg", '[application]\n\nconfig/name="Old"\n\n[rendering]\n\nrenderer/rendering_method="mobile"\n')
-        problems = project_facts.drift(self.game)
-        self.assertEqual([p.split()[2] for p in problems], ["title", "renderer"])
-        for problem in problems:
-            self.assertTrue(problem.endswith(" (override.cfg is there too, and what it says wins)"), problem)
+        title, method = project_facts.drift(self.game)
+        by_hand = "or delete that file (a person does that by hand, for no command of the studio changes that file)"
+        self.assertEqual(title, 'game.json says title "Godot Game Template" but the window is called "Old": take application/config/name out of '
+                                "override.cfg, which wins over project.godot, %s, or correct title in game.json" % by_hand)
+        self.assertEqual(method, "game.json says renderer 'forward_plus' but the project uses 'mobile': take rendering/renderer/rendering_method "
+                                 "out of override.cfg, which wins over project.godot, %s, or correct renderer in game.json" % by_hand)
+
+    def test_a_damaged_override_cfg_is_called_by_its_name(self):
+        self.write("override.cfg", "\n\n[rendering\n")
+        self.assertIsNone(project_facts.renderer(self.game))
+        problem, = project_facts.drift(self.game)
+        self.assertTrue(problem.startswith("override.cfg cannot be read (line 3: a section that does not end): mend it or delete it"), problem)
 
 
 class SceneTests(GameCopy):
@@ -345,27 +452,99 @@ class DriftTests(GameCopy):
     def test_drift_between_game_json_and_project(self):
         self.set_game_json(renderer="mobile")
         problems = project_facts.drift(self.game)
-        self.assertEqual(problems, ["game.json says renderer 'mobile' but the project uses 'forward_plus': correct game.json, or "
-                                    "change the project with `python tools/godot_run.py edit <game> <script.gd>`"])
+        self.assertEqual(problems, [
+            "game.json says renderer 'mobile' but the project uses 'forward_plus': run %s with a script that calls "
+            'ProjectSettings.set_setting("rendering/renderer/rendering_method", "mobile") and ProjectSettings.save(), '
+            "or correct renderer in game.json" % self.command("edit <game> <script.gd>")])
         self.assertEqual(project_facts.gather(self.game)[1], problems)
 
-    def test_drift_where_the_project_names_no_single_renderer(self):
-        self.rendering('renderer/rendering_method.windows="gl_compatibility"')
-        problem, = project_facts.drift(self.game)
-        self.assertIn("but the project uses 'forward_plus' and 'gl_compatibility' for windows: ", problem)
+    def test_where_the_project_names_two_renderers_it_is_the_project_that_has_to_change(self):
+        line, windows = "rendering/renderer/rendering_method", 'renderer/rendering_method.windows="gl_compatibility"'
+        for stated, uses, calls in (
+                ("forward_plus", "'gl_compatibility' for windows", ['"%s.windows", null' % line]),
+                ("gl_compatibility", "'forward_plus'", ['"%s", "gl_compatibility"' % line]),
+                ("mobile", "'forward_plus' and 'gl_compatibility' for windows", ['"%s", "mobile"' % line, '"%s.windows", null' % line])):
+            self.rendering(windows)
+            self.set_game_json(renderer=stated)
+            self.assertEqual(project_facts.drift(self.game), [
+                "game.json says renderer '%s' but the project uses %s: run %s with a script that calls %s and ProjectSettings.save()"
+                % (stated, uses, self.command("edit <game> <script.gd>"), ", ".join("ProjectSettings.set_setting(%s)" % c for c in calls))])
+
+    def test_a_renderer_that_nobody_knows(self):
         self.rendering('renderer/rendering_method="vulkan"')
         problem, = project_facts.drift(self.game)
-        self.assertIn("but the project uses 'vulkan': ", problem)
+        self.assertIn("but the project uses 'vulkan': run ", problem)
+        self.assertNotIn("in game.json", problem)
+        self.set_game_json(renderer="vulkan")
+        self.rendering("")
+        problem, = project_facts.drift(self.game)
+        self.assertTrue(problem.endswith("but the project uses 'forward_plus': correct renderer in game.json"), problem)
 
     def test_a_renamed_game_must_not_keep_its_old_window_title(self):
         self.set_game_json(title="Star Catcher")
         problems = project_facts.drift(self.game)
         self.assertEqual(problems, ['game.json says title "Star Catcher" but the window is called "Godot Game Template": '
-                                    "run `python tools/godot_run.py setup <game>`"])
+                                    "run %s, or correct title in game.json" % self.command("setup <game>")])
         self.sub("project.godot", 'config/name="Godot Game Template"', 'config/name="Star Catcher"')
         self.assertEqual(project_facts.drift(self.game), [])
         self.sub("project.godot", 'config/name="Star Catcher"\n', "")
-        self.assertIn('but the window is called ""', project_facts.drift(self.game)[0])
+        self.assertEqual(project_facts.drift(self.game), ['game.json says title "Star Catcher" but the window is called "": run %s'
+                                                          % self.command("setup <game>")])
+
+    def test_a_name_for_some_computers_only_is_a_name_too(self):
+        # Seen in Godot: the window shows what such a line says, and `setup` leaves it as it is.
+        for only in ("windows", "linuxbsd", "debug"):
+            self.project('[application]\n\nconfig/name.%s="Old"' % only)
+            self.assertEqual(project_facts.drift(self.game), [
+                'game.json says title "Godot Game Template" but the window is called "Old" for %s: run %s with a script that calls '
+                'ProjectSettings.set_setting("application/config/name.%s", null) and ProjectSettings.save()'
+                % (only, self.command("edit <game> <script.gd>"), only)])
+        self.set_game_json(title="New")
+        problem, = project_facts.drift(self.game)
+        self.assertIn(' "Godot Game Template" and "Old" for debug: run %s, and run %s with'
+                      % (self.command("setup <game>"), self.command("edit <game> <script.gd>")), problem)
+        self.project('[application]\n\nconfig/name.web="Old"')
+        self.set_game_json(title="Godot Game Template")
+        self.assertEqual(project_facts.drift(self.game), [])
+
+    def test_two_titles_that_look_the_same(self):
+        for title, name, shown in (("Godot\u00a0Game", "Godot Game", r'"Godot\u00a0Game" but the window is called "Godot Game"'),
+                                   ("Café", "Cafe\u0301", r'"Caf\u00e9" but the window is called "Cafe\u0301"'),
+                                   ("Po\u200bng", "Pong", r'"Po\u200bng" but the window is called "Pong"'),
+                                   ("Pong ", "Pong", '"Pong " but the window is called "Pong"')):
+            self.write("project.godot", (TEMPLATE / "project.godot").read_text(encoding="utf-8"))
+            self.sub("project.godot", "Godot Game Template", name)
+            self.set_game_json(title=title)
+            problem, = project_facts.drift(self.game)
+            self.assertIn(shown + " (they look the same, but a blank or a letter differs): run ", problem)
+
+    def test_commands_name_the_folder_of_the_game(self):
+        self.set_game_json(title="T")
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.tmp)
+        self.assertIn("`python tools/godot_run.py setup game`", project_facts.drift(self.game)[0])
+        self.assertIn("`python tools/godot_run.py setup game`", project_facts.drift("game")[0])
+        self.game.rename(self.tmp / "my game")
+        self.assertIn('`python tools/godot_run.py setup "my game"`', project_facts.drift(self.tmp / "my game")[0])
+        os.chdir(self.tmp / "my game" / "Assets")
+        self.assertIn('`python tools/godot_run.py setup "%s"`' % (self.tmp / "my game").resolve(),
+                      project_facts.drift(self.tmp / "my game")[0])
+
+    def test_a_version_that_differs_says_what_to_correct(self):
+        first = 'correct the first line of Game.csproj, Sdk="Godot.NET.Sdk/%s", or godot_version in game.json'
+        setup = "run %s, or correct godot_version in game.json" % self.command("setup <game>")
+        self.set_game_json(godot_version="4.8.1")
+        self.assertEqual(project_facts.drift(self.game), ["Game.csproj is for Godot 4.8.0, game.json says 4.8.1: " + first % "4.8.1"])
+        self.set_game_json(godot_version="4.8.0")
+        self.sub("Game.csproj", "Sdk/4.8.0", "Sdk/4.7.2")
+        self.assertEqual(project_facts.drift(self.game), ["Game.csproj is for Godot 4.7.2, game.json says 4.8.0: " + first % "4.8.0"])
+        self.write("Game.csproj", '<Project Sdk="Microsoft.NET.Sdk">\n</Project>\n')
+        self.sub("project.godot", '"4.8"', '"4.7"')
+        self.assertEqual(project_facts.drift(self.game), [
+            'Game.csproj does not name a version of Godot.NET.Sdk: the first line of Game.csproj must name it, as in Sdk="Godot.NET.Sdk/4.8.0"',
+            "project.godot is from Godot 4.7, game.json says 4.8.0: " + setup])
+        self.sub("project.godot", '"4.7", ', "")
+        self.assertEqual(project_facts.drift(self.game)[1], "project.godot is from Godot of an unknown version, game.json says 4.8.0: " + setup)
 
     def test_a_title_with_quotes_and_other_letters(self):
         for title, written in (('The "Best" Game \\o/', r'"The \"Best\" Game \\o/"'), ("Müller's 猫 \U0001f600", "\"Müller's 猫 \U0001f600\""),
@@ -391,10 +570,21 @@ class DriftTests(GameCopy):
         self.assertEqual(project_facts.drift(self.game), [])
 
     def test_a_project_that_cannot_be_read_agrees_with_nothing(self):
-        (self.game / "project.godot").unlink()
-        for stated in ({"renderer": "mobile"}, {"title": "T"}, {"title": "T", "renderer": "mobile"}):
-            (self.game / "game.json").write_text(json.dumps(stated), encoding="utf-8")
-            self.assertEqual(project_facts.drift(self.game), ["project.godot cannot be read"])
+        good = (self.game / "project.godot").read_bytes()
+        for damaged, why in ((good.replace(b'"Godot Game Template"', b"Pong"),
+                              "line 13: a text without its two quotes, or none of Godot's values"),
+                             (good.replace(b'"4.8", "C#")', b'"4.8", "C#"'), "line 15: a bracket or a text in it that does not end"),
+                             (good.replace(b"Godot Game", b"Caf\xe9"), "it is not UTF-8"),
+                             (None, None)):
+            if damaged:
+                (self.game / "project.godot").write_bytes(damaged)
+                said = "project.godot cannot be read (%s): put the last good one back from git" % why
+            else:
+                (self.game / "project.godot").unlink()
+                said = "project.godot is not there: put it back from git. For a new game %s makes it" % self.command("setup <game>")
+            for stated in ({"renderer": "mobile"}, {"title": "T"}, {"title": "T", "renderer": "mobile"}):
+                (self.game / "game.json").write_text(json.dumps(stated), encoding="utf-8")
+                self.assertEqual(project_facts.drift(self.game), [said])
 
     def test_wrong_typed_statement_never_raises(self):
         for wrong in (["mobile"], 5, {"a": 1}, True):
@@ -481,6 +671,13 @@ class CheckC7Tests(GameCopy):
         status, detail = self.c7()
         self.assertEqual(status, "fail", detail)
         self.assertIn("renderer", detail)
+
+    def test_a_project_that_godot_cannot_load_fails_c7(self):
+        self.sub("project.godot", '"Godot Game Template"', "Pong")
+        self.set_game_json(title="Pong")
+        status, detail = self.c7()
+        self.assertEqual(status, "fail", detail)
+        self.assertIn("project.godot cannot be read (line ", detail)
 
     def test_an_old_window_title_fails_c7_and_says_what_to_run(self):
         self.set_game_json(title="Star Catcher")
