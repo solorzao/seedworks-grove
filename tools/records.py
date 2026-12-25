@@ -88,9 +88,9 @@ def read_text(path, errors="replace"):
 
 
 def raw_text(path):
-    """The text of a file exactly as it stands there, with its line ends and its byte order mark, for a tool that writes it
-    back and is to change nothing else. Raises OSError, and UnicodeDecodeError for a byte that is no UTF-8."""
-    return _past_a_meeting(path.read_bytes).decode("utf-8")
+    """The text of a file with the line ends that it has, for a tool that writes it back and is to change nothing else.
+    Raises OSError, and UnicodeDecodeError for a byte that is no UTF-8."""
+    return _past_a_meeting(path.read_bytes).decode("utf-8-sig")
 
 
 def request_bytes(req):

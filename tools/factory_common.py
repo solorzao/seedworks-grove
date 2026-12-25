@@ -341,8 +341,8 @@ def _calls_for(payload, kind):
     """(the path that the call names or None, [_Call]): the tickets it has to do with, the one that says most first.
 
     1. The copy in which it writes a file. 2. The ticket for which it runs tools/ticket.py or tools/worktree.py. 3. The copy
-    that it names in any other way: it reads there, or its command speaks of it. 4. When it names no path, the folder it
-    runs in: that says least, for an agent begins in the folder of whoever started it.
+    that it names in any other way: it reads there, or its command speaks of it. 4. The folder it runs in: that says least,
+    for an agent begins in the folder of whoever started it.
     """
     tool_input = payload.get("tool_input")
     tool_input = tool_input if isinstance(tool_input, dict) else {}
@@ -362,7 +362,9 @@ def _calls_for(payload, kind):
         project, ticket, there = _asked_for(command, cwd)
         add(project, ticket, there and kind not in _PLANNERS, True)
         add(*_copy_in(command))
-    add(*(_copy_at(path, cwd)[:2] if path else copy_of(cwd)))
+    if path:
+        add(*_copy_at(path, cwd)[:2])
+    add(*copy_of(cwd))
     return path, calls
 
 

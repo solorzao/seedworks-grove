@@ -245,7 +245,7 @@ class MoveTests(ToolCase):
             self.path.write_bytes(text)
             with self.subTest(eol=eol):
                 self.assertEqual(self.move("ready")[0], 0)
-                self.assertEqual(self.path.read_bytes(), text.replace(b"\nstage: backlog", b"\nstage: ready", 1))
+                self.assertEqual(self.path.read_bytes(), text.replace(b"\nstage: backlog", b"\nstage: ready", 1).removeprefix(b"\xef\xbb\xbf"))
 
     def test_a_ticket_that_is_there_already_is_not_moved(self):
         self.move("blocked")
