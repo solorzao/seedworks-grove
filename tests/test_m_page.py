@@ -601,7 +601,7 @@ class TestPageFile(unittest.TestCase):
 
     def test_a_yes_to_a_request_leads_on_to_the_builder(self):
         # every ticket has its name in it, however many they are: else /build looks for some itself, and leaves out what it is not sure of
-        self.assertRegex(self.page, r'\n  build: \(slug, tickets\) => \["[^"]+", \(onlyPicks.+?\) \+ "[^"]+",\n    withFolder\("/build", slug, \(tickets \|\| \[\]\)\.join\(" "\)\)\],\n')
+        self.assertRegex(self.page, r'\n  build: \(slug, tickets\) => \["[^"]+", howBuilt\(.+?\) \+ "[^"]+",\n    withFolder\("/build", slug, \(tickets \|\| \[\]\)\.join\(" "\)\)\],\n')
         self.assertIn("match(/\\bT-\\d", self.page.split("\nconst madeOf = ")[1].split("\n")[0])  # out of the tool's words only the numbers: the command is there to be pasted
         build = (PAGE.parents[2] / ".claude" / "commands" / "build.md").read_text(encoding="utf-8")
         for agent in ("tech-lead", "builder"):  # it takes tickets in backlog too
@@ -745,8 +745,11 @@ class TestPageFile(unittest.TestCase):
     def test_a_pick_is_not_called_code_with_a_review(self):
         """The ticket of a picked version has no builder and no review: QA puts its numbers into the game (.claude/agents/qa.md).
         The page promised tests, code, a review and a last look for it."""
-        self.assertRegex(self.page, r'\nconst onlyPicks = .+ => .+ && tickets\.length > 0 && tickets\.every\(.+ && t\.kind === "tuning"\)\);\n')
-        self.assertIn('\n  build: (slug, tickets) => ["Get it built", (onlyPicks(slug, tickets || []) ? "The numbers that you picked are put into the game, and then it is checked." : "Each ticket gets its tests, its code, a review', self.page)
+        self.assertRegex(self.page, r'\nconst picksIn = .+ => .+ \? tickets\.filter\(.+ && t\.kind === "tuning"\)\) : \[\];\n')
+        self.assertIn('\nconst howBuilt = (picks, all) => picks.length > 0 && picks.length === all.length ? "The numbers that you picked are put into the game, and then it is checked."\n  : "Each ticket gets its tests, its code, a review', self.page)
+        # beside another ticket the promise holds for that one only
+        self.assertIn('(picks.length ? " Not " + picks.join(" and ") + ": there the numbers that you picked are put in, and then it is checked." : "");\n', self.page)
+        self.assertIn('\n  build: (slug, tickets) => ["Get it built", howBuilt(picksIn(slug, tickets || []), tickets || []) + " You are not asked in between.', self.page)
         self.assertIn("It needs no test from you, no builder and no copy", (PAGE.parents[2] / ".claude" / "agents" / "qa.md").read_text(encoding="utf-8"))
 
     def test_a_game_whose_tickets_are_all_put_aside_had_some(self):

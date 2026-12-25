@@ -1176,7 +1176,9 @@ function playtests(slug) {
 }
 const toPlay = (slug) => playtests(slug).filter(([, rest, built, more]) => !rest.length && (built || !more)).map(([t]) => t);  // when all else of a wish was given up, there is nothing to play
 /* A pick of an experiment is applied by QA alone: numbers in a file, no code and no review (.claude/agents/qa.md, C27). */
-const onlyPicks = (slug, tickets) => has(studio.game, slug) && tickets.length > 0 && tickets.every((id) => studio.game[slug].tickets.list.some((t) => t.id === id && t.kind === "tuning"));
+const picksIn = (slug, tickets) => has(studio.game, slug) ? tickets.filter((id) => studio.game[slug].tickets.list.some((t) => t.id === id && t.kind === "tuning")) : [];
+const howBuilt = (picks, all) => picks.length > 0 && picks.length === all.length ? "The numbers that you picked are put into the game, and then it is checked."
+  : "Each ticket gets its tests, its code, a review and a last look before it goes into the game." + (picks.length ? " Not " + picks.join(" and ") + ": there the numbers that you picked are put in, and then it is checked." : "");
 /* One that is all there is of its wish may be about the game as it was before. */
 const wasBuilt = (slug, tickets) => playtests(slug).every(([t, , built]) => built || !tickets.includes(t.id));
 /* Where something is broken that may hold an item for the person: then what waits is not known in full. */
@@ -1605,7 +1607,7 @@ const COMMANDS = {
   judge: (slug, tickets) => ["Play it", (wasBuilt(slug, tickets) ? "This is built. " : "") + "No program can say whether it is what you wanted. Claude Code starts the game for you and writes down what you say about it.", COMMANDS.play(slug)[2]],
   "go-on": (slug, tickets) => ["Go on with the work", "It looks how far the work got, and takes the next step with a fresh agent. Do this only when no other window of Claude Code is at work on these tickets: two at the same ticket are in each other's way.",
     COMMANDS.build(slug, tickets)[2]],
-  build: (slug, tickets) => ["Get it built", (onlyPicks(slug, tickets || []) ? "The numbers that you picked are put into the game, and then it is checked." : "Each ticket gets its tests, its code, a review and a last look before it goes into the game.") + " You are not asked in between. You hear when it is done, or when something is in the way that only you can decide.",
+  build: (slug, tickets) => ["Get it built", howBuilt(picksIn(slug, tickets || []), tickets || []) + " You are not asked in between. You hear when it is done, or when something is in the way that only you can decide.",
     withFolder("/build", slug, (tickets || []).join(" "))],
   unblock: (slug, tickets) => ["See what is in the way", "Claude Code tells you what is in the way. When it has your answer, the work goes on.", COMMANDS.build(slug, tickets)[2]],
   checks: (slug) => {
