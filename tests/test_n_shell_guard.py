@@ -586,7 +586,7 @@ class RealShellTests(Base):
         for number, command in enumerate(REAL):
             with self.subTest(command=command):
                 begun = self.begin(command, "bash", number)
-                done = subprocess.run(["bash", "-c", command], cwd=begun[0], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+                done = subprocess.run(["bash", "-c", command], cwd=begun[0], capture_output=True, encoding="utf-8", errors="replace", timeout=60, stdin=subprocess.DEVNULL)
                 self.compare(*begun, done.stderr)
 
     @unittest.skipUnless(shutil.which("pwsh"), "needs PowerShell 7")
@@ -596,7 +596,7 @@ class RealShellTests(Base):
         done = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", (
             "foreach ($job in (Get-Content '%s' -Raw | ConvertFrom-Json)) { Set-Location $job.folder; "
             "try { & ([scriptblock]::Create($job.command)) 2>&1 | Out-Null } catch { \"$($job.command): $_\" } }") % (self.tmp / "jobs.json")],
-            capture_output=True, text=True, timeout=300, cwd=self.tmp)
+            capture_output=True, encoding="utf-8", errors="replace", timeout=300, cwd=self.tmp)
         for command, one in zip(REAL_POWER, begun):
             with self.subTest(command=command):
                 self.compare(*one, done.stdout + done.stderr)
@@ -653,7 +653,7 @@ class HookTests(ShellCase):
                 self.assertEqual(self.ask(raw)[0], 2)
 
     def test_what_a_block_says_and_what_is_written_down(self):
-        command = "curl -H 'Authorization: Bearer abc123' http://me:hush@127.0.0.1/ > tests/a.cs # %s" % ("x" * 300)
+        command = "curl -H 'Authorization: Bearer abc123' -d '{\"token\": \"abc123\"}' http://me:hush@127.0.0.1/ > tests/a.cs # %s" % ("x" * 300)
         code, _, said = self.ask(self.payload(command, "builder", "copy"))
         self.assertEqual(code, 2)
         self.assertTrue(said.startswith("BLOCKED [C5] C5/C3 test and spec protection (P2, P1): role 'builder' may not edit tests/"), said)
@@ -729,6 +729,19 @@ class HookTests(ShellCase):
                 self.assertIn(text, (done.stdout + done.stderr).decode("utf-8"))
                 self.assertEqual(done.stdout + done.stderr == b"", not text)
 
+    def test_what_it_says_is_utf_8_whatever_the_code_page(self):
+        """Windows' Python writes code page 1252 into a pipe, and Claude Code reads UTF-8."""
+        def said(command, who):
+            done = subprocess.run([sys.executable, str(REPO / "hooks" / "shell_guard.py")], capture_output=True, env=dict(self.env, PYTHONIOENCODING="cp1252"),
+                                  input=json.dumps(self.payload(command, who, "copy")).encode(), timeout=60)
+            return done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8")
+        code, _, err = said("rm 'tests/Gr\u00f6\u00dfe \u4e16.cs'", "builder")
+        self.assertEqual(code, 2)
+        self.assertIn("Gr\u00f6\u00dfe \u4e16.cs", err)
+        code, out, _ = said("python {0}/tools/ticket.py new --title 'Gr\u00f6\u00dfe \u4e16'".format(self.root.as_posix()), "qa")
+        self.assertEqual(code, 0)
+        self.assertTrue(json.loads(out)["hookSpecificOutput"]["updatedInput"]["command"].endswith(" --as qa/T-0001 new --title 'Gr\u00f6\u00dfe \u4e16'"))
+
     def test_a_command_that_only_looks_costs_no_reading(self):
         """`ls` and `git status` are let through before the reader is even loaded: without it nothing else is."""
         with mock.patch.dict(sys.modules, {"shell_words": None}):
@@ -739,6 +752,82 @@ class HookTests(ShellCase):
                             "grep x $(rm x)", "git log -otests/a.cs"):
                 with self.subTest(command=command):
                     self.assertEqual(self.run_it("builder", "copy", command)[0], "C5")
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not here")
+class GitTests(ShellCase):
+    """Which files git would touch is git's to say. A real repository, with the ticket's copy as a worktree of it."""
+
+    def setUp(self):
+        super().setUp()
+        shutil.rmtree(self.root / "games" / ".worktrees")
+        (self.root / ".gitignore").write_text(".studio/\ngames/.worktrees/\n.godot/\n", encoding="utf-8")
+        self.git("init", "-q", "-b", "main")
+        for key, value in (("user.name", "test"), ("user.email", "test@example.invalid"), ("commit.gpgsign", "false"), ("core.autocrlf", "false")):
+            self.git("config", key, value)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "all")
+        self.git("worktree", "add", "-q", "-b", "ticket/pong-T-0001", str(self.root / "games" / ".worktrees" / "pong-T-0001"))
+
+    def git(self, *args, cwd=None):
+        done = subprocess.run(["git", *args], cwd=cwd or self.root, env=self.env, capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def change(self, path, text="more\n"):
+        with open(path, "a", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+    def expect(self, *rows):
+        for who, where, command, wanted in rows:
+            with self.subTest(who=who, command=command):
+                self.assertEqual(self.run_it(who, where, command)[0], wanted)
+
+    def test_nothing_was_changed_so_nothing_can_be_lost(self):
+        self.expect(*((who, "studio", command, "through") for who in ("person", "qa") for command in (
+            "git stash", "git stash -u", "git checkout -- .", "git restore .", "git reset --hard", "git checkout -f", "git clean -fdx games/pong/Assets")))
+        self.expect(*(("builder", "copy", command, "through") for command in ("git stash", "git checkout -- .", "git restore tests", "git clean -fd")))
+
+    def test_lines_of_the_log_that_are_not_committed_are_not_thrown_away(self):
+        self.change(self.root / "log" / "events.jsonl", "{}\n")
+        self.change(self.real / "Assets" / "Scenes" / "Boot.tscn")
+        self.expect(*((who, "studio", command, "C16") for who in ("person", "qa") for command in (
+            "git stash", "git stash push -m x", "git checkout -- .", "git checkout -- log", "git restore .", "git reset --hard", "git reset -q --hard HEAD",
+            "git checkout -f", "git -C games/pong stash", "cd games/pong && git stash && git pull; git stash pop")))
+        self.expect(*((who, "studio", command, "through") for who in ("person", "qa") for command in (
+            "git stash push -- games/pong", "git checkout -- games/pong", "git restore games", "git stash list", "git reset -q", "git restore --staged .",
+            "git add -A && git commit -qm 'the log' && git push", "git diff --stat; git stash show -p | head")))
+        self.assertIn("not committed yet", self.run_it("qa", "studio", "git stash")[1])
+
+    def test_the_builder_takes_no_test_back(self):
+        self.change(self.copy / "Assets" / "Sim" / "World.cs")
+        self.change(self.copy / "Assets" / "Sim" / "New.cs")
+        source_only = [("builder", "copy", command, "through") for command in (
+            "git stash", "git stash -u", "git checkout -- .", "git restore .", "git restore Assets", "git clean -fd", "git clean -fdx Assets", "git checkout HEAD -- .")]
+        self.expect(*source_only)
+        self.change(self.copy / "tests" / "PaddleTests.cs")
+        self.change(self.copy / "tests" / "New.cs")
+        self.expect(*(("builder", "copy", command, "C5") for command in (
+            "git stash", "git stash -u", "git checkout -- .", "git checkout -- tests/PaddleTests.cs", "git restore .", "git restore tests", "git checkout HEAD -- .",
+            "git clean -fd", "git clean -fq tests", "git clean -ffdx", "git clean -fdi", "git stash push -- tests")))
+        self.expect(*(("builder", "copy", command, "through") for command in (
+            "git clean -nd", "git clean -fd Assets", "git restore Assets", "git stash push -- Assets", "git checkout -- Assets/Sim/World.cs")))
+        self.assertIn("worktree.py save --project-dir <game> T-0001 -m \"...\" --put-back", self.run_it("builder", "copy", "git checkout -- .")[1])
+
+    def test_what_git_brings_in_was_judged_before_but_not_for_the_builder(self):
+        self.change(self.real / "tests" / "PaddleTests.cs")
+        self.git("stash")
+        self.expect(("builder", "copy", "git stash pop", "C5"), ("builder", "copy", "git stash apply -q", "C5"), ("qa", "studio", "git stash pop", "through"))
+        self.git("stash", "pop")
+        self.git("commit", "-qam", "a test")
+        test = self.git("rev-parse", "HEAD")
+        self.change(self.real / "Assets" / "Sim" / "World.cs")
+        self.change(self.real / "Assets" / "Scenes" / "Boot.tscn")
+        self.git("commit", "-qam", "no test")
+        self.expect(("builder", "copy", "git cherry-pick " + test, "C5"), ("builder", "copy", "git revert --no-edit " + test[:9], "C5"),
+                    ("builder", "copy", "git cherry-pick -n main", "through"), ("qa", "studio", "git revert HEAD HEAD~1", "through"),
+                    ("builder", "copy", "git checkout main -- .", "C5"), ("builder", "copy", "git checkout main -- Assets/Sim", "through"),
+                    ("builder", "copy", "git restore -s main Assets", "through"), ("builder", "copy", "git checkout main Assets/Sim/World.cs", "through"))
 
 
 class BrokenPartsTests(ShellCase):
@@ -752,7 +841,7 @@ class BrokenPartsTests(ShellCase):
 
     def codes(self):
         """The exit codes for the builder, qa, qa that starts a tool, and the person."""
-        return [subprocess.run([sys.executable, str(self.home / "hooks" / "shell_guard.py")], input=json.dumps(self.payload(command, who, "copy")), text=True,
+        return [subprocess.run([sys.executable, str(self.home / "hooks" / "shell_guard.py")], input=json.dumps(self.payload(command, who, "copy")), encoding="utf-8", errors="replace",
                                capture_output=True, env=self.env, timeout=60).returncode
                 for who, command in (("builder", "rm -rf tests"), ("qa", "rm -rf tests"), ("qa", "python tools/ticket.py list | tee x"), ("person", "rm -rf tests"))]
 

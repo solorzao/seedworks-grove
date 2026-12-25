@@ -69,7 +69,7 @@ HARMLESS = re.compile(r"\s*(?:ls|pwd|cat|head|tail|wc|grep|which|whoami|date|sle
                       r"(?:[ \t]+(?!--output|-o)[\w./=:,@%+-]+)*\s*")
 STUDIO_TOOL = re.compile(r"\btools[\\/]+\w+\.py\b")
 TICKET = re.compile(r"T-[0-9]{4,}")
-SECRET = re.compile(r"(?i)((?:token|passw(?:or)?d|secret|api[_-]?key|authorization)[\"']?\s*(?:=|:|\s)\s*(?:(?:bearer|basic)\s+)?)[^\s\"'&]+"
+SECRET = re.compile(r"(?i)((?:token|passw(?:or)?d|secret|api[_-]?key|authorization)[\"']?(?:\s*[=:]\s*|\s+)[\"']?(?:(?:bearer|basic)\s+)?)[^\s\"'&]+"
                     r"|(?<=://)[^\s/@]+(?=@)")
 ROLES = ("designer", "tech-lead", "builder", "qa", "producer", "reviewer", "human", "system")  # keep in step with factory_common.ACTORS
 SAME = (".cs", ".gd", ".py", ".txt", ".log", ".png", ".jpg", ".svg", ".wav", ".ogg", ".mp3", ".html", ".css", ".js", ".dll", ".pdb", ".cache")
@@ -436,10 +436,15 @@ def report(result, role, ticket, payload, command):
         project = "studio"
     fc.emit("control.blocked", reason, project=project, actor=role, ticket=ticket, control=control, status="blocked",
             data={"tool_name": payload.get("tool_name"), "file_path": path, "agent_id": payload.get("agent_id"),
-                  "command": SECRET.sub(r"\1***", command)[:COMMAND_SHOWN]})
+                  "command": SECRET.sub(r"\1***", command[:COMMAND_SHOWN * 20])[:COMMAND_SHOWN]})
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")  # what reads this reads UTF-8, on Windows too
+        except Exception:
+            pass
     try:
         payload = json.loads(sys.stdin.buffer.read().decode("utf-8-sig", "replace") or "{}")
     except Exception:
