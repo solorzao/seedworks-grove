@@ -66,7 +66,9 @@ namespace Game.Tests
             {
                 string results = Argument("--results=");
                 string run = Argument("--run=");
-                _dir = Directory.CreateTempSubdirectory("boot test ").FullName; // a blank in it on purpose: real paths have them
+                // A blank in it on purpose: real paths have them. The full path, because the game prints that one, and Windows
+                // can give the folder for such files in a short form (C:\Users\RUNNER~1\...).
+                _dir = Path.GetFullPath(Directory.CreateTempSubdirectory("boot test ").FullName);
                 List<string> lines = new List<string>();
                 int passed = 0;
                 foreach (KeyValuePair<string, Func<BootTest, Task>> test in All)

@@ -68,7 +68,7 @@ keyboard / voice / network  ->  Command  ->  World.Step(commands)  ->  state  ->
 1. **Names for Godot live in `static readonly` fields** of type `StringName` or `NodePath`, never in the middle of the
    code. `node.Name = "Ball"`, `GetNode("Ball")` and `Input.IsActionPressed("jump")` each make such a name without
    saying so, and in Godot 4.8.0 a name that is made while the game runs can crash or freeze it, rarely and at random.
-   `Boot.cs` shows how it is done.
+   `Boot.cs` shows how it is done. The checks with `--godot` read the built game and fail at a place that still does it.
 2. A view only reads the world. Devices live only in `InputSource.cs`.
 3. The boot scene holds one node. What the game needs is made in code, beginning in `Boot.cs`.
 4. Nothing is given to Godot before `Boot` runs. A `[ModuleInitializer]` that calls Godot stops the start for good.
@@ -85,7 +85,8 @@ dotnet run --project SimTests -- --replay=tests/tapes/sample.json
 
 `GODOT_BIN` is the path to Godot's .NET build; on Windows the file whose name ends in `_console.exe`. The Godot tier
 passes only if the results file of the boot test shows that tests ran and every one passed, and Godot printed no error
-(`godot 4.8.0: 15/15 boot tests`). `SimTests` with an empty test list exits non-zero, and a run that ends without
+(`godot 4.8.0: 15/15 boot tests`). Before that it looks whether the files that only Godot writes are all there and were
+written by it (see "Written by Godot"). `SimTests` with an empty test list exits non-zero, and a run that ends without
 saying how many tests passed is a fail. The checks build `SimTests` anew each time and from
 `SimTests/SimTests.csproj` alone: a `Directory.Build.props`, an `.editorconfig` or the like beside it is not read. A
 check that could not run (no `dotnet`, or `--godot` without `GODOT_BIN`) is reported as SKIPPED and the last line is

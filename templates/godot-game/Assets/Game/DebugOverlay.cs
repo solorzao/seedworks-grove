@@ -112,7 +112,7 @@ namespace Game.Runtime
                 + (Runner.TimeScale < 1f ? "  SLOW-MO" : string.Empty)
                 + (TuningSource.Label.Length > 0 ? "  " + TuningSource.Label : string.Empty)
                 + "\nW/S or Up/Down move  F3 overlay  F4 slow-mo  F9 report bug";
-            // In a narrow window a row ends between two of these, never inside "F3 overlay".
+            // In a narrow window a row ends between two of these, never between the words of "F3 overlay".
             text = text.Replace("  ", "\t").Replace(' ', '\u00a0').Replace("\t", "  ");
             int size = SmallSize(window);
             Vector2 at = new Vector2(Margin, Margin + Plain.GetAscent(size));
