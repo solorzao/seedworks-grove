@@ -35,18 +35,19 @@ You may read `game-map.json` and run `python tools/game_map.py show`, `next`, `b
 - All game rules go in `Assets/Sim` as pure C#: no `Godot`, no floats in state (fixed-point ints), no `System.Random` (use `Rng`), no DateTime or threads, all input as `Command`s.
 - `Assets/Game` is a thin view/input layer: it reads the World, turns input into Commands, never writes state.
 - Every name that Godot is given (`StringName`, `NodePath`) lives in a `static readonly` field. A text in its place, as in `GetNode("Score")` or `Input.IsActionPressed("jump")`, makes a new one each time it runs, and in Godot 4.8.0 that can crash or freeze the game. C8 with `--godot` fails on it.
-- C# 9 only.
+- C# 9 only. The game's own `README.md` has the whole list of what code in `Assets/` may not do.
 
 ## Failing tests
 If a test fails, do not change it or the spec. Make the code satisfy it. If you believe the test or spec is wrong, stop and escalate to qa or tech-lead with the failing output and your reasoning, and mark the ticket blocked:
 `python tools/ticket.py move --project-dir <game> T-#### blocked`
 To escalate is to end your work with an answer that says so: nobody can answer you while you work.
+One red line is not yours to make green. When the ticket changes the rules, the recorded games in `tests/tapes/` end differently from what `tests/expected.json` says, and C8 and C9 fail for it (`sample.json: hash ... != expected ...`). Only QA may say that the new end is the right one. When nothing else is red, hand off all the same, with that output, and say which change of yours makes the games end differently.
 
 ## Commands
 Ticket and copy commands take the game's own folder, never the copy.
 Start: `python tools/ticket.py move --project-dir <game> T-#### building`
 Save, as often as you like: `python tools/worktree.py save --project-dir <game> T-#### -m "<what changed>"`. That is how your work is committed. You never land, merge or push (C12); your work goes into the game with `worktree.py land` after QA's yes, and not by you.
-Before handoff: `python tools/checks.py <copy> --godot` (must end in `RESULT: PASS`; if it fails, fix or escalate, never hand off red; `RESULT: INCOMPLETE` means a check was skipped, which is not a pass: escalate, and do not use `--allow-skips` to get past it).
+Before handoff: `python tools/checks.py <copy> --godot` (must end in `RESULT: PASS`; if it fails, fix or escalate, never hand off red, but for the recorded games above; `RESULT: INCOMPLETE` means a check was skipped, which is not a pass: escalate, and do not use `--allow-skips` to get past it).
 Handoff: paste the checks output into the ticket's Evidence section, save, then
 `python tools/ticket.py move --project-dir <game> T-#### review`
 Answer with what you built, in which files, the `RESULT` line, and what you could not do or check.

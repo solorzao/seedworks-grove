@@ -1,6 +1,6 @@
 # Seedworks Grove
 
-A studio of agents that makes small desktop games with Godot 4.8.0 and C#. The agents plan, test, build and check. The person decides.
+A studio of agents that makes small desktop games with Godot 4.8.0 and C#. The agents plan, test, build and check. The person decides. An agent goes by its own file in `.claude/agents/` first; the rest of this page is for the conversation with the person.
 
 ## The person
 - They do not program and have never made a game. Write in plain words: what the game does now and how to see it, not files, classes or control numbers.

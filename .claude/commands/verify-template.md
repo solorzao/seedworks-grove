@@ -8,7 +8,7 @@ Needs `GODOT_BIN` (Godot's .NET build; on Windows the file whose name ends in `_
 Everything runs in a throwaway copy of the whole studio, so that the list of games, the log and the games stay as they are. `<temp>` is a new, empty folder outside the studio. What is proved is the last commit: if `git status --short` names files under `templates/`, `tools/` or `tests/`, commit them first, or say that they are not part of the proof.
 
 1. `git clone -q . "<temp>/studio"`. Run the lines of steps 2 to 5 in `<temp>/studio`.
-2. A throwaway game: `python tools/new_game.py verify-tmp --title "Verify"`. It must end without asking for `godot_run.py setup`: Godot has written the game's own `project.godot`.
+2. A throwaway game: `python tools/new_game.py verify-tmp --title "Verify"`. No line may begin with `STILL TO DO`: that would mean that Godot could not write the game's title.
 3. The checks: `python tools/checks.py games/verify-tmp --godot`. The last line must be `RESULT: PASS`, and the C8 detail must show a non-zero number of boot tests (for example `godot 4.8.0: 4/4 boot tests`). `RESULT: INCOMPLETE` means a check was skipped; that is not a pass.
 4. The crash count: `python tools/godot_run.py crashes games/verify-tmp`. It starts Godot 30 times in each of four ways, which takes many minutes: run it in the background. Each of the four lines must begin `30 of 30 sound`.
 5. The tests: `python -m unittest discover -s tests`, in the background too. The last line must be `OK`. With `skipped=` behind it, name what was skipped and why: a skipped test is not a pass.

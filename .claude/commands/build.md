@@ -9,20 +9,21 @@ Run this from beginning to end in this conversation, without asking the person b
 `<game>` is the game's own folder, such as `games/<slug>`, and `<copy>` the folder of the same game in the ticket's copy, which step 2 prints. Ticket and copy commands take `<game>`, never `<copy>`.
 
 ## Which tickets
-- `python tools/ticket.py list --project-dir <game>` shows them. No ticket named means every ticket in `ready`.
+- `python tools/ticket.py list --project-dir <game>` shows them. No ticket named means every ticket in `ready`, or, when there is none, every one in `backlog`.
 - In `backlog`: hand it to the `tech-lead` agent first, who goes through it and moves it to `ready`.
 - `kind: playtest` is the person's own work: offer `/playtest <game>`.
 - `kind: tuning` needs no copy and no builder: the `qa` agent applies the pick in `<game>` ("Applying an experiment's pick" in its file). Commit what it changed, and report.
-- Tickets that do not touch the same files can be built at the same time: each has its own copy and its own agents, started side by side. The tech lead's answer says which; if it does not, compare what the tickets ask for. In doubt, one after the other. They land one after the other in any case.
+- Tickets that do not touch the same files can be built at the same time, each in its own copy and by its own agents: start the agents of all of them in one message. The tech lead's answer says which tickets these are; if it does not, compare what they ask for. Two that change the rules of the game (`Assets/Sim`) always touch the same file, `tests/expected.json`: it holds how the recorded games end. In doubt, one after the other. They land one after the other in any case.
 
 ## The steps
-An agent begins with an empty head. Hand each one `<game>`, `<copy>`, the ticket's id and what you want from it now, and in a later round the exact output that sent the work back. Do not hand on what another agent thinks of its own work.
+An agent begins with an empty head. Hand each one `<game>`, `<copy>`, the ticket's id and what you want from it now; for a ticket that fixes a bug also the bundle; in a later round the exact output that sent the work back. Do not hand on what another agent thinks of its own work.
+When an agent has ended, go by what is there and not only by its answer: `python tools/worktree.py list --project-dir <game>` says what is saved in the copy, `python tools/ticket.py list` the stage. What is missing goes back to an agent of the same kind.
 
-1. `python tools/ticket.py list --project-dir <game>` must show the ticket in `ready`.
+1. The ticket is in `ready` and committed: its copy is made from what is committed.
 2. The copy: `python tools/worktree.py create --project-dir <game> T-0001`, then `python tools/ticket.py move --project-dir <game> T-0001 building`.
 3. The tests: the `qa` agent writes them in `<copy>`, sees them fail for the right reason and saves them ("Before the builder" in its file). If the game does it already, or a criterion cannot be understood, the ticket goes back to the `tech-lead` agent with QA's words.
-4. The code: the `builder` agent. Tell it which tests fail now, and every name QA's tests ask for.
-5. The review: the `reviewer` agent, a fresh one. Give it the branch the game is on (`git branch --show-current`).
+4. The code: the `builder` agent. Tell it which tests fail now, and every name QA's tests ask for. It hands off green, but for one thing: when the ticket changes the rules, the recorded games end differently, and only QA may say, in step 6, that the new end is right.
+5. The review: the `reviewer` agent, a fresh one. Give it also the branch that the game itself is on (`git -C <game> branch --show-current`).
 6. The verdict: the `qa` agent, a fresh one ("After the builder" in its file). Only its own `python tools/worktree.py verify --project-dir <game> T-0001` counts as its yes.
 7. The landing: `python tools/worktree.py land --project-dir <game> T-0001`. It brings the ticket's work into the game, checks both together, moves the ticket to `done` and removes the copy.
 8. The report, as below.

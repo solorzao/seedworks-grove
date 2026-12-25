@@ -40,11 +40,11 @@ AGENTS = {  # the tools and the model of each, as in Seedworks Studio
 }
 COMMANDS = ("bug", "build", "gate", "playtest", "verify-template")
 GAME = "templates/godot-game/"  # what every new game begins as
-BUNDLE, TUNING, OVERLAY = (GAME + "Assets/Game/" + name for name in ("BugReporter.cs", "TuningSource.cs", "DebugOverlay.cs"))
+LAYER = GAME + "Assets/Game/"  # what a player sees: the picture, F3, F4, F9 and the line that begins with `tuning:`
 
 # What the other parts of the studio bring.
 OTHERS = ("CONTROLS.md", "PLAYBOOK.md", "docs/layout.md", "dashboard/server.py", "hooks/shell_guard.py", "tools/worktree.py", "tools/new_game.py",
-          "tools/request.py", "tools/experiment.py", "tools/game_map.py", "tools/studio_view.py", BUNDLE, TUNING, OVERLAY, GAME + "Assets/Editor",
+          "tools/request.py", "tools/experiment.py", "tools/game_map.py", "tools/studio_view.py", LAYER + "TuningSource.cs", GAME + "Assets/Editor",
           "catalog/game-map.json", ".claude/settings.json", ".claude/skills/walk-the-map/SKILL.md",
           ".claude/commands/new-game.md", ".claude/commands/request.md", ".claude/commands/experiment.md", ".claude/commands/map.md")
 WHOLE = all((REPO / name).exists() for name in OTHERS)
@@ -84,48 +84,50 @@ for _name, _text in TEXTS.items():
 # ------------------------------------------------------------ what is not the studio's own
 ELSEWHERE = {
     "sed -i", "cat >", "cd <copy>", "true", "OK", "skipped=",  # the shell, and Python's test runner
-    "git -C <copy> diff <branch>...HEAD", "git -C <copy> log <branch>..HEAD", "git branch --show-current",
+    "git -C <copy> diff <branch>...HEAD", "git -C <copy> log <branch>..HEAD", "git -C <game> branch --show-current",
     'git clone -q . "<temp>/studio"', "git fetch", "git pull", "git switch <branch>", "git status --short",
     "CLAUDE_CODE_REMOTE",  # Claude Code sets it in a session in the cloud
     "<temp>/studio",  # /verify-template makes it, and throws it away
     "extends SceneTree", "static readonly", "StringName", "NodePath", 'GetNode("Score")', 'Input.IsActionPressed("jump")',  # Godot and C#
     "System.Random",
 }
-VARIANT = "tools/experiment.py"
+EXPERIMENT, RECORDS = "tools/experiment.py", "tools/experiment_schema.py"
 # What a tool or the game says: who says it, and the pieces of it that stand there word for word.
 MESSAGES = {
-    "BLOCKED [C27] ...": (VARIANT, "BLOCKED [C27]"),
-    "E-0001: applied a (T-0003)": (VARIANT, ": applied "),
-    "E-0001 cannot be abandoned: <problem>; correct that in experiments/E-0001.json first": (VARIANT, " cannot be abandoned: ", "; correct that in ", " first"),
-    "STOP E-0001.json is not valid JSON": (VARIANT, " is not valid JSON"),
-    "STOP E-0006 must be fixed or abandoned before a new experiment can be opened: ...": (VARIANT, " must be fixed or abandoned before a new experiment can be opened"),
-    "cannot be read (...)": (VARIANT, "cannot be read ("),
-    "could not be moved to blocked": (VARIANT, "could not be moved to blocked"),
-    "created T-#### again (T-#### was missing)": (VARIANT, "created ", " again (", " was missing)"),
-    "does not name E-0002 as its experiment_ref": (VARIANT, "does not name ", " as its experiment_ref"),
-    "fix the other experiment records first": (VARIANT, "fix the other experiment records first"),
-    "is done and stays there": (VARIANT, " and stays there"),
-    "is missing": (VARIANT, "is missing"),
-    "the game's values changed after it was opened": (VARIANT, "the game's values changed after it was opened"),
-    "paddle_speed is 900 (was 1200)": (VARIANT, " (was "),
-    "tuning.json holds E-0001's pick, but E-0001 is not noted as applied": (VARIANT, "tuning.json holds ", "'s pick, but ", " is not noted as applied"),
-    "PROBLEM T-0002: is done, but E-0002 was never applied; ...": (VARIANT, "is done, but ", " was never applied; "),
-    "PROBLEM T-0002: names E-0002, which was abandoned; move it to blocked": (VARIANT, ", which was abandoned; move it to blocked"),
-    "PROBLEM T-0002: stage 'Doing' is not one of: backlog, ready, building, review, qa, done, blocked": (VARIANT, " is not one of: "),
+    "BLOCKED [C27] ...": (EXPERIMENT, "BLOCKED [C27]"),
+    "E-0001: applied a (T-0003)": (EXPERIMENT, ": applied "),
+    "E-0001 cannot be abandoned: <problem>; correct that in experiments/E-0001.json first": (EXPERIMENT, " cannot be abandoned: ", "; correct that in ", " first"),
+    "STOP E-0001.json is not valid JSON": (EXPERIMENT, " is not valid JSON"),
+    "STOP E-0006 must be fixed or abandoned before a new experiment can be opened: ...": (EXPERIMENT, " must be fixed or abandoned before a new experiment can be opened"),
+    "cannot be read (...)": (EXPERIMENT, "cannot be read ("),
+    "could not be moved to blocked": (EXPERIMENT, "could not be moved to blocked"),
+    "created T-#### again (T-#### was missing)": (EXPERIMENT, "created ", " again (", " was missing)"),
+    "does not name E-0002 as its experiment_ref": (EXPERIMENT, "does not name ", " as its experiment_ref"),
+    "fix the other experiment records first": (EXPERIMENT, "fix the other experiment records first"),
+    "is done and stays there": (EXPERIMENT, " and stays there"),
+    "is missing": (EXPERIMENT, "is missing"),
+    "the game's values changed after it was opened": (EXPERIMENT, "the game's values changed after it was opened"),
+    "paddle_speed is 900 (was 1200)": (RECORDS, " (was "),
+    "tuning.json holds E-0001's pick, but E-0001 is not noted as applied": (RECORDS, "tuning.json holds ", "'s pick, but ", " is not noted as applied"),
+    "PROBLEM T-0002: is done, but E-0002 was never applied; ...": (RECORDS, "is done, but ", " was never applied; "),
+    "PROBLEM T-0002: names E-0002, which was abandoned; move it to blocked": (RECORDS, ", which was abandoned; move it to blocked"),
+    "PROBLEM T-0002: stage 'Doing' is not one of: backlog, ready, building, review, qa, done, blocked": (RECORDS, " is not one of: "),
     "RESULT: PASS": ("tools/checks.py", "RESULT: PASS"),
     "RESULT: INCOMPLETE": ("tools/checks.py", "RESULT: INCOMPLETE"),
+    "sample.json: hash ... != expected ...": ("tools/checks.py", ": hash ", " != expected "),
     "godot 4.8.0: 4/4 boot tests": ("tools/checks.py", "godot ", ": ", " boot tests"),
     "30 of 30 sound": ("tools/godot_run.py", " of ", " sound"),
+    "STILL TO DO": ("tools/new_game.py", "STILL TO DO"),
     "invalid --data JSON": ("tools/studio_events.py", "invalid --data JSON"),
-    "done for this stage": ("tools/game_map.py", "done for this stage"),
-    "tuning:  (defaults)": (TUNING, "(defaults)"),
-    "tuning:  {...}": (TUNING, "tuning: "),
-    "tuning: E-0001/a {...}": (TUNING, "tuning: "),
-    "tuning: NOT E-0001/a (not playing): <reason>": (TUNING, "tuning: ", "NOT ", " (not playing): "),
-    "tuning: this game's tuning file cannot be used (not playing): ...": (TUNING, "tuning: ", "his game's tuning file cannot be used", " (not playing): "),
-    "variant E-0001/a": (OVERLAY, "variant "),
-    "THIS IS NOT THE VARIANT": (OVERLAY, "THIS IS NOT THE VARIANT"),
-    "This game's tuning file cannot be used": (TUNING, "his game's tuning file cannot be used"),
+    "done for this stage": ("tools/map_schema.py", "done for this stage"),
+    "tuning:  (defaults)": (LAYER, "tuning: ", " (defaults)"),
+    "tuning:  {...}": (LAYER, "tuning: "),
+    "tuning: E-0001/a {...}": (LAYER, "tuning: "),
+    "tuning: NOT E-0001/a (not playing): <reason>": (LAYER, "tuning: NOT ", " (not playing): "),
+    "tuning: this game's tuning file cannot be used (not playing): ...": (LAYER, "tuning: this game's tuning file cannot be used (not playing): "),
+    "variant E-0001/a": (LAYER, "variant "),
+    "THIS IS NOT THE VARIANT": (LAYER, "THIS IS NOT THE VARIANT"),
+    "This game's tuning file cannot be used": (LAYER, "This game's tuning file cannot be used"),
 }
 # Files and folders that are not there until somebody makes them: who does, and the piece of the code that shows it.
 MADE = {
@@ -138,8 +140,8 @@ MADE = {
     ".studio/play": ("tools/experiment.py", '".studio" / "play"'),
     "log": ("tools/factory_common.py", '"events.jsonl"'),
     ".godot": ("tools/godot_run.py", '".godot"'),
-    "bugs": (BUNDLE, '"tape.json"'),
-    **{name: (BUNDLE, f'"{name}"') for name in ("tape.json", "meta.json", "state.json", "log.txt", "screenshot.png")},
+    "bugs": (LAYER, '"tape.json"'),
+    **{name: (LAYER, f'"{name}"') for name in ("tape.json", "meta.json", "state.json", "log.txt", "screenshot.png")},
     "docs/gates": ("tools/studio_view.py", '"gates"'),
     "docs/critique-x.md": (".claude/agents/designer.md", "docs/critique-<topic>.md"),  # only people read it
     "games/pong": ("tools/new_game.py", '"games"'),
@@ -158,7 +160,7 @@ SECTIONS = {
     "Marking a part done": ".claude/skills/walk-the-map/SKILL.md",
 }
 # Words that come with a file of another part.
-COMES_WITH = {"stateHash": BUNDLE, "gitCommit": BUNDLE, "tick": BUNDLE, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
+COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md"}
 
 
@@ -172,6 +174,9 @@ class Words(Base):
         self.skipTest(f"{what} is not here yet")
 
     def text_of(self, name):
+        if name == LAYER:
+            self.text_of(LAYER + "TuningSource.cs")  # all of it comes at once
+            return "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO / LAYER).glob("*.cs")))
         if not (REPO / name).is_file():
             self.missing(name)
         return read(name)
@@ -337,10 +342,8 @@ class TruthTests(Words):
         for source in sorted({source for source, *_ in MESSAGES.values()}):
             with self.subTest(source):
                 said = self.text_of(source)
-                for quote, (where, *pieces) in MESSAGES.items():
-                    for piece in pieces if where == source else ():
-                        self.assertIn(piece, quote)
-                        self.assertIn(piece, said, quote)
+                pieces = [(quote, piece) for quote, (where, *pieces) in MESSAGES.items() if where == source for piece in pieces]
+                self.assertEqual([(quote, piece) for quote, piece in pieces if piece not in quote or piece not in said], [])
 
     def test_every_heading_named_is_there(self):
         everything = "\n".join(TEXTS.values())
