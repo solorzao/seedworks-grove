@@ -3,66 +3,77 @@
 
 Implements control C16 (event log) and principle P5 (Everything leaves evidence).
 
-Two append-only JSONL files under the studio root:
+Append-only JSONL files under the studio root:
 
   log/events.jsonl      what was decided and done: games, tickets, gates, requests, experiments,
-                        bugs. Kept in git, because in the cloud the machine is thrown away.
+                        bugs, a ticket's budget that was used up. Kept in git, because in the
+                        cloud the machine is thrown away.
+  .studio/kept.jsonl    every line of the first that was written on this machine, once more. Git
+                        does not know it, and git can take a line out of the first that is not
+                        committed: `git stash`, `git checkout -- .`, `git reset --hard`. Such a
+                        line is still read here, and it goes back into the first with the next
+                        event. Whoever wants a line gone has to take it out of both.
   .studio/trace.jsonl   what can be measured again: tool calls, checks, blocks, who is at work
                         (TRACE_TYPES). Not kept.
 
 STUDIO_EVENTS and STUDIO_TRACE name other files; STUDIO_EVENTS alone is one file for
-everything. Studio root: env STUDIO_ROOT, else walk up from cwd to a directory containing
-studio.json, else the studio this file belongs to.
+everything. Only the studio's own log/events.jsonl has the second copy. Studio root: env
+STUDIO_ROOT, else walk up from cwd to a directory containing studio.json, else the studio this
+file belongs to. A second working folder of Claude Code's (.claude/worktrees/<name>) has a log
+of its own, which git brings home with its branch, and uses the .studio/ of the studio it
+belongs to.
 
-Whoever reads the log gets both files as one, in the order of time and not of the lines: two
+Whoever reads the log gets the files as one, in the order of time and not of the lines: two
 machines may have written to the kept file at the same time, and git puts the lines of one
-behind those of the other (.gitattributes: merge=union).
+behind those of the other (.gitattributes: merge=union). It may also write a line a second
+time, when a branch goes on after its pull request was squashed: what stands in the kept log
+twice, byte for byte, happened once. A new event gets a time that is later than that of every
+line there is, also when a clock went wrong. So the order is that of what happened.
 
 Each event is written as ONE os.write() on an append-only file descriptor so
 that several processes can append concurrently without losing or interleaving
-lines: O_APPEND on POSIX, a FILE_APPEND_DATA handle on Windows (see
-_open_append; plain O_APPEND is not atomic there).
+lines: O_APPEND on POSIX, a FILE_APPEND_DATA handle on Windows (see _open_append
+in factory_common.py, where the files are written and read; plain O_APPEND is not
+atomic there).
 
 CLI:
   python tools/studio_events.py emit --type T --summary S [--project --actor
-        --ticket --control --status --data JSON]
+        --ticket --control --status --set KEY=VALUE ... --data JSON]
   python tools/studio_events.py state
 
+--set gate=concept puts one text into the event's data, and may stand there several times. It
+does what --data '{"gate": "concept"}' does and needs no quotes: Windows PowerShell 5.1 takes
+the double quotes out of an argument.
+
 When STUDIO_ROLE says who is asking, or the `--as` that a hook puts into an agent's command,
-that is the actor, whatever --actor says: an agent cannot write in another's name.
+that is the actor, whatever --actor says: an agent cannot write in another's name. And only the
+person decides at a gate (C19): `emit --type gate.decided` is refused when an agent asks, and
+where nobody can tell an agent from the person.
 """
 import argparse
+import datetime
 import json
 import os
 import re
 import sys
-import time
-from datetime import datetime, timezone
 from pathlib import Path
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory_common  # noqa: E402  it writes and reads the files, and takes `--as` out of the arguments
 
 ROLES = ["designer", "tech-lead", "builder", "qa", "producer", "reviewer"]
 GATES = ["concept", "slice", "milestone", "release"]
 STAGES = ["backlog", "ready", "building", "review", "qa", "done", "blocked"]
 DECISIONS = {"approve": "approved", "reject": "rejected", "kill": "killed"}
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")  # what a route of the dashboard accepts as a game
-# The events that go to the trace. Keep in step with factory_common.TRACE_TYPES.
-TRACE_TYPES = ("tool.used", "agent.started", "agent.stopped", "check.run", "control.blocked", "budget.exceeded")
-_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}")  # how _now() begins; such texts sort by time
-# How emit() begins the line of a tool call. A quote inside a value has a backslash before it, so no other line
-# begins like this.
-_TOOL_CALL = re.compile(rb'\{"ts": "([^"]*)", "project": "[^"]*", "actor": "[^"]*", "type": "tool\.used"')
+TRACE_TYPES = factory_common.TRACE_TYPES  # the events that go to the trace
 
 
 def find_root():
-    """The studio's folder. Keep in step with factory_common.studio_root: what one writes the other reads."""
+    """The studio's folder: as STUDIO_ROOT has it, else as factory_common.studio_root finds it."""
     env = os.environ.get("STUDIO_ROOT")
-    if env:
-        return Path(env)
-    cwd = Path.cwd().resolve()
-    for d in [cwd] + list(cwd.parents):
-        if (d / "studio.json").is_file():
-            return d
-    return Path(__file__).resolve().parent.parent
+    return Path(env) if env else factory_common.studio_root()
 
 
 def log_path():
@@ -73,103 +84,22 @@ def log_path():
 
 
 def trace_path():
-    """Keep in step with factory_common.trace_path."""
     env = os.environ.get("STUDIO_TRACE") or os.environ.get("STUDIO_EVENTS")
     if env:
         return Path(env)
-    return find_root() / ".studio" / "trace.jsonl"
+    return factory_common._dot_studio(find_root()) / "trace.jsonl"
 
 
-def _now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-
-
-def _open_append(path):
-    """Open path (creating it) and return an fd whose writes the OS appends atomically.
-
-    Keep in step with the copy in factory_common.py.
-    """
-    if os.name != "nt":
-        return os.open(str(path), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
-    # Windows: os.open(..., O_APPEND) is emulated by the C runtime as "seek to
-    # end, then write". Two processes can seek to the same offset and one
-    # overwrites the other's line. A handle opened with FILE_APPEND_DATA and
-    # without FILE_WRITE_DATA makes the kernel pick the end-of-file offset as
-    # part of the write itself.
-    import ctypes
-    import msvcrt
-    from ctypes import wintypes
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateFileW.restype = wintypes.HANDLE
-    kernel32.CreateFileW.argtypes = [
-        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
-        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
-    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-    handle = kernel32.CreateFileW(
-        str(path),
-        0x0004,         # FILE_APPEND_DATA
-        0x1 | 0x2 | 0x4,  # share read, write, delete
-        None,
-        4,              # OPEN_ALWAYS
-        0x80,           # FILE_ATTRIBUTE_NORMAL
-        None)
-    if handle is None or handle == wintypes.HANDLE(-1).value:
-        raise ctypes.WinError(ctypes.get_last_error())
-    try:
-        return msvcrt.open_osfhandle(handle, os.O_BINARY)
-    except OSError:
-        kernel32.CloseHandle(handle)
-        raise
-
-
-def _open_when_free(path):
-    """_open_append, past a program that has the log open for a moment.
-
-    Windows refuses to open a file that another program reads and does not share. The pauses are
-    those of records.py, a third of a second in all; after them the refusal is believed.
-    Keep in step with factory_common._past_a_meeting.
-    """
-    for pause in (0.005, 0.01, 0.02, 0.04, 0.08, 0.16):
-        try:
-            return _open_append(path)
-        except PermissionError:
-            time.sleep(pause)
-    return _open_append(path)
-
-
-def _torn(path):
-    """True when the file ends in the middle of a line: its writer was stopped, or the disk was full.
-
-    Keep in step with the copy in factory_common.py.
-    """
-    try:
-        with open(path, "rb") as fh:
-            if fh.seek(0, os.SEEK_END) == 0:
-                return False
-            fh.seek(-1, os.SEEK_END)
-            return fh.read(1) != b"\n"
-    except OSError:
-        return False
-
-
-def append_line(path, line_bytes):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if _torn(path):  # or this line would be glued to the torn one, and both would be lost
-        line_bytes = b"\n" + line_bytes
-    fd = _open_when_free(path)
-    try:
-        view = memoryview(line_bytes)
-        while view:
-            view = view[os.write(fd, view):]
-    finally:
-        os.close(fd)
+append_line = factory_common._append_line
+in_order = factory_common.in_order
+read_log = factory_common.read_log
 
 
 def emit(type, summary, *, project="studio", actor="system", ticket=None,
          control=None, status="info", data=None):
-    event = {
-        "ts": _now(),
+    """Append one event and return it as it stands in the log. Raises OSError when it cannot be written."""
+    return factory_common.write_event({
+        "ts": None,
         "project": project,
         "actor": actor,
         "type": type,
@@ -178,63 +108,11 @@ def emit(type, summary, *, project="studio", actor="system", ticket=None,
         "status": status,
         "summary": summary,
         "data": data if data is not None else {},
-    }
-    line = (json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8")
-    append_line(trace_path() if type in TRACE_TYPES else log_path(), line)
-    return event
+    })
 
 
 def read_events(path=None):
     return read_log(path)[0]
-
-
-def in_order(*logs):
-    """The events of one or more logs in the order of time. Keep in step with factory_common.in_order.
-
-    A line without a time that can be read has that of the line it stands behind.
-    """
-    keyed = []
-    for events in logs:
-        last = ""
-        for event in events:
-            ts = event.get("ts")
-            if isinstance(ts, str) and _TIME.match(ts):
-                last = ts
-            keyed.append((last, event))
-    return [event for _, event in sorted(keyed, key=lambda pair: pair[0])]
-
-
-def read_log(path=None, tool_calls=True):
-    """([event], how many lines hold none), in the order of time: both files, or the one that is named.
-
-    A line that was cut off, or is no JSON object, is passed over. With tool_calls=False so are
-    the lines of single tool calls, without parsing them, and with a time (as text, in the form
-    of `ts`) those from before it. The hook writes one for each call, so in time they are nearly
-    the whole trace, and nothing makes it shorter: a reader that comes back every few seconds
-    would get slower and slower.
-    """
-    files = [Path(path)] if path else list(dict.fromkeys((log_path(), trace_path())))
-    logs, lost = [], 0
-    for p in files:
-        if not p.is_file():
-            continue
-        events = []
-        with open(p, "rb") as f:
-            for chunk in f:
-                chunk = chunk.strip()
-                call = None if tool_calls is True else _TOOL_CALL.match(chunk)
-                if not chunk or (call and (not tool_calls or call.group(1) < tool_calls.encode("ascii"))):
-                    continue
-                try:
-                    obj = json.loads(chunk.decode("utf-8-sig"))  # the first line may begin with a byte order mark
-                except (ValueError, UnicodeDecodeError, RecursionError):
-                    obj = None
-                if isinstance(obj, dict):
-                    events.append(obj)
-                else:
-                    lost += 1
-        logs.append(events)
-    return in_order(*logs), lost
 
 
 def _data(e):
@@ -242,10 +120,69 @@ def _data(e):
     return d if isinstance(d, dict) else {}
 
 
+def _text(value):
+    return value if isinstance(value, str) and value else None
+
+
+def _tickets_as_filed(slug, tickets):
+    """Put into a game's tickets what their files say, for a game that studio.json lists.
+
+    A file is renamed, merged or put back without an event. Two computers that both made a T-0002 leave a log with one
+    ticket of that name, and the file of the second has another number by now.
+    """
+    import records  # here: a fault in that file must not stop an event from being written
+    listed = factory_common.load_studio_json().get("projects")
+    folder = next((p["path"] for p in (listed if isinstance(listed, list) else ())
+                   if isinstance(p, dict) and p.get("slug") == slug and isinstance(p.get("path"), str)), None)
+    for path in sorted((find_root() / folder / "tickets").glob("T-*.md")) if folder else ():
+        if not records.is_ticket_id(path.stem):
+            continue
+        try:
+            said = records.split_front_matter(records.read_text(path))[0]
+        except OSError:
+            continue
+        ticket = tickets.setdefault(path.stem, {"title": "", "stage": "backlog", "actor": None, "updated": None})
+        ticket["title"] = said.get("title") or ticket["title"]
+        ticket["stage"] = said.get("stage") or ticket["stage"]
+
+
+def _not_known_here(events, begun):
+    """{game: why `checks` and `agents` do not say everything about it}.
+
+    The trace is not kept in git. A new computer has none, and on a second one it begins later than the game did. begun: the
+    first event of each game. A game that was begun on this computer is known here from its beginning.
+    """
+    first = next((e.get("ts") for e in events if e.get("type") in TRACE_TYPES), None)
+    if first is None:
+        return dict.fromkeys(begun, "This computer has no trace. What was checked or blocked, and who is at work, is known "
+                                    "only on the computer where it happened, so `checks` and `agents` say nothing about "
+                                    "this game.")
+
+    def later(ts):
+        try:  # the tool that makes a game is done before a hook writes the first line about its call
+            traced, made = (datetime.datetime.fromisoformat(text[:19]) for text in (first, ts))
+        except (TypeError, ValueError):
+            return False
+        return traced - made > datetime.timedelta(minutes=10)
+    late = {slug: ts for slug, ts in begun.items() if later(ts)}
+    copy = factory_common.log_files()[1] if late else None
+    here = {e.get("ts") for e in factory_common._read(copy)} if copy else ()  # it holds what was written on this computer
+    return {slug: "The trace of this computer begins at %s, and this game was begun before that, on another one. What was "
+                  "checked or blocked there, and who is at work there, `checks` and `agents` do not say." % first
+            for slug, ts in late.items() if ts not in here}
+
+
 def state(events):
+    """The board that the events give.
+
+    A ticket's title and stage are those of its file, where there is one. An agent's role is idle when all agents of that
+    role have stopped. "incomplete" names the games of which this computer has not seen everything (_not_known_here).
+    """
     projects = {}
+    begun = {}  # project -> the time of its first event
     waiting = {}  # (project, gate) -> entry
-    agents = {}
+    agents = {}  # role -> entry, as it stopped last
+    working = {}  # agent_id, or the role when there is none -> (role, entry), for who has not stopped yet
     metrics = {"tickets_done": 0, "checks_pass": 0, "checks_fail": 0,
                "controls_blocked": 0, "bugs_reported": 0, "bugs_fixed": 0}
 
@@ -272,19 +209,22 @@ def state(events):
         is_project = slug != "studio"
         if t == "project.created" and is_project:  # made again under a name that was in use: nothing of the old game counts
             projects.pop(slug, None)
+            begun.pop(slug, None)
             for key in [k for k in waiting if k[0] == slug]:
                 del waiting[key]
             agents = {role: agent for role, agent in agents.items() if agent["project"] != slug}
+            working = {who: agent for who, agent in working.items() if agent[1]["project"] != slug}
         p = proj(slug) if is_project else None
         if p is not None:
             p["last_event"] = ts
+            begun.setdefault(slug, ts)
 
         if t == "ticket.created" and p is not None and e.get("ticket"):
             p["tickets"][e["ticket"]] = {
                 "title": d.get("title") or e.get("summary") or "",
                 "stage": "backlog", "actor": actor, "updated": ts}
         elif t == "ticket.moved" and p is not None and e.get("ticket"):
-            tk = p["tickets"].setdefault(e["ticket"], {"title": e.get("summary") or ""})
+            tk = p["tickets"].setdefault(e["ticket"], {"title": d.get("title") or e.get("summary") or ""})
             tk["stage"] = d.get("to") or tk.get("stage", "backlog")
             tk["actor"] = actor
             tk["updated"] = ts
@@ -294,7 +234,7 @@ def state(events):
                 p["gates"][g] = "waiting"
                 waiting[(slug, g)] = {"project": slug, "gate": g, "ts": ts,
                                       "summary": e.get("summary", "")}
-        elif t == "gate.decided" and p is not None:
+        elif t == "gate.decided" and p is not None and actor == "human":  # nobody else decides (C19)
             g = d.get("gate")
             if g in GATES and d.get("decision") in DECISIONS:
                 p["gates"][g] = DECISIONS[d["decision"]]
@@ -319,11 +259,21 @@ def state(events):
             if p is not None:
                 p["open_bugs"] = max(0, p["open_bugs"] - 1)
         elif t in ("agent.started", "agent.stopped") and actor:
-            agents[actor] = {
+            said = {
                 "project": slug, "ticket": e.get("ticket"),
                 "status": "working" if t == "agent.started" else "idle",
                 "summary": e.get("summary", ""), "ts": ts}
+            who = _text(d.get("agent_id")) or actor
+            begun_as = working.pop(who, (actor, None))[0]
+            if t == "agent.started":
+                working[who] = (actor, said)
+            else:  # one that is none of the studio's may have become the builder meanwhile
+                agents.update({begun_as: said, actor: said})
 
+    agents.update(working.values())
+    for slug, p in projects.items():
+        if p["tickets"]:
+            _tickets_as_filed(slug, p["tickets"])
     metrics["tickets_done"] = sum(
         1 for p in projects.values() for tk in p["tickets"].values()
         if tk.get("stage") == "done")
@@ -333,12 +283,12 @@ def state(events):
         "waiting_on_human": waiting_list,
         "agents": agents,
         "metrics": metrics,
+        "incomplete": _not_known_here(events, begun),
         "recent": list(reversed(events[-50:])),
     }
 
 
 def _cli(argv=None):
-    import factory_common  # takes `--as` out of the arguments; here, because that module loads this one
     ap = argparse.ArgumentParser(description="Studio event log (C16)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     em = sub.add_parser("emit")
@@ -349,6 +299,7 @@ def _cli(argv=None):
     em.add_argument("--ticket")
     em.add_argument("--control")
     em.add_argument("--status", default="info")
+    em.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="one text of the event's data: --set gate=concept")
     em.add_argument("--data", default=None, help="JSON object")
     sub.add_parser("state")
     args = ap.parse_args(argv)
@@ -376,22 +327,44 @@ def _cli(argv=None):
             if not isinstance(data, dict):
                 print("--data must be a JSON object", file=sys.stderr)
                 return 2
+        for one in args.set:
+            key, sign, value = one.partition("=")
+            if not sign or not key.strip():
+                print("--set takes a name and a value, as in --set gate=concept, and not %r" % one, file=sys.stderr)
+                return 2
+            data = dict(data or {}, **{key.strip(): value})
         said = data or {}
         if args.type in ("gate.requested", "gate.decided") and said.get("gate") not in GATES:
-            print("--data must name the gate, one of: %s. Nothing would read this event" % ", ".join(GATES), file=sys.stderr)
+            print("--set gate=<gate> must name the gate, one of: %s. Nothing would read this event" % ", ".join(GATES), file=sys.stderr)
             return 2
         if args.type == "gate.decided" and said.get("decision") not in list(DECISIONS):
-            print("--data must name the decision, one of: %s. Without it the gate would go on waiting" % ", ".join(DECISIONS),
+            print("--set decision=<decision> must name the decision, one of: %s. Without it the gate would go on waiting" % ", ".join(DECISIONS),
                   file=sys.stderr)
             return 2
-        role = factory_common.current_role()
-        ev = emit(args.type, args.summary, project=args.project, actor=args.actor if role == "human" else role,
-                  ticket=args.ticket, control=args.control, status=args.status,
-                  data=data)
+        role, actor, ticket = factory_common.current_role(), args.actor, args.ticket
+        if args.type == "gate.decided":
+            refused = factory_common.not_the_person("The decision at the gate %s of %s" % (said["gate"], args.project))
+            if refused:
+                factory_common.emit("control.blocked", "C19 human gates (P6): " + refused, project=args.project, actor=role,
+                                    control="C19", status="blocked",
+                                    data={"gate": said["gate"], "decision": said["decision"]})
+                print("BLOCKED [C19] C19 human gates (P6): %s" % refused, file=sys.stderr)
+                return 1
+            actor = "human"
+        elif role != "human":
+            actor = role
+        if ticket is None and not args.type.startswith("gate."):  # the hook names it behind `--as`, or the session has one
+            ticket = factory_common._as_ticket(os.environ.get("STUDIO_TICKET"))
+        try:
+            ev = emit(args.type, args.summary, project=args.project, actor=actor, ticket=ticket, control=args.control,
+                      status=args.status, data=data)
+        except OSError as e:
+            print("STOP this was not recorded: %s could not be written: %s" % (
+                trace_path() if args.type in TRACE_TYPES else log_path(), e.strerror or e), file=sys.stderr)
+            return 1
         print(json.dumps(ev, ensure_ascii=False))
     else:
-        sys.stdout.buffer.write(
-            (json.dumps(state(read_events()), indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+        print(json.dumps(state(read_events()), indent=2, ensure_ascii=False))
     return 0
 
 
