@@ -103,16 +103,15 @@ somebody who sets out to deceive.
   PASS. Its line then says `not started in Godot`. With the option, and without `GODOT_BIN`, the run ends in
   INCOMPLETE. C8 finds nearly all code that makes Godot's names; the head of `tools/godot_names.py` says what it
   cannot see.
-- **C14** counts calls, not money or time, also those that failed or were refused. It stops the builder, and a session
-  that was started with `STUDIO_TICKET`; nobody else. The count lies on this machine: on another one it begins at 0,
-  unless the ticket had used up its calls already. That is kept in the log. The builder goes on when the number in
-  `studio.json` is higher than the calls used by then: a stop names them, and saving the work afterwards counts too.
+- **C14** counts calls, not money or time, also those that failed or were refused. It stops the builder and nobody
+  else. The count lies on this machine: on another one it begins at 0. After the limit ten calls more go through, for
+  saving the work and handing the ticket back. The builder goes on when the number in `studio.json` is higher than the
+  calls used by then: a stop names them, and saving the work afterwards counts too.
   It also goes on when the guard stumbles or cannot read the count.
 - **C16** keeps what was decided. The second file is not in git: which tool was called when is gone with
   the machine. In the cloud a line that was not committed and pushed is gone too.
   Whoever gets past the guards can write a line into either file, also one that says that you approved, or that QA said yes.
-  A password in a command is cut out when a word such as `password` or `token` stands before it, when it stands
-  where git and curl take one, or when it begins as GitHub's tokens do. Otherwise it is not: one behind `-p` stays.
+  What a command said is not kept, because it can hold a password.
 - **C19, C25, C27, C28** take the word of whoever gives the command. The conversation you talk to writes down what
   you said and is not stopped: it is told never to guess a yes, and never to say QA's yes itself (`verify`, C12,
   counts there as yours). The dashboard answers only this computer and refuses a request that comes

@@ -378,7 +378,7 @@ class UnknownRoleTests(ExperimentBase):
         self.assertEqual(r.returncode, 2, r.stderr)
         event = self.log()[-1]
         self.assertEqual((event["type"], event["actor"], event["data"]["studio_role"]),
-                         ("budget.exceeded", "builder", "nobody"))
+                         ("control.blocked", "builder", "nobody"))
 
 
 class ReviewFindingsTests(ExperimentBase):

@@ -110,7 +110,7 @@ class MalformedBase(Base):
                          STUDIO_ROLE=role)
 
     def stops(self):
-        """What the budget wrote down: a budget.exceeded for the first stop at a cap, a control.blocked for each later one."""
+        """What the budget wrote down."""
         return [e for e in self.log() if e.get("control") == "C14"]
 
 
@@ -333,11 +333,11 @@ class BudgetKeepsCountingTests(MalformedBase):
     def seed(self, n, ticket="T-0001", project="demo"):
         with open(self.events, "a", encoding="utf-8") as fh:
             for _ in range(n):
-                fh.write(json.dumps({"type": "tool.used", "ticket": ticket, "project": project}) + "\n")
+                fh.write(json.dumps({"type": "tool.used", "ticket": ticket, "project": project, "actor": "builder"}) + "\n")
 
     def call(self, **env):
         return self.hook("budget_guard.py", {"hook_event_name": "PreToolUse", "tool_name": "Edit",
-                         "tool_input": {}, "cwd": str(self.game)}, **env)
+                         "tool_input": {}, "cwd": str(self.game)}, STUDIO_ROLE="builder", **env)
 
     @per_case()
     def test_over_budget_still_blocks(self):
@@ -381,9 +381,9 @@ class BudgetKeepsCountingTests(MalformedBase):
             self.hook("emit_event.py", {"hook_event_name": "PostToolUse", "tool_name": "Edit",
                       "tool_input": {"file_path": str(self.game / "Assets/Sim/World.cs")},
                       "cwd": str(self.game)}, STUDIO_ROLE="builder", STUDIO_TICKET="T-0001")
-        self.assertEqual(self.call(STUDIO_TICKET="T-0001", STUDIO_ROLE="builder").returncode, 2)
+        self.assertEqual(self.call(STUDIO_TICKET="T-0001").returncode, 2)
         self.break_game_json(good)
-        self.assertEqual(self.call(STUDIO_TICKET="T-0001", STUDIO_ROLE="builder").returncode, 2)
+        self.assertEqual(self.call(STUDIO_TICKET="T-0001").returncode, 2)
 
 
 class EmitKeepsEmittingTests(MalformedBase):
@@ -1287,7 +1287,7 @@ class BudgetCapTests(MalformedBase):
     def seed(self, n):
         with open(self.events, "a", encoding="utf-8") as fh:
             for _ in range(n):
-                fh.write(json.dumps({"type": "tool.used", "ticket": "T-0001", "project": "demo"}) + "\n")
+                fh.write(json.dumps({"type": "tool.used", "ticket": "T-0001", "project": "demo", "actor": "builder"}) + "\n")
 
     def call(self):
         return self.hook("budget_guard.py", {"hook_event_name": "PreToolUse", "tool_name": "Edit",

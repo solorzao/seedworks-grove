@@ -106,7 +106,6 @@ These are made while the studio runs and are not in git:
 | `.studio/kept.jsonl` | every line of `log/events.jsonl` once more: git can put that file back, and no decision may be lost by it (C16) |
 | `.studio/agents/<agent id>` | the role, the ticket and the game of one agent, or of a session with `STUDIO_TICKET`, written once, after the first thing that it did for a ticket (C12, C14) |
 | `.studio/sessions/<session id>` | an empty file, renewed at every shell command: the hooks run in this session of Claude Code (C12) |
-| `.studio/stops/<slug>-T-0001-<limit>` | an empty file: this ticket was stopped at this limit of tool calls. Of two stops at the same moment only one is written down as the first (C14) |
 | `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. What could not be deleted of one that was taken away, because a program had a file open, is called `.gone-` and a number. It goes when the next one is made or taken away |
 | `games/.worktrees/<slug>-T-0001/.studio/landing/` | what the ticket is about to bring in, while `land` runs the checks on it (C12) |
 
@@ -220,7 +219,6 @@ One JSON object per line:
 | `experiment.applied` | `tools/experiment.py` | the pick is in the game; once more, when a ticket took one of its numbers out of the game | `experiment`, `variant`, `ticket`, `values`, `sample_hash`, sometimes `dropped` (the numbers that are gone) |
 | `experiment.abandoned` | `tools/experiment.py` | given up | `experiment`, `reason`, `was`, sometimes `decision`, `ticket` |
 | `experiment.ticket_failed` | `tools/experiment.py` | the ticket could not be kept and was taken back | `experiment`, `error`, `removed`, `not_undone` |
-| `budget.exceeded` | `hooks/budget_guard.py` | a ticket used up its tool calls (C14): the first stop at that limit. Each later one is a `control.blocked` | `used`, `cap`, `since` (from when on the calls were counted), `agent_id`, `agent_type` |
 | `gate.requested` | `.claude/commands/gate.md` | a brief waits for the person | `gate` |
 | `gate.decided` | `.claude/commands/gate.md`, `dashboard/server.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note` |
 | `bug.reported` | `.claude/commands/bug.md` | a bug bundle came in | `bundle` |
@@ -240,7 +238,7 @@ that is not the person's (C19). An agent is the actor of what it writes, whateve
 
 | Type | Written by | When | `data` |
 |------|------------|------|--------|
-| `tool.used` | `hooks/emit_event.py` | after a tool call, also one that failed or was refused. C14 counts the builder's. A call that C14 itself refused leaves none, nor does one that was cut off with Esc | `session_id`, `tool_name`, `file_path`, `command` (its first 120 characters, with known passwords cut out), `agent_id`, `agent_type`, `failed`, `tool_use_id` |
+| `tool.used` | `hooks/emit_event.py` | after a tool call, also one that failed or was refused. C14 counts the builder's. A call that C14 itself refused leaves none, nor does one that was cut off with Esc | `session_id`, `tool_name`, `file_path`, `agent_id`, `agent_type`, `failed`, `tool_use_id` |
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends or is stopped, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `check.run` | `tools/checks.py`, `.claude/commands/verify-template.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |

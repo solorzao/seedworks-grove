@@ -885,10 +885,7 @@ class GuardTests(Words):
         last = {"python tools/ticket.py move --project-dir <game> T-#### blocked", 'python tools/worktree.py save --project-dir <game> T-#### -m "<what changed>"'}
         lines = {line for line, names in SPANS.items() if "builder" in names and line.startswith("python tools/")}
         self.assertLess(last, lines)
-        for shell in ("Bash", "PowerShell"):
-            through = {line for line in lines if budget_guard.only_ends_the_work(
-                {"tool_name": shell, "cwd": str(REPO), "tool_input": {"command": filled(line)}}, "T-0001")}
-            self.assertEqual(through, last, shell)
+        self.assertEqual({line for line in lines if budget_guard.ENDS.search(filled(line))}, last)
 
     def test_no_agent_writes_by_hand_what_the_person_has_decided(self):
         decided = ("requests/R-0001.json", "experiments/E-0001.json", "Assets/tuning.json", "game-map.json")
