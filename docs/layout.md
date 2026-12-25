@@ -203,7 +203,7 @@ One JSON object per line:
 | `ticket.moved` | `tools/ticket.py` | a ticket changes its stage | `title`, `from`, `to`; sometimes `reason` |
 | `ticket.copied` | `tools/worktree.py` | `create` made the ticket's copy | `commit`, `branch`, `onto`, `path` |
 | `ticket.saved` | `tools/worktree.py` | `save` committed work in the copy. `land` goes by this to know whose a commit is | `commit`, `role`, `files`, `count`, `message` |
-| `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit | `commit`, `role`, `sent_back` (how often the ticket had been sent back by then) |
+| `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit | `commit`, `role` |
 | `ticket.landed` | `tools/worktree.py` | `land` brought the work into the game | `commit`, `onto`, `verified`, `by`, `checks`, `godot` |
 | `request.created` | `tools/request.py` | `new` | `request`, `ask`, sometimes `part` |
 | `request.approved` | `tools/request.py` | the person's yes | `request`, `topic`, `technique`, `tickets`, `supersedes`, sometimes `part` |
@@ -285,14 +285,15 @@ for the pick of an experiment.
 ticket only to `building`, `review` and `blocked` (C12). The stage is kept in the game's own folder. A copy can show an
 older one, and the checks there go by the game's.
 
-`land` lets one ticket in at a time. It judges every commit once more by the role that saved it (C3, C5),
-brings the newest state of the game into the copy, runs every check on exactly what will land,
-and only then moves the game forward, sets the ticket to `done` and takes the copy away. The checks see every other
+`land` lets one ticket in at a time. It judges every commit once more by the role that saved it (C3, C5), stops at
+one that is not this ticket's, brings the newest state of the game into the copy, runs every check on exactly what will
+land, and only then moves the game forward, sets the ticket to `done` and takes the copy away. The checks see every other
 ticket in the stage that it has in the game itself, and this one already as `done`. `verify` and `land` stop while
-the studio itself, or the tests or the code of the game itself, hold a change that is not committed (C3). Where
-the ticket and the game changed the same lines it stops, and nothing has changed: `update` marks the places
-in the copy, and after they are solved and saved QA looks again. `update --put-back` takes the marks away
-again. Without `GODOT_BIN` a ticket lands only with `--without-godot`, and the log says so.
+the studio itself, or the tests or the code of the game itself, hold a change that is not committed (C3). When that is
+the pick of an experiment, their answer holds the two lines that commit it. Where the ticket and the game changed the
+same lines it stops, and nothing has changed: `update` marks the places in the copy, and after they are solved and saved
+QA looks again. `update --put-back` takes the marks away again. Without `GODOT_BIN` a ticket lands only with
+`--without-godot`, and the log says so.
 
 A yes holds for what was saved when it was given. Whatever is saved later needs a new one, and so does a
 ticket that was sent back.
