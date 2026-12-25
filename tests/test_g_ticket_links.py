@@ -619,7 +619,7 @@ class ProtectRequestsTests(Base):
 
     def test_similar_names_are_not_blocked(self):
         for rel in ("requests-old/R-0001.json", "myrequests/R-0001.json", "requests_backup/x.json",
-                    "requests.json", "requests", "Assets/Sim/requests/Queue.cs", "Assets/Requests.cs",
+                    "requests.json", "Assets/Sim/requests/Queue.cs", "Assets/Requests.cs",
                     "tickets/requests/T-0001.md"):
             r = self.call(rel, "builder")
             self.assertEqual((r.returncode, r.stderr), (0, ""), rel)
@@ -641,10 +641,7 @@ class ProtectRequestsTests(Base):
             self.assertIn("BLOCKED [%s]" % ctl, r.stderr, rel)
 
 
-MISSING = [rel for rel in ("tools/new_game.py", "templates/godot-game/requests/.gdignore") if not (REPO / rel).exists()]
-
-
-@unittest.skipIf(MISSING, "not here yet: " + ", ".join(MISSING))
+@unittest.skipUnless((REPO / "tools" / "new_game.py").is_file(), "not here yet: tools/new_game.py")
 class ScaffoldRequestsTests(Base):
     def test_template_ships_a_requests_placeholder(self):
         placeholder = REPO / "templates" / "godot-game" / "requests" / ".gdignore"

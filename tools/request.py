@@ -9,7 +9,7 @@ Principles: P1 Spec before code, P3 enforce don't ask, P6 humans decide.
   python tools/request.py facts         --project-dir <game>
   python tools/request.py topics        --project-dir <game>
   python tools/request.py new           --project-dir <game> --ask "better lighting" [--part core-loop]
-  python tools/request.py check         --project-dir <game> [R-0001]
+  python tools/request.py check         --project-dir <game> [R-0001 [--fingerprint]]
   python tools/request.py refresh-facts --project-dir <game> R-0001
   python tools/request.py approve       --project-dir <game> R-0001 [--expect <fingerprint>]
   python tools/request.py reject        --project-dir <game> R-0001 [--expect <fingerprint>]
@@ -21,11 +21,22 @@ skill fills in the rest of the file. `approve` is run only after the human's own
 refuses (exit 1, control.blocked) unless the record is a complete draft, its technique is in
 the catalog, that technique fits the project facts, and the facts in the record are still
 what the project says. Only a draft can be approved or rejected. Every event records the
-role that ran the command (STUDIO_ROLE), so the log shows who acted.
+role that ran the command (STUDIO_ROLE), so the log shows who acted. An event that does not
+reach the log is said in one line; what was done counts all the same.
+
+Only the person says yes or no (P6). `approve` and `reject` refuse every agent that asks
+(`--as`, STUDIO_ROLE), and everybody inside Claude Code where the studio's guards do not run,
+because nobody can tell an agent from the person there (factory_common.not_the_person).
+
+`approve` keeps what the person said yes to in the record, as `approved_content`. A request
+that says something else by now, or whose status was written by hand, is reported by C25, and
+`tickets` makes nothing for it (tools/request_schema.py).
 
 `--expect` says which version of the record was read (records.fingerprint). When the record
 says something else by now, nothing is decided. The dashboard always sends it: between its
 last look at the file and the person's click an agent may have written in it.
+`check R-0001 --fingerprint` prints the one of a draft that is ready, so that a yes in the
+conversation can be held to what was shown there.
 
 `--part` labels the request with one part of the game map. A part that is not on the map is
 refused, by `new` and again by `approve` (a draft can be edited by hand in between). A request
@@ -39,7 +50,8 @@ exit 1 when it cannot be approved, `R-0001: ready to approve` and exit 0 when it
 `refresh-facts` is for a draft whose project changed after `new` (another renderer, a newer
 Godot): it reads the facts again, writes them and the engine into the draft, prints
 each change, and says so when the recorded choice no longer fits. Nothing else may edit the
-facts, and only a draft can be refreshed.
+facts, and only a draft can be refreshed. The facts are what the project says. Where
+game.json says something else, check C7 fails; no request waits for that.
 
 Approving creates the request's tickets: one per `sim-test` or `godot-test` outcome, and one
 `playtest` ticket holding every `human` and `measure` outcome. Each is born in backlog with
@@ -47,16 +59,23 @@ its acceptance criteria and out of scope written, so it already meets C1. Approv
 nothing: if a ticket cannot be created, the tickets already written are removed, the request
 is a draft again, request.tickets_failed is emitted and the exit code is 1.
 
-Approving a request that supersedes another also retires the old one: it becomes
-`superseded`, its tickets that are neither done nor already blocked are moved to `blocked`
-through tools/ticket.py, and request.superseded records which. This happens only after the
+Approving a request that supersedes another also retires the old one: its tickets that are
+neither done nor already blocked are moved to `blocked` through tools/ticket.py, it becomes
+`superseded`, and request.superseded records which. This happens only after the
 new request's tickets exist, so a failed approval leaves the old tickets where they were. A
-ticket that cannot be moved is reported; it does not undo the approval.
+ticket that cannot be moved is reported; it does not undo the approval. When all of this is
+cut off half way (the machine goes off), `check` finds what is left, and `tickets` on the new
+request does it.
 
 `tickets` is also the repair for an approved request: it drops from the request's list any
 ticket whose file is gone or no longer names the request, adds to the list any ticket that
 names the request but is not listed, and creates tickets for exactly the outcomes none of
 those tickets carries. Run on a request whose tickets are in order it changes nothing.
+
+A request belongs to the game's own folder. In a ticket's copy (games/.worktrees/...) the
+commands that write are refused: the copy is thrown away one day, and the number that a
+request got there would be given to another one in the game. No number is given twice, also
+when the file of a request is gone, as long as the log or a ticket knows it.
 
 C3: hooks/protect_tests.py keeps the builder role out of requests/. The same rule holds
 here, so running this tool is not a way round the hook: with STUDIO_ROLE=builder, `new`,
@@ -65,13 +84,14 @@ C3) before any file is touched. `facts`, `topics`, `check` and `list` only read 
 to every role.
 
 `approve`, `reject`, `refresh-facts` and `tickets` hold the request's lock from the read to the
-last write (ticket.request_held), and `approve` also that of the request it replaces. Of a yes on
-the dashboard and a no in a terminal at the same moment the second one waits, and is then told
-that the request is no longer a draft.
+last write (ticket.request_held), and `approve` and `tickets` also that of the request it replaces.
+Of a yes on the dashboard and a no in a terminal at the same moment the second one waits, and is
+then told that the request is no longer a draft.
 
 Request files are written by a person or an agent, so nothing here raises on a missing,
 unreadable or malformed file: every refusal is a message on stderr and exit 1, and a refusal
-writes nothing.
+writes nothing. What a record holds is printed as one line, without the characters that a
+terminal takes for a command.
 
 Python stdlib only.
 """
@@ -79,6 +99,7 @@ import argparse
 import contextlib
 import io
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -89,35 +110,77 @@ import map_schema  # noqa: E402
 import project_facts  # noqa: E402
 import records  # noqa: E402
 import request_schema  # noqa: E402
+import studio_events  # noqa: E402
 import ticket  # noqa: E402
 
 LAST_NUMBER = 9999
+STOPPED = "stopped with Ctrl-C"
 
 
 def _stop(message):
     sys.stderr.write("STOP %s\n" % message)
 
 
-def _is_game_dir(project_dir):
-    """True when project_dir is a directory; otherwise says so on stderr."""
+def _shown(value):
+    """Text from a record as one line for the screen: without the characters that move the cursor or change its colour."""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]", lambda m: "\\x%02x" % ord(m.group()), records.one_line(value))
+
+
+def _games():
+    """What to say behind a folder that is no game: the games of this studio, as studio.json names them."""
+    listed = fc.load_studio_json().get("projects")
+    listed = [p for p in listed if isinstance(p, dict) and isinstance(p.get("path"), str)] if isinstance(listed, list) else []
+    return ". The games are: %s" % ", ".join(p["path"] for p in listed) if listed else ". studio.json names no game yet"
+
+
+def _is_game(project_dir, writes=False):
+    """True when project_dir is the folder of a game; otherwise says so on stderr.
+
+    A command that writes takes only the game's own folder. A ticket's copy is thrown away one day, and a request made
+    there would get the number that another one gets in the game.
+    """
     try:
-        ok = Path(project_dir).is_dir()
-    except (OSError, ValueError):
-        ok = False
-    if not ok:
-        _stop("%s is not a directory, so it cannot be a game" % (project_dir,))
-    return ok
+        game = Path(project_dir).resolve() if str(project_dir).strip() else None
+        found = game is not None and game.is_dir()
+    except (OSError, ValueError, RuntimeError):  # RuntimeError: a link that leads back to itself
+        found = False
+    if not found:
+        _stop("%s is not a directory, so it cannot be a game%s" % (project_dir or "''", _games()))
+        return False
+    slug, tid = fc.copy_of(str(game)) if writes else (None, None)
+    if tid:
+        beside = Path(str(game).rsplit(".worktrees", 1)[0])
+        own = next((beside / name for name in (game.name, slug) if (beside / name / "game.json").is_file()), None)
+        if own and own.is_relative_to(fc.studio_root()):  # as it is written behind --project-dir
+            own = own.relative_to(fc.studio_root())
+        _stop("%s is the copy of %s, and requests are kept in the game's own folder%s"
+              % (project_dir, tid, ": " + own.as_posix() if own else ""))
+        return False
+    if not (game / "game.json").is_file():
+        _stop("%s is no game: it has no game.json%s" % (project_dir, _games()))
+        return False
+    return True
+
+
+def _log(kind, summary, project_dir, data, status="info"):
+    """Write one event. Returns "", or a line for the screen when it is not in the log: what was done stands all the same."""
+    event = fc.emit(kind, summary, project=ticket.slug_of(project_dir), actor=fc.current_role(), status=status, data=data)
+    if hasattr(fc, "not_written"):
+        why = fc.not_written(event)
+    else:  # the shared base does not have it yet
+        why = None if event in studio_events.read_log(tool_calls=False)[0] else "%s could not be written" % fc.events_path()
+    return "%s: this counts, but it is not in the event log: %s\n" % (data["request"], why) if why else ""
 
 
 def _read(path):
     """Return (request, bytes on disk, None), or (None, None, why it cannot be used)."""
     req, raw, error = records.read_json(path)
     if isinstance(error, FileNotFoundError):
-        return None, None, "No such request: %s" % path
+        return None, None, "No such request: %s. `request.py list` names those there are" % path
     if isinstance(error, OSError):  # it is there, so saying it is not would send the reader the wrong way
         return None, None, "%s cannot be read: %s" % (path.stem, getattr(error, "strerror", None) or error)
     if error is not None:
-        return None, None, "%s is not valid JSON: %s" % (path.name, error)
+        return None, None, "%s is %s" % (path.name, request_schema.not_json(path, error))
     if not isinstance(req, dict):
         return None, None, "%s must hold a JSON object" % path.name
     return req, raw, None
@@ -146,8 +209,20 @@ def _refuse(project_dir, rid, message, data=None):
     msg = "C25 request contract (P1): %s" % message
     fc.emit("control.blocked", msg, project=ticket.slug_of(project_dir), actor=fc.current_role(),
             control="C25", status="blocked", data=dict(data or {}, request=rid))
-    sys.stderr.write("BLOCKED [C25] %s\n" % msg)
+    sys.stderr.write("BLOCKED [C25] %s\n" % _shown(msg))
     return 1
+
+
+def _not_the_person(project_dir, rid, what):
+    """None when this may be recorded as the person's own decision, else the exit code of the refusal (P6)."""
+    what = "%s of %s" % (what, rid)
+    if hasattr(fc, "not_the_person"):
+        why = fc.not_the_person(what)
+    else:  # the shared base does not have it yet
+        role = fc.current_role()
+        why = "here the role %r asks" % role if role != "human" else fc.guards_seen()
+        why = why and "%s is for the person alone, and %s" % (what, why)
+    return _refuse(project_dir, rid, why) if why else None
 
 
 def _builder(project_dir, what):
@@ -158,14 +233,29 @@ def _builder(project_dir, what):
     return refused is not None
 
 
+def _logged(project_dir):
+    """The ids that the log's own events of this game speak of, since the game was begun."""
+    slug, found = ticket.slug_of(project_dir), []
+    for event in studio_events.read_log(tool_calls=False)[0]:
+        if event.get("project") == slug:
+            data = event.get("data")
+            if event.get("type") == "project.created":
+                found = []
+            elif str(event.get("type")).startswith("request.") and isinstance(data, dict):
+                found.append(data.get("request"))
+    return found
+
+
 def next_id(project_dir):
-    """The next free request id, or None when R-9999 is taken."""
-    try:
-        stems = [p.stem for p in (Path(project_dir) / "requests").glob("R-*.json")]
-    except OSError:
-        stems = []
-    nums = [int(stem[2:]) for stem in stems if records.is_request_id(stem)]
-    number = max(nums, default=0) + 1
+    """The next free request id, or None when R-9999 is taken.
+
+    A number that was given out once is not free, although its file may be gone: a ticket still names it, or the log
+    knows it. The new request would take over the work and the history of the old one.
+    """
+    named = [ref for text in request_schema.read_tickets(project_dir).values() if isinstance(text, str)
+             for ref in records.request_refs(text)]
+    used = [rid for rid in request_schema.request_ids(project_dir) + named + _logged(project_dir) if records.is_request_id(rid)]
+    number = max([int(rid[2:]) for rid in used], default=0) + 1
     return "R-%04d" % number if number <= LAST_NUMBER else None
 
 
@@ -177,17 +267,20 @@ def new_request(project_dir, ask, part=None):
     """
     if _builder(project_dir, "new"):
         return None
-    if not _is_game_dir(project_dir):
+    if not _is_game(project_dir, writes=True):
         return None
     if not isinstance(ask, str) or not ask.strip():
         _stop("--ask must hold the person's words")
+        return None
+    if request_schema.holds_controls(ask):
+        _stop("--ask %s" % request_schema.NOT_PLAIN)
         return None
     if part is not None:
         problem = map_schema.label_problem(part)
         if problem:
             _stop("--part: %s" % problem)
             return None
-    facts, problems = project_facts.gather(project_dir)
+    facts, problems = _facts(project_dir)
     if problems:
         for p in problems:
             _stop(p)
@@ -207,7 +300,9 @@ def new_request(project_dir, ask, part=None):
         if part is not None:  # an unlabelled draft has no 'part' key at all
             draft["part"] = data["part"] = part
         try:
-            rdir.mkdir(parents=True, exist_ok=True)
+            if not rdir.is_dir():
+                rdir.mkdir(parents=True, exist_ok=True)
+                (rdir / ".gdignore").touch()  # the folder is not the game: this file keeps Godot out of it
             records.write_new(rdir / (rid + ".json"), records.request_bytes(draft))
         except FileExistsError:
             if not rdir.is_dir():
@@ -217,8 +312,7 @@ def new_request(project_dir, ask, part=None):
         except (OSError, ValueError) as e:  # ValueError: half a character in the ask, which no file can hold
             _stop("cannot write %s: %s" % (rdir / (rid + ".json"), e))
             return None
-        fc.emit("request.created", "%s: %s" % (rid, ask), project=ticket.slug_of(project_dir),
-                actor=fc.current_role(), data=data)
+        sys.stderr.write(_log("request.created", "%s: %s" % (rid, ask), project_dir, data))  # stdout holds the id alone
         return rid
     _stop("could not find a free request id in %s" % rdir)
     return None
@@ -232,9 +326,19 @@ def _same(a, b):
         return False
 
 
-def _fact_problems(project_dir, candidate):
-    """Problems where the record's facts or engine are not what the project says now."""
+def _facts(project_dir):
+    """Return (facts, problems): what the project says now, and a line for each fact that cannot be read.
+
+    game.json may say something else than the project (project_facts.drift). That stops no request: a fact is what the
+    project says, and check C7 fails until the two agree.
+    """
     facts, problems = project_facts.gather(project_dir)
+    return facts, problems[:sum(value is None for value in facts.values())]  # the drift stands behind these
+
+
+def _fact_problems(project_dir, rid, candidate):
+    """Problems where the record's facts or engine are not what the project says now."""
+    facts, problems = _facts(project_dir)
     if problems:
         return ["the project facts cannot be read, so the choice cannot be checked: " + "; ".join(problems)]
     out = []
@@ -250,7 +354,21 @@ def _fact_problems(project_dir, candidate):
     want = {"name": facts["engine"], "editor_version": facts["editor_version"]}
     if not _same({k: engine.get(k) for k in want}, want):
         out.append("'engine' must be %s, as the project says" % json.dumps(want, sort_keys=True))
+    if out:
+        out[-1] += "; run `request.py refresh-facts %s`" % rid
     return out
+
+
+def _replaced_by(project_dir, rid):
+    """The approved request that stands at the end of the row in which each one replaced the one before, or None."""
+    requests, seen = request_schema.load_all(project_dir)[0], set()
+    while rid is not None and rid not in seen:
+        seen.add(rid)
+        rid = next((other for other, req in sorted(requests.items())
+                    if req.get("supersedes") == rid and req.get("status") in ("approved", "superseded")), None)
+        if rid is not None and requests[rid]["status"] == "approved":
+            return rid
+    return None
 
 
 def approval_problems(project_dir, rid, req):
@@ -260,7 +378,10 @@ def approval_problems(project_dir, rid, req):
     problems = request_schema.validate(candidate)
     if candidate.get("id") != rid:
         problems.append("'id' must match the file name %s.json" % rid)
-    if candidate.get("tickets"):
+    made = request_schema.tickets_of(rid, request_schema.read_tickets(project_dir))
+    if made:  # a second yes would make each of them again
+        problems.append(request_schema.written_over(rid, made))
+    elif candidate.get("tickets"):
         problems.append("'tickets' must be empty before approval")
     part = candidate.get("part")
     if not problems and part is not None:
@@ -270,7 +391,7 @@ def approval_problems(project_dir, rid, req):
     if not problems:
         problems = request_schema.catalog_problems(candidate)
     if not problems:
-        problems = _fact_problems(project_dir, candidate)
+        problems = _fact_problems(project_dir, rid, candidate)
     old = None
     sup = candidate.get("supersedes")
     if not problems and sup is not None:
@@ -279,7 +400,9 @@ def approval_problems(project_dir, rid, req):
         if problem:
             problems.append("supersedes %s, which does not exist or cannot be read" % sup)
         elif old_req.get("status") != "approved":
-            problems.append("supersedes %s, which is not an approved request" % sup)
+            by = _replaced_by(project_dir, sup) if old_req.get("status") == "superseded" else None
+            problems.append("supersedes %s, which is not an approved request%s"
+                            % (sup, ": %s took its place, so name that one" % by if by else ""))
         else:
             old = (old_path, old_req, old_raw)
     return problems, old
@@ -301,7 +424,7 @@ def approve(project_dir, rid, expect=None):
     """Return 0 when approved, 1 when refused. A refusal writes nothing. `expect`: the --expect above."""
     if _builder(project_dir, "approve %s" % (rid,)):
         return 1
-    if not _is_game_dir(project_dir):
+    if _not_the_person(project_dir, rid, "The approval") or not _is_game(project_dir, writes=True):
         return 1
     found = _open(project_dir, rid)
     if found is None:
@@ -325,22 +448,20 @@ def _approve(project_dir, rid, path, req, raw):
     if problems:
         return _refuse(project_dir, rid, "%s cannot be approved: %s" % (rid, "; ".join(problems)),
                        {"problems": problems})
-    candidate = dict(req, status="approved")
-    written = []
+    # What was approved goes into the record in the same step as the status: C25 holds the request to it from now on.
+    candidate = dict(req, status="approved", approved_content=request_schema.content_digest(req))
     try:
-        if old is not None:
-            _replace(old[0], records.request_bytes(dict(old[1], status="superseded")))
-            written.append((old[0], old[2]))
         approved = records.request_bytes(candidate)
         _replace(path, approved)  # ticket.py links only to an approved request
-        written.append((path, raw))
     except (OSError, ValueError, RecursionError) as e:
-        _undo_writes(written)
         _stop("%s was not approved: cannot write the request: %s" % (rid, e))
+        return 1
+    except KeyboardInterrupt:  # the file may hold the yes already
+        _stop("%s was not approved: %s.%s" % (rid, STOPPED, _by_hand(_undo_writes([(path, raw)]))))
         return 1
     created, failure = _create_tickets(project_dir, rid, candidate, path, approved)
     if failure:
-        not_undone = _undo_writes(written)
+        not_undone = _undo_writes([(path, raw)])
         _stop("%s was not approved: %s%s" % (rid, failure, _by_hand(not_undone)))
         if not not_undone:
             sys.stderr.write("%s is a draft again; fix the cause and run approve again.\n" % rid)
@@ -350,36 +471,38 @@ def _approve(project_dir, rid, path, req, raw):
             "tickets": created, "supersedes": old[0].stem if old is not None else None}
     if candidate.get("part") is not None:  # an unlabelled request says nothing about a part
         data["part"] = candidate["part"]
-    fc.emit("request.approved", "%s approved: %s" % (rid, choice["technique"]),
-            project=ticket.slug_of(project_dir), actor=fc.current_role(), data=data)
-    print("%s: approved" % rid)
-    print("%s: created %s" % (rid, ", ".join(created)))
+    unlogged = _log("request.approved", "%s approved: %s" % (rid, choice["technique"]), project_dir, data)
+    sys.stdout.write("%s: approved\n%s: created %s\n%s" % (rid, rid, ", ".join(created), unlogged))
     if old is not None:
-        _retire(project_dir, old[0].stem, rid, old[1])
+        _retire(project_dir, old[0], old[1], rid)
     return 0
 
 
-def _retire(project_dir, old_rid, new_rid, old_req):
-    """Block the unfinished tickets of a request that has just been superseded, and log it.
+def _retire(project_dir, path, req, new_rid):
+    """Block the unfinished tickets of a request that another one replaces, mark it superseded, and log it.
 
     Runs only once the new request is approved and has its tickets, so there is nothing
     here to undo. A ticket that cannot be moved is reported, never raised: the approval stands.
+    The status is written after the tickets. So whatever stops this half way, a check finds that
+    something is left, and `tickets <new_rid>` does the rest.
     """
-    reason = "%s was superseded by %s" % (old_rid, new_rid)
-    listed = old_req.get("tickets")
-    listed = list(dict.fromkeys(t for t in listed if records.is_ticket_id(t))) if isinstance(listed, list) else []
+    rid = path.stem
+    reason = "%s was superseded by %s" % (rid, new_rid)
+    listed = req.get("tickets")
+    listed = [t for t in listed if records.is_ticket_id(t)] if isinstance(listed, list) else []
     tickets = request_schema.read_tickets(project_dir)
-    blocked, left = [], {}
+    listed = list(dict.fromkeys(listed + request_schema.tickets_of(rid, tickets, unfinished=True)))
+    blocked, over, left = [], {}, {}
     for tid in listed:
         text = tickets.get(tid)
         if text is None:
             left[tid] = "tickets/%s.md does not exist" % tid
         elif isinstance(text, OSError):
             left[tid] = "tickets/%s.md cannot be read (%s)" % (tid, text)
-        elif old_rid not in records.request_refs(text):
-            left[tid] = "its request_ref does not name %s" % old_rid
+        elif rid not in records.request_refs(text):
+            left[tid] = "its request_ref does not name %s" % rid
         elif ticket.split_front_matter(text)[0].get("stage", "backlog") in ticket.FINISHED_STAGES + ("blocked",):
-            left[tid] = "it is already %s" % ticket.split_front_matter(text)[0]["stage"]
+            over[tid] = ticket.split_front_matter(text)[0]["stage"]
         else:
             said = io.StringIO()
             try:  # ticket.py owns the stage rules (C1 and the rest); its answer is final
@@ -392,15 +515,25 @@ def _retire(project_dir, old_rid, new_rid, old_req):
                 left[tid] = why
             else:
                 blocked.append(tid)
-    fc.emit("request.superseded", "%s superseded by %s" % (old_rid, new_rid), project=ticket.slug_of(project_dir),
-            actor=fc.current_role(),
-            data={"request": old_rid, "superseded_by": new_rid, "tickets": listed, "blocked": blocked,
-                  "not_blocked": left, "reason": reason})
-    print("%s: superseded by %s" % (old_rid, new_rid))
+    if req.get("status") != "superseded":
+        try:
+            _replace(path, records.request_bytes(dict(req, status="superseded")))
+        except (OSError, ValueError, RecursionError) as e:
+            print("%s: superseded by %s, but its file cannot be written (%s); run `request.py tickets %s` when it can"
+                  % (rid, new_rid, e, new_rid))
+            return
+    unlogged = _log("request.superseded", "%s superseded by %s" % (rid, new_rid), project_dir,
+                    {"request": rid, "superseded_by": new_rid, "tickets": listed, "blocked": blocked,
+                     "not_blocked": dict({tid: "it was already %s" % stage for tid, stage in over.items()}, **left),
+                     "reason": reason})
+    print("%s: superseded by %s" % (rid, new_rid))
     if blocked:
-        print("%s: blocked %s" % (old_rid, ", ".join(blocked)))
+        print("%s: blocked %s" % (rid, ", ".join(blocked)))
+    for tid, stage in over.items():
+        print("%s: %s was already %s" % (rid, tid, stage))
     for tid, why in left.items():
-        print("%s: %s not blocked: %s" % (old_rid, tid, why))
+        print("%s: %s not blocked: %s" % (rid, tid, why))
+    sys.stdout.write(unlogged)
 
 
 def _by_hand(not_undone):
@@ -460,8 +593,8 @@ def _create_tickets(project_dir, rid, req, path, raw):
         for kwargs in _ticket_plan(rid, req):
             created.append(ticket.new_ticket(project_dir, **kwargs))
         return created, None
-    except (Exception, SystemExit) as e:  # whatever went wrong, the half-made set is undone
-        error = str(e) or e.__class__.__name__
+    except (Exception, SystemExit, KeyboardInterrupt) as e:  # whatever went wrong, the half-made set is undone
+        error = STOPPED if isinstance(e, KeyboardInterrupt) else str(e) or e.__class__.__name__
     removed, not_undone = [], []
     for name in sorted(_ticket_names(project_dir) - before):
         tpath = Path(project_dir) / "tickets" / name
@@ -474,9 +607,8 @@ def _create_tickets(project_dir, rid, req, path, raw):
         except OSError as e:
             not_undone.append("%s: %s" % (name, e))
     not_undone += _undo_writes([(path, raw)])
-    fc.emit("request.tickets_failed", "%s: tickets could not be created: %s" % (rid, error),
-            project=ticket.slug_of(project_dir), actor=fc.current_role(), status="fail",
-            data={"request": rid, "error": error, "removed": removed, "not_undone": not_undone})
+    _log("request.tickets_failed", "%s: tickets could not be created: %s" % (rid, error), project_dir,
+         {"request": rid, "error": error, "removed": removed, "not_undone": not_undone}, status="fail")
     done = "Removed %s." % ", ".join(removed) if removed else "No ticket had been written."
     return [], "its tickets could not be created (%s). %s%s" % (error, done, _by_hand(not_undone))
 
@@ -492,10 +624,13 @@ def make_tickets(project_dir, rid):
     request but is not listed is added to the list; and a ticket is created for each outcome
     that none of those tickets carries, and only for those. A failure part-way puts the
     request and the tickets back as they were.
+
+    An approval may have been cut off before the request that it supersedes was retired. Then
+    the rest of that is done too (_retire).
     """
     if _builder(project_dir, "tickets %s" % (rid,)):
         return 1
-    if not _is_game_dir(project_dir):
+    if not _is_game(project_dir, writes=True):
         return 1
     found = _open(project_dir, rid)
     if found is None:
@@ -510,6 +645,28 @@ def make_tickets(project_dir, rid):
     if problems:
         return _refuse(project_dir, rid, "%s cannot have tickets made: %s" % (rid, "; ".join(problems)),
                        {"problems": problems})
+    fault = request_schema.approval_fault(req)
+    if fault:  # nobody said yes to what would be made here
+        return _refuse(project_dir, rid, "%s cannot have tickets made: it %s" % (rid, fault), {"problems": [fault]})
+    replaced = req.get("supersedes")
+    with ticket.request_held(project_dir, replaced):  # that one may be written too
+        failed = _make_tickets(project_dir, rid, path, req, raw)
+        if not failed and replaced is not None:
+            _retire_rest(project_dir, replaced, rid)
+    return failed
+
+
+def _retire_rest(project_dir, rid, new_rid):
+    """Do what is left of retiring a request that an approved one supersedes; nothing when that is done."""
+    path = request_schema.path_for(project_dir, rid)
+    req, _, problem = _read(path)
+    if problem is None and (req.get("status") != "superseded" or request_schema.tickets_of(
+            rid, request_schema.read_tickets(project_dir), unfinished=True)):
+        _retire(project_dir, path, req, new_rid)
+
+
+def _make_tickets(project_dir, rid, path, req, raw):
+    """make_tickets(), once the request is approved, complete and what the person said yes to."""
     listed = req["tickets"]
     tickets = request_schema.read_tickets(project_dir)
     gone, live = {}, []  # gone: listed ticket -> why it no longer counts; live: the texts that do
@@ -551,11 +708,10 @@ def make_tickets(project_dir, rid):
                          ("%s is as it was; run `request.py tickets %s` again when the cause is fixed.\n" % (rid, rid)))
         return 1
     outcomes = [records.one_line(o["outcome"]) for o in missing]
-    fc.emit("request.tickets_repaired",
-            "%s: tickets repaired: created %s; no longer lists %s; added %s"
-            % (rid, ", ".join(created) or "none", ", ".join(gone) or "none", ", ".join(adopted) or "none"),
-            project=ticket.slug_of(project_dir), actor=fc.current_role(),
-            data={"request": rid, "created": created, "adopted": adopted, "unlisted": gone, "outcomes": outcomes})
+    unlogged = _log("request.tickets_repaired",
+                    "%s: tickets repaired: created %s; no longer lists %s; added %s"
+                    % (rid, ", ".join(created) or "none", ", ".join(gone) or "none", ", ".join(adopted) or "none"), project_dir,
+                    {"request": rid, "created": created, "adopted": adopted, "unlisted": gone, "outcomes": outcomes})
     for tid, why in gone.items():
         print("%s: %s is listed but %s" % (rid, tid, why))
     if listed or adopted:  # with no ticket at all, every outcome is missing and that needs no saying
@@ -567,6 +723,7 @@ def make_tickets(project_dir, rid):
         print("%s: added %s to its tickets list" % (rid, ", ".join(adopted)))
     if created:
         print("%s: created %s" % (rid, ", ".join(created)))
+    sys.stdout.write(unlogged)
     return 0
 
 
@@ -595,7 +752,7 @@ def refresh_facts(project_dir, rid):
     """
     if _builder(project_dir, "refresh-facts %s" % (rid,)):
         return 1
-    if not _is_game_dir(project_dir):
+    if not _is_game(project_dir, writes=True):
         return 1
     found = _open(project_dir, rid)
     if found is None:
@@ -604,7 +761,7 @@ def refresh_facts(project_dir, rid):
     refused = _draft_only(project_dir, rid, req, "have its facts refreshed", "refreshed")
     if refused is not None:
         return refused
-    facts, problems = project_facts.gather(project_dir)
+    facts, problems = _facts(project_dir)
     if problems:
         for p in problems:
             _stop(p)
@@ -633,9 +790,8 @@ def refresh_facts(project_dir, rid):
     misfit = request_schema.fit_problems(new)
     if misfit:
         data["misfit"] = misfit
-    fc.emit("request.facts_refreshed", "%s: facts refreshed: %s" % (rid, ", ".join(list(changed) + (
-        ["engine"] if "engine" in data else [])) or "facts"),
-        project=ticket.slug_of(project_dir), actor=fc.current_role(), data=data)
+    unlogged = _log("request.facts_refreshed", "%s: facts refreshed: %s" % (rid, ", ".join(list(changed) + (
+        ["engine"] if "engine" in data else [])) or "facts"), project_dir, data)
 
     def show(value):
         return json.dumps(value, sort_keys=True, ensure_ascii=False)
@@ -649,6 +805,7 @@ def refresh_facts(project_dir, rid):
         print("%s: the recorded choice no longer fits: %s" % (rid, m))
     if misfit:
         print("%s: choose again before approving; `check %s` says what is left" % (rid, rid))
+    sys.stdout.write(unlogged)
     return 0
 
 
@@ -656,7 +813,7 @@ def reject(project_dir, rid, expect=None):
     """Return 0 when rejected, 1 when refused. Only a draft can be rejected. `expect`: the --expect above."""
     if _builder(project_dir, "reject %s" % (rid,)):
         return 1
-    if not _is_game_dir(project_dir):
+    if _not_the_person(project_dir, rid, "The rejection") or not _is_game(project_dir, writes=True):
         return 1
     found = _open(project_dir, rid)
     if found is None:
@@ -672,9 +829,8 @@ def reject(project_dir, rid, expect=None):
     except (OSError, ValueError, RecursionError) as e:
         _stop("%s was not rejected: cannot write the request: %s" % (rid, e))
         return 1
-    fc.emit("request.rejected", "%s rejected" % rid, project=ticket.slug_of(project_dir),
-            actor=fc.current_role(), data={"request": rid})
-    print("%s: rejected" % rid)
+    unlogged = _log("request.rejected", "%s rejected" % rid, project_dir, {"request": rid})
+    sys.stdout.write("%s: rejected\n%s" % (rid, unlogged))
     return 0
 
 
@@ -684,7 +840,7 @@ def _not_a_draft(status):
         "its status is %s and only a draft can be approved" % json.dumps(status)
 
 
-def check(project_dir, rid=None):
+def check(project_dir, rid=None, fingerprint=False):
     """With no id: the game's requests against the contract. With an id: can it be approved.
 
     No id: prints every problem check C25 reports (request_schema.contract_problems, the
@@ -694,8 +850,9 @@ def check(project_dir, rid=None):
 
     An id: that one request is tested the way `approve` will test it. Returns 1 with
     PROBLEM lines when it cannot be approved, 0 with `<id>: ready to approve` when it can.
+    `fingerprint`: then one line more names the version that was read, for `approve --expect`.
     """
-    if not _is_game_dir(project_dir):
+    if not _is_game(project_dir):
         return 1
     if rid is not None:
         found = _open(project_dir, rid)
@@ -707,13 +864,15 @@ def check(project_dir, rid=None):
             return 1
         problems = approval_problems(project_dir, rid, req)[0]
         for p in problems:
-            print("PROBLEM %s: %s" % (rid, p))
+            print("PROBLEM %s: %s" % (rid, _shown(p)))
         if not problems:
             print("%s: ready to approve" % rid)
+            if fingerprint:
+                print("%s: fingerprint %s" % (rid, records.fingerprint(req)))
         return 1 if problems else 0
     problems = request_schema.contract_problems(project_dir)[1]
     for p in problems:
-        print("PROBLEM %s" % p)
+        print("PROBLEM %s" % _shown(p))
     requests, _ = request_schema.load_all(project_dir)
     for rid, req in sorted(requests.items()):
         if req.get("status") != "draft":
@@ -729,13 +888,14 @@ def check(project_dir, rid=None):
 
 def list_requests(project_dir):
     """Print one line per request, or `no requests yet`. Returns 1 when a request file has a problem."""
-    if not _is_game_dir(project_dir):
+    if not _is_game(project_dir):
         return 1
     requests, problems = request_schema.load_all(project_dir)
     for rid, req in sorted(requests.items()):
-        print("%s  %-10s %-12s %s" % (rid, req.get("status", "?"), req.get("topic") or "-", req.get("ask", "")))
+        row = [_shown(value) for value in (req.get("status", "?"), req.get("topic") or "-", req.get("ask", ""))]
+        print("%s  %-10s %-12s %s" % (rid, *row))
     for p in problems:
-        sys.stderr.write("PROBLEM %s\n" % p)
+        sys.stderr.write("PROBLEM %s\n" % _shown(p))
     if not requests and not problems:
         print("no requests yet")
     return 1 if problems else 0
@@ -743,7 +903,7 @@ def list_requests(project_dir):
 
 def topics(project_dir):
     """Print the catalog topics for this game's engine, with the words that lead to each."""
-    if not _is_game_dir(project_dir):
+    if not _is_game(project_dir):
         return 1
     engine = project_facts.gather(project_dir)[0].get("engine")
     if not catalog_schema._slug(engine):  # the catalog's own rule for a folder name
@@ -770,7 +930,7 @@ def topics(project_dir):
 
 
 def facts(project_dir):
-    if not _is_game_dir(project_dir):
+    if not _is_game(project_dir):
         return 1
     return project_facts.main([project_dir])
 
@@ -788,6 +948,7 @@ def main(argv=None):
     c = sub.add_parser("check")
     c.add_argument("--project-dir", required=True)
     c.add_argument("request", nargs="?", help="test this one request the way approve will")
+    c.add_argument("--fingerprint", action="store_true", help="also name the version that was read, for approve --expect")
     n = sub.add_parser("new")
     n.add_argument("--project-dir", required=True)
     n.add_argument("--ask", required=True)
@@ -810,7 +971,7 @@ def main(argv=None):
         print(rid)
         return 0
     if a.cmd == "check":
-        return check(a.project_dir, a.request)
+        return check(a.project_dir, a.request, a.fingerprint)
     if a.cmd == "list":
         return list_requests(a.project_dir)
     change = {"approve": approve, "reject": reject, "refresh-facts": refresh_facts, "tickets": make_tickets}[a.cmd]
@@ -819,7 +980,13 @@ def main(argv=None):
         with ticket.request_held(a.project_dir, a.request):
             return change(a.project_dir, a.request, *more)
     except records.Busy as e:
-        _stop("%s was not changed: %s" % (a.request, e))
+        said = str(e)
+        if said.startswith("cannot lock"):
+            said += ". Another program may have the file open: close it there and run this again"
+        _stop("%s was not changed: %s" % (a.request, said))
+        return 1
+    except KeyboardInterrupt:
+        _stop("%s: %s; `request.py check` says whether something is left to do" % (a.request, STOPPED))
         return 1
 
 
