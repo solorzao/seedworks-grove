@@ -39,9 +39,9 @@ any agent named builder; "the builder" below means both.
   the one this hook runs from, and a ticket's copy that is no game itself: it is a copy of the
   studio's own repository, and what lies there becomes the studio's when the ticket lands.
 - The path is judged as the write tools act on it: trimmed of whitespace and byte order
-  marks, with a leading ~ expanded. It is judged twice, as written and as the system
-  resolves it, and blocked if either is: a protected folder that is a junction to a folder
-  of another name is still that protected folder.
+  marks, with a leading ~ expanded. It is judged as written, as the system resolves it, and
+  as the tools do, who take .. out first and follow links then, and blocked if any of them is:
+  a protected folder that is a junction to a folder of another name is still that protected folder.
 - Every folder above the file that holds a game.json is a game root, and the file is judged
   against each: a game.json inside docs/ or experiments/ does not lift the rule of the game
   above it. The same holds for a studio.json and the rules of the studio.
@@ -83,6 +83,7 @@ data.studio_role, and the reason on stderr ends by saying that STUDIO_ROLE names
 which roles there are (role_note).
 """
 import json
+import ntpath
 import os
 import re
 import sys
@@ -117,8 +118,12 @@ COPIES_DIR = ".worktrees"
 GUARD_DIRS = ("hooks", "tools", "catalog", "templates", "dashboard", "log")  # in a studio's folder
 STUDIO_HOME = Path(__file__).resolve().parent.parent
 DEVICE_PREFIX = re.compile(r"^(?:[\\/]{2}[?.]|[\\/]\?\?)[\\/](UNC[\\/])?", re.IGNORECASE)
-SHELL_DRIVE = re.compile(r"(?:/proc)?(?:/cygdrive)?/([A-Za-z])(?:[\\/]|$)")  # /c/games: C:\games as Git Bash writes it
-TRIMMED = re.compile(r"^[\s\ufeff]+|[\s\ufeff]+$")  # whitespace and byte order marks, in any order
+SHELL_DRIVE = re.compile(r"(?:(?:/proc)?/cygdrive|/mnt)?/([A-Za-z])(?:[\\/]|$)")  # /c/games: C:\games as Git Bash writes it
+HALF_A_PATH = re.compile(r"[A-Za-z]:(?![\\/])|[\\/](?![\\/])")  # C:games, \games: Windows adds a folder or a drive to them
+# Whitespace and byte order marks as trim() of JavaScript knows them. Python's \s takes \x1c to \x1f and \x85 as well:
+# "\x1c/../a" is a file in the current folder to the write tools, and would be /../a here.
+WHITE = r"[\t-\r \xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+"
+TRIMMED = re.compile("^%s|%s$" % (WHITE, WHITE))
 
 
 def plain(path_str):
@@ -155,16 +160,22 @@ def readings(path_str, windows=os.name == "nt"):
     """Every path that path_str can stand for, the one as_the_tool_reads gives first.
 
     The write tools put an accent and its letter together (NFC), a shell does not. On Windows /c/games is C:\\games to
-    them and to Git Bash, and the folder c of the current drive to everything else.
+    them and to Git Bash, and the folder c of the current drive to everything else. C:games and \\games begin where the
+    program that opens them was started, and that is the studio. ~\\games is in the home folder or in one named ~.
     """
     text = as_the_tool_reads(path_str)
     out = [text]
     if not text.isascii():
         import unicodedata
         out.append(unicodedata.normalize("NFC", text))
-    drive = SHELL_DRIVE.match(text) if windows else None
-    if drive:
-        out.append(drive.group(1) + ":\\" + text[drive.end():])
+    if windows:
+        drive, untouched = SHELL_DRIVE.match(text), TRIMMED.sub("", str(path_str))
+        if drive:
+            out.append(drive.group(1) + ":\\" + text[drive.end():])
+        elif HALF_A_PATH.match(text):
+            out.append(ntpath.join(STUDIO_HOME, text))
+        if untouched.startswith("~\\"):
+            out.append(untouched)
     return list(dict.fromkeys(out))
 
 
@@ -311,11 +322,17 @@ def who_asks(payload):
         return role, ticket, role == "builder" and bool(kind or ticket)
 
 
-def in_a_copy(parts, copies, games):
-    """True if the file with these names lies in a game in a ticket's copy: that of STUDIO_TICKET where it is set."""
+def in_a_copy(p):
+    """True if p lies in a game in a ticket's copy: that of STUDIO_TICKET where it is set."""
+    parts, games = names(p), holding(p, "game.json")
     ticket = (os.environ.get("STUDIO_TICKET") or "").strip().lower()
     return any(ticket in ("", COPY.fullmatch(parts[copy - 1]).group(1)) and any(depth >= copy for depth in games)
-               for copy in copies)
+               for copy in copies_above(parts, games, studios_above(p)))
+
+
+def in_the_studio(p):
+    """True if p lies in a studio. hooks/shell_guard.py asks this, in_a_copy and game_roots which folders matter."""
+    return bool(studios_above(p))
 
 
 def role_note():
@@ -335,16 +352,16 @@ def role_note():
         return ""
 
 
-def game_roots(p, games, ask_helper):
+def game_roots(p, ask_helper):
     """How deep each game root above p is: the count of names between the drive and the root, nearest first.
 
-    Every folder above p that holds a game.json (games) is a game root, not only the nearest: a
+    Every folder above p that holds a game.json is a game root, not only the nearest: a
     game.json inside a protected folder must not lift the rule of the game above it.
     None where no game is known or the roots cannot be trusted; decide() then judges the
     whole path, which is stricter. With ask_helper, tools/factory_common.py is asked for the
     nearest root as well: if it cannot be asked, or names a game p is not in, the answer is None.
     """
-    depths = list(games)
+    depths = holding(p, "game.json")
     if ask_helper:
         try:
             import factory_common as fc
@@ -360,18 +377,20 @@ def game_roots(p, games, ask_helper):
 def decide(path_str, role, cwd, of_a_ticket=False):
     """Return (control, reason) if the write must be blocked, else None.
 
-    The path is judged as the system resolves it and, where that differs, as it is written. of_a_ticket: see who_asks.
+    The path is judged as the system resolves it and, where that differs, as it is written, and where that leads: the
+    write tools take .. out of a path first and follow its links then. of_a_ticket: see who_asks.
     """
     cwd = cwd if isinstance(cwd, str) and cwd else None
     for text in readings(path_str):
-        resolved = located(text, cwd)
-        result = judge(resolved, text, role, True, of_a_ticket)
-        if result is None:
-            written = as_written(text, cwd)
-            if written is not None and (written.anchor.lower(), names(written)) != (resolved.anchor.lower(), names(resolved)):
-                result = judge(written, text, role, False, of_a_ticket)
-        if result is not None:
-            return result
+        written, judged = as_written(text, cwd), []
+        followed = located(str(written)) if written is not None and ".." in text else None
+        for p in (located(text, cwd), written, followed):
+            if p is None or (p.anchor.lower(), names(p)) in judged:
+                continue
+            judged.append((p.anchor.lower(), names(p)))
+            result = judge(p, text, role, p is not written, of_a_ticket)
+            if result is not None:
+                return result
     return None
 
 
@@ -439,7 +458,7 @@ def judge(p, path_str, role, ask_helper, of_a_ticket=False):
                 "setting in there runs for whoever uses git next. Work is committed with `python tools/worktree.py "
                 "save`. If git itself looks wrong, stop and say so." % p.name)
 
-    roots = game_roots(p, games, ask_helper)  # None: no game known, so the whole path is judged
+    roots = game_roots(p, ask_helper)  # None: no game known, so the whole path is judged
 
     # Each root is judged by the names between it and the file (nearest root first). The last name counts too: who
     # writes a file where the folder belongs, or deletes the folder, takes the tests away.
@@ -469,7 +488,7 @@ def judge(p, path_str, role, ask_helper, of_a_ticket=False):
                 "edit tests/, SimTests/, docs/, requests/ or experiments/ (%s). If a test fails, escalate to "
                 "qa or tech-lead with the failing output; do not change the test, the spec, "
                 "the request or the record." % p.name)
-    if of_a_ticket and (games or studios) and not in_a_copy(parts, copies, games):
+    if of_a_ticket and (games or studios) and not in_a_copy(p):
         return ("C12", "C12 worktree isolation (P4): the builder writes only in the game in its ticket's copy, a folder "
                 "like games/.worktrees/<game>-T-0001/games/<game>/ (%s is not in one). `python tools/worktree.py list` "
                 "shows the copies there are. If the ticket has none, stop and say so." % p.name)

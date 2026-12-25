@@ -19,9 +19,10 @@ throwaway studio. It is not tried again here: each run costs money.
 - A deny rule for Edit holds for every edit tool and for what a shell command plainly writes, moves, copies or deletes (>, >>,
   tee, sed -i, cp, mv, rm, Set-Content), whatever the case of the letters, and also where no hook runs. For the edit tools
   it speaks before the hook: the agent reads "File is in a directory that is denied by your permission settings", and
-  no control.blocked is written.
+  no control.blocked is written. A scene may be read; `cp` from one is refused as well. A link to a scene is not seen by
+  the rule, but by the hook.
 - In a rule * stands for any text, also for blanks. `git -C * diff *` would let `git -C . push origin diff` through. So
-  no rule has a * anywhere but at its end.
+  no allow rule has a * anywhere but at its end.
 - A command is taken apart at &&, ; and |, and every part needs its own rule. One with $(...) is asked about.
 - What only reads git (status, log, diff, show, branch, grep, ls-files, worktree list) runs without a question by
   itself, but not with -C or behind a cd. There is no rule for `git blame`, which PowerShell asks about: with --output it

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import unicodedata
 import unittest
+from pathlib import PureWindowsPath
 from unittest import mock
 
 from studio_case import REPO, Base
@@ -145,10 +146,10 @@ class InProcess(Base):
         super().setUp()
         self.mod = hook_tests.load_hook("protect_tests")
 
-    def control(self, path, role="builder", of_a_ticket=False, cwd=None, **env):
-        """The control that blocks a write to path (below the studio, unless it is absolute), or None."""
+    def control(self, path, role="builder", of_a_ticket=False, relative=False, **env):
+        """The control that blocks a write to path, or None. It is one below the studio, unless it is absolute."""
         with mock.patch.dict(os.environ, env):
-            blocked = self.mod.decide(str(self.root / path), role, str(cwd or self.root), of_a_ticket)
+            blocked = self.mod.decide(path if relative else str(self.root / path), role, str(self.root), of_a_ticket)
         return blocked and blocked[0]
 
     def make_game(self, folder):
@@ -231,6 +232,21 @@ class CopyTests(InProcess):
                 self.assertIsNone(self.control(path, role, True), (role, path))
 
 
+class FoldersThatMatterTests(InProcess):
+    def test_what_the_shell_guard_asks_about_a_folder(self):
+        """hooks/shell_guard.py looks into a folder that is moved or deleted only where one of these three, called like this, says yes."""
+        copy, plain = self.root / CopyTests.COPY, self.tmp / "plain"
+        plain.mkdir()
+        self.make_game(copy / "games" / "pong")
+        away = self.make_game(self.tmp / "away" / "tetris")
+        for folder, answers in ((self.root, (True, False, False)), (self.root / "games", (True, False, False)), (copy, (True, False, False)),
+                                (copy / "games" / "pong", (True, True, True)), (copy / "games" / "pong" / "Assets", (True, True, True)),
+                                (away, (False, False, True)), (away / "Assets", (False, False, True)), (plain, (False, False, False))):
+            with self.subTest(folder=folder.relative_to(self.tmp)):
+                p = folder / "x"
+                self.assertEqual((self.mod.in_the_studio(p), self.mod.in_a_copy(p), bool(self.mod.game_roots(p, False))), answers)
+
+
 class WhatElseTheBuilderLeavesAloneTests(InProcess):
     def test_gits_own_files(self):
         """C12: a hook or a setting in .git runs for whoever uses git next."""
@@ -290,13 +306,52 @@ class SpellingTests(InProcess):
 
     def test_a_drive_as_git_bash_writes_it(self):
         for text, wanted in (("/c/games/pong/a.cs", "c:\\games/pong/a.cs"), ("/C/games", "C:\\games"), ("/d", "d:\\"), ("/d/", "d:\\"),
-                             ("/cygdrive/c/games", "c:\\games"), ("/proc/cygdrive/c/games", "c:\\games"), (" /c/games ", "c:\\games")):
+                             ("/cygdrive/c/games", "c:\\games"), ("/proc/cygdrive/c/games", "c:\\games"), (" /c/games ", "c:\\games"),
+                             ("/mnt/c/games", "c:\\games")):
             with self.subTest(text=text):
                 self.assertEqual(self.mod.readings(text, windows=True), [text.strip(), wanted])
                 self.assertEqual(self.mod.readings(text, windows=False), [text.strip()])
-        for text in ("/games/c/a.cs", "c/games/a.cs", "//c/games/a.cs", "C:/games/a.cs", "/cygdrive/games/a.cs", "\\c\\games\\a.cs"):
+        for text in ("c/games/a.cs", "//c/games/a.cs", "\\\\c\\games\\a.cs", "C:/games/a.cs", "C:\\games\\a.cs", "a.cs", "..\\a.cs"):
             with self.subTest(text=text):
                 self.assertEqual(self.mod.readings(text, windows=True), [text])
+
+    def test_half_a_path_of_windows(self):
+        """The program adds the folder or the drive that it was started in, which is the studio's, and not the one it is in by now."""
+        self.mod.STUDIO_HOME = PureWindowsPath("C:\\My Games\\grove")
+        for text, wanted in (("C:log\\events.jsonl", "C:\\My Games\\grove\\log\\events.jsonl"), ("c:hooks/x.py", "c:\\My Games\\grove\\hooks/x.py"),
+                             ("\\My Games\\a.cs", "C:\\My Games\\a.cs"), ("/games/c/a.cs", "C:/games/c/a.cs"), ("D:a.cs", None)):
+            with self.subTest(text=text):
+                self.assertEqual([PureWindowsPath(p) for p in self.mod.readings(text, windows=True)], [PureWindowsPath(p) for p in (text, wanted) if p])
+                self.assertEqual(self.mod.readings(text, windows=False), [text])
+
+    def test_a_home_folder_with_a_backslash(self):
+        """A program may take it for the home folder, or for a folder named ~."""
+        with mock.patch.object(os.path, "expanduser", lambda path: "C:\\Users\\me" + path[1:]):
+            for text, wanted in ((" ~\\games\\a.cs", ["C:\\Users\\me\\games\\a.cs", "~\\games\\a.cs"]), ("~/games/a.cs", ["C:\\Users\\me/games/a.cs"])):
+                with self.subTest(text=text):
+                    self.assertEqual(self.mod.readings(text, windows=True), wanted)
+
+    def test_only_what_the_write_tools_trim_is_trimmed(self):
+        """trim() of JavaScript, tried in Node 22. A sign that stays makes a path that begins with it a relative one."""
+        trimmed = {0x20, 0xa0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff, *range(0x09, 0x0e), *range(0x2000, 0x200b)}
+        self.assertEqual({c for c in range(0x10000) if self.mod.TRIMMED.sub("", "%sx%s" % (chr(c), chr(c))) == "x"}, trimmed)
+        for sign in ("\x1c", "\x1f", "\x85"):
+            for rel, control in (("hooks/protect_tests.py", "C3"), ("log/events.jsonl", "C16"), ("a.md", "C12")):
+                with self.subTest(sign=sign, rel=rel):
+                    self.assertEqual(self.control(sign + "/../" + rel, of_a_ticket=True, relative=True), control)
+
+    def test_a_link_that_is_reached_past_another(self):
+        """The write tools take away/.. out before they follow a link; to the system it is the folder above the one that away leads to."""
+        elsewhere, game = self.tmp / "elsewhere" / "deep", self.game / "Assets" / "Game"
+        for folder in (elsewhere, game, self.game / "tests"):
+            folder.mkdir(parents=True, exist_ok=True)
+        for link, target in ((game / "away", elsewhere), (game / "j", self.game / "tests")):
+            if not hook_tests.junction(link, target):
+                self.skipTest("a junction cannot be made here")
+            self.addCleanup(hook_tests.unlink, link)
+        for rel, control in (("away/../j/a.json", "C5"), ("j/a.json", "C5"), ("away/../a.cs", None), ("away/a.cs", None), ("away/../j/../a.cs", None)):
+            with self.subTest(rel=rel):
+                self.assertEqual(self.control(str(game) + "/" + rel), control)
 
     @unittest.skipUnless(os.name == "nt", "drive letters")
     def test_a_drive_as_git_bash_writes_it_leads_to_the_file(self):
