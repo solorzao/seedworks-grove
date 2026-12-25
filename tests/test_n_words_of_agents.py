@@ -82,7 +82,7 @@ ELSEWHERE = {
     "git diff <branch>...ticket/<slug>-T-####", "git log <branch>..ticket/<slug>-T-####", "git branch --show-current", "-C", '-C "<game>"', "cd",
     'git clone -q . "<temp>/studio"', "git fetch", "git pull --autostash", "git switch -m <branch>", "git status --short", "git init", "git add", "git commit", 'git -C "<game>"',
     'git -C "<game>" branch --show-current',  # CommitTests runs it, and every line with `git add` or `git commit`
-    "git push origin HEAD:main", "git pull --no-rebase origin main",  # CloudTests runs them
+    'git push origin HEAD:main "refs/heads/ticket/*:refs/heads/ticket/*"', "git pull --no-rebase origin main", "git fetch origin ticket/<slug>-T-0001:ticket/<slug>-T-0001",  # CloudTests runs them
     "git checkout -- hooks tools",  # the person types it with ! in front. Tried with Claude Code 2.1.358 and a broken guard: it went past
     "CLAUDE_CODE_REMOTE",  # Claude Code sets it in a session in the cloud
     "run_in_background", "timeout: 600000", "timeout: 7200000",  # what its Bash tool is given; the numbers are its own upper limits
@@ -487,7 +487,7 @@ class CloudTests(Words):
         branch was not there the next day. Meanwhile `main` has moved on, and the studio at home has written into its log."""
         said = "whatever is not pushed is lost with the machine"
         line = next(line for line in TEXTS["CLAUDE.md"].splitlines() if said in line)
-        push, pull = [span for span in re.findall(r"`([^`]+)`", line) if span.startswith("git ")]
+        push, pull, fetch = [shlex.split(span.replace("<slug>", "frog")) for span in re.findall(r"`([^`]+)`", line) if span.startswith("git ")]
         hub, home, cloud, next_one = (self.tmp / name for name in ("hub", "home", "cloud", "next"))
 
         def log(folder, words):
@@ -507,17 +507,20 @@ class CloudTests(Words):
         log(cloud, "in the cloud")
         self.git("-C", str(cloud), "add", "-A")
         self.git("-C", str(cloud), "commit", "-q", "-m", "a game")
+        self.git("-C", str(cloud), "branch", "ticket/frog-T-0001")  # half built: in work when the session ends
         log(home, "at home")
         self.git("-C", str(home), "commit", "-q", "-a", "-m", "y")
         self.git("-C", str(home), "push", "-q", "origin", "main")
         log(home, "not committed yet")
 
-        refused = subprocess.run(["git", "-C", str(cloud), *push.split()[1:]], capture_output=True, env=self.env)
+        refused = subprocess.run(["git", "-C", str(cloud), *push[1:]], capture_output=True, env=self.env)
         self.assertNotEqual(refused.returncode, 0)  # as it is written: when `main` has moved on
         for words in (pull, push):
-            self.git("-C", str(cloud), *words.split()[1:])
-        self.git("clone", "-q", str(hub), str(next_one))
+            self.git("-C", str(cloud), *words[1:])
+        self.git("clone", "-q", "--single-branch", str(hub), str(next_one))
         self.assertTrue((next_one / "games" / "frog.txt").is_file())
+        self.git("-C", str(next_one), *fetch[1:])
+        self.git("-C", str(next_one), "rev-parse", "--verify", "-q", "refs/heads/ticket/frog-T-0001")
         self.git("-C", str(home), *"pull --autostash".split())  # what /playtest gives the person
         self.assertTrue((home / "games" / "frog.txt").is_file())
         self.assertEqual(sorted((home / "log" / "events.jsonl").read_text(encoding="utf-8").split("\n")),

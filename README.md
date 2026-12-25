@@ -110,7 +110,8 @@ writes down no decision; when you add one later, it notices a few minutes late.
 
 **3. Bring the work home.** What was not pushed, that is sent to GitHub, is lost with that computer. Say yes when
 Claude asks whether to push it to `main`: the next session in the cloud goes on from there, and so does your own
-computer. The other way round it is the same: the cloud sees what you did at home once it is pushed. There is no screen
+computer. A ticket that is only half built comes along. The other way round it is the same: the cloud sees what you did
+at home once it is pushed. There is no screen
 either: say "I want to play", and Claude gives you the lines that fetch the work to your own computer and open the game
 there.
 
