@@ -38,8 +38,12 @@ atomic there).
 
 CLI:
   python tools/studio_events.py emit --type T --summary S [--project --actor
-        --ticket --control --status --data JSON]
+        --ticket --control --status --set KEY=VALUE ... --data JSON]
   python tools/studio_events.py state
+
+--set gate=concept puts one text into the event's data, and may stand there several times. It
+does what --data '{"gate": "concept"}' does and needs no quotes: Windows PowerShell 5.1 takes
+the double quotes out of an argument.
 
 When STUDIO_ROLE says who is asking, or the `--as` that a hook puts into an agent's command,
 that is the actor, whatever --actor says: an agent cannot write in another's name. And only the
@@ -295,6 +299,7 @@ def _cli(argv=None):
     em.add_argument("--ticket")
     em.add_argument("--control")
     em.add_argument("--status", default="info")
+    em.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="one text of the event's data: --set gate=concept")
     em.add_argument("--data", default=None, help="JSON object")
     sub.add_parser("state")
     args = ap.parse_args(argv)
@@ -322,12 +327,18 @@ def _cli(argv=None):
             if not isinstance(data, dict):
                 print("--data must be a JSON object", file=sys.stderr)
                 return 2
+        for one in args.set:
+            key, sign, value = one.partition("=")
+            if not sign or not key.strip():
+                print("--set takes a name and a value, as in --set gate=concept, and not %r" % one, file=sys.stderr)
+                return 2
+            data = dict(data or {}, **{key.strip(): value})
         said = data or {}
         if args.type in ("gate.requested", "gate.decided") and said.get("gate") not in GATES:
-            print("--data must name the gate, one of: %s. Nothing would read this event" % ", ".join(GATES), file=sys.stderr)
+            print("--set gate=<gate> must name the gate, one of: %s. Nothing would read this event" % ", ".join(GATES), file=sys.stderr)
             return 2
         if args.type == "gate.decided" and said.get("decision") not in list(DECISIONS):
-            print("--data must name the decision, one of: %s. Without it the gate would go on waiting" % ", ".join(DECISIONS),
+            print("--set decision=<decision> must name the decision, one of: %s. Without it the gate would go on waiting" % ", ".join(DECISIONS),
                   file=sys.stderr)
             return 2
         role, actor, ticket = factory_common.current_role(), args.actor, args.ticket
