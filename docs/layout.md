@@ -271,8 +271,8 @@ for the pick of an experiment.
 brings the newest state of the game into the copy, runs the checks on exactly what will land (C7 to C9 and
 the rest), and only then moves the game forward, sets the ticket to `done` and takes the copy away. Where
 the ticket and the game changed the same lines it stops, and nothing has changed: `update` marks the places
-in the copy, and after they are solved and saved QA looks again. Without `GODOT_BIN` a ticket lands only
-with `--without-godot`, and the log says so.
+in the copy, and after they are solved and saved QA looks again. `update --put-back` takes the marks away
+again. Without `GODOT_BIN` a ticket lands only with `--without-godot`, and the log says so.
 
 A yes holds for what was saved when it was given. Whatever is saved later needs a new one, and so does a
 ticket that was sent back.
