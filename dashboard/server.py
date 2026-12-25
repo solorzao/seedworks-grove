@@ -386,10 +386,6 @@ def main(argv=None):
     if args.host not in LISTENS_ON:
         raise SystemExit("--host %s cannot be used: this server answers only the computer it runs on, whatever it listens on. Leave "
                          "--host out, and open http://127.0.0.1:%d/" % (args.host, args.port))
-    try:
-        sys.stdout.reconfigure(errors="backslashreplace")  # a folder name it cannot show must not stop the server
-    except (AttributeError, ValueError, OSError):
-        pass
     # One root for the log and for the games: the two modules fall back differently without it.
     os.environ.setdefault("STUDIO_ROOT", str(factory_common.studio_root()))
     at = "127.0.0.1" if args.host == "0.0.0.0" else args.host  # 0.0.0.0 is an address to listen on, not one to open

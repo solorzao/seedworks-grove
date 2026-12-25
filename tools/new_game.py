@@ -430,11 +430,6 @@ def _as_one(argv):
 
 
 def main(argv=None):
-    for stream in (sys.stdout, sys.stderr):  # a console that cannot show a character must not raise
-        try:
-            stream.reconfigure(errors="backslashreplace")
-        except (AttributeError, ValueError, OSError):
-            pass
     ap = argparse.ArgumentParser(description="Create a new game from the template.")
     ap.add_argument("slug")
     ap.add_argument("--title", required=True)

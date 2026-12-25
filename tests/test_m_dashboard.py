@@ -433,14 +433,7 @@ class TestPort(RouteBase):
         self.assertEqual(made.call_args.args, ("0.0.0.0", 8788))  # only the words change
         for said in (started, str(stop.exception)):
             self.assertIn(" http://127.0.0.1:8788/", said)
-
-    def test_a_folder_name_the_window_cannot_show_does_not_stop_the_server(self):
-        with open(self.tmp / "window", "w", encoding="ascii") as window, mock.patch.object(sys, "stdout", window), \
-                mock.patch.dict(os.environ, STUDIO_EVENTS=str(self.tmp / "\u65e5.jsonl")), mock.patch.object(server.Server, "serve_forever"):
-            server.main(["--port", "0"])
-        shown = (self.tmp / "window").read_text(encoding="ascii")
-        self.assertIn("\\u65e5.jsonl", shown)
-        self.assertIn("Leave this window open while you use the page.", shown)  # a command typed there gets no answer
+        self.assertIn("Leave this window open while you use the page.", started)  # a command typed there gets no answer
 
     def test_wherever_it_is_started_it_logs_beside_its_games_and_answers_this_computer_only(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith("STUDIO_")}

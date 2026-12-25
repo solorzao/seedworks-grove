@@ -382,17 +382,16 @@ class NewGameTests(NoOtherGit):
 
     def test_a_name_the_window_cannot_show_does_not_stop_the_tools(self):
         """An agent reads them through a pipe, and Windows gives a pipe one of its old code pages."""
-        import new_game
-        import ticket
-        with open(self.tmp / "window", "w", encoding="ascii") as window, contextlib.redirect_stdout(window), \
-                contextlib.redirect_stderr(io.StringIO()):  # this studio has no template, and says so
-            self.assertEqual(new_game.main(["g1", "--title", "Up \u2192 down", "--dest", str(self.tmp / "\u65e5")]), 0)
-            game = str(self.tmp / "\u65e5" / "g1")
-            self.assertEqual(ticket.main(["new", "--project-dir", game, "--title", "Left \u2192 right"]), 0)
-            self.assertEqual(ticket.main(["list", "--project-dir", game]), 0)
-        said = (self.tmp / "window").read_text(encoding="ascii")
-        self.assertIn("Then write the game's docs/concept.md yourself and run /gate concept.", said)
-        self.assertIn("Left \\u2192 right", said)
+        out, demo = self.tmp / "\u65e5", self.tmp / "\u65e5 demo"
+        for tool, words, said in (("new_game.py", ("g1", "--title", "Up \u2192 down", "--dest", out), out / "g1"),
+                                  ("ticket.py", ("new", "--project-dir", out / "g1", "--title", "Left \u2192 right"), "T-0001"),
+                                  ("ticket.py", ("list", "--project-dir", out / "g1"), "Left \u2192 right"),
+                                  ("demo_studio.py", ("--empty", "--out", demo), demo)):
+            with self.subTest(tool):
+                ran = subprocess.run([sys.executable, str(REPO / "tools" / tool), *map(str, words)], capture_output=True,
+                                     env=dict(os.environ, PYTHONIOENCODING="cp1252"))
+                self.assertEqual(ran.returncode, 0, ran.stderr)
+                self.assertIn(str(said), ran.stdout.decode("utf-8"))
 
     def scaffold_quietly(self, slug, **kw):
         """scaffold() with its stderr kept: returns (target, what it warned)."""
