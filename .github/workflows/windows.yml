@@ -1,0 +1,62 @@
+# Every test once more on a real Windows machine of GitHub's: that is where the studio is used and the games are played.
+# It runs after a push to main that changes more than words, and by hand (Actions, Windows, Run workflow).
+# It uses up minutes of the owner's GitHub account, so a newer push ends the run of an older one.
+name: Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/windows.yml"
+      - ".claude/**"
+      - ".gitattributes"
+      - "catalog/**"
+      - "dashboard/**"
+      - "hooks/**"
+      - "studio.json"
+      - "templates/**"
+      - "tests/**"
+      - "tools/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows
+  cancel-in-progress: true
+
+env:
+  GODOT: Godot_v4.8-stable_mono_win64
+  # from SHA512-SUMS.txt of the release
+  GODOT_SHA512: 949d5e8cb5c6e59d6c62ba925e41eb944500a11f5bf3f1959bfc6adf7b416b61229814de9a9ab6f834f40db6324c7a7dd76c16bdd631a7829d1e128c234fca79
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Godot
+        run: |
+          curl.exe -sSLf -o C:\godot.zip "https://github.com/godotengine/godot/releases/download/4.8-stable/$env:GODOT.zip"
+          if ((Get-FileHash C:\godot.zip -Algorithm SHA512).Hash -ne $env:GODOT_SHA512) { throw "this is not the file that Godot's makers published" }
+          Expand-Archive C:\godot.zip C:\godot
+          "GODOT_BIN=C:\godot\$env:GODOT\${env:GODOT}_console.exe" >> $env:GITHUB_ENV
+      - name: What is on this machine
+        run: |
+          python --version; git --version; dotnet --list-sdks; & $env:GODOT_BIN --version
+          python -c "import locale, sys, os; print(locale.getpreferredencoding(False), sys.stdout.encoding, os.cpu_count(), 'processors')"
+      - name: Every test
+        run: python tests/side_by_side.py
+      - name: The template through every check
+        if: ${{ !cancelled() }}
+        run: python tools/checks.py templates/godot-game --godot
+      - name: How often Godot crashes
+        # The fourth way is known to crash on Windows with Godot 4.8.0, and the studio never uses it (docs/engine-seams.md).
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python tools/godot_run.py crashes templates/godot-game --times 10
