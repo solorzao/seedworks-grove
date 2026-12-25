@@ -75,7 +75,8 @@ those tickets carries. Run on a request whose tickets are in order it changes no
 A request belongs to the game's own folder. In a ticket's copy (games/.worktrees/...) the
 commands that write are refused: the copy is thrown away one day, and the number that a
 request got there would be given to another one in the game. No number is given twice, also
-when the file of a request is gone, as long as the log or a ticket knows it.
+when the file of a request is gone, as long as the log or a ticket knows it. Two computers cannot
+know of each other: when both have made an R-0003, `list` names the one that is missing here.
 
 C3: hooks/protect_tests.py keeps the builder role out of requests/. The same rule holds
 here, so running this tool is not a way round the hook: with STUDIO_ROLE=builder, `new`,
@@ -860,6 +861,8 @@ def list_requests(project_dir):
         sys.stderr.write("PROBLEM %s\n" % _shown(p))
     if not requests and not problems:
         print("no requests yet")
+    ticket.note_made_twice(project_dir, "request", "ask", {
+        rid: requests[rid].get("ask") if rid in requests else None for rid in request_schema.request_ids(project_dir)})
     return 1 if problems else 0
 
 

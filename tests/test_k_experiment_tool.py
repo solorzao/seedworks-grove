@@ -481,6 +481,11 @@ class NewTests(ToolBase):
             self.assertTrue(said("E-0002", text).startswith(back + why), text)
             self.assertIn("; put it back from version control, or delete it when it was never saved there\n",
                           self.stopped("abandon", "E-0002", "--reason", "r"))
+        both = "<<<<<<< HEAD\n%s\n=======\n%s\n>>>>>>> origin/main\n" % ((json.dumps(good),) * 2)
+        self.assertTrue(said("E-0002", both).startswith("STOP E-0002 must be made readable" + opened + "not valid JSON: git could not "))
+        err = self.stopped("abandon", "E-0002", "--reason", "r")
+        self.assertTrue(err.startswith("STOP E-0002.json is not valid JSON: git could not put two versions of it together"), err)
+        self.assertNotIn("delete it", err)  # both would be gone
         self.path("E-0002").unlink()
         self.path("E-0002").mkdir()
         self.assertTrue(self.stopped("new", "--ask", "q").startswith("STOP E-0002 must be made readable" + opened + "cannot read: "))
@@ -1940,6 +1945,21 @@ class ListTests(ToolBase):
         rc, out, err = self.cli("list")
         self.assertEqual((rc, out), (1, "E-0001  draft      rallies end too fast\n"))
         self.assertTrue(err.startswith("PROBLEM E-0002: not valid JSON"), err)
+
+    def test_list_names_the_one_that_another_computer_opened_under_the_same_number(self):
+        eid, other = self.draft(), "is the paddle fast enough?"
+        fc.emit("experiment.created", "%s: %s" % (eid, other), project=ticket.slug_of(self.game),
+                data={"experiment": eid, "question": other})
+        row = "E-0001  draft      rallies end too fast\n"
+        self.assertEqual(self.ok("list"), row + 'NOTE E-0001 was made 2 times, on different computers or after its file was deleted: '
+                         '"rallies end too fast" and "is the paddle fast enough?". No experiment here is called "is the paddle fast '
+                         'enough?". If that work is still wanted, make a new experiment for it.\n')
+        self.put("<<<<<<< HEAD\n", eid)  # both are in the file yet, and its line says what to do
+        self.assertEqual(self.cli("list")[:2], (1, ""))
+        self.path(eid).unlink()
+        self.ok("new", "--ask", "rallies end too fast")
+        self.ok("new", "--ask", other)
+        self.assertEqual(self.ok("list"), "E-0002  draft      rallies end too fast\nE-0003  draft      %s\n" % other)
 
     def test_list_survives_odd_values(self):
         self.put({"status": ["x"], "question": 5})
