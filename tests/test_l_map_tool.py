@@ -669,10 +669,15 @@ class DoneTests(MapBase):
         self.assertEqual(self.ok("done", "idea", "--stage", "slice"), "idea: done for the slice stage\n")
         self.assertEqual(self.parts()["idea"]["done"], {"stage": "slice", "seq": 3})
 
-    def test_a_later_part_with_no_labelled_work_is_done_with_a_note(self):
-        self.ok("mark", "controls", "needed")
-        self.assertEqual(self.ok("done", "controls"), "controls: done for the slice stage\n"
-                                                      "note: no request or ticket is labelled with this part\n")
+    def test_a_later_part_with_no_finished_work_is_done_with_a_note(self):
+        for work in ("none", "given up"):
+            with self.subTest(work):
+                if work == "given up":
+                    self.ticket("T-0001", "controls\ngiven_up: yes", "blocked")
+                    self.ok("reopen", "controls")
+                self.ok("mark", "controls", "needed")
+                self.assertEqual(self.ok("done", "controls"), "controls: done for the slice stage\n"
+                                                              "note: no finished work is labelled with this part\n")
 
 
 class ReopenTests(MapBase):

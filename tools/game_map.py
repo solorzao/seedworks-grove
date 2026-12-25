@@ -508,7 +508,7 @@ def done(project_dir, part, stage=None):
               {"part": part, "stage": for_stage})
         print("%s: done for the %s stage" % (part, for_stage))
         if not row["finished"] and own != order[0]:  # first-stage parts are answered by documents
-            print("note: no request or ticket is labelled with this part")
+            print("note: no finished work is labelled with this part")
         return 0
 
     return _change(project_dir, part, "done %s" % part, change)
