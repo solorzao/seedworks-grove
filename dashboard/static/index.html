@@ -1106,14 +1106,18 @@ function plansIn(slug) {
   const s = studio.game[slug];
   return s.stopped ? [] : s.experiments.list.filter((x) => x.status === "draft" && !x.problem && !x.changed && x.variants.length);
 }
-/* Tickets that the person plays: [the ticket, what else of the same wish is still to be built]. All that came from no
-   request and no experiment counts as one wish. */
+/* Tickets that the person plays: [the ticket, what else of the same wish is still to be built, whether any of it was
+   built]. All that came from no request and no experiment counts as one wish. */
 function playtests(slug) {
   const s = studio.game[slug], aside = putAside(s), sameWish = (t, x) => t.request_ref ? x.request_ref === t.request_ref : !x.request_ref && !x.experiment_ref;
-  return s.stopped ? [] : s.tickets.list.filter((t) => t.kind === "playtest" && ["backlog", "ready"].includes(t.stage))
-    .map((t) => [t, s.tickets.list.filter((x) => x.kind !== "playtest" && sameWish(t, x) && x.stage !== "done" && !aside.includes(x))]);
+  return s.stopped ? [] : s.tickets.list.filter((t) => t.kind === "playtest" && ["backlog", "ready"].includes(t.stage)).map((t) => {
+    const wish = s.tickets.list.filter((x) => x.kind !== "playtest" && sameWish(t, x));
+    return [t, wish.filter((x) => x.stage !== "done" && !aside.includes(x)), wish.some((x) => x.stage === "done")];
+  });
 }
 const toPlay = (slug) => playtests(slug).filter(([, rest]) => !rest.length).map(([t]) => t);
+/* When all else of a wish was given up, the one to play is left, and nothing was built for it. */
+const wasBuilt = (slug, tickets) => playtests(slug).every(([t, , built]) => built || !tickets.includes(t.id));
 /* Where something is broken that may hold an item for the person: then what waits is not known in full. */
 const unsureOf = () => [...(studio.studio.problems.length ? ["the studio"] : []), ...studio.games.filter((g) => g.unsure).map((g) => g.title)];
 /* What is damaged: [its name for a person, its file for Claude Code], and what the tools say of it. A file's name comes from here,
@@ -1417,7 +1421,7 @@ function standing() {
     say("build", (games, n) => [toBuild(n), " in ", games, ". No agent starts by itself."], (m) => !m.quiet && !m.lost),
     say("play", (games) => ["There is something to play in ", games, "."])].filter(Boolean);
   if (one) return { head: "It is your move", line: [one, two ? [" ", two] : "", more ? " There is more below." : ""] };
-  if (hurt.length) return { head: "Something needs mending", line: [damageWords(hurt), ". All that waits for you is still shown."] };
+  if (hurt.length) return { head: "Something needs mending", line: [damageWords(hurt), ". Everything that needs your yes or no is still shown."] };
   if (busy.length) { const at = namesOf(busy.map((a) => a.project)); return { rest: true, head: "Nothing to do for now", line: [crewWords(busy), " at work", at.length ? [" on ", at] : "", "."] }; }
   if (going.length) return { rest: true, head: "Nothing to do for now", line: ["Claude Code is at work on ", namesOf(going.map((x) => x.slug)), "."] };
   if (g.stopped) return { rest: true, head: "Nothing waits for you", line: [name, " is stopped. Everything of it is kept."] };
@@ -1519,7 +1523,7 @@ const COMMANDS = {
     ["/experiment " + id, "Say that you give it up, because the game's numbers changed. " + nameIt(slug)]],
   play: (slug) => ["Play the game", "It starts the game for you and writes down what you say about it." + (has(studio.game, slug) && studio.game[slug].tickets.by_stage.done ? "" :
     " Until the first ticket is done, it is still the small sample game that every new game starts from: two paddles and a ball."), withFolder("/playtest", slug)],
-  judge: (slug) => ["Play it", "This is built. No program can say whether it is what you wanted. Claude Code starts the game for you and writes down what you say about it.", COMMANDS.play(slug)[2]],
+  judge: (slug, tickets) => ["Play it", (wasBuilt(slug, tickets) ? "This is built. " : "") + "No program can say whether it is what you wanted. Claude Code starts the game for you and writes down what you say about it.", COMMANDS.play(slug)[2]],
   "go-on": (slug, tickets) => ["Go on with the work", "It looks how far the work got, and takes the next step with a fresh agent. Do this only when no other window of Claude Code is at work on these tickets: two at the same ticket are in each other's way.",
     COMMANDS.build(slug, tickets)[2]],
   build: (slug, tickets) => ["Get it built", "Each ticket gets its tests, its code, a review and a last look before it goes into the game. You are not asked in between. You hear when it is done, or when something is in the way that only you can decide.",
@@ -1823,12 +1827,12 @@ function requestCard({ w, shows }) {
 function requestPanel(from, slug, id) {
   const find = () => requestOf(slug, id), s = stateOf(slug), r = find(), shown = JSON.stringify(r || null);
   if (!r) return openPanel(from, id, null, el("p", "", "This request is not there any more."));
-  const about = s.map.rows.find((x) => x.id === r.part), draft = r.status === "draft", p = requestParts(slug, r);
+  const about = s.map.rows.find((x) => x.id === r.part), draft = r.status === "draft", p = requestParts(slug, r), play = toPlay(slug).map((t) => t.id).filter((t) => r.tickets.includes(t));
   openPanel(from, draft && r.ready ? "Say yes or no to " + id : id + ": " + requestWords(r)[2], [own(gameOf(slug).title), about ? ", for the part: " + about.title : ""],
     el("blockquote", "f", r.ask), p.goal, p.choice, p.ruled, p.done, p.answers, replaces(r, draft),
     r.tickets.length ? el("p", "", "Its tickets: ", ids(r.tickets, 8), ".") : null,
     unstarted(slug).some((t) => r.tickets.includes(t)) ? goOn(slug, unstarted(slug).filter((t) => r.tickets.includes(t))) : null,
-    toPlay(slug).some((t) => r.tickets.includes(t.id)) ? goOn(slug, [], "judge") : null,
+    play.length ? goOn(slug, play, "judge") : null,
     draft && !r.ready ? el("div", "undecided", part("Still missing", el("ul", "plain", missing(r).map((x) => el("li", "f", capital(x)))))) : null,
     draft ? el("div", "undecided", part(r.ready ? "If something in it should change" : "Go on with it", command("/request " + id, pasteIt() + " " + nameIt(slug)))) : null,
     draft ? decideRequest(slug, r, find, shown, () => { requestPanel(null, slug, id); return panel.querySelector(".panel-body"); }, onPanel) : null,
@@ -1984,7 +1988,7 @@ function damageWords(list) {
 }
 function mendStop() {
   const list = allDamaged(), hides = unknown();
-  return list.length ? { key: "mend", icon: "i-warn", kind: "Needs mending", title: damageWords(list), text: [hurtGames(list).length > 2 ? [and(hurtGames(list)), ". "] : "", hides ? "Something that waits for you may be in them." : "All that waits for you is still shown."], go: "Look",
+  return list.length ? { key: "mend", icon: "i-warn", kind: "Needs mending", title: damageWords(list), text: [hurtGames(list).length > 2 ? [and(hurtGames(list)), ". "] : "", hides ? "Something that waits for you may be in there." : "Everything that needs your yes or no is still shown."], go: "Look",
     quiet: !hides, list, shows: [hides, list, list.map((d) => whatGame(d.slug))], card: mendCard } : null;
 }
 /* The words to paste are made of the folder and of file names that this page knows, never of what stands in a file. */
@@ -1997,7 +2001,7 @@ function mendBody(list) {
 function mendCard({ list, quiet }) {
   const [what, text] = mendBody(list);
   return [
-    band({ icon: "i-warn", kind: "Needs mending", title: damageWords(list), plant: tree("round", "sign") }, "", el("p", "sub", quiet ? "All that waits for you is still shown. Only a part of a drawer is empty." : "Something that waits for you may be in them, and this page cannot show it.")),
+    band({ icon: "i-warn", kind: "Needs mending", title: damageWords(list), plant: tree("round", "sign") }, "", el("p", "sub", quiet ? "Everything that needs your yes or no is still shown. Something else may be missing until this is mended." : "Something that waits for you may be in there, and this page cannot show it.")),
     el("div", "now-body", el("div", "wide", what)),
     foot(el("div", "decide", part("Have it mended", command(text, pasteIt(), "Copy", " first"))), null, " still")];
 }
@@ -2042,8 +2046,10 @@ function became({ key, slug, w, id = w && w.id, tickets }) {
   if (key === "mend") return { head: "Nothing is damaged any more" };
   if (!w && s && s.stopped) return { head: "This game is stopped" };
   if (tickets) {
+    /* What is said of another ticket, or of a copy under another name, may stay so for good. But one that is not in the list may be in what is damaged. */
+    const hurt = (t) => s.tickets.problems.some((p) => p.startsWith(t + ":") || !s.tickets.list.some((x) => x.id === t));
     const blocked = key.startsWith("blocked/"), play = key.startsWith("play/");
-    return s && !play && underWay(slug) ? { head: "Claude Code is at work on this game now" } : !s || s.tickets.problems.length ? { lost: true }
+    return s && !play && underWay(slug) ? { head: "Claude Code is at work on this game now" } : !s || tickets.some(hurt) ? { lost: true }
       : { head: blocked ? "Nothing is blocked any more" : play ? "This does not wait to be played any more" : tickets.length === 1 ? "This ticket does not wait any more" : "These tickets do not wait any more" };
   }
   if (w && w.kind === "gate") {
@@ -2196,7 +2202,7 @@ section("waiting", () => {
   const list = stops(), b = gone(), stays = away(), unsaved = onPath().length || just || stays ? 0 : studio.studio.unsaved, out = unsaved && studio.studio.taken_out, end = ending(list);
   return list.length || just || stays || past.length || unsaved || end ? { list, open, stays, gone: b && [b, headOf(b)], just: just && [just.title, sizeOf(gameOf(just.stop.slug))], all: opened.has("waiting"), past: past.length, unsaved, out, end } : null;
 }, (d) => {
-  const list = stops(), b = gone(), items = onPath().length, some = list.filter((s, i) => s.w ? i < 6 : s.key === "mend" || list.slice(items, i).length < 3), hidden = list.filter((s) => !some.includes(s));
+  const list = stops(), b = gone(), items = onPath().length, some = list.filter((s, i) => s.w ? i < 6 : s.key === "mend" || list.slice(items, i).length < 3), hidden = list.filter((s) => !some.includes(s) && (just || s.key !== open));
   const lines = list.map((s, i) => s.key === open && !just ? openLine(s, i + 1) : d.all || some.includes(s) ? foldLine(s, i + 1) : null), unsaved = unsavedWords(d.unsaved, d.out, "path");
   if (just) lines.splice(just.at, 0, doneLine(items > 0));
   else if (d.stays) { const card = drawnLine(open); lines.splice(held.at, 0, b ? aside(card, b, items > 0) : card); }
@@ -2237,7 +2243,7 @@ function nextStep() {
     el("p", "", "If you change your mind, ask for this gate again."), commandButton("btn", "next/again", "Ask for the gate again", "gate", slug, stage));
   if (!stage) return say("Finished", "Play it, or show it to somebody", "All four stages are approved. You can still ask for something new.", "Look", null, commandButton(go, "next/play", "Play the game", "play", slug), commandButton("btn", "next/ask", "Ask for something", "ask", slug));
   const { state: gate, by, note } = s.gates.stages[stage] || {}, part = map.rows.find((r) => r.id === map.next), mine = map.rows.filter((r) => r.stage === stage);
-  if (gate === "rejected" && !(part && part.stage === stage)) return say("The gate of stage " + n, "Stage " + n + " was sent back", note ? (by === "human" ? "Your note: " : "The note: ") + cut(note, 240) : SENT_BACK, "Look",
+  if (gate === "rejected" && !(part && part.stage === stage)) return underWay(slug) ? null : say("The gate of stage " + n, "Stage " + n + " was sent back", note ? (by === "human" ? "Your note: " : "The note: ") + cut(note, 240) : SENT_BACK, "Look",
     note ? el("p", "", SENT_BACK) : null, commandButton(go, "next/again", "Ask for the gate again", "gate", slug, stage));
   if (stage === "slice" && ![s.tickets, s.requests].some((x) => x.list.length || x.problems.length)) return underWay(slug) ? null : say("Suggested next", "The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built.", "Look",
     null, commandButton(go, "next/plan", "Ask for the plan", "plan", slug));

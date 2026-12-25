@@ -151,7 +151,7 @@ class TestPageFile(unittest.TestCase):
         """No click decides these, so the page has only the game's own record to go by. One whose file cannot be read may come back."""
         became = self.made("became")
         for words in ('if (!w && s && s.stopped) return { head: "This game is stopped" };',
-                      's && !play && underWay(slug) ? { head: "Claude Code is at work on this game now" } : !s || s.tickets.problems.length ? { lost: true }',
+                      's && !play && underWay(slug) ? { head: "Claude Code is at work on this game now" } : !s || tickets.some(hurt) ? { lost: true }',  # hurt: TestWhichTicketIsDamaged
                       'blocked ? "Nothing is blocked any more" : play ? "This does not wait to be played any more" : ',
                       'if (!w && ["approved", "ran"].includes(x.status)) return { by: x.by, did: "said yes to the plan of " + id };',  # and by whom
                       'x.status === "abandoned" ? { head: x.id + " was given up" }'):
@@ -172,11 +172,11 @@ class TestPageFile(unittest.TestCase):
         for kind, name, title, words, command in (
                 ("blocked", "unblock", "title: areBlocked(list.length)", "Claude Code tells you what is in the way. When it has your answer, the work goes on.", "COMMANDS.build(slug, tickets)[2]"),
                 ("plan", "say-yes", 'title: "Shall this be tried?"', "The plan is written, and nothing runs before your yes. Claude Code shows it to you and asks you.", "COMMANDS.experiment(slug, id)[2]"),
-                ("play", "judge", 'title: "Play it, and say how it is"', "This is built. No program can say whether it is what you wanted. Claude Code starts the game for you and writes down what you say about it.", "COMMANDS.play(slug)[2]")):
+                ("play", "judge", 'title: "Play it, and say how it is"', "No program can say whether it is what you wanted. Claude Code starts the game for you and writes down what you say about it.", "COMMANDS.play(slug)[2]")):
             made = self.page.split('moveStop("%s", slug, "%s", { ' % (kind, name))
             self.assertEqual(len(made), 2, kind)
             self.assertIn(title, made[1].split("\n")[0])
-            self.assertRegex(self.page, r'\n  "?%s"?: \(slug(?:, \w+)?\) => \["[^"]+", "%s", %s\],\n' % (name, re.escape(words), re.escape(command)))
+            self.assertRegex(self.page, r'\n  "?%s"?: \(slug(?:, \w+)?\) => \["[^"]+", (?:\(wasBuilt.+?\) \+ )?"%s", %s\],\n' % (name, re.escape(words), re.escape(command)))
         self.assertIn(' any more, tell Claude Code that you give it up."', self.made("blockedStop"))
 
     def test_the_plan_of_an_experiment_waits_for_a_yes(self):
@@ -188,7 +188,9 @@ class TestPageFile(unittest.TestCase):
 
     def test_the_path_does_not_end_above_what_is_hidden(self):
         """With nine things to decide it ended with "Nothing else waits for your yes or no", and three of them stood behind "Show all"."""
-        self.assertIn('d.end && (d.all || !hidden.some((s) => !s.quiet)) ? line("end", ', self.section("waiting"))
+        waiting = self.section("waiting")
+        self.assertIn('d.end && (d.all || !hidden.some((s) => !s.quiet)) ? line("end", ', waiting)
+        self.assertIn("hidden = list.filter((s) => !some.includes(s) && (just || s.key !== open));", waiting)  # the open card is there to be read, wherever it stands
 
     def test_the_biggest_words_say_what_the_persons_move_is(self):
         """They said that nothing needs a yes or no while a ticket, a plan or a playtest waited."""
@@ -252,12 +254,18 @@ class TestPageFile(unittest.TestCase):
         nothing said that only the person can go on now."""
         made = self.made("playtests")
         self.assertIn('t.kind === "playtest" && ["backlog", "ready"].includes(t.stage)', made)
-        self.assertIn('x.kind !== "playtest" && sameWish(t, x) && x.stage !== "done" && !aside.includes(x)', made)  # what of the same wish is not built yet
+        self.assertIn('const wish = s.tickets.list.filter((x) => x.kind !== "playtest" && sameWish(t, x));', made)
+        self.assertIn('return [t, wish.filter((x) => x.stage !== "done" && !aside.includes(x)), wish.some((x) => x.stage === "done")];', made)  # what of it is not built yet, and whether anything is
         self.assertIn("sameWish = (t, x) => t.request_ref ? x.request_ref === t.request_ref : !x.request_ref && !x.experiment_ref;", made)
         self.assertIn("\nconst toPlay = (slug) => playtests(slug).filter(([, rest]) => !rest.length).map(([t]) => t);\n", self.page)
+        # nothing was built for a wish whose other tickets were all given up: the page said "This is built" beside "0 done"
+        self.assertIn("\nconst wasBuilt = (slug, tickets) => playtests(slug).every(([t, , built]) => built || !tickets.includes(t.id));\n", self.page)
+        self.assertIn('\n  judge: (slug, tickets) => ["Play it", (wasBuilt(slug, tickets) ? "This is built. " : "") + "No program can say ', self.page)
+        self.assertEqual(self.page.count("This is built."), 1)
         self.assertIn("filter(([, rest]) => rest.length && rest.every((t) => tickets.includes(t.id)))", self.made("buildStop"))
         self.assertIn('later.length ? el("p", "small num how", ids(later, 8), (later.length === 1 ? " is" : " are") + " yours to play once this is built.") : null', self.made("buildCard"))
-        self.assertIn('toPlay(slug).some((t) => r.tickets.includes(t.id)) ? goOn(slug, [], "judge") : null', self.made("requestPanel"))
+        self.assertIn("play = toPlay(slug).map((t) => t.id).filter((t) => r.tickets.includes(t));", self.made("requestPanel"))
+        self.assertIn('play.length ? goOn(slug, play, "judge") : null', self.made("requestPanel"))
         self.assertIn('\nconst isOpen = (t) => !["done", "blocked"].includes(t.stage) && t.kind !== "playtest";\n', self.page)
         work = self.section("work")
         self.assertIn("play: toPlay(selected).map((t) => t.id)", work)
@@ -480,6 +488,7 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(sorted(steps, key=step.index), steps)
         self.assertIn('"Stage " + n + " was sent back", note ? ', step)
         self.assertIn('commandButton(go, "next/again", "Ask for the gate again", "gate", slug, stage)', step)
+        self.assertIn('part.stage === stage)) return underWay(slug) ? null : say("The gate of stage " + n, ', step)  # nor while somebody changes what was sent back, or writes the new brief
         self.assertIn('"The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built."', step)
         self.assertIn('commandButton(go, "next/plan", "Ask for the plan", "plan", slug)', step)
         self.assertIn('x.problems.length)) return underWay(slug) ? null : say(', step)  # not a second time while it is being written
@@ -615,6 +624,16 @@ class TestPageFile(unittest.TestCase):
                      "if (just || away() || unknown() || !studio.games.length) return null;"):  # and the path does not end with "You are done"
             self.assertIn(line, self.page)
 
+    def test_a_damaged_ticket_may_be_one_that_waits(self):
+        """Blocked tickets and those to play stand on the path. When the file of one is damaged, its line is gone, and the page said
+        that all that waits is still shown. It knows that only of what is decided here."""
+        for name in ("standing", "mendStop", "mendCard"):
+            self.assertIn("Everything that needs your yes or no is still shown.", self.made(name))
+        self.assertIn("Something else may be missing until this is mended.", self.made("mendCard"))
+        for name in ("mendStop", "mendCard"):
+            self.assertIn('"Something that waits for you may be in there', self.made(name))  # in one file, or in several
+        self.assertNotIn("All that waits", self.page)
+
     def test_it_has_the_words_and_rules_of_the_tools(self):
         """These few stand on the page a second time. A state it does not know would leave the whole map undrawn."""
         def keys(name):
@@ -656,6 +675,33 @@ class TestWhatADraftLacks(ViewBase):
             self.assertTrue(lacks, change)
             for reason in lacks:
                 self.assertIn((begins.match(reason) or ["", ""])[1], known, reason)
+
+
+class TestWhichTicketIsDamaged(ViewBase):
+    def test_a_card_about_tickets_finds_its_own_in_what_the_server_says(self):
+        """The card waits for a ticket that cannot be read. It waited for good when a copy of a ticket's file lay in the folder, or
+        another ticket was damaged, and said so of a ticket that was done."""
+        self.assertIn('\n    const hurt = (t) => s.tickets.problems.some((p) => p.startsWith(t + ":") || !s.tickets.list.some((x) => x.id === t));\n', PAGE.read_text(encoding="utf-8"))
+
+        def hurt():
+            """The same rule, for what the server says now."""
+            got = self.demo()["tickets"]
+            listed = [t["id"] for t in got["list"]]
+            return [t for t in ("T-0001", "T-0002", "T-0003", "T-0004", "T-0005", "T-0006") if any(p.startswith(t + ":") or t not in listed for p in got["problems"])]
+        folder = self.game / "tickets"
+        folder.mkdir(exist_ok=True)
+        for n in range(1, 7):
+            (folder / ("T-000%d.md" % n)).write_text("---\nid: T-000%d\nstage: done\n---\n" % n, encoding="utf-8")
+        (folder / "T-0006 - Copy.md").write_text("---\nid: T-0006\nstage: ready\n---\n", encoding="utf-8")
+        self.assertEqual((len(self.demo()["tickets"]["problems"]), hurt()), (1, []))
+        for name, text in (("T-0001.md", "Only words.\n"), ("T-0002.md", "---\nid: T-0002\nstage: nowhere\n---\n"),
+                           ("T-0003.md", "---\n<<<<<<< a\nstage: ready\n=======\nstage: blocked\n>>>>>>> b\n---\n")):
+            (folder / name).write_text(text, encoding="utf-8")
+        (folder / "T-0004.md").unlink()
+        (folder / "T-0004.md").mkdir()  # nothing can read it
+        self.assertEqual(hurt(), ["T-0001", "T-0002", "T-0003", "T-0004"])
+        with mock.patch("studio_view._tickets", side_effect=OSError("locked")):  # nor any of them
+            self.assertEqual(len(hurt()), 6)
 
 
 if __name__ == "__main__":
