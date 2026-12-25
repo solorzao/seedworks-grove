@@ -893,6 +893,11 @@ def save(place, tid, messages, back=False):
     note(place, tid, "ticket.saved", "%s saved %s: %s" % (role, counted(len(files), "file"), subject), commit=commit,
          role=role, files=files[:2 * SHOWN], count=len(files), message=subject)
     print("Saved for %s as %s, %s:\n%s" % (role, commit[:7], counted(len(files), "file"), some(files)))
+    answers = judge(place, copy, "builder", base, commit) if role != "builder" else []
+    if answers:  # what a builder's program left in the copy would come in under another name
+        print("The builder may not change these, so %s answers for them now:\n%s\nIf you did not write one of them, "
+              "somebody left it there. Put it back as it was, and save again."
+              % (role, some(in_game(place, change.path) for _, change, _ in answers)))
     if role != "builder" and saved_by(place).get(commit) != role:  # an event that cannot be written makes no noise
         print("WARNING: the event log could not be written (%s). So the landing will take this commit for the builder's; "
               "when it stops at it, it says what to do." % fc.events_path())

@@ -513,10 +513,11 @@ class SaveTests(Repos):
 
     def test_qa_saves_what_it_wrote_and_then_the_builder_its_own(self):
         self.change(self.copy, "SimTests/Tests.cs", "// three", "// three\n    // red")
-        write(self.copy, {"tests/tapes/new.json": "{}\n"})
-        self.yes("save", "T-0001", "-m", "T-0001: tests that fail", role="qa")
+        write(self.copy, {"tests/tapes/new.json": "{}\n", "Assets/Game/Stub.cs": "x\n"})
+        said = self.yes("save", "T-0001", "-m", "T-0001: tests that fail", role="qa")
+        self.assertIn("so qa answers for them now:\n  SimTests/Tests.cs\n  tests/tapes/new.json\nIf you did not write", said)
         write(self.copy, {"Assets/Game/New.cs": "x\n"})
-        self.yes("save", "T-0001", "-m", "T-0001: built", role="builder")
+        self.assertNotIn("answers for them", self.yes("save", "T-0001", "-m", "T-0001: built", role="builder"))
         self.assertEqual(self.git("log", "--format=%(trailers:key=Studio-Role,valueonly,separator=)", self.first + "..", at=self.copy).split(),
                          ["builder", "qa"])
 
