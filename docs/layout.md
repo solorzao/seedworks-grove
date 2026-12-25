@@ -191,7 +191,7 @@ One JSON object per line:
 | `ticket.moved` | `tools/ticket.py` | a ticket changes its stage | `title`, `from`, `to`; sometimes `reason` |
 | `ticket.copied` | `tools/worktree.py` | `create` made the ticket's copy | `commit`, `branch`, `onto`, `path` |
 | `ticket.saved` | `tools/worktree.py` | `save` committed work in the copy. `land` goes by this to know whose a commit is | `commit`, `role`, `files`, `count`, `message` |
-| `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit | `commit`, `role` |
+| `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit | `commit`, `role`, `sent_back` (how often the ticket had been sent back by then) |
 | `ticket.landed` | `tools/worktree.py` | `land` brought the work into the game | `commit`, `onto`, `verified`, `by`, `checks`, `godot` |
 | `request.created` | `tools/request.py` | `new` | `request`, `ask`, sometimes `part` |
 | `request.approved` | `tools/request.py` | the person's yes | `request`, `topic`, `technique`, `tickets`, `supersedes`, sometimes `part` |
@@ -274,6 +274,9 @@ the ticket and the game changed the same lines it stops, and nothing has changed
 in the copy, and after they are solved and saved QA looks again. Without `GODOT_BIN` a ticket lands only
 with `--without-godot`, and the log says so.
 
+A yes holds for what was saved when it was given. Whatever is saved later needs a new one, and so does a
+ticket that was sent back.
+
 `list` shows the copies there are. `remove` takes one away, and refuses while something in it is not saved
 or has not landed.
 
@@ -301,7 +304,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `STUDIO_EVENTS` | tests, and the pretend studio | the file of the kept log. Without `STUDIO_TRACE` it takes both logs |
 | `STUDIO_TRACE` | tests, and the pretend studio | the file of the trace |
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
-| `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell `tools/worktree.py create` whether this session has guards (C12) |
+| `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell `tools/worktree.py` whether this session has guards (C12) |
 | `CLAUDE_CODE_REMOTE` | Claude Code | `true` in the cloud: there is no screen, and what is not pushed is lost |
 | `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet. Python 3.11 does not know it |
 

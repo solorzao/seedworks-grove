@@ -11,7 +11,7 @@ What a control that is ON cannot do stands below the table. Read that part too.
 
 | ID | Name | Principle | What enforces it here | Status | Shown by; or, for one that is off: turn it on when |
 |----|------|-----------|-----------------------|--------|------|
-| C1 | Ticket contract | P1 | `tools/ticket.py move ... ready` is refused while Acceptance criteria or Out of scope is empty. `tools/worktree.py create` makes no copy for a ticket in `backlog` | ON | `tests/test_a_tickets.py`, `tests/test_a_worktree.py` |
+| C1 | Ticket contract | P1 | `tools/ticket.py move ... ready` is refused while Acceptance criteria or Out of scope is empty. `tools/worktree.py create` makes no copy for a ticket in `backlog`, and `land` lets none in that has lost one of the two | ON | `tests/test_a_tickets.py`, `tests/test_a_worktree.py` |
 | C2 | Traceability commit -> ticket -> spec | P1 | Half of it is here: `tools/worktree.py save` ends every commit with the lines `Studio-Ticket:` and `Studio-Role:`, and a ticket names its `spec_ref`. Nothing refuses a commit without them | off | You cannot answer "why does this code exist?" for a recent change. |
 | C3 | Spec change control | P1 | The builder may not write the game's `docs/`, `requests/`, `experiments/`, any `game.json`, `studio.json`, `tuning.json` or `game-map.json`, what agents are told (any `.claude/`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`), or the studio's own `hooks/`, `tools/`, `catalog/`, `templates/`, `dashboard/` and `log/`. `hooks/protect_tests.py` holds that for the edit tools, `hooks/shell_guard.py` for shell commands, `tools/worktree.py save` and `land` for what really changed. `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` and `tools/ticket.py` refuse the builder the commands that write such files | ON | `tests/test_a_protect.py`, `tests/test_j_hook_failclosed.py`, `tests/test_k_hook_experiments.py`, `tests/test_l_hook_map.py`, `tests/test_n_shell_guard.py`, `tests/test_a_worktree.py` |
 | C4 | Holdout scenarios in a separate private repo | P2 | nothing yet; a second repository of tests that the builder never sees | off | Builder-passing tests keep missing bugs that a person finds. |
@@ -50,11 +50,11 @@ C3, C5, C12, C14, C16, C19, C24, C25, C27 and C28 lean on hooks, and a hook has 
 - Claude Code starts the hooks from `.claude/settings.json` when it was started in this folder. In the cloud
   it does so only in a session with this one repository. With a second repository, or when one is added
   later, no hook runs, and nobody says so.
-- What holds then: `tools/worktree.py create` refuses to make a copy, so no ticket can be built, and the
-  checks run as always. Everything else in this table that names a hook is a written rule in that session,
-  and a tool that an agent starts takes the agent for you.
-  `create` goes by a mark that the shell guard leaves once in a session. So it does not notice a second
-  repository that is added after the first command.
+- What holds then: `tools/worktree.py` makes no copy, so no ticket can be built. It believes nobody who says
+  yes to one, and lands none. The checks run as always. Everything else in this table that names a hook is a
+  written rule in that session, and every other tool takes an agent that starts it for you.
+  `tools/worktree.py` goes by a mark that the shell guard leaves once in a session. So it does not notice a
+  second repository that is added after the first command.
 - When a hook cannot start, for example because Python is missing, the call is blocked (`onFailure` in
   `.claude/settings.json`). An old version of Claude Code does not know that word and lets the call through.
 - They see what an agent does. A person at the keyboard, in an editor or another terminal, is not
