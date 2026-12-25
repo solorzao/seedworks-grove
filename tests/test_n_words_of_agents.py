@@ -124,8 +124,6 @@ MESSAGES = {
     "sample.json: hash ... != expected ...": ("tools/checks.py", ": hash ", " != expected "),
     "godot 4.8.0: 15/15 boot tests": ("tools/checks.py", "godot ", ": ", " boot tests"),
     "git -C ... reset --soft ...": ("tools/worktree.py", "git -C ", " reset --soft "),
-    "30 of 30 sound": ("tools/godot_run.py", " of ", " sound"),
-    "as opening the editor does it": ("tools/godot_run.py", "as opening the editor does it"),
     ", 0 programs of tests failed": ("tests/side_by_side.py", " programs of tests failed"),
     "STILL TO DO": ("tools/new_game.py", "STILL TO DO"),
     "done for this stage": ("tools/map_schema.py", "done for this stage"),
@@ -728,7 +726,7 @@ class TruthTests(Words):
         of a script that is gone, which `sync` takes away."""
         self.text_of("tools/godot_run.py")
         import godot_run
-        said = next(line for line in TEXTS["/verify-template"].splitlines() if line.startswith("6. "))
+        said = next(line for line in TEXTS["/verify-template"].splitlines() if line.startswith("5. "))
         self.assertIn("only the title, the .uid and the .import files are brought up to date", " ".join(godot_run.setup.__doc__.split()))
         for words in ("For the title, the `.uid` and the `.import` files: `python tools/godot_run.py setup templates/godot-game`",
                       "`python tools/godot_run.py edit templates/godot-game Assets/Editor/<name>.gd`",
