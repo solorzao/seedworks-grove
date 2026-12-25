@@ -1596,15 +1596,14 @@ class GodotRunTests(TempFolder):
     def test_an_old_results_file_is_left_in_place(self):
         # The test ends at once with exit code 0, and the file of an earlier, passing run lies where the new one belongs.
         self.change("Assets/Tests/BootTest.cs", "            RunAll();\n", "            Quit(0);\n")
-        work = self.tmp / "work"
+        work, really = self.tmp / "work", checks.tempfile.mkdtemp
         work.mkdir()
         (work / "results.json").write_text(
             '{"run": "0123456789abcdef0123456789abcdef", "total": 1, "passed": 1, "tests": [{"name": "a", "passed": true, "message": ""}]}', encoding="utf-8")
-        make = tempfile.mkdtemp
 
-        def mkdtemp(*args, **more):  # the import makes a temporary folder too, and takes it away again
-            return str(work) if more == {"prefix": "studio-godot-"} else make(*args, **more)
-        with mock.patch.object(checks.tempfile, "mkdtemp", mkdtemp):
+        def the_folder_of_the_check(suffix=None, prefix=None, folder=None):  # every other temporary folder is a real one
+            return str(work) if prefix == "studio-godot-" else really(suffix, prefix, folder)
+        with mock.patch.object(checks.tempfile, "mkdtemp", the_folder_of_the_check):
             self.caught("the results file is of another run")
 
     # ---- setup
