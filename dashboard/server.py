@@ -21,8 +21,11 @@ Routes:
   POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided
   POST /api/request   {project, request, decision, seen} -> runs `tools/request.py approve`
                       or `reject` and passes on what the tool says
-`seen` is the fingerprint that came with the item the person read. Both answer 409, and decide
-nothing, when the gate or the request says something else by now.
+`seen` is the fingerprint that came with the item the person read, and nothing is decided without
+it. Both answer 409, and decide nothing, when the gate or the request says something else by now.
+/api/state and /api/events leave out the tool calls from more than six hours ago, as the page does:
+in time they are nearly the whole log. What /api/ answers to a GET goes to this server's own page and
+to programs on this computer, not to a page from anywhere else.
 """
 import argparse
 import json
@@ -46,6 +49,7 @@ import studio_events  # noqa: E402
 import studio_view  # noqa: E402
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
+LISTENS_ON = ("127.0.0.1", "localhost", "0.0.0.0")  # what --host may say
 SLUG_RE = studio_view.SLUG_RE
 MAX_BODY = 16 * 1024
 REQUEST_DECISIONS = ("approve", "reject")
@@ -74,13 +78,23 @@ def _finish(proc):
         _deciding.release()
 
 
-# A gate decision looks at the gate and then writes. One at a time, or two at the same instant would both count.
-_gate_deciding = threading.Lock()
 GATE_CHANGED = "Nothing was decided. What this gate shows has changed since you read it. Look at it again, then decide."
 GATE_GONE = "Nothing was decided. This gate is not waiting for a decision any more."
 
 
-def decide_request(game_dir, rid, decision, seen=None):
+def _one_gate_at_a_time():
+    """Hold this while a gate is looked at and the decision is written, or two at the same instant would both count.
+
+    A file (records.locked), because the other one can be a second server on the same studio. It lies beside the log's
+    second copy, where git passes over it. Raises records.Busy when the turn does not come.
+    """
+    kept, copy, _ = factory_common.log_files()
+    beside = copy or kept
+    beside.parent.mkdir(parents=True, exist_ok=True)
+    return records.locked(beside.with_name("gates"))
+
+
+def decide_request(game_dir, rid, decision, seen):
     """Run `request.py approve|reject` as the person. Returns (HTTP status, the answer).
 
     `seen` is the version of the request that the person read; the tool refuses any other.
@@ -99,7 +113,7 @@ def decide_request(game_dir, rid, decision, seen=None):
                STUDIO_ROOT=str(factory_common.studio_root()), PYTHONIOENCODING="utf-8")
     try:
         proc = subprocess.Popen(
-            [sys.executable, str(TOOLS / "request.py"), decision, "--project-dir", str(game_dir), rid] + (["--expect", seen] if seen else []),
+            [sys.executable, str(TOOLS / "request.py"), decision, "--project-dir", str(game_dir), rid, "--expect", seen],
             env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), start_new_session=os.name != "nt")
     except OSError as e:
@@ -121,6 +135,11 @@ def decide_request(game_dir, rid, decision, seen=None):
         return 409, {"ok": False, "reason": err}
     last = (err or out or "no message").splitlines()[-1]
     return 500, {"error": "tools/request.py stopped with an error: %s" % last}
+
+
+def _as_json(obj, **how):
+    # ASCII only, so half a character (a lone surrogate) in a title or a note cannot stop the answer
+    return json.dumps(obj, **how).encode("ascii")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -147,8 +166,7 @@ class Handler(BaseHTTPRequestHandler):
         super().end_headers()
 
     def _json(self, code, obj):
-        # ASCII only, so half a character (a lone surrogate) in a title or a note cannot stop the answer
-        self._send(code, json.dumps(obj).encode("ascii"))
+        self._send(code, _as_json(obj))
 
     def _local_ok(self):
         """True when the call is for this computer and comes from this server's own page, or from no page.
@@ -161,50 +179,67 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         return origin is None or origin.strip().lower() == "http://" + host.strip().lower()
 
+    def _for_us(self):
+        """False when a browser says that a page from somewhere else asks. Such a page gets no answer to read, but it could
+        make this computer work: an image with the address of a route is enough. Another port of this computer is
+        "same-site" there, and it is another page too."""
+        return self.headers.get("Sec-Fetch-Site", "none").strip().lower() in ("same-origin", "none")
+
+    def _address(self):
+        try:
+            return urlsplit(self.path)
+        except ValueError:  # such as http://[
+            return urlsplit("/no-address")
+
     # -- GET
     def do_GET(self):
         if not self._local_ok():
             return self._json(403, {"error": "forbidden host"})
-        parts = urlsplit(self.path)
-        path = parts.path
-        if path == "/api/state":
-            return self._json(200, studio_events.state(studio_events.read_events()))
-        if path == "/api/studio":
-            try:
-                code, body = 200, json.dumps(studio_view.build(), allow_nan=False).encode("ascii")
-            except Exception as e:  # noqa: BLE001  (the page says so and asks again; the server goes on)
-                code, body = 500, json.dumps({"error": "the studio could not be read: %s: %s"
-                                              % (type(e).__name__, e)}).encode("ascii")
-            return self._send(code, body)
-        if path == "/api/events":
-            try:
-                limit = int(parse_qs(parts.query).get("limit", ["100"])[0])
-            except ValueError:
-                return self._json(400, {"error": "bad limit"})
-            limit = max(1, min(limit, 1000))
-            events = studio_events.read_events()
-            return self._json(200, {"events": list(reversed(events[-limit:]))})
-        return self._static(path)
+        parts = self._address()
+        if parts.path.startswith("/api/") and not self._for_us():
+            return self._json(403, {"error": "forbidden origin"})
+        what = "the studio could not be read" if parts.path == "/api/studio" else "the server had a problem"
+        try:
+            answer = self._read(parts)
+        except Exception as e:  # noqa: BLE001  (the page says so and asks again; the server goes on, and its window stays quiet)
+            answer = 500, _as_json({"error": "%s: %s: %s" % (what, type(e).__name__, e)})
+        return self._send(*answer)
 
     do_HEAD = do_GET
 
+    def _read(self, parts):
+        """The answer to a GET: what _send takes."""
+        if parts.path == "/api/studio":
+            return 200, _as_json(studio_view.build(), allow_nan=False)
+        if parts.path == "/api/state":
+            return 200, _as_json(studio_events.state(studio_view.sound_events()))
+        if parts.path == "/api/events":
+            try:
+                limit = int(parse_qs(parts.query).get("limit", ["100"])[0])
+            except ValueError:
+                return 400, _as_json({"error": "bad limit"})
+            limit = max(1, min(limit, 1000))
+            return 200, _as_json({"events": studio_view.sound_events()[:-limit - 1:-1]})
+        return self._static(parts.path)
+
     def _static(self, path):
+        missing = 404, _as_json({"error": "not found"})
         if path in ("", "/"):
             path = "/index.html"
         if "\x00" in path or "\\" in path:
-            return self._json(404, {"error": "not found"})
-        rel = path.lstrip("/")
+            return missing
         try:
-            target = (STATIC / rel).resolve()
+            target = (STATIC / path.lstrip("/")).resolve()
             target.relative_to(STATIC.resolve())
-        except (ValueError, OSError):
-            return self._json(404, {"error": "not found"})
-        if not target.is_file():
-            return self._json(404, {"error": "not found"})
+            if not target.is_file():
+                return missing
+            body = target.read_bytes()
+        except (ValueError, OSError):  # OSError: a name longer than a file's may be, too
+            return missing
         ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
             ctype += "; charset=utf-8"
-        self._send(200, target.read_bytes(), ctype)
+        return 200, body, ctype
 
     def _drain_body(self):
         """Read and discard a refused request's body (bounded), then close.
@@ -227,7 +262,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_ok():
             self._drain_body()
             return self._json(403, {"error": "forbidden origin"})
-        route = {"/api/gate": self._gate, "/api/request": self._request}.get(urlsplit(self.path).path)
+        route = {"/api/gate": self._gate, "/api/request": self._request}.get(self._address().path)
         if route is None:
             self._drain_body()
             return self._json(404, {"error": "not found"})
@@ -239,8 +274,12 @@ class Handler(BaseHTTPRequestHandler):
         if length <= 0 or length > MAX_BODY:
             self._drain_body()
             return self._json(400, {"error": "bad body size"})
+        raw = self.rfile.read(length)
+        if len(raw) < length:  # whoever sent it was cut off: what is there may be whole by chance, and is not all of it
+            self.close_connection = True
+            return self._json(400, {"error": "the body ended too early"})
         try:
-            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            body = json.loads(raw.decode("utf-8"))
         except (ValueError, UnicodeDecodeError, RecursionError):
             return self._json(400, {"error": "invalid JSON"})
         if not isinstance(body, dict):
@@ -262,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
         if decision not in REQUEST_DECISIONS:
             return 400, {"error": "invalid decision"}
         seen = body.get("seen")
-        if seen is not None and not records.is_fingerprint(seen):
+        if not records.is_fingerprint(seen):
             return 400, {"error": "invalid seen"}
         game_dir = studio_view.game_dir(project)
         if game_dir is None:
@@ -289,20 +328,22 @@ class Handler(BaseHTTPRequestHandler):
         except UnicodeEncodeError:  # half a character: the log could not hold it
             return 400, {"error": "invalid note"}
         seen = body.get("seen")
-        if seen is not None and not records.is_fingerprint(seen):
+        if not records.is_fingerprint(seen):  # the click counts for what the person read, and for nothing else
             return 400, {"error": "invalid seen"}
         summary = "Human %s: %s gate" % (
             {"approve": "approved", "reject": "rejected", "kill": "killed"}[decision], gate)
         if note.strip():
             summary += " (%s)" % note.strip()
-        with _gate_deciding:
-            if seen is not None:  # the page always sends it: the click counts for what the person read, and for nothing else
+        try:
+            with _one_gate_at_a_time():
                 now = [w["seen"] for w in studio_view.build()["waiting"] if (w["kind"], w["game"], w["id"]) == ("gate", project, gate)]
                 if now != [seen]:
                     return 409, {"ok": False, "reason": GATE_CHANGED if now else GATE_GONE}
-            ev = studio_events.emit(
-                "gate.decided", summary, project=project, actor="human", control="C19",
-                status="info", data={"gate": gate, "decision": decision, "note": note})
+                ev = studio_events.emit(
+                    "gate.decided", summary, project=project, actor="human", control="C19",
+                    status="info", data={"gate": gate, "decision": decision, "note": note})
+        except records.Busy as e:
+            return 503, {"error": "another decision was being written the whole time, so this one was not (%s)" % e}
         return 200, {"ok": True, "event": ev}
 
 
@@ -340,6 +381,11 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args(argv)
+    if not 0 <= args.port <= 65535:
+        raise SystemExit("Port %d cannot be used: the highest one is 65535. Give --port another number, or leave it out." % args.port)
+    if args.host not in LISTENS_ON:
+        raise SystemExit("--host %s cannot be used: this server answers only the computer it runs on, whatever it listens on. Leave "
+                         "--host out, and open http://127.0.0.1:%d/" % (args.host, args.port))
     try:
         sys.stdout.reconfigure(errors="backslashreplace")  # a folder name it cannot show must not stop the server
     except (AttributeError, ValueError, OSError):

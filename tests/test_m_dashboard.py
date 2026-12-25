@@ -4,9 +4,11 @@ A real server on a free port, temp dirs only.
 import http.client
 import json
 import os
+import socket
 import sys
 import threading
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -16,6 +18,7 @@ sys.path.insert(0, str(REPO / "dashboard"))
 sys.path.insert(0, str(REPO / "tests"))
 
 from test_m_studio_view import DEEP, ViewBase  # noqa: E402
+import records  # noqa: E402
 import request as request_tool  # noqa: E402
 import server  # noqa: E402
 import studio_view  # noqa: E402
@@ -45,8 +48,10 @@ class RouteBase(ViewBase):
         return got.status, got.headers, raw
 
     def decide(self, rid, decision="approve", project="demo", seen=None, **headers):
-        body = dict({"project": project, "request": rid, "decision": decision}, **({} if seen is None else {"seen": seen}))
-        status, _, raw = self.ask("POST", "/api/request", body, headers)
+        """seen: what the page has for the request as it is now, when it is not given."""
+        if seen is None:
+            seen = records.fingerprint(self.read(rid)) if self.path(rid).is_file() else "0" * 64
+        status, _, raw = self.ask("POST", "/api/request", {"project": project, "request": rid, "decision": decision, "seen": seen}, headers)
         return status, json.loads(raw)
 
 
@@ -82,6 +87,43 @@ class TestStudioRoute(RouteBase):
         self.assertEqual((status, json.loads(raw)), (500, {"error": "the studio could not be read: RuntimeError: boom"}))
         with mock.patch.object(studio_view, "build", return_value={"n": float("nan")}):  # which is no JSON for a browser
             self.assertEqual(self.ask("GET", "/api/studio")[0], 500)
+
+    def test_every_get_is_answered_and_the_window_stays_quiet(self):
+        """A name longer than a file's may be, and a line in which the game is a list, broke the answer off, with a page of
+        Python in the person's window."""
+        self.events.write_text(json.dumps({"ts": "2026-12-21T00:00:00Z", "project": ["demo"], "actor": "human", "type": "note"}) + "\n",
+                               encoding="utf-8")
+        with mock.patch.object(server.ThreadingHTTPServer, "handle_error") as said:  # what writes into the window
+            for path, status in (("/" + "a" * 5000, 404), ("/api/state", 200), ("/api/events", 200)):
+                self.assertEqual(self.ask("GET", path)[0], status, path[:20])
+            for line in (b"GET http://[ HTTP/1.0", b"POST http://[ HTTP/1.0"):  # no address at all
+                with socket.create_connection(("127.0.0.1", self.srv.server_address[1]), timeout=60) as plain:
+                    plain.sendall(line + b"\r\nHost: localhost\r\n\r\n")
+                    self.assertIn(b" 404 ", plain.recv(100).split(b"\r\n")[0], line)
+            with mock.patch.object(server.studio_events, "state", side_effect=RuntimeError("boom")):
+                status, _, raw = self.ask("GET", "/api/state")
+        self.assertEqual((status, json.loads(raw)), (500, {"error": "the server had a problem: RuntimeError: boom"}))
+        self.assertEqual(said.call_count, 0)
+
+    def test_a_page_from_somewhere_else_makes_the_server_read_nothing(self):
+        """An image with the address of a route was enough. Another port of this computer is "same-site" to a browser."""
+        routes = ("/api/studio", "/api/state", "/api/events")
+        with mock.patch.object(server.studio_events, "read_log", wraps=server.studio_events.read_log) as read:
+            for site in ("cross-site", "same-site", "anything"):
+                self.assertEqual([self.ask("GET", path, headers={"Sec-Fetch-Site": site})[0] for path in routes], [403] * 3, site)
+            self.assertEqual(read.call_count, 0)
+            for headers in ({"Sec-Fetch-Site": "same-origin"}, {"Sec-Fetch-Site": "none"}, {}):  # the page, an address typed in, a program
+                self.assertEqual([self.ask("GET", path, headers=headers)[0] for path in routes], [200] * 3, headers)
+            self.assertEqual(read.call_count, 1)  # and all three have the one reading
+        self.assertEqual(self.ask("GET", "/", headers={"Sec-Fetch-Site": "cross-site"})[0], 200)  # a link to the page opens it
+
+    def test_the_other_two_routes_leave_out_the_old_tool_calls_too(self):
+        """They are nearly the whole trace: with 200 MB of it each answer took a gigabyte of memory."""
+        for ts, summary in (("2020-01-01T00:00:00Z", "long ago"), ("2999-01-01T00:00:00Z", "of late")):
+            with open(self.events, "a", encoding="utf-8") as log:
+                log.write(json.dumps({"ts": ts, "project": "demo", "actor": "builder", "type": "tool.used", "summary": summary}) + "\n")
+        for path, field in (("/api/events", "events"), ("/api/state", "recent")):
+            self.assertEqual([e["summary"] for e in json.loads(self.ask("GET", path)[2])[field]], ["of late"])
 
     def test_a_page_that_went_away_leaves_nothing_in_the_window(self):
         with mock.patch.object(server.ThreadingHTTPServer, "handle_error") as said:
@@ -189,7 +231,8 @@ class TestRequestRoute(RouteBase):
                               ({"project": "studio"}, "invalid project"), ({"request": "R-1/.."}, "invalid request"),
                               ({"request": ["R-0001"]}, "invalid request"), ({"request": "--help"}, "invalid request"),
                               ({"decision": "kill"}, "invalid decision"), ({"decision": ["approve"]}, "invalid decision"),
-                              ({"seen": ""}, "invalid seen"), ({"seen": "--help"}, "invalid seen"), ({"seen": 5}, "invalid seen")):
+                              ({"seen": ""}, "invalid seen"), ({"seen": "--help"}, "invalid seen"), ({"seen": 5}, "invalid seen"),
+                              ({}, "invalid seen")):  # a click says what it was made on
             status, _, raw = self.ask("POST", "/api/request", dict(good, **change))
             self.assertEqual((status, json.loads(raw)), (400, {"error": error}), change)
         self.assertEqual(self.ask("POST", "/api/request", b"{")[0], 400)
@@ -260,8 +303,9 @@ class TestGateRoute(RouteBase):
     def test_the_log_keeps_whose_decision_it_was_and_the_note(self):
         for decision, word in (("approve", "approved"), ("reject", "rejected"), ("kill", "killed")):
             said = {"gate": "slice", "decision": decision, "note": "Too slow."}
+            self.gate("slice")
             with mock.patch.dict(os.environ, STARTED):
-                self.assertEqual(self.ask("POST", "/api/gate", dict(said, project="demo"))[0], 200)
+                self.assertEqual(self.ask("POST", "/api/gate", dict(said, project="demo", seen=self.build()["waiting"][0]["seen"]))[0], 200)
             self.assertEqual({k: self.log()[-1][k] for k in ("type", "project", "actor", "ticket", "summary", "data")},
                              {"type": "gate.decided", "project": "demo", "actor": "human", "ticket": None,
                               "summary": "Human %s: slice gate (Too slow.)" % word, "data": said})
@@ -292,12 +336,52 @@ class TestGateRoute(RouteBase):
         self.assertIn({"ok": False, "reason": server.GATE_GONE}, [body for _, body in got])
         self.assertEqual(len(self.events_of("gate.decided")), 1)
 
+    def test_a_second_server_on_the_same_studio_waits_for_its_turn(self):
+        """Two of them on two ports: "approve" on one and "stop the game" on the other at the same moment both counted."""
+        self.gate("concept")
+        shown, got = self.build()["waiting"][0]["seen"], []
+
+        def click():
+            got.append(self.ask("POST", "/api/gate", {"project": "demo", "gate": "concept", "decision": "approve", "seen": shown}))
+        one = threading.Thread(target=click)
+        with server._one_gate_at_a_time():  # as the other server has it while it decides
+            one.start()
+            one.join(0.4)
+            self.assertEqual(got, [])
+            self.gate("concept", "kill")
+        one.join()
+        self.assertEqual([(status, json.loads(raw)) for status, _, raw in got], [(409, {"ok": False, "reason": server.GATE_GONE})])
+        self.assertEqual([e["data"]["decision"] for e in self.events_of("gate.decided")], ["kill"])
+        self.assertEqual([p.name for p in self.events.parent.glob("*.lock")], [])
+        with server._one_gate_at_a_time(), mock.patch.object(records, "LOCK_WAIT", 0.05):
+            click()
+        self.assertEqual(got[-1][0], 503)  # it waited for nothing, and says so
+
+    def test_the_turn_at_a_gate_lies_where_git_passes_over_it(self):
+        del os.environ["STUDIO_EVENTS"]
+        with server._one_gate_at_a_time():
+            self.assertEqual([str(p.relative_to(self.root)) for p in self.root.rglob("*.lock")], [os.path.join(".studio", "gates.lock")])
+
+    def test_a_gate_that_a_clock_ahead_asked_for_is_decided_with_one_click(self):
+        """The decision has a time after that of the question, whatever the clock says. By the clock's it would not count."""
+        ahead = (datetime.now(timezone.utc) + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        with mock.patch.object(server.factory_common, "_now", return_value=ahead):
+            self.gate("concept")
+        body = {"project": "demo", "gate": "concept", "decision": "approve", "seen": self.build()["waiting"][0]["seen"]}
+        self.assertEqual([self.ask("POST", "/api/gate", body)[0] for _ in range(2)], [200, 409])
+        got = self.build()
+        self.assertEqual((got["waiting"], got["games"][0]["stage_now"]), ([], "slice"))
+
     def test_a_gate_that_is_shown_by_something_else_is_refused(self):
         self.gate("concept")
-        for seen in ("", "--help", 5, ["a"], "0" * 63, "G" * 64):
-            status, _, raw = self.ask("POST", "/api/gate", {"project": "demo", "gate": "concept", "decision": "approve", "seen": seen})
-            self.assertEqual((status, json.loads(raw)), (400, {"error": "invalid seen"}), seen)
+        for more in [{"seen": seen} for seen in ("", "--help", 5, ["a"], "0" * 63, "G" * 64, None)] + [{}]:
+            status, _, raw = self.ask("POST", "/api/gate", dict({"project": "demo", "gate": "concept", "decision": "approve"}, **more))
+            self.assertEqual((status, json.loads(raw)), (400, {"error": "invalid seen"}), more)
         self.assertEqual(self.events_of("gate.decided"), [])
+
+    def test_a_gate_that_nobody_asked_for_is_not_decided(self):
+        status, _, raw = self.ask("POST", "/api/gate", {"project": "demo", "gate": "concept", "decision": "approve", "seen": "0" * 64})
+        self.assertEqual((status, json.loads(raw), self.log()), (409, {"ok": False, "reason": server.GATE_GONE}, []))
 
     def test_half_a_character_in_a_note_is_refused_and_not_logged(self):
         status, _, raw = self.ask("POST", "/api/gate", {"project": "demo", "gate": "slice", "decision": "approve", "note": "\ud83d"})
@@ -319,6 +403,25 @@ class TestPort(RouteBase):
         with self.assertRaises(SystemExit) as stop:
             server.main(["--port", str(port)])
         self.assertIn("Port %d cannot be used" % port, str(stop.exception))
+
+    def test_a_port_that_there_is_not_is_refused_in_plain_words(self):
+        for port in ("65536", "99999", "-5"):
+            with self.assertRaises(SystemExit) as stop:
+                server.main(["--port", port])
+            self.assertRegex(str(stop.exception), r"^Port %s cannot be used: [^\n]+\.$" % port)
+
+    def test_an_address_that_it_would_not_answer_is_refused_at_the_start(self):
+        """It said "Dashboard on http://192.0.2.2:8787/", and nothing ever came from there: it answers this computer alone."""
+        with mock.patch.object(server, "make_server", side_effect=OSError("in use")) as made:
+            for host in ("192.0.2.2", "", "::1", "127.0.0.2", "my-pc"):
+                with self.assertRaises(SystemExit) as stop:
+                    server.main(["--host", host])
+                self.assertIn("--host %s cannot be used" % host, str(stop.exception))
+                self.assertIn("open http://127.0.0.1:8787/", str(stop.exception))
+            self.assertEqual(made.call_count, 0)
+            for host in ("127.0.0.1", "localhost", "0.0.0.0"):
+                self.assertRaises(SystemExit, server.main, ["--host", host])
+                self.assertEqual(made.call_args.args, (host, 8787))
 
     def test_a_server_for_every_address_still_names_one_that_can_be_opened(self):
         with mock.patch.object(server, "make_server") as made:  # Windows opens no 0.0.0.0, and the server does not answer to that name

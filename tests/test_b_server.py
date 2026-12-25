@@ -111,9 +111,14 @@ class TestGet(ServerCase):
 class TestPost(ServerCase):
     GOOD = {"project": "pong-zero", "gate": "slice", "decision": "approve", "note": "ok"}
 
-    def test_good_decision(self):
+    def good(self, **more):
+        """The gate is asked for, and the click brings back what it was shown with."""
         se.emit("gate.requested", "need", project="pong-zero", status="waiting", data={"gate": "slice"})
-        st, _, b = self.req("POST", "/api/gate", self.GOOD)
+        shown = json.loads(self.req("GET", "/api/studio")[2])["waiting"]
+        return dict(self.GOOD, seen=next(w["seen"] for w in shown if w["kind"] == "gate"), **more)
+
+    def test_good_decision(self):
+        st, _, b = self.req("POST", "/api/gate", self.good())
         self.assertEqual(st, 200)
         ev = se.read_events()[-1]
         self.assertEqual(ev["type"], "gate.decided")
@@ -127,7 +132,7 @@ class TestPost(ServerCase):
 
     def test_all_decisions(self):
         for d, want in (("reject", "rejected"), ("kill", "killed")):
-            self.assertEqual(self.req("POST", "/api/gate", dict(self.GOOD, decision=d))[0], 200)
+            self.assertEqual(self.req("POST", "/api/gate", dict(self.good(), decision=d))[0], 200)
             s = se.state(se.read_events())
             self.assertEqual(s["projects"]["pong-zero"]["gates"]["slice"], want)
 
@@ -135,7 +140,8 @@ class TestPost(ServerCase):
         bad = [dict(self.GOOD, decision="maybe"), dict(self.GOOD, gate="alpha"),
                dict(self.GOOD, project=""), dict(self.GOOD, project="../x"),
                dict(self.GOOD, project=5), dict(self.GOOD, note=5),
-               {"gate": "slice", "decision": "approve"}, [1, 2]]
+               {"gate": "slice", "decision": "approve"}, [1, 2],
+               self.GOOD]  # it does not say what the person had read, and nobody asked for this gate
         for b in bad:
             self.assertEqual(self.req("POST", "/api/gate", b)[0], 400, b)
         self.assertEqual(self.req("POST", "/api/gate", b"{not json")[0], 400)
@@ -143,13 +149,15 @@ class TestPost(ServerCase):
         self.assertEqual(se.read_events(), [])
 
     def test_origin_rejected(self):
-        st, _, _ = self.req("POST", "/api/gate", self.GOOD, headers={"Origin": "http://evil.example.com"})
+        good = self.good()
+        st, _, _ = self.req("POST", "/api/gate", good, headers={"Origin": "http://evil.example.com"})
         self.assertEqual(st, 403)
-        st, _, _ = self.req("POST", "/api/gate", self.GOOD, headers={"Host": "evil.example.com"})
+        st, _, _ = self.req("POST", "/api/gate", good, headers={"Host": "evil.example.com"})
         self.assertEqual(st, 403)
-        st, _, _ = self.req("POST", "/api/gate", self.GOOD, headers={"Origin": "http://127.0.0.1:%d" % self.port})
-        self.assertEqual(st, 200)
         self.assertEqual(len(se.read_events()), 1)
+        st, _, _ = self.req("POST", "/api/gate", good, headers={"Origin": "http://127.0.0.1:%d" % self.port})
+        self.assertEqual(st, 200)
+        self.assertEqual(len(se.read_events()), 2)
 
     def test_unknown_post_route(self):
         self.assertEqual(self.req("POST", "/api/other", self.GOOD)[0], 404)
@@ -189,7 +197,13 @@ class TestRefusedPostReadsTheBody(unittest.TestCase):
     def test_a_body_that_is_used_is_read_once(self):
         with tempfile.TemporaryDirectory() as d, \
                 unittest.mock.patch.dict(os.environ, {"STUDIO_EVENTS": str(Path(d) / "events.jsonl")}):
-            self.assertEqual(self.post("/api/gate"), (200, len(self.BODY), False))
+            se.emit("gate.requested", "need", project="pong-zero", status="waiting", data={"gate": "slice"})
+            seen = next(w["seen"] for w in server.studio_view.build()["waiting"] if w["kind"] == "gate")
+            body = json.dumps(dict(TestPost.GOOD, seen=seen)).encode("utf-8")
+            # fewer bytes than it said: whoever sent it was cut off, and nothing is decided by what came
+            self.assertEqual(self.post("/api/gate", length=str(len(body) + 1), body=body), (400, len(body), True))
+            self.assertEqual([e["type"] for e in se.read_events()], ["gate.requested"])
+            self.assertEqual(self.post("/api/gate", body=body), (200, len(body), False))
             self.assertEqual(self.post("/api/gate", body=b"{not json")[:2], (400, 9))
 
 
