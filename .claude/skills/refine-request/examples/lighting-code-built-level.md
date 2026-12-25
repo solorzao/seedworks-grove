@@ -87,8 +87,8 @@ it look like it sits above the table.
 - What it costs: medium. Each lamp is worked out again every frame for everything it touches,
   so more lamps means a slower game. On an old laptop I would cap it at two lamps.
 - What it will not do: it will not light everything evenly; the table gets darker away from
-  the lamps. Your table is almost black now, and a shadow cannot be seen on that, so it gets
-  a lighter colour as part of this.
+  the lamps. Your table is almost black now, and a shadow hardly shows on that, so it gets a
+  lighter colour as part of this.
 
 What I ruled out, and why:
 
