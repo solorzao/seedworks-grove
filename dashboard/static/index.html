@@ -869,7 +869,7 @@ function showConnection(trouble, again) {
   box.classList.toggle("lost", !live);
   // The command stands last: words after it would be typed along with it. On another port it would start a server that this page never asks.
   const words = live ? el("span", "", "Live, updated " + asOf.toLocaleTimeString("en-GB")) : el("span", "f", trouble, asOf ? " This page is as of " + when(asOf) + "." : "",
-    !again ? "" : location.port === "8787" ? [" " + again + " in a terminal in the studio folder: ", el("code", "", "python dashboard/server.py")]
+    !again ? "" : location.port === "8788" ? [" " + again + " in a terminal in the studio folder: ", el("code", "", "python dashboard/server.py")]
       : " " + again + ", the way it was started before.");
   if (lost && !live && box.lastChild.textContent === words.textContent) return;  // drawn again, the command would not stay selected
   box.replaceChildren(live ? icon("i-check") : icon("i-warn", 16), words);

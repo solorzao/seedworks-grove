@@ -411,28 +411,28 @@ class TestPort(RouteBase):
             self.assertRegex(str(stop.exception), r"^Port %s cannot be used: [^\n]+\.$" % port)
 
     def test_an_address_that_it_would_not_answer_is_refused_at_the_start(self):
-        """It said "Dashboard on http://192.0.2.2:8787/", and nothing ever came from there: it answers this computer alone."""
+        """It said "Dashboard on http://192.0.2.2:8788/", and nothing ever came from there: it answers this computer alone."""
         with mock.patch.object(server, "make_server", side_effect=OSError("in use")) as made:
             for host in ("192.0.2.2", "", "::1", "127.0.0.2", "my-pc"):
                 with self.assertRaises(SystemExit) as stop:
                     server.main(["--host", host])
                 self.assertIn("--host %s cannot be used" % host, str(stop.exception))
-                self.assertIn("open http://127.0.0.1:8787/", str(stop.exception))
+                self.assertIn("open http://127.0.0.1:8788/", str(stop.exception))
             self.assertEqual(made.call_count, 0)
             for host in ("127.0.0.1", "localhost", "0.0.0.0"):
                 self.assertRaises(SystemExit, server.main, ["--host", host])
-                self.assertEqual(made.call_args.args, (host, 8787))
+                self.assertEqual(made.call_args.args, (host, 8788))
 
     def test_a_server_for_every_address_still_names_one_that_can_be_opened(self):
         with mock.patch.object(server, "make_server") as made:  # Windows opens no 0.0.0.0, and the server does not answer to that name
-            made.return_value.server_address = ("0.0.0.0", 8787)
+            made.return_value.server_address = ("0.0.0.0", 8788)
             _, started, _ = self.call(server.main, ["--host", "0.0.0.0"])
             made.side_effect = OSError("in use")
             with self.assertRaises(SystemExit) as stop:
                 server.main(["--host", "0.0.0.0"])
-        self.assertEqual(made.call_args.args, ("0.0.0.0", 8787))  # only the words change
+        self.assertEqual(made.call_args.args, ("0.0.0.0", 8788))  # only the words change
         for said in (started, str(stop.exception)):
-            self.assertIn(" http://127.0.0.1:8787/", said)
+            self.assertIn(" http://127.0.0.1:8788/", said)
 
     def test_a_folder_name_the_window_cannot_show_does_not_stop_the_server(self):
         with open(self.tmp / "window", "w", encoding="ascii") as window, mock.patch.object(sys, "stdout", window), \
@@ -449,7 +449,7 @@ class TestPort(RouteBase):
             self.assertRaises(SystemExit, server.main, [])
             self.assertEqual((server.studio_events.log_path(), server.studio_events.trace_path()),
                              (REPO / "log" / "events.jsonl", REPO / ".studio" / "trace.jsonl"))
-        self.assertEqual(made.call_args.args, ("127.0.0.1", 8787))
+        self.assertEqual(made.call_args.args, ("127.0.0.1", 8788))
 
     @unittest.skipUnless(os.name == "nt", "only Windows lets two such servers share a port")
     def test_a_server_for_every_address_does_not_start_beside_this_one(self):

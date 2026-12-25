@@ -176,7 +176,7 @@ class TestRefusedPostReadsTheBody(unittest.TestCase):
         h = server.Handler.__new__(server.Handler)
         h.command, h.path, h.request_version, h.requestline = "POST", path, "HTTP/1.1", "POST %s HTTP/1.1" % path
         h.close_connection = False
-        h.headers = {"Host": "127.0.0.1:8787", "Content-Length": str(len(body)) if length is None else length}
+        h.headers = {"Host": "127.0.0.1:8788", "Content-Length": str(len(body)) if length is None else length}
         h.rfile, h.wfile = io.BytesIO(body), io.BytesIO()
         h.do_POST()
         status = int(h.wfile.getvalue().split(b" ", 2)[1])

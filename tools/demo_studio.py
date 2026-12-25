@@ -8,7 +8,7 @@ Principle: P5 (everything leaves evidence) as demo data.
   python tools/demo_studio.py --out C:\\temp\\demo --hostile    and one game full of awkward text
 
 It prints the two lines that start the dashboard on it, on a port of its own (PORT), so a real
-dashboard that is open on 8787 is never taken for the pretend one. The games:
+dashboard that is open on 8788 is never taken for the pretend one. The games:
 
   block-drop    half way: marks on the map, a request in every status, tickets in every
                 stage, two builders at work, one agent that was cut off, experiments,

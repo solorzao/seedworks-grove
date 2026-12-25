@@ -48,7 +48,7 @@ class TestDemoStudio(unittest.TestCase):
     def test_the_full_studio_shows_every_state(self):
         said = self.make()
         self.assertIn("server.py\" --port %d" % demo_studio.PORT, said)
-        self.assertNotEqual(demo_studio.PORT, 8787, "8787 is the real dashboard's")
+        self.assertNotEqual(demo_studio.PORT, 8788, "8788 is the real dashboard's")
         root = self.tmp / "demo"  # without these three settings the server would show the real studio, and decide there
         self.assertIn('$env:STUDIO_ROOT = "%s"; $env:STUDIO_EVENTS = "%s"; $env:STUDIO_TRACE = "%s"\n'
                       % (root, root / "log" / "events.jsonl", root / ".studio" / "trace.jsonl"), said)

@@ -10,7 +10,7 @@ agent's call would be logged as the person's decision. The server cannot tell th
 two apart. hooks/shell_guard.py stops an agent's command that calls them; for what
 it does not see, this is a written rule (CONTROLS.md C19 and C25, .claude/agents/).
 
-Usage: python dashboard/server.py [--port 8787] [--host 127.0.0.1]
+Usage: python dashboard/server.py [--port 8788] [--host 127.0.0.1]
 
 Routes:
   GET  /              dashboard/static/index.html
@@ -372,13 +372,13 @@ class Server(ThreadingHTTPServer):
         return client_address[0].startswith("127.")
 
 
-def make_server(host="127.0.0.1", port=8787):
+def make_server(host="127.0.0.1", port=8788):
     return Server((host, port), Handler)
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Seedworks Grove dashboard")
-    ap.add_argument("--port", type=int, default=8787)
+    ap.add_argument("--port", type=int, default=8788)
     ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args(argv)
     if not 0 <= args.port <= 65535:
