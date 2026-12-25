@@ -2148,6 +2148,19 @@ func _initialize() -> void:
         self.assertEqual(pictures[0], pictures[1])
         self.assertNotEqual(pictures[0], pictures[2])
 
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
+    def test_the_template_passes_in_a_window_too(self):
+        """checks.py has no window, and so it never sees the picture that belongs to a bug report."""
+        made, results = self.tmp / "made", self.tmp / "results.json"
+        self.assertIsNone(godot_run.prepare(os.environ["GODOT_BIN"], self.game, made))
+        went = subprocess.run([shutil.which("xvfb-run"), "-a", "-s", "-screen 0 1920x1080x24", os.environ["GODOT_BIN"], "--path", str(made), "--audio-driver", "Dummy",
+                               "--rendering-method", "gl_compatibility", "--script", "res://Assets/Tests/BootTest.cs", "--", "--run=1", "--results=" + str(results)],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+        self.assertTrue(results.is_file(), went.stdout[-2000:] + went.stderr[-2000:])
+        told = json.loads(results.read_text(encoding="utf-8"))
+        self.assertEqual([(t["name"], t["message"]) for t in told["tests"] if not t["passed"]], [])
+        self.assertEqual((went.returncode, told["passed"]), (0, told["total"]), went.stdout[-2000:])
+
 
 if __name__ == "__main__":
     unittest.main()

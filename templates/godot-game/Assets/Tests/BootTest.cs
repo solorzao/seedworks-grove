@@ -377,7 +377,7 @@ namespace Game.Tests
             GD.Print("printed before the bug report");
             Press(Key.F9, true);
             Press(Key.F9, false);
-            await Frames(1);
+            await Frames(2); // one until the game sees the key, and the end of that one, which draws the picture
             if (window) Root.Size = size / 2; // right behind F9: the picture has to be the one from before
             await Frames(4);
             int tick = _runner.World.Tick;
@@ -481,7 +481,7 @@ namespace Game.Tests
         {
             await Restart("--bugs=" + Path.Combine(_dir, "held"));
             PongGame pong = (PongGame)_runner.World.Sim;
-            foreach (Key held in new[] { Key.Down, Key.S })
+            foreach ((Key held, int way) in new[] { (Key.Down, 1), (Key.W, -1) }) // down and up again: at the edge no key could move it
             {
                 Press(held, true);
                 await Ticks(5, "the game does not tick");
@@ -495,7 +495,7 @@ namespace Game.Tests
                 Check(pong.Paddle1Y == before, held + ", held since before the bug report, moved the paddle from " + before + " to " + pong.Paddle1Y);
                 Press(held, false);
                 await Ticks(2, "the game does not go on");
-                await Moves(pong, held, 1);
+                await Moves(pong, held, way);
             }
         }
 
