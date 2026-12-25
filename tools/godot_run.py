@@ -102,6 +102,9 @@ PICTURE_LIMIT = 120  # seconds for a picture, which takes about 5
 GODOT_NAMES = ("project.godot", "export_presets.cfg", "override.cfg")  # with GODOT_ENDINGS: what only Godot writes (C24).
 GODOT_ENDINGS = (".tscn", ".scn", ".tres", ".res", ".lmbake", ".import", ".uid")  # Keep in step with hooks/protect_tests.py.
 WRITTEN = (".uid", ".import")  # what Godot puts beside a script and beside a picture or a sound
+# For any file x Godot loads what x.remap names, and for a script x also what x.import names, and does not say so: the boot test
+# could be another one. It makes a .remap file only in an exported game, and never an .import file for any of these.
+SWAPS = (".remap", *(ending + ".import" for ending in (".cs", ".gd", ".gdshader", ".gdshaderinc", *GODOT_ENDINGS)))
 SETUP = Path(__file__).resolve().parent / "godot_setup.gd"
 FILES = Path(__file__).resolve().parent / "godot_files.gd"
 LOST = "ERROR: Godot cannot load it"  # what godot_files.gd says of such a file
@@ -467,13 +470,15 @@ def unsynced(game, made):
 
     An import also unpacks the pictures out of a 3D model, every time anew. They are not in the game, so their .import
     files are not missing in it. An .import file from a time when its file was broken counts as missing.
+    Left over is what belongs to a file that is gone, and what Godot does not make (SWAPS); but an addon may come with some.
     """
     here, there = set(_names(game)), set(_names(made))
     mended = {name for name in here & there if _failed(game, name) and not _failed(made, name)}
 
     def beside(names, a_file_of_the_game):
         return sorted(name for name in names if name.endswith(WRITTEN) and (name.rpartition(".")[0] in here) == a_file_of_the_game)
-    return beside(there - here | mended, True), beside(here, False)
+    swaps = {name for name in here if name.lower().endswith(SWAPS) and not name.startswith("addons/")}
+    return beside(there - here | mended, True), sorted({*beside(here, False), *swaps})
 
 
 def _load(godot, made, names, save=False):
@@ -617,9 +622,9 @@ def amiss(godot, game, made):
     """What is wrong with the files of a game that only Godot writes (C8, C24), in one line with the command to run, or None.
     `made` is a prepared copy of the game."""
     missing, left_over = unsynced(game, made)
-    if missing or left_over:
-        said = [_few(missing) + (" is" if len(missing) == 1 else " are") + " missing"] if missing else []
-        said += [_few(left_over) + (" is" if len(left_over) == 1 else " are") + " left over from a file that is gone"] if left_over else []
+    said = [f"{_few(names)} {'is' if len(names) == 1 else 'are'} {what}" for names, what in
+            ((missing, "missing"), (left_over, "left over from a file that is gone, or not made by Godot")) if names]
+    if said:
         return f"{' and '.join(said)}: run `python tools/godot_run.py sync {_shown(game)}`"
     try:
         found = foreign(godot, game, made)
@@ -760,8 +765,8 @@ def setup(game_dir):
 
 
 def sync(game_dir):
-    """Give every new script and asset the .uid or .import file that Godot makes for it, and take those away whose own file is
-    gone. Nothing else is changed. Returns (added, taken away), two lists of names."""
+    """Give every new script and asset the .uid or .import file that Godot makes for it, and take away what is left over
+    (`unsynced`). Nothing else is changed. Returns (added, taken away), two lists of names."""
     game, godot = _game(game_dir, is_set_up=True), _godot()
     with _alone(game), _Work() as work:
         made = work / "game"

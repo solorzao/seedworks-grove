@@ -374,6 +374,13 @@ class NamesTests(TempFolder):
         self.assertEqual(godot_run.unsynced(self.files("game", *here), self.files("made", *made)),
                          (["Assets/model.glb.import", "Assets/new.cs.uid", "Assets/new.png.import"], ["Assets/gone.cs.uid", "Assets/gone.png.import"]))
 
+    def test_what_puts_another_file_in_the_place_of_a_script_or_a_scene_is_left_over(self):
+        # Godot 4.8.0 obeys each of the first three without a word, and with the second or third the boot test is another one.
+        swap = ("Assets/Scenes/Boot.tscn.remap", "Assets/Tests/BootTest.cs.import", "Assets/Tests/BootTest.cs.remap", "Assets/a.tres.import")
+        here = swap + ("Assets/Scenes/Boot.tscn", "Assets/Tests/BootTest.cs", "Assets/Tests/BootTest.cs.uid", "Assets/a.tres", "Assets/a.png", "Assets/a.png.import",
+                       "addons/x/tool.gdc", "addons/x/tool.gd.remap", "remap", "Assets/remap.png", "Assets/remap.png.import")
+        self.assertEqual(godot_run.unsynced(self.files("game", *here), self.files("made", *here)), ([], list(swap)))
+
     def test_a_file_that_was_broken_once_and_one_where_godot_never_looks(self):
         broken = "[remap]\n\nvalid=false\n"
         for folder in ("game", "made"):
@@ -853,7 +860,7 @@ class ForeignTests(TempFolder):
             self.assertIn('`python tools/godot_run.py edit "my game" <script.gd>`', said)
             (self.game / "Assets/Game/Boot.cs").rename(self.game / "Assets/Game/New.cs")
             self.assertEqual(self.ask(godot_run.amiss, imported={"Assets/Game/New.cs.uid": "x"}),
-                             "Assets/Game/New.cs.uid is missing and Assets/Game/Boot.cs.uid is left over from a file that is gone: "
+                             "Assets/Game/New.cs.uid is missing and Assets/Game/Boot.cs.uid is left over from a file that is gone, or not made by Godot: "
                              'run `python tools/godot_run.py sync "my game"`')
             self.assertEqual(godot_run._shown(self.tmp / "games" / "pong"), "games/pong")
             self.assertIn("pong", godot_run._shown(self.tmp.parent / "pong"))
@@ -1582,10 +1589,13 @@ func _initialize() -> void:
         (self.game / "Assets/dot.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>', encoding="utf-8")
         # Godot unpacks the picture of the model beside it and imports that, too. It is not in the game, so nothing of it is missing.
         (self.game / "Assets/model.glb").write_bytes(self.model())
-        self.caught("godot: Assets/Game/View.cs.uid, Assets/dot.svg.import, Assets/model.glb.import are missing and Assets/Game/PongView.cs.uid "
-                    "is left over from a file that is gone: run `python tools/godot_run.py sync ")
-        self.assertEqual(godot_run.sync(self.game),
-                         (["Assets/Game/View.cs.uid", "Assets/dot.svg.import", "Assets/model.glb.import"], ["Assets/Game/PongView.cs.uid"]))
+        # Either of these two makes Godot run another boot test. Godot has made neither.
+        for name in ("BootTest.cs.import", "BootTest.cs.remap"):
+            (self.game / "Assets/Tests" / name).write_text('[remap]\n\npath="res://Assets/Game/View.cs"\n', encoding="utf-8")
+        gone = ["Assets/Game/PongView.cs.uid", "Assets/Tests/BootTest.cs.import", "Assets/Tests/BootTest.cs.remap"]
+        self.caught(f"godot: Assets/Game/View.cs.uid, Assets/dot.svg.import, Assets/model.glb.import are missing and {', '.join(gone)} "
+                    "are left over from a file that is gone, or not made by Godot: run `python tools/godot_run.py sync ")
+        self.assertEqual(godot_run.sync(self.game), (["Assets/Game/View.cs.uid", "Assets/dot.svg.import", "Assets/model.glb.import"], gone))
         self.assertEqual(sorted(p.name for p in (self.game / "Assets").iterdir() if p.is_file()), ["dot.svg", "dot.svg.import", "model.glb", "model.glb.import"])
         self.assertEqual(godot_run.sync(self.game), ([], []))
 
