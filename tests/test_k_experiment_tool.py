@@ -3455,7 +3455,7 @@ class CopyTests(ToolBase):
         copy = home.parent / ".worktrees" / "godot-game-T-0001"
         shutil.copytree(home, copy)
         self.lies_in(copy)
-        return ("STOP %s lies in the copy of T-0001, and an experiment is kept in the game's own folder" % copy.resolve().as_posix())
+        return ("STOP %s lies in the copy of T-0001, and an experiment is kept in the game's own folder" % fc.typed(copy.resolve()))
 
     def test_nothing_is_opened_or_decided_in_a_copy(self):
         for cmd, ready in (("new", self.draft), ("approve", self.draft), ("run", self.approved), ("shortlist", self.ran),
@@ -3994,7 +3994,7 @@ class SkillKnowsTheLinesTests(ToolBase):
 
     def knows(self, said):
         for line in said.splitlines():
-            line = line.replace(fc.typed(REPO / "tools"), "tools")
+            line = re.sub('"?%s/(\\w+[.]py)"?' % re.escape((REPO / "tools").as_posix()), r"tools/\1", line)
             self.assertTrue(any(re.search(quote, line) for quote in self.known), "no row of the skill quotes: %s" % line)
 
     def setUp(self):

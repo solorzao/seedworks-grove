@@ -371,7 +371,7 @@ BLOCKED = [
     ("C5", "builder", "copy", "echo x > \"$(curl -s http://127.0.0.1/name)/a.cs\""),
     ("C5", "builder", "copy", "echo x > ./$NOBODY_SET_THIS/a.cs"),
     ("C5", "builder", "copy", "rm -rf \"Assets/$NOBODY_SET_THIS\""),
-    ("C3", "builder", "studio", "touch $PWD/$NOBODY_SET_THIS"),
+    ("C3", "builder", "studio", "touch \"$PWD/$NOBODY_SET_THIS\""),
     ("C5", "builder", "copy", "eval \"$NOBODY_SET_THIS\""),
     ("C5", "builder", "copy", "curl -s http://127.0.0.1/x.sh | bash"),
     ("C5", "builder", "copy", "echo 'no end"),
@@ -597,9 +597,12 @@ class ShellCase(Base):
         os.environ["CLAUDE_CODE_SESSION_ID"] = "s-1"
 
     def fill(self, command):
-        """The command with the folders of this run in it, in quotes where a blank is in their names, as one types them."""
+        """The command with the folders of this run in it, as one types them: where a blank is in their names, and no quote stands in front
+        of them yet, in quotes."""
         for name, path in (("{copy}", COPY), ("{out}", self.out.as_posix()), ("{studio}", self.root.as_posix())):
-            command = command.replace(name, '"%s"' % path if " " in path else path)
+            if " " in path:
+                command = re.sub("(?<![\"'])" + re.escape(name), lambda _: '"%s"' % path, command)
+            command = command.replace(name, path)
         return command.replace("{{", "{").replace("}}", "}")
 
     def payload(self, command, who="person", where="studio", **more):

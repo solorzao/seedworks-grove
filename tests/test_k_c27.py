@@ -210,10 +210,9 @@ class CommandTests(GameCase):
 
     def test_from_another_folder_both_are_named_whole(self):
         """The game's own folder, say: the tool is not in there, and a command that begins with tools/ would find nothing."""
-        self.assertEqual(self.command_from(self.game, self.game), "python %s apply --project-dir . E-0001"
-                         % (self.tmp / "tools" / "experiment.py").as_posix())
-        self.assertEqual(self.command_from(self.game / "tickets", self.game), "python %s apply --project-dir %s E-0001"
-                         % ((self.tmp / "tools" / "experiment.py").as_posix(), self.game.as_posix()))
+        tool, game = ('"%s"' % p if " " in p else p for p in ((self.tmp / "tools" / "experiment.py").as_posix(), self.game.as_posix()))
+        self.assertEqual(self.command_from(self.game, self.game), "python %s apply --project-dir . E-0001" % tool)
+        self.assertEqual(self.command_from(self.game / "tickets", self.game), "python %s apply --project-dir %s E-0001" % (tool, game))
 
     def test_every_command_in_a_message_can_be_split_as_a_shell_splits_it(self):
         """Taken from the messages themselves, and given to the tools' own parsers: each names a game and an id."""
