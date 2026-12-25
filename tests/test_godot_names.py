@@ -1,11 +1,10 @@
 """Tests for the check that finds Godot's names (C8): tools/godot_names.py and tools/godot_names.cs.
 
-The first four classes run without dotnet. MarkedGameTests builds one copy of the template with the methods of MARKS in it,
-each called Good... or Bad..., and compares what is found with the marks, in both directions. EngineTests runs the same
-methods in the real Godot and counts the names that are made, which proves the marks. ReaderTests breaks the build and the
-folders around the reader. They are skipped when dotnet is not installed, EngineTests also when GODOT_BIN is not set.
+MARKS below is a file of small methods, each called Good... or Bad... by whether it makes a name. BuiltTests puts it into a
+copy of the template, builds that once, and compares what is found with the marks, in both directions. It also runs these
+methods in the real Godot and counts the names that they make, which proves the marks. BuiltTests is skipped when dotnet is
+not installed, and the part with Godot when GODOT_BIN is not set. All other classes need neither.
 """
-import functools
 import json
 import os
 import re
@@ -26,6 +25,7 @@ import godot_names  # noqa: E402
 import godot_run  # noqa: E402
 
 DOTNET = shutil.which("dotnet")
+GODOT = os.environ.get("GODOT_BIN")
 KEPT = 'Keep it in a "static readonly StringName" field.'
 
 
@@ -114,7 +114,7 @@ class TierTests(TempFolder):
         ok, text = self.tier([f"a.cs:{n}: x" for n in range(1, 6)])
         self.assertFalse(ok)
         self.assertIn("5 places make one of Godot's names", text)
-        self.assertTrue(text.endswith("a.cs:1: x | a.cs:2: x | a.cs:3: x"), text)
+        self.assertTrue(text.endswith("a.cs:1: x | a.cs:2: x | a.cs:3: x | all of them: python tools/godot_names.py <game_dir>"), text)
 
     def test_what_cannot_be_known_is_a_fail(self):
         ok, text = self.tier(godot_run.Problem("dotnet not found"))
@@ -179,6 +179,7 @@ namespace Game.Tests
         [Export] public string Title { get; set; } = "title";
         public event Action<StringName> Picked;
         public AnimationPlayer Player;
+        public Wired Partner;
         public Variant Held = "text";
         private StringName _current = Kept;
         private int _count;
@@ -186,44 +187,148 @@ namespace Game.Tests
         // ---- what a game does all the time, with names that are kept
         public void GoodSetName() { Name = Kept; Name = Names.Deep; SetName("a text, and Godot makes the name itself"); }
         public void GoodGetNode() { GetNode(Below); GetNode<Node>(Below); GetNodeOrNull<Node>(Below); HasNode(Below); }
-        public void GoodInput() { if (!InputMap.HasAction(Kept)) InputMap.AddAction(Kept); Input.IsActionPressed(Kept); Input.GetAxis(Kept, Kept); }
-        public void GoodInputEvent() { InputEventAction e = new InputEventAction { Action = Kept }; e.IsActionPressed(Kept); e.IsAction(Kept); e.AsText(); }
-        public void GoodGroups() { AddToGroup(Kept); IsInGroup(Kept); foreach (Node n in GetTree().GetNodesInGroup(Kept)) _count++; }
+        public void GoodInput()
+        {
+            if (!InputMap.HasAction(Kept)) InputMap.AddAction(Kept);
+            Input.IsActionPressed(Kept);
+            Input.GetAxis(Kept, Kept);
+        }
+        public void GoodInputEvent()
+        {
+            InputEventAction e = new InputEventAction { Action = Kept };
+            e.IsActionPressed(Kept);
+            e.IsAction(Kept);
+            e.AsText();
+        }
+        public void GoodGroups()
+        {
+            AddToGroup(Kept);
+            IsInGroup(Kept);
+            foreach (Node n in GetTree().GetNodesInGroup(Kept)) _count++;
+        }
         public void GoodMeta() { SetMeta(Kept, 1); HasMeta(Kept); _count += GetMeta(Kept).AsInt32(); RemoveMeta(Kept); }
-        public void GoodTween() { Tween t = CreateTween(); t.TweenProperty(this, Place, Vector2.One, 0.01); t.TweenCallback(Callable.From(() => _count++)); t.TweenMethod(Callable.From<float>(v => _count++), 0f, 1f, 0.01); t.CustomStep(1); }
+        public void GoodTween()
+        {
+            Tween t = CreateTween();
+            t.TweenProperty(this, Place, Vector2.One, 0.01);
+            t.TweenCallback(Callable.From(() => _count++));
+            t.TweenMethod(Callable.From<float>(v => _count++), 0f, 1f, 0.01);
+            t.CustomStep(1);
+        }
         public void GoodAnimation() { Player.Play(Look); Player.Stop(); Player.HasAnimation(Look); Player.GetAnimation(Look); }
-        public void GoodTheme() { Label l = new Label { Text = "a" }; l.AddThemeColorOverride(Kept, Colors.Red); l.AddThemeFontSizeOverride(Kept, 9); l.Free(); }
-        public void GoodChildren() { foreach (Node n in GetChildren()) _count += n.GetIndex(); GetParent(); GetChild(0); GetViewport(); }
-        public void GoodTexts() { ProjectSettings.GetSetting("application/config/name").AsString(); ResourceLoader.Exists("res://nothing"); OS.HasFeature("editor"); GD.Print("text ", 1, Kept); }
-        public void GoodFile() { using FileAccess f = FileAccess.Open("res://project.godot", FileAccess.ModeFlags.Read); _count += f.GetLine().Length; Tr(Kept); }
+        public void GoodTheme()
+        {
+            Label l = new Label { Text = "a" };
+            l.AddThemeColorOverride(Kept, Colors.Red);
+            l.AddThemeFontSizeOverride(Kept, 9);
+            l.Free();
+        }
+        public void GoodChildren()
+        {
+            foreach (Node n in GetChildren()) _count += n.GetIndex();
+            GetParent();
+            GetChild(0);
+            GetViewport();
+        }
+        public void GoodTexts()
+        {
+            ProjectSettings.GetSetting("application/config/name").AsString();
+            ResourceLoader.Exists("res://nothing");
+            OS.HasFeature("editor");
+            GD.Print("text ", 1, Kept);
+            Tr(Kept);
+            using FileAccess f = FileAccess.Open("res://project.godot", FileAccess.ModeFlags.Read);
+            _count += f.GetLine().Length;
+        }
 
         // ---- signals and calls by name
         public void GoodSignal() { Moved += OnMoved; EmitSignal(SignalName.Moved, 3); EmitSignalMoved(3); Moved -= OnMoved; }
-        public void GoodSignalOfGodot() { Player.CachesCleared += OnCleared; Player.EmitSignal(AnimationMixer.SignalName.CachesCleared); Player.CachesCleared -= OnCleared; }
+        public void GoodSignalOfGodot()
+        {
+            Player.CachesCleared += OnCleared;
+            Player.EmitSignal(AnimationMixer.SignalName.CachesCleared);
+            Player.CachesCleared -= OnCleared;
+        }
         public void GoodEmitName() { EmitSignal(SignalName.Named, Kept); EmitSignalNamed(Kept); }
-        public void GoodCallByName() { Call(MethodName.OnMoved, 3); Call(Node.MethodName.GetChildCount); CallDeferred(MethodName.OnMoved, 3); Set(PropertyName.Speed, 4); Get(PropertyName.Speed); }
-        public void GoodConnect() { Callable c = new Callable(this, MethodName.OnMoved); Connect(SignalName.Moved, c); EmitSignalMoved(1); Disconnect(SignalName.Moved, c); }
-        public void GoodConnectText() { Callable c = Callable.From<string>(OnText); Player.Connect(AnimationMixer.SignalName.AnimationFinished, c); Player.EmitSignal(AnimationMixer.SignalName.AnimationFinished, Look); Player.Disconnect(AnimationMixer.SignalName.AnimationFinished, c); }
+        public void GoodCallByName()
+        {
+            Call(MethodName.OnMoved, 3);
+            Call(Node.MethodName.GetChildCount);
+            CallDeferred(MethodName.OnMoved, 3);
+            Set(PropertyName.Speed, 4);
+            Get(PropertyName.Speed);
+        }
+        public void GoodConnect()
+        {
+            Callable c = new Callable(this, MethodName.OnMoved);
+            Connect(SignalName.Moved, c);
+            EmitSignalMoved(1);
+            Disconnect(SignalName.Moved, c);
+        }
+        public void GoodConnectText()
+        {
+            Callable c = Callable.From<string>(OnText);
+            Player.Connect(AnimationMixer.SignalName.AnimationFinished, c);
+            Player.EmitSignal(AnimationMixer.SignalName.AnimationFinished, Look);
+            Player.Disconnect(AnimationMixer.SignalName.AnimationFinished, c);
+        }
         public void GoodCallWithText() { Call(MethodName.OnText, Kept); }
         public void GoodEventOfTheGame() { Picked += OnPicked; Picked(Kept); Picked -= OnPicked; }
-        public void GoodVariant() { Variant v = Kept; v = Variant.From(Kept); v = Variant.CreateFrom(Below); _count += v.AsString().Length; }
+        public void GoodVariant()
+        {
+            Variant v = Kept;
+            v = Variant.From(Kept);
+            v = Variant.CreateFrom(Below);
+            _count += v.AsString().Length;
+        }
         private void OnMoved(int steps) { _count += steps; }
         private void OnCleared() { _count++; }
         private void OnText(string text) { _count += text.Length; }
         private void OnName(StringName name) { _count++; }
+        private void OnlyForGodot(StringName name) { _count++; }
         private void OnPicked(StringName name) { _current = name; }
 
         // ---- names among themselves
-        public void GoodCompare() { if (Kept == Other || Kept != Other || Kept.Equals(Other) || _current == Kept || Kept.IsEmpty) _count++; Kept.GetHashCode(); }
-        public void GoodPassOn() { OnName(Kept); OnPicked(Pick(true)); _current = Many[1]; _count += Table[Many[0]] + Listed.IndexOf(Kept); }
-        public void GoodCollections() { foreach (StringName n in Many) _current = n; foreach (StringName n in Listed.Where(n => n != Kept)) _current = n; foreach (KeyValuePair<StringName, int> p in Table) _current = p.Key; Table.TryGetValue(Kept, out _count); }
+        public void GoodCompare()
+        {
+            if (Kept == Other || Kept != Other || Kept.Equals(Other) || _current == Kept || Kept.IsEmpty) _count++;
+            Kept.GetHashCode();
+        }
+        public void GoodPassOn()
+        {
+            OnName(Kept);
+            OnPicked(Pick(true));
+            _current = Many[1];
+            _count += Table[Many[0]] + Listed.IndexOf(Kept);
+        }
+        public void GoodCallOfOther() { Partner.Used(Kept); Partner.OnText("a"); }
+        public void GoodCollections()
+        {
+            foreach (StringName n in Many) _current = n;
+            foreach (StringName n in Listed.Where(n => n != Kept)) _current = n;
+            foreach (KeyValuePair<StringName, int> p in Table) _current = p.Key;
+            Table.TryGetValue(Kept, out _count);
+        }
         public void GoodShared() { _current = Shared; Now = Other; Now = Kept; }
-        public void GoodSwitch() { switch (_current) { case "kept": _count++; break; case null: break; default: _count--; break; } switch (Kept.ToString()) { case "kept": _count++; break; } }
-        public void GoodAsText() { string s = $"{Kept} {_current}" + Kept; _count += s.Length + ((string)Kept).Length; if (s == "kept") _count++; }
+        public void GoodSwitch()
+        {
+            switch (_current) { case "kept": _count++; break; case null: break; default: _count--; break; }
+            switch (Kept.ToString()) { case "kept": _count++; break; }
+        }
+        public void GoodAsText()
+        {
+            string s = $"{Kept} {_current}" + Kept;
+            _count += s.Length + ((string)Kept).Length;
+            if (s == "kept") _count++;
+        }
         private static StringName Pick(bool first) => first ? Kept : Other;
 
         // ---- a text is turned into a name
-        public void BadGetNode() { GetNode("Below"); } // text
+        public void BadGetNode()
+        {
+            GetNode(Below);
+            GetNode("Below"); // text
+        }
         public void BadSetName() { Name = "marks"; } // text
         public void BadInput() { Input.IsActionPressed("ui_accept"); } // text
         public void BadNew() { _current = new StringName("new"); } // text
@@ -251,18 +356,63 @@ namespace Game.Tests
         public void BadVariantObj() { Variant v = Kept; if (v.Obj is StringName n && n == Kept) _count++; } // gives
 
         // ---- containers of Godot's
-        public void GoodGodotArray() { Godot.Collections.Array<int> a = new Godot.Collections.Array<int> { 1, 2 }; foreach (int n in a) _count += n + a[0]; }
-        public void GoodGodotDictionary() { Godot.Collections.Dictionary d = new Godot.Collections.Dictionary { { Kept, 1 } }; _count += d[Kept].AsInt32(); foreach (Variant key in d.Keys) _count += key.AsString().Length; }
-        public void BadGodotArray() { Godot.Collections.Array<StringName> a = new Godot.Collections.Array<StringName> { Kept }; _count += a[0] == Kept ? 1 : 0; } // container gives
-        public void BadGodotArrayAsList() { IList<StringName> a = new Godot.Collections.Array<StringName> { Kept }; _count += a.Count(n => n == Kept); } // container
-        public void BadGodotDictionary() { Godot.Collections.Dictionary<StringName, int> d = new() { { Kept, 1 } }; foreach (StringName key in d.Keys) _count += d[key]; } // container gives
+        public void GoodGodotArray()
+        {
+            Godot.Collections.Array<int> a = new Godot.Collections.Array<int> { 1, 2 };
+            foreach (int n in a) _count += n + a[0];
+        }
+        public void GoodGodotDictionary()
+        {
+            Godot.Collections.Dictionary d = new Godot.Collections.Dictionary { { Kept, 1 } };
+            _count += d[Kept].AsInt32();
+            foreach (Variant key in d.Keys) _count += key.AsString().Length;
+        }
+        public void BadGodotArray()
+        {
+            Godot.Collections.Array<StringName> a = new Godot.Collections.Array<StringName> { Kept }; // container
+            _count += a[0] == Kept ? 1 : 0; // gives
+        }
+        public void BadGodotArrayAsList()
+        {
+            IList<StringName> a = new Godot.Collections.Array<StringName> { Kept }; // container
+            _count += a.Count(n => n == Kept);
+        }
+        public void BadGodotDictionary()
+        {
+            Godot.Collections.Dictionary<StringName, int> d = new() { { Kept, 1 } }; // container
+            foreach (StringName key in d.Keys) _count += d[key]; // gives
+        }
 
         // ---- Godot hands one in
-        public void BadEvent() { AnimationMixer.AnimationFinishedEventHandler h = name => _count++; Player.AnimationFinished += h; Player.EmitSignal(AnimationMixer.SignalName.AnimationFinished, Look); Player.AnimationFinished -= h; } // event
-        public void BadEventOfTheGame() { Named += OnName; EmitSignal(SignalName.Named, Kept); Named -= OnName; } // event
-        public void BadConnect() { Callable c = Callable.From<StringName>(OnName); Connect(SignalName.Named, c); EmitSignal(SignalName.Named, Kept); Disconnect(SignalName.Named, c); } // event
-        public void BadConnectByName() { Callable c = new Callable(this, MethodName.OnName); Connect(SignalName.Named, c); EmitSignalNamed(Kept); Disconnect(SignalName.Named, c); } // called
+        public void BadEvent()
+        {
+            AnimationMixer.AnimationFinishedEventHandler h = name => _count++;
+            Player.AnimationFinished += h; // event
+            Player.EmitSignal(AnimationMixer.SignalName.AnimationFinished, Look);
+            Player.AnimationFinished -= h;
+        }
+        public void BadEventOfTheGame()
+        {
+            Named += OnName; // event
+            EmitSignal(SignalName.Named, Kept);
+            Named -= OnName;
+        }
+        public void BadConnect()
+        {
+            Callable c = Callable.From<StringName>(OnName); // event
+            Connect(SignalName.Named, c);
+            EmitSignal(SignalName.Named, Kept);
+            Disconnect(SignalName.Named, c);
+        }
+        public void BadConnectByName()
+        {
+            Callable c = new Callable(this, MethodName.OnName); // called
+            Connect(SignalName.Named, c);
+            EmitSignalNamed(Kept);
+            Disconnect(SignalName.Named, c);
+        }
         public void BadCallByName() { Call(MethodName.OnName, Kept); } // called
+        public void BadCallOfUnused() { Call(MethodName.OnlyForGodot, Kept); } // called
         public void BadSetByName() { Set(PropertyName.GoodProperty, Kept); } // called
 
         // ---- the shapes that the compiler gives to code
@@ -272,19 +422,54 @@ namespace Game.Tests
         public void GoodMethodGroup() { Func<bool, StringName> f = Pick; f(true); Action<StringName> g = OnName; g(Kept); }
         public void BadMethodGroup() { Func<NodePath> f = GetPath; f(); } // gives
         public async Task GoodAsync() { await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); _current = Kept; }
-        public async Task BadAsync() { await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); GetNode("Below"); } // text
-        public async Task BadAsyncLambda() { Func<Task> f = async () => { await Task.Yield(); _current = "yield"; }; await f(); _current = Kept; } // text
+        public async Task BadAsync()
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetNode("Below"); // text
+        }
+        public async Task BadAsyncLambda()
+        {
+            Func<Task> f = async () =>
+            {
+                await Task.Yield();
+                _current = "yield"; // text
+            };
+            await f();
+            _current = Kept;
+        }
         public IEnumerable<StringName> GoodIterator() { yield return Kept; foreach (StringName n in Many) yield return n; }
         public IEnumerable<StringName> BadIterator() { yield return Kept; yield return "iterated"; } // text
         public void GoodLocal() { StringName Local(StringName n) => n; Local(Kept); static StringName Still() => Other; Still(); }
-        public void BadLocal() { StringName Local(string n) => n; Local("local"); } // text
+        public void BadLocal()
+        {
+            Local("local");
+            StringName Local(string n) => n; // text
+        }
         public StringName GoodProperty { get => _current; set => _current = value ?? Kept; }
         public StringName BadProperty { get => "got"; } // text
         public StringName BadSetter { get => _current; set => _current = value == "set" ? Kept : value; } // text
-        public void GoodSwitchText() { switch ((string)Kept) { case "a": case "b": case "c": case "d": case "e": case "f": case "g": case "h": _count++; break; } }
-        public void BadSwitch() { switch (_count) { case 1: _count++; break; case 2: _count--; break; case 3: _count = 0; break; default: _current = "default"; break; } _current = Kept; } // text
+        public void GoodSwitchText()  // the compiler makes a search in a tree of this one
+        {
+            switch ((string)Kept) { case "a": case "b": case "c": case "d": case "e": case "f": case "g": case "h": _count++; break; }
+        }
+        public void BadSwitch()
+        {
+            switch (_count)
+            {
+                case 1: _count++; break;
+                case 2: _count--; break;
+                case 3: _count = 0; break;
+                default: _current = "default"; break; // text
+            }
+            _current = Kept;
+        }
         public void BadInterpolation() { GetNodeOrNull($"Below{_count}"); } // text
-        public void BadCatch() { try { throw new InvalidOperationException(); } catch (InvalidOperationException) when (_count >= 0) { _current = "caught"; } finally { _current = Kept; } } // text
+        public void BadCatch()
+        {
+            try { throw new InvalidOperationException(); }
+            catch (InvalidOperationException) when (_count >= 0) { _current = "caught"; } // text
+            finally { _current = Kept; }
+        }
 
         // ---- structs, generic classes, partial classes
         public void GoodStruct() { Pair p = new Pair { A = Kept }; if (p.Same(Kept)) _count++; }
@@ -293,18 +478,35 @@ namespace Game.Tests
         public void BadGenericMethod() { Read<StringName>(Kept); } // gives
         public void BadGenericClass() { new Box<StringName>().Get(Kept); } // gives
         public void BadGenericInterface() { IBox<StringName> box = new VirtualBox<StringName>(); box.Get(Kept); } // gives
+        public void BadGenericStruct() { IBox<StringName> box = new EmptyBox<StringName>(); box.Get(Kept); } // gives
+        public void BadGenericCall() { IReader reader = new Reader(); reader.Read<StringName>(Kept); } // gives
         public async Task BadGenericAsync() { await Later<StringName>(Kept); } // gives
         public void BadGenericIterator() { foreach (StringName n in Each<StringName>(Kept)) _count++; } // gives
         public void BadGenericArray() { _count += Wrap<StringName>(Kept).Count(n => n == Other); } // gives
-        public async Task GoodGenericAsync() { await Later<int>(1); foreach (string s in Each<string>("a")) _count += Wrap<int>(1).Count; }
+        public async Task GoodGenericAsync()
+        {
+            await Later<int>(1);
+            foreach (string s in Each<string>("a")) _count += Wrap<int>(1).Count;
+        }
         private static T Read<[MustBeVariant] T>(Variant v) => v.As<T>();
         private static async Task<T> Later<[MustBeVariant] T>(Variant v) { await Task.Yield(); return v.As<T>(); }
         private static IEnumerable<T> Each<[MustBeVariant] T>(Variant v) { yield return v.As<T>(); }
         private static Godot.Collections.Array<T> Wrap<[MustBeVariant] T>(T one) => new Godot.Collections.Array<T> { one };
 
         // ---- what a static constructor makes is kept, but not everything is safe there
-        public void GoodStatic() { _current = Kinds.First; _current = Kinds.Second; _count += Kinds.Actions.Count + Kinds.ByText.Count; _current = Kinds.ByText["third"]; }
-        public void BadElsewhereHandler() { Connect(SignalName.Named, Kinds.Handler); EmitSignalNamed(Kept); Disconnect(SignalName.Named, Kinds.Handler); }
+        public void GoodStatic()
+        {
+            _current = Kinds.First;
+            _current = Kinds.Second;
+            _current = Kinds.ByText["third"];
+            _count += Kinds.Actions.Count + Kinds.ByText.Count;
+        }
+        public void BadElsewhereHandler()
+        {
+            Connect(SignalName.Named, Kinds.Handler);
+            EmitSignalNamed(Kept);
+            Disconnect(SignalName.Named, Kinds.Handler);
+        }
         public void BadElsewhereArray() { _count += Kinds.All.Count(n => n == Kept); }
     }
 
@@ -325,6 +527,9 @@ namespace Game.Tests
 
     public interface IBox<T> { T Get(Variant from); }
     public class VirtualBox<[MustBeVariant] T> : IBox<T> { public T Get(Variant from) => from.As<T>(); }
+    public struct EmptyBox<[MustBeVariant] T> : IBox<T> { public T Get(Variant from) => from.As<T>(); }
+    public interface IReader { T Read<[MustBeVariant] T>(Variant from); }
+    public class Reader : IReader { T IReader.Read<[MustBeVariant] T>(Variant from) => from.As<T>(); }
     public class MiddleBox<[MustBeVariant] T> : VirtualBox<T> { }
     public class NameBox : MiddleBox<StringName> { } // gives
 
@@ -334,12 +539,17 @@ namespace Game.Tests
         public static StringName Loose = "loose"; // loose
         public static StringName Property { get; set; } = "property"; // loose
         public static StringName Same = First;
+        public static Callable ByName = new Callable(null, "by_name"); // loose
         public static readonly Callable Handler = Callable.From<StringName>(n => { }); // event
         public static readonly Godot.Collections.Array<StringName> All = new Godot.Collections.Array<StringName> { First }; // container
         public static readonly List<StringName> Actions = InputMap.GetActions().ToList();
-        public static readonly Dictionary<string, StringName> ByText = new Dictionary<string, StringName> { { "first", First }, { "third", "third" } };
+        public static readonly Dictionary<string, StringName> ByText = new() { { "first", First }, { "third", "third" } };
         static Kinds() { ByText["fourth"] = "fourth"; }
-        private static StringName Known(StringName name, int number) { if (!InputMap.HasAction(name)) InputMap.AddAction(name, number); return name; }
+        private static StringName Known(StringName name, int number)
+        {
+            if (!InputMap.HasAction(name)) InputMap.AddAction(name, number);
+            return name;
+        }
     }
 
     public partial class Asked : Node
@@ -347,6 +557,22 @@ namespace Game.Tests
         private static readonly StringName Kept = "kept";
         public override Variant _Get(StringName property) => property == Kept ? 1 : default; // override
         public override void _Ready() { }
+    }
+
+    public partial class Wired : Node  // CountNames.cs lets a scene connect a signal to it
+    {
+        private static readonly StringName Jump = Action("jump");
+        public int Count;
+        private static StringName Action(StringName name)
+        {
+            if (!InputMap.HasAction(name)) InputMap.AddAction(name);
+            return name;
+        }
+        public bool Jumps() => Input.IsActionPressed(Jump);
+        public void OnFinished(StringName name) { Count++; } // called
+        public void OnText(string name) { Count++; }
+        public void OnGroup(StringName name) { if (Count++ < 0) OnGroup(name); } // called
+        public void Used(StringName name) { Count++; }
     }
 
     public partial class Exported : Node
@@ -389,6 +615,7 @@ namespace Game.Tests
         private static readonly StringName BelowName = "Below";
         private static readonly StringName LookName = "look";
         private static readonly StringName NoLibrary = "";
+        private static readonly StringName OnFinishedName = "OnFinished";
         private static readonly NodePath BelowPath = "Below";
         private readonly HashSet<object> _seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
         private IDictionary _made;
@@ -422,6 +649,8 @@ namespace Game.Tests
                 marks.AddChild(below);
                 marks.Player = new AnimationPlayer();
                 marks.AddChild(marks.Player);
+                marks.Partner = new Wired();
+                marks.AddChild(marks.Partner);
                 AnimationLibrary library = new AnimationLibrary();
                 library.AddAnimation(LookName, new Animation());
                 marks.Player.AddAnimationLibrary(NoLibrary, library);
@@ -449,7 +678,32 @@ namespace Game.Tests
                 GD.Print("MARK Asked._Get ", News());
                 Node copy = scene.Instantiate();
                 GD.Print("MARK Exported.Path ", News());
-                foreach (Node node in new[] { asked, exported, copy }) node.Free();
+                Wired wired = new Wired();
+                AnimationPlayer player = new AnimationPlayer();
+                wired.AddChild(player);
+                player.Owner = wired;
+                player.Connect(AnimationMixer.SignalName.AnimationFinished, new Callable(wired, OnFinishedName), (uint)GodotObject.ConnectFlags.Persist);
+                PackedScene connected = new PackedScene();
+                connected.Pack(wired);
+                Wired inScene = connected.Instantiate<Wired>();
+                for (int round = 0; round < 2; round++)
+                {
+                    News();
+                    inScene.GetChild(0).EmitSignal(AnimationMixer.SignalName.AnimationFinished, LookName);
+                }
+                if (inScene.Count != 2) throw new InvalidOperationException("the scene did not connect the signal");
+                GD.Print("MARK Wired.OnFinished ", News());
+                foreach (Node node in new Node[] { marks, asked, exported, copy, wired, inScene }) node.Free();
+                // What no game can help: Godot's generated code makes names each time a class is loaded.
+                new Known().Free();
+                News();
+                new Known().Free();
+                int alone = News();
+                Known stays = new Known();
+                News();
+                new Known().Free();
+                GD.Print("LOADED ", alone, " ", News());
+                stays.Free();
                 GD.Print("DONE");
                 Quit(0);
             }
@@ -459,6 +713,13 @@ namespace Game.Tests
                 Quit(1);
             }
         }
+    }
+
+    public partial class Known : Node
+    {
+        public int Number;
+        public Node Other;
+        public void Take(int one, string two) { }
     }
 }
 '''
@@ -499,74 +760,72 @@ def keep_names(game):
     boot.write_text(text.replace("public override void _Ready()", fields + "public override void _Ready()", 1), encoding="utf-8", newline="\n")
 
 
-@functools.cache
-def marked_game():
-    """A copy of the template with FILES in it, built once for all tests. Its folder has a blank in its name."""
-    work = Path(tempfile.mkdtemp(prefix="marked game "))
-    unittest.addModuleCleanup(shutil.rmtree, work, True)
-    game = work / "game"
-    godot_run.copy(TEMPLATE, game)
-    keep_names(game)
-    for name, text in FILES.items():
-        (game / name).write_text(text, encoding="utf-8", newline="\n")
-    problem = godot_run.build(game)
-    if problem:
-        raise AssertionError(problem)
-    return game
-
-
 class MarksTests(unittest.TestCase):
-    def test_the_names_of_the_methods_and_the_marks_behind_them_agree(self):
-        # EngineTests goes by the names, MarkedGameTests by the marks.
-        marked, seen = set(marks()), 0
+    def test_the_names_of_the_methods_and_the_marks_in_them_agree(self):
+        # What the engine counts is held against the names, and what is found against the marks.
+        marked, has_marks = {mark[:2] for mark in marks()}, {None: False}
         for file, text in FILES.items():
+            member = None
             for number, line in enumerate(text.split("\n"), 1):
-                named = re.search(r"public [^={(]*\b(Good|Bad)\w+", line)
-                if named and "BadElsewhere" not in line:
-                    seen += 1
-                    self.assertEqual(named[1] == "Bad", any(m[:2] == (file, number) for m in marked), line.strip())
-        self.assertGreater(seen, 80)
+                if re.match(r" {8}[^ {}]", line):  # a member of a class begins here
+                    named = re.search(r"\b(?:Good|Bad)\w+", line.partition("(")[0])
+                    member = named[0] if named else None
+                    has_marks.setdefault(member, False)
+                has_marks[member] |= (file, number) in marked
+        del has_marks[None]
+        self.assertGreater(len(has_marks), 90)
+        for member, found in has_marks.items():
+            self.assertEqual(found, member.startswith("Bad") and "Elsewhere" not in member, member)
 
 
 @unittest.skipUnless(DOTNET, "dotnet is not installed")
-class MarkedGameTests(unittest.TestCase):
+class BuiltTests(TempFolder):
     maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        work = Path(tempfile.mkdtemp(prefix="marked game "))  # with a blank in its name
+        cls.addClassCleanup(shutil.rmtree, work, True)
+        cls.game = work / "game"
+        godot_run.copy(TEMPLATE, cls.game)
+        keep_names(cls.game)
+        for name, text in FILES.items():
+            (cls.game / name).write_text(text, encoding="utf-8", newline="\n")
+        problem = godot_run.build(cls.game)
+        if problem:
+            raise AssertionError(problem)
+        cls.dll = cls.game / godot_names.BUILT
 
     def test_what_is_found_is_what_is_marked(self):
         # Also that nothing is found in the template itself, and in the code that Godot's generator writes for it.
-        lines = godot_names.found(marked_game() / godot_names.BUILT)
+        lines = godot_names.found(self.dll)
         self.assertEqual(read(lines), marks(), "\n".join(lines))
 
     def test_the_words_name_the_member_and_the_method(self):
-        said = "\n".join(godot_names.found(marked_game() / godot_names.BUILT))
+        said = "\n".join(godot_names.found(self.dll))
         for words in ('makes a name each time it runs (Marks.BadGetNode). Keep it in a "static readonly NodePath" field.',
                       f"makes a name each time it runs (Marks.BadAsyncLambda). {KEPT}", f"makes a name each time it runs (Pair.Fill). {KEPT}",
                       "Node.Name gives a new name each time (Marks.BadNameOfOther).", "InputMap.GetActions gives", "foreach over Array<StringName> gives",
-                      "Variant.As<StringName> gives", "a Variant turned into a NodePath gives", "Dictionary<StringName, Int32>.Keys gives",
+                      "Variant.As<StringName> gives", "a Variant turned into a NodePath gives", "Dictionary<StringName, int>.Keys gives",
                       "AnimationMixer.AnimationFinished hands in a new name at each call (Marks.BadEvent).", "Marks.Named hands in",
                       "Godot hands Marks.OnName a new name at each call (Marks.BadCallByName).", "Godot hands Asked._Get a new name",
+                      "Godot hands Wired.OnFinished a new name at each call (no code of the game calls it).",
                       "Godot makes a new name for Exported.Path in each node.", "Kinds.Loose can be given another name"):
             self.assertIn(words, said)
 
-
-@unittest.skipUnless(DOTNET and os.environ.get("GODOT_BIN"), "GODOT_BIN is not set or dotnet is not installed")
-class EngineTests(unittest.TestCase):
-    maxDiff = None
-
+    @unittest.skipUnless(GODOT, "GODOT_BIN is not set")
     def test_the_marks_are_true_in_the_real_engine(self):
-        ran = godot_run.windowless(os.environ["GODOT_BIN"], marked_game(), "--script", "res://Assets/Tests/CountNames.cs", timeout=120)
+        ran = godot_run.windowless(GODOT, self.game, "--script", "res://Assets/Tests/CountNames.cs", timeout=120, log=self.tmp / "godot.log")
         self.assertIsNone(godot_run.verdict(ran, "counting"), ran.out[-2000:])
         made = {}
         for name, count in re.findall(r"^MARK (?:[gs]et_)?(\S+) (\d+)$", ran.out, re.M):
             made[name] = made.get(name, 0) + int(count)
-        named = set(re.findall(r"public [^={(]*\b((?:Good|Bad)\w+)", MARKS + MORE)) | {"Asked._Get", "Exported.Path"}
+        named = set(re.findall(r"public [^={(]*\b((?:Good|Bad)\w+)", MARKS + MORE)) | {"Asked._Get", "Exported.Path", "Wired.OnFinished"}
         self.assertEqual(set(made), named, "a method was not run")
         self.assertEqual({name for name in made if made[name]}, {name for name in named if not name.startswith("Good")})
-
-
-@unittest.skipUnless(DOTNET, "dotnet is not installed")
-class ReaderTests(TempFolder):
-    """The build of the reader, and files that it cannot read."""
+        # The limit that the head of godot_names.py tells of: for the class Known two parameters and a field with a node, and
+        # nothing while another node of that class is there.
+        self.assertRegex(ran.out, r"(?m)^LOADED 3 0$")
 
     def test_the_command_on_a_small_game(self):
         game = self.tmp / "my game"
@@ -588,17 +847,19 @@ class ReaderTests(TempFolder):
         for file in (self.tmp / "Directory.Build.targets", tools / "godot_names.csproj.user", tools / "Directory.Build.props"):
             file.write_text(stop, encoding="utf-8")
         ask = "import sys; sys.path.insert(0, sys.argv[1]); import godot_names; print('\\n'.join(godot_names.found(sys.argv[2])))"
-        env = dict(os.environ, TMPDIR=str(temp), TEMP=str(temp), TMP=str(temp))
-        both = [subprocess.Popen([sys.executable, "-c", ask, str(tools), str(marked_game() / godot_names.BUILT)], env=env, text=True,
+        env = dict(os.environ, Configuration="Release", TMPDIR=str(temp), TEMP=str(temp), TMP=str(temp))
+        both = [subprocess.Popen([sys.executable, "-c", ask, str(tools), str(self.dll)], env=env, text=True,
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(2)]
         for p in both:
-            out, err = p.communicate(timeout=300)
+            self.addCleanup(p.kill)
+        for out, err in [p.communicate(timeout=300) for p in both]:
             self.assertEqual(err, "")
             self.assertEqual(read(out.splitlines()), marks())
-        self.assertEqual([p.name for p in temp.iterdir() if p.name.startswith("studio-")], [], "a temporary folder was left behind")
+        if os.name != "nt":  # there, whatever looks at new files can hold one for a moment, and its folder then stays
+            self.assertEqual([p.name for p in temp.iterdir() if p.name.startswith("studio-")], [], "a temporary folder was left behind")
 
     def test_a_build_that_cannot_be_read_is_a_problem(self):
-        built = (marked_game() / godot_names.BUILT).parent
+        built = self.dll.parent
 
         def without(name):
             (self.at / name).unlink()
@@ -619,7 +880,8 @@ class ReaderTests(TempFolder):
             self.at.mkdir()
             for name in ("Game.dll", "Game.pdb", "GodotSharp.dll"):
                 shutil.copy(built / name, self.at)
-            self.assertTrue(godot_names.found(self.at / "Game.dll"))  # it can be read before
+            if n == 0:
+                self.assertTrue(godot_names.found(self.at / "Game.dll"), "these three files are not enough")
             break_it()
             with self.subTest(words), self.assertRaisesRegex(godot_run.Problem, words):
                 godot_names.found(self.at / "Game.dll")

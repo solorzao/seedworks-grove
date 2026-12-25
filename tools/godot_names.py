@@ -18,13 +18,27 @@ tools/godot_names.cs. What counts:
   gives      a member of Godot's gives one, such as Node.Name, or makes one inside
   container  an Array or Dictionary of Godot's for names: it makes a new one each time one is read
   event      a signal with a name in it gets a method with +=
-  called     Godot is given a method of the game to call that takes a name
+  called     Godot calls a method of the game that takes a name: the game gives it that method, or never calls it itself
   override   the game has a method that Godot calls with a name, such as _Get
   export     a field with [Export] for a name: Godot makes one for each node
   loose      a static field that is not readonly: the name in it can be replaced, and is then freed
 
-What it cannot see: a method that takes a name and that only a scene file connects to a signal; names made through
-reflection; and a name that a static constructor makes and does not keep. Python stdlib only.
+Where a name changes, such as "Enemy" + number: keep the node itself and not the way to it, and name it with SetName(text).
+
+It rather says too much than too little. A method that makes a name for a static field is found too, although it runs only
+once: make the name in the line of the field. What it cannot see:
+
+  code that an #if keeps out of the build it reads, which is the Debug build of this computer
+  a method that takes a name, when the game calls it itself and a scene file connects it to a signal as well
+  names that are made through reflection or `dynamic`
+  a name that a static constructor makes and does not keep
+
+And it leaves out what a game cannot help: when a class of the game is loaded, Godot's generated code makes a name for each
+parameter of its methods and for each field that holds a node. In the template that is a dozen, at the start. A class is
+loaded again at `new Enemy()` when no other Enemy is left. Where they come and go all the time, keep one of them, or the
+scene they come from.
+
+Python stdlib only.
 """
 import argparse
 import atexit
@@ -50,7 +64,7 @@ WORDS = {
     "called": "Godot hands {what} a new name at each call ({where}). Let it take a text (string) instead.",
     "override": "Godot hands {what} a new name at each call. Do without this method.",
     "export": "Godot makes a new name for {what} in each node. Export the other node itself, a number or a text instead.",
-    "loose": '{what} can be given another name, and then the one made here is freed. Make the field "static readonly".',
+    "loose": '{what} can be given another name, and then the one made here is freed. Make it a "static readonly" field.',
 }
 _reader = None  # the built reader, once there is one
 
@@ -123,7 +137,8 @@ def verdict(project_dir):
     if not lines:
         return None
     count = "1 place makes" if len(lines) == 1 else f"{len(lines)} places make"
-    return f"{count} one of Godot's names while the game runs, which can crash it: " + " | ".join(lines[:3])
+    shown = lines[:3] + ["all of them: python tools/godot_names.py <game_dir>"] * (len(lines) > 3)
+    return f"{count} one of Godot's names while the game runs, which can crash it: " + " | ".join(shown)
 
 
 def look(game_dir):
