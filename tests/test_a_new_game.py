@@ -575,12 +575,12 @@ class GitTests(CommandBase):
         os.environ["STUDIO_EVENTS"] = str(self.events)
         self.assertEqual(self.follow(self.command("g2", "--title", "G2"))[0], "git add games/g2 studio.json")
 
-    def test_one_line_gives_a_game_elsewhere_a_repository_of_its_own(self):
+    def test_one_line_more_gives_a_game_elsewhere_a_repository_of_its_own(self):
         target = (self.tmp / "out of here").resolve() / "g1"
         lines = self.follow(self.command("g1", "--title", "G1", "--dest", str(target.parent)))
-        self.assertEqual((len(lines), (target / ".git").exists()), (1, True))
-        self.assertEqual(self.git("status", "--porcelain", at=target), "")
+        self.assertEqual((lines[1:], (target / ".git").exists()), (["git add studio.json log", 'git commit -m "New game: g1"'], True))
         self.assertIn("game.json\n", self.git("ls-files", at=target))
+        self.assertEqual((self.git("status", "--porcelain", at=target), self.git("status", "--porcelain")), ("", ""))
 
     def test_the_branches_of_an_older_games_tickets_are_not_taken_up_by_the_new_one(self):
         """In a repository of its own they went with the game. In the studio's they stay, and its first ticket is T-0001 again."""
@@ -709,7 +709,7 @@ class WordsTests(CommandBase):
                 said = self.command(*shlex.split(words))
                 self.assertTrue((there / slug / "game.json").is_file())
                 self.assertIn("\nSTILL TO DO", said)  # without Godot, as here
-                self.assertEqual(len(re.findall(r"(?m)^  git ", said)), 2 if there.parent == self.root else 1)
+                self.assertEqual(len(re.findall(r"(?m)^  git ", said)), 2 if there.parent == self.root else 3)
         self.assertIn("`STILL TO DO`", text)
         written = set(re.findall(r"`(docs/[a-z-]+\.md)`", text)) - {"docs/engine-seams.md"}  # that one is the studio's
         self.assertGreater(len(written), 2)

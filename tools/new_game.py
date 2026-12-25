@@ -309,14 +309,16 @@ def main(argv=None):
     undone = _title_undone(target)
     listed = _listed(target, root)
     shown = listed if re.fullmatch(r"[A-Za-z0-9_./-]+", listed) else "\"%s\"" % listed  # as a command takes it
+    changed = ["studio.json"] + (["log"] if fc.events_path().parent == root / "log" else [])  # STUDIO_EVENTS can name another file
     if Path(listed).is_absolute():
         print("The new files are not saved in git yet. This line (PowerShell) gives the game a repository of its own and saves them there:")
         print("  git -C \"%s\" init; git -C \"%s\" add -A; git -C \"%s\" commit -m \"Initial scaffold\"" % (target, target, target))
+        print("These two save what the studio wrote down about it, in the studio's folder, %s:" % root)
     else:
-        log = " log" if fc.events_path().parent == root / "log" else ""  # STUDIO_EVENTS can name another file
+        changed.insert(0, shown)
         print("The new files are not saved in git yet. These two lines do it, in the studio's folder, %s:" % root)
-        print("  git add %s studio.json%s" % (shown, log))
-        print("  git commit -m \"New game: %s\"" % a.slug)
+    print("  git add %s" % " ".join(changed))
+    print("  git commit -m \"New game: %s\"" % a.slug)
     print("Next:")
     print("  python tools/checks.py %s" % shown)
     print("  Then write the game's docs/concept.md yourself and run /gate concept.")
