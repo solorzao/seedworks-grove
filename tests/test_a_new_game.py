@@ -848,7 +848,7 @@ class GitTests(CommandBase):
     def test_the_lines_fit_a_folder_whatever_its_name_is(self):
         """Between double quotes a shell puts something else for $HOME and for what stands between backquotes."""
         import new_game
-        for n, name in enumerate(("Oma's games", "a $HOME b", "a `x` b", "Oma's $HOME")):
+        for n, name in enumerate(("Oma's games", "a $HOME b", "a `x` b", "Oma's $HOME", "-x") + (() if os.name == "nt" else (":x",))):
             with self.subTest(name):
                 slug = "g%d" % n
                 self.follow(self.command(slug, "--title", "G", "--dest", str(self.tmp / name)), SHELL)
@@ -971,7 +971,6 @@ class FilesTests(CommandBase):
         self.command("g1", "--title", "Gr\u00fc\u00dfe \U0001F680")
         self.assertEqual((self.root / "games" / "g1" / "README.md").read_bytes(),
                          "# Gr\u00fc\u00dfe \U0001F680\nStudio `0.1.0`, slug `g1`.\n".encode("utf-8"))
-
 
     def test_the_documents_name_the_game_and_the_blank_forms_stay_blank(self):
         """The person writes four of them, once for each game. The other two are filled in anew each time."""

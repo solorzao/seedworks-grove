@@ -408,6 +408,8 @@ def _title_undone(target):
 
 def _typed(path):
     """A path as a command takes it. Between double quotes bash and PowerShell put something else for $ and `, and bash also for !."""
+    if path[:1] in ("-", ":"):  # an option for every command, and a pattern for git
+        path = "./" + path
     if re.fullmatch(r"[A-Za-z0-9_./-]+", path):
         return path
     if not re.search(r"[$`!\"]", path):
