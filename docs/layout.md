@@ -168,7 +168,7 @@ without a window. Then `GODOT_BIN` has to be set, or C8 is skipped.
 
 The last line is `RESULT: PASS`, `RESULT: INCOMPLETE (skipped: ...)` or `RESULT: FAIL (...)`. Only the first
 one ends with exit code 0. `--allow-skips` lets an incomplete run end with 0 too; the line still says
-INCOMPLETE. When C8 passed without `--godot`, the line above the last one says that the game was not started in Godot.
+INCOMPLETE. When C8 passed without `--godot`, its own line says `not started in Godot`.
 
 ## The event log
 

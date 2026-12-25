@@ -64,7 +64,7 @@ COMING = (
     "tests/test_n_words_of_agents.py",
     "tools/godot_run.py edit", "tools/godot_run.py sync", WHO_ASKS,
     "tools/experiment.py says not_the_person(", "tools/game_map.py says not_the_person(",
-    "tools/checks.py says DEFAULT = tuple(NAMES)", "tools/checks.py says NOTE the game was not started",
+    "tools/checks.py says DEFAULT = tuple(NAMES)", "tools/checks.py says not started in Godot",
     "tools/worktree.py says STUDIO_OWN", "hooks/protect_tests.py says C25",
     "hooks/protect_tests.py says .lmbake", "hooks/protect_tests.py says .remap", "templates/godot-game/.gitignore says /bugs/*/",
     "hooks/emit_event.py says PostToolBatch", ".claude/settings.json says PostToolBatch", "hooks/shell_guard.py says BY_HAND",
@@ -722,12 +722,11 @@ class PromiseTests(studio_case.Base, Case):
             os.environ.pop("GODOT_BIN", None)
             said = [self.told("checks", str(TEMPLATE), "--controls", "C8", *godot)[1].splitlines() for godot in ([], ["--godot"])]
         ends = tuple(re.findall(r"\w+", out[-1])[1] for out in said)
-        self.assertIn("Without that option the run looks at the rules alone and can still end in %s. The line above the last one then says "
-                      "that the game was not started. With the option, and without `GODOT_BIN`, the run ends in %s." % ends, flat(CONTROLS))
-        self.assertIn("When C8 passed without `--godot`, the line above the last one says that the game was not started in Godot",
-                      flat(LAYOUT))
-        if "the game was not started in Godot" not in said[0][-2]:
-            self.judge([("a run without --godot does not say so", still_to_come("tools/checks.py says NOTE the game was not started"))])
+        self.assertIn("Without that option the run looks at the rules alone and can still end in %s. Its line then says `not started in "
+                      "Godot`. With the option, and without `GODOT_BIN`, the run ends in %s." % ends, flat(CONTROLS))
+        self.assertIn("When C8 passed without `--godot`, its own line says `not started in Godot`", flat(LAYOUT))
+        row = next(line for line in said[0] if line.startswith("C8 "))
+        self.judge([] if "not started in Godot" in row else [(row, still_to_come("tools/checks.py says not started in Godot"))])
 
     def test_the_last_line_of_the_checks(self):
         ends = {how: checks.summarize([("C8", "boot smoke", how, "")])[0] for how in ("pass", "skipped", "fail")}
