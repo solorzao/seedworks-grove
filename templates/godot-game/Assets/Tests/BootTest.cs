@@ -66,9 +66,7 @@ namespace Game.Tests
             {
                 string results = Argument("--results=");
                 string run = Argument("--run=");
-                // A blank in it on purpose: real paths have them. The full path, because the game prints that one, and Windows
-                // can give the folder for such files in a short form (C:\Users\RUNNER~1\...).
-                _dir = Path.GetFullPath(Directory.CreateTempSubdirectory("boot test ").FullName);
+                _dir = Directory.CreateTempSubdirectory("boot test ").FullName; // a blank in it on purpose: real paths have them
                 List<string> lines = new List<string>();
                 int passed = 0;
                 foreach (KeyValuePair<string, Func<BootTest, Task>> test in All)
@@ -317,6 +315,8 @@ namespace Game.Tests
             bool window = DisplayServer.GetName() != "headless";
             string files = string.Join(" ", Directory.GetFiles(dir).Select(Path.GetFileName).OrderBy(name => name, StringComparer.Ordinal));
             Check(files == "log.txt meta.json " + (window ? "screenshot.png " : "") + "state.json tape.json", "the bug report holds " + files);
+            foreach (string json in new[] { "meta.json", "state.json", "tape.json" }) // Python's json refuses a byte order mark
+                Check(File.ReadAllBytes(Path.Combine(dir, json))[0] == '{', json + " does not begin with {");
 
             Dictionary<string, object> meta = Json(dir, "meta.json");
             Is(meta, "note", note);
