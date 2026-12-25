@@ -139,6 +139,7 @@ A tool adds these when they are needed:
 | `<game>/.godot/` | Godot | its cache and the built game. Not in git |
 
 The folders that are not the game hold an empty `.gdignore`, so that Godot leaves them alone.
+A file whose name ends in `.lock` is there while a tool is at work. One that was left behind does no harm.
 
 A game may also lie outside the studio (`tools/new_game.py --dest`). Then it has a git repository of its
 own, `studio.json` lists its full path, and its tickets' copies lie beside it.
@@ -302,7 +303,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
 | `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell `tools/worktree.py create` whether this session has guards (C12) |
 | `CLAUDE_CODE_REMOTE` | Claude Code | `true` in the cloud: there is no screen, and what is not pushed is lost |
-| `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet |
+| `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet. Python 3.11 does not know it |
 
 An agent's name reaches a studio tool as `--as <role>` or `--as <role>/T-0001`, straight behind the tool's name.
 `hooks/shell_guard.py` writes that into the command and `tools/factory_common.py` takes it out again. Nobody types it.
