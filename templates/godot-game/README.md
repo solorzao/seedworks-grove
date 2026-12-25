@@ -329,7 +329,6 @@ fails if a field is missing or empty (the shape is defined in the studio's `tool
 |---|---|
 | `slug` | project id: lowercase letters, digits and dashes |
 | `title` | display name; Godot puts it on the window |
-| `company` | publisher name |
 | `studio_version` | studio version the game was scaffolded with |
 | `engine` | `godot` |
 | `godot_version` | exact version of Godot, three numbers; check C7 fails if the project or `Game.csproj` says otherwise |

@@ -299,8 +299,7 @@ class LintTests(unittest.TestCase):
 class GameSchemaTests(unittest.TestCase):
     """game.json shape (C7); needs no dotnet."""
 
-    GOOD = {"slug": "my-game", "title": "My Game", "company": "Seedworks Studio",
-            "studio_version": "0.1.0", "engine": "godot", "godot_version": "4.8.0"}
+    GOOD = {"slug": "my-game", "title": "My Game", "studio_version": "0.1.0", "engine": "godot", "godot_version": "4.8.0"}
 
     def test_valid_and_optional_fields(self):
         self.assertEqual(checks.game_schema.validate(self.GOOD), [])
@@ -313,7 +312,7 @@ class GameSchemaTests(unittest.TestCase):
             self.assertTrue(any(field in p for p in checks.game_schema.validate(game)), field)
 
     def test_bad_values(self):
-        for bad in ({"title": ""}, {"title": "  "}, {"company": 7}, {"slug": "Bad Slug"},
+        for bad in ({"title": ""}, {"title": "  "}, {"title": 7}, {"slug": "Bad Slug"},
                     {"engine": "unity"}, {"godot_version": ""}, {"godot_version": "4.8"}, {"godot_version": "4.8.0\n"},
                     {"renderer": ""}, {"renderer": "Forward+"}):
             self.assertTrue(checks.game_schema.validate(dict(self.GOOD, **bad)), bad)
@@ -779,11 +778,11 @@ class CheckRunTests(unittest.TestCase):
     def test_game_json_missing_field_fails_c7(self):
         path = self.game / "game.json"
         data = json.loads(path.read_text(encoding="utf-8"))
-        del data["company"]
+        del data["title"]
         path.write_text(json.dumps(data), encoding="utf-8")
         p = self.run_checks("--controls", "C7")
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
-        self.assertIn("missing required field 'company'", p.stdout)
+        self.assertIn("missing required field 'title'", p.stdout)
 
     def test_tampered_expected_hash_fails_c9(self):
         exp = self.game / "tests" / "expected.json"

@@ -112,7 +112,7 @@ These are made while the studio runs and are not in git:
 ## A game
 
 ```
-game.json                    slug, title, company, versions, renderer (C7)
+game.json                    slug, title, versions, renderer (C7)
 Game.csproj                  how Godot builds the C# code
 project.godot                Godot's settings. Only Godot writes it (C24)
 README.md                    how the game is built up, for whoever works on it
