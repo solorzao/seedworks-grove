@@ -106,6 +106,7 @@ class CommandTests(HookBase):
             "$env:DB_PASS = \"hunter2 x\"; dir": "$env:DB_PASS = ***; dir",
             "x --password hunter2 -v": "x --password *** -v",
             "x --password=hunter2 -v": "x --password=*** -v",
+            "openssl rsa -in k.pem -passin pass:hunter2": "openssl rsa -in k.pem -passin pass:***",
             "Connect-X -Token hunter2 -Name y": "Connect-X -Token *** -Name y",
             "aws --secret-access-key \"hunter2 x\" ls": "aws --secret-access-key *** ls",
             'curl -H "Authorization: Bearer hunter2" https://x.com': 'curl -H "Authorization: ***" https://x.com',

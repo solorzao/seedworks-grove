@@ -207,11 +207,13 @@ class KeptTests(AgentBase):
         self.assertEqual(self.stops()[-1], ("budget.exceeded", 3, 3))  # the first stop of the new game's ticket
 
     def test_the_stop_of_another_game_or_ticket_is_not_this_ones(self):
+        unnamed = {"cwd": self.root, "env": {"STUDIO_TICKET": "T-0001"}}  # no game can be named there
         self.line(1, "budget.exceeded", ticket="T-0002", used=9, cap=3)
+        self.assertEqual(self.ask(None, **unnamed).returncode, 0)
         self.line(1, "budget.exceeded", project="tetris", used=9, cap=3)
+        self.assertEqual(self.ask(None, **unnamed).returncode, 2)
         self.line(1, "budget.exceeded", project="studio", used=9, cap=3)  # the calls of all games, while one could not be named
         self.assertEqual(self.ask().returncode, 0)
-        self.assertEqual(self.ask(None, cwd=self.root, env={"STUDIO_TICKET": "T-0001"}).returncode, 2)  # no game can be named here
 
     def test_a_kept_line_that_makes_no_sense_changes_nothing(self):
         with open(self.events, "w", encoding="utf-8") as fh:
@@ -273,7 +275,7 @@ class AfterTheCapTests(AgentBase):
         "PowerShell": [
             'python tools/worktree.py save --project-dir games/pong T-0001 -m "The paddle moves"',
             "python tools/ticket.py move --project-dir games/pong T-0001 blocked",
-            'cd "{repo}"; python tools/ticket.py move --project-dir "games/pong" T-0001 blocked',
+            'cd "{repo}"; python tools/ticket.py move --project-dir "games/pong" T-0001 blocked 2>&1  # and stop',
             "python tools/worktree.py save --project-dir games/pong T-0001 -m 'it''s \"done\"' -m \"a \"\"b\"\" `$c\"",
             "python tools/worktree.py save `\r\n  --project-dir games/pong T-0001 -m @'\r\nThe paddle moves\r\n\r\nIt's $(nothing)\r\n'@",
         ]}
@@ -290,6 +292,7 @@ class AfterTheCapTests(AgentBase):
             "python tools/ticket.py move --project-dir games/pong T-0002 blocked",
             "python tools/ticket.py new --project-dir games/pong --title blocked",
             "python games/pong/tools/ticket.py move --project-dir games/pong T-0001 blocked",  # not the studio's
+            "python games/pong/tools/worktree.py save --project-dir games/pong T-0001 -m a",
             "cd games && python tools/ticket.py move --project-dir pong T-0001 blocked",
             "cd nowhere; python ../tools/ticket.py move --project-dir games/pong T-0001 blocked",  # that cd fails
             "cd ~/x; python tools/ticket.py move --project-dir games/pong T-0001 blocked",
@@ -299,27 +302,30 @@ class AfterTheCapTests(AgentBase):
             "PYTHONPATH=x python tools/ticket.py move --project-dir games/pong T-0001 blocked",
             "python $TOOL move --project-dir games/pong T-0001 blocked",
             'python "$TOOL" move --project-dir games/pong T-0001 blocked',
+            'python tools/ticket.py move --project-dir games/pong T-0001 "$blocked"',
             "bash -c 'python tools/ticket.py move --project-dir games/pong T-0001 blocked'",
             "python tools/ticket.py move --project-dir games/pong T-0001 blocked ''2>&1"]  # the word 2
             + ["python tools/ticket.py move --project-dir games/pong T-0001 blocked" + more for more in (
                 " && ls", "; ls", "\nls", " & ls", " | sh", " || ls", " > x", " >> x", " < x", " 2>x", " $(ls)", " `ls`", " <(ls)",
-                " &", " {a,b}", " *", " extra", "\r ls")]
+                " &", " {a,b}", " *", " extra", "\r ls", " 2>&1#; ls")]
             + ["python tools/worktree.py save --project-dir games/pong T-0001 -m " + said for said in (
                 '"$(ls)"', '"`ls`"', '"${x:=y}"', '"$[1+1]"', "$x", "$'a'", '"open', "'open", '"a" ls | sh', '"a"$(ls)', "a\\",
+                "*", "a#; ls",  # no comment begins inside of a word
                 '"$(cat <<EOF\n$(ls)\nEOF\n)"',  # the shell reads this text
                 '"$(cat <<\'EOF\'\na\nEOF\nls)"', '"$(cat <<\'EOF\'\na\nEOF\n\u00a0)"', '"$(cat <<\'EOF\'\na\nEOF\n)" ; ls',
                 '"$(cat <<\'EOF\'\na\nEOF)"; ls "$(cat <<\'EOF\'\nb\nEOF\n)"',  # bash ends the text at EOF)
                 '"$(cat x <<\'EOF\'\na\nEOF\n)"')],
         "PowerShell": [
             "dir", "", "git commit -m a",
-            "cd ~/..; python tools/ticket.py move --project-dir games/pong T-0001 blocked",
+            "python tools/ticket.py move --project-dir ~/pong T-0001 blocked",
+            'python tools/ticket.py move --project-dir games/pong T-0001 "$blocked"',
             "& python tools/ticket.py move --project-dir games/pong T-0001 blocked",
             "2>&1 python tools/ticket.py move --project-dir games/pong T-0001 blocked",  # that would be a program's name
             "$x = 1; python tools/ticket.py move --project-dir games/pong T-0001 blocked"]
             + ["python tools/ticket.py move --project-dir games/pong T-0001 blocked" + more for more in (
                 "; dir", " | iex", " > x", " $(dir)", " (dir)", " @x", " --% x", "\ndir", " && dir", " {dir}", " a,b")]
             + ["python tools/worktree.py save --project-dir games/pong T-0001 -m " + said for said in (
-                '"$(dir)"', '"${x}"', '"open', "'open", '"a\u201d; dir; \u201cb"', "'a\u2019; dir; \u2018b'", '"a"b', "'a'; dir",
+                '"$(dir)"', '"${x}"', '"open', "'open", '"a\u201d; dir; \u201cb"', "'a\u2019; dir; \u2018b'", '"a"b', "'a'; dir", "a#; dir",
                 "@'\na\n'@; dir; @'\nb\n'@", "@'\na\n\u2019@; dir; @'\nb\n'@", '@"\n$(dir)\n"@')]}
 
     def ends(self, shell, command):
@@ -361,6 +367,7 @@ class AfterTheCapTests(AgentBase):
             shown = re.findall(r"`([^`]*)`", r.stderr)
             with self.subTest(shell, cwd=cwd, shown=shown):
                 self.assertEqual((r.returncode, len(shown)), (2, 2))
+                self.assertFalse(shell == "PowerShell" and "&&" in r.stderr)  # Windows' own PowerShell does not know it
                 for command in shown:
                     r = self.ask(tool=shell, cwd=cwd, command=command.replace("<game>", "games/pong"))
                     self.assertEqual((r.returncode, r.stderr), (0, ""))
@@ -430,7 +437,7 @@ class ReadingTests(Base):
             b"\xef\xbb\xbf" + line(n=1, ticket="T-0001"), line(n=2, ticket="T-0002"), b"", line(n=3, ticket="T-0001", said="\u00e4\u274c"),
             b'{"n": 4, "ticket": "T-0001", "torn": "', line(n=5, ticket="T-0001") + b"\r",
             b'{"n": 6, "ticket": "T-0001", "bad": "\xff\xc3"}', b'["T-0001"]', b"   " + line(n=7, ticket="T-0001"),
-            line(n=8, ticket="T-00011", deep={"a": ["T-0001"]}), line(n=9), b"[" * 5000 + b"T-0001", line(n=10, ticket="T-0001")]))
+            line(n=8, ticket="T-00011", deep={"a": ["T-0001"]}), line(n=9), b"[" * 200000 + b"T-0001", line(n=10, ticket="T-0001")]))
         found = budget_guard.events_about(self.events, "T-0001")
         self.assertEqual([e["n"] for e in found], [1, 3, 5, 6, 7, 8, 10])
         self.assertEqual(found, [e for e in fc._read(self.events) if "T-0001" in json.dumps(e)])
