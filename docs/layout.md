@@ -223,7 +223,7 @@ gate without a game.
 | `tool.used` | `hooks/emit_event.py` | after every tool call. C14 counts the builder's | `session_id`, `tool_name`, `file_path`, `command` (its first 120 characters), `agent_id`, `agent_type` |
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
-| `check.run` | `tools/checks.py` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
+| `check.run` | `tools/checks.py`, `.claude/commands/verify-template.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
 | `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `tools/ticket.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id` |
 | `budget.exceeded` | `hooks/budget_guard.py` | a ticket used up its tool calls (C14) | `used`, `cap` |
 

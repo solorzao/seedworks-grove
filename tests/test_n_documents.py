@@ -54,8 +54,9 @@ COMING = (
 )
 
 # Names that docs/engine-seams.md takes from Seedworks Studio or from Godot to compare with.
-ELSEWHERE = ("BootPlayModeTests.cs", "Assets/Editor/StudioSetup.cs")
+ELSEWHERE = ("PLAN.md", "BootPlayModeTests.cs", "TuningSourceTests.cs", "Assets/Editor/StudioSetup.cs", "test_a_factory.py")
 STUDIO_FOLDERS = ("tools/", "hooks/", "dashboard/", "catalog/", "templates/", "tests/", "docs/", ".claude/")
+A_FILE = re.compile(r"(?:[\w.<>*-]+/)+[\w.<>*-]*|[\w-]+\.(?:py|md|json|jsonl|cs|gd|html|csproj|godot|tscn|png|txt)")
 UNITY = re.compile(r"unity|\.prefab|\.meta\b|playmode|editmode|scriptableobject|monobehaviour|\.asmdef|library/studioplay"
                    r"|streamingassets|batchmode|render pipeline", re.I)
 EVENT_TYPE = re.compile(r"(?:project|map|ticket|request|experiment|gate|bug|tool|agent|check|control|budget)"
@@ -300,8 +301,7 @@ class FileTests(Case):
         for doc in DOCUMENTS:
             for span in spans(read(doc)):
                 name = span.split("#")[0].removeprefix("<studio>/")
-                looks = re.fullmatch(r"(?:[\w.<>*-]+/)+[\w.<>*-]*|[\w-]+\.(?:py|md|json|jsonl|cs|gd|html|csproj|godot|tscn|png|txt)", name)
-                if not looks or name in ELSEWHERE and doc == SEAMS:
+                if not A_FILE.fullmatch(name) or name in ELSEWHERE and doc == SEAMS:
                     continue
                 of_game = name.startswith(("<game>/", "games/"))
                 name = re.sub(r"^(?:<game>|games/<\w+>)/", "", name)
@@ -358,8 +358,8 @@ class FileTests(Case):
         problems, known = [], corpus()
         for doc in (README, CONTROLS, PLAYBOOK, LAYOUT):
             for span in spans(read(doc)):
-                if "/" in span or span.startswith("python ") or re.fullmatch(r"[CPTRE]-?\d+", span):
-                    continue  # paths, commands and ids have tests of their own
+                if "/" in span or A_FILE.fullmatch(span) or span.startswith("python ") or re.fullmatch(r"[CPTRE]-?\d+|[\d:.TZ-]+", span):
+                    continue  # paths, files and commands have tests of their own; ids and times are examples
                 for word in re.findall(r"[A-Za-z_][\w-]*[A-Za-z0-9_]", re.sub(r"<[^>]*>|\"\.\.\.\"", " ", span)):
                     if word not in known and word not in ("git", "claude", "cat", "sed", "tee"):
                         problems.append("%s: %s (%s)" % (doc, span, word))
