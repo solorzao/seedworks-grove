@@ -41,6 +41,11 @@ PLAN_CHANGED = "the plan was changed after it was approved"
 NOT_THIS_PLANS = "the results table no longer matches the approved plan"
 BY_HAND = "the results table was edited by hand"
 IDS = tuple(checks.NAMES)  # every control, in the order in which they run
+# C25, C27 and C28 run by default once everything they judge is in the studio. The tests of a run without arguments wait
+# for those files, and never for checks.DEFAULT: that is what they hold, so the ids stand here in full.
+BY_DEFAULT = ("C7", "C8", "C9", "C25", "C27", "C28")
+AWAITED = [rel for rel in ("catalog/game-map.json", "tools/request.py") if not (ROOT / rel).is_file()]
+once_all_is_here = unittest.skipIf(AWAITED, "not here yet: " + ", ".join(AWAITED))
 LINE_A = "ball_speed_per_hit is 30 (was 60)"   # what `decide` writes into the ticket for variant a
 LINE_B = "paddle_speed is 900 (was 1200)"      # and for variant b
 LINE_PASS = "python tools/checks.py ends in RESULT: PASS"
@@ -611,7 +616,7 @@ class TicketTextTests(GameCase):
 
     def other(self, variant="a", tid="T-0003", eid="E-0001"):
         return ("%s: its ticket %s does not describe variant %s; the decision or the ticket was changed after it "
-                "was made" % (eid, tid, variant))
+                "was made: put that file back from version control" % (eid, tid, variant))
 
     def test_the_lines_decide_writes(self):
         exp = decided()
@@ -1340,6 +1345,9 @@ class TuningAwareChecksTests(GameCase):
         self.assertEqual(r.calls, [("--replay=%s" % (tapes / "sample.json"),)] * 2)
 
 
+CHECK_C27 = checks.check_c27  # MainTests puts others in the place of every check
+
+
 class MainTests(unittest.TestCase):
     """main() with every check patched out: the control list, the table, the events."""
 
@@ -1359,10 +1367,10 @@ class MainTests(unittest.TestCase):
             return "pass", "ok"
         return check
 
-    def main(self, *args):
+    def main(self, *args, game=TEMPLATE):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = checks.main([str(TEMPLATE), *args])
+            code = checks.main([str(game), *args])
         return code, out.getvalue(), err.getvalue()
 
     def test_names(self):
@@ -1370,12 +1378,29 @@ class MainTests(unittest.TestCase):
         self.assertEqual(checks.NAMES["C27"], "experiment contract")
 
     def test_every_check_runs_in_order(self):
-        for args, ids in (((), checks.DEFAULT), (("--controls", ",".join(IDS)), IDS)):
-            self.ran.clear()
-            code, out, _ = self.main(*args)
-            self.assertEqual(code, 0)
-            self.assertEqual([c for c, _ in self.ran], list(ids))
-            self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
+        code, out, _ = self.main("--controls", ",".join(IDS))
+        self.assertEqual(code, 0)
+        self.assertEqual([c for c, _ in self.ran], list(IDS))
+        self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
+
+    @once_all_is_here
+    def test_a_run_without_arguments_runs_every_check(self):
+        """QA calls a tuning ticket done after such a run: a check that falls out of it says nothing any more."""
+        code, out, _ = self.main()
+        self.assertEqual((code, [c for c, _ in self.ran]), (0, list(BY_DEFAULT)))
+        self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
+
+    @once_all_is_here
+    def test_a_tuning_file_written_by_hand_fails_a_run_without_arguments(self):
+        game = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, game, True)
+        (game / "Assets" / "Sim").mkdir(parents=True)
+        (game / "Assets" / "tuning.json").write_text(json.dumps({"paddle_speed": 900}), encoding="utf-8")
+        with mock.patch.object(checks, "check_c27", CHECK_C27):  # the real one; the others pass as before
+            code, out, _ = self.main(game=game)
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"C27\s+experiment contract\s+FAIL\s+tuning.json was not written by an experiment; ")
+        self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C27)"), out)
 
     def test_c27_alone_runs_only_c27(self):
         for value in ("C27", "c27", " c27 ,"):
@@ -1414,6 +1439,14 @@ class MainTests(unittest.TestCase):
         self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C27)"))
         self.assertIn(("C27", "fail"), [e[:2] for e in self.emitted])
 
+    @once_all_is_here
+    def test_failing_c27_fails_a_run_without_arguments(self):
+        with mock.patch.object(checks, "check_c27", lambda r: ("fail", "E-0001: bad")):
+            code, out, _ = self.main()
+        self.assertEqual(code, 1)
+        self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C27)"))
+        self.assertIn(("C27", "fail"), [e[:2] for e in self.emitted])
+
     def test_c27_that_raises_is_a_fail(self):
         def boom(r):
             raise RuntimeError("kaput")
@@ -1446,6 +1479,14 @@ class MainTests(unittest.TestCase):
         self.assertIn("[--controls %s]" % ",".join(checks.DEFAULT), doc)
         self.assertIn("C27 (experiment contract)", doc)
         self.assertIn("\nC27 every experiments/E-*.json validated", doc)
+
+    @once_all_is_here
+    def test_help_and_docstring_say_that_c27_runs_by_default(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            checks.main(["--help"])
+        self.assertIn("default C7,C8,C9,C25,C27,C28", " ".join(out.getvalue().split()))
+        self.assertIn("[--controls C7,C8,C9,C25,C27,C28]", checks.__doc__)
 
 
 class UnprintableDetailTests(GameCase):
@@ -1585,7 +1626,13 @@ class RealRunTests(TemplateCopyCase):
 
     def test_a_run_with_the_checks_that_build_the_game(self):
         ids = ["C7", "C8", "C9", "C27"]
-        p = self.run_checks("--controls", ",".join(ids))
+        self.passes(ids, self.run_checks("--controls", ",".join(ids)))
+
+    @once_all_is_here
+    def test_a_run_without_arguments_includes_c27(self):
+        self.passes(list(BY_DEFAULT), self.run_checks())
+
+    def passes(self, ids, p):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         rows = [line.split()[0] for line in p.stdout.splitlines()[1:-1]]
         self.assertEqual(rows, ids)

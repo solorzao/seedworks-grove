@@ -37,7 +37,7 @@ The draft, `games/feel-test/experiments/E-0001.json`, as the tool wrote it (seed
   },
   "counters": ["points", "score1", "score2", "ticks", "total_hits"],
   "variants": [],
-  "fixed": {"seeds": [1, 2, 3, "... to 20"], "ticks": 3600},
+  "fixed": {"seeds": [1, 2, 3, "... to 20"], "ticks": 18000},
   "measures": [],
   "results": null,
   "shortlist": [],
@@ -99,7 +99,7 @@ What gets measured for each: how many times the ball is hit before someone score
 points are scored; and how far apart the two scores end up.
 
 How it runs: nobody has to play. The game's own computer opponent plays against a very
-simple robot player standing in for you, the same for every version, for about a minute of
+simple robot player standing in for you, the same for every version, for five minutes of
 game time, repeated from 20 slightly different starts. Nothing in your game changes. The
 result is a rough guide for choosing what to play, not a verdict.
 
@@ -135,16 +135,29 @@ Measured and run as before. **Approve, change or abandon?**
 
 ```
 python tools/experiment.py approve --project-dir games/feel-test E-0001
-python tools/experiment.py run --project-dir games/feel-test E-0001
 ```
 
 ```
 E-0001: approved
+```
+
+That yes is a decision: it is committed at once, the draft with it.
+
+```
+git add games/feel-test/experiments/E-0001.json log/events.jsonl
+git commit -m "feel-test: E-0001 approved"
+```
+
+```
+python tools/experiment.py run --project-dir games/feel-test E-0001
+```
+
+```
 variant  ball_speed_per_hit  ball_start_speed  paddle_speed  hits_per_point  points  score_gap
-current                  60              1000          1200           10.69    2.90       1.40
-a                        30              1000          1200           26.18    1.25       1.05
-c                        60              1000          1600           22.00    1.75       1.25
-d                        30               750          1200           23.70    0.95       0.95
+current                  60              1000          1200            9.57   16.00       2.80
+a                        30              1000          1200           16.68    8.95       2.45
+c                        60              1000          1600           17.69   10.00       3.20
+d                        30               750          1200           25.78    5.00       1.70
 E-0001: ran 3 variants over 20 seeds
 ```
 
@@ -152,22 +165,20 @@ E-0001: ran 3 variants over 20 seeds
 
 ```
 variant  ball_speed_per_hit  ball_start_speed  paddle_speed  hits_per_point  points  score_gap
-current                  60              1000          1200           10.69    2.90       1.40
-a                        30              1000          1200           26.18    1.25       1.05
-c                        60              1000          1600           22.00    1.75       1.25
-d                        30               750          1200           23.70    0.95       0.95
+current                  60              1000          1200            9.57   16.00       2.80
+a                        30              1000          1200           16.68    8.95       2.45
+c                        60              1000          1600           17.69   10.00       3.20
+d                        30               750          1200           25.78    5.00       1.70
 ```
 
 How to read it: the first three number columns are the settings each row used. The last
-three are what was measured: hits before someone scores, points scored in the minute, and
-how far apart the scores ended. "current" is your game as it is now.
+three are what was measured: hits before someone scores, points scored in the five minutes,
+and how far apart the scores ended. "current" is your game as it is now.
 
-- **Now:** about 11 hits before someone scores, about 3 points in the minute.
-- **a** (ball speeds up half as quickly): about 26 hits, roughly two and a half times as
-  long as now, and about 1 point in the minute.
-- **c** (paddles a third faster): about 22 hits, twice as long as now.
-- **d** (slower serve and gentler speed-up): about 24 hits, and often less than one point
-  in the minute.
+- **Now:** about 10 hits before someone scores, and about 16 points in the five minutes.
+- **a** (ball speeds up half as quickly): about 17 hits, 1.7 times as many as now, and about 9 points.
+- **c** (paddles a third faster): about 18 hits, 1.8 times as many as now, and about 10 points.
+- **d** (slower serve and gentler speed-up): about 26 hits, 2.7 times as many as now, and about 5 points.
 
 What these numbers cannot tell you:
 
@@ -175,9 +186,9 @@ What these numbers cannot tell you:
   ball. The table shows that rallies get longer in all three; it cannot show that any of
   them feels better. Only playing can.
 - The 20 runs are close to copies of each other: the start only decides which way and at
-  what angle the ball is served, and each run is one minute with one to three points in
-  it. Treat each row as roughly one match, not twenty. The differences between a, c and d
-  are too small to mean anything; the difference between each of them and now is large.
+  what angle the ball is served. Treat each row as roughly one match of five minutes, not
+  twenty. The difference between a and c is too small to mean anything; that all three are
+  longer than now, and d the longest, is a large one.
 - c also made the robot player's paddle faster, so that row mixes two effects.
 
 Which of a, c and d would you like to play yourself? Up to three, or none.
@@ -236,7 +247,12 @@ E-0001: decided a
 E-0001: created T-0001
 ```
 
-**Skill:** Recorded: you picked a, which you played. A work item was created (the studio
+```
+git add games/feel-test/experiments/E-0001.json games/feel-test/tickets/T-0001.md log/events.jsonl
+git commit -m "feel-test: E-0001 decided, a"
+```
+
+**Skill:** Recorded and saved: you picked a, which you played. A work item was created (the studio
 calls it a ticket), T-0001. It says one setting will change: how much faster the ball gets
 on each hit becomes 30 (was 60). Your game has not changed yet. The studio's `qa` agent
 puts the picked setting into the game under that work item and runs every automatic check;
@@ -268,7 +284,7 @@ python tools/experiment.py apply --project-dir games/feel-test E-0001
 ```
 
 ```
-BLOCKED [C27] C27 experiment contract (P6): E-0001 cannot be applied: its ticket T-0001 is in backlog; move T-0001 to building first
+BLOCKED [C27] C27 experiment contract (P6): E-0001 cannot be applied: its ticket T-0001 is in backlog; move T-0001 to building first (`python tools/ticket.py move --project-dir games/feel-test T-0001 building`)
 ```
 
 ```
@@ -313,10 +329,11 @@ in the record.
 - "Rest is fine" arrived with a change. The skill changed the draft, checked it, showed the
   whole plan again and asked again.
 - Every number shown to the person came with what it is and what it was.
-- `points` was measured because `hits_per_point` divides by it: a row with 0.00 points
-  would have shown 0.00 hits per point, and that would have meant "nobody scored", not
-  "no rally".
-- The skill said which rows moved and by how much, and that a, c and d cannot be told
+- `points` was measured because `hits_per_point` divides by it: a run in which nobody
+  scores is left out of that average, and a row with few points stands on few rallies.
+- The skill said which rows moved and by how much, and that a and c cannot be told
   apart by the numbers. It did not say which is best.
+- The approval and the pick were committed as soon as they were given, each with the
+  studio's log, and nothing else with them.
 - The pick and the reason are the person's words. The game changed only when QA ran
   `apply` under the ticket.

@@ -30,6 +30,7 @@ import checks  # noqa: E402
 import experiment  # noqa: E402
 import experiment_schema  # noqa: E402
 import factory_common as fc  # noqa: E402
+import map_schema  # noqa: E402
 import records  # noqa: E402
 import request_schema  # noqa: E402
 import ticket  # noqa: E402
@@ -37,6 +38,9 @@ import ticket  # noqa: E402
 QA = REPO / ".claude" / "agents" / "qa.md"
 SKILL = REPO / ".claude" / "skills" / "run-experiment" / "SKILL.md"
 EXAMPLE = SKILL.parent / "examples" / "pong-rally-length.md"
+COMMAND = REPO / ".claude" / "commands" / "experiment.md"
+# What checks.py says at the end of the worked example is whole once everything that C25, C27 and C28 judge is in the studio.
+AWAITED = [rel for rel in ("catalog/game-map.json", "tools/request.py") if not (REPO / rel).is_file()]
 LEFT_OUT = shutil.ignore_patterns("bin", "obj", ".godot", ".studio")
 DEFAULTS = {"ai_dead_zone": 1500, "ball_max_speed": 2200, "ball_speed_per_hit": 60,
             "ball_start_speed": 1000, "paddle_speed": 1200}
@@ -341,6 +345,17 @@ class NewTests(ToolBase):
         self.ok("abandon", self.draft(), "--reason", "r")
         self.ran()
         self.assertEqual(self.ok("new", "--ask", "q"), "E-0004\n")
+
+    def test_the_persons_words_may_begin_with_a_dash_or_a_slash(self):
+        """As the skill says to write them: `--ask="-faster"`, and a blank before a slash, or Git Bash makes a path of it."""
+        for typed, words in (("--ask=-faster", "-faster"), ("--ask= /faster", "/faster")):
+            eid = self.ok("new", typed).strip()
+            self.assertEqual(self.read(eid)["question"], words)
+            self.ok("abandon", eid, typed.replace("--ask", "--reason"))
+            self.assertEqual(self.read(eid)["abandon_reason"], words)
+        with self.assertRaises(SystemExit) as stop:  # a word that begins with a dash is an option else, and that is no refusal
+            self.cli("new", "--ask", "-faster")
+        self.assertEqual(stop.exception.code, 2)
 
     def test_new_refuses_an_empty_question(self):
         for ask in ("", "  \n "):
@@ -841,6 +856,95 @@ class BuilderTests(ToolBase):
         self.refused("C3", "new", "--ask", "q")
         self.refused("C3", "run", "not-an-id")
         self.assertEqual(self.fake.calls, [])
+
+
+class OnlyThePersonTests(ToolBase):
+    """`approve`, `decide` and `abandon` record what the person decided (P6). Before, the tool took every agent's word for it:
+    only the guard before a command could stop that, and it does not run in every session."""
+    DECIDING = (("approve", (), "The approval of E-0001"), ("decide", ("a", "--reason", "r"), "The decision on E-0001"),
+                ("decide", ("none", "--reason", "r"), "The decision on E-0001"), ("abandon", ("--reason", "r"), "Giving up E-0001"))
+    ENDS = " An experiment is decided in the conversation or in such a terminal; the dashboard only shows it.\n"
+
+    def ready_for(self, cmd):
+        """The person could give this command now."""
+        self.afresh()
+        if cmd == "approve":
+            self.draft()
+        else:
+            self.ok("shortlist", self.ran(), "a", "b")
+
+    def test_no_agent_decides(self):
+        roles = [role for role in fc.ACTORS if role not in ("human", "builder")]  # BuilderTests has the builder: C3
+        self.assertEqual(len(roles), 6)
+        for cmd, more, what in self.DECIDING:
+            self.ready_for(cmd)
+            for role in roles:
+                with self.subTest(cmd=cmd, more=more, role=role), mock.patch.dict(os.environ, STUDIO_ROLE=role):
+                    calls = len(self.fake.calls)
+                    self.assertEqual(self.refused("C27", cmd, "E-0001", *more), BLOCKED_C27 + what + (
+                        " is for the person alone, and here the role %r asks. Say what you advise and why, and end your work with "
+                        "that: the person decides in the conversation, on the dashboard or in a terminal of their own." % role)
+                        + self.ENDS)
+                    event = self.events_of("control.blocked")[-1]
+                    self.assertEqual((event["actor"], event["data"]), (role, {"experiment": "E-0001"}))
+                    self.assertEqual(len(self.fake.calls), calls)  # and the game was not started for it
+            self.ok(cmd, "E-0001", *more)
+            self.assertEqual(self.log()[-1]["actor"], "human")
+
+    def test_an_agents_own_command_is_refused_when_it_is_typed(self):
+        """`--as` is what the guard puts into the command of an agent. Without it the same command is the person's."""
+        self.ready_for("abandon")
+        before = self.snapshot()
+
+        def typed(*argv):
+            return subprocess.run([sys.executable, str(REPO / "tools" / "experiment.py")] + list(argv), capture_output=True,
+                                  encoding="utf-8", errors="replace", env=self.env)
+        for cmd, more, what in self.DECIDING:
+            with self.subTest(cmd=cmd, more=more):
+                said = typed("--as", "qa/T-0001", cmd, "--project-dir", str(self.game), "E-0001", *more)
+                self.assertEqual((said.returncode, said.stdout), (1, ""))
+                self.assertTrue(said.stderr.startswith(BLOCKED_C27 + what + " is for the person alone, and here the role 'qa' "
+                                                       "asks. "), said.stderr)
+                self.assertEqual((self.snapshot(), self.events_of("control.blocked")[-1]["actor"]), (before, "qa"))
+        said = typed("decide", "--project-dir", str(self.game), "E-0001", "none", "--reason", "r")
+        self.assertEqual((said.returncode, said.stdout, said.stderr),
+                         (0, "E-0001: decided none; the current values stay\n", ""))
+        self.assertEqual(self.events_of("experiment.decided")[-1]["actor"], "human")
+
+    def test_inside_claude_code_a_decision_counts_only_where_the_guards_run(self):
+        """There an agent's command looks like the person's when nothing has put its name into it."""
+        for cmd, more, what in self.DECIDING:
+            self.ready_for(cmd)
+            with self.subTest(cmd=cmd, more=more), mock.patch.dict(os.environ, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="s-1"):
+                shutil.rmtree(self.events.parent / "sessions", ignore_errors=True)
+                err = self.refused("C27", cmd, "E-0001", *more)
+                self.assertTrue(err.startswith(BLOCKED_C27 + what + " is for the person alone, and nobody can tell here whether "
+                                               "the person asks or an agent: the studio's guards have left no mark in this "
+                                               "session yet."), err)
+                self.assertTrue(err.endswith(" Two ways are always open to the person: the dashboard, and a terminal outside "
+                                             "Claude Code." + self.ENDS), err)
+                self.assertIsNone(fc.note_guards("s-1"))  # as the guard does before every command
+                self.ok(cmd, "E-0001", *more)
+
+    def test_every_other_command_is_open_to_the_agents_and_the_log_says_whose_it_was(self):
+        def as_role(role, cmd, *argv):
+            with mock.patch.dict(os.environ, STUDIO_ROLE=role):
+                return self.ok(cmd, *argv)
+        self.assertEqual(as_role("designer", "new", "--ask", "q"), "E-0001\n")
+        self.edit(variants=[dict(v) for v in VARIANTS], measures=[dict(m) for m in MEASURES], fixed={"seeds": [1], "ticks": 60})
+        as_role("designer", "check", "E-0001")
+        self.ok("approve", "E-0001")
+        as_role("tech-lead", "run", "E-0001")
+        as_role("designer", "shortlist", "E-0001", "a")
+        as_role("designer", "play-file", "E-0001", "a")
+        self.ok("decide", "E-0001", "a", "--reason", "r")
+        self.call(ticket.move_ticket, self.game, "T-0001", "building")
+        as_role("qa", "apply", "E-0001")
+        as_role("reviewer", "check")
+        as_role("reviewer", "list")
+        self.assertEqual([(e["type"], e["actor"]) for e in self.log() if e["type"].startswith("experiment.")], [
+            ("experiment.created", "designer"), ("experiment.approved", "human"), ("experiment.ran", "tech-lead"),
+            ("experiment.decided", "human"), ("experiment.applied", "qa")])
 
 
 class ApproveTests(ToolBase):
@@ -2188,7 +2292,8 @@ class SchemaOwnsTheTicketTextTests(ToolBase):
     def test_check_and_apply_say_the_same_about_a_changed_decision(self):
         eid = self.building()
         self.edit(decision={"choice": "b", "reason": "it felt right"})
-        said = "its ticket T-0001 does not describe variant b; the decision or the ticket was changed after it was made"
+        said = ("its ticket T-0001 does not describe variant b; the decision or the ticket was changed after it was made: "
+                "put that file back from version control")
         self.assertEqual(self.cli("check"), (1, "PROBLEM E-0001: %s\n" % said, ""))
         self.assertEqual(self.refused("C27", "apply", eid), BLOCKED_C27 + "E-0001 cannot be applied: %s\n" % said)
 
@@ -2344,7 +2449,7 @@ class PinnedPlanTests(ToolBase):
 class DecisionAndTicketTests(ToolBase):
     """The ticket that was created for the decision is the one the decision is applied under."""
     NOT_THIS = ("E-0001 cannot be applied: its ticket T-0001 does not describe variant %s; the decision or the ticket "
-                "was changed after it was made\n")
+                "was changed after it was made: put that file back from version control\n")
 
     def test_apply_refuses_a_choice_changed_after_the_decision(self):
         eid = self.building()
@@ -3177,6 +3282,240 @@ class OtherPeoplesTicketsTests(ToolBase):
         self.assertEqual(self.ticket_files(), ["T-0001.md"])
 
 
+class ApplyAgainTests(ToolBase):
+    """A ticket may take a number out of the game, or give it another name. `apply` has written every number of the game into
+    the tuning file, so the game then refuses its own file. Before, the only way out was to throw the person's pick away."""
+
+    def in_the_game(self):
+        eid = self.building()
+        self.ok("apply", eid)
+        self.assertEqual(self.call(ticket.move_ticket, self.game, "T-0001", "done")[0], 0)
+        return eid
+
+    def the_game_loses(self, *names, **new):
+        """What the builder's ticket did: from here on the game has other numbers."""
+        for name in names:
+            del self.fake.defaults[name]
+        self.fake.defaults.update(new)
+
+    def left(self, *names):
+        """The numbers of variant a, without these."""
+        return {name: value for name, value in dict(DEFAULTS, ball_speed_per_hit=30).items() if name not in names}
+
+    def game_has(self, values):
+        self.assertEqual(json.loads(self.tuning.read_text(encoding="utf-8")), values)
+        self.assertEqual(json.loads(self.sample.read_text(encoding="utf-8")), {"seed": 12345, "tuning": values})
+        self.assertEqual(json.loads(self.expected.read_text(encoding="utf-8"))["sample.json"],
+                         hashlib.sha256(self.sample.read_bytes()).hexdigest())
+
+    def test_a_number_that_the_game_lost_is_left_out_and_the_pick_stays(self):
+        eid = self.in_the_game()
+        self.the_game_loses("ai_dead_zone")
+        self.assertEqual(self.stopped("new", "--ask", "q"), "STOP the game's values cannot be a baseline: tuning.json names "
+                         "ai_dead_zone, which the game does not have any more; run %s once more: it leaves that out and keeps "
+                         "the other values\n" % self.typed("apply E-0001"))
+        was, tickets = self.read(), self.ticket_text()
+        self.assertEqual(self.ok("apply", eid), "E-0001: applied a (T-0001) once more, without what the game no longer has: "
+                                                "ai_dead_zone (was 1500)\n")
+        left = self.left("ai_dead_zone")
+        self.game_has(left)
+        self.assertEqual(self.read(), dict(was, applied={"ticket": "T-0001", "values": left, "seq": 1, "dropped": ["ai_dead_zone"]}))
+        self.assertEqual(self.ticket_text(), tickets)  # it is done, and nobody has to open it again
+        event = self.events_of("experiment.applied")[-1]
+        self.assertEqual((event["ticket"], event["data"]), ("T-0001", {
+            "experiment": "E-0001", "variant": "a", "ticket": "T-0001", "values": left, "dropped": ["ai_dead_zone"],
+            "sample_hash": hashlib.sha256(self.sample.read_bytes()).hexdigest()}))
+        self.assertEqual(self.ok("check"), "experiments ok\n")
+        self.assertEqual(self.ok("new", "--ask", "q"), "E-0002\n")
+        self.assertEqual(self.read("E-0002")["baseline"], left)
+        self.assertEqual(self.refused("C27", "apply", eid), BLOCKED_C27 + "E-0001 cannot be applied: it is already applied (T-0001)\n")
+
+    def test_another_one_that_goes_later_is_left_out_too(self):
+        eid = self.in_the_game()
+        self.the_game_loses("ball_max_speed")
+        self.ok("apply", eid)
+        self.the_game_loses("ai_dead_zone", "ball_start_speed")
+        self.assertIn("tuning.json names ai_dead_zone, ball_start_speed, which the game does not have any more",
+                      self.stopped("new", "--ask", "q"))
+        self.assertEqual(self.ok("apply", eid), "E-0001: applied a (T-0001) once more, without what the game no longer has: "
+                                                "ai_dead_zone (was 1500), ball_start_speed (was 1000)\n")
+        self.game_has(self.left("ball_max_speed", "ai_dead_zone", "ball_start_speed"))
+        self.assertEqual(self.read()["applied"]["dropped"], ["ai_dead_zone", "ball_max_speed", "ball_start_speed"])
+        self.assertEqual(self.ok("check"), "experiments ok\n")
+
+    def test_a_number_with_a_new_name_starts_from_the_games_own_value(self):
+        """Nobody can tell that it is the same number: the person's pick for it is named, so that it is not lost unseen."""
+        eid = self.in_the_game()
+        self.the_game_loses("ball_speed_per_hit", ball_speed_step=60)
+        self.assertEqual(self.ok("apply", eid), "E-0001: applied a (T-0001) once more, without what the game no longer has: "
+                                                "ball_speed_per_hit (was 30)\n")
+        self.game_has(self.left("ball_speed_per_hit"))
+        self.assertEqual(self.ok("check"), "experiments ok\n")
+        self.ok("new", "--ask", "the same speed again")
+        self.assertEqual(self.read("E-0002")["baseline"], dict(self.left("ball_speed_per_hit"), ball_speed_step=60))
+
+    def test_only_the_pick_that_went_in_last_is_in_the_file(self):
+        first = self.in_the_game()
+        second = self.draft()
+        self.edit(second, variants=[dict(VARIANTS[1])])
+        for argv in (["approve", second], ["run", second], ["shortlist", second, "b"], ["decide", second, "b", "--reason", "r"]):
+            self.ok(*argv)
+        self.call(ticket.move_ticket, self.game, "T-0002", "building")
+        self.ok("apply", second)
+        self.the_game_loses("ai_dead_zone")
+        self.assertIn("run %s once more" % self.typed("apply E-0002"), self.stopped("new", "--ask", "q"))
+        self.assertEqual(self.refused("C27", "apply", first),
+                         BLOCKED_C27 + "E-0001 cannot be applied: it is already applied (T-0001)\n")
+        self.ok("apply", second)
+        self.game_has(dict(self.left("ai_dead_zone"), paddle_speed=900))
+        self.assertEqual((self.read(first)["applied"]["values"], self.read(second)["applied"]["seq"]), (self.left(), 2))
+        self.assertEqual(self.ok("check"), "experiments ok\n")
+
+    def test_a_file_that_somebody_changed_is_not_taken_for_the_pick(self):
+        eid = self.in_the_game()
+        self.the_game_loses("ai_dead_zone")
+        for change, why in ((lambda: self.tuning.write_text(json.dumps(dict(self.left(), paddle_speed=900)), encoding="utf-8"),
+                             "tuning.json differs from E-0001's applied values (paddle_speed); only `experiment.py apply` writes "
+                             "this file, so restore it from version control"),
+                            (self.tuning.unlink, "tuning.json is missing, but E-0001 is applied; restore Assets/tuning.json from "
+                                                 "version control")):
+            change()
+            self.assertEqual(self.stopped("apply", eid), "STOP %s\n" % why)
+        self.tuning.write_bytes(experiment.tuning_bytes(self.left()))
+        self.ok("apply", eid)
+
+    def test_when_it_fails_everything_is_as_it_was_and_the_next_one_works(self):
+        eid = self.in_the_game()
+        self.the_game_loses("ai_dead_zone")
+        before = self.snapshot()
+        as_it_was = ". tuning.json, tests/tapes/sample.json and tests/expected.json are as they were.\n"
+        for step, why in (("--record-sample", "recorded"), ("--replay", "replayed")):
+            for answer, said in ((lambda: done("", "ERROR: boom\n", 1), "the sample tape could not be %s: ERROR: boom" % why),
+                                 (mock.Mock(side_effect=KeyboardInterrupt), "stopped with Ctrl-C")):
+                self.fake.fail = lambda args: answer() if step in options(args) else None
+                self.assertEqual(self.cli("apply", eid), (1, "", "STOP E-0001 was not applied: " + said + as_it_was))
+                self.fake.fail = None
+                self.assertEqual(self.snapshot(), before)
+        with mock.patch.object(experiment, "_put_back", return_value=[]):  # killed: nobody puts anything back
+            self.fake.fail = lambda args: done("", "ERROR: boom\n", 1) if "--replay" in options(args) else None
+            self.assertEqual(self.cli("apply", eid)[0], 1)
+            self.fake.fail = None
+        self.assertEqual(json.loads(self.tuning.read_text(encoding="utf-8")), self.left("ai_dead_zone"))
+        self.assertIn(". When the game no longer has that number, run %s instead\n" % self.typed("apply E-0001"), self.cli("check")[1])
+        self.ok("apply", eid)
+        self.game_has(self.left("ai_dead_zone"))
+        self.assertEqual(self.ok("check"), "experiments ok\n")
+
+    def test_it_works_in_the_copy_in_which_the_number_goes(self):
+        """The builder works in a copy, and there the checks have to pass before the ticket lands."""
+        eid, home = self.in_the_game(), self.game
+        copy = home.parent / ".worktrees" / "godot-game-T-0002"
+        shutil.copytree(home, copy)
+        self.lies_in(copy)
+        self.the_game_loses("ai_dead_zone")
+        self.ok("apply", eid)
+        self.game_has(self.left("ai_dead_zone"))
+        self.assertEqual(self.ok("check"), "experiments ok\n")
+        self.lies_in(home)
+        self.assertEqual(json.loads(self.tuning.read_text(encoding="utf-8")), self.left())
+
+
+class CopyTests(ToolBase):
+    """A ticket's copy is thrown away one day, and what was opened or decided in it would be gone. The next experiment of the
+    game would get the same number."""
+
+    def in_a_copy(self):
+        home = self.game
+        copy = home.parent / ".worktrees" / "godot-game-T-0001"
+        shutil.copytree(home, copy)
+        self.lies_in(copy)
+        return ("STOP %s lies in the copy of T-0001, and an experiment is kept in the game's own folder" % copy.resolve().as_posix())
+
+    def test_nothing_is_opened_or_decided_in_a_copy(self):
+        for cmd, ready in (("new", self.draft), ("approve", self.draft), ("run", self.approved), ("shortlist", self.ran),
+                           ("play-file", self.ran), ("decide", self.ran), ("abandon", self.ran), ("apply", self.building)):
+            with self.subTest(cmd=cmd):
+                self.afresh()
+                ready()
+                if cmd in ("play-file", "decide"):
+                    self.ok("shortlist", "E-0001", "a", "b")
+                home, start = self.game, self.in_a_copy()
+                calls = len(self.fake.calls)
+                err = self.stopped(cmd, *self.args_for(cmd))
+                self.assertTrue(err.startswith(start), err)
+                self.assertEqual(len(self.fake.calls), calls)
+                self.assertEqual(self.ok("list").count("\n"), 1)  # to read is allowed
+                self.cli("check")
+                shutil.rmtree(self.game)
+                self.lies_in(home)
+                self.ok(cmd, *self.args_for(cmd))
+
+
+class PrintedCommandTests(ToolBase):
+    """A command in a message is typed as it stands there. Before, it lacked `python tools/` and the game's folder."""
+
+    def setUp(self):
+        super().setUp()
+        self.game.rename(self.game.with_name("my pong"))  # a folder with a blank: it has to stand in quotes
+        self.lies_in(self.game.with_name("my pong"))
+
+    def commands_in(self, text):
+        found = re.findall(r'python (?:[^`()"\n]|"[^"]*")+', text)
+        self.assertTrue(found, text)
+        return found
+
+    def typed_in_a_shell(self, command):
+        """What the shell of this machine makes of it, where the message was read. No dotnet is found, so no game starts."""
+        return subprocess.run('"%s"%s' % (sys.executable, command[len("python"):]), shell=True, capture_output=True,
+                              encoding="utf-8", errors="replace", env=dict(self.env, PATH=""))
+
+    def test_each_command_does_what_the_message_says(self):
+        for folder in (REPO, self.tmp):  # the studio's own folder, and another one
+            with self.subTest(folder=folder), contextlib.chdir(folder):
+                self.afresh()
+                self.ok("new", "--ask", "q")
+                (command,) = self.commands_in(self.ok("check"))  # DRAFT E-0001: not ready to approve ...
+                said = self.typed_in_a_shell(command)
+                self.assertEqual((said.returncode, said.stderr), (1, ""))
+                self.assertEqual(said.stdout.splitlines()[0][:len("PROBLEM E-0001: ")], "PROBLEM E-0001: ")
+
+                self.afresh()
+                self.decided()
+                (command,) = self.commands_in(self.refused("C27", "apply", "E-0001"))  # move T-0001 to building first
+                said = self.typed_in_a_shell(command)
+                self.assertEqual((said.returncode, said.stdout, said.stderr), (0, "T-0001: backlog -> building\n", ""))
+
+                self.fake.fail = lambda args: done("", "ERROR: boom\n", 1) if "--replay" in options(args) else None
+                with mock.patch.object(experiment, "_put_back", return_value=[]):  # an apply that is killed
+                    self.cli("apply", "E-0001")
+                self.fake.fail = None
+                (command,) = self.commands_in(self.cli("check")[1])  # its apply was cut off: run it again
+                said = self.typed_in_a_shell(command)
+                self.assertEqual((said.returncode, said.stdout), (1, ""))
+                self.assertEqual(said.stderr, "STOP dotnet was not found; an experiment needs it to read the game's values\n")
+                self.ok("apply", "E-0001")
+
+                self.afresh()
+                self.building()
+                self.fake.defaults["paddle_speed"] = 1300
+                (command,) = self.commands_in(self.refused("C27", "apply", "E-0001"))  # Abandon it (...) and open a new one
+                self.fake.defaults["paddle_speed"] = 1200
+                said = self.typed_in_a_shell(command)
+                self.assertEqual((said.returncode, said.stdout, said.stderr),
+                                 (0, "E-0001: abandoned\nT-0001: building -> blocked\n", ""))
+
+                self.afresh()
+                self.decided()
+                self.call(ticket.move_ticket, self.game, "T-0001", "done")
+                back, again = self.commands_in(self.cli("check")[1])  # is done, but never applied
+                self.assertEqual(self.typed_in_a_shell(back).stdout, "T-0001: done -> building\n")
+                self.assertIn("dotnet was not found", self.typed_in_a_shell(again).stderr)
+                self.call(ticket.move_ticket, self.game, "T-0001", "done")
+                (command,) = self.commands_in(self.ok("abandon", "E-0001", "--reason", "r"))  # move it to blocked
+                self.assertEqual(self.typed_in_a_shell(command).stdout, "T-0001: done -> blocked\n")
+                self.assertEqual(self.ok("check"), "experiments ok\n")
+
+
 class NeverADeadEndTests(ToolBase):
     """A faulty plan that was abandoned stops nothing: no command can repair an abandoned record."""
 
@@ -3588,11 +3927,189 @@ class QuotedCommandTests(ToolBase):
         """An option it does not know ends the program (argparse). These commands name no game, so nothing else happens."""
         lines = re.findall(r"`python tools/experiment\.py ([^`]+)`", SKILL.read_text(encoding="utf-8"))
         self.assertEqual({line.split()[0] for line in lines},
-                         {"list", "new", "check", "approve", "run", "shortlist", "decide", "abandon"})
+                         {"list", "new", "check", "approve", "run", "shortlist", "decide", "abandon", "apply"})
         for line in lines:
             with self.subTest(line):
                 rc, out, err = self.call(experiment.main, shlex.split(line.replace("<game>", "nowhere").replace("<id>", "E-0001")))
                 self.assertEqual((rc, out, err), (1, "", "STOP nowhere is not a directory, so it cannot be a game\n"))
+
+    def test_nothing_of_another_engine_is_left_in_the_skill(self):
+        """An agent copies such a path as it stands, and Godot has no such folder."""
+        for path in [COMMAND] + sorted(SKILL.parent.rglob("*.md")):
+            text = path.read_text(encoding="utf-8")
+            for word in ("StreamingAssets", "StudioPlay", "Library/", "Unity", "EditMode"):
+                self.assertNotIn(word, text, path)
+        for path in (SKILL, EXAMPLE):  # and where the numbers do lie is said
+            self.assertIn(experiment_schema.TUNING_FILE, path.read_text(encoding="utf-8"))
+
+
+class SkillKnowsTheLinesTests(ToolBase):
+    """The skill's tables quote what the tool says, so that a conversation finds each line and what it asks for."""
+
+    def quotes(self):
+        """Every line of the tool's that the skill quotes, as a pattern: `...` and <words> stand for anything, a number, an id
+        or a variant for any other. A command is no such line. A longer quote may be a part of the line, a short one is all of
+        it: a word or two stand in many lines."""
+        found = []
+        for _, quote in re.findall(r"(?s)(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", SKILL.read_text(encoding="utf-8")):
+            quote = " ".join(quote.split())
+            if " " in quote and not re.match(r"python |git |abandon |ticket\.py |/", quote):
+                own = re.sub(r"\.\.\.|<[a-z' ]+>|[ERT]-[0-9]{4}|variant [a-z]", "", quote)
+                quote = re.escape(quote).replace(r"\.\.\.", ".*").replace(r"\ ", " ")
+                quote = re.sub(r"[ERT]\\-[0-9]{4}", "[ERT]-[0-9]{4}", re.sub(r"<[a-z' ]+>", ".+", quote))
+                quote = re.sub(r"\bvariant [a-z]\b", "variant [a-z]+", quote)
+                quote = re.sub(r"(?<![\[{0-9-])[0-9]+(?![\]}0-9])", "[0-9]+", quote)
+                if len(own) > 24:
+                    found.append(quote)
+                elif len(own) > 8 and ".+" not in quote:
+                    found.append("^%s$" % quote)
+        return found
+
+    def knows(self, said):
+        for line in said.splitlines():
+            line = line.replace(experiment_schema._as_typed(REPO / "tools"), "tools")
+            self.assertTrue(any(re.search(quote, line) for quote in self.known), "no row of the skill quotes: %s" % line)
+
+    def setUp(self):
+        super().setUp()
+        self.known = self.quotes()
+        self.assertGreater(len(self.known), 60)
+
+    def test_what_new_says(self):
+        self.decided()
+        self.knows(self.ok("new", "--ask", "q").splitlines()[1])  # note: ... not in the game yet
+        for record, eid in (("{nope", "E-0009"), ({"id": "E-0009"}, "E-0009"), (dict(self.read("E-0002"), variants=5), "E-0009")):
+            self.put(dict(record, id=eid) if isinstance(record, dict) and "status" in record else record, eid)
+            self.knows(self.stopped("new", "--ask", "q"))
+            self.path(eid).unlink()
+        self.put(self.read(), "E-7")
+        self.knows(self.stopped("new", "--ask", "q"))
+        self.path("E-7").unlink()
+        for defaults, counters in (({}, COUNTERS), (DEFAULTS, [])):
+            with mock.patch.object(self.fake, "fail", lambda args: done(json.dumps({"defaults": defaults, "counters": counters}))):
+                self.knows(self.stopped("new", "--ask", "q"))
+        with mock.patch.object(experiment, "runner", lambda game, *args: None):
+            self.knows(self.stopped("new", "--ask", "q"))
+        self.fake.fail = mock.Mock(side_effect=KeyboardInterrupt)
+        self.knows(self.interrupted("new", "--ask", "q"))
+
+    def test_what_is_said_about_the_games_numbers(self):
+        for text in ('{"paddle_speed": 900}', "{nope"):
+            self.tuning.write_text(text, encoding="utf-8")
+            self.knows(self.stopped("new", "--ask", "q"))
+            self.knows(self.cli("check")[1])
+        self.afresh()
+        eid = self.building()
+        self.fake.fail = lambda args: done("", "ERROR: boom\n", 1) if "--replay" in options(args) else None
+        with mock.patch.object(experiment, "_put_back", return_value=[]):  # an apply that is killed
+            self.cli("apply", eid)
+        self.fake.fail = None
+        self.knows(self.stopped("new", "--ask", "q"))
+        self.knows(self.cli("check")[1])
+        self.ok("apply", eid)
+        good = self.tuning.read_bytes()
+        self.fake.defaults.pop("ai_dead_zone")
+        self.knows(self.stopped("new", "--ask", "q"))
+        self.tuning.write_text(json.dumps(dict(json.loads(good), paddle_speed=900)), encoding="utf-8")
+        self.knows(self.cli("check")[1])  # the file, and the tape that no longer fits it
+        self.tuning.unlink()
+        self.knows(self.cli("check")[1])  # the same, and the tape on the default values
+
+    def test_what_check_says_about_a_draft(self):
+        self.draft()
+        self.edit(request_ref="R-7", measures=[{"name": "hits_per_point", "kind": "ratio", "of": ["rallies", "points"]},
+                                               {"name": "x", "kind": "sum", "of": ["points"]}])
+        self.knows(self.cli("check", "E-0001")[1])
+        self.edit(request_ref="R-0003", measures=[dict(m) for m in MEASURES])
+        self.knows(self.cli("check", "E-0001")[1])
+        self.edit(request_ref=None)
+        for values, tests in (({"ball_spin": 1}, "t"), (dict(DEFAULTS), "t"), ({"paddle_speed": 1.5}, "t"), ({"paddle_speed": 900}, "")):
+            self.edit(variants=[{"id": "a", "values": values, "tests": tests}])
+            self.knows(self.cli("check", "E-0001")[1])
+        self.edit(variants=[{"id": v, "values": {"paddle_speed": 900}, "tests": "t"} for v in "ab"])
+        self.knows(self.cli("check", "E-0001")[1])
+        self.edit(variants=[{"id": v, "values": {"paddle_speed": 900 + n}, "tests": "t"} for n, v in enumerate("abcdefg")])
+        self.knows(self.cli("check", "E-0001")[1])
+        self.edit(request_ref="R-7")
+        self.knows(self.cli("check")[1])  # DRAFT ... (2 things missing)
+        self.edit(variants=[], measures=[])
+        self.knows(self.cli("check", "E-0001")[1])
+
+    def test_what_a_refusal_says(self):
+        def refused(control, cmd, *more):
+            self.knows(self.refused(control, cmd, "E-0001", *more))
+        self.ran()
+        self.ok("shortlist", "E-0001", "a")
+        for role, control in (("builder", "C3"), ("bulder", "C3"), ("designer", "C27")):
+            with mock.patch.dict(os.environ, STUDIO_ROLE=role):
+                refused(control, "decide", "a", "--reason", "r")
+        with mock.patch.dict(os.environ, STUDIO_ROLE="designer"):
+            refused("C27", "approve")
+            refused("C27", "abandon", "--reason", "r")
+        with mock.patch.dict(os.environ, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="s-1"):
+            refused("C27", "decide", "a", "--reason", "r")
+        refused("C27", "play-file", "c")
+        refused("C27", "decide", "b", "--reason", "r")
+        self.tuning.write_text('{"paddle_speed": 900}', encoding="utf-8")
+        refused("C27", "play-file", "a")  # First put the game's values in order
+        self.tuning.unlink()
+        self.ok("decide", "E-0001", "a", "--reason", "r")
+        refused("C27", "apply")
+        self.edit(id="E-0002")
+        refused("C27", "abandon", "--reason", "r")
+        self.afresh()
+        self.draft()
+        self.fake.defaults["ball_speed_per_hit"] += 1
+        refused("C27", "approve")  # the game's values changed
+
+    def test_what_run_says_about_runs_without_a_point(self):
+        eid = self.approved()
+
+        def scoreless(args):
+            if "--measure" in args:
+                return done("MEASURE seed=1 points=2 score1=1 score2=1 ticks=600 total_hits=8\n"
+                            "MEASURE seed=2 points=0 score1=0 score2=0 ticks=600 total_hits=23\n")
+        self.fake.fail = scoreless
+        lines = [line for line in self.ok("run", eid).splitlines() if "leaves out" in line]
+        self.assertEqual(len(lines), 3)
+        self.knows(lines[2])  # the line of b
+
+    def test_what_check_says_about_tickets(self):
+        self.shortlisted_and_left()
+        self.knows(self.cli("check")[1])  # a ticket, and its experiment is not decided
+        self.path().unlink()
+        self.put(dict(self.left_record, status="ran"))
+        self.call(ticket.move_ticket, self.game, "T-0001", "building")  # somebody works on it, so it is not taken away
+        self.ok("decide", "E-0001", "none", "--reason", "r")
+        self.knows(self.cli("check")[1])  # and here it is decided for none
+        self.afresh()
+        self.decided()
+        self.call(ticket.move_ticket, self.game, "T-0001", "done")
+        self.knows(self.cli("check")[1])
+        self.knows(self.ok("abandon", "E-0001", "--reason", "r"))  # its ticket is done and stays there
+        self.knows(self.cli("check")[1])
+        self.afresh()
+        self.decided()
+        (self.game / "tickets" / "T-0001.md").unlink()
+        self.knows(self.cli("check")[1])
+        self.assertIn("is missing, so there is no ticket to block", self.ok("abandon", "E-0001", "--reason", "r"))
+
+    def shortlisted_and_left(self):
+        eid = self.ran()
+        self.ok("shortlist", eid, "a")
+        self.left_record = self.read()
+        self.call(ticket.new_ticket, self.game, **experiment._apply_ticket(eid, self.left_record, "a"))
+
+    def test_what_is_said_when_a_command_is_stopped_or_waits(self):
+        self.draft()
+        self.fake.fail = mock.Mock(side_effect=KeyboardInterrupt)
+        self.knows(self.interrupted("approve", "E-0001"))
+        self.fake.fail = None
+        with records.locked(self.path()), mock.patch.object(records, "LOCK_WAIT", 0.1):
+            self.knows(self.stopped("approve", "E-0001"))
+        home = self.game.rename(self.game.with_name("godot-game"))  # as its game.json calls it
+        self.lies_in(Path(shutil.copytree(home, home.parent / ".worktrees" / "godot-game-T-0001")))
+        self.knows(self.stopped("approve", "E-0001"))
 
 
 class NewGameTests(Base):
@@ -3633,6 +4150,15 @@ class RealDotnetTests(Base):
         rc, out, err = self.run_cli(*argv)
         self.assertEqual((rc, err), (0, ""), out)
         return out
+
+    def typed(self, words, tool="experiment.py"):
+        """A command as a message of `run_cli` names it: whoever asks stands in the studio's folder."""
+        with contextlib.chdir(self.root):
+            return experiment_schema.command("games/pong-exp", words, tool)
+
+    def c27(self):
+        with contextlib.chdir(self.root):
+            return checks.check_c27(checks.Runner(self.game))
 
     def record(self, eid="E-0001"):
         return json.loads((self.game / "experiments" / (eid + ".json")).read_text(encoding="utf-8"))
@@ -3730,14 +4256,14 @@ class RealDotnetTests(Base):
         tape, text = tape_path.read_bytes(), ticket_path.read_text(encoding="utf-8")
         tape_path.write_text(json.dumps(dict(json.loads(tape.decode("utf-8-sig")), tuning=DEFAULTS)), encoding="utf-8")
         self.assertEqual(checks.check_c27(runner), ("fail", "tests/tapes/sample.json was not recorded with the game's "
-                         "values; record it again with `dotnet run --project SimTests -- "
+                         "values; record it again in the game's folder with `dotnet run --project SimTests -- "
                          "--record-sample=tests/tapes/sample.json --tuning=Assets/tuning.json` and "
                          "update tests/expected.json, or restore both from version control"))
         tape_path.write_bytes(tape)
         ticket_path.write_text(text.replace("ball_speed_per_hit is 30 (was 60)", "ball_speed_per_hit is 45 (was 60)"),
                                encoding="utf-8")
-        self.assertEqual(checks.check_c27(runner), ("fail", "E-0001: its ticket T-0001 does not describe variant a; "
-                                                            "the decision or the ticket was changed after it was made"))
+        self.assertEqual(checks.check_c27(runner), ("fail", "E-0001: its ticket T-0001 does not describe variant a; the "
+                         "decision or the ticket was changed after it was made: put that file back from version control"))
         ticket_path.write_text(text, encoding="utf-8")
         self.assertEqual(cli("check"), "experiments ok\n")
 
@@ -3753,9 +4279,10 @@ class RealDotnetTests(Base):
                          "E-0002: decided b\nE-0002: created T-0002\n")
         with contextlib.redirect_stdout(io.StringIO()):  # called done before the winner is in the game
             self.assertEqual(ticket.move_ticket(game, "T-0002", "done"), 0)
-        self.assertEqual(checks.check_c27(checks.Runner(game)), (
-            "fail", "T-0002: is done, but E-0002 was never applied; move T-0002 back to building and run "
-                    "`experiment.py apply E-0002`, or abandon E-0002 if its values are out of date"))
+        self.assertEqual(self.c27(), (
+            "fail", "T-0002: is done, but E-0002 was never applied; move T-0002 back to building (`%s`) and run `%s`, or "
+                    "abandon E-0002 if its values are out of date"
+                    % (self.typed("move T-0002 building", "ticket.py"), self.typed("apply E-0002"))))
         self.to_building("T-0002")
         self.assertEqual(cli("apply", "E-0002"), "E-0002: applied b (T-0002)\n")
         second = dict(full, paddle_speed=900)
@@ -3780,46 +4307,107 @@ class RealDotnetTests(Base):
         self.assertIn("PROBLEM tuning.json differs from E-0002's applied values (paddle_speed)", out)
 
     def test_the_skills_worked_example_is_what_the_tools_print(self):
-        """Its commands, typed one after the other in a new game, print what stands below them, to the last number."""
+        """Its commands, typed one after the other in a new game, print what stands below them, to the last number. The person
+        is shown the printed table, and the numbers in the sentences about it are worked out from the record here. The lines for
+        git save all that was written. Only the end waits for the rest of the studio (AWAITED): until C25, C27 and C28 run by
+        default, just the lines of C7, C8, C9 and C27 are compared, and not that there are three more."""
         text, typed = EXAMPLE.read_text(encoding="utf-8").replace("games/feel-test", "games/pong-exp"), []
+        del os.environ["STUDIO_EVENTS"]  # the log lies where git keeps it: log/events.jsonl
+        for module in (experiment, experiment_schema):  # and the tools lie in this studio, not in the one that is tested
+            patcher = mock.patch.object(module, "__file__", str(self.root / "tools" / Path(module.__file__).name))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        # A new game has its map from the start (tools/new_game.py), and the file that keeps Godot out of experiments/.
+        studio_map = map_schema.read_map(REPO / "catalog")[0]
+        if studio_map:
+            map_schema.write_game_map(self.game, map_schema.new_game_map(studio_map))
+        (self.game / "experiments").mkdir(exist_ok=True)
+        (self.game / "experiments" / ".gdignore").touch()
+
+        def git(*words):
+            done = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t"] + list(words), cwd=str(self.root),
+                                  capture_output=True, encoding="utf-8", errors="replace")
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            return done.stdout
 
         def said(line, *more):
-            typed.append(line)
             tool, rest = re.fullmatch(r"python tools/(experiment|ticket|checks)\.py (.*)", line).groups()
             out = io.StringIO()
             with contextlib.chdir(self.root), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
                 {"experiment": experiment, "ticket": ticket, "checks": checks}[tool].main(shlex.split(rest) + list(more))
             return out.getvalue().replace(str(self.root.resolve()), "/...").replace("\\", "/")
 
-        def shown(*lines):
-            lines = ["python tools/experiment.py " + line.replace("GAME", "--project-dir games/pong-exp") for line in lines]
-            self.assertIn("```\n%s\n```\n\n```\n%s```\n" % ("\n".join(lines), "".join(map(said, lines))), text)
+        def shown(*lines, whole=True):
+            """These commands stand in one block of the example, and what they print in the next. Returns what they print."""
+            typed.extend(lines)
+            printed = "".join(map(said, lines))
+            self.assertIn("```\n%s\n```\n\n```\n%s%s" % ("\n".join(lines), printed, "```\n" if whole else ""), text)
+            return printed
 
-        shown("list GAME", 'new GAME --ask "rallies end too fast"')
+        def tool(*lines):
+            return shown(*["python tools/experiment.py " + line.replace("GAME", "--project-dir games/pong-exp") for line in lines])
+
+        def saved(what, *files):
+            """The next two commands commit exactly this, and nothing of the experiment is left uncommitted."""
+            lines = ["git add %s log/events.jsonl" % " ".join("games/pong-exp/" + name for name in files),
+                     'git commit -m "pong-exp: %s"' % what]
+            self.assertIn("```\n%s\n```\n" % "\n".join(lines), text.replace("feel-test: ", "pong-exp: "))
+            for line in lines:
+                git(*shlex.split(line)[1:])
+            self.assertEqual(git("status", "--short", "--", "games/pong-exp/experiments", "games/pong-exp/tickets", "log"), "")
+            self.assertEqual(sorted(git("show", "--name-only", "--format=").split()),
+                             sorted(["games/pong-exp/" + name for name in files] + ["log/events.jsonl"]))
+
+        git("init", "-q")
+        git("add", "games")
+        git("commit", "-q", "-m", "a new game")
+        tool("list GAME", 'new GAME --ask "rallies end too fast"')
         draft, tuning = [json.loads(block) for block in re.findall(r"(?s)```json\n(\{.*?)```", text)]
         self.assertEqual(self.record(), dict(draft, fixed={"seeds": list(range(1, 21)), "ticks": draft["fixed"]["ticks"]}))
         plan = json.loads("{%s}" % re.search(r'(?s)```json\n("variants".*?)```', text).group(1))
         self.fill("E-0001", **plan)
-        shown("check GAME E-0001")
+        tool("check GAME E-0001")
         self.fill("E-0001", variants=[v for v in plan["variants"] if v["id"] != "b"])  # "drop b"
-        shown("check GAME E-0001")
-        shown("approve GAME E-0001", "run GAME E-0001")
-        shown("shortlist GAME E-0001 a d")
-        shown("play-file GAME E-0001 a")
+        tool("check GAME E-0001")
+        tool("approve GAME E-0001")
+        saved("E-0001 approved", "experiments/E-0001.json")
+        table = "".join(tool("run GAME E-0001").splitlines(keepends=True)[:-1])
+        self.assertEqual(text.count("```\n" + table), 2)  # what the tool printed, and what the person is shown
+        rows = {row["variant"]: row["measures"] for row in self.record()["results"]["rows"]}
+        for variant, start in (("current", "- **Now:** "), ("a", "- **a** ("), ("c", "- **c** ("), ("d", "- **d** (")):
+            (line,) = [line for line in text.splitlines() if line.startswith(start)]
+            hits, points = rows[variant]["hits_per_point"], rows[variant]["points"]
+            self.assertRegex(line, r": about %.0f hits|:\*\* about %.0f hits" % (hits, hits))
+            self.assertIn("and about %.0f points" % points, line)
+            if variant != "current":
+                self.assertIn("%.1f times as many as now" % (hits / rows["current"]["hits_per_point"]), line)
+        skill = SKILL.read_text(encoding="utf-8")  # its own small table is of the same runs: b there is c here
+        for variant, row, values in (("current", "current", (60, 1200)), ("a", "a", (30, 1200)), ("b", "c", (60, 1600))):
+            self.assertRegex(skill, r"(?m)^%s +%d +%d +%.2f$" % ((variant,) + values + (rows[row]["hits_per_point"],)))
+        self.assertIn("rally has %.1f times as many hits as now" % (rows["a"]["hits_per_point"] / rows["current"]["hits_per_point"]), skill)
+        tool("shortlist GAME E-0001 a d")
+        tool("play-file GAME E-0001 a")
         reason = "a keeps the serve lively and the rally still gets going; d felt sleepy at the start"
-        shown('decide GAME E-0001 a --reason "%s"' % reason)
+        tool('decide GAME E-0001 a --reason "%s"' % reason)
+        saved("E-0001 decided, a", "experiments/E-0001.json", "tickets/T-0001.md")
         exp, flat = self.record(), " ".join(text.split())
         for field in ("status", "shortlist", "decision", "ticket", "applied"):
             self.assertIn('`"%s": %s`' % (field, json.dumps(exp[field])), flat)
         written = (self.game / "tickets" / "T-0001.md").read_text(encoding="utf-8").splitlines()
         for line in re.search(r"(?s)```markdown\n(.*?)```", text).group(1).splitlines():
             self.assertIn(line, written)
-        shown("apply GAME E-0001")
+        tool("apply GAME E-0001")
         commands = ["python tools/ticket.py move --project-dir games/pong-exp T-0001 building",
                     "python tools/experiment.py apply --project-dir games/pong-exp E-0001", "python tools/checks.py games/pong-exp"]
-        self.assertIn("```\n%s\n```\n\n```\n%s" % ("\n".join(commands), said(commands[0]) + said(commands[1])), text)
-        for line in said(commands[2], "--controls", "C27").splitlines():  # the other checks have tests of their own
-            self.assertIn("\n%s\n" % line, text)
+        if AWAITED:
+            typed.extend(commands)
+            self.assertIn("```\n%s\n```\n\n```\n%s" % ("\n".join(commands), said(commands[0]) + said(commands[1])), text)
+            lines = said(commands[2], "--controls", "C7,C8,C9,C27").splitlines()
+            self.assertEqual(len(lines), 6)
+            for line in lines:
+                self.assertIn("\n%s\n" % line, text)
+        else:
+            shown(*commands)
         self.assertEqual(json.loads(self.tuning.read_text(encoding="utf-8")), tuning)
         self.assertEqual(typed, [line for line in text.splitlines() if line.startswith("python tools/")])  # every one of them
 
@@ -3857,8 +4445,8 @@ class RealDotnetTests(Base):
         rc, out, err = self.run_cli("apply", "E-0002")
         self.assertEqual((rc, out), (1, ""))
         self.assertEqual(err, BLOCKED_C27 + "E-0002 cannot be applied: " + changed % "E-0002" +
-                         "Abandon it (experiment.py abandon E-0002 --reason \"...\") and open a new experiment from "
-                         "the current values.\n")
+                         "Abandon it (%s) and open a new experiment from the current values.\n"
+                         % self.typed('abandon E-0002 --reason "..."'))
         self.assertEqual(self.tuning.read_bytes(), winner)
         self.assertIsNone(self.record("E-0002")["applied"])
         # the way out the refusal names: E-0002 is abandoned, what was decided is kept, its ticket is parked

@@ -718,7 +718,8 @@ def _link_problems(game_dir, sound, known):
         elif ref_of[tid] is not None and not describes(tickets[tid], exp, exp["decision"]["choice"]):
             # No pin holds the decision or the ticket: the two are held to each other instead.
             problems.append("%s: its ticket %s does not describe variant %s; the decision or the ticket was "
-                            "changed after it was made" % (eid, tid, exp["decision"]["choice"]))
+                            "changed after it was made: put that file back from version control"
+                            % (eid, tid, exp["decision"]["choice"]))
     for tid, ref in ref_of.items():
         if ref is None:
             problems.append("%s: cannot read: %s" % (tid, tickets[tid]))
