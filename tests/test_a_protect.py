@@ -180,6 +180,15 @@ class CopyTests(InProcess):
                 self.assertIsNone(self.ask(self.COPY + "games/pong/" + rel))
                 self.assertEqual(self.ask("games/pong/" + rel), "C12")
 
+    def test_its_folder_is_the_builders_too(self):
+        """hooks/shell_guard.py asks about the folder itself, for `cp -r new/. .` and the like."""
+        self.make_game(self.root / "games/.worktrees/solo-T-0001")  # a game with a repository of its own
+        for path, control in ((self.COPY + "games/pong", None), (self.COPY + "games/pong/Assets/..", None), ("games/.worktrees/solo-T-0001", None),
+                              ("games/pong", "C12"), (self.COPY + "games", "C12"), (self.COPY, "C12"), ("games/.worktrees", "C12"), ("games", "C12")):
+            with self.subTest(path=path):
+                self.assertEqual(self.ask(path), control)
+        self.assertEqual(self.control(self.COPY + "games/pong", of_a_ticket="pong-T-0002"), "C12")
+
     def test_what_lies_beside_that_game_is_not(self):
         """The copy is one of the studio's own repository: what lies there becomes the studio's when the ticket lands."""
         for rel, control in (("README.md", "C12"), ("games/tetris/Assets/a.cs", "C12"), ("games/a.cs", "C12"), ("a.cs", "C12"),

@@ -341,6 +341,8 @@ def who_asks(payload):
 
 def in_a_copy(p, mine=True):
     """True if p lies in a game in a ticket's copy: in the one that mine names (see who_asks), and in that of STUDIO_TICKET."""
+    if len(names(p)) in holding(p / "x", "game.json"):  # the game's own folder: what is put into it lies in the game
+        p = p / "x"
     parts, games = names(p), holding(p, "game.json")
     wanted = [name.strip().lower() for name in (mine, os.environ.get("STUDIO_TICKET")) if isinstance(name, str) and name.strip()]
     for copy in copies_above(parts, games, studios_above(p)):
