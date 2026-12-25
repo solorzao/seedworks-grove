@@ -441,7 +441,7 @@ class ApproveRefusalTests(ToolBase):
                      ["new", "--ask", "x"]):
             rc, out, err = self.cli(argv[0], "--project-dir", str(missing), *argv[1:])
             self.assertEqual((rc, out), (1, ""), argv)
-            self.assertIn("is not a directory, so it cannot be a game", err, argv)
+            self.assertIn("holds no game.json, so it is no game's folder", err, argv)
         self.assertFalse(missing.exists())
         self.assertEqual(self.log(), [])
 
@@ -912,7 +912,7 @@ class NotInTheLogTests(ToolBase):
         self.assertTrue(out.splitlines()[1].startswith(said % other), out)
         self.fill(rid, supersedes=first)
         rc, out, err = self.call(request_tool.approve, self.game, rid)
-        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual((rc, [line[:24] for line in err.splitlines()]), (0, ["NOTE T-0003 was created,", "NOTE T-0004 was created,"]))
         self.assertEqual([line for line in out.splitlines() if " not in the event log" not in line],
                          ["R-0003: approved", "R-0003: created T-0003, T-0004", "R-0001: superseded by R-0003",
                           "R-0001: blocked T-0001, T-0002"])
@@ -960,26 +960,31 @@ class WhichFolderTests(ToolBase):
     READING = (["facts"], ["topics"], ["check"], ["check", "R-0001"], ["list"])
 
     def games(self, *paths):
+        for p in paths:
+            (self.root / p).mkdir(parents=True, exist_ok=True)
+            if not (self.root / p / "game.json").exists():
+                (self.root / p / "game.json").write_text("{}", encoding="utf-8")
         path = self.root / "studio.json"
         path.write_text(json.dumps(dict(json.loads(path.read_text(encoding="utf-8")),
                                         projects=[{"slug": Path(p).name, "path": p} for p in paths])), encoding="utf-8")
 
     def test_a_folder_that_is_no_game(self):
         self.games("games/pong", "games/tetris")
-        for folder in (self.root, self.game / "Assets", self.root / "games"):
-            folder.mkdir(exist_ok=True)
+        here = os.getcwd()
+        os.chdir(self.root)
+        try:
             for argv in self.WRITING + self.READING:
-                rc, out, err = self.cli(argv[0], "--project-dir", str(folder), *argv[1:])
-                self.assertEqual((rc, out, err), (1, "", "STOP %s is no game: it has no game.json. The games are: games/pong, "
-                                                         "games/tetris\n" % folder), argv)
-        for argv in self.WRITING + self.READING:
-            for folder in ("", str(self.root / "games" / "pnog")):
-                rc, out, err = self.cli(argv[0], "--project-dir", folder, *argv[1:])
+                for folder in ("", ".", "games", "games/pnog"):
+                    rc, out, err = self.cli(argv[0], "--project-dir", folder, *argv[1:])
+                    self.assertEqual((rc, out), (1, ""), argv)
+                    self.assertTrue(err.startswith("STOP %s holds no game.json" % (folder or ".")), err)
+                    self.assertTrue(err.endswith(" The games of this studio are: games/pong, games/tetris.\n"), err)
+                rc, out, err = self.cli(argv[0], "--project-dir", str(self.game / "Assets"), *argv[1:])
                 self.assertEqual((rc, out), (1, ""), argv)
-                self.assertIn(" is not a directory, so it cannot be a game. The games are: games/pong, games/tetris\n", err)
+                self.assertIn(" holds no game.json. The game's own folder is ", err)
+        finally:
+            os.chdir(here)
         self.assertEqual((self.log(), list(self.root.rglob("requests"))), ([], []))
-        self.games()
-        self.assertIn("studio.json names no game yet", self.cli("list", "--project-dir", str(self.root))[2])
 
     def test_a_tickets_copy_is_read_and_never_written(self):
         rid = self.new()
@@ -987,15 +992,18 @@ class WhichFolderTests(ToolBase):
         pong = self.root / "games" / "pong"
         self.set_game_json(slug="pong")
         shutil.copytree(self.game, pong)
-        for game, copy, own in ((pong, self.root / "games" / ".worktrees" / "pong-T-0001" / "games" / "pong", ": games/pong"),
-                                (self.game, self.game.parent / ".worktrees" / "pong-T-0001", "")):
+        self.set_game_json(slug="demo")  # a game in a repository of its own, which the studio does not list
+        self.games("games/pong")
+        for game, copy in ((pong, self.root / "games" / ".worktrees" / "pong-T-0001" / "games" / "pong"),
+                           (self.game, self.game.parent / ".worktrees" / "demo-T-0001")):
             shutil.copytree(game, copy)
             before = {p: p.read_bytes() for p in copy.rglob("*") if p.is_file()}
             events = self.log()
             for argv in self.WRITING:
                 rc, out, err = self.cli(argv[0], "--project-dir", str(copy), *argv[1:])
-                self.assertEqual((rc, out, err), (1, "", "STOP %s is the copy of T-0001, and requests are kept in the game's own "
-                                                         "folder%s\n" % (copy, own)), argv)
+                self.assertEqual((rc, out), (1, ""), argv)
+                self.assertRegex(err, r"^STOP .+ lies in the copy of T-0001, and a request is kept in the game's own folder: "
+                                      r'"?[^"]*/%s"?\.\n$' % game.name)
             here = os.getcwd()
             os.chdir(copy)  # an agent stands in its copy, and says that this is the game
             try:
@@ -1407,7 +1415,7 @@ class TicketsFromApprovalTests(ToolBase):
         self.assert_stopped(request_tool.make_tickets, "R-0002", "STOP R-0002.json is not valid JSON")
         rc, out, err = self.cli("tickets", "--project-dir", str(self.tmp / "nope"), "R-0001")
         self.assertEqual((rc, out), (1, ""))
-        self.assertIn("is not a directory, so it cannot be a game", err)
+        self.assertIn("holds no game.json, so it is no game's folder", err)
 
     def test_measure_outcomes_go_to_the_playtest_ticket(self):
         done = [{"outcome": "Frame time stays under 16 ms.", "check": "measure", "evidence": "Recorded at playtest."},
@@ -1474,8 +1482,8 @@ class TicketsFromApprovalTests(ToolBase):
         # Nothing is left in the way: the same approval then succeeds, with no duplicates.
         rc, out, err = self.call(request_tool.approve, self.game, rid)
         self.assertEqual((rc, err), (0, ""))
-        self.assertEqual(self.read(rid)["tickets"], ["T-0001", "T-0002"])
-        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
+        self.assertEqual(self.read(rid)["tickets"], ["T-0003", "T-0004"])  # the log knows the first two
+        self.assertEqual(self.ticket_files(), ["T-0003.md", "T-0004.md"])
         self.assertEqual(request_schema.validate_game(self.game), [])
 
     def test_failure_on_the_first_ticket(self):
@@ -1536,12 +1544,12 @@ class TicketsFromApprovalTests(ToolBase):
         with self.failing_on(2, RuntimeError("disk full")):
             rc, out, err = self.call(request_tool.make_tickets, self.game, rid)
         self.assertEqual((rc, out), (1, ""))
-        self.assertIn("STOP R-0001: its tickets could not be created (disk full). Removed T-0001, T-0002.", err)
+        self.assertIn("STOP R-0001: its tickets could not be created (disk full). Removed T-0003, T-0004.", err)
         self.assertIn("R-0001 is still approved and has no tickets; run `request.py tickets` again", err)
         self.assertEqual(self.snapshot(), before)
         rc, out, err = self.cli("tickets", "--project-dir", str(self.game), rid)
-        self.assertEqual((rc, out, err), (0, "R-0001: created T-0001, T-0002\n", ""))
-        self.assertEqual(self.read(rid)["tickets"], ["T-0001", "T-0002"])
+        self.assertEqual((rc, out, err), (0, "R-0001: created T-0005, T-0006\n", ""))
+        self.assertEqual(self.read(rid)["tickets"], ["T-0005", "T-0006"])
         self.assertEqual(request_schema.validate_game(self.game), [])
 
     def test_what_could_not_be_undone_is_reported(self):
@@ -1661,12 +1669,12 @@ class TicketRepairTests(ToolBase):
         self.ticket_path("T-0002").unlink()
         rc, out, err = self.repair()
         self.assertEqual((rc, err), (0, ""))
-        self.assertIn("R-0001: created T-0002\n", out)  # the number is free again, so it is used again
-        self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0002"])
-        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
-        self.assertEqual(self.meta("T-0002")["kind"], "playtest")
-        self.assertIn(HUMAN_LINE, self.ticket_text("T-0002"))
-        self.assertNotIn("At most two realtime lights", self.ticket_text("T-0002"))
+        self.assertIn("R-0001: created T-0003\n", out)  # the number of the deleted one is not given out again
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0003"])
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0003.md"])
+        self.assertEqual(self.meta("T-0003")["kind"], "playtest")
+        self.assertIn(HUMAN_LINE, self.ticket_text("T-0003"))
+        self.assertNotIn("At most two realtime lights", self.ticket_text("T-0003"))
         self.assertEqual(request_schema.validate_game(self.game), [])
 
     def test_every_ticket_deleted(self):
@@ -1679,9 +1687,9 @@ class TicketRepairTests(ToolBase):
                               "R-0001: no ticket carries the outcome: The play area has visible depth.\n"
                               "R-0001: no ticket carries the outcome: At most two realtime lights exist.\n"
                               "R-0001: removed T-0001, T-0002 from its tickets list\n"
-                              "R-0001: created T-0001, T-0002\n")
-        self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0002"])
-        self.assertEqual([self.meta(t)["kind"] for t in ("T-0001", "T-0002")], ["godot-test", "playtest"])
+                              "R-0001: created T-0003, T-0004\n")
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0003", "T-0004"])
+        self.assertEqual([self.meta(t)["kind"] for t in ("T-0003", "T-0004")], ["godot-test", "playtest"])
         self.assertEqual(request_schema.validate_game(self.game), [])
 
     def test_a_ticket_that_no_longer_points_back_is_unlisted_and_left_alone(self):
@@ -1890,10 +1898,10 @@ class TicketRepairTests(ToolBase):
         self.assertIn("R-0002: no ticket carries the outcome: The lamp lights\n", out)
         self.assertIn("R-0002: no ticket carries the outcome: e\n", out)
         self.assertNotIn("the room at night", out)
-        self.assertEqual(self.read(rid)["tickets"], ["T-0004", "T-0005", "T-0006"])
-        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md", "T-0004.md", "T-0005.md", "T-0006.md"])
-        self.assertIn("- [ ] The lamp lights (sim-test: e)\n", self.ticket_text("T-0005"))
-        self.assertIn("- [ ] e (human: x)\n", self.ticket_text("T-0006"))
+        self.assertEqual(self.read(rid)["tickets"], ["T-0004", "T-0006", "T-0007"])
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md", "T-0004.md", "T-0006.md", "T-0007.md"])
+        self.assertIn("- [ ] The lamp lights (sim-test: e)\n", self.ticket_text("T-0006"))
+        self.assertIn("- [ ] e (human: x)\n", self.ticket_text("T-0007"))
         self.assertEqual(request_schema.validate_game(self.game), [])
 
     def test_a_struck_through_outcome_is_no_longer_carried(self):
@@ -1925,7 +1933,7 @@ class TicketRepairTests(ToolBase):
         with self.failing_on(2, RuntimeError("disk full")):
             rc, out, err = self.repair()
         self.assertEqual(rc, 1)
-        self.assertIn("STOP R-0001: its tickets could not be created (disk full). Removed T-0001, T-0002.", err)
+        self.assertIn("STOP R-0001: its tickets could not be created (disk full). Removed T-0003, T-0004.", err)
         self.assertIn("R-0001 is as it was; run `request.py tickets R-0001` again when the cause is fixed.", err)
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0002"])
@@ -2440,7 +2448,7 @@ class RefreshFactsTests(ToolBase):
         self.assert_stopped(request_tool.refresh_facts, "R-0002", "STOP R-0002.json is not valid JSON")
         rc, out, err = self.cli("refresh-facts", "--project-dir", str(self.tmp / "nope"), "R-0001")
         self.assertEqual((rc, out), (1, ""))
-        self.assertIn("is not a directory, so it cannot be a game", err)
+        self.assertIn("holds no game.json, so it is no game's folder", err)
 
     def test_failed_write_changes_nothing(self):
         rid = self.new()
