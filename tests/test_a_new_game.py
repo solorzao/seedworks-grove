@@ -108,7 +108,7 @@ class NewGameTests(Base):
         new_game.scaffold("g1", "G1", self.tmp / "out", root=self.root)
         studio = json.loads((self.root / "studio.json").read_text(encoding="utf-8"))
         self.assertEqual([p["slug"] for p in studio["projects"]], ["g1"])
-        self.assertEqual((studio["engine"], studio["godot_version"]), ("godot", "4.8.0"))
+        self.assertEqual((studio["engine"], studio["godot_version"]), ("godot", new_game.GODOT_VERSION))
 
     def test_new_games_at_the_same_moment_take_turns(self):
         import new_game
@@ -662,9 +662,12 @@ class FilesTests(CommandBase):
         self.assertEqual([p.name for p in game.rglob(".gitkeep")] + [p.name for p in (game / "Assets").rglob(".gdignore")], [])
 
     def test_the_version_of_godot_is_the_one_the_template_is_made_for(self):
+        import new_game
+        own = json.loads((REPO / "studio.json").read_text(encoding="utf-8"))["godot_version"]
+        self.assertEqual(new_game.GODOT_VERSION, own, "the studio has moved to another Godot; this one has to move with it")
         studio = json.loads((self.root / "studio.json").read_text(encoding="utf-8"))
         for slug, template, listed, version in (("g1", {"godot_version": "4.9.1"}, {"godot_version": "4.8.0"}, "4.9.1"),
-                                                ("g2", {}, {"godot_version": "4.7.2"}, "4.7.2"), ("g3", {}, {}, "4.8.0")):
+                                                ("g2", {}, {"godot_version": "4.7.2"}, "4.7.2"), ("g3", {}, {}, own)):
             with self.subTest(slug):
                 self.put("game.json", json.dumps(template))
                 studio.pop("godot_version", None)
