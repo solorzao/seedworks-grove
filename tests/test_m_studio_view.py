@@ -1191,6 +1191,21 @@ class TestExperiments(ViewBase):
                          [("draft", "", False), ("approved", "", False), ("ran", "", True), ("decided", "", True), ("abandoned", "", False)])
         self.assertEqual([w["id"] for w in got["waiting"]], ["E-0003"])  # only the one that has run
 
+    def test_an_experiment_that_has_its_yes_and_was_left_is_told_from_one_that_runs(self):
+        """The conversation that got the yes runs it at once, in some minutes. When its window was closed, nobody does."""
+        def stalled():
+            return [e["stalled"] for e in self.demo()["experiments"]["list"]]
+        self.experiment("E-0001", "draft")
+        self.assertEqual(stalled(), [False])
+        self.experiment("E-0001", "approved")
+        self.assertEqual(stalled(), [True])  # the log does not know when
+        self.emit("experiment.approved", actor="human", data={"experiment": "E-0001"})
+        self.assertEqual(stalled(), [False])
+        with mock.patch.object(studio_view, "QUIET", timedelta(seconds=-5)):  # as if it were long ago
+            self.assertEqual(stalled(), [True])
+            self.experiment("E-0001", "ran")
+            self.assertEqual(stalled(), [False])
+
     def test_whoever_the_log_names_for_a_pick_is_passed_on(self):
         for eid in ("E-0001", "E-0002"):
             self.experiment(eid, "decided", shortlist=["a"], decision={"choice": "none", "reason": "Both felt the same."})

@@ -649,9 +649,10 @@ def _experiments(dir_, limits, events):
     fit for some seconds. So the file is read once, before the records. `changed` says that the
     game's values are not the ones the experiment was opened with: a version that is not in the
     game yet cannot go in any more. `lost` says that a version went into the game, and that the
-    file it went into is gone or broken.
+    file it went into is gone or broken. `stalled` says that it had its yes QUIET ago and did not
+    run: the same conversation runs it at once, and in some minutes.
     """
-    ran = _times(events, "experiment.ran", "experiment")
+    ran, approved, quiet = _times(events, "experiment.ran", "experiment"), _times(events, "experiment.approved", "experiment"), _ago(QUIET)
     who = dict(_times(events, "experiment.approved", "experiment", "actor"),
                **_times(events, "experiment.decided", "experiment", "actor"))
     out, problems = [], _lost(dir_, "experiments") + [
@@ -674,7 +675,7 @@ def _experiments(dir_, limits, events):
                           and experiment_schema.VARIANT_ID.fullmatch(v)],
             "decision": {"choice": _text(decision.get("choice"), 10), "reason": _text(decision.get("reason"))},
             "ticket": _text(exp.get("ticket"), 60), "applied": applied is not None,
-            "lost": applied is not None and tuning is None,
+            "lost": applied is not None and tuning is None, "stalled": status == "approved" and approved.get(eid, "") < quiet,
             "abandon_reason": _text(exp.get("abandon_reason")), "ran": ran.get(eid, ""),
             "by": _text(who.get(eid, "human"), 60),  # the pick is the person's, unless the log has it under another name
             # an abandoned record is sound whatever its baseline is
