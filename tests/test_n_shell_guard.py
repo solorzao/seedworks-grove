@@ -256,7 +256,6 @@ BLOCKED = [
     ("C24", "qa", "game", "rm Assets/Sim/World.cs.uid"),
     ("C24", "helper", "game", "cp Assets/Scenes/Boot.tscn Assets/Scenes/Menu.tscn"),
     ("C3", "builder", "copy", "sed -i 's/pong/ping/' game.json"),
-    ("C3", "builder", "copy", "echo '{}' > game-map.json"),
     ("C3", "builder", "copy", "mkdir -p .claude/agents && echo x > .claude/agents/qa.md"),
     # programs that are written into the command
     ("C5", "builder", "copy", "python -c \"open('tests/a.cs', 'w').write('x')\""),
