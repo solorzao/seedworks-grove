@@ -7,7 +7,7 @@ request, so it may not link a ticket to one), C16 Event log (ticket.created/move
 Principles: P1 Spec before code, P4 small steps, P5 evidence.
 
   python tools/ticket.py new  --project-dir <game> --title "..." [--spec-ref "spec.md#3.2"]
-                            [--request-ref R-0001] [--kind code|sim-test|unity-test|playtest]
+                            [--request-ref R-0001] [--kind code|sim-test|godot-test|playtest]
                             [--part core-loop]
   python tools/ticket.py move --project-dir <game> T-0001 <stage>
   python tools/ticket.py list [--project-dir <game>]
@@ -42,7 +42,7 @@ When `--request-ref` is given and the studio's templates/docs/ticket.md has no r
 line, the line is added to the new ticket's front matter, so a linked ticket always says
 which request it came from.
 
-`--kind` says how the ticket is verified: `code` (the default), `sim-test`, `unity-test` or
+`--kind` says how the ticket is verified: `code` (the default), `sim-test`, `godot-test` or
 `playtest`. tools/request.py creates a request's tickets with their kind, acceptance
 criteria and out of scope already written.
 
@@ -75,7 +75,7 @@ from records import section_text, split_front_matter  # noqa: E402,F401  (the pa
 STAGES = ("backlog", "ready", "building", "review", "qa", "done", "blocked")
 FINISHED_STAGES = ("done",)  # work that is over: nothing moves such a ticket on its own
 REQUIRED_SECTIONS = ("Acceptance criteria", "Out of scope")
-KINDS = ("code", "sim-test", "unity-test", "playtest", "tuning")
+KINDS = ("code", "sim-test", "godot-test", "playtest", "tuning")
 EXPERIMENT_KIND = "tuning"  # applies an experiment's winner: never without an experiment_ref
 CLI_KINDS = tuple(kind for kind in KINDS if kind != EXPERIMENT_KIND)  # what `new --kind` offers
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}|\{(\w+)\}")

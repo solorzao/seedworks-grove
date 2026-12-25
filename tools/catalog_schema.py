@@ -18,7 +18,7 @@ import re
 from pathlib import Path
 
 CATALOG_ROOT = Path(__file__).resolve().parent.parent / "catalog"
-CHECKS = ("sim-test", "unity-test", "measure", "human")
+CHECKS = ("sim-test", "godot-test", "measure", "human")
 COST_LEVELS = ("none", "low", "medium", "high")
 _SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 

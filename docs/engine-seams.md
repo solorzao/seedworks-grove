@@ -8,13 +8,11 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 ## Copied without a change
 
 - `PRINCIPLES.md`
-- `tools/`: `catalog_schema.py`, `experiment_schema.py`, `factory_common.py`, `map_schema.py`,
-  `records.py`, `request_schema.py`, `studio_events.py`, `ticket.py`. `checks.py` imports them.
+- `tools/`: `experiment_schema.py`, `factory_common.py`, `map_schema.py`, `records.py`,
+  `request_schema.py`, `studio_events.py`. `checks.py` imports them.
+- `templates/docs/`: the blank documents of a new game.
 - `tests/`: `test_b_events.py`, `test_d_fallback_append.py`, `test_k_experiment_schema.py`
 - The sample tape and its expected result. The same final state is the proof that the rules did not change.
-
-`ticket.py` and `catalog_schema.py` still know a kind of check called `unity-test`. It gets its
-Godot name when tickets are brought over.
 
 ## Copied and changed
 
@@ -24,6 +22,8 @@ Godot name when tickets are brought over.
 | `tools/checks.py` | C7 forbids `Godot` in the simulation instead of `UnityEngine`. `--godot` takes the place of `--unity`. The lint for the names of Unity's test types is gone. C25, C27 and C28 run only when named, until their tools are here. |
 | `tools/game_schema.py` | The engine is `godot`, and `godot_version` must be exact, such as `4.8.0`. The Unity version and render pipeline are gone. |
 | `tests/test_c_checks.py` | Follows those changes. |
+| `tools/ticket.py`, `tools/catalog_schema.py` | The kind of check called `unity-test` is `godot-test` here. |
+| `tests/studio_case.py`, `tests/test_a_tickets.py` | The first parts of `test_a_factory.py`: the small studio that tests work in, and the tests of tickets. |
 
 The simulation is held to C# 9, as in Seedworks Studio. Godot allows newer C#, but the lint in C7
 was written and tested for C# 9.
