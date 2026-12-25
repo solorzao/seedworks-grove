@@ -266,9 +266,10 @@ for the pick of an experiment.
 
 `land` lets one ticket in at a time. It judges every commit once more by the role that saved it (C3, C5),
 brings the newest state of the game into the copy, runs the checks on exactly what will land (C7 to C9 and
-the rest), and only then moves the game forward. Where the ticket and the game changed the same lines it
-stops, and nothing has changed: `update` marks the places in the copy, and after they are solved and saved
-QA looks again. Without `GODOT_BIN` a ticket lands only with `--without-godot`, and the log says so.
+the rest), and only then moves the game forward, sets the ticket to `done` and takes the copy away. Where
+the ticket and the game changed the same lines it stops, and nothing has changed: `update` marks the places
+in the copy, and after they are solved and saved QA looks again. Without `GODOT_BIN` a ticket lands only
+with `--without-godot`, and the log says so.
 
 `list` shows the copies there are. `remove` takes one away, and refuses while something in it is not saved
 or has not landed.
