@@ -79,7 +79,8 @@ SEEN = {
     "follow-script": ("a dead zone", "looking ahead", "gliding to another viewpoint"),
     "camera2d-follow": ("The view goes past them when Offset pushes it, and when the window shows more than the whole world",
                         "under another parent it jumps there"),
-    "squash-and-stretch": ("sets Scale back to 1 whenever it puts its buttons in order",),
+    "squash-and-stretch": ("sets Scale back to 1 whenever it puts its buttons in order",
+                           "in Godot's own spelling, such as offset_transform_scale"),
 }
 # What a check has to ask for, or it passes although nothing was done or nothing is to be seen.
 ASKS = {
