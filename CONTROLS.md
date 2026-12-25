@@ -97,8 +97,8 @@ somebody who sets out to deceive.
   tell an agent's shell command from the person's click. The shell guard stops the agents it can see. A
   click counts only for what the page showed: when somebody changed it in between, it is refused.
 - **C21** plays again what the rules of the game did. A fault in the picture or in the keys leaves no trace in a
-  tape; there the picture and the log of the bundle have to do. A bundle stays on the computer where F9
-  was pressed, because its log can name folders there; git leaves it out.
+  tape; there the picture and the log of the bundle have to do. A bundle lies on the computer where F9
+  was pressed until somebody commits it, and its log can name folders of that computer.
 - **C24** says who wrote a scene, not whether it is right.
 - **C25, C28** hold records to each other. They do not say whether a request was a good idea, or a part good
   enough. A ticket's `part:` line can be edited by hand.
