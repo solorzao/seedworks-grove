@@ -58,6 +58,9 @@ was written and tested for C# 9.
 Moving to another version means: change it in `studio.json` and in the three places that C7
 compares, run every check, and run `python tools/godot_run.py crashes templates/godot-game`.
 
+`crashes` starts Godot 30 times in each of four ways. On Linux, on 2026-12-25, all 120 starts were
+sound. On Windows it has not been run yet, and both open reports below name Windows 11.
+
 **1. The editor mode can crash on Windows when it finds a C# project**
 ([126525](https://github.com/godotengine/godot/issues/126525), open). An import uses the editor mode.
 The checks put `Game.csproj` aside while they import, and build with `dotnet`. Nothing is lost by
