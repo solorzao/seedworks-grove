@@ -27,11 +27,10 @@ In this order:
    - A .uid or .import file may be deleted or moved with the file it belongs to, or when that file is gone.
    - A path with a part that nobody knows before the command runs: what is known of it is judged. The builder is stopped
      (C5) when the beginning is not known, or when the rest could lead into a protected place of the studio or a game.
-   - What git puts back (checkout -- file, restore, reset --hard, stash) was judged when it was committed, so C24 does not
-     count. The other rules do: the builder brings no test back, nobody throws away lines of log/events.jsonl that are not
-     committed yet (after a `git stash` the next tool writes a line there, and then git refuses the `stash pop`), and no
-     agent a decision of the person's. git itself is asked which files it would touch. What git brings in (stash pop,
-     cherry-pick, revert) is judged for the builder alone.
+   - What git puts back (checkout -- file, restore; reset --hard and stash for whom 5 lets them through) was judged when it
+     was committed, so C24 does not count. The other rules do: the builder brings no test back, nobody throws away lines of
+     log/events.jsonl that are not committed yet (after a `git stash` the next tool writes a line there, and then git refuses
+     the `stash pop`), and no agent a decision of the person's. git itself is asked which files it would touch.
 3. What only the person records: gates (C19), requests (C25), experiments (C27), the game map (C28), with the studio's
    tools or through the dashboard. Every agent is stopped, and every session whose STUDIO_ROLE is not the human. The
    conversation with the person is not: it writes down the person's own words.
@@ -39,14 +38,16 @@ In this order:
    typed there is taken out. Nothing else in the command changes. Where that cannot be written into the command (python -m, a
    name that comes out of a variable, bash -c, a Python program), the start is blocked (C16) and the message says how to write
    it. The same holds where the command itself sets another role or ticket: that would count for more. Which ticket an agent
-   has is factory_common.asker's to know, and this hook tells it which files the command writes: an agent keeps the first
-   ticket in whose copy it writes.
+   has is factory_common.asker's to know. An agent keeps the first ticket in whose copy it has written, and which files a
+   command writes only this hook can say: `told` is there for hooks/emit_event.py, which asks after the command has run.
    A session of Claude Code's own that an agent starts (`claude -p`) would count as the person's: it gets STUDIO_ROLE and
    STUDIO_TICKET in front. A role of the studio starts one only where the studio's hooks run in it too (C16): in the studio's
    folder or in a copy's, without --bare, --safe-mode, --settings that turn hooks off, and the like.
-5. git. The builder may not push, pull, merge, rebase, reset --hard, change branches or make and remove copies, nor change
-   git's settings (C12): its work is saved with tools/worktree.py. No agent may push with force, or write a line
-   `Studio-Role:` into a message: that line says whose work a commit is, and only tools/worktree.py writes it.
+5. git (C12). No agent of the studio, and none that keeps a ticket, runs `git add` or `git commit`, nor stash, reset, merge and
+   what else commits or puts work aside: tools/worktree.py saves its work, and only the conversation with the person commits by
+   hand. That is said before the files are judged, for what git would do to them does not matter then. The builder may also
+   not push, change branches, make and remove copies, or change git's settings. No agent at all may push with force, or write a
+   line `Studio-Role:` into a message: that line says whose work a commit is, and only tools/worktree.py writes it.
 
 Block = exit code 2 and a reason on stderr. Let through = exit code 0; when a command is changed, the new one is on stdout as
 the program wants it, without a word about permission.
@@ -94,8 +95,9 @@ PERSONS = {
 GATE = ("C19", "C19 human gates (P6): only the person decides at a gate")
 INSTEAD = (". This command would record it as decided. Write down what you advise and why, and end your work with that: "
            "the person decides, in the conversation or on the dashboard.")
-SAVED = ("What the builder changed is saved with `python tools/worktree.py save --project-dir <game> T-0001 -m \"...\"`, and it comes "
-         "into the game with `land`, after QA's yes and not by the builder. If something else has to happen, stop and say so.")
+# What git does here is the work of tools/worktree.py: it commits, or it puts aside what is not committed.
+GIT_BY_HAND = ("add", "stage", "commit", "stash", "reset", "merge", "pull", "rebase", "cherry-pick", "revert", "am")
+SAVE = "`python tools/worktree.py save --project-dir <game> %s -m \"...\"%s`"
 
 
 def who(payload):
@@ -142,8 +144,8 @@ def with_files(payload, found):
 class Files:
     """Judges the files that a command would write. `first` gives (control, reason, path) for the first that is blocked."""
 
-    def __init__(self, found, role, of_a_ticket, words, guard):
-        self.role, self.of_a_ticket, self.words, self.guard = role, of_a_ticket, words, guard
+    def __init__(self, found, role, ticket, of_a_ticket, words, guard):
+        self.role, self.ticket, self.of_a_ticket, self.words, self.guard = role, ticket, of_a_ticket, words, guard
         self.end, self.count, self.answers, self.writes, self.top = time.process_time() + SECONDS, 0, {}, found.writes, found.top
         self.gone, self.made = set(), set()
 
@@ -156,7 +158,7 @@ class Files:
                 result = self.unknown(write.path)
             if self.tired():
                 return None if self.role != "builder" else self.too_many(path)
-            result = result or (self.git(write, path) if write.kind in ("git", "pop") else self.one(write, path))
+            result = result or (self.git(write, path) if write.kind == "git" else self.one(write, path))
             if result:
                 return result
         return None
@@ -254,9 +256,7 @@ class Files:
                 "looked at (%s). Name the files, or take a smaller folder." % path, path)
 
     def git(self, write, path):
-        """Judge what git puts back or brings in. Its content was judged when it was committed, so C24 does not count."""
-        if write.kind == "pop" and self.role != "builder":
-            return None
+        """Judge what git puts back. Its content was judged when it was committed, so C24 does not count."""
         if write.names is None and self.role == "builder" and os.path.isdir(path) and self.top(path):  # it did not say which files
             result = self.unknown(path + "/" + self.words.SOME)
             if result:
@@ -265,14 +265,13 @@ class Files:
             if self.tired():
                 return None if self.role != "builder" else self.too_many(path)
             result = self.ask(one)
-            if result and (result[0] == "C24" or result[0] == "C16" and write.kind == "pop"):
+            if result and result[0] == "C24":
                 result = self.ask(one.rpartition("/")[0] + "/x")
             if result and self.role == "builder" and result[0] not in ("C12", "C16"):
-                return (result[0], result[1] + " To take back a change of your own there: python tools/worktree.py save --project-dir <game> "
-                        "T-0001 -m \"...\" --put-back", one)
+                return result[0], result[1] + " To take back a change of your own there: %s." % (SAVE % (self.ticket or "T-0001", " --put-back")), one
             if result and result[0] != "C12":
-                return (result[0], result[1] + " Here git would take away what was written there since. Commit it first, or name the files "
-                        "that you mean.", one)
+                return (result[0], result[1] + " Here git would take away what was written there since. Name the files that you mean%s."
+                        % (", or commit it first" if self.role in ("human", "system") else ""), one)
             if result:
                 return result
         return None
@@ -384,7 +383,24 @@ def with_as(command, starts, role, ticket, power=False):
 
 # ---------------------------------------------------------------- 5. git
 
-def of_git(found, role):
+def by_hand(found, role, ticket):
+    """(control, reason, None) when an agent of the studio would commit something itself, or put aside what is not committed. An agent of
+    another kind that keeps a ticket is the builder (factory_common.asker)."""
+    for git in found.gits if role not in ("human", "system") else ():
+        if git.sub in GIT_BY_HAND and not (git.sub == "stash" and git.args[:1] in (["list"], ["show"])):
+            return refused(git, role, ticket, " To take back a change of your own: `git restore <file>`." if git.sub in ("stash", "reset") else "")
+    return None
+
+
+def refused(git, role, ticket, more=""):
+    """(control, reason, None) for something that this role may not ask of git."""
+    return ("C12", "C12 worktree isolation (P4): role '%s' may not run `git %s`. What you changed in a ticket's copy is saved with %s%s%s" % (
+        role, git.sub, SAVE % (ticket or "T-0001", ""), ", and it comes into the game with `land`, after QA's yes and not by the builder. If "
+        "something else has to happen, stop and say so." if role == "builder" else ". What you changed anywhere else is committed in the "
+        "conversation with the person: say in your answer which files.", more), None)
+
+
+def of_git(found, role, ticket):
     """(control, reason, None) for what git may not be asked for by the builder, or by any agent."""
     for git in found.gits:
         flags = [a for a in git.args if a.startswith("-")]
@@ -397,17 +413,14 @@ def of_git(found, role):
             return ("C12", "C12 worktree isolation (P4, P5): nobody writes `Studio-Role:` into a message. That line says whose work a "
                     "commit is, and only `python tools/worktree.py save` writes it, for whoever asks.", None)
         if role == "builder" and forbidden(git, flags, letters, words):
-            return ("C12", "C12 worktree isolation (P4): role 'builder' may not run `git %s`. %s" % (
-                " ".join([git.sub] + ([git.args[0]] if git.args and found.exact(git.args[0]) else [])), SAVED), None)
+            return refused(git, role, ticket)
     return None
 
 
 def forbidden(git, flags, letters, words):
-    """True for what the builder may not do with git: what moves its copy, its branch or its work, and git's settings."""
-    if git.sub in ("push", "pull", "merge", "rebase", "switch", "filter-branch", "update-ref", "symbolic-ref"):
+    """True for what the builder may not do with git beside GIT_BY_HAND: what moves its copy or its branch, and git's settings."""
+    if git.sub in ("push", "switch", "filter-branch", "update-ref", "symbolic-ref"):
         return True
-    if git.sub == "reset":
-        return any(a in ("--hard", "--merge", "--keep") for a in flags)
     if git.sub == "worktree":
         return words[:1] != ["list"]
     if git.sub == "branch":
@@ -417,8 +430,6 @@ def forbidden(git, flags, letters, words):
     if git.sub == "config":
         reads = any(a.startswith(("--get", "--list", "--show")) for a in flags) or "l" in letters or words[:1] in (["get"], ["list"])
         return not reads and len(words) != 1 or any(a.startswith(("--unset", "--remove", "--rename", "--add", "--replace", "--edit")) for a in flags)
-    if git.sub == "stash":
-        return words[:1] == ["branch"]
     return git.moves
 
 
@@ -426,12 +437,12 @@ def forbidden(git, flags, letters, words):
 
 def judge(found, command, role, ticket, of_a_ticket, agent):
     """(control, reason, path) when the command is blocked, else None."""
-    result = None
-    if found.writes:
+    result = by_hand(found, role, ticket) if agent else None
+    if result is None and found.writes:
         try:
             import protect_tests
             import shell_words
-            result = Files(found, role, of_a_ticket, shell_words, protect_tests).first()
+            result = Files(found, role, ticket, of_a_ticket, shell_words, protect_tests).first()
         except BaseException as e:  # also SystemExit, from a file that ends the program that loads it
             found.trouble.append("its files could not be judged (%s)" % e.__class__.__name__)
     if result is None and agent:
@@ -439,7 +450,7 @@ def judge(found, command, role, ticket, of_a_ticket, agent):
     if result is None and agent:
         result = next(filter(None, (not_said(start, role, ticket) for start in found.starts)), None)
     if result is None and agent:
-        result = of_git(found, role)
+        result = of_git(found, role, ticket)
     if result is None and found.trouble:
         why = found.trouble[0]
         if role == "builder":
@@ -456,6 +467,30 @@ class Unread:
 
     def __init__(self, why):
         self.writes, self.starts, self.gits, self.calls, self.trouble = [], [], [], [], [why]
+
+
+def reading(payload):
+    """What the reader finds in the command of a hook's input; None when it has no command, or one that only looks."""
+    tool_input = payload.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if not isinstance(command, str) or HARMLESS.fullmatch(command):
+        return None
+    try:
+        import shell_words
+        cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) and payload.get("cwd") else os.getcwd()
+        # every other tool whose input holds a command starts Bash: Bash itself, Monitor
+        return shell_words.read(command, "powershell" if payload.get("tool_name") == "PowerShell" else "bash", cwd)
+    except BaseException as e:
+        return Unread("hooks/shell_words.py does not work: %s" % e.__class__.__name__)
+
+
+def told(payload):
+    """The input of a hook, with the files that its shell command writes in "writes" when they are known (with_files). Never raises."""
+    try:
+        found = reading(payload)
+        return with_files(payload, found) if found else payload
+    except BaseException:
+        return payload
 
 
 def report(result, role, ticket, payload, command):
@@ -497,19 +532,10 @@ def main():
         factory_common.note_guards(payload.get("session_id"))
     except BaseException:  # the mark could not be left: `worktree.py create` will say so, and the command is judged all the same
         pass
-    tool_input = payload.get("tool_input")
-    command = tool_input.get("command") if isinstance(tool_input, dict) else None
-    if not isinstance(command, str) or HARMLESS.fullmatch(command):
+    found = reading(payload)
+    if found is None or not (found.writes or found.starts or found.gits or found.calls or found.trouble):
         return 0
-    cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) and payload.get("cwd") else os.getcwd()
-    power = payload.get("tool_name") == "PowerShell"  # everything else that holds a command is Bash: Bash itself, Monitor
-    try:
-        import shell_words
-        found = shell_words.read(command, "powershell" if power else "bash", cwd)
-    except BaseException as e:
-        found = Unread("hooks/shell_words.py does not work: %s" % e.__class__.__name__)
-    if not (found.writes or found.starts or found.gits or found.calls or found.trouble):
-        return 0
+    command = payload["tool_input"]["command"]
     role, ticket, of_a_ticket, agent = who(with_files(payload, found))
     result = judge(found, command, role, ticket, of_a_ticket, agent)
     if result is not None:
@@ -520,11 +546,11 @@ def main():
         return 2
     if not agent or not found.starts:
         return 0
-    changed = with_as(command, found.starts, role, ticket, power)
+    changed = with_as(command, found.starts, role, ticket, payload.get("tool_name") == "PowerShell")
     if changed != command:
         try:
             sys.stdout.write(json.dumps({"hookSpecificOutput": {
-                "hookEventName": "PreToolUse", "updatedInput": dict(tool_input, command=changed)}}) + "\n")
+                "hookEventName": "PreToolUse", "updatedInput": dict(payload["tool_input"], command=changed)}}) + "\n")
             sys.stdout.flush()
         except Exception:  # unchanged, the tool would take the agent for the person
             return 2

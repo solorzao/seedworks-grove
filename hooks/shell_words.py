@@ -49,9 +49,8 @@ LONG_PATH = 5000  # characters of a path; Linux takes 4096
 SKIPPED = (".git", ".godot", "bin", "obj", "node_modules", "__pycache__", ".vs")  # folders nobody looks into for files of a game
 
 # path: absolute, with / between the names. kind: "write", "gone" (deleted or moved away), "git" (git puts back what a commit
-# holds, and what was not committed is lost) or "pop" (git brings in what a stash or a commit holds). tree: everything below
-# the folder too; then source is the folder that is copied there, if there is one, and names are the files that git says it
-# would touch, or None when it did not say.
+# holds, and what was not committed is lost). tree: everything below the folder too; then source is the folder that is copied
+# there, if there is one, and names are the files that git says it would touch, or None when it did not say.
 Write = collections.namedtuple("Write", "path kind tree source names", defaults=(False, None, None))
 # tool: "ticket". at: where in the command --as belongs, or None, and then why says what stands in the way. typed: the places of
 # an --as that is there already. role, ticket: what the command itself has set STUDIO_ROLE and STUDIO_TICKET to by then, "" for
@@ -66,6 +65,10 @@ class Unreadable(Exception):
     """The command, or a part of it, cannot be read. Its text says why."""
 
 
+class TimeUp(Unreadable):
+    """There is no time left to read any more of it."""
+
+
 class Clock:
     """Stops a reading that takes too long. It counts the time this program works, not the time a busy machine lets pass."""
 
@@ -75,7 +78,7 @@ class Clock:
     def tick(self):
         self.steps += 1
         if self.steps % 32 == 0 and time.process_time() > self.end:
-            raise Unreadable("it takes too long to read")
+            raise TimeUp("it takes too long to read")
 
 
 # ---------------------------------------------------------------- Bash: from text to nested tuples
@@ -938,8 +941,25 @@ class Reader:
         for world in worlds:
             self.clock.tick()
             world.failed = world.failed and bool(world.left)
-            done += [world] if world.left else step(node, world, stdin)
+            done += [world] if world.left else self.one(step, node, world, stdin)
         return self.fewer(done) if len(done) > 1 else done
+
+    def one(self, step, node, world, stdin):
+        """One node. What cannot be followed in it is noted, also a fault of this file, and what comes behind it is read all the same."""
+        before = self.inside, self.front, self.depth, self.heard, self.guess, self.power
+        try:
+            return step(node, world, stdin)
+        except (TimeUp, RecursionError):
+            raise
+        except Exception as e:
+            self.stumbled(e)
+            self.inside, self.front, self.depth, self.heard, self.guess, self.power = before
+            return [world]
+
+    def stumbled(self, e):
+        why = str(e) if isinstance(e, Unreadable) else "it could not be followed (%s: %s)" % (e.__class__.__name__, e)
+        if why not in self.trouble:
+            self.trouble.append(why)
 
     def fewer(self, worlds):
         """The same worlds once each. When they are too many, one takes the place of all: what differs in them is not known."""
@@ -1647,7 +1667,8 @@ class Programs(Reader):
     def call(self, args, world, stdin):
         """Follow one command, given as the shell hands it over: its name and its arguments."""
         self.clock.tick()
-        name = args[0].lower() if self.power else args[0]
+        name = args[0].partition("\n")[0]  # "$(which python3 || which python)": one of them
+        name = name.lower() if self.power else name
         if name in world.functions:
             return self.function(name, args[1:], world, stdin)
         tool, step = self.tool(name, world), self.cmdlet(name, args) if self.power else None
@@ -1862,9 +1883,16 @@ class Programs(Reader):
 
     def p_command(self, call):
         if call.args[:1] and call.args[0] in ("-v", "-V"):
-            return None
+            return self.p_which(call) if call.args[0] == "-v" else None
         rest = behind(call.args)
         return self.call(rest, call.world, call.stdin) if rest else ""
+
+    def p_which(self, call):
+        """which, command -v, type -P, where.exe: where a program lies. What counts is its name."""
+        found, names = options(call.args)
+        if call.name == "type" and not has(found, "P", "p"):
+            return None
+        return "".join(dict.fromkeys("/usr/bin/%s\n" % short(name) for name in names))
 
     def p_env(self, call):
         args, world = call.args, call.world.copy(out="")
@@ -1936,6 +1964,9 @@ class Programs(Reader):
         for i in range(1, min(len(args), 12)):
             if short(args[i]) == "python" and any(self.tool(a, call.world) for a in args[i + 1:i + 6]):
                 return self.process(args[i:], call.world, call.stdin)
+        at = next((i for i, a in enumerate(args[1:6], 1) if self.tool(a, call.world)), None) if not exact(args[0]) else None
+        if at:
+            self.start(self.tool(args[at], call.world), args[at:], call.world, "nobody can know the program that starts it")
         if "/" in args[0] and len(args) > 1:
             if self.tool(args[1], call.world) or PROGRAMS.get(short(args[1]), Programs.p_quiet) is not Programs.p_quiet:
                 return self.process(args[1:], call.world, call.stdin)
@@ -1950,7 +1981,7 @@ class Programs(Reader):
         letters, names = "adEILnPs", ("arg-file", "delimiter", "max-args", "max-procs", "max-lines", "max-chars", "process-slot-var")
         rest = behind(call.args, letters, names)
         found, _ = options(call.args[:len(call.args) - len(rest)], letters, names)
-        given = self.content(last(found, "a", "arg-file"), call.world) if has(found, "a", "arg-file") else call.stdin
+        given = self.content(last(found, "a", "arg-file") or "", call.world) if has(found, "a", "arg-file") else call.stdin
         mark = last(found, "I", "replace") or ("{}" if has(found, "i", "replace") else None)
         whole = mark or has(found, "0", "null", "d", "delimiter", "L")
         items = [x for x in re.split(r"[\0\n]+" if whole else r"\s+", given or "") if x]
@@ -2415,8 +2446,9 @@ class Programs(Reader):
         source = last(found, "i", "input") or (others[1] if len(others) > 1 else None)
         text = self.content(source, world) if source else call.stdin or ANY
         strip = last(found, "p", "strip")
-        if has(found, "o", "output") or others:
-            self.write(last(found, "o", "output") or others[0], world)
+        target = last(found, "o", "output") or "".join(others[:1])
+        if target:
+            self.write(target, world)
         else:
             self.patched(text, folder, world, number(strip))
         return None
@@ -2534,13 +2566,14 @@ class Programs(Reader):
     def p_dotnet(self, call):
         """dotnet writes project files when it adds or removes a package or a project, or makes a new one, and code when it formats it.
         A build event is a command, and a C# file that it runs is a program; one that lies there already is not seen, like every script."""
-        found, others = options(call.args, "onfrpcv", ("output", "name", "framework", "version", "project", "configuration", "source", "include",
-                                                       "exclude", "severity", "verbosity", "file"))
+        args = call.args[:call.args.index("--")] if "--" in call.args else call.args  # what stands behind it is for the program that runs
+        found, others = options(args, "onfrpcv", ("output", "name", "framework", "version", "project", "configuration", "source", "include",
+                                                  "exclude", "severity", "verbosity", "file"))
         verb = others[0] if others else ""
-        for m in [re.match(r"(?is)[-/].*?\b(?:pre|post)buildevent=(.+)", a) for a in call.args]:
+        for m in [re.match(r"(?is)[-/].*?\b(?:pre|post)buildevent=(.+)", a) for a in args]:
             if m:
                 self.process([arg(w) for w in (("cmd", "/c") if WINDOWS else ("bash", "-c"))] + [arg(m.group(1))], call.world, None)
-        program = (found.get("file") or others[verb == "run":] or [""])[0]
+        program = last(found, "file") or (others[verb == "run":] or [""])[0]
         if program == "-" or program.endswith(".cs"):
             return self.p_language(Call("dotnet", [call.all[0], program], call.world, call.stdin))
         if verb == "new" and others[1:2] and others[1] not in ("list", "search", "install", "uninstall", "update", "details"):
@@ -2716,16 +2749,15 @@ class Find:
 
 NETWORK = re.compile(r"(?i)https?:|urlopen|urllib|http\.client|requests|socket|fetch\(|axios|net::|lwp|curl|webclient|httpclient")
 # What a question to git may hold in front of a --. Any other option could come out of the command, and make git write or delete a file.
-QUESTION = re.compile(r"(?s)-?|[^-].*|-[zmocdxX]|--(?:name-only|cached|staged|others|modified|exclude-standard|porcelain|no-renames|dry-run|format="
-                      r"|include-untracked|untracked-files=(?:all|no)|exclude=.*)")
+QUESTION = re.compile(r"(?s)-?|[^-].*|-[zmocdxX]|--(?:name-only|cached|staged|others|modified|exclude-standard|porcelain|no-renames|dry-run"
+                      r"|untracked-files=(?:all|no)|exclude=.*)")
 
 
 class Repository(Programs):
     """What git does to files, and what it is asked for."""
 
     def ask(self, cwd, *args):
-        """What git itself answers to a question that changes nothing: a text, False when it says no, None when it was not asked or did
-        not answer in time. It is asked a few times in one command at most."""
+        """What git itself answers to a question that changes nothing, else None. It is asked a few times in one command at most."""
         words = args[:args.index("--")] if "--" in args else args
         if not exact(cwd) or not exact("".join(args)) or not all(map(QUESTION.fullmatch, words)) or self.asked > 9 or self.waited > 5:
             return None
@@ -2741,7 +2773,7 @@ class Repository(Programs):
             return None
         finally:
             self.waited += time.monotonic() - begun
-        return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else False
+        return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else None
 
     def top(self, cwd):
         """The folder of the repository that a folder lies in, else None."""
@@ -2754,11 +2786,11 @@ class Repository(Programs):
             cwd = above
         return None
 
-    def named_by(self, world, *question, no=None):
-        """The files that git names in its answer, as whole paths; None when it could not be asked, and `no` when it says no."""
+    def named_by(self, world, *question):
+        """The files that git names in its answer, as whole paths, or None when it gave none."""
         top = self.top(world.cwd)
         answer = self.ask(world.cwd, *question) if top else None
-        return tuple(top + "/" + name for name in answer.split("\0") if name) if isinstance(answer, str) else no if answer is False else None
+        return None if answer is None else tuple(top + "/" + name for name in answer.split("\0") if name)
 
     def back(self, paths, world, *question):
         """git puts files back as a commit holds them: those below these paths that are not like that already."""
@@ -2827,7 +2859,7 @@ class Repository(Programs):
             self.back([self.top(world.cwd) or "."], world, "diff", "--name-only", "-z", *(others[:1] or ["HEAD"]))
 
     def git_stash(self, args, world, stdin):
-        """push takes the changes of every file away; pop and apply put them back, into the copy that asks, whoever stashed them."""
+        """push takes the changes of every file away. What pop and apply bring in was written before, and was judged then."""
         verb = args[0] if args and args[0][:1] != "-" else "push"
         found, others = options(args[1:] if args[:1] == [verb] else args, "m", ("message",))
         top = self.top(world.cwd) or "."
@@ -2835,11 +2867,8 @@ class Repository(Programs):
             loose = ["--untracked-files=all"] if has(found, "u", "a", "include-untracked", "all") else ["--untracked-files=no"]
             only = ["--"] + others if others and verb == "push" else []
             answer = self.ask(world.cwd, "status", "--porcelain", "-z", "--no-renames", *loose, *only)
-            names = tuple(top + "/" + line[3:] for line in answer.split("\0") if len(line) > 3) if isinstance(answer, str) else None
+            names = None if answer is None else tuple(top + "/" + line[3:] for line in answer.split("\0") if len(line) > 3)
             self.write(top, world, "git", True, None, names)
-        elif verb in ("pop", "apply", "branch"):  # no: there is no stash yet, as in `git stash; ...; git stash pop`
-            names = self.named_by(world, "stash", "show", "--name-only", "--include-untracked", "-z", *others[-1:], no=())
-            self.write(top, world, "pop", True, None, names)
 
     def git_clean(self, args, world, stdin):
         found, paths = options(args, "e", ("exclude",))
@@ -2848,9 +2877,9 @@ class Repository(Programs):
         flags = ["-" + letter for letter in "dxX" if has(found, letter)] + [
             "--exclude=" + v for name in ("e", "exclude") for v in found.get(name, []) if v is not True]
         answer = self.ask(world.cwd, "clean", "--dry-run", *flags, "--", *paths)
-        if isinstance(answer, str):
+        if answer is not None:
             paths = [line[len("Would remove "):].strip('"') for line in answer.splitlines() if line.startswith("Would remove ")]
-        for path in paths if isinstance(answer, str) else paths or ["."]:
+        for path in paths if answer is not None else paths or ["."]:
             self.write(path, world, "gone", True)
 
     def git_rm(self, args, world, stdin):
@@ -2874,14 +2903,6 @@ class Repository(Programs):
         self.patched(text, top + "/" + folder if folder else world.cwd, world, 1 if number(strip) is None else number(strip))
 
     git_am = git_apply
-
-    def picked(self, args, world, stdin):
-        """cherry-pick and revert: the files that these commits touch."""
-        for commit in options(args, "mXS", ("strategy", "strategy-option", "mainline", "gpg-sign"))[1]:
-            names = self.named_by(world, "show", "--name-only", "--format=", "-z", commit)
-            self.write(self.top(world.cwd) or ".", world, "pop", True, None, names)
-
-    git_cherry_pick = git_revert = picked
 
     def said(self, args, world, stdin):
         """commit, tag, merge, notes: the text that goes with it."""
@@ -2909,7 +2930,7 @@ class Repository(Programs):
     def git_ls_files(self, args, world, stdin):
         if all(a[:1] != "-" or a in ("-z", "-m", "-o", "-c", "--others", "--modified", "--cached", "--exclude-standard", "--") for a in args):
             answer = self.ask(world.cwd, "ls-files", *(a.replace(STAR, "*").replace(ONE, "?") for a in args)) if self.heard else ""
-            if isinstance(answer, str):
+            if answer is not None:
                 return answer
         return SOME + "\n"
 
@@ -2952,6 +2973,8 @@ class Inline(Repository):
 
     def p_python(self, call):
         args, world = call.args, call.world
+        while args and short(args[0]) == "python":  # $(which python3 || echo python) prints one of them
+            args = args[1:]
         while args:
             a, args = args[0], args[1:]
             if a[:1] != "-" or a == "-":
@@ -3231,7 +3254,7 @@ class Python:
 
     def __init__(self, reader, world, argv, text):
         self.reader, self.world, self.argv, self.text, self.blind = reader, world, argv, text, False
-        self.functions, self.depth, self.steps, self.end = [], 0, {}, time.process_time() + PROGRAM
+        self.functions, self.returns, self.depth, self.steps, self.end = [], [], 0, {}, time.process_time() + PROGRAM
 
     def program(self, tree):
         import ast
@@ -3725,7 +3748,7 @@ class Python:
         scope.names.update((k, v) for k, v in names.items() if k in scope.names)
         if isinstance(node, self.ast.Lambda):
             return self.value(node.body, scope)
-        before, self.returns, self.depth = getattr(self, "returns", []), [], self.depth + 1
+        before, self.returns, self.depth = self.returns, [], self.depth + 1
         try:
             self.body(node.body, scope)
         except Leaves as left:
@@ -3737,8 +3760,6 @@ class Python:
         if function.gives:
             return [i for f in found for i in self.items(f)]
         return either(found) if found else None
-
-    returns = ()
 
     def write(self, target, kind="write", tree=False):
         for way in ways(target):
@@ -4652,6 +4673,7 @@ CMDLETS = {
     "invoke-webrequest": ("uri",), "invoke-restmethod": ("uri",), "expand-archive": ("path", "destinationpath"),
     "compress-archive": ("path", "destinationpath"), "set-location": ("path",), "push-location": ("path",), "pop-location": (),
     "get-childitem": ("path", "filter"), "get-content": ("path",), "get-item": ("path",), "resolve-path": ("path",), "convert-path": ("path",),
+    "get-command": ("name",),
     "join-path": ("path", "childpath", "additionalchildpath"), "split-path": ("path",), "test-path": ("path",), "get-location": (),
     "start-process": ("filepath", "argumentlist"), "invoke-expression": ("command",), "foreach-object": ("process",),
     "where-object": ("filterscript",), "invoke-command": ("scriptblock",), "start-job": ("scriptblock",), "start-threadjob": ("scriptblock",),
@@ -4667,6 +4689,7 @@ CMDLET_NAMES = {
     "rni": "rename-item", "cli": "clear-item", "si": "set-item", "epcsv": "export-csv", "iwr": "invoke-webrequest", "irm": "invoke-restmethod",
     "cd": "set-location", "chdir": "set-location", "sl": "set-location", "pushd": "push-location", "popd": "pop-location", "ls": "get-childitem",
     "dir": "get-childitem", "gci": "get-childitem", "cat": "get-content", "gc": "get-content", "type": "get-content", "gi": "get-item",
+    "gcm": "get-command",
     "rvpa": "resolve-path", "cvpa": "convert-path", "gl": "get-location", "pwd": "get-location", "saps": "start-process", "start": "start-process",
     "iex": "invoke-expression", "%": "foreach-object", "foreach": "foreach-object", "?": "where-object", "where": "where-object",
     "icm": "invoke-command", "sajb": "start-job", "echo": "write-output", "write": "write-output", "select": "select-object",
@@ -4748,7 +4771,7 @@ class Windows(Inline):
             self.write(given[1].replace("\\", "/"), world)
         elif name in ("uploadstring", "downloadstring", "uploaddata", "getstringasync", "postasync"):
             self.api("\n".join(given))
-        elif name in ("fullname", "path", "providerpath", "tostring", "value", "trim", "line"):
+        elif name in ("fullname", "path", "source", "providerpath", "tostring", "value", "trim", "line"):
             return self.place(path, world) if name == "fullname" and path else value
         elif name in ("name", "pschildname"):
             return whole
@@ -4868,6 +4891,8 @@ class Windows(Inline):
             return "".join(self.content(p, world) for p in paths)
         if name == "get-location":
             return world.cwd + "\n"
+        if name == "get-command":  # (Get-Command python).Source
+            return given.get("name", ANY) + "\n"
         if name == "join-path":
             pieces = [t.replace("\\", "/") for t in [given.get(k, "") for k in ("path", "childpath", "additionalchildpath")] + free]
             return "\n".join("/".join([one.rstrip("/")] + [p.strip("/") for p in pieces[1:] if p]) for one in pieces[0].split("\n")) + "\n"
@@ -5156,7 +5181,7 @@ def _programs():
         "p_number": "date nproc id whoami hostname uname wc expr bc tty arch uuidgen getconf cksum tput logname groups",
         "p_cd": "cd pushd popd chdir", "p_leave": "exit return break continue", "p_set": "set", "p_shift": "shift", "p_unset": "unset",
         "p_read": "read", "p_mapfile": "mapfile readarray", "p_eval": "eval", "p_source": "source .", "p_trap": "trap", "p_shell": "bash fish",
-        "p_command": "command", "p_env": "env", "p_text": "su script watch", "p_xargs": "xargs", "p_echo": "echo",
+        "p_command": "command", "p_which": "which type where", "p_env": "env", "p_text": "su script watch", "p_xargs": "xargs", "p_echo": "echo",
         "p_printf": "printf", "p_cat": "cat tac less more bat nl", "p_head": "head tail", "p_same": "sort uniq shuf column",
         "p_words": "cut tr awk rev fold fmt paste join comm jq", "p_pwd": "pwd", "p_basename": "basename", "p_dirname": "dirname",
         "p_realpath": "realpath readlink", "p_mktemp": "mktemp", "p_ls": "ls dir", "p_grep": "grep rg ag", "p_find": "find",
@@ -5184,10 +5209,8 @@ def read(command, shell="bash", cwd=None, seconds=SECONDS):
     try:
         (reader.powershell if shell == "powershell" else reader.bash)(command, [world])
         reader.rest()
-    except Unreadable as e:
-        reader.trouble.append(str(e))
     except RecursionError:
-        reader.trouble.append("it is nested too deep")
-    except Exception as e:  # a fault in this file: say so, and the guard decides what that means
-        reader.trouble.append("it could not be followed (%s: %s)" % (e.__class__.__name__, e))
+        reader.stumbled(Unreadable("it is nested too deep"))
+    except Exception as e:  # the time is up, or there is a fault in this file: the guard decides what that means
+        reader.stumbled(e)
     return reader
