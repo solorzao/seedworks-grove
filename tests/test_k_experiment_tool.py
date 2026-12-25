@@ -4211,9 +4211,14 @@ class RealDotnetTests(Base):
         self.assertEqual(lines[0].split(), ["variant", "ball_speed_per_hit", "paddle_speed", "hits_per_point",
                                             "score_gap", "steps"])
         self.assertEqual([l.split()[0] for l in lines[1:4]], ["current", "a", "b"])
-        self.assertEqual(lines[4], "E-0001: ran 2 variants over 3 seeds")
+        # With a, nobody scores in these twenty seconds. That is no rally of 0 hits, and the table does not say so.
+        self.assertEqual(lines[2].split()[3], "-")
+        self.assertEqual(lines[4:], [
+            "a: hits_per_point leaves out all of 3 runs, in which points stayed 0 (total_hits there: at least 9)",
+            "E-0001: ran 2 variants over 3 seeds"])
         self.assertEqual(experiment_schema.validate(record), [])
         rows = record["results"]["rows"]
+        self.assertEqual([r.get("left_out") for r in rows], [None, {"hits_per_point": 3}, None])
         self.assertEqual([r["measures"]["steps"] for r in rows], [1200.0] * 3)
         self.assertEqual(len({json.dumps(r["measures"], sort_keys=True) for r in rows}), 3)  # the values matter
         self.assertEqual(request_schema.validate_game(game), [])  # C25's half that judges the game
