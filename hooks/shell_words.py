@@ -1175,7 +1175,7 @@ class Reader:
                 self.front = words[0].start
             worlds = self.call(args, w, given)
             for w in worlds if not self.power else ():
-                w.names["_"] = args[-1]  # mkdir x && cd $_
+                w.names["_"] = str(args[-1])  # mkdir x && cd $_
             if not declares:  # NAME=value in front of a command holds for that command alone
                 for w in worlds:
                     for name, value in kept.items():
@@ -5068,15 +5068,15 @@ class Windows(Inline):
         return printed
 
     def block(self, word, world, item):
-        """Run { ... } with $_ set. It changes the variables around it."""
-        had = world.names.get("_")
-        world.names["_"] = item
+        """Run { ... } with $_ set. It changes the variables around it. What a cmdlet gives it as arguments is not known."""
+        had, given = world.names.get("_"), world.given
+        world.names["_"], world.given = item, [ANY] * 9
         out, world.out = world.out, ""
         ends = self.run(word.block, [world], item)
         printed = one_of([e.out for e in ends])
         for end in ends[:1]:
             world.names, world.cwd = end.names, end.cwd
-        world.out = out
+        world.out, world.given = out, given
         world.left = None
         if had is None:
             world.names.pop("_", None)
