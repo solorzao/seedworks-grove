@@ -64,7 +64,8 @@ class AgentBase(Base):
                    "tool_input": tool_input or {"command": "ls"}}
         if kind:
             payload.update(agent_id=agent, agent_type=kind)
-        return self.hook("budget_guard.py", payload, **(env or {}))
+        return subprocess.run([sys.executable, str(REPO / "hooks" / "budget_guard.py")], input=json.dumps(payload), capture_output=True,
+                              encoding="utf-8", env=dict(self.env, **(env or {})))  # Claude Code reads it so, whatever Windows' code page is
 
 
 class WhoIsHeldTests(AgentBase):
