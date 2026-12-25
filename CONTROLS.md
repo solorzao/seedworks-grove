@@ -101,10 +101,11 @@ somebody who sets out to deceive.
 - **C8** starts Godot only with `--godot`. Without that option the run looks at the rules alone and can still end in
   PASS. With it, and without `GODOT_BIN`, it ends in INCOMPLETE. It finds nearly all code that makes Godot's
   names; the head of `tools/godot_names.py` says what it cannot see.
-- **C14** counts calls, not money or time. It stops the builder, and a session that was started with
-  `STUDIO_TICKET`; nobody else. The count lies on this machine: on another one it begins at 0, unless the ticket
-  had used up its calls already. That is kept in the log, and only a higher number in `studio.json` lets the
-  builder go on. When the guard stumbles or cannot read the count, the builder goes on too.
+- **C14** counts calls, not money or time. One that was refused does not count, nor does an edit whose text was not
+  in the file. It stops the builder, and a session that was started with `STUDIO_TICKET`; nobody else. The count lies
+  on this machine: on another one it begins at 0, unless the ticket had used up its calls already. That is kept in
+  the log. The builder goes on when the number in `studio.json` is higher than the calls used so far, which every
+  stop names. It also goes on when the guard stumbles or cannot read the count.
 - **C16** keeps what was decided. The second file is not in git: which tool was called when is gone with
   the machine. In the cloud a line that was not committed and pushed is gone too.
   Whoever gets past the guards can write a line into either file, also one that says that you approved, or that QA said yes.

@@ -716,6 +716,27 @@ class PromiseTests(studio_case.Base, Case):
         self.assertIn("They do not look at the rest, such as the log (C16) or a game's requests and its map", flat(CONTROLS))
         self.assertEqual({"log", "requests", "game-map.json"} & (own | set(worktree.GAME_OWN)), set())
 
+    def test_what_counts_for_the_builders_budget(self):
+        """CONTROLS.md, C14. The hook is asked about calls that were refused, and about those after the first stop."""
+        self.wait_for("hooks/budget_guard.py", "hooks/emit_event.py", ".claude/settings.json")
+        said = flat(CONTROLS)
+        self.assertIn("One that was refused does not count, nor does an edit whose text was not in the file", said)
+        self.assertNotIn("PostToolBatch", read(".claude/settings.json"), "Claude Code tells of such an edit in no other way")
+        self.assertIn("goes on when the number in `studio.json` is higher than the calls used so far, which every stop names", said)
+        call = {"tool_name": "Edit", "tool_input": {"file_path": str(self.game / "Assets" / "x.cs")}}
+        builder = {"STUDIO_ROLE": "builder", "STUDIO_TICKET": "T-0001"}
+
+        def asked(cap):
+            (self.root / "studio.json").write_text(json.dumps({"budgets": {"tool_calls_per_ticket": cap}}), encoding="utf-8")
+            got = self.hook("budget_guard.py", call, **builder)
+            return got.returncode, "has used 5 tool calls" in got.stderr
+        for _ in range(5):
+            factory_common.emit("control.blocked", "x", project="demo", actor="builder", ticket="T-0001", control="C5")
+        self.assertEqual(asked(1), (0, False))
+        for _ in range(5):
+            self.hook("emit_event.py", dict(call, hook_event_name="PostToolUse"), **builder)
+        self.assertEqual([asked(cap) for cap in (3, 4, 5, 6)], [(2, True)] * 3 + [(0, False)])
+
     def test_where_the_logs_go(self):
         self.assertIn("Without `STUDIO_TRACE` it takes both logs", flat(LAYOUT))
         self.assertEqual(factory_common.trace_path(), factory_common.events_path())  # this test's studio sets STUDIO_EVENTS alone
