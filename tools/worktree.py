@@ -1,7 +1,8 @@
 """One ticket, one copy of the game, one way back.
 
 Controls: C12 (worktree isolation). On the way back C3, C5, C16 and C24 once more, for what has really changed, and the
-checks of tools/checks.py (C7 to C9) for exactly what lands. C1 (no copy for a ticket that was never ready).
+checks of tools/checks.py (C7 to C9) for exactly what lands. C1 (no copy for a ticket that was never ready, no landing for
+one that has lost what C1 asks for).
 Principles: P2 (who builds does not grade), P3 (enforce, don't ask), P4 (small reversible steps), P5 (evidence).
 
   python tools/worktree.py create --project-dir <game> T-0001
@@ -318,6 +319,9 @@ def find_place(project_dir):
         raise Stop("%s is on no branch%s, so there is nothing a ticket could land on. %s" % (
             top, ", for a git %s has not ended" % begun if begun else " (git calls that a detached HEAD)",
             "End it first." if begun else "Go to the branch first: git switch <branch>."))
+    if re.fullmatch(r"ticket/.+-T-[0-9]+", branch):
+        raise Stop("%s is on %s, which is the branch of a ticket. What lands there is not in the game. Go back first:  "
+                   "git -C %s switch -" % (top, branch, as_typed(top)))
     return Place(game, slug, as_typed(game), Path(top), prefix, Path(common), branch, *asking())
 
 

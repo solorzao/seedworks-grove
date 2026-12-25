@@ -338,6 +338,15 @@ class CreateTests(Repos):
             code, said = self.tool("create", "T-0001")
             self.assertEqual((code, "git was not found" in said), (1, True), said)
 
+    def test_a_folder_that_was_switched_to_the_branch_of_a_ticket(self):
+        self.built("T-0001")
+        self.yes("remove", "T-0001", "--force")
+        self.git("switch", "-q", "ticket/pong-T-0001")
+        for words in (("create", "T-0002"), ("land", "T-0001")):
+            said = self.no(*words, says="is on ticket/pong-T-0001, which is the branch of a ticket.")
+        self.git(*re.search(r"git -C \S+ (switch -)", said).group(1).split())
+        self.yes("create", "T-0002")
+
     def test_the_main_branch_may_have_any_name(self):
         self.git("branch", "-m", "main", "Haupt-Zweig/neu")
         self.git("tag", "Haupt-Zweig/neu")  # git then writes the branch in another way
@@ -663,7 +672,7 @@ class SaveTests(Repos):
         self.yes("save", "T-0002", "-m", "more", role="builder")
         with mock.patch.object(fc, "emit"):
             self.no("verify", "T-0002", role="qa", says="the yes was not recorded: the event log could not be written")
-        self.no("land", "T-0002", says="this was saved after it")
+        self.no("land", "T-0002", says="and this was saved after it.\n  ")
 
     def test_a_copy_that_is_not_in_order_is_left_alone(self):
         self.no("save", "T-0002", "-m", "x", says=("T-0002 has no copy.", "worktree.py create --project-dir games/pong T-0002"))
@@ -795,7 +804,7 @@ class LandTests(Repos):
         self.no("land", "T-0001", says=("not everything in the copy of T-0001 is saved", "  Assets/Game/New.cs\n", "save --project-dir games/pong T-0001"))
         self.no("verify", "T-0001", role="qa", says="not everything in the copy of T-0001 is saved")
         self.yes("save", "T-0001", "-m", "T-0001: later", role="builder")
-        self.no("land", "T-0001", says=("this was saved after the yes of qa", '"T-0001: later"', "worktree.py verify"))
+        self.no("land", "T-0001", says=("the yes of qa was for ", "and this was saved after it.\n  ", '"T-0001: later"', "worktree.py verify"))
         self.yes("verify", "T-0001", role="qa")
         self.move("T-0001", "building")
         self.no("land", "T-0001", says="it is in stage building")
@@ -926,7 +935,7 @@ class LandTests(Repos):
         self.assertEqual(self.git("status", "--porcelain", at=copy), "")
         write(copy, {"Assets/Game/Right.cs": "RECHTS\n"})
         self.yes("save", "T-0002", "-m", "T-0002: beside the other", role="builder")
-        self.no("land", "T-0002", says="was saved after the yes")
+        self.no("land", "T-0002", says="and this was saved after it.\n  ")
         self.yes("verify", "T-0002", role="qa")
         self.yes("land", "T-0002")
         self.assertEqual({p.name for p in (self.game / "Assets" / "Game").iterdir()}, {"Left.cs", "Right.cs", "View.cs", "View.cs.uid"})
@@ -977,7 +986,7 @@ class LandTests(Repos):
     def test_the_landing_judges_once_more(self):
         copy = self.built("T-0001")
         self.git("commit", "-q", "--allow-empty", "-m", "by hand", at=copy)
-        self.no("land", "T-0001", says=("this was saved after the yes", '"by hand"'))
+        self.no("land", "T-0001", says=("and this was saved after it.\n  ", '"by hand"'))
         self.yes("verify", "T-0001", role="qa")  # nothing in it that a builder may not change
         with mock.patch.object(worktree.protect_tests, "decide", return_value=("C5", "C5 a rule that is new since then")):
             self.no("land", "T-0001", says=("BLOCKED [C5] T-0001 has not landed", "it is by builder", "a rule that is new"))
@@ -1030,7 +1039,7 @@ class LandTests(Repos):
         write(copy, {"Assets/Game/View.cs": re.sub(r"(?s)<<<<<<< .*>>>>>>> [^\n]*\n", "    int red = 78;\n", text)})
         self.yes("save", "T-0002", "-m", "T-0002: both", role="builder")
         self.assertEqual(self.kept("ticket.saved")[-1]["data"]["files"], ["Assets/Game/View.cs"], "what came from main is not the builder's")
-        self.no("land", "T-0002", says=("this was saved after the yes of qa", '"T-0002: both"'))
+        self.no("land", "T-0002", says=("the yes of qa was for ", "and this was saved after it.\n  ", '"T-0002: both"'))
         self.yes("verify", "T-0002", role="qa")
         self.yes("land", "T-0002")
         self.assertIn("red = 78", (self.game / "Assets" / "Game" / "View.cs").read_text(encoding="utf-8"))
