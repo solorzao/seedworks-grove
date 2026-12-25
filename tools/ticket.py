@@ -5,12 +5,14 @@ link to an approved request), C27 Experiment contract (the ticket that applies a
 winner names the experiment), C3 Spec change control (the builder role may not change a
 request, so it may not link a ticket to one), C12 Worktree isolation (the builder hands its
 ticket on and does not finish it), C16 Event log (ticket.created/moved).
-Principles: P1 Spec before code, P2 whoever builds does not grade, P4 small steps, P5 evidence.
+Principles: P1 Spec before code, P2 whoever builds does not grade, P4 small steps, P5 evidence,
+P6 humans decide.
 
   python tools/ticket.py new  --project-dir <game> --title "..." [--spec-ref "spec.md#3.2"]
                             [--request-ref R-0001] [--kind code|sim-test|godot-test|playtest]
                             [--part core-loop]
   python tools/ticket.py move --project-dir <game> T-0001 <stage>
+  python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up
   python tools/ticket.py list [--project-dir <game>]
 
 <game> is the folder of the game itself, the one that holds game.json. Anything else is refused, also
@@ -24,6 +26,12 @@ count. A refusal exits 1 and emits control.blocked.
 C12: the builder moves its own ticket to `building`, `review` or `blocked` and to no other stage.
 Whether the work is good is for qa, the reviewer or the person to say. In a session of Claude Code
 without the studio's guards nobody can tell who asks, so there nobody moves one to `qa` or `done`.
+
+`--given-up` is for a ticket that the person does not want any more. It goes to `blocked`, and its front
+matter says `given_up: yes`: nobody takes it up, and it does not hold its part of the map open (C28). The
+file stays, for the request that it was made for needs it (C25). Only the person gives a ticket up (P6;
+factory_common.not_the_person). Whoever moves it on later, or to `blocked` without that word, takes that
+back, and the line says `no`.
 
 C25: `--request-ref` must look like R-0001 and name an approved request in the game's
 requests/ directory. The new ticket id is then appended to that request's `tickets`
@@ -40,9 +48,9 @@ same moment all land on its list.
 
 A ticket id on the command line names a file, so `move` accepts only an id of the form the
 tool hands out (T-0001; see tools/records.py) and refuses anything else before touching a
-file. `move` changes the `stage` line in the ticket's front matter and nothing else; only a
-byte order mark in front of the text goes. Two moves of one ticket take turns, so the log has
-them in the order in which they happened.
+file. `move` changes the `stage` line in the ticket's front matter, and `given_up` where that
+applies, and nothing else; only a byte order mark in front of the text goes. Two moves of one
+ticket take turns, so the log has them in the order in which they happened.
 
 A number is given out once. A new ticket gets the one behind the highest that this game has
 had: in its folder, in the event log since the game was begun, and in the copies of its tickets.
@@ -497,6 +505,22 @@ def _c1_hint(body, missing):
     return "".join(" " + hint for hint in hints)
 
 
+def given_up(meta):
+    """True when a ticket's front matter says that the person does not want it any more."""
+    return meta.get("given_up") == "yes"
+
+
+def _give_up_problem(project_dir, meta):
+    """Why this ticket cannot be given up, and what to do instead, or None."""
+    if meta.get("stage") in FINISHED_STAGES:
+        return "it is done. When what it brought into the game is not wanted any more, that is a new wish: /request."
+    if meta.get("kind") == EXPERIMENT_KIND:
+        return ("it puts the pick of an experiment into the game. Give the experiment up, and the ticket goes to blocked with it:  "
+                "python tools/experiment.py abandon --project-dir %s %s --reason \"...\"" % (
+                    fc.typed(Path(project_dir).resolve()), meta.get("experiment_ref") or "E-0001"))
+    return None
+
+
 def _c12_problem(tid, stage):
     """Why the builder may not make this move, or None (C12). For every other role None, but where nobody can tell who asks."""
     mine, builder = os.environ.get("STUDIO_TICKET"), fc.current_role() == "builder"
@@ -513,11 +537,11 @@ def _c12_problem(tid, stage):
                 UNGUARDED % unguarded.rstrip(".") if unguarded else ""))
 
 
-def move_ticket(project_dir, tid, stage, reason=None):
+def move_ticket(project_dir, tid, stage, reason=None, give_up=False):
     """Return 0 on success, 1 on refusal/error. A refusal changes nothing.
 
     reason, when given, is recorded in the ticket.moved event: tools/request.py gives one
-    when it blocks the tickets of a superseded request.
+    when it blocks the tickets of a superseded request. give_up: the person does not want the ticket any more.
     """
     if not records.is_ticket_id(tid):  # the id names a file: nothing else may reach the file system
         sys.stderr.write("%r is not a ticket id. Use the form T-0001.\n" % (tid,))
@@ -529,11 +553,18 @@ def move_ticket(project_dir, tid, stage, reason=None):
     if wrong:
         sys.stderr.write("STOP %s was not moved: %s\n" % (tid, wrong))
         return 1
-    wrong = _c12_problem(tid, stage)
+    kept = fc.not_the_person("Giving up %s" % tid) if give_up else None
+    wrong = ("C12 worktree isolation (P6): %s A ticket is given up in the conversation or in such a terminal; the dashboard only "
+             "shows it." % kept if kept else _c12_problem(tid, stage))
     if wrong:
         fc.emit("control.blocked", wrong, project=slug_of(project_dir), actor=fc.current_role(), ticket=tid,
                 control="C12", status="blocked", data={"to": stage})
-        sys.stderr.write("BLOCKED [C12] %s%s\n" % (wrong, fc.role_note()))
+        sys.stderr.write("BLOCKED [C12] %s%s\n" % (wrong, "" if kept else fc.role_note()))  # not_the_person has added it already
+        return 1
+    if give_up and stage != "blocked":
+        sys.stderr.write("%s was not moved: --given-up goes with the stage blocked and with no other. To give the ticket up:  "
+                         "python tools/ticket.py move --project-dir %s %s blocked --given-up\n" % (
+                             tid, fc.typed(Path(project_dir).resolve()), tid))
         return 1
     path = Path(project_dir) / "tickets" / (tid + ".md")
     if not path.is_file():
@@ -542,16 +573,16 @@ def move_ticket(project_dir, tid, stage, reason=None):
         return 1
     try:
         with records.locked(path):  # another command may be moving it too: then one of the two sees what the other did
-            return _move(project_dir, path, tid, stage, reason)
+            return _move(project_dir, path, tid, stage, reason, give_up)
     except records.Busy as e:
         sys.stderr.write("%s was not moved: %s\n" % (tid, e))
         return 1
 
 
-def _move(project_dir, path, tid, stage, reason):
+def _move(project_dir, path, tid, stage, reason, give_up):
     """The move itself, for move_ticket, which holds the ticket's lock."""
     try:
-        text = records._past_a_meeting(path.read_bytes).decode("utf-8-sig")  # with its own line ends: only the stage changes
+        text = records._past_a_meeting(path.read_bytes).decode("utf-8-sig")  # with its own line ends: nothing else changes
     except OSError as e:
         sys.stderr.write("%s cannot be read, so it was not moved: %s\n" % (tid, e))
         return 1
@@ -565,11 +596,17 @@ def _move(project_dir, path, tid, stage, reason):
                          "with a closing --- line after the fields.\n" % tid)
         return 1
     meta, body = split_front_matter(text)
-    old = meta.get("stage", "backlog")
+    old, was_given_up = meta.get("stage", "backlog"), given_up(meta)
     slug = slug_of(project_dir)
-    if old == stage:
-        print("%s: is in stage %s already" % (tid, stage))
+    wrong = _give_up_problem(project_dir, meta) if give_up else None
+    if wrong:
+        sys.stderr.write("%s was not given up: %s\n" % (tid, wrong))
+        return 1
+    if old == stage and was_given_up == give_up:
+        print("%s: is %s already" % (tid, "given up" if give_up else "in stage %s" % stage))
         return 0
+    if give_up or "given_up" in meta:
+        new_text = records.set_front_matter(new_text, "given_up", "yes" if give_up else "no")
     if stage not in UNWRITTEN_STAGES:
         missing = c1_problems(body)
         if missing:
@@ -588,9 +625,11 @@ def _move(project_dir, path, tid, stage, reason):
     data = {"title": title, "from": old, "to": stage}
     if reason:
         data["reason"] = reason
-    _say_when_unlogged(fc.emit("ticket.moved", "%s: %s -> %s" % (tid, old, stage), project=slug,
-                               actor=fc.current_role(), ticket=tid, data=data), tid, "moved")
-    print("%s: %s -> %s" % (tid, old, stage))
+    if give_up:
+        data["given_up"] = True
+    said = "%s: %s -> %s%s" % (tid, old, stage, " (given up)" if give_up else " (not given up any more)" if was_given_up else "")
+    _say_when_unlogged(fc.emit("ticket.moved", said, project=slug, actor=fc.current_role(), ticket=tid, data=data), tid, "moved")
+    print(said)
     return 0
 
 
@@ -632,7 +671,8 @@ def list_tickets(project_dir):
             print("%s  %-9s %s" % (p.stem, "?", "cannot be read: %s" % (e.strerror or e)))
             continue
         titles[p.stem] = meta.get("title", "")
-        print("%s  %-9s %s" % (meta.get("id", p.stem), meta.get("stage", "?"), meta.get("title", "")))
+        print("%s  %-9s %s%s" % (meta.get("id", p.stem), meta.get("stage", "?"), meta.get("title", ""),
+                                 " (given up)" if given_up(meta) else ""))
     note_made_twice(project_dir, "ticket", "title", titles)
 
 
@@ -650,6 +690,7 @@ def main(argv=None):
     m.add_argument("--project-dir", required=True)
     m.add_argument("ticket")
     m.add_argument("stage")
+    m.add_argument("--given-up", action="store_true", help="the person does not want it any more; only with the stage blocked")
     ls = sub.add_parser("list")
     ls.add_argument("--project-dir", default=".")
     a = ap.parse_args(argv)
@@ -666,7 +707,7 @@ def main(argv=None):
             raise SystemExit("STOP the ticket was not created: %s" % e)
         return 0
     if a.cmd == "move":
-        return move_ticket(a.project_dir, a.ticket, a.stage)
+        return move_ticket(a.project_dir, a.ticket, a.stage, give_up=a.given_up)
     list_tickets(a.project_dir)
     return 0
 

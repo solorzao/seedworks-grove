@@ -202,7 +202,7 @@ One JSON object per line:
 | `map.done` | `tools/game_map.py` | the person called a part done for a stage | `part`, `stage` |
 | `map.reopened` | `tools/game_map.py` | the person took that back | `part` |
 | `ticket.created` | `tools/ticket.py` | also for the tickets of a request or an experiment | `title`, `spec_ref`, `request_ref`, `kind`; when there is one `experiment_ref`, `part` |
-| `ticket.moved` | `tools/ticket.py` | a ticket changes its stage | `title`, `from`, `to`; sometimes `reason` |
+| `ticket.moved` | `tools/ticket.py` | a ticket changes its stage, or the person gives it up | `title`, `from`, `to`; sometimes `reason`, `given_up` |
 | `ticket.copied` | `tools/worktree.py` | `create` made the ticket's copy | `commit`, `branch`, `onto`, `path` |
 | `ticket.saved` | `tools/worktree.py` | `save` committed work in the copy. `land` goes by this to know whose a commit is | `commit`, `role`, `files`, `count`, `message` |
 | `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit | `commit`, `role` |
@@ -269,8 +269,8 @@ by now, nothing is decided. A page from anywhere else gets no answer from `/api/
 ## The life of a ticket
 
 A ticket is a file, `<game>/tickets/T-0001.md`. Its first lines say `id`, `title`, `stage`, `spec_ref`,
-`request_ref`, `kind`, and when they apply `experiment_ref` and `part`. Below them stand Acceptance criteria, Out of scope
-and Evidence. The kind says how the work is proved: `code`, `sim-test`, `godot-test`, `playtest`, or `tuning`
+`request_ref`, `kind`, and when they apply `experiment_ref`, `part` and `given_up`. Below them stand Acceptance criteria,
+Out of scope and Evidence. The kind says how the work is proved: `code`, `sim-test`, `godot-test`, `playtest`, or `tuning`
 for the pick of an experiment.
 
 | Stage | What it means | How it goes on |
@@ -281,7 +281,7 @@ for the pick of an experiment.
 | `review` | a reviewer who knows nothing of it yet reads the change | back to `building`, or on to QA |
 | `qa` | QA runs every check and holds the change against the ticket | back to `building`, or yes: `python tools/worktree.py verify --project-dir <game> T-0001` |
 | `done` | in the game | `python tools/worktree.py land --project-dir <game> T-0001` leads here |
-| `blocked` | cannot go on, and the person hears why | back to where it was, or left as it is |
+| `blocked` | cannot go on, and the person hears why | back to where it was, or left as it is. Only the person gives it up: `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up` writes `given_up: yes` into it. It is no open work then, until somebody moves it on |
 
 `/build <game> T-0001` takes a ticket from `ready` to `done`. The person is not asked in between. The builder moves a
 ticket only to `building`, `review` and `blocked` (C12). The stage is kept in the game's own folder. A copy can show an

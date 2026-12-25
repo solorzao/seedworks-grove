@@ -276,6 +276,80 @@ class MoveTests(ToolCase):
         self.assertEqual(self.move("blocked"), (0, "T-0001: is in stage blocked already\n", ""))
         self.assertEqual(len(self.log()), told)
 
+    def give_up(self, stage="blocked", tid="T-0001", **env):
+        return self.run_tool("move", tid, stage, "--given-up", **env)
+
+    def test_the_person_gives_a_ticket_up(self):
+        """Only its copy was taken away. It stayed in work for ever: /build took it up again, and the map counted it."""
+        ticket_tool.new_ticket(self.game, "Sound", **FILLED)
+        for tid, title, before in (("T-0001", "Move paddle", "building"), ("T-0002", "Sound", "blocked")):
+            with self.subTest(before):
+                self.move(before, tid)
+                path = self.path.with_name(tid + ".md")
+                was, told, written, write = path.read_bytes(), len(self.log()), [], records.write_atomic
+                with mock.patch.object(records, "write_atomic", lambda to, *more, **how: (written.append(to), write(to, *more, **how))):
+                    self.assertEqual(self.give_up(tid=tid), (0, "%s: %s -> blocked (given up)\n" % (tid, before), ""))
+                self.assertEqual(written, [path])  # cut off between two of them, it would wait for the person's answer
+                self.assertEqual(path.read_bytes(), was.replace(b"\nstage: %s\n" % before.encode(), b"\nstage: blocked\n", 1).replace(
+                    b"\nkind: code\n---\n", b"\nkind: code\ngiven_up: yes\n---\n", 1))
+                e = self.log()[told]
+                self.assertEqual((e["type"], e["actor"], e["ticket"], e["summary"], e["data"]), (
+                    "ticket.moved", "human", tid, "%s: %s -> blocked (given up)" % (tid, before),
+                    {"title": title, "from": before, "to": "blocked", "given_up": True}))
+                self.assertIn("%s  blocked   %s (given up)\n" % (tid, title), self.run_tool("list")[1])
+                self.assertEqual((self.give_up(tid=tid), len(self.log())), ((0, "%s: is given up already\n" % tid, ""), told + 1))
+
+    def test_whoever_moves_it_on_takes_that_back(self):
+        for stage in ticket_tool.STAGES:
+            with self.subTest(stage):
+                self.assertEqual(self.give_up()[0], 0)
+                self.assertEqual(self.move(stage), (0, "T-0001: blocked -> %s (not given up any more)\n" % stage, ""))
+                self.assertEqual(records.split_front_matter(records.read_text(self.path))[0]["given_up"], "no")
+                self.assertEqual(self.log()[-1]["data"], {"title": "Move paddle", "from": "blocked", "to": stage})
+                self.assertEqual(self.run_tool("list")[1], "T-0001  %-9s Move paddle\n" % stage)
+                self.assertEqual(self.move("review" if stage != "review" else "qa")[1].count("given up"), 0)
+        self.assertEqual(self.path.read_text(encoding="utf-8").count("given_up"), 1)
+
+    def test_only_the_person_gives_a_ticket_up(self):
+        said = "BLOCKED [C12] C12 worktree isolation (P6): Giving up T-0001 is for the person alone, and "
+        where = " A ticket is given up in the conversation or in such a terminal; the dashboard only shows it."
+        self.move("building")
+        before = self.path.read_bytes()
+        for role in fc.ACTORS:
+            if role != "human":
+                with self.subTest(role):
+                    code, out, err = self.give_up(STUDIO_ROLE=role)
+                    self.assertEqual((code, out, self.path.read_bytes()), (1, "", before))
+                    self.assertTrue(err.startswith(said + "here the role '%s' asks. Say what you advise and why" % role), err)
+                    self.assertTrue(err.endswith(where + "\n"), err)
+                    e = self.log()[-1]
+                    self.assertEqual((e["type"], e["control"], e["actor"], e["ticket"], e["project"]), ("control.blocked", "C12", role, "T-0001", "demo"))
+        ran = subprocess.run([sys.executable, str(REPO / "tools" / "ticket.py"), "--as", "builder/T-0001", "move", "--project-dir", str(self.game),
+                              "T-0001", "blocked", "--given-up"], capture_output=True, text=True, env=self.env)  # as the shell guard writes it
+        self.assertEqual((ran.returncode, "here the role 'builder' asks" in ran.stderr), (1, True), ran.stderr)
+        code, _, err = self.give_up(CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="s1")
+        self.assertEqual((code, self.path.read_bytes()), (1, before))
+        self.assertTrue(err.startswith(said + "nobody can tell here whether the person asks or an agent: "), err)
+
+    def test_what_cannot_be_given_up(self):
+        there = ticket_tool.fc.typed(self.game.resolve())
+        for stage in ticket_tool.STAGES:
+            if stage != "blocked":
+                code, out, err = self.give_up(stage)
+                self.assertEqual((code, out, self.stage(), err), (1, "", "backlog", (
+                    "T-0001 was not moved: --given-up goes with the stage blocked and with no other. To give the ticket up:  "
+                    "python tools/ticket.py move --project-dir %s T-0001 blocked --given-up\n" % there)))
+        self.move("done")
+        self.assertEqual(ticket_tool.new_ticket(self.game, "The pick", kind="tuning", experiment_ref="E-0007", **FILLED), "T-0002")
+        before, told = [p.read_bytes() for p in sorted(self.path.parent.iterdir())], len(self.log())
+        self.assertEqual(self.give_up(), (1, "", "T-0001 was not given up: it is done. When what it brought into the game is not wanted any "
+                                                 "more, that is a new wish: /request.\n"))
+        code, out, err = self.give_up(tid="T-0002")
+        self.assertEqual((code, out), (1, ""))
+        self.assertTrue(err.startswith("T-0002 was not given up: it puts the pick of an experiment into the game. "), err)
+        self.assertTrue(err.endswith('  python tools/experiment.py abandon --project-dir %s E-0007 --reason "..."\n' % there), err)
+        self.assertEqual(([p.read_bytes() for p in sorted(self.path.parent.iterdir())], len(self.log())), (before, told))
+
     def test_a_refusal_says_what_to_do(self):
         code, _, err = self.move("ready", tid="T-0044")
         self.assertEqual(code, 1)
@@ -463,6 +537,21 @@ class FolderTests(ToolCase):
         self.assertIn(str(self.copy), request_schema.read_tickets(self.copy)["T-0002"])  # all else is the copy's own
         self.assertEqual(stages(landing), {"T-0001": "done", "T-0002": "review"})
         self.assertEqual(stages(self.pong), {"T-0001": "building", "T-0002": "done", "T-0004": "done", "T-0005": None, "T-0006": "building"})
+
+    def test_a_ticket_that_was_given_up_is_given_up_in_a_copy_too(self):
+        """C28 goes by it: the copy's map can have a part marked done that a ticket would hold open."""
+        def write(folder, tid, stage, given_up=None):
+            line = "" if given_up is None else "given_up: %s\n" % given_up
+            (folder / "tickets" / (tid + ".md")).write_text("---\nid: x\nstage: %s\n%s---\n" % (stage, line), encoding="utf-8")
+        write(self.pong, "T-0002", "blocked", "yes")
+        write(self.copy, "T-0002", "building")
+        write(self.pong, "T-0003", "building", "no")  # taken up again since
+        write(self.copy, "T-0003", "blocked", "yes")
+        write(self.pong, "T-0004", "qa", "no")
+        write(self.copy, "T-0004", "building", "no")
+        read = {tid: records.split_front_matter(text)[0] for tid, text in request_schema.read_tickets(self.copy).items()}
+        self.assertEqual({tid: (meta["stage"], meta.get("given_up")) for tid, meta in read.items()},
+                         {"T-0001": ("backlog", None), "T-0002": ("blocked", "yes"), "T-0003": ("blocked", "yes"), "T-0004": ("qa", "no")})
 
     def test_a_tickets_copy_names_the_real_folder(self):
         os.chdir(self.copy.parent.parent)

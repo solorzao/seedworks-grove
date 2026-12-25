@@ -308,7 +308,8 @@ class CommandLineTests(Words):
     def test_stages_and_kinds_are_the_ones_tickets_have(self):
         for words, whole, span in tool_lines()["ticket"]:
             if whole and words[0] == "move":
-                self.assertIn(words[-1], ticket.STAGES, span)
+                *_, stage = [word for word in words if word != "--given-up"]
+                self.assertIn(stage, ("blocked",) if "--given-up" in words else ticket.STAGES, span)
         for name in ("kind: playtest", "kind: tuning"):
             self.assertIn(name, SPANS)
             self.assertIn(name.split()[1], ticket.KINDS)
@@ -436,13 +437,17 @@ class WayTests(Words):
         self.the_plan_changes(self.BUILDING)
         self.put(self.copy / "Assets" / "Sim" / "new.txt", "all of it\n")
         self.went("builder", self.SAVE, "python tools/ticket.py move --project-dir <game> T-#### review")
-        self.went("/build", "python tools/ticket.py move --project-dir <game> T-0001 blocked")
+        self.went("/build", "python tools/ticket.py move --project-dir <game> T-0001 blocked",
+                  "python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up")
         code, said = self.did("/build", "python tools/worktree.py remove --project-dir <game> T-0001")
         last = said.strip().split("\n")[-1].split(":  ")[-1]
         self.assertEqual((code != 0, last.split()[-1]), (True, "--force"), said)  # the settings let nobody run that one unasked
         subprocess.run([sys.executable, *shlex.split(last)[1:]], cwd=self.root, env=self.env, capture_output=True, check=True)
         self.assertFalse(self.copy.exists())
         self.assertIn("a better test", self.git("show", "ticket/pong-T-0001:games/pong/tests/new.txt"), "/build says that what was saved stays on the branch")
+        self.assertRegex(self.went("/build", "python tools/ticket.py list --project-dir <game>"), r"(?m)^T-0001 .* \(given up\)$", "/build says that it is marked")
+        self.assertEqual(self.git("status", "--short").split(), ["M", "games/pong/tickets/T-0001.md", "M", "log/events.jsonl"], "/build commits these two")
+        self.assertNotEqual(self.did("/build", self.CREATE)[0], 0, "and nobody begins with it again by mistake")
 
     def test_what_no_save_committed_goes_through_the_hands_of_qa(self):
         """Something else has committed in the copy, and a test is in it. `verify` then gives a line that the hook refuses to whoever asked."""
@@ -929,7 +934,7 @@ class GuardTests(Words):
             self.assertEqual(studio_events._cli([w.replace("approve|reject|kill", "approve") for w in words]), 1, said.getvalue())
         self.assertIn("C19", said.getvalue())
         self.assertEqual([event for event in self.log() if event["type"] == "gate.decided"], [])
-        for name in ("tools/request.py", "tools/experiment.py", "tools/game_map.py"):
+        for name in ("tools/request.py", "tools/experiment.py", "tools/game_map.py", "tools/ticket.py"):
             with self.subTest(name):
                 self.text_with(name, "not_the_person(")
 

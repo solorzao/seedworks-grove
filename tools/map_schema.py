@@ -33,7 +33,7 @@ from pathlib import Path
 import catalog_schema
 import records
 import request_schema
-from ticket import FINISHED_STAGES  # what a finished ticket is has one home: tools/ticket.py
+from ticket import FINISHED_STAGES, given_up  # which tickets are finished or given up has one home: tools/ticket.py
 
 MAP_FILE = "game-map.json"
 STAGES = ("concept", "slice", "milestone", "release")  # the gate names: studio_events.GATES
@@ -431,6 +431,8 @@ def work_by_part(requests, tickets):
       is judged by its tickets; with no ticket file naming it, it is open work itself.
     - A rejected or superseded request is not counted, and neither are the tickets that
       name it: they stay blocked for ever and would hold the part open.
+    - A ticket that the person has given up is not counted either, as open or as finished. It
+      still names its request, so that one is no open work for want of a ticket.
     """
     requests = requests if isinstance(requests, dict) else {}
     tickets = tickets if isinstance(tickets, dict) else {}
@@ -453,7 +455,7 @@ def work_by_part(requests, tickets):
         meta = records.split_front_matter(text)[0]
         ref = meta.get("request_ref", "").strip()
         named.add(ref)
-        if _retired(requests, ref):
+        if _retired(requests, ref) or given_up(meta) and not fault:
             continue
         part = meta.get("part", "").strip() or _request_part(requests, ref)
         if part:

@@ -358,9 +358,10 @@ def read_tickets(game_dir):
     Only a file named as a ticket id is a ticket; "T-0001 copy.md" or "T-1.md" is not read.
 
     In a ticket's copy the tickets lie as they were committed, and the stage of each is kept in the game's own folder. So the
-    stage is taken from there, or a check could fail in the copy over a ticket that is long done. One that is done in the copy
-    stays done: when it was opened again since, the copy's map still has its part marked done, and rightly so. What a landing
-    writes below the copy's .studio/ to check it has the right stages already (tools/worktree.py).
+    stage is taken from there, and whether it was given up, or a check could fail in the copy over a ticket that is long done.
+    One that is done or given up in the copy stays so: when it was opened again since, the copy's map still has its part marked
+    done, and rightly so. What a landing writes below the copy's .studio/ to check it has the right stages already
+    (tools/worktree.py).
     """
     own = None if ".studio" in Path(game_dir).resolve().parts else factory_common.own_game(game_dir)
     try:
@@ -376,12 +377,15 @@ def read_tickets(game_dir):
         except OSError as e:
             tickets[path.stem] = e
             continue
-        if own and records.split_front_matter(tickets[path.stem])[0].get("stage") != "done":
+        here = records.split_front_matter(tickets[path.stem])[0]
+        if own and here.get("stage") != "done" and here.get("given_up") != "yes":
             try:
-                stage = records.split_front_matter(records.read_text(own / "tickets" / path.name))[0].get("stage")
+                there = records.split_front_matter(records.read_text(own / "tickets" / path.name))[0]
             except OSError:  # it is not there, or no longer
                 continue
-            tickets[path.stem] = stage and records.set_front_matter(tickets[path.stem], "stage", stage) or tickets[path.stem]
+            for key in ("stage", "given_up"):
+                if there.get(key):
+                    tickets[path.stem] = records.set_front_matter(tickets[path.stem], key, there[key]) or tickets[path.stem]
     return tickets
 
 
