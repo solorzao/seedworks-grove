@@ -39,8 +39,6 @@ QA = REPO / ".claude" / "agents" / "qa.md"
 SKILL = REPO / ".claude" / "skills" / "run-experiment" / "SKILL.md"
 EXAMPLE = SKILL.parent / "examples" / "pong-rally-length.md"
 COMMAND = REPO / ".claude" / "commands" / "experiment.md"
-# What checks.py says at the end of the worked example is whole once everything that C25, C27 and C28 judge is in the studio.
-AWAITED = [rel for rel in ("catalog/game-map.json", "tools/request.py") if not (REPO / rel).is_file()]
 LEFT_OUT = shutil.ignore_patterns("bin", "obj", ".godot", ".studio")
 DEFAULTS = {"ai_dead_zone": 1500, "ball_max_speed": 2200, "ball_speed_per_hit": 60,
             "ball_start_speed": 1000, "paddle_speed": 1200}
@@ -2875,7 +2873,6 @@ class InterruptedTests(ToolBase):
     def test_the_skill_knows_the_line_of_a_cut_off_apply(self):
         self.assertIn(self.TOLD, SKILL.read_text(encoding="utf-8"))
 
-    @unittest.skipUnless(QA.is_file(), "there is no .claude/agents/qa.md")
     def test_the_qa_agent_knows_the_line_of_a_cut_off_apply(self):
         self.assertIn(self.TOLD, QA.read_text(encoding="utf-8"))
 
@@ -3833,7 +3830,6 @@ class RoleNoteTests(ToolBase):
                 self.assertEqual(ticket.refuse_builder(self.game, "x"), self.MAY_NOT % "x" + note)
                 self.assertNotIn("STUDIO_ROLE", self.events_of("control.blocked")[-1]["summary"])
 
-    @unittest.skipUnless((REPO / "tools" / "request.py").is_file(), "there is no tools/request.py")
     def test_the_request_tool_says_it(self):
         import request
         (self.game / "requests").mkdir(exist_ok=True)
@@ -4122,7 +4118,6 @@ class NewGameTests(Base):
         self.assertEqual(list((TEMPLATE / "experiments").glob("E-*.json")), [])
         self.assertFalse((TEMPLATE / experiment_schema.TUNING_FILE).exists())
 
-    @unittest.skipUnless((TEMPLATE / "experiments").is_dir(), "the template has no experiments/")
     def test_godot_stays_out_of_the_templates_experiments_folder(self):
         self.assertEqual((TEMPLATE / "experiments" / ".gdignore").read_bytes(), b"")
 
@@ -4320,8 +4315,7 @@ class RealDotnetTests(Base):
     def test_the_skills_worked_example_is_what_the_tools_print(self):
         """Its commands, typed one after the other in a new game, print what stands below them, to the last number. The person
         is shown the printed table, and the numbers in the sentences about it are worked out from the record here. The lines for
-        git save all that was written. Only the end waits for the rest of the studio (AWAITED): until C25, C27 and C28 run by
-        default, just the lines of C7, C8, C9 and C27 are compared, and not that there are three more."""
+        git save all that was written."""
         text, typed = EXAMPLE.read_text(encoding="utf-8").replace("games/feel-test", "games/pong-exp"), []
         del os.environ["STUDIO_EVENTS"]  # the log lies where git keeps it: log/events.jsonl
         for module in (experiment, experiment_schema):  # and the tools lie in this studio, not in the one that is tested
@@ -4410,15 +4404,7 @@ class RealDotnetTests(Base):
         tool("apply GAME E-0001")
         commands = ["python tools/ticket.py move --project-dir games/pong-exp T-0001 building",
                     "python tools/experiment.py apply --project-dir games/pong-exp E-0001", "python tools/checks.py games/pong-exp"]
-        if AWAITED:
-            typed.extend(commands)
-            self.assertIn("```\n%s\n```\n\n```\n%s" % ("\n".join(commands), said(commands[0]) + said(commands[1])), text)
-            lines = said(commands[2], "--controls", "C7,C8,C9,C27").splitlines()
-            self.assertEqual(len(lines), 6)
-            for line in lines:
-                self.assertIn("\n%s\n" % line, text)
-        else:
-            shown(*commands)
+        shown(*commands)
         self.assertEqual(json.loads(self.tuning.read_text(encoding="utf-8")), tuning)
         self.assertEqual(typed, [line for line in text.splitlines() if line.startswith("python tools/")])  # every one of them
 

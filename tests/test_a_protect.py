@@ -682,8 +682,6 @@ class SpellingTests(InProcess):
 
 
 class MessageTests(InProcess):
-    COME_WITH = {"tools/godot_run.py": "tools/godot_files.gd"}  # its `edit` and `sync` are there when this file is
-
     def test_the_commands_in_the_messages_are_there(self):
         """An agent types them as they stand. The help of each tool must know the command and its options."""
         self.make_game(self.root / "games" / "pong")
@@ -695,8 +693,6 @@ class MessageTests(InProcess):
         for command in sorted(commands):
             tool, *words = command.split()
             with self.subTest(command=command):
-                if hook_tests.is_to_come(tool) or not (REPO / self.COME_WITH.get(tool, "")).exists():
-                    self.skipTest("this comes with another part")
                 asked = words[:1] if words and words[0].isalpha() else []
                 r = subprocess.run([sys.executable, str(REPO / tool), *asked, "--help"], capture_output=True, encoding="utf-8", env=self.env)
                 self.assertEqual(r.returncode, 0, r.stderr)

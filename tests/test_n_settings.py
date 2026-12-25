@@ -66,7 +66,7 @@ from pathlib import Path
 from studio_case import REPO, Base
 
 import test_j_hook_failclosed as hook_tests  # (helpers only; its test classes stay there)
-from test_j_hook_failclosed import hooks_there_are, is_to_come
+from test_j_hook_failclosed import hooks_there_are
 
 sys.path.insert(0, str(REPO / "hooks"))
 import protect_tests  # noqa: E402
@@ -208,7 +208,7 @@ class AllowListTests(unittest.TestCase):
                 if command not in self.OTHERS + (self.AS_IT_STANDS,):
                     file = re.fullmatch(r"python ((?:tools|dashboard|tests)/[a-z_]+\.py)", command)
                     self.assertTrue(file, "not one of the studio's own programs")
-                    self.assertTrue((REPO / file.group(1)).exists() or is_to_come(file.group(1)), "there is no such program")
+                    self.assertTrue((REPO / file.group(1)).exists(), "there is no such program")
 
     def test_every_program_of_the_studio_has_its_rule(self):
         programs = self.programs()

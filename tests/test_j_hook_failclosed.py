@@ -10,8 +10,6 @@ the slug helper, after the hook had decided to block, and the hook turned the ex
 "allow". These tests hold the block, the count and the evidence in place for every shape of
 bad game.json.
 
-The tests of other tools here wait for the part of the studio that brings them (`waits_for`).
-
 All tests use a temp STUDIO_ROOT / STUDIO_EVENTS, so the real log is never touched.
 """
 import contextlib
@@ -54,26 +52,9 @@ MORE_MALFORMED = dict(MALFORMED, **{
 
 BUILDER_TARGETS = (("requests/R-0001.json", "C25"), ("tests/a.cs", "C5"), ("docs/spec.md", "C3"))
 
-# The files that other parts of the studio bring, each with the tests that come with it. A test here that needs one is left
-# out only while neither is there: a hook that goes missing later is a fault, and must show.
-COMES_WITH = {"tools/worktree.py": "test_a_worktree.py", "tools/new_game.py": "test_a_new_game.py",
-              "tools/experiment.py": "test_k_experiment_tool.py", "tools/game_map.py": "test_l_map_tool.py",
-              "tools/godot_names.py": "test_godot_names.py", "tools/project_facts.py": "test_f_project_facts.py",
-              "tools/request.py": "test_h_request_tool.py", "dashboard/server.py": "test_b_server.py"}
-
-
-def is_to_come(file):
-    """True while a file of another part, and the tests that come with it, are not there yet."""
-    return file in COMES_WITH and not (REPO / file).exists() and not (REPO / "tests" / COMES_WITH[file]).exists()
-
-
 def hooks_there_are():
     """The programs in hooks/, by name. Another file there is one that such a program loads."""
     return sorted(path.name for path in (REPO / "hooks").glob("*.py") if '__name__ == "__main__"' in path.read_text(encoding="utf-8"))
-
-
-def waits_for(file):
-    return unittest.skipIf(is_to_come(file), file + " is not there yet; it comes with another part")
 
 
 def per_case(cases=None):
@@ -188,7 +169,6 @@ class SlugHelperTests(MalformedBase):
         self.break_game_json(b'{"slug": "real-slug"}', game)
         self.assertEqual(checks.project_slug(game), "real-slug")
 
-    @waits_for("tools/worktree.py")
     def test_worktree_falls_back_to_the_folder_name(self):
         import worktree
         game = self.tmp / "g" / "folder-name"
@@ -1404,7 +1384,6 @@ class SmallGapTests(MalformedBase):
         (tpl / "game.json").write_bytes(raw)
         return new_game.scaffold("g1", "G1", self.tmp / "out", root=self.root)
 
-    @waits_for("tools/new_game.py")
     def test_new_game_refuses_a_template_game_json_that_is_not_an_object(self):
         before = (self.root / "studio.json").read_text(encoding="utf-8")
         for name in ("list", "string", "number", "null"):
@@ -1417,7 +1396,6 @@ class SmallGapTests(MalformedBase):
                 self.assertEqual((self.root / "studio.json").read_text(encoding="utf-8"), before)
                 self.assertEqual([e for e in self.log() if e["type"] == "project.created"], [])
 
-    @waits_for("tools/new_game.py")
     def test_new_game_still_accepts_what_it_accepted(self):
         for name, raw in (("broken", b"{"), ("deeply nested", MORE_MALFORMED["deeply nested"]),
                           ("object", b'{"slug": "x", "extra": 1}')):

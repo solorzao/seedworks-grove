@@ -41,11 +41,8 @@ PLAN_CHANGED = "the plan was changed after it was approved"
 NOT_THIS_PLANS = "the results table no longer matches the approved plan"
 BY_HAND = "the results table was edited by hand"
 IDS = tuple(checks.NAMES)  # every control, in the order in which they run
-# C25, C27 and C28 run by default once everything they judge is in the studio. The tests of a run without arguments wait
-# for those files, and never for checks.DEFAULT: that is what they hold, so the ids stand here in full.
+# What a run without arguments does. The ids stand here in full, and not checks.DEFAULT: that is what is held here.
 BY_DEFAULT = ("C7", "C8", "C9", "C25", "C27", "C28")
-AWAITED = [rel for rel in ("catalog/game-map.json", "tools/request.py") if not (ROOT / rel).is_file()]
-once_all_is_here = unittest.skipIf(AWAITED, "not here yet: " + ", ".join(AWAITED))
 LINE_A = "ball_speed_per_hit is 30 (was 60)"   # what `decide` writes into the ticket for variant a
 LINE_B = "paddle_speed is 900 (was 1200)"      # and for variant b
 LINE_PASS = "python tools/checks.py ends in RESULT: PASS"
@@ -801,7 +798,6 @@ class SampleTapeTests(GameCase):
         self.sample({"seed": 1})
         self.assertEqual(self.problems(), ["E-0002: 'question' must be a non-empty single line", NOT_RECORDED])
 
-    @unittest.skipUnless((TEMPLATE / "README.md").is_file(), "the template has no README.md")
     def test_the_games_readme_names_the_same_command(self):
         readme = (TEMPLATE / "README.md").read_text(encoding="utf-8")
         self.assertIn("`dotnet run --project SimTests -- --record-sample=tests/tapes/sample.json`", readme)
@@ -1411,14 +1407,12 @@ class MainTests(unittest.TestCase):
         self.assertEqual([c for c, _ in self.ran], list(IDS))
         self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
 
-    @once_all_is_here
     def test_a_run_without_arguments_runs_every_check(self):
         """QA calls a tuning ticket done after such a run: a check that falls out of it says nothing any more."""
         code, out, _ = self.main()
         self.assertEqual((code, [c for c, _ in self.ran]), (0, list(BY_DEFAULT)))
         self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
 
-    @once_all_is_here
     def test_a_tuning_file_written_by_hand_fails_a_run_without_arguments(self):
         game = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, game, True)
@@ -1467,7 +1461,6 @@ class MainTests(unittest.TestCase):
         self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C27)"))
         self.assertIn(("C27", "fail"), [e[:2] for e in self.emitted])
 
-    @once_all_is_here
     def test_failing_c27_fails_a_run_without_arguments(self):
         with mock.patch.object(checks, "check_c27", lambda r: ("fail", "E-0001: bad")):
             code, out, _ = self.main()
@@ -1508,7 +1501,6 @@ class MainTests(unittest.TestCase):
         self.assertIn("C27 (experiment contract)", doc)
         self.assertIn("\nC27 every experiments/E-*.json validated", doc)
 
-    @once_all_is_here
     def test_help_and_docstring_say_that_c27_runs_by_default(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
@@ -1656,7 +1648,6 @@ class RealRunTests(TemplateCopyCase):
         ids = ["C7", "C8", "C9", "C27"]
         self.passes(ids, self.run_checks("--controls", ",".join(ids)))
 
-    @once_all_is_here
     def test_a_run_without_arguments_includes_c27(self):
         self.passes(list(BY_DEFAULT), self.run_checks())
 

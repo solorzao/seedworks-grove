@@ -7,9 +7,6 @@ prints, a file that an agent may write by its words but not by the hook.
 Everything these texts say in code font is checked, so whatever is added has to be true, or has to be
 named below with the reason why it cannot be checked. A tool only reads its command line here and is
 stopped before it does anything; Godot and dotnet are not started.
-
-Some tools and files come with other parts of the studio. What needs one of them is skipped, by name,
-until it is here. Once all of them are here nothing is skipped any more: what is missing then is a fault.
 """
 import argparse
 import contextlib
@@ -47,13 +44,6 @@ AGENTS = {  # the tools and the model of each, as in Seedworks Studio
 COMMANDS = ("bug", "build", "gate", "playtest", "verify-template")
 GAME = "templates/godot-game/"  # what every new game begins as
 LAYER = GAME + "Assets/Game/"  # what a player sees: the picture, F3, F4, F9 and the line that begins with `tuning:`
-
-# What the other parts of the studio bring.
-OTHERS = ("CONTROLS.md", "PLAYBOOK.md", "docs/layout.md", "dashboard/server.py", "hooks/shell_guard.py", "hooks/budget_guard.py", "tools/worktree.py", "tools/new_game.py",
-          "tools/request.py", "tools/experiment.py", "tools/game_map.py", "tools/studio_view.py", LAYER + "TuningSource.cs", GAME + "Assets/Editor/README.md", GAME + ".gitignore",
-          "catalog/game-map.json", ".claude/settings.json", ".claude/skills/walk-the-map/SKILL.md",
-          ".claude/commands/new-game.md", ".claude/commands/request.md", ".claude/commands/experiment.md", ".claude/commands/map.md")
-WHOLE = all((REPO / name).exists() for name in OTHERS)
 
 
 def read(name):
@@ -194,18 +184,9 @@ COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file"
 class Words(Base):
     maxDiff = None
 
-    def missing(self, what):
-        """Something of another part is not here: skip, by name. In the whole studio that is a fault."""
-        if WHOLE:
-            self.fail(f"{what} is not here")
-        self.skipTest(f"{what} is not here yet")
-
     def text_of(self, name):
         if name == LAYER:
-            self.text_of(LAYER + "TuningSource.cs")  # all of it comes at once
             return "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO / LAYER).glob("*.cs")))
-        if not (REPO / name).is_file():
-            self.missing(name)
         return read(name)
 
     def git(self, *words):
@@ -226,10 +207,9 @@ class Words(Base):
         return code, json.loads(said.getvalue())["hookSpecificOutput"]["updatedInput"]["command"] if said.getvalue() else command
 
     def text_with(self, name, piece):
-        """The text of a file that another part is about to change, once this piece is in it."""
+        """The text of a file that has this piece in it."""
         said = self.text_of(name)
-        if piece not in said:
-            self.missing(f"`{piece}` in {name}")
+        self.assertTrue(piece in said, f"`{piece}` is not in {name}")
         return said
 
 
@@ -274,8 +254,6 @@ class CommandLineTests(Words):
         for tool, lines in sorted(tool_lines().items()):
             with self.subTest(tool):
                 self.text_of(f"tools/{tool}.py")
-                if tool == "godot_run" and ask(tool, ["edit", "--help"])[1].find("usage: godot_run.py edit") < 0:
-                    self.missing("`edit` of tools/godot_run.py")  # it comes with `sync` and with `play --tuning`
                 wrong = []
                 for words, whole, span in lines:
                     read_as, said = ask(tool, words if whole else words[:1] + ["--help"])
@@ -700,8 +678,7 @@ class TruthTests(Words):
                 elif "*" in name or span in (".uid", ".import") or name in protect_tests.BUILD_FILES + protect_tests.GODOT_FILES:
                     continue  # what may not be written, or by whom: GuardTests
                 elif not any((REPO / folder / name).exists() for folder in ("", GAME, "templates")):
-                    self.assertTrue(any(f"{other}/".startswith((f"{name}/", f"{GAME}{name}/")) for other in OTHERS), f"nobody makes {name}")
-                    self.missing(name)
+                    self.fail(f"nobody makes {name}")
 
     def in_code(self, word):
         """Whether the word stands, as a word, in the studio's code or in the game that games begin as."""
@@ -745,13 +722,6 @@ class TruthTests(Words):
         for text, said in (("builder", "`%s` means a check was skipped, which is not a pass"), ("qa", "`%s` means a check was skipped"),
                            ("/verify-template", "`%s` means a check was skipped; that is not a pass"), ("/build", "without Godot the checks end in `%s`")):
             self.assertIn(said % left_out.split(" (")[0], TEXTS[text], text)
-
-    def test_an_ordinary_run_does_every_check_that_these_texts_speak_of(self):
-        """/playtest sends people to its C27 line, and qa.md and tech-lead.md say when C28 fails."""
-        self.text_of("tools/checks.py")
-        import checks
-        if not {"C25", "C27", "C28"} <= set(checks.DEFAULT):
-            self.missing("C25, C27 and C28 in an ordinary run of tools/checks.py")
 
     def test_what_setup_leaves_alone_is_mended_with_a_script(self):
         """`setup` says that there is nothing to do, also when the first scene has lost its script (seen with Godot 4.8.0), and it leaves the .uid
@@ -834,10 +804,6 @@ class GuardTests(Words):
             if span.startswith((".uid", ".import", "Assets/Editor/")):
                 continue  # named there as what Godot makes, and as the way to do it
             with self.subTest(span):
-                if span in ("*.csproj.user", "CLAUDE.md", "AGENTS.md", ".mcp.json", ".git") and not hasattr(protect_tests, "CLAUDE_FILES"):
-                    self.missing("the hook that stops the builder there")
-                if span == "*.lmbake" and ".lmbake" not in protect_tests.GODOT_SUFFIXES:
-                    self.missing("`.lmbake` in hooks/protect_tests.py")
                 ours = span.rstrip("/") in protect_tests.GUARD_DIRS  # the studio's own folder, not one of the game's
                 at = str(REPO / name) if ours else name
                 self.assertIsNotNone(self.protected(at), f"the hook lets the builder write {name}")
@@ -926,8 +892,6 @@ class GuardTests(Words):
 
     def test_no_agent_writes_by_hand_what_the_person_has_decided(self):
         decided = ("requests/R-0001.json", "experiments/E-0001.json", "Assets/tuning.json", "game-map.json")
-        if self.protected(decided[0], "qa") is None:
-            self.missing("the rule of the file guard that stops every agent there")
         for name in decided:
             for role in AGENTS:
                 self.assertIsNotNone(self.protected(name, role), (name, role))

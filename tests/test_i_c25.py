@@ -30,11 +30,6 @@ FACTS = {"engine": "godot", "editor_version": "4.8.0", "renderer": "forward_plus
 DRAFT = {"id": "R-0002", "status": "draft", "ask": "nicer camera"}
 REPAIR = "; run `request.py tickets R-0001` to put its list right"
 
-# C25, C27 and C28 run by default once everything they judge is in the studio. The tests of the default run wait for
-# those files, and never for the default itself: that is what they hold.
-AWAITED = [rel for rel in ("catalog/game-map.json", "tools/experiment.py") if not (ROOT / rel).is_file()]
-once_all_is_here = unittest.skipIf(AWAITED, "not here yet: " + ", ".join(AWAITED))
-
 
 def good_request(**over):
     """An approved request that fits the real catalog (same record as tests/test_e_requests.py)."""
@@ -809,7 +804,6 @@ class MainTests(unittest.TestCase):
             code = checks.main([str(TEMPLATE), *args])
         return code, out.getvalue(), err.getvalue()
 
-    @once_all_is_here
     def test_default_runs_every_check_in_order(self):
         code, out, _ = self.main()
         self.assertEqual(code, 0)
@@ -884,7 +878,6 @@ class MainTests(unittest.TestCase):
             checks.main(["--help"])
         return " ".join(out.getvalue().split())
 
-    @once_all_is_here
     def test_help_and_docstring_say_that_c25_runs_by_default(self):
         self.assertIn("default C7,C8,C9,C25", self.help())
         self.assertIn("[--controls %s]" % ",".join(checks.NAMES), checks.__doc__)
@@ -992,7 +985,6 @@ class RunTests(TemplateCopyCase):
         self.assertIn("1 request valid (1 approved); 1 ticket checked", p.stdout)
 
 
-@once_all_is_here
 @unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")
 class DefaultRunTests(TemplateCopyCase):
     """The default control list, run for real."""

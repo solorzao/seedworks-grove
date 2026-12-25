@@ -4,10 +4,6 @@ No test can judge whether a skill reads well; a fresh agent does that. These
 tests catch the cheap failures: a command the tool does not have, a part id that is not on
 the map, a heading an agent is told to fill that the template lacks, a control the registry
 does not list. Nothing here writes a file or needs Godot or dotnet.
-
-Some of the files are not here yet. A test that reads one is skipped until it comes, and then
-runs by itself (waits_for). Once the studio is whole (WHOLE), no test is skipped any more: a
-missing file is a failure then, and so is a check that a run without --controls leaves out.
 """
 import json
 import re
@@ -54,15 +50,6 @@ def part_ids():
 
 
 REGISTRY = ROOT / "CONTROLS.md"
-# The list of all controls comes with the last part of the studio. It is what tells whether the studio is whole, and not
-# checks.DEFAULT: then C28 could drop out of the default run, and these tests would only fall silent.
-WHOLE = REGISTRY.is_file()
-
-
-def waits_for(*paths):
-    """Skip a test while a file it reads is still to come."""
-    missing = ", ".join(p.relative_to(ROOT).as_posix() for p in paths if not p.is_file())
-    return unittest.skipIf(missing and not WHOLE, "not here yet: " + missing)
 
 
 class SkillAndCommandTests(unittest.TestCase):
@@ -320,7 +307,6 @@ BRIEF_HEADING = "## Game map: the parts for this stage"
 
 
 class WiringTests(unittest.TestCase):
-    @waits_for(GATE)
     def test_gate_walks_the_map_before_the_brief_is_written(self):
         text = read(GATE)
         walk, producer = text.index("`walk-the-map` skill"), text.index("`producer` subagent")
@@ -337,7 +323,6 @@ class WiringTests(unittest.TestCase):
                 self.assertIn("\n## %s\n" % name, skill)
         self.assertIn('Under the heading "%s"' % BRIEF_HEADING[3:], text)
 
-    @waits_for(GATE, PRODUCER)
     def test_the_gate_lines_arrive_from_powershell_too(self):
         """PowerShell 5.1 strips the inner quotes of --data '{"gate":...}', no gate.decided is written, and the map goes on
         saying that the stage waits. `--set gate=<gate>` has none to lose. With --data the file has to say how to write it."""
@@ -360,7 +345,6 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(headings[at + 1], "## Known issues")
         self.assertIn(BRIEF_COMMAND, read(BRIEF))
 
-    @waits_for(PRODUCER)
     def test_the_producer_reads_the_map_from_the_tool_and_never_marks(self):
         text = read(PRODUCER)
         self.assertIn("python tools/game_map.py show --project-dir <game>", text)
@@ -368,13 +352,11 @@ class WiringTests(unittest.TestCase):
         self.assertIn(BRIEF_HEADING[3:], text)
         self.assertIn("never mark a part", text)
 
-    @waits_for(NEW_GAME)
     def test_new_game_points_at_the_map(self):
         text = read(NEW_GAME)
         self.assertIn("`game-map.json`", text)
         self.assertIn("`/map`", text)
 
-    @waits_for(REFINE)
     def test_refine_request_carries_the_part(self):
         text = read(REFINE)
         self.assertIn("## The part of the game map", text)
@@ -390,12 +372,10 @@ class WiringTests(unittest.TestCase):
                       flat)
         self.assertNotIn("how the map knows that work on a part is in progress", flat)
 
-    @waits_for(TOOLS / "request.py")
     def test_the_tools_take_the_part_option_the_files_quote(self):
         self.assertTrue(accepts("request", "new", "--part"))
         self.assertTrue(accepts("ticket", "new", "--part"))
 
-    @waits_for(TECH_LEAD, QA)
     def test_tech_lead_and_qa_keep_the_label_and_never_mark(self):
         lead, qa = read(TECH_LEAD), read(QA)
         self.assertIn("Do not pass `--part` with `--request-ref`", lead)
@@ -413,7 +393,6 @@ class WiringTests(unittest.TestCase):
                       "`STUDIO_ROLE` is set, to `builder` or to a word that is no role", row)
         self.assertIn("a session started without `STUDIO_ROLE` can", row)
 
-    @waits_for(ROOT / "hooks" / "shell_guard.py")
     def test_the_guards_own_refusal_is_quoted_as_the_guard_says_it(self):
         said = "only the person says which parts a game needs and which of them are done"
         self.assertIn("`BLOCKED [C28] ... %s. ...`" % said, read(SKILL))
@@ -431,14 +410,12 @@ LAYOUT = ROOT / "docs" / "layout.md"
 
 
 class DocsTests(unittest.TestCase):
-    @waits_for(REGISTRY)
     def test_every_check_has_an_on_row_in_the_registry(self):
         text = read(REGISTRY)
         for cid in checks.NAMES:
             with self.subTest(control=cid):
                 self.assertRegex(text, r"(?m)^\| %s \|.*\| ON \|" % cid)
 
-    @waits_for(REGISTRY)
     def test_a_run_without_a_list_does_every_check(self):
         """A map with open work on a done part passed every run of the studio's own, while CONTROLS.md calls C28 ON."""
         self.assertEqual(checks.DEFAULT, tuple(checks.NAMES))
@@ -446,7 +423,6 @@ class DocsTests(unittest.TestCase):
     def test_c28_is_one_of_the_checks(self):
         self.assertEqual(checks.NAMES.get("C28"), "map contract")
 
-    @waits_for(REGISTRY)
     def test_readme_shows_the_map_to_a_newcomer(self):
         text = read(ROOT / "README.md")
         for words in ("/map", "python tools/game_map.py show --project-dir", "`catalog/game-map.json`",
@@ -454,7 +430,6 @@ class DocsTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, text)
 
-    @waits_for(REGISTRY)
     def test_the_layout_lists_the_files_the_events_and_the_check(self):
         text = read(LAYOUT)
         for words in ("game_map.py", "map_schema.py", "catalog/game-map.json", "<game>/game-map.json",
@@ -463,7 +438,6 @@ class DocsTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, text)
 
-    @waits_for(REGISTRY)
     def test_the_games_own_readme_lists_the_check_and_the_command(self):
         text = read(ROOT / "templates" / "godot-game" / "README.md")
         self.assertIn("C28 map contract", text)
@@ -471,7 +445,6 @@ class DocsTests(unittest.TestCase):
         self.assertIn("rename it to the part's new id (the short word in brackets", text)
         self.assertNotIn("the part's new name", text)
 
-    @waits_for(REGISTRY)
     def test_the_layout_says_both_writers_of_map_created(self):
         text = " ".join(read(LAYOUT).split())
         self.assertIn("`map.created` (written by new_game.py after `project.created`, or by the first mark in a "

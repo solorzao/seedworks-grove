@@ -22,7 +22,7 @@ sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
 from studio_case import Base  # noqa: E402
-from test_l_map_words import EXAMPLE, MAP, SKILL, waits_for  # noqa: E402
+from test_l_map_words import EXAMPLE, MAP, SKILL  # noqa: E402
 import catalog_schema  # noqa: E402
 import game_map  # noqa: E402
 import map_schema  # noqa: E402
@@ -1167,7 +1167,6 @@ class AffectedTests(MapBase):
         self.assertEqual(self.log(), [])
 
 
-@waits_for(REPO / "tools" / "new_game.py")
 class ScaffoldedGameTests(MapBase):
     def test_the_tool_on_a_scaffolded_game(self):
         import new_game
@@ -1187,7 +1186,6 @@ class ScaffoldedGameTests(MapBase):
 IGNORES = REPO / "templates" / "godot-game" / ".gitignore"
 
 
-@waits_for(IGNORES)
 class TemplateIgnoreTests(Base):
     """The lock file and the temp file of a game's map never show in the git status of the game's repository."""
 
@@ -1370,7 +1368,6 @@ class SkillTableTests(MapBase):
         self.run_all(("show",))
 
 
-@waits_for(REPO / "tools" / "request.py")
 class WorkedExampleTests(Base):
     """The walk-the-map skill's worked example stays true: in a new game the tools print and write what it quotes."""
 

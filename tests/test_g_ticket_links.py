@@ -653,7 +653,6 @@ class ProtectRequestsTests(Base):
             self.assertIn("BLOCKED [%s]" % ctl, r.stderr, rel)
 
 
-@unittest.skipUnless((REPO / "tools" / "new_game.py").is_file(), "not here yet: tools/new_game.py")
 class ScaffoldRequestsTests(Base):
     def test_template_ships_a_requests_placeholder(self):
         placeholder = REPO / "templates" / "godot-game" / "requests" / ".gdignore"
