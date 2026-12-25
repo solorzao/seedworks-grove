@@ -283,7 +283,7 @@ class GameSchemaTests(unittest.TestCase):
 
     def test_valid_and_optional_fields(self):
         self.assertEqual(checks.game_schema.validate(self.GOOD), [])
-        self.assertEqual(checks.game_schema.validate(dict(self.GOOD, extra=1)), [])
+        self.assertEqual(checks.game_schema.validate(dict(self.GOOD, renderer="mobile", extra=1)), [])
 
     def test_each_required_field_is_required(self):
         for field in checks.game_schema.REQUIRED:
@@ -293,7 +293,8 @@ class GameSchemaTests(unittest.TestCase):
 
     def test_bad_values(self):
         for bad in ({"title": ""}, {"title": "  "}, {"company": 7}, {"slug": "Bad Slug"},
-                    {"engine": "unity"}, {"godot_version": ""}, {"godot_version": "4.8"}, {"godot_version": "4.8.0\n"}):
+                    {"engine": "unity"}, {"godot_version": ""}, {"godot_version": "4.8"}, {"godot_version": "4.8.0\n"},
+                    {"renderer": ""}, {"renderer": "Forward+"}):
             self.assertTrue(checks.game_schema.validate(dict(self.GOOD, **bad)), bad)
         self.assertTrue(checks.game_schema.validate([]))
 

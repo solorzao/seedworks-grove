@@ -65,7 +65,7 @@
       "id": "hit-pause",
       "name": "Freeze for a few frames on a big hit",
       "engine_name": "Holding back simulation ticks for a few frames in SimRunner (not Godot's Engine.TimeScale)",
-      "where": "In SimRunner in Assets/Game, which decides when the simulation ticks: it reacts to simulation state (a big hit this tick) by holding back the next ticks for a few frames. SimRunner already has two members that do this without changing what a tick computes, and they are the hook: Paused (while it is true, _Process steps nothing; BugReporter sets it while its dialog is open, so a hit pause must not clear it then) and TimeScale (scales how quickly ticks come due; 1 is real time). Nothing changes in Assets/Sim (check C7 forbids engine code there), so the simulation's results stay the same.",
+      "where": "In SimRunner in Assets/Game, which decides when the simulation ticks: it reacts to simulation state (a big hit this tick) by holding back the next ticks for a few frames. SimRunner already has two members that do this without changing what a tick computes, and they are the hook: Paused (while it is true, _Process steps nothing; the window for a bug report sets it while it is open, so a hit pause must not clear it then) and TimeScale (scales how quickly ticks come due; 1 is real time). Nothing changes in Assets/Sim (check C7 forbids engine code there), so the simulation's results stay the same.",
       "cost": {"level": "low", "note": "No drawing cost. The risk is to replays, so it must be shown not to change the simulation's results."},
       "fits": ["A single big impact should land."],
       "avoid_when": ["Hits happen constantly; frequent pauses make the game feel like it is stuttering."],
