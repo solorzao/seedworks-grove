@@ -85,6 +85,13 @@ DAMAGED = ('n="never ends\n[a]\nm="y"\n', 'n=PackedStringArray("a"\nm="y"\n', "n
            '[a]\n<<<<<<< HEAD\nn="x"\n=======\nn="y"\n>>>>>>> other\n')
 
 
+def started(folder, script):
+    """Godot, started without a window in the folder of a test. What it keeps for a player goes there too, and not into the person's own."""
+    data = str(folder / "data")
+    with mock.patch.dict(os.environ, XDG_DATA_HOME=data, APPDATA=data):
+        return godot_run.windowless(os.environ["GODOT_BIN"], folder, "--script", "res://" + script, timeout=60, log=folder / "log")
+
+
 class GameCopy(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="studio-facts-"))
@@ -274,7 +281,7 @@ class SettingsTests(unittest.TestCase):
             '\t\tout.store_line(JSON.stringify([error, said]))\n'
             '\tout.store_line(JSON.stringify([ProjectSettings.get_setting("application/config/name"), '
             'ProjectSettings.get_setting("rendering/renderer/rendering_method")]))\n\tout.close()\n\tquit()\n' % (len(SAYS) + len(DAMAGED)), encoding="utf-8")
-        ran = godot_run.windowless(os.environ["GODOT_BIN"], folder, "--script", "res://read.gd", timeout=60, log=folder / "log")
+        ran = started(folder, "read.gd")
         self.assertTrue((folder / "said").is_file(), ran.out + ran.err)  # a file, because a console may change the letters
         *said, project = [json.loads(line) for line in (folder / "said").read_text(encoding="utf-8").split("\n")[:-1]]
         self.assertEqual(len(said), len(SAYS) + len(DAMAGED), ran.out + ran.err)
@@ -340,7 +347,7 @@ class PlacesTests(unittest.TestCase):
                 'extends SceneTree\n\n\nfunc _initialize() -> void:\n\tvar said := []\n\tfor name in ["%s", "%s"]:\n'
                 '\t\tsaid.append(ProjectSettings.get_setting_with_override(name))\n\tvar out := FileAccess.open("res://said", FileAccess.WRITE)\n'
                 '\tout.store_string(JSON.stringify(said))\n\tout.close()\n\tquit()\n' % (project_facts.NAME, project_facts.METHOD), encoding="utf-8")
-            ran = godot_run.windowless(os.environ["GODOT_BIN"], folder, "--script", "res://say.gd", timeout=60, log=folder / "log")
+            ran = started(folder, "say.gd")
             self.assertTrue((folder / "said").is_file(), (which, ran.out + ran.err))
             self.assertEqual(json.loads((folder / "said").read_text(encoding="utf-8")), [name, renderer], which)
 
