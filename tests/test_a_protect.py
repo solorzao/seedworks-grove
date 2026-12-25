@@ -110,12 +110,15 @@ class AgentTests(Base):
         self.assertEqual(self.write(self.root / "notes.md", "builder"), "C12")
         self.assertEqual(self.write(self.tmp / "scratch" / "notes.md", "builder"), 0)  # neither the studio nor a game
 
-    def test_a_conversation_started_as_the_builder_is_one_too(self):
-        """`claude --agent builder`: the hook is given the agent's kind and no number."""
-        payload = {"tool_name": "Write", "tool_input": {"file_path": str(self.real / "Assets" / "a.cs")}, "cwd": str(self.root),
-                   "agent_type": "builder"}
-        r = self.hook("protect_tests.py", payload)
-        self.assertEqual((r.returncode, r.stderr[:13]), (2, "BLOCKED [C12]"))
+    def test_a_conversation_started_as_an_agent(self):
+        """`claude --agent <name>`: the hook is given the kind and no number. The builder is the builder, a name of another's is the person."""
+        def write(path, kind):
+            payload = {"tool_name": "Write", "tool_input": {"file_path": str(path)}, "cwd": str(self.root), "agent_type": kind}
+            r = self.hook("protect_tests.py", payload)
+            return r.stderr.split("]")[0].split("[")[-1] if r.returncode == 2 else r.returncode
+        self.assertEqual([write(self.real / "Assets" / "a.cs", "builder"), write(self.copy / "tests" / "a.json", "builder")], ["C12", "C5"])
+        self.assertEqual([write(self.copy / "tests" / "a.json", kind) for kind in ("my-helper", "qa", "human")], [0, 0, 0])
+        self.assertEqual(write(self.copy / "project.godot", "my-helper"), "C24")
 
     def test_the_message_says_where_the_builder_writes(self):
         payload = {"tool_name": "Write", "tool_input": {"file_path": str(self.real / "a.cs")}, "agent_type": "builder", "agent_id": "a1"}
@@ -136,7 +139,8 @@ class AgentTests(Base):
         self.assertEqual([run(self.real / "Assets" / "a.cs", "builder"), run(self.copy / "Assets" / "a.cs", "builder"),
                           run(self.copy / "tests" / "a.cs", "builder"), run(self.game / "Assets" / "a.cs", "builder")], ["C12", 0, "C5", "C12"])
         self.assertEqual([run(self.real / "Assets" / "a.cs", "qa"), run(self.real / "tests" / "a.cs", "qa")], [0, 0])
-        self.assertEqual(run(self.real / "Assets" / "a.cs", "Explore"), "C12")  # nothing here can say where it works
+        for unknown in ("Explore", "human", None, 5):  # nothing here can say where it works
+            self.assertEqual(run(self.real / "Assets" / "a.cs", unknown), "C12", unknown)
 
 
 class InProcess(Base):
@@ -218,6 +222,20 @@ class CopyTests(InProcess):
             with self.subTest(ticket=ticket):
                 self.assertEqual((self.ask(first, STUDIO_TICKET=ticket), self.ask(second, STUDIO_TICKET=ticket)), answers)
 
+    def test_an_agent_that_has_a_ticket_writes_in_the_copy_of_that_one(self):
+        """Which ticket and game an agent has is for asker to say (tools/factory_common.py). Every game counts its tickets from T-0001."""
+        import factory_common as fc
+        self.make_game(self.root / "games" / ".worktrees" / "ping-pong-T-0001" / "games" / "ping-pong")
+        payload = {"agent_id": "a1", "agent_type": "builder"}
+        copies = [self.COPY + "games/pong/a.cs", "games/.worktrees/pong-T-0002/games/pong/a.cs", "games/.worktrees/ping-pong-T-0001/games/ping-pong/a.cs"]
+        for project, ticket, whose, answers in (("pong", "T-0001", "pong-T-0001", (None, "C12", "C12")), ("Pong", "T-0002", "Pong-T-0002", ("C12", None, "C12")),
+                                                ("studio", "T-0001", "T-0001", (None, "C12", None)), (None, None, True, (None, None, None))):
+            with self.subTest(project=project, ticket=ticket), mock.patch.object(
+                    fc, "asker", lambda payload: fc.Asker("builder", ticket, project, "a1", "builder", "s")):
+                self.assertEqual(self.mod.who_asks(payload), ("builder", ticket, whose))
+                self.assertEqual(tuple(self.control(path, of_a_ticket=whose) for path in copies), answers)
+        self.assertIn("(a.cs is not in that of pong-T-0002)", self.mod.decide(str(self.root / copies[0]), "builder", None, "pong-T-0002")[1])
+
     def test_a_game_with_a_repository_of_its_own(self):
         """It may lie anywhere. Its copy is the game itself, so a folder named tools in it is the game's."""
         copy = self.make_game(self.game.parent / ".worktrees" / "demo-T-0002")
@@ -225,6 +243,18 @@ class CopyTests(InProcess):
         for rel, control in (("Assets/a.cs", None), ("tools/a.cs", None), ("log/events.jsonl", None), ("tests/a.cs", "C5"), ("docs/spec.md", "C3")):
             with self.subTest(rel=rel):
                 self.assertEqual(self.ask(copy / rel), control)
+
+    def test_a_worktree_that_claude_code_made(self):
+        """An agent with `isolation: worktree` is in <studio>/.claude/worktrees/agent-..., which is a whole studio and no ticket's copy."""
+        tree = self.root / ".claude" / "worktrees" / "agent-a1b2"
+        for folder in (tree / "games" / "pong", tree / self.COPY / "games" / "pong"):
+            self.make_game(folder)
+        (tree / "studio.json").write_text("{}", encoding="utf-8")
+        for rel, builder, qa in (("games/pong/Assets/a.cs", "C12", None), ("games/pong/tests/a.cs", "C5", None), ("hooks/x.py", "C3", None),
+                                 (".claude/settings.json", "C3", None), ("log/events.jsonl", "C16", "C16"), ("games/pong/project.godot", "C24", "C24"),
+                                 (self.COPY + "games/pong/Assets/a.cs", None, None)):
+            with self.subTest(rel=rel):
+                self.assertEqual((self.ask(tree / rel), self.control(tree / rel, "qa")), (builder, qa))
 
     def test_other_roles_go_where_they_like(self):
         for role in ("qa", "tech-lead", "human", "reviewer"):
@@ -339,6 +369,18 @@ class SpellingTests(InProcess):
             for rel, control in (("hooks/protect_tests.py", "C3"), ("log/events.jsonl", "C16"), ("a.md", "C12")):
                 with self.subTest(sign=sign, rel=rel):
                     self.assertEqual(self.control(sign + "/../" + rel, of_a_ticket=True, relative=True), control)
+
+    def test_the_folder_that_the_hook_runs_in_is_gone(self):
+        """An agent may delete the folder it is in. What is protected still is."""
+        with mock.patch.object(os, "getcwd", side_effect=FileNotFoundError):
+            for path, control in ((str(self.game / "tests" / "a.cs"), "C5"), ("log/events.jsonl", "C16"), ("games/../hooks/x.py", "C3"), ("a.md", "C12")):
+                with self.subTest(path=path):
+                    self.assertEqual(self.control(path, of_a_ticket=True, relative=True), control)
+            self.assertEqual(self.mod.as_written("a/../b.cs", str(self.game)), self.game / "b.cs")
+            for path, role, control in (("Boot.tscn", "qa", "C24"), ("tests/a.cs", "builder", "C5"), ("a.cs", "builder", None)):
+                with self.subTest(path=path, cwd=None):
+                    blocked = self.mod.decide(path, role, None)
+                    self.assertEqual(blocked and blocked[0], control)
 
     def test_a_link_that_is_reached_past_another(self):
         """The write tools take away/.. out before they follow a link; to the system it is the folder above the one that away leads to."""

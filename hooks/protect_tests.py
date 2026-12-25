@@ -20,8 +20,9 @@ any agent named builder; "the builder" below means both.
   what the person decided. It is written by the factory's tools, never edited. What would stand in
   its way is denied too: a file named log, a folder named events.jsonl.
 - C12: a builder that is an ordinary agent, or has STUDIO_TICKET, writes inside a game in a ticket's
-  copy (.worktrees/<slug>-T-0001) only, as far as the studio and its games go; with STUDIO_TICKET in
-  the copy of that ticket. A .worktrees folder inside a game is an ordinary folder.
+  copy (.worktrees/<slug>-T-0001) only, as far as the studio and its games go, and in no other than
+  that of its own ticket, where STUDIO_TICKET or `asker` says which it is. A .worktrees folder
+  inside a game is an ordinary folder.
 - C12: when STUDIO_ROLE=builder, deny writes to anything under a .git folder and to a file of that
   name: a hook or a setting in there runs for whoever uses git next.
 - C5/C3: when STUDIO_ROLE=builder, deny writes inside a game's tests/, SimTests/,
@@ -246,11 +247,19 @@ def name_of(part):
     return part.split(":", 1)[0].rstrip(" .").lower()
 
 
+def here():
+    """The folder this process runs in, or "" when that is gone."""
+    try:
+        return os.getcwd()
+    except OSError:
+        return ""
+
+
 def located(path_str, cwd=None):
     """The absolute path for path_str, resolved when the system can resolve it."""
     p = Path(plain(path_str))
     if not p.is_absolute():
-        p = Path(cwd or os.getcwd()) / p
+        p = Path(cwd or here()) / p
     try:
         return p.resolve()
     except (OSError, ValueError):
@@ -260,7 +269,7 @@ def located(path_str, cwd=None):
 def as_written(path_str, cwd=None):
     """The absolute path for path_str with . and .. taken out and nothing resolved, or None if it cannot be made."""
     try:
-        return Path(os.path.normpath(os.path.join(os.getcwd(), cwd or "", plain(path_str))))
+        return Path(os.path.normpath(os.path.join(here(), cwd or "", plain(path_str))))
     except (OSError, ValueError):
         return None
 
@@ -307,27 +316,38 @@ def who_asks(payload):
     """(role, ticket, whether it is the builder of a ticket's copy). Never raises.
 
     The last one is true for a builder that is an ordinary agent, or a session that has a STUDIO_TICKET: C12 holds for it.
+    Where its ticket is known it is that ("T-0001"), and with the game the name of its copy ("pong-T-0001"): it writes in no
+    other. An agent_type without an agent_id is the conversation itself (`claude --agent <name>`): it counts as the role of
+    that name, and with any other name it is the person.
     """
+    payload = payload if isinstance(payload, dict) else {}
+    agent, kind = payload.get("agent_id"), payload.get("agent_type")
+    kind = kind.rsplit(":", 1)[-1].strip().lower() if isinstance(kind, str) else ""
+    ours = kind in KNOWN_ROLES and kind not in ("human", "system")
+    if not agent and not ours:
+        payload = dict(payload, agent_type=None)
     try:
         import factory_common as fc
         who = fc.asker(payload)
-        return (who.role, who.ticket,
-                who.role == "builder" and bool(who.agent_id or who.agent_type or os.environ.get("STUDIO_TICKET")))
+        role, ticket, game = who.role, who.ticket, who.project
     except (Exception, SystemExit):  # helper missing or broken: the environment and the hook's own input still say who is asking
-        role, agent = current_role(), payload.get("agent_type") if isinstance(payload, dict) else None
-        kind = agent.rsplit(":", 1)[-1].strip().lower() if isinstance(agent, str) else ""
-        if kind and (kind == "builder" or kind not in KNOWN_ROLES):
+        role, ticket, game = current_role(), os.environ.get("STUDIO_TICKET") or None, None
+        if kind == "builder" or (agent and not ours):
             role = "builder"  # nothing here can say where an unknown agent works, so it gets the fewest rights
-        ticket = os.environ.get("STUDIO_TICKET") or None
-        return role, ticket, role == "builder" and bool(kind or ticket)
+    if role != "builder" or not (agent or ours or os.environ.get("STUDIO_TICKET")):
+        return role, ticket, False
+    return role, ticket, "%s-%s" % (game, ticket) if ticket and game not in (None, "studio") else ticket or True
 
 
-def in_a_copy(p):
-    """True if p lies in a game in a ticket's copy: that of STUDIO_TICKET where it is set."""
+def in_a_copy(p, mine=True):
+    """True if p lies in a game in a ticket's copy: in the one that mine names (see who_asks), and in that of STUDIO_TICKET."""
     parts, games = names(p), holding(p, "game.json")
-    ticket = (os.environ.get("STUDIO_TICKET") or "").strip().lower()
-    return any(ticket in ("", COPY.fullmatch(parts[copy - 1]).group(1)) and any(depth >= copy for depth in games)
-               for copy in copies_above(parts, games, studios_above(p)))
+    wanted = [name.strip().lower() for name in (mine, os.environ.get("STUDIO_TICKET")) if isinstance(name, str) and name.strip()]
+    for copy in copies_above(parts, games, studios_above(p)):
+        name = parts[copy - 1]
+        if all(one in (name, COPY.fullmatch(name).group(1)) for one in wanted) and any(depth >= copy for depth in games):
+            return True
+    return False
 
 
 def in_the_studio(p):
@@ -488,10 +508,11 @@ def judge(p, path_str, role, ask_helper, of_a_ticket=False):
                 "edit tests/, SimTests/, docs/, requests/ or experiments/ (%s). If a test fails, escalate to "
                 "qa or tech-lead with the failing output; do not change the test, the spec, "
                 "the request or the record." % p.name)
-    if of_a_ticket and (games or studios) and not in_a_copy(p):
+    if of_a_ticket and (games or studios) and not in_a_copy(p, of_a_ticket):
         return ("C12", "C12 worktree isolation (P4): the builder writes only in the game in its ticket's copy, a folder "
-                "like games/.worktrees/<game>-T-0001/games/<game>/ (%s is not in one). `python tools/worktree.py list` "
-                "shows the copies there are. If the ticket has none, stop and say so." % p.name)
+                "like games/.worktrees/<game>-T-0001/games/<game>/ (%s is not in %s). `python tools/worktree.py list` "
+                "shows the copies there are. If the ticket has none, stop and say so."
+                % (p.name, "that of " + of_a_ticket if isinstance(of_a_ticket, str) else "one"))
     return None
 
 
