@@ -276,6 +276,7 @@ BLOCKED = [
     ("C5", "builder", "copy", "cat > {out}/fix.py <<'EOF'\nimport sys\nopen(sys.argv[1], 'w').write('')\nEOF\n"
                               "python {out}/fix.py tests/PaddleTests.cs"),
     ("C5", "builder", "copy", "node -e \"require('fs').writeFileSync('tests/a.cs', 'x')\""),
+    ("C5", "builder", "copy", "node -e \"const d = process.cwd(); require('fs').writeFileSync(d + '/tests/a.cs', 'x')\""),
     ("C5", "builder", "copy", "ruby -e 'File.write(\"tests/a.cs\", \"x\")'"),
     ("C5", "builder", "copy", "perl -e 'open(F, \">tests/a.cs\"); print F 1;'"),
     ("C5", "builder", "copy", "perl -e 'open(my $f, \">>:utf8\", \"tests/a.cs\"); print $f 1;'"),

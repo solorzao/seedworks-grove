@@ -2357,6 +2357,7 @@ class Repository(Programs):
 
 # ---------------------------------------------------------------- programs written into a command
 
+BEHIND = re.compile(r"\s*[$\w.]+\s*[+.]\s*(['\"`])([^'\"`\n]{1,300})\1")  # a name and, joined to it, a text
 QUOTED = re.compile(r"(?s)\"((?:[^\"\\\n]|\\.)*)\"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`")
 PATHLIKE = re.compile(r"(?:[A-Za-z]:)?[\w.~@+\ue000-\ue005 -]*(?:[/\\][\w.~@+\ue000-\ue005 -]*)*")
 # Calls that write, move or delete in JavaScript, Ruby, Perl, PHP and Lua. Behind each stand the files, or the way to open one.
@@ -2479,7 +2480,9 @@ class Inline(Repository):
             elif given and not m.group("both"):
                 self.write(given[0], world, "gone" if re.search("unlink|rm|delete|remove", verb) else "write", self.folder(given[0], world))
             else:
-                blind = True
+                blind, behind = True, BEHIND.match(text, m.end())
+                if behind and m.group("one"):  # d + "/tests/a.cs" is judged as if d were here
+                    self.write(behind.group(2).lstrip("/"), world)
         for m in SHELLS.finditer(text):
             given = self.literals(text, m.end())
             if given:
