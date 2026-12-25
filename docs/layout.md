@@ -105,10 +105,10 @@ These are made while the studio runs and are not in git:
 |-------|------------|
 | `.studio/trace.jsonl` | the second log: tool calls, checks, blocks, who is at work |
 | `.studio/kept.jsonl` | every line of `log/events.jsonl` once more: git can put that file back, and no decision may be lost by it (C16) |
-| `.studio/agents/<agent id>` | the role, the ticket and the game of one agent, written once (C12, C14) |
+| `.studio/agents/<agent id>` | the role, the ticket and the game of one agent, written once, after the first thing that it did for a ticket (C12, C14) |
 | `.studio/sessions/<session id>` | an empty file, renewed at every shell command: the hooks run in this session of Claude Code (C12) |
 | `.studio/stops/<slug>-T-0001-<limit>` | an empty file: this ticket was stopped at this limit of tool calls. Of two stops at the same moment only one is written down as the first (C14) |
-| `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. One that was taken away while a program had a file of it open is called `.gone-` and a number, and goes with the next one |
+| `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. What could not be deleted of one that was taken away, because a program had a file open, is called `.gone-` and a number. It goes when the next one is made or taken away |
 | `games/.worktrees/<slug>-T-0001/.studio/landing/` | what the ticket is about to bring in, while `land` runs the checks on it (C12) |
 
 ## A game
