@@ -48,7 +48,8 @@ class AgentTests(HookBase):
 
     def test_a_tool_call_of_an_agent(self):
         e = self.tell("PostToolUse", tool_name="Write", tool_input={"file_path": "/x/World.cs", "content": "secret plan"})
-        self.assertEqual((e["type"], e["summary"], e["actor"], e["ticket"], e["project"]), ("tool.used", "Write World.cs", "builder", "T-0001", "pong"))
+        self.assertEqual((e["type"], e["summary"], e["actor"], e["ticket"], e["project"]),
+                         ("tool.used", "Write World.cs", "builder", "T-0001", "pong"))
         self.assertEqual(e["data"], {"session_id": "s1", "agent_id": "a1", "agent_type": "builder", "tool_name": "Write", "file_path": "/x/World.cs"})
 
     def test_the_start_and_the_end_of_that_very_agent(self):
@@ -75,7 +76,8 @@ class AgentTests(HookBase):
         self.assertEqual(self.tell("PostToolUse", tool_name="Edit", tool_input={"file_path": "/x/\ud83d.cs"})["summary"], "Edit ?.cs")
 
     def test_a_windows_code_page_loses_no_event(self):
-        payload = {"hook_event_name": "PostToolUse", "tool_name": "PowerShell", "tool_input": {"command": "echo \u201c\u201d \u274c \u00c1"}, "cwd": str(self.root)}
+        payload = {"hook_event_name": "PostToolUse", "tool_name": "PowerShell", "cwd": str(self.root),
+                   "tool_input": {"command": "echo \u201c\u201d \u274c \u00c1"}}
         r = subprocess.run([sys.executable, str(REPO / "hooks" / "emit_event.py")], input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                            capture_output=True, env=dict(self.env, PYTHONIOENCODING="cp1252"))
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""))
@@ -92,7 +94,8 @@ class CommandTests(HookBase):
         env = {k: v for k, v in self.env.items() if k != "STUDIO_EVENTS"}  # as in the real studio: two files
         payload = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "echo private"}, "cwd": str(self.root)}
         for event in ("PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop", "Stop"):
-            subprocess.run([sys.executable, str(REPO / "hooks" / "emit_event.py")], input=json.dumps(dict(payload, hook_event_name=event)), text=True, env=env, check=True)
+            subprocess.run([sys.executable, str(REPO / "hooks" / "emit_event.py")], input=json.dumps(dict(payload, hook_event_name=event)),
+                           text=True, env=env, check=True)
         self.assertEqual(len((self.root / ".studio" / "trace.jsonl").read_text(encoding="utf-8").splitlines()), 5)
         self.assertFalse((self.root / "log" / "events.jsonl").exists())
 
@@ -152,9 +155,7 @@ class ManyAtOnceTests(Base):
         events = self.log()[3:]  # json.loads of every line: none is torn
         self.assertEqual(sorted((e["data"]["agent_id"], e["type"] == "tool.used") for e in events),
                          sorted(("a%d-%d" % (turn, n), n % 2 == 1) for turn in range(4) for n in range(20)))
-        stops = [e["type"] for e in events if e["type"] != "tool.used"]
-        self.assertEqual({*stops}, {"budget.exceeded", "control.blocked"})
-        self.assertLessEqual(stops.count("budget.exceeded"), 10)  # those of the first moment; each later stop sees one of them
+        self.assertEqual([e["type"] for e in events if e["type"] != "tool.used" and e["type"] != "control.blocked"], ["budget.exceeded"])
 
 
 class FallbackTests(Base):

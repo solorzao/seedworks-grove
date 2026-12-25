@@ -79,7 +79,7 @@ class WhoIsHeldTests(AgentBase):
                 r = self.ask(tool=tool, **given)
                 self.assertEqual((r.returncode, r.stdout), (2, ""))
                 self.assertTrue(r.stderr.startswith("BLOCKED [C14] C14 budget (P4): ticket T-0001 has used 3 tool calls (cap 3)."), r.stderr)
-        stops = self.log()[3:]  # every stop leaves its event, and the first one is told apart
+        stops = self.log()[3:]  # every stop leaves its event, and the first is of its own kind. None has a folder of this machine
         self.assertEqual([e["type"] for e in stops], ["budget.exceeded"] + ["control.blocked"] * 4)
         for e in stops:
             self.assertEqual((e["control"], e["status"], e["actor"], e["ticket"], e["project"], e["summary"]),
@@ -108,8 +108,10 @@ class WhoIsHeldTests(AgentBase):
         self.used(3)
         self.assertEqual(self.ask("general-purpose", agent="a7").returncode, 2)
 
-    def test_a_builder_that_names_no_copy_is_known_by_its_last_ticket(self):
-        self.used(3)
+    def test_a_builder_that_names_no_copy_is_known_by_its_ticket(self):
+        self.used(2, agent="a3")
+        self.hook("emit_event.py", {"hook_event_name": "PostToolUse", "session_id": "s1", "agent_id": "a1", "agent_type": "builder",
+                                    "cwd": str(self.root), "tool_name": "Write", "tool_input": {"file_path": str(self.copy / "a.cs")}})
         self.assertEqual(self.ask(cwd=self.root).returncode, 2)
         self.assertEqual(self.ask(cwd=self.root, agent="a2").returncode, 0)  # this one has worked on nothing yet
 
@@ -124,8 +126,10 @@ class WhoIsHeldTests(AgentBase):
 
     def test_a_game_that_cannot_be_named_counts_every_call_of_the_ticket(self):
         self.used(2, project="tetris")
+        env = {"STUDIO_TICKET": "T-0001", "STUDIO_ROLE": "builder"}
+        self.assertEqual(self.ask(None, cwd=self.root, env=env).returncode, 0)
         self.used(1, project="studio")
-        self.assertEqual(self.ask(cwd=self.root).returncode, 2)  # its last call was logged under "studio"
+        self.assertEqual(self.ask(None, cwd=self.root, env=env).returncode, 2)
 
     def test_a_session_with_a_ticket_is_held_whatever_its_role_and_everything_counts(self):
         self.used(1, actor="qa", agent=None)
@@ -211,7 +215,8 @@ class KeptTests(AgentBase):
 
     def test_a_kept_line_that_makes_no_sense_changes_nothing(self):
         with open(self.events, "w", encoding="utf-8") as fh:
-            for data in (None, [], "x", {}, {"used": "many", "cap": 3}, {"used": None}, {"used": [9], "cap": [3]}, {"used": -5, "cap": {}}, {"cap": 1e400}):
+            for data in (None, [], "x", {}, {"used": "many", "cap": 3}, {"used": None}, {"used": [9], "cap": [3]},
+                         {"used": -5, "cap": {}}, {"cap": 1e400}):
                 fh.write(json.dumps({"type": "budget.exceeded", "project": "pong", "ticket": "T-0001", "data": data}) + "\n")
             fh.write('{"type": "budget.exceeded", "ticket": "T-0001"\n["T-0001"]\n')
         self.used(2)
@@ -219,11 +224,24 @@ class KeptTests(AgentBase):
         self.used(1)
         self.assertEqual(self.ask().returncode, 2)
 
-    def test_no_folder_of_this_machine_is_in_the_event(self):
+    def test_a_line_that_git_took_away_is_written_again(self):
         self.used(3)
-        self.assertIn(str(REPO), self.ask().stderr)
-        self.assertEqual(len(self.stops()), 1)
-        self.assertNotIn(REPO.name, json.dumps(fc.read_events_raw()))
+        self.assertEqual([self.ask().returncode, self.ask().returncode], [2, 2])
+        self.assertEqual(self.stops(), [("budget.exceeded", 3, 3), ("control.blocked", 3, 3)])
+        self.events.unlink(missing_ok=True)
+        self.trace.unlink()
+        self.used(3)
+        self.ask()
+        self.assertEqual(self.stops(), [("control.blocked", 3, 3)])  # another call may be writing the line just now
+        os.utime(self.tmp / "stops" / "pong-T-0001-3", (0, 0))
+        self.ask()
+        self.assertEqual(self.stops()[1:], [("budget.exceeded", 3, 3)])
+
+    def test_the_line_is_written_also_where_no_such_file_can_be_made(self):
+        (self.tmp / "stops").write_text("in its place", encoding="utf-8")
+        self.used(3)
+        self.assertEqual([self.ask().returncode, self.ask().returncode], [2, 2])
+        self.assertEqual(self.stops(), [("budget.exceeded", 3, 3), ("control.blocked", 3, 3)])
 
 
 class AfterTheCapTests(AgentBase):
@@ -238,12 +256,16 @@ class AfterTheCapTests(AgentBase):
             'cd "{repo}" && python tools/worktree.py save --project-dir "games/pong" T-0001 -m "a" -m "b"',
             'python "{repo}/tools/worktree.py" save --project-dir games/pong T-0001 -m a',
             "python tools/worktree.py --as builder/T-0001 save --project-dir games/pong T-0001 -m a 2>&1",
-            'python tools/worktree.py save --project-dir games/pong T-0001 -m "a" && python tools/ticket.py move --project-dir games/pong T-0001 blocked',
-            "python tools/worktree.py save --project-dir games/pong T-0001 -m a; python tools/ticket.py move --project-dir games/pong T-0001 blocked\n",
+            'python tools/worktree.py save --project-dir games/pong T-0001 -m "a" && '
+            "python tools/ticket.py move --project-dir games/pong T-0001 blocked",
+            "python tools/worktree.py save --project-dir games/pong T-0001 -m a; "
+            "python tools/ticket.py move --project-dir games/pong T-0001 blocked\n",
             "# keep it\npython tools/worktree.py save \\\n  --project-dir games/pong \\\n  T-0001 -m a  # and go",
-            'python tools/worktree.py save --project-dir games/pong T-0001 -m "Done: a > b, 5$ | \\"c\\" && d; $HOME; it\'s `not` run"'.replace("`not`", "\\`not\\`"),
+            'python tools/worktree.py save --project-dir games/pong T-0001 -m "Done: a > b, 5$ | \\"c\\" && d; $HOME; '
+            'it\'s \\`not\\` run"',
             "python tools/worktree.py save --project-dir games/pong T-0001 -m 'Done: a > b, $(rm x) `y`'",
-            "python tools/worktree.py save --project-dir games/pong T-0001 -m \"$(cat <<'EOF'\nThe paddle moves\n\nIt's \"done\": $(nothing) runs `here`.\nEOF\n)\"",
+            "python tools/worktree.py save --project-dir games/pong T-0001 -m \"$(cat <<'EOF'\nThe paddle moves\n\n"
+            "It's \"done\": $(nothing) runs `here`.\nEOF\n)\"",
             'python tools/worktree.py save --project-dir games/pong T-0001 -m "one\n\ntwo"',
             "python tools/worktree.py save --project-dir games/pong T-0001 -m a\r\n",
         ],
@@ -277,8 +299,8 @@ class AfterTheCapTests(AgentBase):
             "bash -c 'python tools/ticket.py move --project-dir games/pong T-0001 blocked'",
             "python tools/ticket.py move --project-dir games/pong T-0001 blocked ''2>&1"]  # the word 2
             + ["python tools/ticket.py move --project-dir games/pong T-0001 blocked" + more for more in (
-                " && ls", "; ls", "\nls", " & ls", " | sh", " || ls", " > x", " >> x", " < x", " 2>x", " $(ls)", " `ls`", " <(ls)", " &", " {a,b}", " *",
-                " extra", "\r ls")]
+                " && ls", "; ls", "\nls", " & ls", " | sh", " || ls", " > x", " >> x", " < x", " 2>x", " $(ls)", " `ls`", " <(ls)",
+                " &", " {a,b}", " *", " extra", "\r ls")]
             + ["python tools/worktree.py save --project-dir games/pong T-0001 -m " + said for said in (
                 '"$(ls)"', '"`ls`"', '"${x:=y}"', '"$[1+1]"', "$x", "$'a'", '"open', "'open", '"a" ls | sh', '"a"$(ls)', "a\\",
                 '"$(cat <<EOF\n$(ls)\nEOF\n)"',  # the shell reads this text
@@ -294,8 +316,8 @@ class AfterTheCapTests(AgentBase):
             + ["python tools/ticket.py move --project-dir games/pong T-0001 blocked" + more for more in (
                 "; dir", " | iex", " > x", " $(dir)", " (dir)", " @x", " --% x", "\ndir", " && dir", " {dir}", " a,b")]
             + ["python tools/worktree.py save --project-dir games/pong T-0001 -m " + said for said in (
-                '"$(dir)"', '"${x}"', '"open', "'open", '"a\u201d; dir; \u201cb"', "'a\u2019; dir; \u2018b'", "@'\na\n'@; dir; @'\nb\n'@", "@'\na\n\u2019@; dir; @'\nb\n'@",
-                '"a"b', "'a'; dir", '@"\n$(dir)\n"@')]}
+                '"$(dir)"', '"${x}"', '"open', "'open", '"a\u201d; dir; \u201cb"', "'a\u2019; dir; \u2018b'", '"a"b', "'a'; dir",
+                "@'\na\n'@; dir; @'\nb\n'@", "@'\na\n\u2019@; dir; @'\nb\n'@", '@"\n$(dir)\n"@')]}
 
     def ends(self, shell, command):
         payload = {"tool_name": shell, "cwd": str(REPO), "tool_input": {"command": command.replace("{repo}", str(REPO))}}
@@ -316,19 +338,22 @@ class AfterTheCapTests(AgentBase):
     def test_what_is_no_command_is_stopped(self):
         command = self.GO["Bash"][0]
         for payload in ({}, {"tool_name": "Bash"}, {"tool_name": "Bash", "cwd": str(REPO), "tool_input": {"command": 5}},
-                        {"tool_name": "Bash", "tool_input": {"command": command}}, {"tool_name": "Write", "cwd": str(REPO), "tool_input": {"command": command}},
+                        {"tool_name": "Bash", "tool_input": {"command": command}},
+                        {"tool_name": "Write", "cwd": str(REPO), "tool_input": {"command": command}},
                         {"tool_name": "Bash", "cwd": 7, "tool_input": {"command": command}}):
             with self.subTest(payload):
                 self.assertFalse(budget_guard.only_ends_the_work(payload, "T-0001"))
 
     def test_a_long_command_is_read_in_a_moment(self):
-        for command in ('"' + "a" * 200000, "'" + "\n" * 200000, "\\\n" * 100000, "a;" * 100000, "\"$(cat <<'E'\n" + "a\n" * 100000, '"' + "\\\\" * 100000):
+        for command in ('"' + "a" * 200000, "'" + "\n" * 200000, "\\\n" * 100000, "a;" * 100000, "\"$(cat <<'E'\n" + "a\n" * 100000,
+                        '"' + "\\\\" * 100000):
             with self.subTest(command[:9]):
                 self.assertFalse(self.ends("Bash", command))
 
     def test_the_hook_lets_them_through_and_the_message_shows_them_as_they_are_typed(self):
         self.used(3)
-        for shell, cwd in (("Bash", REPO), ("Bash", self.copy), ("PowerShell", REPO), ("PowerShell", self.copy)):
+        gone = self.copy / "gone"  # a hook is started all the same when the folder of the call is there no more
+        for shell, cwd in (("Bash", REPO), ("Bash", self.copy), ("Bash", gone), ("PowerShell", REPO), ("PowerShell", self.copy)):
             r = self.ask(tool=shell, cwd=cwd, command="ls")
             shown = re.findall(r"`([^`]*)`", r.stderr)
             with self.subTest(shell, cwd=cwd, shown=shown):
@@ -351,9 +376,10 @@ class AfterTheCapTests(AgentBase):
 
 class FaultTests(AgentBase):
     def test_a_cap_that_cannot_be_read_is_the_default(self):
-        for budgets in (None, {}, [], {"budgets": None}, {"budgets": {"tool_calls_per_ticket": "many"}}, {"budgets": {"tool_calls_per_ticket": True}}):
+        for budgets in (None, [], {}, {"tool_calls_per_ticket": "many"}, {"tool_calls_per_ticket": True}, {"tool_calls_per_ticket": 1e400}):
             with self.subTest(budgets):
-                self.assertEqual(budget_guard.budget_cap(budgets if isinstance(budgets, dict) else {}), 150)
+                self.assertEqual(budget_guard.budget_cap({"budgets": budgets}), 150)
+        self.assertEqual(budget_guard.budget_cap({}), 150)
         (self.root / "studio.json").write_text("{ torn", encoding="utf-8")
         self.used(149)
         self.assertEqual(self.ask().returncode, 0)
@@ -383,8 +409,8 @@ class FaultTests(AgentBase):
     def test_a_windows_code_page_changes_nothing(self):
         """The hook is given UTF-8. Read in code page 1252, a closing quote of typography would raise, and the call would be allowed."""
         self.used(3)
-        payload = {"tool_name": "Write", "tool_input": {"file_path": str(self.copy / "a.cs"), "content": "\u201c\u201d \u274c \u00c1"}, "cwd": str(self.copy),
-                   "agent_id": "a1", "agent_type": "builder"}
+        payload = {"tool_name": "Write", "tool_input": {"file_path": str(self.copy / "a.cs"), "content": "\u201c\u201d \u274c \u00c1"},
+                   "cwd": str(self.copy), "agent_id": "a1", "agent_type": "builder"}
         r = subprocess.run([sys.executable, str(REPO / "hooks" / "budget_guard.py")], input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                            capture_output=True, env=dict(self.env, PYTHONIOENCODING="cp1252"))
         self.assertEqual(r.returncode, 2)
@@ -398,9 +424,10 @@ class ReadingTests(Base):
         def line(**event):
             return json.dumps(event, ensure_ascii=False).encode("utf-8")
         self.events.write_bytes(b"\n".join([
-            b"\xef\xbb\xbf" + line(n=1, ticket="T-0001"), line(n=2, ticket="T-0002"), b"", line(n=3, ticket="T-0001", said="\u00e4\u274c" * 40),
-            b'{"n": 4, "ticket": "T-0001", "torn": "', line(n=5, ticket="T-0001") + b"\r", b'{"n": 6, "ticket": "T-0001", "bad": "\xff\xc3"}', b'["T-0001"]',
-            b"   " + line(n=7, ticket="T-0001"), line(n=8, ticket="T-00011", deep={"a": ["T-0001"]}), line(n=9), b"[" * 5000 + b"T-0001", line(n=10, ticket="T-0001")]))
+            b"\xef\xbb\xbf" + line(n=1, ticket="T-0001"), line(n=2, ticket="T-0002"), b"", line(n=3, ticket="T-0001", said="\u00e4\u274c"),
+            b'{"n": 4, "ticket": "T-0001", "torn": "', line(n=5, ticket="T-0001") + b"\r",
+            b'{"n": 6, "ticket": "T-0001", "bad": "\xff\xc3"}', b'["T-0001"]', b"   " + line(n=7, ticket="T-0001"),
+            line(n=8, ticket="T-00011", deep={"a": ["T-0001"]}), line(n=9), b"[" * 5000 + b"T-0001", line(n=10, ticket="T-0001")]))
         found = budget_guard.events_about(self.events, "T-0001")
         self.assertEqual([e["n"] for e in found], [1, 3, 5, 6, 7, 8, 10])
         self.assertEqual(found, [e for e in fc._read(self.events) if "T-0001" in json.dumps(e)])

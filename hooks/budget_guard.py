@@ -15,8 +15,7 @@ that is. If the count has reached studio.json budgets.tool_calls_per_ticket, emi
 
 The trace lies on this machine alone. So the first stop at a cap is a `budget.exceeded`, which goes to the
 log that is kept in git: on every other machine the count goes on from its data.used, and the ticket
-stays stopped until the cap is higher. Every later stop at that cap is a `control.blocked`. (Calls that
-are stopped in the same moment can each be the first.)
+stays stopped until the cap is higher. Every later stop at that cap is a `control.blocked`.
 
 Two commands go through after the cap, or the work would be lost: `python tools/worktree.py save` and
 `python tools/ticket.py move ... blocked`, one or both, for this ticket and with nothing else in the
@@ -33,6 +32,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 STUDIO_HOME = Path(__file__).resolve().parent.parent
@@ -43,9 +43,10 @@ UNKNOWN = "\0"  # stands in a word for what only the shell knows, such as $NAME.
 
 # A plain command line, for each shell: what may stand between two words, the pieces a word is made of, and what double
 # quotes leave to the shell. A pipe, a redirect (but for 2>&1), a wildcard, a bracket, a variable outside of quotes and
-# anything that the shell would run inside of them ($(...), `...`) is not in here, so a line with one of these is not read. The
-# one exception is a text of several lines, as agents hand it over: the here-document that `cat` reads, and PowerShell's
-# here-string. No line of the text may begin with the word that ends it: Bash ends it there too when a ) comes behind.
+# anything that the shell would run inside of them ($(...), `...`) is not in here, so a line with one of these is not
+# read. The one exception is a text of several lines, as agents hand it over: the here-document that `cat` reads, and
+# PowerShell's here-string. No line of the text may begin with the word that ends it: Bash ends it there too when a )
+# comes behind.
 SHELLS = {
     "Bash": (r"(?:[ \t]|\\\n)+|\#[^\r\n]*|2>&1(?=[ \t\n;&]|\Z)", r"""
         (?P<bare>[\w.,:=+@%/^-]+) | \\(?P<sign>[^\r\n]) | '(?P<single>[^']*)'
@@ -103,7 +104,7 @@ def calls_used(ticket, project, builders_only):
         if ev.get("ticket") != ticket:
             continue
         if ev.get("type") == "budget.exceeded":
-            # It holds for the game that it names and for no other. One under "studio" has the calls of all games in it: see below.
+            # It holds for the game that it names and for no other. One under "studio" has the calls of all games in it.
             if project in ("studio", ev.get("project")):
                 data = ev.get("data") if isinstance(ev.get("data"), dict) else {}
                 stopped_at.append(data.get("cap"))
@@ -119,6 +120,22 @@ def calls_used(ticket, project, builders_only):
         if ev.get("type") == "tool.used" and (ev.get("actor") == "builder" or not builders_only):
             used += 1
     return used, stopped_at
+
+
+def first_to_say_so(project, ticket, cap):
+    """True for one of the calls that are stopped in the same moment: the one that gets to make this file.
+
+    None of them finds the line of another in the log yet. After a minute the file means nothing: the log alone counts,
+    and git can have taken a line away from it.
+    """
+    import factory_common as fc
+    mark = fc.trace_path().parent / "stops" / re.sub(r"[^\w.-]", "_", "%s-%s-%d" % (project, ticket, cap))
+    try:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.touch(exist_ok=False)
+        return True
+    except OSError:  # it is there already, or it cannot be made at all
+        return not os.path.exists(mark) or time.time() - os.path.getmtime(mark) > 60
 
 
 def text_of(piece, in_quotes):
@@ -220,10 +237,10 @@ def main():
     # The message shows the two commands as they have to be typed where this call was made.
     go = "" if is_tool(os.path.join(str(payload.get("cwd")), "tools", "ticket.py"), "ticket.py") else (
         'cd "%s"%s ' % (STUDIO_HOME, ";" if payload.get("tool_name") == "PowerShell" else " &&"))
-    msg = ("%s. Stop here. Two commands still work, with nothing else in the call: `%spython tools/worktree.py save --project-dir "
-           "<game> %s -m \"<what is done and what is not>\"` keeps what is good, and `%spython tools/ticket.py move --project-dir "
-           "<game> %s blocked` hands the ticket back. Then report status, and ask the human to split the ticket or raise "
-           "budgets.tool_calls_per_ticket in studio.json." % (fact, go, ticket, go, ticket))
+    msg = ("%s. Stop here. Two commands still work, with nothing else in the call: `%spython tools/worktree.py save "
+           "--project-dir <game> %s -m \"<what is done and what is not>\"` keeps what is good, and `%spython tools/ticket.py "
+           "move --project-dir <game> %s blocked` hands the ticket back. Then report status, and ask the human to split the "
+           "ticket or raise budgets.tool_calls_per_ticket in studio.json." % (fact, go, ticket, go, ticket))
     # The block is decided. Nothing below may undo it.
     try:  # the message may name a folder that Windows' own code page cannot write
         sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
@@ -236,7 +253,8 @@ def main():
     try:  # the event has the fact alone: the message can name a folder of this machine, and one of the two logs is in git
         data = {"used": used, "cap": cap}
         data.update((k, v) for k, v in (("agent_id", who.agent_id), ("agent_type", who.agent_type)) if v)
-        fc.emit("control.blocked" if cap in stopped_at else "budget.exceeded", fact, project=project, actor=who.role,
+        first = cap not in stopped_at and first_to_say_so(project, ticket, cap)
+        fc.emit("budget.exceeded" if first else "control.blocked", fact, project=project, actor=who.role,
                 ticket=ticket, control="C14", status="blocked", data=data)
     except BaseException:
         pass
