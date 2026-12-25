@@ -458,6 +458,7 @@ class CreateTests(Repos):
         self.git("worktree", "add", "-q", "--no-checkout", "-b", "ticket/pong-T-0001", folder)
         self.yes("remove", "T-0001")  # nobody can have worked in it
         self.assertFalse(folder.exists())
+
     def test_when_it_cannot_be_made_nothing_is_left(self):
         real, folder = worktree.git, self.copy_of("T-0001").parent.parent
         for step in ("sparse-checkout", "checkout"):
@@ -1044,6 +1045,7 @@ class LandTests(Repos):
         self.git("branch", "-q", "--set-upstream-to=main", "ticket/pong-T-0001")
         self.assertNotIn("NOTE", self.yes("land", "T-0001"))
         self.assertTrue((self.game / "docs" / "session.md").is_file())
+
     def test_two_that_are_fine_alone_and_not_together(self):
         self.built("T-0001", {"Assets/Game/Left.cs": "LEFT\n"})
         copy = self.built("T-0002", {"Assets/Game/Right.cs": "RIGHT\n"})
@@ -1179,6 +1181,7 @@ class LandTests(Repos):
         for role in ("builder", "qa"):
             self.no("save", "T-0002", "-m", "x", role=role, says=("BLOCKED [C28]", "only the person may solve that"))
         self.yes("save", "T-0002", "-m", "T-0002: both")
+
     def test_a_merge_does_not_hang_on_the_settings_of_the_computer(self):
         self.git("config", "merge.conflictStyle", "diff3")
         self.git("config", "merge.ff", "no")
@@ -1275,7 +1278,10 @@ class LandTests(Repos):
         self.assertIn("\nstage: done\n", text)
         self.assertTrue(text.endswith("RESULT: PASS\n"))
 
-    # ------------------------------------------------------------ the main folder
+
+class MainFolderTests(Repos):
+    """What a landing finds in the main folder, and what it leaves there when something breaks off."""
+
     def test_what_lies_in_the_game_and_is_not_committed(self):
         self.commit_in_game({"docs/ideas.md": "ideas\n"})
         self.built("T-0001", {"docs/new.md": "x\n", "docs/spec.md": "# Spec\n\nred\n", "docs/key.txt": "x\n"}, role="qa")
@@ -1537,10 +1543,11 @@ class LandTests(Repos):
         write(copy, {"Assets/Game/late.cs": "x\n"})  # somebody went on in the copy
         self.assertIn("Its copy was left alone, for something in it is not saved.", self.yes("land", "T-0001"))
         (copy / "Assets" / "Game" / "late.cs").unlink()
+        with mock.patch.object(worktree, "_sweep", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.tool("land", "T-0001")
         self.assertIn("T-0001 has landed. qa has said yes to it", self.yes("land", "T-0001"))
         self.assertEqual([len(self.kept(kind)) for kind in ("ticket.landed", "ticket.verified")], [1, 1])
-        self.assertEqual(self.git("status", "--porcelain"), "")
-        self.assertFalse(copy.exists())
+        self.assertEqual((self.git("status", "--porcelain"), list(copy.parent.parent.parent.iterdir())), ("", []))
         self.assertIn("has landed already", self.yes("land", "T-0001"))
 
     def test_when_the_end_cannot_be_committed_the_work_is_in_all_the_same(self):
@@ -2259,12 +2266,19 @@ class CutOffTests(Repos):
             self.assertFalse(lock.exists())
             self.move("T-0001", "qa")
             self.yes("verify", "T-0001", role="qa")
-            lock = self.root / ".git" / "index.lock"  # here an editor may have it, in which somebody writes the words of a commit
-            lock.write_bytes(b"")
-            self.no("land", "T-0001", says="as long as this file is there:\n  %s\n" % lock.as_posix())
-            self.assertEqual(self.seen(), [], "that is said before the checks, for they take minutes")
-            lock.unlink()
+            for name in ("index", "HEAD", "refs/heads/main"):
+                with self.subTest(name):
+                    lock = self.root / ".git" / (name + ".lock")  # here an editor may have it, in which somebody writes the words of a commit
+                    lock.write_bytes(b"")
+                    self.no("land", "T-0001", says="as long as this file is there:\n  %s\n" % lock.as_posix())
+                    self.assertEqual(self.seen(), [], "that is said before the checks, for they take minutes")
+                    lock.unlink()
             self.yes("land", "T-0001")
+            lock = self.root / ".git" / "config.lock"
+            lock.write_bytes(b"")
+            self.no("create", "T-0002", says="as long as this file is there:\n  %s\n" % lock.as_posix())
+            lock.unlink()
+            self.yes("create", "T-0002")
 
     def test_a_stash_that_nobody_has_solved(self):
         self.commit_in_game({"docs/ideas.md": "one\n"})

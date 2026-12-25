@@ -113,7 +113,7 @@ GIT_LIMIT = 600  # seconds for one git command
 _NOT_OURS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
              "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX")
 _BUSY = re.compile(r"(?:\.lock'?|could not lock config file .*): File exists")  # another git is at work there
-_LOCK = re.compile(r"create '(.+\.lock)': File exists")  # the file that it has there meanwhile
+_LOCK = re.compile(r"(?:create '(.+)\.lock'|could not lock config file (.+)): File exists")  # the file that it has there: this, .lock
 _LOCK_OF_A_COPY = re.compile(r"[\\/]worktrees[\\/][^\\/]+-T-[0-9]{4,}[\\/][^\\/]+\.lock")
 _PAUSES = (0.05, 0.1, 0.2, 0.4, 0.8, 1.6)  # seconds
 # Of the lines of git that the messages here give, hooks/shell_guard.py refuses these to every agent, and more to the builder.
@@ -276,12 +276,13 @@ def git(folder, *words, given="", index=None, nobody=False, fine=(0,)):
             break
         time.sleep(pause)
     lock = _LOCK.search(said.err)
-    if lock and _LOCK_OF_A_COPY.search(lock[1]) and _let_go(Path(lock[1])):
+    lock = Path(folder) / ((lock[1] or lock[2]) + ".lock") if lock else None
+    if lock and _LOCK_OF_A_COPY.search(str(lock)) and _let_go(lock):
         return git(folder, *words, given=given, index=index, nobody=nobody, fine=fine)
     if fine is None:
         return said
     if lock:
-        raise Stop(told_locked(folder, lock[1]))
+        raise Stop(told_locked(folder, lock))
     raise Stop("git %s failed in %s:\n%s%s" % (
         words[0], folder, said.err or said.out.strip() or "exit code %s" % said.code,
         "\nAnother program may have the file open, such as Godot or an editor. Close it and run this again."
@@ -291,7 +292,7 @@ def git(folder, *words, given="", index=None, nobody=False, fine=(0,)):
 def told_locked(folder, lock):
     return ("git can do nothing in %s as long as this file is there:\n  %s\nAnother git is at work there, or one was killed "
             "and has left it. Run this again in a minute. When the file is still there and nobody uses git, delete it."
-            % (folder, lock))
+            % (folder, lock.as_posix()))
 
 
 def _let_go(lock):
@@ -368,6 +369,7 @@ def text_in(folder, tree, path):
     return said.out.replace("\r\n", "\n") if said.code == 0 else None
 
 
+@functools.lru_cache(maxsize=None)
 def git_home(folder):
     """Where git keeps what belongs to this folder alone."""
     return Path(git(folder, "rev-parse", "--absolute-git-dir").out.rstrip("\r\n"))
@@ -1962,9 +1964,14 @@ def land(place, tid, without_godot=False):
         return finish(place, copy, tip, yes, checks, godot)
 
 
+@functools.lru_cache(maxsize=None)
+def _has(folder, commit):
+    return commit_of(folder, commit) == commit
+
+
 def _here(place, commit):
     """Whether this is the whole id of a commit that git has."""
-    return bool(_ID.fullmatch(str(commit))) and commit_of(place.top, commit) == commit
+    return bool(_ID.fullmatch(str(commit))) and _has(place.top, commit)
 
 
 def _is_in(place, newer, older):
@@ -1992,13 +1999,15 @@ def nothing_in_the_way(place, copy, main, commit):
     """Raise Stop when git could not write the landing into the main folder, or would write over something there that is not
     committed. That is better known before the checks than after them, for they take minutes."""
     otherwise = "%s has not landed, and nothing in the game was changed" % copy.ticket
-    lock = git_home(place.top) / "index.lock"
+    home = git_home(place.top)
+    locks = home / "index.lock", home / "HEAD.lock", place.common / "refs" / "heads" / (place.branch + ".lock")
     for pause in _PAUSES:
-        if not lock.exists():
+        there = [lock for lock in locks if lock.exists()]
+        if not there:
             break
         time.sleep(pause)
     else:
-        raise Stop("%s: %s" % (otherwise, told_locked(place.top, lock)))
+        raise Stop("%s: %s" % (otherwise, told_locked(place.top, there[0])))
     split = [entry.split("\t", 1)[1] for entry in git(place.top, "ls-files", "-u", "-z").out.split("\0") if entry]
     if split:
         raise Stop("%s: in %s git has two versions of these files, as after `git stash pop`, and nobody has said yet which one it "
@@ -2347,6 +2356,8 @@ def _take_away(place, copy, force=False):
                                           "Its folder is gone, but git goes on keeping its place", held, again)
     elif copy.folder.exists():
         return UNKNOWN % copy.folder
+    else:
+        _sweep(copy)
     tip, in_use = commit_of(place.top, "refs/heads/" + copy.branch), copy.branch in known_folders(place).values()
     if tip and not in_use and not way_of(place, copy.ticket, tip, main_tip(place)).own:
         git(place.top, "branch", "-q", "-D", copy.branch)
@@ -2462,7 +2473,7 @@ def main(argv=None):
         if name == "remove":
             s.add_argument("--force", action="store_true", help="also when something is not saved or has not landed")
     a = ap.parse_args(argv)
-    for known in (_events_in, way_of, merged):  # from an earlier command in this program, when there was one
+    for known in (_events_in, git_home, way_of, merged, _has):  # from an earlier command in this program, when there was one
         known.cache_clear()
     tid = getattr(a, "ticket", None)
     try:
