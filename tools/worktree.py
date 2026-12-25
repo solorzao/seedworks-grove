@@ -72,7 +72,6 @@ import glob
 import json
 import os
 import re
-import shlex
 import shutil
 import stat
 import subprocess
@@ -189,16 +188,8 @@ def seen_from_studio(path):
 
 
 def as_typed(path):
-    """A path as a command takes it. Between double quotes bash and PowerShell put something else for $ and `, and bash also
-    for !."""
-    text = seen_from_studio(path)
-    if text[:1] in ("-", ":"):  # an option for every command, and a pattern for git
-        text = "./" + text
-    if re.fullmatch(r"[A-Za-z0-9_./:-]+", text):
-        return text
-    if not re.search(r"[$`!\"]", text):
-        return '"%s"' % text
-    return "'%s'" % text.replace("'", "''") if os.name == "nt" else shlex.quote(text)
+    """A path as a command takes it that is typed in the studio's folder."""
+    return fc.typed(path, fc.studio_root())
 
 
 def command(place, name, tid, more=""):
