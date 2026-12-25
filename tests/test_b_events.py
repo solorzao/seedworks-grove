@@ -699,6 +699,15 @@ class TestState(unittest.TestCase):
         self.assertEqual(t["T-0002"]["stage"], "backlog")
         self.assertEqual(s["metrics"]["tickets_done"], 1)
 
+    def test_tickets_that_were_taken_back_at_once_are_not_shown(self):
+        """A request's tickets are made together or not at all. Those that were written before the fault stood on the board."""
+        made = [ev("ticket.created", ticket=tid) for tid in ("T-0001", "T-0002", "T-0003")]
+        for removed, left in ((["T-0002", "T-0003", "T-0009"], ["T-0001"]), ([], ["T-0001", "T-0002", "T-0003"]),
+                              ("T-0001", ["T-0001", "T-0002", "T-0003"]), ([["T-0001"], None], ["T-0001", "T-0002", "T-0003"])):
+            with self.subTest(removed=removed):
+                s = se.state(made + [ev("request.tickets_failed", data={"request": "R-0001", "removed": removed})])
+                self.assertEqual(sorted(s["projects"]["p"]["tickets"]), left)
+
     def test_gates(self):
         s = se.state([
             ev("gate.requested", data={"gate": "concept"}, ts="a", status="waiting"),

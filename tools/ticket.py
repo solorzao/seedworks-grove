@@ -301,6 +301,10 @@ def _approved_request(project_dir, request_ref):
         refuse("%s holds request id %r, not %s." % (path.name, req.get("id"), request_ref))
     if not isinstance(req.get("tickets", []), list):
         refuse("the tickets field of %s is not a list." % request_ref)
+    import request_schema  # here, not at the top: only a ticket for a request needs it
+    fault = request_schema.approval_fault(req)
+    if fault:
+        refuse("%s %s." % (request_ref, fault))
     return path, req
 
 
@@ -578,7 +582,11 @@ def list_tickets(project_dir):
         raise SystemExit("STOP %s" % wrong)
     tdir, titles, made = Path(project_dir) / "tickets", set(), {}
     for p in sorted(tdir.glob("T-*.md")):
-        meta, _ = split_front_matter(records.read_text(p))
+        try:
+            meta, _ = split_front_matter(records.read_text(p))
+        except OSError as e:  # one that is held or damaged hides none of the others
+            print("%s  %-9s %s" % (p.stem, "?", "cannot be read: %s" % (e.strerror or e)))
+            continue
         titles.add(meta.get("title", ""))
         print("%s  %-9s %s" % (meta.get("id", p.stem), meta.get("stage", "?"), meta.get("title", "")))
     for event in _told(project_dir):

@@ -344,6 +344,17 @@ class NumberTests(ToolCase):
             given = list(pool.map(lambda n: begin.wait() is None or self.new("t%d" % n), range(10)))
         self.assertEqual(sorted(given), ["T-%04d" % n for n in range(1, 11)])
 
+    def test_one_that_cannot_be_read_hides_none_of_the_others(self):
+        for title in ("Slower ball", "Sound", "Colours"):
+            self.assertEqual(self.run_tool("new", "--title", title)[0], 0)
+        damaged = self.game / "tickets" / "T-0002.md"
+        damaged.unlink()
+        damaged.mkdir()  # as good as any file that is held, or whose disk is broken
+        code, out, err = self.run_tool("list")
+        lines = out.splitlines()
+        self.assertEqual((code, err, lines[0], lines[2]), (0, "", "T-0001  backlog   Slower ball", "T-0003  backlog   Colours"))
+        self.assertRegex(lines[1], r"\AT-0002  \?         cannot be read: \w")
+
     def test_a_number_that_two_computers_gave_out_is_named_until_both_tickets_are_there(self):
         self.new("Slower ball")
         self.assertEqual(self.run_tool("list")[1], "T-0001  backlog   Slower ball\n")

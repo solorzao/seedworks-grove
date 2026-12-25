@@ -228,6 +228,9 @@ def state(events):
             tk["stage"] = d.get("to") or tk.get("stage", "backlog")
             tk["actor"] = actor
             tk["updated"] = ts
+        elif t == "request.tickets_failed" and p is not None:  # some were written, and were taken back at once
+            for tid in d["removed"] if isinstance(d.get("removed"), list) else ():
+                p["tickets"].pop(tid if isinstance(tid, str) else None, None)
         elif t == "gate.requested" and p is not None:
             g = d.get("gate")
             if g in GATES:

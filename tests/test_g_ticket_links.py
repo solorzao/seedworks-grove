@@ -15,6 +15,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
+import request_schema  # noqa: E402
 from studio_case import Base  # noqa: E402
 
 
@@ -30,7 +31,10 @@ class TicketLinkTests(Base):
         self.rdir = self.game / "requests"
         self.rdir.mkdir()
 
-    def put(self, name, req):
+    def put(self, name, req, agreed=True):
+        """Write a request. An approved one holds what `request.py approve` leaves in it, unless nobody has agreed."""
+        if agreed and isinstance(req, dict) and req.get("status") == "approved":
+            req = dict(req, approved_content=request_schema.content_digest(req))
         text = req if isinstance(req, str) else json.dumps(req)
         (self.rdir / name).write_text(text, encoding="utf-8")
 
@@ -89,6 +93,14 @@ class TicketLinkTests(Base):
             self.assert_refused(ref)
         self.assertEqual(self.get("R-0002.json")["tickets"], [])
         self.assertFalse((self.rdir / "R-0009.json").exists())
+
+    def test_an_approval_that_nobody_gave_makes_no_ticket(self):
+        """The status can be written by hand. Only the check said so, when the ticket had been made and perhaps built."""
+        self.put("R-0001.json", request(), agreed=False)
+        self.assert_refused("R-0001")
+        self.put("R-0001.json", dict(request(), approved_content=request_schema.content_digest(request(ask="louder"))), agreed=False)
+        self.assert_refused("R-0001")
+        self.assertEqual(self.get()["tickets"], [])
 
     def test_request_file_whose_id_differs_is_refused(self):
         self.put("R-0001.json", request("R-0007"))
