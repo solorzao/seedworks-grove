@@ -54,7 +54,8 @@ TEXTS["CLAUDE.md"] = read("CLAUDE.md")
 
 # ------------------------------------------------------------ what stands in code font
 SAMPLE = {"game": "games/pong", "game-dir": "games/pong", "copy": "games/.worktrees/pong-T-0001/games/pong",
-          "slug": "pong", "branch": "main", "gate": "slice", "part id": "core-loop", "kind": "code", "script.gd": "Assets/Editor/x.gd"}
+          "slug": "pong", "branch": "main", "gate": "slice", "part id": "core-loop", "kind": "code", "script.gd": "Assets/Editor/x.gd",
+          "what is in the way": "The test wants the ball to stop, and the spec says that it bounces."}
 TOOL = re.compile(r"(python )?(?:tools/)?([a-z_]+)\.py(?: (.*))?")
 COMMIT = re.compile(r"git (?:add|commit) .")
 
@@ -79,7 +80,7 @@ for _name, _text in TEXTS.items():
 # ------------------------------------------------------------ what is not the studio's own
 ELSEWHERE = {
     "sed -i", "cat >", "cd <copy>", "true",  # the shell
-    "git diff <branch>...ticket/<slug>-T-####", "git log <branch>..ticket/<slug>-T-####", "git branch --show-current", "-C", '-C "<game>"', "cd",
+    "git diff <branch>...ticket/<slug>-T-####", "git log <branch>..ticket/<slug>-T-####", "git log -2 -- <game>/tickets/T-0001.md", "git branch --show-current", "-C", '-C "<game>"', "cd",
     'git clone -q . "<temp>/studio"', "git fetch", "git pull --autostash", "git switch -m <branch>", "git status --short", "git init", "git add", "git commit", 'git -C "<game>"',
     'git -C "<game>" branch --show-current',  # CommitTests runs it, and every line with `git add` or `git commit`
     'git push origin HEAD:main "refs/heads/ticket/*:refs/heads/ticket/*"', "git pull --no-rebase origin main", "git fetch origin ticket/<slug>-T-0001:ticket/<slug>-T-0001",  # CloudTests runs them
@@ -428,7 +429,9 @@ class WayTests(Words):
         self.begin()
         self.put(self.copy / "Assets" / "Sim" / "new.txt", "half of it\n")
         self.went("builder", self.SAVE, "python tools/ticket.py move --project-dir <game> T-#### blocked")
-        self.went("/build", "git add <game>/tickets/T-0001.md log/events.jsonl", 'git commit -m "<slug>: T-0001 is blocked"')
+        self.went("/build", "git add <game>/tickets/T-0001.md log/events.jsonl", 'git commit -m "<slug>: T-0001 is blocked" -m "<what is in the way>"')
+        # the window may be closed before the person has read it, and then nothing else says why the ticket waits
+        self.assertIn(SAMPLE["what is in the way"], self.went("/build", "git log -2 -- <game>/tickets/T-0001.md"))
         self.assertEqual(self.git("status", "--short"), "")
         self.assertNotIn("not saved", self.went("/build", "python tools/worktree.py list --project-dir <game>"))
         self.put(self.copy / "tests" / "new.txt", "a better test\n")
