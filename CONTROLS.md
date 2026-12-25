@@ -1,0 +1,147 @@
+# Controls
+
+Each control holds one rule of the studio and implements a principle from `PRINCIPLES.md`. The
+numbers are those of Seedworks Studio, so a number means the same rule in both.
+
+A control is ON when something runs without anyone remembering it (a hook, a tool, a check), or, for
+the decisions of a person, when the step is part of the normal way of working; and when a test shows it.
+Off means that it is designed and not active. The last column then says what should make you switch it on.
+
+"You" is the person who decides. What a control that is ON cannot do stands below the table. Read that part too.
+
+| ID | Name | Principle | The rule, and what holds it here | Status | Shown by; or, for one that is off: turn it on when |
+|----|------|-----------|----------------------------------|--------|------|
+| C1 | Ticket contract | P1 | **Nothing is built before it is written down what is wanted, and what is not.** `tools/ticket.py move` lets a ticket into no stage but `backlog` and `blocked` while Acceptance criteria or Out of scope is empty. `tools/worktree.py create` makes no copy for a ticket in `backlog`, and `land` lets none in that has lost one of the two | ON | `tests/test_a_tickets.py`, `tests/test_a_worktree.py` |
+| C2 | Traceability commit -> ticket -> spec | P1 | **Every change says which ticket asked for it.** Half of it is here: `tools/worktree.py save` ends every commit with the lines `Studio-Ticket:` and `Studio-Role:`, and a ticket names its `spec_ref`. Nothing refuses a commit without them | off | You cannot answer "why does this code exist?" for a recent change. |
+| C3 | Spec change control | P1 | **What was agreed does not change on the way, nor does the studio.** None of the studio's agents may write its `hooks/`, `tools/`, `catalog/`, `templates/`, `dashboard/`, `.claude/` and `CLAUDE.md`. The builder may also not write the game's `docs/`, any `game.json`, `studio.json`, `CLAUDE.local.md`, `AGENTS.md` or `.mcp.json`, and the studio's `log/`. `hooks/protect_tests.py` holds that for the edit tools, `hooks/shell_guard.py` for shell commands, `tools/worktree.py` for what really changed: `save` and `land` in the ticket's copy, `verify` and `land` outside it | ON | `tests/test_a_protect.py`, `tests/test_j_hook_failclosed.py`, `tests/test_n_shell_guard.py`, `tests/test_a_worktree.py` |
+| C4 | Holdout scenarios in a separate private repo | P2 | **Some tests lie where the builder never sees them.** Nothing yet | off | Builder-passing tests keep missing bugs that a person finds. |
+| C5 | Test protection | P2 | **Whoever builds does not touch the tests.** The builder may not write the game's `tests/`, `SimTests/` and `Assets/Tests/`, nor, in any folder, a file that says how the tests are built (`*.csproj`, `*.props`, `*.targets`, `*.rsp`, `*.user`, `global.json`, `nuget.config`). The same files hold it as for C3. `tools/checks.py` and `tools/experiment.py` build `SimTests` from its own project file alone, in a new folder each time | ON | `tests/test_a_protect.py`, `tests/test_n_shell_guard.py`, `tests/test_a_worktree.py`, `tests/test_c_checks.py` |
+| C6 | Fresh-context review | P2 | **Somebody who did not write a change reads it.** `.claude/agents/reviewer.md`, a step of `/build` for every ticket. No tool refuses a ticket that had no review | off | A bug escapes that a second reader of the change would have caught. |
+| C7 | Static gate | P3 | **The code is sound, and the rules of a game use nothing that they must not.** `python tools/checks.py <game> --controls C7`: builds the rules and their tests with warnings as errors, reads `Assets/Sim`, and holds `game.json` against Godot's own project (`tools/game_schema.py`, `tools/project_facts.py`) | ON | `tests/test_c_checks.py`, `tests/test_f_project_facts.py` |
+| C8 | Boot smoke | P3 | **The game starts and runs.** `python tools/checks.py <game> --controls C8`: the unit tests of the rules and 600 steps of play. With `--godot` also the game itself in Godot, without a window (`tools/godot_run.py`, `Assets/Tests/BootTest.cs`), and no code that makes Godot's names while it runs (`tools/godot_names.py`). Each part passes only when it says how much it ran | ON | `tests/test_c_checks.py`, `tests/test_godot.py`, `tests/test_godot_names.py` |
+| C9 | Determinism check | P3 | **The same keys always lead to the same end.** `python tools/checks.py <game> --controls C9`: every recorded game in `tests/tapes/` is played twice, in two programs, and must end in the state that `tests/expected.json` names | ON | `tests/test_c_checks.py` |
+| C10 | Scripted playthrough | P3 | **A recorded game plays a whole level to its end.** Nothing yet | off | You have a level or loop long enough that testing by hand is a chore. |
+| C11 | Performance budget | P3 | **The game stays fast.** Nothing yet; limits for the time of a frame and a step | off | The picture stutters during playtests, or the steps get slow. |
+| C12 | Worktree isolation | P4 | **A ticket is built in a copy of its own and has one way back into the game.** `tools/worktree.py create` makes the copy, and none in a session without guards. The builder writes only there and nothing in a `.git` (`hooks/protect_tests.py`), moves its ticket only to `building`, `review` and `blocked` (`tools/ticket.py`), and may not push, merge or change branches (`hooks/shell_guard.py`). `verify` writes down the yes of QA, the reviewer or you to what is saved at that moment. `land` lets in only that, after every check has passed on exactly what lands, and never does it for the builder. None of the studio's agents may run `git commit` and the like: `save` does it, and says in each commit whose work it is. No agent at all may push with force | ON | `tests/test_a_worktree.py`, `tests/test_a_protect.py`, `tests/test_a_who.py`, `tests/test_n_shell_guard.py` |
+| C13 | Scoped permissions per role | P4 | **Each agent can do only what its role needs.** Little of it is here: the reviewer's file in `.claude/agents/` gives it no tool that edits. All six have the shell, and `.claude/settings.json` is the same for every role | off | An agent touches files or runs commands outside its role. |
+| C14 | Budgets / circuit breakers | P4 | **A builder that goes in circles is stopped.** `hooks/budget_guard.py` stops it after `budgets.tool_calls_per_ticket` calls for one ticket (`studio.json`; 150 when that cannot be read). Saving the work and moving the ticket to `blocked` still go through | ON | `tests/test_a_budget.py`, `tests/test_j_hook_failclosed.py` |
+| C15 | Diff size limit | P4 | **A change is small enough to be read in one sitting.** Nothing yet; a landing refused when a ticket changes more than N lines | off | Tickets come back too large to review in one sitting. |
+| C16 | Event log | P5 | **What is decided and done leaves a line, and nobody edits it.** `hooks/emit_event.py` and the tools write it, `tools/studio_events.py` reads it. `log/events.jsonl` keeps what was decided and is in git; `.studio/trace.jsonl` holds what can be measured again and is not. No role writes in either by hand: `hooks/protect_tests.py`, `hooks/shell_guard.py` | ON | `tests/test_b_events.py`, `tests/test_a_emit.py`, `tests/test_d_fallback_append.py`, `tests/test_a_protect.py` |
+| C17 | Evidence packs | P5 | **For every ticket the proof lies in one place.** Nothing yet; a bundle with checks, results and pictures | off | A gate brief cannot be checked against the log alone. |
+| C18 | Reproducible builds / pinned engine | P5 | **The same files give the same game on every computer.** Half of it is here: C7 fails when the version of Godot is not the same in the three places that name it, and C8 `--godot` when another Godot is started. The version of .NET is not pinned, and no two builds are compared | off | A build differs between machines, or after an update of .NET. |
+| C19 | Four human gates | P6 | **Four times you decide whether a game goes on.** `/gate` and the `producer` write the brief; you decide in the conversation or on the dashboard (`POST /api/gate`). `hooks/shell_guard.py` and `tools/studio_events.py` stop every agent that tries to write a decision down | ON | `tests/test_n_shell_guard.py`, `tests/test_b_events.py`, `tests/test_b_server.py`, `tests/test_m_dashboard.py` |
+| C20 | Kill criteria written at concept gate | P6 | **Before a game is begun you write down what would end it.** `templates/docs/kill-criteria.md` lies in every new game, and the map asks for it at the concept gate. No tool refuses the gate while it is empty | off | You catch yourself continuing a game out of habit. |
+| C21 | Bug-to-regression | P7 | **A bug becomes a test before it is mended.** F9 in the game saves a bug bundle that plays the bug again. `/bug` and `.claude/agents/qa.md`: first a test that fails because of it, then the fix. C8 `--godot` makes such a bundle, plays its tape again and fails when it ends in another state | ON | `Assets/Tests/BootTest.cs` in the game, `tests/test_godot.py` |
+| C22 | Escape review | P7 | **For every bug that got through a gate somebody asks which control should have caught it.** Nothing yet | off | The first bug escapes past a gate. |
+| C23 | Factory metrics | P7 | **The studio counts how often it stumbles.** Half of it is here: `python tools/studio_events.py state` counts what was blocked, checks that failed, and bugs. Nothing counts what escaped or was done twice | off | You have two or more finished games' worth of events. |
+| C24 | Scene safety | P3 | **Only Godot writes Godot's own files.** Nobody, in any role, writes by hand `project.godot`, `project.binary`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.lmbake`, `*.import`, `*.uid`, `*.remap`, `export_presets.cfg`, `override.cfg` and anything in `.godot/`: `hooks/protect_tests.py`, `hooks/shell_guard.py` and the `deny` list in `.claude/settings.json`. They change through `python tools/godot_run.py edit <game> <script.gd>`. C8 `--godot` lets Godot save each once more and fails when something else comes out | ON | `tests/test_a_protect.py`, `tests/test_n_settings.py`, `tests/test_n_shell_guard.py`, `tests/test_godot.py` |
+| C25 | Request contract | P1 | **A wish becomes work only after your yes to exactly what will be done.** No agent writes in a game's `requests/`, and none approves or rejects: `hooks/protect_tests.py`, `hooks/shell_guard.py`, `tools/request.py`. You do, in the conversation (`.claude/skills/refine-request/`) or on the dashboard (`POST /api/request`). `python tools/checks.py <game> --controls C25`: every topic of `catalog/godot/` and every request is valid, an approved request is still what was approved and lists its tickets, each promised outcome stands in a ticket, and a ticket names only an approved request that lists it | ON | `tests/test_i_c25.py`, `tests/test_e_catalog.py`, `tests/test_h_request_tool.py`, `tests/test_n_shell_guard.py` |
+| C27 | Experiment contract | P6 | **The numbers of a game are tried out, and you pick.** No agent writes in a game's `experiments/` or its `tuning.json`, and none approves a plan, decides or abandons: `hooks/protect_tests.py`, `hooks/shell_guard.py`, `tools/experiment.py`. You do, in the conversation (`.claude/skills/run-experiment/`). `python tools/checks.py <game> --controls C27`: every experiment is valid and within the limits in `studio.json`, its plan and its table are the ones the tool wrote, a decided one and its ticket agree, and `Assets/tuning.json` and the sample tape hold exactly what was applied last | ON | `tests/test_k_c27.py`, `tests/test_k_experiment_tool.py`, `tests/test_k_hook_experiments.py`, `tests/test_n_shell_guard.py` |
+| C28 | Map contract | P6 | **You say what your game needs, and what of it is done.** No agent writes a game's `game-map.json`, and none marks a part: `hooks/protect_tests.py`, `hooks/shell_guard.py`, `tools/game_map.py`. You do, in the conversation (`.claude/skills/walk-the-map/`). `python tools/checks.py <game> --controls C28`: the map in `catalog/game-map.json` is valid, a game marks only parts the map has, gives a reason for every "not needed", and calls no part done while work on it is open | ON | `tests/test_l_c28.py`, `tests/test_l_map_tool.py`, `tests/test_l_hook_map.py`, `tests/test_l_part_labels.py`, `tests/test_n_shell_guard.py` |
+
+C26 is not in the table. The number is kept for work plans per ticket, which are not built.
+
+## What the controls that are ON cannot do
+
+### The guards as a whole
+
+A guard is a small program in `hooks/`, a hook. Claude Code starts it before an agent changes a file or runs a
+command, and it can say no. C3, C5, C12, C14, C16, C19, C24, C25, C27 and C28 lean on guards, and a guard has to run.
+
+- Claude Code starts the hooks from `.claude/settings.json` when it was itself started in this folder. Started in a
+  game's folder or in a ticket's copy it runs none of them. In the cloud they run only in a session with this one
+  repository. With a second one, or when one is added later, no hook runs. Nobody says so.
+- What holds then: `tools/worktree.py` makes no copy, so no ticket can be built. It believes nobody who says
+  yes to one, and lands none. The tools that write down a decision of yours refuse everybody, because they cannot
+  tell who asks. Decide in a session with this one repository, on the dashboard, or in a terminal outside
+  Claude Code. The checks run as always. Everything else in this table that names a hook is a written rule there.
+  The tools go by a mark that the shell guard renews at every command, and believe it for 10 minutes. For so
+  long they may not notice a second repository that is added later.
+- When a hook cannot start, for example because Python is missing, the call is blocked (`onFailure` in
+  `.claude/settings.json`). That was tried with Claude Code 2.1.358. An old version does not know that word and lets
+  the call through.
+- They see what an agent does. A person at the keyboard, in an editor or another terminal, is not
+  covered by them, nor is a command that you type into Claude Code with `!` in front.
+- `STUDIO_ROLE` is a word in the environment that the guards trust, not a proof of who somebody is. When
+  it names no role, the session is held to the builder's rules.
+
+### The shell guard
+
+`hooks/shell_guard.py` reads a command before it runs. It is made against habit and haste, not against
+somebody who sets out to deceive.
+
+- It knows the usual ways to write a file, and looks into a line of Python or another language when the code
+  stands in the command itself. It does not see what a program does that lies in a file: a script that
+  was written first and started afterwards, or a build that writes.
+- A command that it cannot read is stopped for the builder, and for any agent when it names one of the
+  studio's tools. Everybody else gets through.
+- What such a program writes in a ticket's copy is looked at again: `tools/worktree.py save` and `land` judge what has
+  really changed there. What it writes in the studio's own files, or in the tests and the code of the game itself,
+  `verify` and `land` notice as long as it is not committed. They do not look at the rest, such as the log (C16) or a
+  game's requests and its map.
+- For Godot's own files (C24) it is C8 `--godot` that looks, for every role. It passes over what it
+  cannot compare: `*.scn`, `*.res`, `*.lmbake`, `export_presets.cfg`, `override.cfg`, and a folder `addons/`.
+
+### One by one
+
+- **C1** sees that the two sections hold text. Whether the text is any good, QA and you see.
+- **C3, C5, C12** hold the builder more than the others. Those are asked, in their own files, not to leave their
+  field. Each of them, and the conversation, can change the code of a game itself without a ticket, a review or a
+  check. Of these only the conversation can commit it. As long as nobody has, no ticket of that game lands.
+  An agent that is none of the studio's six counts as the builder from the moment it writes in a ticket's copy or
+  names a ticket to `tools/ticket.py` or `tools/worktree.py`. Before that it is held only to what holds for all.
+  `save` signs all that has changed in the copy for whoever asks. So a test that a builder's program changed can
+  come in as QA's work: `save` lists such files, and QA has to look at them.
+  What lies outside the studio, its games and their tickets' copies is nobody's: the builder may write there, also in
+  a copy of the game that it made to try something.
+- **C12**: a builder belongs to the first ticket whose copy it writes in or that it names to a tool, for as long as
+  it lives. Every role but the builder can move a ticket to `done` with `tools/ticket.py`.
+- **C7, C8, C9** do not say that a game is fun, nor that it looks right. C8 starts the game without a window: it
+  proves that the game runs, takes keys and saves a bug bundle. The unit tests run in the same program
+  as the rules they test. C7 knows the usual ways to bend that program, not every way.
+- **C8** starts Godot only with `--godot`. Without that option the run looks at the rules alone and can still end in
+  PASS. Its line then says `not started in Godot`. With the option, and without `GODOT_BIN`, the run ends in
+  INCOMPLETE. C8 finds nearly all code that makes Godot's names; the head of `tools/godot_names.py` says what it
+  cannot see.
+- **C14** counts calls, not money or time, also those that failed or were refused. It stops the builder, and a session
+  that was started with `STUDIO_TICKET`; nobody else. The count lies on this machine: on another one it begins at 0,
+  unless the ticket had used up its calls already. That is kept in the log. The builder goes on when the number in
+  `studio.json` is higher than the calls used by then: a stop names them, and saving the work afterwards counts too.
+  It also goes on when the guard stumbles or cannot read the count.
+- **C16** keeps what was decided. The second file is not in git: which tool was called when is gone with
+  the machine. In the cloud a line that was not committed and pushed is gone too.
+  Whoever gets past the guards can write a line into either file, also one that says that you approved, or that QA said yes.
+  A password in a command is cut out when a word such as `password` or `token` stands before it, when it stands
+  where git and curl take one, or when it begins as GitHub's tokens do. Otherwise it is not: one behind `-p` stays.
+- **C19, C25, C27, C28** take the word of whoever gives the command. The conversation you talk to writes down what
+  you said and is not stopped: it is told never to guess a yes, and never to say QA's yes itself (`verify`, C12,
+  counts there as yours). The dashboard answers only this computer and refuses a request that comes
+  from another page, but it cannot
+  tell an agent's shell command from the person's click. The shell guard and the tools stop the agents they can see. A
+  click counts only for what the page showed: when somebody changed it in between, it is refused.
+- **C21** plays again what the rules of the game did. A fault in the picture or in the keys leaves no trace in a
+  tape; there the picture and the log of the bundle have to do. A bundle lies only on the computer where F9
+  was pressed. Git leaves it out, because its log can name folders of that computer.
+- **C24** says who wrote a scene, not whether it is right. A script that `edit` runs can write anywhere on the
+  computer; only what it changes in the game is looked at. An edit that the `deny` list stops leaves no line in the log.
+- **C25, C28** do not say whether a request was a good idea, or a part good enough. The conversation and a person
+  can write a request or a game's map by hand. C25 reports a request that was approved in that way, or changed after
+  you had approved it. C28 takes a mark as it stands.
+- **C27** does not judge an experiment's answer. The table comes from a scripted player and holds averages.
+  Which variant is better, you say after playing.
+- **C28** does not mend a game when `catalog/game-map.json` changes. `python tools/game_map.py affected` lists the
+  games that still name a part that is gone.
+
+## How to turn a control on
+
+Say to Claude, for example: "Turn C15 on, as `CONTROLS.md` says." It then does this:
+
+1. Read its row: it says what is there already.
+2. If it has a file (C6 `.claude/agents/reviewer.md`, C20 `templates/docs/kill-criteria.md`), make a tool ask for it, so that the
+   step cannot be left out. `tools/worktree.py land` is the place for what a ticket must have.
+3. If it needs code (C2, C10, C11, C13, C15, C17, C18, C22, C23), add a hook or a check in `tools/checks.py`, with the
+   number of the control and the principle in the head of the file. Prefer that to a sentence in a prompt (P3).
+   C4 also needs a place that no agent can read. Another folder on the same computer is not one: agents run as you.
+4. Write a test in `tests/` that shows it stopping what it should stop, and letting through the rest.
+5. Change its row here from off to ON, name the test, and write down what it cannot do.
+6. Add an entry to `PLAYBOOK.md`: what made you do it and what changed (P7).
