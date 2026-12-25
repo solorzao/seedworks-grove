@@ -429,7 +429,7 @@ def judge(p, path_str, role, ask_helper, of_a_ticket=False):
     if name in GODOT_FILES or name.endswith(GODOT_SUFFIXES) or GODOT_DIR in parts:
         return ("C24", "C24 scene safety (P3): only Godot writes %s. A scene, a resource or a project setting changes "
                 "through a script in the game's Assets/Editor/ that Godot runs: `python tools/godot_run.py edit <game> "
-                "<script.gd>`. The .uid and .import files of new scripts and pictures come with `python "
+                "<script.gd>`. The .uid and .import files of scripts and pictures come and go with `python "
                 "tools/godot_run.py sync <game>`." % p.name)
 
     games, studios = holding(p, "game.json"), studios_above(p)

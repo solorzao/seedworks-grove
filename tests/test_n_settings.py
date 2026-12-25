@@ -13,14 +13,17 @@ throwaway studio. It is not tried again here: each run costs money.
   conversation from ending. That is why the command that writes the record ends in `; exit 0`.
 - A hook's command runs in sh, on Windows in the one that comes with Git, and in PowerShell where that is missing.
   For PowerShell the program turns ${CLAUDE_PROJECT_DIR} into ${env:CLAUDE_PROJECT_DIR}, and it knows only the form
-  with the braces. `python`, the quotes, `;` and `exit` mean the same in both.
+  with the braces. `python`, the quotes, `;` and `exit` mean the same in both. It runs in the folder that the conversation
+  has gone to, while the program itself stays in the one it was started in.
 - The matcher Bash|PowerShell catches the tool Monitor too; its command comes as one of Bash. A call that failed is
   told as PostToolUseFailure and not as PostToolUse.
 - A deny rule for Edit holds for every edit tool and for what a shell command plainly writes, moves, copies or deletes (>, >>,
   tee, sed -i, cp, mv, rm, Set-Content), whatever the case of the letters, and also where no hook runs. For the edit tools
   it speaks before the hook: the agent reads "File is in a directory that is denied by your permission settings", and
-  no control.blocked is written. A scene may be read; `cp` from one is refused as well. A link to a scene is not seen by
-  the rule, but by the hook.
+  no control.blocked is written. For the shell it speaks after the hook: "Permission to use Bash with command ... has been
+  denied". A scene may be read; `cp` from one is refused as well. A link to a scene is not seen by the rule, but by the hook.
+- So nobody, the person's conversation included, takes a script's .uid along when the script is renamed or deleted, or
+  deletes a .godot folder. The script goes alone, and `python tools/godot_run.py sync` does the rest.
 - In a rule * stands for any text, also for blanks. `git -C * diff *` would let `git -C . push origin diff` through. So
   no allow rule has a * anywhere but at its end.
 - A command is taken apart at &&, ; and |, and every part needs its own rule. One with $(...) is asked about.
