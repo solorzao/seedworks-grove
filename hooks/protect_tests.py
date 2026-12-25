@@ -339,9 +339,11 @@ def who_asks(payload):
         role, ticket, game = current_role(), os.environ.get("STUDIO_TICKET") or None, None
         if kind == "builder" or (agent and not ours):
             role = "builder"  # nothing here can say where an unknown agent works, so it gets the fewest rights
-    if role != "builder" or not (agent or ours or os.environ.get("STUDIO_TICKET")):
+    own = (os.environ.get("STUDIO_TICKET") or "").strip()  # what is no ticket's id has no copy, and the message shows it
+    if role != "builder" or not (agent or ours or own):
         return role, ticket, False
-    return role, ticket, "%s-%s" % (game, ticket) if ticket and game not in (None, "studio") else ticket or True
+    own = own or ticket
+    return role, ticket, "%s-%s" % (game, own) if own and game not in (None, "studio") else own or True
 
 
 def in_a_copy(p, mine=True):

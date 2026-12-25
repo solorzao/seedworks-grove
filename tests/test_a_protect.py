@@ -81,10 +81,10 @@ class AgentTests(Base):
             (game / "tests").mkdir(parents=True)
             (game / "game.json").write_text(json.dumps({"slug": "pong"}), encoding="utf-8")
 
-    def write(self, path, agent=None, **env):
+    def write(self, path, agent=None, agent_id="a1", **env):
         payload = {"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {"file_path": str(path)}, "cwd": str(self.root)}
         if agent:
-            payload.update(agent_type=agent, agent_id="a1")
+            payload.update(agent_type=agent, agent_id=agent_id)
         r = self.hook("protect_tests.py", payload, **env)
         return r.stderr.split("]")[0].split("[")[-1] if r.returncode == 2 else r.returncode
 
@@ -100,7 +100,7 @@ class AgentTests(Base):
 
     def test_an_agent_of_another_kind_that_builds_a_ticket_is_the_builder(self):
         self.assertEqual(self.write(self.copy / "tests" / "a.json", "general-purpose"), "C5")
-        self.assertEqual(self.write(self.real / "tests" / "a.json", "general-purpose"), 0)
+        self.assertEqual(self.write(self.real / "tests" / "a.json", "general-purpose", agent_id="a2"), 0)  # one that has no ticket
 
     def test_the_builder_writes_in_the_copy_of_its_ticket_only(self):
         inside = "Assets/Sim/World.cs"
@@ -110,6 +110,17 @@ class AgentTests(Base):
         self.assertEqual(self.write(self.real / inside, "qa"), 0)
         self.assertEqual(self.write(self.root / "notes.md", "builder"), "C12")
         self.assertEqual(self.write(self.tmp / "scratch" / "notes.md", "builder"), 0)  # neither the studio nor a game
+
+    def test_the_builder_keeps_the_ticket_that_it_began_with(self):
+        """It writes in no other copy from then on. Which ticket that is, is for asker to say (tools/factory_common.py)."""
+        import factory_common as fc
+        if not hasattr(fc, "_ticket_kept"):
+            self.skipTest("asker does not write down yet which ticket an agent has")
+        other = self.root / "games" / ".worktrees" / "pong-T-0002" / "games" / "pong"
+        other.mkdir(parents=True)
+        (other / "game.json").write_text(json.dumps({"slug": "pong"}), encoding="utf-8")
+        self.assertEqual([self.write(copy / "a.cs", "builder") for copy in (self.copy, other, self.copy)], [0, "C12", 0])
+        self.assertEqual([self.write(copy / "a.cs", "builder", agent_id="a2") for copy in (other, self.copy)], [0, "C12"])
 
     def test_a_conversation_started_as_an_agent(self):
         """`claude --agent <name>`: the hook is given the kind and no number. The builder is the builder, a name of another's is the person."""
@@ -231,6 +242,16 @@ class CopyTests(InProcess):
                                 ("T-00", ("C12", "C12")), ("0001", ("C12", "C12")), ("nonsense", ("C12", "C12"))):
             with self.subTest(ticket=ticket):
                 self.assertEqual((self.ask(first, STUDIO_TICKET=ticket), self.ask(second, STUDIO_TICKET=ticket)), answers)
+
+    def test_a_ticket_that_is_set_in_an_odd_way(self):
+        """`set STUDIO_TICKET=T-0001 && claude` leaves a blank behind it on Windows. What is no ticket's id has no copy, and is shown."""
+        for ticket, whose, answers in ((" t-0001 ", "pong-t-0001", (None, "C12")), ("T-1", "pong-T-1", ("C12", "C12")), ("  ", False, (None, None))):
+            for path, answer in zip((self.COPY + "games/pong/a.cs", "games/pong/a.cs"), answers):
+                payload = {"tool_name": "Write", "tool_input": {"file_path": str(self.root / path)}, "cwd": str(self.root)}
+                with self.subTest(ticket=ticket, path=path), mock.patch.dict(os.environ, STUDIO_ROLE="builder", STUDIO_TICKET=ticket):
+                    role, _, of_a_ticket = self.mod.who_asks(payload)
+                    self.assertEqual((role, of_a_ticket), ("builder", whose))
+                    self.assertEqual(self.control(path, of_a_ticket=of_a_ticket), answer)
 
     def test_an_agent_that_has_a_ticket_writes_in_the_copy_of_that_one(self):
         """Which ticket and game an agent has is for asker to say (tools/factory_common.py). Every game counts its tickets from T-0001."""
