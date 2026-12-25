@@ -991,19 +991,20 @@ class TestTicketsAndRequests(ViewBase):
         self.assertTrue(any("R-0002" in p for p in got["problems"]))
 
     def test_a_folder_that_is_gone_or_cannot_be_opened_is_not_an_empty_one(self):
-        """The page said "No tickets yet", and that nothing waits. A file in its place stands here for a folder that is locked."""
+        """The page said "No tickets yet", and that nothing waits. What was in it may have waited: a ticket to be built, too.
+        A file in its place stands here for a folder that is locked."""
         self.emit("project.created")
         for name in ("tickets", "requests", "experiments"):
             def said():
                 got = self.build()
                 piece = got["game"]["demo"][name]
-                return piece["list"], [p.split(": ")[0] for p in piece["problems"]], got["games"][0]["unsure"]
+                return piece["list"], [re.sub(r"\[(Errno|WinError) \d+\] .+", "why", p) for p in piece["problems"]], got["games"][0]["unsure"]
             with self.subTest(folder=name):
                 self.assertEqual(said(), ([], [], False))
                 shutil.rmtree(self.game / name)
-                self.assertEqual(said(), ([], ["the folder %s of this game cannot be opened" % name], name != "tickets"))
+                self.assertEqual(said(), ([], ["the folder %s of this game cannot be opened: why" % name], True))
                 (self.game / name).write_text("", encoding="utf-8")
-                self.assertEqual(said(), ([], ["the folder %s of this game cannot be opened" % name], name != "tickets"))
+                self.assertEqual(said(), ([], ["the folder %s of this game cannot be opened: why" % name], True))
                 (self.game / name).unlink()
                 (self.game / name).mkdir()
 
@@ -1357,7 +1358,8 @@ class TestWaiting(ViewBase):
         self.experiment("E-0001", "ran", shortlist=["zz"])
         self.assertEqual(marked(), [(1, True)])
         self.path("R-0001").write_text("{", encoding="utf-8")
-        self.gate("concept", "kill")  # a stopped game asks for neither of the two
+        shutil.rmtree(self.game / "tickets")
+        self.gate("concept", "kill")  # a stopped game asks for none of them
         self.assertEqual(marked(), [(0, False)])
         self.events.write_bytes(self.events.read_bytes().partition(b"\n")[2])  # without the line that says when the game was made
         self.assertEqual(marked(), [(0, True)])  # a gate that was asked for again may be missing too
