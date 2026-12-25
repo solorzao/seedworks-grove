@@ -16,9 +16,9 @@ the map of what a game needs; the dashboard.
 
 **Not here yet:** a game that was built with it from the idea to the end. A finished program to give to
 somebody else: today you play a game from this folder. The last look of the dashboard: three drafts of
-the page wait for your choice. And nobody has used the studio on Windows yet. It was built on Linux.
-GitHub runs its tests on a Windows machine after every change; the tab Actions of the repository says
-how that went.
+the page wait for your choice. And nobody has played on Windows yet. The studio was built on Linux. After a
+change GitHub runs its tests and the checks of Pong on a Windows machine, without a window. At the first run
+Pong passed them all, and 339 of 340 tests passed. The tab Actions of the repository says how the last run went.
 
 ## What you need
 

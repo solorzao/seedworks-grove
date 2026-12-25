@@ -54,7 +54,7 @@ was written and tested for C# 9.
 | `tools/godot_long_run.cs` | none | Plays the game while .NET cleans up its memory without pause. Used by `crashes`. |
 | `tools/godot_names.py`, `tools/godot_names.cs` | none | Reads the built game and finds every place that makes one of Godot's names while it runs (fault 2 below). |
 | `hooks/shell_guard.py` | none | Reads a shell command before it runs. In Studio what an agent writes in the shell goes past the guards. |
-| `tests/side_by_side.py`, `.github/workflows/windows.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on a Windows machine after a push to `main`, with every check of the template and `crashes`. |
+| `tests/side_by_side.py`, `.github/workflows/windows.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on a Windows machine after a push to `main` that changes more than words, with every check of the template and `crashes`. That uses minutes of the owner's GitHub account, to which the owner said yes on 2026-12-25. |
 | `docs/layout.md` | part of `PLAN.md` | Every folder, event, stage and environment variable. A test holds it against the code. |
 | `CLAUDE.md` | none | What the conversation with the person has to know. |
 | `SimTests/.gdignore`, `tests/.gdignore` | none | Empty files. They keep Godot out of the folders that are not the game. |
@@ -87,8 +87,10 @@ was written and tested for C# 9.
 - A game that is drawn in one `_Draw` can have shadows too: a `PointLight2D` with `ShadowEnabled`, a
   `LightOccluder2D` for each thing that casts one, and a `CanvasModulate` that darkens the rest. On a field
   that is almost black they hardly show. A thing whose outline runs clockwise from the top left lies in its
-  own shadow, unless `OccluderPolygon2D.CullMode` is `CounterClockwise`.
-- Stretching a window's content makes the picture larger or smaller. What was drawn outside stays outside.
+  own shadow, unless `OccluderPolygon2D.CullMode` is `CounterClockwise`. Such a shadow is a strip that gets wider up
+  to the edge of the light, as behind a tall post. The light's `Height` does not change it.
+- A window that stretches its content shows what lies within `ContentScaleSize`, larger or smaller, whatever size the
+  window has. So that size has to hold the whole picture and a margin. What is drawn outside it stays cut off.
 - The first frame can be long: up to 8 steps of the simulation run in it.
 - Godot names the folder for a player's data after the game's title, so every run of a game leaves such a
   folder on that computer. On Linux a title of more than 255 bytes cannot be started.
@@ -108,14 +110,16 @@ Then run every check, and `python tools/godot_run.py crashes templates/godot-gam
 
 `crashes` starts Godot 30 times in each of four ways: the boot test, a long run while .NET cleans up its
 memory, an import as the checks do it, and an import with the C# project in place, which the studio never
-does (fault 1). On Linux, on 2026-12-25, all 120 starts were sound. Both open reports below name Windows 11.
-A Windows machine of GitHub's does 10 of each after a push to `main` (`.github/workflows/windows.yml`); what
-it shows belongs here.
+does (fault 1). On Linux, on 2026-12-25, all 120 starts were sound.
+A Windows machine of GitHub's does 10 of each after a push to `main` (`.github/workflows/windows.yml`). At its
+first run, on the same day, all 40 were sound. Both open reports below name Windows 11; that machine is Windows
+Server 2025, which is of the same generation.
 
 **1. The editor mode can crash on Windows when it finds a C# project**
 ([126525](https://github.com/godotengine/godot/issues/126525), open). An import uses the editor mode.
 The checks put `Game.csproj` aside while they import, and build with `dotnet`. Nothing is lost by
-that: a test picture was imported and every script got its id. On Linux we never saw this crash.
+that: a test picture was imported and every script got its id. We never saw this crash, not in 30 imports
+with the C# project in place on Linux, nor in 10 on that Windows machine.
 What is left: opening the editor on Windows, which a person may do and the studio never does.
 
 **2. A game that makes Godot names while it runs can crash or freeze**
@@ -159,6 +163,8 @@ program stood in for one:
 
 ## Not here yet
 
-- The studio in use on Windows. Everything above was seen on Linux.
+- The studio in use on a person's Windows computer. GitHub's Windows machine opens no window. At its first run
+  the template passed every check there, and 339 of 340 tests passed; the last one asked too much of a busy
+  machine. Where nothing else is said, everything above was seen on Linux.
 - A finished program to give to other people (see above).
 - The approved one-page design. It is on the owner's computer and has to be added from there.

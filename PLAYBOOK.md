@@ -76,7 +76,7 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 - Project / ticket: `templates/godot-game`, none
 - What happened: an open report about Godot 4.8.0 on Windows: the editor mode can crash when it finds a
   C# project. An import uses that mode, and so would every check. We never saw it: 120 of 120 starts on
-  Linux were sound. What a Windows machine shows belongs in `docs/engine-seams.md`.
+  Linux were sound, and 40 of 40 on a Windows machine of GitHub's.
 - Why it got through: it did not. It was read before the checks were built on it.
 - Change made: `tools/godot_run.py` puts `Game.csproj` aside while Godot imports, and builds with `dotnet`.
   `python tools/godot_run.py crashes <game>` counts the crashes on the machine at hand.
