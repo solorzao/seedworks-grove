@@ -1121,7 +1121,11 @@ class ProjectFactsTests(TempFolder):
         (self.tmp / "game.json").write_text(json.dumps({"godot_version": wanted}), encoding="utf-8")
         (self.tmp / "Game.csproj").write_text(f'<Project Sdk="Godot.NET.Sdk/{sdk}">\n</Project>\n', encoding="utf-8")
         (self.tmp / "project.godot").write_text(f"[application]\n\nconfig/features=PackedStringArray({features})\n", encoding="utf-8")
-        return project_facts.drift(self.tmp)
+        return self.said()
+
+    def said(self):
+        """What differs, without what to do about it, which tests/test_f_project_facts.py holds."""
+        return [line.split(": ")[0] for line in project_facts.drift(self.tmp)]
 
     def test_they_agree(self):
         self.assertEqual(self.drift(), [])
@@ -1137,9 +1141,9 @@ class ProjectFactsTests(TempFolder):
         self.drift()
         (self.tmp / "Game.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk">\n</Project>\n', encoding="utf-8")
         (self.tmp / "project.godot").unlink()
-        self.assertEqual(project_facts.drift(self.tmp), ["Game.csproj does not name a version of Godot.NET.Sdk", "project.godot cannot be read"])
+        self.assertEqual(self.said(), ["Game.csproj does not name a version of Godot.NET.Sdk", "project.godot is not there"])
         (self.tmp / "Game.csproj").unlink()
-        self.assertIn("Game.csproj cannot be read", project_facts.drift(self.tmp))
+        self.assertIn("Game.csproj cannot be read", self.said())
 
     def test_a_broken_game_json_is_left_to_its_own_check(self):
         for text in ("", "{", "[]", "{}", '{"godot_version": 4}', '{"godot_version": "4.8"}'):
@@ -1153,7 +1157,8 @@ class ProjectFactsTests(TempFolder):
         (game / "Game.csproj").write_text(text.replace("Sdk/4.8.0", "Sdk/4.7.2"), encoding="utf-8")
         r = checks.Runner(game)
         r.dotnet = None
-        self.assertEqual(checks.check_c7(r), ("fail", "Game.csproj is for Godot 4.7.2, game.json says 4.8.0"))
+        status, detail = checks.check_c7(r)
+        self.assertEqual((status, detail.split(": ")[0]), ("fail", "Game.csproj is for Godot 4.7.2, game.json says 4.8.0"))
 
 
 class CommandTests(TempFolder):

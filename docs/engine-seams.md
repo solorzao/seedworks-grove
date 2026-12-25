@@ -85,17 +85,26 @@ was written and tested for C# 9.
   change one.
 - A script that changes a scene opens it with `PackedScene.GEN_EDIT_STATE_MAIN`. Otherwise the scenes inside it
   are copied into it and no longer follow their own files.
-- Where an `override.cfg` lies, Godot writes its settings into `project.godot` at the next save. Where a
-  `project.binary` lies, it reads that one and not `project.godot`. The studio makes neither, and C8 `--godot`
-  fails on the second.
+- Where an `override.cfg` lies, it wins over `project.godot`, and Godot writes its settings into that file at the next
+  save. Where a `project.binary` lies, Godot reads that one and not `project.godot`. The studio makes neither, C7 reads
+  the first along, and C8 `--godot` fails on the second.
+- One word without quotes in `project.godot`, such as `config/name=Pong`, makes Godot give up on the whole file. The
+  game then runs without its name and its settings, and the exit code is 0. C7 refuses the same files.
 - An error in GDScript ends the function it happens in and not the program. When `quit()` stands further down,
   Godot runs on for ever. So `edit` ends a script soon after its first error.
 - When `project.godot` names no renderer, it is Forward+.
 - A game that is drawn in one `_Draw` can have shadows too: a `PointLight2D` with `ShadowEnabled`, a
   `LightOccluder2D` for each thing that casts one, and a `CanvasModulate` that darkens the rest. On a field
   that is almost black they hardly show. A thing whose outline runs clockwise from the top left lies in its
-  own shadow, unless `OccluderPolygon2D.CullMode` is `CounterClockwise`. Such a shadow is a strip that gets wider up
-  to the edge of the light, as behind a tall post. The light's `Height` does not change it.
+  own shadow, unless `OccluderPolygon2D.CullMode` is `CounterClockwise` for a lamp, or `Clockwise` for a sun
+  (`DirectionalLight2D`). A lamp's shadow is a strip that gets wider up to the edge of the light, as behind a tall post.
+  The light's `Height` does not change it.
+- What each technique needs before anything can be seen, and in which renderer it works, stands with the technique in
+  `catalog/godot/`. Each was tried on Linux, those with light in all three renderers, but without a graphics card.
+- A `Tween` wants the name of a property in Godot's own spelling, `offset_transform_scale`. With the name as C# writes
+  it, it prints an error and changes nothing.
+- Baked light lies in three files, `.lmbake`, `.exr` and `.exr.import`. When the last one is lost, `sync` makes an ordinary
+  picture of the second, and the light is gone. So get it back from git, or bake again.
 - A window that stretches its content shows what lies within `ContentScaleSize`, larger or smaller, whatever size the
   window has. So that size has to hold the whole picture and a margin. What is drawn outside it stays cut off.
 - The first frame can be long: up to 8 steps of the simulation run in it.
