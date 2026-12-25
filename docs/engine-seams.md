@@ -54,6 +54,7 @@ was written and tested for C# 9.
 | `tools/godot_long_run.cs` | none | Plays the game while .NET cleans up its memory without pause. Used by `crashes`. |
 | `tools/godot_names.py`, `tools/godot_names.cs` | none | Reads the built game and finds every place that makes one of Godot's names while it runs (fault 2 below). |
 | `hooks/shell_guard.py` | none | Reads a shell command before it runs. In Studio what an agent writes in the shell goes past the guards. |
+| `tests/side_by_side.py`, `.github/workflows/windows.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on a Windows machine after a push to `main`, with every check of the template and `crashes`. |
 | `docs/layout.md` | part of `PLAN.md` | Every folder, event, stage and environment variable. A test holds it against the code. |
 | `CLAUDE.md` | none | What the conversation with the person has to know. |
 | `SimTests/.gdignore`, `tests/.gdignore` | none | Empty files. They keep Godot out of the folders that are not the game. |
