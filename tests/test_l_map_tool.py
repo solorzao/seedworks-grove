@@ -22,7 +22,7 @@ sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
 from studio_case import Base  # noqa: E402
-from test_l_map_words import waits_for  # noqa: E402
+from test_l_map_words import EXAMPLE, waits_for  # noqa: E402
 import catalog_schema  # noqa: E402
 import game_map  # noqa: E402
 import map_schema  # noqa: E402
@@ -1072,9 +1072,6 @@ class InsideTheStudioTests(Base):
         self.assertEqual(self.tool(self.root, "--as", "qa", *mark), (0, "idea: needed\n", ""))
         self.assertEqual([(e["type"], e["actor"]) for e in game_map.fc.read_events_raw()],
                          [("control.blocked", "builder"), ("map.created", "qa"), ("map.marked", "qa")])
-
-
-EXAMPLE = REPO / ".claude" / "skills" / "walk-the-map" / "examples" / "falling-blocks-first-map.md"
 
 
 @waits_for(REPO / "tools" / "request.py")
