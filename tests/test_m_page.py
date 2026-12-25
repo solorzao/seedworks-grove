@@ -461,7 +461,7 @@ class TestPageFile(unittest.TestCase):
     def test_the_biggest_words_say_what_the_persons_move_is(self):
         """They said that nothing needs a yes or no while a ticket, a plan or a playtest waited."""
         standing = self.made("standing")
-        said = ['say("build", (games) => ["For a while nothing was heard of an agent on ", games, ". Perhaps it waits for your answer in Claude Code."], (m) => m.lost)',
+        said = ['silent.length ? ["For a while nothing was heard of an agent on ", namesOf(silent), ". Perhaps it waits for your answer in Claude Code."] : null',
                 'say("blocked", (games, n) => [n === 1 ? "A ticket is" : n + " tickets are", " blocked in ", games, "."])',
                 'say("plan", (games, n) => n === 1 ? ["The plan of an experiment in ", games, " waits for your yes."] : [n + " plans in ", games, " wait for your yes."])',
                 'say("run", (games, n) => n === 1 ? ["An experiment in ", games, " was approved, but it did not run."] : [n + " experiments in ", games, " were approved, but they did not run."])',
@@ -476,6 +476,19 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('words = asText(standing().head) + ".";', self.made("readOut"))
         self.assertIn('if (said !== null && said !== words) byId("live").textContent = words;', self.made("readOut"))
         self.assertIn("|| moves().filter((m) => !m.quiet).map((m) => gameOf(m.slug))[0]", self.made("choose"))
+
+    def test_an_agent_that_fell_silent_is_told_also_when_it_has_no_ticket(self):
+        """The tech lead with the plan, or the producer with the brief of a gate, waited for an answer in Claude Code. After a quarter of an
+        hour the page said "no agent on this computer is at work", and offered in yellow to have the same thing begun once more."""
+        self.assertIn("\n  const silent = studio.games.filter((x) => !x.stopped && quietSince(x.slug)).map((x) => x.slug);\n", self.made("standing"))
+        # Its window was closed, and a second one has written the plan by now. The first still counts for six hours, and nobody waits there
+        self.assertIn('return last && s && !begun(slug).length && s.recent.some((e) => e.ts > last && who(e) !== "You") ? "" : last;', self.made("quietSince"))
+        self.assertIn("busy = underWay(slug), lost = quietSince(slug), ", self.made("buildStop"))  # two tickets of a plan are written, and none is begun
+        step = self.made("nextStep")
+        self.assertIn('lost = s && !s.stopped ? quietSince(g.slug) : "";', step)
+        self.assertIn('more: lost ? [el("p", "", "Nothing was heard of an agent here since " + when(lost) + ". Look into Claude Code first: perhaps it waits for your answer."), more] : more, ', step)  # above every button that would begin the same thing
+        self.assertIn(' go = busy || lost ? "btn" : "btn go";', step)
+        self.assertIn('  if (!left && lost) return "Nothing was heard of an agent here since " + when(lost) + ". Perhaps it waits for your answer in Claude Code. " + toBuild(more) + ".";\n', self.made("waiting"))
 
     def test_the_grove_says_what_waits_in_a_game(self):
         hint, fronts = self.made("hint"), self.made("fronts")
@@ -1023,8 +1036,15 @@ class TestPageFile(unittest.TestCase):
         """The server reads the news out of the games' files. From a game that cannot be read there are none, whatever happened in it."""
         news = self.section("news")
         self.assertIn("hurt: allDamaged().length > 0, ", news)
-        self.assertIn(': el("p", "small", d.hurt ? "Something is damaged, so there may be news that this page cannot show." : "Nothing that you need to know."),', news)
+        self.assertIn(': d.hurt ? "Something is damaged, so there may be news that this page cannot show." : "Nothing that you need to know."),', news)
         self.assertEqual(self.page.count('"Nothing that you need to know."'), 1)
+
+    def test_a_server_that_does_not_answer_is_not_told_as_no_news(self):
+        """It was gone for a day. Under "Not connected" stood "While you were away: nothing that you need to know"."""
+        news = self.section("news")
+        self.assertIn("gone: !live && !list.length, ", news)
+        self.assertIn(': el("p", "small", d.gone ? "Not connected, so there may be news that this page cannot show."\n', news)
+        self.assertIn("\n  } catch (e) { live = false; }\n  try {\n    if (studio) { choose(); render(); }", self.page)  # so this is drawn without an answer too
 
     def test_the_news_say_what_happened_where_and_when(self):
         news, kinds, checks = self.section("news"), self.page.split("\nconst NEWS = {\n")[1].split("\n};")[0], self.made("checkNews")

@@ -1103,8 +1103,13 @@ const atWork = (slug) => agentsOn(slug).some((a) => !a.quiet);
    agents nobody is at work, and before a ticket goes into the game it is checked for minutes. */
 const goingOn = (slug) => (gameOf(slug) || {}).going_on || "";
 const underWay = (slug) => atWork(slug) || goingOn(slug) !== "";
-/* When an agent on the game was heard of last, or "" while the work goes on, and when there was none. */
-const quietSince = (slug) => underWay(slug) ? "" : agentsOn(slug).map((a) => a.last || "").sort().pop() || "";
+/* When an agent on the game was heard of last, or "" while the work goes on, and when there was none. It need not have a
+   ticket: it writes the plan, or the brief of a gate. Then it counts until something else is done in the game: somebody
+   has gone on by then, and the silent one was cut off. */
+function quietSince(slug) {
+  const last = underWay(slug) ? "" : agentsOn(slug).map((a) => a.last || "").sort().pop() || "", s = stateOf(slug);
+  return last && s && !begun(slug).length && s.recent.some((e) => e.ts > last && who(e) !== "You") ? "" : last;
+}
 /* Tickets that wait to be built. None starts by itself, so the page says how to go on. Agents and checks are known on
    their own computer only (.studio/trace.jsonl is not in git), so the page says that. One to play is never among them:
    that is the person's own to do, and /build does not build it. While the work on the game goes on, what is ready may be
@@ -1471,8 +1476,9 @@ function standing() {
   /* One sentence for each kind of thing that is the person's move without a number, in the order of the path. An agent
      that was not heard of comes first: perhaps it waits for an answer. */
   const say = (kind, words, which) => { const some = movesOf(kind).filter(which || ((m) => !m.quiet)); return some.length ? words(namesOf(some.map((m) => m.slug)), some.reduce((n, m) => n + (m.tickets || [m]).length, 0)) : null; };
+  const silent = studio.games.filter((x) => !x.stopped && quietSince(x.slug)).map((x) => x.slug);
   const [one, two, more] = [
-    say("build", (games) => ["For a while nothing was heard of an agent on ", games, ". Perhaps it waits for your answer in Claude Code."], (m) => m.lost),
+    silent.length ? ["For a while nothing was heard of an agent on ", namesOf(silent), ". Perhaps it waits for your answer in Claude Code."] : null,
     say("blocked", (games, n) => [n === 1 ? "A ticket is" : n + " tickets are", " blocked in ", games, "."]),
     say("plan", (games, n) => n === 1 ? ["The plan of an experiment in ", games, " waits for your yes."] : [n + " plans in ", games, " wait for your yes."]),
     say("run", (games, n) => n === 1 ? ["An experiment in ", games, " was approved, but it did not run."] : [n + " experiments in ", games, " were approved, but they did not run."]),
@@ -2079,7 +2085,7 @@ const toBuild = (n) => plural(n, "ticket") + (n === 1 ? " waits" : " wait") + " 
 function buildStop(slug) {
   const s = stateOf(slug), left = s ? begun(slug) : [], tickets = s ? [...left, ...unstarted(slug)] : [];
   if (!tickets.length) return null;
-  const list = tickets.map((id) => s.tickets.list.find((t) => t.id === id)), g = gameOf(slug), busy = underWay(slug), lost = left.length ? quietSince(slug) : "", [asks, titles] = wishesOf(s, list);
+  const list = tickets.map((id) => s.tickets.list.find((t) => t.id === id)), g = gameOf(slug), busy = underWay(slug), lost = quietSince(slug), [asks, titles] = wishesOf(s, list);
   const rows = list.map((t) => [t.id, t.title || "(no title)", left.length < list.length && left.includes(t.id) ? "begun" : ""]);
   const later = playtests(slug).filter(([, rest]) => rest.length && rest.every((t) => tickets.includes(t.id))).map(([t]) => t.id);  // what is blocked or already being built is not on this card
   /* The first ones come with the plan, and nothing records the person's yes to it: they give it in Claude Code (step 8 in .claude/commands/gate.md). */
@@ -2378,11 +2384,12 @@ const LEFT_TO_DO = ["not started", "in progress", "work finished"];  // as in th
    its gate waits, and that does too; or somebody is at work who may be writing the plan, or the brief for the gate, and
    a second one would be in their way. on: the part of the map that is suggested, when it is one. */
 function nextStep() {
-  const s = state(), g = game(), say = (lead, what, why, go, more, ...acts) => ({ lead, what, why, go, more, acts: acts.filter(Boolean) });
+  const s = state(), g = game(), lost = s && !s.stopped ? quietSince(g.slug) : "";  // one that fell silent may be at this very step
+  const say = (lead, what, why, go, more, ...acts) => ({ lead, what, why, go, more: lost ? [el("p", "", "Nothing was heard of an agent here since " + when(lost) + ". Look into Claude Code first: perhaps it waits for your answer."), more] : more, acts: acts.filter(Boolean) });
   if (!g) return listBroken() ? null : say("", "Start your first game", "", "Look", el("p", "", "You say what it is called. The studio makes the folder and a map of what a small game needs."), commandButton("btn go", "next/new-game", "Start a new game", "new-game"));
   if (!s || s.problems.length || s.map.problems.length) return null;  // without its history every stage would be open again
   const slug = g.slug, stage = s.stage_now, n = stageNumber(stage), { map } = s;
-  const busy = underWay(slug) || working().some((a) => !gameOf(a.project)), go = busy ? "btn" : "btn go";  // for its first moments nobody knows which game an agent is at, and it may be this one
+  const busy = underWay(slug) || working().some((a) => !gameOf(a.project)), go = busy || lost ? "btn" : "btn go";  // for its first moments nobody knows which game an agent is at, and it may be this one
   const whole = button("link", "next/whole", (e) => showWholeMap(e.currentTarget), "See the whole map");
   if (s.stopped) return say("Stopped", stoppedBy() === "human" ? "You stopped this game" : "This game is stopped", "The gate of stage " + n + " was decided with a stop. Everything is kept.", "Look",
     el("p", "", "If you change your mind, ask for this gate again."), commandButton("btn", "next/again", "Ask for the gate again", "gate", slug, stage));
@@ -2517,11 +2524,12 @@ section("news", () => {
   /* The server hands over the newest lines of the log alone. Where they do not reach back to the last visit, nobody can say here how many there were. */
   const told = new Set(list.flatMap((x) => x.some.map((one) => one.ts))), oldest = studio.recent.at(-1);
   const steps = oldest && oldest.ts <= since ? studio.recent.filter((e) => e.ts > since && who(e) !== "You" && !told.has(e.ts)).length : 0;
-  return { since: when(since), first: firstLook, hurt: allDamaged().length > 0, steps, more: list.length - MOST_NEWS, list: list.slice(0, MOST_NEWS).map((x) => [...x.told, (gameOf(x.slug) || { title: x.slug }).title, when(x.ts)]) };
+  return { since: when(since), first: firstLook, gone: !live && !list.length, hurt: allDamaged().length > 0, steps, more: list.length - MOST_NEWS, list: list.slice(0, MOST_NEWS).map((x) => [...x.told, (gameOf(x.slug) || { title: x.slug }).title, when(x.ts)]) };
 }, (d) => [
   el("header", "", heading("news", d.first ? "Since yesterday" : "While you were away"), d.first || !d.since ? null : el("span", "aside num", "since " + d.since)),
   d.list.length ? el("ul", "", d.list.map(([cls, what, text, title, at]) => el("li", cls, cls === "i-play" ? icon(cls, 18) : el("span", "box" + (cls === "bad" ? " no" : cls ? "" : " open"), cls ? icon(cls === "bad" ? "i-cross" : "i-check", 12) : null),
-    el("div", "", el("b", "", what), text ? el("p", "f clamp", text) : null, el("small", "f", own(short(title)), at ? ", " + at : ""))))) : el("p", "small", d.hurt ? "Something is damaged, so there may be news that this page cannot show." : "Nothing that you need to know."),
+    el("div", "", el("b", "", what), text ? el("p", "f clamp", text) : null, el("small", "f", own(short(title)), at ? ", " + at : ""))))) : el("p", "small", d.gone ? "Not connected, so there may be news that this page cannot show."
+    : d.hurt ? "Something is damaged, so there may be news that this page cannot show." : "Nothing that you need to know."),
   d.more > 0 ? el("p", "small", "And " + plural(d.more, "more thing") + ".") : null,
   button("link small", "news/all", (e) => { everyGame = true; openDrawer(e.currentTarget, selected, "activity"); }, d.steps ? "And " + plural(d.steps, "small step") : "See all that happened"),
 ]);
@@ -2714,6 +2722,7 @@ section("map", () => {
 /* left: begun, and nobody goes on with them. more: not begun yet. lost: when an agent on the game was heard of last. */
 function waiting(left, more, lost) {
   const n = left + more;
+  if (!left && lost) return "Nothing was heard of an agent here since " + when(lost) + ". Perhaps it waits for your answer in Claude Code. " + toBuild(more) + ".";
   if (left && lost) return plural(left, "ticket") + (left === 1 ? " was" : " were") + " begun, and nothing was heard of an agent here since " + when(lost)
     + ". Perhaps it waits for your answer in Claude Code. If that window was closed, nobody goes on with " + (left === 1 ? "it." : "them.") + (more ? " " + more + " more " + (more === 1 ? "waits." : "wait.") : "");
   return (left ? plural(left, "ticket") + (left === 1 ? " was" : " were") + " begun and left" + (more ? ", and " + more + " more " + (more === 1 ? "waits" : "wait") : "") : plural(more, "ticket") + (more === 1 ? " waits" : " wait")) + ", and no agent on this computer is working on " + (n === 1 ? "it." : "them.");
