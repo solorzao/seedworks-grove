@@ -36,6 +36,9 @@ import time
 import uuid
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory_common  # noqa: E402,F401  (it takes the `--as <role>` that a hook puts into an agent's command)
+
 PROJECT = "Game.csproj"  # the same in every game; project.godot names it as its assembly
 SCENE = "Assets/Scenes/Boot.tscn"
 BOOT_TEST = "res://Assets/Tests/BootTest.cs"
