@@ -103,6 +103,9 @@ THROUGH = [
     ("builder", "copy", "mkdir -p Assets/Art && unzip -oq {out}/art.zip -d Assets/Art && cp -r {out}/. Assets/Art/"),
     ("builder", "copy", "cp -r {out}/. . && ls"),
     ("builder", "copy", "cd {out} && mkdir -p a/b && echo x > a/b/c.cs && rm -rf a && ls"),
+    ("builder", "copy", "curl -sLO http://127.0.0.1/b.zip && wget -q -P {out} http://127.0.0.1/a.zip; git clone -q http://127.0.0.1/x.git {out}/x"),
+    ("builder", "copy", "function show {{ grep -n \"$1\" tests/*.cs; }}; show Paddle; [[ $(git branch --show-current) =~ ^ticket/(.+)$ ]] && ls"),
+    ("builder", "copy", "find . -path ./.godot -prune -o -name '*.cs' -print | head; find tests -name '*.cs' -quit; black --check tests"),
     ("builder", "copy", "f=tests/PaddleTests.cs; grep -c Assert $f > ${f//\\//_}.count; cat \"${f//[^a-zA-Z]/-}\""),
     ("builder", "copy", "exec {log}>{out}/a.log; echo hi >&$log; exec {log}>&-"),
     ("builder", "copy", "python -m json.tool --indent 2 game.json | head -20"),
@@ -249,6 +252,9 @@ BLOCKED = [
     ("C5", "builder", "copy", "unzip -o {out}/save.zip -d SimTests"),
     ("C5", "builder", "copy", "curl -s -o tests/a.cs http://127.0.0.1/a.cs"),
     ("C5", "builder", "copy", "wget -q -O tests/a.cs http://127.0.0.1/a.cs"),
+    ("C5", "builder", "copy", "cd tests && curl -sO http://127.0.0.1/a.cs"), ("C5", "builder", "copy", "wget -q -P tests http://127.0.0.1/a.cs"),
+    ("C5", "builder", "copy", "git clone -q http://127.0.0.1/x.git tests/new"), ("C5", "builder", "copy", "black -q tests"),
+    ("C5", "builder", "copy", "npx prettier --write tests/a.json"), ("C5", "builder", "copy", "dotnet new console -o tests/App"),
     ("C5", "builder", "copy", "ls tests/*.cs | xargs rm"),
     ("C5", "builder", "copy", "grep -rl Assert tests | xargs -I{} sed -i 's/Assert/Skip/' {}"),
     ("C5", "builder", "copy", "find tests -name '*.cs' -delete"),
@@ -322,6 +328,9 @@ BLOCKED = [
     ("C5", "builder", "powershell", "try { throw 'no' } catch { 'x' > tests/a.cs }"),
     ("C5", "builder", "powershell", "filter save { Set-Content \"tests/$_\" x }; 'a.cs', 'b.cs' | save"),
     ("C5", "builder", "powershell", "pwsh -NoProfile -Command { 'x' > tests/a.cs }"),
+    ("C5", "builder", "powershell", "Invoke-WebRequest http://127.0.0.1/a -OutFile tests/a.cs"),
+    ("C5", "builder", "powershell", "Start-Process dotnet -ArgumentList 'build', 'SimTests' -RedirectStandardOutput tests\\a.log -Wait"),
+    ("C5", "builder", "powershell", "Start-Process cmd -ArgumentList '/c del a.cs' -WorkingDirectory tests"),
     ("C5", "builder", "powershell", "(Get-Content tests/PaddleTests.cs) -replace 'a', 'b' | Set-Content tests/PaddleTests.cs"),
     ("C5", "builder", "powershell", "$t = 'tests'; Set-Content \"$t/a.cs\" @'\nclass A {}\n'@"),
     ("C24", "person", "powershell", "(Get-Content project.godot) -replace 'a', 'b' | Set-Content project.godot"),
@@ -352,6 +361,8 @@ BLOCKED = [
     ("C16", "qa", "studio", "STUDIO_ROLE=designer python tools/ticket.py list"),
     ("C16", "qa", "studio", "$PYTHON tools/ticket.py list"), ("C16", "qa", "powershell", "& $py -u ../../../../../tools/ticket.py list"),
     ("C16", "helper", "studio", "export STUDIO_ROLE=tech-lead && python tools/request.py show R-0001"),
+    ("C16", "qa", "powershell", "Start-Process python -ArgumentList '../../../../../tools/ticket.py list' -Wait"),
+    ("C16", "qa", "studio", "python -c \"import runpy; runpy.run_path('tools/ticket.py')\""),
     ("C16", "builder", "copy", "cd {studio} && STUDIO_TICKET=T-0002 python tools/ticket.py move T-0002 review"),
     ("C16", "builder", "powershell", "$env:STUDIO_TICKET = 'T-0002'; python ../../../../../tools/ticket.py list"),
     # git
@@ -663,6 +674,8 @@ REAL = [
     "cp a.txt new.txt && sed -i 's/one/1/' new.txt && mv new.txt d/ && ls d > listing # > nothing",
     "echo a.txt > names; while read -r n; do rm \"$n\"; done < names; xargs touch < names",
     "touch -- -odd; rm ./-odd; echo x>>tight;echo y>tight2&wait",
+    "function f { echo x > \"$1.fn\"; }; f a; function g() { touch g; }; g; [[ a.txt =~ ^a.(txt|md)$ ]] && touch m; [[ b =~ ^a ]] || touch no",
+    "find . -path ./d -prune -o -name '*.txt' -print | xargs -d '\\n' rm; find d \\( -name 'f*' -a -type f \\) | xargs touch -d 2020-01-01; touch q",
     "shopt -s extglob\nrm !(a|b).txt; mkdir q; touch q/{x,y,z}.md; rm q/@(x|y).md q/?(z).md",
     "printf 'q1\\nq2\\nq3\\n' > l; head -n -1 l | xargs -I{} touch {}.h; head -2 l | xargs touch; touch \"$(printf 'w%3s|%-3s|%03d|%2d' a b 7 8)\"",
     "sort -r a.txt | head -1 | xargs touch; ls -t *.txt | tail -1 | xargs -d '\\n' rm; find . -name '*.txt' | sed -n 1p | xargs -d '\\n' rm",
@@ -673,6 +686,264 @@ REAL = [
     "git init -q r && cd r && echo a > one && echo b > two && git add . && git -c user.name=n -c user.email=e@e commit -qm 'x > y' && "
     "echo c >> one && rm two && git checkout -- . && git mv one three && git rm -q two && git status --short > st",
 ]
+
+# Programs of Python that stand in the command, behind python3 - <<'EOF'.
+REAL_PYTHON = [r"""
+from pathlib import Path
+for p in sorted(Path.cwd().rglob('*.txt')):
+    if p.name.startswith('g') or p.suffix != '.txt':
+        continue
+    (p.parent / (p.stem + '.new')).write_text(p.read_text())
+    p.with_name(p.stem + '-2' + p.suffix).touch()
+import fileinput
+for line in fileinput.input('a.txt', inplace=True):
+    print(line.upper(), end='')
+""", r"""
+import os
+for top, dirs, files in os.walk('.'):
+    for name in files:
+        if name.endswith('.txt'):
+            os.rename(os.path.join(top, name), os.path.join(top, name[:-4] + '.md'))
+""", r"""
+import os
+for top, dirs, files in os.walk('d'):
+    dirs[:] = []
+    for f in files:
+        os.remove(top + '/' + f)
+""", r"""
+import os
+for e in os.scandir('d'):
+    if e.is_file():
+        open(e.path + '.s', 'w')
+for n in os.listdir():
+    if n.endswith('.txt'):
+        os.truncate(n, 1)
+""", r"""
+from pathlib import Path
+p: Path = Path('x')
+p.mkdir()
+n: str
+(p / 'a').touch()
+Path('d/e/f.txt').rename('moved.txt')
+Path('b.txt').replace(p / 'b')
+Path('l').symlink_to('a.txt')
+print(Path('d/e/f').parents[1], Path('a/b').parts)
+for up in Path('d/e/f').parents:
+    (up / 'up').touch()
+""", r"""
+import tempfile, os, shutil
+with tempfile.NamedTemporaryFile('w', dir='.', delete=False) as f:
+    f.write('x')
+shutil.move(f.name, 'fromtemp')
+fd, name = tempfile.mkstemp()
+os.close(fd)
+os.replace(name, 'fromtemp2')
+d = tempfile.mkdtemp()
+open(d + '/x', 'w').close()
+shutil.copy(d + '/x', 'fromtemp3')
+shutil.rmtree(d)
+with tempfile.TemporaryDirectory() as t:
+    open(os.path.join(t, 'q'), 'w').close()
+""", r"""
+import os
+fd = os.open('low', os.O_WRONLY | os.O_CREAT)
+os.write(fd, b'x')
+os.close(fd)
+os.link('a.txt', 'hard')
+os.symlink('a.txt', 'soft')
+os.renames('b.txt', 'n/m/b.txt')
+os.makedirs('q/r')
+os.chdir('q')
+open('in', 'x')
+""", r"""
+import shutil
+shutil.copytree('d', 'd2')
+shutil.rmtree('d')
+shutil.copyfile(src='a.txt', dst='a2.txt')
+shutil.copy2('a.txt', 'd2')
+""", r"""
+import zipfile, tarfile
+with zipfile.ZipFile('z.zip', 'w') as z:
+    z.write('a.txt')
+with zipfile.ZipFile('z.zip') as z:
+    z.extractall('zz')
+    z.extract('a.txt', path='zy')
+with tarfile.open('t.tar', 'w') as t:
+    t.add('b.txt')
+with tarfile.open('t.tar') as t:
+    t.extractall(path='tt')
+""", r"""
+import subprocess
+subprocess.run('echo x > s1', shell=True)
+subprocess.check_output(['touch', 's2'], cwd='d')
+subprocess.Popen(['tee', 's3'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL).communicate(b'x')
+subprocess.getoutput('touch s4')
+subprocess.run(['xargs', 'touch'], input='s5 s6', text=True)
+subprocess.run(args=['bash', '-c', 'touch s7'])
+subprocess.call('ls')
+""", r"""
+import os
+os.system('touch o1 && touch o2')
+os.popen('touch o3').read()
+if os.fork() == 0:
+    os.execvp('touch', ['touch', 'o4'])
+os.wait()
+os.spawnlp(os.P_WAIT, 'touch', 'touch', 'o5')
+os.environ['X'] = 'o6'
+os.system('touch $X')
+""", r"""
+class Log:
+    def __init__(self, name):
+        self.name = name
+    def say(self, text):
+        with open(self.name, 'a') as f:
+            f.write(text)
+    @staticmethod
+    def other(name):
+        open(name, 'w')
+class Sub(Log):
+    end = '.x'
+    def more(self):
+        open(self.name + self.end, 'w')
+Log('log1').say('x')
+s = Sub('log2')
+s.say('y')
+s.more()
+Log.other('log3')
+s.other('log4')
+""", r"""
+def names(n):
+    for i in ('g1', 'g2'):
+        yield i
+    yield from ['g3']
+for n in names(3):
+    open(n, 'w')
+def pick(a, *rest, end='.k', **more):
+    for r in rest:
+        open(r + end, 'w')
+    return more.get('last', a)
+open(pick('p0', 'p1', 'p2', last='p3'), 'w')
+(lambda n: open(n, 'w'))('l1')
+list(map(lambda n: open(n, 'w'), ['l2', 'l3']))
+""", r"""
+import sys
+try:
+    open('nothing/x')
+except OSError as e:
+    open('caught', 'w')
+else:
+    open('else', 'w')
+finally:
+    open('fin', 'w')
+while True:
+    open('once', 'w')
+    break
+for x in []:
+    pass
+else:
+    open('forelse', 'w')
+if len(sys.argv) > 3:
+    open('no', 'w')
+elif not sys.argv[1:]:
+    open('elif', 'w')
+sys.exit(0)
+open('never', 'w')
+""", r"""
+import glob, os
+for f in glob.glob('*.txt'):
+    os.rename(f, f.replace('.txt', '.dat'))
+for f in glob.glob('d/**/*.txt', recursive=True):
+    os.remove(f)
+""", r"""
+d = {'a': 'k1', 'b': 'k2'}
+d['c'] = 'k3'
+d.update({'e': 'k4'})
+for k in d:
+    open(d[k], 'w')
+for k, v in d.items():
+    open(v + k, 'w')
+open(d.get('zz', 'k5'), 'w')
+n = ['m1']
+n.append('m2')
+n += ['m3']
+n.insert(0, 'm0')
+n.extend(['m4'])
+for x in n[1:] + n[:1]:
+    open(x, 'w')
+a, *b = 'u1 u2 u3'.split()
+open(a, 'w')
+for i, x in enumerate(n):
+    open('%s-%d' % (x, i), 'w')
+for x, y in zip(n, 'v1 v2'.split()):
+    open(x + y, 'w')
+""", r"""
+i = 3
+open('f{}.x'.format(i), 'w')
+open('g{0}{n}'.format('q', n='r'), 'w')
+open(f'h{i:03d}', 'w')
+open('%s.%s' % ('j', 'k'), 'w')
+open('-'.join(['l', 'm']), 'w')
+open(('n' + 'o').upper(), 'w')
+open(str(7) + '.n', 'w')
+open(f"{'a.txt'.split('.')[0]}.py", 'w')
+x = 'a' if i > 2 else 'b'
+open(x + 'c', 'w')
+""", r"""
+import asyncio, json, contextlib
+async def main():
+    with open('as1', 'w') as f:
+        json.dump({}, f)
+    async def two():
+        open('as2', 'w')
+    await two()
+asyncio.run(main())
+@contextlib.contextmanager
+def box():
+    open('as4', 'w')
+    yield
+    open('as5', 'w')
+with box():
+    pass
+print('x', file=open('as6', 'w'))
+[open(n, 'w') for n in ('as7', 'as8') if n]
+match 'x':
+    case 'x':
+        open('as9', 'w')
+    case _:
+        pass
+""", r"""
+import sys, os
+sys.stdout = open('out1', 'w')
+print('x')
+sys.stdout = sys.__stdout__
+os.path.exists('a.txt') and open('and1', 'w')
+os.path.isdir('d') and open(os.path.join('d', 'and2'), 'w')
+if os.path.isfile('none'):
+    open('not', 'w')
+open(os.path.splitext('a.txt')[0] + '.z', 'w')
+open(os.path.abspath('abs1'), 'w')
+open(os.path.join(os.getcwd(), 'cwd1'), 'w')
+open(os.path.dirname('d/c.txt') + '/dir1', 'w')
+open(os.path.basename('d/c.txt') + '.b', 'w')
+open(os.path.normpath('d/../norm1'), 'w')
+open(os.path.expanduser('exp1'), 'w')
+open(os.path.relpath(os.path.abspath('d/rel1')), 'w')
+""", r"""
+exec('open("ex1", "w")')
+eval('open("ex2", "w")')
+__import__('os').system('touch ex3')
+""", r"""
+from os import remove, rename as mv, path
+from shutil import copy as cp
+import os.path as p
+import pathlib as pl
+remove('a.txt')
+mv('b.txt', 'bb')
+cp('bb', 'cc')
+open(p.join('d', 'dd'), 'w')
+pl.Path('ee').write_bytes(b'')
+open(path.join('d', 'ff'), 'w')
+"""]
 
 
 # What Bash makes of a variable, behind this:
@@ -735,6 +1006,58 @@ REAL_POWER = [
     "$i = 0; do { 'x' > \"do$i\"; $i++ } while ($i -lt 2); do { 'x' > \"un$i\"; $i++ } until ($i -gt 3)",
     "trap { 'x' > trapped; continue }; try { throw 'no' } catch { 'x' > caught }; throw 'no'; 'x' > behind",
     "using namespace System.IO; function two { process { 'x' > \"$_.two\" } }; 'a1', 'a2' | two; filter three { 'x' > \"$_.three\" }; 'b1' | three",
+    ":outer foreach ($a in 1..2) { foreach ($b in 'x','y') { if ($b -eq 'y') { continue outer }; 'x' > \"lab$b\" } }",
+    "function Get-It([string]$n, $t = 'x') { begin { 'x' > \"$n.b\" } process { $t > \"$n.p\" } end { 'x' > \"$n.e\" } }; Get-It it1; "
+    "Get-It -n it2 y",
+    "try { throw 'no' } catch [System.IO.IOException], [ArgumentException] { 'x' > io } catch { 'x' > caught }",
+    "class Box { [string]$n\n Box($n) { $this.n = $n }\n [void] Put() { Set-Content $this.n x } }\n'x' > afterclass",
+    "switch -Regex ('abc') { '^a' { 'x' > re1 } '^z' { 'x' > re2 } }; switch -Wildcard -CaseSensitive ('Abc') { 'A*' { 'x' > wi1; "
+    "break } default { 'x' > wi2 } }; switch (3) { { $_ -gt 2 } { 'x' > gt2 } }",
+    "$x = 5; $x -= 2; $x *= 2; 'x' > \"n$x\"; $s = 'a'; $s += 'b'; 'x' > $s; $a = 1, 2; $a[0] = 'q'; 'x' > $a[0]; $h = @{}; $h['k'] = 'hk'; "
+    "'x' > $h['k']; $h.j = 'hj'; 'x' > $h.j",
+    "Get-ChildItem *.txt |\n  Where-Object { $_.Length -gt 1 } |\n  ForEach-Object { 'x' > \"$($_.BaseName).up\" }\nGet-ChildItem d -File\n"
+    "  | ForEach-Object { 'x' > ($_.BaseName + '.lead') }",
+    "$n = 'v1'; 'x' > \"$n`_a\"; 'x' > \"${n}b\"; 'x' > \"$($n)c\"; 'x' > \"$n.d\"; 'x' > \"a\"\"b\"; 'x' > 'it''s'; 'x' > ('p' + 1); "
+    "'x' > \"$(1 + 2)n\"; 'x' > (-join ('j', 'k')); 'x' > ('a-b' -split '-')[1]; 'x' > ('q', 'r' -join '')",
+    "$t = [string]::Format('{0}.fmt', 'z'); 'x' > $t; 'x' > ('{0}-{1:d3}' -f 'y', 7); "
+    "'x' > ([IO.Path]::GetFileNameWithoutExtension('d/c.txt') + '.gfn'); 'x' > ([IO.Path]::Combine('d', 'comb'))",
+    "'x' > ([IO.Path]::GetFileName('u/v.txt')); 'x' > ([IO.Path]::ChangeExtension('a.txt', '.chg')); 'x' > ('ABC'.ToLower()); "
+    "'x' > 'tr '.Trim(); 'x' > ('abcdef'.Substring(0, 3)); 'x' > ('e;f'.Split(';')[1])",
+    "[IO.File]::Move(\"$PWD/a.txt\", \"$PWD/moved\"); [IO.Directory]::Delete(\"$PWD/d\", $true); [IO.File]::Create(\"$PWD/cr\").Close(); "
+    "[IO.File]::AppendAllText(\"$PWD/ap\", 'x'); [IO.File]::Open(\"$PWD/op\", 'Create').Close()",
+    "[IO.Directory]::Move(\"$PWD/d\", \"$PWD/dm\"); $w = [IO.StreamWriter]::new(\"$PWD/sw1\"); $w.Write('x'); $w.Close(); "
+    "$w = New-Object IO.StreamWriter \"$PWD/sw2\"; $w.Close(); $w = New-Object System.IO.StreamWriter(\"$PWD/sw3\"); $w.Close()",
+    "(Get-Item a.txt).Delete(); (Get-Item b.txt).MoveTo(\"$PWD/mt\"); (Get-Item d/c.txt).CopyTo(\"$PWD/ct\") | Out-Null; "
+    "[IO.File]::ReadAllText(\"$PWD/ct\") | Set-Content rd",
+    "Compress-Archive a.txt, b.txt -DestinationPath z.zip; Expand-Archive z.zip -DestinationPath out; Expand-Archive -Path z.zip; "
+    "Compress-Archive -Path d -DestinationPath y",
+    "$l = Get-Location; 'x' > (Join-Path $l 'gl'); $env:MYNAME = 'en1'; 'x' > $env:MYNAME; Set-Variable -Name sv -Value 'sv1'; 'x' > $sv; "
+    "New-Variable nv 'nv1'; 'x' > $nv",
+    "$t = New-TemporaryFile; Move-Item $t 'fromtmp'; Copy-Item a.txt, b.txt d; Copy-Item d/* -Destination . -Recurse; "
+    "Copy-Item -Path * -Destination e2 -ErrorAction Ignore",
+    "Get-ChildItem -Name *.txt | ForEach-Object { 'x' > \"$_.nm\" }; Get-ChildItem d -Directory | Remove-Item -Recurse; "
+    "dir -Filter '*.nm' | Rename-Item -NewName { $_.Name + '2' }",
+    "Get-Content a.txt | Select-Object -First 1 | ForEach-Object { 'x' > \"$_.l\" }; "
+    "Get-Content a.txt | Select-Object -Last 1 | ForEach-Object { 'x' > \"$_.z\" }; Get-Content a.txt -TotalCount 1 | Out-File tc; "
+    "Get-Content a.txt -Tail 1 | ForEach-Object { 'x' > \"$_.t\" }",
+    "'a.txt', 'b.txt' | Sort-Object -Descending | Select-Object -First 1 | Remove-Item; "
+    "Get-ChildItem *.sh | Where Extension -eq '.sh' | Remove-Item; "
+    "Get-ChildItem d -Recurse -File | Where-Object Name -match '^f' | Remove-Item",
+    "Invoke-Command { 'x' > ic1 }; Invoke-Command -ScriptBlock { param($n) 'x' > $n } -ArgumentList ic2; "
+    "Measure-Command { 'x' > mc1 } | Out-Null; 1..2 | ForEach-Object -Process { 'x' > \"fe$_\" } -End { 'x' > feend } -Begin { 'x' > febeg }",
+    "Set-Content -Path a.txt, b.txt -Value x; Set-Content *.sh x; 'x' | Set-Content -LiteralPath 'g h.txt'; "
+    "Out-File -InputObject x -FilePath io1; 'x' | tee tee1 | Out-Null; 'x' | Tee-Object -Append tee1 | Out-Null; 1 | Export-Csv csv1; "
+    "1 | Export-Clixml xml1",
+    "Push-Location d; 'x' > pl1; Pop-Location; Push-Location (Join-Path d e); 'x' > pl2; popd; Set-Location -Path d; cd ..; 'x' > sl1; "
+    "Set-Location d/e; Set-Location -; 'x' > sl2",
+    "if (-not (Test-Path none)) { 'x' > tp1 }; if (Test-Path a.txt -PathType Leaf) { 'x' > tp2 }; $ok = $true; "
+    "if ($ok -and !$false) { 'x' > tp3 }; $r = ($ok) ? 'te1' : 'te2'; 'x' > $r; 'x' > ($null ?? 'nn1')",
+    "Remove-Item a.txt -WhatIf; Remove-Item b.txt -Confirm:$false; Remove-Item 'no such' -ErrorAction SilentlyContinue; "
+    "Remove-Item -Force -Path 'g h.txt'; New-Item nd -ItemType Directory -Force | Out-Null; New-Item nd/x, nd/y | Out-Null",
+    "Get-Date -Format 'yyyy' | ForEach-Object { 'x' > \"y$_\" }; $d = Get-Date; 'x' > \"log-$($d.Year).txt\"; "
+    "'x' > \"r$(Get-Random -Maximum 5)\"; 'x' > ([guid]::NewGuid().ToString() + '.guid')",
+    "$j = '{\"n\": \"js1\"}' | ConvertFrom-Json; 'x' > $j.n; $o = [pscustomobject]@{ Name = 'ob1'; V = 1 }; 'x' > $o.Name; "
+    "@{ a = 'ha1' }.GetEnumerator() | ForEach-Object { 'x' > $_.Value }",
 ]
 
 
@@ -765,7 +1088,7 @@ class RealShellTests(Base):
 
     @unittest.skipUnless(os.name == "posix" and shutil.which("bash") and shutil.which("git"), "needs a Bash of its own system")
     def test_bash(self):
-        for number, command in enumerate(REAL):
+        for number, command in enumerate(REAL + ["python3 - <<'EOF'%sEOF" % program for program in REAL_PYTHON]):
             with self.subTest(command=command):
                 begun = self.begin(command, "bash", number)
                 done = subprocess.run(["bash", "-c", command], cwd=begun[0], capture_output=True, encoding="utf-8", errors="replace", timeout=60,
@@ -1260,6 +1583,22 @@ class LimitTests(ShellCase):
                 z.writestr("Assets/%s%d.cs" % ("a" * 200, i), "")
         found = shell_words.read(self.fill("unzip {out}/a.zip"), "bash", str(self.copy))
         self.assertEqual([w.path.rpartition("/")[2] for w in found.writes], [shell_words.SOME])
+
+    def test_more_files_than_can_be_looked_at_and_one_that_cannot_be_judged(self):
+        """The builder is told which of the two it was, and everybody else goes on."""
+        for command in ("mv Assets/Sim Old", "rm a.uid b.uid c.uid d.uid e.uid", "git checkout -- Assets/Sim/World.cs a.uid b.uid c.uid d.uid"):
+            with self.subTest(command=command), mock.patch.object(shell_guard, "FILES", 3):
+                got, said = self.run_it("builder", "copy", command)
+                self.assertEqual(got, "C5")
+                self.assertIn("more files than can be looked at", said)
+        with mock.patch.object(shell_guard, "FILES", 3):
+            self.assertEqual([self.run_it(who, "game", "mv Assets/Sim Old")[0] for who in ("qa", "person")], ["through"] * 2)
+        for fault in (ValueError("a fault"), SystemExit(0)):
+            with self.subTest(fault=fault), mock.patch.object(protect_tests, "decide", side_effect=fault):
+                got, said = self.run_it("builder", "copy", "echo x > Assets/Sim/a.cs")
+                self.assertEqual(got, "C5")
+                self.assertIn("could not be judged", said)
+                self.assertEqual([self.run_it(who, "copy", "echo x > Assets/Sim/a.cs")[0] for who in ("qa", "person")], ["through"] * 2)
 
     def test_what_nobody_can_read_stops_the_builder_alone(self):
         for where, command in (("copy", "echo 'no end"), ("copy", "echo x > Assets/Sim/a.cs )"), ("copy", "( " * 1000 + "ls > x" + ")" * 1000),
