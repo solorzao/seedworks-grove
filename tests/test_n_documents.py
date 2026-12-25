@@ -852,8 +852,9 @@ class LayoutTests(Case):
                       if w not in writers and not w.startswith((".claude/agents/", ".claude/skills/"))]
             if len(there) == len(writers):
                 text = "\n".join(read(w) for w in there)
-                found += [("%s: nothing in %s says %s" % (kind, ", ".join(writers), f), None) for f in fields
-                          if not re.search(r"\b%s\b" % f, text)]
+                found += [("%s: nothing in %s says %s" % (kind, ", ".join(writers), f), still_to_come(
+                    "hooks/emit_event.py says PostToolBatch") if f in ("since", "tool_use_id") else None)
+                          for f in fields if not re.search(r"\b%s\b" % f, text)]
             if kind != "control.blocked":  # its fields differ with each refusal, and the table says so
                 found += [("%s: %s also gives %s" % (kind, w, f), None) for w, given in written().get(kind, {}).items()
                           for f in given - fields]
