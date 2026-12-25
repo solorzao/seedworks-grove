@@ -1,0 +1,124 @@
+{
+  "topic": "game-feel",
+  "engine": "godot",
+  "summary": "How satisfying actions feel: the feedback a player gets when something happens.",
+  "plain_names": ["feel", "game feel", "juice", "impact", "punchy", "feels weak", "feedback", "screen shake", "hits"],
+  "glossary": {
+    "screen shake": "Jolting the whole view for a fraction of a second so an impact feels heavy.",
+    "hit pause": "Freezing the action for a few frames at the moment of impact, so the hit registers before play carries on.",
+    "particle": "One of many small, short-lived images, such as sparks, dust or confetti, that together make an effect.",
+    "tween": "A short, smooth change of a value over time, such as a size growing and settling back over a few frames.",
+    "squash and stretch": "Briefly flattening or lengthening how an object is drawn as it lands, bounces or jumps, the way a rubber ball does, so movement looks lively."
+  },
+  "questions": [
+    {
+      "id": "which-moment",
+      "ask": "Which moment should feel better?",
+      "why": "Feedback is added to one event at a time. Naming the moment says which event in the game the effect reacts to.",
+      "terms": ["screen shake", "hit pause", "particle", "squash and stretch"],
+      "choices": [
+        {"label": "A hit or collision", "means": "Points to screen shake, hit pause, particles and a sound."},
+        {"label": "Scoring or winning", "means": "Points to particles and a sound."},
+        {"label": "Moving or jumping", "means": "Points to squash and stretch, and small particles."},
+        {"label": "Menus and buttons", "means": "Points to a sound, and a button that grows and settles back for a moment."}
+      ]
+    },
+    {
+      "id": "how-strong",
+      "ask": "How strong should the feedback be?",
+      "why": "The same effect can be barely noticeable or dominate the screen. Agreeing the strength first avoids tuning it twice.",
+      "terms": ["hit pause", "screen shake"],
+      "choices": [
+        {"label": "Subtle", "means": "Small, short effects; no hit pause."},
+        {"label": "Clear", "means": "Effects anyone would notice, without getting in the way."},
+        {"label": "Strong and dramatic", "means": "Strong screen shake, a hit pause, and several effects at once."}
+      ]
+    },
+    {
+      "id": "comfort",
+      "ask": "Should players be able to turn screen shake off?",
+      "why": "Some players get motion sickness from a shaking view.",
+      "terms": ["screen shake"],
+      "choices": [
+        {"label": "Yes, screen shake must be optional", "means": "Add a setting that turns screen shake off, and check that it works."},
+        {"label": "No preference", "means": "Screen shake can stay always on for now."}
+      ]
+    }
+  ],
+  "techniques": [
+    {
+      "id": "screen-shake",
+      "name": "Shake the view on impact",
+      "engine_name": "A short random offset: Camera2D.Offset, or Camera3D.HOffset and VOffset; in a game without a camera, the Position of the view itself",
+      "where": "A script in Assets/Game that reacts to simulation state (for example, a hit recorded this tick) and moves the view for a moment, then puts the offset back to zero. Its random numbers come from Godot (GD.RandRange), never from the simulation's own Rng, or a replay would end differently. Never in Assets/Sim (check C7 forbids engine code there).",
+      "cost": {"level": "low", "note": "Negligible while playing. The cost is tuning, and a comfort setting if shake must be optional."},
+      "fits": ["Hits and collisions should feel heavy."],
+      "avoid_when": ["Players need a steady view to aim or read text.", "It would happen many times a second; constant screen shake is tiring."],
+      "requires": {},
+      "terms": ["screen shake"],
+      "default_checks": [
+        {"outcome": "The moment feels stronger.", "check": "human", "evidence": "Playtest note."},
+        {"outcome": "The view returns to its rest position after the shake ends.", "check": "godot-test", "evidence": "A test in Godot that triggers a shake, waits for it to end, and compares the offset with the one before."}
+      ]
+    },
+    {
+      "id": "hit-pause",
+      "name": "Freeze for a few frames on a big hit",
+      "engine_name": "Holding back simulation ticks for a few frames in SimRunner (not Godot's Engine.TimeScale)",
+      "where": "In SimRunner in Assets/Game, which decides when the simulation ticks: it reacts to simulation state (a big hit this tick) by holding back the next ticks for a few frames. SimRunner already has two members that do this without changing what a tick computes, and they are the hook: Paused (while it is true, _Process steps nothing; the window for a bug report sets it while it is open, so a hit pause must not clear it then) and TimeScale (scales how quickly ticks come due; 1 is real time). Nothing changes in Assets/Sim (check C7 forbids engine code there), so the simulation's results stay the same.",
+      "cost": {"level": "low", "note": "No drawing cost. The risk is to replays, so it must be shown not to change the simulation's results."},
+      "fits": ["A single big impact should land."],
+      "avoid_when": ["Hits happen constantly; frequent pauses make the game feel like it is stuttering."],
+      "requires": {},
+      "terms": ["hit pause"],
+      "default_checks": [
+        {"outcome": "The moment feels stronger.", "check": "human", "evidence": "Playtest note."},
+        {"outcome": "Hit pause does not change what the simulation computes.", "check": "godot-test", "evidence": "A test in Godot that runs SimRunner through a hit pause, then replays SimRunner's recorded Tape and checks that the replay ends in the same state as SimRunner's World (same state hash)."}
+      ]
+    },
+    {
+      "id": "particles",
+      "name": "A burst of particles",
+      "engine_name": "CpuParticles2D or CpuParticles3D with OneShot; GpuParticles2D or GpuParticles3D for thousands at once",
+      "where": "In code in Assets/Game, triggered by simulation state (for example, a point scored this tick): make the node, set Amount, Lifetime, OneShot, Explosiveness, Direction, Spread, InitialVelocityMin and InitialVelocityMax, add it where it happened and call Restart(). Free it when its Finished event comes, or keep one and call Restart() again for the next burst. GpuParticles2D and GpuParticles3D are set up with a ParticleProcessMaterial; without Restart() their Finished never comes, and they pile up. Never in Assets/Sim (check C7 forbids engine code there).",
+      "cost": {"level": "low", "note": "Cheap in small numbers. Cost grows with how many particles are alive at once; Amount caps it."},
+      "fits": ["Scoring, impacts and trails should be seen."],
+      "avoid_when": ["The screen is already busy and the effect would hide what the player needs to see."],
+      "requires": {},
+      "terms": ["particle"],
+      "default_checks": [
+        {"outcome": "The moment feels stronger.", "check": "human", "evidence": "Playtest note."},
+        {"outcome": "The particles stop and do not pile up objects.", "check": "godot-test", "evidence": "A test in Godot that triggers the effect many times and checks that the number of particle nodes returns to its starting value."}
+      ]
+    },
+    {
+      "id": "sound-cue",
+      "name": "A sound for the event",
+      "engine_name": "AudioStreamPlayer: Stream and Play()",
+      "where": "An AudioStreamPlayer made in code in Assets/Game that calls Play() when simulation state shows the event happened. Set MaxPolyphony above 1, or a second sound cuts off the first. The sound is a .wav, .ogg or .mp3 file under Assets/, loaded with GD.Load<AudioStream>(\"res://Assets/...\"); Godot has to import it first, which `python tools/godot_run.py sync <game>` does. Never in Assets/Sim (check C7 forbids engine code there).",
+      "cost": {"level": "low", "note": "Negligible while playing. The cost is finding or making the sound."},
+      "fits": ["Every important event should be heard."],
+      "avoid_when": ["The event happens many times a second; the sounds would pile up into noise."],
+      "requires": {},
+      "terms": [],
+      "default_checks": [
+        {"outcome": "The moment feels stronger.", "check": "human", "evidence": "Playtest note."},
+        {"outcome": "A sound is assigned for the event and starts when it happens.", "check": "godot-test", "evidence": "A test in Godot that triggers the event and checks that the AudioStreamPlayer has a Stream and that Playing is true."}
+      ]
+    },
+    {
+      "id": "squash-and-stretch",
+      "name": "Squash and stretch",
+      "engine_name": "Changing Scale of the drawn node (Node2D or Node3D) over a few frames, with a Tween (CreateTween, TweenProperty) or in _Process",
+      "where": "A script in Assets/Game that changes the drawn object's Scale when simulation state shows a bounce, a landing or a jump. A view that draws everything itself, as PongView in the template does, changes the size of the shape it draws. TweenProperty takes the name of the property, which has to be kept in a static readonly NodePath field. Never in Assets/Sim (check C7 forbids engine code there); the simulation's own sizes do not change.",
+      "cost": {"level": "none", "note": "A few lines of code with no measurable runtime cost."},
+      "fits": ["Movement and bounces should feel lively."],
+      "avoid_when": ["The exact drawn size matters for judging collisions by eye."],
+      "requires": {},
+      "terms": ["squash and stretch", "tween"],
+      "default_checks": [
+        {"outcome": "The moment feels stronger.", "check": "human", "evidence": "Playtest note."}
+      ]
+    }
+  ]
+}

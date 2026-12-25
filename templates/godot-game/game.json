@@ -4,5 +4,6 @@
   "company": "Seedworks Grove",
   "studio_version": "0.1.0",
   "engine": "godot",
-  "godot_version": "4.8.0"
+  "godot_version": "4.8.0",
+  "renderer": "forward_plus"
 }
