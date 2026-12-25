@@ -6,8 +6,8 @@ the map, a heading an agent is told to fill that the template lacks, a control t
 does not list. Nothing here writes a file or needs Godot or dotnet.
 
 Some of the files are not here yet. A test that reads one is skipped until it comes, and then
-runs by itself (waits_for). What the documents say about C28 is asked for once C28 is part of
-the default run (once_c28_runs).
+runs by itself (waits_for). Once C28 is part of the default run, no test is skipped any more: a
+missing file is a failure then, and the documents have to say what C28 is (once_c28_runs).
 """
 import json
 import re
@@ -48,10 +48,14 @@ def part_ids():
     return {p["id"] for p in json.loads(read(MAP))["parts"]}
 
 
+C28_RUNS = "C28" in checks.DEFAULT
+once_c28_runs = unittest.skipUnless(C28_RUNS, "C28 is not part of the default run yet")
+
+
 def waits_for(*paths):
     """Skip a test while a file it reads is still to come."""
     missing = ", ".join(p.relative_to(ROOT).as_posix() for p in paths if not p.is_file())
-    return unittest.skipIf(missing, "not here yet: " + missing)
+    return unittest.skipIf(missing and not C28_RUNS, "not here yet: " + missing)
 
 
 class SkillAndCommandTests(unittest.TestCase):
@@ -267,7 +271,6 @@ class WiringTests(unittest.TestCase):
 
 REGISTRY = ROOT / "CONTROLS.md"
 LAYOUT = ROOT / "docs" / "layout.md"
-once_c28_runs = unittest.skipUnless("C28" in checks.DEFAULT, "C28 is not part of the default run yet")
 
 
 class DocsTests(unittest.TestCase):
