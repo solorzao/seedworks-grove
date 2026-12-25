@@ -94,7 +94,7 @@ title in quotes. Lessons about Unity alone stayed there.
 - What holds it: the last line is PASS, INCOMPLETE or FAIL, and only PASS counts. C7, C8 and C9 go by what a run says of
   itself: how many tests passed, how many steps ran, and with `--godot` a results file with this run's own id.
   `tests/test_c_checks.py`, `tests/test_godot.py`.
-- Story: "Checks that said PASS without having checked", "Review of the 'skipped is not a pass' fix found more unchecked passes"
+- Story: "Checks that said PASS without having checked", and the entry above it about the review of that mend
 - Control(s) affected: C7, C8, C9
 
 ### The tests can be swapped without touching the tests
@@ -137,8 +137,8 @@ title in quotes. Lessons about Unity alone stayed there.
 ### One place for the log, wherever a tool is started
 - Learned: a check that was started in the game's own folder wrote to a log of its own. The dashboard never
   showed it, and the budget counted in the wrong file.
-- What holds it: hooks and tools ask the same function for the studio's folder, and fall back to the studio they lie in.
-  `tests/test_b_events.py`.
+- What holds it: hooks and tools look for the studio's folder in the same way, and where there is none above them they take the
+  studio they lie in. `tests/test_b_events.py`.
 - Story: "a tool started elsewhere kept a log of its own"
 - Control(s) affected: C14, C16
 

@@ -207,14 +207,14 @@ One JSON object per line:
 | `bug.reported` | `.claude/commands/bug.md` | a bug bundle came in | `bundle` |
 | `bug.reproduced` | `.claude/agents/qa.md` | a test fails because of it | `bundle` |
 | `bug.fixed` | `.claude/agents/qa.md` | that test passes | |
-| `note` | `.claude/commands/playtest.md` | what the person said while playing, a verdict, anything else worth keeping | |
+| `note` | `.claude/commands/playtest.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md` | what the person said while playing, the reviewer's verdict (`control` is `C6`), anything else worth keeping | |
 
 A game's map begins with `map.created` (written by new_game.py after `project.created`, or by the first
 mark in a game that has no `game-map.json`).
 
 The types without a tool of their own are written with
 `python tools/studio_events.py emit --type <type> --summary "..." --project <slug>`. It refuses `project.created`, and a
-gate without a game.
+gate without a game. An agent is the actor of what it writes, whatever `--actor` says.
 
 ### Not kept, in `.studio/trace.jsonl`
 
