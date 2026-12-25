@@ -14,9 +14,10 @@ The studio is not finished.
 that keep the agents to the rules; tickets, six agents and the four gates; requests, experiments and
 the map of what a game needs; the dashboard.
 
-**Not here yet:** a finished program to give to somebody else: today you play a game from this folder. The
-last look of the dashboard: three drafts of the page wait for your choice. And nothing has been tried
-on Windows yet. It is written for Windows and was tested on Linux.
+**Not here yet:** a game that was built with it from the idea to the end. A finished program to give to
+somebody else: today you play a game from this folder. The last look of the dashboard: three drafts of
+the page wait for your choice. And nothing has been tried on Windows yet. It is written for Windows
+and was tested on Linux.
 
 ## What you need
 
@@ -27,7 +28,7 @@ on Windows yet. It is written for Windows and was tested on Linux.
 
 ## Start on your own computer
 
-In PowerShell. The first four lines are needed once:
+In PowerShell:
 
 ```powershell
 git clone <address of this repository>
@@ -38,7 +39,8 @@ claude
 ```
 
 `GODOT_BIN` is the path of Godot on your computer. Take the file whose name ends in `_console.exe`.
-Always start `claude` in this folder: the guards only run there.
+Next time the second and the last line are enough. Always start `claude` in this folder: the guards only
+run there.
 
 To see that everything is in place:
 

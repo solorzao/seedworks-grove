@@ -5,7 +5,7 @@ without a trace is not accepted), P3 (enforce, don't ask).
 
 No test can judge whether a document reads well. These catch the cheap failures: a file that is not
 there, an option that a tool does not have, a control that the code names and the table does not, an event
-that nobody wrote down. Nothing here writes a file or needs Godot or dotnet.
+that nobody wrote down. Nothing here needs Godot or dotnet, or writes a file but in a temporary folder.
 """
 import ast
 import functools
@@ -18,9 +18,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "templates" / "godot-game"
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "hooks"), str(ROOT / "tests")]
 import checks  # noqa: E402
 import factory_common  # noqa: E402
+import protect_tests  # noqa: E402
+import studio_case  # noqa: E402
 import studio_events  # noqa: E402
 import ticket  # noqa: E402
 
@@ -56,6 +58,15 @@ COMING = (
 
 # Names that docs/engine-seams.md takes from Seedworks Studio or from Godot to compare with.
 ELSEWHERE = ("PLAN.md", "BootPlayModeTests.cs", "TuningSourceTests.cs", "Assets/Editor/StudioSetup.cs", "test_a_factory.py")
+# A number in a document, and where the code has it. Each is a regular expression with the number in brackets.
+NUMBERS = (
+    (README, r"runs in Godot ([\d.]+) ", "studio.json", r'"godot_version": "([\d.]+)"'),
+    (README, r"the \.NET (\d+) SDK", "templates/godot-game/SimTests/SimTests.csproj", r"<TargetFramework>net(\d+)\."),
+    (CONTROLS, r"(\d+) steps of play", "tools/checks.py", r'"--ticks=(\d+)"'),
+    (CONTROLS, r"; (\d+) when that cannot be read", "hooks/budget_guard.py", r"(?m)^DEFAULT_BUDGET = (\d+)$"),
+    (LAYOUT, r"its first (\d+) characters", "hooks/emit_event.py", r"(?m)^COMMAND_SHOWN = (\d+)\b"),
+    (SEAMS, r"starts Godot (\d+) times in each", "tools/godot_run.py", r'"--times", type=int, default=(\d+)'),
+)
 NOT_OURS = ("git", "claude", "cat", "sed", "tee")  # programs that the documents name and the studio does not hold
 STUDIO_FOLDERS = ("tools/", "hooks/", "dashboard/", "catalog/", "templates/", "tests/", "docs/", ".claude/")
 A_FILE = re.compile(r"(?:[\w.<>*-]+/)+[\w.<>*-]*|[\w-]+\.(?:py|md|json|jsonl|cs|gd|html|csproj|godot|tscn|png|txt)")
@@ -415,6 +426,17 @@ class ControlTests(Case):
         self.assertEqual(sorted(named - set(table) - {"C26"}), [])
         self.assertEqual({r[4] for r in table.values()}, {"ON", "off"})
 
+    def test_the_numbers_are_the_ones_in_the_code(self):
+        found = []
+        for doc, said, name, here in NUMBERS:
+            if still_to_come(name):
+                found.append(("%s is not there" % name, still_to_come(name)))
+                continue
+            pair = [re.findall(pattern, read(where)) for where, pattern in ((doc, said), (name, here))]
+            if len(pair[0]) != 1 or pair[0] != pair[1][:1]:
+                found.append(("%s says %s and %s says %s" % (doc, pair[0], name, pair[1]), None))
+        self.judge(found)
+
     def test_a_control_that_is_on_is_named_by_what_enforces_it_and_by_a_test(self):
         found = []
         for cid, row in controls().items():
@@ -445,6 +467,27 @@ class ControlTests(Case):
         for cid, name in checks.NAMES.items():
             self.assertIn("%s %s" % (cid, name), text)
         self.assertIn("(%s)" % ", ".join(checks.NAMES), read(README))
+
+
+class GuardTests(studio_case.Base, Case):
+    def test_the_file_guard_and_the_table_name_the_same_files(self):
+        """The guard itself is asked about every name that a row gives, and every name that it knows is in the documents."""
+        if still_to_come("tests/test_j_hook_failclosed.py"):
+            self.skipTest("still to come: tests/test_j_hook_failclosed.py")
+
+        def refused(path, role):
+            found = protect_tests.decide(str(path), role, str(self.root))
+            return found and found[0]
+        for cid, role in (("C3", "builder"), ("C5", "builder"), ("C24", "human")):
+            for name in spans(re.split(r"`(?:hooks|tools)/\w+\.py`", controls()[cid][3])[0]):
+                path = name.replace("*", "x") + ("x" if name.endswith("/") else "")
+                self.assertIn(cid, (refused(self.game / path, role), refused(self.root / path, role)), name)
+        self.assertIsNone(refused(self.game / "Assets" / "Game" / "x.cs", "builder"))
+        said = (read(CONTROLS) + read(LAYOUT)).lower()
+        for constant, value in vars(protect_tests).items():
+            if constant.endswith(("_DIR", "_DIRS", "_FILE", "_FILES", "_SUFFIXES")):
+                for name in [value] if isinstance(value, str) else value:
+                    self.assertTrue(name in said, "%s (%s) is in no document" % (name, constant))
 
 
 class LayoutTests(Case):
