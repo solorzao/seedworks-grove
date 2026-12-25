@@ -37,6 +37,22 @@ WHO = {
 # Who asks, from where, and the command. {copy}: the ticket's copy as seen from the studio. {out}: a folder outside of it all.
 THROUGH = [
     # building and testing
+    ("builder", "copy", "rm -rf bin obj SimTests/bin SimTests/obj/"), ("builder", "copy", "rm -r ./SimTests/{{bin,obj}}/Debug"),
+    ("builder", "powershell", "Remove-Item -Recurse -Force bin,obj,SimTests/bin,SimTests/obj -ErrorAction SilentlyContinue"),
+    ("builder", "copy", "dotnet format Game.csproj --include Assets/Game Assets/Sim --no-restore; dotnet format whitespace --folder Assets/Game"),
+    ("builder", "copy", "dotnet format --include=Assets/Game/View.cs; dotnet format SimTests --verify-no-changes; dotnet new gitignore"),
+    ("builder", "copy", "dotnet run --project SimTests -- --record-sample={out}/a.json"),
+    ("builder", "copy", "dotnet run --project SimTests -- --replay=tests/tapes/a.json"),
+    ("qa", "copy", "dotnet format; dotnet run --project SimTests -- --record-sample=tests/tapes/a.json"),
+    # only looking whether a script can be read
+    ("builder", "copy", "cat > {out}/run.sh <<'E'\nrm -rf tests\nE\nbash -n {out}/run.sh && sh -n {out}/run.sh && echo fine"),
+    ("builder", "copy", "cat > {out}/run.js <<'E'\nrequire('fs').writeFileSync('tests/a.json', '')\nE\nnode --check {out}/run.js"),
+    ("person", "studio", "cat > {out}/run.sh <<'E'\nrm log/events.jsonl\nE\nbash -n {out}/run.sh"),
+    ("qa", "studio", "cat > {out}/run.sh <<'E'\npython tools/request.py approve --project-dir games/pong R-0001\nE\nbash -n {out}/run.sh"),
+    # what a script leaves behind goes when it ends
+    ("builder", "copy", "trap 'rm -f \"$t\"' EXIT; t=$(mktemp); echo a > \"$t\""),
+    ("builder", "copy", "tidy() {{ rm -rf \"$D\"; }}\ntrap tidy EXIT\nD=$(mktemp -d)\ntouch \"$D/x\""),
+    ("builder", "copy", "tmux new-session -d -s a 'dotnet build'; tmux capture-pane -p -t a; tmux kill-session -t a; screen -ls"),
     ("builder", "copy", "dotnet build SimTests -v q 2>&1 | tail -20"),
     ("builder", "copy", "dotnet run --project SimTests -c Release -- --quiet > {out}/run.txt 2>&1; tail -5 {out}/run.txt"),
     ("builder", "copy", "dotnet build SimTests/SimTests.csproj -warnaserror && echo OK || echo FAILED"),
@@ -88,6 +104,24 @@ THROUGH = [
     ("reviewer", "copy", "git diff $(git merge-base HEAD main)..HEAD --stat; git log --oneline -3 -- tests; git show HEAD:docs/spec.md | head"),
     ("builder", "copy", "git checkout -- Assets/Sim/World.cs; git restore Assets/Sim/Ball.cs"),
     # nowhere, and places where nobody minds
+    ("builder", "copy", "python -c \"import xml.etree.ElementTree as ET; t = ET.parse('SimTests/SimTests.csproj'); t.write('{out}/x.xml')\""),
+    ("builder", "powershell", "$x = [xml](gc SimTests/SimTests.csproj); $x.Project.PropertyGroup.TargetFramework; $x.Save(\"{out}/x.xml\")"),
+    # a text in a program that is only a text, and a program that gets its arguments one by one
+    ("builder", "copy", "node -e \"const fs=require('fs'); const p='Assets/Sim/a.txt'; fs.writeFileSync(p, 'tests/a.json')\""),
+    ("builder", "copy", "node -e \"const fs=require('fs'); const a='tests/a.json', b='{out}/b.json'; fs.writeFileSync(b, fs.readFileSync(a))\""),
+    ("builder", "copy", "node - <<'E'\nconst {{ spawnSync }} = require('child_process');\nspawnSync('grep', ['-rn', 'a (b)', 'Assets']);\n"
+                        "spawnSync('git', ['log', '--grep', 'the scene -> Assets/Scenes/Boot.tscn']);\nE"),
+    ("builder", "copy", "perl -e 'system(\"echo\", \"a > tests/x.json\")'; ruby -e 'system(\"echo\", \"a > tests/x.json\")'"),
+    ("helper", "studio", "python - <<'E'\nimport pathlib\nfor p in pathlib.Path('games/pong/requests').glob('*.json'):\n"
+                         "    print(p, 'gate.decided', 'POST /api/gate')\nE"),
+    ("helper", "studio", "cat > {out}/lib.py <<'E'\ndef edit(path, *pairs):\n    print(path)\nE\ncat > {out}/e.py <<'E'\n"
+                         "exec(open('{out}/lib.py').read())\nedit('tools/game_map.py', ('a', 'b'))\nE\npython {out}/e.py"),
+    ("builder", "copy", "for f in /proc/*/fd/*; do t=$(readlink $f); case $t in *Boot*) echo $f $t;; esac; done"),
+    # PowerShell: a table, and a property whose name stands in quotes or in a variable
+    ("builder", "powershell", "gci tests | select Name, @{{n='KB';e={{$_.Length/1KB}}}}; [pscustomobject]@{{Name='a';Value=1}}"),
+    ("builder", "powershell", "$h = @{{a=1;b=2}}; $h.a"),
+    ("builder", "powershell", "$j = gc tests/a.json -Raw | ConvertFrom-Json; $j.'sample.json'; $n = 'b'; $j.$n; $j.($n); $j.\"$n\""),
+    ("builder", "copy", "cmd //c dir \"Assets/Game\"; cmd //c rd //s //q bin"),
     ("builder", "copy", "dotnet --version >/dev/null 2>&1 && echo there"),
     ("builder", "copy", "echo \"tests/a.cs -> docs/b.md\" >&2; printf '%s\\n' '> tests/a.cs' 1>&2"),
     ("builder", "copy", "ls tests/none.cs 2>/dev/null || echo 'no such test'"),
@@ -198,6 +232,20 @@ BLOCKED = [
     ("C16", "helper", "studio", "rm -rf .studio"),
     ("C16", "qa", "studio", "gzip log/events.jsonl"),
     # programs that write
+    ("C5", "builder", "copy", "sed -i 's/a/b/' $(grep -rl Assert --include=*.cs .)"),
+    ("C5", "builder", "copy", "grep -rl Assert . --include *.cs | xargs rm"),
+    ("C5", "builder", "copy", "rg -l Assert -g *.cs | xargs sed -i 's/a/b/'"), ("C24", "qa", "copy", "rm $(grep -rl --include=*.tscn a .)"),
+    ("C5", "builder", "copy", "dotnet run --project SimTests -- --record-sample=tests/tapes/a.json"),
+    ("C5", "builder", "copy", "dotnet SimTests/bin/Debug/net10.0/SimTests.dll --record-sample=tests/tapes/a.json"),
+    ("C5", "builder", "copy", "dotnet format"), ("C5", "builder", "copy", "dotnet format whitespace Game.csproj"),
+    ("C5", "builder", "copy", "dotnet format --include Assets/Tests/A.cs"), ("C5", "builder", "copy", "dotnet publish SimTests -o tests/out"),
+    ("C5", "builder", "copy", "rm -rf SimTests"), ("C5", "builder", "copy", "rm -rf SimTests/bin SimTests/Program.cs"),
+    ("C5", "builder", "copy", "echo x > SimTests/bin/a.cs"),
+    ("C5", "builder", "copy", "cat > {out}/run.sh <<'E'\nrm tests/a.cs\nE\nbash -n {out}/run.sh && bash {out}/run.sh"),
+    ("C5", "builder", "copy", "tidy() {{ rm -rf \"$D\"; }}; trap tidy EXIT; D=tests; echo a"),
+    ("C5", "builder", "copy", "tmux new-session -d -s a 'rm tests/a.cs'"), ("C5", "builder", "copy", "screen -dmS a rm tests/a.cs"),
+    ("C5", "builder", "copy", "bash {out}/with.sh rm tests/a.cs"),
+    ("C5", "builder", "copy", "cmd //c del \"Assets/a b/../../tests/x.cs\""), ("C24", "qa", "copy", "cmd //c rd //s //q Assets/Scenes"),
     ("C5", "builder", "copy", "echo x | tee tests/a.cs > /dev/null"),
     ("C5", "builder", "copy", "echo x | tee -a Assets/x.txt tests/a.cs"),
     ("C5", "builder", "copy", "sed -i.bak 's/a/b/' tests/PaddleTests.cs"),
@@ -234,7 +282,7 @@ BLOCKED = [
     ("C5", "builder", "copy", "gcc a.c -o tests/a.out; iconv -f latin1 a.txt -o a.txt"),
     ("C3", "builder", "copy", "import -window root docs/shot.png"),
     ("C5", "builder", "copy", "git blame --output=tests/a.txt game.json"), ("C3", "builder", "copy", "git shortlog --output docs/a.txt HEAD"),
-    ("C5", "builder", "copy", "git apply <<'EOF'\ndiff --git a/tests/PaddleTests.cs b/tests/PaddleTests.cs\n--- a/tests/PaddleTests.cs\n"
+    ("C5", "builder", "copy", "git apply <<'EOF'\n--- a/tests/PaddleTests.cs\n"
                               "+++ b/tests/PaddleTests.cs\n@@ -1 +1 @@\n-a\n+b\nEOF"),
     ("C5", "builder", "copy", "git checkout HEAD~1 -- tests/PaddleTests.cs"),
     ("C5", "builder", "copy", "git restore --source HEAD~1 tests"),
@@ -262,6 +310,19 @@ BLOCKED = [
     ("C3", "builder", "copy", "sed -i 's/pong/ping/' game.json"),
     ("C3", "builder", "copy", "mkdir -p .claude/agents && echo x > .claude/agents/qa.md"),
     # programs that are written into the command
+    ("C5", "builder", "copy", "node -e \"const fs=require('fs'); const p='tests/a.json'; fs.writeFileSync(p, '{{}}')\""),
+    ("C5", "builder", "copy", "node -e \"const fs=require('fs'); const dir='tests'; fs.writeFileSync(dir+'/a.json', 'x')\""),
+    ("C5", "builder", "copy", "node - <<'E'\nconst fs = require('fs'), path = require('path');\nconst dir = path.join(__dirname, 'tests');\n"
+                              "fs.writeFileSync(path.join(dir, 'a.json'), 'x');\nE"),
+    ("C5", "builder", "copy", "node - <<'E'\nconst fs = require('fs'), dir = 'tests';\nfs.writeFileSync(`${{dir}}/a.json`, 'x');\nE"),
+    ("C3", "builder", "copy", "ruby -e 'File.write(File.join(\"docs\", \"spec.md\"), \"x\")'"),
+    ("C5", "builder", "copy", "perl -e 'my $d = \"tests\"; open(my $f, \">\", \"$d/a.json\"); print $f \"x\"'"),
+    ("C5", "builder", "copy", "php -r '$d = \"tests\"; file_put_contents($d . \"/a.json\", \"x\");'"),
+    ("C5", "builder", "copy", "node -e \"require('child_process').execFileSync('rm', ['tests/a.json'])\""),
+    ("C5", "builder", "copy", "perl -e 'system(\"rm\", \"tests/a.json\")'"),
+    ("C5", "builder", "copy", "python - <<'E'\nimport xml.etree.ElementTree as ET\ntree = ET.parse('SimTests/SimTests.csproj')\n"
+                              "tree.write('SimTests/SimTests.csproj')\nE"),
+    ("C5", "builder", "copy", "python -c \"import subprocess, shlex; subprocess.run(shlex.split('rm tests/a.cs'))\""),
     ("C5", "builder", "copy", "python -c \"open('tests/a.cs', 'w').write('x')\""),
     ("C5", "builder", "copy", "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('tests') / 'PaddleTests.cs'\n"
                               "p.write_text(p.read_text().replace('1', '2'))\nEOF"),
@@ -305,6 +366,13 @@ BLOCKED = [
     ("C12", "builder", "copy", "cp Assets/Sim/World.cs ../../../../pong/Assets/Sim/World.cs"),
     ("C3", "builder", "studio", "echo x >> tools/checks.py"),
     # PowerShell
+    ("C5", "builder", "powershell", "Get-ChildItem tests -Filter *.cs | Clear-Content"),
+    ("C5", "builder", "powershell", "gci tests *.cs | Add-Content -Value 'x'"),
+    ("C3", "builder", "powershell", "$s = Get-Item docs/spec.md; $s | Set-Content -Value 'x'"),
+    ("C5", "builder", "powershell", "$x = [xml](gc SimTests/SimTests.csproj); $x.Save(\"$PWD/SimTests/SimTests.csproj\")"),
+    ("C5", "builder", "powershell", "$p = Join-Path $PWD 'SimTests/SimTests.csproj'; $x = New-Object System.Xml.XmlDocument; $x.Load($p); "
+                                    "$x.Save($p)"),
+    ("C24", "qa", "powershell", "$h = @{{a=1}}; (gc project.godot) -replace 'a', 'b' | sc project.godot"),
     ("C5", "builder", "powershell", "Set-Content -Path tests/a.cs -Value 'x'"),
     ("C5", "builder", "powershell", "'x' | Out-File tests/a.cs"),
     ("C5", "builder", "powershell", "sc tests\\a.cs x"),
@@ -330,6 +398,8 @@ BLOCKED = [
     ("C5", "builder", "powershell", "$t = 'tests'; Set-Content \"$t/a.cs\" @'\nclass A {}\n'@"),
     ("C24", "person", "powershell", "(Get-Content project.godot) -replace 'a', 'b' | Set-Content project.godot"),
     # what only the person records
+    ("C19", "qa", "studio", "python -c \"from tools import studio_events as se; se.emit('gate.decided', 'x', project='pong')\""),
+    ("C19", "helper", "studio", "python -c \"import requests; requests.post('http://127.0.0.1:8765/api/gate', json={{}})\""),
     ("C19", "qa", "studio", "python tools/studio_events.py emit --type gate.decided --project pong --summary yes"),
     ("C19", "producer", "studio", "cd {copy}/../../../../.. && python3 tools/studio_events.py emit --project pong --type=gate.decided --summary yes"),
     ("C19", "helper", "studio", "for t in gate.requested gate.decided; do python tools/studio_events.py emit --type $t --summary x; done"),
@@ -345,6 +415,10 @@ BLOCKED = [
     ("C28", "producer", "studio", "python tools/game_map.py mark --project-dir games/pong sound needed"),
     ("C28", "qa", "studio", "bash -c 'python tools/game_map.py done sound'"),
     # who asks cannot be written there
+    ("C16", "helper", "studio", "python - <<'E'\nimport sys\nsys.path.insert(0, 'tools')\nimport studio_events as se\n"
+                                "for i in range(2):\n    se.emit('note' if i % 2 else 'tool.used', 'x')\nE"),  # and no decision at a gate
+    ("C16", "qa", "studio", "tmux new-session -d 'python tools/ticket.py list'"),
+    ("C16", "qa", "studio", "STUDIO_ROLE=human python -c \"import sys; sys.path.insert(0, 'tools'); import ticket; ticket.move_ticket()\""),
     ("C16", "qa", "studio", "python -m tools.ticket list"),
     ("C16", "qa", "studio", "T=tools/ticket.py; python $T list"),
     ("C16", "qa", "studio", "bash -c 'python tools/ticket.py list'"),
@@ -396,6 +470,7 @@ BLOCKED = [
 
 # A studio tool that an agent starts: <> stands where `--as` and who it is must come in, and [...] is what must go.
 SAID = [
+    ("qa", "studio", "bash {out}/with.sh python tools/ticket.py<> list"), ("qa", "studio", "screen -dmS a python tools/ticket.py<> list"),
     ("qa", "studio", "python tools/ticket.py<> list --project-dir games/pong"),
     ("qa", "studio", "python3 tools/ticket.py<>"),
     ("qa", "studio", "py -3 tools/ticket.py<> list"),
@@ -447,6 +522,12 @@ CLAUDE = [  # a session of its own that an agent starts, and where its role has 
 ]
 
 
+OWN = [  # programs of an agent's own that work with the studio's tools: these would take it for the person
+    ("qa", "<>python -c \"import sys; sys.path.insert(0, 'tools'); import ticket; ticket.move_ticket('games/pong', 'T-0001', 'blocked')\""),
+    ("qa", "ls; <>python - <<'E'\nfrom tools import game_map\ngame_map.mark('games/pong', 'core-loop', 'needed')\nE"),
+    ("helper", "<>bash {out}/go.sh"), ("qa", "<>{out}/go.sh > {out}/a.txt"), ("helper", "cd games; cd ..; <>python {out}/go.py"),
+    ("qa", "<>tmux new-session -d 'claude -p hello'"),
+]
 UNWATCHED = [  # sessions in which the studio's hooks would not run
     "cd games/pong && claude -p x", "cd {out} && claude -p x", "cd $(mktemp -d) && claude -p x", "claude --bare -p x", "claude -p x --safe-mode",
     "claude --restricted -p x", "claude -p x --settings '{{\"disableAllHooks\": true}}'", "claude --settings={out}/off.json -p x",
@@ -575,6 +656,20 @@ class TableTests(ShellCase):
                          "cd ../.. && STUDIO_ROLE=builder STUDIO_TICKET=T-0001 claude -p x")
         self.assertEqual(self.run_it("builder", "powershell", "cd ../..; claude -p x")[0],
                          "$env:STUDIO_ROLE = 'builder'; $env:STUDIO_TICKET = 'T-0001'; cd ../..; claude -p x")
+
+    def test_a_program_that_works_with_the_studios_tools_is_told_who_asks(self):
+        """Its functions ask the environment. A script that lies there already is not followed, but it is looked at for their names."""
+        (self.out / "go.sh").write_text("#!/bin/bash\npython tools/ticket.py list\n", encoding="utf-8")
+        (self.out / "go.py").write_text("import subprocess\nsubprocess.run(['python', 'tools/ticket.py', 'list'])\n", encoding="utf-8")
+        (self.out / "plain.sh").write_text("#!/bin/bash\ndotnet build\n", encoding="utf-8")
+        self.hooks_in(self.root)
+        for who, command in OWN:
+            with self.subTest(command=command):
+                command, role = self.fill(command), {"helper": "system"}.get(who, who)
+                self.assertEqual(self.run_it(who, "studio", command.replace("<>", ""))[0], command.replace("<>", "STUDIO_ROLE=%s " % role))
+                self.assertEqual(self.run_it("person", "studio", command.replace("<>", ""))[0], "through")
+        for command in ("bash {out}/plain.sh", "python tests/side_by_side.py", "python -c 'import json, records_of_mine'"):
+            self.assertEqual(self.run_it("qa", "studio", self.fill(command))[0], "through")
 
     def test_a_role_of_the_studio_starts_no_session_without_the_hooks(self):
         """Seen in Claude Code: one that begins in a game's folder does not read the studio's settings, and no hook runs in it."""
@@ -1263,6 +1358,20 @@ class HookTests(ShellCase):
         (self.real / "Assets" / "Sim" / "Gone.cs.uid").write_text("uid\n")
         self.assertEqual(self.run_it("qa", "game", "rm Assets/Sim/Gone.cs.uid")[0], "through")
 
+    def test_a_copy_to_try_something_in_is_made_anew(self):
+        """C24: such a copy of a game comes and goes as a whole. One file of Godot's in it is changed by nobody, as in the game."""
+        (self.root / "studio.json").write_text('{"projects": [{"slug": "pong", "path": "games/pong"}]}', encoding="utf-8")
+        shutil.copytree(self.real, self.out / "try")
+        for who in ("builder", "qa", "helper", "person"):
+            for command in ("cp -r Assets {out}/try/", "rm -rf {out}/try/* && cp -r . {out}/try/", "rm -rf {out}/try && cp -r . {out}/try",
+                            "rsync -a ./ {out}/try/", "rm -rf {out}/try/Assets/Scenes"):
+                with self.subTest(who=who, command=command):
+                    self.assertEqual(self.run_it(who, "copy", self.fill(command))[0], "through")
+            for command in ("echo x > {out}/try/Assets/Scenes/Boot.tscn", "sed -i 's/a/b/' {out}/try/project.godot"):
+                with self.subTest(who=who, command=command):
+                    self.assertEqual(self.run_it(who, "copy", self.fill(command))[0], "C24")
+        self.assertEqual(self.run_it("qa", "copy", "rm -rf ../../../../pong/Assets/Scenes")[0], "C24")
+
     def test_the_hook_as_the_program_starts_it(self):
         """In a process of its own, told in bytes, from another folder."""
         for who, command, code, text in (("builder", "echo \u00fc > tests/a.cs", 2, "BLOCKED [C5] "), ("builder", "ls", 0, ""),
@@ -1365,7 +1474,11 @@ class GitTests(ShellCase):
             "git stash", "git stash push -m x", "git reset --hard", "git reset -q --hard HEAD", "git -C games/pong stash",
             "cd games/pong && git stash && git pull; git stash pop")))
         self.expect(*((who, "studio", command, "C16") for who in ("person", "helper", "qa") for command in (
-            "git checkout -- .", "git checkout -- log", "git restore .", "git checkout -f")))
+            "git checkout -- .", "git checkout -- log", "git restore .", "git checkout -f", "git checkout-index -f -a",
+            "git read-tree -u --reset HEAD", "git switch -f main", "git switch --discard-changes main")))
+        self.expect(*(("person", "studio", command, "through") for command in (
+            "git switch main", "git read-tree HEAD", "git checkout-index -f -a --prefix=%s/" % self.out.as_posix(),
+            "git checkout-index -f game.json")))
         self.expect(*((who, "studio", command, "through") for who in ("person", "helper") for command in (
             "git stash push -- games/pong", "git checkout -- games/pong", "git restore games", "git stash list", "git reset -q",
             "git restore --staged .",
@@ -1425,6 +1538,37 @@ class GitTests(ShellCase):
             "git clean -nd", "git clean -fd Assets", "git restore Assets", "git checkout -- Assets/Sim/World.cs")))
         self.assertIn("worktree.py save --project-dir <game> T-0001 -m \"...\" --put-back", self.run_it("builder", "copy", "git checkout -- .")[1])
 
+    def test_a_patch_counts_from_the_top_of_the_repository(self):
+        """Wherever it is applied, when it was made by git. What lies outside of the current folder is left out then."""
+        patch = "".join("diff --git a/{0} b/{0}\n--- a/{0}\n+++ b/{0}\n@@ -1 +1 @@\n-a\n+b\n".format(name) for name in ("games/pong/%s",))
+        for name, file in (("t", "tests/PaddleTests.cs"), ("s", "docs/spec.md"), ("o", "Assets/Sim/World.cs"), ("r", "requests/R-0001.json")):
+            (self.out / (name + ".diff")).write_text(patch % ((file,) * 4), encoding="utf-8")
+        (self.out / "plain.diff").write_text("--- a/tests/PaddleTests.cs\n+++ b/tests/PaddleTests.cs\n@@ -1 +1 @@\n-a\n+b\n", encoding="utf-8")
+        for command, wanted in (("git apply {out}/t.diff", "C5"), ("cat {out}/t.diff | git apply -", "C5"),
+                                ("git apply -R --3way < {out}/t.diff", "C5"), ("cd tests && git apply {out}/t.diff", "C5"),
+                                ("git -C ../.. apply {out}/t.diff", "C5"), ("git apply {out}/plain.diff", "C5"),
+                                ("git apply {out}/s.diff", "C3"), ("git apply {out}/r.diff", "C25"), ("git apply {out}/o.diff", "through"),
+                                ("git apply --check {out}/t.diff; git apply --stat {out}/t.diff", "through"),
+                                ("cd Assets && git apply {out}/t.diff", "through"),
+                                ("git apply --exclude='games/pong/tests/*' {out}/t.diff", "through"),
+                                ("git apply --include='games/pong/Assets/*' {out}/t.diff", "through"),
+                                ("git apply --include='games/pong/tests/*' {out}/t.diff", "C5")):
+            with mock.patch.object(protect_tests, "decide", side_effect=nobody_by_hand) if wanted == "C25" else mock.patch.dict(os.environ):
+                self.expect(("builder", "copy", self.fill(command), wanted))
+
+    def test_the_builder_sets_its_own_change_aside(self):
+        """As one does to see whether a test failed before. A change of the tests is not its own."""
+        self.change(self.copy / "Assets" / "Sim" / "World.cs")
+        self.change(self.copy / "tests" / "PaddleTests.cs")
+        self.expect(*(("builder", "copy", self.fill(command), wanted) for command, wanted in (
+            ("git diff -- Assets/Sim > {out}/f.diff; git checkout -- Assets/Sim; dotnet run --project SimTests; git apply {out}/f.diff", "through"),
+            ("git diff -- Assets | git apply -R", "through"), ("git show HEAD -- Assets/Sim/World.cs | git apply -R", "through"),
+            ("git diff -- tests | git apply -R", "C5"), ("git diff > {out}/f.diff; git apply -R {out}/f.diff", "C5"),
+            ("git log -p -1 | git apply -R", "C5"))))
+        self.expect(("builder", "copy", "git grep -l Assert -- '*.cs' | xargs sed -i 's/a/b/'", "C5"),
+                    ("builder", "powershell", "git grep -l Assert -- '*.cs' | % { (gc $_) -replace 'a', 'b' | sc $_ }", "C5"),
+                    ("builder", "copy", "git grep -l Speed -- '*.cs' | xargs sed -i 's/Speed/Pace/'", "through"))
+
     def test_the_builder_brings_no_test_in_from_another_branch(self):
         self.change(self.real / "tests" / "PaddleTests.cs")
         self.change(self.real / "Assets" / "Sim" / "World.cs")
@@ -1436,7 +1580,8 @@ class GitTests(ShellCase):
 
 
 class BrokenPartsTests(ShellCase):
-    """Without its parts the hook stops the builder, and every agent that would start a studio tool. The person goes on."""
+    """Without the file guard no agent writes a file by a command. Without the reader the hook stops the builder, and every agent that
+    would start a studio tool. The person goes on."""
 
     def setUp(self):
         super().setUp()
@@ -1453,16 +1598,17 @@ class BrokenPartsTests(ShellCase):
                                      ("person", "rm -rf tests"))]
 
     def test_a_part_that_is_missing_or_broken(self):
-        for part, wanted in (("hooks/shell_words.py", [2, 0, 2, 0]), ("hooks/protect_tests.py", [2, 0, 2, 0]),
-                             ("tools/factory_common.py", [2, 0, 0, 0])):
+        for part, wanted in (("hooks/shell_words.py", [2, 0, 2, 0]), ("hooks/protect_tests.py", [2, 2, 2, 0]),
+                             ("tools/factory_common.py", [2, 0, 0, 0])):  # without this one the file guard still judges
             sound = (self.home / part).read_bytes()
             for text in ("raise RuntimeError('broken')\n", "import sys\nsys.exit(0)\n", None):
                 with self.subTest(part=part, text=text):
                     (self.home / part).unlink()
                     if text:
                         (self.home / part).write_text(text)
-                    self.assertEqual(self.codes(), wanted)
+                    got = self.codes()
                     (self.home / part).write_bytes(sound)
+                    self.assertEqual(got, wanted)
 
 
 class LimitTests(ShellCase):
@@ -1517,9 +1663,12 @@ class LimitTests(ShellCase):
                     begun = time.process_time()
                     self.run_it("builder", where, command)
                     self.assertLess(time.process_time() - begun, 8)  # 2 s for the reading, 1.5 s for the files, and a slow machine
+        begun = time.process_time()  # one who may commit: the message is searched for a line Studio-Role
+        self.assertEqual(self.run_it("helper", "studio", "git commit -F - <<'E'\n" + "\n" * 60000 + "E\n")[0], "through")
+        self.assertLess(time.process_time() - begun, 8)
 
     def test_more_files_than_can_be_looked_at_and_one_that_cannot_be_judged(self):
-        """The builder is told which of the two it was, and everybody else goes on."""
+        """The builder is told which of the two it was. What nobody can judge no agent writes; too many files stop the builder alone."""
         for command in ("mv Assets/Sim Old", "rm a.uid b.uid c.uid d.uid e.uid", "git checkout -- Assets/Sim/World.cs a.uid b.uid c.uid d.uid"):
             with self.subTest(command=command), mock.patch.object(shell_guard, "FILES", 3):
                 got, said = self.run_it("builder", "copy", command)
@@ -1532,7 +1681,26 @@ class LimitTests(ShellCase):
                 got, said = self.run_it("builder", "copy", "echo x > Assets/Sim/a.cs")
                 self.assertEqual(got, "C5")
                 self.assertIn("could not be judged", said)
-                self.assertEqual([self.run_it(who, "copy", "echo x > Assets/Sim/a.cs")[0] for who in ("qa", "person")], ["through"] * 2)
+                self.assertEqual([self.run_it(who, "copy", "echo x > Assets/Sim/a.cs")[0] for who in ("qa", "helper", "person")],
+                                 ["C5", "C5", "through"])
+
+    def test_many_files_of_one_kind_are_judged_at_once(self):
+        """1,200 files in one folder, once each or twice. The one with a name of its own is judged for itself."""
+        art, away = self.copy / "Assets" / "Art", self.out / "art"
+        for folder in (art, away):
+            (folder / "new").mkdir(parents=True)
+            for i in range(1200):
+                (folder / ("tile_%04d.json" % i)).touch()
+        for command in ("for f in Assets/Art/*.json; do mv \"$f\" \"${f%.json}_old.json\"; done", "rm Assets/Art/*.json",
+                        "ls Assets/Art | while read -r f; do mv \"Assets/Art/$f\" \"Assets/Art/n_$f\"; done",
+                        "i=0; for f in Assets/Art/*.json; do i=$((i+1)); mv \"$f\" \"Assets/Art/t$i.json\"; done",
+                        "for f in %s/*.json; do cp $f %s/new/$(basename $f); done" % ((away.as_posix(),) * 2)):
+            with self.subTest(command=command):
+                self.assertEqual(self.run_it("builder", "copy", command)[0], "through")
+        (self.copy / "a.json").touch()
+        for command in ("touch a.json b.json game.json", "rm *.json", "cp a.json b.json tests/", "touch A.md CLAUDE.md"):
+            with self.subTest(command=command):
+                self.assertIn(self.run_it("builder", "copy", command)[0], ("C3", "C5"))
 
     def test_what_nobody_can_read_stops_the_builder_alone(self):
         for where, command in (("copy", "echo 'no end"), ("copy", "echo x > Assets/Sim/a.cs )"), ("copy", "( " * 1000 + "ls > x" + ")" * 1000),
@@ -1579,6 +1747,7 @@ class WindowsPathTests(unittest.TestCase):
         ("powershell", "[IO.File]::Delete('C:\\x\\a.cs')", ["C:/x/a.cs"]),
         ("powershell", "cmd /c \"echo x > tests\\a.cs & move b.cs c.cs\"", ["C:/studio/tests/a.cs", "C:/studio/b.cs", "C:/studio/c.cs"]),
         ("powershell", "robocopy src tests /mir; ren a.cs b.cs", ["C:/studio/tests", "C:/studio/a.cs", "C:/studio/b.cs"]),
+        ("bash", "cmd //c del \"C:\\a b\\x.cs\"; cmd //c rd //s //q Assets\\\\Old", ["C:/a b/x.cs", "C:/studio/Assets/Old"]),
     ]
 
     def test_paths_of_windows(self):
