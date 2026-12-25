@@ -16,8 +16,8 @@ C7  `dotnet build SimTests -warnaserror`, forbidden-API lint over Assets/Sim,
     no type there outside a namespace and no #if (the tests are built without
     Godot, so they would check other code than the game runs), a lint for C# 10+
     syntax anywhere in Assets/, and game.json validated against
-    tools/game_schema.py and, for the version of Godot, against the Godot
-    project itself (tools/project_facts.py).
+    tools/game_schema.py and, for the title, the version of Godot and the
+    renderer, against the Godot project itself (tools/project_facts.py).
 C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
     game has Assets/StreamingAssets/tuning.json, so the smoke run plays the
     game's own values; the detail then says "(game tuning)"). The exit code alone

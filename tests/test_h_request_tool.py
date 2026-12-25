@@ -1,0 +1,2453 @@
+"""Tests for tools/request.py (C25): new, check, approve, reject, list, topics, facts, and
+the tickets an approval creates; plus the C25 refusal event in tools/ticket.py.
+
+Each test works on a copy of templates/godot-game in a temp dir, with STUDIO_ROOT and
+STUDIO_EVENTS pointed there (the Base from studio_case), so the real log is never touched.
+"""
+import contextlib
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parent.parent
+TEMPLATE = REPO / "templates" / "godot-game"
+sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(REPO / "tests"))
+
+from studio_case import Base  # noqa: E402
+import catalog_schema  # noqa: E402
+import checks  # noqa: E402
+import project_facts  # noqa: E402
+import records  # noqa: E402
+import request as request_tool  # noqa: E402
+import request_schema  # noqa: E402
+import ticket  # noqa: E402
+
+DONE_WHEN = [
+    {"outcome": "The play area has visible depth.", "check": "human", "evidence": "Playtest note with screenshots."},
+    {"outcome": "At most two realtime lights exist.", "check": "godot-test",
+     "evidence": "LightBudgetTests.AtMostTwoRealtimeLights"},
+]
+REALTIME = {"technique": "realtime-lights", "engine_name": "OmniLight3D with ShadowEnabled",
+            "reason": "The level is created by code, so there is nothing to bake.", "cost": "medium"}
+BAKED = {"technique": "baked-gi", "engine_name": "LightmapGI", "reason": "Looks best.", "cost": "medium"}
+
+
+class ToolBase(Base):
+    def setUp(self):
+        super().setUp()
+        shutil.rmtree(self.game)
+        shutil.copytree(TEMPLATE, self.game, ignore=shutil.ignore_patterns("bin", "obj", ".godot", ".studio"))
+        self.rdir = self.game / "requests"
+        for folder in (self.rdir, self.game / "tickets"):
+            folder.mkdir(exist_ok=True)
+
+    # Fixture writers. These write files that belong to Godot, inside a temp dir only.
+    def sub(self, rel, old, new):
+        path = self.game / rel
+        text = path.read_text(encoding="utf-8")
+        self.assertEqual(text.count(old), 1, (rel, old))
+        path.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+    def set_game_json(self, **fields):
+        path = self.game / "game.json"
+        game = dict(json.loads(path.read_text(encoding="utf-8")), **fields)
+        path.write_text(json.dumps(game, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+    def use_renderer(self, name):
+        """The game is drawn by another renderer: Godot's file and game.json both say so."""
+        path = self.game / "project.godot"
+        text = re.sub(r'\n\[rendering\]\n\nrenderer/rendering_method="[^"]*"\n', "", path.read_text(encoding="utf-8"))
+        path.write_text(text + '\n[rendering]\n\nrenderer/rendering_method="%s"\n' % name, encoding="utf-8", newline="\n")
+        self.set_game_json(renderer=name)
+
+    def use_godot(self, version):
+        """The game is moved to another version of Godot, in the three places that name it."""
+        self.sub("Game.csproj", 'Sdk="Godot.NET.Sdk/4.8.0"', 'Sdk="Godot.NET.Sdk/%s"' % version)
+        self.sub("project.godot", 'PackedStringArray("4.8",', 'PackedStringArray("%s",' % version.rpartition(".")[0])
+        self.set_game_json(godot_version=version)
+
+    def call(self, fn, *args, **kw):
+        """Run fn, returning (result, stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            result = fn(*args, **kw)
+        return result, out.getvalue(), err.getvalue()
+
+    def cli(self, *argv):
+        return self.call(request_tool.main, list(argv))
+
+    def events_of(self, kind):
+        return [e for e in self.log() if e["type"] == kind]
+
+    def path(self, rid):
+        return self.rdir / (rid + ".json")
+
+    def read(self, rid):
+        return json.loads(self.path(rid).read_text(encoding="utf-8"))
+
+    def put(self, rid, req):
+        self.rdir.mkdir(exist_ok=True)
+        text = req if isinstance(req, str) else json.dumps(req)
+        self.path(rid).write_text(text, encoding="utf-8")
+
+    def new(self, ask="better lighting"):
+        rid, _, err = self.call(request_tool.new_request, self.game, ask)
+        self.assertIsNotNone(rid, err)
+        return rid
+
+    def fill(self, rid, **over):
+        """Complete a draft the way the skill would: id, ask, engine, facts and tickets stay."""
+        req = self.read(rid)
+        req.update(goal="The play area is easy to read and has some depth.", topic="lighting",
+                   answers=[{"question": "During play, do any lights move?", "answer": "No"}],
+                   choice=dict(REALTIME),
+                   ruled_out=[{"technique": "baked-gi", "reason": "Nothing is in the scene file to bake."}],
+                   done_when=[dict(d) for d in DONE_WHEN])
+        req.update(over)
+        self.put(rid, req)
+        return req
+
+    def approved(self, ask="better lighting", **over):
+        rid = self.new(ask)
+        self.fill(rid, **over)
+        rc, _, err = self.call(request_tool.approve, self.game, rid)
+        self.assertEqual(rc, 0, err)
+        return rid
+
+    def ticket_files(self):
+        return sorted(p.name for p in (self.game / "tickets").glob("T-*.md"))
+
+    def ticket_path(self, tid):
+        return self.game / "tickets" / (tid + ".md")
+
+    def ticket_text(self, tid):
+        return self.ticket_path(tid).read_text(encoding="utf-8")
+
+    def meta(self, tid):
+        return ticket.split_front_matter(self.ticket_text(tid))[0]
+
+    def stages(self):
+        return {name[:-3]: self.meta(name[:-3]).get("stage") for name in self.ticket_files()}
+
+    def failing_on(self, nth, error):
+        """ticket.new_ticket, except that call number nth raises error after doing its work."""
+        real, calls = ticket.new_ticket, []
+
+        def new_ticket(*args, **kw):
+            calls.append(1)
+            tid = real(*args, **kw)
+            if len(calls) == nth:
+                raise error
+            return tid
+        return mock.patch.object(ticket, "new_ticket", new_ticket)
+
+    def c25(self):
+        return checks.check_c25(checks.Runner(self.game))
+
+    def snapshot(self):
+        """Every file under requests/ and tickets/, with its bytes."""
+        return {str(p.relative_to(self.game)): p.read_bytes()
+                for d in ("requests", "tickets") for p in sorted((self.game / d).rglob("*")) if p.is_file()}
+
+    def assert_blocked(self, fn, rid, *needles):
+        """fn(game, rid) is refused under C25: exit 1, the message, one event, nothing written."""
+        before, blocked = self.snapshot(), len(self.events_of("control.blocked"))
+        rc, out, err = self.call(fn, self.game, rid)
+        self.assertEqual(rc, 1, err)
+        self.assertIn("BLOCKED [C25]", err)
+        for needle in needles:
+            self.assertIn(needle, err)
+        self.assertEqual(self.snapshot(), before, "a refusal wrote something")
+        events = self.events_of("control.blocked")
+        self.assertEqual(len(events), blocked + 1)
+        last = events[-1]
+        self.assertEqual((last["control"], last["status"], last["project"], last["data"]["request"]),
+                         ("C25", "blocked", "godot-game", rid))
+        for needle in needles:
+            self.assertIn(needle, last["summary"])
+        self.assertNotIn("Traceback", err)
+        return last
+
+    def assert_stopped(self, fn, rid, *needles):
+        """fn(game, rid) fails without a control: exit 1, the message, no event, nothing written."""
+        before, events = self.snapshot(), self.log()
+        rc, out, err = self.call(fn, self.game, rid)
+        self.assertEqual(rc, 1, err)
+        for needle in needles:
+            self.assertIn(needle, err)
+        self.assertEqual(self.snapshot(), before, "a refusal wrote something")
+        self.assertEqual(self.log(), events)
+        self.assertEqual(out, "")
+
+
+class NewTests(ToolBase):
+    def test_new_creates_a_numbered_draft_with_facts(self):
+        self.assertEqual(self.new("better lighting"), "R-0001")
+        self.assertEqual(self.new("nicer camera"), "R-0002")
+        req = self.read("R-0001")
+        self.assertEqual((req["id"], req["status"], req["ask"], req["tickets"]),
+                         ("R-0001", "draft", "better lighting", []))
+        self.assertEqual(req["facts"]["renderer"], "forward_plus")
+        self.assertIs(req["facts"]["has_scene_objects"], False)
+        self.assertEqual(req["engine"]["name"], "godot")
+        self.assertRegex(req["engine"]["editor_version"], r"^4\.8\.")
+        self.assertEqual(req["engine"]["editor_version"], req["facts"]["editor_version"])
+        self.assertEqual(request_schema.validate_game(self.game), [])
+        created = self.events_of("request.created")
+        self.assertEqual([(e["data"]["request"], e["data"]["ask"], e["project"], e["actor"]) for e in created],
+                         [("R-0001", "better lighting", "godot-game", "human"),
+                          ("R-0002", "nicer camera", "godot-game", "human")])
+
+    def test_new_keeps_the_words_exactly_and_writes_plain_utf8(self):
+        ask = "  b\u00e4ttre ljus, \u5149 \U0001f4a1 "
+        rid = self.new(ask)
+        raw = self.path(rid).read_bytes()
+        self.assertEqual(json.loads(raw.decode("utf-8"))["ask"], ask)
+        self.assertIn("b\u00e4ttre".encode("utf-8"), raw)
+        self.assertNotIn(b"\r", raw)
+        self.assertTrue(raw.endswith(b"}\n"))
+        self.assertEqual([p.name for p in self.rdir.iterdir() if p.name != ".gdignore"], [rid + ".json"])
+
+    def test_new_records_the_role_that_ran_it(self):
+        os.environ["STUDIO_ROLE"] = "tech-lead"
+        self.new()
+        self.assertEqual(self.events_of("request.created")[0]["actor"], "tech-lead")
+
+    def test_new_refuses_when_a_fact_cannot_be_read(self):
+        (self.game / "project.godot").unlink()
+        shutil.rmtree(self.game / "Assets" / "Scenes")
+        rid, out, err = self.call(request_tool.new_request, self.game, "better lighting")
+        self.assertIsNone(rid)
+        self.assertIn("STOP cannot determine 'renderer'", err)
+        self.assertIn("STOP cannot determine 'has_scene_objects'", err)
+        self.assertEqual(list(self.rdir.glob("*.json")), [])
+        self.assertEqual(self.log(), [])
+        rc, out, err = self.cli("new", "--project-dir", str(self.game), "--ask", "better lighting")
+        self.assertEqual((rc, out), (1, ""))
+
+    def test_new_refuses_an_empty_ask(self):
+        for ask in ("", "  \n\t", None, 7):
+            rid, out, err = self.call(request_tool.new_request, self.game, ask)
+            self.assertIsNone(rid, repr(ask))
+            self.assertIn("STOP --ask must hold the person's words", err)
+        self.assertEqual(list(self.rdir.glob("*.json")), [])
+        self.assertEqual(self.log(), [])
+
+    def test_new_numbers_after_the_highest_and_never_overwrites(self):
+        self.put("R-0007", {"id": "R-0007", "status": "rejected", "ask": "x"})
+        for name in ("R-12345.json", "R-9.json", "R-0009.json.bak", "R-0011.json.json", "notes.json", "R-\u0660\u0660\u0661\u0662.json"):
+            (self.rdir / name).write_text("{}", encoding="utf-8")
+        before = self.path("R-0007").read_bytes()
+        self.assertEqual(self.new(), "R-0008")
+        self.assertEqual(self.path("R-0007").read_bytes(), before)
+
+    def test_new_retries_when_the_id_is_taken_meanwhile(self):
+        self.put("R-0001", {"id": "R-0001", "status": "rejected", "ask": "x"})
+        before = self.path("R-0001").read_bytes()
+        real = request_tool.next_id
+        answers = iter(["R-0001"])
+        with mock.patch.object(request_tool, "next_id", lambda d: next(answers, None) or real(d)):
+            self.assertEqual(self.new(), "R-0002")
+        self.assertEqual(self.path("R-0001").read_bytes(), before)
+
+    def test_new_with_half_a_character_writes_nothing(self):
+        rid, out, err = self.call(request_tool.new_request, self.game, "brighter \ud83d please")
+        self.assertEqual((rid, out, len(err.splitlines())), (None, "", 1))
+        self.assertTrue(err.startswith("STOP cannot write "), err)
+        self.assertEqual((list(self.rdir.glob("R-*")), self.log()), ([], []))
+        self.assertEqual(self.new(), "R-0001")
+
+    def test_new_stops_when_ids_run_out(self):
+        self.put("R-9999", {"id": "R-9999", "status": "rejected", "ask": "x"})
+        rid, out, err = self.call(request_tool.new_request, self.game, "more")
+        self.assertIsNone(rid)
+        self.assertIn("STOP R-9999 is taken, so there is no request id left", err)
+        self.assertEqual(sorted(p.name for p in self.rdir.glob("*.json")), ["R-9999.json"])
+        self.assertEqual(self.log(), [])
+
+    def test_new_when_requests_is_not_a_directory(self):
+        shutil.rmtree(self.rdir)
+        self.rdir.write_text("not a directory", encoding="utf-8")
+        rid, out, err = self.call(request_tool.new_request, self.game, "better lighting")
+        self.assertIsNone(rid)
+        self.assertIn("is not a directory, so the request cannot be written", err)
+        self.assertEqual(self.rdir.read_text(encoding="utf-8"), "not a directory")
+        self.assertEqual(self.log(), [])
+
+    def test_new_creates_requests_dir_when_missing(self):
+        shutil.rmtree(self.rdir)
+        self.assertEqual(self.new(), "R-0001")
+
+    def test_new_cli_prints_only_the_id(self):
+        rc, out, err = self.cli("new", "--project-dir", str(self.game), "--ask", "better lighting")
+        self.assertEqual((rc, out, err), (0, "R-0001\n", ""))
+
+
+class ApproveRefusalTests(ToolBase):
+    def test_incomplete_draft(self):
+        rid = self.new()
+        last = self.assert_blocked(request_tool.approve, rid, "R-0001 cannot be approved",
+                                   "'goal' must be a non-empty string", "'choice' must be")
+        self.assertIn("'goal' must be a non-empty string", last["data"]["problems"])
+        self.assertEqual(self.read(rid)["status"], "draft")
+        self.assertEqual(self.events_of("request.approved"), [])
+
+    def test_technique_that_does_not_fit_the_project(self):
+        rid = self.new()
+        self.fill(rid, choice=dict(BAKED), ruled_out=[])
+        self.assert_blocked(request_tool.approve, rid, "technique 'baked-gi' does not fit this project",
+                            "has_scene_objects")
+
+    def test_technique_or_topic_not_in_the_catalog(self):
+        rid = self.new()
+        self.fill(rid, choice=dict(REALTIME, technique="ray-tracing"))
+        self.assert_blocked(request_tool.approve, rid, "technique 'ray-tracing' is not in catalog topic 'lighting'")
+        self.fill(rid, topic="weather")
+        self.assert_blocked(request_tool.approve, rid, "topic 'weather' is not in the godot catalog")
+
+    def test_cost_must_be_the_catalogs(self):
+        rid = self.new()
+        self.fill(rid, choice=dict(REALTIME, cost="low"))
+        self.assert_blocked(request_tool.approve, rid, "'choice.cost' must be 'medium'")
+
+    def test_facts_changed_to_make_a_technique_fit(self):
+        rid = self.new()
+        facts = dict(self.read(rid)["facts"], has_scene_objects=True)
+        self.fill(rid, choice=dict(BAKED), ruled_out=[], facts=facts)
+        self.assert_blocked(request_tool.approve, rid, "'facts' must be what `request.py facts` prints",
+                            "has_scene_objects is recorded as true but the project says false")
+
+    def test_facts_must_match_exactly(self):
+        rid = self.new()
+        good = self.read(rid)["facts"]
+        for facts, needle in ((dict(good, has_scene_objects=0), "has_scene_objects is recorded as 0"),
+                              (dict(good, extra="x"), 'extra is recorded as "x" but the project says null'),
+                              ({k: v for k, v in good.items() if k != "renderer"}, "renderer is recorded as null")):
+            self.fill(rid, facts=facts)
+            self.assert_blocked(request_tool.approve, rid, needle)
+
+    def test_engine_must_be_what_the_project_says(self):
+        rid = self.new()
+        for engine in ({"name": "godot", "editor_version": "4.3.0"},
+                       {"name": "unity", "editor_version": self.read(rid)["engine"]["editor_version"]}):
+            self.fill(rid, engine=engine, topic="uncatalogued")
+            self.assert_blocked(request_tool.approve, rid, "'engine' must be {", "as the project says")
+
+    def test_project_facts_unreadable_at_approval(self):
+        rid = self.new()
+        self.fill(rid)
+        (self.game / "project.godot").unlink()
+        self.assert_blocked(request_tool.approve, rid, "the project facts cannot be read",
+                            "cannot determine 'renderer'")
+
+    def test_draft_that_already_lists_tickets(self):
+        rid = self.new()
+        (self.game / "tickets").mkdir(exist_ok=True)
+        (self.game / "tickets" / "T-0001.md").write_text("---\nid: T-0001\n---\n", encoding="utf-8")
+        self.fill(rid, tickets=["T-0001"])
+        self.assert_blocked(request_tool.approve, rid, "'tickets' must be empty before approval")
+
+    def test_id_that_differs_from_the_file_name(self):
+        rid = self.new()
+        self.fill(rid, id="R-0007")
+        self.assert_blocked(request_tool.approve, rid, "'id' must match the file name R-0001.json")
+
+    def test_approving_twice(self):
+        rid = self.approved()
+        self.assert_blocked(request_tool.approve, rid, "R-0001 cannot be approved: it is already approved")
+        self.assertEqual(len(self.events_of("request.approved")), 1)
+
+    def test_only_a_draft_can_be_approved(self):
+        rid = self.new()
+        for status in ("rejected", "superseded", "Draft", None, ["draft"]):
+            self.fill(rid, status=status)
+            self.assert_blocked(request_tool.approve, rid,
+                                "its status is %s and only a draft can be approved" % json.dumps(status))
+        self.assertEqual(self.events_of("request.approved"), [])
+
+    def test_supersedes_must_name_an_approved_request(self):
+        self.put("R-0001", {"id": "R-0001", "status": "draft", "ask": "x"})
+        self.put("R-0002", "{broken")
+        rid = self.new()
+        self.assertEqual(rid, "R-0003")
+        self.fill(rid, supersedes="R-0001")
+        self.assert_blocked(request_tool.approve, rid, "supersedes R-0001, which is not an approved request")
+        for sup in ("R-0002", "R-0009"):
+            self.fill(rid, supersedes=sup)
+            self.assert_blocked(request_tool.approve, rid,
+                                "supersedes %s, which does not exist or cannot be read" % sup)
+        for sup in (rid, "../R-0001", 7):
+            self.fill(rid, supersedes=sup)
+            self.assert_blocked(request_tool.approve, rid, "'supersedes' must be the id of a different request")
+
+    def test_unknown_id(self):
+        self.new()
+        self.assert_stopped(request_tool.approve, "R-0099", "STOP No such request:", "R-0099.json")
+
+    def test_id_that_is_not_shaped_like_an_id(self):
+        # A complete draft sits exactly where each bad id would resolve, so only the id
+        # rule stands between the value and an approval.
+        rid = self.new()
+        good = self.fill(rid)
+        (self.rdir / "sub").mkdir()
+        outside = self.tmp / "elsewhere" / "R-0001"
+        outside.parent.mkdir()
+        bad = ("../R-0001", "sub/R-0001", "./R-0001", str(outside), "r-0001", "R-1", "R-00001",
+               "R-0001.json", " R-0001", "R-0001\n", "T-0001", "R-000a", "")
+        for ref in bad:
+            try:
+                (self.rdir / (ref + ".json")).write_text(json.dumps(dict(good, id=ref)), encoding="utf-8")
+            except (OSError, ValueError):
+                pass
+        for ref in bad:
+            for fn in (request_tool.approve, request_tool.reject):
+                self.assert_stopped(fn, ref, "STOP %r is not a request id. Use the form R-0001." % ref)
+
+    def test_broken_request_file(self):
+        self.put("R-0001", "{not json")
+        self.put("R-0002", json.dumps(["approved"]))
+        self.rdir.joinpath("R-0003.json").write_bytes(b"\xff\xfe\x00bad")
+        self.put("R-0004", "[" * 100000)
+        for fn in (request_tool.approve, request_tool.reject):
+            self.assert_stopped(fn, "R-0001", "STOP R-0001.json is not valid JSON")
+            self.assert_stopped(fn, "R-0002", "STOP R-0002.json must hold a JSON object")
+            self.assert_stopped(fn, "R-0003", "STOP R-0003.json is not valid JSON")
+            self.assert_stopped(fn, "R-0004", "STOP R-0004.json is not valid JSON")
+
+    def test_game_dir_that_does_not_exist(self):
+        missing = self.tmp / "nope"
+        for argv in (["approve", "R-0001"], ["reject", "R-0001"], ["check"], ["list"], ["topics"], ["facts"],
+                     ["new", "--ask", "x"]):
+            rc, out, err = self.cli(argv[0], "--project-dir", str(missing), *argv[1:])
+            self.assertEqual((rc, out), (1, ""), argv)
+            self.assertIn("is not a directory, so it cannot be a game", err, argv)
+        self.assertFalse(missing.exists())
+        self.assertEqual(self.log(), [])
+
+
+class OutcomeWordingTests(ToolBase):
+    """Defect 1: an outcome that cannot be found again in a ticket is refused before any ticket exists."""
+
+    COMMENTS = [{"outcome": "fps <!-- above 60", "check": "human", "evidence": "e"},
+                {"outcome": "no tearing --> ever", "check": "measure", "evidence": "e"},
+                {"outcome": "sim ok", "check": "sim-test", "evidence": "e"}]
+    MESSAGE = "done_when[%d]: 'outcome' must not contain '<!--' or '-->'; say it without those characters"
+
+    def test_check_and_approve_refuse_comment_syntax_in_an_outcome(self):
+        rid = self.new()
+        self.fill(rid, done_when=self.COMMENTS)
+        rc, out, err = self.cli("check", "--project-dir", str(self.game), rid)
+        self.assertEqual((rc, out, err), (1, "PROBLEM R-0001: %s\nPROBLEM R-0001: %s\n"
+                                          % (self.MESSAGE % 0, self.MESSAGE % 1), ""))
+        self.assert_blocked(request_tool.approve, rid, "R-0001 cannot be approved", self.MESSAGE % 0, self.MESSAGE % 1)
+        self.assertEqual(self.ticket_files(), [])
+        self.assertEqual(self.read(rid)["status"], "draft")
+
+    def test_an_outcome_that_is_only_a_comment_is_refused(self):
+        rid = self.new()
+        self.fill(rid, done_when=[{"outcome": "<!-- hidden -->", "check": "sim-test", "evidence": "e"},
+                                  {"outcome": "sim ok", "check": "sim-test", "evidence": "e"}])
+        self.assert_blocked(request_tool.approve, rid, self.MESSAGE % 0)
+
+    def test_two_outcomes_that_read_the_same_are_refused(self):
+        rid = self.new()
+        self.fill(rid, done_when=[dict(DONE_WHEN[1]), dict(DONE_WHEN[1], check="sim-test")])
+        self.assert_blocked(request_tool.approve, rid, "done_when[1]: 'outcome' cannot be told apart from "
+                                                       "done_when[0]'s in a ticket; word one of them differently")
+
+    def test_an_approved_request_that_already_holds_one_is_not_given_more_tickets(self):
+        rid = self.approved()
+        req = self.read(rid)
+        req["done_when"][0]["outcome"] = "depth <!-- visible"
+        self.put(rid, req)
+        self.assert_blocked(request_tool.make_tickets, rid, "R-0001 cannot have tickets made", self.MESSAGE % 0)
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
+
+    def test_what_approve_writes_is_what_the_contract_looks_for(self):
+        done = [{"outcome": "  Odd   spacing\tkept (really) ", "check": "sim-test", "evidence": "a\nb (c)"},
+                {"outcome": "- starts like a list item", "check": "measure", "evidence": "x"},
+                {"outcome": "ends in a bracket (human: no)", "check": "human", "evidence": "y"}]
+        rid = self.approved(done_when=done)
+        self.assertIn("- [ ] Odd spacing kept (really) (sim-test: a b (c))\n", self.ticket_text("T-0001"))
+        self.assertIn("- [ ] - starts like a list item (measure: x)\n", self.ticket_text("T-0002"))
+        self.assertEqual(request_schema.validate_game(self.game), [])
+        self.assertEqual(self.call(request_tool.make_tickets, self.game, rid),
+                         (0, "R-0001 already has tickets: T-0001, T-0002\n", ""))
+
+
+class ApproveTests(ToolBase):
+    def test_approve(self):
+        rid = self.new()
+        filled = self.fill(rid)
+        rc, out, err = self.call(request_tool.approve, self.game, rid)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("R-0001: approved\n", out)
+        req = self.read(rid)
+        self.assertEqual(req["status"], "approved")
+        self.assertEqual({k: v for k, v in req.items() if k not in ("status", "tickets")},
+                         {k: v for k, v in filled.items() if k not in ("status", "tickets")})
+        raw = self.path(rid).read_bytes()
+        self.assertNotIn(b"\r", raw)
+        self.assertTrue(raw.endswith(b"}\n"))
+        self.assertEqual([p.name for p in self.rdir.iterdir() if p.suffix == ".tmp"], [])
+        self.assertEqual(request_schema.validate_game(self.game), [])
+        (event,) = self.events_of("request.approved")
+        self.assertEqual((event["actor"], event["project"], event["data"]["request"], event["data"]["topic"],
+                          event["data"]["technique"]),
+                         ("human", "godot-game", rid, "lighting", "realtime-lights"))
+        self.assertEqual(self.events_of("control.blocked"), [])
+
+    def test_approval_and_rejection_record_the_role_that_ran_them(self):
+        for role, actor in (("tech-lead", "tech-lead"), ("qa", "qa"), (None, "human"), ("", "human"), (" QA ", "qa")):
+            os.environ.pop("STUDIO_ROLE", None)
+            if role is not None:
+                os.environ["STUDIO_ROLE"] = role
+            self.approved("better lighting for %s" % role)
+            self.assertEqual(self.events_of("request.approved")[-1]["actor"], actor)
+            other = self.new("more juice")
+            self.assertEqual(self.call(request_tool.reject, self.game, other)[0], 0)
+            self.assertEqual(self.events_of("request.rejected")[-1]["actor"], actor)
+
+    def test_a_role_that_names_no_role_is_refused_as_the_builder(self):
+        """A misspelt STUDIO_ROLE must not lift a rule: it is held to the builder's (factory_common.current_role)."""
+        for role in ("nobody-known", "bu ilder"):
+            os.environ["STUDIO_ROLE"] = role
+            rid, out, err = self.call(request_tool.new_request, self.game, "better lighting")
+            self.assertIsNone(rid)
+            self.assertTrue(err.startswith("BLOCKED [C3] C3 spec change control (P1): role 'builder' may not edit "
+                                           "requests/ (request.py new)"), err)
+            event = self.events_of("control.blocked")[-1]
+            self.assertEqual((event["actor"], event["control"], event["data"]["studio_role"]), ("builder", "C3", role))
+        self.assertEqual(list(self.rdir.glob("R-*.json")), [])
+
+    def test_braces_in_the_ask_and_outcomes_reach_the_tickets_unchanged(self):
+        done = [{"outcome": "Shows {kind} and {{stage}}.", "check": "godot-test", "evidence": "{id}Tests.{title}"},
+                {"outcome": "Feels {request_ref}.", "check": "human", "evidence": "Note {spec_ref}."}]
+        rid = self.approved("make {kind} {{stage}} better", done_when=done,
+                            ruled_out=[{"technique": "baked-gi", "reason": "{title} {id}"}])
+        first, second = self.read(rid)["tickets"]
+        texts = [(self.game / "tickets" / (t + ".md")).read_text(encoding="utf-8") for t in (first, second)]
+        metas = [ticket.split_front_matter(t)[0] for t in texts]
+        self.assertEqual([m["title"] for m in metas],
+                         ["Shows {kind} and {{stage}}.", "Playtest: make {kind} {{stage}} better"])
+        self.assertEqual([(m["stage"], m["kind"], m["request_ref"]) for m in metas],
+                         [("backlog", "godot-test", rid), ("backlog", "playtest", rid)])
+        self.assertIn("- [ ] Shows {kind} and {{stage}}. (godot-test: {id}Tests.{title})\n", texts[0])
+        self.assertIn("- [ ] Feels {request_ref}. (human: Note {spec_ref}.)\n", texts[1])
+        self.assertIn("- Do not use baked-gi: {title} {id}\n", texts[0])
+        self.assertIn("\n# %s: Playtest: make {kind} {{stage}} better\n" % second, texts[1])
+
+    def test_uncatalogued_topic_can_be_approved(self):
+        self.approved("weather", topic="uncatalogued", choice=dict(REALTIME, technique="rain-particles"))
+
+    def test_approve_and_supersede(self):
+        first = self.approved()
+        second = self.approved("even better lighting", supersedes=first)
+        old = self.read(first)
+        self.assertEqual((old["status"], old["ask"], old["choice"]), ("superseded", "better lighting", REALTIME))
+        self.assertEqual(self.read(second)["status"], "approved")
+        self.assertEqual(request_schema.validate_game(self.game), [])
+        self.assertEqual(len(self.events_of("request.approved")), 2)
+
+    def test_failed_write_leaves_both_requests_as_they_were(self):
+        first = self.approved()
+        second = self.new("even better lighting")
+        self.fill(second, supersedes=first)
+        before, approved = self.snapshot(), len(self.events_of("request.approved"))
+        real = request_tool._replace
+        state = {"failed": False}
+
+        def fail_once_on_new(path, data):
+            if path.name == second + ".json" and not state["failed"]:
+                state["failed"] = True
+                raise OSError("disk full")
+            real(path, data)
+
+        with mock.patch.object(request_tool, "_replace", fail_once_on_new):
+            rc, out, err = self.call(request_tool.approve, self.game, second)
+        self.assertEqual(rc, 1)
+        self.assertTrue(state["failed"])
+        self.assertIn("STOP R-0002 was not approved:", err)
+        self.assertIn("disk full", err)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(len(self.events_of("request.approved")), approved)
+
+
+class RejectTests(ToolBase):
+    def test_reject_a_draft(self):
+        rid = self.new("more juice")
+        rc, out, err = self.call(request_tool.reject, self.game, rid)
+        self.assertEqual((rc, out, err), (0, "R-0001: rejected\n", ""))
+        req = self.read(rid)
+        self.assertEqual((req["status"], req["ask"]), ("rejected", "more juice"))
+        self.assertEqual(request_schema.validate_game(self.game), [])
+        (event,) = self.events_of("request.rejected")
+        self.assertEqual((event["data"]["request"], event["project"]), (rid, "godot-game"))
+
+    def test_an_approved_request_cannot_be_rejected(self):
+        rid = self.approved()
+        self.assert_blocked(request_tool.reject, rid, "R-0001 cannot be rejected: it is approved",
+                            "approve a new request that supersedes it")
+        self.assertEqual(self.read(rid)["status"], "approved")
+        self.assertEqual(self.events_of("request.rejected"), [])
+
+    def test_only_a_draft_can_be_rejected(self):
+        rid = self.new()
+        self.assertEqual(self.call(request_tool.reject, self.game, rid)[0], 0)
+        self.assert_blocked(request_tool.reject, rid,
+                            'R-0001 cannot be rejected: its status is "rejected" and only a draft can be rejected')
+        self.put(rid, dict(self.read(rid), status="superseded"))
+        self.assert_blocked(request_tool.reject, rid, 'its status is "superseded"')
+        self.assertEqual(len(self.events_of("request.rejected")), 1)
+
+    def test_unknown_id(self):
+        self.assert_stopped(request_tool.reject, "R-0099", "STOP No such request:", "R-0099.json")
+
+    def test_failed_write_changes_nothing(self):
+        rid = self.new()
+        before = self.snapshot()
+        with mock.patch.object(request_tool, "_replace", side_effect=OSError("disk full")):
+            rc, out, err = self.call(request_tool.reject, self.game, rid)
+        self.assertEqual(rc, 1)
+        self.assertIn("STOP R-0001 was not rejected: cannot write the request: disk full", err)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.events_of("request.rejected"), [])
+
+
+    def test_a_write_that_fails_part_way_leaves_the_old_file_whole(self):
+        rid = self.new()
+        before = self.snapshot()
+        for fn in (request_tool.reject, request_tool.approve):
+            self.fill(rid)
+            before = self.snapshot()
+            with mock.patch("os.replace", side_effect=OSError("disk full")):
+                rc, out, err = self.call(fn, self.game, rid)
+            self.assertEqual(rc, 1, fn.__name__)
+            self.assertIn("disk full", err)
+            self.assertEqual(self.snapshot(), before)  # the old bytes, and no temp file left behind
+        self.assertEqual(self.events_of("request.rejected") + self.events_of("request.approved"), [])
+
+
+class WhatWasReadTests(ToolBase):
+    """`--expect` (C25, P6): a yes or a no counts for the record that was read, and for no other."""
+
+    def test_the_record_that_was_read_is_decided(self):
+        for decision, status in (("approve", "approved"), ("reject", "rejected")):
+            rid = self.new()
+            seen = records.fingerprint(self.fill(rid))
+            rc, _, err = self.cli(decision, "--project-dir", str(self.game), rid, "--expect", seen)
+            self.assertEqual((rc, self.read(rid)["status"]), (0, status), err)
+
+    def test_one_that_changed_since_is_refused_and_left_as_it_is(self):
+        rid = self.new()
+        seen = records.fingerprint(self.fill(rid))
+        for changed in ({"goal": "Something else."}, {"done_when": list(reversed(DONE_WHEN))}, {"part": "core-loop"}, {"extra": 1}):
+            self.fill(rid, **changed)
+            for fn, word in ((request_tool.approve, "approved"), (request_tool.reject, "rejected")):
+                self.assert_blocked(lambda game, r: fn(game, r, expect=seen), rid,
+                                    "%s cannot be %s: it changed after it was read" % (rid, word))
+        self.assertEqual(self.read(rid)["status"], "draft")
+
+    def test_only_what_it_says_counts_and_not_how_it_is_laid_out(self):
+        rid = self.new()
+        req = self.fill(rid)
+        self.path(rid).write_text(json.dumps(req, indent=7, sort_keys=True), encoding="utf-8-sig")
+        self.assertEqual(self.call(request_tool.approve, self.game, rid, expect=records.fingerprint(req))[0], 0)
+
+    def test_a_fingerprint_is_made_of_anything_json_can_hold(self):
+        for value in (None, {}, [1.5, True, "half \ud83d", "\u65e5"], {"b": {"d": 1, "c": [2]}, "a": ""}):
+            self.assertRegex(records.fingerprint(value), r"^[0-9a-f]{64}$")
+        self.assertEqual(len({records.fingerprint(v) for v in (1, "1", [1], {"1": 1}, True, None)}), 6)
+
+
+class ReadOnlyCommandTests(ToolBase):
+    def test_check(self):
+        rc, out, err = self.cli("check", "--project-dir", str(self.game))
+        self.assertEqual((rc, out, err), (0, "requests ok\n", ""))
+        rid = self.new()
+        self.fill(rid)
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game)),
+                         (0, "DRAFT R-0001: ready to approve\nrequests ok\n", ""))
+        self.put("R-0002", "{broken")
+        self.put("R-0003", {"id": "R-0003", "status": "done", "ask": "x"})
+        before = self.snapshot()
+        rc, out, err = self.cli("check", "--project-dir", str(self.game))
+        self.assertEqual(rc, 1)
+        self.assertIn("PROBLEM R-0002.json: not valid JSON", out)
+        self.assertIn("PROBLEM R-0003.json: 'status' must be one of", out)
+        self.assertNotIn("requests ok", out)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_check_says_what_stands_between_a_draft_and_approval(self):
+        # Since finding I: an unfinished draft no longer fails the whole game; `check <id>` says
+        # what stands between that draft and approval.
+        rid = self.new()
+        rc, out, err = self.cli("check", "--project-dir", str(self.game))
+        self.assertEqual(rc, 0)
+        self.assertNotIn("PROBLEM", out)
+        rc, out, err = self.cli("check", "--project-dir", str(self.game), rid)
+        self.assertEqual(rc, 1)
+        self.assertIn("PROBLEM R-0001: 'goal' must be a non-empty string", out)
+        self.fill(rid, choice=dict(BAKED), ruled_out=[])
+        rc, out, err = self.cli("check", "--project-dir", str(self.game), rid)
+        self.assertEqual(rc, 1)
+        self.assertEqual(out.count("PROBLEM"), 1)
+        self.assertIn("PROBLEM R-0001: technique 'baked-gi' does not fit this project", out)
+        self.fill(rid, supersedes="R-0009")
+        rc, out, err = self.cli("check", "--project-dir", str(self.game), rid)
+        self.assertEqual((rc, out), (1, "PROBLEM R-0001: supersedes R-0009, which does not exist or cannot be read\n"))
+        self.assertEqual(self.log(), [e for e in self.log() if e["type"] == "request.created"])
+
+    def test_check_passes_over_requests_that_are_not_drafts(self):
+        rid = self.approved()
+        other = self.new("more juice")
+        self.assertEqual(self.call(request_tool.reject, self.game, other)[0], 0)
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game)), (0, "requests ok\n", ""))
+        self.assertEqual(self.read(rid)["status"], "approved")
+
+    def test_list(self):
+        rc, out, err = self.cli("list", "--project-dir", str(self.game))
+        self.assertEqual((rc, out, err), (0, "no requests yet\n", ""))
+        first = self.new("better lighting")
+        self.fill(first)
+        self.new("nicer camera")
+        rc, out, err = self.cli("list", "--project-dir", str(self.game))
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out.splitlines(), ["R-0001  draft      lighting     better lighting",
+                                            "R-0002  draft      -            nicer camera"])
+
+    def test_list_reports_a_broken_file_and_still_lists_the_rest(self):
+        self.new("better lighting")
+        self.put("R-0002", "{broken")
+        self.put("R-0003", {"id": "R-0003", "status": ["x"], "ask": 5, "topic": {"a": 1}})
+        rc, out, err = self.cli("list", "--project-dir", str(self.game))
+        self.assertEqual(rc, 1)
+        self.assertIn("PROBLEM R-0002.json: not valid JSON", err)
+        self.assertEqual(len(out.splitlines()), 2)
+        self.assertTrue(out.startswith("R-0001  draft      -            better lighting\n"))
+
+    def test_topics(self):
+        rc, out, err = self.cli("topics", "--project-dir", str(self.game))
+        self.assertEqual((rc, err), (0, ""))
+        lines = out.splitlines()
+        self.assertEqual([l.split(":")[0] for l in lines], ["camera", "game-feel", "lighting"])
+        self.assertIn("too dark", lines[2])
+        self.assertTrue(lines[2].startswith("lighting: lighting, "))
+
+    def test_topics_when_the_engine_is_unknown(self):
+        game = json.loads((self.game / "game.json").read_text(encoding="utf-8"))
+        for engine, needle in ((None, "cannot tell which engine"), ("../catalog/godot", "cannot tell which engine"),
+                               ("unity", "the catalog has no topics for engine 'unity'")):
+            (self.game / "game.json").write_text(json.dumps(dict(game, engine=engine)), encoding="utf-8")
+            rc, out, err = self.cli("topics", "--project-dir", str(self.game))
+            self.assertEqual((rc, out), (1, ""), engine)
+            self.assertIn("STOP " + needle, err)
+        (self.game / "game.json").write_text("[1, 2]", encoding="utf-8")
+        self.assertEqual(self.cli("topics", "--project-dir", str(self.game))[0], 1)
+
+    def test_topics_reports_a_catalog_file_that_cannot_be_read(self):
+        root = self.tmp / "catalog"
+        shutil.copytree(REPO / "catalog", root)
+        (root / "godot" / "camera.json").write_text("{broken", encoding="utf-8")
+        real = catalog_schema.load_topic
+        with mock.patch.object(catalog_schema, "CATALOG_ROOT", root), \
+                mock.patch.object(catalog_schema, "load_topic", lambda e, t, r=None: real(e, t, root)):
+            rc, out, err = self.cli("topics", "--project-dir", str(self.game))
+        self.assertEqual(rc, 1)
+        self.assertIn("PROBLEM catalog topic godot/camera.json cannot be read", err)
+        self.assertEqual([l.split(":")[0] for l in out.splitlines()], ["game-feel", "lighting"])
+
+    def test_facts(self):
+        rc, out, err = self.cli("facts", "--project-dir", str(self.game))
+        self.assertEqual((rc, err), (0, ""))
+        facts = json.loads(out)
+        self.assertEqual((facts["engine"], facts["renderer"]), ("godot", "forward_plus"))
+        self.assertEqual(facts, self.read(self.new())["facts"])
+        (self.game / "project.godot").unlink()
+        rc, out, err = self.cli("facts", "--project-dir", str(self.game))
+        self.assertEqual(rc, 1)
+        self.assertIn("PROBLEM cannot determine 'renderer'", err)
+        self.assertIsNone(json.loads(out)["renderer"])
+
+    def test_read_only_commands_write_nothing_and_emit_nothing(self):
+        rid = self.new()
+        self.fill(rid)
+        before, events = self.snapshot(), self.log()
+        for cmd in ("facts", "topics", "check", "list"):
+            self.assertEqual(self.cli(cmd, "--project-dir", str(self.game))[0], 0, cmd)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.log(), events)
+
+
+class CommandLineTests(ToolBase):
+    def run_tool(self, *argv):
+        return subprocess.run([sys.executable, str(REPO / "tools" / "request.py")] + list(argv),
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", env=self.env)
+
+    def test_whole_flow_as_a_script(self):
+        r = self.run_tool("new", "--project-dir", str(self.game), "--ask", "better lighting \U0001f4a1")
+        self.assertEqual((r.returncode, r.stdout.strip(), r.stderr), (0, "R-0001", ""))
+        r = self.run_tool("list", "--project-dir", str(self.game))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("R-0001  draft", r.stdout)
+        r = self.run_tool("approve", "--project-dir", str(self.game), "R-0001")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("BLOCKED [C25]", r.stderr)
+        self.fill("R-0001")
+        r = self.run_tool("approve", "--project-dir", str(self.game), "R-0001")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("R-0001: approved", r.stdout)
+        r = self.run_tool("check", "--project-dir", str(self.game))
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "requests ok"))
+
+    def test_no_traceback_on_bad_input(self):
+        self.put("R-0001", "{broken")
+        for argv in (["approve", "R-0001"], ["reject", "R-0001"], ["approve", "../x"], ["approve", "R-0099"],
+                     ["list"], ["check"]):
+            r = self.run_tool(argv[0], "--project-dir", str(self.game), *argv[1:])
+            self.assertEqual(r.returncode, 1, argv)
+            self.assertNotIn("Traceback", r.stderr, argv)
+            self.assertTrue((r.stderr + r.stdout).strip(), argv)
+        r = self.run_tool("approve", "--project-dir", str(self.game))
+        self.assertEqual(r.returncode, 2)
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_reject_and_cli(self):
+        rid = self.new("more juice")
+        self.assertEqual(self.cli("reject", "--project-dir", str(self.game), rid)[0], 0)
+        self.assertEqual(self.read(rid)["status"], "rejected")
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game))[0], 0)
+        self.assertEqual(self.cli("approve", "--project-dir", str(self.game), "R-0099")[0], 1)
+
+
+class TicketRequestRefusalEventTests(ToolBase):
+    """C25 in tools/ticket.py: a refused link is recorded the way a C1 refusal is."""
+
+    def test_refused_link_emits_control_blocked(self):
+        rid = self.new()
+        self.put("R-0002", {"id": "R-0007", "status": "approved", "ask": "x", "tickets": []})
+        self.put("R-0003", {"id": "R-0003", "status": "approved", "ask": "x", "tickets": "T-0001"})
+        cases = ((rid, "is not an approved request"), ("../R-0001", "is not a request id"),
+                 ("R-0002", "holds request id"), ("R-0003", "is not"), ("R-0099", "is not an approved request"))
+        for n, (ref, needle) in enumerate(cases, 1):
+            before = self.snapshot()
+            with self.assertRaises(SystemExit) as cm:
+                ticket.new_ticket(self.game, "x", request_ref=ref)
+            self.assertIn("BLOCKED [C25]", str(cm.exception))
+            self.assertIn(needle, str(cm.exception))
+            self.assertEqual(self.snapshot(), before)
+            events = self.events_of("control.blocked")
+            self.assertEqual(len(events), n, ref)
+            last = events[-1]
+            self.assertEqual((last["control"], last["status"], last["project"], last["actor"],
+                              last["data"]["request_ref"]), ("C25", "blocked", "godot-game", "human", ref))
+            self.assertIn(needle, last["summary"])
+            self.assertTrue(last["summary"].startswith("C25 request contract (P1): "))
+        self.assertEqual(self.events_of("ticket.created"), [])
+
+    def test_allowed_link_emits_no_block(self):
+        self.put("R-0001", {"id": "R-0001", "status": "approved", "ask": "x", "tickets": []})
+        ticket.new_ticket(self.game, "Add two lights", request_ref="R-0001")
+        ticket.new_ticket(self.game, "No request")
+        self.assertEqual(self.events_of("control.blocked"), [])
+
+    def test_game_json_that_is_not_an_object(self):
+        (self.game / "game.json").write_text("[1, 2]", encoding="utf-8")
+        self.assertEqual(ticket.new_ticket(self.game, "Plain"), "T-0001")
+        with self.assertRaises(SystemExit):
+            ticket.new_ticket(self.game, "x", request_ref="R-0099")
+        self.assertEqual(len(self.events_of("control.blocked")), 1)
+
+
+class TicketsFromApprovalTests(ToolBase):
+    def test_approval_creates_tickets(self):
+        rid = self.new()
+        self.fill(rid)
+        rc, out, err = self.call(request_tool.approve, self.game, rid)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "R-0001: approved\nR-0001: created T-0001, T-0002\n")
+        tickets = self.read(rid)["tickets"]
+        self.assertEqual(tickets, ["T-0001", "T-0002"])  # the godot-test outcome, then one playtest ticket
+        machine, playtest = self.ticket_text(tickets[0]), self.ticket_text(tickets[1])
+        self.assertIn("kind: godot-test", machine)
+        self.assertIn("request_ref: %s" % rid, machine)
+        self.assertIn("- [ ] At most two realtime lights exist. "
+                      "(godot-test: LightBudgetTests.AtMostTwoRealtimeLights)\n", machine)
+        self.assertNotIn("The play area has visible depth.", machine)
+        self.assertIn("- Do not use baked-gi: Nothing is in the scene file to bake.\n", machine)
+        self.assertIn("- Anything R-0001 does not ask for.\n", machine)
+        self.assertIn("kind: playtest", playtest)
+        self.assertIn("- [ ] The play area has visible depth. (human: Playtest note with screenshots.)\n", playtest)
+        self.assertNotIn("At most two realtime lights exist.", playtest)
+        self.assertIn("- Do not use baked-gi", playtest)
+        self.assertEqual([(self.meta(t)["title"], self.meta(t)["stage"], self.meta(t)["kind"]) for t in tickets],
+                         [("At most two realtime lights exist.", "backlog", "godot-test"),
+                          ("Playtest: better lighting", "backlog", "playtest")])
+        self.assertNotIn("{", machine + playtest)
+        self.assertEqual(request_schema.validate_game(self.game), [])
+        self.assertEqual([(e["ticket"], e["data"]["kind"], e["data"]["request_ref"])
+                          for e in self.events_of("ticket.created")],
+                         [("T-0001", "godot-test", rid), ("T-0002", "playtest", rid)])
+        (event,) = self.events_of("request.approved")
+        self.assertEqual(event["data"]["tickets"], tickets)
+        self.assertEqual(self.read(rid)["status"], "approved")
+
+    def test_generated_tickets_meet_the_ticket_contract(self):
+        rid = self.approved()
+        for tid in self.read(rid)["tickets"]:
+            self.assertEqual(self.call(ticket.move_ticket, self.game, tid, "ready")[0], 0, tid)
+        self.assertEqual(self.events_of("control.blocked"), [])
+
+    def test_ticket_creation_is_idempotent(self):
+        rid = self.approved()
+        before, events = self.snapshot(), self.log()
+        rc, out, err = self.call(request_tool.make_tickets, self.game, rid)
+        self.assertEqual((rc, out, err), (0, "R-0001 already has tickets: T-0001, T-0002\n", ""))
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.log(), events)
+        self.assertEqual(self.cli("tickets", "--project-dir", str(self.game), rid)[0], 0)
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
+
+    def test_approving_twice_makes_no_more_tickets(self):
+        rid = self.approved()
+        self.assert_blocked(request_tool.approve, rid, "it is already approved")
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
+        self.assertEqual(len(self.events_of("ticket.created")), 2)
+
+    def test_no_tickets_for_a_request_that_is_not_approved(self):
+        rid = self.new("nicer camera")
+        self.fill(rid)
+        self.assert_blocked(request_tool.make_tickets, rid, "R-0001 is not an approved request; no tickets created.")
+        for status in ("rejected", "superseded", "Approved", None):
+            self.fill(rid, status=status)
+            self.assert_blocked(request_tool.make_tickets, rid, "is not an approved request; no tickets created.")
+        self.assertEqual(self.ticket_files(), [])
+        rc, out, err = self.cli("tickets", "--project-dir", str(self.game), rid)
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("BLOCKED [C25]", err)
+
+    def test_no_tickets_for_an_approved_record_that_is_not_complete(self):
+        rid = self.new()
+        for over, needle in (({"done_when": "soon"}, "'done_when' must be a non-empty list"),
+                             ({"ruled_out": [7]}, "'ruled_out' must be a list of {technique, reason}"),
+                             ({"id": "R-0007"}, "'id' must match the file name R-0001.json")):
+            self.fill(rid, status="approved", **over)
+            self.assert_blocked(request_tool.make_tickets, rid, "R-0001 cannot have tickets made", needle)
+        self.assertEqual(self.ticket_files(), [])
+
+    def test_a_request_file_that_exists_but_cannot_be_read_says_so(self):
+        self.rdir.mkdir(exist_ok=True)
+        self.path("R-0007").mkdir()  # reading a folder raises an OSError that is not "no such file"
+        for fn in (request_tool.make_tickets, request_tool.approve, request_tool.reject, request_tool.refresh_facts,
+                   request_tool.check):
+            rc, out, err = self.call(fn, self.game, "R-0007")
+            self.assertEqual((rc, out), (1, ""), fn.__name__)
+            self.assertTrue(err.startswith("STOP R-0007 cannot be read: "), err)
+            self.assertEqual(err.count("\n"), 1)
+            self.assertNotIn("No such request", err)
+            self.assertGreater(len(err), len("STOP R-0007 cannot be read: \n"))
+
+    def test_tickets_for_an_id_that_cannot_be_used(self):
+        self.put("R-0002", "{broken")
+        self.assert_stopped(request_tool.make_tickets, "R-0099", "STOP No such request:")
+        self.assert_stopped(request_tool.make_tickets, "../R-0001", "is not a request id. Use the form R-0001.")
+        self.assert_stopped(request_tool.make_tickets, "R-0002", "STOP R-0002.json is not valid JSON")
+        rc, out, err = self.cli("tickets", "--project-dir", str(self.tmp / "nope"), "R-0001")
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("is not a directory, so it cannot be a game", err)
+
+    def test_measure_outcomes_go_to_the_playtest_ticket(self):
+        done = [{"outcome": "Frame time stays under 16 ms.", "check": "measure", "evidence": "Recorded at playtest."},
+                {"outcome": "It looks right.", "check": "human", "evidence": "Playtest note."}]
+        rid = self.approved(done_when=done)
+        tickets = self.read(rid)["tickets"]
+        self.assertEqual(len(tickets), 1)
+        text = self.ticket_text(tickets[0])
+        self.assertIn("kind: playtest", text)
+        self.assertIn("- [ ] Frame time stays under 16 ms. (measure: Recorded at playtest.)\n"
+                      "- [ ] It looks right. (human: Playtest note.)\n", text)
+
+    def test_each_machine_outcome_gets_its_own_ticket_and_no_playtest_ticket(self):
+        done = [{"outcome": "Score never goes below zero.", "check": "sim-test", "evidence": "ScoreTests.Floor"},
+                {"outcome": "At most two realtime lights exist.", "check": "godot-test", "evidence": "LightTests.Two"}]
+        rid = self.approved(done_when=done)
+        tickets = self.read(rid)["tickets"]
+        self.assertEqual([self.meta(t)["kind"] for t in tickets], ["sim-test", "godot-test"])
+        self.assertIn("Score never goes below zero.", self.ticket_text(tickets[0]))
+        self.assertNotIn("Score never goes below zero.", self.ticket_text(tickets[1]))
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
+
+    def test_text_with_line_breaks_stays_on_one_line(self):
+        # an outcome is one line by the schema; its spacing, and every other text, is made one line here
+        done = [{"outcome": "  At most two\trealtime   lights  exist.\n", "check": "godot-test",
+                 "evidence": "LightTests.Two\nstage: done"},
+                {"outcome": "Looks \t good.", "check": "human", "evidence": "Playtest\nnote."}]
+        rid = self.approved("better\nlighting", done_when=done,
+                            ruled_out=[{"technique": "baked-gi", "reason": "Nothing\n## Evidence\nto bake."}])
+        first, second = self.read(rid)["tickets"]
+        self.assertEqual(self.meta(first)["title"], "At most two realtime lights exist.")
+        self.assertEqual(self.meta(first)["stage"], "backlog")
+        self.assertEqual(self.meta(second)["title"], "Playtest: better lighting")
+        text = self.ticket_text(first)
+        self.assertIn("- [ ] At most two realtime lights exist. (godot-test: LightTests.Two stage: done)\n", text)
+        self.assertIn("- Do not use baked-gi: Nothing ## Evidence to bake.\n", text)
+        self.assertEqual(text.count("\n## Evidence"), 1)
+        self.assertIn("- [ ] Looks good. (human: Playtest note.)\n", self.ticket_text(second))
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_approval_is_undone_when_a_ticket_cannot_be_made(self):
+        for error in (RuntimeError("disk full"), SystemExit("BLOCKED [C25] boom"), OSError("disk full")):
+            shutil.rmtree(self.rdir)
+            shutil.rmtree(self.game / "tickets", ignore_errors=True)
+            rid = self.new()
+            self.fill(rid)
+            before = self.snapshot()
+            approved, failed = len(self.events_of("request.approved")), len(self.events_of("request.tickets_failed"))
+            with self.failing_on(2, error):
+                rc, out, err = self.call(request_tool.approve, self.game, rid)
+            self.assertEqual((rc, out), (1, ""), error)
+            self.assertEqual(self.snapshot(), before, "a failed approval left something behind")
+            self.assertEqual(self.read(rid)["status"], "draft")
+            self.assertEqual(self.ticket_files(), [])
+            self.assertIn("STOP R-0001 was not approved: its tickets could not be created (%s)" % error, err)
+            self.assertIn("Removed T-0001, T-0002.", err)
+            self.assertIn("R-0001 is a draft again", err)
+            self.assertNotIn("could not be undone", err)
+            self.assertEqual(len(self.events_of("request.approved")), approved)
+            events = self.events_of("request.tickets_failed")
+            self.assertEqual(len(events), failed + 1)
+            self.assertEqual((events[-1]["status"], events[-1]["project"], events[-1]["data"]["request"],
+                              events[-1]["data"]["removed"], events[-1]["data"]["error"]),
+                             ("fail", "godot-game", rid, ["T-0001", "T-0002"], str(error)))
+        # Nothing is left in the way: the same approval then succeeds, with no duplicates.
+        rc, out, err = self.call(request_tool.approve, self.game, rid)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.read(rid)["tickets"], ["T-0001", "T-0002"])
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_failure_on_the_first_ticket(self):
+        rid = self.new()
+        self.fill(rid)
+        before = self.snapshot()
+        with mock.patch.object(ticket, "new_ticket", side_effect=RuntimeError("no template")):
+            rc, out, err = self.call(request_tool.approve, self.game, rid)
+        self.assertEqual(rc, 1)
+        self.assertIn("its tickets could not be created (no template)", err)
+        self.assertIn("No ticket had been written.", err)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.events_of("request.tickets_failed")[0]["data"]["removed"], [])
+
+    def test_failed_approval_does_not_supersede(self):
+        first = self.approved()
+        second = self.new("even better lighting")
+        self.fill(second, supersedes=first)
+        before = self.snapshot()
+        with self.failing_on(2, RuntimeError("disk full")):
+            rc, out, err = self.call(request_tool.approve, self.game, second)
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.read(first)["status"], "approved")
+        self.assertEqual(self.read(second)["status"], "draft")
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
+        self.assertEqual(len(self.events_of("request.approved")), 1)
+
+    def test_undo_removes_only_this_requests_new_tickets(self):
+        plain = ticket.new_ticket(self.game, "Unrelated work")
+        rid = self.new()
+        self.fill(rid)
+        real, calls = ticket.new_ticket, []
+
+        def new_ticket(*args, **kw):
+            calls.append(1)
+            tid = real(*args, **kw)
+            if len(calls) == 2:
+                real(self.game, "Someone else's ticket, written meanwhile")
+                raise RuntimeError("disk full")
+            return tid
+
+        with mock.patch.object(ticket, "new_ticket", new_ticket):
+            rc, out, err = self.call(request_tool.approve, self.game, rid)
+        self.assertEqual(rc, 1)
+        self.assertEqual(plain, "T-0001")
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0004.md"])
+        self.assertIn("Removed T-0002, T-0003.", err)
+        self.assertEqual(self.meta("T-0004")["title"], "Someone else's ticket, written meanwhile")
+        self.assertEqual(self.read(rid)["status"], "draft")
+
+    def test_tickets_command_undoes_its_own_failure_and_can_be_repeated(self):
+        rid = self.approved()
+        for name in self.ticket_files():
+            (self.game / "tickets" / name).unlink()
+        self.put(rid, dict(self.read(rid), tickets=[]))
+        before = self.snapshot()
+        with self.failing_on(2, RuntimeError("disk full")):
+            rc, out, err = self.call(request_tool.make_tickets, self.game, rid)
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("STOP R-0001: its tickets could not be created (disk full). Removed T-0001, T-0002.", err)
+        self.assertIn("R-0001 is still approved and has no tickets; run `request.py tickets` again", err)
+        self.assertEqual(self.snapshot(), before)
+        rc, out, err = self.cli("tickets", "--project-dir", str(self.game), rid)
+        self.assertEqual((rc, out, err), (0, "R-0001: created T-0001, T-0002\n", ""))
+        self.assertEqual(self.read(rid)["tickets"], ["T-0001", "T-0002"])
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_what_could_not_be_undone_is_reported(self):
+        rid = self.new()
+        self.fill(rid)
+        real_unlink = Path.unlink
+
+        def unlink(path, *args, **kw):
+            if path.name == "T-0001.md":
+                raise OSError("file in use")
+            return real_unlink(path, *args, **kw)
+
+        with self.failing_on(2, RuntimeError("disk full")), mock.patch.object(Path, "unlink", unlink):
+            rc, out, err = self.call(request_tool.approve, self.game, rid)
+        self.assertEqual(rc, 1)
+        self.assertIn("This could not be undone, so undo it by hand: T-0001.md: file in use", err)
+        self.assertIn("Removed T-0002.", err)
+        self.assertEqual(self.ticket_files(), ["T-0001.md"])
+        event = self.events_of("request.tickets_failed")[0]
+        self.assertEqual(event["data"]["not_undone"], ["T-0001.md: file in use"])
+        self.assertEqual(self.read(rid)["status"], "draft")
+
+    def test_undo_keeps_tickets_that_were_there_before(self):
+        rid = self.approved()
+        self.put(rid, dict(self.read(rid), tickets=[]))  # the files T-0001 and T-0002 stay
+        for tid in ("T-0001", "T-0002"):  # and no longer name the request, or the repair would adopt them
+            self.ticket_path(tid).write_text(self.ticket_text(tid).replace("request_ref: R-0001", "request_ref: "),
+                                             encoding="utf-8")
+        with self.failing_on(2, RuntimeError("disk full")):
+            rc, out, err = self.call(request_tool.make_tickets, self.game, rid)
+        self.assertEqual(rc, 1)
+        self.assertIn("Removed T-0003, T-0004.", err)
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
+
+    def test_request_that_could_not_be_put_back_is_not_called_a_draft(self):
+        rid = self.new()
+        self.fill(rid)
+        with self.failing_on(1, RuntimeError("disk full")), \
+                mock.patch.object(request_tool, "_undo_writes", return_value=["R-0001.json: locked"]):
+            rc, out, err = self.call(request_tool.approve, self.game, rid)
+        self.assertEqual(rc, 1)
+        self.assertIn("This could not be undone, so undo it by hand: R-0001.json: locked.", err)
+        self.assertNotIn("is a draft again", err)
+
+
+GODOT_LINE = "- [ ] At most two realtime lights exist. (godot-test: LightBudgetTests.AtMostTwoRealtimeLights)\n"
+HUMAN_LINE = "- [ ] The play area has visible depth. (human: Playtest note with screenshots.)\n"
+
+
+class TicketRepairTests(ToolBase):
+    """A: `tickets <id>` on an approved request puts back whatever its tickets no longer cover.
+
+    The way out of a deleted, moved or detached ticket is one command, and it never makes a
+    second ticket for an outcome a live ticket still carries.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.rid = self.approved()  # T-0001 godot-test, T-0002 playtest
+        self.events_before = self.log()
+
+    def repair(self):
+        return self.call(request_tool.make_tickets, self.game, self.rid)
+
+    def new_events(self):
+        return self.log()[len(self.events_before):]
+
+    def test_a_file_that_is_not_named_as_a_ticket_is_never_added_to_the_list(self):
+        for name in ("notes", "T-1", "T-0001 copy", "t-0009"):
+            (self.game / "tickets" / (name + ".md")).write_bytes(self.ticket_path("T-0001").read_bytes())
+        rc, out, err = self.repair()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertNotIn("added", out)
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0002"])
+
+    def test_a_deleted_ticket_is_recreated_and_only_that_one(self):
+        self.ticket_path("T-0001").unlink()
+        self.assertEqual(request_schema.validate_game(self.game), ["R-0001: ticket T-0001 does not exist"])
+        self.assertEqual(self.c25()[0], "fail")
+        kept = self.ticket_path("T-0002").read_bytes()
+        rc, out, err = self.repair()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "R-0001: T-0001 is listed but tickets/T-0001.md does not exist\n"
+                              "R-0001: no ticket carries the outcome: At most two realtime lights exist.\n"
+                              "R-0001: removed T-0001 from its tickets list\n"
+                              "R-0001: created T-0003\n")
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0002", "T-0003"])
+        self.assertEqual(self.ticket_files(), ["T-0002.md", "T-0003.md"])
+        self.assertEqual(self.ticket_path("T-0002").read_bytes(), kept)
+        text = self.ticket_text("T-0003")
+        self.assertIn(GODOT_LINE, text)
+        self.assertNotIn("The play area has visible depth.", text)
+        self.assertEqual((self.meta("T-0003")["kind"], self.meta("T-0003")["request_ref"], self.meta("T-0003")["stage"]),
+                         ("godot-test", self.rid, "backlog"))
+        self.assertEqual(request_schema.validate_game(self.game), [])
+        self.assertEqual(self.c25()[0], "pass")
+        (created, repaired) = self.new_events()
+        self.assertEqual((created["type"], created["ticket"]), ("ticket.created", "T-0003"))
+        self.assertEqual((repaired["type"], repaired["actor"], repaired["project"], repaired["data"]),
+                         ("request.tickets_repaired", "human", "godot-game",
+                          {"request": self.rid, "created": ["T-0003"], "adopted": [],
+                           "unlisted": {"T-0001": "tickets/T-0001.md does not exist"},
+                           "outcomes": ["At most two realtime lights exist."]}))
+        # and it is safe to repeat
+        before, events = self.snapshot(), self.log()
+        self.assertEqual(self.repair(), (0, "R-0001 already has tickets: T-0002, T-0003\n", ""))
+        self.assertEqual((self.snapshot(), self.log()), (before, events))
+
+    def test_the_repair_records_the_role_that_ran_it(self):
+        self.ticket_path("T-0001").unlink()
+        os.environ["STUDIO_ROLE"] = "tech-lead"
+        self.assertEqual(self.repair()[0], 0)
+        self.assertEqual(self.events_of("request.tickets_repaired")[0]["actor"], "tech-lead")
+
+    def test_a_deleted_playtest_ticket_is_recreated_as_a_playtest_ticket(self):
+        self.ticket_path("T-0002").unlink()
+        rc, out, err = self.repair()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("R-0001: created T-0002\n", out)  # the number is free again, so it is used again
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0002"])
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
+        self.assertEqual(self.meta("T-0002")["kind"], "playtest")
+        self.assertIn(HUMAN_LINE, self.ticket_text("T-0002"))
+        self.assertNotIn("At most two realtime lights", self.ticket_text("T-0002"))
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_every_ticket_deleted(self):
+        for name in self.ticket_files():
+            (self.game / "tickets" / name).unlink()
+        rc, out, err = self.repair()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "R-0001: T-0001 is listed but tickets/T-0001.md does not exist\n"
+                              "R-0001: T-0002 is listed but tickets/T-0002.md does not exist\n"
+                              "R-0001: no ticket carries the outcome: The play area has visible depth.\n"
+                              "R-0001: no ticket carries the outcome: At most two realtime lights exist.\n"
+                              "R-0001: removed T-0001, T-0002 from its tickets list\n"
+                              "R-0001: created T-0001, T-0002\n")
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0002"])
+        self.assertEqual([self.meta(t)["kind"] for t in ("T-0001", "T-0002")], ["godot-test", "playtest"])
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_a_ticket_that_no_longer_points_back_is_unlisted_and_left_alone(self):
+        path = self.ticket_path("T-0001")
+        why = "its request_ref does not name R-0001"
+        for ref in ("", "R-0007"):
+            path.write_text(self.ticket_text("T-0001").replace("request_ref: R-0001", "request_ref: " + ref),
+                            encoding="utf-8")
+            detached = path.read_bytes()
+            self.assertTrue(request_schema.validate_game(self.game))
+            rc, out, err = self.repair()
+            self.assertEqual((rc, err), (0, ""), ref)
+            self.assertIn("R-0001: T-0001 is listed but %s\n" % why, out)
+            self.assertIn("R-0001: removed T-0001 from its tickets list\n", out)
+            self.assertEqual(path.read_bytes(), detached)
+            now = self.read(self.rid)["tickets"]
+            self.assertEqual(now[:-1], ["T-0002"])
+            self.assertIn(GODOT_LINE, self.ticket_text(now[-1]))
+            self.assertEqual(self.events_of("request.tickets_repaired")[-1]["data"]["unlisted"], {"T-0001": why})
+            self.assertEqual([p for p in request_schema.validate_game(self.game) if p.startswith("R-0001")], [])
+            # put the first state back for the next round
+            path.write_bytes(detached.replace(b"request_ref: " + ref.encode(), b"request_ref: R-0001"))
+            self.put(self.rid, dict(self.read(self.rid), tickets=["T-0001", "T-0002"]))
+            self.ticket_path(now[-1]).unlink()
+
+    def test_a_deleted_ticket_whose_outcome_another_ticket_carries_is_only_unlisted(self):
+        extra = ticket.new_ticket(self.game, "Split out", request_ref=self.rid,
+                                  acceptance=["- [x] At most  two realtime\tlights exist. (godot-test: checked twice)"],
+                                  out_of_scope=["- x"])
+        self.ticket_path("T-0001").unlink()
+        rc, out, err = self.repair()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "R-0001: T-0001 is listed but tickets/T-0001.md does not exist\n"
+                              "R-0001: removed T-0001 from its tickets list\n")
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0002", extra])
+        self.assertEqual(self.ticket_files(), ["T-0002.md", extra + ".md"])
+        self.assertEqual(self.events_of("request.tickets_repaired")[0]["data"]["created"], [])
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_an_outcome_written_out_of_a_ticket_gets_a_ticket_again(self):
+        path = self.ticket_path("T-0001")
+        path.write_text(self.ticket_text("T-0001").replace(GODOT_LINE, "- [ ] Anything goes.\n"), encoding="utf-8")
+        rewritten = path.read_bytes()
+        rc, out, err = self.repair()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "R-0001: no ticket carries the outcome: At most two realtime lights exist.\n"
+                              "R-0001: created T-0003\n")
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0002", "T-0003"])
+        self.assertEqual(path.read_bytes(), rewritten)
+        self.assertIn(GODOT_LINE, self.ticket_text("T-0003"))
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_only_the_missing_playtest_outcome_is_recreated(self):
+        done = [{"outcome": "Frame time stays under 16 ms.", "check": "measure", "evidence": "Recorded at playtest."},
+                {"outcome": "It looks right.", "check": "human", "evidence": "Playtest note."},
+                {"outcome": "Score never goes below zero.", "check": "sim-test", "evidence": "ScoreTests.Floor"}]
+        rid = self.approved("more", done_when=done)
+        sim, play = self.read(rid)["tickets"]
+        path = self.ticket_path(play)
+        path.write_text(self.ticket_text(play).replace("- [ ] It looks right. (human: Playtest note.)\n", ""),
+                        encoding="utf-8")
+        rc, out, err = self.call(request_tool.make_tickets, self.game, rid)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "%s: no ticket carries the outcome: It looks right.\n%s: created T-0005\n" % (rid, rid))
+        text = self.ticket_text("T-0005")
+        self.assertEqual(self.meta("T-0005")["kind"], "playtest")
+        self.assertIn("- [ ] It looks right. (human: Playtest note.)\n", text)
+        self.assertNotIn("Frame time", text)
+        self.assertNotIn("Score never", text)
+        self.assertEqual(self.read(rid)["tickets"], [sim, play, "T-0005"])
+
+    def unlist(self, *keep):
+        self.put(self.rid, dict(self.read(self.rid), tickets=list(keep)))
+
+    def test_a_ticket_that_names_the_request_but_is_not_listed_is_adopted_not_duplicated(self):
+        """Defect 3: the list was edited by hand; the ticket file is still there and still carries its outcome."""
+        self.unlist("T-0002")
+        problems = request_schema.validate_game(self.game)
+        self.assertIn("T-0001: request_ref R-0001, but R-0001 does not list T-0001 in 'tickets'; run "
+                      "`request.py tickets R-0001` to add it", problems)
+        files = self.snapshot()
+        rc, out, err = self.repair()
+        self.assertEqual((rc, out, err), (0, "R-0001: added T-0001 to its tickets list\n", ""))
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0002", "T-0001"])
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
+        after = self.snapshot()
+        self.assertEqual({k: v for k, v in after.items() if "tickets" in k},
+                         {k: v for k, v in files.items() if "tickets" in k})
+        self.assertEqual(request_schema.validate_game(self.game), [])
+        self.assertEqual(self.c25()[0], "pass")
+        (repaired,) = self.new_events()
+        self.assertEqual((repaired["type"], repaired["data"]),
+                         ("request.tickets_repaired",
+                          {"request": self.rid, "created": [], "adopted": ["T-0001"], "unlisted": {}, "outcomes": []}))
+        self.assertEqual(repaired["summary"], "R-0001: tickets repaired: created none; no longer lists none; "
+                                              "added T-0001")
+        before, events = self.snapshot(), self.log()
+        self.assertEqual(self.repair(), (0, "R-0001 already has tickets: T-0002, T-0001\n", ""))
+        self.assertEqual((self.snapshot(), self.log()), (before, events))
+
+    def test_every_ticket_unlisted_is_adopted_and_none_is_created(self):
+        self.unlist()
+        rc, out, err = self.repair()
+        self.assertEqual((rc, out, err), (0, "R-0001: added T-0001, T-0002 to its tickets list\n", ""))
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0002"])
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_a_copied_ticket_is_adopted_even_when_nothing_else_is_wrong(self):
+        """Defect 4: without this the answer was 'already has tickets' and C25 stayed red."""
+        shutil.copy(str(self.ticket_path("T-0001")), str(self.ticket_path("T-0009")))
+        self.assertEqual(request_schema.validate_game(self.game),
+                         ["T-0009: request_ref R-0001, but R-0001 does not list T-0009 in 'tickets'; run "
+                          "`request.py tickets R-0001` to add it"])
+        rc, out, err = self.cli("tickets", "--project-dir", str(self.game), self.rid)
+        self.assertEqual((rc, out, err), (0, "R-0001: added T-0009 to its tickets list\n", ""))
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0002", "T-0009"])
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md", "T-0009.md"])
+        self.assertEqual(request_schema.validate_game(self.game), [])  # two tickets may carry one outcome
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game)), (0, "requests ok\n", ""))
+
+    def test_an_adopted_ticket_that_lost_its_outcome_still_gets_one_made(self):
+        self.unlist("T-0002")
+        path = self.ticket_path("T-0001")
+        path.write_text(self.ticket_text("T-0001").replace(GODOT_LINE, "- [ ] Anything goes.\n"), encoding="utf-8")
+        rc, out, err = self.repair()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "R-0001: no ticket carries the outcome: At most two realtime lights exist.\n"
+                              "R-0001: added T-0001 to its tickets list\n"
+                              "R-0001: created T-0003\n")
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0002", "T-0001", "T-0003"])
+        data = self.events_of("request.tickets_repaired")[0]["data"]
+        self.assertEqual((data["created"], data["adopted"], data["outcomes"]),
+                         (["T-0003"], ["T-0001"], ["At most two realtime lights exist."]))
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_an_empty_list_whose_adopted_tickets_miss_an_outcome_says_which(self):
+        self.unlist()
+        path = self.ticket_path("T-0001")
+        path.write_text(self.ticket_text("T-0001").replace(GODOT_LINE, "- [ ] Anything goes.\n"), encoding="utf-8")
+        rc, out, err = self.repair()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "R-0001: no ticket carries the outcome: At most two realtime lights exist.\n"
+                              "R-0001: added T-0001, T-0002 to its tickets list\n"
+                              "R-0001: created T-0003\n")
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0002", "T-0003"])
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_a_dropped_ticket_and_an_adopted_one_in_one_repair(self):
+        self.unlist("T-0002", "T-0005")
+        rc, out, err = self.repair()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "R-0001: T-0005 is listed but tickets/T-0005.md does not exist\n"
+                              "R-0001: removed T-0005 from its tickets list\n"
+                              "R-0001: added T-0001 to its tickets list\n")
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0002", "T-0001"])
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_only_a_ticket_that_names_this_request_is_adopted(self):
+        other = self.approved("more juice")          # T-0003, T-0004 belong to R-0002
+        ticket.new_ticket(self.game, "Loose end")    # T-0005 names no request
+        self.ticket_path("T-0006").write_text(self.ticket_text("T-0001").replace("request_ref: R-0001",
+                                                                                 "request_ref: R-0077"),
+                                              encoding="utf-8")
+        self.ticket_path("T-0007").mkdir()           # cannot be read, so nothing is known about it
+        before = self.read(other)
+        self.unlist("T-0002")
+        rc, out, err = self.repair()
+        self.assertEqual((rc, out, err), (0, "R-0001: added T-0001 to its tickets list\n", ""))
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0002", "T-0001"])
+        self.assertEqual(self.read(other), before)
+
+    def test_a_ticket_that_names_two_requests_is_adopted_by_the_one_being_repaired(self):
+        other = self.approved("more juice")
+        path = self.ticket_path("T-0003")
+        path.write_text(self.ticket_text("T-0003").replace("request_ref: R-0002",
+                                                           "request_ref: R-0002\nrequest_ref: R-0001"),
+                        encoding="utf-8")
+        rc, out, err = self.repair()
+        self.assertEqual((rc, out, err), (0, "R-0001: added T-0003 to its tickets list\n", ""))
+        self.assertEqual(self.read(other)["tickets"], ["T-0003", "T-0004"])
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_a_failed_repair_takes_the_adoption_back(self):
+        self.unlist("T-0002")
+        path = self.ticket_path("T-0001")
+        path.write_text(self.ticket_text("T-0001").replace(GODOT_LINE, "- [ ] Anything goes.\n"), encoding="utf-8")
+        before = self.snapshot()
+        with self.failing_on(1, RuntimeError("disk full")):
+            rc, out, err = self.repair()
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("R-0001 is as it was; run `request.py tickets R-0001` again when the cause is fixed.", err)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_substring_outcomes_each_get_their_own_ticket_back(self):
+        """Defect 2: one ticket's line used to count for all three outcomes."""
+        done = [{"outcome": "The lamp lights", "check": "sim-test", "evidence": "e"},
+                {"outcome": "The lamp lights the room at night", "check": "godot-test", "evidence": "e"},
+                {"outcome": "e", "check": "human", "evidence": "x"}]
+        rid = self.approved("lamp", done_when=done)
+        self.assertEqual(self.read(rid)["tickets"], ["T-0003", "T-0004", "T-0005"])
+        self.ticket_path("T-0003").unlink()
+        self.ticket_path("T-0005").unlink()
+        rc, out, err = self.call(request_tool.make_tickets, self.game, rid)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("R-0002: no ticket carries the outcome: The lamp lights\n", out)
+        self.assertIn("R-0002: no ticket carries the outcome: e\n", out)
+        self.assertNotIn("the room at night", out)
+        self.assertEqual(self.read(rid)["tickets"], ["T-0004", "T-0005", "T-0006"])
+        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md", "T-0004.md", "T-0005.md", "T-0006.md"])
+        self.assertIn("- [ ] The lamp lights (sim-test: e)\n", self.ticket_text("T-0005"))
+        self.assertIn("- [ ] e (human: x)\n", self.ticket_text("T-0006"))
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_a_struck_through_outcome_is_no_longer_carried(self):
+        path = self.ticket_path("T-0001")
+        path.write_text(self.ticket_text("T-0001").replace(
+            GODOT_LINE, "Dropped: ~~At most two realtime lights exist.~~ is no longer wanted\n"), encoding="utf-8")
+        self.assertEqual(self.c25()[0], "fail")
+        rc, out, err = self.repair()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("R-0001: created T-0003\n", out)
+        self.assertEqual(self.c25()[0], "pass")
+
+    def test_a_listed_ticket_that_cannot_be_read_stops_the_repair(self):
+        self.ticket_path("T-0001").unlink()
+        self.ticket_path("T-0001").mkdir()  # reading a folder raises OSError
+        before, events = self.snapshot(), self.log()
+        rc, out, err = self.repair()
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("STOP R-0001: tickets/T-0001.md cannot be read (", err)
+        self.assertIn("Fix or delete that file and run `request.py tickets R-0001` again; or approve a new "
+                      "request that supersedes R-0001.", err)
+        self.assertEqual((self.snapshot(), self.log()), (before, events))
+        self.assertTrue(self.ticket_path("T-0001").is_dir())
+
+    def test_a_failed_repair_puts_everything_back(self):
+        self.ticket_path("T-0001").unlink()
+        self.ticket_path("T-0002").unlink()
+        before = self.snapshot()
+        with self.failing_on(2, RuntimeError("disk full")):
+            rc, out, err = self.repair()
+        self.assertEqual(rc, 1)
+        self.assertIn("STOP R-0001: its tickets could not be created (disk full). Removed T-0001, T-0002.", err)
+        self.assertIn("R-0001 is as it was; run `request.py tickets R-0001` again when the cause is fixed.", err)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0002"])
+        self.assertEqual(self.events_of("request.tickets_repaired"), [])
+        self.assertEqual(len(self.events_of("request.tickets_failed")), 1)
+
+    def test_a_repair_that_cannot_write_the_request_changes_nothing(self):
+        self.ticket_path("T-0001").unlink()
+        before, events = self.snapshot(), self.log()
+        with mock.patch.object(request_tool, "_replace", side_effect=OSError("disk full")):
+            rc, out, err = self.repair()
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("STOP R-0001: cannot write the request: disk full", err)
+        self.assertEqual((self.snapshot(), self.log()), (before, events))
+
+    def test_a_superseded_request_is_not_repaired_and_does_not_need_to_be(self):
+        second = self.approved("even better lighting", supersedes=self.rid)
+        self.ticket_path("T-0001").unlink()
+        self.assertEqual(request_schema.validate_game(self.game), [])
+        self.assertEqual(self.c25()[0], "pass")
+        self.assert_blocked(request_tool.make_tickets, self.rid, "R-0001 is not an approved request; no tickets created.")
+        self.assertEqual(self.read(second)["status"], "approved")
+
+    def test_the_way_out_never_needs_more_than_the_command_line(self):
+        """The reviewer's sequence: approve, delete a ticket, then only CLI commands."""
+        self.ticket_path("T-0002").unlink()
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game))[0], 1)
+        rc, out, err = self.cli("tickets", "--project-dir", str(self.game), self.rid)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game)), (0, "requests ok\n", ""))
+
+
+class SupersedeTests(ToolBase):
+    """C: approving a request that supersedes another blocks the old request's unfinished
+    tickets and says so in the event log."""
+
+    def setUp(self):
+        super().setUp()
+        self.first = self.approved()  # T-0001 godot-test, T-0002 playtest
+        self.second = self.new("even better lighting")
+        self.fill(self.second, supersedes=self.first)
+
+    def move(self, tid, *stages):
+        for stage in stages:
+            self.assertEqual(self.call(ticket.move_ticket, self.game, tid, stage)[0], 0, (tid, stage))
+
+    def approve_second(self):
+        return self.call(request_tool.approve, self.game, self.second)
+
+    def test_unfinished_tickets_of_the_old_request_are_blocked(self):
+        self.move("T-0001", "ready", "building")
+        rc, out, err = self.approve_second()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "R-0002: approved\nR-0002: created T-0003, T-0004\n"
+                              "R-0001: superseded by R-0002\n"
+                              "R-0001: blocked T-0001, T-0002\n")
+        self.assertEqual(self.stages(), {"T-0001": "blocked", "T-0002": "blocked", "T-0003": "backlog",
+                                         "T-0004": "backlog"})
+        self.assertEqual(self.read(self.first)["status"], "superseded")
+        self.assertEqual(self.read(self.first)["tickets"], ["T-0001", "T-0002"])  # kept, as history
+        self.assertEqual(request_schema.validate_game(self.game), [])
+        self.assertEqual(self.c25()[0], "pass")
+        (event,) = self.events_of("request.superseded")
+        reason = "R-0001 was superseded by R-0002"
+        self.assertEqual((event["actor"], event["project"], event["summary"]),
+                         ("human", "godot-game", "R-0001 superseded by R-0002"))
+        self.assertEqual(event["data"], {"request": "R-0001", "superseded_by": "R-0002",
+                                         "tickets": ["T-0001", "T-0002"], "blocked": ["T-0001", "T-0002"],
+                                         "not_blocked": {}, "reason": reason})
+        moved = [e for e in self.events_of("ticket.moved") if e["data"]["to"] == "blocked"]
+        self.assertEqual([(e["ticket"], e["data"]["from"], e["data"]["reason"]) for e in moved],
+                         [("T-0001", "building", reason), ("T-0002", "backlog", reason)])
+        self.assertEqual([e["type"] for e in self.log()[-4:]],
+                         ["request.approved", "ticket.moved", "ticket.moved", "request.superseded"])
+
+    def test_approved_event_says_what_it_supersedes(self):
+        self.assertEqual(self.approve_second()[0], 0)
+        first, second = self.events_of("request.approved")
+        self.assertIn("supersedes", first["data"])
+        self.assertIsNone(first["data"]["supersedes"])
+        self.assertEqual(second["data"]["supersedes"], "R-0001")
+        self.assertEqual(self.events_of("request.superseded")[0]["actor"], "human")
+        os.environ["STUDIO_ROLE"] = "tech-lead"
+        third = self.new("best lighting")
+        self.fill(third, supersedes=self.second)
+        self.assertEqual(self.call(request_tool.approve, self.game, third)[0], 0)
+        self.assertEqual(self.events_of("request.superseded")[-1]["actor"], "tech-lead")
+        self.assertEqual(self.events_of("ticket.moved")[-1]["actor"], "tech-lead")
+
+    def test_a_plain_move_records_no_reason(self):
+        self.move("T-0001", "blocked")
+        self.assertNotIn("reason", self.events_of("ticket.moved")[-1]["data"])
+
+    def test_finished_and_already_blocked_tickets_are_left_alone(self):
+        self.move("T-0001", "ready", "building", "review", "qa", "done")
+        self.move("T-0002", "blocked")
+        moved = len(self.events_of("ticket.moved"))
+        rc, out, err = self.approve_second()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("R-0001: superseded by R-0002\n"
+                      "R-0001: T-0001 not blocked: it is already done\n"
+                      "R-0001: T-0002 not blocked: it is already blocked\n", out)
+        self.assertNotIn("R-0001: blocked", out)
+        self.assertEqual((self.stages()["T-0001"], self.stages()["T-0002"]), ("done", "blocked"))
+        self.assertEqual(len(self.events_of("ticket.moved")), moved)
+        data = self.events_of("request.superseded")[0]["data"]
+        self.assertEqual((data["blocked"], data["not_blocked"]),
+                         ([], {"T-0001": "it is already done", "T-0002": "it is already blocked"}))
+
+    def test_every_unfinished_stage_is_blocked(self):
+        for stages in ((), ("ready",), ("ready", "building"), ("ready", "building", "review"),
+                       ("ready", "building", "review", "qa")):
+            shutil.rmtree(self.rdir)
+            shutil.rmtree(self.game / "tickets")
+            first = self.approved()
+            self.move("T-0001", *stages)
+            self.approved("more", supersedes=first)
+            self.assertEqual(self.stages()["T-0001"], "blocked", stages)
+
+    def test_a_ticket_that_cannot_be_moved_is_reported_and_the_approval_stands(self):
+        self.ticket_path("T-0001").unlink()
+        self.ticket_path("T-0002").write_text("# no front matter\n", encoding="utf-8")
+        rc, out, err = self.approve_second()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("R-0002: approved\n", out)
+        self.assertIn("R-0001: T-0001 not blocked: tickets/T-0001.md does not exist\n", out)
+        self.assertIn("R-0001: T-0002 not blocked: its request_ref does not name R-0001\n", out)
+        self.assertEqual(self.read(self.second)["status"], "approved")
+        self.assertEqual(self.read(self.first)["status"], "superseded")
+        data = self.events_of("request.superseded")[0]["data"]
+        self.assertEqual(data["blocked"], [])
+        self.assertEqual(sorted(data["not_blocked"]), ["T-0001", "T-0002"])
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_an_old_ticket_that_cannot_be_read_is_reported_and_the_approval_stands(self):
+        self.ticket_path("T-0001").unlink()
+        self.ticket_path("T-0001").mkdir()  # reading a folder raises OSError
+        rc, out, err = self.approve_second()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("R-0001: blocked T-0002\n", out)
+        self.assertIn("R-0001: T-0001 not blocked: tickets/T-0001.md cannot be read (", out)
+        self.assertEqual(self.read(self.second)["status"], "approved")
+        data = self.events_of("request.superseded")[0]["data"]
+        self.assertEqual((data["blocked"], list(data["not_blocked"])), (["T-0002"], ["T-0001"]))
+
+    def test_a_hand_edited_tickets_list_is_read_once_per_ticket_and_only_for_ticket_ids(self):
+        req = self.read(self.first)
+        self.put(self.first, dict(req, tickets=["T-0001", "T-0001", 5, "../docs/spec", "T-0002", None, "T-0001"]))
+        spec = (self.game / "docs" / "spec.md")
+        before = spec.read_bytes() if spec.exists() else None
+        rc, out, err = self.approve_second()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "R-0002: approved\nR-0002: created T-0003, T-0004\n"
+                              "R-0001: superseded by R-0002\n"
+                              "R-0001: blocked T-0001, T-0002\n")
+        data = self.events_of("request.superseded")[0]["data"]
+        self.assertEqual((data["tickets"], data["blocked"], data["not_blocked"]),
+                         (["T-0001", "T-0002"], ["T-0001", "T-0002"], {}))
+        self.assertEqual(len([e for e in self.events_of("ticket.moved") if e["data"]["to"] == "blocked"]), 2)
+        self.assertEqual(spec.read_bytes() if spec.exists() else None, before)
+
+    def test_a_move_the_ticket_tool_refuses_is_reported_with_its_reason(self):
+        def refuse(*args, **kw):
+            sys.stderr.write("BLOCKED [C1] says no\n")
+            return 1
+        with mock.patch.object(ticket, "move_ticket", refuse):
+            rc, out, err = self.approve_second()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("R-0001: T-0001 not blocked: BLOCKED [C1] says no\n", out)
+        self.assertEqual(self.events_of("request.superseded")[0]["data"]["not_blocked"],
+                         {"T-0001": "BLOCKED [C1] says no", "T-0002": "BLOCKED [C1] says no"})
+        third = self.new("best lighting")
+        self.fill(third, supersedes=self.second)
+        with mock.patch.object(ticket, "move_ticket", side_effect=RuntimeError("boom")):
+            rc, out, err = self.call(request_tool.approve, self.game, third)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("R-0002: T-0003 not blocked: boom\n", out)
+        self.assertEqual(self.read(third)["status"], "approved")
+
+    def test_a_listed_ticket_that_belongs_to_another_request_is_not_blocked(self):
+        other = self.approved("nicer camera")  # R-0003: T-0003, T-0004
+        self.put(self.first, dict(self.read(self.first), tickets=["T-0001", "T-0003"]))
+        rc, out, err = self.approve_second()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("R-0001: blocked T-0001\n", out)
+        self.assertIn("R-0001: T-0003 not blocked: its request_ref does not name R-0001\n", out)
+        self.assertEqual((self.stages()["T-0001"], self.stages()["T-0003"]), ("blocked", "backlog"))
+        self.assertEqual(self.events_of("request.superseded")[0]["data"]["tickets"], ["T-0001", "T-0003"])
+        self.assertEqual(self.read(other)["status"], "approved")
+
+    def test_a_failed_approval_leaves_the_old_tickets_where_they_were(self):
+        self.move("T-0001", "ready", "building")
+        before, stages, events = self.snapshot(), self.stages(), self.log()
+        with self.failing_on(2, RuntimeError("disk full")):
+            rc, out, err = self.approve_second()
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.stages(), stages)
+        self.assertEqual(stages["T-0001"], "building")
+        new = [e["type"] for e in self.log()[len(events):]]
+        self.assertNotIn("ticket.moved", new)
+        self.assertNotIn("request.superseded", new)
+        self.assertNotIn("request.approved", new)
+        # and then the same approval goes through
+        rc, out, err = self.approve_second()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.stages()["T-0001"], "blocked")
+
+    def test_a_chain_of_three(self):
+        self.assertEqual(self.approve_second()[0], 0)
+        third = self.new("best lighting")
+        self.fill(third, supersedes=self.second)
+        rc, out, err = self.call(request_tool.approve, self.game, third)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("R-0002: superseded by R-0003\nR-0002: blocked T-0003, T-0004\n", out)
+        self.assertEqual([self.read(r)["status"] for r in (self.first, self.second, third)],
+                         ["superseded", "superseded", "approved"])
+        self.assertEqual(self.stages(), {"T-0001": "blocked", "T-0002": "blocked", "T-0003": "blocked",
+                                         "T-0004": "blocked", "T-0005": "backlog", "T-0006": "backlog"})
+        self.assertEqual(request_schema.validate_game(self.game), [])
+        self.assertEqual(self.c25()[0], "pass")
+        self.assertEqual([(e["data"]["request"], e["data"]["superseded_by"]) for e in self.events_of("request.superseded")],
+                         [("R-0001", "R-0002"), ("R-0002", "R-0003")])
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game)), (0, "requests ok\n", ""))
+
+
+class CheckTests(ToolBase):
+    """I: `check` is C25 plus a note per draft; `check <id>` is what approve will say."""
+
+    def check(self, *more):
+        return self.cli("check", "--project-dir", str(self.game), *more)
+
+    def test_an_unfinished_draft_is_information_not_a_failure(self):
+        self.new()
+        self.new("nicer camera")
+        rc, out, err = self.check()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "DRAFT R-0001: not ready to approve (5 things missing); run check R-0001 for details\n"
+                              "DRAFT R-0002: not ready to approve (5 things missing); run check R-0002 for details\n"
+                              "requests ok\n")
+        self.assertEqual(self.c25()[0], "pass")
+
+    def test_one_thing_missing_is_singular_and_a_ready_draft_says_so(self):
+        rid = self.new()
+        self.fill(rid, choice=dict(BAKED), ruled_out=[])
+        self.assertEqual(self.check(), (0, "DRAFT R-0001: not ready to approve (1 thing missing); run check R-0001 "
+                                           "for details\nrequests ok\n", ""))
+        self.fill(rid)
+        self.assertEqual(self.check(), (0, "DRAFT R-0001: ready to approve\nrequests ok\n", ""))
+
+    def test_no_drafts_no_notes(self):
+        self.assertEqual(self.check(), (0, "requests ok\n", ""))
+        self.approved()
+        other = self.new("more juice")
+        self.assertEqual(self.call(request_tool.reject, self.game, other)[0], 0)
+        self.assertEqual(self.check(), (0, "requests ok\n", ""))
+
+    def test_a_contract_problem_still_fails_and_drafts_are_still_listed(self):
+        self.approved()
+        self.new("nicer camera")
+        self.ticket_path("T-0001").unlink()
+        rc, out, err = self.check()
+        self.assertEqual((rc, err), (1, ""))
+        self.assertEqual(out, "PROBLEM R-0001: ticket T-0001 does not exist\n"
+                              "DRAFT R-0002: not ready to approve (5 things missing); run check R-0002 for details\n")
+
+    def test_check_reports_exactly_what_c25_reports(self):
+        def same():
+            rc, out, err = self.check()
+            status, detail = self.c25()
+            problems = [line[len("PROBLEM "):] for line in out.splitlines() if line.startswith("PROBLEM ")]
+            self.assertEqual(rc, 0 if status == "pass" else 1)
+            self.assertEqual(out.splitlines()[-1] == "requests ok", status == "pass")
+            if status == "fail":
+                self.assertLessEqual(len(problems), 6)
+                self.assertEqual(" | ".join(problems), detail)
+            else:
+                self.assertEqual(problems, [])
+            return status
+        self.assertEqual(same(), "pass")
+        rid = self.approved()
+        self.new("nicer camera")
+        self.assertEqual(same(), "pass")
+        self.ticket_path("T-0001").unlink()
+        self.assertEqual(same(), "fail")
+        self.put("R-0007", "{broken")
+        self.put("R-0008", dict(self.read(rid), id="R-0008", tickets=[]))
+        self.assertEqual(same(), "fail")
+        with mock.patch.object(catalog_schema, "CATALOG_ROOT", self.tmp / "no-catalog"):
+            self.assertEqual(same(), "fail")
+            self.assertIn("PROBLEM no catalog topics found in ", self.check()[1])
+
+    def test_a_missing_supersedes_target_is_one_problem(self):
+        rid = self.new()
+        self.fill(rid, supersedes="R-0009")
+        rc, out, err = self.check()
+        self.assertEqual(rc, 1)
+        self.assertEqual(out, "PROBLEM R-0001: supersedes R-0009, which does not exist\n"
+                              "DRAFT R-0001: not ready to approve (1 thing missing); run check R-0001 for details\n")
+        self.assertEqual(self.check(rid), (1, "PROBLEM R-0001: supersedes R-0009, which does not exist or cannot "
+                                              "be read\n", ""))
+
+    def test_check_one_draft_the_way_approve_will(self):
+        rid = self.new()
+        rc, out, err = self.check(rid)
+        self.assertEqual((rc, err), (1, ""))
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 5)
+        self.assertIn("PROBLEM R-0001: 'goal' must be a non-empty string", lines)
+        self.assertTrue(all(line.startswith("PROBLEM R-0001: ") for line in lines), lines)
+        self.fill(rid, choice=dict(BAKED), ruled_out=[])
+        rc, out, err = self.check(rid)
+        self.assertEqual(rc, 1)
+        self.assertEqual(out.count("\n"), 1)
+        self.assertIn("PROBLEM R-0001: technique 'baked-gi' does not fit this project", out)
+        self.fill(rid)
+        self.assertEqual(self.check(rid), (0, "R-0001: ready to approve\n", ""))
+        # it is the same judgement approve makes
+        self.use_godot("4.9.1")
+        rc, out, err = self.check(rid)
+        self.assertEqual(rc, 1)
+        self.assertIn("PROBLEM R-0001: 'facts' must be what `request.py facts` prints", out)
+        self.assertEqual(self.call(request_tool.approve, self.game, rid)[0], 1)
+
+    def test_check_one_ignores_every_other_request(self):
+        self.put("R-0007", "{broken")
+        rid = self.new()
+        self.assertEqual(rid, "R-0008")
+        self.fill(rid)
+        self.assertEqual(self.check(rid), (0, "R-0008: ready to approve\n", ""))
+        self.assertEqual(self.check()[0], 1)
+
+    def test_check_one_that_is_not_a_draft(self):
+        rid = self.approved()
+        other = self.new("more juice")
+        self.assertEqual(self.call(request_tool.reject, self.game, other)[0], 0)
+        self.assertEqual(self.check(rid), (1, "PROBLEM R-0001: cannot be approved: it is already approved\n", ""))
+        self.assertEqual(self.check(other), (1, 'PROBLEM R-0002: cannot be approved: its status is "rejected" and '
+                                                'only a draft can be approved\n', ""))
+
+    def test_check_one_that_cannot_be_opened(self):
+        self.put("R-0002", "{broken")
+        for ref, needle in (("R-0099", "STOP No such request:"),
+                            ("../R-0001", "is not a request id. Use the form R-0001."),
+                            ("R-0002", "STOP R-0002.json is not valid JSON")):
+            rc, out, err = self.check(ref)
+            self.assertEqual((rc, out), (1, ""), ref)
+            self.assertIn(needle, err)
+
+    def test_check_writes_nothing_and_emits_nothing_for_any_role(self):
+        rid = self.new()
+        self.fill(rid)
+        self.approved("nicer camera")
+        self.new("more juice")
+        for role in (None, "builder", "qa"):
+            if role:
+                os.environ["STUDIO_ROLE"] = role
+            before, events = self.snapshot(), self.log()
+            self.assertEqual(self.check()[0], 0)
+            self.assertEqual(self.check(rid), (0, "R-0001: ready to approve\n", ""))
+            self.assertEqual(self.check("R-0003")[0], 1)
+            self.assertEqual((self.snapshot(), self.log()), (before, events), role)
+
+
+class RefreshFactsTests(ToolBase):
+    """J: a draft whose project changed under it is brought up to date, not thrown away."""
+
+    def refresh(self, rid):
+        return self.call(request_tool.refresh_facts, self.game, rid)
+
+    def test_facts_changed_between_new_and_approve(self):
+        rid = self.new()
+        filled = self.fill(rid)
+        self.use_renderer("mobile")
+        self.assert_blocked(request_tool.approve, rid, "renderer is recorded as")
+        rc, out, err = self.cli("refresh-facts", "--project-dir", str(self.game), rid)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, 'R-0001: renderer: "forward_plus" -> "mobile"\nR-0001: facts refreshed\n')
+        req = self.read(rid)
+        self.assertEqual(req["facts"], project_facts.gather(self.game)[0])
+        self.assertEqual({k: v for k, v in req.items() if k != "facts"},
+                         {k: v for k, v in filled.items() if k != "facts"})
+        raw = self.path(rid).read_bytes()
+        self.assertTrue(raw.endswith(b"}\n"))
+        self.assertNotIn(b"\r", raw)
+        self.assertEqual([p.name for p in self.rdir.iterdir() if p.suffix == ".tmp"], [])
+        (event,) = self.events_of("request.facts_refreshed")
+        self.assertEqual((event["actor"], event["project"], event["data"]),
+                         ("human", "godot-game", {"request": rid, "changed": {"renderer": {"old": "forward_plus", "new": "mobile"}}}))
+        self.assertEqual(self.call(request_tool.approve, self.game, rid)[0], 0)
+
+    def test_engine_is_refreshed_with_the_facts(self):
+        rid = self.new()
+        self.fill(rid)
+        self.use_godot("4.9.1")
+        os.environ["STUDIO_ROLE"] = "tech-lead"
+        rc, out, err = self.refresh(rid)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, 'R-0001: editor_version: "4.8.0" -> "4.9.1"\n'
+                              'R-0001: engine: {"editor_version": "4.8.0", "name": "godot"} -> '
+                              '{"editor_version": "4.9.1", "name": "godot"}\n'
+                              "R-0001: facts refreshed\n")
+        req = self.read(rid)
+        self.assertEqual(req["engine"], {"name": "godot", "editor_version": "4.9.1"})
+        self.assertEqual(req["facts"]["editor_version"], "4.9.1")
+        event = self.events_of("request.facts_refreshed")[0]
+        self.assertEqual(event["actor"], "tech-lead")
+        self.assertEqual(sorted(event["data"]["changed"]), ["editor_version"])
+        self.assertEqual(event["data"]["engine"], {"old": {"name": "godot", "editor_version": "4.8.0"},
+                                                   "new": {"name": "godot", "editor_version": "4.9.1"}})
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game), rid)[0], 0)
+
+    def test_an_engine_record_that_alone_is_wrong_is_put_right(self):
+        rid = self.new()
+        self.fill(rid, engine={"name": "godot", "editor_version": "1.0"})
+        rc, out, err = self.refresh(rid)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, 'R-0001: engine: {"editor_version": "1.0", "name": "godot"} -> '
+                              '{"editor_version": "4.8.0", "name": "godot"}\n'
+                              "R-0001: facts refreshed\n")
+        self.assertEqual(self.read(rid)["engine"], {"name": "godot", "editor_version": "4.8.0"})
+        data = self.events_of("request.facts_refreshed")[0]["data"]
+        self.assertEqual((data["changed"], data["engine"]["old"]), ({}, {"name": "godot", "editor_version": "1.0"}))
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game), rid)[0], 0)
+
+    def test_an_uncatalogued_request_is_never_measured_against_the_catalog(self):
+        rid = self.new()
+        self.fill(rid, topic="uncatalogued")
+        with mock.patch.object(request_schema, "_catalog_technique", side_effect=AssertionError("catalog was read")):
+            self.assertEqual(request_schema.fit_problems(self.read(rid)), [])
+            self.assertEqual(request_schema.fit_problems("not a request"), [])
+        self.use_godot("4.9.1")
+        with mock.patch.object(request_schema, "_catalog_technique", side_effect=AssertionError("catalog was read")):
+            rc, out, err = self.refresh(rid)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertNotIn("no longer fits", out)
+
+    def test_nothing_changed_writes_nothing(self):
+        rid = self.new()
+        before, events = self.snapshot(), self.log()
+        self.assertEqual(self.refresh(rid), (0, "R-0001: facts are already what the project says\n", ""))
+        self.assertEqual((self.snapshot(), self.log()), (before, events))
+
+    def test_hand_edited_facts_are_put_right(self):
+        rid = self.new()
+        good = self.read(rid)["facts"]
+        self.put(rid, dict(self.read(rid), facts=dict(good, has_scene_objects=True, extra="x"), engine="godot"))
+        rc, out, err = self.refresh(rid)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn('R-0001: extra: "x" -> null\n', out)
+        self.assertIn("R-0001: has_scene_objects: true -> false\n", out)
+        self.assertIn('R-0001: engine: "godot" -> {', out)
+        self.assertEqual(self.read(rid)["facts"], good)
+        for junk in ("x", None, [1], 5):
+            self.put(rid, dict(self.read(rid), facts=junk))
+            self.assertEqual(self.refresh(rid)[0], 0, junk)
+            self.assertEqual(self.read(rid)["facts"], good)
+
+    def test_says_when_the_choice_no_longer_fits(self):
+        scene = self.game / "Assets" / "Scenes" / "Level.tscn"
+        level = ('[gd_scene format=3]\n\n[node name="Level" type="Node3D"]\n\n'
+                 '[node name="Floor" type="MeshInstance3D" parent="."]\n')
+        scene.write_text(level, encoding="utf-8")
+        rid = self.new()
+        self.fill(rid, choice=dict(BAKED), ruled_out=[])
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game), rid)[0], 0)
+        scene.unlink()
+        rc, out, err = self.refresh(rid)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "R-0001: has_scene_objects: true -> false\n"
+                              "R-0001: facts refreshed\n"
+                              "R-0001: the recorded choice no longer fits: technique 'baked-gi' does not fit this "
+                              "project: needs has_scene_objects to be one of [true], but it is false\n"
+                              "R-0001: choose again before approving; `check R-0001` says what is left\n")
+        self.assertEqual(self.read(rid)["choice"], BAKED)
+        self.assertEqual(self.events_of("request.facts_refreshed")[0]["data"]["misfit"],
+                         ["technique 'baked-gi' does not fit this project: needs has_scene_objects to be one of "
+                          "[true], but it is false"])
+        # a draft with no choice yet, or an uncatalogued one, has nothing to misfit
+        other = self.new("more")
+        self.fill(other, topic="uncatalogued", choice=dict(BAKED, technique="rain"))
+        bare = self.new("bare")
+        scene.write_text(level, encoding="utf-8")
+        for r in (other, bare):
+            rc, out, err = self.refresh(r)
+            self.assertEqual((rc, err), (0, ""))
+            self.assertIn("%s: facts refreshed\n" % r, out)
+            self.assertNotIn("no longer fits", out)
+            self.assertNotIn("misfit", self.events_of("request.facts_refreshed")[-1]["data"])
+
+    def test_only_a_draft_can_be_refreshed(self):
+        rid = self.approved()
+        other = self.new("more juice")
+        self.assertEqual(self.call(request_tool.reject, self.game, other)[0], 0)
+        self.use_renderer("mobile")
+        self.assert_blocked(request_tool.refresh_facts, rid, "R-0001 cannot have its facts refreshed: it is approved",
+                            "approve a new request that supersedes it")
+        self.assert_blocked(request_tool.refresh_facts, other,
+                            'R-0002 cannot have its facts refreshed: its status is "rejected" and only a draft')
+        self.assertEqual(self.events_of("request.facts_refreshed"), [])
+
+    def test_refused_when_the_id_differs_from_the_file_name(self):
+        rid = self.new()
+        self.put(rid, dict(self.read(rid), id="R-0007"))
+        self.use_renderer("mobile")
+        self.assert_blocked(request_tool.refresh_facts, rid, "'id' must match the file name R-0001.json")
+
+    def test_stops_when_a_fact_cannot_be_read(self):
+        rid = self.new()
+        (self.game / "project.godot").unlink()
+        self.assert_stopped(request_tool.refresh_facts, rid, "STOP cannot determine 'renderer'")
+
+    def test_request_that_cannot_be_opened(self):
+        self.put("R-0002", "{broken")
+        self.assert_stopped(request_tool.refresh_facts, "R-0099", "STOP No such request:")
+        self.assert_stopped(request_tool.refresh_facts, "../R-0001", "is not a request id. Use the form R-0001.")
+        self.assert_stopped(request_tool.refresh_facts, "R-0002", "STOP R-0002.json is not valid JSON")
+        rc, out, err = self.cli("refresh-facts", "--project-dir", str(self.tmp / "nope"), "R-0001")
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("is not a directory, so it cannot be a game", err)
+
+    def test_failed_write_changes_nothing(self):
+        rid = self.new()
+        self.use_renderer("mobile")
+        before, events = self.snapshot(), self.log()
+        with mock.patch("os.replace", side_effect=OSError("disk full")):
+            rc, out, err = self.refresh(rid)
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("STOP R-0001 was not refreshed: cannot write the request: disk full", err)
+        self.assertEqual((self.snapshot(), self.log()), (before, events))
+
+
+class ListAndRejectTests(ToolBase):
+    """K."""
+
+    def test_list_says_when_there_is_nothing(self):
+        self.assertEqual(self.cli("list", "--project-dir", str(self.game)), (0, "no requests yet\n", ""))
+        shutil.rmtree(self.rdir)
+        self.assertEqual(self.cli("list", "--project-dir", str(self.game)), (0, "no requests yet\n", ""))
+        self.new()
+        self.assertNotIn("no requests yet", self.cli("list", "--project-dir", str(self.game))[1])
+
+    def test_list_with_only_broken_files_does_not_say_there_are_none(self):
+        self.put("R-0001", "{broken")
+        rc, out, err = self.cli("list", "--project-dir", str(self.game))
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("PROBLEM R-0001.json: not valid JSON", err)
+
+    def test_reject_refuses_a_record_whose_id_is_not_its_file_name(self):
+        self.put("R-0009", {"id": "R-0003", "status": "draft", "ask": "x"})
+        self.assert_blocked(request_tool.reject, "R-0009",
+                            "R-0009 cannot be rejected: 'id' must match the file name R-0009.json")
+        self.assertEqual(self.read("R-0009"), {"id": "R-0003", "status": "draft", "ask": "x"})
+        self.assertEqual(self.events_of("request.rejected"), [])
+        for bad in (None, 7, ["R-0009"]):
+            self.put("R-0009", {"id": bad, "status": "draft", "ask": "x"})
+            self.assert_blocked(request_tool.reject, "R-0009", "'id' must match the file name R-0009.json")
+
+
+class TicketKindAndSectionTests(ToolBase):
+    def text(self, tid):
+        return (self.game / "tickets" / (tid + ".md")).read_text(encoding="utf-8")
+
+    def test_kind_defaults_to_code_and_is_recorded(self):
+        tid = ticket.new_ticket(self.game, "Move paddle")
+        self.assertEqual(ticket.split_front_matter(self.text(tid))[0]["kind"], "code")
+        tid = ticket.new_ticket(self.game, "Check feel", kind="playtest")
+        self.assertEqual(ticket.split_front_matter(self.text(tid))[0]["kind"], "playtest")
+        self.assertEqual([e["data"]["kind"] for e in self.events_of("ticket.created")], ["code", "playtest"])
+
+    def test_unknown_kind_is_refused_before_anything_is_written(self):
+        self.put("R-0001", {"id": "R-0001", "status": "approved", "ask": "x", "tickets": []})
+        before, events = self.snapshot(), self.log()
+        for kind in ("human", "measure", "", "code\nstage: done", None):
+            with self.assertRaises(SystemExit) as cm:
+                ticket.new_ticket(self.game, "x", request_ref="R-0001", kind=kind)
+            self.assertIn("is not a ticket kind. Use one of: code, sim-test, godot-test, playtest", str(cm.exception))
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.log(), events)
+
+    def test_cli_kind(self):
+        rc, out, err = self.call(ticket.main, ["new", "--project-dir", str(self.game), "--title", "Lights",
+                                               "--kind", "godot-test"])
+        self.assertEqual((rc, out.strip()), (0, "T-0001"))
+        self.assertEqual(ticket.split_front_matter(self.text("T-0001"))[0]["kind"], "godot-test")
+        rc, out, err = self.call(ticket.main, ["new", "--project-dir", str(self.game), "--title", "Plain"])
+        self.assertEqual(ticket.split_front_matter(self.text("T-0002"))[0]["kind"], "code")
+        with self.assertRaises(SystemExit) as cm:
+            self.call(ticket.main, ["new", "--project-dir", str(self.game), "--title", "x", "--kind", "human"])
+        self.assertEqual(cm.exception.code, 2)
+        self.assertEqual(sorted(p.name for p in (self.game / "tickets").glob("T-*.md")), ["T-0001.md", "T-0002.md"])
+
+    def test_both_templates_carry_kind(self):
+        self.assertIn("\nkind: {{kind}}\n", (REPO / "templates" / "docs" / "ticket.md").read_text(encoding="utf-8"))
+        shutil.rmtree(self.root / "templates" / "docs")
+        tid = ticket.new_ticket(self.game, "A", kind="sim-test", acceptance=["- [ ] a"], out_of_scope=["- b"])
+        text = self.text(tid)
+        self.assertEqual(ticket.split_front_matter(text)[0]["kind"], "sim-test")
+        self.assertNotIn("{", text)
+        self.assertEqual(ticket.c1_problems(ticket.split_front_matter(text)[1]), [])
+
+    def test_sections_given_at_creation_meet_c1(self):
+        tid = ticket.new_ticket(self.game, "A", acceptance=["- [ ] paddle moves", "- [ ] ball bounces"],
+                                out_of_scope=["- AI opponent"])
+        text = self.text(tid)
+        _, body = ticket.split_front_matter(text)
+        self.assertEqual(ticket.section_text(body, "Acceptance criteria"), "- [ ] paddle moves\n- [ ] ball bounces")
+        self.assertEqual(ticket.section_text(body, "Out of scope"), "- AI opponent")
+        self.assertEqual(ticket.section_text(body, "Evidence"), "")
+        self.assertIn("<!-- Observable", text)  # the guidance comment stays, above the lines
+        self.assertLess(text.index("<!-- Observable"), text.index("- [ ] paddle moves"))
+        self.assertEqual(self.call(ticket.move_ticket, self.game, tid, "ready")[0], 0)
+        only = ticket.new_ticket(self.game, "B", acceptance=["- [ ] x"])
+        self.assertEqual(ticket.c1_problems(ticket.split_front_matter(self.text(only))[1]), ["Out of scope"])
+
+    def test_fill_section(self):
+        text = "# T\n\n## Acceptance criteria\n<!-- one\nper line -->\n\n## Out of scope\n\n## Evidence\n"
+        out = ticket.fill_section(text, "Acceptance criteria", ["- [ ] a", "- [ ] b\\1"])
+        self.assertEqual(out, "# T\n\n## Acceptance criteria\n<!-- one\nper line -->\n- [ ] a\n- [ ] b\\1\n\n"
+                              "## Out of scope\n\n## Evidence\n")
+        out = ticket.fill_section(text, "Out of scope", ["- c"])
+        self.assertEqual(out, "# T\n\n## Acceptance criteria\n<!-- one\nper line -->\n\n## Out of scope\n- c\n\n"
+                              "## Evidence\n")
+        # A template without the section still gets the lines, under a new heading.
+        out = ticket.fill_section("# T\n\n## Evidence\n", "Out of scope", ["- c"])
+        self.assertEqual(out, "# T\n\n## Evidence\n\n## Out of scope\n- c\n")
+        self.assertEqual(ticket.section_text(out, "Out of scope"), "- c")
+        self.assertEqual(ticket.section_text(out, "Evidence"), "")
+
+
+class BuilderRoleTests(ToolBase):
+    """C3: the hook keeps the builder out of requests/ for Edit and Write; the tools that
+    write there themselves must keep the same rule, or Bash is a way round it."""
+
+    WHY = ("C3 spec change control (P1): role 'builder' may not edit requests/ (%s). Escalate to "
+           "tech-lead or the human; do not change the request.")
+
+    def setUp(self):
+        super().setUp()
+        self.draft = self.new()
+        self.fill(self.draft)
+        self.done = self.approved("nicer camera")
+        for name in sorted(p.name for p in (self.game / "tickets").glob("T-*.md")):
+            (self.game / "tickets" / name).unlink()
+        self.put(self.done, dict(self.read(self.done), tickets=[]))
+
+    def attempts(self):
+        """(what the message names, call, value a refusal returns)"""
+        game = self.game
+        return (
+            ("request.py new", lambda: request_tool.new_request(game, "more juice"), None),
+            ("request.py approve %s" % self.draft, lambda: request_tool.approve(game, self.draft), 1),
+            ("request.py reject %s" % self.draft, lambda: request_tool.reject(game, self.draft), 1),
+            ("request.py tickets %s" % self.done, lambda: request_tool.make_tickets(game, self.done), 1),
+            ("request.py refresh-facts %s" % self.draft, lambda: request_tool.refresh_facts(game, self.draft), 1),
+            ("request.py refresh-facts %s" % self.draft,
+             lambda: request_tool.main(["refresh-facts", "--project-dir", str(game), self.draft]), 1),
+            ("request.py new", lambda: request_tool.main(["new", "--project-dir", str(game), "--ask", "x"]), 1),
+            ("request.py approve %s" % self.draft,
+             lambda: request_tool.main(["approve", "--project-dir", str(game), self.draft]), 1),
+            ("request.py reject %s" % self.draft,
+             lambda: request_tool.main(["reject", "--project-dir", str(game), self.draft]), 1),
+            ("request.py tickets %s" % self.done,
+             lambda: request_tool.main(["tickets", "--project-dir", str(game), self.done]), 1),
+        )
+
+    def test_builder_cannot_write_requests_through_the_request_tool(self):
+        os.environ["STUDIO_ROLE"] = "builder"
+        before, events = self.snapshot(), self.log()
+        for n, (what, attempt, refusal) in enumerate(self.attempts(), 1):
+            result, out, err = self.call(attempt)
+            self.assertEqual((result, out), (refusal, ""), what)
+            self.assertEqual(err, "BLOCKED [C3] %s\n" % (self.WHY % what))
+            self.assertEqual(self.snapshot(), before, what)
+            new = self.log()[len(events):]
+            self.assertEqual(len(new), n, what)
+            last = new[-1]
+            self.assertEqual((last["type"], last["control"], last["status"], last["actor"], last["project"],
+                              last["summary"]),
+                             ("control.blocked", "C3", "blocked", "builder", "godot-game", self.WHY % what))
+
+    def test_builder_cannot_link_a_ticket_to_a_request(self):
+        os.environ["STUDIO_ROLE"] = "builder"
+        before, events = self.snapshot(), self.log()
+        what = "ticket.py new --request-ref %s" % self.done
+        for attempt in (lambda: ticket.new_ticket(self.game, "Sneak", request_ref=self.done),
+                        lambda: ticket.main(["new", "--project-dir", str(self.game), "--title", "Sneak",
+                                             "--request-ref", self.done])):
+            with self.assertRaises(SystemExit) as cm:
+                self.call(attempt)
+            self.assertEqual(str(cm.exception), "BLOCKED [C3] %s" % (self.WHY % what))
+            self.assertEqual(self.snapshot(), before)
+        new = self.log()[len(events):]
+        self.assertEqual([(e["type"], e["control"], e["status"], e["actor"], e["project"], e["summary"],
+                           e["data"]["request_ref"]) for e in new],
+                         [("control.blocked", "C3", "blocked", "builder", "godot-game", self.WHY % what,
+                           self.done)] * 2)
+
+    def test_builder_refusal_comes_before_any_other_answer(self):
+        # Even a request that does not exist, or an id that is not one, gets the C3 answer:
+        # the builder learns nothing and touches nothing.
+        os.environ["STUDIO_ROLE"] = "builder"
+        for rid in ("R-0099", "../R-0001"):
+            for fn in (request_tool.approve, request_tool.reject, request_tool.make_tickets,
+                       request_tool.refresh_facts):
+                rc, out, err = self.call(fn, self.game, rid)
+                self.assertEqual(rc, 1)
+                self.assertIn("BLOCKED [C3]", err)
+            with self.assertRaises(SystemExit) as cm:
+                ticket.new_ticket(self.game, "x", request_ref=rid)
+            self.assertIn("BLOCKED [C3]", str(cm.exception))
+        self.assertEqual({e["control"] for e in self.events_of("control.blocked")}, {"C3"})
+
+    def test_the_same_calls_succeed_for_other_roles(self):
+        for role in (None, "tech-lead", "qa", "human"):
+            if role:
+                os.environ["STUDIO_ROLE"] = role
+            blocked = len(self.events_of("control.blocked"))
+            rid = self.new("more juice")
+            self.fill(rid)
+            self.assertEqual(self.call(request_tool.approve, self.game, rid)[0], 0, role)
+            self.put(rid, dict(self.read(rid), tickets=[]))
+            self.assertEqual(self.call(request_tool.make_tickets, self.game, rid)[0], 0, role)
+            tid = ticket.new_ticket(self.game, "Split out", request_ref=rid)
+            self.assertIn(tid, self.read(rid)["tickets"])
+            other = self.new("nicer menus")
+            self.assertEqual(self.call(request_tool.reject, self.game, other)[0], 0, role)
+            self.assertEqual(len(self.events_of("control.blocked")), blocked, role)
+
+    def test_builder_may_still_read_and_make_plain_tickets(self):
+        os.environ["STUDIO_ROLE"] = "builder"
+        before = self.snapshot()
+        for cmd in ("facts", "topics", "check", "list"):
+            rc, out, err = self.cli(cmd, "--project-dir", str(self.game))
+            # setUp left an approved request with no tickets, which `check` now reports (finding H):
+            # the builder is told so like anyone else, and is not refused.
+            self.assertEqual((rc, err), (1 if cmd == "check" else 0, ""), cmd)
+            self.assertTrue(out, cmd)
+        self.assertIn("PROBLEM %s: is approved but lists no tickets" % self.done,
+                      self.cli("check", "--project-dir", str(self.game))[1])
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game), self.draft),
+                         (0, "%s: ready to approve\n" % self.draft, ""))
+        self.assertEqual(self.snapshot(), before)
+        tid = ticket.new_ticket(self.game, "Plain builder ticket")
+        self.assertTrue((self.game / "tickets" / (tid + ".md")).is_file())
+        self.assertEqual(self.events_of("control.blocked"), [])
+        self.assertEqual(self.read(self.done)["tickets"], [])
+
+
+class TurnTests(ToolBase):
+    """Two commands on one request take turns, so a yes and a no at the same moment are never both done."""
+
+    def test_a_command_waits_for_the_one_that_is_changing_the_request(self):
+        rid = self.new()
+        self.fill(rid)
+        before = self.snapshot()
+        with records.locked(self.path(rid)), mock.patch.object(records, "LOCK_WAIT", 0.1):
+            for name in ("approve", "reject", "refresh-facts", "tickets"):
+                with self.subTest(command=name):
+                    self.assertEqual(self.cli(name, "--project-dir", str(self.game), rid),
+                                     (1, "", "STOP R-0001 was not changed: another command is changing R-0001.json; "
+                                             "nothing was written, so run this one again\n"))
+            self.assertEqual(self.cli("check", "--project-dir", str(self.game), rid)[0], 0)  # reading needs no turn
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.cli("reject", "--project-dir", str(self.game), rid)[0], 0)
+        self.assertEqual(self.cli("approve", "--project-dir", str(self.game), rid)[0], 1)
+        self.assertEqual((self.read(rid)["status"], self.ticket_files()), ("rejected", []))
+
+    def test_an_approval_waits_for_the_one_that_is_changing_the_request_it_replaces(self):
+        first, second = self.approved(), self.new("even better lighting")
+        self.fill(second, supersedes=first)
+        before, approve = self.snapshot(), ("approve", "--project-dir", str(self.game), second)
+        with records.locked(self.path(first)), mock.patch.object(records, "LOCK_WAIT", 0.1):
+            self.assertEqual(self.cli(*approve), (1, "", "STOP R-0002 was not changed: another command is changing R-0001.json; "
+                                                         "nothing was written, so run this one again\n"))
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.cli(*approve)[0], 0)
+        self.assertEqual((self.read(first)["status"], self.read(second)["status"]), ("superseded", "approved"))
+
+    def test_a_refusal_before_anything_is_read_takes_no_lock(self):
+        rid = self.new()
+        with mock.patch.object(records, "locked", side_effect=AssertionError("the lock was taken")):
+            for wrong in ("R-0009", "../R-0001", ""):
+                self.assertEqual(self.cli("approve", "--project-dir", str(self.game), wrong)[0], 1)
+            os.environ["STUDIO_ROLE"] = "builder"
+            self.assertEqual(self.cli("reject", "--project-dir", str(self.game), rid)[0], 1)
+
+
+class OneHomeTests(ToolBase):
+    """M: a rule the ticket and request tools share is written once, in tools/records.py
+    (the slug rule is the catalog's). Each test turns the one definition off, or watches it,
+    and expects every user of the rule to follow."""
+
+    SOURCES = ("ticket.py", "request.py", "request_schema.py")
+
+    def test_the_request_id_rule_is_written_once(self):
+        for good in ("R-0001", "R-0000", "R-9999"):
+            self.assertTrue(records.is_request_id(good), good)
+            self.assertEqual(request_schema.path_for(self.game, good), self.rdir / (good + ".json"))
+        for bad in ("R-1", "R-00001", "R-10000", "r-0001", "R-0001\n", " R-0001", "R-0001 ", "R-0001.json",
+                    "../R-0001", "R-000\u0661", "T-0001", "", None, 5, True, ["R-0001"]):
+            self.assertFalse(records.is_request_id(bad), bad)
+            self.assertIsNone(request_schema.path_for(self.game, bad), bad)
+        for name in self.SOURCES:
+            source = (REPO / "tools" / name).read_text(encoding="utf-8")
+            self.assertNotIn("R-[0-9]", source, name)
+            self.assertNotIn("R-([0-9]", source, name)
+            self.assertNotIn("R-\\d", source, name)
+        rid = self.approved()
+        self.assertEqual(request_tool.next_id(self.game), "R-0002")
+        with mock.patch.object(records, "is_request_id", return_value=False):
+            self.assertIsNone(request_schema.path_for(self.game, rid))
+            self.assertEqual(request_schema.load_all(self.game),
+                             ({}, ["R-0001.json: file name must look like R-0001.json"]))
+            self.assertEqual(request_tool.next_id(self.game), "R-0001")  # no file counts as a request
+            self.assertIn("'id' must look like R-0001", request_schema.validate(self.read(rid)))
+            with self.assertRaises(SystemExit) as cm:
+                self.call(ticket.new_ticket, self.game, "x", request_ref=rid)
+            self.assertIn("is not a request id", str(cm.exception))
+
+    def test_next_id_counts_only_files_named_as_requests(self):
+        self.rdir.mkdir(exist_ok=True)
+        for name in ("R-0007.json", "R-0009.json.tmp", "R-00011.json", "R-12.json", "r-0020.json", "R-0030.txt",
+                     "R-0040.json.bak"):
+            (self.rdir / name).write_text("{}", encoding="utf-8")
+        self.assertEqual(request_tool.next_id(self.game), "R-0008")
+        (self.rdir / "R-9999.json").write_text("{}", encoding="utf-8")
+        self.assertIsNone(request_tool.next_id(self.game))
+
+    def test_one_function_reads_a_request_file(self):
+        path = self.rdir / "R-0001.json"
+        self.rdir.mkdir(exist_ok=True)
+        value, raw, error = records.read_json(path)
+        self.assertEqual((value, raw), (None, None))
+        self.assertIsInstance(error, OSError)
+        for text in ("{nope", "", "[" * 200000):
+            path.write_text(text, encoding="utf-8")
+            value, raw, error = records.read_json(path)
+            self.assertEqual((value, raw), (None, None), text[:10])
+            self.assertIsInstance(error, (ValueError, RecursionError), text[:10])
+            self.assertNotIsInstance(error, OSError)
+        path.write_bytes(b'{"ask": "\xff\xfe"}')
+        self.assertIsInstance(records.read_json(path)[2], ValueError)
+        path.write_bytes(b'\xef\xbb\xbf{"ask": "caf\xc3\xa9"}')
+        self.assertEqual(records.read_json(path), ({"ask": "caf\u00e9"}, b'\xef\xbb\xbf{"ask": "caf\xc3\xa9"}', None))
+        path.write_text("[1]", encoding="utf-8")  # what the value must be is the caller's rule
+        self.assertEqual(records.read_json(path), ([1], b"[1]", None))
+        path.unlink()
+        self.assertFalse(hasattr(request_schema, "load"), "request_schema.load had no caller and is gone")
+
+        rid = self.approved()
+        with mock.patch.object(records, "read_json", wraps=records.read_json) as read:
+            request_schema.load_all(self.game)
+            self.assertEqual([c.args[0].name for c in read.call_args_list], ["R-0001.json"])
+            read.reset_mock()
+            self.cli("tickets", "--project-dir", str(self.game), rid)
+            self.assertEqual([c.args[0].name for c in read.call_args_list], ["R-0001.json"])
+            read.reset_mock()
+            self.call(ticket.new_ticket, self.game, "x", request_ref=rid)
+            self.assertEqual([c.args[0].name for c in read.call_args_list], ["R-0001.json"])
+        with mock.patch.object(records, "read_json", return_value=(None, None, ValueError("gone wrong"))):
+            self.assertEqual(request_schema.load_all(self.game), ({}, ["R-0001.json: not valid JSON: gone wrong"]))
+            rc, out, err = self.cli("tickets", "--project-dir", str(self.game), rid)
+            self.assertEqual((rc, out, err), (1, "", "STOP R-0001.json is not valid JSON: gone wrong\n"))
+            with self.assertRaises(SystemExit) as cm:
+                self.call(ticket.new_ticket, self.game, "x", request_ref=rid)
+            self.assertIn("R-0001 is not an approved request", str(cm.exception))
+        with mock.patch.object(records, "read_json", return_value=(None, None, OSError("no disk"))):
+            self.assertEqual(request_schema.load_all(self.game), ({}, ["R-0001.json: cannot read: no disk"]))
+            rc, out, err = self.cli("tickets", "--project-dir", str(self.game), rid)
+            self.assertEqual((rc, out, err), (1, "", "STOP R-0001 cannot be read: no disk\n"))
+        with mock.patch.object(records, "read_json", return_value=(None, None, FileNotFoundError(2, "gone"))):
+            rc, out, err = self.cli("tickets", "--project-dir", str(self.game), rid)
+            self.assertEqual((rc, out, err), (1, "", "STOP No such request: %s\n" % self.path(rid)))
+
+    def test_one_function_writes_a_request_file(self):
+        self.assertEqual(records.request_bytes({"ask": "caf\u00e9", "tickets": ["T-0001"]}),
+                         b'{\n  "ask": "caf\xc3\xa9",\n  "tickets": [\n    "T-0001"\n  ]\n}\n')
+        marked = lambda req: json.dumps(dict(req, written_by="records")).encode("utf-8")  # noqa: E731
+        with mock.patch.object(records, "request_bytes", side_effect=marked):
+            rid = self.new()
+            self.assertEqual(self.read(rid)["written_by"], "records", "new")
+            self.put(rid, {k: v for k, v in self.read(rid).items() if k != "written_by"})
+            self.fill(rid)
+            self.assertEqual(self.call(request_tool.approve, self.game, rid)[0], 0)
+            self.assertEqual(self.read(rid)["written_by"], "records", "approve")
+            self.put(rid, {k: v for k, v in self.read(rid).items() if k != "written_by"})
+            self.call(ticket.new_ticket, self.game, "x", request_ref=rid)
+            self.assertEqual(self.read(rid)["written_by"], "records", "ticket.py new --request-ref")
+            other = self.new("more")
+            self.put(other, {k: v for k, v in self.read(other).items() if k != "written_by"})
+            self.assertEqual(self.call(request_tool.reject, self.game, other)[0], 0)
+            self.assertEqual(self.read(other)["written_by"], "records", "reject")
+
+    def test_one_function_makes_a_new_record(self):
+        path = self.rdir / "R-0001.json"
+        self.rdir.mkdir(exist_ok=True)
+        with self.assertRaises(TypeError):
+            records.write_new(path, "text is no bytes")  # the file is there by then, and the write fails
+        self.assertFalse(path.exists())
+        records.write_new(path, b"{}")
+        with self.assertRaises(FileExistsError):
+            records.write_new(path, b"[]")
+        self.assertEqual(path.read_bytes(), b"{}")
+
+    def test_one_function_makes_text_one_line(self):
+        self.assertFalse(hasattr(request_tool, "_one_line"))
+        rid = self.new("better\nlighting")
+        self.fill(rid, done_when=[{"outcome": "Depth\tis visible.", "check": "human", "evidence": "A\nnote."}, DONE_WHEN[1]],
+                  ruled_out=[{"technique": "baked-gi", "reason": "Nothing\nto bake."}])
+        marked = lambda text: str(text).replace("\n", "<NL>").replace("\t", "<NL>")  # noqa: E731
+        with mock.patch.object(records, "one_line", side_effect=marked):
+            self.assertEqual(self.call(request_tool.approve, self.game, rid)[0], 0)
+            tid = self.read(rid)["tickets"][-1]
+            text = self.ticket_text(tid)
+            self.assertEqual(self.meta(tid)["title"], "Playtest: better<NL>lighting")
+            self.assertIn("- [ ] Depth<NL>is visible. (human: A<NL>note.)\n", text)
+            self.assertIn("- Do not use baked-gi: Nothing<NL>to bake.\n", text)
+            # the repair names an outcome the same way, on the screen and in the event
+            self.ticket_path(tid).unlink()
+            rc, out, err = self.call(request_tool.make_tickets, self.game, rid)
+            self.assertEqual((rc, err), (0, ""))
+            self.assertIn("R-0001: no ticket carries the outcome: Depth<NL>is visible.\n", out)
+            self.assertEqual(self.events_of("request.tickets_repaired")[0]["data"]["outcomes"], ["Depth<NL>is visible."])
+
+    def test_the_slug_rule_is_the_catalogs(self):
+        self.assertFalse(hasattr(request_tool, "_ENGINE_RE"))
+        self.assertEqual(self.cli("topics", "--project-dir", str(self.game))[0], 0)
+        with mock.patch.object(catalog_schema, "_slug", return_value=False):
+            rc, out, err = self.cli("topics", "--project-dir", str(self.game))
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("cannot tell which engine this game uses", err)
+
+
+class WorkedExampleTests(ToolBase):
+    """The refine-request skill's worked examples stay true: the tool takes their records in a new game, prints
+    what they quote, and the catalog has every technique they name."""
+
+    def examples(self):
+        """[(file name, text, record)] in the order of the request ids: each goes on in the game of the one before."""
+        found = []
+        for path in (REPO / ".claude" / "skills" / "refine-request" / "examples").glob("*.md"):
+            text = path.read_text(encoding="utf-8")
+            found.append((path.name, text, json.loads(text.split("```json\n")[-1].split("```")[0])))
+        return sorted(found, key=lambda example: example[2]["id"])
+
+    def test_every_record_is_what_the_catalog_and_the_tool_say(self):
+        examples = self.examples()
+        self.assertEqual([record["id"] for _, _, record in examples], ["R-0001", "R-0002", "R-0003"])
+        for name, text, record in examples:
+            with self.subTest(example=name):
+                rid = self.new(record["ask"])
+                self.assertIn('--ask "%s"\n' % record["ask"], text)
+                fresh = self.read(rid)
+                for field in ("id", "status", "ask", "engine", "facts", "tickets"):
+                    self.assertEqual(record[field], fresh[field], field)
+                topic, chosen = catalog_schema.load_topic("godot", record["topic"]), record["choice"]
+                techniques = {t["id"]: t for t in topic["techniques"]}
+                self.assertEqual(chosen["engine_name"], techniques[chosen["technique"]]["engine_name"])
+                self.assertEqual({chosen["technique"]} | {r["technique"] for r in record["ruled_out"]}, set(techniques))
+                self.put(rid, record)
+                rc, out, err = self.call(request_tool.approve, self.game, rid)
+                self.assertEqual((rc, err), (0, ""))
+                self.assertIn("```\n%s```" % out, text)
+        self.assertIn("```markdown\n%s```" % self.ticket_text("T-0001"), examples[0][1])
+        self.assertIn("```\n%s```" % self.cli("list", "--project-dir", str(self.game))[1], examples[2][1])
+
+
+if __name__ == "__main__":
+    unittest.main()
