@@ -87,6 +87,9 @@ sealed class Kind(string name, string home, params Kind[] of)
     public bool NeedsName => Name is "Godot.StringName" or "Godot.NodePath" or "Godot.Callable" or "Godot.Signal"
                              || Of.Any(k => k.NeedsName);
 
+    /// <summary>An Array or Dictionary of Godot's that holds names. It has no objects in it, and makes one for each that is read.</summary>
+    public bool IsGodotsContainer => Name.StartsWith("Godot.Collections.") && HoldsName || Of.Any(k => k.IsGodotsContainer);
+
     /// <summary>The T's of this type, such as "!0".</summary>
     public IEnumerable<string> Open => Name[0] == '!' ? [Name] : Of.SelectMany(k => k.Open);
 
@@ -130,7 +133,7 @@ sealed class Method(Dll dll, string type, MethodDefinitionHandle handle)
 
     /// <summary>When it makes a name: "" for always, "!0" or "!!0" for when a name takes the place of that T.</summary>
     public readonly HashSet<string> Makes = [];
-    public readonly List<(Method By, Use As)> UsedBy = [];
+    public readonly List<(Method By, Use As, bool IsCall)> UsedBy = [];
 
     public bool IsStart => Name == ".cctor";  // the static constructor: it runs once, and fills the static fields
 
@@ -391,13 +394,33 @@ sealed class Search
         foreach (Method m in _game.AllMethods.Where(m => m.Data.RelativeVirtualAddress != 0 && IsOwn(m)))
         {
             MethodsRead++;
-            if (m.IsStart) LookAtStart(m); else LookAt(m);
+            LookAt(m);
         }
         foreach (string type in _game.Types.Keys) LookAtType(type);
     }
 
     // ----------------------------------------------------------------- what makes a name
     private static bool IsCall(ILOpCode code) => code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj or ILOpCode.Ldftn or ILOpCode.Ldvirtftn;
+
+    /// <summary>
+    /// The virtual methods of a class with T in it, its own and those it inherits. They can run without a call that shows what T
+    /// is: the class of an async method has one that .NET calls, and a node has some that Godot calls.
+    /// </summary>
+    private IEnumerable<Use> Virtuals(Kind type)
+    {
+        for (Kind at = type; at != null && at.Of.Length > 0 && _all.TryGetValue(at.Home, out Dll dll); at = dll.Base(at.Name)?.Fill(at.Of, []))
+        {
+            foreach (Method m in dll.Methods[at.Name].Where(m => (m.Data.Attributes & MethodAttributes.Virtual) != 0 && (dll != _game || IsOwn(m))))
+            {
+                yield return new Use(at, m.Name, m.Signature, [], m);
+            }
+        }
+    }
+
+    /// <summary>Whether such a method makes a T, and this class has a name in place of T.</summary>
+    private bool MakesThrough(Kind type) => Virtuals(type).Any(MakesT);
+
+    private static bool MakesT(Use use) => use.Method.Makes.Any(when => when != "" && use.Given(when) is { NeedsName: true });
 
     /// <summary>Fills Method.Makes for every method of every file, from the makers upwards to whoever calls them.</summary>
     private void LearnWhatMakesNames()
@@ -407,11 +430,11 @@ sealed class Search
         {
             if (m.Makes.Add(when)) news.Enqueue((m, when));
         }
-        List<Method> Of(string type, string name) => _all.TryGetValue("GodotSharp", out Dll sharp) && sharp.Methods.TryGetValue(type, out List<Method> methods)
+        List<Method> InSharp(string type, string name) => _all.TryGetValue("GodotSharp", out Dll sharp) && sharp.Methods.TryGetValue(type, out List<Method> methods)
             ? [.. methods.Where(m => m.Name == name && m.Signature.ParameterTypes.Length > 0)] : [];
-        List<Method> names = Of("Godot.StringName", ".ctor"), paths = Of("Godot.NodePath", ".ctor");
+        List<Method> names = InSharp("Godot.StringName", ".ctor"), paths = InSharp("Godot.NodePath", ".ctor");
         // This one decides by looking at what T is. All code that takes a value of an open type T from Godot goes through it.
-        Method convert = Of("Godot.NativeInterop.VariantUtils", "ConvertTo").SingleOrDefault(m => m.Signature.GenericParameterCount == 1);
+        Method convert = InSharp("Godot.NativeInterop.VariantUtils", "ConvertTo").SingleOrDefault(m => m.Signature.GenericParameterCount == 1);
         if (names.Count == 0 || paths.Count == 0 || convert == null) throw new Unreadable("GodotSharp.dll is not as this check knows it. Look at what makes a name in it, and at tools/godot_names.cs");
         foreach (Dll dll in _all.Values)
         {
@@ -419,7 +442,9 @@ sealed class Search
             {
                 foreach ((int _, ILOpCode code, EntityHandle to) in dll.Code(m))
                 {
-                    if (IsCall(code) && dll.UseOf(to) is { Method: not null } use) use.Method.UsedBy.Add((m, use));
+                    if (!IsCall(code) || dll.UseOf(to) is not { Method: not null } use) continue;
+                    use.Method.UsedBy.Add((m, use, true));
+                    if (dll == _game && code == ILOpCode.Newobj) foreach (Use through in Virtuals(use.Owner)) through.Method.UsedBy.Add((m, through, false));
                 }
             }
         }
@@ -427,11 +452,17 @@ sealed class Search
         Learn(convert, "!!0");
         while (news.TryDequeue(out (Method Of, string When) one))
         {
-            foreach ((Method by, Use use) in one.Of.UsedBy)
+            foreach ((Method by, Use use, bool isCall) in one.Of.UsedBy)
             {
-                Kind given = one.When == "" ? null : use.Given(one.When);
-                if (given == null || given.NeedsName) Learn(by, "");
-                else foreach (string open in given.Open) Learn(by, open);
+                if (one.When == "")
+                {
+                    if (isCall) Learn(by, "");
+                }
+                else if (use.Given(one.When) is { } given)
+                {
+                    if (given.NeedsName) Learn(by, "");
+                    foreach (string open in given.Open) Learn(by, open);
+                }
             }
         }
     }
@@ -452,7 +483,7 @@ sealed class Search
         }
         else if (use.Name.StartsWith("add_") && !IsOwn(m) && TakesName(DelegateOf(m))) return ("event", use.Shown);  // a [Signal] of the game
         else if (making && MakesThrough(use.Owner)) return ("gives", use.Shown);
-        if (!m.Makes.Any(when => when != "" && use.Given(when) is { NeedsName: true })) return null;
+        if (!MakesT(use)) return null;
         return (use.Owner.Name == "Godot.Callable" ? "event" : "gives", use.Shown);
     }
 
@@ -464,60 +495,77 @@ sealed class Search
 
     private static bool TakesName(Method m) => m != null && m.Signature.ParameterTypes.Any(p => p.NeedsName);
 
-    /// <summary>Whether a class of the game is used with a name in place of T, and has a virtual method that makes a T. Such a
-    /// method can run without a call that shows what T is. Any other is found where it is called.</summary>
-    private bool MakesThrough(Kind type) => type.Home == _game.Name && _game.Methods.TryGetValue(type.Name, out List<Method> methods)
-        && Enumerable.Range(0, type.Of.Length).Any(i => type.Of[i].NeedsName
-            && methods.Any(m => (m.Data.Attributes & MethodAttributes.Virtual) != 0 && m.Makes.Contains("!" + i) && IsOwn(m)));
-
     // ----------------------------------------------------------------- the code of the game
+    /// <summary>
+    /// Each place in a method that makes names. A static constructor runs once and fills the static fields, so what it makes is
+    /// kept. But a method that it gives to Godot gets a new name at each call all the same.
+    /// </summary>
     private void LookAt(Method m)
     {
+        bool made = false;
         foreach ((int at, ILOpCode code, EntityHandle to) in _game.Code(m))
         {
-            if (IsCall(code))
+            if (IsCall(code) && Judge(code, _game.UseOf(to)) is { } found)
             {
-                if (Judge(code, _game.UseOf(to)) is { } found) Add(m, at, found.Sort, found.What);
+                if (m.IsStart && found.Sort != "event") made = true;
+                else Add(m, at, found.Sort, found.What);
             }
-            else if (code == ILOpCode.Ldsfld)  // MethodName.OnHit: Godot is to call OnHit, and makes each name it hands in
+            else if (code == ILOpCode.Ldsfld && HandedIn(_game.FieldOf(to)) is { } what) Add(m, at, "called", what);
+            else if (code == ILOpCode.Stsfld && m.IsStart)
             {
-                (Kind owner, string name) = _game.FieldOf(to);
-                if (owner.Home != _game.Name || !owner.Name.EndsWith("/MethodName")) continue;
-                string type = owner.Name[..owner.Name.LastIndexOf('/')];
-                if (_game.Methods[type].Any(own => own.Name == name && TakesName(own))) Add(m, at, "called", new Kind(type, "").Shown + "." + name);
+                LookAtField(m, at, _game.FieldOf(to), made);
+                made = false;
             }
         }
-        if ((m.Data.Attributes & (MethodAttributes.Virtual | MethodAttributes.NewSlot)) == MethodAttributes.Virtual && TakesName(m) && IsGodots(m)) Add(m, 0, "override", Shown(m));
+        bool replaces = (m.Data.Attributes & (MethodAttributes.Virtual | MethodAttributes.NewSlot)) == MethodAttributes.Virtual;
+        if (replaces && TakesName(m) && IsGodots(m)) Add(m, 0, "override", Shown(m));
     }
 
-    /// <summary>Names made in a static constructor stay for good, if the field cannot be given another.</summary>
-    private void LookAtStart(Method m)
+    /// <summary>MethodName.OnHit stands where Godot is to call OnHit, and PropertyName.Title where it is to set Title. When that
+    /// takes a name, Godot makes a new one each time.</summary>
+    private string HandedIn((Kind Owner, string Name) field)
     {
-        string made = null;
-        foreach ((int at, ILOpCode code, EntityHandle to) in _game.Code(m))
+        string list = field.Owner.Name;
+        if (field.Owner.Home != _game.Name || !Regex.IsMatch(list, "/(Method|Property)Name$")) return null;
+        string type = list[..list.LastIndexOf('/')];
+        bool takes = _game.Methods[type].Any(m => m.Name == field.Name && TakesName(m)) || Members(type).Any(m => m.Name == field.Name && m.Kind.NeedsName);
+        return takes ? Shown(type) + "." + field.Name : null;
+    }
+
+    /// <summary>A static field that a static constructor fills. Whether a name in it stays, and is not made anew at each reading.</summary>
+    private void LookAtField(Method m, int at, (Kind Owner, string Name) filled, bool made)
+    {
+        if (filled.Owner.Home != _game.Name) return;
+        FieldDefinition field = _game.Data.GetTypeDefinition(_game.Types[filled.Owner.Name]).GetFields().Select(_game.Data.GetFieldDefinition)
+            .First(f => _game.Data.GetString(f.Name) == filled.Name);
+        Kind kind = field.DecodeSignature(_game, null);
+        string what = Shown(filled.Owner.Name) + "." + Regex.Replace(filled.Name, "^<(.+)>k__BackingField$", "$1");
+        if (kind.IsGodotsContainer) Add(m, at, "container", what);
+        else if (made && kind.HoldsName && (field.Attributes & FieldAttributes.InitOnly) == 0) Add(m, at, "loose", what);
+    }
+
+    /// <summary>The fields and properties of a class.</summary>
+    private IEnumerable<(string Name, Kind Kind, CustomAttributeHandleCollection Marks)> Members(string type)
+    {
+        TypeDefinition data = _game.Data.GetTypeDefinition(_game.Types[type]);
+        foreach (FieldDefinition f in data.GetFields().Select(_game.Data.GetFieldDefinition))
         {
-            if (IsCall(code)) made ??= Judge(code, _game.UseOf(to))?.What;
-            if (code != ILOpCode.Stsfld) continue;
-            (Kind owner, string name) = _game.FieldOf(to);
-            FieldDefinition field = _game.Data.GetTypeDefinition(_game.Types[owner.Name]).GetFields().Select(_game.Data.GetFieldDefinition).First(f => _game.Data.GetString(f.Name) == name);
-            if (made != null && (field.Attributes & FieldAttributes.InitOnly) == 0 && field.DecodeSignature(_game, null).HoldsName) Add(m, at, "loose", Shown(owner.Name) + "." + name);
-            made = null;
+            yield return (_game.Data.GetString(f.Name), f.DecodeSignature(_game, null), f.GetCustomAttributes());
+        }
+        foreach (PropertyDefinition p in data.GetProperties().Select(_game.Data.GetPropertyDefinition))
+        {
+            yield return (_game.Data.GetString(p.Name), p.DecodeSignature(_game, null).ReturnType, p.GetCustomAttributes());
         }
     }
 
     /// <summary>What no code of the game shows: what Godot puts into a node, and what a class inherits.</summary>
     private void LookAtType(string type)
     {
-        TypeDefinition data = _game.Data.GetTypeDefinition(_game.Types[type]);
-        IEnumerable<(CustomAttributeHandleCollection, string, Kind)> members = data.GetFields().Select(_game.Data.GetFieldDefinition)
-            .Select(f => (f.GetCustomAttributes(), _game.Data.GetString(f.Name), f.DecodeSignature(_game, null)))
-            .Concat(data.GetProperties().Select(_game.Data.GetPropertyDefinition)
-            .Select(p => (p.GetCustomAttributes(), _game.Data.GetString(p.Name), p.DecodeSignature(_game, null).ReturnType)));
-        foreach ((CustomAttributeHandleCollection marks, string name, Kind kind) in members)
+        foreach ((string name, Kind kind, CustomAttributeHandleCollection marks) in Members(type))
         {
             if (kind.HoldsName && marks.Any(IsExport)) AddDeclared(type, @"\b(StringName|NodePath)\b.*\b" + Regex.Escape(name) + @"\b", "export", Shown(type) + "." + name);
         }
-        if (_game.Base(type) is { } from && MakesThrough(from)) AddDeclared(type, @"\bclass\s+" + Regex.Escape(new Kind(type, "").Shown.Split('.')[^1]) + @"\b", "gives", from.Shown);
+        if (_game.Base(type) is { } from && MakesThrough(from)) AddDeclared(type, @"\bclass\s+" + Regex.Escape(Shown(type).Split('.')[^1]) + @"\b", "gives", from.Shown);
     }
 
     private bool IsExport(CustomAttributeHandle h)

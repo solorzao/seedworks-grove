@@ -103,7 +103,7 @@ def found(dll):
     if ran.code is None:
         raise Problem(f"reading {dll.name} did not end within {LIMIT} seconds")
     if ran.code != 0 or ran.err.strip():
-        raise Problem(f"{dll.name} cannot be read: {(ran.err or ran.out).strip()[:300] or f'exit code {ran.code}'}")
+        raise Problem(f"{dll.name} cannot be read: {ran.err.strip()[:300] or f'the reader ended with exit code {ran.code}'}")
     try:
         said = json.loads(ran.out)
         methods, lines = int(said["methods"]), [_line(place) for place in said["places"]]
@@ -114,7 +114,7 @@ def found(dll):
     return lines
 
 
-def problem(project_dir):
+def verdict(project_dir):
     """What C8 says about a built copy of the game: None when no place makes a name, else how many do and the first three."""
     try:
         lines = found(Path(project_dir) / BUILT)
