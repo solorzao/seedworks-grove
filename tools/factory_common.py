@@ -16,8 +16,9 @@ into the command: `python tools/ticket.py --as qa/T-0001 move ...`. Importing th
 those two words out of sys.argv again and sets STUDIO_ROLE and STUDIO_TICKET, so every tool only has
 to import it before it reads its arguments, and goes on asking `current_role`.
 
-An agent keeps its ticket. The first thing that it does for one is written down in .studio/agents/<its id>, once, and
-holds for as long as the agent lives (see `asker`). A look into another ticket's copy changes nothing about it.
+An agent keeps its ticket. The first thing that it has done for one is written down in .studio/agents/<its id>, once, and
+holds for as long as the agent lives (see `asker`). A look into another ticket's copy changes nothing about it, nor does a
+call that was refused or that failed.
 """
 import collections
 import datetime
@@ -293,9 +294,10 @@ def asker(payload):
     counts as that role. With any other name, and with no STUDIO_ROLE, it is the human.
 
     ticket: STUDIO_TICKET, else the one that this agent keeps, else the one that this call has to do with (_calls_for).
-    An agent keeps the first ticket for which it does something: it writes in the ticket's copy, or it runs
+    An agent keeps the first ticket for which it has done something: it wrote in the ticket's copy, or it ran
     tools/ticket.py or tools/worktree.py for it. That is written down once, in .studio/agents/<agent_id>, and holds for as
-    long as the agent lives.
+    long as the agent lives. Only a call that went through counts (PostToolUse: hooks/emit_event.py asks then): a slip that
+    a guard refused, or a command that failed over a mistyped number, would shut the agent out of its own copy for good.
 
     project: STUDIO_PROJECT, else the game of that ticket, else what project_slug says.
 
@@ -316,7 +318,7 @@ def asker(payload):
             role = "builder"
         elif role == "human":
             role = "system"
-    if agent_id and not kept:
+    if agent_id and not kept and payload.get("hook_event_name") == "PostToolUse":
         kept = next((_keep_ticket(agent_id, role, call) for call in calls if call.keep), None)
     if kept:
         calls.insert(0, _Call(kept["project"], kept["ticket"], True, True))
@@ -330,8 +332,8 @@ def _text(value):
     return value if isinstance(value, str) and value else None
 
 
-# A ticket that a call has to do with. keep: the agent that makes the call keeps it from now on. at_work: the call may
-# change something there, so an agent that is none of the studio's is held to the builder's rules.
+# A ticket that a call has to do with. keep: the agent that makes the call keeps it, once the call has gone through.
+# at_work: the call may change something there, so an agent that is none of the studio's is held to the builder's rules.
 _Call = collections.namedtuple("_Call", "project ticket keep at_work")
 _EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit")  # the tools that write the file they name
 _PLANNERS = ("designer", "tech-lead", "producer")  # they look after many tickets: a command for one binds them to none
@@ -489,8 +491,8 @@ def _ticket_kept(agent_id):
 
 
 def _keep_ticket(agent_id, role, call):
-    """Write down that this agent works on the ticket of this call, and give back what stands there then: several hooks run
-    for one call, and the first of them wins. When nothing can be written, it holds for this call."""
+    """Write down that this agent works on the ticket of this call, and give back what stands there then: an agent can make
+    several calls at once, and the first of them wins. When nothing can be written, it holds for this call."""
     path, kept = _agent_file(agent_id), {"role": role, "ticket": call.ticket, "project": call.project}
     if path is None:
         return kept
