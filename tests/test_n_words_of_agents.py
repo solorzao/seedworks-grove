@@ -46,7 +46,7 @@ LAYER = GAME + "Assets/Game/"  # what a player sees: the picture, F3, F4, F9 and
 
 # What the other parts of the studio bring.
 OTHERS = ("CONTROLS.md", "PLAYBOOK.md", "docs/layout.md", "dashboard/server.py", "hooks/shell_guard.py", "tools/worktree.py", "tools/new_game.py",
-          "tools/request.py", "tools/experiment.py", "tools/game_map.py", "tools/studio_view.py", LAYER + "TuningSource.cs", GAME + "Assets/Editor", GAME + ".gitignore",
+          "tools/request.py", "tools/experiment.py", "tools/game_map.py", "tools/studio_view.py", LAYER + "TuningSource.cs", GAME + "Assets/Editor/README.md", GAME + ".gitignore",
           "catalog/game-map.json", ".claude/settings.json", ".claude/skills/walk-the-map/SKILL.md",
           ".claude/commands/new-game.md", ".claude/commands/request.md", ".claude/commands/experiment.md", ".claude/commands/map.md")
 WHOLE = all((REPO / name).exists() for name in OTHERS)
@@ -314,9 +314,16 @@ class WayTests(Words):
         self.git("init", "-q", "-b", "main")
         self.env = {name: value for name, value in self.env.items() if name not in ("CLAUDECODE", "STUDIO_EVENTS")}  # as when the person works alone
         self.env.update(GODOT_BIN=sys.executable, **{f"GIT_{who}_{what}": "x" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")})
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "x")
+        bundle = game / "bugs" / "20261225T101500Z" / "log.txt"
+        bundle.parent.mkdir(parents=True)
+        bundle.write_text("", encoding="utf-8")
         for text, line in self.WAY:
             self.assertIn(text, SPANS.get(line, ()), line)
-            if "worktree.py create" in line:  # "it is committed", says step 1
+            if "worktree.py create" in line:
+                ran = subprocess.run([sys.executable, *shlex.split(filled(line))[1:]], cwd=self.root, env=self.env, capture_output=True, text=True)
+                self.assertIn(bundle.name, ran.stdout + ran.stderr, "/bug and /build say that nothing gets a copy while a bundle is not committed")
                 self.git("add", "-A")
                 self.git("commit", "-q", "-m", "x")
             if "tests that fail" in line:
@@ -469,12 +476,12 @@ class TruthTests(Words):
                 else:
                     self.assertTrue(self.in_code(word) or word in written, f"no code knows {word}, said in {', '.join(SPANS[span])}")
 
-    def test_git_leaves_bug_bundles_out(self):
-        """So a ticket's copy has none of them, and a session in the cloud neither."""
+    def test_git_shows_a_bug_bundle(self):
+        """/bug commits the bundle with its ticket. If git left it out, that sentence would have to go."""
         self.text_of(GAME + ".gitignore")
-        for name, left_out in (("tape.json", True), ("log.txt", True), ("screenshot.png", True), ("notes.md", False)):
+        for name in ("tape.json", "log.txt", "screenshot.png"):
             asked = subprocess.run(["git", "check-ignore", f"{GAME}bugs/20261225T101500Z/{name}"], cwd=REPO, capture_output=True, text=True)
-            self.assertEqual(asked.returncode, 0 if left_out else 1, (name, asked.stderr))
+            self.assertEqual(asked.returncode, 1, asked.stdout + asked.stderr)
 
     def test_the_two_routes_of_the_person_are_routes_of_the_page(self):
         page = self.text_of("dashboard/server.py")

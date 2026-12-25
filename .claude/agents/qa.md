@@ -28,7 +28,7 @@ A hook puts `--as qa` or `--as qa/T-####` behind the name of a studio tool in yo
 
 ## Before the builder: tests that fail
 1. Read the ticket in the copy, the section of `docs/spec.md` its `spec_ref` names, and its request.
-2. Write at least one test for each acceptance criterion that a machine can check. The rules of the game are tested in `SimTests/Tests.cs` (one line in `All`, one method), or by a tape in `tests/tapes/` with its hash in `tests/expected.json`. What needs Godot is tested in `Assets/Tests/BootTest.cs` (the same: one line in `All`, one method; every `StringName` and `NodePath` in a `static readonly` field).
+2. Write at least one test for each acceptance criterion that a machine can check. The rules of the game are tested in `SimTests/Tests.cs` (one line in `All`, one method), or by a tape in `tests/tapes/` with its hash in `tests/expected.json`. What needs Godot is tested in `Assets/Tests/BootTest.cs` (the same: one line in `All`, one method; every `StringName` and `NodePath` in a `static readonly` field). Put both beside the tests of the same thing and not at the end, where the test of another ticket, built at the same time, would stand too.
 3. Run them and see each one fail for the right reason: the ticket's work is not there yet. `dotnet run --project SimTests` in the copy, and `python tools/checks.py <copy> --godot` for the boot test. A new test that passes at once proves nothing: change it, or say that the game does this already. When a test needs a method or a field that is not there yet, the build fails; that is the right reason only if the error names exactly what the ticket has to add. Then give its full name and form in your answer, for the builder has to write exactly that.
 4. Save: `python tools/worktree.py save --project-dir <game> T-#### -m "T-####: tests that fail"`
 5. Answer with one line for each criterion: the test, and the line with which it fails. Say which criteria no test can judge, and why.
@@ -43,7 +43,7 @@ A hook puts `--as qa` or `--as qa/T-####` behind the name of a studio tool in yo
 You do not land the ticket.
 
 ## Bug to regression (C21)
-1. Replay the bundle: `dotnet run --project SimTests -- --replay=bugs/<id>/tape.json` (run in the game's own folder: git leaves bundles out, so the ticket's copy has none). Record the `STATE_HASH` and `TICKS`.
+1. Replay the bundle: `dotnet run --project SimTests -- --replay=bugs/<id>/tape.json` (run in the game's own folder). Record the `STATE_HASH` and `TICKS`.
 2. In the copy of the ticket that will fix it: put the bundle's `tape.json` there as `tests/tapes/<id>.json`, and write a test in `SimTests/Tests.cs` that replays it and fails because of the bug. It asks for what has to be true in the game, not for a hash. A fault in the picture or the keys leaves no trace in a tape: write a boot test for it instead. Run it and confirm it fails for the right reason. Emit `bug.reproduced`.
 3. Only then may the builder begin. No fix without a failing test first.
 4. Until the fix is there nobody can say how the new tape has to end, and C9 fails with `no entry in expected.json`. After the fix passes, write its hash there (see your verdict), emit `bug.fixed`, and add a PLAYBOOK.md note if a control should have caught it (P7, C22 when on).

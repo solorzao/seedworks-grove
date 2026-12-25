@@ -20,7 +20,7 @@ What the human sees on screen says which values are being played. Tell them, in 
    - One window at a time: the human closes this one before another variant is started.
 4. Tell the human the controls: F3 debug overlay, F4 slow-mo, F9 bug report (writes `bugs/<timestamp>/`). Ask them to play for the length the gate brief says and report what felt good, bad or confusing. Record it: `python tools/studio_events.py emit --type note --actor human --project <slug> --summary "playtest notes: <short>"`. For an experiment playtest, start the summary with the label: `"playtest notes E-0001/a: <short>"`.
 5. If they played for a ticket of kind `playtest`, write their words, unedited, into its Evidence section. When they say that each of its Acceptance criteria is met, `python tools/ticket.py move --project-dir <game-dir> T-#### done`; otherwise it stays where it is, and what they want changed is a new `/request`.
-6. If they pressed F9, `play` names the new bundle when the window closes: suggest `/bug <bundle path>`.
+6. When the window closes, `play` names each new bundle of F9: suggest `/bug <bundle path>`. A line starting `PROBLEM:` then says what went wrong inside the game meanwhile. Take it up, also when the human noticed nothing.
 
 ## In the cloud
 `CLAUDE_CODE_REMOTE` is `true` there. The human plays on their own computer, from the same state of the studio. Do step 1, then make sure that everything is committed and, when the human says yes to it, pushed. Give them the lines with the folder and the branch filled in, for PowerShell, in the studio's folder:
@@ -35,4 +35,4 @@ For a variant, two lines take the place of the last one. The first writes the va
 python tools/experiment.py play-file --project-dir "games/<slug>" E-0001 a
 python tools/godot_run.py play "games/<slug>" --tuning "games/<slug>/.studio/play/E-0001-a.json" --variant E-0001/a
 ```
-That computer needs Python, the .NET SDK and Godot, and `GODOT_BIN` has to name Godot's file that ends in `_console.exe` (README.md says how). Or, without any of these lines: they start Claude Code in that folder and type `/playtest games/<slug>`. Tell them the three things to look for and the line starting `tuning:`, which they will see in their own window of PowerShell, and ask them to tell you what it says. A bundle of F9 stays on their computer, because git leaves it out: `/bug <bundle path>` is typed there too.
+That computer needs Python, the .NET SDK and Godot, and `GODOT_BIN` has to name Godot's file that ends in `_console.exe` (README.md says how). Or, without any of these lines: they start Claude Code in that folder and type `/playtest games/<slug>`. Tell them the three things to look for and the line starting `tuning:`, which they will see in their own window of PowerShell, and ask them to tell you what it says. A bundle of F9 lies on their computer, so `/bug <bundle path>` is typed there too.

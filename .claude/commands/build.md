@@ -13,10 +13,10 @@ Run this from beginning to end in this conversation, without asking the person b
 - In `backlog`: hand it to the `tech-lead` agent first, who goes through it and moves it to `ready`.
 - `kind: playtest` is the person's own work: offer `/playtest <game>`.
 - `kind: tuning` needs no copy and no builder: the `qa` agent applies the pick in `<game>` ("Applying an experiment's pick" in its file). Commit what it changed, and report.
-- Tickets that do not touch the same files can be built at the same time, each in its own copy and by its own agents: start the agents of all of them in one message. The tech lead's answer says which tickets these are; if it does not, compare what they ask for. Two that change the rules of the game (`Assets/Sim`) always touch the same file, `tests/expected.json`: it holds how the recorded games end. In doubt, one after the other. They land one after the other in any case.
+- Tickets that do not change the same files of the game can be built at the same time, each in its own copy and by its own agents: start the agents of all of them in one message. The tech lead's answer says which tickets these are; if it does not, compare what they ask for. Build two that change the rules of the game one after the other: each changes how the recorded games end, and `tests/expected.json` holds that. In doubt, one after the other. They land one after the other in any case.
 
 ## The steps
-An agent begins with an empty head. Hand each one `<game>`, `<copy>`, the ticket's id and what you want from it now; for a ticket that fixes a bug also the path of the bundle, which lies in `<game>` and not in `<copy>`; in a later round the exact output that sent the work back. Do not hand on what another agent thinks of its own work.
+An agent begins with an empty head. Hand each one `<game>`, `<copy>`, the ticket's id and what you want from it now; for a ticket that fixes a bug also the path of the bundle in `<game>`; in a later round the exact output that sent the work back. Do not hand on what another agent thinks of its own work.
 When an agent has ended, go by what is there and not only by its answer: `python tools/worktree.py list --project-dir <game>` shows the ticket's stage and whether everything in its copy is saved. What is missing goes back to an agent of the same kind.
 
 1. The ticket is in `ready`, and it is committed: its copy is made from what is committed. `GODOT_BIN` is set: without Godot the checks end in `RESULT: INCOMPLETE`, and the ticket cannot get through. If it is not set, stop here and tell the person what is missing (README.md says how).
@@ -26,15 +26,15 @@ When an agent has ended, go by what is there and not only by its answer: `python
 5. The review: the `reviewer` agent, a fresh one. Give it also the branch that the game itself is on (`git -C <game> branch --show-current`).
 6. The verdict: the `qa` agent, a fresh one ("After the builder" in its file). Its yes is `python tools/worktree.py verify --project-dir <game> T-0001`. Never run that line yourself: from this conversation it would count as the person's yes.
 7. The landing: `python tools/worktree.py land --project-dir <game> T-0001`. It brings the ticket's work into the game, checks both together, moves the ticket to `done` and removes the copy.
-8. The report, as below.
+8. Commit a note that QA has written into `PLAYBOOK.md`. Then the report, as below.
 
 ## At a no
 - The reviewer asks for changes, QA says no, or `land` finds a check red: back to step 4, with a fresh `builder` agent and the exact output. Then review and verdict again.
 - The builder thinks that a test or the spec is wrong: a `qa` agent decides about the test, the `tech-lead` agent about the spec. Never the builder, and never you. A change of the spec needs the person's yes (C3).
-- `land` says that the ticket and the game changed the same lines: `python tools/worktree.py update --project-dir <game> T-0001` marks these places in the copy and says for each file who solves it. Hand that agent the whole answer; when both are named, first the `builder` and then the `qa` agent, who saves it all. Then review and verdict again.
+- `land` says that the ticket and the game changed the same lines. That is usual for tickets built at the same time, because their tests stand in the same file, and it is not one of the three rounds. `python tools/worktree.py update --project-dir <game> T-0001` marks the places in the copy and says for each file who solves it. Hand that agent the whole answer. Only `qa` is named: it solves them, saves, and gives its verdict again (step 6). The `builder` too: the `builder` agent first and the `qa` agent after it, who saves it all; then steps 5 and 6 again.
 - `land` says that something was saved after QA's yes: step 6 again.
 - **At most three rounds** through step 4 for one ticket. After the third no, or when the budget guard has stopped the builder (C14): `python tools/ticket.py move --project-dir <game> T-0001 blocked`, commit the ticket and `log/events.jsonl`, leave the copy where it is, and tell the person why in plain words: what was wanted, what does not work, and what you suggest.
-- `create` or `land` refuses because something in `<game>` is not committed: commit what the studio itself wrote (tickets, requests, experiments, the map, `log/`) or the person's own documents, and say so in the report. Anything whose origin you do not know: stop and ask.
+- `create` or `land` refuses because something in `<game>` is not committed: commit what the studio itself wrote (tickets, requests, experiments, the map, bug bundles, `log/`) or the person's own documents, and say so in the report. Anything whose origin you do not know: stop and ask.
 - `create` says that the studio's guards do not run in this session: stop, and tell the person what its line says. There is no way around it.
 - `land` offers `--without-godot`: whether something may land that was never started in Godot, only the person decides.
 - The copy is there already from an earlier time: `python tools/worktree.py list --project-dir <game>` says how far it got. Go on from there.
