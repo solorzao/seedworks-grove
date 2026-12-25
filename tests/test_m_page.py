@@ -109,7 +109,7 @@ class TestPageFile(unittest.TestCase):
         """An agent works only while the conversation that started it is open."""
         for words in ("carry on with everything else", "the work ends"):
             self.assertNotIn(words, self.page)
-        for words in ("nobody is working on them yet.", "Nothing changes by itself.", "It stops only when you tell it to"):
+        for words in ("no agent on this computer is working on them.", "Nothing changes by itself.", "It stops only when you tell it to"):
             self.assertIn(words, self.page)
 
     def test_a_yes_to_a_request_leads_on_to_the_builder(self):
@@ -132,8 +132,15 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("return s.stopped || atWork(slug) ? [] : ", begun)
         self.assertIn("BEGUN.includes(t.stage)", begun)
         work = self.page.split('\nsection("work"')[1].split("\n});\n")[0]
-        for words in ("begun: begun(selected)", "nobody is working on it now. ", "nobody is working on them now. ", "to go on with "):
+        for words in ("begun: begun(selected)", "no agent on this computer is working on it. ", "no agent on this computer is working on them. ", "to go on with "):
             self.assertIn(words, work)
+
+    def test_it_claims_no_more_than_this_computer_knows(self):
+        """Who is at work and what was checked stays on the computer where it was (studio_events.TRACE_TYPES). In a fresh copy of the
+        studio the page said "Never checked", and that nobody was working, while a builder was at work elsewhere."""
+        self.assertIn('v ? checks.verdict : "Not checked on this computer")', self.page)
+        for words in ("Never checked", "nobody is working"):
+            self.assertNotIn(words, self.page)
 
     def test_everybody_who_is_at_work_is_said(self):
         """Two builders can be at work at the same time. `agents` has one entry for each role, `working` has them all."""

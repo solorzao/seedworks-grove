@@ -101,6 +101,19 @@ class TestRequestRoute(RouteBase):
         said = self.events_of("request.approved")
         self.assertEqual([(e["project"], e["actor"]) for e in said], [("demo", "human")])
 
+    def test_the_tool_does_not_hear_who_started_the_server(self):
+        """An agent may have, or Claude Code: a click is the person's all the same. The log files are named to the tool only
+        when they were named to the server; the usual ones it finds as the server does."""
+        started = dict(STUDIO_ROLE="builder", STUDIO_PROJECT="other", STUDIO_TICKET="T-0009", CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="abc")
+        for named in ({}, {"STUDIO_EVENTS": "a.jsonl"}, {"STUDIO_EVENTS": "a.jsonl", "STUDIO_TRACE": "b.jsonl"}):
+            with mock.patch.dict(os.environ, started), mock.patch.object(server.subprocess, "Popen", side_effect=OSError("not now")) as popen:
+                del os.environ["STUDIO_EVENTS"]
+                os.environ.update(named)
+                self.assertEqual(self.decide("R-0001")[0], 500)
+            env = popen.call_args.kwargs["env"]
+            self.assertEqual({k: v for k, v in env.items() if k.startswith("STUDIO_") or k in started},
+                             {"STUDIO_ROOT": str(self.root), **{k: str(Path(v).resolve()) for k, v in named.items()}})
+
     def test_the_tool_writes_to_the_same_two_logs_as_the_server(self):
         """One log is kept in git and the other is not. With STUDIO_EVENTS alone the tool would put everything into the first."""
         rid = self.new()

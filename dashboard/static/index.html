@@ -383,7 +383,7 @@ dialog::after { content: ""; position: absolute; top: 0; right: 0; width: 16px; 
 .verdict .PASS { background: var(--grow); }
 .verdict .FAIL { background: var(--stop); }
 .verdict .INCOMPLETE { background: var(--yours); }
-.verdict .never { background: var(--quiet); }
+.verdict .never { background: var(--quiet); font-size: 1.125rem; line-height: 1.2; }  /* a sentence, not one word */
 .verdict p { flex: 1 1 14em; font-size: var(--t-sm); }
 .controls { margin-top: 16px; }
 .controls li { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); gap: 2px 12px; padding: 9px 0; font-size: var(--t-sm); border-top: 1.5px solid var(--hair); align-items: start; }
@@ -687,6 +687,7 @@ const listBroken = () => !studio.games.length && studio.studio.problems.some((p)
 const listed = (slug) => listBroken() || studio.games.some((g) => g.slug === slug);  // false for a gate asked for under a name that is no game's short name, such as its title
 const atWork = (slug) => has(studio.game, slug) && (Object.values(studio.game[slug].agents).some((a) => a.status === "working") || studio.working.some((a) => a.project === slug));
 /* Tickets that wait while no agent is at work on the game. None starts by itself, so the page says how to go on.
+   Agents and checks are known on their own computer only (.studio/trace.jsonl is not in git), so the page says that.
    One to play that is ready is not among them: that is the person's own to do. */
 function unstarted(slug) {
   const s = studio.game[slug];
@@ -1363,9 +1364,9 @@ section("work", () => {
     shown.length ? el("ul", "tickets", shown) : null, more,
     stuck.length ? el("p", "stuck num", icon("i-warn", 16), el("span", "", (stuck.length === 1 ? "1 ticket is blocked: " : stuck.length + " tickets are blocked: ") + stuck.slice(0, 12).map((t) => t.id).join(", ") + (stuck.length > 12 ? " and more." : "."))) : null,
     aside.map(([what, mine]) => mine.length ? el("p", "soft small num", "Put aside with " + what + ": " + mine.slice(0, 12).map((t) => t.id).join(", ") + (mine.length > 12 ? " and more." : ".")) : null),
-    d.begun.length ? el("div", "foot", el("p", "num", d.begun.slice(0, 12).join(", ") + (d.begun.length > 12 ? " and more" : "") + (d.begun.length === 1 ? " was begun, and nobody is working on it now. " : " were begun, and nobody is working on them now. ")
+    d.begun.length ? el("div", "foot", el("p", "num", d.begun.slice(0, 12).join(", ") + (d.begun.length > 12 ? " and more" : "") + (d.begun.length === 1 ? " was begun, and no agent on this computer is working on it. " : " were begun, and no agent on this computer is working on them. ")
       + "Ask Claude Code, opened in the studio folder, to go on with " + (d.begun.length === 1 ? "it." : "them."))) : null,
-    d.unstarted.length ? el("div", "foot", el("p", "num", d.unstarted.length === 1 ? "1 ticket waits, and nobody is working on it yet." : d.unstarted.length + " tickets wait, and nobody is working on them yet."),
+    d.unstarted.length ? el("div", "foot", el("p", "num", d.unstarted.length === 1 ? "1 ticket waits, and no agent on this computer is working on it." : d.unstarted.length + " tickets wait, and no agent on this computer is working on them."),
       commandButton("btn small", "work/build", "Get " + (d.unstarted.length === 1 ? "it" : "them") + " built", "build", d.slug)) : null,
     crew,
   ];
@@ -1445,7 +1446,7 @@ section("health", () => { const s = state(); return s && { slug: selected, check
   return [
     el("header", "", heading("health", "Health"), last ? el("span", "aside num", "Last checked " + when(last)) : null),
     checks.problems.length ? faults(checks.problems) : null,
-    el("div", "verdict", el("b", v ? checks.verdict : "never", v ? icon(v[0], 22) : null, v ? checks.verdict : "Never checked"),
+    el("div", "verdict", el("b", v ? checks.verdict : "never", v ? icon(v[0], 22) : null, v ? checks.verdict : "Not checked on this computer"),
       el("p", "", v ? v[1] : "The checks say whether the game builds, starts and keeps its records in order.")),
     v ? el("ul", "controls num", checks.controls.map((c) => el("li", "", chip(...(CHECK_CHIP[c.status] || ["bad", "i-cross", capital(c.status)])),
       el("div", "", el("b", "", ASKS[c.id] || capital(c.name)), " (" + c.id + ")" + (run && c.ts && c.ts < run.began ? ", last run " + when(c.ts) : ""), c.summary ? el("small", "", longText("span", "", c.summary.replace(new RegExp("^" + c.id + " (skipped: |" + c.name + " [a-z]+: )"), ""), "check/" + slug + "/" + c.id)) : null)))) : null,

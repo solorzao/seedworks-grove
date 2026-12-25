@@ -50,6 +50,8 @@ SLUG_RE = studio_view.SLUG_RE
 MAX_BODY = 16 * 1024
 REQUEST_DECISIONS = ("approve", "reject")
 TOOL_WAIT = 60  # seconds an answer waits for tools/request.py
+# These say who started the server. A click is the person's all the same, so no tool gets to see them.
+WHO_STARTED_IT = ("STUDIO_ROLE", "STUDIO_PROJECT", "STUDIO_TICKET", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID")
 _deciding = threading.Lock()  # one request decision at a time
 
 
@@ -84,17 +86,17 @@ def decide_request(game_dir, rid, decision, seen=None):
     `seen` is the version of the request that the person read; the tool refuses any other.
 
     A child process, so every rule stays the tool's own and its words come back unchanged.
-    It gets this server's studio and both files of its log, and no STUDIO_ROLE: the click is the
-    person's, whatever shell the server was started from. A tool that is too slow is left to
-    finish, never stopped: stopping it half way could leave a request without its tickets.
-    That is also why it runs apart from the server's window: Ctrl-C there, or closing the
-    window, would otherwise reach the tool too.
+    It gets this server's studio, and its log files when they were named to this server too, so
+    both write to the same two. A tool that is too slow is left to finish, never stopped:
+    stopping it half way could leave a request without its tickets. That is also why it runs
+    apart from the server's window: Ctrl-C there, or closing the window, would otherwise reach
+    the tool too.
     """
     if not _deciding.acquire(timeout=TOOL_WAIT):
         return 503, {"error": "another decision was still running after %d seconds, so this one was not started" % TOOL_WAIT}
-    env = {k: v for k, v in os.environ.items() if k not in ("STUDIO_ROLE", "STUDIO_PROJECT", "STUDIO_TICKET")}
-    env.update(STUDIO_ROOT=str(factory_common.studio_root()), STUDIO_EVENTS=str(studio_events.log_path().resolve()),
-               STUDIO_TRACE=str(studio_events.trace_path().resolve()), PYTHONIOENCODING="utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in WHO_STARTED_IT}
+    env.update({k: str(Path(env[k]).resolve()) for k in ("STUDIO_EVENTS", "STUDIO_TRACE") if env.get(k)},
+               STUDIO_ROOT=str(factory_common.studio_root()), PYTHONIOENCODING="utf-8")
     try:
         proc = subprocess.Popen(
             [sys.executable, str(TOOLS / "request.py"), decision, "--project-dir", str(game_dir), rid] + (["--expect", seen] if seen else []),

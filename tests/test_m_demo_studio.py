@@ -23,7 +23,8 @@ class TestDemoStudio(unittest.TestCase):
         self.addCleanup(holder.cleanup)
         self.tmp = Path(holder.name).resolve()
         self.real = self.tmp / "real.jsonl"  # stands for the log of the person who runs it
-        patch = mock.patch.dict(os.environ, STUDIO_EVENTS=str(self.real), STUDIO_ROLE="builder", STUDIO_PROJECT="mine")
+        patch = mock.patch.dict(os.environ, STUDIO_EVENTS=str(self.real), STUDIO_ROLE="builder", STUDIO_PROJECT="mine",
+                                CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="abc")
         patch.start()
         self.addCleanup(patch.stop)
         for key in ("STUDIO_ROOT", "STUDIO_TRACE"):
@@ -82,6 +83,17 @@ class TestDemoStudio(unittest.TestCase):
         both = [e["type"] for e in studio_events.in_order(kept, trace) if e["project"] == "block-drop"]
         self.assertLess(both.index("gate.decided"), both.index("check.run"))
         self.assertLess(both.index("check.run"), len(both) - 1 - both[::-1].index("gate.requested"))
+
+    def test_its_tools_do_not_hear_who_runs_it(self):
+        """They refuse a person's decision to an agent, and to Claude Code where the studio's guards do not run."""
+        real, heard = demo_studio.request_tool.approve, []
+
+        def approve(*args, **kwargs):
+            heard.append(sorted(k for k in os.environ if k.startswith("STUDIO_") or k in demo_studio.SESSION))
+            return real(*args, **kwargs)
+        with mock.patch.object(demo_studio.request_tool, "approve", approve):
+            self.make()
+        self.assertEqual(heard, [["STUDIO_EVENTS", "STUDIO_ROOT", "STUDIO_TRACE"]] * 2)
 
     def test_the_empty_studio(self):
         self.make("--empty")

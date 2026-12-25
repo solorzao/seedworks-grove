@@ -52,6 +52,7 @@ import ticket  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 PORT = 8791
+SESSION = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID")  # by these a tool knows that Claude Code started it
 BASELINE = {"fall_speed": 250, "piece_speed": 1200, "speed_per_row": 60, "top_fall_speed": 700}
 HOSTILE = "<script>document.title='owned'</script><img src=x onerror=\"document.title='owned'\"> \"double\" 'single' & \u202egnp.exe"
 LONG = "Donaudampfschifffahrtsgesellschaft" * 40
@@ -287,7 +288,8 @@ def make(out, empty=False, hostile=False, now=None):
         path.write_bytes(b"")
     studio = json.loads((REPO / "studio.json").read_text(encoding="utf-8-sig"))
     _put(root / "studio.json", dict(studio, projects=[]))
-    saved = {k: v for k, v in os.environ.items() if k.startswith("STUDIO_")}
+    # The tools do not hear who runs this either: they would refuse the decisions of a pretend person.
+    saved = {k: v for k, v in os.environ.items() if k.startswith("STUDIO_") or k in SESSION}
     try:
         for key in saved:
             del os.environ[key]
