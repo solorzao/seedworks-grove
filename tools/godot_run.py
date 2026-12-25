@@ -1015,7 +1015,7 @@ def setup(game_dir):
         _must(build(made))
         if first is None:
             _must(verdict(windowless(godot, made, *script, "scene", timeout=120, log=work / "2.log"), "writing the boot scene"))
-        _must(import_assets(godot, made))
+        _must(_import_as_c8(godot, made))
         scripts = [name for name in _names(made, seen=True) if name.endswith(".cs")]
         missing = [name for name in ("project.godot", *([SCENE] if first is None else []), *(name + ".uid" for name in scripts))
                    if not (made / name).is_file() or not (made / name).stat().st_size]
@@ -1084,6 +1084,18 @@ def _own_uids(made):
                 settings.write_bytes(re.sub(rb'(?m)^uid="uid://.*\n', b"", settings.read_bytes()))
 
 
+def _import_as_c8(godot, made):
+    """Import a copy whose .import files go into the game. When an import writes one of them anew, there is another one from the
+    beginning, because C8 starts with what stands in it then: Godot can have put something there of which it complains itself,
+    such as the uid of a file that it has not made. Returns what is wrong, or None."""
+    there = _of_godot(made)
+    problem = import_assets(godot, made)
+    if problem or not any(name.endswith(".import") and name in there and _odd_line(name, there[name], data) for name, data in _of_godot(made).items()):
+        return problem
+    shutil.rmtree(Path(made) / ".godot", ignore_errors=True)
+    return import_assets(godot, made)
+
+
 def _settings(file):
     """What an .import file says about how its file is imported: {name: value}, both as text, and by what."""
     text = file.read_text(encoding="utf-8", errors="replace")
@@ -1117,7 +1129,7 @@ def sync(game_dir, report=_say):
     with _alone(game), _Work() as work:
         made = work / "game"
         _, held, followed = _to_change(game, made)
-        problem = import_assets(godot, made)
+        problem = _import_as_c8(godot, made)
         if problem and "res://" in problem:
             problem += ". When a scene or a setting names a file that is gone or has another name now, mend that first, with an edit"
         _must(problem)
@@ -1245,7 +1257,7 @@ def _change(godot, game, made, script, arguments, report):
     anew = bool(unsound) or any(name == "project.godot" or name.endswith(".import") for name in changed)
     if anew:  # from the beginning, as C8 does it: such a change can come out otherwise there, and Godot says some things only once
         shutil.rmtree(made / ".godot", ignore_errors=True)
-    problem = import_assets(godot, made)
+    problem = _import_as_c8(godot, made)
     if problem and problem == unsound:
         problem += ". It did so before, too"
     problem = problem or (build(made) if anew else None)
@@ -1344,7 +1356,7 @@ def play(game_dir, tuning=None, variant=None, report=_say):
         before, opened = bundles(), time.monotonic()
         ran = run([godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--", *given], work / "game", None, values.listen)
     seconds = ran.seconds - ((values.since or opened) - opened)
-    report(f"The game was open for {seconds:.0f} seconds.")
+    report(f"The game was open for {seconds:.{0 if seconds >= 10 else 1}f} seconds.")
     for name in sorted(bundles() - before):
         report(f"New bug report: {bugs / name}")
     problem = values.verdict(ran)
