@@ -63,18 +63,32 @@ class TestPageFile(unittest.TestCase):
 
     def test_every_icon_exists(self):
         made = set(re.findall(r'<symbol id="([\w-]+)"', self.page))
-        used = set(re.findall(r'"(i-[a-z]+)"', self.page)) | set(re.findall(r'href="#([\w-]+)"', self.page))
-        self.assertLessEqual(used | {"mark", "grow-1", "grow-2", "grow-3", "grow-4"}, made)
+        used = set(re.findall(r'"(i-[a-z]+)"', self.page)) | set(re.findall(r'href="#([\w-]+)"', self.page)) | set(re.findall(r'(?:drawing|icon)\("([\w-]+)"', self.page))
+        self.assertLessEqual(used | {"mark"}, made)
+        self.assertLessEqual(made, used | {"mark"} | set(re.findall(r'"#([\w-]+)"', self.page)))  # and none is left over
+
+    def test_a_tree_for_every_stage(self):
+        """Each kind of tree has a drawing for stage 2, 3 and 4. The seedling of stage 1 is the same for all."""
+        trees = self.page.split("\nconst TREES = {")[1].split("\n};\n")[0]
+        self.assertEqual(re.findall(r"^  (\w+): \[", trees, re.M), ["round", "pine", "slim"])
+        self.assertEqual(len(re.findall(r"\(\) => \[mound", trees)), 9)
+        self.assertEqual(sorted(re.findall(r"--(round|pine|slim): #", self.page)), ["pine", "round", "slim"])  # and a colour of its own
 
     def test_the_logo_is_one_symbol_with_its_own_colours(self):
         self.assertEqual(self.page.count('<symbol id="mark"'), 1)
         logo = self.page.split('<symbol id="mark"')[1].split("</symbol>")[0]
         self.assertNotIn("var(", logo)
         self.assertNotIn("currentColor", logo)
-        # the stem, the light on the seed, the leaf and the play leaf, exactly as the owner picked them (D11)
-        self.assertEqual(re.findall(r' d="([^"]+)"', logo), ["M32 38V24", "M21.5 44C23 41.5 26 40 29.5 39.8",
-                                                             "M30 25C18 27 9 20 8 7C20 6 29 12 30 25Z", "M38 6V26L56 16Z"])
-        self.assertEqual(set(re.findall(r"#\w+", logo)), {"#14123A", "#FFD23F", "#FFF3C2", "#2BB673"})
+        # the ground, the trunks, the fir, the light on the big crown and the play sign in it
+        self.assertEqual(re.findall(r' d="([^"]+)"', logo), ["M8 57H56",
+                                                             "M14.5 56V46M50.5 56V46",
+                                                             "M15 24L26 48H4Z",
+                                                             "M32 56V36",
+                                                             "M32 56V38",
+                                                             "M19 18.5C20.2 14.5 23 11.7 26.5 10.5",
+                                                             "M27.5 14.5L41 22.5L27.5 30.5Z"])
+        self.assertEqual(set(re.findall(r'"(#\w+)"', logo)), {"#12291E", "#1F7F50", "#35B36A", "#8ACB4A", "#C98B4B", "#DCF4E4", "#FFD23F"})
+        self.assertIn('byId("mark").children', self.made("favicon"))  # one copy: the favicon is made of it
 
     def test_one_press_does_one_thing(self):
         """A second click, or Enter held down, would fall on a button that nobody has read (D8)."""
@@ -83,7 +97,7 @@ class TestPageFile(unittest.TestCase):
                      'if (e.repeat && e.key === "Enter") e.preventDefault()'):
             self.assertIn(rule, made)
         # Chrome counts anew when the second press is 3 pixels or half a second away, so its count alone is not enough
-        self.assertIn('(e.detail === 1 && "write" in node.dataset && e.timeStamp - made < 1000)', made)
+        self.assertIn('(e.detail === 1 && ("write" in node.dataset || "late" in node.dataset) && e.timeStamp - made < 1000)', made)
         self.assertIn('b.dataset.write = "";', self.page.split("\nfunction writer(")[1].split("\n")[0])
         self.assertEqual(len(re.findall(r'"button",|<button', self.page)), 1, "a button made without that rule")
         self.assertNotIn('".decide button"', self.page)  # the first one is Approve: a refusal never puts the focus there
@@ -94,41 +108,73 @@ class TestPageFile(unittest.TestCase):
     def test_a_decision_goes_through_its_guards(self):
         # No test here can run the page, so this one holds the lines a decision goes through (D8). Whoever
         # changes them looks at the page again, on a pretend studio.
-        buttons = re.findall(r'(\w+)\("[^"]*", "([\w/]+)", "([^"]+)", \(\) => decide\("(\w+)"\)\)', self.page)
+        buttons = re.findall(r'(\w+)\("[^"]*"(?: \+ \(clear \? " yes" : ""\))?, "([\w/]+)", "([^"]+)", \(\) => decide\("(\w+)"\)\)', self.page)
         self.assertEqual(buttons, [
             ("writer", "gate/approve", "Approve", "approve"), ("writer", "gate/reject", "Reject", "reject"),
             ("writer", "gate/sure", "Yes, stop the game", "kill"),
-            ("writer", "request/approve", "Approve", "approve"), ("writer", "request/reject", "Reject", "reject")])
+            ("writer", "request/approve", "Approve", "approve"), ("writer", "request/sure", "Yes, close it", "reject")])
         self.assertEqual(self.page.count('decide("'), len(buttons))
         self.assertIn('b.disabled = sending || (!live && "write" in b.dataset);', self.page)  # not while the server does not answer
         self.assertIn("const good = status === 200 && answer.ok, ", self.page)  # and only a yes of the server is a yes
         # Nothing that changed meanwhile: the page looks first, and the server again, by the `seen` it sent with what was read.
         for about in ('"/api/gate", { project: slug, gate, decision, seen: w.seen,', '"/api/request", { project: slug, request: id, decision, seen: r.seen }'):
             self.assertRegex(self.page, r"=> unchanged\(find, shown, .*\) && send\(" + re.escape(about))
-        gate = self.made("gatePanel")
-        self.assertIn("w = find(), shown = JSON.stringify(w || null);", gate)  # its `seen` covers the brief and the parts too
+        self.assertIn('const now = waits("gate", slug, gate); return now && gateStop(now).shows; }, shown = JSON.stringify(shows);', self.made("gateCard"))
+        self.assertIn("shows: [w, known, ", self.made("gateStop"))  # w has its `seen`, which covers the brief and the parts too
         self.assertIn('key = [slug, gate, last ? last.ts : ""].join("/");', self.page)  # a note is for the round it was typed in
         self.assertIn('"said bad undecided", "This changed while you were reading.', self.page)  # gone once it is decided
+
+    def test_what_cannot_be_taken_back_is_asked_once_more(self):
+        """A stopped game and a closed request do not come back. The question has the focus on its "No, go back"."""
+        for key, back in (("gate/kill", "gate/back"), ("request/reject", "request/back")):
+            asked = self.page.split('"%s", ' % key)[1][:1200]
+            self.assertIn('focusOn(byKey("%s"), true);' % back, asked)
+
+    def test_a_card_that_was_opened_is_not_changed_under_the_hand(self):
+        """The open card stays as it was read, and says so when the server has something new."""
+        line = self.made("openLine")
+        self.assertIn("if (was && !fresh && (was.shows === shown || was.read)) {", line)
+        self.assertIn('"This changed while it was open here."', line)
+        self.assertIn("if (e.detail > 1 ", self.made("foot"))  # a question in place of a button: the second press of a double click
+
+    def test_a_card_whose_item_is_gone_keeps_its_place(self):
+        """Somebody else answered, or its file cannot be read for a moment. No other card's button may come under the hand."""
+        follow, aside = self.made("followPath"), self.made("aside")
+        self.assertIn("if (sending || (card && card.read)) return;", follow)  # what was read, and what is on its way, stays open
+        self.assertIn('if (on) on.dataset.late = "";', aside)  # the button in place of the deciding ones takes no click in its first second
+        self.assertIn("Your note was not sent. Copy it if you want to keep it.", aside)
+        # An answer that was cut off: the game's own record says whether it was written down.
+        self.assertIn("doubt = { key: open, title, next, at: began };", self.page)
+        self.assertIn("const late = doubt, b = late && late.key === open && !sending ? became(held.stop) : null;", follow)
+
+    def test_a_check_that_a_damaged_file_overtook_is_not_called_passed(self):
+        """It passed, and then a file that it looks at was damaged. The log says PASS until the checks run again."""
+        self.assertIn('const outOfDate = (s, c) => c.status === "pass" && has(READS, c.id) && ', self.page)
+        self.assertIn("c.status === status && !outOfDate(s, c)).length", self.made("weigh"))  # beside the yes
+        self.assertIn('ran = controls.filter((c) => c.status === "pass" && !old.includes(c))', self.made("gateCard"))
+        self.assertIn('checks.verdict === "PASS" && old.length ? OLD_PASS : VERDICT[checks.verdict]', self.page)  # and in Health
 
     def test_it_says_that_no_agent_starts_or_stops_by_itself(self):
         """An agent works only while the conversation that started it is open."""
         for words in ("carry on with everything else", "the work ends"):
             self.assertNotIn(words, self.page)
-        for words in ("no agent on this computer is working on them.", "Nothing changes by itself.", "It stops only when you tell it to"):
+        for words in ('and no agent on this computer is working on " + (n === 1 ? "it." : "them.")', "Nothing changes by itself.",
+                      "It stops only when you tell it to", "No agent starts by itself."):
             self.assertIn(words, self.page)
 
     def test_a_yes_to_a_request_leads_on_to_the_builder(self):
-        self.assertRegex(self.page, r'\n  build: \(slug\) => \["[^"]+", "[^"]+",\n    withFolder\("/build", slug\)\],\n')  # nothing else out of a file: it is there to be pasted
+        self.assertRegex(self.page, r'\n  build: \(slug, tickets\) => \["[^"]+", "[^"]+",\n    withFolder\("/build", slug, .*\(tickets \|\| \[\]\)\.join\(" "\) : ""\)\],\n')
+        self.assertIn("match(/\\bT-\\d", self.page.split("\nconst madeOf = ")[1].split("\n")[0])  # out of the tool's words only the numbers: the command is there to be pasted
         build = (PAGE.parents[2] / ".claude" / "commands" / "build.md").read_text(encoding="utf-8")
         for agent in ("tech-lead", "builder"):  # it takes tickets in backlog too
             self.assertIn("`%s` agent" % agent, build)
             self.assertTrue((PAGE.parents[2] / ".claude" / "agents" / (agent + ".md")).is_file())
         self.assertIn('t.stage === "ready" && t.kind !== "playtest"', self.page)  # one to play is the person's own
         # after the click, when the request is read again, and beside the tickets while they wait
-        for place in ('decision === "approve" ? goOn() : null);', "unstarted(slug).some((t) => r.tickets.includes(t)) ? goOn() : null,",
-                      'd.unstarted.length ? el("div", "foot", '):
+        for place in ('decision === "approve" ? (a) => goOn(slug, ', "unstarted(slug).some((t) => r.tickets.includes(t)) ? goOn(slug, ",
+                      'd.begun.length || d.unstarted.length ? el("div", "foot", '):
             self.assertIn(place, self.page)
-        self.assertIn("return s.stopped || underWay(slug) ? [] : ", self.made("unstarted"))
+        self.assertIn("busy = underWay(slug), ", self.made("unstarted"))
 
     def test_work_that_was_begun_and_left_is_said(self):
         """An agent stops when its session is closed, and its ticket stays where it was. The page only said that nobody is at work."""
@@ -138,22 +184,22 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("return s.stopped || underWay(slug) ? [] : ", begun)
         self.assertIn("BEGUN.includes(t.stage)", begun)
         work = self.section("work")
-        for words in ("begun: begun(selected)", '"no agent on this computer is working on " + them + "."',
-                      'commandButton("btn small", "work/go-on", "Go on with " + them, "go-on", d.slug, d.begun.join(" "))'):
-            self.assertIn(words, work)
-        # /build leaves out what an agent worked on in the last half hour, unless the ticket is named. Its id is checked: records.is_ticket_id
-        self.assertRegex(self.page, r'\n  "go-on": \(slug, ids\) => \["Go on with " \+ ids\.replaceAll\(" ", ", "\), "[^"]+",\n    withFolder\("/build", slug, ids\)\],\n')
-        build = (PAGE.parents[2] / ".claude" / "commands" / "build.md").read_text(encoding="utf-8")
-        self.assertIn("`/build <game> T-0001` takes it up all the same", build)
+        self.assertIn("begun: begun(selected)", work)
+        # /build leaves out what an agent worked on in the last half hour, unless the ticket is named. So they are named, and first.
+        self.assertIn('"go-on", d.slug, [...d.begun, ...d.unstarted])', work)
+        self.assertRegex(self.page, r'\n  "go-on": \(slug, tickets\) => \["[^"]+", "[^"]+",\n    COMMANDS\.build\(slug, tickets\)\[2\]\],\n')
+        self.assertIn('COMMANDS[left.length ? "go-on" : "build"](slug, tickets)', self.made("buildCard"))
+        self.assertIn("tickets = s ? [...left, ...unstarted(slug)] : [];", self.made("buildStop"))
 
     def test_nobody_is_sent_to_build_while_the_work_goes_on(self):
         """While a ticket landed, which takes minutes of checks, no agent was at work. The page said so, and offered to start the
         same work a second time beside it."""
         self.assertIn('\nconst underWay = (slug) => atWork(slug) || goingOn(slug) !== "";\n', self.page)
         self.assertRegex(self.page, r'\nconst goingOn = \(slug\) => .*\.going_on \|\| "";\n')
+        self.assertIn("quiet: busy, ", self.made("buildStop"))  # it is no move of the person's then
         work = self.section("work")
         self.assertIn('goingOn: !s.stopped && !atWork(selected) && s.tickets.list.some(isOpen) ? goingOn(selected) : "",', work)
-        self.assertIn('d.goingOn ? el("p", "small", "Claude Code has not said that it is finished. Its last step: " + when(d.goingOn) + ', work)
+        self.assertIn('" has not said yet that it is finished. Before a ticket goes into the game, everything is checked once more, and that takes some minutes."), el("small", "num", "last step " + when(d.goingOn))', work)
 
     def test_it_claims_no_more_than_this_computer_knows(self):
         """Who is at work and what was checked stays on the computer where it was (studio_events.TRACE_TYPES). In a fresh copy of the
@@ -164,35 +210,31 @@ class TestPageFile(unittest.TestCase):
 
     def test_everybody_who_is_at_work_is_said(self):
         """Two builders can be at work at the same time. `agents` in the answer has one entry for each role, `working` has them all."""
-        self.assertIn("\nconst agentsOn = (slug) => studio.working.filter((a) => a.project === slug);\n", self.page)
-        self.assertNotRegex(self.page, r"studio(?:\.game\[\w+\])?\.agents")
+        self.assertIn("\nconst agents = () => studio.working || ", self.page)
+        self.assertIn("\nconst agentsOn = (slug) => agents().filter((a) => a.project === slug);\n", self.page)
         work = self.section("work")
-        # every one of them, with its ticket: no line of these may lose somebody or say less
-        for line in ("  const agents = [...d.working].sort(",
-                     '  const [atIt, moreAtIt] = upTo(6, agents, "crew", "work", (a) => {\n',  # so many are shown, and a button for the rest
-                     '    const where = a.project === d.slug ? (a.ticket ? ", working on " + a.ticket : ", working") : ',
-                     'own(where), " since " + (when(a.since) || "?"),',
-                     '  const crew = el("ul", "crew", atIt, roles.filter((role) => !agents.some((a) => a.role === role && ours(a))).map(',
-                     "\n    crew, moreAtIt,\n"):  # the button stands right behind the list: upTo looks for the new line there
+        for line in ("  const crew = [...d.agents].sort((a, b) => here(b) - here(a) || a.quiet - b.quiet || ",  # one line for each, this game first
+                     '  const [rows, moreRows] = upTo(6, crew, "crew", "work", (a) => {\n',  # so many are shown, and a button for the rest
+                     "\n    crewList, moreRows, "):  # the button stands right behind the list: upTo looks for the new line there
             self.assertIn(line, work)
-        self.assertNotRegex(work, r"agents\.(?:slice|filter\(\(a\) => a\.project)")
 
     def test_an_agent_that_is_not_heard_of_is_not_called_at_work(self):
         """A window that was killed says nothing any more. Its agents stood there as at work for six hours, and nobody was told how
-        to go on. An agent may also wait for the person's answer, so the page says both."""
+        to go on. An agent may also wait for the person's answer, so the page says both, and sends the person there first."""
+        self.assertIn("\nconst working = () => agents().filter((a) => !a.quiet);\n", self.page)
         self.assertIn("\nconst atWork = (slug) => agentsOn(slug).some((a) => !a.quiet);\n", self.page)
-        work = self.section("work")
-        for words in ('(a.quiet ? "quiet" : "on") + " f"', 'a.quiet ? ", nothing heard since " + when(a.last) : ""',
-                      '"nothing was heard of an agent here since " + when(quiet) + ". Perhaps it waits for your answer in Claude Code. If that window was closed, nobody goes on with "'):
-            self.assertIn(words, work)
+        self.assertIn('a.quiet ? "nothing heard since " + ', self.section("work"))
+        for name, words in (("waiting", "Perhaps it waits for your answer in Claude Code. If that window was closed, nobody goes on with "),
+                            ("standing", "Perhaps it waits for your answer in Claude Code."), ("buildCard", "Look into Claude Code first: perhaps it waits for your answer.")):
+            self.assertIn(words, self.made(name))
         # but a stopped game is told that one may be at work, also one that is quiet
-        self.assertIn('decision === "kill" && (agentsOn(slug).length || goingOn(slug)) ? ', self.made("gatePanel"))
+        self.assertIn('decision === "kill" && (agentsOn(slug).length || goingOn(slug)) ? ', self.made("gateCard"))
 
     def test_an_agent_that_is_none_of_the_studios_has_no_role_beside_it(self):
         """One that Claude Code brings along works in a ticket's copy by the builder's rules, and stood there as "Builder"."""
-        work = self.section("work")
-        self.assertIn("ours = (a) => !a.agent_type || has(ROLES, a.agent_type);", work)
-        self.assertIn('ours(a) ? nameOf(a.role) : "Another agent", own(where)', work)
+        self.assertIn('\nconst roleOf = (a) => !a.agent_type || has(ROLES, a.agent_type) ? a.role : "";\n', self.page)
+        self.assertIn('roleOf(a) ? nameOf(a.role) : "Another agent"', self.section("work"))
+        self.assertIn("new Set(crew.map(roleOf))", self.made("callEach"))
         self.assertEqual(sorted(re.findall(r'"?([\w-]+)"?: "', re.search(r"\nconst ROLES = \{(.+)\};", self.page).group(1))), sorted(studio_events.ROLES))
 
     def test_a_check_in_a_tickets_copy_says_which(self):
@@ -205,15 +247,19 @@ class TestPageFile(unittest.TestCase):
             self.assertEqual(found and found.group(1), tid, folder)
 
     def test_decisions_that_are_not_in_git_are_said(self):
+        self.assertIn('return n ? [n + " of your decisions " + ', self.made("unsavedWords"))  # nothing when it is 0, or not known
         activity = self.section("activity")
-        self.assertIn("unsaved: studio.studio.unsaved, takenOut: studio.studio.taken_out,", activity)
-        self.assertIn('d.unsaved ? el("p", "small", d.unsaved + " of your decisions " + ', activity)  # nothing when it is 0, or not known
+        self.assertIn("unsaved: studio.studio.unsaved, out: studio.studio.taken_out,", activity)
+        self.assertIn('d.unsaved ? el("p", "small", unsavedWords(d.unsaved, d.out, "activity")', activity)
+        waiting = self.section("waiting")
+        self.assertIn("unsaved = onPath().length || just || stays ? 0 : studio.studio.unsaved, out = unsaved && studio.studio.taken_out, ", waiting)  # and at the end of the path, once nothing waits there any more
+        self.assertIn('unsavedWords(d.unsaved, d.out, "path")', waiting)
 
     def test_what_git_took_out_of_the_log_is_put_back_before_it_is_committed(self):
         """The page sent the person to commit it, and git answered that there is nothing to commit."""
-        activity = self.section("activity")
-        self.assertIn('(d.takenOut ? "Git took " + ', activity)
-        self.assertIn('d.takenOut ? el("div", "foot", commandButton("btn small", "activity/back", ', activity)
+        words = self.made("unsavedWords")
+        self.assertIn('out ? "Git took " + ', words)
+        self.assertIn('out ? commandButton("link", from + "/back", "Put " + them(out) + " back", "back") : null', words)
         command, kind, summary = re.search(r"\n    \['Put my decisions back into the log: python (tools/\S+) emit --type (\w+) --summary \"([^\"]+)\"\. Then commit log/events\.jsonl and push\.', null\]\],\n",
                                            self.page).groups()
         self.assertTrue((PAGE.parents[2] / command).is_file())
@@ -239,21 +285,22 @@ class TestPageFile(unittest.TestCase):
         """Every object of JavaScript has a "constructor", too, and the panel of a request printed its insides."""
         self.assertIn("\nconst wordsFor = (table, word, other) => has(table, word) ? table[word] : other;", self.page)
         for use in ("wordsFor(COST, r.choice.cost, r.choice.cost)", "wordsFor(CHECKED, x.check, x.check)", "wordsFor(CHECK_CHIP, c.status, [", "wordsFor(ASKS, c.id, "):
-            self.assertEqual(self.page.count(use), 1, use)
-        ours = {"stage", "t.stage", "r.state", "partState", "decision", "name", "w.kind", "role", "checks.verdict", "r.verdict"}  # words that the view or this page chose
+            self.assertIn(use, self.page)
+        ours = {"stage", "t.stage", "r.state", "part.state", "decision", "name", "w.kind", "kind", "part", "id", "role", "checks.verdict", "r.verdict"}  # words that the view or this page chose
         for line in self.page.split("<script>")[-1].splitlines():
             for table, word in re.findall(r"\b([A-Z][A-Z_]+)\[([\w.]+)\]", line):
                 self.assertTrue(word in ours or "has(%s, %s)" % (table, word) in line, line.strip()[:200])
 
     def test_what_a_request_would_replace_is_not_said_once_it_did(self):
-        panel = self.page.split("\nfunction requestPanel(")[1].split("\n}\n")[0]
-        self.assertIn('r.supersedes && r.status !== "rejected" ? el("p", draft ? "undecided" : "", ', panel)
+        self.assertIn('const replaces = (r, draft) => r.supersedes && r.status !== "rejected" ? el("p", draft ? "undecided" : "", ', self.page)
+        self.assertRegex(self.made("requestPanel"), r"replaces\(r, draft\)")
 
     def test_it_says_where_a_command_goes(self):
         self.assertIn('"opened in the studio folder (" + studio.studio.folder + ")"', self.page)
         self.assertIn('"This one goes in a second terminal, " + inFolder()', self.page)  # the first one runs the server
         checks = self.page.split("\n  checks: (slug) => {\n")[1].split("\n  },\n")[0]
-        self.assertIn("const folder = (studio.games.find((g) => g.slug === slug) || {}).terminal;", checks)  # a shell reads more signs than Claude Code does
+        self.assertIn("const { folder, terminal = folder } = gameOf(slug) || {};", checks)  # a shell reads more signs than Claude Code does
+        self.assertIn("(terminal ? '\"' + terminal + '\"' : ", checks)
 
     def test_the_server_is_started_again_on_the_port_the_page_asks(self):
         """A page of another port would wait for ever for the server that the plain command starts."""
@@ -268,14 +315,15 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('return by === "human" ? ["You " + words] : ["The log says ", own(nameOf(by)), " " + words + ", not you"];', self.page)
         before, after = self.page.split("// ==== deciding: ")[0], self.page.split("// ==== your next step ====")[1]
         # between the two stand the answers to the person's own click
-        self.assertEqual(re.findall(r'(?<!by === "human" \? )"[Yy]ou (?:said|sent|stopped|kept|picked)\b[^"]*"', before + after), [])
+        self.assertEqual(re.findall(r'(?<!by === "human" \? )(?<!stoppedBy\(\) === "human" \? )"[Yy]ou (?:said|sent|stopped|kept|picked)\b[^"]*"', before + after), [])
 
     def test_a_gate_that_belongs_to_no_game_says_so(self):
         rule = (PAGE.parents[2] / "tools" / "studio_events.py").read_text(encoding="utf-8")
         self.assertIn("const SLUG = /%s$/;" % re.search(r'^SLUG_RE = re\.compile\(r"(.+)\\Z"\)', rule, re.M).group(1), self.page)
-        panel = self.page.split("\nfunction gatePanel(")[1].split("\n}\n")[0]
-        self.assertIn("listed(slug) ? null : warnings([[", panel)
-        self.assertIn('SLUG.test(slug) ? [el("div", "undecided", label, note), row] : null', panel)  # no button that is always refused
+        card = self.made("gateCard")
+        self.assertIn('listed(slug) ? null : el("p", "said bad", "The studio has no game with the short name ', card)
+        self.assertIn('SLUG.test(slug) ? el("div", "note", label, note) : null', card)
+        self.assertIn("foot(SLUG.test(slug) ? row : null, ", card)  # no button that is always refused
 
     def made(self, name):
         """The lines of one function of the page."""
@@ -294,7 +342,7 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("older = answer.status === 404;", poll)  # a server from before this page
         words = self.made("showConnection")
         self.assertIn('" This page is as of " + when(asOf) + "."', words)  # with the day, once that is another one
-        steps = ["place = reading()", "=== words.textContent) return;", "box.replaceChildren(", "keep(place);"]
+        steps = ["place = reading(PAGE)", "=== words.textContent) return;", "box.replaceChildren(", "keep(PAGE, place);"]
         self.assertEqual(sorted(steps, key=words.index), steps)  # a command stays selected, and the page where it was
 
     def test_a_line_that_is_in_use_stays_where_it_is(self):
@@ -305,7 +353,7 @@ class TestPageFile(unittest.TestCase):
     def test_small_things_of_the_long_texts_and_the_copy_button(self):
         self.assertNotIn('"\\n"', self.made("longText"))  # line breaks are not shown there, so "Show all" would show nothing more
         self.assertIn("text.scrollHeight <= text.clientHeight + 1", self.made("fitMore"))  # nor beside a text that is not cut at this width
-        self.assertEqual(self.page.count("fitMore("), 4)  # what it does, and when: drawn, the window made wider, a stage opened
+        self.assertEqual(self.page.count("fitMore("), 5)  # what it does, and when: drawn, a tab opened, the window made wider, a stage opened
         copy = self.made("command")
         self.assertLess(copy.index("clearTimeout(back);"), copy.index("back = setTimeout("))  # a second press counts anew
 
@@ -340,9 +388,10 @@ class TestPageFile(unittest.TestCase):
 
     def test_a_request_panel_leaves_out_what_is_empty(self):
         """A rejected request may be half empty, and nothing more will be written in it."""
-        panel = self.page.split("\nfunction requestPanel(")[1].split("\n}\n")[0]
-        self.assertNotIn(" yet", panel)
-        self.assertIn('r.done_when.length ? part("It is done when", ', panel)
+        parts = self.made("requestParts")  # the card on the path and the panel are made of the same parts
+        for text in (parts, self.made("requestPanel")):
+            self.assertNotIn(" yet", text)
+        self.assertIn('r.done_when.length ? part("It is done when", ', parts)
 
     def test_the_command_to_start_the_server_stands_whole_and_last(self):
         lost = self.page.split("\nfunction showConnection(")[1].split("\n}\n")[0]
@@ -365,8 +414,10 @@ class TestPageFile(unittest.TestCase):
         # As above, held as lines: what cannot be read may be the very thing that waits, and a list of games that
         # cannot be read for a moment does not take the person to another game.
         for line in ('unsureOf().length ? "Something may be waiting for you." : "Nothing is waiting for you.";',
-                     ': unsure.length ? el("div", "rest", el("b", "", "Something may be waiting for you."), el("p", "", mend))',
-                     "if (slugs.length && !slugs.includes(first)) first = "):
+                     'if (unsure.length) return { head: "Something may be waiting for you", ',
+                     "if (slugs.length && !slugs.includes(first)) first = ",
+                     "const unknown = () => listBroken() || unsureOf().length > 0;",
+                     "if (just || away() || unknown() || !studio.games.length) return null;"):  # and the path does not end with "You are done"
             self.assertIn(line, self.page)
 
     def test_it_has_the_words_and_rules_of_the_tools(self):
@@ -379,12 +430,15 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("const NAMES_OPEN_WORK = %s;" % json.dumps(list(game_map._NAMES_OPEN_WORK)), self.page)
 
     def test_every_section_has_its_place_and_is_drawn(self):
-        places = set(re.findall(r'<(?:section|div)[^>]* id="(\w+)"', self.page))
-        self.assertEqual(places, set(re.findall(r'^section\("(\w+)"', self.page, re.M)))
-        self.assertEqual(places, {"games", "title", "next", "waiting", "stages", "map", "work", "requests", "experiments",
-                                  "health", "activity"})
-        title = self.page.split('section("title"')[1].split("\n]);\n")[0]
-        self.assertIn("warnings(problems)", title)  # a mistake in game.json has no section of its own: it is said here
+        drawn = re.findall(r'^section\("(\w+)"', self.page, re.M)
+        self.assertEqual(sorted(drawn), sorted(["hello", "games", "title", "next", "waiting", "news", "stages", "map", "work",
+                                                "requests", "experiments", "health", "activity"]))
+        for place in drawn:
+            self.assertEqual(len(re.findall(r'<(?:section|div|nav)[^>]* id="%s"' % place, self.page)), 1, place)
+        tabs = re.findall(r'(\w+): "\w+"', self.page.split("\nconst TABS = {")[1].split("}")[0])
+        self.assertEqual(tabs, ["stages", "map", "work", "requests", "experiments", "health", "activity"])  # each has its tab in the drawer
+        title = self.page.split('section("title"')[1].split("\n});\n")[0]
+        self.assertIn("warnings(problems, g && g.slug)", title)  # a mistake in game.json has no section of its own: it is said here
 
 
 class TestWhatADraftLacks(ViewBase):
