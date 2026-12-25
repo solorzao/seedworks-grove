@@ -301,5 +301,5 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `CLAUDE_CODE_REMOTE` | Claude Code | `true` in the cloud: there is no screen, and what is not pushed is lost |
 | `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet |
 
-An agent's name reaches a studio tool as `--as <role>/T-0001` straight behind the tool's name.
+An agent's name reaches a studio tool as `--as <role>` or `--as <role>/T-0001`, straight behind the tool's name.
 `hooks/shell_guard.py` writes that into the command and `tools/factory_common.py` takes it out again. Nobody types it.

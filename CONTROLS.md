@@ -11,7 +11,7 @@ What a control that is ON cannot do stands below the table. Read that part too.
 
 | ID | Name | Principle | What enforces it here | Status | Shown by; or, for one that is off: turn it on when |
 |----|------|-----------|-----------------------|--------|------|
-| C1 | Ticket contract | P1 | `tools/ticket.py move ... ready` is refused while Acceptance criteria or Out of scope is empty. `tools/worktree.py create` makes no copy for a ticket that was never ready | ON | `tests/test_a_tickets.py`, `tests/test_a_worktree.py` |
+| C1 | Ticket contract | P1 | `tools/ticket.py move ... ready` is refused while Acceptance criteria or Out of scope is empty. `tools/worktree.py create` makes no copy for a ticket in `backlog` | ON | `tests/test_a_tickets.py`, `tests/test_a_worktree.py` |
 | C2 | Traceability commit -> ticket -> spec | P1 | Half of it is here: `tools/worktree.py save` ends every commit with the lines `Studio-Ticket:` and `Studio-Role:`, and a ticket names its `spec_ref`. Nothing refuses a commit without them | off | You cannot answer "why does this code exist?" for a recent change. |
 | C3 | Spec change control | P1 | The builder may not write the game's `docs/`, `requests/`, `experiments/`, any `game.json`, `studio.json`, `tuning.json` or `game-map.json`, what agents are told (any `.claude/`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`), or the studio's own `hooks/`, `tools/`, `catalog/`, `templates/`, `dashboard/` and `log/`. `hooks/protect_tests.py` holds that for the edit tools, `hooks/shell_guard.py` for shell commands, `tools/worktree.py save` and `land` for what really changed. `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` and `tools/ticket.py` refuse the builder the commands that write such files | ON | `tests/test_a_protect.py`, `tests/test_j_hook_failclosed.py`, `tests/test_k_hook_experiments.py`, `tests/test_l_hook_map.py`, `tests/test_n_shell_guard.py`, `tests/test_a_worktree.py` |
 | C4 | Holdout scenarios in a separate private repo | P2 | nothing yet; a second repository of tests that the builder never sees | off | Builder-passing tests keep missing bugs that a person finds. |
@@ -22,7 +22,7 @@ What a control that is ON cannot do stands below the table. Read that part too.
 | C9 | Determinism check | P3 | `python tools/checks.py <game> --controls C9`: every recorded game in `tests/tapes/` is played twice, in two programs, and must end in the state that `tests/expected.json` names | ON | `tests/test_c_checks.py` |
 | C10 | Scripted playthrough | P3 | nothing yet; a tape that plays a whole level and checks how it ends | off | You have a level or loop long enough that testing by hand is a chore. |
 | C11 | Performance budget | P3 | nothing yet; limits for the time of a frame and a step | off | The picture stutters during playtests, or the steps get slow. |
-| C12 | Worktree isolation | P4 | One ticket, one copy, one branch, one way back: `tools/worktree.py`. `create` makes no copy in a session without guards. The builder writes only in its ticket's copy, nothing in a `.git` (`hooks/protect_tests.py`), and may not push, merge or change branches (`hooks/shell_guard.py`). No agent may push with force. `land` lets in only what QA, the reviewer or the person said yes to, after every check has passed on exactly that, and never does it for the builder | ON | `tests/test_a_worktree.py`, `tests/test_a_protect.py`, `tests/test_a_who.py`, `tests/test_n_shell_guard.py` |
+| C12 | Worktree isolation | P4 | One ticket, one copy, one branch, one way back: `tools/worktree.py`. `create` makes no copy in a session without guards. The builder writes only in a ticket's copy, and nothing in a `.git` (`hooks/protect_tests.py`), and may not push, merge or change branches (`hooks/shell_guard.py`). No agent may push with force. `land` lets in only what QA, the reviewer or the person said yes to, after every check has passed on exactly that, and never does it for the builder | ON | `tests/test_a_worktree.py`, `tests/test_a_protect.py`, `tests/test_a_who.py`, `tests/test_n_shell_guard.py` |
 | C13 | Scoped permissions per role | P4 | `.claude/settings.json` says what may run without a question and what nobody may edit, the same for every role. Nothing sets it per role | off | An agent touches files or runs commands outside its role. |
 | C14 | Budgets / circuit breakers | P4 | `hooks/budget_guard.py` stops the builder after `budgets.tool_calls_per_ticket` calls for one ticket (`studio.json`; 150 when that cannot be read). Saving the work and moving the ticket to `blocked` still go through. The builder cannot edit the number or the log it is counted from (C3, C16) | ON | `tests/test_a_budget.py`, `tests/test_j_hook_failclosed.py` |
 | C15 | Diff size limit | P4 | nothing yet; a landing refused when a ticket changes more than N lines | off | Tickets come back too large to review in one sitting. |
@@ -51,7 +51,8 @@ C3, C5, C12, C14, C16, C19, C24, C25, C27 and C28 lean on hooks, and a hook has 
   it does so only in a session with this one repository. With a second repository, or when one is added
   later, no hook runs, and nobody says so.
 - What holds then: `tools/worktree.py create` refuses to make a copy, so no ticket can be built, and the
-  checks run as always. Everything else in this table that names a hook is a written rule in that session.
+  checks run as always. Everything else in this table that names a hook is a written rule in that session,
+  and a tool that an agent starts takes the agent for you.
   `create` goes by a mark that the shell guard leaves once in a session. So it does not notice a second
   repository that is added after the first command.
 - When a hook cannot start, for example because Python is missing, the call is blocked (`onFailure` in
@@ -77,9 +78,13 @@ somebody who sets out to deceive.
 
 ### One by one
 
-- **C1** sees that the two sections hold text. Whether the text is any good, QA and the person see.
+- **C1** is asked on the way to `ready` and sees that the two sections hold text. Whether the text is any good,
+  QA and the person see. A ticket that is moved from `backlog` straight to a later stage goes past it.
 - **C3, C5, C12** hold the builder. The other roles are asked, in their own files, not to leave their field.
+  An agent that is none of the studio's six counts as the builder in a ticket's copy, and nowhere else.
   A folder that belongs neither to the studio nor to a game is nobody's: the builder may write there.
+- **C12** does not keep the builder of one ticket out of the copy of another; the reviewer would see it.
+  Anybody can move a ticket to `done` with `tools/ticket.py`. The game itself changes only through `land`.
 - **C7, C8, C9** do not say that a game is fun, nor that it looks right. C8 starts the game without a window: it
   proves that the game runs, takes keys and saves a bug bundle. The unit tests run in the same program
   as the rules they test. C7 knows the usual ways to bend that program, not every way.
@@ -89,8 +94,9 @@ somebody who sets out to deceive.
   `STUDIO_TICKET`; nobody else. The count lies on this machine: on another one it begins at 0.
 - **C16** keeps what was decided. The second file is not in git: which tool was called when is gone with
   the machine. Whoever gets past the guards can write a line into either file, also one that says that QA
-  said yes. A password in a command is cut out when a word such as `password` or `token` stands before it,
-  and otherwise not.
+  said yes. When a line cannot be written, the tool goes on without a word; only `save` and `verify` look.
+  A password in a command is cut out when a word such as `password` or `token` stands before it, and
+  otherwise not.
 - **C19, C25, C27, C28** take the word of whoever gives the command. The conversation you talk to writes down what
   you said and is not stopped: it is told never to guess a yes, and never to say QA's yes itself (C12: `verify`
   typed there counts as yours). The dashboard answers only this computer and refuses a request that comes
