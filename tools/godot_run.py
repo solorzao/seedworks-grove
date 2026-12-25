@@ -494,6 +494,7 @@ _NEVER_THE_SAME = re.compile(
 _OF_CODE = re.compile(r"^(?:script|shader) = ", re.M)
 _PART = re.compile(r"\[[a-z_]+[ \]]")  # [node name="..."] or [resource], and not a list
 _QUOTE = re.compile(r'(?<!\\)(?:\\\\)*"')
+_NUMBER = re.compile(r"(?<![\w.])(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?![\w.])")
 
 
 def _own_head(match):
@@ -514,12 +515,29 @@ def _parts(text):
     return parts
 
 
+def _read_back(one, other):
+    """Can the number `other` be what Godot makes of `one` when it reads it? It takes 18 digits and no more, with those zeros
+    that a small number begins with, so the last ones of a long number are lost: 0.019999999552965164, which is 0.02f in C#,
+    becomes 0.01999999955296516. But 1.50 for 1.5 is the same number in a way in which Godot does not write it."""
+    one, other = float(one), float(other)
+    return one != other and abs(one - other) <= max(2e-13 * abs(one), 1e-290)
+
+
+def _the_same(one, other):
+    """Is the line `other` what Godot writes for the line `one`, if it wrote that one, too?"""
+    if one == other or one is None or other is None:
+        return one == other
+    one, other = _NUMBER.split(one), _NUMBER.split(other)
+    return one[::2] == other[::2] and all(a == b or _read_back(a, b) for a, b in zip(one[1::2], other[1::2]))
+
+
 def _odd_line(name, there, saved):
     """The first line that Godot would write differently: (what is there, what it writes), or None when the file is as Godot
     writes it. `there` is what lies in the game, `saved` what Godot made of it in a copy.
 
     Some things differ although nobody but Godot has touched the file. They do not count:
     - line ends, which git may change;
+    - the last digits of a long number (`_read_back`);
     - the uid= of a scene and of what it refers to, which only the editor writes, and what kind of file it refers to;
     - in an .import file, where the result lies and in which form, which depends on the computer;
     - the values that belong to a script or a shader. One that is the same as in the code is not written, and the code can
@@ -539,7 +557,7 @@ def _odd_line(name, there, saved):
             there, saved = ("\n".join(part.strip("\n") for part in side if not part.startswith(("[ext_", "[sub_", "[resource]")))
                             for side in sides)
     for one, other in itertools.zip_longest(there.split("\n"), saved.split("\n")):
-        if one != other:
+        if not _the_same(one, other):
             return one, other
     return None
 

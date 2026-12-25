@@ -406,6 +406,15 @@ class OddLineTests(unittest.TestCase):
         self.assertEqual(self.odd("project.godot", '[application]\n\nconfig/name = "x"\n', '[application]\n\nconfig/name="x"\n'),
                          ('config/name = "x"', 'config/name="x"'))
 
+    def test_godot_does_not_read_every_number_as_exactly_as_it_writes_it(self):
+        line = '[gd_resource type="Resource" format=3]\n\n[resource]\nmetadata/a = [0.5, %s, Vector3(1, 2, 3)]\n'
+        for there, saved in (("0.019999999552965164", "0.01999999955296516"), ("0.009183398485183717", "0.00918339848518371"),
+                             ("0.00011331693828105926", "0.00011331693828105"), ("-9.886458965479844e-78", "-9.886458965479845e-78"),
+                             ("-1.8352889565760223e-298", "0.0")):
+            self.assertIsNone(self.odd("a.tres", line % there, line % saved), there)
+        for there, saved in (("0.3", "0.30001"), ("0.30", "0.3"), ("3", "3.0"), ("0", "0.1"), ("0.1", "0"), ("1", "-1"), ("0.1", "0.1, 0.2"), ("0.1", '"0.1"')):
+            self.assertIsNotNone(self.odd("a.tres", line % there, line % saved), there)
+
     def test_the_values_of_a_script_change_with_its_code_but_a_node_keeps_them(self):
         # A resource leaves out a value that is the same as in the C# code, and that can have changed since it was saved.
         other = self.SCENE.replace("Health = 5\n", "").replace('[ext_resource type="Script" path="res://Assets/Game/Stats.cs" id="2_ws1xk"]\n', "")
@@ -1389,6 +1398,7 @@ func _initialize() -> void:
 	root.name = "Gr\u00f6\u00dfe"
 	root.set("Speed", 0.1)
 	root.set("Title", "one \\"two\\"\\n[three]\\\\")
+	root.set_meta("long_numbers", range(1, 99).map(func(n): return 1.0 / n))
 	var map := TileMapLayer.new()
 	map.name = "Map"
 	map.tile_set = load("res://Assets/tiles.tres")
@@ -1431,9 +1441,12 @@ func _initialize() -> void:
         (self.game / "Assets/Scenes/Hand.tscn").write_text(
             '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://Assets/Game/Enemy.cs" id="1"]\n\n'
             '[node name="Hand" type="Node2D"]\nscript = ExtResource("1")\n', encoding="utf-8")
-        said = self.amiss()
+        with mock.patch.object(godot_run, "_the_same", wraps=godot_run._the_same) as same:
+            said = self.amiss()
         self.assertTrue(said.startswith("not as Godot writes it: Assets/Scenes/Hand.tscn (there is '[gd_scene load_steps=2 format=3]' where Godot writes "
                                         "'[gd_scene format=3]'). Only Godot writes such a file"), said)
+        self.assertTrue([one for one, other in (call.args for call in same.call_args_list) if one != other and one.startswith("metadata/long_numbers = [")],
+                        "every number came back as it was written, so this proves nothing about long ones")
 
     def test_an_edit_mends_a_game_whose_first_scene_is_gone(self):
         # Godot complains of that at every import, so also before the script has run.
