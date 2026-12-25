@@ -68,7 +68,7 @@ computer. Say "I want to play", and Claude gives you the lines to type there.
 
 ## How a game comes to be
 
-You talk to Claude in plain words, or type one of the commands. **Bold** is where you decide. Nobody else can:
+You talk to Claude in plain words, or type one of the commands. **Bold** is where you decide. Nobody else may:
 a guard stops an agent that tries.
 
 | Step | What happens |

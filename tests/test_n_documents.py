@@ -395,7 +395,7 @@ class FileTests(Case):
             path = name.strip("`").replace("<game>", "templates/godot-game").replace("<session id>", "x")
             path = re.sub("[<>]", "", path) + ("x" if path.endswith("/") else "")
             if (git("check-ignore", "-q", "--no-index", path, fine=(0, 1)).returncode == 0) != left_out:
-                found.append(("%s: git %s it" % (name, "takes" if left_out else "leaves out"),
+                found.append(("%s: git %s" % (name, "takes it" if left_out else "leaves it out"),
                               still_to_come("templates/godot-game/.gitignore")))
         self.judge(found)
 
