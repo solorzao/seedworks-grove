@@ -130,6 +130,10 @@ class MalformedBase(Base):
                          "tool_input": {"file_path": str(self.game / rel)}, "cwd": str(self.game)},
                          STUDIO_ROLE=role)
 
+    def stops(self):
+        """What the budget wrote down: a budget.exceeded for the first stop at a cap, a control.blocked for each later one."""
+        return [e for e in self.log() if e.get("control") == "C14"]
+
 
 class SlugHelperTests(MalformedBase):
     """No helper that reads game.json may raise on what it finds there."""
@@ -364,7 +368,7 @@ class BudgetKeepsCountingTests(MalformedBase):
         r = self.call(STUDIO_TICKET="T-0001")
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("BLOCKED [C14]", r.stderr)
-        e = [e for e in self.log() if e["type"] == "budget.exceeded"][-1]
+        e = self.stops()[-1]
         self.assertEqual((e["ticket"], e["project"], e["data"]["used"]), ("T-0001", "studio", 3))
 
     @per_case()
@@ -379,7 +383,7 @@ class BudgetKeepsCountingTests(MalformedBase):
         self.seed(1, project="demo")
         r = self.call(STUDIO_TICKET="T-0001")
         self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertEqual([e for e in self.log() if e["type"] == "budget.exceeded"][-1]["data"]["used"], 3)
+        self.assertEqual(self.stops()[-1]["data"]["used"], 3)
 
     def test_another_games_calls_still_do_not_count(self):
         self.seed(2, project="demo")
@@ -1220,9 +1224,8 @@ class OtherToolsBrokenTests(MalformedBase):
                     with self.subTest(sound=sound, hook=hook):
                         self.assertEqual(self.run_hook(hook), self.ASKED[hook][1])
             with self.subTest(sound=sound):
-                wanted = {"protect_tests.py": ("control.blocked", None), "shell_guard.py": ("control.blocked", None),
-                          "emit_event.py": ("tool.used", None), "budget_guard.py": ("budget.exceeded", 1)}
-                self.assertEqual([(e["type"], e["data"].get("cap")) for e in self.log()],
+                wanted = {"protect_tests.py": ("C5", None), "shell_guard.py": ("C5", None), "emit_event.py": (None, None), "budget_guard.py": ("C14", 1)}
+                self.assertEqual([(e["control"], e["data"].get("cap")) for e in self.log()],
                                  [wanted[hook] for hook in self.ASKED if hook in self.hooks])
                 self.assertEqual({e["project"] for e in self.log()}, {"demo"})
 
@@ -1296,7 +1299,7 @@ class BudgetCapTests(MalformedBase):
                          "tool_input": {}, "cwd": str(self.game)}, STUDIO_TICKET="T-0001", STUDIO_ROLE="builder")
 
     def used_at_block(self):
-        return [e for e in self.log() if e["type"] == "budget.exceeded"][-1]["data"]
+        return self.stops()[-1]["data"]
 
     def test_default_is_150_and_matches_the_studio_file(self):
         mod = load_hook("budget_guard")
