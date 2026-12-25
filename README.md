@@ -81,6 +81,15 @@ Shift and Tab together go on to the next mode.
 
 The next time open PowerShell, type `cd seedworks-grove`, then `claude`.
 
+**When every change is refused**, with the words: blocking because onFailure is "block", a guard cannot start: its file is
+broken, or Python is missing. Claude cannot mend that, for the guards stop it too. Type this line into Claude Code yourself,
+with the `!` in front. It puts the studio's own programs back to the state that was saved last. In the cloud begin a new
+session instead.
+
+```
+! git checkout -- hooks tools
+```
+
 ## Start in the cloud
 
 At [claude.ai/code](https://claude.ai/code) Claude Code works on a computer that is not yours, and that is thrown away

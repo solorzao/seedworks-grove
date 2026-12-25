@@ -83,6 +83,7 @@ ELSEWHERE = {
     'git clone -q . "<temp>/studio"', "git fetch", "git pull --autostash", "git switch -m <branch>", "git status --short", "git init", "git add", "git commit", 'git -C "<game>"',
     'git -C "<game>" branch --show-current',  # CommitTests runs it, and every line with `git add` or `git commit`
     "git push origin HEAD:main", "git pull --no-rebase origin main",  # CloudTests runs them
+    "git checkout -- hooks tools",  # the person types it with ! in front. Tried with Claude Code 2.1.358 and a broken guard: it went past
     "CLAUDE_CODE_REMOTE",  # Claude Code sets it in a session in the cloud
     "run_in_background", "timeout: 600000", "timeout: 7200000",  # what its Bash tool is given; the numbers are its own upper limits
     "<temp>/studio",  # /verify-template makes it, and throws it away
