@@ -489,7 +489,7 @@ class MainTests(unittest.TestCase):
         self.emitted = []
         self.ran = []
         patches = [mock.patch.object(checks, "make_emitter", lambda slug: lambda *a: self.emitted.append(a))]
-        for cid in ("c7", "c8", "c9"):
+        for cid in ("c7", "c8", "c9", "c25", "c27", "c28"):
             patches.append(mock.patch.object(checks, "check_" + cid, self.fake(cid.upper())))
         for p in patches:
             p.start()
@@ -507,17 +507,18 @@ class MainTests(unittest.TestCase):
             code = checks.main([str(TEMPLATE), *args])
         return code, out.getvalue(), err.getvalue()
 
-    def test_default_runs_the_fast_checks_and_passes(self):
+    def test_a_run_without_a_list_does_every_check_and_passes(self):
         code, out, _ = self.main()
         self.assertEqual(code, 0)
-        self.assertEqual([c for c, _ in self.ran], ["C7", "C8", "C9"])
+        self.assertEqual([c for c, _ in self.ran], ["C7", "C8", "C9", "C25", "C27", "C28"])
         self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
+
 
     def test_the_help_says_what_runs_by_default(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             checks.main(["--help"])
-        self.assertIn("default C7,C8,C9", " ".join(out.getvalue().split()))
+        self.assertIn("default C7,C8,C9,C25,C27,C28", " ".join(out.getvalue().split()))
 
     def test_empty_control_list_is_a_usage_error(self):
         for value in ("", ",", " , ,", "  "):

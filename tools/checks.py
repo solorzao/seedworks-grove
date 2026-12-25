@@ -7,10 +7,7 @@ C16 (event log) by emitting `check.run` events when tools/studio_events.py exist
 Principles: machine-checked gates instead of trust; same checks for humans and agents.
 
 Usage:
-    python tools/checks.py <game_dir> [--controls C7,C8,C9] [--godot] [--allow-skips]
-
-C7, C8 and C9 run by default. C25, C27 and C28 are here as copied from Seedworks Studio and run
-only when named: the tools and the catalog they judge have not been brought over yet.
+    python tools/checks.py <game_dir> [--controls C7,C8,C9,C25,C27,C28] [--godot] [--allow-skips]
 
 C7  `dotnet build SimTests -warnaserror`, forbidden-API lint over Assets/Sim,
     no type there outside a namespace and no #if (the tests are built without
@@ -119,8 +116,8 @@ import request_schema  # noqa: E402
 NAMES = {"C7": "static gate", "C8": "boot smoke", "C9": "determinism", "C25": "request contract",
          "C27": "experiment contract", "C28": "map contract"}
 
-# What a run without --controls does. The others join it when the tools they judge do.
-DEFAULT = ("C7", "C8", "C9")
+# What a run without --controls does.
+DEFAULT = tuple(NAMES)
 
 # A type that using gives a short name, or whose members it lets one name without it.
 _SHORT = r"\busing\s+(?:static\b|\w+\s*=)[^;{}()]*\b%s\s*;"
