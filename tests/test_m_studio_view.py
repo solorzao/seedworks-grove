@@ -41,6 +41,8 @@ DEEP = "[" * 200000 + "]" * 200000  # sound JSON that Python cannot read: Recurs
 class ViewBase(ToolBase):
     def setUp(self):
         super().setUp()
+        for key in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID"):  # here the person decides, whoever runs the tests
+            os.environ.pop(key, None)
         self.name_game(self.game, "demo", "Demo Game")
         self.list_games({"slug": "demo", "path": str(self.game)})
 
@@ -696,9 +698,9 @@ class TestTicketsAndRequests(ViewBase):
 
     def test_whoever_the_log_names_for_a_no_is_passed_on(self):
         mine, other = self.new("no"), self.new("no to this too")
-        self.call(request_tool.reject, self.game, mine)
-        with mock.patch.dict(os.environ, STUDIO_ROLE="designer"):
-            self.call(request_tool.reject, self.game, other)
+        for rid in (mine, other):
+            self.call(request_tool.reject, self.game, rid)
+        self.emit("request.rejected", actor="designer", data={"request": other})
         self.assertEqual({r["id"]: r["by"] for r in self.demo()["requests"]["list"]}, {mine: "human", other: "designer"})
 
     def test_ready_is_what_the_command_line_says(self):
