@@ -46,7 +46,7 @@ You do not land the ticket.
 1. Replay the bundle: `dotnet run --project <game>/SimTests -- --replay=<game>/bugs/<id>/tape.json`. Record the `STATE_HASH` and `TICKS`.
 2. In the copy of the ticket that will fix it: put the bundle's `tape.json` there as `tests/tapes/<id>.json`, and write a test in `SimTests/Tests.cs` that replays it and fails because of the bug. It asks for what has to be true in the game, not for a hash. A fault in the picture or the keys leaves no trace in a tape: write a boot test for it instead. Run it and confirm it fails for the right reason. Emit `bug.reproduced`.
 3. Only then may the builder begin. No fix without a failing test first.
-4. Until the fix is there nobody can say how the new tape has to end, and C9 fails with `no entry in expected.json`. After the fix passes, write its hash there (see your verdict), emit `bug.fixed`, and add a PLAYBOOK.md note if a control should have caught it (P7, C22 when on).
+4. Until the fix is there nobody can say how the new tape has to end, and C9 fails with `no entry in expected.json`. After the fix passes, write its hash there (see your verdict), emit `bug.fixed` unless `log/events.jsonl` has it for this bundle already (each one takes an open bug off the count), and add a PLAYBOOK.md note if a control should have caught it (P7, C22 when on).
 
 ## Applying an experiment's pick (C27)
 A ticket of kind `tuning` with an `experiment_ref` was created by the human's decision in `/experiment`. It needs no test from you, no builder and no copy: you apply it in the game's own folder with the tool, which is the only thing that may write the game's values.

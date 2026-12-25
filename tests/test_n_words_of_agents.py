@@ -120,7 +120,7 @@ MESSAGES = {
     "RESULT: INCOMPLETE": ("tools/checks.py", "RESULT: INCOMPLETE"),
     "no entry in expected.json": ("tools/checks.py", "no entry in expected.json"),
     "sample.json: hash ... != expected ...": ("tools/checks.py", ": hash ", " != expected "),
-    "godot 4.8.0: 4/4 boot tests": ("tools/checks.py", "godot ", ": ", " boot tests"),
+    "godot 4.8.0: 15/15 boot tests": ("tools/checks.py", "godot ", ": ", " boot tests"),
     "30 of 30 sound": ("tools/godot_run.py", " of ", " sound"),
     "as opening the editor does it": ("tools/godot_run.py", "as opening the editor does it"),
     ", 0 programs of tests failed": ("tests/side_by_side.py", " programs of tests failed"),
