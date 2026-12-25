@@ -340,12 +340,13 @@ class NamesTests(TempFolder):
         return self.tmp / folder
 
     def test_an_edit_may_change_what_the_hook_keeps_from_everybody_else(self):
-        self.assertEqual(godot_run.GODOT_ENDINGS, protect_tests.GODOT_SUFFIXES)
+        self.assertEqual(set(godot_run.GODOT_ENDINGS), {*protect_tests.GODOT_SUFFIXES, ".lmbake"})  # the hook gets that one, too
         # The hook may also guard project.binary. No edit may make one: Godot would take it and not project.godot.
         self.assertEqual(set(godot_run.GODOT_NAMES), set(protect_tests.GODOT_FILES) - {"project.binary"})
-        for name in ("project.godot", "override.cfg", "Assets/Scenes/Boot.tscn", "Assets/a b.PNG.import", "Assets/Game/Boot.cs.uid", "A/B.TRES"):
+        for name in ("project.godot", "override.cfg", "Assets/Scenes/Boot.tscn", "Assets/a b.PNG.import", "Assets/Game/Boot.cs.uid", "A/B.TRES",
+                     "Assets/Scenes/Level.lmbake"):
             self.assertTrue(godot_run.of_godot(name), name)
-        for name in ("Assets/Game/Boot.cs", "game.json", "project.godot.txt", "project.binary", "Assets/Editor/add_menu.gd", "tscn"):
+        for name in ("Assets/Game/Boot.cs", "game.json", "project.godot.txt", "project.binary", "Assets/Editor/add_menu.gd", "tscn", "Level.exr"):
             self.assertFalse(godot_run.of_godot(name), name)
 
     def test_godot_does_not_look_at_everything(self):

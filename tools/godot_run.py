@@ -100,7 +100,7 @@ ERROR_LIMIT = 5  # seconds it still has after its first error: that ends the fun
 TURN_LIMIT = 60  # seconds to wait for another setup, edit or sync of the same game
 PICTURE_LIMIT = 120  # seconds for a picture, which takes about 5
 GODOT_NAMES = ("project.godot", "export_presets.cfg", "override.cfg")  # with GODOT_ENDINGS: what only Godot writes (C24).
-GODOT_ENDINGS = (".tscn", ".scn", ".tres", ".res", ".import", ".uid")  # Keep in step with hooks/protect_tests.py.
+GODOT_ENDINGS = (".tscn", ".scn", ".tres", ".res", ".lmbake", ".import", ".uid")  # Keep in step with hooks/protect_tests.py.
 WRITTEN = (".uid", ".import")  # what Godot puts beside a script and beside a picture or a sound
 SETUP = Path(__file__).resolve().parent / "godot_setup.gd"
 FILES = Path(__file__).resolve().parent / "godot_files.gd"
@@ -576,9 +576,9 @@ def foreign(godot, game, made):
     with the place. `made` is a prepared copy of the game. It is afterwards as it was before.
 
     Godot loads each of them and saves it where it lies. Seen with 4.8.0 and scenes and resources of every kind that it
-    can make: what it wrote comes out the same, but for what `_odd_line` leaves out. Not looked at: .scn and .res files,
-    which come out differently the first time; export_presets.cfg and override.cfg, which Godot does not write when it
-    saves a project; and addons/, which holds what somebody else has made, maybe with another Godot.
+    can make: what it wrote comes out the same, but for what `_odd_line` leaves out. Not looked at: .scn, .res and .lmbake
+    files, which come out differently the first time; export_presets.cfg and override.cfg, which Godot does not write when
+    it saves a project; and addons/, which holds what somebody else has made, maybe with another Godot.
     """
     made = Path(made)
     if (made / "project.binary").exists():
@@ -841,7 +841,7 @@ def _change(godot, made, script, arguments, report):
     changed = _differ(there, everything())
     others = [name for name in changed if not of_godot(name)]
     if others:
-        raise Problem(f"{script} also changed {_few(others)}. An edit is for the files that only Godot writes; "
+        raise Problem(f"{script} also changed {_few(others)}. An edit is for the files that only Godot writes, such as .tscn and .tres; "
                       "the others you change yourself")
     if not changed:
         raise Problem(f"{script} came to its end and changed nothing. Did it save, with ResourceSaver.save() or ProjectSettings.save()?")
