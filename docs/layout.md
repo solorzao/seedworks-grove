@@ -95,7 +95,6 @@ tools/
   map_schema.py              the shape of both maps, and what check C28 reports
   studio_view.py             everything the dashboard shows, read from the games and the log; writes nothing
   demo_studio.py             makes a pretend studio, to look at the dashboard
-  demo_events.py             writes pretend events
   cloud_setup.sh             gives a computer in the cloud .NET and Godot. A person pastes it there (README.md)
 ```
 

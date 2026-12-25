@@ -76,7 +76,7 @@ ASKED = hook_tests.OtherToolsBrokenTests.ASKED  # hook -> (the call it is told o
 RECORD = "emit_event.py"  # writes down what happened, and never stops anything
 COMMAND = re.compile(r'cd "\$\{CLAUDE_PROJECT_DIR\}"; python hooks/([a-z_]+\.py)(; exit 0)?')
 # These write wherever --out says, and are for somebody who looks around once.
-ASKED_ABOUT = ("tools/demo_events.py", "tools/demo_studio.py")
+ASKED_ABOUT = ("tools/demo_studio.py",)
 
 
 def no_double_keys(pairs):

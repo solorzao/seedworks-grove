@@ -1,4 +1,4 @@
-"""Tests for dashboard/server.py and tools/demo_events.py (C16, C19). Temp dirs only."""
+"""Tests for dashboard/server.py (C16, C19). Temp dirs only."""
 import http.client
 import io
 import json
@@ -15,7 +15,6 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "dashboard"))
 import studio_events as se  # noqa: E402
 import server  # noqa: E402
-import demo_events  # noqa: E402
 
 
 class ServerCase(unittest.TestCase):
@@ -75,8 +74,15 @@ class TestGet(ServerCase):
         s = json.loads(b)
         self.assertEqual(s["projects"], {})
 
-    def test_state_with_demo(self):
-        demo_events.main(["--out", str(self.log)])
+    def test_state_of_a_game_on_its_way(self):
+        se.emit("project.created", "made", project="pong-zero")
+        se.emit("gate.requested", "need", project="pong-zero", status="waiting", data={"gate": "concept"})
+        se.emit("gate.decided", "yes", project="pong-zero", actor="human", data={"gate": "concept", "decision": "approve"})
+        se.emit("check.run", "C9 fail", project="pong-zero", control="C9", status="fail")
+        se.emit("check.run", "C9 pass", project="pong-zero", control="C9", status="pass")
+        se.emit("control.blocked", "no", project="pong-zero", actor="builder", control="C2", status="blocked")
+        se.emit("agent.started", "at work", project="pong-zero", actor="builder", data={"agent_id": "a1"})
+        se.emit("gate.requested", "need", project="pong-zero", status="waiting", data={"gate": "slice"})
         s = json.loads(self.req("GET", "/api/state")[2])
         p = s["projects"]["pong-zero"]
         self.assertEqual(p["gates"]["concept"], "approved")
@@ -205,21 +211,6 @@ class TestRefusedPostReadsTheBody(unittest.TestCase):
             self.assertEqual([e["type"] for e in se.read_events()], ["gate.requested"])
             self.assertEqual(self.post("/api/gate", body=body), (200, len(body), False))
             self.assertEqual(self.post("/api/gate", body=b"{not json")[:2], (400, 9))
-
-
-class TestDemo(unittest.TestCase):
-    def test_out_required_and_content(self):
-        with self.assertRaises(SystemExit):
-            demo_events.main([])
-        with tempfile.TemporaryDirectory() as d:
-            out = Path(d) / "x" / "demo.jsonl"
-            demo_events.main(["--out", str(out)])
-            ev = se.read_events(out)
-            self.assertGreaterEqual(len(ev), 38)
-            types = {e["type"] for e in ev}
-            for t in ("project.created", "gate.requested", "gate.decided", "check.run",
-                      "control.blocked", "bug.reported", "bug.fixed", "ticket.moved"):
-                self.assertIn(t, types)
 
 
 if __name__ == "__main__":
