@@ -71,6 +71,7 @@ NUMBERS = (
     (CONTROLS, r"; (\d+) when that cannot be read", "hooks/budget_guard.py", r"(?m)^DEFAULT_BUDGET = (\d+)$"),
     (LAYOUT, r"its first (\d+) characters", "hooks/emit_event.py", r"(?m)^COMMAND_SHOWN = (\d+)\b"),
     (SEAMS, r"starts Godot (\d+) times in each", "tools/godot_run.py", r'"--times", type=int, default=(\d+)'),
+    (SEAMS, r"machine of GitHub's does (\d+) of each", ".github/workflows/windows.yml", r"crashes templates/godot-game --times (\d+)"),
 )
 NOT_OURS = ("git", "claude", "cat", "sed", "tee")  # programs that the documents name and the studio does not hold
 STUDIO_FOLDERS = ("tools/", "hooks/", "dashboard/", "catalog/", "templates/", "tests/", "docs/", ".claude/")

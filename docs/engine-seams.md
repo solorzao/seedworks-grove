@@ -95,9 +95,11 @@ was written and tested for C# 9.
 Moving to another version means: change it in `studio.json` and in the three places that C7
 compares, run every check, and run `python tools/godot_run.py crashes templates/godot-game`.
 
-`crashes` starts Godot 30 times in each of four ways. On Linux, on 2026-12-25, all 120 starts were
-sound. Both open reports below name Windows 11. A Windows machine of GitHub's runs the same after a push to
-`main` (`.github/workflows/windows.yml`); what it shows belongs here.
+`crashes` starts Godot 30 times in each of four ways: the boot test, a long run while .NET cleans up its
+memory, an import as the checks do it, and an import with the C# project in place, which the studio never
+does (fault 1). On Linux, on 2026-12-25, all 120 starts were sound. Both open reports below name Windows 11.
+A Windows machine of GitHub's does 10 of each after a push to `main` (`.github/workflows/windows.yml`); what
+it shows belongs here.
 
 **1. The editor mode can crash on Windows when it finds a C# project**
 ([126525](https://github.com/godotengine/godot/issues/126525), open). An import uses the editor mode.
@@ -146,5 +148,5 @@ exported by hand, on Linux, on 2026-12-25:
 ## Not here yet
 
 - The studio in use on Windows. Everything above was seen on Linux.
-- A finished program to give to other people. Nothing here makes one yet.
+- A finished program to give to other people (see above).
 - The approved one-page design. It is on the owner's computer and has to be added from there.
