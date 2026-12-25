@@ -85,6 +85,9 @@ class TestPageFile(unittest.TestCase):
         # and Tab leads from the tabs to the beginning of the sheet, where the browser itself would show its middle
         self.assertIn('if (rolls() === drawer && e.relatedTarget && e.target.matches("section:not(:active)")) '
                       'e.target.scrollIntoView({ block: "start", behavior: "instant" });', self.page)
+        # and the ring of the keys goes round what is in sight: round the sheet only its two sides would be seen
+        self.assertIn("  .drawer-all:has(> section:focus-visible) { outline: none; }", small)
+        self.assertIn("  #drawer:has(> .drawer-all > section:focus-visible) { outline: 3px solid ", small)
 
     def test_in_a_narrow_window_the_drawer_is_as_wide_as_the_page(self):
         """100vw is the scroll bar of the page too. Firefox cut that much off the beginning of every line."""
@@ -207,10 +210,13 @@ class TestPageFile(unittest.TestCase):
 
     def test_tab_leads_to_the_beginning_of_the_brief(self):
         """There may be no room for all of it, and the browser itself would show its middle. Somebody who comes back from another
-        window finds the page where it was: the focus comes from no other node then."""
+        window finds the page where it was: the focus comes from no other node then. The same for the table on the path: its
+        middle has no names over the columns."""
+        self.assertIn('if ((first || e.relatedTarget) && !box.matches(":active")) box.scrollIntoView('
+                      '{ block: box.getBoundingClientRect().top < 0 ? "start" : "nearest", behavior: "instant" }); first = false; });', self.made("fromItsTop"))
         card = self.made("gateCard")
-        self.assertIn('if ((first || e.relatedTarget) && !paper.matches(":active")) paper.scrollIntoView('
-                      '{ block: paper.getBoundingClientRect().top < 0 ? "start" : "nearest", behavior: "instant" }); first = false; });', card)
+        self.assertIn("\n  fromItsTop(paper);\n", card)
+        self.assertIn('fromItsTop(results(x.table, "now/" + id))', self.made("experimentCard"))
         # a gate without a brief: there the note is the first one, and it must not lie under the foot
         self.assertIn('if ((first || e.relatedTarget) && !note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); first = false; });', card)
         self.assertEqual(card.count("let first = true;"), 1)
@@ -241,10 +247,14 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('"said bad undecided", "This changed while you were reading.', self.page)  # gone once it is decided
 
     def test_what_cannot_be_taken_back_is_asked_once_more(self):
-        """A stopped game and a closed request do not come back. The question has the focus on its "No, go back"."""
+        """A stopped game and a closed request do not come back. The question has the focus on its "No, go back". Whoever hears
+        the page was told only those two words, and in a small window the question stood above what was seen."""
         for key, back in (("gate/kill", "gate/back"), ("request/reject", "request/back")):
             asked = self.page.split('"%s", ' % key)[1][:1200]
-            self.assertIn('focusOn(byKey("%s"), true);' % back, asked)
+            self.assertRegex(asked, r'\n +askTwice\(row, "[^\n]+",\n +writer\("btn stop", [^\n]+\n +button\("link", "%s", ' % back)
+        twice = self.made("askTwice")
+        self.assertIn('no.setAttribute("aria-description", question);', twice)
+        self.assertTrue(twice.endswith("\n  focusOn(no);\n  intoView(row);"), twice)
 
     def test_a_card_that_was_opened_is_not_changed_under_the_hand(self):
         """The open card stays as it was read, and says so when the server has something new."""
@@ -430,6 +440,8 @@ class TestPageFile(unittest.TestCase):
         waiting = self.section("waiting")
         self.assertIn('d.end && (d.all || !hidden.some((s) => !s.quiet)) ? line("end", ', waiting)
         self.assertIn("hidden = list.filter((s) => !some.includes(s) && (just || s.key !== open));", waiting)  # the open card is there to be read, wherever it stands
+        # and with the keys what comes in is seen: the button stands below it, and in a small window only its word changed
+        self.assertIn('if (d.all) backInView(byKey("all/waiting")); else focusOn(byKey(hidden[0].key), !e.detail);', waiting)
 
     def test_the_biggest_words_say_what_the_persons_move_is(self):
         """They said that nothing needs a yes or no while a ticket, a plan or a playtest waited."""
@@ -446,7 +458,8 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('if (one) return { head: "It is your move", line: [one, two ? [" ", two] : "", more ? " There is more below." : ""] };', standing)
         self.assertLess(standing.index("if (one) return"), standing.index('"Nothing to do for now"'))
         # the same for whoever hears the page, and for the game that is open at the start
-        self.assertIn('moves().some((m) => !m.quiet) ? "It is your move." : ', self.made("readOut"))
+        self.assertIn('words = asText(standing().head) + ".";', self.made("readOut"))
+        self.assertIn('if (said !== null && said !== words) byId("live").textContent = words;', self.made("readOut"))
         self.assertIn("|| moves().filter((m) => !m.quiet).map((m) => gameOf(m.slug))[0]", self.made("choose"))
 
     def test_the_grove_says_what_waits_in_a_game(self):
@@ -1082,8 +1095,7 @@ class TestPageFile(unittest.TestCase):
     def test_what_cannot_be_read_is_not_called_nothing(self):
         # As above, held as lines: what cannot be read may be the very thing that waits, and a list of games that
         # cannot be read for a moment does not take the person to another game.
-        for line in ('unsureOf().length ? "Something may be waiting for you." : "Nothing is waiting for you.";',
-                     'if (unsure.length) return { head: "Something may be waiting for you", ',
+        for line in ('if (unsure.length) return { head: "Something may be waiting for you", ',
                      "if (slugs.length && !slugs.includes(first)) first = ",
                      "const unknown = () => listBroken() || unsureOf().length > 0;",
                      "if (just || away() || unknown() || !studio.games.length) return null;"):  # and the path does not end with "You are done"

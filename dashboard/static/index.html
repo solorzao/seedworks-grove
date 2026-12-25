@@ -644,6 +644,8 @@ dd { overflow-wrap: anywhere; }
   .paper { max-height: none; }
   #drawer { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }  /* as a whole, and .drawer-all in it does not: see rolls */
   .drawer-all { flex: 1 0 auto; overflow: visible; }  /* fills it, or a click under a short tab would lie beside the drawer and close it */
+  .drawer-all:has(> section:focus-visible) { outline: none; }  /* it is longer than the window here: the ring goes round the drawer */
+  #drawer:has(> .drawer-all > section:focus-visible) { outline: 3px solid var(--agent); outline-offset: -5px; }
 }
 
 /* ==== smaller windows ==== */
@@ -968,6 +970,14 @@ function fitMore(box) {
     more.hidden = text.classList.contains("clamp") && text.clientHeight > 0 && text.scrollHeight <= text.clientHeight + 1;
   }
 }
+/* Tab shows all of such a box, or its beginning when there is no room for all of it: the browser itself would show its middle
+   then, and Firefox leaves a part of it under the foot. The focus comes from another node, or it is the first on the page. Else
+   the person only comes back from another window, and nothing moves. */
+function fromItsTop(box) {
+  let first = true;
+  box.addEventListener("focus", (e) => { if ((first || e.relatedTarget) && !box.matches(":active")) box.scrollIntoView({ block: box.getBoundingClientRect().top < 0 ? "start" : "nearest", behavior: "instant" }); first = false; });
+  return box;
+}
 /* Folding a long text or list again can leave its button above the window. Then it is brought back. */
 function backInView(node) { if (node.getBoundingClientRect().top < sight().top()) node.scrollIntoView({ block: "center", behavior: "instant" }); }
 /* The first `most` of a list, and a button for the rest. The button stands below them all then, so the focus
@@ -1069,7 +1079,7 @@ let selected = null;   // the slug of the game that is chosen
 let first = null;      // that slug while the address names no game
 let tab = null;        // the tab of the drawer, or null while it is shut
 let live = false;      // did the last poll work?
-let said = null;       // the waiting count last read out
+let said = null;       // the biggest words as they were last read out
 
 const gameOf = (slug) => studio.games.find((g) => g.slug === slug) || null;
 const stateOf = (slug) => has(studio.game, slug) ? studio.game[slug] : null;
@@ -1386,11 +1396,12 @@ function showConnection(trouble, again) {
   box.replaceChildren(live ? icon("i-check") : icon("i-warn", 16), words);
   keep(PAGE, place);  // these words stand above the page, and can need more lines
 }
+/* Whoever hears the page is told when its biggest words change, and in the same words. */
 function readOut() {
-  const n = studio.waiting.length;
+  const n = studio.waiting.length, words = asText(standing().head) + ".";
   document.title = (n ? "(" + n + ") " : "") + "Seedworks Grove";
-  if (said !== null && said !== n) byId("live").textContent = n ? plural(n, "thing") + (n === 1 ? " waits for you." : " wait for you.") : listBroken() ? "What waits for you cannot be shown." : moves().some((m) => !m.quiet) ? "It is your move." : unsureOf().length ? "Something may be waiting for you." : "Nothing is waiting for you.";
-  said = n;
+  if (said !== null && said !== words) byId("live").textContent = words;
+  said = words;
 }
 
 /* The favicon is the mark, so there is one copy of it. */
@@ -1656,6 +1667,15 @@ function unchanged(find, shown, again) {
   return false;
 }
 /* A button that decides. It works only while the server answers: see syncWrites. The mouse has to wait a second: see button. */
+/* What cannot be taken back is asked once more, where the buttons were. The focus goes on to "No, go back" and takes the
+   question along for whoever hears the page. In a small window the question comes into view with it. */
+function askTwice(row, question, yes, no) {
+  no.setAttribute("aria-description", question);
+  row.replaceChildren(el("b", "", question), yes, no);
+  syncWrites();
+  focusOn(no);
+  intoView(row);
+}
 function writer(cls, key, label, onClick) { const b = button(cls, key, onClick, label); b.dataset.write = ""; return b; }
 const meaning = (b, text) => { b.classList.add("two"); b.append(el("small", "", text)); return b; };  // what a button's word stands for, under it
 const part = (title, ...kids) => el("section", "", el("h3", "", title), ...kids);
@@ -1767,11 +1787,8 @@ function gateCard({ w, shows }) {
   paper.tabIndex = 0;
   paper.setAttribute("role", "region");
   paper.setAttribute("aria-label", "The gate brief");
-  /* Tab shows all of it, or its beginning when there is no room for all of it: the browser itself would show its middle then,
-     and Firefox leaves a part of it under the foot. The focus comes from another node, or it is the first on the page. Else
-     the person only comes back from another window, and nothing moves. */
+  fromItsTop(paper);
   let first = true;
-  paper.addEventListener("focus", (e) => { if ((first || e.relatedTarget) && !paper.matches(":active")) paper.scrollIntoView({ block: paper.getBoundingClientRect().top < 0 ? "start" : "nearest", behavior: "instant" }); first = false; });
   const note = el("textarea"), full = el("small", "", "It is full."), filled = () => { full.hidden = note.value.length < note.maxLength; };  // the browser cuts what is longer, and says nothing
   note.id = "note";
   note.key = noteKey(slug, gate);
@@ -1793,11 +1810,9 @@ function gateCard({ w, shows }) {
     meaning(writer("btn" + (clear ? " yes" : ""), "gate/approve", "Approve", () => decide("approve")), "Stage " + n + " is done"),
     meaning(writer("btn", "gate/reject", "Reject", () => decide("reject")), "It is not done yet"),
     writer("link alone", "gate/kill", "Stop the game", () => {
-      row.replaceChildren(el("b", "", "Are you sure? This stops the whole game. It goes no further, and nothing is deleted."),
+      askTwice(row, "Are you sure? This stops the whole game. It goes no further, and nothing is deleted.",
         writer("btn stop", "gate/sure", "Yes, stop the game", () => decide("kill")),
         button("link", "gate/back", () => { ask(); syncWrites(); if (!focusOn(byKey("gate/kill"), true)) focusOn(byId("now-h"), true); }, "No, go back"));
-      syncWrites();
-      focusOn(byKey("gate/back"), true);
     }));
   ask();
   const against = el("ul", "weigh", facts.map(([ok, words]) => tick(ok, words)), tick(null, "Is it fun? You say"));
@@ -1883,11 +1898,9 @@ function decideRequest(slug, r, find, shown, again, where) {
   const ask = () => row.replaceChildren(...[r.ready ? null : el("p", "soft small", "It can be approved once nothing is missing."),
     r.ready ? meaning(writer("btn yes", "request/approve", "Approve", () => decide("approve")), "It becomes tickets") : null,
     meaning(writer("btn", "request/reject", "Reject", () => {
-      row.replaceChildren(el("b", "", "Close " + id + " for good? It cannot be opened again. You can ask for the same thing in a new request."),
+      askTwice(row, "Close " + id + " for good? It cannot be opened again. You can ask for the same thing in a new request.",
         writer("btn stop", "request/sure", "Yes, close it", () => decide("reject")),
         button("link", "request/back", () => { ask(); syncWrites(); if (!focusOn(byKey("request/reject"), true)) focusOn(where().querySelector("h2"), true); }, "No, go back"));
-      syncWrites();
-      focusOn(byKey("request/back"), true);
     }), "It is closed for good")].filter(Boolean));
   ask();
   return row;
@@ -1958,7 +1971,7 @@ function experimentCard({ w }) {
     el("div", "now-body",
       some ? el("div", "wide", part("Play each one", el("ol", "versions", x.shortlist.map((v) => el("li", "", version(v),
         command(...withFolder("/playtest", slug, "experiment " + id + " " + v), "Copy " + v)))), el("p", "soft small f", "One at a time. " + pasteIt() + " A small yellow tag in the corner of the game says which version you are playing."))) : null,
-      el("div", "wide", x.table ? part("The numbers", results(x.table, "now/" + id)) : null),
+      el("div", "wide", x.table ? part("The numbers", fromItsTop(results(x.table, "now/" + id))) : null),
       el("div", "col", seenBox("Checked", "", [tick(true, "A small script played each version by itself, always for the same time. The numbers are averages for that whole time, and many rounds can fit into it.")], [tick(null, el("b", "", "What feels better."), " No number can say that. You can.")]))),
     foot(el("div", "decide", part(some ? "Then say which one you pick" : "Say which ones to play", command("/experiment " + id,
       pasteIt() + (some ? " Name the version you pick, or none, and one line of why. " : " It asks which versions you want to play. ") + nameIt(slug)))), null, " still")];
@@ -2316,10 +2329,10 @@ section("waiting", () => {
   if (just) lines.splice(just.at, 0, doneLine(items > 0));
   else if (d.stays) { const card = onTime(drawnLine(open)); lines.splice(held.at, 0, b ? aside(card, b, items > 0) : card); }
   put(trail, [...past.map((p, i) => line("past/" + i, "past", p.head + when(p.ts), icon("i-check", 24), el("p", "f clamp", el("b", "", p.head, "."), " ", own(short(p.game)), when(p.ts) ? ", " + when(p.ts) : "", p.about ? [". ", own(p.about)] : null))), ...lines,
-    hidden.length ? line("more", "more", String(d.all) + list.length, icon("i-dots", 24), button("link", "all/waiting", () => {
+    hidden.length ? line("more", "more", String(d.all) + list.length, icon("i-dots", 24), button("link", "all/waiting", (e) => {
       d.all ? opened.delete("waiting") : opened.add("waiting");
       redraw("waiting");
-      if (d.all) backInView(byKey("all/waiting")); else focusOn(byKey(hidden[0].key));
+      if (d.all) backInView(byKey("all/waiting")); else focusOn(byKey(hidden[0].key), !e.detail);  // as in upTo: in a small window what came in stands above it
     }, d.all ? "Show fewer" : "Show all " + list.length)) : null,
     unsaved ? line("unsaved", "past save", d.unsaved + "/" + d.out, icon("i-note", 24), el("p", "", el("b", "", unsaved[0]), " ", unsaved[1], " ", unsaved[2])) : null,
     d.end && (d.all || !hidden.some((s) => !s.quiet)) ? line("end", "end", JSON.stringify([d.end, list.length]), icon("i-check", 26), el("p", "", el("b", "", d.end[0]), d.end[1]),
