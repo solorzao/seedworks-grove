@@ -101,6 +101,27 @@ class AskerTests(Base):
         self.assertEqual(self.ask(tool="Read", file_path=str(self.game / "a.cs")).project, "demo")  # no copy at all: whose folder it is
         self.assertEqual(self.ask(cwd=self.game / "docs", command="ls").project, "demo")
 
+    def test_a_command_says_which_game_an_agent_without_a_ticket_is_at_work_on(self):
+        """The tech lead wrote a plan for minutes with `cat games/pong/...`, in the studio's folder. The log had it at work on nothing, and
+        the page went on asking the person for that plan."""
+        (self.root / "studio.json").write_text(json.dumps({"projects": [
+            {"slug": "pong", "path": "games/pong"}, {"slug": "pong-2", "path": "games/pong-2"}, {"slug": "far", "path": "D:/my games/far"},
+            {"slug": "no-path"}, "nonsense", {"slug": "empty", "path": ""}]}), encoding="utf-8")
+        for command, game in (
+                ("ls . games/pong games/pong/docs; cat games/pong/docs/{concept,design}.md", "pong"), ("cd /x/studio/games/pong; cat Assets/Sim/World.cs", "pong"),
+                (r'type C:\x\Games\Pong\game.json', "pong"), ('python tools/ticket.py new --project-dir "games/pong" --title "x"', "pong"),
+                ("cat games/pong-2/README.md", "pong-2"), ('python tools/checks.py "D:/my games/far" --godot', "far"),
+                (r'cd "D:\my games\far" && git status', "far"),
+                ("cat docs/engine-seams.md", "studio"), ("diff games/pong/a games/pong-2/a", "studio"), ("ls mygames/pong games/pong.old games/pong_", "studio")):
+            with self.subTest(command):
+                self.assertEqual([self.ask(agent, command=command).project for agent in ("tech-lead", None)], [game, game])
+        self.assertEqual(self.ask("tech-lead", cwd=self.game, command="cat ../../studio/games/pong/game.json").project, "pong")  # more than the folder
+        self.assertEqual(self.ask("tech-lead", project="far", command="ls games/pong").project, "far")
+        who = self.ask("builder", ticket="T-0001", command="ls games/pong")  # what a rule goes by stays as it was
+        self.assertEqual((who.ticket, who.project), ("T-0001", "studio"))
+        who = self.ask("qa", command="cat games/pong-2/a games/.worktrees/pong-T-0001/games/pong/a")
+        self.assertEqual((who.ticket, who.project), ("T-0001", "pong"))
+
     def test_windows_does_not_mind_capitals_in_the_name_of_a_copy(self):
         for text in (r"c:\grove\games\.worktrees\pong-t-0007\games\pong\a.cs", r"C:\GROVE\GAMES\.WORKTREES\pong-T-0007", "/x/.Worktrees/pong-t-0007"):
             self.assertEqual(fc.copy_of(text), ("pong", "T-0007"))

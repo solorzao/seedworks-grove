@@ -338,7 +338,7 @@ def asker(payload):
     long as the agent lives. Only a call that went through counts (PostToolUse: hooks/emit_event.py asks then): a slip that
     a guard refused, or a command that failed over a mistyped number, would shut the agent out of its own copy for good.
 
-    project: STUDIO_PROJECT, else the game of that ticket, else what project_slug says.
+    project: STUDIO_PROJECT, else the game of that ticket, else the one that the command names, else what project_slug says.
 
     hooks/shell_guard.py reads what a shell command does and adds it to the payload: "writes", a list of files, which count like
     the file that an edit tool names, and "tickets", a list of (game's folder, ticket) for which it runs one of the two tools.
@@ -363,12 +363,32 @@ def asker(payload):
         calls.insert(0, _Call(kept["project"], kept["ticket"], True, True))
     ticket = _as_ticket(os.environ.get("STUDIO_TICKET")) or (calls[0].ticket if calls else None)
     game = next((_as_listed(call.project) for call in calls if call.project and call.ticket == ticket), None)
-    project = (os.environ.get("STUDIO_PROJECT") or "").strip() or game or project_slug(path or cwd)
+    named = None if ticket else _game_named(_dict(payload.get("tool_input")).get("command"))
+    project = (os.environ.get("STUDIO_PROJECT") or "").strip() or game or named or project_slug(path or cwd)
     return Asker(role, ticket, project, agent_id, agent_type, _text(payload.get("session_id")))
 
 
 def _text(value):
     return value if isinstance(value, str) and value else None
+
+
+def _dict(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _game_named(command):
+    """The slug of the one game of studio.json whose folder a command names, else None.
+
+    An agent's commands run in the studio's folder, and it reads with `cat games/pong/docs/design.md`. While it has no ticket
+    nothing else says which game it is at work on: the page said "ask for the plan" while the tech lead was writing it.
+    """
+    projects, found = load_studio_json().get("projects") if _text(command) else None, set()
+    for game in projects if isinstance(projects, list) else ():
+        folder, slug = (_text(_dict(game).get(key)) for key in ("path", "slug"))
+        folder = re.escape((folder or "").replace("\\", "/").rstrip("/"))
+        if slug and folder and re.search(r"(?<![\w.-])%s(?![\w.-])" % folder, command.replace("\\", "/"), re.I):
+            found.add(slug)
+    return found.pop() if len(found) == 1 else None
 
 
 # A ticket that a call has to do with. keep: the agent that makes the call keeps it, once the call has gone through.
