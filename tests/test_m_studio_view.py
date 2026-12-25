@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -149,7 +149,7 @@ class TestGames(ViewBase):
     def test_an_empty_studio(self):
         self.list_games()
         got = self.build()
-        self.assertEqual((got["games"], got["game"], got["waiting"], got["recent"]), ([], {}, [], []))
+        self.assertEqual((got["games"], got["game"], got["waiting"], got["working"], got["recent"]), ([], {}, [], [], []))
         # the folder is the one with the commands in it, for Claude Code, and not the one with the games
         self.assertEqual(got["studio"], {"name": "Test Studio", "folder": str(REPO), "problems": []})
         self.assertTrue((REPO / ".claude" / "commands").is_dir())
@@ -246,11 +246,21 @@ class TestGames(ViewBase):
         self.emit("note", "the first line of a new log")
         got = self.build()
         self.assertIn("The event log does not say when this game was made", got["game"]["demo"]["problems"][0])
-        self.assertIn("project.created line in front of all its other lines, never behind them", got["game"]["demo"]["problems"][0])
+        self.assertIn("a project.created line, with a time (ts) before that of all its other lines", got["game"]["demo"]["problems"][0])
         self.assertEqual((got["games"][0]["stage_now"], got["games"][0]["unsure"]), ("concept", True))
         self.emit("project.created")
         got = self.build()
         self.assertEqual((got["game"]["demo"]["problems"], got["games"][0]["unsure"]), ([], False))
+
+    def test_a_created_line_that_is_put_in_by_hand_counts_from_its_time_on(self):
+        """The log is read in the order of time, so it does not matter that the line stands behind the others."""
+        self.gate("concept", "approve")
+        first = self.log()[0]
+        for ts, stage in (("2020-01-01T00:00:00Z", "slice"), ("2999-01-01T00:00:00Z", "concept")):
+            with open(self.events, "a", encoding="utf-8") as log:
+                log.write(json.dumps(dict(first, ts=ts, type="project.created", data={})) + "\n")
+            demo = self.demo()
+            self.assertEqual((demo["stage_now"], demo["problems"]), (stage, []))
 
     def test_a_line_of_the_log_that_cannot_be_read_is_said(self):
         self.gate("concept")
@@ -259,8 +269,12 @@ class TestGames(ViewBase):
         self.events.write_bytes(asked + b"\n" + decided[:90] + b"\n\n")
         got = self.build()
         self.assertEqual((got["game"]["demo"]["stage_now"], len(got["waiting"])), ("concept", 1))  # asked again: so it is said why
-        self.assertEqual(len(got["studio"]["problems"]), 1)
-        self.assertIn("1 line of the event log cannot be read", got["studio"]["problems"][0])
+        said = "%d line%s of the event log cannot be read, so what was written there is missing on this page (%s)"
+        self.assertEqual(got["studio"]["problems"], [said % (1, "", self.events)])
+        trace = self.tmp / "trace.jsonl"
+        trace.write_bytes(decided[:90] + b"\n")
+        with mock.patch.dict(os.environ, STUDIO_TRACE=str(trace)):
+            self.assertEqual(self.build()["studio"]["problems"], [said % (2, "s", "%s and %s" % (self.events, trace))])
 
     def test_two_builders_in_two_games_are_told_apart(self):
         self.emit("agent.started", actor="builder", ticket="T-0001")
@@ -308,6 +322,135 @@ class TestGames(ViewBase):
     def test_a_slug_that_differs_from_game_json_is_said(self):
         self.set_game_json(slug="other-name")
         self.assertIn("game.json says the slug is other-name, but studio.json says demo", " ".join(self.demo()["problems"]))
+
+
+class TestWorking(ViewBase):
+    """`working` has one entry for each agent, where `agents` has one for each role. The lines are as hooks/emit_event.py writes them."""
+
+    def line(self, kind, actor, summary, project="demo", ticket=None, hours=0.0, **data):
+        """A line of the log from so many hours ago."""
+        ts = (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        with open(self.events, "a", encoding="utf-8") as log:
+            log.write(json.dumps({"ts": ts, "project": project, "actor": actor, "type": kind, "ticket": ticket, "control": None,
+                                  "status": "info", "summary": summary, "data": data}) + "\n")
+        return ts
+
+    def starts(self, agent, role="builder", **more):
+        """As SubagentStart is written down: the hook runs in the studio's folder, and no ticket is named yet."""
+        return self.line("agent.started", role, "SubagentStart", project="studio", hook_event="SubagentStart",
+                         session_id="s1", agent_id=agent, agent_type=role, **more)
+
+    def calls(self, agent, summary="Edit World.cs", role="builder", **more):
+        return self.line("tool.used", role, summary, session_id="s1", agent_id=agent, agent_type=role, **more)
+
+    def stops(self, agent, role="builder", **more):
+        return self.line("agent.stopped", role, "SubagentStop", hook_event="SubagentStop", session_id="s1", agent_id=agent,
+                         agent_type=role, **more)
+
+    def working(self, *fields):
+        got = self.build()["working"]
+        self.assertTrue(all(list(w) == ["role", "project", "ticket", "agent_id", "since", "summary"] for w in got))
+        self.assertTrue(all(isinstance(v, str) for w in got for v in w.values()))
+        return [tuple(w[f] for f in fields) if len(fields) > 1 else w[fields[0]] for w in got]
+
+    def test_two_builders_on_two_tickets_are_two(self):
+        began = [self.starts("a1"), self.starts("a2")]
+        self.assertEqual(self.working("role", "project", "ticket", "agent_id", "summary"),  # nothing says yet what they work on
+                         [("builder", "studio", "", "a1", ""), ("builder", "studio", "", "a2", "")])
+        self.calls("a2", ticket="T-0002")
+        self.calls("a1", ticket="T-0001")
+        self.calls("a2", "Bash", project="studio")  # a call that names neither takes nothing away
+        self.assertEqual(self.working("project", "ticket", "agent_id", "since", "summary"),
+                         [("demo", "T-0001", "a1", began[0], "Edit World.cs"), ("demo", "T-0002", "a2", began[1], "Bash")])
+        self.stops("a2", ticket="T-0002")
+        self.assertEqual(self.working("agent_id"), ["a1"])
+        self.assertEqual(self.build()["agents"]["builder"]["status"], "idle")  # one entry for each role: the last word of any builder
+        self.stops("a1")
+        self.assertEqual(self.working("agent_id"), [])
+
+    def test_the_last_ticket_that_is_named_counts(self):
+        self.starts("a1", role="reviewer")
+        for tid in ("T-0001", "T-0002"):
+            self.calls("a1", role="reviewer", ticket=tid)
+        self.assertEqual(self.working("role", "ticket"), [("reviewer", "T-0002")])
+
+    def test_the_number_of_a_ticket_goes_with_its_game(self):
+        """A session with a STUDIO_ROLE that looks at another game says no ticket there."""
+        def reads(project, ticket=None):
+            self.line("tool.used", "builder", "Read spec.md", project=project, ticket=ticket, session_id="s2")
+            return self.working("project", "ticket")
+        self.assertEqual([reads("demo", "T-0001"), reads("demo"), reads("studio"), reads("other"), reads("demo")],
+                         [[("demo", "T-0001")]] * 3 + [[("other", "")], [("demo", "")]])
+
+    def test_a_line_that_no_hook_wrote_is_nobody_at_work(self):
+        """`studio_events.py emit --type agent.started` still writes one. It names no agent, so nothing could end it but the hours."""
+        self.line("agent.started", "builder", "builder: start T-0001", ticket="T-0001")
+        self.assertEqual((self.working("role"), self.build()["agents"]["builder"]["status"]), ([], "working"))
+
+    def test_a_session_with_a_role_of_its_own_works_from_its_first_call_to_the_end_of_its_turn(self):
+        """STUDIO_ROLE=builder in a second terminal: the hooks know the session, and there is no agent."""
+        mine = dict(session_id="s2")
+        first = self.line("tool.used", "builder", "Read World.cs", ticket="T-0003", **mine)
+        self.line("tool.used", "builder", "Edit World.cs", ticket="T-0003", **mine)
+        self.calls("a1", ticket="T-0001")
+        self.line("tool.used", "qa", "Read World.cs", agent_id="a3", **mine)
+        self.line("agent.stopped", "qa", "SubagentStop", hook_event="SubagentStop", agent_id="a3", **mine)  # an agent of that session
+        self.assertEqual(self.working("ticket", "agent_id", "since")[0], ("T-0003", "", first))
+        self.line("agent.stopped", "builder", "Stop", ticket="T-0003", hook_event="Stop", **mine)
+        self.assertEqual(self.working("ticket", "agent_id"), [("T-0001", "a1")])
+        again = self.line("tool.used", "builder", "Bash", ticket="T-0003", **mine)
+        self.assertEqual(self.working("ticket", "agent_id", "since")[1], ("T-0003", "", again))
+
+    def test_the_end_of_a_turn_in_the_conversation_does_not_end_its_agents(self):
+        """Stop comes while an agent that the conversation started still works."""
+        self.starts("a1")
+        self.line("tool.used", "human", "Bash", session_id="s1")
+        self.line("agent.stopped", "human", "Stop", project="studio", hook_event="Stop", session_id="s1")
+        self.assertEqual(self.working("role", "agent_id"), [("builder", "a1")])  # and the person is no agent
+
+    def test_one_that_goes_on_after_it_stopped_is_at_work_again(self):
+        self.starts("a1", hours=2)
+        self.calls("a1", ticket="T-0001", hours=1.9)
+        self.stops("a1", ticket="T-0001", hours=1)
+        again = self.calls("a1", ticket="T-0001", hours=0.5)
+        self.assertEqual(self.working("ticket", "agent_id", "since"), [("T-0001", "a1", again)])
+        anew = self.starts("a1", hours=0.1)
+        self.assertEqual(self.working("ticket", "agent_id", "since"), [("T-0001", "a1", anew)])
+
+    def test_one_whose_session_was_closed_is_gone_after_some_hours(self):
+        """It never says that it stopped. Each call is a sign of life, so a long piece of work is not cut off."""
+        began = self.starts("long", hours=9)
+        self.calls("long", ticket="T-0001", hours=0.2)
+        self.starts("closed", hours=8)
+        self.calls("closed", ticket="T-0002", hours=6.1)
+        self.starts("silent", role="qa", hours=5.9)
+        self.assertEqual(self.working("agent_id", "ticket"), [("long", "T-0001"), ("silent", "")])
+        self.assertEqual(self.working("since")[0], began)
+
+    def test_an_agent_that_is_none_of_the_studios_is_not_listed(self):
+        """The guards call it "system", and hold it to the builder's rules in the copy of a ticket."""
+        self.starts("a1", role="system")
+        self.calls("a1", role="system")
+        self.assertEqual(self.working("role"), [])
+        self.calls("a1", ticket="T-0001")
+        self.assertEqual(self.working("role", "ticket"), [("builder", "T-0001")])
+        self.stops("a1", role="system", project="studio")  # outside the copy again: the id says who it was
+        self.assertEqual(self.working("role"), [])
+
+    def test_nobody_works_on_a_game_that_was_made_again(self):
+        self.calls("a1", ticket="T-0001")
+        self.calls("a2", project="other", ticket="T-0001")
+        self.emit("project.created")
+        self.assertEqual(self.working("agent_id", "project"), [("a2", "other")])
+
+    def test_a_line_that_somebody_wrote_by_hand_does_no_harm(self):
+        with open(self.events, "a", encoding="utf-8") as log:
+            for data in ({"agent_id": 7}, {"agent_id": ["a1"], "session_id": {}}, {"agent_id": None}, {}, "a1", None):
+                log.write(json.dumps({"ts": "2999-01-01T00:00:00Z", "project": "demo", "actor": "builder", "type": "tool.used", "data": data}) + "\n")
+        self.assertEqual(self.working("agent_id"), [])
+        self.calls("a1", ["not", "text"], ticket="T-0001")
+        self.calls("a2", ticket=5)  # a ticket that is no text: such a line is passed over
+        self.assertEqual(self.working("agent_id", "ticket", "summary"), [("a1", "T-0001", '["not", "text"]')])
 
 
 class TestGates(ViewBase):
@@ -440,6 +583,17 @@ class TestTicketsAndRequests(ViewBase):
         self.call(ticket.move_ticket, self.game, "T-0001", "ready")
         self.assertEqual(self.demo()["tickets"]["list"][0]["in_copy"], "")
 
+    def test_the_copy_of_a_game_in_the_studio_holds_it_where_the_studio_has_it(self):
+        """Such a copy is one of the studio's own repository: games/.worktrees/demo-T-0001/games/demo."""
+        ticket.new_ticket(self.game, "Draw it", acceptance=["- [ ] a"], out_of_scope=["- b"])
+        home, copy = self.root / "games" / "demo", self.root / "games" / ".worktrees" / "demo-T-0001"
+        shutil.copytree(self.game, home)
+        shutil.copytree(self.game, copy / "games" / "demo")
+        self.call(ticket.move_ticket, copy / "games" / "demo", "T-0001", "ready")
+        for path in ("games/demo", str(home)):  # listed by either way to it
+            self.list_games({"slug": "demo", "path": path})
+            self.assertEqual(self.demo()["tickets"]["list"][0]["in_copy"], "ready", path)
+
     def test_a_ticket_that_lost_its_stage_line_is_said(self):
         (self.game / "tickets").mkdir(exist_ok=True)
         (self.game / "tickets" / "T-0001.md").write_text("---\nid: T-0001\n---\n", encoding="utf-8")
@@ -485,21 +639,16 @@ class TestTicketsAndRequests(ViewBase):
         said = {rid: self.cli("check", "--project-dir", str(self.game), rid)[0] == 0 for rid in got}
         self.assertEqual((got, said), ({unfinished: False, ready: True, wrong: False},) * 2)
 
-    def test_the_page_has_words_for_a_unity_setup_that_changed(self):
-        """A newer Unity or another package makes a finished draft unready, with nothing left to answer."""
-        rid = self.new("now")
-        self.fill(rid)
-        version, packages = self.game / "ProjectSettings" / "ProjectVersion.txt", self.game / "Packages" / "manifest.json"
+    def test_the_page_has_words_for_a_godot_setup_that_changed(self):
+        """A newer Godot or another renderer makes a finished draft unready, with nothing left to answer."""
         page = (REPO / "dashboard" / "static" / "index.html").read_text(encoding="utf-8")
         known = page.split("const LACKS = {")[1].split("};")[0]
-        for path, old, new, fields in ((version, "6000.3.8f1", "6000.3.99f1", ["facts", "engine"]),
-                                       (packages, '"dependencies": {', '"dependencies": {"com.unity.cinemachine": "3.1.0",', ["facts"])):
+        for change, fields in ((lambda: self.use_godot("4.9.0"), ["facts", "engine"]), (lambda: self.use_renderer("mobile"), ["facts"])):
+            rid = self.new("now")
+            self.fill(rid)
             self.assertTrue(self.demo()["requests"]["list"][0]["ready"])
-            before = path.read_text(encoding="utf-8")
-            self.assertIn(old, before)
-            path.write_text(before.replace(old, new), encoding="utf-8")
+            change()
             got = self.demo()["requests"]["list"][0]
-            path.write_text(before, encoding="utf-8")
             self.assertEqual((got["ready"], [p.split(" must ")[0] for p in got["not_ready"]]), (False, ["'%s'" % f for f in fields]))
             for field in fields:
                 self.assertRegex(known, r"\b%s: \w" % field)
@@ -521,8 +670,8 @@ class TestTicketsAndRequests(ViewBase):
 
     def test_a_broken_catalog_is_named(self):
         """Or each draft that it is judged by looks unfinished, and nothing says why."""
-        with mock.patch.object(catalog_schema, "validate_all", return_value=(3, ["unity/lighting.json: not valid JSON"])):
-            self.assertEqual(self.build()["studio"]["problems"], ["catalog unity/lighting.json: not valid JSON"])
+        with mock.patch.object(catalog_schema, "validate_all", return_value=(3, ["godot/lighting.json: not valid JSON"])):
+            self.assertEqual(self.build()["studio"]["problems"], ["catalog godot/lighting.json: not valid JSON"])
 
 
 class TestExperiments(ViewBase):
@@ -865,8 +1014,9 @@ class TestHarmless(ViewBase):
         self.emit("agent.stopped", "builder done", actor="builder")  # an agent's own words stay
         self.assertEqual([e["summary"] for e in self.demo()["recent"]], ["builder done", "kept"])
 
-    def test_the_line_of_a_tool_call_is_passed_over_without_being_parsed(self):
-        """The hook writes one for each call: nearly the whole log, which the page has read again every three seconds."""
+    def test_the_line_of_an_old_tool_call_is_passed_over_without_being_parsed(self):
+        """The hook writes one for each call: nearly the whole trace, which the page has read again every three seconds.
+        Only a call of the last hours says something: that its agent is still at work."""
         def look():
             with mock.patch.object(json, "loads", wraps=json.loads) as parsed:
                 return self.build(), parsed.call_count
@@ -875,10 +1025,12 @@ class TestHarmless(ViewBase):
         self.hook("emit_event.py", {"hook_event_name": "PostToolUse", "tool_name": "Read",
                                     "tool_input": {"file_path": str(self.game / "game.json")}})
         self.assertEqual([e["type"] for e in self.log()], ["gate.requested", "tool.used"])
-        self.assertEqual(look(), (before, parsed))
-        with open(self.events, "a", encoding="utf-8") as log:  # one in another form is parsed, and still not told
-            log.write('{"type": "tool.used", "project": "demo", "summary": "Read"}\n')
-        self.assertEqual(look(), (before, parsed + 1))
+        self.assertEqual(look(), (before, parsed + 1))  # the person's own call: it is read, and tells nothing
+        with mock.patch.object(studio_view, "LONGEST_WORK", timedelta(seconds=-5)):  # as if it were long ago
+            self.assertEqual(look(), (before, parsed))
+            with open(self.events, "a", encoding="utf-8") as log:  # one in another form is parsed, and still not told
+                log.write('{"type": "tool.used", "project": "demo", "summary": "Read"}\n')
+            self.assertEqual(look(), (before, parsed + 1))
 
     def test_the_activity_begins_with_the_newest_and_says_who_did_it(self):
         for n in range(studio_view.RECENT + 1):

@@ -101,6 +101,22 @@ class TestRequestRoute(RouteBase):
         said = self.events_of("request.approved")
         self.assertEqual([(e["project"], e["actor"]) for e in said], [("demo", "human")])
 
+    def test_the_tool_writes_to_the_same_two_logs_as_the_server(self):
+        """One log is kept in git and the other is not. With STUDIO_EVENTS alone the tool would put everything into the first."""
+        rid = self.new()
+        self.fill(rid)
+        with mock.patch.dict(os.environ):
+            del os.environ["STUDIO_EVENTS"]  # as the server is started for real: nothing names the two files
+            self.assertEqual([self.decide(rid)[0] for _ in range(2)], [200, 409])
+            kept, trace = self.root / "log" / "events.jsonl", self.root / ".studio" / "trace.jsonl"
+            self.assertEqual((server.studio_events.log_path(), server.studio_events.trace_path()), (kept, trace))
+            for path, kinds in ((kept, ["ticket.created", "ticket.created", "request.approved"]), (trace, ["control.blocked"])):
+                self.assertEqual([e["type"] for e in server.studio_events.read_events(path)], kinds)
+            self.assertEqual([e["type"] for e in self.demo()["recent"]][:2], ["control.blocked", "request.approved"])  # the page has both
+            with mock.patch.dict(os.environ, STUDIO_EVENTS=str(self.tmp / "a.jsonl"), STUDIO_TRACE=str(self.tmp / "b.jsonl")):
+                self.assertEqual(self.decide(rid)[0], 409)
+        self.assertEqual([(self.tmp / name).exists() for name in ("a.jsonl", "b.jsonl")], [False, True])
+
     def test_reject(self):
         rid = self.new()
         self.assertEqual(self.decide(rid, "reject")[0], 200)
@@ -314,7 +330,8 @@ class TestPort(RouteBase):
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(Path, "cwd", return_value=self.tmp), \
                 mock.patch.object(server, "make_server", side_effect=OSError) as made:
             self.assertRaises(SystemExit, server.main, [])
-            self.assertEqual(server.studio_events.log_path(), REPO / ".studio" / "events.jsonl")
+            self.assertEqual((server.studio_events.log_path(), server.studio_events.trace_path()),
+                             (REPO / "log" / "events.jsonl", REPO / ".studio" / "trace.jsonl"))
         self.assertEqual(made.call_args.args, ("127.0.0.1", 8787))
 
     @unittest.skipUnless(os.name == "nt", "only Windows lets two such servers share a port")

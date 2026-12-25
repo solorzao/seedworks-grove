@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seedworks Studio dashboard server (stdlib only).
+"""Seedworks Grove dashboard server (stdlib only).
 
 Implements control C16 (event log, read side), C19 (gates: the human decision
 button emits gate.decided) and C25 (requests: the human's yes or no runs
@@ -84,7 +84,7 @@ def decide_request(game_dir, rid, decision, seen=None):
     `seen` is the version of the request that the person read; the tool refuses any other.
 
     A child process, so every rule stays the tool's own and its words come back unchanged.
-    It gets this server's studio and event log, and no STUDIO_ROLE: the click is the
+    It gets this server's studio and both files of its log, and no STUDIO_ROLE: the click is the
     person's, whatever shell the server was started from. A tool that is too slow is left to
     finish, never stopped: stopping it half way could leave a request without its tickets.
     That is also why it runs apart from the server's window: Ctrl-C there, or closing the
@@ -94,7 +94,7 @@ def decide_request(game_dir, rid, decision, seen=None):
         return 503, {"error": "another decision was still running after %d seconds, so this one was not started" % TOOL_WAIT}
     env = {k: v for k, v in os.environ.items() if k not in ("STUDIO_ROLE", "STUDIO_PROJECT", "STUDIO_TICKET")}
     env.update(STUDIO_ROOT=str(factory_common.studio_root()), STUDIO_EVENTS=str(studio_events.log_path().resolve()),
-               PYTHONIOENCODING="utf-8")
+               STUDIO_TRACE=str(studio_events.trace_path().resolve()), PYTHONIOENCODING="utf-8")
     try:
         proc = subprocess.Popen(
             [sys.executable, str(TOOLS / "request.py"), decision, "--project-dir", str(game_dir), rid] + (["--expect", seen] if seen else []),
@@ -334,7 +334,7 @@ def make_server(host="127.0.0.1", port=8787):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Seedworks Studio dashboard")
+    ap = argparse.ArgumentParser(description="Seedworks Grove dashboard")
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args(argv)

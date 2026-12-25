@@ -1,5 +1,6 @@
 """What can be said about dashboard/static/index.html without a browser (C16). The rest is
-judged by looking at the page: docs/plans/2026-12-21-dashboard.md, Task 11.
+judged by looking at the page, on a pretend studio (tools/demo_studio.py). D8 and D11 are decisions
+of docs/plans/2026-12-21-dashboard.md in Seedworks Studio.
 """
 import json
 import re
@@ -35,6 +36,11 @@ class TestPageFile(unittest.TestCase):
         for word in ("@import", "url(", "<iframe", "<script src", "<img"):
             self.assertNotIn(word, self.page)
 
+    def test_it_speaks_of_godot(self):
+        self.assertNotIn("unity", self.page.lower())
+        for words in ("<title>Seedworks Grove</title>", '"In Godot: "', '"godot-test": "a test in Godot"', "the game's Godot setup has changed"):
+            self.assertEqual(self.page.count(words), 1, words)
+
     def test_every_colour_is_a_token(self):
         style = self.page.split("<style>")[1].split("</style>")[0]
         after = style.split("/* ==== base ==== */")[1]
@@ -60,7 +66,7 @@ class TestPageFile(unittest.TestCase):
         logo = self.page.split('<symbol id="mark"')[1].split("</symbol>")[0]
         self.assertNotIn("var(", logo)
         self.assertNotIn("currentColor", logo)
-        # the stem, the light on the seed, the leaf and the play leaf, exactly as the owner picked them (D11 of that plan)
+        # the stem, the light on the seed, the leaf and the play leaf, exactly as the owner picked them (D11)
         self.assertEqual(re.findall(r' d="([^"]+)"', logo), ["M32 38V24", "M21.5 44C23 41.5 26 40 29.5 39.8",
                                                              "M30 25C18 27 9 20 8 7C20 6 29 12 30 25Z", "M38 6V26L56 16Z"])
         self.assertEqual(set(re.findall(r"#\w+", logo)), {"#14123A", "#FFD23F", "#FFF3C2", "#2BB673"})
@@ -81,7 +87,7 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(set(re.findall(r"/api/\w+", self.page)), {"/api/studio", "/api/gate", "/api/request"})
 
     def test_a_decision_goes_through_its_guards(self):
-        # No test here can run the page, so this one holds the lines a decision goes through (D8 of that plan). Whoever
+        # No test here can run the page, so this one holds the lines a decision goes through (D8). Whoever
         # changes them looks at the page again, on a pretend studio.
         buttons = re.findall(r'(\w+)\("[^"]*", "([\w/]+)", "([^"]+)", \(\) => decide\("(\w+)"\)\)', self.page)
         self.assertEqual(buttons, [
@@ -100,17 +106,17 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('"said bad undecided", "This changed while you were reading.', self.page)  # gone once it is decided
 
     def test_it_says_that_no_agent_starts_or_stops_by_itself(self):
-        """An agent works only while the person has one running: README, "Running the builder"."""
+        """An agent works only while the conversation that started it is open."""
         for words in ("carry on with everything else", "the work ends"):
             self.assertNotIn(words, self.page)
         for words in ("nobody is working on them yet.", "Nothing changes by itself.", "It stops only when you tell it to"):
             self.assertIn(words, self.page)
 
     def test_a_yes_to_a_request_leads_on_to_the_builder(self):
-        text = re.search(r'\["(Have the .+)", null\]', self.page).group(1)
-        self.assertEqual(re.findall(r'" \+ (.+?) \+ "', text), ["slug"])  # nothing else out of a file: it is there to be pasted
-        for agent in ("tech-lead", "builder"):
-            self.assertIn(agent.replace("-", " "), text)
+        self.assertRegex(self.page, r'\n  build: \(slug\) => \["[^"]+", "[^"]+",\n    withFolder\("/build", slug\)\],\n')  # nothing else out of a file: it is there to be pasted
+        build = (PAGE.parents[2] / ".claude" / "commands" / "build.md").read_text(encoding="utf-8")
+        for agent in ("tech-lead", "builder"):  # it takes tickets in backlog too
+            self.assertIn("`%s` agent" % agent, build)
             self.assertTrue((PAGE.parents[2] / ".claude" / "agents" / (agent + ".md")).is_file())
         self.assertIn('t.stage === "ready" && t.kind !== "playtest"', self.page)  # one to play is the person's own
         # after the click, when the request is read again, and beside the tickets while they wait
@@ -129,6 +135,23 @@ class TestPageFile(unittest.TestCase):
         for words in ("begun: begun(selected)", "nobody is working on it now. ", "nobody is working on them now. ", "to go on with "):
             self.assertIn(words, work)
 
+    def test_everybody_who_is_at_work_is_said(self):
+        """Two builders can be at work at the same time. `agents` has one entry for each role, `working` has them all."""
+        self.assertRegex(self.page, r"\nconst atWork = \(slug\) => .* \|\| studio\.working\.some\(\(a\) => a\.project === slug\)\);\n")
+        work = self.page.split('\nsection("work"')[1].split("\n});\n")[0]
+        self.assertIn('el("ul", "crew", Object.keys(ROLES).flatMap((role) => {', work)  # flat, or two of a role would come out as text
+        self.assertIn("d.working.filter((a) => a.role === role)", work)
+        self.assertNotIn("agents", work)
+
+    def test_a_check_in_a_tickets_copy_says_which(self):
+        """The copy of a game in the studio holds the game further down; the copy of a game elsewhere is the game."""
+        rule = re.compile(re.search(r"\nconst inCopy = \(f\) => \{ const at = /(.+)/\.exec\(f\.game_dir ", self.page).group(1))
+        for folder, tid in (("/s/games/.worktrees/block-drop-T-0005/games/block-drop", "T-0005"), ("/g/.worktrees/rally-T-0012", "T-0012"),
+                            ("C:\\my studio\\games\\.worktrees\\a-T-1-T-0007\\games\\a-T-1", "T-0007"),
+                            ("/s/games/block-drop", None), ("/s/games/x-T-0005", None), ("/s/.worktrees/notes/a-T-0005", None)):
+            found = rule.search(folder)
+            self.assertEqual(found and found.group(1), tid, folder)
+
     def test_what_a_request_would_replace_is_not_said_once_it_did(self):
         panel = self.page.split("\nfunction requestPanel(")[1].split("\n}\n")[0]
         self.assertIn('r.supersedes && r.status !== "rejected" ? el("p", draft ? "undecided" : "", ', panel)
@@ -144,7 +167,7 @@ class TestPageFile(unittest.TestCase):
 
     def test_the_sample_it_speaks_of_is_the_one_a_new_game_gets(self):
         self.assertIn("the small sample game that every new game starts from: two paddles and a ball.", self.page)
-        self.assertTrue((PAGE.parents[2] / "templates" / "unity-game" / "Assets" / "Sim" / "Pong" / "PongGame.cs").is_file())
+        self.assertTrue((PAGE.parents[2] / "templates" / "godot-game" / "Assets" / "Sim" / "Pong" / "PongGame.cs").is_file())
 
     def test_only_what_the_log_has_under_the_persons_name_is_called_theirs(self):
         self.assertIn('return by === "human" ? ["You " + words] : ["The log says ", own(nameOf(by)), " " + words + ", not you"];', self.page)
@@ -279,7 +302,7 @@ class TestWhatADraftLacks(ViewBase):
                        {"choice": dict(full["choice"], technique="baked-gi"), "ruled_out": []},
                        {"ruled_out": [{"technique": "realtime-lights", "reason": "r"}]}, {"supersedes": "R-0099"},
                        # and what happens to a sound draft when the project changes under it
-                       {"facts": dict(full["facts"], packages=[])}, {"engine": dict(full["engine"], editor_version="6000.0.1f1")}):
+                       {"facts": dict(full["facts"], renderer="mobile")}, {"engine": dict(full["engine"], editor_version="4.7.1")}):
             self.put(rid, dict(full, **change))
             lacks = self.demo()["requests"]["list"][0]["not_ready"]
             self.assertTrue(lacks, change)

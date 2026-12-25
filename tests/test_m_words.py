@@ -36,18 +36,13 @@ class DashboardWords(unittest.TestCase):
         self.assertIn("events for C7/C8/C9 whose `data.game_dir` is the game's own folder", read(".claude", "agents", "producer.md"))
 
     def test_the_layout_lists_every_route_the_server_has(self):
-        server, plan = read("dashboard", "server.py"), read("PLAN.md")
+        server, layout = read("dashboard", "server.py"), read("docs", "layout.md")
         for route in set(re.findall(r'"(/api/\w+)"', server)):
-            self.assertIn(route, plan)
+            self.assertIn(route, layout)
         for route in ROUTES:
             self.assertRegex(server.split('"""')[1], r"(?m)^  %s\s" % route)
-        self.assertIn("studio_view.py", plan)
-        self.assertIn("data.run", plan)
-
-    def test_the_plans_say_what_is_so_now(self):
-        for name in ("2026-12-20-request-refinement.md", "2026-12-20-request-refinement-design.md"):  # both had no yes on the page
-            self.assertIn("`docs/plans/2026-12-21-dashboard-design.md`", read("docs", "plans", name), name)
-        self.assertIn("`/new-game` refuses a list it cannot read", read("docs", "plans", "2026-12-21-dashboard-design.md"))
+        self.assertIn("studio_view.py", layout)
+        self.assertIn("data.run", layout)
 
     def test_the_readme_commands_exist(self):
         self.assertIn("python tools/demo_studio.py --out", read("README.md"))

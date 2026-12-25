@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Seedworks Studio</title>
+<title>Seedworks Grove</title>
 <link rel="icon" id="favicon" href="data:,">
 <style>
 /* ==== tokens ==== */
@@ -516,7 +516,7 @@ dialog::after { content: ""; position: absolute; top: 0; right: 0; width: 16px; 
   <nav class="rail" aria-label="Studio">
     <div class="brand">
       <span class="tile"><svg width="40" height="40" aria-hidden="true"><use href="#mark"/></svg></span>
-      <b><span>Seedworks</span> <span>Studio</span></b>
+      <b><span>Seedworks</span> <span>Grove</span></b>
     </div>
     <p class="conn num" id="conn">Connecting to the dashboard server.</p>
     <section id="games" aria-labelledby="games-h" hidden></section>
@@ -685,7 +685,7 @@ const state = () => has(studio.game, selected) ? studio.game[selected] : null;
 const stoppedBy = () => { const s = state(); return s && s.stopped ? s.gates.stages[s.stage_now].by : ""; };
 const listBroken = () => !studio.games.length && studio.studio.problems.some((p) => p.startsWith("studio.json"));
 const listed = (slug) => listBroken() || studio.games.some((g) => g.slug === slug);  // false for a gate asked for under a name that is no game's short name, such as its title
-const atWork = (slug) => has(studio.game, slug) && Object.values(studio.game[slug].agents).some((a) => a.status === "working");
+const atWork = (slug) => has(studio.game, slug) && (Object.values(studio.game[slug].agents).some((a) => a.status === "working") || studio.working.some((a) => a.project === slug));
 /* Tickets that wait while no agent is at work on the game. None starts by itself, so the page says how to go on.
    One to play that is ready is not among them: that is the person's own to do. Nor is one that is further on in its
    builder's copy of the game: that one waits for the copy to be merged. */
@@ -949,14 +949,14 @@ function command(text, note) {
 const inFolder = () => "opened in the studio folder (" + studio.studio.folder + ")";
 const pasteIt = () => "Paste it into Claude Code, " + inFolder() + ".";
 const nameIt = (slug) => "If it asks which game: " + ((studio.games.find((g) => g.slug === slug) || {}).title || slug);
-/* "/map" and "/playtest" take the game's folder. One that cannot stand in a command is left out. */
+/* "/map", "/playtest" and "/build" take the game's folder. One that cannot stand in a command is left out. */
 function withFolder(start, slug, rest) {
   const folder = (studio.games.find((g) => g.slug === slug) || {}).folder;
   return folder ? [start + ' "' + folder + '"' + (rest ? " " + rest : ""), null] : [start + (rest ? " " + rest : ""), nameIt(slug)];
 }
 const COMMANDS = {
   "new-game": () => ["Start a new game", "It makes the game's folder with its documents, its map and a first small program.",
-    ["/new-game", "It asks for the game's name, a short name for its folder, such as block-drop, and where to put it."]],
+    ["/new-game", "It asks for the game's name and a short name for its folder, such as block-drop."]],
   start: (slug, title) => ["Start: " + title, "It asks you about this part, and you answer in your own words. Nothing is built before you say yes.", withFolder("/map", slug, title)],
   finished: (slug, title) => ["Is it done? " + title, "The work on this part is finished. Say whether it is done, or what is still wrong.", withFolder("/map", slug, title)],
   carry: (slug, title) => ["Carry on with: " + title, "Work on this part is still open. It shows what is open and asks how to go on.", withFolder("/map", slug, title)],
@@ -971,8 +971,8 @@ const COMMANDS = {
     ["/experiment " + id, "Say that you give it up, because the game's numbers changed. " + nameIt(slug)]],
   play: (slug) => ["Play the game", "It starts the game for you and writes down what you say about it." + (has(studio.game, slug) && studio.game[slug].tickets.by_stage.done ? "" :
     " Until the first ticket is done, it is still the small sample game that every new game starts from: two paddles and a ball."), withFolder("/playtest", slug)],
-  build: (slug) => ["Get the tickets built", "The tech lead reads the tickets in backlog and marks them ready. Then you are told how to start the builder on them.",
-    ["Have the tech lead look at the tickets of " + slug + " in backlog, then tell me how to start the builder on the ready ones.", null]],
+  build: (slug) => ["Get the tickets built", "Each ticket gets its tests, its code, a review and a last look before it goes into the game. You are not asked in between. You hear when it is done, or when something is in the way that only you can decide.",
+    withFolder("/build", slug)],
   checks: (slug) => {
     const folder = (studio.games.find((g) => g.slug === slug) || {}).folder;
     return ["Run the checks", "They say whether the game still builds, starts and keeps its records in order. They cannot say whether it is fun.",
@@ -1099,7 +1099,7 @@ function gatePanel(from, slug, gate) {
 
 /* What an unfinished draft still lacks. The tool names the field first; a person gets the field's meaning.
    A problem the page does not know is shown in the tool's own words. */
-const LOOK_AGAIN = "a fresh look, because the game's Unity setup has changed since this was written";
+const LOOK_AGAIN = "a fresh look, because the game's Godot setup has changed since this was written";
 const LACKS = {
   goal: "what it should give you", topic: "what kind of change it is", answers: "your answers to its questions",
   choice: "what was chosen and why", done_when: "how we will know it is done", ruled_out: "what was ruled out and why",
@@ -1109,7 +1109,7 @@ function missing(r) {
   return [...new Set(r.not_ready.map((p) => { const field = (/^(?:the chosen technique has a cost, so )?'?(\w+)/.exec(p) || [])[1]; return has(LACKS, field) ? LACKS[field] : p; }))];
 }
 
-const CHECKED = { human: "you judge it by playing", measure: "measured while playing", "sim-test": "a test of the rules", "unity-test": "a test in Unity" };
+const CHECKED = { human: "you judge it by playing", measure: "measured while playing", "sim-test": "a test of the rules", "godot-test": "a test in Godot" };
 const SAY = { approve: "approved", reject: "rejected" };
 /* The tool's lines after a yes, in a person's words. A line that fits none of these is shown as it is. */
 const AFTER_YES = [
@@ -1126,7 +1126,7 @@ function requestPanel(from, slug, id) {
   const s = has(studio.game, slug) ? studio.game[slug] : null, r = find(), shown = JSON.stringify(r || null);
   if (!r) return openPanel(from, id, null, el("p", "", "This request is not there any more."));
   const g = studio.games.find((x) => x.slug === slug), about = s.map.rows.find((x) => x.id === r.part);
-  const goOn = () => part("To go on", command(COMMANDS.build(slug)[2][0], pasteIt()));
+  const build = COMMANDS.build(slug)[2], goOn = () => part("To go on", command(build[0], pasteIt() + (build[1] ? " " + build[1] : "")));
   const decide = (decision) => unchanged(find, shown, () => requestPanel(null, slug, id)) && send("/api/request", { project: slug, request: id, decision, seen: r.seen }, "You " + SAY[decision] + " " + id,
     (a) => ["You " + SAY[decision] + " it. It is written down.", ...a.lines.filter((l) => l !== id + ": " + SAY[decision]).map(plainly)].join("\n"), decision === "approve" ? goOn() : null);
   const draft = r.status === "draft";
@@ -1134,7 +1134,7 @@ function requestPanel(from, slug, id) {
     el("blockquote", "f", r.ask),
     r.goal ? part("What it should give you", el("p", "f", r.goal)) : null,
     r.choice.technique ? part("What was chosen", el("p", "f", el("b", "", own(r.choice.name || r.choice.engine_name || r.choice.technique)), r.choice.cost ? " (" + (COST[r.choice.cost] || r.choice.cost) + ")" : ""), el("p", "f", r.choice.reason),
-      r.choice.name ? el("p", "soft small f", "In Unity: ", own(r.choice.engine_name)) : null) : null,
+      r.choice.name ? el("p", "soft small f", "In Godot: ", own(r.choice.engine_name)) : null) : null,
     r.ruled_out.length ? part("What was ruled out", el("ul", "plain", r.ruled_out.map((x) => el("li", "f", el("b", "", own(x.name || x.technique)), ": ", own(x.reason))))) : null,
     r.done_when.length ? part("It is done when", el("ul", "plain", r.done_when.map((x) => el("li", "f", x.outcome, el("div", "soft small", "How we know: " + (CHECKED[x.check] || x.check) + ". " + x.evidence))))) : null,
     r.answers.length ? part("What you answered", el("dl", "", r.answers.map((x) => el("div", "f", el("dt", "", x.question), el("dd", "", x.answer))))) : null,
@@ -1338,17 +1338,19 @@ const LANES = { backlog: "Backlog", ready: "Ready", building: "Building", review
 section("work", () => {
   const s = state();
   return s && { slug: selected, tickets: s.tickets, replaced: s.requests.list.filter((r) => r.status === "superseded").map((r) => r.id),
-    givenUp: s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id), here: s.agents, agents: studio.agents, unstarted: unstarted(selected), begun: begun(selected),
+    givenUp: s.experiments.list.filter((e) => e.status === "abandoned").map((e) => e.id), working: studio.working.map(({ role, project, ticket, since }) => ({ role, project, ticket, since })), unstarted: unstarted(selected), begun: begun(selected),
     titles: studio.games.map((g) => [g.slug, g.title]) };
 }, (d) => {
   const list = d.tickets.list, busy = list.filter((t) => BEGUN.includes(t.stage)), blocked = list.filter((t) => t.stage === "blocked");
   const aside = [["a request you replaced", blocked.filter((t) => d.replaced.includes(t.request_ref))], ["an experiment you gave up", blocked.filter((t) => d.givenUp.includes(t.experiment_ref))]];
   const stuck = blocked.filter((t) => !aside.some((a) => a[1].includes(t))), copied = list.filter((t) => t.in_copy);
   const [shown, more] = upTo(5, busy, "busy/" + d.slug, "work", (t) => el("li", "", el("span", "id num", t.id), el("div", "", longText("p", "", t.title || "(no title)", "ticket/" + d.slug + "/" + t.id)), chip(t.stage === "building" ? "doing" : "", t.stage === "building" ? "i-half" : "i-ring", LANES[t.stage])));
-  const crew = el("ul", "crew", Object.keys(ROLES).map((role) => {
-    const a = [d.here, d.agents].map((all) => has(all, role) ? all[role] : null).find((x) => x && x.status === "working"), on = !!a;  // this game first: two builders can be at work, each in a session of its own
-    const where = !on ? "" : a.project === d.slug ? (a.ticket ? ", working on " + a.ticket : ", working") : ", working on " + ((d.titles.find((t) => t[0] === a.project) || [])[1] || a.project);
-    return el("li", on ? "on f" : "", on ? el("span", "", ROLES[role], own(where), " since " + (when(a.ts) || "?")) : ROLES[role]);  // since when: one that was cut off never says that it stopped
+  const crew = el("ul", "crew", Object.keys(ROLES).flatMap((role) => {
+    const all = d.working.filter((a) => a.role === role).sort((a, b) => (b.project === d.slug) - (a.project === d.slug));  // this game first: two builders can be at work, each on a ticket of its own
+    return all.length ? all.map((a) => {
+      const where = a.project === d.slug ? (a.ticket ? ", working on " + a.ticket : ", working") : a.project === "studio" ? ", working" : ", working on " + ((d.titles.find((t) => t[0] === a.project) || [])[1] || a.project);
+      return el("li", "on f", el("span", "", ROLES[role], own(where), " since " + (when(a.since) || "?")));  // since when: one that was cut off never says that it stopped
+    }) : el("li", "", ROLES[role]);
   }));
   crew.setAttribute("aria-label", "Agents");
   return [
@@ -1479,7 +1481,7 @@ const TELL = {
   "check.run": (e, f) => has(ASKS, e.control) && has(CHECK_CHIP, e.status) && ASKS[e.control] + " (" + e.control + ")" + inCopy(f) + ": " + CHECK_CHIP[e.status][2].toLowerCase() + ". " + capital(e.summary.replace(/^[^:]*: /, "")),
 };
 /* A builder checks its ticket's own copy of the game (tools/worktree.py). Health does not count that, so it is said here. */
-const inCopy = (f) => { const at = /[\\/]\.worktrees[\\/].*-(T-\d+)$/.exec(f.game_dir || ""); return at ? " in the copy for " + at[1] : ""; };
+const inCopy = (f) => { const at = /[\\/]\.worktrees[\\/][^\\/]*-(T-\d+)(?:[\\/]|$)/.exec(f.game_dir || ""); return at ? " in the copy for " + at[1] : ""; };
 function partOf(e) {
   const row = has(studio.game, e.project) && studio.game[e.project].map.rows.find((r) => r.id === e.facts.part);
   return row ? row.title : "";

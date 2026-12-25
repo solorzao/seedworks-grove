@@ -131,19 +131,56 @@ def _recent(events):
 LONGEST_WORK = timedelta(hours=6)  # far more than an agent takes for one ticket (budgets.tool_calls_per_ticket)
 
 
+def _longest_ago():
+    """The time that LONGEST_WORK ago was, in the log's own form."""
+    return (datetime.now(timezone.utc) - LONGEST_WORK).strftime("%Y-%m-%dT%H:%M:%S")
+
+
 def _crew(board):
     """{role: what its last start or stop says}.
 
     An agent whose session was closed never says that it stopped. So one that began longer ago than LONGEST_WORK
     counts as idle: else the page would call it at work for good, and never say that its ticket waits for somebody.
     """
-    longest_ago = (datetime.now(timezone.utc) - LONGEST_WORK).strftime("%Y-%m-%dT%H:%M:%S")  # the log's own form of a time
+    longest_ago = _longest_ago()
     crew = {}
     for role, agent in board["agents"].items():
         said = crew[_text(role, 60)] = {k: _text(v, 600) for k, v in agent.items()}
         if said["ts"] < longest_ago:
             said["status"] = "idle"
     return crew
+
+
+def _working(events):
+    """Every agent that is at work, the one that began first in front: [{role, project, ticket, agent_id, since, summary}].
+
+    A crew has one entry for each role, and two builders can be at work, each on a ticket of its own. hooks/emit_event.py
+    writes down when an agent starts, each of its calls and when it stops, with its id. A session that has a STUDIO_ROLE
+    has no such id: it goes by the session's, and agent_id is "". At its start an agent names neither a game nor a ticket.
+    Its calls do, and the last one that does counts. The summary is its last call.
+
+    One whose session was closed never says that it stopped, so it is gone when its last sign of life is longer ago than
+    LONGEST_WORK.
+    """
+    found = {}  # by the agent's id, or the session's
+    for e in events:
+        kind, data, ts = e.get("type"), _dict(e.get("data")), e.get("ts") or ""
+        aid, session = (v if isinstance(v, str) else "" for v in (data.get("agent_id"), data.get("session_id")))
+        if kind == "project.created":  # as in studio_events.state: nothing of an older game with this name counts
+            found = {key: a for key, a in found.items() if a["project"] != e.get("project")}
+        elif kind == "agent.stopped":
+            found.pop(aid or session, None)
+        elif kind in ("agent.started", "tool.used") and (aid or session) and e.get("actor") in studio_events.ROLES:
+            was = found.get(aid or session, {"project": "", "ticket": "", "since": ts})
+            project = was["project"] if e.get("project") in ("studio", "", None) else e["project"]
+            found[aid or session] = {
+                "role": e["actor"], "project": project, "agent_id": aid, "since": ts if kind == "agent.started" else was["since"],
+                "ticket": e.get("ticket") or (was["ticket"] if project == was["project"] else ""),  # a number says nothing without its game
+                "summary": "" if "hook_event" in data else e.get("summary"), "last": ts}  # at the start it is only the hook's name
+    longest_ago = _longest_ago()
+    return [{"role": _text(a["role"], 60), "project": _text(a["project"], 600) or "studio", "ticket": _text(a["ticket"], 600),
+             "agent_id": _text(a["agent_id"], 600), "since": _text(a["since"], 60), "summary": _text(a["summary"], 600)}
+            for a in sorted(found.values(), key=lambda a: a["since"]) if a["last"] >= longest_ago]
 
 
 def _times(events, kind, field, what="ts"):
@@ -310,6 +347,10 @@ def _tickets(dir_, tickets):
                 if not records.is_ticket_id(p.stem)]
     by_stage = {stage: 0 for stage in ticket.STAGES}
     copies = str(worktree.worktree_path(dir_, ""))  # and then the ticket's id
+    try:  # the copy of a game in the studio holds the game where the studio has it; a game elsewhere is all there is in its copy
+        inside = dir_.resolve().relative_to(fc.studio_root())
+    except ValueError:
+        inside = ""
     for tid, text in tickets.items():
         if isinstance(text, OSError):
             problems.append("tickets/%s.md cannot be read: %s" % (tid, _text(str(text), 300)))
@@ -326,7 +367,7 @@ def _tickets(dir_, tickets):
         out.append({"id": tid, "title": _text(meta.get("title", "")), "stage": _text(stage, 60),
                     "kind": _text(meta.get("kind", ""), 60), "request_ref": _text(meta.get("request_ref", ""), 60),
                     "experiment_ref": _text(meta.get("experiment_ref", ""), 60),
-                    "part": _text(meta.get("part", ""), 60), "in_copy": _in_copy(Path(copies + tid), tid, stage)})
+                    "part": _text(meta.get("part", ""), 60), "in_copy": _in_copy(Path(copies + tid) / inside, tid, stage)})
     return {"problems": problems, "by_stage": by_stage, "list": out}
 
 
@@ -496,7 +537,7 @@ def _history(events):
         return []
     return ["The event log does not say when this game was made, so a part of its history is missing: a stage you "
             "approved, a gate that waits or a check may not be shown here. The log is %s. If no older copy of it is left, "
-            "this game needs a project.created line in front of all its other lines, never behind them."
+            "this game needs a project.created line, with a time (ts) before that of all its other lines."
             % _text(str(studio_events.log_path()), 400)]
 
 
@@ -576,12 +617,15 @@ def build():
     games, problems = list_games(studio)
     if not studio:
         problems.append("studio.json is missing or cannot be read, so no game is listed")
-    events, lost = studio_events.read_log(tool_calls=False)  # nothing here tells a single tool call
+    events, lost = studio_events.read_log(tool_calls=_longest_ago())  # an older tool call tells nothing here
     if lost:
         problems.append("%d line%s of the event log cannot be read, so what was written there is missing on this page (%s)"
-                        % (lost, "" if lost == 1 else "s", _text(str(studio_events.log_path()), 400)))
+                        % (lost, "" if lost == 1 else "s", " and ".join(
+                            _text(str(p), 400) for p in dict.fromkeys((studio_events.log_path(), studio_events.trace_path())))))
     problems += ["catalog " + _text(p, 600) for p in catalog_schema.validate_all()[1]]  # no request can be judged by it then
     events = [e for e in events if _sound(e)]
+    working = _working(events)
+    events = [e for e in events if e.get("type") != "tool.used"]  # nothing else here tells a single tool call
     board = studio_events.state(events)
     studio_map, map_problems = map_schema.read_map()
     limits = experiment_schema.limits_from(studio)
@@ -600,4 +644,4 @@ def build():
                    "unsure": g["slug"] not in states or _unsure(states[g["slug"]]),
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states,
-        "agents": _crew(board), "recent": _recent(events)}
+        "agents": _crew(board), "working": working, "recent": _recent(events)}

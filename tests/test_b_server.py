@@ -23,8 +23,8 @@ class ServerCase(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.log = Path(cls.tmp.name) / "events.jsonl"
-        cls.saved = os.environ.get("STUDIO_EVENTS")
-        os.environ["STUDIO_EVENTS"] = str(cls.log)
+        cls.saved = {k: os.environ.pop(k) for k in ("STUDIO_EVENTS", "STUDIO_TRACE") if k in os.environ}
+        os.environ["STUDIO_EVENTS"] = str(cls.log)  # alone, it is one file for everything
         cls.srv = server.make_server("127.0.0.1", 0)
         cls.port = cls.srv.server_address[1]
         cls.thread = threading.Thread(target=cls.srv.serve_forever, daemon=True)
@@ -34,10 +34,8 @@ class ServerCase(unittest.TestCase):
     def tearDownClass(cls):
         cls.srv.shutdown()
         cls.srv.server_close()
-        if cls.saved is None:
-            os.environ.pop("STUDIO_EVENTS", None)
-        else:
-            os.environ["STUDIO_EVENTS"] = cls.saved
+        os.environ.pop("STUDIO_EVENTS", None)
+        os.environ.update(cls.saved)
         cls.tmp.cleanup()
 
     def setUp(self):
@@ -67,7 +65,7 @@ class TestGet(ServerCase):
         st, h, b = self.req("GET", "/")
         self.assertEqual(st, 200)
         self.assertIn("text/html", h["Content-Type"])
-        self.assertIn(b"<title>Seedworks Studio</title>", b)
+        self.assertIn(b"<title>Seedworks Grove</title>", b)
         self.assertEqual(self.req("GET", "/index.html")[0], 200)
 
     def test_state_empty_and_nocache(self):
@@ -99,7 +97,7 @@ class TestGet(ServerCase):
 
     def test_traversal_rejected(self):
         for p in ("/../server.py", "/..%2fserver.py", "/%2e%2e/server.py",
-                  "/static/../../server.py", "/..\\server.py", "/%00", "/../../PLAN.md"):
+                  "/static/../../server.py", "/..\\server.py", "/%00", "/../../PRINCIPLES.md"):
             st, _, b = self.raw_get(p)
             self.assertNotEqual(st, 200, p)
             self.assertNotIn(b"make_server", b)
