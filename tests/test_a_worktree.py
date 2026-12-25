@@ -560,6 +560,15 @@ class SaveTests(Repos):
         write(self.copy, wrong["the criteria"])
         self.yes("save", "T-0001", "-m", "x", role="qa")
 
+    def test_a_ticket_that_is_no_text_any_more(self):
+        path = self.copy / "tickets" / "T-0001.md"
+        text = path.read_bytes()
+        for more in ("RESULT: PASS\r\n".encode("utf-16-le"), "Für\n".encode("cp1252")):
+            path.write_bytes(text + more)
+            self.no("save", "T-0001", "-m", "x", role="builder", says=("is not UTF-8 text any more", "  tickets/T-0001.md\n"))
+        path.write_bytes(text + "Für\n".encode("utf-8"))
+        self.yes("save", "T-0001", "-m", "x", role="builder")
+
     def test_the_stage_of_a_ticket_is_not_changed_in_a_copy(self):
         for tid in ("T-0001", "T-0002"):
             self.change(self.copy, "tickets/%s.md" % tid, "stage: ready", "stage: done")

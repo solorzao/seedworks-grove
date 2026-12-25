@@ -86,6 +86,7 @@ _PAUSES = (0.05, 0.1, 0.2, 0.4, 0.8, 1.6)  # seconds
 _HELD = re.compile(r"Permission denied|Access is denied|used by another process|unable to unlink", re.I)
 _MARKS = re.compile(r"^(?:<{7}|>{7})(?: |$)", re.M)  # what git puts around a place that both sides changed
 _EVIDENCE = re.compile(r"^##[ \t]+Evidence[ \t]*$.*?(?=^##[ \t]|\Z)", re.S | re.M | re.I)  # as records.section_text reads it
+_NO_TEXT = re.compile("[\0\udc80-\udcff]")  # in what `git` below gave: bytes that no UTF-8 text has
 _ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 _GENERATED = re.compile(r"/(?:bin|obj|\.godot)/")  # .gitignore leaves these out for good reason
 
@@ -871,6 +872,12 @@ def save(place, tid, messages, back=False):
             raise Blocked(refused[0][0], "%s was not saved: role '%s' may not change %s.\n%s\n%s" % (
                 tid, role, "this file" if len(refused) == 1 else "these files", told_off(place, refused),
                 _way_out(refused, role, both)), files=[in_game(place, change.path) for _, change, _ in refused][:SHOWN])
+        broken = [change.path for change in between(copy.folder, base, tree) if is_ticket(place, change.path)
+                  and _NO_TEXT.search(text_in(copy.folder, tree, change.path) or "")]
+        if broken:  # after the landing no tool could move it to done
+            raise Stop("%s was not saved: this ticket is not UTF-8 text any more, and the studio could not read it.\n%s\nIn "
+                       "PowerShell > and >> write such a file. Take out what was added, and write it in another way."
+                       % (tid, some(in_game(place, path) for path in broken)))
         marked = [path for path in both if _MARKS.search(text_in(copy.folder, tree, path) or "")]
         if marked:
             raise Stop("%s was not saved: in these files the marks <<<<<<< and >>>>>>> still stand around places that both "
