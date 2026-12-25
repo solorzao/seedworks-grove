@@ -20,7 +20,7 @@
     "camera": "How much of the game world the screen shows, and whether the view stays still or follows the player.",
     "level": "One separate place or challenge with its own end.",
     "animation": "A thing changes shape as it moves, for example legs that step, not a picture that just slides along.",
-    "important moments": "A short list the studio keeps of the events that matter most in your game, such as a hit or a point scored.",
+    "important moments": "A short list of the events that matter most in your game, such as a hit or a point scored.",
     "settings screen": "The screen in the game where a player changes keys, loudness and similar choices.",
     "pause": "The game stands still on purpose while it stays open, and carries on when the player says so.",
     "full screen": "The game fills the whole screen and is not shown in a window.",
@@ -272,7 +272,7 @@
       "title": "The game gets harder the longer you last",
       "what": "Within one round, the challenge grows. Picture a game where two players each move a bar to knock a ball back and forth. The ball gets a little faster after every hit. The longer nobody misses, the tenser it gets. This part is about one round, from start to winning or losing. New things to meet are the part \"Enough different things to do\".",
       "why": "If the challenge never changes, a player who has learned the game gets bored and stops. If it starts too hard, a new player gives up in the first minute.",
-      "enough": "Check this after the part \"A new player understands what to do in the first minute\" is done. 1. You can say in one sentence what gets harder, for example \"enemies arrive faster\", and docs/design.md says the same under Progression. 2. You, or someone else if you have one, last at least one minute in a first round. 3. You play ten rounds. You still lose at least three of them, and your later rounds last longer than your first ones. If two people play against each other (you can play both sides yourself), check this instead: over five rounds, the last minute of a round feels tenser than the first, and no round ends in under a minute. If the game can be won, count wins as well: you do not win all ten.",
+      "enough": "Check this after the part \"A new player understands what to do in the first minute\" is done. 1. You can say in one sentence what gets harder, for example \"enemies arrive faster\", and docs/design.md says the same under Progression. That file is yours: put the sentence in yourself, or say \"write it in\" and the studio puts in exactly what you said. 2. You, or someone else if you have one, last at least one minute in a first round. 3. You play ten rounds. You still lose at least three of them, and your later rounds last longer than your first ones. If two people play against each other (you can play both sides yourself), check this instead: over five rounds, the last minute of a round feels tenser than the first, and no round ends in under a minute. If the game can be won, count wins as well: you do not win all ten.",
       "starter_questions": [
         "What should get harder as a round goes on: speed, the number of things on screen, less time, smarter opponents, or something else?",
         "Should it get harder bit by bit all the time, or in sudden jumps?",
@@ -333,7 +333,7 @@
         "Can you name a game, film or picture that looks the way you want yours to look?",
         "Which three things on screen does the player look at most? Those get the real look first.",
         "What should move by itself, even when the player does nothing?",
-        "Who makes the pictures? A: you draw them. B: the studio makes simple ones, such as shapes, glows and plain drawings. It cannot do detailed hand-painted art. C: free ready-made packs. For ready-made packs we write down who made each one, and the last stage, \"Finished and ready to give to other people\" checks that you may use them.",
+        "Who makes the pictures? A: you draw them. B: the studio makes simple ones, such as shapes, glows and plain drawings. It cannot do detailed hand-painted art. C: free ready-made packs. Keep a note of where each pack comes from and who made it: the last stage, \"Finished and ready to give to other people\" checks that you may use them.",
         "Your game is already built either flat like a cartoon or solid like toys on a table. We will tell you which. Changing it now means rebuilding a lot. Do you want to keep it?"
       ],
       "guides": [
@@ -354,7 +354,7 @@
         "Which three sounds would you miss most if the game were silent?",
         "What mood should the music have: calm, tense, cheerful, strange? Or do you want no music?",
         "Should the music speed up or change when the game gets harder? This is extra work. A first game is fine with one tune.",
-        "Who makes the sounds? A: you make or record them. B: the studio makes simple ones, such as beeps, clicks and short tones. C: free ready-made ones. For ready-made sounds we write down who made each one, and the last stage, \"Finished and ready to give to other people\" checks that you may use them.",
+        "Who makes the sounds? A: you make or record them. B: the studio makes simple ones, such as beeps, clicks and short tones. C: free ready-made ones. Keep a note of where each one comes from and who made it: the last stage, \"Finished and ready to give to other people\" checks that you may use them.",
         "Is there a game whose sound you like?"
       ],
       "guides": [
@@ -390,7 +390,7 @@
         "Who can you ask to play who has not seen the game yet, and how many of them?",
         "What is the first thing a new player should succeed at, and by when? For example: \"score one point within two minutes\".",
         "Is there a spot where you already suspect people will get stuck or bored?",
-        "How many minutes should one round last? If you already said this at an earlier stage, we show your answer and you only confirm it. If you do not know, we will time the new players and see when they stop.",
+        "How many minutes should one round last? If you already said this at an earlier stage, we show your answer and you only confirm it. If you do not know, time the new players and see when they stop.",
         "After the watching: of the spots where people got stuck, bored or stopped, which one do you want fixed first?"
       ],
       "guides": [],

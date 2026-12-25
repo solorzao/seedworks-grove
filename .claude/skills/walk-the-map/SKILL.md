@@ -15,10 +15,15 @@ map, explain a part in plain words and suggest one next step. The person decides
 
 You do not write code, tickets or requests here, and you never write `game-map.json`
 yourself. Every change to it goes through `tools/game_map.py`, and only on the person's own
-words. The only document you touch is one that answers a part of the first stage, and only
-to put the person's own answers into it, unedited, when they ask you to.
+words. The game's documents are the person's too: you write in one only when they ask you to,
+and then exactly what they said or saw (see "The person's documents").
 
-Run every command from the studio root (the folder that holds `tools/`).
+Run every command from the studio root (the folder that holds `tools/`), and put `<game>` in
+quotes when it has a blank in it.
+
+**In a cloud session** (`CLAUDE_CODE_REMOTE` is `true`) the game lies on a computer that the
+person cannot reach. Nothing opens on their screen, and you never see what they write in a file
+on their own computer. What that changes is said at each place below.
 
 Before your first message, read the worked example beside this file,
 `examples/falling-blocks-first-map.md`.
@@ -36,7 +41,10 @@ Before your first message, read the worked example beside this file,
    `gate decision recorded: approve`. A part with open work has `; open:` and the ids of
    that work at the end of its line. That is so for a part that is `in progress`, and also
    for a part still `decide later` or `not needed` that a request or work item was labelled
-   with before anyone marked it needed: its state stays the person's mark.
+   with before anyone marked it needed, and for a part `done for this stage` that work was
+   asked for afterwards: its state stays the person's mark.
+   `Work may be missing here, because this cannot be read:` and the lines under it name files
+   that may hide more of it: see "What the tool says".
    `python tools/game_map.py show --project-dir <game> <part>` prints one part in full.
 3. **Read the words.** Read `catalog/game-map.json`. `words` holds one plain line for each
    studio word. `stages` holds each stage's title and what it leaves for later. Each part
@@ -111,17 +119,28 @@ Otherwise say it once, before the suggestion, in plain words:
 Never start the gate for them.
 
 **Giving a part's `enough`.** Many `enough` lines tell the person to play, start or open the
-game. Some name a list in `docs/design.md` or `docs/direction.md`. Those two files are the
-person's and nobody in the studio writes in them: the list is shown in the conversation and
-the person pastes it in. Never write it there yourself, and never say that the studio will.
-The first time you give a line that tells them to play, say first how the game is started:
-"To start the game, type /playtest and the studio opens it for you." In a cloud session
-nothing can open on their screen; say there: "To start the game, type /playtest and the studio
-tells you how to start it on your own computer." If nothing can be played yet (no part
-of the second stage is `work finished` or `done for this stage`), say that instead: there is
-nothing to start yet, and this is what they will check once the work is finished. Say "the
-game as it is now". Use "build" only for the packed copy other people install, with its
-line from `words`.
+game. The first time you give one, say first how the game is started: "To start the game, type
+/playtest and the studio opens it for you." In a cloud session say: "To start the game, type
+/playtest and the studio tells you how to start it on your own computer." A new game starts
+from its first day, but it is a small Pong then, a ball and two paddles: every game of this
+studio begins as that one. While no part of the second stage is `work finished` or `done for
+this stage`, say so, and that what this line asks for is checked once the work on the part is
+finished. Say "the game as it is now". Use "build" only for the packed copy other people
+install, with its line from `words`.
+
+Some `enough` lines name a list or a text in `docs/design.md` or `docs/direction.md`. You draft
+it from their answers and show it in the conversation. It goes into the file as the next
+paragraph says.
+
+Where the map says that the studio cannot do something yet (the `what` of a part does), say
+that too, every time you give that part's text. Never leave it out.
+
+**The person's documents.** `docs/concept.md`, `docs/design.md`, `docs/direction.md` and
+`docs/kill-criteria.md` in the game's folder are the person's own words. Never write there of
+your own accord. Write there only when they have said so ("write it in", "write them in", "I
+will type them"), and then only what they said, unedited, or a text exactly as you showed it to
+them. Put it under the heading where it belongs, change nothing else in the file, show them the
+lines you wrote, and save the file: see "After a mark, a walk or a stop".
 
 ## When the person picks a part
 
@@ -138,7 +157,7 @@ What you do next depends on the part's state:
 | `not needed` | Say that they marked it not needed and give their reason from `<game>/game-map.json`. If its line names open work (`; open:`), say which work is still open on it, as in "Any other part", step 2. Then ask one question with its answers named: "Is it needed now, or decide later, or shall I leave it as not needed?" Run `mark` with `needed` only on "needed now", and `mark` with `later` only on "decide later". A bare "yes", and anything else, changes nothing: ask once which of the three they mean. |
 | `not started`, `in progress` | Start or continue the work: the two sections below. |
 | `work finished` | Go to "Marking a part done". |
-| `done for this stage` | Say so, and ask: "Do you want to reopen <title>? It will then no longer count as done." New work on it needs that first: see "Marking a part done". |
+| `done for this stage` | Say so. If its line names open work (`; open:`), say which work is still open on it, as in "Any other part", step 2. Then ask: "Do you want to reopen <title>? It will then no longer count as done." New work on it needs that first: see "Marking a part done". |
 
 ### A part of the first stage: answered in a document
 
@@ -162,28 +181,38 @@ Tell them, in plain words:
 Then ask one question, with its answers named: "Will you write it yourself, shall I open the
 file for you, or shall I ask you a few questions and write your answers in? Say 'I will
 write it', 'open it' or 'ask me'." A bare "yes" names none of the three: ask once which
-they mean. In a cloud session nothing can open on their screen: leave "open it" out, here and
-in what you tell them above.
+they mean.
+
+In a cloud session leave out how to find and open the file, say that you put their words into it,
+and ask instead: "Will you type your lines here, or shall I ask you a few questions? Either way
+I write in what you say, word for word. Say 'I will type them' or 'ask me'."
 
 - **"I will write it".** Say: "Tell me when it is written." Change nothing.
 - **"Open it".** Open the file in the computer's text editor (on Windows:
   `Start-Process notepad "<the file's full path>"`). Say that it is open, under which line
   they write, and that they save it when they are done. Then: "Tell me when it is written."
+- **"I will type them"** (in a cloud session). Say which heading their lines go under and wait.
+  Write what they then type under it, unedited, and show them the lines you wrote. Then do what
+  "When they say it is written" says.
 - **"Ask me".** Ask the part's `starter_questions` one per message, in the map's wording.
-  After the last one, give their answers back as a short list in their own words, unedited.
-  Then ask one question: "Shall I write these under <heading> in <file> exactly as you said
-  them, or will you write it yourself?
-  Say 'write them in' or 'I will write it'." When `answered_in` names more than one heading,
+  After the last one, give every question back with their answer under it, in their own words,
+  unedited. Then ask one question: "Shall I write these under <heading> in <file> exactly as you
+  said them, or will you write it yourself?
+  Say 'write them in' or 'I will write it'." In a cloud session the second way does not exist:
+  ask there "Shall I write these under <heading> in <file> exactly as you said them? Say 'write
+  them in', or tell me what is to be different." When `answered_in` names more than one heading,
   say in the same message which answer goes under which. Write only on "write them in" or
   words that plainly name that choice. A bare "yes" changes nothing: ask once which of the
-  two they mean. When you write, put their answers under the heading, unedited, change
-  nothing else in the file, and show them the lines you wrote. Then do what "When they say
-  it is written" says.
+  two they mean. When you write, put its question above each answer, as a line like the hints
+  that stand in the file: `<!-- Can the player lose? What does losing look like on screen? -->`.
+  "No" or "two weekends" says nothing to whoever reads the file later without its question.
+  Then do what "When they say it is written" says.
 - **Anything else** ("later", or they pick another part). Change nothing. Say that the part
   waits for them and that they can come back to it with /map.
 
 Say once that the studio's designer can read what is written and say what is unclear, and
-that they can ask for it by saying "have the designer read it". The designer writes nothing.
+that they can ask for it by saying "have the designer read it". The designer asks questions and
+writes nothing into their files.
 
 **When they say it is written.** "It is written", "I wrote it" and "done" about a document
 do not mark the part yet. Do this, and do it too after you wrote their answers in:
@@ -191,14 +220,16 @@ do not mark the part yet. Do this, and do it too after you wrote their answers i
 1. Read every file and heading that `answered_in` names.
 2. Say in one line what you found: the first few words, or that the file is missing, or
    that the heading is still empty (it holds only its `<!-- -->` hint).
-3. Ask one question. When something is written there: "Shall I record <title> as done for
-   this stage?" When the heading is empty or the file is missing: "Nothing is written there
-   yet. Do you want to write it first, or record <title> as done as it is?
-   Say 'write first' or 'record it'."
-4. To the first question, run `done` on a clear yes, as "Marking a part done" says, and tell
+3. Hold it against the part's `enough`, one piece after the other. Look only whether each piece
+   is there. Whether it is good is theirs to judge.
+4. Ask one question. When every piece is there: "Shall I record <title> as done for this
+   stage?" When a piece is missing, or the heading is empty, or the file is missing, name what
+   is missing: "<What is missing> is not written there yet. Do you want to write it first, or
+   record <title> as done as it is? Say 'write first' or 'record it'."
+5. To the first question, run `done` on a clear yes, as "Marking a part done" says, and tell
    them it is recorded. To the second, run `done` only on "record it" or words that plainly
    name that choice. A bare "yes" changes nothing: ask once which of the two they mean. On
-   "write first", offer the three ways above again. On anything else, run nothing.
+   "write first", offer the ways above again. On anything else, run nothing.
 
 A part of a later stage may have `answered_in` too. That part is built. The file it names is
 where the person's plan for it may already be written: name the file and the heading in one
@@ -230,7 +261,8 @@ sentence, then carry on with "Any other part".
 4. **Their answer is the request's words.** "Start that", "ok" and "yes" are never the
    request's words. If they answer "I don't know" or "not sure", ask the part's first
    starter question instead; their answer to that is the request's words.
-5. **Hand over.** Read `.claude/commands/request.md` and do what it says for the argument
+5. **Hand over.** Save the marks first: see "After a mark, a walk or a stop", step 2. Then
+   read `.claude/commands/request.md` and do what it says for the argument
    `<their answer, unedited>` (the same thing happens if the person types
    `/request <their answer>`), with one addition: this request belongs to the part
    `<part id>`. The `refine-request` skill's section "The part of the game map" says how
@@ -250,8 +282,8 @@ order, one stage at a time, earliest stage first.
 
 In your first message say three things. You go one stage at a time. "Decide later" is a
 normal answer, above all for parts of the later stages, which nobody has to settle now. They
-can stop at any point by saying so ("that is enough for now") and nothing is lost: every
-part not yet asked stays decide later and is asked about next time.
+can stop at any point by saying so ("that is enough for now"): what they answered by then is
+kept, and every part not yet asked stays decide later and is asked about next time.
 
 At the end of each stage, say in one line how many parts were marked and how many still
 wait, and ask whether to go on to the next stage or stop here. After the last stage to
@@ -275,7 +307,7 @@ about that part.
 | They say | Do |
 |---|---|
 | A clear yes about this part ("yes", "yes, it needs that") | `python tools/game_map.py mark --project-dir <game> <part> needed` |
-| A clear no with a reason ("no, one round and you are finished, nothing to keep") | `python tools/game_map.py mark --project-dir <game> <part> not-needed --reason "<their words>"`. The reason is the part of their words that says why, unedited. Leave out the part that only says no. |
+| A clear no with a reason ("no, one round and you are finished, nothing to keep") | `python tools/game_map.py mark --project-dir <game> <part> not-needed --reason "<their words>"`. The reason is the part of their words that says why, unedited. Leave out the part that only says no. See "Their words in a command" below. |
 | A clear no without a reason | Ask once: "What is the reason, in a few words? I record it as you say it." Then mark it as above. If they give none, mark nothing. |
 | "Decide later", "not sure yet", "I don't know" | Run nothing: it already is `decide later`. Say so in half a sentence and go on. |
 | "That is enough for now", "stop", "stop there" | Stop the walk and run nothing. Say in one line how many parts are still undecided and that they are asked about next time. Then give the next step: see "After a mark, a walk or a stop". |
@@ -284,6 +316,14 @@ about that part.
 
 After a mark, say in one short clause what was recorded, in the same message as the next
 part's question.
+
+**Their words in a command.** A shell takes signs out of a sentence without a word. For the
+Bash tool put their words in single quotes, and write an apostrophe in them as `'\''`. For
+PowerShell put them in single quotes too, and write an apostrophe as `''`; Windows PowerShell 5.1
+also needs a backslash in front of each double quote (`\"`). Words that begin with `-` go straight
+behind an equals sign: `--reason='- no time'`. The tool prints back what arrived, as
+`reason: ...`. Hold that line against their words. If a sign is missing or was added, run the same
+`mark` once more with the quotes put right.
 
 **Several parts in one answer.** "They are all needed" is not yet a mark, because the person
 has not seen what "all" covers. List the titles you take it to cover, only from the stage
@@ -359,38 +399,66 @@ it: "the controls feel wrong again", "the menus look a bit plain". Ask: "Do you 
 reopen <title>? It will then no longer count as done." Run it only on their yes.
 
 After a reopen, do not stop there. When `/gate` called you, say only what was recorded. For
-a part of the first stage, offer the three ways of "A part of the first stage" again. For
+a part of the first stage, offer the ways of "A part of the first stage" again. For
 any other part, ask one question: "In your own words, what is wrong with it?" Their answer
 is the words of a new request for that part: go to "Any other part", step 5. If they do not
 want to say yet, give the next step: see "After a mark, a walk or a stop".
 
 ## What the tool says
 
-Every refusal is exit code 1, changes nothing, and starts with `STOP` or `BLOCKED`. Never
-work around one, and never pass a raw tool line to the person: say what it means. The lines
-below are from real runs. `...` stands for the control's name at the start of the line.
+Every refusal of the tool is exit code 1, changes nothing, and starts with `STOP` or `BLOCKED`.
+Never work around one, and never pass a raw tool line to the person: say what it means. Exit
+code 2 with `usage: ...` is no refusal: the command was not written as the tool expects it, and
+nothing was done. Correct it (words behind `--reason` that begin with `-` are the usual cause).
+The lines below are from real runs. `...` stands for words that are left out here.
 
 | Tool output | Meaning | Do |
 |---|---|---|
 | `controls: needed` / `saved-progress: not needed` / `menus: decide later` | the mark was recorded | tell the person in one clause |
+| `reason: it's a weekend toy` | the person's words as they arrived | hold them against what they said: see "Their words in a command" |
 | `controls: no change` | the mark was already that | say that nothing changed |
 | `idea: done for the concept stage` / `idea: reopened` | the done mark was recorded, or removed | tell the person, with the stage's title in place of its id |
 | `idea: already done for the concept stage` | it was already marked done for that stage | say so |
 | `gate decision recorded: approve` (also `reject`, `kill`) under a stage's title in `show` | the person already made that stage's decision at its gate | say it in plain words beside the stage's title; do not tell them again that an approved stage is ready for its decision (see "The end of a stage") |
 | `note: no request or ticket is labelled with this part` (after a done line) | the part was called done with no work recorded for it | nothing to do; it is the person's call |
+| `NOTE controls: this counts, but it is not in the event log: ...` | the mark is recorded; only the studio's log has no line about it | tell the person in one sentence, with the reason |
+| `Where the answer goes: docs/concept.md, heading "Hook". ...` (from `show` with a part) | the file and the heading for the person's answer. It does not say that something is written there | read the file |
+| `Work may be missing here, because this cannot be read:` and under it `- requests/R-0002.json: not valid JSON: ...` or `- tickets/T-0001.md: it does not begin with a line ---, its fields and a second line ---` | nobody can tell which part that file is about, or whether its work is open. No part can be marked done meanwhile | tell the person, with the map, which request or work item it is and what is wrong. When they say so, put the file right as its line says, or take its last good version back from git: see "A file that cannot be read" |
 | ``STOP 'sound' is not a part of the game map. `show` lists the parts.`` | wrong id | use the id in brackets on the `show` line of the part they meant |
 | `STOP --reason must say why the game does not need it` | a no without a reason | ask for the reason; never invent one |
 | `STOP menus was not changed: --reason holds text that cannot be saved as UTF-8: ...` | the reason reached the tool with half a character in it (a damaged emoji or accent) | nothing was recorded; run the same command again with the reason typed afresh |
 | `STOP controls was not changed: another command is changing game-map.json; nothing was written, so run this one again` | two commands that change the map ran at the same moment and this one waited too long for its turn | nothing was recorded; run the same command again. Marks run one after the other never meet this |
-| `STOP controls was not changed: cannot lock game-map.json: [Errno 13] Permission denied: '...game-map.json.lock'` (any error after `cannot lock game-map.json:`) | the lock file beside the game's map could not be opened: something else is in its place, it is read-only, or the game's folder takes no new file | nothing was recorded, and running it again will not help: tell the person what the line says and which file it names |
+| `STOP controls was not changed: cannot lock game-map.json: [Errno 13] Permission denied: '...game-map.json.lock'` (any error after `cannot lock game-map.json:`) / `STOP controls was not changed: cannot write game-map.json: ...` | the lock file beside the game's map could not be opened, or the map itself could not be written: something else is in its place, it is read-only, the disk is full, or the game's folder takes no new file | nothing was recorded, and running it again will not help: tell the person what the line says and which file it names |
+| `STOP ... is not a game folder (no game.json)` / `STOP ... is not a directory, so it cannot be a game` | the wrong folder | look for the game again: see "Before you say anything", step 1 |
+| `STOP ... lies in the copy of T-0001, and the game map is kept in the game's own folder: ...` | the folder is a copy that was made for one work item and goes when that is finished; a mark made there would go with it | use the folder that the line names |
+| `STOP ...game.json cannot be used: not valid JSON: ...` / `STOP ...game.json cannot be used: it has no "slug", the short name of the game` | the file that says which game this is is damaged, so nobody could tell whose map this is | tell the person. When they say so, take its last good version back from git: see "A file that cannot be read" |
 | `STOP idea is not marked done, so there is nothing to reopen` | there is no done mark to remove | tell the person the part's state |
 | `BLOCKED [C28] ... menus is not marked as needed (it is "decide later"); mark it needed first` (also `"not needed"`) | only a needed part can be done | ask whether the game needs it first |
 | `BLOCKED [C28] ... controls still has open work (R-0001); finish it or close it first` (more than one id is listed with commas) | a request or work item for this part is not finished | tell the person which, in plain words; it can be marked when that work is finished or set aside. Only an unfinished request (`status` `draft`) can be set aside, and only on the person's word: see "Any other part", step 1 |
+| `BLOCKED [C28] ... controls cannot be marked done now: there may be open work on it in what cannot be read (requests/R-0002.json); put that right first, ...` | the file could hold open work on this very part | as for `Work may be missing here` above; then ask again whether the part is done |
 | `BLOCKED [C28] ... idea is marked done for the concept stage; reopen it before changing whether the game needs it` | a done part cannot be set to not needed or to decide later | ask whether they want to reopen it |
-| `BLOCKED [C3] ... role 'builder' may not edit game-map.json (...)` | the builder ran this command | stop; the map is walked in the person's own conversation |
+| `BLOCKED [C28] ... The mark on controls is for the person alone, and here the role 'qa' asks. ...` (from the studio's guard: `BLOCKED [C28] ... only the person says which parts a game needs and which of them are done. ...`) | an agent with a job of its own ran this command | stop, and end your work with what you advise and why; the map is walked in the person's own conversation |
+| `BLOCKED [C28] ... The mark on controls is for the person alone, and nobody can tell here whether the person asks or an agent: ...` | the studio's guards do not run in this session, so the tool takes no mark from it | do what the line says helps, once. If the same line comes again, tell the person that nothing was recorded, and give them the ways that are left: a new session in the studio's own folder (in the cloud: with this one repository and no other), or they type the command themselves, in a terminal outside Claude Code, in the studio's folder. Write it out for them. The dashboard shows the map and marks nothing |
+| `BLOCKED [C3] ... role 'builder' may not edit game-map.json (...). Only the person marks a part of the map; ask the human.` | the builder ran this command, or this whole session is held to the builder's rules because `STUDIO_ROLE` is set, to `builder` or to a word that is no role (the end of the line then says so) | stop. The builder never walks the map. In the person's own conversation tell them that nothing can be marked here, and that a session started without `STUDIO_ROLE` can |
 | `STOP this game's map cannot be used: game-map.json: part 'sound': is not a part of the studio map; the person deletes this entry by hand, or renames it to the part's new id (python tools/game_map.py affected lists every one)` | the studio's list no longer has a part this game still names: it was removed or renamed there | tell the person in plain words which entry it is, and that nothing mends it for them: they delete that entry from `<game>/game-map.json` themselves, or rename it to the part's new id. Never edit the file for them. `python tools/game_map.py affected` lists every game and record that still names such a part |
-| `STOP the studio's game map cannot be used: ...` / any other `STOP this game's map cannot be used: ...` | one of the two files is broken | not yours to repair by hand: tell the person what the line says |
+| `STOP the studio's game map cannot be used: ...` / any other `STOP this game's map cannot be used: ...` | one of the two files is broken | not yours to repair by hand, and not theirs: see "A file that cannot be read" |
 | `PROBLEM ...` lines from `python tools/game_map.py check --project-dir <game>`, or `game map ok (...)` | what the studio's check C28 would report | a problem in the game's file or in a label is not yours to repair by hand: tell the person what the line says |
+
+**A file that cannot be read.** Nobody has to mend one by hand, for git has the earlier
+versions. Say in plain words which file is damaged and that you can take back its last good
+version, and wait for their yes. Then, with the file's path in place of `<file>`:
+
+- The line says that git could not put two versions together: `git checkout --ours -- <file>`
+  takes one of them, and `git show :3:<file>` shows the other one.
+- Anything else, or git knows no such versions: `git log --oneline -- <file>` lists the
+  versions, newest first, and `git checkout <version> -- <file>` takes one. Take the newest
+  one that can be read. If there is none, tell the person so and change nothing.
+
+When the file was `game-map.json`, marks are missing now: those that only the other version has,
+and those made after the version you took (the lines with `map.marked`, `map.done` and
+`map.reopened` for this game at the end of `log/events.jsonl`). Name each of these parts to the
+person with what was recorded, one part per message, and record it again on their yes. Then
+save: see "After a mark, a walk or a stop".
 
 ## A mark is the person's, never yours
 
@@ -433,8 +501,9 @@ your question stated one thing to record. When your question offered two or more
 person answers by naming one. A bare "yes" to such a question changes nothing: ask once
 which they mean.
 
-The tool cannot tell you from the person. It refuses only the builder. This rule is the
-only thing that keeps the marks theirs, so there is no exception to it.
+The tool refuses every agent that has a job of its own, and it refuses everybody in a session
+where the studio's guards do not run. It cannot tell you from the person. In this conversation
+this rule is the only thing that keeps the marks theirs, so there is no exception to it.
 
 ## After a mark, a walk or a stop
 
@@ -443,16 +512,25 @@ been recorded, when the walk through the parts has ended, when they stop ("that 
 for now", "stop there"), and when they say they will come back later.
 
 1. Run `show` again.
-2. If "The end of a stage" now applies and you have not said it in this conversation, say
+2. Save what was recorded. A mark stands in the game's file and in the studio's log, and both
+   are safe only once git has them. In the studio's folder:
+   `git add <game>/game-map.json log/events.jsonl`, with every document that they or you wrote
+   in behind it, then `git commit -m "<slug>: game map, <what was decided>"`. Once at the end is enough, not
+   after every part. Only then say that it is saved. In a cloud session ask whether you may push
+   it: what is not pushed is lost with the machine. A game outside the studio's folder has a
+   repository of its own: commit its files there (`git -C "<game>" add game-map.json`, then
+   `git -C "<game>" commit -m ...`) and the log in the studio's.
+3. If "The end of a stage" now applies and you have not said it in this conversation, say
    it.
-3. End your message with one line: the title of the suggested next part, and that they can
+4. End your message with one line: the title of the suggested next part, and that they can
    type /map at any time to see the map and carry on. For example: "Next on the map is
    **Controls that feel right**. Type /map whenever you want to carry on."
 
 Ask nothing in that line. If the person's same message already picks a part ("stop there.
 start the controls one"), go to that part instead. If the tool suggests nothing, say that
 every part is done or not needed, and that /map shows the map at any time. When `/gate`
-called you, say only what was recorded and let the gate go on.
+called you, say only what was recorded, save it, and let the gate go on: it asks about pushing
+by itself.
 
 ## Resuming
 
@@ -474,8 +552,11 @@ marked needed then reads `in progress`; offer to carry on with it (see "Any othe
   ids.
 - Name a part by its exact title, every time. Never "the menus part" or "the next part".
 - What a part means comes only from `catalog/game-map.json`.
-- Never write `game-map.json`, a request or a ticket here. In a document that answers a
-  part, write only the person's own answers, unedited, and only when they named that choice.
+- Never write `game-map.json`, a request or a ticket here. In one of the person's documents
+  write only what they said, unedited, or a text as you showed it to them, and only when they
+  asked for it.
+- Never call anything saved before it is committed, and in a cloud session say that it is lost
+  with the machine until it is pushed.
 - Record a reason in the person's own words, unedited.
 - Say the part back and wait for a yes before any mark the person volunteered.
 - A question that offers two or more answers is answered by naming one. A bare yes to it
@@ -494,5 +575,5 @@ Read it before your first message:
 - `examples/falling-blocks-first-map.md`: the first `/map` on a new game; the walk through
   the parts one stage at a time; a no with a reason; an unclear answer that marks nothing;
   "you decide" that marks nothing; "start that" turned into a request by one opening
-  question; where a document is and how it gets written; the next step named when the
-  person stops.
+  question; where a document is and how it gets written; what was recorded saved, and the next
+  step named, when the person stops.

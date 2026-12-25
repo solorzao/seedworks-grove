@@ -384,7 +384,8 @@ class MainTests(unittest.TestCase):
         self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
 
     def test_default_is_the_three_fast_checks_or_every_check(self):
-        """C28 joins the default run together with C25 and C27, never one of them alone."""
+        """C28 joins the default run together with C25 and C27, never one of them alone. Once the studio is whole it is
+        in: tests/test_l_map_words.py holds that."""
         code, out, _ = self.main()
         self.assertEqual(code, 0)
         self.assertEqual([c for c, _ in self.ran], list(checks.DEFAULT))
