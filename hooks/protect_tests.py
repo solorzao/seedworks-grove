@@ -14,28 +14,37 @@ any agent named builder; "the builder" below means both.
 - C24: for every role, deny writes to the files that only Godot writes: project.godot, *.tscn,
   *.scn, *.tres, *.res, *.import, *.uid, export_presets.cfg, override.cfg and anything under a
   .godot/ folder. They change through a script that Godot runs (tools/godot_run.py edit).
+  project.binary too: Godot takes the settings from it and not from project.godot when both are there.
 - C16: for every role, deny writes to the event log (log/events.jsonl of the studio, and the files
   STUDIO_EVENTS and STUDIO_TRACE name) and to anything under a .studio/ directory. The log holds
-  what the person decided. It is written by the factory's tools, never edited.
-- C12: a builder that is an ordinary agent, or has STUDIO_TICKET, writes inside a ticket's copy
-  (.worktrees/<slug>-T-0001) only, as far as the studio and its games go.
+  what the person decided. It is written by the factory's tools, never edited. What would stand in
+  its way is denied too: a file named log, a folder named events.jsonl.
+- C12: a builder that is an ordinary agent, or has STUDIO_TICKET, writes inside a game in a ticket's
+  copy (.worktrees/<slug>-T-0001) only, as far as the studio and its games go; with STUDIO_TICKET in
+  the copy of that ticket. A .worktrees folder inside a game is an ordinary folder.
+- C12: when STUDIO_ROLE=builder, deny writes to anything under a .git folder and to a file of that
+  name: a hook or a setting in there runs for whoever uses git next.
 - C5/C3: when STUDIO_ROLE=builder, deny writes inside a game's tests/, SimTests/,
-  Assets/Tests/, docs/, requests/ or experiments/ directory.
+  Assets/Tests/, docs/, requests/ or experiments/ directory, and to the directory itself.
 - C5: when STUDIO_ROLE=builder, deny writes to any file that says how the tests are built, in
-  any folder: *.csproj, *.props, *.targets, *.rsp, global.json and nuget.config. MSBuild takes
+  any folder: *.csproj, *.props, *.targets, *.rsp, *.user, global.json and nuget.config. MSBuild takes
   Directory.Build.props and the like from the folders above SimTests/, and one of them can swap
-  the tests for others. tools/checks.py does not read those either. global.json and nuget.config
-  are read by dotnet itself, and a wrong one stops every build.
-- C3: when STUDIO_ROLE=builder, deny writes to any .claude/ folder and to the hooks/,
-  tools/, catalog/, templates/ and dashboard/ folders of the studio this hook runs from:
-  the builder does not edit its guards, the engine catalog or the game template.
+  the tests for others. tools/checks.py does not read those either. Game.csproj.user is read with
+  Game.csproj and can take the boot test out. global.json and nuget.config are read by dotnet
+  itself, and a wrong one stops every build.
+- C3: when STUDIO_ROLE=builder, deny writes to any .claude/ folder, to any CLAUDE.md, AGENTS.md or
+  .mcp.json, and to the hooks/, tools/, catalog/, templates/, dashboard/ and log/ folders of the
+  studio: the builder does not edit its guards, what the agents that grade it are told, the engine
+  catalog or the game template. The studio is every folder above the file that holds a studio.json,
+  the one this hook runs from, and a ticket's copy that is no game itself: it is a copy of the
+  studio's own repository, and what lies there becomes the studio's when the ticket lands.
 - The path is judged as the write tools act on it: trimmed of whitespace and byte order
   marks, with a leading ~ expanded. It is judged twice, as written and as the system
   resolves it, and blocked if either is: a protected folder that is a junction to a folder
   of another name is still that protected folder.
 - Every folder above the file that holds a game.json is a game root, and the file is judged
   against each: a game.json inside docs/ or experiments/ does not lift the rule of the game
-  above it.
+  above it. The same holds for a studio.json and the rules of the studio.
 - Every path the tool input carries (file_path, notebook_path) is judged; one block blocks.
 - C3: when STUDIO_ROLE=builder, deny writes to any file named game.json (the game's
   identity) or studio.json (the studio's settings and the C14 budget). Any, not only the
@@ -52,7 +61,8 @@ any agent named builder; "the builder" below means both.
 - The values a person plays when a variant of an experiment is tried lie in the game's .studio/play/
   and are covered by the rule for .studio/ above.
 Names are read the way Windows reads them: case does not matter, trailing dots and spaces
-are dropped, and an alternate data stream (name:stream) is a write to the file itself.
+are dropped, and an alternate data stream (name:stream) is a write to the file itself. On Windows
+a path as Git Bash writes it (/c/games/pong) is read as the write tools read it: C:\\games\\pong.
 Block = exit code 2 and a reason on stderr.
 
 Fails closed (P3): once decide() says block, the exit code is 2. Writing the reason,
@@ -63,6 +73,8 @@ the environment and the hook's own input, and the resolved path is judged withou
 An error before any decision exists (hook input that is not JSON, or has no usable
 file path) is exit 0: there is no write to judge. An error while a path is being judged is
 a block for the builder (exit 2, C5): a path nobody could judge is not known to be allowed.
+The input is read as UTF-8, whatever the system's code page is: on Windows a curly quote in the text
+to be written would otherwise be an error, and the write would go through.
 
 The role: STUDIO_ROLE that is not set, or empty once trimmed, is the human. One that is set
 and names no role ("bulder", "tech lead") is held to the builder's rules, here and in
@@ -80,11 +92,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
 PROTECTED_DIRS = ("tests", "simtests", "docs", "requests", "experiments")
 GODOT_SUFFIXES = (".tscn", ".scn", ".tres", ".res", ".import", ".uid")  # with GODOT_FILES and GODOT_DIR: Godot's own (C24)
-GODOT_FILES = ("project.godot", "export_presets.cfg", "override.cfg")
+GODOT_FILES = ("project.godot", "project.binary", "export_presets.cfg", "override.cfg")
 GODOT_DIR = ".godot"
 BUILDER_FILES = ("game.json", "studio.json")
 BUILD_FILES = ("global.json", "nuget.config")  # with BUILD_SUFFIXES, any folder: how the tests are built (C5)
-BUILD_SUFFIXES = (".csproj", ".props", ".targets", ".rsp")
+BUILD_SUFFIXES = (".csproj", ".props", ".targets", ".rsp", ".user")
 TUNING_FILE = "tuning.json"  # any folder: the game reads it from Assets/
 MAP_FILE = "game-map.json"  # any folder: a game's decisions about its parts. Keep in step with tools/map_schema.py MAP_FILE.
 # The roles there are, for when tools/factory_common.py cannot say: keep in step with its ACTORS.
@@ -96,18 +108,21 @@ PATH_FIELDS = ("file_path", "notebook_path")
 STUDIO_DIR = ".studio"
 KEPT_LOG = ("log", "events.jsonl")  # below the studio's folder
 CLAUDE_DIR = ".claude"
+CLAUDE_FILES = ("claude.md", "claude.local.md", "agents.md", ".mcp.json")  # any folder: read by every agent that works there
+GIT_DIR = ".git"  # a folder, or in a copy a file that says where the folder is
 WORKTREES_DIR = "worktrees"  # .claude/worktrees/<name> holding a game is a place to work
 ENGINE_TESTS = ("assets", "tests")  # the tests that Godot runs
-COPY = re.compile(r".+-t-[0-9]{4,}")  # the folder of a ticket's copy, below COPIES_DIR
+COPY = re.compile(r".+-(t-[0-9]{4,})")  # the folder of a ticket's copy, below COPIES_DIR
 COPIES_DIR = ".worktrees"
-GUARD_DIRS = ("hooks", "tools", "catalog", "templates", "dashboard", "log")  # in the studio folder this hook runs from
+GUARD_DIRS = ("hooks", "tools", "catalog", "templates", "dashboard", "log")  # in a studio's folder
 STUDIO_HOME = Path(__file__).resolve().parent.parent
-DEVICE_PREFIX = re.compile(r"^[\\/]{2}[?.][\\/](UNC[\\/])?", re.IGNORECASE)
+DEVICE_PREFIX = re.compile(r"^(?:[\\/]{2}[?.]|[\\/]\?\?)[\\/](UNC[\\/])?", re.IGNORECASE)
+SHELL_DRIVE = re.compile(r"(?:/proc)?(?:/cygdrive)?/([A-Za-z])(?:[\\/]|$)")  # /c/games: C:\games as Git Bash writes it
 TRIMMED = re.compile(r"^[\s\ufeff]+|[\s\ufeff]+$")  # whitespace and byte order marks, in any order
 
 
 def plain(path_str):
-    r"""The path without a \\?\ or \\.\ prefix: \\?\C:\x is C:\x, and \\?\UNC\host\share is \\host\share."""
+    r"""The path without a \\?\, \\.\ or \??\ prefix: \\?\C:\x is C:\x, and \\?\UNC\host\share is \\host\share."""
     text = str(path_str)
     found = DEVICE_PREFIX.match(text)
     if not found:
@@ -116,7 +131,7 @@ def plain(path_str):
 
 
 def unplaceable(path_str):
-    r"""True for a \\?\ or \\.\ path that names neither a drive nor a share (\\?\GLOBALROOT\..., \\?\Volume{...}\...).
+    r"""True for such a path that names neither a drive nor a share (\\?\GLOBALROOT\..., \\?\Volume{...}\...).
 
     Windows opens such a path, but nothing here can say which folder it is in.
     """
@@ -136,43 +151,83 @@ def as_the_tool_reads(path_str):
     return text
 
 
-def studio_above(p):
-    """The nearest folder above p that holds a studio.json (any copy of the studio), else this hook's own studio.
+def readings(path_str, windows=os.name == "nt"):
+    """Every path that path_str can stand for, the one as_the_tool_reads gives first.
 
-    The hook's own studio is named as p names it, where p reaches it by another spelling (a junction, a short name).
+    The write tools put an accent and its letter together (NFC), a shell does not. On Windows /c/games is C:\\games to
+    them and to Git Bash, and the folder c of the current drive to everything else.
     """
+    text = as_the_tool_reads(path_str)
+    out = [text]
+    if not text.isascii():
+        import unicodedata
+        out.append(unicodedata.normalize("NFC", text))
+    drive = SHELL_DRIVE.match(text) if windows else None
+    if drive:
+        out.append(drive.group(1) + ":\\" + text[drive.end():])
+    return list(dict.fromkeys(out))
+
+
+def holding(p, file):
+    """How deep each folder above p is that holds this file: the count of names between the drive and it, nearest first."""
+    depths = []
     for folder in p.parents:
         try:
-            if (folder / "studio.json").is_file():
-                return folder
+            if (folder / file).is_file():
+                depths.append(len(names(folder)))
         except (OSError, ValueError):
             pass
-    for folder in p.parents:
-        try:
-            if folder.resolve() == STUDIO_HOME:
-                return folder
-        except (OSError, ValueError):
-            pass
-    return STUDIO_HOME
+    return depths
 
 
-def guards_the_studio(p, claude_in_game):
-    """True if p is one of the files the builder works under.
+def studios_above(p):
+    """How deep each studio above p is: every folder that holds a studio.json, this hook's own studio and STUDIO_ROOT.
 
-    Inside a studio (this hook's own, or any folder holding a studio.json): its hooks/, tools/, catalog/, templates/,
-    dashboard/ and log/ folders and any .claude folder. Inside a game: any .claude folder between a game
-    root and the file (claude_in_game says whether there is one; None where no game is known).
-    A .claude folder above the studio or the game does not count, so a worktree kept under
-    .claude/worktrees/ can be worked in. Where neither is known, a .claude folder anywhere in the path counts.
+    The last two are known by name, and by the folder itself where p reaches it by another spelling (a junction, a
+    short name, a share).
     """
-    parts = names(p)
-    home = names(studio_above(p))
-    below = parts[len(home):-1] if len(parts) > len(home) and parts[:len(home)] == home else None
-    if below and below[0] in GUARD_DIRS:  # first: the game template is itself a game
+    depths, parts = holding(p, "studio.json"), names(p)
+    for home in (STUDIO_HOME, os.environ.get("STUDIO_ROOT")):
+        if not home:
+            continue
+        home = located(home)
+        known = names(home)
+        if parts[:len(known)] == known:
+            depths.append(len(known))
+            continue
+        for folder in p.parents:
+            try:
+                if os.path.samefile(folder, home):
+                    depths.append(len(names(folder)))
+            except (OSError, ValueError):
+                pass
+    return sorted({depth for depth in depths if depth < len(parts)}, reverse=True)
+
+
+def copies_above(parts, games, studios):
+    """How deep each ticket's copy above a file is: .worktrees/<slug>-T-0001.
+
+    parts are the file's names; games and studios say how deep those above it are. A .worktrees folder inside a game is
+    an ordinary folder, and so is one that the studio itself lies in.
+    """
+    return [at + 2 for at in range(min(studios, default=0), len(parts) - 2)
+            if parts[at] == COPIES_DIR and COPY.fullmatch(parts[at + 1]) and not any(depth <= at for depth in games)]
+
+
+def guards_the_studio(parts, studios, roots):
+    """True if the file with these names is one of those the builder works under.
+
+    In each studio above it: the hooks/, tools/, catalog/, templates/, dashboard/ and log/ folders. And any .claude
+    folder between the outermost studio or game above it and the file. A .claude folder above them does not
+    count, and neither does .claude/worktrees/<name> where <name> is a studio or a game: that is a place to work.
+    Where neither is known (roots is None where no game is), a .claude folder anywhere in the path counts.
+    """
+    if any(parts[depth] in GUARD_DIRS for depth in studios):  # first: the game template is itself a game
         return True
-    if claude_in_game is not None:
-        return claude_in_game
-    return CLAUDE_DIR in (parts[:-1] if below is None else below)
+    known = studios + (roots or [])
+    worktrees = {depth - 3 for depth in known if depth >= 3 and parts[depth - 3:depth - 1] == [CLAUDE_DIR, WORKTREES_DIR]}
+    return any(part == CLAUDE_DIR and at not in worktrees
+               for at, part in enumerate(parts) if at >= min(known, default=0))
 
 
 def name_of(part):
@@ -204,10 +259,13 @@ def names(p):
     return [name_of(part) for part in (p.parts[1:] if p.anchor else p.parts)]
 
 
-def is_event_log(p):
-    """True if p is one of the files STUDIO_EVENTS and STUDIO_TRACE name, or log/events.jsonl of the studio it lies in."""
-    parts, home = names(p), names(studio_above(p))
-    if tuple(parts[len(home):]) == KEPT_LOG and parts[:len(home)] == home:
+def is_event_log(p, studios):
+    """True if p is log/events.jsonl of a studio above it, or one of the files STUDIO_EVENTS and STUDIO_TRACE name.
+
+    So is what stands in the way of the first: a file named log, and anything in a folder named events.jsonl.
+    """
+    parts = names(p)
+    if any(tuple(parts[depth:depth + 2]) in (KEPT_LOG, KEPT_LOG[:1]) for depth in studios):
         return True
     for variable in ("STUDIO_EVENTS", "STUDIO_TRACE"):
         env = os.environ.get(variable)
@@ -227,7 +285,7 @@ def current_role():
     try:
         import factory_common as fc
         return fc.current_role()
-    except Exception:  # helper missing or broken: the environment still says who is asking
+    except (Exception, SystemExit):  # helper missing or broken: the environment still says who is asking
         role = (os.environ.get("STUDIO_ROLE") or "").strip().lower()
         if not role:
             return "human"
@@ -242,8 +300,9 @@ def who_asks(payload):
     try:
         import factory_common as fc
         who = fc.asker(payload)
-        return who.role, who.ticket, who.role == "builder" and bool(who.agent_id or os.environ.get("STUDIO_TICKET"))
-    except Exception:  # helper missing or broken: the environment and the hook's own input still say who is asking
+        return (who.role, who.ticket,
+                who.role == "builder" and bool(who.agent_id or who.agent_type or os.environ.get("STUDIO_TICKET")))
+    except (Exception, SystemExit):  # helper missing or broken: the environment and the hook's own input still say who is asking
         role, agent = current_role(), payload.get("agent_type") if isinstance(payload, dict) else None
         kind = agent.rsplit(":", 1)[-1].strip().lower() if isinstance(agent, str) else ""
         if kind and (kind == "builder" or kind not in KNOWN_ROLES):
@@ -252,16 +311,11 @@ def who_asks(payload):
         return role, ticket, role == "builder" and bool(kind or ticket)
 
 
-def in_a_copy(p):
-    """True if p lies in the copy of a ticket: .worktrees/<slug>-T-0001/..."""
-    folders = names(p)[:-1]
-    return any(folder == COPIES_DIR and COPY.fullmatch(below) for folder, below in zip(folders, folders[1:]))
-
-
-def in_the_studio(p):
-    """True if p lies in this studio's folder."""
-    parts, home = names(p), names(STUDIO_HOME)
-    return parts[:len(home)] == home or any((folder / "studio.json").is_file() for folder in p.parents)
+def in_a_copy(parts, copies, games):
+    """True if the file with these names lies in a game in a ticket's copy: that of STUDIO_TICKET where it is set."""
+    ticket = (os.environ.get("STUDIO_TICKET") or "").strip().lower()
+    return any(ticket in ("", COPY.fullmatch(parts[copy - 1]).group(1)) and any(depth >= copy for depth in games)
+               for copy in copies)
 
 
 def role_note():
@@ -281,22 +335,16 @@ def role_note():
         return ""
 
 
-def game_roots(p, ask_helper):
+def game_roots(p, games, ask_helper):
     """How deep each game root above p is: the count of names between the drive and the root, nearest first.
 
-    Every folder above p that holds a game.json is a game root, not only the nearest: a
+    Every folder above p that holds a game.json (games) is a game root, not only the nearest: a
     game.json inside a protected folder must not lift the rule of the game above it.
     None where no game is known or the roots cannot be trusted; decide() then judges the
     whole path, which is stricter. With ask_helper, tools/factory_common.py is asked for the
     nearest root as well: if it cannot be asked, or names a game p is not in, the answer is None.
     """
-    depths = []
-    for folder in p.parents:
-        try:
-            if (folder / "game.json").is_file():
-                depths.append(len(names(folder)))
-        except (OSError, ValueError):
-            pass
+    depths = list(games)
     if ask_helper:
         try:
             import factory_common as fc
@@ -304,7 +352,7 @@ def game_roots(p, ask_helper):
             if nearest is not None:
                 p.relative_to(nearest)  # ValueError: the helper named a game this path is not in
                 depths.append(len(names(Path(nearest))))
-        except Exception:
+        except (Exception, SystemExit):
             return None
     return sorted(set(depths), reverse=True) or None
 
@@ -314,31 +362,37 @@ def decide(path_str, role, cwd, of_a_ticket=False):
 
     The path is judged as the system resolves it and, where that differs, as it is written. of_a_ticket: see who_asks.
     """
-    path_str = as_the_tool_reads(path_str)
     cwd = cwd if isinstance(cwd, str) and cwd else None
-    resolved = located(path_str, cwd)
-    result = judge(resolved, path_str, role, True, of_a_ticket)
-    if result is None:
-        written = as_written(path_str, cwd)
-        if written is not None and (written.anchor.lower(), names(written)) != (resolved.anchor.lower(), names(resolved)):
-            result = judge(written, path_str, role, False, of_a_ticket)
-    return result
+    for text in readings(path_str):
+        resolved = located(text, cwd)
+        result = judge(resolved, text, role, True, of_a_ticket)
+        if result is None:
+            written = as_written(text, cwd)
+            if written is not None and (written.anchor.lower(), names(written)) != (resolved.anchor.lower(), names(resolved)):
+                result = judge(written, text, role, False, of_a_ticket)
+        if result is not None:
+            return result
+    return None
 
 
 def judge(p, path_str, role, ask_helper, of_a_ticket=False):
     """Return (control, reason) if a write to the absolute path p must be blocked, else None."""
     parts = names(p)
     name = parts[-1] if parts else ""
-    folders = parts[:-1]
 
-    if name in GODOT_FILES or os.path.splitext(name)[1] in GODOT_SUFFIXES or GODOT_DIR in parts:
+    if name in GODOT_FILES or name.endswith(GODOT_SUFFIXES) or GODOT_DIR in parts:
         return ("C24", "C24 scene safety (P3): only Godot writes %s. A scene, a resource or a project setting changes "
                 "through a script in the game's Assets/Editor/ that Godot runs: `python tools/godot_run.py edit <game> "
                 "<script.gd>`. The .uid and .import files of new scripts and pictures come with `python "
                 "tools/godot_run.py sync <game>`." % p.name)
 
+    games, studios = holding(p, "game.json"), studios_above(p)
+    copies = copies_above(parts, games, studios)
+    # The copy of a game in the studio's own repository: what lies beside that game there becomes the studio's.
+    guarded = studios + [copy for copy in copies if copy not in games]
+
     # .studio as the last name too: a file put where the folder belongs stops the log being made.
-    if STUDIO_DIR in parts or is_event_log(p):
+    if STUDIO_DIR in parts or is_event_log(p, guarded) or (unplaceable(path_str) and tuple(parts[-2:]) == KEPT_LOG):
         return ("C16", "C16 event log (P5, P3): nobody edits the event log or anything under .studio/ (%s). It holds what "
                 "was decided and what was seen, and the factory's tools write it (tools/studio_events.py emit)." % p.name)
 
@@ -375,23 +429,28 @@ def judge(p, path_str, role, ask_helper, of_a_ticket=False):
                 "the list of parts itself. If something in it looks wrong, stop and escalate to tech-lead or the "
                 "human." % p.name)
 
-    roots = game_roots(p, ask_helper)  # None: no game known, so the whole path is judged
+    if name in CLAUDE_FILES:
+        return ("C3", "C3 spec change control (P1, P2): role 'builder' may not write %s. Every agent that works in the "
+                "folder reads it as its instructions, also the ones that grade this work. If something in it is wrong, "
+                "stop and escalate to tech-lead or the human." % p.name)
 
+    if GIT_DIR in parts:
+        return ("C12", "C12 worktree isolation (P4): role 'builder' may not write git's own files (%s): a hook or a "
+                "setting in there runs for whoever uses git next. Work is committed with `python tools/worktree.py "
+                "save`. If git itself looks wrong, stop and say so." % p.name)
+
+    roots = game_roots(p, games, ask_helper)  # None: no game known, so the whole path is judged
+
+    # Each root is judged by the names between it and the file (nearest root first). The last name counts too: who
+    # writes a file where the folder belongs, or deletes the folder, takes the tests away.
     if roots is None:
-        claude_in_game = None
-        hits = [folder for folder in folders if folder in PROTECTED_DIRS]
-        engine_tests = any(pair == ENGINE_TESTS for pair in zip(folders, folders[1:]))
+        hits = [part for part in parts if part in PROTECTED_DIRS]
+        engine_tests = any(pair == ENGINE_TESTS for pair in zip(parts, parts[1:]))
     else:
-        # Each root is judged by the folders between it and the file (nearest root first).
-        # .claude/worktrees/<name> that leads to a game root is where that game is worked on.
-        worktrees = {depth - 3 for depth in roots
-                     if depth >= 3 and folders[depth - 3:depth - 1] == [CLAUDE_DIR, WORKTREES_DIR]}
-        claude_in_game = any(folder == CLAUDE_DIR and at not in worktrees
-                             for at, folder in enumerate(folders) if at >= roots[-1])
-        hits = [folders[depth] for depth in roots if folders[depth:depth + 1] and folders[depth] in PROTECTED_DIRS]
-        engine_tests = any(tuple(folders[depth:depth + 2]) == ENGINE_TESTS for depth in roots)
+        hits = [parts[depth] for depth in roots if parts[depth] in PROTECTED_DIRS]
+        engine_tests = any(tuple(parts[depth:depth + 2]) == ENGINE_TESTS for depth in roots)
 
-    if guards_the_studio(p, claude_in_game):
+    if guards_the_studio(parts, guarded, roots):
         return ("C3", "C3 spec change control (P1, P3): role 'builder' may not edit the studio's hooks, "
                 "tools, catalog, templates, dashboard, log or .claude settings (%s). They are the rules the "
                 "builder works under and belong to the human. If one is wrong, stop and escalate." % p.name)
@@ -410,10 +469,10 @@ def judge(p, path_str, role, ask_helper, of_a_ticket=False):
                 "edit tests/, SimTests/, docs/, requests/ or experiments/ (%s). If a test fails, escalate to "
                 "qa or tech-lead with the failing output; do not change the test, the spec, "
                 "the request or the record." % p.name)
-    if of_a_ticket and not in_a_copy(p) and (roots is not None or in_the_studio(p)):
-        return ("C12", "C12 worktree isolation (P4): the builder writes only in the copy of its ticket, a folder "
-                "like games/.worktrees/<game>-T-0001/ (%s is not in one). `python tools/worktree.py list` shows the "
-                "copies there are. If the ticket has none, stop and say so." % p.name)
+    if of_a_ticket and (games or studios) and not in_a_copy(parts, copies, games):
+        return ("C12", "C12 worktree isolation (P4): the builder writes only in the game in its ticket's copy, a folder "
+                "like games/.worktrees/<game>-T-0001/games/<game>/ (%s is not in one). `python tools/worktree.py list` "
+                "shows the copies there are. If the ticket has none, stop and say so." % p.name)
     return None
 
 
@@ -439,9 +498,15 @@ def report(result, path_str, role, payload, ticket=None):
             data={"tool_name": payload.get("tool_name"), "file_path": path_str, "agent_id": payload.get("agent_id")})
 
 
+def read_input():
+    """What the hook is given, read as UTF-8 also where the system reads a pipe in a code page of its own."""
+    pipe = getattr(sys.stdin, "buffer", None)
+    return sys.stdin.read() if pipe is None else pipe.read().decode("utf-8-sig", "replace")
+
+
 def main():
     try:
-        raw = sys.stdin.read()
+        raw = read_input()
         payload = json.loads(raw) if raw.strip() else {}
         tool_input = payload.get("tool_input") or {}
         paths = [tool_input.get(field) for field in PATH_FIELDS]

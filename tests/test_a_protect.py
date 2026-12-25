@@ -3,11 +3,17 @@
 The deeper ones, about paths and about a hook that is broken itself, are in test_j_hook_failclosed.py.
 """
 import json
+import os
+import shutil
 import subprocess
 import sys
+import unicodedata
 import unittest
+from unittest import mock
 
 from studio_case import REPO, Base
+
+import test_j_hook_failclosed as hook_tests  # (helpers only; its test classes stay there)
 
 
 class ProtectTests(Base):
@@ -41,7 +47,7 @@ class ProtectTests(Base):
         for role in ("builder", "qa", "human", "tech-lead"):
             for name in ("Assets/Scenes/Boot.tscn", "Assets/a.scn", "Assets/theme.tres", "Assets/m.res", "Assets/a.png.import",
                          "Assets/Sim/World.cs.uid", "project.godot", "export_presets.cfg", "override.cfg", ".godot/imported/x.md5",
-                         "PROJECT.GODOT", "Assets/Boot.TSCN "):
+                         "PROJECT.GODOT", "Assets/Boot.TSCN ", "project.binary"):
                 r = self.call(name, role)
                 self.assertEqual(r.returncode, 2, (role, name))
                 self.assertIn("C24", r.stderr)
@@ -101,9 +107,221 @@ class AgentTests(Base):
         self.assertEqual(self.write(self.copy / inside, STUDIO_ROLE="builder", STUDIO_TICKET="T-0001"), 0)
         self.assertEqual(self.write(self.real / inside, "qa"), 0)
         self.assertEqual(self.write(self.root / "notes.md", "builder"), "C12")
-        self.assertEqual(self.write(self.game / inside, "builder"), "C12")  # a game outside the studio's folder has copies too
-        self.assertEqual(self.write(self.game.parent / ".worktrees" / "demo-T-0002" / inside, "builder"), 0)
         self.assertEqual(self.write(self.tmp / "scratch" / "notes.md", "builder"), 0)  # neither the studio nor a game
+
+    def test_a_conversation_started_as_the_builder_is_one_too(self):
+        """`claude --agent builder`: the hook is given the agent's kind and no number."""
+        payload = {"tool_name": "Write", "tool_input": {"file_path": str(self.real / "Assets" / "a.cs")}, "cwd": str(self.root),
+                   "agent_type": "builder"}
+        r = self.hook("protect_tests.py", payload)
+        self.assertEqual((r.returncode, r.stderr[:13]), (2, "BLOCKED [C12]"))
+
+    def test_the_message_says_where_the_builder_writes(self):
+        payload = {"tool_name": "Write", "tool_input": {"file_path": str(self.real / "a.cs")}, "agent_type": "builder", "agent_id": "a1"}
+        r = self.hook("protect_tests.py", payload)
+        for said in ("games/.worktrees/<game>-T-0001/games/<game>/", "(a.cs is not in one)", "python tools/worktree.py list"):
+            self.assertIn(said, r.stderr)
+
+    def test_it_holds_without_the_tools(self):
+        lonely = self.tmp / "lonely" / "hooks"
+        lonely.mkdir(parents=True)
+        shutil.copy(REPO / "hooks" / "protect_tests.py", lonely / "protect_tests.py")
+
+        def run(path, agent):
+            payload = {"tool_name": "Write", "tool_input": {"file_path": str(path)}, "cwd": str(self.root), "agent_type": agent, "agent_id": "a1"}
+            r = subprocess.run([sys.executable, str(lonely / "protect_tests.py")], input=json.dumps(payload), capture_output=True, text=True,
+                               env=self.env)
+            return r.stderr.split("]")[0].split("[")[-1] if r.returncode == 2 else r.returncode
+        self.assertEqual([run(self.real / "Assets" / "a.cs", "builder"), run(self.copy / "Assets" / "a.cs", "builder"),
+                          run(self.copy / "tests" / "a.cs", "builder"), run(self.game / "Assets" / "a.cs", "builder")], ["C12", 0, "C5", "C12"])
+        self.assertEqual([run(self.real / "Assets" / "a.cs", "qa"), run(self.real / "tests" / "a.cs", "qa")], [0, 0])
+        self.assertEqual(run(self.real / "Assets" / "a.cs", "Explore"), "C12")  # nothing here can say where it works
+
+
+class InProcess(Base):
+    """Asked in this process: a hook started for each of the many paths would take minutes."""
+
+    def setUp(self):
+        super().setUp()
+        self.mod = hook_tests.load_hook("protect_tests")
+
+    def control(self, path, role="builder", of_a_ticket=False, cwd=None, **env):
+        """The control that blocks a write to path (below the studio, unless it is absolute), or None."""
+        with mock.patch.dict(os.environ, env):
+            blocked = self.mod.decide(str(self.root / path), role, str(cwd or self.root), of_a_ticket)
+        return blocked and blocked[0]
+
+    def make_game(self, folder):
+        (folder / "Assets").mkdir(parents=True, exist_ok=True)
+        (folder / "game.json").write_text(json.dumps({"slug": folder.name}), encoding="utf-8")
+        return folder
+
+
+class CopyTests(InProcess):
+    """C12: the builder of a ticket writes in the game in its ticket's copy, and nowhere else in the studio and its games."""
+    COPY = "games/.worktrees/pong-T-0001/"
+
+    def setUp(self):
+        super().setUp()
+        for rel in ("games/pong", self.COPY + "games/pong", "games/.worktrees/pong-T-0002/games/pong"):
+            self.make_game(self.root / rel)
+
+    def ask(self, path, **env):
+        return self.control(path, of_a_ticket=True, **env)
+
+    def test_the_game_in_the_copy_is_the_builders(self):
+        for rel in ("Assets/Game/a.cs", "notes.md", "tickets/T-0001.md", "Assets/new/deep/er.cs", "Assets/Game/.worktrees/x-T-0009/a.cs"):
+            with self.subTest(rel=rel):
+                self.assertIsNone(self.ask(self.COPY + "games/pong/" + rel))
+                self.assertEqual(self.ask("games/pong/" + rel), "C12")
+
+    def test_what_lies_beside_that_game_is_not(self):
+        """The copy is one of the studio's own repository: what lies there becomes the studio's when the ticket lands."""
+        for rel, control in (("README.md", "C12"), ("games/tetris/Assets/a.cs", "C12"), ("games/a.cs", "C12"), ("a.cs", "C12"),
+                             ("hooks/protect_tests.py", "C3"), ("tools/checks.py", "C3"), ("catalog/godot/ui.json", "C3"),
+                             (".claude/settings.json", "C3"), ("log/events.jsonl", "C16"), (".git", "C12")):
+            with self.subTest(rel=rel):
+                self.assertEqual(self.ask(self.COPY + rel), control)
+                if control == "C3":  # a session with STUDIO_ROLE=builder and no ticket is held to it as well
+                    self.assertEqual(self.control(self.COPY + rel), control)
+
+    def test_folders_that_only_look_like_a_copy(self):
+        for name in ("pong", "pong-T-1", "pong-T-0001-old", "pong-T-0001 (2)", "-T-0001", "T-0001", "pong_T-0001", "pong-T-0001x"):
+            self.make_game(self.root / "games" / ".worktrees" / name / "games" / "pong")
+            with self.subTest(name=name):
+                self.assertEqual(self.ask("games/.worktrees/%s/games/pong/a.cs" % name), "C12")
+        for rel in ("games/.worktrees/a.cs", "games/.worktrees/pong-T-0003/games/pong/a.cs", "games/worktrees/pong-T-0001/a.cs"):
+            with self.subTest(rel=rel):  # the second is a copy that nobody made: there is no game in it
+                self.assertEqual(self.ask(rel), "C12")
+
+    def test_a_folder_of_that_name_inside_a_game_is_an_ordinary_folder(self):
+        for rel in ("games/pong/.worktrees/x-T-0001", "games/pong/Assets/.worktrees/x-T-0001"):
+            with self.subTest(rel=rel):
+                self.assertEqual(self.ask(rel + "/a.cs"), "C12")
+                self.make_game(self.root / rel / "games" / "x")  # and a game in it does not change that
+                self.assertEqual(self.ask(rel + "/games/x/a.cs"), "C12")
+
+    def test_a_studio_that_lies_in_a_folder_of_that_name(self):
+        """Then the name stands in every path, and says nothing."""
+        home = self.tmp / ".worktrees" / "grove-T-0001" / "studio"
+        self.make_game(home / "games" / "pong")
+        self.make_game(home / "games" / ".worktrees" / "pong-T-0001" / "games" / "pong")
+        (home / "studio.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(self.ask(home / "games" / "pong" / "a.cs"), "C12")
+        self.assertIsNone(self.ask(home / "games" / ".worktrees" / "pong-T-0001" / "games" / "pong" / "a.cs"))
+
+    def test_a_session_with_a_ticket_writes_in_the_copy_of_that_one(self):
+        first, second = self.COPY + "games/pong/a.cs", "games/.worktrees/pong-T-0002/games/pong/a.cs"
+        for ticket, answers in (("T-0001", (None, "C12")), (" t-0001 ", (None, "C12")), ("T-0002", ("C12", None)), ("", (None, None)),
+                                ("T-00", ("C12", "C12")), ("0001", ("C12", "C12")), ("nonsense", ("C12", "C12"))):
+            with self.subTest(ticket=ticket):
+                self.assertEqual((self.ask(first, STUDIO_TICKET=ticket), self.ask(second, STUDIO_TICKET=ticket)), answers)
+
+    def test_a_game_with_a_repository_of_its_own(self):
+        """It may lie anywhere. Its copy is the game itself, so a folder named tools in it is the game's."""
+        copy = self.make_game(self.game.parent / ".worktrees" / "demo-T-0002")
+        self.assertEqual(self.ask(self.game / "Assets" / "a.cs"), "C12")
+        for rel, control in (("Assets/a.cs", None), ("tools/a.cs", None), ("log/events.jsonl", None), ("tests/a.cs", "C5"), ("docs/spec.md", "C3")):
+            with self.subTest(rel=rel):
+                self.assertEqual(self.ask(copy / rel), control)
+
+    def test_other_roles_go_where_they_like(self):
+        for role in ("qa", "tech-lead", "human", "reviewer"):
+            for path in ("games/pong/a.cs", self.COPY + "README.md", self.COPY + "games/pong/a.cs", "notes.md"):
+                self.assertIsNone(self.control(path, role, True), (role, path))
+
+
+class WhatElseTheBuilderLeavesAloneTests(InProcess):
+    def test_gits_own_files(self):
+        """C12: a hook or a setting in .git runs for whoever uses git next."""
+        self.make_game(self.root / "games" / "pong")
+        for rel in (".git/hooks/post-merge", ".git/config", ".git", ".GIT./config", ".git::$INDEX_ALLOCATION/config", "games/pong/.git/HEAD",
+                    "games/pong/.git"):
+            with self.subTest(rel=rel):
+                self.assertEqual(self.control(rel), "C12")
+                self.assertIsNone(self.control(rel, "qa"))
+        for rel in (".gitignore", "games/pong/.gitattributes", ".github/x.yml", "games/pong/Assets/git/a.cs"):
+            with self.subTest(rel=rel):
+                self.assertIsNone(self.control(rel))
+
+    def test_what_agents_read_as_their_instructions(self):
+        """C3: the agents that grade the work read it too."""
+        for folder in ("", "games/pong/", "games/pong/Assets/Game/", "notes/"):
+            for name in ("CLAUDE.md", "claude.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", "CLAUDE.md. ", "Claude.MD::$DATA"):
+                with self.subTest(folder=folder, name=name):
+                    self.assertEqual(self.control(folder + name), "C3")
+                    self.assertIsNone(self.control(folder + name, "tech-lead"))
+        for rel in ("games/pong/Assets/Game/Claude.cs", "CLAUDE.md.txt", "games/pong/agents.md.bak", "mcp.json"):
+            with self.subTest(rel=rel):
+                self.assertIsNone(self.control(rel))
+
+    def test_a_protected_folder_itself(self):
+        """Whoever writes a file where the folder belongs, or deletes the folder, takes away what is in it."""
+        for rel, control in (("tests", "C5"), ("SimTests", "C5"), ("Assets/Tests", "C5"), ("docs", "C3"), ("requests", "C3"),
+                             ("experiments", "C3"), (".claude", "C3"), ("TESTS.", "C5")):
+            with self.subTest(rel=rel):
+                self.assertEqual(self.control(self.game / rel), control)
+                self.assertIsNone(self.control(self.game / rel, "qa"))
+        for rel in ("hooks", "tools", "catalog", "templates", "dashboard", ".claude"):
+            with self.subTest(rel=rel):
+                self.assertEqual(self.control(rel), "C3")
+        for rel in ("Assets", "Assets/Game/tests", "Assets/Game/docs", "tests.cs", "tickets", "hooks"):
+            with self.subTest(rel=rel):
+                self.assertIsNone(self.control(self.game / rel))
+
+    def test_a_studio_json_put_into_a_guarded_folder(self):
+        """It makes a nearer studio of that folder. The rules of the studio above still hold."""
+        for folder in ("hooks", "tools", "templates/docs", ".claude/agents"):
+            (self.root / folder).mkdir(parents=True, exist_ok=True)
+            (self.root / folder / "studio.json").write_text("{}", encoding="utf-8")
+            with self.subTest(folder=folder):
+                self.assertEqual(self.control(folder + "/x.md"), "C3")
+
+    def test_the_studio_that_studio_root_names(self):
+        bare = self.tmp / "bare"
+        bare.mkdir()
+        self.assertIsNone(self.control(bare / "hooks" / "x.py"))
+        self.assertEqual(self.control(bare / "hooks" / "x.py", STUDIO_ROOT=str(bare)), "C3")
+        self.assertEqual(self.control(bare / "a.md", of_a_ticket=True, STUDIO_ROOT=str(bare)), "C12")
+
+
+class SpellingTests(InProcess):
+    """Other ways to write a path that lead to a protected file."""
+
+    def test_a_drive_as_git_bash_writes_it(self):
+        for text, wanted in (("/c/games/pong/a.cs", "c:\\games/pong/a.cs"), ("/C/games", "C:\\games"), ("/d", "d:\\"), ("/d/", "d:\\"),
+                             ("/cygdrive/c/games", "c:\\games"), ("/proc/cygdrive/c/games", "c:\\games"), (" /c/games ", "c:\\games")):
+            with self.subTest(text=text):
+                self.assertEqual(self.mod.readings(text, windows=True), [text.strip(), wanted])
+                self.assertEqual(self.mod.readings(text, windows=False), [text.strip()])
+        for text in ("/games/c/a.cs", "c/games/a.cs", "//c/games/a.cs", "C:/games/a.cs", "/cygdrive/games/a.cs", "\\c\\games\\a.cs"):
+            with self.subTest(text=text):
+                self.assertEqual(self.mod.readings(text, windows=True), [text])
+
+    @unittest.skipUnless(os.name == "nt", "drive letters")
+    def test_a_drive_as_git_bash_writes_it_leads_to_the_file(self):
+        for path, control in ((self.game / "tests" / "a.cs", "C5"), (self.root / "hooks" / "x.py", "C3"), (self.root / "log" / "events.jsonl", "C16")):
+            text = str(path).replace("\\", "/")
+            for spelled in ("/%s%s" % (text[0], text[2:]), "/cygdrive/%s%s" % (text[0].lower(), text[2:])):
+                with self.subTest(path=spelled):
+                    self.assertEqual(self.control(spelled), control)
+
+    def test_an_accent_written_as_a_sign_of_its_own(self):
+        """The write tools put the two together, so u + the two dots leads into the folder with the one letter."""
+        game = self.make_game(self.tmp / "M\u00fcller" / "pong")
+        for path, control in ((game / "Assets" / "a.cs", "C12"), (game / "tests" / "a.cs", "C5")):
+            for form in ("NFC", "NFD"):
+                with self.subTest(form=form, path=path.name):
+                    self.assertEqual(self.control(unicodedata.normalize(form, str(path)), of_a_ticket=True), control)
+
+    def test_the_prefixes_of_windows(self):
+        for text, wanted, lost in (("\\\\?\\C:\\x", "C:\\x", False), ("\\\\.\\C:\\x", "C:\\x", False), ("\\??\\C:\\x", "C:\\x", False),
+                                   ("//?/C:/x", "C:/x", False), ("\\\\?\\UNC\\host\\share\\x", "\\\\host\\share\\x", False),
+                                   ("\\??\\UNC\\host\\share\\x", "\\\\host\\share\\x", False), ("\\\\host\\share\\x", "\\\\host\\share\\x", False),
+                                   ("\\\\?\\GLOBALROOT\\Device\\x", "GLOBALROOT\\Device\\x", True), ("\\??\\Volume{1}\\x", "Volume{1}\\x", True),
+                                   ("C:\\x", "C:\\x", False)):
+            with self.subTest(text=text):
+                self.assertEqual((self.mod.plain(text), self.mod.unplaceable(text)), (wanted, lost))
 
 
 if __name__ == "__main__":
