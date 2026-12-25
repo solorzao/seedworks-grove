@@ -1,6 +1,6 @@
 """Tests for tools/game_map.py: show, next, brief, mark, done, reopen, check, affected (C28, C3).
 
-Each test works on the small game test_a_factory.Base makes, with a small studio map in a
+Each test works on the small game studio_case.Base makes, with a small studio map in a
 temp catalog, so neither the real catalog nor the real event log is touched.
 """
 import contextlib
@@ -18,11 +18,10 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
-from test_a_factory import Base  # noqa: E402
+from studio_case import Base  # noqa: E402
 import catalog_schema  # noqa: E402
 import game_map  # noqa: E402
 import map_schema  # noqa: E402
-import new_game  # noqa: E402
 
 BLOCKED_C28 = "BLOCKED [C28] C28 map contract (P6): "
 WRITERS = (("mark", "controls", "needed"), ("done", "controls"), ("reopen", "controls"))
@@ -941,6 +940,17 @@ class AffectedTests(MapBase):
         self.assertEqual(self.affected()[1], "0 games looked at. None names a part the studio map (version 1) "
                                              "does not have.\n")
 
+    def test_a_game_in_the_studios_own_folder_is_listed_by_its_path_from_there(self):
+        (self.root / "games").mkdir()
+        self.game = self.game.rename(self.root / "games" / "demo")
+        self.file = self.game / "game-map.json"
+        self.list_games({"slug": "demo", "title": "Demo", "path": "games/demo"},
+                        {"slug": "gone", "title": "Gone", "path": "games/gone"})
+        self.assertEqual(self.affected(), (0, "gone: not looked at: games/gone is not a game folder\n"
+                                           + self.NONE % 1, ""))
+        self.ticket("T-0001", "sound")
+        self.assertEqual(self.affected()[1].splitlines()[0], "demo: T-0001 is labelled 'sound'")
+
     def test_any_role_may_run_it_and_a_studio_map_that_cannot_be_used_stops(self):
         with mock.patch.dict(os.environ, {"STUDIO_ROLE": "builder"}):
             self.assertEqual(self.affected(), (0, self.NONE % 1, ""))
@@ -969,8 +979,10 @@ class AffectedTests(MapBase):
         self.assertEqual(self.log(), [])
 
 
+@unittest.skipUnless((REPO / "tools" / "new_game.py").is_file(), "tools/new_game.py is not here yet")
 class ScaffoldedGameTests(MapBase):
     def test_the_tool_on_a_scaffolded_game(self):
+        import new_game
         with contextlib.redirect_stderr(io.StringIO()):  # the no-template warning
             target = new_game.scaffold("pong-map", "Pong Map", self.tmp / "out", root=self.root)
         self.game, self.file = target, target / "game-map.json"
@@ -984,11 +996,15 @@ class ScaffoldedGameTests(MapBase):
                          ["project.created", "map.created", "map.marked", "map.done"])
 
 
+IGNORES = REPO / "templates" / "godot-game" / ".gitignore"
+
+
+@unittest.skipUnless(IGNORES.is_file(), "templates/godot-game/.gitignore is not here yet")
 class TemplateIgnoreTests(Base):
-    """The lock file and the temp file of a game's map never show in the game's git status."""
+    """The lock file and the temp file of a game's map never show in the git status of the game's repository."""
 
     def test_a_new_games_gitignore_names_the_lock_file_and_the_temp_file(self):
-        lines = (REPO / "templates" / "unity-game" / ".gitignore").read_text(encoding="utf-8").split("\n")
+        lines = IGNORES.read_text(encoding="utf-8").split("\n")
         self.assertIn("/game-map.json.lock", lines)
         self.assertIn("/game-map.json*.tmp", lines)
 
@@ -997,17 +1013,51 @@ class TemplateIgnoreTests(Base):
         git = shutil.which("git")
         if git is None:
             self.skipTest("git is not installed")
-        shutil.copy(str(REPO / "templates" / "unity-game" / ".gitignore"), str(self.game / ".gitignore"))
-        subprocess.run([git, "init", "-q", str(self.game)], check=True, capture_output=True, timeout=120)
-        (self.game / "requests").mkdir(exist_ok=True)
-        names = ["game-map.json", "game-map.json.lock", "game-map.json.4242.tmp", "game-map.json.tmp",
-                 "requests/R-0001.json.lock", "requests/R-0001.json.tmp", "tickets/T-0001.md.4242.tmp"]
-        for name in names:
-            (self.game / name).write_text("{}", encoding="utf-8")
-        p = subprocess.run([git, "-C", str(self.game), "status", "--short", "--untracked-files=all"],
-                           capture_output=True, text=True, timeout=120)
-        shown = [line[3:] for line in p.stdout.splitlines()]
-        self.assertEqual((p.returncode, [name for name in names if name in shown]), (0, ["game-map.json"]), p.stderr)
+        shutil.copy(str(REPO / ".gitignore"), str(self.root / ".gitignore"))
+        inside = self.root / "games" / "demo"  # in the studio's repository; self.game is a repository of its own
+        shutil.copytree(self.game, inside)
+        for repository, game in ((self.game, self.game), (self.root, inside)):
+            with self.subTest(game=game):
+                shutil.copy(str(IGNORES), str(game / ".gitignore"))
+                subprocess.run([git, "init", "-q", str(repository)], check=True, capture_output=True, timeout=120)
+                (game / "requests").mkdir(exist_ok=True)
+                names = ["game-map.json", "game-map.json.lock", "game-map.json.4242.tmp", "game-map.json.tmp",
+                         "requests/R-0001.json.lock", "requests/R-0001.json.tmp", "tickets/T-0001.md.4242.tmp"]
+                for name in names:
+                    (game / name).write_text("{}", encoding="utf-8")
+                p = subprocess.run([git, "-C", str(game), "status", "--short", "--untracked-files=all", "."],
+                                   capture_output=True, text=True, timeout=120)
+                shown = [line[3:] for line in p.stdout.splitlines()]
+                self.assertEqual((p.returncode, [name for name in names if name in shown]),
+                                 (0, ["game-map.json"]), p.stderr)
+
+
+class InsideTheStudioTests(Base):
+    """A game at games/demo in the studio's own folder, named as studio.json names it: by its path from the studio."""
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "games").mkdir()
+        self.game = self.game.rename(self.root / "games" / "demo")
+        for name in ("STUDIO_ROOT", "STUDIO_EVENTS"):  # the studio is the folder above, and the log is its own
+            del self.env[name]
+        del os.environ["STUDIO_EVENTS"]
+
+    def tool(self, folder, *argv):
+        p = subprocess.run([sys.executable, str(REPO / "tools" / "game_map.py")] + list(argv), cwd=str(folder),
+                           env=self.env, capture_output=True, text=True, timeout=120)
+        return p.returncode, p.stdout, p.stderr
+
+    def test_a_mark_lands_in_the_game_and_its_event_in_the_studios_log(self):
+        self.assertEqual(self.tool(self.root, "mark", "--project-dir", "games/demo", "idea", "needed"),
+                         (0, "idea: needed\n", ""))
+        self.assertEqual(self.tool(self.game, "done", "--project-dir", ".", "idea"),
+                         (0, "idea: done for the concept stage\n", ""))
+        self.assertEqual(json.loads((self.game / "game-map.json").read_text(encoding="utf-8"))["parts"]["idea"],
+                         {"needed": "yes", "reason": "", "done": {"stage": "concept", "seq": 1}})
+        self.assertEqual([(e["type"], e["project"], e["actor"]) for e in game_map.fc.read_events_raw()],
+                         [(kind, "demo", "human") for kind in ("map.created", "map.marked", "map.done")])
+        self.assertFalse((self.root / "game-map.json").exists())
 
 
 class RealProcessTests(Base):

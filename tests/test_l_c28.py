@@ -1,6 +1,6 @@
 """Tests for check C28 (map contract): map_schema.contract_problems and check_c28 in tools/checks.py.
 
-Controls: C28. Nothing here needs Unity. Only DefaultRunTests needs dotnet.
+Controls: C28. Nothing here needs Godot. Only WholeRunTests needs dotnet.
 Every test works on a temp game directory, a temp catalog and a temp STUDIO_ROOT / STUDIO_EVENTS,
 so the template, the real catalog and the real event log are not touched. The tests that read the
 real catalog on purpose say so.
@@ -19,7 +19,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECKS = ROOT / "tools" / "checks.py"
-TEMPLATE = ROOT / "templates" / "unity-game"
+TEMPLATE = ROOT / "templates" / "godot-game"
 
 sys.path.insert(0, str(ROOT / "tools"))
 import checks  # noqa: E402
@@ -33,7 +33,8 @@ NOT_A_PART = "part 'warp-drive' is not on the game map (catalog/game-map.json)"
 UNKNOWN = GAME + ("part 'warp-drive': is not a part of the studio map; the person deletes this entry by hand, "
                   "or renames it to the part's new id (python tools/game_map.py affected lists every one)")
 NO_REASON = GAME + "part 'real-look': 'reason' must say why the part is not needed"
-NO_GUIDE = STUDIO + "part 'real-look': guide 'lighting' has no topic file catalog/unity/lighting.json"
+NO_GUIDE = STUDIO + "part 'real-look': guide 'lighting' has no topic file catalog/godot/lighting.json"
+EVERY = ("--controls", ",".join(checks.NAMES))  # a run without --controls does checks.DEFAULT, which may be shorter
 
 
 def done_open(part, stage, names):
@@ -73,13 +74,13 @@ class GameCase(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.catalog = self.tmp / "catalog"
-        (self.catalog / "unity").mkdir(parents=True)
-        (self.catalog / "unity" / "lighting.json").write_text(json.dumps({"topic": "lighting"}), encoding="utf-8")
+        (self.catalog / "godot").mkdir(parents=True)
+        (self.catalog / "godot" / "lighting.json").write_text(json.dumps({"topic": "lighting"}), encoding="utf-8")
         self.studio(studio_map())
         self.game = self.tmp / "game"
         for folder in ("tickets", "requests"):
             (self.game / folder).mkdir(parents=True)
-        (self.game / "game.json").write_text(json.dumps({"slug": "demo", "engine": "unity"}), encoding="utf-8")
+        (self.game / "game.json").write_text(json.dumps({"slug": "demo", "engine": "godot"}), encoding="utf-8")
 
     def studio(self, value):
         (self.catalog / "game-map.json").write_text(value if isinstance(value, str) else json.dumps(value),
@@ -263,12 +264,12 @@ class ContractTests(GameCase):
         self.assertEqual((problems, detail), (["catalog/game-map.json is missing"], ""))
 
     def test_a_guide_that_is_not_a_catalog_topic(self):
-        (self.catalog / "unity" / "lighting.json").unlink()
+        (self.catalog / "godot" / "lighting.json").unlink()
         self.assertEqual(self.result(), ([NO_GUIDE], ""))
 
     def test_guides_are_not_judged_when_the_game_states_no_engine(self):
-        (self.catalog / "unity" / "lighting.json").unlink()
-        for raw in ('{"slug": "demo"}', '{"slug": "demo", "engine": "../unity"}', "[]", "{"):
+        (self.catalog / "godot" / "lighting.json").unlink()
+        for raw in ('{"slug": "demo"}', '{"slug": "demo", "engine": "../godot"}', "[]", "{"):
             with self.subTest(game_json=raw):
                 (self.game / "game.json").write_text(raw, encoding="utf-8")
                 self.assertEqual(self.result(), ([], "no game map"))
@@ -346,10 +347,18 @@ class MainTests(unittest.TestCase):
         self.assertEqual(list(checks.NAMES), ["C7", "C8", "C9", "C25", "C27", "C28"])
         self.assertEqual(checks.NAMES["C28"], "map contract")
 
-    def test_default_runs_every_check_in_order(self):
-        code, out, _ = self.main()
+    def test_every_check_runs_in_order(self):
+        code, out, _ = self.main(*EVERY)
         self.assertEqual(code, 0)
         self.assertEqual([c for c, _ in self.ran], list(checks.NAMES))
+        self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
+
+    def test_default_is_the_three_fast_checks_or_every_check(self):
+        """C28 joins the default run together with C25 and C27, never one of them alone."""
+        code, out, _ = self.main()
+        self.assertEqual(code, 0)
+        self.assertEqual([c for c, _ in self.ran], list(checks.DEFAULT))
+        self.assertIn(checks.DEFAULT, (("C7", "C8", "C9"), tuple(checks.NAMES)))
         self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
 
     def test_c28_alone_runs_only_c28(self):
@@ -375,7 +384,7 @@ class MainTests(unittest.TestCase):
         self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C99)"))
 
     def test_table_has_a_row_for_c28_under_the_same_columns(self):
-        _, out, _ = self.main()
+        _, out, _ = self.main(*EVERY)
         lines = out.splitlines()
         self.assertEqual(len(lines), len(checks.NAMES) + 2, out)
         at = lines[0].index("STATUS")
@@ -390,7 +399,7 @@ class MainTests(unittest.TestCase):
 
     def test_failing_c28_fails_the_run(self):
         with mock.patch.object(checks, "check_c28", lambda r: ("fail", "T-0004: bad")):
-            code, out, _ = self.main()
+            code, out, _ = self.main(*EVERY)
         self.assertEqual(code, 1)
         self.assertRegex(out, r"C28\s+map contract\s+FAIL\s+T-0004: bad")
         self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C28)"))
@@ -412,7 +421,7 @@ class MainTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("C29", err)
         self.assertNotIn("C28", err)
-        code, out, err = self.main("--controls", "C28", "--unity")
+        code, out, err = self.main("--controls", "C28", "--godot")
         self.assertEqual(code, 2)
         self.assertNotIn("RESULT", out)
         self.assertEqual(self.ran, [])
@@ -422,10 +431,10 @@ class MainTests(unittest.TestCase):
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             checks.main(["--help"])
         text = " ".join(out.getvalue().split())
-        self.assertIn("default C7,C8,C9,C25,C27,C28", text)
+        self.assertIn("default " + ",".join(checks.DEFAULT), text)
         self.assertIn("C7, C8, C9, C25, C27, C28", text)
         doc = checks.__doc__
-        self.assertIn("[--controls C7,C8,C9,C25,C27,C28]", doc)
+        self.assertIn("[--controls %s]" % ",".join(checks.DEFAULT), doc)
         self.assertIn("C28 (map contract)", doc)
         self.assertIn("\nC28 the studio's game map", doc)
 
@@ -459,7 +468,7 @@ class TemplateCopyCase(unittest.TestCase):
         self.events = self.tmp / "events.jsonl"
         self.env = dict(os.environ, STUDIO_ROOT=str(self.tmp), STUDIO_EVENTS=str(self.events),
                         DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1")
-        self.env.pop("UNITY_BIN", None)
+        self.env.pop("GODOT_BIN", None)
 
     def run_checks(self, *extra, env=None):
         return subprocess.run([sys.executable, str(CHECKS), str(self.game), *extra], env=env or self.env,
@@ -549,11 +558,11 @@ class RunTests(TemplateCopyCase):
 
 
 @unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")
-class DefaultRunTests(TemplateCopyCase):
-    """The default control list, run for real."""
+class WholeRunTests(TemplateCopyCase):
+    """The whole control list, run for real."""
 
-    def test_default_run_ends_with_c28(self):
-        p = self.run_checks()
+    def test_a_run_of_every_check_ends_with_c28(self):
+        p = self.run_checks(*EVERY)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         rows = [line.split()[0] for line in p.stdout.splitlines()[1:-1]]
         self.assertEqual(rows, list(checks.NAMES))

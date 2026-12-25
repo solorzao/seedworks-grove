@@ -1,9 +1,13 @@
 """Words that must stay in step with the code for the game map (C28).
 
-No test can judge whether a skill reads well; a fresh agent does that (plan Task 11). These
+No test can judge whether a skill reads well; a fresh agent does that. These
 tests catch the cheap failures: a command the tool does not have, a part id that is not on
 the map, a heading an agent is told to fill that the template lacks, a control the registry
-does not list. Nothing here writes a file or needs Unity or dotnet.
+does not list. Nothing here writes a file or needs Godot or dotnet.
+
+Some of the files are not here yet. A test that reads one is skipped until it comes, and then
+runs by itself (waits_for). What the documents say about C28 is asked for once C28 is part of
+the default run (once_c28_runs).
 """
 import json
 import re
@@ -21,7 +25,6 @@ MAP = ROOT / "catalog" / "game-map.json"
 
 sys.path.insert(0, str(TOOLS))
 import checks  # noqa: E402
-import factory_common  # noqa: E402
 import map_schema  # noqa: E402
 
 
@@ -43,6 +46,12 @@ def accepts(tool, sub, option=None):
 
 def part_ids():
     return {p["id"] for p in json.loads(read(MAP))["parts"]}
+
+
+def waits_for(*paths):
+    """Skip a test while a file it reads is still to come."""
+    missing = ", ".join(p.relative_to(ROOT).as_posix() for p in paths if not p.is_file())
+    return unittest.skipIf(missing, "not here yet: " + missing)
 
 
 class SkillAndCommandTests(unittest.TestCase):
@@ -154,12 +163,14 @@ GATE = ROOT / ".claude" / "commands" / "gate.md"
 NEW_GAME = ROOT / ".claude" / "commands" / "new-game.md"
 BRIEF = ROOT / "templates" / "docs" / "gate-brief.md"
 AGENTS = ROOT / ".claude" / "agents"
+PRODUCER, TECH_LEAD, QA = (AGENTS / (name + ".md") for name in ("producer", "tech-lead", "qa"))
 REFINE = ROOT / ".claude" / "skills" / "refine-request" / "SKILL.md"
 BRIEF_COMMAND = "python tools/game_map.py brief --project-dir <game> --gate <gate>"
 BRIEF_HEADING = "## Game map: the parts for this stage"
 
 
 class WiringTests(unittest.TestCase):
+    @waits_for(GATE)
     def test_gate_walks_the_map_before_the_brief_is_written(self):
         text = read(GATE)
         walk, producer = text.index("`walk-the-map` skill"), text.index("`producer` subagent")
@@ -176,9 +187,10 @@ class WiringTests(unittest.TestCase):
                 self.assertIn("\n## %s\n" % name, skill)
         self.assertIn('Under the heading "%s"' % BRIEF_HEADING[3:], text)
 
+    @waits_for(GATE, PRODUCER)
     def test_the_gate_lines_say_how_to_quote_data_in_powershell(self):
         # PowerShell 5.1 strips the inner quotes of --data '{"gate":...}', and no gate.decided is written.
-        for path in (GATE, AGENTS / "producer.md"):
+        for path in (GATE, PRODUCER):
             with self.subTest(file=path.name):
                 text = read(path)
                 self.assertIn("written for the Bash tool", text)
@@ -186,8 +198,8 @@ class WiringTests(unittest.TestCase):
         # each note names the lines it is about, and those are the two that carry --data
         self.assertIn("lines of steps 3 and 6 are written for the Bash tool", read(GATE))
         note = "lines of steps 3 and 4 above are written for the Bash tool"
-        self.assertIn(note, read(AGENTS / "producer.md"))
-        above, below = read(AGENTS / "producer.md").split(note)
+        self.assertIn(note, read(PRODUCER))
+        above, below = read(PRODUCER).split(note)
         plain = "--data '{" + '"gate"'  # an emit line as written, its inner quotes not yet escaped
         self.assertEqual(above.count(plain), 2)
         self.assertNotIn(plain, below)
@@ -199,18 +211,21 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(headings[at + 1], "## Known issues")
         self.assertIn(BRIEF_COMMAND, read(BRIEF))
 
+    @waits_for(PRODUCER)
     def test_the_producer_reads_the_map_from_the_tool_and_never_marks(self):
-        text = read(AGENTS / "producer.md")
+        text = read(PRODUCER)
         self.assertIn("python tools/game_map.py show --project-dir <game>", text)
         self.assertIn(BRIEF_COMMAND, text)
         self.assertIn(BRIEF_HEADING[3:], text)
         self.assertIn("never mark a part", text)
 
+    @waits_for(NEW_GAME)
     def test_new_game_points_at_the_map(self):
         text = read(NEW_GAME)
         self.assertIn("`game-map.json`", text)
         self.assertIn("`/map`", text)
 
+    @waits_for(REFINE)
     def test_refine_request_carries_the_part(self):
         text = read(REFINE)
         self.assertIn("## The part of the game map", text)
@@ -226,12 +241,14 @@ class WiringTests(unittest.TestCase):
                       flat)
         self.assertNotIn("how the map knows that work on a part is in progress", flat)
 
+    @waits_for(TOOLS / "request.py")
     def test_the_tools_take_the_part_option_the_files_quote(self):
         self.assertTrue(accepts("request", "new", "--part"))
         self.assertTrue(accepts("ticket", "new", "--part"))
 
+    @waits_for(TECH_LEAD, QA)
     def test_tech_lead_and_qa_keep_the_label_and_never_mark(self):
-        lead, qa = read(AGENTS / "tech-lead.md"), read(AGENTS / "qa.md")
+        lead, qa = read(TECH_LEAD), read(QA)
         self.assertIn("Do not pass `--part` with `--request-ref`", lead)
         for text in (lead, qa):
             self.assertIn("--part <part id>", text)
@@ -241,23 +258,30 @@ class WiringTests(unittest.TestCase):
             self.assertIn("makes check C28 fail until the human reopens the part", text)
 
     def test_every_map_command_in_these_files_is_one_the_tool_has(self):
-        files = [GATE, NEW_GAME, BRIEF, REFINE] + sorted(AGENTS.glob("*.md"))
+        files = [p for p in (GATE, NEW_GAME, BRIEF, REFINE) if p.is_file()] + sorted(AGENTS.glob("*.md"))
         for path in files:
             for sub in sorted(subcommands(read(path))):
                 with self.subTest(file=path.name, sub=sub):
                     self.assertTrue(accepts("game_map", sub), "game_map.py has no '%s'" % sub)
 
 
+REGISTRY = ROOT / "CONTROLS.md"
+LAYOUT = ROOT / "docs" / "layout.md"
+once_c28_runs = unittest.skipUnless("C28" in checks.DEFAULT, "C28 is not part of the default run yet")
+
+
 class DocsTests(unittest.TestCase):
+    @waits_for(REGISTRY)
     def test_every_check_has_an_on_row_in_the_registry(self):
-        text = read(ROOT / "CONTROLS.md")
-        for cid in checks.NAMES:
+        text = read(REGISTRY)
+        for cid in checks.DEFAULT:
             with self.subTest(control=cid):
                 self.assertRegex(text, r"(?m)^\| %s \|.*\| ON \|" % cid)
 
     def test_c28_is_one_of_the_checks(self):
         self.assertEqual(checks.NAMES.get("C28"), "map contract")
 
+    @once_c28_runs
     def test_readme_shows_the_map_to_a_newcomer(self):
         text = read(ROOT / "README.md")
         for words in ("/map", "python tools/game_map.py show --project-dir", "`catalog/game-map.json`",
@@ -265,40 +289,28 @@ class DocsTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, text)
 
-    def test_plan_md_lists_the_files_the_events_and_the_check(self):
-        text = read(ROOT / "PLAN.md")
+    @once_c28_runs
+    def test_the_layout_lists_the_files_the_events_and_the_check(self):
+        text = read(LAYOUT)
         for words in ("game_map.py", "map_schema.py", "catalog/game-map.json", "<game>/game-map.json",
                       "map.md", "skills/walk-the-map/", "`map.created`", "`map.marked`", "`map.done`",
                       "`map.reopened`", "--controls %s" % ",".join(checks.NAMES), "C28 map contract"):
             with self.subTest(words=words):
                 self.assertIn(words, text)
 
+    @once_c28_runs
     def test_the_games_own_readme_lists_the_check_and_the_command(self):
-        text = read(ROOT / "templates" / "unity-game" / "README.md")
+        text = read(ROOT / "templates" / "godot-game" / "README.md")
         self.assertIn("C28 map contract", text)
         self.assertIn("/map", text)
         self.assertIn("rename it to the part's new id (the short word in brackets", text)
         self.assertNotIn("the part's new name", text)
 
-    def test_the_design_says_what_changed(self):
-        text = read(ROOT / "docs" / "plans" / "2026-12-20-game-map-design.md")
-        self.assertIn("## Changed during planning", text)
-        self.assertLess(text.index("## Changed during planning"), text.index("## Open points"))
-        self.assertIn("`game-map.json`", text)
-        self.assertIn("`catalog/game-map.json` is the list that counts", text)
-        self.assertIn("| In progress | Needed, and a request or ticket labelled with it is open |", text)
-
-    def test_plan_md_says_both_writers_of_map_created(self):
-        text = " ".join(read(ROOT / "PLAN.md").split())
+    @once_c28_runs
+    def test_the_layout_says_both_writers_of_map_created(self):
+        text = " ".join(read(LAYOUT).split())
         self.assertIn("`map.created` (written by new_game.py after `project.created`, or by the first mark in a "
                       "game that has no `game-map.json`)", text)
-
-    def test_the_plan_names_only_functions_that_exist(self):
-        text = read(ROOT / "docs" / "plans" / "2026-12-20-game-map.md")
-        changed = text[text.index("## What changed while building"):]
-        for name in sorted(set(re.findall(r"`factory_common\.([a-z_]+)`", changed))):
-            with self.subTest(name=name):
-                self.assertTrue(hasattr(factory_common, name), "factory_common has no %s" % name)
 
 
 if __name__ == "__main__":

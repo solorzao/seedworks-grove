@@ -146,7 +146,7 @@ class MapRuleTests(unittest.TestCase):
     def test_guides_are_topic_names_and_may_be_empty(self):
         message = ("part 'idea': 'guides' must be a list of catalog topic names "
                    "(lowercase letters, digits and dashes); it may be empty")
-        for bad in ("lighting", None, ["unity/lighting"], ["Lighting"], [5], ["lighting.json"], ["../x"]):
+        for bad in ("lighting", None, ["godot/lighting"], ["Lighting"], [5], ["lighting.json"], ["../x"]):
             self.assertProblem(lambda m: m["parts"][0].update(guides=bad), message)
         self.assertProblem(lambda m: m["parts"][0].pop("guides"), message)
         self.assertEqual(problems_of(lambda m: m["parts"][0].update(guides=["game-feel", "camera"])), [])
@@ -189,8 +189,8 @@ class MapFileTests(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.root = self.tmp / "catalog"
-        (self.root / "unity").mkdir(parents=True)
-        self.write("unity/lighting.json", '{"topic": "lighting"}')
+        (self.root / "godot").mkdir(parents=True)
+        self.write("godot/lighting.json", '{"topic": "lighting"}')
 
     def write(self, rel, text):
         path = self.root / rel
@@ -248,29 +248,29 @@ class MapFileTests(unittest.TestCase):
     def test_the_map_file_is_not_a_catalog_topic(self):
         self.write("game-map.json", json.dumps(good_map()))
         self.assertEqual(catalog_schema.validate_all(self.root)[0], 1)
-        self.assertIsNone(catalog_schema.load_topic("unity", "game-map", self.root))
+        self.assertIsNone(catalog_schema.load_topic("godot", "game-map", self.root))
         self.assertIsNone(catalog_schema.load_topic(".", "game-map", self.root))
 
     def test_a_guide_needs_a_topic_file_for_the_engine(self):
-        self.assertEqual(ms.guide_problems(good_map(), "unity", self.root), [])
+        self.assertEqual(ms.guide_problems(good_map(), "godot", self.root), [])
         game_map = good_map()
         game_map["parts"][3]["guides"] = ["lighting", "sound"]
         game_map["parts"][4]["guides"] = ["camera"]
-        self.assertEqual(ms.guide_problems(game_map, "unity", self.root),
+        self.assertEqual(ms.guide_problems(game_map, "godot", self.root),
                          ["catalog/game-map.json: part 'real-look': guide 'sound' has no topic file "
-                          "catalog/unity/sound.json",
+                          "catalog/godot/sound.json",
                           "catalog/game-map.json: part 'known-problems': guide 'camera' has no topic file "
-                          "catalog/unity/camera.json"])
-        self.assertEqual(ms.guide_problems(good_map(), "godot", self.root),
+                          "catalog/godot/camera.json"])
+        self.assertEqual(ms.guide_problems(good_map(), "unity", self.root),
                          ["catalog/game-map.json: part 'real-look': guide 'lighting' has no topic file "
-                          "catalog/godot/lighting.json"])
+                          "catalog/unity/lighting.json"])
 
     def test_a_guide_whose_file_is_not_a_json_object_is_missing(self):
-        self.write("unity/lighting.json", "{not json")
-        self.assertEqual(len(ms.guide_problems(good_map(), "unity", self.root)), 1)
+        self.write("godot/lighting.json", "{not json")
+        self.assertEqual(len(ms.guide_problems(good_map(), "godot", self.root)), 1)
 
     def test_an_engine_that_is_not_a_name_judges_no_guides(self):
-        for engine in (None, "", "Unity", "../unity", 5, ["unity"]):
+        for engine in (None, "", "Godot", "../godot", 5, ["godot"]):
             self.assertEqual(ms.guide_problems(good_map(), engine, self.root), [], engine)
 
 
@@ -296,7 +296,7 @@ class MapContentTests(unittest.TestCase):
         self.assertEqual(len(game_map["parts"]), 23)
 
     def test_every_guide_of_the_real_map_is_a_real_topic(self):
-        self.assertEqual(ms.guide_problems(ms.load_map(), "unity"), [])
+        self.assertEqual(ms.guide_problems(ms.load_map(), "godot"), [])
 
     def test_the_real_map_is_written_in_the_house_style(self):
         text = ms.map_path().read_text(encoding="utf-8")
