@@ -96,3 +96,27 @@ stay Godot's alone.
 Tickets, event log, agents, gates, worktrees, requests, experiments, game map, dashboard, export.
 The hook for Godot's file types comes with the hooks, in the next piece. Until then the rule about
 Godot's own files is only a written rule, not an enforced one.
+
+## What came of it (2026-12-25)
+
+Built and checked on a Linux machine in the cloud, because Oliver asked for as little work on their
+side as possible. The text above is the plan as approved; this is what differs.
+
+| Step | Result |
+|------|--------|
+| 1, 2, 4, 5 | Done. C7, C8 with `--godot` and C9 pass on Godot 4.8.0. |
+| 3, crash test | Done on Linux, not yet on Windows. The checks now avoid the reported crash (`docs/engine-seams.md`, fault 1). |
+| 6, breaks | All ten are caught by the check named beside them, and so are eight more. They are in `tests/test_godot.py`. |
+| 7, long run | Done, and it found a second fault of Godot that Pong does not touch (`docs/engine-seams.md`, fault 2). |
+| 7, Oliver plays | Open. |
+
+The four claims marked (try):
+
+- A setup script can write `project.godot` and `Boot.tscn` without a window: yes. It became a tool of
+  the studio, `tools/godot_run.py setup`, and not a part of the game.
+- `Game.csproj` leaves `SimTests/` out: yes, with one line for it. Without that line it does not.
+- Exit codes: a failed build gives 1. A failed script or a scene without its script can give 0, so
+  the checks read what Godot prints.
+- `.uid` files belong in git: yes.
+
+One change to step 5: `dotnet` builds the game, not Godot, because only `dotnet` says what is wrong.
