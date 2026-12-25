@@ -64,7 +64,8 @@ COMING = (
     "tests/test_n_words_of_agents.py",
     "tools/godot_run.py edit", "tools/godot_run.py sync", WHO_ASKS,
     "tools/experiment.py says not_the_person(", "tools/game_map.py says not_the_person(",
-    "tools/checks.py says DEFAULT = tuple(NAMES)", "tools/worktree.py says STUDIO_OWN", "hooks/protect_tests.py says C25",
+    "tools/checks.py says DEFAULT = tuple(NAMES)", "tools/checks.py says NOTE the game was not started",
+    "tools/worktree.py says STUDIO_OWN", "hooks/protect_tests.py says C25",
     "hooks/protect_tests.py says .lmbake", "hooks/protect_tests.py says .remap", "templates/godot-game/.gitignore says /bugs/*/",
     "hooks/emit_event.py says PostToolBatch", ".claude/settings.json says PostToolBatch", "hooks/shell_guard.py says BY_HAND",
 )
@@ -719,10 +720,14 @@ class PromiseTests(studio_case.Base, Case):
         with mock.patch.multiple(checks.Runner, build=lambda _: (True, ""), simtests=played), \
                 mock.patch.object(checks.shutil, "which", return_value="dotnet"):
             os.environ.pop("GODOT_BIN", None)
-            ends = [re.findall(r"(?m)^RESULT: (\w+)", self.told("checks", str(TEMPLATE), "--controls", "C8", *godot)[1])
-                    for godot in ([], ["--godot"])]
-        self.assertIn("Without that option the run looks at the rules alone and can still end in %s. With it, and without "
-                      "`GODOT_BIN`, it ends in %s." % tuple(sum(ends, [])), flat(CONTROLS))
+            said = [self.told("checks", str(TEMPLATE), "--controls", "C8", *godot)[1].splitlines() for godot in ([], ["--godot"])]
+        ends = tuple(re.findall(r"\w+", out[-1])[1] for out in said)
+        self.assertIn("Without that option the run looks at the rules alone and can still end in %s. The line above the last one then says "
+                      "that the game was not started. With the option, and without `GODOT_BIN`, the run ends in %s." % ends, flat(CONTROLS))
+        self.assertIn("When C8 passed without `--godot`, the line above the last one says that the game was not started in Godot",
+                      flat(LAYOUT))
+        if "the game was not started in Godot" not in said[0][-2]:
+            self.judge([("a run without --godot does not say so", still_to_come("tools/checks.py says NOTE the game was not started"))])
 
     def test_the_last_line_of_the_checks(self):
         ends = {how: checks.summarize([("C8", "boot smoke", how, "")])[0] for how in ("pass", "skipped", "fail")}
