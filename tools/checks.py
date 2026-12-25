@@ -12,7 +12,8 @@ Usage:
 C7  `dotnet build SimTests -warnaserror`, forbidden-API lint over Assets/Sim,
     no type there outside a namespace and no #if (the tests are built without
     Godot, so they would check other code than the game runs), a lint for C# 10+
-    syntax anywhere in Assets/, and game.json validated against
+    syntax anywhere in Assets/, no file name that Windows cannot hold (a pull
+    there would fail from then on), and game.json validated against
     tools/game_schema.py and, for the title, the version of Godot and the
     renderer, against the Godot project itself (tools/project_facts.py).
 C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
@@ -376,6 +377,26 @@ def conditional(path: Path) -> list[str]:
     return [f"{path.name}:{text.count(chr(10), 0, m.start()) + 1}: #{m[1]}" for m in _CONDITIONAL.finditer(text)]
 
 
+_NOT_ON_WINDOWS = re.compile(r"""(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\..*)?|.*[<>:"|?*\\\0-\x1f].*|.*[. ]""", re.I | re.S)
+
+
+def names_not_for_windows(game: Path) -> list[str]:
+    """Files and folders that a computer with Windows cannot hold beside the others. Git brings in nothing there any more once
+    such a name is committed, and the person at that computer cannot rename what never arrives."""
+    seen: dict[str, str] = {}
+    problems = []
+    for folder, folders, files in os.walk(game):
+        folders[:] = sorted(name for name in folders if name not in (".git", ".godot", ".studio", ".worktrees", "bin", "obj"))
+        for name in folders + sorted(files):
+            path = Path(folder, name).relative_to(game).as_posix()
+            twin = seen.setdefault(path.lower(), path)
+            if _NOT_ON_WINDOWS.fullmatch(name):
+                problems.append(f"Windows cannot hold a file or folder of this name, so give it another one: {ascii(path)}")
+            elif twin != path:
+                problems.append(f"to Windows these two names are one, so give one of them another: {ascii(twin)} and {ascii(path)}")
+    return problems
+
+
 # --------------------------------------------------------------------------- helpers
 class Runner:
     def __init__(self, game: Path) -> None:
@@ -431,6 +452,7 @@ def check_c7(r: Runner) -> tuple[str, str]:
         problems += [f"code that depends on a symbol {p}" for p in conditional(f)]
     for f in sorted((r.game / "Assets").rglob("*.cs")):
         problems += [f"C# 10+ {p}" for p in lint_file(f, CSHARP10)]
+    problems += names_not_for_windows(r.game)
     problems += game_schema.validate_file(r.game / "game.json")
     problems += project_facts.drift(r.game)
 

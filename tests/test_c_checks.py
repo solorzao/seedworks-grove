@@ -240,6 +240,21 @@ class LintTests(unittest.TestCase):
         status, detail = checks.check_c7(runner)
         self.assertEqual((status, detail), ("fail", "not saved as UTF-8, so what it says is up to the computer it is built on: Cafe.cs"))
 
+    def test_c7_flags_a_name_that_windows_cannot_hold(self):
+        """git merges nothing there any more: `error: invalid path 'games/pong/Assets/Sounds/con.wav'`, and that at every pull."""
+        def judged(*names):
+            walk = [("game", ["Assets"], []), (os.path.join("game", "Assets"), [], list(names))]
+            with mock.patch.object(checks.os, "walk", return_value=walk):  # Windows could not make these files for the test
+                return checks.names_not_for_windows(Path("game"))
+        for name in ("con.wav", "Aux.cs", "NUL", "com1.txt", "lpt9.tar.gz", "hit: loud.wav", "What next?.md", 'a"b', "a|b", "a<b", "a\\b", "a\tb", "end.", "end "):
+            self.assertEqual(judged(name), ["Windows cannot hold a file or folder of this name, so give it another one: " + ascii("Assets/" + name)], name)
+        self.assertEqual(judged("Hit.cs", "hit.cs", "hits.cs"), ["to Windows these two names are one, so give one of them another: 'Assets/Hit.cs' and 'Assets/hit.cs'"])
+        self.assertEqual(judged("console.cs", "com.cs", "com10.cs", "icon.png", ".gdignore", "a b.md", "caf\u00e9.md", "auxiliary"), [])
+        runner = self.template_game()
+        self.assertEqual(checks.names_not_for_windows(runner.game), [])
+        with mock.patch.object(checks, "names_not_for_windows", return_value=["a name"]):
+            self.assertEqual(checks.check_c7(runner), ("fail", "a name"))
+
     def test_a_long_run_of_empty_lines_is_read_quickly(self):
         started = time.monotonic()
         for patterns in (checks.FORBIDDEN, checks.CSHARP10):

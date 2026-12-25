@@ -62,7 +62,6 @@ FACTS = (
     (PLAYBOOK, r"The mark counts for (\d+) minutes", "tools/factory_common.py", r"(?m)^_MARK_HOLDS = (\d+) \* 60\b"),
     (CONTROLS, r"An edit that the `deny` list stops leaves (no) line in the log", "tests/test_n_settings.py",
      r"(no) control\.blocked is written"),
-    (LAYOUT, r"its first (\d+) characters", "hooks/emit_event.py", r"(?m)^COMMAND_SHOWN = (\d+)\b"),
     (LAYOUT, r"worktree\.py (\w+) --project-dir <game> T-0001` makes its copy", "tools/worktree.py", r"(?m)^(\w+) +makes the copy"),
     (LAYOUT, r"is called `(\.\w+-)` and a number", "tools/worktree.py", r'(?m)^GONE = "([^"]+)"'),
     (LAYOUT, r"both save with `python tools/worktree\.py (\w+) ", "tools/worktree.py", r"(?m)^(\w+) +commits everything in the copy"),

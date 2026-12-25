@@ -51,7 +51,19 @@ jobs:
           python --version; git --version; dotnet --list-sdks; & $env:GODOT_BIN --version
           python -c "import locale, sys, os; print(locale.getpreferredencoding(False), sys.stdout.encoding, os.cpu_count(), 'processors')"
       - name: Every test
+        timeout-minutes: 42  # the two steps below still get their turn
         run: python tests/side_by_side.py
       - name: The template through every check
         if: ${{ !cancelled() }}
         run: python tools/checks.py templates/godot-game --godot
+      - name: A picture of the game's window
+        # Nobody has seen this machine draw one yet, so it does not decide whether the run is green.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python tools/godot_run.py picture templates/godot-game picture.png
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: picture
+          path: picture.png
+          if-no-files-found: warn
