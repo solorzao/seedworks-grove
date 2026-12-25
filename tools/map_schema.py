@@ -64,7 +64,7 @@ _FILE_KEYS = ("map_version", "parts")
 _ENTRY_KEYS = ("needed", "reason", "done")
 _RETIRED = ("rejected", "superseded")  # requests whose work no longer counts
 # How a game is mended after the studio map lost or renamed a part. Nothing does it for the person.
-_MEND = ("the person deletes this entry by hand, or renames it to the part's new id "
+_MEND = ("once the person says so, delete this entry, or rename it to the part's new id "
          "(python tools/game_map.py affected lists every one)")
 
 _SHOWN = 60  # the most characters of a key a problem repeats

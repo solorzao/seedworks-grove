@@ -14,8 +14,8 @@ and which the person has called done. The person may never have made a game. You
 map, explain a part in plain words and suggest one next step. The person decides everything.
 
 You do not write code, tickets or requests here, and you never write `game-map.json`
-yourself. Every change to it goes through `tools/game_map.py`, and only on the person's own
-words. The game's documents are the person's too: you write in one only when they ask you to,
+yourself, unless it is damaged (see "A damaged file"). Every change to it goes through
+`tools/game_map.py`, and only on the person's own words. The game's documents are the person's too: you write in one only when they ask you to,
 and then exactly what they said or saw (see "The person's documents").
 
 Run every command from the studio root (the folder that holds `tools/`), and put `<game>` in
@@ -285,10 +285,10 @@ normal answer, above all for parts of the later stages, which nobody has to sett
 can stop at any point by saying so ("that is enough for now"): what they answered by then is
 kept, and every part not yet asked stays decide later and is asked about next time.
 
-At the end of each stage, say in one line how many parts were marked and how many still
-wait, and ask whether to go on to the next stage or stop here. After the last stage to
-cover, say that the walk is finished and stop asking. Then give the next step: see "After a
-mark, a walk or a stop".
+At the end of each stage, save what was recorded (see "After a mark, a walk or a stop", step 2),
+say in one line how many parts were marked and how many still wait, and ask whether to go on to
+the next stage or stop here. After the last stage to cover, say that the walk is finished and
+stop asking. Then give the next step: see "After a mark, a walk or a stop".
 
 **One part per message.** Each message holds:
 
@@ -321,9 +321,10 @@ part's question.
 Bash tool put their words in single quotes, and write an apostrophe in them as `'\''`. For
 PowerShell put them in single quotes too, and write an apostrophe as `''`; Windows PowerShell 5.1
 also needs a backslash in front of each double quote (`\"`). Words that begin with `-` go straight
-behind an equals sign: `--reason='- no time'`. The tool prints back what arrived, as
-`reason: ...`. Hold that line against their words. If a sign is missing or was added, run the same
-`mark` once more with the quotes put right.
+behind an equals sign: `--reason='- no time'`. Words that begin with `/` get a blank in front, or
+Bash on Windows makes a path of them; the tool takes the blank away. It prints back what arrived,
+as `reason: ...`. Hold that line against their words. If a sign is missing or was added, run the
+same `mark` once more with the quotes put right.
 
 **Several parts in one answer.** "They are all needed" is not yet a mark, because the person
 has not seen what "all" covers. List the titles you take it to cover, only from the stage
@@ -424,7 +425,7 @@ out here.
 | `note: no request or ticket is labelled with this part` (after a done line) | the part was called done with no work recorded for it | nothing to do; it is the person's call |
 | `NOTE controls: this counts, but it is not in the event log: ...` | the mark is recorded; only the studio's log has no line about it | tell the person in one sentence, with the reason |
 | `Where the answer goes: docs/concept.md, heading "Hook". ...` (from `show` with a part) | the file and the heading for the person's answer. It does not say that something is written there | read the file |
-| `Work may be missing here, because this cannot be read:` and under it `- requests/R-0002.json: not valid JSON: ...` or `- tickets/T-0001.md: it does not begin with a line ---, its fields and a second line ---` | nobody can tell which part that file is about, or whether its work is open. No part can be marked done meanwhile | tell the person, with the map, which request or work item it is and what is wrong. When they say so, put the file right as its line says, or take its last good version back from git: see "A file that cannot be read" |
+| `Work may be missing here, because this cannot be read:` and under it `- requests/R-0002.json: not valid JSON: ...` or `- tickets/T-0001.md: it does not begin with a line ---, its fields and a second line ---` | nobody can tell which part that file is about, or whether its work is open. No part can be marked done meanwhile | tell the person, with the map, which request or work item it is and what is wrong. When they say so, put the file right as its line says, or take its last good version back from git: see "A damaged file" |
 | ``STOP 'sound' is not a part of the game map. `show` lists the parts.`` | wrong id | use the id in brackets on the `show` line of the part they meant |
 | `STOP --reason must say why the game does not need it` | a no without a reason | ask for the reason; never invent one |
 | `STOP menus was not changed: --reason holds text that cannot be saved as UTF-8: ...` | the reason reached the tool with half a character in it (a damaged emoji or accent) | nothing was recorded; run the same command again with the reason typed afresh |
@@ -432,7 +433,7 @@ out here.
 | `STOP controls was not changed: cannot lock game-map.json: [Errno 13] Permission denied: '...game-map.json.lock'` (any error after `cannot lock game-map.json:`) / `STOP controls was not changed: cannot write game-map.json: ...` | the lock file beside the game's map could not be opened, or the map itself could not be written: something else is in its place, it is read-only, the disk is full, or the game's folder takes no new file | nothing was recorded, and running it again will not help: tell the person what the line says and which file it names |
 | `STOP ... is not a game folder (no game.json)` / `STOP ... is not a directory, so it cannot be a game` | the wrong folder | look for the game again: see "Before you say anything", step 1 |
 | `STOP ... lies in the copy of T-0001, and the game map is kept in the game's own folder: ...` | the folder is a copy that was made for one work item and goes when that is finished; a mark made there would go with it | use the folder that the line names |
-| `STOP ...game.json cannot be used: not valid JSON: ...` / `STOP ...game.json cannot be used: it has no "slug", the short name of the game` | the file that says which game this is is damaged, so nobody could tell whose map this is | tell the person. When they say so, take its last good version back from git: see "A file that cannot be read" |
+| `STOP ...game.json cannot be used: not valid JSON: ...` / `STOP ...game.json cannot be used: it has no "slug", the short name of the game` | the file that says which game this is is damaged, so nobody could tell whose map this is | tell the person. When they say so, take its last good version back from git: see "A damaged file" |
 | `STOP idea is not marked done, so there is nothing to reopen` | there is no done mark to remove | tell the person the part's state |
 | `BLOCKED [C28] ... menus is not marked as needed (it is "decide later"); mark it needed first` (also `"not needed"`) | only a needed part can be done | ask whether the game needs it first |
 | `BLOCKED [C28] ... controls still has open work (R-0001); finish it or close it first` (more than one id is listed with commas) | a request or work item for this part is not finished | tell the person which, in plain words; it can be marked when that work is finished or set aside. Only an unfinished request (`status` `draft`) can be set aside, and only on the person's word: see "Any other part", step 1 |
@@ -441,25 +442,28 @@ out here.
 | `BLOCKED [C28] ... The mark on controls is for the person alone, and here the role 'qa' asks. ...` (from the studio's guard: `BLOCKED [C28] ... only the person says which parts a game needs and which of them are done. ...`) | an agent with a job of its own ran this command | stop, and end your work with what you advise and why; the map is walked in the person's own conversation |
 | `BLOCKED [C28] ... The mark on controls is for the person alone, and nobody can tell here whether the person asks or an agent: ...` | the studio's guards do not run in this session, so the tool takes no mark from it | do what the line says helps, once. If the same line comes again, tell the person that nothing was recorded, and give them the ways that are left: a new session in the studio's own folder (in the cloud: with this one repository and no other), or they type the command themselves, in a terminal outside Claude Code, in the studio's folder. Write it out for them. The dashboard shows the map and marks nothing |
 | `BLOCKED [C3] ... role 'builder' may not edit game-map.json (...). Only the person marks a part of the map; ask the human.` | the builder ran this command, or this whole session is held to the builder's rules because `STUDIO_ROLE` is set, to `builder` or to a word that is no role (the end of the line then says so) | stop. The builder never walks the map. In the person's own conversation tell them that nothing can be marked here, and that a session started without `STUDIO_ROLE` can |
-| `STOP this game's map cannot be used: game-map.json: part 'sound': is not a part of the studio map; the person deletes this entry by hand, or renames it to the part's new id (python tools/game_map.py affected lists every one)` | the studio's list no longer has a part this game still names: it was removed or renamed there | tell the person in plain words which entry it is, and that nothing mends it for them: they delete that entry from `<game>/game-map.json` themselves, or rename it to the part's new id. Never edit the file for them. `python tools/game_map.py affected` lists every game and record that still names such a part |
-| `STOP the studio's game map cannot be used: ...` / any other `STOP this game's map cannot be used: ...` | one of the two files is broken | not yours to repair by hand, and not theirs: see "A file that cannot be read" |
-| `PROBLEM ...` lines from `python tools/game_map.py check --project-dir <game>`, or `game map ok (...)` | what the studio's check C28 would report | a problem in the game's file or in a label is not yours to repair by hand: tell the person what the line says |
+| `STOP this game's map cannot be used: game-map.json: part 'sound': is not a part of the studio map; once the person says so, delete this entry, or rename it to the part's new id (python tools/game_map.py affected lists every one)` | the studio's list no longer has a part this game still names: it was removed or renamed there | tell the person in plain words which entry it is, and ask: "Shall I take it out, or give it the part's new name?" Then do what they named: see "A damaged file". `python tools/game_map.py affected` lists every game and record that still names such a part |
+| `STOP the studio's game map cannot be used: ...` / any other `STOP this game's map cannot be used: ...` | one of the two files is broken; the line says where | see "A damaged file" |
+| `PROBLEM ...` lines from `python tools/game_map.py check --project-dir <game>`, or `game map ok (...)` | what the studio's check C28 would report | tell the person what the line says. A mark is changed with the commands above; a field that is wrong is put right as "A damaged file" says |
 
-**A file that cannot be read.** Nobody has to mend one by hand, for git has the earlier
-versions. Say in plain words which file is damaged and that you can take back its last good
-version, and wait for their yes. Then, with the file's path in place of `<file>`:
+**A damaged file.** You put it right, here in the conversation and on the person's word. No agent
+with a job of its own may write in a game's map or in a request, and the person need not open a
+file. Say in plain words which file it is, what is wrong with it and what you would do, and wait
+for their yes. Then, with the file's path in place of `<file>`:
 
+- The line names one field that is wrong, or one place where a sign is missing or too many: change
+  that and nothing else. Where it leaves open what belongs there, ask the person; never guess it.
 - The line says that git could not put two versions together: `git checkout --ours -- <file>`
   takes one of them, and `git show :3:<file>` shows the other one.
 - Anything else, or git knows no such versions: `git log --oneline -- <file>` lists the
   versions, newest first, and `git checkout <version> -- <file>` takes one. Take the newest
   one that can be read. If there is none, tell the person so and change nothing.
 
-When the file was `game-map.json`, marks are missing now: those that only the other version has,
-and those made after the version you took. The log still has them (`log/events.jsonl`, the later
-lines of this game with `map.marked`, `map.done` or `map.reopened`). Name each of these parts to
-the person with what was recorded, one part per message, and record it again on their yes. Then
-save: see "After a mark, a walk or a stop".
+When you took a version of `game-map.json` from git, marks are missing now: those that only the
+other version has, and those made after the version you took. The log still has them
+(`log/events.jsonl`, the later lines of this game with `map.marked`, `map.done` or
+`map.reopened`). Name each of these parts to the person with what was recorded, one part per
+message, and record it again on their yes. Then save: see "After a mark, a walk or a stop".
 
 ## A mark is the person's, never yours
 
@@ -516,11 +520,12 @@ for now", "stop there"), and when they say they will come back later.
 2. Save what was recorded. A mark stands in the game's file and in the studio's log, and both
    are safe only once git has them. In the studio's folder:
    `git add <game>/game-map.json log/events.jsonl`, with every document that they or you wrote
-   in behind it, then `git commit -m "<slug>: game map, <what was decided>"`. Once at the end is enough, not
-   after every part. Only then say that it is saved. In a cloud session ask whether you may push
-   it: what is not pushed is lost with the machine. A game outside the studio's folder has a
-   repository of its own: commit its files there (`git -C "<game>" add game-map.json`, then
-   `git -C "<game>" commit -m ...`) and the log in the studio's.
+   in behind it, then `git commit -m "<slug>: game map, <what was decided>"`. In a walk do it at
+   the end of each stage and when they stop, not after every part. Only then say that it is saved.
+   In a cloud session ask whether you may push it, once at the end: what is not pushed is lost with
+   the machine. A game outside the studio's folder has a repository of its own: commit its files
+   there (`git -C "<game>" add game-map.json`, then `git -C "<game>" commit -m ...`) and the log in
+   the studio's.
 3. If "The end of a stage" now applies and you have not said it in this conversation, say
    it.
 4. End your message with one line: the title of the suggested next part, and that they can
@@ -553,9 +558,9 @@ marked needed then reads `in progress`; offer to carry on with it (see "Any othe
   ids.
 - Name a part by its exact title, every time. Never "the menus part" or "the next part".
 - What a part means comes only from `catalog/game-map.json`.
-- Never write `game-map.json`, a request or a ticket here. In one of the person's documents
-  write only what they said, unedited, or a text as you showed it to them, and only when they
-  asked for it.
+- Never write `game-map.json`, a request or a ticket here, unless it is damaged and they said yes
+  to what you would do. In one of the person's documents write only what they said, unedited, or a
+  text as you showed it to them, and only when they asked for it.
 - Never call anything saved before it is committed, and in a cloud session say that it is lost
   with the machine until it is pushed.
 - Record a reason in the person's own words, unedited.

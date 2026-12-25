@@ -51,7 +51,7 @@ names, in its game-map.json or on a request or ticket, that the studio map no lo
 game whose game-map.json cannot be read is listed too, as not checked. When studio.json itself
 is missing, cannot be read or has no "projects" list, no game was checked: that is a STOP and
 exit 1, never a clean answer.
-Nothing rewrites a game: the person mends each one by hand.
+Nothing rewrites a game: each one is mended by hand, on the person's word.
 
 Nothing here raises on a missing, unreadable or malformed file: every refusal is a message on
 stderr and exit 1, and a refusal writes nothing.

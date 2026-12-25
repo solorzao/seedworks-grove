@@ -176,7 +176,8 @@ class SkillAndCommandTests(unittest.TestCase):
         for said in ("**In a cloud session** (`CLAUDE_CODE_REMOTE` is `true`)",
                      "Say 'I will type them' or 'ask me'", "In a cloud session the second way does not exist",
                      "tells you how to start it on your own computer",
-                     "In a cloud session ask whether you may push it: what is not pushed is lost with the machine."):
+                     "In a cloud session ask whether you may push it, once at the end: what is not pushed is lost with "
+                     "the machine."):
             with self.subTest(said=said):
                 self.assertIn(said, skill)
 
@@ -191,6 +192,7 @@ class SkillAndCommandTests(unittest.TestCase):
         skill, example = flat(SKILL), read(EXAMPLE)
         self.assertIn("`git add <game>/game-map.json log/events.jsonl`", skill)
         self.assertIn("Only then say that it is saved.", skill)
+        self.assertIn("At the end of each stage, save what was recorded", skill)  # there the person may leave
         self.assertIn("Save the marks first", skill)  # /build makes no copy of a game with a change that is not in git
         for text in (skill, example):
             self.assertNotIn("nothing is lost", text)
@@ -201,9 +203,23 @@ class SkillAndCommandTests(unittest.TestCase):
         skill = flat(SKILL)
         for said in ("put their words in single quotes, and write an apostrophe in them as `'\\''`",
                      "write an apostrophe as `''`", 'a backslash in front of each double quote (`\\"`)',
-                     "`--reason='- no time'`", "Hold that line against their words."):
+                     "`--reason='- no time'`", "Words that begin with `/` get a blank in front",
+                     "Hold that line against their words."):
             with self.subTest(said=said):
                 self.assertIn(said, skill)
+
+    def test_a_damaged_file_is_put_right_in_the_conversation(self):
+        """Not by the person, who may never have opened such a file, and not by an agent: the guard stops it (C28)."""
+        skill = flat(SKILL)
+        for said in ("**A damaged file.** You put it right, here in the conversation and on the person's word.",
+                     "change that and nothing else", "`git checkout --ours -- <file>`", "`git show :3:<file>`",
+                     "`git log --oneline -- <file>`", "`git checkout <version> -- <file>`",
+                     "record it again on their yes"):
+            with self.subTest(said=said):
+                self.assertIn(said, skill)
+        for never in ("Never edit the file for them", "not yours to repair by hand", "the person deletes this entry"):
+            with self.subTest(never=never):
+                self.assertNotIn(never, skill)
 
     def test_the_mark_rule_is_spelled_out(self):
         text = read(SKILL)

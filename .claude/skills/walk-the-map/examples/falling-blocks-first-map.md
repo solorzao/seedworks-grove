@@ -139,8 +139,14 @@ kill-criteria: not needed
 reason: it's a weekend toy for my kids, we stop when they get bored of it
 ```
 
-**Skill:** Recorded as not needed, with your reason. That is the first stage: three parts
-needed, one not needed, one still undecided. Go on to the next stage's parts, or stop here?
+```
+git add games/block-drop/game-map.json log/events.jsonl
+git commit -m "block-drop: game map, the first stage"
+```
+
+**Skill:** Recorded as not needed, with your reason. That is the first stage, and it is saved:
+three parts needed, one not needed, one still undecided. Go on to the next stage's parts, or stop
+here?
 
 **Person:** go on
 
@@ -165,7 +171,7 @@ or stop here?
 
 ```
 git add games/block-drop/game-map.json log/events.jsonl
-git commit -m "block-drop: game map, four parts needed and one not"
+git commit -m "block-drop: game map, the controls are needed"
 ```
 
 **Skill:** Stopped, and what you decided is saved. Eighteen parts are still undecided and will

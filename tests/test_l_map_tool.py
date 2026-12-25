@@ -1069,7 +1069,7 @@ class AffectedTests(MapBase):
         self.assertEqual((self.file.read_bytes(), self.log()), (before, events))
         self.assertEqual(self.stopped("show"), (
             "STOP this game's map cannot be used: game-map.json: part 'menus': is not a part of the studio map; "
-            "the person deletes this entry by hand, or renames it to the part's new id "
+            "once the person says so, delete this entry, or rename it to the part's new id "
             "(python tools/game_map.py affected lists every one)\n"))
 
     def test_a_game_with_no_map_file_is_still_read_for_labels(self):

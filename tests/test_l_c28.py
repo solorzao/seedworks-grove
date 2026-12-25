@@ -30,8 +30,8 @@ PARTS = ("idea", "controls", "real-look", "known-problems")  # one per stage, in
 STUDIO = "catalog/game-map.json: "
 GAME = "game-map.json: "
 NOT_A_PART = "part 'warp-drive' is not on the game map (catalog/game-map.json)"
-UNKNOWN = GAME + ("part 'warp-drive': is not a part of the studio map; the person deletes this entry by hand, "
-                  "or renames it to the part's new id (python tools/game_map.py affected lists every one)")
+UNKNOWN = GAME + ("part 'warp-drive': is not a part of the studio map; once the person says so, delete this entry, "
+                  "or rename it to the part's new id (python tools/game_map.py affected lists every one)")
 NO_REASON = GAME + "part 'real-look': 'reason' must say why the part is not needed"
 UNREAD = "; until it can be read, nobody can tell which part it is about and whether its work is open"
 NO_FRONT = "tickets/T-0001.md: it does not begin with a line ---, its fields and a second line ---" + UNREAD
