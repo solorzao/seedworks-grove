@@ -16,6 +16,9 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory_common  # noqa: E402,F401  (it takes the `--as <role>` that a hook puts into an agent's command)
+
 P = "pong-zero"
 
 
@@ -40,7 +43,7 @@ def build(now=None):
         ev("ticket.moved", actor, "%s %s -> %s" % (tid, a, b), ticket=tid,
            control=control, data={"from": a, "to": b})
 
-    ev("project.created", "system", "Project pong-zero scaffolded from unity template")
+    ev("project.created", "system", "Project pong-zero scaffolded from godot template")
     ev("agent.started", "designer", "Drafting concept for pong-zero")
     ev("note", "designer", "Concept: deterministic two-player pong, 3 minute matches")
     ev("agent.stopped", "designer", "Concept draft finished")

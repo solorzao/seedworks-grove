@@ -11,14 +11,15 @@ It prints the two lines that start the dashboard on it, on a port of its own (PO
 dashboard that is open on 8787 is never taken for the pretend one. The games:
 
   block-drop    half way: marks on the map, a request in every status, tickets in every
-                stage, experiments, a gate waiting for you, checks with one failure
+                stage, two builders at work, experiments, a gate waiting for you, checks
+                with one failure
   rally         just made: nothing decided yet
   lantern-maze  its game-map.json is broken on purpose
 
 --out must be a new or empty folder. Everything is written inside it: its own studio.json,
-its own copy of templates/ and catalog/game-map.json, its own event log. The real log, the
-real studio.json and the real games are never touched: while it runs, STUDIO_ROOT and
-STUDIO_EVENTS point into --out.
+its own copy of templates/ and catalog/game-map.json, its own two log files. The real log, the
+real studio.json and the real games are never touched: while it runs, STUDIO_ROOT, STUDIO_EVENTS
+and STUDIO_TRACE point into --out.
 
 The games, marks, requests, tickets and gates are made by the studio's own tools and
 functions. Three things are written by hand, because making them for real needs dotnet:
@@ -39,6 +40,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory_common  # noqa: E402,F401  (it takes the `--as <role>` that a hook puts into an agent's command)
 import experiment_schema  # noqa: E402
 import game_map  # noqa: E402
 import new_game  # noqa: E402
@@ -88,12 +90,12 @@ def _lighting(goal):
         goal=goal, topic="lighting",
         answers=[{"question": "During play, do any lights move?", "answer": "No, they can stay where they are."},
                  {"question": "Should it feel bright or gloomy?", "answer": "Bright, like a toy shop."}],
-        choice={"technique": "realtime-lights", "engine_name": "Light component with Mode set to Realtime",
+        choice={"technique": "realtime-lights", "engine_name": "OmniLight3D with ShadowEnabled",
                 "reason": "The level is created by code, so there is nothing to bake.", "cost": "medium"},
         ruled_out=[{"technique": "baked-gi", "reason": "Nothing is in the scene file to bake."}],
         done_when=[{"outcome": "The falling piece stands out from the pile behind it.", "check": "human",
                     "evidence": "Playtest note with screenshots."},
-                   {"outcome": "At most two realtime lights exist.", "check": "unity-test",
+                   {"outcome": "At most two realtime lights exist.", "check": "godot-test",
                     "evidence": "LightBudgetTests.AtMostTwoRealtimeLights"}])
 
 
@@ -140,6 +142,16 @@ def _gate(slug, gate, decision=None, note=""):
                data={"gate": gate, "decision": decision, "note": note})
 
 
+def _agent(role, agent_id, slug, *calls, ticket=None, stops=False):
+    """An agent at work, as hooks/emit_event.py writes it down: only its calls name the game and the ticket."""
+    who = {"session_id": "demo", "agent_id": agent_id, "agent_type": role}
+    _event("agent.started", "SubagentStart", "studio", role, data=dict(who, hook_event="SubagentStart"))
+    for call in calls:
+        _event("tool.used", call, slug, role, ticket=ticket, data=dict(who, tool_name=call.split()[0]))
+    if stops:
+        _event("agent.stopped", "SubagentStop", slug, role, ticket=ticket, data=dict(who, hook_event="SubagentStop"))
+
+
 # --------------------------------------------------------------------------- the games
 def _block_drop(root):
     slug = "block-drop"
@@ -168,12 +180,12 @@ def _block_drop(root):
     ready = {"acceptance": ["- [ ] It works when I try it."], "out_of_scope": ["- Anything else."]}
     for title, stages, part in (
             ("Move the piece left and right", ("ready", "building"), "controls"),
-            ("Turn the piece", ("ready",), "controls"),
+            ("Turn the piece", ("ready", "building"), "controls"),
             ("Clear a full row", ("ready", "building", "review"), "core-loop-playable"),
             ("Drop the piece at once when the down key is held", ("ready", "building", "review", "qa"), "controls"),
             ("Show the next piece", ("ready", "building", "review", "qa", "done"), "core-loop-playable"),
             ("Pile the pieces up", ("ready", "building", "review", "qa", "done"), "core-loop-playable"),
-            ("Count the rows", (), "core-loop-playable")):
+            ("Count the rows", ("ready",), "core-loop-playable")):
         tid = ticket.new_ticket(game, title, part=part, **ready)
         for stage in stages:
             _say_nothing(ticket.move_ticket, game, tid, stage)
@@ -208,10 +220,10 @@ def _block_drop(root):
                      "- C9 was skipped once this week.\n\n## No check says whether it is fun\nYou do.\n",
                      encoding="utf-8", newline="\n")
     _event("bug.reported", "The piece sticks to the left wall", slug, "qa", status="fail")
-    _event("agent.started", "tech-lead: plan the slice", slug, "tech-lead")
-    _event("agent.stopped", "tech-lead done", slug, "tech-lead")
+    _agent("tech-lead", "demo-agent-1", slug, "Read T-0005.md", stops=True)
     _gate(slug, "slice")
-    _event("agent.started", "builder: start T-0005", slug, "builder", ticket="T-0005")
+    _agent("builder", "demo-agent-2", slug, "Read World.cs", "Edit World.cs", ticket="T-0005")
+    _agent("builder", "demo-agent-3", slug, "Edit Pieces.cs", ticket="T-0006")
     return game
 
 
@@ -242,31 +254,34 @@ def _hostile(root):
 
 
 # --------------------------------------------------------------------------- the whole studio
-def _spread(log, now):
-    """Give the log's events times over the last two days, in the order they were written."""
-    events = studio_events.read_events(log)
+def _spread(log, trace, now):
+    """Give the events of both logs times over the last two days, in the order they were written."""
+    events = studio_events.read_events()
     for i, event in enumerate(events):
         back = datetime.timedelta(hours=46) * ((len(events) - 1 - i) / max(1, len(events) - 1)) ** 1.6
         event["ts"] = (now - back).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    log.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8", newline="\n")
+    for path, traced in ((log, False), (trace, True)):
+        path.write_text("".join(json.dumps(e) + "\n" for e in events if (e["type"] in studio_events.TRACE_TYPES) == traced),
+                        encoding="utf-8", newline="\n")
 
 
 def make(out, empty=False, hostile=False, now=None):
-    """Write the demo studio into `out`, a new or empty folder. Returns the path of its event log."""
+    """Write the demo studio into `out`, a new or empty folder. Returns the paths of its two logs."""
     root = Path(out).resolve()
     if root.exists() and (not root.is_dir() or any(root.iterdir())):
         raise SystemExit("--out must be a new or empty folder: %s" % root)
     root.mkdir(parents=True, exist_ok=True)
-    log = root / ".studio" / "events.jsonl"
-    log.parent.mkdir()
-    log.write_bytes(b"")
+    log, trace = root / "log" / "events.jsonl", root / ".studio" / "trace.jsonl"
+    for path in (log, trace):
+        path.parent.mkdir()
+        path.write_bytes(b"")
     studio = json.loads((REPO / "studio.json").read_text(encoding="utf-8-sig"))
     _put(root / "studio.json", dict(studio, projects=[]))
     saved = {k: v for k, v in os.environ.items() if k.startswith("STUDIO_")}
     try:
         for key in saved:
             del os.environ[key]
-        os.environ.update(STUDIO_ROOT=str(root), STUDIO_EVENTS=str(log))
+        os.environ.update(STUDIO_ROOT=str(root), STUDIO_EVENTS=str(log), STUDIO_TRACE=str(trace))
         if not empty:
             shutil.copytree(REPO / "templates", root / "templates", ignore=new_game.IGNORE)
             (root / "catalog").mkdir()
@@ -276,12 +291,12 @@ def make(out, empty=False, hostile=False, now=None):
             _lantern_maze(root)
             if hostile:
                 _hostile(root)
-            _spread(log, now or datetime.datetime.now(datetime.timezone.utc))
+            _spread(log, trace, now or datetime.datetime.now(datetime.timezone.utc))
     finally:
         for key in [k for k in os.environ if k.startswith("STUDIO_")]:
             del os.environ[key]
         os.environ.update(saved)
-    return log
+    return log, trace
 
 
 def main(argv=None):
@@ -296,10 +311,10 @@ def main(argv=None):
         sys.stdout.reconfigure(errors="backslashreplace")  # a folder name it cannot show must not stop it
     except (AttributeError, ValueError, OSError):
         pass
-    log = make(a.out, a.empty, a.hostile)
+    log, trace = make(a.out, a.empty, a.hostile)
     print("Made a demo studio in %s" % log.parent.parent)
-    print("Look at it (PowerShell; a new window, so that nothing else uses these two settings):")
-    print("  $env:STUDIO_ROOT = \"%s\"; $env:STUDIO_EVENTS = \"%s\"" % (log.parent.parent, log))
+    print("Look at it (PowerShell; a new window, so that nothing else uses these three settings):")
+    print("  $env:STUDIO_ROOT = \"%s\"; $env:STUDIO_EVENTS = \"%s\"; $env:STUDIO_TRACE = \"%s\"" % (log.parent.parent, log, trace))
     print("  python \"%s\" --port %d" % (REPO / "dashboard" / "server.py", PORT))
     return 0
 

@@ -26,7 +26,8 @@ class TestDemoStudio(unittest.TestCase):
         patch = mock.patch.dict(os.environ, STUDIO_EVENTS=str(self.real), STUDIO_ROLE="builder", STUDIO_PROJECT="mine")
         patch.start()
         self.addCleanup(patch.stop)
-        os.environ.pop("STUDIO_ROOT", None)
+        for key in ("STUDIO_ROOT", "STUDIO_TRACE"):
+            os.environ.pop(key, None)
         self.before = dict(os.environ)
 
     def make(self, *args):
@@ -39,15 +40,17 @@ class TestDemoStudio(unittest.TestCase):
 
     def look(self):
         root = self.tmp / "demo"
-        with mock.patch.dict(os.environ, STUDIO_ROOT=str(root), STUDIO_EVENTS=str(root / ".studio" / "events.jsonl")):
+        with mock.patch.dict(os.environ, STUDIO_ROOT=str(root), STUDIO_EVENTS=str(root / "log" / "events.jsonl"),
+                             STUDIO_TRACE=str(root / ".studio" / "trace.jsonl")):
             return studio_view.build()
 
     def test_the_full_studio_shows_every_state(self):
         said = self.make()
         self.assertIn("server.py\" --port %d" % demo_studio.PORT, said)
         self.assertNotEqual(demo_studio.PORT, 8787, "8787 is the real dashboard's")
-        root = self.tmp / "demo"  # without these two settings the server would show the real studio, and decide there
-        self.assertIn('$env:STUDIO_ROOT = "%s"; $env:STUDIO_EVENTS = "%s"' % (root, root / ".studio" / "events.jsonl"), said)
+        root = self.tmp / "demo"  # without these three settings the server would show the real studio, and decide there
+        self.assertIn('$env:STUDIO_ROOT = "%s"; $env:STUDIO_EVENTS = "%s"; $env:STUDIO_TRACE = "%s"\n'
+                      % (root, root / "log" / "events.jsonl", root / ".studio" / "trace.jsonl"), said)
         got = self.look()
         self.assertEqual(got["studio"]["problems"], [])
         self.assertEqual([(g["slug"], g["stage_now"], g["waiting"]) for g in got["games"]],
@@ -60,16 +63,25 @@ class TestDemoStudio(unittest.TestCase):
                          [("ran", ""), ("abandoned", ""), ("decided", "")])
         self.assertEqual([r["verdict"] for r in game["checks"]["runs"]], ["INCOMPLETE", "FAIL", "PASS"])
         self.assertIn("One round.", game["gates"]["stages"]["slice"]["brief"])
-        self.assertEqual([(got["agents"][role]["status"], got["agents"][role]["ticket"]) for role in ("builder", "tech-lead")],
-                         [("working", "T-0005"), ("idle", "")])
+        self.assertEqual({role: agent["status"] for role, agent in got["agents"].items()}, {"builder": "working", "tech-lead": "idle"})
+        self.assertEqual([(w["role"], w["project"], w["ticket"], w["summary"]) for w in got["working"]],
+                         [("builder", "block-drop", "T-0005", "Edit World.cs"), ("builder", "block-drop", "T-0006", "Edit Pieces.cs")])
+        self.assertEqual({t["stage"] for t in game["tickets"]["list"] if t["id"] in ("T-0005", "T-0006")}, {"building"})
         self.assertEqual(game["checks"]["bugs"], 1)
         self.assertTrue(got["game"]["lantern-maze"]["map"]["problems"])
 
-    def test_the_log_is_in_order_and_ends_now(self):
+    def test_the_two_logs_are_in_order_and_end_now(self):
         now = datetime.datetime(2026, 1, 3, 12, tzinfo=datetime.timezone.utc)
-        times = [e["ts"] for e in studio_events.read_events(demo_studio.make(self.tmp / "demo", now=now))]
-        self.assertEqual(times, sorted(times))
-        self.assertEqual((times[0], times[-1]), ("2026-01-01T14:00:00.000000Z", "2026-01-03T12:00:00.000000Z"))
+        kept, trace = (studio_events.read_events(path) for path in demo_studio.make(self.tmp / "demo", now=now))
+        self.assertEqual({e["type"] for e in trace}, {"agent.started", "agent.stopped", "check.run", "tool.used"})
+        self.assertEqual({e["type"] for e in kept} & set(studio_events.TRACE_TYPES), set())
+        times = [[e["ts"] for e in log] for log in (kept, trace)]
+        self.assertEqual(times, [sorted(log) for log in times])
+        self.assertEqual((min(sum(times, [])), max(sum(times, []))), ("2026-01-01T14:00:00.000000Z", "2026-01-03T12:00:00.000000Z"))
+        # a check that was run between two gates is still between them: the times go through both files
+        both = [e["type"] for e in studio_events.in_order(kept, trace) if e["project"] == "block-drop"]
+        self.assertLess(both.index("gate.decided"), both.index("check.run"))
+        self.assertLess(both.index("check.run"), len(both) - 1 - both[::-1].index("gate.requested"))
 
     def test_the_empty_studio(self):
         self.make("--empty")
@@ -104,7 +116,8 @@ class TestDemoStudio(unittest.TestCase):
         before = (REPO / "studio.json").read_bytes()
         self.make()
         self.assertEqual((REPO / "studio.json").read_bytes(), before)
-        self.assertEqual(len(json.loads((self.tmp / "demo" / "studio.json").read_text(encoding="utf-8"))["projects"]), 3)
+        projects = json.loads((self.tmp / "demo" / "studio.json").read_text(encoding="utf-8"))["projects"]
+        self.assertEqual([p["path"] for p in projects], ["games/block-drop", "games/rally", "games/lantern-maze"])  # as new_game.py lists one of the studio's own
 
 
 if __name__ == "__main__":
