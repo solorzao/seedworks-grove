@@ -150,19 +150,21 @@ def _not_known_here(events, begun):
     """
     first = next((e.get("ts") for e in events if e.get("type") in TRACE_TYPES), None)
     if first is None:
-        return dict.fromkeys(begun, "This computer has no trace. What was checked or blocked, and who is at work, is known only on "
-                                    "the computer where it happened, so `checks` and `agents` say nothing about this game.")
+        return dict.fromkeys(begun, "This computer has no trace. What was checked or blocked, and who is at work, is known "
+                                    "only on the computer where it happened, so `checks` and `agents` say nothing about "
+                                    "this game.")
 
     def later(ts):
         try:  # the tool that makes a game is done before a hook writes the first line about its call
-            return datetime.datetime.fromisoformat(first[:19]) - datetime.datetime.fromisoformat(ts[:19]) > datetime.timedelta(minutes=10)
+            traced, made = (datetime.datetime.fromisoformat(text[:19]) for text in (first, ts))
         except (TypeError, ValueError):
             return False
+        return traced - made > datetime.timedelta(minutes=10)
     late = {slug: ts for slug, ts in begun.items() if later(ts)}
     copy = factory_common.log_files()[1] if late else None
     here = {e.get("ts") for e in factory_common._read(copy)} if copy else ()  # it holds what was written on this computer
-    return {slug: "The trace of this computer begins at %s, and this game was begun before that, on another one. What was checked "
-                  "or blocked there, and who is at work there, `checks` and `agents` do not say." % first
+    return {slug: "The trace of this computer begins at %s, and this game was begun before that, on another one. What was "
+                  "checked or blocked there, and who is at work there, `checks` and `agents` do not say." % first
             for slug, ts in late.items() if ts not in here}
 
 
@@ -333,13 +335,14 @@ def _cli(argv=None):
             refused = factory_common.not_the_person("The decision at the gate %s of %s" % (said["gate"], args.project))
             if refused:
                 factory_common.emit("control.blocked", "C19 human gates (P6): " + refused, project=args.project, actor=role,
-                                    control="C19", status="blocked", data={"gate": said["gate"], "decision": said["decision"]})
+                                    control="C19", status="blocked",
+                                    data={"gate": said["gate"], "decision": said["decision"]})
                 print("BLOCKED [C19] C19 human gates (P6): %s" % refused, file=sys.stderr)
                 return 1
             actor = "human"
         elif role != "human":
             actor = role
-        if ticket is None and not args.type.startswith("gate."):  # the hook has named it behind `--as`, or the session is for one
+        if ticket is None and not args.type.startswith("gate."):  # the hook names it behind `--as`, or the session has one
             ticket = factory_common._as_ticket(os.environ.get("STUDIO_TICKET"))
         try:
             ev = emit(args.type, args.summary, project=args.project, actor=actor, ticket=ticket, control=args.control,

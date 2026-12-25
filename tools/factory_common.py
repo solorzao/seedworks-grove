@@ -321,8 +321,8 @@ def asker(payload):
     if kept:
         calls.insert(0, _Call(kept["project"], kept["ticket"], True, True))
     ticket = _as_ticket(os.environ.get("STUDIO_TICKET")) or (calls[0].ticket if calls else None)
-    project = (os.environ.get("STUDIO_PROJECT") or "").strip() or next(
-        (_as_listed(call.project) for call in calls if call.project and call.ticket == ticket), None) or project_slug(path or cwd)
+    game = next((_as_listed(call.project) for call in calls if call.project and call.ticket == ticket), None)
+    project = (os.environ.get("STUDIO_PROJECT") or "").strip() or game or project_slug(path or cwd)
     return Asker(role, ticket, project, agent_id, agent_type, _text(payload.get("session_id")))
 
 
@@ -334,15 +334,15 @@ def _text(value):
 # change something there, so an agent that is none of the studio's is held to the builder's rules.
 _Call = collections.namedtuple("_Call", "project ticket keep at_work")
 _EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit")  # the tools that write the file they name
-_PLANNERS = ("designer", "tech-lead", "producer")  # they look after many tickets: a command for one of them says nothing about the next
+_PLANNERS = ("designer", "tech-lead", "producer")  # they look after many tickets: a command for one binds them to none
 
 
 def _calls_for(payload, kind):
     """(the path that the call names or None, [_Call]): the tickets it has to do with, the one that says most first.
 
     1. The copy in which it writes a file. 2. The ticket for which it runs tools/ticket.py or tools/worktree.py. 3. The copy
-    that it names in any other way: it reads there, or its command speaks of it. 4. When it names no path, the folder it
-    runs in: that says least, for an agent begins in the folder of whoever started it.
+    that it names in any other way: it reads there, or its command speaks of it. 4. The folder it runs in: that says least,
+    for an agent begins in the folder of whoever started it.
     """
     tool_input = payload.get("tool_input")
     tool_input = tool_input if isinstance(tool_input, dict) else {}
@@ -362,7 +362,9 @@ def _calls_for(payload, kind):
         project, ticket, there = _asked_for(command, cwd)
         add(project, ticket, there and kind not in _PLANNERS, True)
         add(*_copy_in(command))
-    add(*(_copy_at(path, cwd)[:2] if path else copy_of(cwd)))
+    if path:
+        add(*_copy_at(path, cwd)[:2])
+    add(*copy_of(cwd))
     return path, calls
 
 
@@ -380,15 +382,20 @@ def _copy_in(command):
     """(slug, ticket) of the copy that a command speaks of, else (None, None). It may write the path in two pieces, as in
     `cd games/.worktrees && cat pong-T-0001/game.json`."""
     slug, ticket = copy_of(command)
-    for found in re.finditer(r"-%s(?![\w-])" % _TICKET, command, re.I) if ".worktrees" in command.lower() and not ticket else ():
-        slug, ticket = copy_of(".worktrees/" + re.search(r"[\w.-]*\Z", command[max(0, found.start() - 64):found.end()]).group())
+    if ticket or ".worktrees" not in command.lower():
+        return slug, ticket
+    for found in re.finditer(r"-%s(?![\w-])" % _TICKET, command, re.I):
+        name = re.search(r"[\w.-]*\Z", command[max(0, found.start() - 64):found.end()]).group()
+        slug, ticket = copy_of(".worktrees/" + name)
         if ticket:
             break
     return slug, ticket
 
 
 # What a command line is made of: a remark, a word with its quoted pieces, and what ends a command.
-_WORDS = re.compile(r"""(?P<note>\#[^\n]*)|(?P<word>(?:"(?:[^"\\]|\\.)*(?:"|\Z)|'[^']*(?:'|\Z)|[^\s"';&|<>(){}])+)|[\n;&|<>(){}]""", re.S)
+_WORDS = re.compile(r"""(?P<note>\#[^\n]*)
+                      | (?P<word>(?:"(?:[^"\\]|\\.)*(?:"|\Z)|'[^']*(?:'|\Z)|[^\s"';&|<>(){}])+)
+                      | [\n;&|<>(){}]""", re.S | re.X)
 # What is no command although it has lines of its own: the text of a here-document, and of PowerShell's here-string; one that
 # does not end goes on to the last line. And the end of a line that goes on in the next one.
 _NO_WORDS = re.compile(r"""<<-?[ \t]*(['"]?)([\w-]+)\1[^\n]*\n(?:(?:.*?\n)??[ \t]*\2[ \t]*(?=\n|\Z)|.*)
@@ -564,9 +571,9 @@ def guards_seen():
         return ("nobody can tell whether the studio's guards run in this session, because the mark that they leave before "
                 "every command cannot be written (%s). Put that right and run the same command again" % held)
     if last is not None:
-        return ("the studio's guards last left their mark in this session at %s, and it counts for %d minutes. Let Claude run "
-                "the same command once more, with nothing else in the call. If this comes again, the studio's guards do not run "
-                "in this session any more, %s" % (
+        return ("the studio's guards last left their mark in this session at %s, and it counts for %d minutes. Let Claude "
+                "run the same command once more, with nothing else in the call. If this comes again, the studio's guards do "
+                "not run in this session any more, %s" % (
                     datetime.datetime.fromtimestamp(last).strftime("%Y-%m-%d %H:%M"), _MARK_HOLDS // 60, start))
     return ("the studio's guards have left no mark in this session yet. A command that is typed with ! goes past them: let "
             "Claude run it. If Claude did run it, the studio's guards do not run in this session, %s" % start)
