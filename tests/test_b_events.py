@@ -509,6 +509,14 @@ class TestSecondCopy(EnvCase):
             se.emit("note", "c")
         self.assertEqual(self.summaries(self.log), ["a", "b", "c"])
 
+    def test_a_long_log_gets_back_only_what_is_missing(self):
+        """STUDIO_EVENTS alone makes one file of log and trace. Only the end of that was looked at, so all before it seemed to be missing."""
+        os.environ.update(STUDIO_EVENTS=str(self.log))
+        with mock.patch.object(fc, "_TRACE_END", 300):
+            for n in range(9):
+                se.emit("note", str(n))
+        self.assertEqual([len(path.read_bytes().splitlines()) for path in (self.log, self.copy)], [9, 9])
+
     def test_a_copy_that_cannot_be_written_stops_nothing(self):
         se.emit("note", "a")
         self.copy.unlink()
