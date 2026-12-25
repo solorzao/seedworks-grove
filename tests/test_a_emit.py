@@ -152,7 +152,7 @@ class ManyAtOnceTests(Base):
             for process, payload in started:  # each waits for its input, so all of them run on from here
                 process.stdin.write(json.dumps(payload).encode("utf-8"))
                 process.stdin.close()
-            self.assertEqual([process.wait(60) for process, _ in started], [2, 0] * 10)
+            self.assertEqual([process.wait(300) for process, _ in started], [2, 0] * 10)  # twenty take 20 seconds on a busy Windows
         events = self.log()[3:]  # json.loads of every line: none is torn
         self.assertEqual(sorted((e["data"]["agent_id"], e["type"] == "tool.used") for e in events),
                          sorted(("a%d-%d" % (turn, n), n % 2 == 1) for turn in range(4) for n in range(20)))
