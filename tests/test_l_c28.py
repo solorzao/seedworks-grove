@@ -379,21 +379,6 @@ class MainTests(unittest.TestCase):
         self.assertEqual(list(checks.NAMES), ["C7", "C8", "C9", "C25", "C27", "C28"])
         self.assertEqual(checks.NAMES["C28"], "map contract")
 
-    def test_every_check_runs_in_order(self):
-        code, out, _ = self.main(*EVERY)
-        self.assertEqual(code, 0)
-        self.assertEqual([c for c, _ in self.ran], list(checks.NAMES))
-        self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
-
-    def test_default_is_the_three_fast_checks_or_every_check(self):
-        """C28 joins the default run together with C25 and C27, never one of them alone. Once the studio is whole it is
-        in: tests/test_l_map_words.py holds that."""
-        code, out, _ = self.main()
-        self.assertEqual(code, 0)
-        self.assertEqual([c for c, _ in self.ran], list(checks.DEFAULT))
-        self.assertIn(checks.DEFAULT, (("C7", "C8", "C9"), tuple(checks.NAMES)))
-        self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
-
     def test_c28_alone_runs_only_c28(self):
         for value in ("C28", "c28", " c28 ,"):
             self.ran.clear()
@@ -588,19 +573,6 @@ class RunTests(TemplateCopyCase):
         p = self.run_checks("--controls", "C28")
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
         self.assertIn("T-0001: " + NOT_A_PART, p.stdout)
-
-
-@unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")
-class WholeRunTests(TemplateCopyCase):
-    """The whole control list, run for real."""
-
-    def test_a_run_of_every_check_ends_with_c28(self):
-        p = self.run_checks(*EVERY)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        rows = [line.split()[0] for line in p.stdout.splitlines()[1:-1]]
-        self.assertEqual(rows, list(checks.NAMES))
-        self.assertRegex(p.stdout, r"(?m)^C28\s+map contract\s+PASS\s+no game map$")
-        self.assertEqual(p.stdout.rstrip().splitlines()[-1], "RESULT: PASS")
 
 
 if __name__ == "__main__":

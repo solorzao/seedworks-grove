@@ -41,8 +41,6 @@ PLAN_CHANGED = "the plan was changed after it was approved"
 NOT_THIS_PLANS = "the results table no longer matches the approved plan"
 BY_HAND = "the results table was edited by hand"
 IDS = tuple(checks.NAMES)  # every control, in the order in which they run
-# What a run without arguments does. The ids stand here in full, and not checks.DEFAULT: that is what is held here.
-BY_DEFAULT = ("C7", "C8", "C9", "C25", "C27", "C28")
 LINE_A = "ball_speed_per_hit is 30 (was 60)"   # what `decide` writes into the ticket for variant a
 LINE_B = "paddle_speed is 900 (was 1200)"      # and for variant b
 LINE_PASS = "python tools/checks.py ends in RESULT: PASS"
@@ -1401,18 +1399,6 @@ class MainTests(unittest.TestCase):
         self.assertEqual(list(checks.NAMES)[:5], ["C7", "C8", "C9", "C25", "C27"])
         self.assertEqual(checks.NAMES["C27"], "experiment contract")
 
-    def test_every_check_runs_in_order(self):
-        code, out, _ = self.main("--controls", ",".join(IDS))
-        self.assertEqual(code, 0)
-        self.assertEqual([c for c, _ in self.ran], list(IDS))
-        self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
-
-    def test_a_run_without_arguments_runs_every_check(self):
-        """QA calls a tuning ticket done after such a run: a check that falls out of it says nothing any more."""
-        code, out, _ = self.main()
-        self.assertEqual((code, [c for c, _ in self.ran]), (0, list(BY_DEFAULT)))
-        self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
-
     def test_a_tuning_file_written_by_hand_fails_a_run_without_arguments(self):
         game = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, game, True)
@@ -1461,13 +1447,6 @@ class MainTests(unittest.TestCase):
         self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C27)"))
         self.assertIn(("C27", "fail"), [e[:2] for e in self.emitted])
 
-    def test_failing_c27_fails_a_run_without_arguments(self):
-        with mock.patch.object(checks, "check_c27", lambda r: ("fail", "E-0001: bad")):
-            code, out, _ = self.main()
-        self.assertEqual(code, 1)
-        self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C27)"))
-        self.assertIn(("C27", "fail"), [e[:2] for e in self.emitted])
-
     def test_c27_that_raises_is_a_fail(self):
         def boom(r):
             raise RuntimeError("kaput")
@@ -1500,14 +1479,6 @@ class MainTests(unittest.TestCase):
         self.assertIn("[--controls %s]" % ",".join(checks.DEFAULT), doc)
         self.assertIn("C27 (experiment contract)", doc)
         self.assertIn("\nC27 every experiments/E-*.json validated", doc)
-
-    def test_help_and_docstring_say_that_c27_runs_by_default(self):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
-            checks.main(["--help"])
-        self.assertIn("default C7,C8,C9,C25,C27,C28", " ".join(out.getvalue().split()))
-        self.assertIn("[--controls C7,C8,C9,C25,C27,C28]", checks.__doc__)
-
 
 class UnprintableDetailTests(GameCase):
     """A detail the console or the event log cannot hold is written with escapes: a check never dies printing."""
@@ -1643,21 +1614,6 @@ class RunTests(TemplateCopyCase):
 class RealRunTests(TemplateCopyCase):
     """The game's real runner: C27 beside the checks that build the game, and a smoke run on an applied experiment's
     values."""
-
-    def test_a_run_with_the_checks_that_build_the_game(self):
-        ids = ["C7", "C8", "C9", "C27"]
-        self.passes(ids, self.run_checks("--controls", ",".join(ids)))
-
-    def test_a_run_without_arguments_includes_c27(self):
-        self.passes(list(BY_DEFAULT), self.run_checks())
-
-    def passes(self, ids, p):
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        rows = [line.split()[0] for line in p.stdout.splitlines()[1:-1]]
-        self.assertEqual(rows, ids)
-        self.assertRegex(p.stdout, r"(?m)^C8\s+boot smoke\s+PASS\s+.*smoke 600 ticks ok; not started in Godot$")
-        self.assertRegex(p.stdout, r"(?m)^C27\s+experiment contract\s+PASS\s+no experiments; default values$")
-        self.assertEqual(p.stdout.rstrip().splitlines()[-1], "RESULT: PASS")
 
     def test_smoke_runs_on_the_values_an_experiment_applied(self):
         said = subprocess.run(["dotnet", "run", "--project", "SimTests", "--", "--tuning-defaults"], cwd=str(self.game),

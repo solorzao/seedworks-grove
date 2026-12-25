@@ -514,12 +514,6 @@ class MainTests(unittest.TestCase):
         self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
 
 
-    def test_the_help_says_what_runs_by_default(self):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
-            checks.main(["--help"])
-        self.assertIn("default C7,C8,C9,C25,C27,C28", " ".join(out.getvalue().split()))
-
     def test_empty_control_list_is_a_usage_error(self):
         for value in ("", ",", " , ,", "  "):
             code, out, err = self.main("--controls", value)

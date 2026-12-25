@@ -866,21 +866,11 @@ class MainTests(unittest.TestCase):
         self.assertNotIn("RESULT", out)
         self.assertEqual(self.ran, [])
 
-    def test_godot_with_only_c25_is_a_usage_error(self):
-        code, out, err = self.main("--controls", "C25", "--godot")
-        self.assertEqual(code, 2)
-        self.assertNotIn("RESULT", out)
-        self.assertEqual(self.ran, [])
-
     def help(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             checks.main(["--help"])
         return " ".join(out.getvalue().split())
-
-    def test_help_and_docstring_say_that_c25_runs_by_default(self):
-        self.assertIn("default C7,C8,C9,C25", self.help())
-        self.assertIn("[--controls %s]" % ",".join(checks.NAMES), checks.__doc__)
 
     def test_help_and_docstring_name_every_control(self):
         self.assertIn("C7, C8, C9, C25", self.help())

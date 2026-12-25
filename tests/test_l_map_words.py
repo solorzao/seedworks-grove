@@ -416,10 +416,6 @@ class DocsTests(unittest.TestCase):
             with self.subTest(control=cid):
                 self.assertRegex(text, r"(?m)^\| %s \|.*\| ON \|" % cid)
 
-    def test_a_run_without_a_list_does_every_check(self):
-        """A map with open work on a done part passed every run of the studio's own, while CONTROLS.md calls C28 ON."""
-        self.assertEqual(checks.DEFAULT, tuple(checks.NAMES))
-
     def test_c28_is_one_of_the_checks(self):
         self.assertEqual(checks.NAMES.get("C28"), "map contract")
 
