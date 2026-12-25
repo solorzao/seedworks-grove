@@ -14,11 +14,15 @@ The studio is not finished.
 that keep the agents to the rules; tickets, six agents and the four gates, at which you decide whether a
 game goes on; requests, experiments and the map of what a game needs; the dashboard.
 
-**Not here yet:** a game that was built with it from the idea to the end. A finished program to give to
-somebody else: today you play a game from this folder. The last look of the dashboard: three drafts of
-the page wait for your choice. And nobody has played on Windows yet. The studio was built on Linux. After a
-change GitHub runs its tests and the checks of Pong on a Windows machine, without a window. The tab Actions of the
-repository says how the last run went.
+**Tried:** a frog that crosses a river on logs, from the idea to the second gate, with a wish, an experiment and a
+bug on the way. Claude took the person's place in that, so nobody knows yet whether it is any fun, and it was
+thrown away.
+
+**Not here yet:** a game that a person has built with it. A finished program to give to somebody else: today you
+play a game from this folder. The last look of the dashboard: three drafts of the page wait for your choice. And
+no person has played on Windows yet. The studio was built on Linux. After a change GitHub runs its tests and the
+checks of Pong on Windows machines, and has one draw a picture of the game. The tab Actions of the repository says
+how the last run went.
 
 ## What you need
 

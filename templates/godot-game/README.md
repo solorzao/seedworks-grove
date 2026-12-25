@@ -10,7 +10,8 @@ A Godot 4.8 game in C#, made in Seedworks Grove. Studio version `__STUDIO_VERSIO
 > but sees no colour, no word and no picture of a bug report. The studio's own tests run it once more in a window on
 > Linux, where a bug report's picture is looked at too. A program has also played the template in a window on
 > Linux, and its pictures were looked at: large, small and very wide, with the debug line, a bug report, a variant
-> and values that cannot be used. It has **not yet been played by a person**, and nobody has seen its window on Windows.
+> and values that cannot be used. On Windows a machine of GitHub's has drawn one picture of it, which looks the same. It
+> has **not yet been played by a person**.
 
 ## How the Sim / Game split works
 
