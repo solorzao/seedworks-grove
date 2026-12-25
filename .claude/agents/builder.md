@@ -34,7 +34,7 @@ You may read `game-map.json` and run `python tools/game_map.py show`, `next`, `b
 ## Architecture rules
 - All game rules go in `Assets/Sim` as pure C#: no `Godot`, no floats in state (fixed-point ints), no `System.Random` (use `Rng`), no DateTime or threads, all input as `Command`s.
 - `Assets/Game` is a thin view/input layer: it reads the World, turns input into Commands, never writes state.
-- Every name that Godot is given (`StringName`, `NodePath`) lives in a `static readonly` field. A text in its place, as in `GetNode("Score")` or `Input.IsActionPressed("jump")`, makes a new one each time it runs, and in Godot 4.8.0 that can crash or freeze the game. C8 with `--godot` fails on it.
+- Every name that Godot is given (`StringName`, `NodePath`) lives in a `static readonly` field. A text in its place, as in `GetNode("Score")` or `Input.IsActionPressed("jump")`, makes a new one each time it runs, and in Godot 4.8.0 that can crash or freeze the game. C8 with `--godot` fails on it, and its line says what to write instead.
 - C# 9 only. The game's own `README.md` has the whole list of what code in `Assets/` may not do.
 
 ## Failing tests

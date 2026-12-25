@@ -490,7 +490,7 @@ class TruthTests(Words):
             self.assertIn(span.split()[1], page)
 
 
-# ------------------------------------------------------------ what the hook says to it
+# ------------------------------------------------------------ what the hooks say to it
 class GuardTests(Words):
     def setUp(self):
         super().setUp()
