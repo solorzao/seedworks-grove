@@ -1950,7 +1950,7 @@ class Programs(Reader):
         letters, names = "adEILnPs", ("arg-file", "delimiter", "max-args", "max-procs", "max-lines", "max-chars", "process-slot-var")
         rest = behind(call.args, letters, names)
         found, _ = options(call.args[:len(call.args) - len(rest)], letters, names)
-        given = self.content(last(found, "a", "arg-file"), call.world) if has(found, "a", "arg-file") else call.stdin
+        given = self.content(last(found, "a", "arg-file") or "", call.world) if has(found, "a", "arg-file") else call.stdin
         mark = last(found, "I", "replace") or ("{}" if has(found, "i", "replace") else None)
         whole = mark or has(found, "0", "null", "d", "delimiter", "L")
         items = [x for x in re.split(r"[\0\n]+" if whole else r"\s+", given or "") if x]
@@ -2415,8 +2415,9 @@ class Programs(Reader):
         source = last(found, "i", "input") or (others[1] if len(others) > 1 else None)
         text = self.content(source, world) if source else call.stdin or ANY
         strip = last(found, "p", "strip")
-        if has(found, "o", "output") or others:
-            self.write(last(found, "o", "output") or others[0], world)
+        target = last(found, "o", "output") or "".join(others[:1])
+        if target:
+            self.write(target, world)
         else:
             self.patched(text, folder, world, number(strip))
         return None
@@ -2534,13 +2535,14 @@ class Programs(Reader):
     def p_dotnet(self, call):
         """dotnet writes project files when it adds or removes a package or a project, or makes a new one, and code when it formats it.
         A build event is a command, and a C# file that it runs is a program; one that lies there already is not seen, like every script."""
-        found, others = options(call.args, "onfrpcv", ("output", "name", "framework", "version", "project", "configuration", "source", "include",
-                                                       "exclude", "severity", "verbosity", "file"))
+        args = call.args[:call.args.index("--")] if "--" in call.args else call.args  # what stands behind it is for the program that runs
+        found, others = options(args, "onfrpcv", ("output", "name", "framework", "version", "project", "configuration", "source", "include",
+                                                  "exclude", "severity", "verbosity", "file"))
         verb = others[0] if others else ""
-        for m in [re.match(r"(?is)[-/].*?\b(?:pre|post)buildevent=(.+)", a) for a in call.args]:
+        for m in [re.match(r"(?is)[-/].*?\b(?:pre|post)buildevent=(.+)", a) for a in args]:
             if m:
                 self.process([arg(w) for w in (("cmd", "/c") if WINDOWS else ("bash", "-c"))] + [arg(m.group(1))], call.world, None)
-        program = (found.get("file") or others[verb == "run":] or [""])[0]
+        program = last(found, "file") or (others[verb == "run":] or [""])[0]
         if program == "-" or program.endswith(".cs"):
             return self.p_language(Call("dotnet", [call.all[0], program], call.world, call.stdin))
         if verb == "new" and others[1:2] and others[1] not in ("list", "search", "install", "uninstall", "update", "details"):

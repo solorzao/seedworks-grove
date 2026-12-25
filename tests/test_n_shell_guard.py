@@ -65,6 +65,8 @@ THROUGH = [
     ("builder", "copy", "ls -la .godot tests docs; stat -c '%y %n' tests/*.cs"),
     ("builder", "studio", "ps -o etimes= -p 1; ps -eo pid,args | grep [d]otnet; ps -o comm"),
     ("builder", "copy", "dotnet run - <<'EOF'\nusing System.IO;\nConsole.WriteLine(File.ReadAllText(\"tests/PaddleTests.cs\").Length);\nEOF"),
+    ("builder", "copy", "cat > {out}/x.cs <<'EOF'\nFile.WriteAllText(\"tests/PongTests.cs\", \"\");\nEOF\n"
+                        "dotnet run --project SimTests -- {out}/x.cs"),
     ("builder", "copy", "dotnet build SimTests -p:RunAnalyzers=false -p:PostBuildEvent= --nologo && git blame game.json | head -3"),
     ("builder", "copy", "ffmpeg -i tests/hit.wav 2>&1 | grep Duration; ffmpeg -y -i tests/hit.wav Assets/Audio/hit.ogg; convert tests/a.png info:"),
     ("builder", "copy", "rg -n 'rm -rf tests' docs || true"),
@@ -1150,6 +1152,14 @@ class LimitTests(ShellCase):
         "lists": "$a = 1" + ", 'x'" * 30000, "many ways": "if ($a) { $x = 1 } else { $x = 2 };" * 3000, "iex": "iex '" + "iex " * 9000 + "'",
         "types": "$a = " + "[]" * 90000, "${": "${" * 90000, "sets": "Clear-Content '" + "[" * 5000 + "'",
     }
+
+    def test_an_option_whose_value_is_missing_is_no_riddle(self):
+        """The program would say what is wrong with it. That is no reason to call the command unreadable."""
+        for command in ("dotnet run --file", "patch -o", "patch --output=", "xargs --arg-file", "tar x --strip-components", "unzip a -d",
+                        "git blame --output", "git stash push -m", "git clean -f -e", "git commit -F", "claude --setting-sources", "sort -o",
+                        "sed -i -e", "find . -exec", "curl -o", "tee --", "install -t", "python -c", "bash -c", "env -u", "cd --", "dd of="):
+            with self.subTest(command=command):
+                self.assertEqual(shell_words.read(command, "bash", str(self.out)).trouble, [])
 
     def test_a_command_is_read_in_a_limited_time(self):
         for where, table in (("copy", self.LONG), ("powershell", self.LONG_POWER)):
