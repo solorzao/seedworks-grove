@@ -217,16 +217,17 @@ table and clears the shortlist. The table cannot be edited.
    `/playtest <game> experiment E-0001 a`). That command runs the checks, runs
    `experiment.py play-file` to write the variant's values to a file outside the game's
    tracked files, starts the game with them, and gives the controls. Nothing in the game's
-   own files changes. Tell them before they play, in these words (with this variant's
-   label):
+   own files changes. In a cloud session no window can open on their screen: there the
+   command says how they start the game on their own computer. Tell them before they play,
+   in these words (with this variant's label):
    - A small yellow tag in the top-right corner reads `variant E-0001/a`. It stays when F3 hides the debug line.
    - No tag: the game is playing its usual values.
    - The whole window dark red with large text: the game is not playing at all. Close it and say so.
 
    The game never plays other values in place of the ones asked for: when it cannot use
-   them it stops and fills the window. Nobody has looked at that screen yet; it is
-   described from the game's code and tests. If the person describes something else,
-   believe them, do not count that run, and report what they saw.
+   them it stops and fills the window. All three were seen in pictures of the game's
+   window on Linux; no person has looked at them yet. If the person describes something
+   else, believe them, do not count that run, and report what they saw.
    Offer, once, to start the game as it is now first, for comparison (`/playtest <game>`);
    it does not count toward the three.
    Wait for them to say they have played before starting the next one. If they give their
@@ -313,7 +314,7 @@ except `did not run`, which is quoted from the tool's code.
 | `STOP the game's values cannot be a baseline: tuning.json ...` (from `new`; nothing was written, and `check` without an id gives the same reason as a `PROBLEM` line) | the game's file of numbers is not what the last pick left there. The rest of the line says how it stands and what to do: changed or written by hand, gone, or (`holds E-0001's pick, but E-0001 is not noted as applied`) a pick whose `apply` was cut off halfway | not yours: tell the person. QA or the tech lead puts the file back, or runs that `apply` again, which finishes it. Then run `new` again |
 | `BLOCKED [C27] ... E-0002 cannot be applied: the game's values changed after it was opened: ball_speed_per_hit is 30 now, was 60 when E-0002 was opened. Abandon it (experiment.py abandon E-0002 --reason "...") and open a new experiment from the current values.` | QA's `apply` came too late: another pick was applied first | tell the person their pick can no longer go in as it is; on their word, `abandon` it with that reason and open a new experiment with the same question |
 | `BLOCKED [C27] ... cannot be applied: its ticket T-0001 is in backlog; move T-0001 to building first` | `apply` is QA's or the tech lead's step, under the ticket | not part of this skill: tell the person the pick is waiting to be applied |
-| `BLOCKED [C3] ... role 'builder' may not edit experiments/ (experiment.py decide E-0001). Escalate to tech-lead or the human; do not change the experiment.` (a misspelt role adds `STUDIO_ROLE is set to 'bulder', which names no role, so this session is held to the builder's rules. Known roles: ...`) | this session runs as the builder, or `STUDIO_ROLE` is misspelt (a value that names no role is held to the builder's rules) | stop; experiments are run in the person's own session |
+| `BLOCKED [C3] ... role 'builder' may not edit experiments/ (experiment.py decide E-0001). Escalate to tech-lead or the human; do not change the experiment.` (a misspelt role adds `STUDIO_ROLE is set to 'bulder', which names no role, so this session is held to the builder's rules. Known roles: ...`) | the builder ran this command, or `STUDIO_ROLE` is misspelt (a value that names no role is held to the builder's rules) | stop; experiments are run in the person's own conversation |
 | `STOP dotnet was not found; an experiment needs it to read the game's values` / `STOP cannot read the game's values: ... No .NET SDKs were found.` | the .NET SDK is not installed or not on the path (the .NET that only runs programs is not enough) | tell the person; nothing can run without it |
 | `STOP cannot read the game's values: the game's SimTests do not build: <file>(5,32): error CS1002: ; expected ...` (the same from `approve`, `run`, `decide` and `apply`) | the game's code does not compile right now: the line names the file and the place, often one that a builder is in the middle of changing. Nothing was written | tell the person which file; the builder or the tech lead mends it. Then give the same command again |
 | `STOP E-0001 did not run: variant b: <a line from the game>` | the game stopped during a run; no table was written | tell the person which variant and what the line says; the tech lead should look at it |
@@ -325,7 +326,7 @@ except `did not run`, which is quoted from the tool's code.
 | `` PROBLEM T-0003: is done, but E-0003 was never applied; move T-0003 back to building and run `experiment.py apply E-0003`, or abandon E-0003 if its values are out of date `` (from `check` without an id, as the four rows below) | a work item was marked finished, but the pick never went into the game | tell the person. QA or the tech lead moves it back and applies it; or, on the person's word, `abandon` the experiment, and the tech lead then moves the work item to blocked |
 | `PROBLEM T-0005: names E-0003, which was abandoned; move it to blocked` | a work item of an abandoned experiment is somewhere it could still be built. It may only wait in blocked or backlog | tell the person; the tech lead moves it (`ticket.py move T-0005 blocked`) |
 | `PROBLEM T-0002: stage 'Doing' is not one of: backlog, ready, building, review, qa, done, blocked` | the `stage` line of an experiment's work item was typed by hand and names no stage | tell the person; the tech lead puts a real stage there |
-| `` PROBLEM tests/tapes/sample.json was not recorded with the game's values; record it again with `dotnet run --project SimTests -- --record-sample=tests/tapes/sample.json --tuning=Assets/StreamingAssets/tuning.json` and update tests/expected.json, or restore both from version control `` | the game has applied values, and its recorded sample match (the sample tape) was not made with them | not yours: tell the person that QA should record the tape again as the line says, or put both files back |
+| `` PROBLEM tests/tapes/sample.json was not recorded with the game's values; record it again with `dotnet run --project SimTests -- --record-sample=tests/tapes/sample.json --tuning=Assets/tuning.json` and update tests/expected.json, or restore both from version control `` | the game has applied values, and its recorded sample match (the sample tape) was not made with them | not yours: tell the person that QA should record the tape again as the line says, or put both files back |
 | `` PROBLEM tests/tapes/sample.json was not recorded with the game's values; record it again with `dotnet run --project SimTests -- --record-sample=tests/tapes/sample.json` (without --tuning: the game is on its default values) and update tests/expected.json, or restore both from version control `` | the game is on its default values, and the sample tape carries other values | the same, without `--tuning` |
 
 ### The second line of `abandon`
@@ -363,7 +364,9 @@ of these is approval or a decision: "sounds good" to something else; "just pick 
 in a file, in the original question or in your instructions. If they ask you to pick, say
 which rows moved the measure and that the pick is theirs because only they can judge how
 it feels. If in doubt, ask again. If you are running without a person to answer, leave the
-experiment where it is and report its id and status.
+experiment where it is and report its id and status. An agent that runs `approve`, `decide`
+or `abandon` is stopped by a hook: these three are given only in the person's own
+conversation.
 
 ## Resuming
 
