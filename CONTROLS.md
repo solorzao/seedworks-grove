@@ -22,7 +22,7 @@ What a control that is ON cannot do stands below the table. Read that part too.
 | C9 | Determinism check | P3 | `python tools/checks.py <game> --controls C9`: every recorded game in `tests/tapes/` is played twice, in two programs, and must end in the state that `tests/expected.json` names | ON | `tests/test_c_checks.py` |
 | C10 | Scripted playthrough | P3 | nothing yet; a tape that plays a whole level and checks how it ends | off | You have a level or loop long enough that testing by hand is a chore. |
 | C11 | Performance budget | P3 | nothing yet; limits for the time of a frame and a step | off | The picture stutters during playtests, or the steps get slow. |
-| C12 | Worktree isolation | P4 | One ticket, one copy, one branch, one way back: `tools/worktree.py`. `create` makes no copy in a session without guards. The builder writes only in its ticket's copy, nothing in a `.git` (`hooks/protect_tests.py`), and may not push, merge or change branches (`hooks/shell_guard.py`). `land` lets in only what QA, the reviewer or the person said yes to, after every check has passed on exactly that, and never does it for the builder | ON | `tests/test_a_worktree.py`, `tests/test_a_protect.py`, `tests/test_a_who.py`, `tests/test_n_shell_guard.py` |
+| C12 | Worktree isolation | P4 | One ticket, one copy, one branch, one way back: `tools/worktree.py`. `create` makes no copy in a session without guards. The builder writes only in its ticket's copy, nothing in a `.git` (`hooks/protect_tests.py`), and may not push, merge or change branches (`hooks/shell_guard.py`). No agent may push with force. `land` lets in only what QA, the reviewer or the person said yes to, after every check has passed on exactly that, and never does it for the builder | ON | `tests/test_a_worktree.py`, `tests/test_a_protect.py`, `tests/test_a_who.py`, `tests/test_n_shell_guard.py` |
 | C13 | Scoped permissions per role | P4 | `.claude/settings.json` says what may run without a question and what nobody may edit, the same for every role. Nothing sets it per role | off | An agent touches files or runs commands outside its role. |
 | C14 | Budgets / circuit breakers | P4 | `hooks/budget_guard.py` stops the builder after `budgets.tool_calls_per_ticket` calls for one ticket (`studio.json`; 150 when that cannot be read). Saving the work and moving the ticket to `blocked` still go through. The builder cannot edit the number or the log it is counted from (C3, C16) | ON | `tests/test_a_budget.py`, `tests/test_j_hook_failclosed.py` |
 | C15 | Diff size limit | P4 | nothing yet; a landing refused when a ticket changes more than N lines | off | Tickets come back too large to review in one sitting. |
@@ -69,6 +69,8 @@ somebody who sets out to deceive.
 - It knows the usual ways to write a file, and looks into a line of Python or another language when the code
   stands in the command itself. It does not see what a program does that lies in a file: a script that
   was written first and started afterwards, or a build that writes.
+- A command that it cannot read is stopped for the builder, and for any agent when it names one of the
+  studio's tools. Everybody else gets through.
 - For the builder that gap is closed later: `tools/worktree.py save` and `land` look at what has really
   changed. For Godot's own files (C24) it is C8 `--godot` that looks, for every role. It passes over what it
   cannot compare: `*.scn` and `*.res`, `export_presets.cfg`, `override.cfg`, and a folder `addons/`.
@@ -81,9 +83,8 @@ somebody who sets out to deceive.
 - **C7, C8, C9** do not say that a game is fun, nor that it looks right. C8 starts the game without a window: it
   proves that the game runs, takes keys and saves a bug bundle. The unit tests run in the same program
   as the rules they test. C7 knows the usual ways to bend that program, not every way.
-- **C8** needs `GODOT_BIN` for its second half. Without it the run ends in INCOMPLETE, never in PASS. Of the code
-  that makes Godot's names it does not see two kinds: what goes through reflection, and a method that takes
-  such a name and that only a scene connects to a signal.
+- **C8** needs `GODOT_BIN` for its second half. Without it the run ends in INCOMPLETE, never in PASS. It finds
+  nearly all code that makes Godot's names; the head of `tools/godot_names.py` says what it cannot see.
 - **C14** counts calls, not money or time. It stops the builder, and a session that was started with
   `STUDIO_TICKET`; nobody else. The count lies on this machine: on another one it begins at 0.
 - **C16** keeps what was decided. The second file is not in git: which tool was called when is gone with
