@@ -40,10 +40,10 @@ In this order:
    name that comes out of a variable, bash -c, a Python program), the start is blocked (C16) and the message says how to write
    it. The same holds where the command itself sets another role or ticket: that would count for more. A Python program that
    loads the tools as modules, and a script on disk that names them, would work for the person: STUDIO_ROLE and STUDIO_TICKET
-   go in front of it. What a script decides is not seen here (3), but with the role in front the tools' commands refuse it, and
-   what it writes with the function studio_events.emit does not count as the person's. Which ticket an agent
-   has is factory_common.asker's to know. An agent keeps the first ticket in whose copy it has written, and which files a
-   command writes only this hook can say: `told` is there for hooks/emit_event.py, which asks after the command has run.
+   go in front of it. What a script decides is not seen here (3). With the role in front the tools' commands refuse it, but the
+   function studio_events.emit writes down whatever actor it is given. Which ticket an agent has is factory_common.asker's to
+   know. An agent keeps the first ticket in whose copy it has written, and which files a command writes only this hook can
+   say: `told` is there for hooks/emit_event.py, which asks after the command has run.
    A session of Claude Code's own that an agent starts (`claude -p`) would count as the person's: it gets the two in front as
    well. A role of the studio starts one only where the studio's hooks run in it too (C16): in the studio's
    folder or in a copy's, without --bare, --safe-mode, --settings that turn hooks off, and the like.

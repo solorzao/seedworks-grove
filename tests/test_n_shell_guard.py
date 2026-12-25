@@ -324,7 +324,8 @@ BLOCKED = [
     ("C5", "builder", "copy", "node -e \"require('child_process').execFileSync('rm', ['tests/a.json'])\""),
     ("C5", "builder", "copy", "perl -e 'system(\"rm\", \"tests/a.json\")'"),
     ("C5", "builder", "copy", "php -c {out}/php.ini -d memory_limit=1G -r \"file_put_contents('tests/a.json', 'x');\""),
-    ("C5", "builder", "copy", "node -e \"const fs=require('fs'); let p='tests/a.json'; fs.writeFileSync(p, 'x'); p='Assets/a.json'; fs.writeFileSync(p, 'x')\""),
+    ("C5", "builder", "copy", "node -e \"const fs=require('fs'); let p='tests/a.json'; fs.writeFileSync(p, 'x'); p='Assets/a.json'; "
+                              "fs.writeFileSync(p, 'x')\""),
     ("C5", "builder", "copy", "python - <<'E'\nimport xml.etree.ElementTree as ET\ntree = ET.parse('SimTests/SimTests.csproj')\n"
                               "tree.write('SimTests/SimTests.csproj')\nE"),
     ("C5", "builder", "copy", "python -c \"import subprocess, shlex; subprocess.run(shlex.split('rm tests/a.cs'))\""),
@@ -535,6 +536,7 @@ OWN = [  # programs of an agent's own that work with the studio's tools: these w
     ("qa", "<>python -c \"import sys; sys.path.insert(0, 'tools'); import ticket; ticket.move_ticket('games/pong', 'T-0001', 'blocked')\""),
     ("qa", "ls; <>python - <<'E'\nfrom tools import game_map\ngame_map.mark('games/pong', 'core-loop', 'needed')\nE"),
     ("helper", "<>bash {out}/go.sh"), ("qa", "<>{out}/go.sh > {out}/a.txt"), ("qa", "<>bash {out}/in.sh"), ("qa", "<>python {out}/in.py"),
+    ("qa", "<>node {out}/go.js"),
     ("helper", "cd games; cd ..; <>python {out}/go.py"),
     ("qa", "<>tmux new-session -d 'claude -p hello'"),
 ]
@@ -671,8 +673,9 @@ class TableTests(ShellCase):
         """Its functions ask the environment. A script that lies there already is not followed, but it is looked at for their names."""
         (self.out / "go.sh").write_text("#!/bin/bash\npython tools/ticket.py list\n", encoding="utf-8")
         (self.out / "go.py").write_text("import subprocess\nsubprocess.run(['python', 'tools/ticket.py', 'list'])\n", encoding="utf-8")
-        (self.out / "in.sh").write_text("#!/bin/bash\npython3 -c \"import sys; sys.path.insert(0, \\\"tools\\\"); import ticket\"\n", encoding="utf-8")
+        (self.out / "in.sh").write_text("python3 -c \"import sys; sys.path.insert(0, \\\"tools\\\"); import ticket\"\n", encoding="utf-8")
         (self.out / "in.py").write_text("from tools import studio_events as se\nse.emit('note.added', 'a')\n", encoding="utf-8")
+        (self.out / "go.js").write_text("require('child_process').execSync('python tools/ticket.py list')\n", encoding="utf-8")
         (self.out / "plain.sh").write_text("#!/bin/bash\n# /tmp/claude-0/a\ndotnet build\n", encoding="utf-8")
         self.hooks_in(self.root)
         for who, command in OWN:
@@ -682,6 +685,10 @@ class TableTests(ShellCase):
                 self.assertEqual(self.run_it("person", "studio", command.replace("<>", ""))[0], "through")
         for command in ("bash {out}/plain.sh", "python tests/side_by_side.py", "python -c 'import json, records_of_mine'"):
             self.assertEqual(self.run_it("qa", "studio", self.fill(command))[0], "through")
+        (self.out / "go.ps1").write_text("python tools/ticket.py list\n", encoding="utf-8")
+        for command in map(self.fill, ("python {out}/go.py", "& {out}/go.ps1", "powershell -NoProfile -ExecutionPolicy Bypass -File {out}/go.ps1")):
+            with self.subTest(command=command):
+                self.assertEqual(self.run_it("qa", "powershell", command)[0], "$env:STUDIO_ROLE = 'qa'; $env:STUDIO_TICKET = 'T-0001'; " + command)
 
     def test_a_role_of_the_studio_starts_no_session_without_the_hooks(self):
         """Seen in Claude Code: one that begins in a game's folder does not read the studio's settings, and no hook runs in it."""
@@ -1386,7 +1393,8 @@ class HookTests(ShellCase):
                 with self.subTest(who=who, command=command):
                     self.assertEqual(self.run_it(who, "copy", self.fill(command))[0], "C24")
         shutil.copytree(self.root, self.out / "studio2")  # another studio is none, also behind one that is
-        for command in ("rm -rf ../../../../pong/Assets/Scenes", "rm -rf {out}/try {out}/studio2/games/pong/Assets/Scenes", "rm -rf {out}/try {out}/studio2"):
+        for command in ("rm -rf ../../../../pong/Assets/Scenes", "rm -rf {out}/try {out}/studio2",
+                        "rm -rf {out}/try {out}/studio2/games/pong/Assets/Scenes"):
             with self.subTest(command=command):
                 self.assertIn(self.run_it("qa", "copy", self.fill(command))[0], ("C24", "C3"))
 

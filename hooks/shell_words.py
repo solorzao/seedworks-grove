@@ -2480,7 +2480,8 @@ CHANGES = re.compile(
 _TEXT = r"(?:\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\$]|\\.)*`)"  # one in quotes
 _HELD = re.compile(r"(?<![\w.])([$@]?[A-Za-z_]\w*)\s*=\s*(%s)(?=\s*(?:[;,)\n]|\Z))" % _TEXT)  # const p = 'a/b';
 _NAMED = re.compile(_TEXT + r"|`(?:[^`\\]|\\.)*`|(?<![\w.$@])([$@]?[A-Za-z_]\w*)(?!\w|\s*=[^=])")
-_JOINED = re.compile(r"((?:\b(?:path|File|posix)|\brequire\(@\))\.(?:join|resolve)\(\s*)(@)\s*,\s*(@)|(@)\s*[+.]\s*(@)|@|`(?:[^`\\]|\\.)*`".replace("@", _TEXT))
+_JOINED = re.compile((r"((?:\b(?:path|File|posix)|\brequire\(@\))\.(?:join|resolve)\(\s*)(@)\s*,\s*(@)|(@)\s*[+.]\s*(@)"
+                      r"|@|`(?:[^`\\]|\\.)*`").replace("@", _TEXT))
 SHELLS = re.compile(r"\b(?:execSync|exec|system|spawnSync|spawn|shell_exec|passthru|popen|os\.execute|execFileSync)\s*[( ]\s*")
 
 
@@ -2573,6 +2574,8 @@ class Inline(Repository):
                 before, self.inside = self.inside, call.name + " -e"
                 self.searched(text, world, args)
                 self.inside = before
+            elif text is None:
+                self.unseen(args[0], world)
         return None
 
     def searched(self, text, world, more=()):
@@ -3556,7 +3559,7 @@ class Windows(Inline):
         while args and re.match(r"(?i)-(?:e[xp]|(?![cef]))", args[0]):
             args = args[2 if args[0].lower().startswith(("-ex", "-ep", "-w", "-o", "-inp", "-v")) else 1:]
         if args and args[0][:2].lower() == "-f":
-            return None  # not seen, like every script that lies there already
+            return self.unseen(args[1], call.world) if args[1:] else None
         if args and args[0][:2].lower() == "-e":
             text = ANY  # -EncodedCommand
         else:
