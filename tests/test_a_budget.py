@@ -440,7 +440,7 @@ class ReadingTests(Base):
             line(n=8, ticket="T-00011", deep={"a": ["T-0001"]}), line(n=9), b"[" * 200000 + b"T-0001", line(n=10, ticket="T-0001")]))
         found = budget_guard.events_about(self.events, "T-0001")
         self.assertEqual([e["n"] for e in found], [1, 3, 5, 6, 7, 8, 10])
-        self.assertEqual(found, [e for e in fc._read(self.events) if "T-0001" in json.dumps(e)])
+        self.assertEqual(found, [e for e in fc.read_events_raw() if "T-0001" in json.dumps(e)])
 
     def test_a_ticket_with_odd_signs_is_found_as_it_is_written(self):
         for ticket in ('a "quoted" one', "back\\slash", "\u00fcml\u00e4ut"):
