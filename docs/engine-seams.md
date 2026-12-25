@@ -68,12 +68,17 @@ was written and tested for C# 9.
 - With the boot scene missing, `--build-solutions` crashed 6 times out of 6. We do not use it.
 - Godot gives every script a `.cs.uid` file and every picture and sound an `.import` file. They belong in
   git. `python tools/godot_run.py sync <game>` brings them, and C8 `--godot` fails when one is missing or left over.
+- When Godot cannot import a picture or a sound, it says so once, writes `valid=false` into the `.import` file
+  and is silent from then on. So the tools take such a file away and let Godot try again.
 - Opening the project in the editor and closing it changes no file that is in git.
 - A scene, a resource or a `project.godot` that Godot has written comes out the same when Godot loads and
   saves it once more, but for ids and a few values that depend on the computer or the code. So C8 `--godot`
   can tell when something else has written one. `python tools/godot_run.py edit` is the way to change one.
+- A script that changes a scene opens it with `PackedScene.GEN_EDIT_STATE_MAIN`. Otherwise the scenes inside it
+  are copied into it and no longer follow their own files.
 - Where an `override.cfg` lies, Godot writes its settings into `project.godot` at the next save. Where a
-  `project.binary` lies, it reads that one and not `project.godot`. The studio makes neither.
+  `project.binary` lies, it reads that one and not `project.godot`. The studio makes neither, and C8 `--godot`
+  fails on the second.
 - An error in GDScript ends the function it happens in and not the program. When `quit()` stands further down,
   Godot runs on for ever. So `edit` ends a script soon after its first error.
 - When `project.godot` names no renderer, it is Forward+.
