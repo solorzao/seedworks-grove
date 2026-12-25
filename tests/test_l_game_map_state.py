@@ -53,6 +53,12 @@ def ticket_text(stage="backlog", part_id=None, request_ref="", extra=""):
     return "\n".join(lines) + "\n" + extra + "---\n\n# A ticket\n"
 
 
+def two_versions(first, last):
+    """A ticket as git leaves it when its stage was changed on two sides."""
+    return ticket_text(last, "controls").replace("stage: %s\n" % last, "<<<<<<< HEAD\nstage: %s\n=======\nstage: %s\n"
+                                                 ">>>>>>> other\n" % (first, last))
+
+
 def request(status="draft", part_id=None, tickets=()):
     req = {"id": "R-0001", "status": status, "ask": "make it better", "tickets": list(tickets)}
     if part_id is not None:
@@ -253,8 +259,12 @@ class GameFileOnDiskTests(unittest.TestCase):
         value, problems = ms.read_game_map(self.game)
         self.assertIsNone(value)
         self.assertTrue(len(problems) == 1 and problems[0].startswith("game-map.json: not valid JSON: "), problems)
+        self.assertTrue(problems[0].endswith("; put that place right, or take the last good version from git"), problems)
         path.write_text("[" * 200000, encoding="utf-8")
         self.assertTrue(ms.read_game_map(self.game)[1][0].startswith("game-map.json: not valid JSON: "))
+        path.write_text("<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> other\n", encoding="utf-8")
+        self.assertTrue(ms.read_game_map(self.game)[1][0].startswith(
+            "game-map.json: not valid JSON: git could not put two versions of it together"))
         path.unlink()
         path.mkdir()  # reading a folder raises OSError
         self.assertTrue(ms.read_game_map(self.game)[1][0].startswith("game-map.json: cannot read: "))
@@ -387,6 +397,32 @@ class WorkTests(unittest.TestCase):
         retired = {"R-0001": request("superseded", "controls", tickets=["T-0001"])}
         self.assertEqual(ms.work_by_part(retired, {"T-0001": OSError("locked")}), {})
 
+    def test_a_ticket_without_front_matter_is_open_for_the_request_that_lists_it(self):
+        requests = {"R-0001": request("approved", "controls", tickets=["T-0001"])}
+        for text in ("", "no front matter at all", "<<<<<<< HEAD\n" + ticket_text("done", "controls", "R-0001")):
+            with self.subTest(text=text):
+                self.assertEqual(ms.work_by_part(requests, {"T-0001": text}),
+                                 {"controls": {"open": ["T-0001"], "finished": []}})
+                self.assertEqual(ms.work_by_part({}, {"T-0001": text}), {})
+
+    def test_a_ticket_with_two_versions_in_its_front_matter_is_open(self):
+        for first, last in (("building", "done"), ("done", "building")):
+            self.assertEqual(ms.work_by_part({}, {"T-0001": two_versions(first, last)}),
+                             {"controls": {"open": ["T-0001"], "finished": []}})
+
+    def test_two_versions_of_the_text_below_the_front_matter_change_nothing(self):
+        text = ticket_text("done", "controls") + "<<<<<<< HEAD\n- a\n=======\n- b\n>>>>>>> other\n"
+        self.assertEqual(ms.work_by_part({}, {"T-0001": text}), {"controls": {"open": [], "finished": ["T-0001"]}})
+        self.assertIsNone(ms.ticket_fault(text))
+
+    def test_a_request_whose_status_nobody_knows_is_open_work(self):
+        for status in ("odd", "Approved", "", None, ["draft"]):
+            with self.subTest(status=status):
+                self.assertEqual(ms.work_by_part({"R-0001": {"part": "controls", "status": status}}, {}),
+                                 {"controls": {"open": ["R-0001"], "finished": []}})
+        self.assertEqual(ms.work_by_part({"R-0001": {"part": "controls"}}, {}),
+                         {"controls": {"open": ["R-0001"], "finished": []}})
+
     def test_ids_come_out_sorted_tickets_before_requests(self):
         requests = {"R-0002": request("draft", "controls"), "R-0001": request("draft", "controls")}
         tickets = {"T-0010": ticket_text("ready", "controls"), "T-0002": ticket_text("ready", "controls")}
@@ -396,7 +432,7 @@ class WorkTests(unittest.TestCase):
     def test_work_never_raises_on_wrong_shapes(self):
         requests = {"R-0001": "not a record", "R-0002": {"part": 5, "status": "draft"},
                     "R-0003": {"part": ["controls"], "status": ["draft"], "tickets": "T-0001"},
-                    "R-0004": {"part": " controls ", "status": "odd"}, "R-0005": None}
+                    "R-0004": {"part": {"controls": 1}, "status": {"a": 1}}, "R-0005": None}
         tickets = {"T-0001": "no front matter at all", "T-0002": "", "T-0003": OSError("locked")}
         self.assertEqual(ms.work_by_part(requests, tickets), {})
 
@@ -408,6 +444,65 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(ms.labels(requests, tickets),
                          [("R-0002", "no-such-part"), ("R-0003", "controls"), ("T-0002", "Menus!")])
         self.assertEqual(ms.labels({}, {}), [])
+
+
+class UnreadTests(unittest.TestCase):
+    """The request and ticket files that nobody can read: read_work names each, once, with the reason."""
+
+    def setUp(self):
+        self.game = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.game, True)
+        for folder in ("requests", "tickets"):
+            (self.game / folder).mkdir()
+
+    def put(self, name, text):
+        (self.game / name).write_text(text, encoding="utf-8")
+
+    def unread(self):
+        return dict(ms.read_work(self.game)[2])
+
+    def test_a_game_with_sound_files_or_without_any_has_none(self):
+        self.assertEqual(ms.read_work(self.game), ({}, {}, []))
+        self.assertEqual(ms.read_work(self.game / "no-such-game"), ({}, {}, []))
+        self.put("requests/R-0001.json", json.dumps(request("draft", "controls")))
+        self.put("tickets/T-0001.md", ticket_text("building", "controls"))
+        requests, tickets, unread = ms.read_work(self.game)
+        self.assertEqual((list(requests), list(tickets), unread), (["R-0001"], ["T-0001"], []))
+
+    def test_a_request_file_that_is_no_request(self):
+        self.put("requests/R-0001.json", "{")
+        self.put("requests/R-0002.json", "[]")
+        self.put("requests/R-0003.json", "<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> other\n")
+        (self.game / "requests" / "R-0004.json").mkdir()  # reading a folder raises OSError
+        self.put("requests/R-0005.json", json.dumps({"status": "odd"}))  # wrong, but it can be read: C25's to report
+        self.put("requests/notes.json", "{")                             # no request at all: C25's to report
+        found = self.unread()
+        self.assertEqual(list(found), ["requests/R-000%d.json" % n for n in (1, 2, 3, 4)])
+        self.assertTrue(found["requests/R-0001.json"].startswith("not valid JSON: "), found)
+        self.assertIn("object", found["requests/R-0002.json"])
+        self.assertIn("git could not put two versions of it together", found["requests/R-0003.json"])
+        self.assertTrue(found["requests/R-0004.json"].startswith("cannot read: "), found)
+
+    def test_a_ticket_file_that_is_no_ticket(self):
+        self.put("tickets/T-0001.md", "")
+        self.put("tickets/T-0002.md", "\n" + ticket_text("building", "controls"))
+        self.put("tickets/T-0003.md", "<<<<<<< HEAD\n" + ticket_text("building", "controls"))
+        self.put("tickets/T-0004.md", two_versions("building", "done"))
+        (self.game / "tickets" / "T-0005.md").mkdir()
+        self.put("tickets/T-0006.md", ticket_text("done", "controls"))
+        self.put("tickets/notes.md", "")
+        none = "it does not begin with a line ---, its fields and a second line ---"
+        found = self.unread()
+        self.assertEqual(list(found), ["tickets/T-000%d.md" % n for n in (1, 2, 3, 4, 5)])
+        self.assertEqual([found["tickets/T-000%d.md" % n] for n in (1, 2)], [none, none])
+        for n in (3, 4):
+            self.assertTrue(found["tickets/T-000%d.md" % n].startswith("git could not put two versions of it together"), n)
+        self.assertTrue(found["tickets/T-0005.md"].startswith("cannot read: "), found)
+
+    def test_a_ticket_as_windows_or_the_studio_writes_it_can_be_read(self):
+        text = ticket_text("ready", "controls")
+        for sound in (text, text.replace("\n", "\r\n"), "\ufeff" + text, "---\nid: T-0001\n---"):
+            self.assertIsNone(ms.ticket_fault(sound), sound)
 
 
 class StateTests(unittest.TestCase):

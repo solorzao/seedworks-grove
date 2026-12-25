@@ -135,6 +135,7 @@ python tools/game_map.py mark --project-dir games/block-drop kill-criteria not-n
 
 ```
 kill-criteria: not needed
+reason: it's a weekend toy for my kids, we stop when they get bored of it
 ```
 
 **Skill:** Recorded as not needed, with your reason. That is the first stage: three parts
