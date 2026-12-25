@@ -348,6 +348,7 @@ BLOCKED = [
     ("C12", "builder", "copy", "git reset -q"), ("C12", "builder", "copy", "git cherry-pick main~1"),
     ("C12", "builder", "copy", "python - <<'EOF'\nimport subprocess\nsubprocess.run(['git', 'commit', '-am', 'x'])\nEOF"),
     ("C12", "builder", "powershell", "git add .; if ($?) { git commit -m 'x' }"),
+    ("C12", "qa", "powershell", "& (Get-Command git).Source add ."),
     ("C12", "qa", "game", "git add tests && git commit -qm 'A test for the paddle'"),
     ("C12", "qa", "studio", "$(which git) add log"), ("C24", "qa", "game", "$(command -v python3) - <<'EOF'\nopen('project.godot', 'w')\nEOF"),
     ("C12", "qa", "studio", "git -C games/.worktrees/pong-T-0001 add -A"), ("C12", "qa", "copy", "git ls-files -m | xargs git add"),
@@ -405,6 +406,7 @@ SAID = [
     ("helper", "studio", "python tools/ticket.py<> list"),
     ("qa's own session", "studio", "python tools/ticket.py<> list"),
     ("qa", "powershell", "python ..\\..\\..\\..\\..\\tools\\ticket.py<> list"),
+    ("qa", "powershell", "$py = (gcm python -ErrorAction Ignore).Path; & $py ../../../../../tools/ticket.py<> list; & (where.exe git) status"),
     ("qa", "powershell", "Set-Location ../../../../..; python tools/ticket.py<> list | Select-Object -First 3"),
     ("builder", "copy", "cd ../../../../.. && python tools/worktree.py<> save --project-dir games/pong T-0001 -m 'Paddle stops'"),
     ("builder", "studio", "python tools/checks.py<> {copy} --godot && python tools/ticket.py<> move --project-dir games/pong T-0001 review"),
@@ -1242,6 +1244,19 @@ class LimitTests(ShellCase):
             self.assertEqual(self.run_it(who, "studio", "python tools/ticket.py list 'no end")[0], wanted)
         # what was read before the fault still counts
         self.assertEqual(self.run_it("qa", "game", "rm Assets/Scenes/Boot.tscn; echo 'no end")[0], "C24")
+
+    def test_what_stands_behind_a_part_that_nobody_can_follow_is_read(self):
+        def broken(reader, call):
+            reader.inside, reader.guess = "it", True
+            raise ValueError("a fault in this file")
+        for part in ("touch {1..9}{a..z}{a..z}{a..z}", "eval " * 20 + "ls", "echo a | nl && (nl b; ls) > {out}/a.txt"):
+            with self.subTest(part=part), mock.patch.dict(shell_words.PROGRAMS, {"nl": broken}):
+                for who, where, behind, wanted in (
+                        ("builder", "copy", "echo x > Assets/Sim/a.cs", "C5"), ("qa", "game", "echo x > Assets/Sim/a.cs", "through"),
+                        ("qa", "game", "rm project.godot", "C24"), ("person", "game", "rm project.godot", "C24"),
+                        ("qa", "studio", "python tools/ticket.py list", "C16"), ("qa", "studio", "git add log", "C12")):
+                    self.assertEqual(self.run_it(who, where, self.fill(part.replace("{1..9}", "{{1..9}}").replace("{a..z}", "{{a..z}}")
+                                                                       + "\n" + behind))[0], wanted, (who, behind))
 
 
 class WindowsPathTests(unittest.TestCase):

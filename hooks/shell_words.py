@@ -65,6 +65,10 @@ class Unreadable(Exception):
     """The command, or a part of it, cannot be read. Its text says why."""
 
 
+class TimeUp(Unreadable):
+    """There is no time left to read any more of it."""
+
+
 class Clock:
     """Stops a reading that takes too long. It counts the time this program works, not the time a busy machine lets pass."""
 
@@ -74,7 +78,7 @@ class Clock:
     def tick(self):
         self.steps += 1
         if self.steps % 32 == 0 and time.process_time() > self.end:
-            raise Unreadable("it takes too long to read")
+            raise TimeUp("it takes too long to read")
 
 
 # ---------------------------------------------------------------- Bash: from text to nested tuples
@@ -937,8 +941,25 @@ class Reader:
         for world in worlds:
             self.clock.tick()
             world.failed = world.failed and bool(world.left)
-            done += [world] if world.left else step(node, world, stdin)
+            done += [world] if world.left else self.one(step, node, world, stdin)
         return self.fewer(done) if len(done) > 1 else done
+
+    def one(self, step, node, world, stdin):
+        """One node. What cannot be followed in it is noted, also a fault of this file, and what comes behind it is read all the same."""
+        before = self.inside, self.front, self.depth, self.heard, self.guess, self.power
+        try:
+            return step(node, world, stdin)
+        except (TimeUp, RecursionError):
+            raise
+        except Exception as e:
+            self.stumbled(e)
+            self.inside, self.front, self.depth, self.heard, self.guess, self.power = before
+            return [world]
+
+    def stumbled(self, e):
+        why = str(e) if isinstance(e, Unreadable) else "it could not be followed (%s: %s)" % (e.__class__.__name__, e)
+        if why not in self.trouble:
+            self.trouble.append(why)
 
     def fewer(self, worlds):
         """The same worlds once each. When they are too many, one takes the place of all: what differs in them is not known."""
@@ -1867,7 +1888,7 @@ class Programs(Reader):
         return self.call(rest, call.world, call.stdin) if rest else ""
 
     def p_which(self, call):
-        """which, command -v, type -P: where a program lies. What counts is its name."""
+        """which, command -v, type -P, where.exe: where a program lies. What counts is its name."""
         found, names = options(call.args)
         if call.name == "type" and not has(found, "P", "p"):
             return None
@@ -3233,7 +3254,7 @@ class Python:
 
     def __init__(self, reader, world, argv, text):
         self.reader, self.world, self.argv, self.text, self.blind = reader, world, argv, text, False
-        self.functions, self.depth, self.steps, self.end = [], 0, {}, time.process_time() + PROGRAM
+        self.functions, self.returns, self.depth, self.steps, self.end = [], [], 0, {}, time.process_time() + PROGRAM
 
     def program(self, tree):
         import ast
@@ -3727,7 +3748,7 @@ class Python:
         scope.names.update((k, v) for k, v in names.items() if k in scope.names)
         if isinstance(node, self.ast.Lambda):
             return self.value(node.body, scope)
-        before, self.returns, self.depth = getattr(self, "returns", []), [], self.depth + 1
+        before, self.returns, self.depth = self.returns, [], self.depth + 1
         try:
             self.body(node.body, scope)
         except Leaves as left:
@@ -3739,8 +3760,6 @@ class Python:
         if function.gives:
             return [i for f in found for i in self.items(f)]
         return either(found) if found else None
-
-    returns = ()
 
     def write(self, target, kind="write", tree=False):
         for way in ways(target):
@@ -4654,6 +4673,7 @@ CMDLETS = {
     "invoke-webrequest": ("uri",), "invoke-restmethod": ("uri",), "expand-archive": ("path", "destinationpath"),
     "compress-archive": ("path", "destinationpath"), "set-location": ("path",), "push-location": ("path",), "pop-location": (),
     "get-childitem": ("path", "filter"), "get-content": ("path",), "get-item": ("path",), "resolve-path": ("path",), "convert-path": ("path",),
+    "get-command": ("name",),
     "join-path": ("path", "childpath", "additionalchildpath"), "split-path": ("path",), "test-path": ("path",), "get-location": (),
     "start-process": ("filepath", "argumentlist"), "invoke-expression": ("command",), "foreach-object": ("process",),
     "where-object": ("filterscript",), "invoke-command": ("scriptblock",), "start-job": ("scriptblock",), "start-threadjob": ("scriptblock",),
@@ -4669,6 +4689,7 @@ CMDLET_NAMES = {
     "rni": "rename-item", "cli": "clear-item", "si": "set-item", "epcsv": "export-csv", "iwr": "invoke-webrequest", "irm": "invoke-restmethod",
     "cd": "set-location", "chdir": "set-location", "sl": "set-location", "pushd": "push-location", "popd": "pop-location", "ls": "get-childitem",
     "dir": "get-childitem", "gci": "get-childitem", "cat": "get-content", "gc": "get-content", "type": "get-content", "gi": "get-item",
+    "gcm": "get-command",
     "rvpa": "resolve-path", "cvpa": "convert-path", "gl": "get-location", "pwd": "get-location", "saps": "start-process", "start": "start-process",
     "iex": "invoke-expression", "%": "foreach-object", "foreach": "foreach-object", "?": "where-object", "where": "where-object",
     "icm": "invoke-command", "sajb": "start-job", "echo": "write-output", "write": "write-output", "select": "select-object",
@@ -4750,7 +4771,7 @@ class Windows(Inline):
             self.write(given[1].replace("\\", "/"), world)
         elif name in ("uploadstring", "downloadstring", "uploaddata", "getstringasync", "postasync"):
             self.api("\n".join(given))
-        elif name in ("fullname", "path", "providerpath", "tostring", "value", "trim", "line"):
+        elif name in ("fullname", "path", "source", "providerpath", "tostring", "value", "trim", "line"):
             return self.place(path, world) if name == "fullname" and path else value
         elif name in ("name", "pschildname"):
             return whole
@@ -4870,6 +4891,8 @@ class Windows(Inline):
             return "".join(self.content(p, world) for p in paths)
         if name == "get-location":
             return world.cwd + "\n"
+        if name == "get-command":  # (Get-Command python).Source
+            return given.get("name", ANY) + "\n"
         if name == "join-path":
             pieces = [t.replace("\\", "/") for t in [given.get(k, "") for k in ("path", "childpath", "additionalchildpath")] + free]
             return "\n".join("/".join([one.rstrip("/")] + [p.strip("/") for p in pieces[1:] if p]) for one in pieces[0].split("\n")) + "\n"
@@ -5158,7 +5181,7 @@ def _programs():
         "p_number": "date nproc id whoami hostname uname wc expr bc tty arch uuidgen getconf cksum tput logname groups",
         "p_cd": "cd pushd popd chdir", "p_leave": "exit return break continue", "p_set": "set", "p_shift": "shift", "p_unset": "unset",
         "p_read": "read", "p_mapfile": "mapfile readarray", "p_eval": "eval", "p_source": "source .", "p_trap": "trap", "p_shell": "bash fish",
-        "p_command": "command", "p_which": "which type", "p_env": "env", "p_text": "su script watch", "p_xargs": "xargs", "p_echo": "echo",
+        "p_command": "command", "p_which": "which type where", "p_env": "env", "p_text": "su script watch", "p_xargs": "xargs", "p_echo": "echo",
         "p_printf": "printf", "p_cat": "cat tac less more bat nl", "p_head": "head tail", "p_same": "sort uniq shuf column",
         "p_words": "cut tr awk rev fold fmt paste join comm jq", "p_pwd": "pwd", "p_basename": "basename", "p_dirname": "dirname",
         "p_realpath": "realpath readlink", "p_mktemp": "mktemp", "p_ls": "ls dir", "p_grep": "grep rg ag", "p_find": "find",
@@ -5186,10 +5209,8 @@ def read(command, shell="bash", cwd=None, seconds=SECONDS):
     try:
         (reader.powershell if shell == "powershell" else reader.bash)(command, [world])
         reader.rest()
-    except Unreadable as e:
-        reader.trouble.append(str(e))
     except RecursionError:
-        reader.trouble.append("it is nested too deep")
-    except Exception as e:  # a fault in this file: say so, and the guard decides what that means
-        reader.trouble.append("it could not be followed (%s: %s)" % (e.__class__.__name__, e))
+        reader.stumbled(Unreadable("it is nested too deep"))
+    except Exception as e:  # the time is up, or there is a fault in this file: the guard decides what that means
+        reader.stumbled(e)
     return reader
