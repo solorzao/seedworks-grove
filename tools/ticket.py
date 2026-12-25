@@ -3,8 +3,9 @@
 Controls: C1 Ticket contract (enforced here), C25 Request contract (a ticket may only
 link to an approved request), C27 Experiment contract (the ticket that applies an experiment's
 winner names the experiment), C3 Spec change control (the builder role may not change a
-request, so it may not link a ticket to one), C16 Event log (ticket.created/moved).
-Principles: P1 Spec before code, P4 small steps, P5 evidence.
+request, so it may not link a ticket to one), C12 Worktree isolation (the builder hands its
+ticket on and does not finish it), C16 Event log (ticket.created/moved).
+Principles: P1 Spec before code, P2 whoever builds does not grade, P4 small steps, P5 evidence.
 
   python tools/ticket.py new  --project-dir <game> --title "..." [--spec-ref "spec.md#3.2"]
                             [--request-ref R-0001] [--kind code|sim-test|godot-test|playtest]
@@ -12,9 +13,16 @@ Principles: P1 Spec before code, P4 small steps, P5 evidence.
   python tools/ticket.py move --project-dir <game> T-0001 <stage>
   python tools/ticket.py list [--project-dir <game>]
 
-C1: a ticket cannot move to `ready` unless its "Acceptance criteria" and
-"Out of scope" sections both contain real text (HTML comments and blank lines
-do not count). A refusal exits 1 and emits control.blocked.
+<game> is the folder of the game itself, the one that holds game.json. Anything else is refused, also
+a ticket's copy (games/.worktrees/pong-T-0001/...): a ticket's stage is kept in the game's own folder.
+
+C1: a ticket cannot move to any stage but `backlog` and `blocked` unless its "Acceptance criteria"
+and "Out of scope" sections both contain real text: a letter or a digit in a line that is no
+heading. HTML comments, list marks, empty checkboxes, rules and signs that nobody sees do not
+count. A refusal exits 1 and emits control.blocked.
+
+C12: the builder moves its own ticket to `building`, `review` or `blocked` and to no other stage.
+Whether the work is good is for qa, the reviewer or the person to say.
 
 C25: `--request-ref` must look like R-0001 and name an approved request in the game's
 requests/ directory. The new ticket id is then appended to that request's `tickets`
@@ -32,7 +40,16 @@ same moment all land on its list.
 
 A ticket id on the command line names a file, so `move` accepts only an id of the form the
 tool hands out (T-0001; see tools/records.py) and refuses anything else before touching a
-file. `move` changes the `stage` line in the ticket's front matter and nothing else.
+file. `move` changes the `stage` line in the ticket's front matter and nothing else; only a
+byte order mark in front of the text goes. Two moves of one ticket take turns, so the log has
+them in the order in which they happened.
+
+A number is given out once. A new ticket gets the one behind the highest that this game has
+had: in its folder, in the event log since the game was begun, and in the copies of its tickets.
+Two computers cannot know of each other: when both have made a T-0002, `list` says so.
+
+When the event log cannot be written, the ticket is made or moved all the same, and one line on
+stderr says that the log lacks it and why.
 
 A title and a spec ref are written as one line: every run of whitespace, line breaks
 included, becomes a single space, so neither can add a front-matter line. Braces in them
@@ -62,6 +79,7 @@ refused before a ticket is written.
 import argparse
 import contextlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -74,6 +92,8 @@ from records import section_text, split_front_matter  # noqa: E402,F401  (the pa
 
 STAGES = ("backlog", "ready", "building", "review", "qa", "done", "blocked")
 FINISHED_STAGES = ("done",)  # work that is over: nothing moves such a ticket on its own
+UNWRITTEN_STAGES = ("backlog", "blocked")  # a ticket may be here before it says what is wanted (C1)
+BUILDER_STAGES = ("building", "review", "blocked")  # where the builder may move its ticket (C12)
 REQUIRED_SECTIONS = ("Acceptance criteria", "Out of scope")
 KINDS = ("code", "sim-test", "godot-test", "playtest", "tuning")
 EXPERIMENT_KIND = "tuning"  # applies an experiment's winner: never without an experiment_ref
@@ -158,10 +178,88 @@ def fill_section(text, name, lines):
     return "%s\n## %s\n%s" % (text if text.endswith("\n") else text + "\n", name, block)
 
 
+def _as_typed(path):
+    """A path as it can be typed in the folder that this command was started in, on Windows too."""
+    try:
+        text = Path(path).relative_to(Path.cwd().resolve()).as_posix()
+    except (OSError, ValueError):
+        text = Path(path).as_posix()
+    return text if re.fullmatch(r"[\w./:~-]+", text) else '"%s"' % text
+
+
+def folder_problem(project_dir):
+    """None when this is the folder of a game, else a sentence that says which folder to give instead.
+
+    A slip of the finger made a ticket in a folder that nobody looks into. One that was made in a folder inside the game
+    was another T-0001 of that game in the event log. And in a ticket's copy the game has a second set of tickets, which
+    nobody sees either.
+    """
+    try:
+        folder = Path(project_dir).resolve()
+        slug, tid = fc.copy_of(str(folder))
+        if not tid and (folder / "game.json").is_file():
+            return None
+    except (OSError, ValueError, RuntimeError) as e:  # ValueError: a null character; RuntimeError: links that go in a circle
+        return "%s cannot be a game's folder (%s)." % (ascii(str(project_dir)), e)
+    games = fc.load_studio_json().get("projects")
+    games = [fc.studio_root() / p["path"] for p in (games if isinstance(games, list) else ())
+             if isinstance(p, dict) and isinstance(p.get("path"), str)]
+    if tid:
+        beside = Path(str(folder)[:str(folder).lower().rindex(".worktrees")])
+        own = next((g for g in games + [beside / slug, beside / folder.name]
+                    if (g / "game.json").is_file() and slug_of(g).lower() == slug.lower()), None)
+        return "%s lies in the copy of %s, and a ticket is kept in the game's own folder%s." % (
+            _as_typed(folder), tid, ": " + _as_typed(own.resolve()) if own else "")
+    own = fc.find_game_root(folder)
+    if own:
+        return "%s holds no game.json. The game's own folder is %s." % (_as_typed(folder), _as_typed(own))
+    games = [_as_typed(g.resolve()) for g in games if (g / "game.json").is_file()]
+    return "%s holds no game.json, so it is no game's folder. %s" % (
+        _as_typed(folder), "The games of this studio are: %s." % ", ".join(games) if games else "This studio has no game yet.")
+
+
+def _told(project_dir):
+    """What the event log tells of the tickets of this game, since a game was last begun under its name."""
+    slug, told = slug_of(project_dir), []
+    for event in fc.read_log(tool_calls=False, quietly=True)[0]:
+        if event.get("project") != slug:
+            continue
+        if event.get("type") == "project.created":
+            told = []
+        elif str(event.get("type")).startswith("ticket.") and records.is_ticket_id(event.get("ticket")):
+            told.append(event)
+    return told
+
+
+def _in_copies(project_dir):
+    """The ids of the tickets of this game that have a copy, and of those that lie in one."""
+    game, slug = Path(project_dir).resolve(), slug_of(project_dir).lower()
+    try:
+        copies = [copy for copy in (game.parent / ".worktrees").iterdir() if (fc.copy_of(str(copy))[0] or "").lower() == slug]
+    except OSError:  # there are none
+        return
+    for copy in copies:
+        yield fc.copy_of(str(copy))[1]
+        for deep in range(len(game.parts)):  # the game lies in it as it does in its repository: games/pong, or right at the top
+            inside = copy.joinpath(*game.parts[len(game.parts) - deep:])
+            if (inside / "game.json").is_file():
+                yield from (path.stem for path in (inside / "tickets").glob("T-*.md"))
+                break
+
+
 def next_id(tickets_dir):
-    nums = [int(m.group(1)) for p in tickets_dir.glob("T-*.md")
-            for m in [re.match(r"T-(\d+)\.md$", p.name)] if m]
-    return "T-%04d" % (max(nums, default=0) + 1)
+    """The id for a new ticket: one more than the highest that a ticket of this game has, or once had."""
+    game = Path(tickets_dir).parent
+    ids = [p.stem for p in tickets_dir.glob("T-*.md")] + [e["ticket"] for e in _told(game)] + list(_in_copies(game))
+    return "T-%04d" % (max((int(tid[2:]) for tid in ids if re.fullmatch(r"T-[0-9]+", tid)), default=0) + 1)
+
+
+def _say_when_unlogged(event, tid, done):
+    """One line when the event log could not be written: what was done stands, and the log lacks it (C16)."""
+    why = fc.not_written(event)
+    if why:
+        sys.stderr.write("NOTE %s was %s, but the event log has no line about it: %s. Put that right before you go on.\n"
+                         % (tid, done, why))
 
 
 @contextlib.contextmanager
@@ -238,6 +336,9 @@ def new_ticket(project_dir, title, spec_ref="", request_ref="", kind="code", acc
     """
     project_dir = Path(project_dir)
     title, spec_ref = records.one_line(title), records.one_line(spec_ref)
+    wrong = folder_problem(project_dir)
+    if wrong:
+        raise SystemExit("STOP the ticket was not created: %s" % wrong)
     if request_ref:
         refused = refuse_builder(project_dir, "ticket.py new --request-ref %s" % (request_ref,),
                                  {"request_ref": request_ref})
@@ -329,13 +430,64 @@ def new_ticket(project_dir, title, spec_ref="", request_ref="", kind="code", acc
         data["experiment_ref"] = experiment_ref
     if part:
         data["part"] = part
-    fc.emit("ticket.created", "%s: %s" % (tid, title), project=slug, actor=fc.current_role(),
-            ticket=tid, data=data)
+    _say_when_unlogged(fc.emit("ticket.created", "%s: %s" % (tid, title), project=slug, actor=fc.current_role(),
+                               ticket=tid, data=data), tid, "created")
     return tid
 
 
+# What can stand in a section and say nothing. A comment, also one that nobody closed: it goes on to the end.
+_COMMENTS = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
+_HEADING = re.compile(r"[ ]{0,3}#{1,6}(?:[ \t]|\Z)")
+_MARKS = re.compile(r"\s*(?:(?:[-*+>]|[0-9]+[.)])(?=[\s\[]|\Z)\s*|\[\s*[xX]?\s*\](?=\s|\Z)\s*)*")  # of a list, a checkbox, a quotation
+_UNSEEN = str.maketrans("", "", "\u115f\u1160\u3164\uffa0")  # they count as letters, and nobody can see them
+
+
+def _bare_body(body):
+    return _COMMENTS.sub("", re.sub(r"\r\n?", "\n", body))
+
+
 def c1_problems(body):
-    return [s for s in REQUIRED_SECTIONS if not section_text(body, s)]
+    """The names of the required sections that hold no real text (C1)."""
+    body = _bare_body(body)
+    return [s for s in REQUIRED_SECTIONS if not any(
+        sign.isalnum() for line in section_text(body, s).translate(_UNSEEN).splitlines() if not _HEADING.match(line)
+        for sign in line[_MARKS.match(line).end():])]
+
+
+def _c1_hint(body, missing):
+    """What to look at when there is text, but not where C1 looks for it. It begins with a space; "" when there is nothing."""
+    hints = []
+    if re.search(r"<!--(?!.*?-->)", body, re.S):
+        hints.append("A comment is not closed: from its <!-- on everything counts as comment, until a --> comes.")
+    lines = [line.strip() for line in _bare_body(body).split("\n")]
+    for name in missing:
+        heads, others = 0, []
+        for line in lines:
+            said = " ".join(re.findall(r"\w+", line.replace("_", " "))).lower()
+            if re.fullmatch(r"##[ \t]+%s" % re.escape(name), line, re.I):
+                heads += 1
+            elif said == name.lower() or line[:1] in ("#", "*", "_") and said.startswith(name.lower()):
+                others.append(line[:60])
+        if others:
+            hints.append("The heading must read exactly `## %s`; here it reads `%s`." % (name, others[0]))
+        elif heads != 1:
+            hints.append("The heading `## %s` %s." % (
+                name, "stands there %d times, and only the first one counts" % heads if heads else "is missing"))
+    return "".join(" " + hint for hint in hints)
+
+
+def _c12_problem(tid, stage):
+    """Why the builder may not make this move, or None (C12). For every other role None."""
+    mine = os.environ.get("STUDIO_TICKET")
+    if fc.current_role() != "builder":
+        return None
+    if records.is_ticket_id(mine) and mine != tid:
+        return "C12 worktree isolation (P4): this builder is at work on %s, so it leaves %s alone." % (mine, tid)
+    if stage in BUILDER_STAGES:
+        return None
+    return ("C12 worktree isolation (P4, P2): role 'builder' moves its ticket to %s and not to %s. When the work is ready, move "
+            "%s to review and end your work: whoever builds does not grade." % (
+                ", ".join(BUILDER_STAGES[:-1]) + " or " + BUILDER_STAGES[-1], stage, tid))
 
 
 def move_ticket(project_dir, tid, stage, reason=None):
@@ -350,14 +502,39 @@ def move_ticket(project_dir, tid, stage, reason=None):
     if stage not in STAGES:
         sys.stderr.write("Unknown stage '%s'. Use one of: %s\n" % (stage, ", ".join(STAGES)))
         return 1
+    wrong = folder_problem(project_dir)
+    if wrong:
+        sys.stderr.write("STOP %s was not moved: %s\n" % (tid, wrong))
+        return 1
+    wrong = _c12_problem(tid, stage)
+    if wrong:
+        fc.emit("control.blocked", wrong, project=slug_of(project_dir), actor=fc.current_role(), ticket=tid,
+                control="C12", status="blocked", data={"to": stage})
+        sys.stderr.write("BLOCKED [C12] %s%s\n" % (wrong, fc.role_note()))
+        return 1
     path = Path(project_dir) / "tickets" / (tid + ".md")
     if not path.is_file():
-        sys.stderr.write("No such ticket: %s\n" % path)
+        sys.stderr.write("No such ticket: %s\nThis shows the tickets there are:  python tools/ticket.py list --project-dir %s\n"
+                         % (path, _as_typed(Path(project_dir).resolve())))
         return 1
     try:
-        text = records.read_text(path, errors="strict")
-    except (OSError, UnicodeDecodeError) as e:
+        with records.locked(path):  # another command may be moving it too: then one of the two sees what the other did
+            return _move(project_dir, path, tid, stage, reason)
+    except records.Busy as e:
+        sys.stderr.write("%s was not moved: %s\n" % (tid, e))
+        return 1
+
+
+def _move(project_dir, path, tid, stage, reason):
+    """The move itself, for move_ticket, which holds the ticket's lock."""
+    try:
+        text = records.raw_text(path)  # with the line ends that it has: only the stage changes
+    except OSError as e:
         sys.stderr.write("%s cannot be read, so it was not moved: %s\n" % (tid, e))
+        return 1
+    except UnicodeDecodeError as e:
+        sys.stderr.write("%s cannot be read, so it was not moved: %s is not saved as UTF-8 (byte %d). Save it as UTF-8 and "
+                         "move it again.\n" % (tid, path, e.start))
         return 1
     new_text = records.set_front_matter(text, "stage", stage)
     if new_text is None:
@@ -367,11 +544,14 @@ def move_ticket(project_dir, tid, stage, reason=None):
     meta, body = split_front_matter(text)
     old = meta.get("stage", "backlog")
     slug = slug_of(project_dir)
-    if stage == "ready":
+    if old == stage:
+        print("%s: is in stage %s already" % (tid, stage))
+        return 0
+    if stage not in UNWRITTEN_STAGES:
         missing = c1_problems(body)
         if missing:
-            msg = ("C1 ticket contract (P1): %s cannot move to ready; empty section(s): %s. "
-                   "Write them first." % (tid, ", ".join(missing)))
+            msg = ("C1 ticket contract (P1): %s cannot move to %s; empty section(s): %s. "
+                   "Write them first.%s" % (tid, stage, ", ".join(missing), _c1_hint(body, missing)))
             fc.emit("control.blocked", msg, project=slug, actor=fc.current_role(), ticket=tid,
                     control="C1", status="blocked", data={"missing": missing, "to": stage})
             sys.stderr.write("BLOCKED [C1] %s\n" % msg)
@@ -385,25 +565,32 @@ def move_ticket(project_dir, tid, stage, reason=None):
     data = {"title": title, "from": old, "to": stage}
     if reason:
         data["reason"] = reason
-    fc.emit("ticket.moved", "%s: %s -> %s" % (tid, old, stage), project=slug,
-            actor=fc.current_role(), ticket=tid, data=data)
+    _say_when_unlogged(fc.emit("ticket.moved", "%s: %s -> %s" % (tid, old, stage), project=slug,
+                               actor=fc.current_role(), ticket=tid, data=data), tid, "moved")
     print("%s: %s -> %s" % (tid, old, stage))
     return 0
 
 
 def list_tickets(project_dir):
-    tdir = Path(project_dir) / "tickets"
+    wrong = folder_problem(project_dir)
+    if wrong:
+        raise SystemExit("STOP %s" % wrong)
+    tdir, titles, made = Path(project_dir) / "tickets", set(), {}
     for p in sorted(tdir.glob("T-*.md")):
         meta, _ = split_front_matter(records.read_text(p))
+        titles.add(meta.get("title", ""))
         print("%s  %-9s %s" % (meta.get("id", p.stem), meta.get("stage", "?"), meta.get("title", "")))
+    for event in _told(project_dir):
+        if event["type"] == "ticket.created" and isinstance(event.get("data"), dict):
+            made.setdefault(event["ticket"], []).append(str(event["data"].get("title", "")))
+    for tid, names in made.items():
+        lost = [name for name in dict.fromkeys(names) if name not in titles]
+        if len(names) > 1 and lost:
+            print('NOTE %s was made %d times, on different computers or after its file was deleted. No ticket here is called '
+                  '"%s". If that work is still wanted, make a new ticket for it.' % (tid, len(names), '" or "'.join(lost)))
 
 
 def main(argv=None):
-    for stream in (sys.stdout, sys.stderr):  # a console that cannot show a character must not raise
-        try:
-            stream.reconfigure(errors="backslashreplace")
-        except (AttributeError, ValueError, OSError):
-            pass
     ap = argparse.ArgumentParser(description="Ticket tool (C1).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     n = sub.add_parser("new")
