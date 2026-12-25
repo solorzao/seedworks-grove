@@ -9,18 +9,61 @@ namespace Game.Runtime
 {
     public sealed partial class Boot : Node
     {
+        // Every name that Godot is given lives in a field like these. One that is made while the game
+        // runs can crash or freeze Godot 4.8.0, rarely and at random (fault 2 in the studio's
+        // docs/engine-seams.md).
+        private static readonly StringName RunnerName = "SimRunner";
+        private static readonly StringName ViewName = "PongView";
+        private static readonly StringName OverlayName = "DebugOverlay";
+        private static readonly StringName ReporterName = "BugReporter";
+
+        /// <summary>What the game is told on its command line: the values to play (TuningSource), where bug reports go (BugReporter).</summary>
+        public string[] Arguments;
+
+        public Boot()
+        {
+            LogBuffer.Install(); // before anything else can go wrong
+            Arguments = CommandLine();
+        }
+
         public override void _Ready()
         {
             RenderingServer.SetDefaultClearColor(Colors.Black);
 
             SimRunner runner = new SimRunner();
-            runner.Name = "SimRunner";
+            runner.Name = RunnerName;
+            runner.Arguments = Arguments;
             AddChild(runner);
 
             PongView view = new PongView();
-            view.Name = "PongView";
+            view.Name = ViewName;
             view.Runner = runner;
             AddChild(view); // after the runner, so a frame draws the state that same frame reached
+
+            DebugOverlay overlay = new DebugOverlay();
+            overlay.Name = OverlayName;
+            overlay.Runner = runner;
+            AddChild(overlay);
+
+            BugReporter reporter = new BugReporter();
+            reporter.Name = ReporterName;
+            reporter.Runner = runner;
+            reporter.Arguments = Arguments;
+            AddChild(reporter); // after the runner, so the picture shows the state it reports
+        }
+
+        /// <summary>
+        /// The words the game was started with, without those that Godot took for itself. They belong
+        /// behind a `--`; one that stands before it was meant just the same.
+        /// </summary>
+        public static string[] CommandLine()
+        {
+            string[] before = OS.GetCmdlineArgs();
+            string[] behind = OS.GetCmdlineUserArgs();
+            string[] all = new string[before.Length + behind.Length];
+            before.CopyTo(all, 0);
+            behind.CopyTo(all, before.Length);
+            return all;
         }
     }
 }
