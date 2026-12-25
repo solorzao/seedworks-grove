@@ -1,7 +1,7 @@
 """Tests for tools/experiment.py (C27): new, check, approve, run, shortlist, play-file,
-decide, apply, abandon, list; and what it needs from tools/ticket.py and tools/new_game.py.
+decide, apply, abandon, list; and what it needs from tools/ticket.py.
 
-Each test works on a copy of templates/unity-game in a temp dir, with STUDIO_ROOT and
+Each test works on a copy of templates/godot-game in a temp dir, with STUDIO_ROOT and
 STUDIO_EVENTS pointed there, so the real log and the real studio.json are never touched.
 Most tests replace the dotnet runner with a fake that answers from canned rules; one class
 at the end uses real dotnet and is skipped when it is not installed.
@@ -19,19 +19,21 @@ from pathlib import Path
 from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
-TEMPLATE = REPO / "templates" / "unity-game"
+TEMPLATE = REPO / "templates" / "godot-game"
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
-from test_a_factory import Base  # noqa: E402
+from studio_case import Base  # noqa: E402
 import checks  # noqa: E402
 import experiment  # noqa: E402
 import experiment_schema  # noqa: E402
 import factory_common as fc  # noqa: E402
-import new_game  # noqa: E402
 import records  # noqa: E402
+import request_schema  # noqa: E402
 import ticket  # noqa: E402
 
+QA = REPO / ".claude" / "agents" / "qa.md"
+LEFT_OUT = shutil.ignore_patterns("bin", "obj", ".godot", ".studio")
 DEFAULTS = {"ai_dead_zone": 1500, "ball_max_speed": 2200, "ball_speed_per_hit": 60,
             "ball_start_speed": 1000, "paddle_speed": 1200}
 COUNTERS = ["points", "score1", "score2", "ticks", "total_hits"]
@@ -110,9 +112,10 @@ class ToolBase(Base):
     def setUp(self):
         super().setUp()
         shutil.rmtree(self.game)
-        shutil.copytree(TEMPLATE, self.game, ignore=shutil.ignore_patterns("bin", "obj", "Library", "Temp"))
+        shutil.copytree(TEMPLATE, self.game, ignore=LEFT_OUT)
         self.edir = self.game / "experiments"
-        self.tuning = self.game / "Assets" / "StreamingAssets" / "tuning.json"
+        self.edir.mkdir(exist_ok=True)
+        self.tuning = self.game / "Assets" / "tuning.json"
         self.sample = self.game / "tests" / "tapes" / "sample.json"
         self.expected = self.game / "tests" / "expected.json"
         self.fake = FakeRunner()
@@ -197,7 +200,7 @@ class ToolBase(Base):
     def snapshot(self):
         """Every file the tool may write, with its bytes."""
         files = {}
-        for d in ("experiments", "tickets", "tests", "Assets/StreamingAssets", "Library"):
+        for d in ("experiments", "tickets", "tests", "Assets", ".studio"):
             for p in sorted((self.game / d).rglob("*")):
                 if p.is_file():
                     files[str(p.relative_to(self.game))] = p.read_bytes()
@@ -263,6 +266,13 @@ class NewTests(ToolBase):
         self.assertEqual(self.stopped("new", "--ask", "four"), "STOP E-9.json must be fixed or abandoned before a new "
                          "experiment can be opened: file name must look like E-0001.json\n")
 
+    def test_new_makes_the_folder_with_the_file_that_keeps_godot_out_of_it(self):
+        shutil.rmtree(self.edir)
+        self.ok("new", "--ask", "one")
+        self.assertEqual(sorted(p.name for p in self.edir.iterdir()), [".gdignore", "E-0001.json"])
+        self.assertEqual((self.edir / ".gdignore").read_bytes(), b"")
+        self.assertEqual(self.ok("new", "--ask", "two"), "E-0002\n")
+
     def test_new_stops_when_no_id_is_left(self):
         self.ok("new", "--ask", "one")
         self.put(dict(self.read(), id="E-9999"), "E-9999")
@@ -273,7 +283,7 @@ class NewTests(ToolBase):
         self.ok("new", "--ask", "rallies end too fast")
         (event,) = self.events_of("experiment.created")
         self.assertEqual((event["actor"], event["project"], event["summary"]),
-                         ("tech-lead", "unity-game", "E-0001: rallies end too fast"))
+                         ("tech-lead", "godot-game", "E-0001: rallies end too fast"))
         self.assertEqual(event["data"], {"experiment": "E-0001", "question": "rallies end too fast"})
 
     def test_new_makes_the_question_one_line(self):
@@ -301,7 +311,6 @@ class NewTests(ToolBase):
     NO_BASELINE = "STOP the game's values cannot be a baseline: "
 
     def test_new_refuses_a_tuning_file_no_experiment_wrote(self):
-        self.tuning.parent.mkdir(parents=True)
         for text in ('{"paddle_speed": 900}', json.dumps(DEFAULTS), "{}"):
             self.tuning.write_text(text, encoding="utf-8")
             self.assertEqual(self.stopped("new", "--ask", "q"), self.NO_BASELINE + "tuning.json was not written by an "
@@ -319,7 +328,7 @@ class NewTests(ToolBase):
                          "from version control\n")
         self.tuning.unlink()  # the defaults are not the game's values either while E-0001 is applied
         self.assertEqual(self.stopped("new", "--ask", "q"), self.NO_BASELINE + "tuning.json is missing, but E-0001 is "
-                         "applied; restore Assets/StreamingAssets/tuning.json from version control\n")
+                         "applied; restore Assets/tuning.json from version control\n")
         self.tuning.write_bytes(applied)
         self.assertEqual(self.ok("new", "--ask", "q"), "E-0002\n")
         self.assertEqual(self.read("E-0002")["baseline"], dict(DEFAULTS, ball_speed_per_hit=30))
@@ -354,7 +363,7 @@ class NewTests(ToolBase):
         self.assertTrue(self.stopped("new", "--ask", "third").startswith(self.MUST_FIX % "E-0009"))
         self.path("E-0009").unlink()
         self.assertEqual(self.stopped("new", "--ask", "third"), self.NO_BASELINE + "tuning.json is missing, but E-0001 "
-                         "is applied; restore Assets/StreamingAssets/tuning.json from version control\n")
+                         "is applied; restore Assets/tuning.json from version control\n")
         self.tuning.write_bytes(kept)
         self.assertEqual(self.ok("new", "--ask", "third"), "E-0002\n")
 
@@ -407,14 +416,13 @@ class NewTests(ToolBase):
         self.assertEqual(list(self.edir.glob("E-*.json")), [])
 
     def test_new_stops_on_a_tuning_file_it_cannot_use(self):
-        self.tuning.parent.mkdir(parents=True)
         for text, why in (("{nope", "is not valid JSON"), ("[1]", "must be a JSON object of name to whole number"),
                           ('{"paddle_speed": 1.5}', "'paddle_speed' must be a whole number"),
                           ('{"paddle_speed": true}', "'paddle_speed' must be a whole number"),
                           ('{"warp": 3}', "'warp' is not one of this game's values")):
             self.tuning.write_text(text, encoding="utf-8")
             err = self.stopped("new", "--ask", "q")
-            self.assertIn("Assets/StreamingAssets/tuning.json", err)
+            self.assertIn("Assets/tuning.json", err)
             self.assertIn(why, err)
         self.assertEqual(list(self.edir.glob("E-*.json")), [])
 
@@ -567,7 +575,6 @@ class CheckTests(ToolBase):
 
     def test_check_reports_a_tuning_file_no_experiment_wrote(self):
         self.draft()
-        self.tuning.parent.mkdir(parents=True)
         self.tuning.write_text('{"paddle_speed": 1200}', encoding="utf-8")
         rc, out, err = self.cli("check")
         self.assertEqual((rc, err), (1, ""))
@@ -1015,14 +1022,16 @@ class ShortlistTests(ToolBase):
 
 
 class PlayFileTests(ToolBase):
-    def test_play_file_writes_the_full_values_and_prints_the_path(self):
+    def test_play_file_writes_the_full_values_and_prints_the_path_and_how_to_play_them(self):
         eid = self.ran()
         self.ok("shortlist", eid, "a")
-        path = self.game.resolve() / "Library" / "StudioPlay" / "E-0001-a.json"
-        self.assertEqual(self.ok("play-file", eid, "a"), "%s\n" % path)
+        path = self.game.resolve() / ".studio" / "play" / "E-0001-a.json"
+        said = '%s\nPlay it: python tools/godot_run.py play "%s" --tuning "%s" --variant E-0001/a\n' % (
+            path, self.game.resolve(), path)
+        self.assertEqual(self.ok("play-file", eid, "a"), said)
         self.assertTrue(Path(str(path)).is_absolute())
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), dict(DEFAULTS, ball_speed_per_hit=30))
-        self.assertEqual(self.ok("play-file", eid, "a"), "%s\n" % path)  # safe to repeat
+        self.assertEqual(self.ok("play-file", eid, "a"), said)  # safe to repeat
 
     def test_play_file_refuses_a_variant_that_is_not_shortlisted(self):
         eid = self.ran()
@@ -1030,7 +1039,7 @@ class PlayFileTests(ToolBase):
         for variant in ("b", "z", "current"):
             self.assertEqual(self.refused("C27", "play-file", eid, variant),
                              BLOCKED_C27 + "E-0001: '%s' is not on the shortlist; shortlist it first\n" % variant)
-        self.assertFalse((self.game / "Library").exists())
+        self.assertFalse((self.game / ".studio").exists())
 
     def test_play_file_refuses_every_status_but_ran(self):
         for status in ("draft", "approved", "decided", "abandoned"):
@@ -1044,7 +1053,7 @@ class PlayFileTests(ToolBase):
     def test_play_file_stops_when_it_cannot_write(self):
         eid = self.ran()
         self.ok("shortlist", eid, "a")
-        (self.game / "Library").write_text("not a folder", encoding="utf-8")
+        (self.game / ".studio").write_text("not a folder", encoding="utf-8")
         rc, out, err = self.cli("play-file", eid, "a")
         self.assertEqual((rc, out), (1, ""))
         self.assertTrue(err.startswith("STOP E-0001: cannot write "), err)
@@ -1200,7 +1209,7 @@ class ApplyTests(ToolBase):
 
     def test_apply_writes_the_values_and_rerecords_the_sample(self):
         eid = self.building()
-        calls = len(self.fake.calls)
+        calls, beside = len(self.fake.calls), {p.name for p in self.tuning.parent.iterdir()}
         os.environ["STUDIO_ROLE"] = "qa"
         self.assertEqual(self.ok("apply", eid), "E-0001: applied a (T-0001)\n")
         self.assertEqual(self.tuning.read_bytes(), self.TUNING_TEXT.encode("utf-8"))
@@ -1220,7 +1229,7 @@ class ApplyTests(ToolBase):
                          ("qa", "T-0001", "E-0001: applied a (T-0001)"))
         self.assertEqual(event["data"], {"experiment": "E-0001", "variant": "a", "ticket": "T-0001",
                                          "values": self.FULL, "sample_hash": digest})
-        self.assertEqual(sorted(p.name for p in self.tuning.parent.iterdir()), ["tuning.json"])  # no .meta, no .tmp
+        self.assertEqual({p.name for p in self.tuning.parent.iterdir()}, beside | {"tuning.json"})  # no .tmp
 
     def test_apply_keeps_the_other_tapes_expected_hashes(self):
         eid = self.building()
@@ -1243,7 +1252,7 @@ class ApplyTests(ToolBase):
             with self.subTest(stage=stage):
                 shutil.rmtree(self.edir)
                 shutil.rmtree(self.game / "tickets")
-                shutil.rmtree(self.tuning.parent, ignore_errors=True)
+                self.tuning.unlink(missing_ok=True)
                 eid = self.decided()
                 self.assertEqual(self.call(ticket.move_ticket, self.game, "T-0001", stage)[0], 0)
                 self.ok("apply", eid)
@@ -1293,7 +1302,6 @@ class ApplyTests(ToolBase):
         self.fake.fail = None
         self.assertEqual((rc, out), (1, ""), err)
         self.assertEqual(self.snapshot(), before)
-        self.assertFalse(self.tuning.parent.exists() and not self.tuning.exists())  # no empty folder left behind
         self.assertEqual(len(self.events_of("experiment.applied")), calls)
         self.assertTrue(err.startswith("STOP E-0001 was not applied: "), err)
         self.assertTrue(err.endswith("tuning.json, tests/tapes/sample.json and tests/expected.json are as they were.\n"),
@@ -1305,6 +1313,12 @@ class ApplyTests(ToolBase):
         err = self.failing_apply(eid, lambda args: done("", "ERROR: ArgumentException: tuning: no\n", 1)
                                  if "--record-sample" in options(args) else None)
         self.assertIn("the sample tape could not be recorded: ERROR: ArgumentException: tuning: no.", err)
+
+    def test_a_failed_apply_leaves_no_empty_folder_behind(self):
+        eid = self.building()
+        shutil.rmtree(self.tuning.parent)  # every game has Assets/; the tool does not count on it
+        self.failing_apply(eid, lambda args: done("", "ERROR: boom\n", 1) if "--record-sample" in options(args) else None)
+        self.assertFalse(self.tuning.parent.exists())
 
     def test_apply_restores_when_the_recording_wrote_half_a_tape(self):
         eid = self.building()
@@ -1681,9 +1695,8 @@ class StaleBaselineTests(ToolBase):
         self.fake.fail = lambda args: done("", "ERROR: boom\n", 1) if "--tuning-defaults" in args else None
         self.assertEqual(self.stopped("approve", "E-0001"), "STOP cannot read the game's values: ERROR: boom\n")
         self.fake.fail = None
-        self.tuning.parent.mkdir(parents=True)
         self.tuning.write_text("{nope", encoding="utf-8")
-        self.assertIn("Assets/StreamingAssets/tuning.json is not valid JSON", self.stopped("approve", "E-0001"))
+        self.assertIn("Assets/tuning.json is not valid JSON", self.stopped("approve", "E-0001"))
 
     def test_a_rerun_refuses_a_stale_baseline(self):
         self.opened_twice()
@@ -1704,7 +1717,6 @@ class StaleBaselineTests(ToolBase):
 
     def test_every_value_that_differs_is_named(self):
         self.approved()
-        self.tuning.parent.mkdir(parents=True)
         self.tuning.write_text('{"paddle_speed": 900, "ai_dead_zone": 100, "ball_max_speed": 2200}', encoding="utf-8")
         self.assertEqual(self.refused("C27", "run", "E-0001"), BLOCKED_C27 + (
             "E-0001 cannot be run: the game's values changed after it was opened: ai_dead_zone is 100 now, was 1500 "
@@ -1718,15 +1730,13 @@ class StaleBaselineTests(ToolBase):
 
     def test_a_tuning_file_that_says_the_same_values_is_no_change(self):
         self.approved()
-        self.tuning.parent.mkdir(parents=True)
         self.tuning.write_text('{"paddle_speed": 1200}', encoding="utf-8")  # the default, written out
         self.ok("run", "E-0001")
 
     def test_a_tuning_file_that_cannot_be_used_stops_the_command(self):
         self.approved()
-        self.tuning.parent.mkdir(parents=True)
         self.tuning.write_text("{nope", encoding="utf-8")
-        self.assertIn("Assets/StreamingAssets/tuning.json is not valid JSON", self.stopped("run", "E-0001"))
+        self.assertIn("Assets/tuning.json is not valid JSON", self.stopped("run", "E-0001"))
 
     def test_a_runner_that_cannot_say_the_values_stops_the_command(self):
         self.ran()
@@ -1929,7 +1939,7 @@ class SchemaOwnsTheTicketTextTests(ToolBase):
         self.sample.write_text(json.dumps({"seed": 12345, "tuning": DEFAULTS}), encoding="utf-8")
         said = ("tests/tapes/sample.json was not recorded with the game's values; record it again with `dotnet run "
                 "--project SimTests -- --record-sample=tests/tapes/sample.json "
-                "--tuning=Assets/StreamingAssets/tuning.json` and update tests/expected.json, or restore both from "
+                "--tuning=Assets/tuning.json` and update tests/expected.json, or restore both from "
                 "version control")
         self.assertEqual(self.cli("check"), (1, "PROBLEM %s\n" % said, ""))
         self.sample.write_bytes(tape)
@@ -1997,7 +2007,7 @@ class PinnedPlanTests(ToolBase):
             with self.subTest(cmd=cmd, argv=argv):
                 self.assertEqual(self.refused("C27", cmd, *argv), BLOCKED_C27 + "E-0001 cannot %s: %s" % (doing, why))
         self.assertEqual(self.ticket_files(), [])
-        self.assertFalse((self.game / "Library").exists())
+        self.assertFalse((self.game / ".studio").exists())
 
     def test_the_plan_changed_after_the_run(self):
         eid = self.changed_after_the_run(fixed={"seeds": [1, 2, 3], "ticks": 600})
@@ -2302,7 +2312,7 @@ class InterruptedTests(ToolBase):
                 self.assertEqual(err, "STOP E-0001 was not applied: stopped by KeyboardInterrupt. tuning.json, "
                                       "tests/tapes/sample.json and tests/expected.json are as they were.\n")
                 self.assertEqual(self.snapshot(), before)
-                self.assertFalse(self.tuning.parent.exists())
+                self.assertFalse(self.tuning.exists())
         self.assertEqual(self.events_of("experiment.applied"), [])
         self.assertEqual(self.ok("apply", eid), "E-0001: applied a (T-0001)\n")
 
@@ -2346,9 +2356,15 @@ class InterruptedTests(ToolBase):
                 self.assertEqual(self.read()["applied"], {"ticket": "T-0001", "values": self.pick(eid), "seq": 1})
                 self.ok("check")  # the tape and its hash carry the pick too
                 self.assertIn("already applied", self.refused("C27", "apply", eid))
-        for told in (("agents", "qa.md"), ("skills", "run-experiment", "SKILL.md")):  # whoever reads that line knows it
-            self.assertIn("holds E-0001's pick, but E-0001 is not noted as applied",
-                          (REPO / ".claude").joinpath(*told).read_text(encoding="utf-8"))
+
+    TOLD = "holds E-0001's pick, but E-0001 is not noted as applied"
+
+    def test_the_skill_knows_the_line_of_a_cut_off_apply(self):
+        self.assertIn(self.TOLD, (REPO / ".claude" / "skills" / "run-experiment" / "SKILL.md").read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(QA.is_file(), "there is no .claude/agents/qa.md")
+    def test_the_qa_agent_knows_the_line_of_a_cut_off_apply(self):
+        self.assertIn(self.TOLD, QA.read_text(encoding="utf-8"))
 
     def test_a_second_pick_that_was_killed_is_finished_too(self):
         self.ok("apply", self.building())
@@ -2920,20 +2936,32 @@ class RoleNoteTests(ToolBase):
             "BLOCKED [C3] C3 spec change control (P1): role 'builder' may not edit experiments/ (experiment.py approve "
             "E-0001). Escalate to tech-lead or the human; do not change the experiment.\n"))
 
-    def test_the_ticket_and_request_tools_say_it(self):
-        import request
-        (self.game / "requests").mkdir(exist_ok=True)
-        why = ("BLOCKED [C3] C3 spec change control (P1): role 'builder' may not edit requests/ (%s). Escalate to "
+    MAY_NOT = ("BLOCKED [C3] C3 spec change control (P1): role 'builder' may not edit requests/ (%s). Escalate to "
                "tech-lead or the human; do not change the request.")
-        for role, note in (('"qa"', self.note("'\"qa\"'")), ("builder", "")):
+
+    def roles_and_notes(self):
+        return ('"qa"', self.note("'\"qa\"'")), ("builder", "")
+
+    def test_the_ticket_tool_says_it(self):
+        (self.game / "requests").mkdir(exist_ok=True)
+        for role, note in self.roles_and_notes():
             with self.subTest(role=role):
                 os.environ["STUDIO_ROLE"] = role
                 with self.assertRaises(SystemExit) as stop:
                     ticket.new_ticket(self.game, "t", request_ref="R-0001")
-                self.assertEqual(str(stop.exception), why % "ticket.py new --request-ref R-0001" + note)
-                self.assertEqual(ticket.refuse_builder(self.game, "x"), why % "x" + note)
+                self.assertEqual(str(stop.exception), self.MAY_NOT % "ticket.py new --request-ref R-0001" + note)
+                self.assertEqual(ticket.refuse_builder(self.game, "x"), self.MAY_NOT % "x" + note)
+                self.assertNotIn("STUDIO_ROLE", self.events_of("control.blocked")[-1]["summary"])
+
+    @unittest.skipUnless((REPO / "tools" / "request.py").is_file(), "there is no tools/request.py")
+    def test_the_request_tool_says_it(self):
+        import request
+        (self.game / "requests").mkdir(exist_ok=True)
+        for role, note in self.roles_and_notes():
+            with self.subTest(role=role):
+                os.environ["STUDIO_ROLE"] = role
                 rc, out, err = self.call(request.main, ["new", "--project-dir", str(self.game), "--ask", "more juice"])
-                self.assertEqual((rc, out, err), (1, "", why % "request.py new" + note + "\n"))
+                self.assertEqual((rc, out, err), (1, "", self.MAY_NOT % "request.py new" + note + "\n"))
                 self.assertNotIn("STUDIO_ROLE", self.events_of("control.blocked")[-1]["summary"])
 
 
@@ -2944,7 +2972,7 @@ class TicketTests(Base):
         return (self.game / "tickets" / (tid + ".md")).read_text(encoding="utf-8")
 
     def test_tuning_is_a_ticket_kind(self):
-        self.assertEqual(ticket.KINDS, ("code", "sim-test", "unity-test", "playtest", "tuning"))
+        self.assertEqual(ticket.KINDS, ("code", "sim-test", "godot-test", "playtest", "tuning"))
         tid = ticket.new_ticket(self.game, "Apply", kind="tuning", experiment_ref="E-0001")
         self.assertEqual(ticket.split_front_matter(self.text(tid))[0]["kind"], "tuning")
 
@@ -2963,7 +2991,7 @@ class TicketTests(Base):
         self.assertEqual(stop.exception.code, 2)
         self.assertIn("invalid choice: 'tuning' (choose from", err.getvalue())
         self.assertEqual(list((self.game / "tickets").glob("T-*.md")), [])
-        for kind in ("code", "sim-test", "unity-test", "playtest"):  # every other kind is still offered
+        for kind in ("code", "sim-test", "godot-test", "playtest"):  # every other kind is still offered
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(ticket.main(["new", "--project-dir", str(self.game), "--title", "t", "--kind", kind]), 0)
 
@@ -3020,17 +3048,13 @@ class TicketTests(Base):
 
 
 class NewGameTests(Base):
-    def test_the_template_has_an_experiments_folder(self):
-        self.assertTrue((TEMPLATE / "experiments" / ".gitkeep").is_file())
+    def test_the_template_has_no_experiment_and_plays_the_defaults(self):
         self.assertEqual(list((TEMPLATE / "experiments").glob("E-*.json")), [])
+        self.assertFalse((TEMPLATE / experiment_schema.TUNING_FILE).exists())
 
-    def test_scaffold_creates_experiments(self):
-        for with_template in (False, True):
-            if with_template:
-                shutil.copytree(TEMPLATE / "experiments", self.root / "templates" / "unity-game" / "experiments")
-            target = new_game.scaffold("g%d" % with_template, "G", self.tmp / "out", root=self.root)
-            self.assertTrue((target / "experiments" / ".gitkeep").is_file())
-            self.assertEqual(list((target / "experiments").glob("E-*.json")), [])
+    @unittest.skipUnless((TEMPLATE / "experiments").is_dir(), "the template has no experiments/")
+    def test_godot_stays_out_of_the_templates_experiments_folder(self):
+        self.assertEqual((TEMPLATE / "experiments" / ".gdignore").read_bytes(), b"")
 
     def test_the_studio_states_both_limits(self):
         studio = json.loads((REPO / "studio.json").read_text(encoding="utf-8"))
@@ -3040,19 +3064,21 @@ class NewGameTests(Base):
 
 @unittest.skipIf(shutil.which("dotnet") is None, "dotnet not found")
 class RealDotnetTests(Base):
-    """The whole trip against the real runner, on a game scaffolded into a temp dir."""
+    """The whole trip against the real runner. The game is a copy of the template and lies inside the studio's own
+    folder, as a new game does, and the tool is given the path from there, as an agent gives it."""
 
     def setUp(self):
         super().setUp()
-        shutil.copytree(REPO / "templates" / "unity-game", self.root / "templates" / "unity-game",
-                        ignore=shutil.ignore_patterns("bin", "obj", "Library", "Temp"))
-        self.game = new_game.scaffold("pong-exp", "Pong Exp", self.tmp / "out", root=self.root)
-        self.tuning = self.game / "Assets" / "StreamingAssets" / "tuning.json"
+        self.game = self.root / "games" / "pong-exp"
+        shutil.copytree(TEMPLATE, self.game, ignore=LEFT_OUT)
+        identity = json.loads((self.game / "game.json").read_text(encoding="utf-8"))
+        (self.game / "game.json").write_text(json.dumps(dict(identity, slug="pong-exp", title="Pong Exp")), encoding="utf-8")
+        self.tuning = self.game / "Assets" / "tuning.json"
 
     def run_cli(self, *argv):
         out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = experiment.main([argv[0], "--project-dir", str(self.game)] + list(argv[1:]))
+        with contextlib.chdir(self.root), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = experiment.main([argv[0], "--project-dir", "games/pong-exp"] + list(argv[1:]))
         return rc, out.getvalue(), err.getvalue()
 
     def cli(self, *argv):
@@ -3115,12 +3141,13 @@ class RealDotnetTests(Base):
         rows = record["results"]["rows"]
         self.assertEqual([r["measures"]["steps"] for r in rows], [1200.0] * 3)
         self.assertEqual(len({json.dumps(r["measures"], sort_keys=True) for r in rows}), 3)  # the values matter
-        self.assertEqual(checks.check_c25(checks.Runner(game))[0], "pass")
+        self.assertEqual(request_schema.validate_game(game), [])  # C25's half that judges the game
 
         # the human plays two, picks one, and QA applies it under its ticket
         full = dict(DEFAULTS, ball_speed_per_hit=30)
         self.assertEqual(cli("shortlist", "E-0001", "a", "b"), "E-0001: shortlist a, b\n")
-        play = Path(cli("play-file", "E-0001", "a").strip())
+        play = Path(cli("play-file", "E-0001", "a").splitlines()[0])
+        self.assertEqual(play, game.resolve() / ".studio" / "play" / "E-0001-a.json")
         self.assertEqual(json.loads(play.read_text(encoding="utf-8")), full)
         self.assertEqual(cli("decide", "E-0001", "a", "--reason", "rallies felt right"),
                          "E-0001: decided a\nE-0001: created T-0001\n")
@@ -3141,7 +3168,7 @@ class RealDotnetTests(Base):
         self.assertIn("smoke 600 ticks ok (game tuning)", c8[1])
         c9 = checks.check_c9(runner)
         self.assertEqual(c9[0], "pass", c9)
-        self.assertEqual(checks.check_c25(runner)[0], "pass")
+        self.assertEqual(request_schema.validate_game(game), [])
         self.assertEqual(checks.check_c27(runner), ("pass", "1 experiment valid (1 decided); tuning matches E-0001"))
         self.assertEqual(self.record()["applied"], {"ticket": "T-0001", "values": full, "seq": 1})
         self.assertEqual(cli("check"), "experiments ok\n")
@@ -3156,7 +3183,7 @@ class RealDotnetTests(Base):
         tape_path.write_text(json.dumps(dict(json.loads(tape.decode("utf-8-sig")), tuning=DEFAULTS)), encoding="utf-8")
         self.assertEqual(checks.check_c27(runner), ("fail", "tests/tapes/sample.json was not recorded with the game's "
                          "values; record it again with `dotnet run --project SimTests -- "
-                         "--record-sample=tests/tapes/sample.json --tuning=Assets/StreamingAssets/tuning.json` and "
+                         "--record-sample=tests/tapes/sample.json --tuning=Assets/tuning.json` and "
                          "update tests/expected.json, or restore both from version control"))
         tape_path.write_bytes(tape)
         ticket_path.write_text(text.replace("ball_speed_per_hit is 30 (was 60)", "ball_speed_per_hit is 45 (was 60)"),
@@ -3189,9 +3216,9 @@ class RealDotnetTests(Base):
         self.assertEqual(json.loads(self.tuning.read_text(encoding="utf-8")), second)
         self.assertEqual(self.record("E-0002")["applied"], {"ticket": "T-0002", "values": second, "seq": 2})
         runner = checks.Runner(game)
-        for cid, result in (("C8", checks.check_c8(runner, False)), ("C9", checks.check_c9(runner)),
-                            ("C25", checks.check_c25(runner))):
+        for cid, result in (("C8", checks.check_c8(runner, False)), ("C9", checks.check_c9(runner))):
             self.assertEqual(result[0], "pass", (cid, result))
+        self.assertEqual(request_schema.validate_game(game), [])
         self.assertEqual(checks.check_c27(runner), ("pass", "2 experiments valid (2 decided); tuning matches E-0002"))
 
         # tuning.json put back by hand to what E-0001 applied: a valid file, an applied experiment's own values,

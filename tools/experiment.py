@@ -25,7 +25,7 @@ rather than repeating a rule.
 
 `new` asks the game's headless runner for its tunable values and counters and writes a draft
 holding the person's question, the game's values as they are now (`baseline`: the defaults
-with Assets/StreamingAssets/tuning.json over them when that file exists) and the counters.
+with Assets/tuning.json over them when that file exists) and the counters.
 A tuning file that check C27 would not pass (edited by hand, not written by an experiment, or
 left behind by an `apply` that was cut off) stops it: a hand edit never becomes a baseline.
 So does a record that is broken and not abandoned, whether the game has a tuning file or not
@@ -52,7 +52,8 @@ The digests catch an accidental or careless edit. They are not a signature: anyo
 edit the record can work them out again.
 
 `shortlist` names the variants a person will play; `play-file` writes one shortlisted
-variant's full values to Library/StudioPlay/ (outside version control) for /playtest.
+variant's full values to .studio/play/ (outside version control) for /playtest. It prints the
+path, and on a second line the command that plays the game with them.
 
 `decide` records the human's pick. For a variant it first creates one ticket of kind
 `tuning` that names the experiment, then writes the decision; if the record cannot be
@@ -68,7 +69,7 @@ variant that was decided for (every acceptance line `decide` wrote must be there
 are experiment_schema.criteria, and C27 looks for them too). It needs every other experiment
 record of the game to be readable and sound, because it numbers this apply from all of
 them; an abandoned record is never in the way (experiment_schema.open_problems). It writes
-Assets/StreamingAssets/tuning.json with the winner's full values, records
+Assets/tuning.json with the winner's full values, records
 tests/tapes/sample.json again with those values and puts its new hash in tests/expected.json,
 then notes `applied` in the record: the ticket, the values, and `seq`, the number of this
 apply among all the game's applies (1 for the first, then one more than the highest there
@@ -581,7 +582,9 @@ def new_experiment(project_dir, ask, request_ref=None):
             return None
         draft["id"] = eid
         try:
-            edir.mkdir(parents=True, exist_ok=True)
+            if not edir.is_dir():
+                edir.mkdir(parents=True, exist_ok=True)
+                (edir / ".gdignore").touch()  # the folder is not the game: this file keeps Godot out of it
             records.write_new(edir / (eid + ".json"), records.request_bytes(draft))
         except FileExistsError:
             if not edir.is_dir():
@@ -913,7 +916,7 @@ def shortlist(project_dir, eid, variants):
 
 
 def play_file(project_dir, eid, variant):
-    """Write a shortlisted variant's full values where a playtest can read them; print the path."""
+    """Write a shortlisted variant's full values where a playtest can read them; print the path and how to play them."""
     found = _begin(project_dir, eid, "play-file %s" % (eid,))
     if found is None:
         return 1
@@ -924,7 +927,8 @@ def play_file(project_dir, eid, variant):
     if variant not in exp["shortlist"]:
         return _refuse(project_dir, eid, "%s: %r is not on the shortlist; shortlist it first" % (eid, variant),
                        {"variant": variant})
-    path = Path(project_dir).resolve() / "Library" / "StudioPlay" / ("%s-%s.json" % (eid, variant))
+    game = Path(project_dir).resolve()
+    path = game / ".studio" / "play" / ("%s-%s.json" % (eid, variant))
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         _replace(path, tuning_bytes(experiment_schema.full_values(exp, variant)))
@@ -932,6 +936,8 @@ def play_file(project_dir, eid, variant):
         _stop("%s: cannot write %s: %s" % (eid, path, e))
         return 1
     print(path)
+    # Always in quotes: a path may hold a blank, and a shell like Git Bash eats the backslashes of one that has none.
+    print('Play it: python tools/godot_run.py play "%s" --tuning "%s" --variant %s/%s' % (game, path, eid, variant))
     return 0
 
 

@@ -1,7 +1,7 @@
 """Tests for check C27 (experiment contract): experiment_schema.contract_problems and
 check_c27 in tools/checks.py, and for the smoke run of C8 using the game's own tuning file.
 
-Controls: C27, C8. Nothing here needs Unity. Only RealRunTests needs dotnet.
+Controls: C27, C8. Nothing here needs Godot. Only RealRunTests needs dotnet.
 Every test works on a temp game directory and a temp STUDIO_ROOT / STUDIO_EVENTS, so
 neither the template nor the real event log is touched.
 """
@@ -20,7 +20,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECKS = ROOT / "tools" / "checks.py"
-TEMPLATE = ROOT / "templates" / "unity-game"
+TEMPLATE = ROOT / "templates" / "godot-game"
 
 sys.path.insert(0, str(ROOT / "tools"))
 import checks  # noqa: E402
@@ -37,7 +37,7 @@ RESTORE = "; only `experiment.py apply` writes this file, so restore it from ver
 PLAN_CHANGED = "the plan was changed after it was approved"
 NOT_THIS_PLANS = "the results table no longer matches the approved plan"
 BY_HAND = "the results table was edited by hand"
-IDS = tuple(checks.NAMES)  # every control, in the order of the default run
+IDS = tuple(checks.NAMES)  # every control, in the order in which they run
 LINE_A = "ball_speed_per_hit is 30 (was 60)"   # what `decide` writes into the ticket for variant a
 LINE_B = "paddle_speed is 900 (was 1200)"      # and for variant b
 LINE_PASS = "python tools/checks.py ends in RESULT: PASS"
@@ -45,7 +45,7 @@ LINES = (LINE_A, LINE_B, LINE_PASS)
 SAMPLE = "tests/tapes/sample.json"
 NOT_RECORDED = ("tests/tapes/sample.json was not recorded with the game's values; record it again with `dotnet run "
                 "--project SimTests -- --record-sample=tests/tapes/sample.json "
-                "--tuning=Assets/StreamingAssets/tuning.json` and update tests/expected.json, or restore both from "
+                "--tuning=Assets/tuning.json` and update tests/expected.json, or restore both from "
                 "version control")
 NOT_RECORDED_DEFAULTS = ("tests/tapes/sample.json was not recorded with the game's values; record it again with "
                          "`dotnet run --project SimTests -- --record-sample=tests/tapes/sample.json` (without "
@@ -123,7 +123,7 @@ class GameCase(unittest.TestCase):
         self.game = self.tmp / "game"
         (self.game / "experiments").mkdir(parents=True)
         (self.game / "tickets").mkdir()
-        self.tuning_path = self.game / "Assets" / "StreamingAssets" / "tuning.json"
+        self.tuning_path = self.game / "Assets" / "tuning.json"
 
     def put(self, exp, name=None):
         text = exp if isinstance(exp, str) else json.dumps(exp)
@@ -685,11 +685,14 @@ class SampleTapeTests(GameCase):
         self.sample({"seed": 1})
         self.assertEqual(self.problems(), ["E-0002: 'question' must be a non-empty single line", NOT_RECORDED])
 
-    def test_the_message_names_the_readme_command_and_both_remedies(self):
+    @unittest.skipUnless((TEMPLATE / "README.md").is_file(), "the template has no README.md")
+    def test_the_games_readme_names_the_same_command(self):
         readme = (TEMPLATE / "README.md").read_text(encoding="utf-8")
-        program = (TEMPLATE / "SimTests" / "Program.cs").read_text(encoding="utf-8")
         self.assertIn("`dotnet run --project SimTests -- --record-sample=tests/tapes/sample.json`", readme)
-        self.assertIn("add `--tuning=Assets/StreamingAssets/tuning.json` to that command", readme)
+        self.assertIn("add `--tuning=Assets/tuning.json` to that command", readme)
+
+    def test_the_message_names_a_command_the_game_has_and_both_remedies(self):
+        program = (TEMPLATE / "SimTests" / "Program.cs").read_text(encoding="utf-8")
         for flag in ('"--record-sample"', '"--tuning"'):
             self.assertIn(flag, program)
         for message in (NOT_RECORDED, NOT_RECORDED_DEFAULTS):
@@ -908,11 +911,11 @@ class TuningTests(GameCase):
         self.applied_game()
         self.tuning_path.unlink()
         self.assertEqual(self.problems(), ["tuning.json is missing, but E-0001 is applied; restore "
-                                          "Assets/StreamingAssets/tuning.json from version control"])
+                                          "Assets/tuning.json from version control"])
         self.put(applied("E-0002", "T-0004", "b", seq=2))
         self.ticket("T-0004", "E-0002")
         self.assertEqual(self.problems(), ["tuning.json is missing, but E-0001, E-0002 are applied; restore "
-                                          "Assets/StreamingAssets/tuning.json from version control"])
+                                          "Assets/tuning.json from version control"])
 
     def test_a_broken_record_is_one_message_and_tuning_is_not_judged_against_the_rest(self):
         # The broken record may be the one that was applied: saying "delete the file" would be wrong advice.
@@ -933,7 +936,7 @@ class TuningTests(GameCase):
                                          "broken (E-0002: not valid JSON: "), found)
         self.tuning_path.unlink()  # before: no problem at all, and `new` took the defaults for a baseline
         self.assertEqual(es.tuning_problems(self.game, LIMITS), [
-            "tuning.json is missing, but E-0001 is applied; restore Assets/StreamingAssets/tuning.json from version "
+            "tuning.json is missing, but E-0001 is applied; restore Assets/tuning.json from version "
             "control"])
         self.put(draft("E-0002", status="abandoned", question=""))  # broken, but abandoned: it is not in the way
         self.tuning(WINNER)
@@ -1163,13 +1166,13 @@ class TuningAwareChecksTests(GameCase):
         self.assertEqual(checks.check_c8(r, False)[1], "all 15 tests passed; smoke 600 ticks ok")
         self.assertEqual(r.calls[1], ("--smoke", "--ticks=600"))
 
-    def test_skipped_unity_tier_still_says_game_tuning(self):
+    def test_skipped_godot_tier_still_says_game_tuning(self):
         self.tuning(WINNER)
         with mock.patch.dict(os.environ):
-            os.environ.pop("UNITY_BIN", None)
+            os.environ.pop("GODOT_BIN", None)
             status, detail = checks.check_c8(stub_runner(self.game), True)
         self.assertEqual(status, "skipped")
-        self.assertIn("smoke 600 ticks ok (game tuning). Unity tier skipped", detail)
+        self.assertIn("smoke 600 ticks ok (game tuning). Godot tier skipped", detail)
 
     def test_replays_are_never_given_tuning(self):
         # the runner refuses --tuning with --replay: a tape carries the tuning it was recorded with
@@ -1212,11 +1215,13 @@ class MainTests(unittest.TestCase):
         self.assertEqual(list(checks.NAMES)[:5], ["C7", "C8", "C9", "C25", "C27"])
         self.assertEqual(checks.NAMES["C27"], "experiment contract")
 
-    def test_default_runs_every_check_in_order(self):
-        code, out, _ = self.main()
-        self.assertEqual(code, 0)
-        self.assertEqual([c for c, _ in self.ran], list(IDS))
-        self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
+    def test_every_check_runs_in_order(self):
+        for args, ids in (((), checks.DEFAULT), (("--controls", ",".join(IDS)), IDS)):
+            self.ran.clear()
+            code, out, _ = self.main(*args)
+            self.assertEqual(code, 0)
+            self.assertEqual([c for c, _ in self.ran], list(ids))
+            self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
 
     def test_c27_alone_runs_only_c27(self):
         for value in ("C27", "c27", " c27 ,"):
@@ -1233,7 +1238,7 @@ class MainTests(unittest.TestCase):
             self.assertEqual([c for c, _ in self.ran], [cid])
 
     def test_table_columns_line_up_under_the_longest_name(self):
-        _, out, _ = self.main()
+        _, out, _ = self.main("--controls", ",".join(IDS))
         lines = out.splitlines()
         self.assertEqual(len(lines), len(IDS) + 2, out)
         at = lines[0].index("STATUS")
@@ -1249,7 +1254,7 @@ class MainTests(unittest.TestCase):
 
     def test_failing_c27_fails_the_run(self):
         with mock.patch.object(checks, "check_c27", lambda r: ("fail", "E-0001: bad")):
-            code, out, _ = self.main()
+            code, out, _ = self.main("--controls", ",".join(IDS))
         self.assertEqual(code, 1)
         self.assertRegex(out, r"C27\s+experiment contract\s+FAIL\s+E-0001: bad")
         self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C27)"))
@@ -1271,7 +1276,7 @@ class MainTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("C26", err)
         self.assertNotIn("C27", err)
-        code, out, err = self.main("--controls", "C27", "--unity")
+        code, out, err = self.main("--controls", "C27", "--godot")
         self.assertEqual(code, 2)
         self.assertNotIn("RESULT", out)
         self.assertEqual(self.ran, [])
@@ -1281,10 +1286,10 @@ class MainTests(unittest.TestCase):
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             checks.main(["--help"])
         text = " ".join(out.getvalue().split())
-        self.assertIn("default C7,C8,C9,C25,C27", text)
+        self.assertIn("subset of %s; default %s" % (",".join(IDS), ",".join(checks.DEFAULT)), text)
         self.assertIn("C7, C8, C9, C25, C27", text)
         doc = checks.__doc__
-        self.assertIn("[--controls %s]" % ",".join(checks.NAMES), doc)
+        self.assertIn("[--controls %s]" % ",".join(checks.DEFAULT), doc)
         self.assertIn("C27 (experiment contract)", doc)
         self.assertIn("\nC27 every experiments/E-*.json validated", doc)
 
@@ -1357,11 +1362,11 @@ class TemplateCopyCase(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.game = self.tmp / "game"
-        shutil.copytree(TEMPLATE, self.game, ignore=shutil.ignore_patterns("bin", "obj"))
+        shutil.copytree(TEMPLATE, self.game, ignore=shutil.ignore_patterns("bin", "obj", ".godot", ".studio"))
         self.events = self.tmp / "events.jsonl"
         self.env = dict(os.environ, STUDIO_ROOT=str(self.tmp), STUDIO_EVENTS=str(self.events),
                         DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1")
-        self.env.pop("UNITY_BIN", None)
+        self.env.pop("GODOT_BIN", None)
 
     def run_checks(self, *extra, env=None):
         return subprocess.run([sys.executable, str(CHECKS), str(self.game), *extra], env=env or self.env,
@@ -1386,7 +1391,7 @@ class RunTests(TemplateCopyCase):
                          ("pass", "C27 experiment contract pass: no experiments; default values"))
 
     def test_the_template_ships_no_tuning_file(self):
-        self.assertFalse((TEMPLATE / "Assets" / "StreamingAssets" / "tuning.json").exists())
+        self.assertFalse((TEMPLATE / "Assets" / "tuning.json").exists())
 
     def test_c27_runs_without_dotnet(self):
         env = dict(self.env, PATH=str(self.tmp / "nothing-here"), PATHEXT=".EXE")
@@ -1399,8 +1404,7 @@ class RunTests(TemplateCopyCase):
         self.assertEqual(p.stdout.rstrip().splitlines()[-1], "RESULT: INCOMPLETE (skipped: C9)")
 
     def test_c27_fails_on_a_hand_written_tuning_file(self):
-        path = self.game / "Assets" / "StreamingAssets" / "tuning.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path = self.game / "Assets" / "tuning.json"
         path.write_text(json.dumps({"paddle_speed": 900}), encoding="utf-8")
         p = self.run_checks("--controls", "C27")
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
@@ -1420,13 +1424,15 @@ class RunTests(TemplateCopyCase):
 
 @unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")
 class RealRunTests(TemplateCopyCase):
-    """The game's real runner: the default list, and a smoke run on an applied experiment's values."""
+    """The game's real runner: C27 beside the checks that build the game, and a smoke run on an applied experiment's
+    values."""
 
-    def test_default_run_includes_c27(self):
-        p = self.run_checks()
+    def test_a_run_with_the_checks_that_build_the_game(self):
+        ids = ["C7", "C8", "C9", "C27"]
+        p = self.run_checks("--controls", ",".join(ids))
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         rows = [line.split()[0] for line in p.stdout.splitlines()[1:-1]]
-        self.assertEqual(rows, list(IDS))
+        self.assertEqual(rows, ids)
         self.assertRegex(p.stdout, r"(?m)^C8\s+boot smoke\s+PASS\s+.*smoke 600 ticks ok$")
         self.assertRegex(p.stdout, r"(?m)^C27\s+experiment contract\s+PASS\s+no experiments; default values$")
         self.assertEqual(p.stdout.rstrip().splitlines()[-1], "RESULT: PASS")
@@ -1454,8 +1460,7 @@ class RealRunTests(TemplateCopyCase):
             "---\nid: T-0001\ntitle: t\nstage: building\nexperiment_ref: E-0001\nkind: tuning\n---\n\n"
             "## Acceptance criteria\n%s" % "".join("- [ ] %s\n" % line for line in es.criteria(exp, "a")),
             encoding="utf-8")
-        tuning = self.game / "Assets" / "StreamingAssets" / "tuning.json"
-        tuning.parent.mkdir(parents=True, exist_ok=True)
+        tuning = self.game / "Assets" / "tuning.json"
         tuning.write_text(json.dumps(winner), encoding="utf-8")
         # as `apply` does: the sample tape is recorded again with the values, and its new hash is the expected one
         for args in (["--record-sample=%s" % (self.game / SAMPLE), "--tuning=%s" % tuning],
