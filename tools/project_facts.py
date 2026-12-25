@@ -71,7 +71,7 @@ def _setting(game_dir, name):
     """What project.godot says for a setting, without the quotes of a text; "" when it says nothing, None when it cannot be read.
 
     Only Godot writes that file (C24), each setting on a line of its own. C8 --godot starts the game with it, so a file that is
-    damaged, or one that lies beside it and wins (override.cfg, project.binary), is seen there and not here.
+    damaged is seen there and not here. A file beside it that wins over it is refused as a whole (`drift`).
     """
     text = _read(Path(game_dir) / "project.godot")
     if text is None:
@@ -184,6 +184,8 @@ def drift(game_dir):
                                 f'Sdk="Godot.NET.Sdk/{wanted}", or godot_version in game.json')
         except ValueError as e:
             problems.append(str(e))
+    problems += [f"{other} is there, and Godot takes settings out of it before those of project.godot: no command of the studio makes "
+                 "such a file, so delete it" for other in ("override.cfg", "project.binary") if (Path(game_dir) / other).exists()]
     name = _setting(game_dir, "config/name")
     if name is None:
         gone = f"project.godot cannot be read: put it back from git. For a new game {SETUP} makes it"

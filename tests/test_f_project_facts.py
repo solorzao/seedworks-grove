@@ -362,6 +362,14 @@ class DriftTests(GameCopy):
         (self.game / "project.godot").unlink()
         self.assertEqual(project_facts.drift(self.game), [])
 
+    def test_a_file_that_wins_over_project_godot_is_refused(self):
+        for name in ("override.cfg", "project.binary"):
+            (self.game / name).write_text("[application]\n", encoding="utf-8")
+            problem, = project_facts.drift(self.game)
+            self.assertTrue(problem.startswith(name + " is there") and problem.endswith("delete it"), problem)
+            (self.game / name).unlink()
+        self.assertEqual(project_facts.drift(self.game), [])
+
     def test_a_project_that_cannot_be_read_agrees_with_nothing(self):
         said = "project.godot cannot be read: put it back from git. For a new game %s makes it" % self.command("setup <game>")
         for gone in (False, True):
