@@ -397,6 +397,7 @@ dialog::after { content: ""; position: absolute; top: 0; right: 0; width: 16px; 
 .foot { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
 .runs-h { font-size: var(--t-sm); font-weight: 700; margin-top: 16px; }
 
+p + .log { margin-top: 10px; }
 .log li { display: grid; grid-template-columns: 6.4em minmax(0, 1fr); gap: 2px 12px; align-items: baseline; padding: 8px 0; border-top: 1.5px solid var(--hair); font-size: var(--t-sm); }
 .log li:first-child { border-top: 0; }
 .log .who { justify-self: start; font-size: var(--t-xs); font-weight: 700; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0 7px; background: var(--agent-pale); max-width: 100%; }
@@ -1494,7 +1495,7 @@ function inWords(e) {
 let everyGame = false;
 section("activity", () => {
   const s = state(), all = everyGame || !s;
-  return studio.games.length ? { slug: selected, one: !!s, all, events: (all ? studio.recent : s.recent).map((e) => ({ ...e, words: inWords(e) })), titles: studio.games.map((g) => [g.slug, g.title]) } : null;
+  return studio.games.length ? { slug: selected, one: !!s, all, unsaved: studio.studio.unsaved, events: (all ? studio.recent : s.recent).map((e) => ({ ...e, words: inWords(e) })), titles: studio.games.map((g) => [g.slug, g.title]) } : null;
 }, (d) => {
   const pick = (key, label, all) => {
     const b = button("", "activity/" + key, () => { everyGame = all; render(); }, label);
@@ -1509,7 +1510,11 @@ section("activity", () => {
     el("div", e.status === "fail" || e.status === "blocked" ? "bad" : "", longText("span", "", e.words, "event/" + e.ts + e.type),
       el("small", "f", el("time", "", when(e.ts) || "no time"), d.all ? [", ", own((d.titles.find((t) => t[0] === e.project) || [])[1] || e.project)] : null))));
   shown.forEach((li, i) => { li.dataset.line = d.events[i].ts + " " + d.events[i].summary; });
-  return [el("header", "", heading("activity", "Recent activity"), d.one ? sw : null), shown.length ? el("ol", "log num", shown) : el("p", "", "Nothing has happened yet."), more];
+  const some = d.unsaved > 1;
+  return [el("header", "", heading("activity", "Recent activity"), d.one ? sw : null),
+    d.unsaved ? el("p", "small", d.unsaved + " of your decisions " + (some ? "are" : "is") + " not saved in git yet, so only this computer knows " + (some ? "them" : "it")
+      + ". Ask Claude Code, opened in the studio folder, to commit and push " + (some ? "them." : "it.")) : null,
+    shown.length ? el("ol", "log num", shown) : el("p", "", "Nothing has happened yet."), more];
 });
 
 window.addEventListener("hashchange", () => { if (studio) { choose(); render(); } });

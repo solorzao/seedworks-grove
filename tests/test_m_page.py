@@ -159,6 +159,11 @@ class TestPageFile(unittest.TestCase):
             found = rule.search(folder)
             self.assertEqual(found and found.group(1), tid, folder)
 
+    def test_decisions_that_are_not_in_git_are_said(self):
+        activity = self.page.split('\nsection("activity"')[1].split("\n});\n")[0]
+        self.assertIn("unsaved: studio.studio.unsaved,", activity)
+        self.assertIn('d.unsaved ? el("p", "small", d.unsaved + " of your decisions " + ', activity)  # nothing when it is 0, or not known
+
     def test_what_a_request_would_replace_is_not_said_once_it_did(self):
         panel = self.page.split("\nfunction requestPanel(")[1].split("\n}\n")[0]
         self.assertIn('r.supersedes && r.status !== "rejected" ? el("p", draft ? "undecided" : "", ', panel)

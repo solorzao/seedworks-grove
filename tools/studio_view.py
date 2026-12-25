@@ -24,8 +24,11 @@ is the page's rule: it never becomes markup there.
 Python stdlib only.
 """
 import json
+import math
 import re
+import subprocess
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -182,6 +185,48 @@ def _working(events):
             for a in sorted(found.values(), key=lambda a: a["since"]) if a["last"] >= longest_ago]
 
 
+# What the person decides, as the tools write it down.
+DECISIONS = ("gate.decided", "request.approved", "request.rejected", "experiment.approved", "experiment.decided",
+             "experiment.abandoned", "map.marked", "map.done", "map.reopened")
+_in_git = {}  # log file -> (when git was asked, what it said: _committed)
+
+
+def _decisions(events):
+    return {tuple(_text(e.get(k)) for k in ("ts", "project", "type", "summary")) for e in events
+            if e.get("actor") == "human" and e.get("type") in DECISIONS}
+
+
+def _committed(log):
+    """The person's decisions that the last commit holds. None when git cannot say: no repository, no commit yet, no git."""
+    try:
+        got = subprocess.run(["git", "grep", "-h", "-a", "-F", "-e", "human", "HEAD", "--", log.name], cwd=log.parent, timeout=10,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    events = []
+    for line in got.stdout.splitlines():
+        try:
+            events.append(_dict(json.loads(line[line.index(b"{"):])))
+        except (ValueError, RecursionError):
+            pass
+    return _decisions(events) if got.returncode in (0, 1) else None  # 1: there is no such line in it
+
+
+def _unsaved(events):
+    """How many of the person's decisions no commit holds yet, None when git cannot say.
+
+    A click is written into the log, and nobody commits it there and then. Until somebody does, only this computer
+    knows it. The page asks every three seconds; git is asked once a minute at most, and only while something is unsaved.
+    """
+    log, mine = studio_events.log_path(), _decisions(events)
+    asked, saved = _in_git.get(log, (-math.inf, set()))
+    if (saved is None or mine - saved) and time.monotonic() - asked > 60:
+        saved = _committed(log)
+        _in_git[log] = time.monotonic(), saved
+    return None if saved is None else len(mine - saved)
+
+
 def _times(events, kind, field, what="ts"):
     """{record id: time of the last event of this kind that names it in data[field]}, or its actor with what="actor"."""
     found = {}
@@ -254,15 +299,16 @@ NO_GATES = {"problems": [], "stages": {}}
 def _gates(slug, dir_, board, events):
     """Each gate's state from studio_events.state, with when, by whom and what was said at the last decision.
 
-    Whoever decided, the state counts, as it does for the command line. Only the person may decide
-    (C19), so the page has to know when the log names another one.
+    Which decision counts is state's to say, for the page as for the command line. Only the person
+    may decide (C19), so the page has to know when one counts that the log gives to somebody else.
     """
-    states = _dict(board["projects"].get(slug)).get("gates", {})
-    decided = {}
+    def gates(board):
+        return _dict(board["projects"].get(slug)).get("gates", {})
+    states, decided = gates(board), {}
     for e in events:
         data = _dict(e.get("data"))
         if (e.get("type") == "gate.decided" and e.get("project") == slug
-                and data.get("decision") in studio_events.DECISIONS):
+                and set(gates(studio_events.state([e])).values()) - {"none"}):  # it counts: alone, it moves a gate
             decided[data.get("gate")] = {"ts": e.get("ts") or "", "by": _text(e.get("actor"), 60),
                                          "note": _text(data.get("note"), 2000)}
     stages = {}
@@ -620,7 +666,7 @@ def build():
         if studio_map else [{"id": s, "title": s.capitalize(), "leaves_out": ""} for s in map_schema.STAGES]
     return {
         "studio": {"name": _text(studio.get("name"), 200), "folder": _text(str(fc.TOOLS_DIR.parent), 600),  # where Claude Code finds the commands
-                   "problems": problems + [_text(p, 600) for p in map_problems]},
+                   "problems": problems + [_text(p, 600) for p in map_problems], "unsaved": _unsaved(events)},
         "stages": stages,
         "games": [{"slug": g["slug"], "title": g["title"], "folder": command_path(g["dir"]) if g["dir"] else "",
                    "problem": g["problem"], "stage_now": _dict(states.get(g["slug"])).get("stage_now"),

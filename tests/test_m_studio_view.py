@@ -169,7 +169,7 @@ class TestGames(ViewBase):
         got = self.build()
         self.assertEqual((got["games"], got["game"], got["waiting"], got["working"], got["recent"]), ([], {}, [], [], []))
         # the folder is the one with the commands in it, for Claude Code, and not the one with the games
-        self.assertEqual(got["studio"], {"name": "Test Studio", "folder": str(REPO), "problems": []})
+        self.assertEqual(got["studio"], {"name": "Test Studio", "folder": str(REPO), "problems": [], "unsaved": 0})
         self.assertTrue((REPO / ".claude" / "commands").is_dir())
         self.assertEqual([s["id"] for s in got["stages"]], list(map_schema.STAGES))
 
@@ -471,6 +471,60 @@ class TestWorking(ViewBase):
         self.assertEqual(self.working("agent_id", "ticket", "summary"), [("a1", "T-0001", '["not", "text"]')])
 
 
+class TestUnsaved(ViewBase):
+    """The log is kept in git, but a click commits nothing."""
+    def setUp(self):
+        super().setUp()
+        os.environ["GIT_CEILING_DIRECTORIES"] = str(self.tmp.parent)  # nor does a repository around the temp folder count
+        self.clock = 0
+        patch = mock.patch.object(studio_view.time, "monotonic", lambda: self.clock)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def git(self, *args):
+        subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", "-c", "commit.gpgsign=false", *args],
+                       cwd=self.events.parent, check=True, capture_output=True)
+
+    def unsaved(self, later=61):
+        self.clock += later
+        return self.build()["studio"]["unsaved"]
+
+    def test_the_persons_decisions_that_no_commit_holds(self):
+        self.gate("concept", "approve")
+        self.assertIsNone(self.unsaved())  # no repository
+        self.git("init")
+        self.assertIsNone(self.unsaved())  # no commit
+        self.git("commit", "--allow-empty", "-m", "begin")
+        self.assertEqual(self.unsaved(), 1)  # the log is not in it
+        for kind, who in (("request.rejected", "human"), ("map.marked", "human"), ("gate.decided", "producer"), ("ticket.created", "human"),
+                          ("gate.requested", "producer")):
+            self.emit(kind, "\u00e4 human " + kind, actor=who)
+        self.assertEqual(self.unsaved(), 3)
+        self.git("add", self.events.name)
+        self.git("commit", "-m", "the log")
+        self.assertEqual(self.unsaved(), 0)
+        self.emit("experiment.decided", actor="human")
+        self.assertEqual(self.unsaved(later=1), 1)
+
+    def test_a_decision_is_what_the_tools_write_down_as_one(self):
+        said = "".join((REPO / name).read_text(encoding="utf-8") for name in (
+            "dashboard/server.py", "tools/request.py", "tools/experiment.py", "tools/game_map.py"))
+        self.assertEqual([kind for kind in studio_view.DECISIONS if '"%s"' % kind not in said], [])
+
+    def test_git_is_not_asked_every_time(self):
+        with mock.patch.object(studio_view, "_committed", return_value=set()) as asked:
+            self.assertEqual(([self.unsaved(later=3) for _ in range(5)], asked.call_count), ([0] * 5, 0))  # nothing was decided
+            self.gate("concept", "approve")
+            self.assertEqual(([self.unsaved(later=3) for _ in range(5)], asked.call_count), ([1] * 5, 1))
+            self.assertEqual((self.unsaved(), asked.call_count), (1, 2))
+
+    def test_a_computer_without_git_says_nothing(self):
+        self.gate("concept", "approve")
+        for trouble in (FileNotFoundError(), subprocess.TimeoutExpired("git", 10)):
+            with mock.patch.object(studio_view.subprocess, "run", side_effect=trouble):
+                self.assertIsNone(self.unsaved())
+
+
 class TestGates(ViewBase):
     def test_the_stage_now_is_the_first_one_not_approved(self):
         for gate, then in zip(map_schema.STAGES, ["slice", "milestone", "release", None]):
@@ -488,11 +542,21 @@ class TestGates(ViewBase):
         self.assertEqual((self.demo()["stage_now"], self.demo()["stopped"]), ("concept", True))
         self.assertTrue(self.build()["games"][0]["stopped"])
 
-    def test_whoever_the_log_names_for_a_decision_is_passed_on(self):
-        for name in ("human", "producer"):  # it counts either way, as it does for the command line, but only one of them may
-            self.emit("gate.decided", actor=name, data={"gate": "concept", "decision": "approve"})
-            got = self.demo()["gates"]["stages"]["concept"]
-            self.assertEqual((got["state"], got["by"]), ("approved", name))
+    def test_the_decision_that_counts_is_the_one_that_is_told(self):
+        """Which one counts is for studio_events.state to say: the person's only, or anybody's. Who it was is passed on (C19)."""
+        for name, word in (("human", "approve"), ("producer", "reject")):
+            self.emit("gate.decided", actor=name, data={"gate": "concept", "decision": word, "note": "by " + name})
+        state = studio_events.state
+
+        def the_persons(events):
+            return state([e for e in events if e["type"] != "gate.decided" or e["actor"] == "human"])
+
+        def anybodys(events):
+            return state([dict(e, actor="human") for e in events])
+        for rule, expected in ((the_persons, ["approved", "human", "by human"]), (anybodys, ["rejected", "producer", "by producer"])):
+            with mock.patch.object(studio_events, "state", rule):
+                got = self.demo()["gates"]["stages"]["concept"]
+            self.assertEqual([got[k] for k in ("state", "by", "note")], expected)
 
     def test_a_gate_that_is_asked_for_again_keeps_the_time_of_its_last_decision(self):
         # by that time the page knows that a note which was typed and not sent belongs to an earlier round
