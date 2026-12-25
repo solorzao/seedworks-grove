@@ -1756,8 +1756,10 @@ function briefLines(brief) {
     return first ? ["- " + first + (others.length ? ": " + others.join(", ") : "")] : [];
   });
 }
+/* A note is for the round it is typed in, and never goes along with the answer to a later one. */
+const noteKey = (slug, gate) => { const s = stateOf(slug), last = s && s.gates.stages[gate]; return [slug, gate, last ? last.ts : ""].join("/"); };
 function gateCard({ w, shows }) {
-  const slug = w.game, gate = w.id, s = stateOf(slug), g = gameOf(slug), last = s && s.gates.stages[gate], key = [slug, gate, last ? last.ts : ""].join("/");
+  const slug = w.game, gate = w.id, s = stateOf(slug), g = gameOf(slug), last = s && s.gates.stages[gate];
   const find = () => { const now = waits("gate", slug, gate); return now && gateStop(now).shows; }, shown = JSON.stringify(shows);
   const brief = last ? last.brief : "", rows = (s ? s.map.rows : []).filter((r) => r.stage === gate);
   /* Still only text: a line the producer began with "#" gets weight in place of the sign. */
@@ -1772,12 +1774,12 @@ function gateCard({ w, shows }) {
   paper.addEventListener("focus", (e) => { if ((first || e.relatedTarget) && !paper.matches(":active")) paper.scrollIntoView({ block: paper.getBoundingClientRect().top < 0 ? "start" : "nearest", behavior: "instant" }); first = false; });
   const note = el("textarea"), full = el("small", "", "It is full."), filled = () => { full.hidden = note.value.length < note.maxLength; };  // the browser cuts what is longer, and says nothing
   note.id = "note";
-  note.key = key;
+  note.key = noteKey(slug, gate);
   note.maxLength = 5000;
-  note.value = drafts[key] || "";
+  note.value = drafts[note.key] || "";
   filled();
   note.addEventListener("focus", (e) => { if ((first || e.relatedTarget) && !note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); first = false; });  // for a text box the browser itself only shows the line with the caret
-  note.addEventListener("input", () => { keepNote(key, note.value); filled(); });
+  note.addEventListener("input", () => { keepNote(note.key = noteKey(slug, gate), note.value); filled(); });  // the gate may have been asked for again while this card stood here
   const label = el("label", "", el("h3", "split", "A note, if you want to leave one", full));
   label.htmlFor = "note";
   const n = stageNumber(gate), nth = "stage " + n, play = g && !g.problem && gate !== "concept" ? COMMANDS.play(slug)[2] : null;
@@ -1870,12 +1872,14 @@ function goOn(slug, tickets, name = "build") {
 }
 /* The tickets that the tool says it made. Only their numbers are taken out of its words. */
 const madeOf = (a) => (a.lines || []).flatMap((line) => (/^R-\d+: created (.+)$/.exec(line) || ["", ""])[1].match(/\bT-\d+\b/g) || []);
+/* Which tickets of a request nobody has begun with. As long as the page has not looked at the game again it knows of none: then all that were made. */
+const toBegin = (slug, id, made) => { const { tickets } = requestOf(slug, id) || { tickets: [] }; return tickets.length ? unstarted(slug).filter((t) => tickets.includes(t)) : made; };
 /* The yes and the no to a request, wherever they stand. The no is asked once more: a request that is closed stays closed. */
 function decideRequest(slug, r, find, shown, again, where) {
   const id = r.id, row = el("div", "decide"), tests = r.done_when.filter((x) => x.check.endsWith("-test")).length;  // each of these becomes a ticket to be built, and the rest one to play, which is made last (_ticket_plan in tools/request.py)
   const decide = (decision) => unchanged(find, shown, again) && send("/api/request", { project: slug, request: id, decision, seen: r.seen },
     { title: "You " + SAY[decision] + " " + id, text: (a) => ["You " + SAY[decision] + " it. It is written down.", ...a.lines.filter((l) => l !== id + ": " + SAY[decision]).map(plainly), ...madeOf(a).slice(tests).map((t) => t + " is yours: you play it once the rest is built."), ...(decision === "reject" ? ["Nothing in the game changes. If you want it after all, ask for it again with /request."] : [])].join("\n"),
-      next: decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, a ? madeOf(a).slice(0, tests) : unstarted(slug).filter((t) => (requestOf(slug, id) || { tickets: [] }).tickets.includes(t))) : null, where });
+      next: decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, toBegin(slug, id, a ? madeOf(a).slice(0, tests) : [])) : null, where });
   const ask = () => row.replaceChildren(...[r.ready ? null : el("p", "soft small", "It can be approved once nothing is missing."),
     r.ready ? meaning(writer("btn yes", "request/approve", "Approve", () => decide("approve")), "It becomes tickets") : null,
     meaning(writer("btn", "request/reject", "Reject", () => {
@@ -2119,7 +2123,7 @@ function followPath() {
   const list = stops(), at = (key) => list.findIndex((s) => s.key === key), card = drawnLine(open);
   if (at(open) < 0 && held && held.stop.key === open) {
     const late = doubt, b = late && late.key === open && !sending ? became(held.stop) : null;
-    if (b && "You " + b.did === late.title && (b.by === "human" || b.by === undefined) && Date.parse(b.ts) > late.at - 2000) {
+    if (b && "You " + b.did === late.title && (b.by === "human" || b.by === undefined) && Date.parse(b.ts) > late.at - 2000 && !unsent(card, b)) {
       const r = card.getBoundingClientRect();
       if (r.bottom > 0 && r.top < innerHeight) queueMicrotask(showWritten);  // once it is drawn, and only to somebody who is still there
       written(late.title, "The dashboard server's answer did not come through, but your decision is written down.", late.next && (() => late.next()));
@@ -2134,6 +2138,8 @@ function followPath() {
   held = at(open) < 0 ? null : { stop: list[at(open)], at: at(open) };
   if (idle && held) path.classList.add("moved");  // see hand()
 }
+/* Are there words in the note of this card that did not go out with the decision b? A second window of this page may have sent them, or a click whose answer got lost. */
+const unsent = (card, b) => { const note = card.querySelector("textarea"), words = note ? note.value.trim() : ""; return words !== "" && words !== (b.note || "").trim(); };
 /* What became of a stop that is not on the path any more, out of the game's own record: who did what and when, or else a
    head of its own. lost: its file cannot be read just now, so it may come back. */
 function became({ key, slug, w, id = w && w.id, tickets }) {
@@ -2149,7 +2155,7 @@ function became({ key, slug, w, id = w && w.id, tickets }) {
   }
   if (w && w.kind === "gate") {
     const g = s && s.gates.stages[w.id], n = stageNumber(w.id), did = g && { approved: "approved stage " + n, rejected: "sent back stage " + n, killed: "stopped the game" }[g.state];
-    return did ? { by: g.by, did, ts: g.ts } : listed(slug) ? away("The gate of stage " + n, (x) => x.gates.problems) : { head: "This gate does not wait for you any more" };
+    return did ? { by: g.by, did, ts: g.ts, note: g.note } : listed(slug) ? away("The gate of stage " + n, (x) => x.gates.problems) : { head: "This gate does not wait for you any more" };
   }
   if (w && w.kind === "request") {
     const r = requestOf(slug, w.id);
@@ -2262,7 +2268,7 @@ function openLine(stop, n) {
 /* The card of a stop that is not on the path any more. It keeps its place and all that is on it, a note too. Only the
    buttons go, and in their place stands what became of it. b: see became. null: it is on the path, so all is as it was. */
 function aside(node, b, left) {
-  const foot = node.querySelector(".now-foot"), was = foot.querySelector(".gone"), note = node.querySelector("textarea"), typed = !!note && note.value.trim() !== "", sign = JSON.stringify([b, left, typed]);
+  const foot = node.querySelector(".now-foot"), was = foot.querySelector(".gone"), typed = !!b && unsent(node, b), sign = JSON.stringify([b, left, typed]);
   if (b ? was && was.sign === sign : !was) return node;
   if (was) was.remove();
   node.classList.toggle("over", !!b);
@@ -2285,7 +2291,7 @@ function doneLine(left) {
   const card = cardOf(" done" + (/^You approved/.test(title) ? "" : " no"), [el("header", "band with-tree", el("div", "kind", icon("i-check", 18), "Your answer", own(short(g ? g.title : stop.game, 44))), h, on, treeOf(stop.slug)),
     el("div", "now-body", el("div", "wide", el("p", "told f", text), way)),
     el("div", "now-foot", el("div", "decide", button(left && !way ? "btn go" : "btn", "now/on", onward, left ? "On to the next one" : "Done")))]);
-  return line(key, "open past", JSON.stringify([title, sizeOf(g), left]), icon("i-check", 26), card);
+  return line(key, "open past", JSON.stringify([title, sizeOf(g), left, way && way.textContent]), icon("i-check", 26), card);  // what is left to do may be done by now, while the answer still stands there
 }
 /* The person's decisions that the last commit does not hold. Nothing when there are none, and when git cannot say. out: so
    many of them git took out of the log, too. Until they are put back there, nothing can be committed. */
@@ -2339,7 +2345,7 @@ const LEFT_TO_DO = ["not started", "in progress", "work finished"];  // as in th
 function nextStep() {
   const s = state(), g = game(), say = (lead, what, why, go, more, ...acts) => ({ lead, what, why, go, more, acts: acts.filter(Boolean) });
   if (!g) return listBroken() ? null : say("", "Start your first game", "", "Look", el("p", "", "You say what it is called. The studio makes the folder and a map of what a small game needs."), commandButton("btn go", "next/new-game", "Start a new game", "new-game"));
-  if (!s || s.map.problems.length) return null;
+  if (!s || s.problems.length || s.map.problems.length) return null;  // without its history every stage would be open again
   const slug = g.slug, stage = s.stage_now, n = stageNumber(stage), { map } = s;
   const busy = underWay(slug) || working().some((a) => !gameOf(a.project)), go = busy ? "btn" : "btn go";  // for its first moments nobody knows which game an agent is at, and it may be this one
   const whole = button("link", "next/whole", (e) => showWholeMap(e.currentTarget), "See the whole map");

@@ -237,7 +237,7 @@ class TestPageFile(unittest.TestCase):
         for more in ("s.checks.controls.map((c) => [c.id, c.status,", "s.checks.problems", "s.checks.bugs"):  # and `seen` does not cover these
             self.assertIn(more, self.made("gateStop").split("shows: ")[1])
         self.assertIn("if (JSON.stringify(find() || null) === shown) return true;", self.made("unchanged"))
-        self.assertIn('key = [slug, gate, last ? last.ts : ""].join("/");', self.page)  # a note is for the round it was typed in
+        self.assertIn('\nconst noteKey = (slug, gate) => { const s = stateOf(slug), last = s && s.gates.stages[gate]; return [slug, gate, last ? last.ts : ""].join("/"); };\n', self.page)  # a note is for the round it was typed in
         self.assertIn('"said bad undecided", "This changed while you were reading.', self.page)  # gone once it is decided
 
     def test_what_cannot_be_taken_back_is_asked_once_more(self):
@@ -316,10 +316,19 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(self.page.count("setItem(NOTES"), 1)
         self.assertEqual(self.page.count("readNotes();"), 2)  # at the start, and before each writing: else the second window of this page would drop the note of the first
         card = self.made("gateCard")
-        self.assertIn('note.value = drafts[key] || "";', card)
-        self.assertIn('note.addEventListener("input", () => { keepNote(key, note.value); ', card)
-        self.assertIn("note.key = key;", card)
+        self.assertIn("note.key = noteKey(slug, gate);", card)
+        self.assertIn('note.value = drafts[note.key] || "";', card)
+        # Asked for at each letter: a card that stands open may be older than the gate that waits. Under the older round, the words were gone with the click that drew the new card.
+        self.assertIn('note.addEventListener("input", () => { keepNote(note.key = noteKey(slug, gate), note.value); ', card)
         self.assertIn('if (note) keepNote(note.key, "");', self.made("written"))  # a decision takes it out, also one whose answer came later
+
+    def test_a_note_is_called_unsent_only_when_it_is(self):
+        """A second window of the page had sent it, and this one said that it was not sent. And words that were typed after a click whose
+        answer got lost went with the card, without a word."""
+        self.assertIn('\nconst unsent = (card, b) => { const note = card.querySelector("textarea"), words = note ? note.value.trim() : ""; return words !== "" && words !== (b.note || "").trim(); };\n', self.page)
+        self.assertIn("return did ? { by: g.by, did, ts: g.ts, note: g.note } : ", self.made("became"))  # what went out stands in the game's own record
+        self.assertIn("typed = !!b && unsent(node, b), ", self.made("aside"))
+        self.assertIn("Date.parse(b.ts) > late.at - 2000 && !unsent(card, b)) {", self.made("followPath"))  # else the card stays, and says so
 
     def test_a_note_that_is_full_says_so(self):
         """The browser cuts what is longer, and says nothing."""
@@ -498,11 +507,20 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("- `kind: playtest` is the person's own work and does not count here", build)
         self.assertIn('s.tickets.list.filter((t) => t.kind !== "playtest" && (busy ? ', self.made("unstarted"))  # so none is offered to it
         # after the click, when the request is read again, and beside the tickets while they wait
-        for place in ('decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, a ? madeOf(a).slice(0, tests) : unstarted(slug).filter((t) => ', "unstarted(slug).some((t) => r.tickets.includes(t)) ? goOn(slug, ",
+        for place in ('decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, toBegin(slug, id, a ? madeOf(a).slice(0, tests) : [])) : null', "unstarted(slug).some((t) => r.tickets.includes(t)) ? goOn(slug, ",
                       'd.begun.length || d.unstarted.length ? el("div", "foot", '):
             self.assertIn(place, self.page)
         self.assertIn("busy = underWay(slug), ", self.made("unstarted"))
         self.assertIn("  if (!tickets.length) return null;", self.made("goOn"))
+
+    def test_an_answer_that_stays_offers_only_what_is_left_to_do(self):
+        """While a builder was at work, and after both tickets were done, the answer still said "Get it built", with the command to copy."""
+        self.assertIn("\nconst toBegin = (slug, id, made) => { const { tickets } = requestOf(slug, id) || { tickets: [] }; "
+                      "return tickets.length ? unstarted(slug).filter((t) => tickets.includes(t)) : made; };\n", self.page)  # until the page has looked again, all that the tool made
+        done = self.made("doneLine")
+        self.assertIn("const way = next ? next() : null, ", done)
+        self.assertIn("JSON.stringify([title, sizeOf(g), left, way && way.textContent])", done)  # so the card is drawn again when that changes
+        self.assertIn('el("p", "told f", text), way))', done)
 
     def test_after_a_yes_only_what_can_be_built_is_named_to_the_builder(self):
         """The command named the ticket to play too, which /build leaves out, and nobody said whose that one is."""
@@ -780,6 +798,12 @@ class TestPageFile(unittest.TestCase):
         for promise in ("If reject, go with them through what should be different, point by point: their note, or without one what they tell you now. Say for each what you suggest: ",
                         "They choose where to begin, and nothing is built before their yes. "):
             self.assertIn(promise, gate)
+
+    def test_nothing_is_suggested_while_the_history_of_the_game_is_missing(self):
+        """Without the log every stage is open again: the page suggested the gate of stage 1 for a game in stage 2."""
+        step = self.made("nextStep")
+        self.assertIn("\n  if (!s || s.problems.length || s.map.problems.length) return null;", step)
+        self.assertLess(step.index("s.problems.length"), step.index("s.stage_now"))
 
     def test_the_next_step_comes_from_the_gate_before_it_comes_from_the_map(self):
         """After a yes to the first stage the page led past the plan, after a no it went on to the next stage, and a stage in
