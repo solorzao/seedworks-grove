@@ -39,8 +39,8 @@ def whole(text):
 
 
 def with_writes(call):
-    """The call with the files that its command has written, for `asker`: an agent keeps the ticket in whose copy it first
-    wrote something. Only hooks/shell_guard.py can read that out of a command, and this hook goes on without it."""
+    """The call with what its command has done, for `asker`: an agent keeps the first ticket for which it did something.
+    Only hooks/shell_guard.py can read that out of a command, and this hook goes on without it."""
     try:
         from shell_guard import told
         return told(call)

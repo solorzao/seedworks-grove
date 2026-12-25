@@ -644,9 +644,7 @@ class TableTests(ShellCase):
                 command = self.fill(command)
                 role = {"helper": "system"}.get(who, who.partition("'")[0])
                 typed = re.sub(r"<>|\[( --as [^\]]*)\]", lambda m: m.group(1) or "", command)
-                ticket = "/T-0001" if factory_common.asker(self.payload(typed, who, where)).ticket else ""
-                if where in ("copy", "powershell") or COPY in command:
-                    self.assertTrue(ticket)
+                ticket = "/T-0001" if where in ("copy", "powershell") or "T-0001" in command else ""
                 wanted = re.sub(r"\[ --as [^\]]*\]", "", command).replace("<>", " --as %s%s" % (role, ticket))
                 self.assertEqual(self.run_it(who, where, typed)[0], wanted)
 
@@ -1313,6 +1311,20 @@ class HookTests(ShellCase):
                 found = shell_words.read(command, "bash", str(self.root))
                 self.assertEqual(shell_guard.with_files({"cwd": "x"}, found), dict({"cwd": "x"}, **({"writes": wanted} if wanted else {})))
 
+    def test_who_asks_is_told_for_which_tickets_a_tool_is_started(self):
+        """Each with the folder of its game, as it is meant where the tool starts. No other program and no text names one."""
+        pong = self.real.as_posix()
+        for command, wanted in (("python tools/ticket.py move --project-dir games/pong T-0001 qa", [(pong, "T-0001")]),
+                                ("cd games/pong && python ../../tools/worktree.py save --project-dir=. -m T-0009 T-0001 | tail -3", [(pong, "T-0001")]),
+                                ("python tools/worktree.py land T-0001 --project %s; python tools/ticket.py move --project-dir /x T-0002 qa" % pong,
+                                 [(pong, "T-0001"), ("/x", "T-0002")]),
+                                ("cd games/pong; python ../../tools/ticket.py move T-0001 qa", [("", "T-0001")]),
+                                ("python tools/ticket.py new --project-dir games/pong --title T-0001 --spec-ref T-0001; python tools/ticket.py list", []),
+                                ("python tools/checks.py T-0001; echo python tools/ticket.py move T-0001 qa; git log --grep 'python tools/ticket.py "
+                                 "move T-0001 qa' # python tools/ticket.py move T-0001 qa", [])):
+            with self.subTest(command=command):
+                self.assertEqual(shell_guard.told(self.payload(command)).get("tickets", []), wanted)
+
     def test_an_agent_keeps_the_ticket_in_whose_copy_it_has_written(self):
         """Once the command has gone through. A look into the copy binds nobody, nor does a command that failed or was refused."""
         tool, wanted = "python tools/checks.py games/pong", "python tools/checks.py --as %s games/pong"
@@ -1794,6 +1806,15 @@ class WindowsPathTests(unittest.TestCase):
                 with self.subTest(command=command):
                     reader = shell_words.read(command, shell, "C:\\studio")
                     self.assertEqual((list(dict.fromkeys(w.path for w in reader.writes)), reader.trouble), (wanted, []))
+
+    def test_the_folder_of_the_game_that_a_tool_is_started_for(self):
+        with mock.patch.object(shell_words, "WINDOWS", True), mock.patch.object(shell_words.Programs, "tool", lambda _, text, world: (
+                "ticket" if text.endswith("ticket.py") else None)):
+            for shell, folder in (("bash", "games/pong"), ("bash", "/c/studio/games/pong"), ("bash", "'games\\pong'"), ("powershell", ".\\games\\pong"),
+                                  ("powershell", "C:\\studio\\games\\pong"), ("powershell", "'C:/studio/games/pong'")):
+                with self.subTest(shell=shell, folder=folder):
+                    reader = shell_words.read("py -3 tools/ticket.py move --project-dir %s T-0001 qa" % folder, shell, "C:\\studio")
+                    self.assertEqual(reader.tickets, [("C:/studio/games/pong", "T-0001")])
 
 
 if __name__ == "__main__":

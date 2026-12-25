@@ -85,6 +85,9 @@ def main():
     raw = sys.stdin.buffer.read().decode("utf-8-sig", "replace")  # as text, Windows would read it in its own code page
     payload = json.loads(raw) if raw.strip() else {}
     who = fc.asker(payload)
+    if not who.ticket and who.role in ("builder", "system"):  # nothing but its command can say what it is at work on
+        from emit_event import with_writes
+        who = fc.asker(with_writes(payload))
     if who.role != "builder" or not who.ticket:
         return 0
     cap, used = budget_cap(fc.load_studio_json()), calls_used(who.ticket, who.project)
