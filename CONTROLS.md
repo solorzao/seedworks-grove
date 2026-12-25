@@ -82,6 +82,8 @@ somebody who sets out to deceive.
   QA and the person see. A ticket that is moved from `backlog` straight to a later stage goes past it.
 - **C3, C5, C12** hold the builder. The other roles are asked, in their own files, not to leave their field.
   An agent that is none of the studio's six counts as the builder in a ticket's copy, and nowhere else.
+  `save` signs all that has changed in the copy for whoever asks. So a test that a builder's program changed can
+  come in as QA's work: `save` lists such files, and QA has to look at them.
   A folder that belongs neither to the studio nor to a game is nobody's: the builder may write there.
 - **C12** does not keep the builder of one ticket out of the copy of another; the reviewer would see it.
   Anybody can move a ticket to `done` with `tools/ticket.py`. The game itself changes only through `land`.
