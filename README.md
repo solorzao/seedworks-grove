@@ -64,8 +64,9 @@ cd seedworks-grove
 python tools/checks.py templates/godot-game --godot
 ```
 
-The last line must say `RESULT: PASS`. INCOMPLETE means that a program is missing, FAIL that something is not as it
-should be. The lines above it say what.
+It prints nothing until it has finished. That can take some minutes, above all the first time, when .NET fetches what it
+needs. The last line must say `RESULT: PASS`. INCOMPLETE means that a program is missing, FAIL that something is not as
+it should be. The lines above it say what.
 
 **4. Start Claude Code**, in this folder and only here, not in the folder of a game: the guards run nowhere else.
 

@@ -725,6 +725,8 @@ class PromiseTests(studio_case.Base, Case):
         self.assertIn("Without that option the run looks at the rules alone and can still end in %s. Its line then says `not started in "
                       "Godot`. With the option, and without `GODOT_BIN`, the run ends in %s." % ends, flat(CONTROLS))
         self.assertIn("When C8 passed without `--godot`, its own line says `not started in Godot`", flat(LAYOUT))
+        self.assertIn("It prints nothing until it has finished", flat(README))
+        self.assertEqual([out[0].split()[0] for out in said], ["ID", "ID"])  # the head of the table
         row = next(line for line in said[0] if line.startswith("C8 "))
         self.judge([] if "not started in Godot" in row else [(row, still_to_come("tools/checks.py says not started in Godot"))])
 
