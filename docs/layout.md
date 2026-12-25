@@ -213,7 +213,7 @@ One JSON object per line:
 | `experiment.approved` | `tools/experiment.py` | the person's yes to the plan | `experiment`, `variants` |
 | `experiment.ran` | `tools/experiment.py` | the table of results is there | `experiment`, `variants`, `seeds`, `ticks` |
 | `experiment.decided` | `tools/experiment.py` | the person picked a variant, or none | `experiment`, `choice`, `reason`, `ticket` |
-| `experiment.applied` | `tools/experiment.py` | the pick is in the game | `experiment`, `variant`, `ticket`, `values`, `sample_hash` |
+| `experiment.applied` | `tools/experiment.py` | the pick is in the game; once more, when a ticket took one of its numbers out of the game | `experiment`, `variant`, `ticket`, `values`, `sample_hash`, sometimes `dropped` (the numbers that are gone) |
 | `experiment.abandoned` | `tools/experiment.py` | given up | `experiment`, `reason`, `was`, sometimes `decision`, `ticket` |
 | `experiment.ticket_failed` | `tools/experiment.py` | the ticket could not be kept and was taken back | `experiment`, `error`, `removed`, `not_undone` |
 | `budget.exceeded` | `hooks/budget_guard.py` | a ticket used up its tool calls (C14): the first stop at that limit. Each later one is a `control.blocked` | `used`, `cap`, `since` (from when on the calls were counted), `agent_id`, `agent_type` |
@@ -228,9 +228,9 @@ A game's map begins with `map.created` (written by new_game.py after `project.cr
 mark in a game that has no `game-map.json`).
 
 The types without a tool of their own are written with
-`python tools/studio_events.py emit --type <type> --summary "..." --project <slug>`. It refuses `project.created`, a gate
-without a game or a name that it knows, and a decision at a gate that is not the person's (C19). An agent is the actor
-of what it writes, whatever `--actor` says.
+`python tools/studio_events.py emit --type <type> --summary "..." --project <slug>`, with `--set <field>=<text>` for each
+field of `data`. It refuses `project.created`, a gate without a game or a name that it knows, and a decision at a gate
+that is not the person's (C19). An agent is the actor of what it writes, whatever `--actor` says.
 
 ### Not kept, in `.studio/trace.jsonl`
 

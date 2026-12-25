@@ -743,6 +743,7 @@ class PromiseTests(studio_case.Base, Case):
         """CONTROLS.md, C14. The hooks are asked about calls that were refused, and about those after the first stop."""
         self.wait_for("hooks/budget_guard.py", "hooks/emit_event.py says PostToolBatch", ".claude/settings.json says PostToolBatch")
         self.assertIn("counts calls, not money or time, also those that failed or were refused", flat(CONTROLS))
+        self.assertIn('"PostToolBatch"', read(".claude/settings.json"), "nothing else tells the hook of a call that was refused")
         self.assertIn("goes on when the number in `studio.json` is higher than the calls used by then", flat(CONTROLS))
         call = {"session_id": "s-1", "cwd": str(self.game), "tool_name": "Edit",
                 "tool_input": {"file_path": str(self.game / "Assets" / "x.cs")}}

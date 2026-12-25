@@ -14,7 +14,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 - `templates/godot-game/`: `SimTests/Measure.cs`, the sample tape `tests/tapes/sample.json` with its result
   `tests/expected.json`, and the rules in `Assets/Sim/`, but for a comment in `GameFactory.cs` and one in `Rng.cs` that
   named Unity. The same final state is the proof that the rules did not change.
-- `tests/`: `test_d_fallback_append.py`, `test_k_experiment_schema.py`, `test_m_ready_and_runs.py`
+- `tests/`: `test_d_fallback_append.py`, `test_m_ready_and_runs.py`
 
 ## Copied and changed
 
@@ -29,7 +29,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 | `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` | They refuse a decision that is not the person's own, whoever asks. In Studio they refuse only the builder. |
 | `tools/request.py`, `tools/request_schema.py` | An approval keeps the digest of what was approved. Without it, or when the request was changed afterwards, C25 reports the request and no tickets are made. `check R-0001 --fingerprint` prints what `approve --expect` is held to, so that a yes counts for what was shown. |
 | `tools/game_map.py`, `tools/map_schema.py` | A request or a ticket that nobody can read is named wherever the map is shown, and no part is marked done until it can be read. In a ticket's copy nothing is marked. |
-| `tools/experiment.py`, `tools/experiment_schema.py` | A game's numbers are in `Assets/tuning.json`. A variant to play lies in `.studio/play/`, and the tool prints the line that plays it. |
+| `tools/experiment.py`, `tools/experiment_schema.py` | A game's numbers are in `Assets/tuning.json`. A variant to play lies in `.studio/play/`, and the tool prints the line that plays it. When a ticket takes a number out of the game, `apply` takes it out of the last pick too. |
 | `tools/new_game.py` | A game lies in `games/<slug>/` and belongs to the studio's own repository. In the cloud the hooks run only in a session with one repository, so a game with a repository of its own would be built without guards. `--dest` still puts one elsewhere, where it needs a repository of its own. Godot writes the title at the end; without Godot the game is made all the same, and the last lines say what is left to do. Every folder that is not the game holds an empty `.gdignore`. A short name is refused while branches such as `ticket/<slug>-T-0001` are left from an older game. |
 | `tools/worktree.py` | Studio's makes a copy for a ticket and takes it away. Here it also saves, records QA's yes and brings the work into the game. It stops while the studio or the game holds a change that nobody committed. A copy of a game in `games/` holds that game's folder and `.gitattributes`, nothing else. |
 | `tools/factory_common.py`, `tools/studio_events.py` | Two log files, of which one is kept in git, read as one in the order of time. That one lies a second time in `.studio/`, because git can put a file back. `asker` tells a hook which agent makes a call, and for which ticket; `--as` tells a tool. `guards_seen` says whether the hooks run in this session, and `not_the_person` stops a decision that is not the person's own. |
