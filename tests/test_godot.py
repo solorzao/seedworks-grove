@@ -10,11 +10,13 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -1493,10 +1495,35 @@ func _initialize() -> void:
         (self.game / "Assets/dot.svg.import").write_text('[remap]\n\nimporter="texture"\nvalid=false\n', encoding="utf-8")  # as Godot leaves it behind
         self.caught("the import printed errors: ERROR: ", "Assets/dot.svg")
         (self.game / "Assets/dot.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>', encoding="utf-8")
-        self.caught("godot: Assets/Game/View.cs.uid, Assets/dot.svg.import are missing and Assets/Game/PongView.cs.uid is left over from a file that is gone: "
-                    "run `python tools/godot_run.py sync ")
-        self.assertEqual(godot_run.sync(self.game), (["Assets/Game/View.cs.uid", "Assets/dot.svg.import"], ["Assets/Game/PongView.cs.uid"]))
+        # Godot unpacks the picture of the model beside it and imports that, too. It is not in the game, so nothing of it is missing.
+        (self.game / "Assets/model.glb").write_bytes(self.model())
+        self.caught("godot: Assets/Game/View.cs.uid, Assets/dot.svg.import, Assets/model.glb.import are missing and Assets/Game/PongView.cs.uid "
+                    "is left over from a file that is gone: run `python tools/godot_run.py sync ")
+        self.assertEqual(godot_run.sync(self.game),
+                         (["Assets/Game/View.cs.uid", "Assets/dot.svg.import", "Assets/model.glb.import"], ["Assets/Game/PongView.cs.uid"]))
+        self.assertEqual(sorted(p.name for p in (self.game / "Assets").iterdir() if p.is_file()), ["dot.svg", "dot.svg.import", "model.glb", "model.glb.import"])
         self.assertEqual(godot_run.sync(self.game), ([], []))
+
+    @staticmethod
+    def model():
+        """The smallest 3D model with a picture in it, a .glb file: one triangle, and 4 by 4 dots of black."""
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        picture = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", 4, 4, 8, 2, 0, 0, 0))
+                   + chunk(b"IDAT", zlib.compress(bytes(4 * (1 + 3 * 4)))) + chunk(b"IEND", b""))
+        data = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0) + struct.pack("<6f", 0, 0, 1, 0, 0, 1) + picture + bytes(-len(picture) % 4)
+        said = json.dumps({
+            "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "name": "Part"}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "material": 0}]}],
+            "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}], "textures": [{"source": 0}],
+            "images": [{"name": "skin", "mimeType": "image/png", "bufferView": 2}],
+            "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+                          {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC2"}],
+            "bufferViews": [{"buffer": 0, "byteOffset": at, "byteLength": size} for at, size in ((0, 36), (36, 24), (60, len(picture)))],
+            "buffers": [{"byteLength": len(data)}]}).encode("ascii")
+        said += b" " * (-len(said) % 4)
+        return (b"glTF" + struct.pack("<II", 2, 28 + len(said) + len(data)) + struct.pack("<I", len(said)) + b"JSON" + said
+                + struct.pack("<I", len(data)) + b"BIN\0" + data)
 
     # ---- play, but without the window
     def test_play_tells_the_game_where_its_bug_reports_go_and_which_values_it_plays(self):
