@@ -282,6 +282,14 @@ class RendererTests(GameCopy):
         self.write("override.cfg", '[rendering\n')
         self.assertIsNone(project_facts.renderer(self.game))
 
+    def test_what_to_do_names_override_cfg_where_it_decides(self):
+        # Godot writes the title into project.godot, and the window goes on showing the one of override.cfg.
+        self.write("override.cfg", '[application]\n\nconfig/name="Old"\n\n[rendering]\n\nrenderer/rendering_method="mobile"\n')
+        problems = project_facts.drift(self.game)
+        self.assertEqual([p.split()[2] for p in problems], ["title", "renderer"])
+        for problem in problems:
+            self.assertTrue(problem.endswith(" (override.cfg is there too, and what it says wins)"), problem)
+
 
 class SceneTests(GameCopy):
     def test_template_scene_has_no_objects(self):
