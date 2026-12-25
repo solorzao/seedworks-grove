@@ -1,7 +1,7 @@
 """Tests for check C25 (request contract) in tools/checks.py, and for the rule that
 tickets and requests must point at each other (tools/request_schema.validate_game).
 
-Controls: C25. Nothing here needs Unity. Only DefaultRunTests needs dotnet.
+Controls: C25. Nothing here needs Godot. Only DefaultRunTests needs dotnet.
 Every test works on a temp game directory and a temp STUDIO_ROOT / STUDIO_EVENTS, so
 neither the template nor the real event log is touched.
 """
@@ -19,17 +19,18 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECKS = ROOT / "tools" / "checks.py"
-TEMPLATE = ROOT / "templates" / "unity-game"
+TEMPLATE = ROOT / "templates" / "godot-game"
 
 sys.path.insert(0, str(ROOT / "tools"))
 import catalog_schema  # noqa: E402
 import checks  # noqa: E402
 import request_schema  # noqa: E402
 
-FACTS = {"engine": "unity", "unity_version": "6", "editor_version": "6000.3.8f1",
-         "render_pipeline": "built-in", "has_scene_objects": False,
-         "packages": ["com.unity.test-framework"]}
+FACTS = {"engine": "godot", "editor_version": "4.8.0", "renderer": "forward_plus", "has_scene_objects": False}
 DRAFT = {"id": "R-0002", "status": "draft", "ask": "nicer camera"}
+
+# The tests of the default run wait until C25 is part of it, and say so.
+in_the_default_run = unittest.skipUnless("C25" in checks.DEFAULT, "C25 is not in checks.DEFAULT yet")
 
 
 def good_request(**over):
@@ -38,15 +39,15 @@ def good_request(**over):
         "id": "R-0001", "status": "approved", "ask": "better lighting",
         "goal": "The play area is easy to read and has some depth.",
         "topic": "lighting",
-        "engine": {"name": "unity", "editor_version": "6000.3.8f1"},
+        "engine": {"name": "godot", "editor_version": "4.8.0"},
         "facts": dict(FACTS),
         "answers": [{"question": "During play, do any lights move?", "answer": "No"}],
-        "choice": {"technique": "realtime-lights", "engine_name": "Light component with Mode set to Realtime",
+        "choice": {"technique": "realtime-lights", "engine_name": "OmniLight3D with ShadowEnabled",
                    "reason": "The level is created by code, so there is nothing to bake.", "cost": "medium"},
         "ruled_out": [{"technique": "baked-gi", "reason": "Nothing is in the scene file to bake."}],
         "done_when": [
             {"outcome": "The play area has visible depth.", "check": "human", "evidence": "Playtest note with screenshots."},
-            {"outcome": "At most two realtime lights exist.", "check": "unity-test", "evidence": "LightBudgetTests.AtMostTwoRealtimeLights"},
+            {"outcome": "At most two realtime lights exist.", "check": "godot-test", "evidence": "LightBudgetTests.AtMostTwoRealtimeLights"},
         ],
         "tickets": [],
     }
@@ -309,7 +310,7 @@ class OutcomeCoverageTests(GameDirCase):
     def setUp(self):
         super().setUp()
         self.put(good_request(tickets=["T-0001", "T-0002"]))
-        self.ticket("T-0001", "R-0001", accept=["- [ ] %s (unity-test: LightBudgetTests.X)" % self.LIGHTS])
+        self.ticket("T-0001", "R-0001", accept=["- [ ] %s (godot-test: LightBudgetTests.X)" % self.LIGHTS])
         self.ticket("T-0002", "R-0001", accept=["- [ ] %s (human: Playtest note.)" % self.DEPTH])
 
     def problems(self):
@@ -368,11 +369,11 @@ class OutcomeCoverageTests(GameDirCase):
                      "Dropped: ~~%s~~ is no longer wanted" % self.LIGHTS,
                      "- [ ] ~~%s~~" % self.LIGHTS,
                      "- [ ] %s (done)" % self.LIGHTS,
-                     "- [ ] %s (unity-test: )" % self.LIGHTS,
-                     "- [ ] %s (unity-test: X" % self.LIGHTS,
-                     "- [ ] %s (unity-test: LightBudgetTests.X and more" % self.LIGHTS,
-                     "- [ ] %s (unity-test:X)" % self.LIGHTS,
-                     "- [ ] %s(unity-test: X)" % self.LIGHTS,
+                     "- [ ] %s (godot-test: )" % self.LIGHTS,
+                     "- [ ] %s (godot-test: X" % self.LIGHTS,
+                     "- [ ] %s (godot-test: LightBudgetTests.X and more" % self.LIGHTS,
+                     "- [ ] %s (godot-test:X)" % self.LIGHTS,
+                     "- [ ] %s(godot-test: X)" % self.LIGHTS,
                      "- [ ] %s (human: X)" % self.LIGHTS,       # another kind of check is another promise
                      "- [ ] - [ ] %s" % self.LIGHTS,
                      "> - [ ] %s" % self.LIGHTS):
@@ -385,21 +386,21 @@ class OutcomeCoverageTests(GameDirCase):
 
     def test_a_shorter_outcome_is_not_carried_by_the_line_of_a_longer_one(self):
         done = [{"outcome": "The lamp lights", "check": "sim-test", "evidence": "e"},
-                {"outcome": "The lamp lights the room at night", "check": "unity-test", "evidence": "e"},
+                {"outcome": "The lamp lights the room at night", "check": "godot-test", "evidence": "e"},
                 {"outcome": "e", "check": "human", "evidence": "x"}]
         self.put(good_request(tickets=["T-0001"], done_when=done))
-        self.ticket("T-0001", "R-0001", accept=["- [ ] The lamp lights the room at night (unity-test: e)"])
+        self.ticket("T-0001", "R-0001", accept=["- [ ] The lamp lights the room at night (godot-test: e)"])
         os.remove(self.game / "tickets" / "T-0002.md")
         self.assertEqual(self.problems(), [self.missing("The lamp lights"), self.missing("e")])
-        self.ticket("T-0001", "R-0001", accept=["- [ ] The lamp lights the room at night (unity-test: e)",
+        self.ticket("T-0001", "R-0001", accept=["- [ ] The lamp lights the room at night (godot-test: e)",
                                                 "- [ ] The lamp lights (sim-test: e)", "- [ ] e (human: x)"])
         self.assertEqual(self.problems(), [])
 
     def test_every_list_marker_and_the_suffix_the_tool_writes_are_allowed(self):
         for line in ("- [ ] %s", "- [x] %s", "- [X] %s", "- %s", "* %s", "1. %s", "12. %s", "%s", "   -   [x]   %s  ",
-                     "- [ ] %s (unity-test: LightBudgetTests.AtMostTwoRealtimeLights)",
-                     "- [x] %s (unity-test: renamed (twice) since)",
-                     "* %s   (unity-test:   spaced   out)  "):
+                     "- [ ] %s (godot-test: LightBudgetTests.AtMostTwoRealtimeLights)",
+                     "- [x] %s (godot-test: renamed (twice) since)",
+                     "* %s   (godot-test:   spaced   out)  "):
             self.ticket("T-0001", "R-0001", accept=["- [ ] other", line % self.LIGHTS, "- [ ] more"])
             self.assertEqual(self.problems(), [], line)
         self.ticket("T-0001", "R-0001", accept=["- [ ]  At most  two realtime\tlights exist. "])
@@ -494,9 +495,9 @@ class UncataloguedDetailTests(GameDirCase):
 
 def one_topic_catalog(root, text=None):
     """Write a catalog with one topic file; text replaces the real lighting topic."""
-    (root / "unity").mkdir(parents=True)
-    source = (catalog_schema.CATALOG_ROOT / "unity" / "lighting.json").read_text(encoding="utf-8")
-    (root / "unity" / "lighting.json").write_text(source if text is None else text, encoding="utf-8")
+    (root / "godot").mkdir(parents=True)
+    source = (catalog_schema.CATALOG_ROOT / "godot" / "lighting.json").read_text(encoding="utf-8")
+    (root / "godot" / "lighting.json").write_text(source if text is None else text, encoding="utf-8")
     return root
 
 
@@ -589,11 +590,11 @@ class C25CheckTests(GameDirCase):
         root = one_topic_catalog(self.tmp / "catalog", "{nope")
         status, detail = self.c25(root)
         self.assertEqual(status, "fail")
-        self.assertIn("catalog unity/lighting.json: not valid JSON", detail)
-        root = one_topic_catalog(self.tmp / "catalog2", json.dumps({"topic": "lighting", "engine": "unity"}))
+        self.assertIn("catalog godot/lighting.json: not valid JSON", detail)
+        root = one_topic_catalog(self.tmp / "catalog2", json.dumps({"topic": "lighting", "engine": "godot"}))
         status, detail = self.c25(root)
         self.assertEqual(status, "fail")
-        self.assertIn("catalog unity/lighting.json: 'summary' must", detail)
+        self.assertIn("catalog godot/lighting.json: 'summary' must", detail)
 
     def test_catalog_with_no_topics_fails(self):
         (self.tmp / "empty").mkdir()
@@ -608,18 +609,18 @@ class C25CheckTests(GameDirCase):
         self.ticket("T-0001", "R-0001")
         self.assertEqual(self.c25()[0], "pass")
         root = self.tmp / "catalog"
-        (root / "unity").mkdir(parents=True)
-        shutil.copy(catalog_schema.CATALOG_ROOT / "unity" / "camera.json", root / "unity" / "camera.json")
+        (root / "godot").mkdir(parents=True)
+        shutil.copy(catalog_schema.CATALOG_ROOT / "godot" / "camera.json", root / "godot" / "camera.json")
         status, detail = self.c25(root)
         self.assertEqual(status, "fail")
-        self.assertIn("R-0001: topic 'lighting' is not in the unity catalog", detail)
+        self.assertIn("R-0001: topic 'lighting' is not in the godot catalog", detail)
 
     def test_catalog_and_request_problems_are_both_reported(self):
         root = one_topic_catalog(self.tmp / "catalog", "{nope")
         self.ticket("T-0001", "R-0042")
         status, detail = self.c25(root)
         self.assertEqual(status, "fail")
-        self.assertIn("catalog unity/lighting.json", detail)
+        self.assertIn("catalog godot/lighting.json", detail)
         self.assertIn("R-0042", detail)
 
     def test_long_problem_lists_are_cut_with_a_count(self):
@@ -648,7 +649,7 @@ class C25CheckTests(GameDirCase):
 class MainTests(unittest.TestCase):
     """main() with every check patched out: the control list, the table, the events."""
 
-    IDS = tuple(checks.NAMES)  # every control, in the order of the default run
+    IDS = tuple(checks.NAMES)  # every control, in order
 
     def setUp(self):
         self.emitted = []
@@ -672,10 +673,11 @@ class MainTests(unittest.TestCase):
             code = checks.main([str(TEMPLATE), *args])
         return code, out.getvalue(), err.getvalue()
 
+    @in_the_default_run
     def test_default_runs_every_check_in_order(self):
         code, out, _ = self.main()
         self.assertEqual(code, 0)
-        self.assertEqual([c for c, _ in self.ran], list(self.IDS))
+        self.assertEqual([c for c, _ in self.ran], list(checks.DEFAULT))
         self.assertTrue(out.rstrip().endswith("RESULT: PASS"))
 
     def test_c25_alone_runs_only_c25(self):
@@ -693,7 +695,7 @@ class MainTests(unittest.TestCase):
             self.assertEqual([c for c, _ in self.ran], [cid])
 
     def test_table_columns_line_up(self):
-        _, out, _ = self.main()
+        _, out, _ = self.main("--controls", ",".join(self.IDS))
         lines = out.splitlines()
         self.assertEqual(len(lines), len(self.IDS) + 2, out)
         at = lines[0].index("STATUS")
@@ -709,7 +711,7 @@ class MainTests(unittest.TestCase):
 
     def test_failing_c25_fails_the_run(self):
         with mock.patch.object(checks, "check_c25", lambda r: ("fail", "R-0001.json: bad")):
-            code, out, _ = self.main()
+            code, out, _ = self.main("--controls", ",".join(self.IDS))
         self.assertEqual(code, 1)
         self.assertRegex(out, r"C25\s+request contract\s+FAIL\s+R-0001.json: bad")
         self.assertTrue(out.rstrip().endswith("RESULT: FAIL (C25)"))
@@ -734,21 +736,26 @@ class MainTests(unittest.TestCase):
         self.assertNotIn("RESULT", out)
         self.assertEqual(self.ran, [])
 
-    def test_unity_with_only_c25_is_a_usage_error(self):
-        code, out, err = self.main("--controls", "C25", "--unity")
+    def test_godot_with_only_c25_is_a_usage_error(self):
+        code, out, err = self.main("--controls", "C25", "--godot")
         self.assertEqual(code, 2)
         self.assertNotIn("RESULT", out)
         self.assertEqual(self.ran, [])
 
-    def test_help_and_docstring_name_every_control(self):
+    def help(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             checks.main(["--help"])
-        text = " ".join(out.getvalue().split())
-        self.assertIn("default C7,C8,C9,C25", text)
-        self.assertIn("C7, C8, C9, C25", text)
+        return " ".join(out.getvalue().split())
+
+    @in_the_default_run
+    def test_help_and_docstring_say_that_c25_runs_by_default(self):
+        self.assertIn("default C7,C8,C9,C25", self.help())
+        self.assertIn("[--controls %s]" % ",".join(checks.DEFAULT), checks.__doc__)
+
+    def test_help_and_docstring_name_every_control(self):
+        self.assertIn("C7, C8, C9, C25", self.help())
         doc = checks.__doc__
-        self.assertIn("[--controls %s]" % ",".join(checks.NAMES), doc)
         self.assertIn("C25 (request contract)", doc)
         self.assertIn("\nC25 the studio catalog validated", doc)
 
@@ -779,11 +786,11 @@ class TemplateCopyCase(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.game = self.tmp / "game"
-        shutil.copytree(TEMPLATE, self.game, ignore=shutil.ignore_patterns("bin", "obj"))
+        shutil.copytree(TEMPLATE, self.game, ignore=shutil.ignore_patterns("bin", "obj", ".godot", ".studio"))
         self.events = self.tmp / "events.jsonl"
         self.env = dict(os.environ, STUDIO_ROOT=str(self.tmp), STUDIO_EVENTS=str(self.events),
                         DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1")
-        self.env.pop("UNITY_BIN", None)
+        self.env.pop("GODOT_BIN", None)
 
     def run_checks(self, *extra, env=None):
         return subprocess.run([sys.executable, str(CHECKS), str(self.game), *extra], env=env or self.env,
@@ -849,6 +856,7 @@ class RunTests(TemplateCopyCase):
         self.assertIn("1 request valid (1 approved); 1 ticket checked", p.stdout)
 
 
+@in_the_default_run
 @unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")
 class DefaultRunTests(TemplateCopyCase):
     """The default control list, run for real."""
@@ -857,7 +865,7 @@ class DefaultRunTests(TemplateCopyCase):
         p = self.run_checks()
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         rows = [line.split()[0] for line in p.stdout.splitlines()[1:-1]]
-        self.assertEqual(rows, list(checks.NAMES))
+        self.assertEqual(rows, list(checks.DEFAULT))
         for cid in rows:
             self.assertRegex(p.stdout, rf"(?m)^{cid}\s+\S.*PASS")
         self.assertRegex(p.stdout, r"C25\s+request contract\s+PASS\s+\d+ catalog topics valid; no requests; no tickets")

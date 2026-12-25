@@ -406,7 +406,7 @@ def good_request(**over):
         "engine": {"name": "godot", "editor_version": "4.8.0"},
         "facts": dict(FACTS),
         "answers": [{"question": "During play, do any lights move?", "answer": "No"}],
-        "choice": {"technique": "realtime-lights", "engine_name": "Light3D with Shadow on",
+        "choice": {"technique": "realtime-lights", "engine_name": "OmniLight3D with ShadowEnabled",
                    "reason": "The level is created by code, so there is nothing to bake.", "cost": "medium"},
         "ruled_out": [{"technique": "baked-gi", "reason": "Nothing is in the scene file to bake."}],
         "done_when": [

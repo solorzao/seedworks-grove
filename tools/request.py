@@ -36,12 +36,12 @@ and adds one DRAFT line per draft, which never changes the exit code: an unfinis
 not a fault. `check R-0001` tests that one request the way `approve` will: PROBLEM lines and
 exit 1 when it cannot be approved, `R-0001: ready to approve` and exit 0 when it can.
 
-`refresh-facts` is for a draft whose project changed after `new` (a package added, the
-editor upgraded): it reads the facts again, writes them and the engine into the draft, prints
+`refresh-facts` is for a draft whose project changed after `new` (another renderer, a newer
+Godot): it reads the facts again, writes them and the engine into the draft, prints
 each change, and says so when the recorded choice no longer fits. Nothing else may edit the
 facts, and only a draft can be refreshed.
 
-Approving creates the request's tickets: one per `sim-test` or `unity-test` outcome, and one
+Approving creates the request's tickets: one per `sim-test` or `godot-test` outcome, and one
 `playtest` ticket holding every `human` and `measure` outcome. Each is born in backlog with
 its acceptance criteria and out of scope written, so it already meets C1. Approval is all or
 nothing: if a ticket cannot be created, the tickets already written are removed, the request
@@ -485,7 +485,7 @@ def make_tickets(project_dir, rid):
     """Make sure an approved request has a ticket for every outcome. Returns 0, or 1 when
     refused or failed.
 
-    One ticket per sim-test or unity-test outcome, and one playtest ticket for all human
+    One ticket per sim-test or godot-test outcome, and one playtest ticket for all human
     and measure outcomes. Run on a request whose tickets are in order it creates none, so it
     is safe to repeat. Otherwise it repairs: a listed ticket whose file is gone, or that no
     longer names the request, is dropped from the request's list; a ticket that names the

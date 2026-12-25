@@ -1,13 +1,14 @@
 """Tests for tools/request.py (C25): new, check, approve, reject, list, topics, facts, and
 the tickets an approval creates; plus the C25 refusal event in tools/ticket.py.
 
-Each test works on a copy of templates/unity-game in a temp dir, with STUDIO_ROOT and
-STUDIO_EVENTS pointed there (the Base from package A), so the real log is never touched.
+Each test works on a copy of templates/godot-game in a temp dir, with STUDIO_ROOT and
+STUDIO_EVENTS pointed there (the Base from studio_case), so the real log is never touched.
 """
 import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,11 +17,11 @@ from pathlib import Path
 from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
-TEMPLATE = REPO / "templates" / "unity-game"
+TEMPLATE = REPO / "templates" / "godot-game"
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
-from test_a_factory import Base  # noqa: E402
+from studio_case import Base  # noqa: E402
 import catalog_schema  # noqa: E402
 import checks  # noqa: E402
 import project_facts  # noqa: E402
@@ -31,21 +32,47 @@ import ticket  # noqa: E402
 
 DONE_WHEN = [
     {"outcome": "The play area has visible depth.", "check": "human", "evidence": "Playtest note with screenshots."},
-    {"outcome": "At most two realtime lights exist.", "check": "unity-test",
+    {"outcome": "At most two realtime lights exist.", "check": "godot-test",
      "evidence": "LightBudgetTests.AtMostTwoRealtimeLights"},
 ]
-REALTIME = {"technique": "realtime-lights", "engine_name": "Light component with Mode set to Realtime",
+REALTIME = {"technique": "realtime-lights", "engine_name": "OmniLight3D with ShadowEnabled",
             "reason": "The level is created by code, so there is nothing to bake.", "cost": "medium"}
-BAKED = {"technique": "baked-gi", "engine_name": "Baked Global Illumination", "reason": "Looks best.",
-         "cost": "medium"}
+BAKED = {"technique": "baked-gi", "engine_name": "LightmapGI", "reason": "Looks best.", "cost": "medium"}
 
 
 class ToolBase(Base):
     def setUp(self):
         super().setUp()
         shutil.rmtree(self.game)
-        shutil.copytree(TEMPLATE, self.game, ignore=shutil.ignore_patterns("bin", "obj", "Library", "Temp"))
+        shutil.copytree(TEMPLATE, self.game, ignore=shutil.ignore_patterns("bin", "obj", ".godot", ".studio"))
         self.rdir = self.game / "requests"
+        for folder in (self.rdir, self.game / "tickets"):
+            folder.mkdir(exist_ok=True)
+
+    # Fixture writers. These write files that belong to Godot, inside a temp dir only.
+    def sub(self, rel, old, new):
+        path = self.game / rel
+        text = path.read_text(encoding="utf-8")
+        self.assertEqual(text.count(old), 1, (rel, old))
+        path.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+    def set_game_json(self, **fields):
+        path = self.game / "game.json"
+        game = dict(json.loads(path.read_text(encoding="utf-8")), **fields)
+        path.write_text(json.dumps(game, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+    def use_renderer(self, name):
+        """The game is drawn by another renderer: Godot's file and game.json both say so."""
+        path = self.game / "project.godot"
+        text = re.sub(r'\n\[rendering\]\n\nrenderer/rendering_method="[^"]*"\n', "", path.read_text(encoding="utf-8"))
+        path.write_text(text + '\n[rendering]\n\nrenderer/rendering_method="%s"\n' % name, encoding="utf-8", newline="\n")
+        self.set_game_json(renderer=name)
+
+    def use_godot(self, version):
+        """The game is moved to another version of Godot, in the three places that name it."""
+        self.sub("Game.csproj", 'Sdk="Godot.NET.Sdk/4.8.0"', 'Sdk="Godot.NET.Sdk/%s"' % version)
+        self.sub("project.godot", 'PackedStringArray("4.8",', 'PackedStringArray("%s",' % version.rpartition(".")[0])
+        self.set_game_json(godot_version=version)
 
     def call(self, fn, *args, **kw):
         """Run fn, returning (result, stdout, stderr)."""
@@ -143,7 +170,7 @@ class ToolBase(Base):
         self.assertEqual(len(events), blocked + 1)
         last = events[-1]
         self.assertEqual((last["control"], last["status"], last["project"], last["data"]["request"]),
-                         ("C25", "blocked", "unity-game", rid))
+                         ("C25", "blocked", "godot-game", rid))
         for needle in needles:
             self.assertIn(needle, last["summary"])
         self.assertNotIn("Traceback", err)
@@ -168,16 +195,16 @@ class NewTests(ToolBase):
         req = self.read("R-0001")
         self.assertEqual((req["id"], req["status"], req["ask"], req["tickets"]),
                          ("R-0001", "draft", "better lighting", []))
-        self.assertEqual(req["facts"]["render_pipeline"], "built-in")
+        self.assertEqual(req["facts"]["renderer"], "forward_plus")
         self.assertIs(req["facts"]["has_scene_objects"], False)
-        self.assertEqual(req["engine"]["name"], "unity")
-        self.assertRegex(req["engine"]["editor_version"], r"^6000\.")
+        self.assertEqual(req["engine"]["name"], "godot")
+        self.assertRegex(req["engine"]["editor_version"], r"^4\.8\.")
         self.assertEqual(req["engine"]["editor_version"], req["facts"]["editor_version"])
         self.assertEqual(request_schema.validate_game(self.game), [])
         created = self.events_of("request.created")
         self.assertEqual([(e["data"]["request"], e["data"]["ask"], e["project"], e["actor"]) for e in created],
-                         [("R-0001", "better lighting", "unity-game", "human"),
-                          ("R-0002", "nicer camera", "unity-game", "human")])
+                         [("R-0001", "better lighting", "godot-game", "human"),
+                          ("R-0002", "nicer camera", "godot-game", "human")])
 
     def test_new_keeps_the_words_exactly_and_writes_plain_utf8(self):
         ask = "  b\u00e4ttre ljus, \u5149 \U0001f4a1 "
@@ -187,7 +214,7 @@ class NewTests(ToolBase):
         self.assertIn("b\u00e4ttre".encode("utf-8"), raw)
         self.assertNotIn(b"\r", raw)
         self.assertTrue(raw.endswith(b"}\n"))
-        self.assertEqual([p.name for p in self.rdir.iterdir() if p.name != ".gitkeep"], [rid + ".json"])
+        self.assertEqual([p.name for p in self.rdir.iterdir() if p.name != ".gdignore"], [rid + ".json"])
 
     def test_new_records_the_role_that_ran_it(self):
         os.environ["STUDIO_ROLE"] = "tech-lead"
@@ -195,11 +222,12 @@ class NewTests(ToolBase):
         self.assertEqual(self.events_of("request.created")[0]["actor"], "tech-lead")
 
     def test_new_refuses_when_a_fact_cannot_be_read(self):
-        shutil.rmtree(self.game / "ProjectSettings")
+        (self.game / "project.godot").unlink()
+        shutil.rmtree(self.game / "Assets" / "Scenes")
         rid, out, err = self.call(request_tool.new_request, self.game, "better lighting")
         self.assertIsNone(rid)
-        self.assertIn("STOP cannot determine 'editor_version'", err)
-        self.assertIn("STOP cannot determine 'render_pipeline'", err)
+        self.assertIn("STOP cannot determine 'renderer'", err)
+        self.assertIn("STOP cannot determine 'has_scene_objects'", err)
         self.assertEqual(list(self.rdir.glob("*.json")), [])
         self.assertEqual(self.log(), [])
         rc, out, err = self.cli("new", "--project-dir", str(self.game), "--ask", "better lighting")
@@ -283,7 +311,7 @@ class ApproveRefusalTests(ToolBase):
         self.fill(rid, choice=dict(REALTIME, technique="ray-tracing"))
         self.assert_blocked(request_tool.approve, rid, "technique 'ray-tracing' is not in catalog topic 'lighting'")
         self.fill(rid, topic="weather")
-        self.assert_blocked(request_tool.approve, rid, "topic 'weather' is not in the unity catalog")
+        self.assert_blocked(request_tool.approve, rid, "topic 'weather' is not in the godot catalog")
 
     def test_cost_must_be_the_catalogs(self):
         rid = self.new()
@@ -302,23 +330,23 @@ class ApproveRefusalTests(ToolBase):
         good = self.read(rid)["facts"]
         for facts, needle in ((dict(good, has_scene_objects=0), "has_scene_objects is recorded as 0"),
                               (dict(good, extra="x"), 'extra is recorded as "x" but the project says null'),
-                              ({k: v for k, v in good.items() if k != "packages"}, "packages is recorded as null")):
+                              ({k: v for k, v in good.items() if k != "renderer"}, "renderer is recorded as null")):
             self.fill(rid, facts=facts)
             self.assert_blocked(request_tool.approve, rid, needle)
 
     def test_engine_must_be_what_the_project_says(self):
         rid = self.new()
-        for engine in ({"name": "unity", "editor_version": "2022.3.1f1"},
-                       {"name": "godot", "editor_version": self.read(rid)["engine"]["editor_version"]}):
+        for engine in ({"name": "godot", "editor_version": "4.3.0"},
+                       {"name": "unity", "editor_version": self.read(rid)["engine"]["editor_version"]}):
             self.fill(rid, engine=engine, topic="uncatalogued")
             self.assert_blocked(request_tool.approve, rid, "'engine' must be {", "as the project says")
 
     def test_project_facts_unreadable_at_approval(self):
         rid = self.new()
         self.fill(rid)
-        (self.game / "ProjectSettings" / "ProjectVersion.txt").unlink()
+        (self.game / "project.godot").unlink()
         self.assert_blocked(request_tool.approve, rid, "the project facts cannot be read",
-                            "cannot determine 'editor_version'")
+                            "cannot determine 'renderer'")
 
     def test_draft_that_already_lists_tickets(self):
         rid = self.new()
@@ -474,7 +502,7 @@ class ApproveTests(ToolBase):
         (event,) = self.events_of("request.approved")
         self.assertEqual((event["actor"], event["project"], event["data"]["request"], event["data"]["topic"],
                           event["data"]["technique"]),
-                         ("human", "unity-game", rid, "lighting", "realtime-lights"))
+                         ("human", "godot-game", rid, "lighting", "realtime-lights"))
         self.assertEqual(self.events_of("control.blocked"), [])
 
     def test_approval_and_rejection_record_the_role_that_ran_them(self):
@@ -501,7 +529,7 @@ class ApproveTests(ToolBase):
         self.assertEqual(list(self.rdir.glob("R-*.json")), [])
 
     def test_braces_in_the_ask_and_outcomes_reach_the_tickets_unchanged(self):
-        done = [{"outcome": "Shows {kind} and {{stage}}.", "check": "unity-test", "evidence": "{id}Tests.{title}"},
+        done = [{"outcome": "Shows {kind} and {{stage}}.", "check": "godot-test", "evidence": "{id}Tests.{title}"},
                 {"outcome": "Feels {request_ref}.", "check": "human", "evidence": "Note {spec_ref}."}]
         rid = self.approved("make {kind} {{stage}} better", done_when=done,
                             ruled_out=[{"technique": "baked-gi", "reason": "{title} {id}"}])
@@ -511,8 +539,8 @@ class ApproveTests(ToolBase):
         self.assertEqual([m["title"] for m in metas],
                          ["Shows {kind} and {{stage}}.", "Playtest: make {kind} {{stage}} better"])
         self.assertEqual([(m["stage"], m["kind"], m["request_ref"]) for m in metas],
-                         [("backlog", "unity-test", rid), ("backlog", "playtest", rid)])
-        self.assertIn("- [ ] Shows {kind} and {{stage}}. (unity-test: {id}Tests.{title})\n", texts[0])
+                         [("backlog", "godot-test", rid), ("backlog", "playtest", rid)])
+        self.assertIn("- [ ] Shows {kind} and {{stage}}. (godot-test: {id}Tests.{title})\n", texts[0])
         self.assertIn("- [ ] Feels {request_ref}. (human: Note {spec_ref}.)\n", texts[1])
         self.assertIn("- Do not use baked-gi: {title} {id}\n", texts[0])
         self.assertIn("\n# %s: Playtest: make {kind} {{stage}} better\n" % second, texts[1])
@@ -562,7 +590,7 @@ class RejectTests(ToolBase):
         self.assertEqual((req["status"], req["ask"]), ("rejected", "more juice"))
         self.assertEqual(request_schema.validate_game(self.game), [])
         (event,) = self.events_of("request.rejected")
-        self.assertEqual((event["data"]["request"], event["project"]), (rid, "unity-game"))
+        self.assertEqual((event["data"]["request"], event["project"]), (rid, "godot-game"))
 
     def test_an_approved_request_cannot_be_rejected(self):
         rid = self.approved()
@@ -716,8 +744,8 @@ class ReadOnlyCommandTests(ToolBase):
 
     def test_topics_when_the_engine_is_unknown(self):
         game = json.loads((self.game / "game.json").read_text(encoding="utf-8"))
-        for engine, needle in ((None, "cannot tell which engine"), ("../catalog/unity", "cannot tell which engine"),
-                               ("godot", "the catalog has no topics for engine 'godot'")):
+        for engine, needle in ((None, "cannot tell which engine"), ("../catalog/godot", "cannot tell which engine"),
+                               ("unity", "the catalog has no topics for engine 'unity'")):
             (self.game / "game.json").write_text(json.dumps(dict(game, engine=engine)), encoding="utf-8")
             rc, out, err = self.cli("topics", "--project-dir", str(self.game))
             self.assertEqual((rc, out), (1, ""), engine)
@@ -728,26 +756,26 @@ class ReadOnlyCommandTests(ToolBase):
     def test_topics_reports_a_catalog_file_that_cannot_be_read(self):
         root = self.tmp / "catalog"
         shutil.copytree(REPO / "catalog", root)
-        (root / "unity" / "camera.json").write_text("{broken", encoding="utf-8")
+        (root / "godot" / "camera.json").write_text("{broken", encoding="utf-8")
         real = catalog_schema.load_topic
         with mock.patch.object(catalog_schema, "CATALOG_ROOT", root), \
                 mock.patch.object(catalog_schema, "load_topic", lambda e, t, r=None: real(e, t, root)):
             rc, out, err = self.cli("topics", "--project-dir", str(self.game))
         self.assertEqual(rc, 1)
-        self.assertIn("PROBLEM catalog topic unity/camera.json cannot be read", err)
+        self.assertIn("PROBLEM catalog topic godot/camera.json cannot be read", err)
         self.assertEqual([l.split(":")[0] for l in out.splitlines()], ["game-feel", "lighting"])
 
     def test_facts(self):
         rc, out, err = self.cli("facts", "--project-dir", str(self.game))
         self.assertEqual((rc, err), (0, ""))
         facts = json.loads(out)
-        self.assertEqual((facts["engine"], facts["render_pipeline"]), ("unity", "built-in"))
+        self.assertEqual((facts["engine"], facts["renderer"]), ("godot", "forward_plus"))
         self.assertEqual(facts, self.read(self.new())["facts"])
-        shutil.rmtree(self.game / "Packages")
+        (self.game / "project.godot").unlink()
         rc, out, err = self.cli("facts", "--project-dir", str(self.game))
         self.assertEqual(rc, 1)
-        self.assertIn("PROBLEM cannot determine 'packages'", err)
-        self.assertIsNone(json.loads(out)["packages"])
+        self.assertIn("PROBLEM cannot determine 'renderer'", err)
+        self.assertIsNone(json.loads(out)["renderer"])
 
     def test_read_only_commands_write_nothing_and_emit_nothing(self):
         rid = self.new()
@@ -820,7 +848,7 @@ class TicketRequestRefusalEventTests(ToolBase):
             self.assertEqual(len(events), n, ref)
             last = events[-1]
             self.assertEqual((last["control"], last["status"], last["project"], last["actor"],
-                              last["data"]["request_ref"]), ("C25", "blocked", "unity-game", "human", ref))
+                              last["data"]["request_ref"]), ("C25", "blocked", "godot-game", "human", ref))
             self.assertIn(needle, last["summary"])
             self.assertTrue(last["summary"].startswith("C25 request contract (P1): "))
         self.assertEqual(self.events_of("ticket.created"), [])
@@ -847,12 +875,12 @@ class TicketsFromApprovalTests(ToolBase):
         self.assertEqual((rc, err), (0, ""))
         self.assertEqual(out, "R-0001: approved\nR-0001: created T-0001, T-0002\n")
         tickets = self.read(rid)["tickets"]
-        self.assertEqual(tickets, ["T-0001", "T-0002"])  # the unity-test outcome, then one playtest ticket
+        self.assertEqual(tickets, ["T-0001", "T-0002"])  # the godot-test outcome, then one playtest ticket
         machine, playtest = self.ticket_text(tickets[0]), self.ticket_text(tickets[1])
-        self.assertIn("kind: unity-test", machine)
+        self.assertIn("kind: godot-test", machine)
         self.assertIn("request_ref: %s" % rid, machine)
         self.assertIn("- [ ] At most two realtime lights exist. "
-                      "(unity-test: LightBudgetTests.AtMostTwoRealtimeLights)\n", machine)
+                      "(godot-test: LightBudgetTests.AtMostTwoRealtimeLights)\n", machine)
         self.assertNotIn("The play area has visible depth.", machine)
         self.assertIn("- Do not use baked-gi: Nothing is in the scene file to bake.\n", machine)
         self.assertIn("- Anything R-0001 does not ask for.\n", machine)
@@ -861,13 +889,13 @@ class TicketsFromApprovalTests(ToolBase):
         self.assertNotIn("At most two realtime lights exist.", playtest)
         self.assertIn("- Do not use baked-gi", playtest)
         self.assertEqual([(self.meta(t)["title"], self.meta(t)["stage"], self.meta(t)["kind"]) for t in tickets],
-                         [("At most two realtime lights exist.", "backlog", "unity-test"),
+                         [("At most two realtime lights exist.", "backlog", "godot-test"),
                           ("Playtest: better lighting", "backlog", "playtest")])
         self.assertNotIn("{", machine + playtest)
         self.assertEqual(request_schema.validate_game(self.game), [])
         self.assertEqual([(e["ticket"], e["data"]["kind"], e["data"]["request_ref"])
                           for e in self.events_of("ticket.created")],
-                         [("T-0001", "unity-test", rid), ("T-0002", "playtest", rid)])
+                         [("T-0001", "godot-test", rid), ("T-0002", "playtest", rid)])
         (event,) = self.events_of("request.approved")
         self.assertEqual(event["data"]["tickets"], tickets)
         self.assertEqual(self.read(rid)["status"], "approved")
@@ -949,17 +977,17 @@ class TicketsFromApprovalTests(ToolBase):
 
     def test_each_machine_outcome_gets_its_own_ticket_and_no_playtest_ticket(self):
         done = [{"outcome": "Score never goes below zero.", "check": "sim-test", "evidence": "ScoreTests.Floor"},
-                {"outcome": "At most two realtime lights exist.", "check": "unity-test", "evidence": "LightTests.Two"}]
+                {"outcome": "At most two realtime lights exist.", "check": "godot-test", "evidence": "LightTests.Two"}]
         rid = self.approved(done_when=done)
         tickets = self.read(rid)["tickets"]
-        self.assertEqual([self.meta(t)["kind"] for t in tickets], ["sim-test", "unity-test"])
+        self.assertEqual([self.meta(t)["kind"] for t in tickets], ["sim-test", "godot-test"])
         self.assertIn("Score never goes below zero.", self.ticket_text(tickets[0]))
         self.assertNotIn("Score never goes below zero.", self.ticket_text(tickets[1]))
         self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
 
     def test_text_with_line_breaks_stays_on_one_line(self):
         # an outcome is one line by the schema; its spacing, and every other text, is made one line here
-        done = [{"outcome": "  At most two\trealtime   lights  exist.\n", "check": "unity-test",
+        done = [{"outcome": "  At most two\trealtime   lights  exist.\n", "check": "godot-test",
                  "evidence": "LightTests.Two\nstage: done"},
                 {"outcome": "Looks \t good.", "check": "human", "evidence": "Playtest\nnote."}]
         rid = self.approved("better\nlighting", done_when=done,
@@ -969,7 +997,7 @@ class TicketsFromApprovalTests(ToolBase):
         self.assertEqual(self.meta(first)["stage"], "backlog")
         self.assertEqual(self.meta(second)["title"], "Playtest: better lighting")
         text = self.ticket_text(first)
-        self.assertIn("- [ ] At most two realtime lights exist. (unity-test: LightTests.Two stage: done)\n", text)
+        self.assertIn("- [ ] At most two realtime lights exist. (godot-test: LightTests.Two stage: done)\n", text)
         self.assertIn("- Do not use baked-gi: Nothing ## Evidence to bake.\n", text)
         self.assertEqual(text.count("\n## Evidence"), 1)
         self.assertIn("- [ ] Looks good. (human: Playtest note.)\n", self.ticket_text(second))
@@ -998,7 +1026,7 @@ class TicketsFromApprovalTests(ToolBase):
             self.assertEqual(len(events), failed + 1)
             self.assertEqual((events[-1]["status"], events[-1]["project"], events[-1]["data"]["request"],
                               events[-1]["data"]["removed"], events[-1]["data"]["error"]),
-                             ("fail", "unity-game", rid, ["T-0001", "T-0002"], str(error)))
+                             ("fail", "godot-game", rid, ["T-0001", "T-0002"], str(error)))
         # Nothing is left in the way: the same approval then succeeds, with no duplicates.
         rc, out, err = self.call(request_tool.approve, self.game, rid)
         self.assertEqual((rc, err), (0, ""))
@@ -1115,7 +1143,7 @@ class TicketsFromApprovalTests(ToolBase):
         self.assertNotIn("is a draft again", err)
 
 
-UNITY_LINE = "- [ ] At most two realtime lights exist. (unity-test: LightBudgetTests.AtMostTwoRealtimeLights)\n"
+GODOT_LINE = "- [ ] At most two realtime lights exist. (godot-test: LightBudgetTests.AtMostTwoRealtimeLights)\n"
 HUMAN_LINE = "- [ ] The play area has visible depth. (human: Playtest note with screenshots.)\n"
 
 
@@ -1128,7 +1156,7 @@ class TicketRepairTests(ToolBase):
 
     def setUp(self):
         super().setUp()
-        self.rid = self.approved()  # T-0001 unity-test, T-0002 playtest
+        self.rid = self.approved()  # T-0001 godot-test, T-0002 playtest
         self.events_before = self.log()
 
     def repair(self):
@@ -1160,16 +1188,16 @@ class TicketRepairTests(ToolBase):
         self.assertEqual(self.ticket_files(), ["T-0002.md", "T-0003.md"])
         self.assertEqual(self.ticket_path("T-0002").read_bytes(), kept)
         text = self.ticket_text("T-0003")
-        self.assertIn(UNITY_LINE, text)
+        self.assertIn(GODOT_LINE, text)
         self.assertNotIn("The play area has visible depth.", text)
         self.assertEqual((self.meta("T-0003")["kind"], self.meta("T-0003")["request_ref"], self.meta("T-0003")["stage"]),
-                         ("unity-test", self.rid, "backlog"))
+                         ("godot-test", self.rid, "backlog"))
         self.assertEqual(request_schema.validate_game(self.game), [])
         self.assertEqual(self.c25()[0], "pass")
         (created, repaired) = self.new_events()
         self.assertEqual((created["type"], created["ticket"]), ("ticket.created", "T-0003"))
         self.assertEqual((repaired["type"], repaired["actor"], repaired["project"], repaired["data"]),
-                         ("request.tickets_repaired", "human", "unity-game",
+                         ("request.tickets_repaired", "human", "godot-game",
                           {"request": self.rid, "created": ["T-0003"], "adopted": [],
                            "unlisted": {"T-0001": "tickets/T-0001.md does not exist"},
                            "outcomes": ["At most two realtime lights exist."]}))
@@ -1208,7 +1236,7 @@ class TicketRepairTests(ToolBase):
                               "R-0001: removed T-0001, T-0002 from its tickets list\n"
                               "R-0001: created T-0001, T-0002\n")
         self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0002"])
-        self.assertEqual([self.meta(t)["kind"] for t in ("T-0001", "T-0002")], ["unity-test", "playtest"])
+        self.assertEqual([self.meta(t)["kind"] for t in ("T-0001", "T-0002")], ["godot-test", "playtest"])
         self.assertEqual(request_schema.validate_game(self.game), [])
 
     def test_a_ticket_that_no_longer_points_back_is_unlisted_and_left_alone(self):
@@ -1226,7 +1254,7 @@ class TicketRepairTests(ToolBase):
             self.assertEqual(path.read_bytes(), detached)
             now = self.read(self.rid)["tickets"]
             self.assertEqual(now[:-1], ["T-0002"])
-            self.assertIn(UNITY_LINE, self.ticket_text(now[-1]))
+            self.assertIn(GODOT_LINE, self.ticket_text(now[-1]))
             self.assertEqual(self.events_of("request.tickets_repaired")[-1]["data"]["unlisted"], {"T-0001": why})
             self.assertEqual([p for p in request_schema.validate_game(self.game) if p.startswith("R-0001")], [])
             # put the first state back for the next round
@@ -1236,7 +1264,7 @@ class TicketRepairTests(ToolBase):
 
     def test_a_deleted_ticket_whose_outcome_another_ticket_carries_is_only_unlisted(self):
         extra = ticket.new_ticket(self.game, "Split out", request_ref=self.rid,
-                                  acceptance=["- [x] At most  two realtime\tlights exist. (unity-test: checked twice)"],
+                                  acceptance=["- [x] At most  two realtime\tlights exist. (godot-test: checked twice)"],
                                   out_of_scope=["- x"])
         self.ticket_path("T-0001").unlink()
         rc, out, err = self.repair()
@@ -1250,7 +1278,7 @@ class TicketRepairTests(ToolBase):
 
     def test_an_outcome_written_out_of_a_ticket_gets_a_ticket_again(self):
         path = self.ticket_path("T-0001")
-        path.write_text(self.ticket_text("T-0001").replace(UNITY_LINE, "- [ ] Anything goes.\n"), encoding="utf-8")
+        path.write_text(self.ticket_text("T-0001").replace(GODOT_LINE, "- [ ] Anything goes.\n"), encoding="utf-8")
         rewritten = path.read_bytes()
         rc, out, err = self.repair()
         self.assertEqual((rc, err), (0, ""))
@@ -1258,7 +1286,7 @@ class TicketRepairTests(ToolBase):
                               "R-0001: created T-0003\n")
         self.assertEqual(self.read(self.rid)["tickets"], ["T-0001", "T-0002", "T-0003"])
         self.assertEqual(path.read_bytes(), rewritten)
-        self.assertIn(UNITY_LINE, self.ticket_text("T-0003"))
+        self.assertIn(GODOT_LINE, self.ticket_text("T-0003"))
         self.assertEqual(request_schema.validate_game(self.game), [])
 
     def test_only_the_missing_playtest_outcome_is_recreated(self):
@@ -1333,7 +1361,7 @@ class TicketRepairTests(ToolBase):
     def test_an_adopted_ticket_that_lost_its_outcome_still_gets_one_made(self):
         self.unlist("T-0002")
         path = self.ticket_path("T-0001")
-        path.write_text(self.ticket_text("T-0001").replace(UNITY_LINE, "- [ ] Anything goes.\n"), encoding="utf-8")
+        path.write_text(self.ticket_text("T-0001").replace(GODOT_LINE, "- [ ] Anything goes.\n"), encoding="utf-8")
         rc, out, err = self.repair()
         self.assertEqual((rc, err), (0, ""))
         self.assertEqual(out, "R-0001: no ticket carries the outcome: At most two realtime lights exist.\n"
@@ -1348,7 +1376,7 @@ class TicketRepairTests(ToolBase):
     def test_an_empty_list_whose_adopted_tickets_miss_an_outcome_says_which(self):
         self.unlist()
         path = self.ticket_path("T-0001")
-        path.write_text(self.ticket_text("T-0001").replace(UNITY_LINE, "- [ ] Anything goes.\n"), encoding="utf-8")
+        path.write_text(self.ticket_text("T-0001").replace(GODOT_LINE, "- [ ] Anything goes.\n"), encoding="utf-8")
         rc, out, err = self.repair()
         self.assertEqual((rc, err), (0, ""))
         self.assertEqual(out, "R-0001: no ticket carries the outcome: At most two realtime lights exist.\n"
@@ -1395,7 +1423,7 @@ class TicketRepairTests(ToolBase):
     def test_a_failed_repair_takes_the_adoption_back(self):
         self.unlist("T-0002")
         path = self.ticket_path("T-0001")
-        path.write_text(self.ticket_text("T-0001").replace(UNITY_LINE, "- [ ] Anything goes.\n"), encoding="utf-8")
+        path.write_text(self.ticket_text("T-0001").replace(GODOT_LINE, "- [ ] Anything goes.\n"), encoding="utf-8")
         before = self.snapshot()
         with self.failing_on(1, RuntimeError("disk full")):
             rc, out, err = self.repair()
@@ -1406,7 +1434,7 @@ class TicketRepairTests(ToolBase):
     def test_substring_outcomes_each_get_their_own_ticket_back(self):
         """Defect 2: one ticket's line used to count for all three outcomes."""
         done = [{"outcome": "The lamp lights", "check": "sim-test", "evidence": "e"},
-                {"outcome": "The lamp lights the room at night", "check": "unity-test", "evidence": "e"},
+                {"outcome": "The lamp lights the room at night", "check": "godot-test", "evidence": "e"},
                 {"outcome": "e", "check": "human", "evidence": "x"}]
         rid = self.approved("lamp", done_when=done)
         self.assertEqual(self.read(rid)["tickets"], ["T-0003", "T-0004", "T-0005"])
@@ -1426,7 +1454,7 @@ class TicketRepairTests(ToolBase):
     def test_a_struck_through_outcome_is_no_longer_carried(self):
         path = self.ticket_path("T-0001")
         path.write_text(self.ticket_text("T-0001").replace(
-            UNITY_LINE, "Dropped: ~~At most two realtime lights exist.~~ is no longer wanted\n"), encoding="utf-8")
+            GODOT_LINE, "Dropped: ~~At most two realtime lights exist.~~ is no longer wanted\n"), encoding="utf-8")
         self.assertEqual(self.c25()[0], "fail")
         rc, out, err = self.repair()
         self.assertEqual((rc, err), (0, ""))
@@ -1491,7 +1519,7 @@ class SupersedeTests(ToolBase):
 
     def setUp(self):
         super().setUp()
-        self.first = self.approved()  # T-0001 unity-test, T-0002 playtest
+        self.first = self.approved()  # T-0001 godot-test, T-0002 playtest
         self.second = self.new("even better lighting")
         self.fill(self.second, supersedes=self.first)
 
@@ -1518,7 +1546,7 @@ class SupersedeTests(ToolBase):
         (event,) = self.events_of("request.superseded")
         reason = "R-0001 was superseded by R-0002"
         self.assertEqual((event["actor"], event["project"], event["summary"]),
-                         ("human", "unity-game", "R-0001 superseded by R-0002"))
+                         ("human", "godot-game", "R-0001 superseded by R-0002"))
         self.assertEqual(event["data"], {"request": "R-0001", "superseded_by": "R-0002",
                                          "tickets": ["T-0001", "T-0002"], "blocked": ["T-0001", "T-0002"],
                                          "not_blocked": {}, "reason": reason})
@@ -1771,8 +1799,7 @@ class CheckTests(ToolBase):
         self.fill(rid)
         self.assertEqual(self.check(rid), (0, "R-0001: ready to approve\n", ""))
         # it is the same judgement approve makes
-        (self.game / "ProjectSettings" / "ProjectVersion.txt").write_text("m_EditorVersion: 6000.9.9f1\n",
-                                                                         encoding="utf-8")
+        self.use_godot("4.9.1")
         rc, out, err = self.check(rid)
         self.assertEqual(rc, 1)
         self.assertIn("PROBLEM R-0001: 'facts' must be what `request.py facts` prints", out)
@@ -1824,22 +1851,14 @@ class RefreshFactsTests(ToolBase):
     def refresh(self, rid):
         return self.call(request_tool.refresh_facts, self.game, rid)
 
-    def add_package(self, name="com.unity.cinemachine"):
-        path = self.game / "Packages" / "manifest.json"
-        manifest = json.loads(path.read_text(encoding="utf-8"))
-        manifest["dependencies"][name] = "3.1.0"
-        path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-
     def test_facts_changed_between_new_and_approve(self):
         rid = self.new()
         filled = self.fill(rid)
-        old = list(filled["facts"]["packages"])
-        self.add_package()
-        self.assert_blocked(request_tool.approve, rid, "packages is recorded as")
+        self.use_renderer("mobile")
+        self.assert_blocked(request_tool.approve, rid, "renderer is recorded as")
         rc, out, err = self.cli("refresh-facts", "--project-dir", str(self.game), rid)
         self.assertEqual((rc, err), (0, ""))
-        new = sorted(old + ["com.unity.cinemachine"])
-        self.assertEqual(out, "R-0001: packages: %s -> %s\nR-0001: facts refreshed\n" % (json.dumps(old), json.dumps(new)))
+        self.assertEqual(out, 'R-0001: renderer: "forward_plus" -> "mobile"\nR-0001: facts refreshed\n')
         req = self.read(rid)
         self.assertEqual(req["facts"], project_facts.gather(self.game)[0])
         self.assertEqual({k: v for k, v in req.items() if k != "facts"},
@@ -1850,42 +1869,41 @@ class RefreshFactsTests(ToolBase):
         self.assertEqual([p.name for p in self.rdir.iterdir() if p.suffix == ".tmp"], [])
         (event,) = self.events_of("request.facts_refreshed")
         self.assertEqual((event["actor"], event["project"], event["data"]),
-                         ("human", "unity-game", {"request": rid, "changed": {"packages": {"old": old, "new": new}}}))
+                         ("human", "godot-game", {"request": rid, "changed": {"renderer": {"old": "forward_plus", "new": "mobile"}}}))
         self.assertEqual(self.call(request_tool.approve, self.game, rid)[0], 0)
 
     def test_engine_is_refreshed_with_the_facts(self):
         rid = self.new()
         self.fill(rid)
-        (self.game / "ProjectSettings" / "ProjectVersion.txt").write_text("m_EditorVersion: 6000.9.9f1\n",
-                                                                         encoding="utf-8")
+        self.use_godot("4.9.1")
         os.environ["STUDIO_ROLE"] = "tech-lead"
         rc, out, err = self.refresh(rid)
         self.assertEqual((rc, err), (0, ""))
-        self.assertEqual(out, 'R-0001: editor_version: "6000.3.8f1" -> "6000.9.9f1"\n'
-                              'R-0001: engine: {"editor_version": "6000.3.8f1", "name": "unity"} -> '
-                              '{"editor_version": "6000.9.9f1", "name": "unity"}\n'
+        self.assertEqual(out, 'R-0001: editor_version: "4.8.0" -> "4.9.1"\n'
+                              'R-0001: engine: {"editor_version": "4.8.0", "name": "godot"} -> '
+                              '{"editor_version": "4.9.1", "name": "godot"}\n'
                               "R-0001: facts refreshed\n")
         req = self.read(rid)
-        self.assertEqual(req["engine"], {"name": "unity", "editor_version": "6000.9.9f1"})
-        self.assertEqual(req["facts"]["editor_version"], "6000.9.9f1")
+        self.assertEqual(req["engine"], {"name": "godot", "editor_version": "4.9.1"})
+        self.assertEqual(req["facts"]["editor_version"], "4.9.1")
         event = self.events_of("request.facts_refreshed")[0]
         self.assertEqual(event["actor"], "tech-lead")
         self.assertEqual(sorted(event["data"]["changed"]), ["editor_version"])
-        self.assertEqual(event["data"]["engine"], {"old": {"name": "unity", "editor_version": "6000.3.8f1"},
-                                                   "new": {"name": "unity", "editor_version": "6000.9.9f1"}})
+        self.assertEqual(event["data"]["engine"], {"old": {"name": "godot", "editor_version": "4.8.0"},
+                                                   "new": {"name": "godot", "editor_version": "4.9.1"}})
         self.assertEqual(self.cli("check", "--project-dir", str(self.game), rid)[0], 0)
 
     def test_an_engine_record_that_alone_is_wrong_is_put_right(self):
         rid = self.new()
-        self.fill(rid, engine={"name": "unity", "editor_version": "1.0"})
+        self.fill(rid, engine={"name": "godot", "editor_version": "1.0"})
         rc, out, err = self.refresh(rid)
         self.assertEqual((rc, err), (0, ""))
-        self.assertEqual(out, 'R-0001: engine: {"editor_version": "1.0", "name": "unity"} -> '
-                              '{"editor_version": "6000.3.8f1", "name": "unity"}\n'
+        self.assertEqual(out, 'R-0001: engine: {"editor_version": "1.0", "name": "godot"} -> '
+                              '{"editor_version": "4.8.0", "name": "godot"}\n'
                               "R-0001: facts refreshed\n")
-        self.assertEqual(self.read(rid)["engine"], {"name": "unity", "editor_version": "6000.3.8f1"})
+        self.assertEqual(self.read(rid)["engine"], {"name": "godot", "editor_version": "4.8.0"})
         data = self.events_of("request.facts_refreshed")[0]["data"]
-        self.assertEqual((data["changed"], data["engine"]["old"]), ({}, {"name": "unity", "editor_version": "1.0"}))
+        self.assertEqual((data["changed"], data["engine"]["old"]), ({}, {"name": "godot", "editor_version": "1.0"}))
         self.assertEqual(self.cli("check", "--project-dir", str(self.game), rid)[0], 0)
 
     def test_an_uncatalogued_request_is_never_measured_against_the_catalog(self):
@@ -1894,8 +1912,7 @@ class RefreshFactsTests(ToolBase):
         with mock.patch.object(request_schema, "_catalog_technique", side_effect=AssertionError("catalog was read")):
             self.assertEqual(request_schema.fit_problems(self.read(rid)), [])
             self.assertEqual(request_schema.fit_problems("not a request"), [])
-        (self.game / "ProjectSettings" / "ProjectVersion.txt").write_text("m_EditorVersion: 6000.9.9f1\n",
-                                                                         encoding="utf-8")
+        self.use_godot("4.9.1")
         with mock.patch.object(request_schema, "_catalog_technique", side_effect=AssertionError("catalog was read")):
             rc, out, err = self.refresh(rid)
         self.assertEqual((rc, err), (0, ""))
@@ -1910,12 +1927,12 @@ class RefreshFactsTests(ToolBase):
     def test_hand_edited_facts_are_put_right(self):
         rid = self.new()
         good = self.read(rid)["facts"]
-        self.put(rid, dict(self.read(rid), facts=dict(good, has_scene_objects=True, extra="x"), engine="unity"))
+        self.put(rid, dict(self.read(rid), facts=dict(good, has_scene_objects=True, extra="x"), engine="godot"))
         rc, out, err = self.refresh(rid)
         self.assertEqual((rc, err), (0, ""))
         self.assertIn('R-0001: extra: "x" -> null\n', out)
         self.assertIn("R-0001: has_scene_objects: true -> false\n", out)
-        self.assertIn('R-0001: engine: "unity" -> {', out)
+        self.assertIn('R-0001: engine: "godot" -> {', out)
         self.assertEqual(self.read(rid)["facts"], good)
         for junk in ("x", None, [1], 5):
             self.put(rid, dict(self.read(rid), facts=junk))
@@ -1923,8 +1940,10 @@ class RefreshFactsTests(ToolBase):
             self.assertEqual(self.read(rid)["facts"], good)
 
     def test_says_when_the_choice_no_longer_fits(self):
-        scene = self.game / "Assets" / "Scenes" / "Level.unity"
-        scene.write_text("--- !u!1 &1\nGameObject:\n", encoding="utf-8")
+        scene = self.game / "Assets" / "Scenes" / "Level.tscn"
+        level = ('[gd_scene format=3]\n\n[node name="Level" type="Node3D"]\n\n'
+                 '[node name="Floor" type="MeshInstance3D" parent="."]\n')
+        scene.write_text(level, encoding="utf-8")
         rid = self.new()
         self.fill(rid, choice=dict(BAKED), ruled_out=[])
         self.assertEqual(self.cli("check", "--project-dir", str(self.game), rid)[0], 0)
@@ -1944,7 +1963,7 @@ class RefreshFactsTests(ToolBase):
         other = self.new("more")
         self.fill(other, topic="uncatalogued", choice=dict(BAKED, technique="rain"))
         bare = self.new("bare")
-        scene.write_text("--- !u!1 &1\nGameObject:\n", encoding="utf-8")
+        scene.write_text(level, encoding="utf-8")
         for r in (other, bare):
             rc, out, err = self.refresh(r)
             self.assertEqual((rc, err), (0, ""))
@@ -1956,7 +1975,7 @@ class RefreshFactsTests(ToolBase):
         rid = self.approved()
         other = self.new("more juice")
         self.assertEqual(self.call(request_tool.reject, self.game, other)[0], 0)
-        self.add_package()
+        self.use_renderer("mobile")
         self.assert_blocked(request_tool.refresh_facts, rid, "R-0001 cannot have its facts refreshed: it is approved",
                             "approve a new request that supersedes it")
         self.assert_blocked(request_tool.refresh_facts, other,
@@ -1966,13 +1985,13 @@ class RefreshFactsTests(ToolBase):
     def test_refused_when_the_id_differs_from_the_file_name(self):
         rid = self.new()
         self.put(rid, dict(self.read(rid), id="R-0007"))
-        self.add_package()
+        self.use_renderer("mobile")
         self.assert_blocked(request_tool.refresh_facts, rid, "'id' must match the file name R-0001.json")
 
     def test_stops_when_a_fact_cannot_be_read(self):
         rid = self.new()
-        shutil.rmtree(self.game / "Packages")
-        self.assert_stopped(request_tool.refresh_facts, rid, "STOP cannot determine 'packages'")
+        (self.game / "project.godot").unlink()
+        self.assert_stopped(request_tool.refresh_facts, rid, "STOP cannot determine 'renderer'")
 
     def test_request_that_cannot_be_opened(self):
         self.put("R-0002", "{broken")
@@ -1985,7 +2004,7 @@ class RefreshFactsTests(ToolBase):
 
     def test_failed_write_changes_nothing(self):
         rid = self.new()
-        self.add_package()
+        self.use_renderer("mobile")
         before, events = self.snapshot(), self.log()
         with mock.patch("os.replace", side_effect=OSError("disk full")):
             rc, out, err = self.refresh(rid)
@@ -2038,15 +2057,15 @@ class TicketKindAndSectionTests(ToolBase):
         for kind in ("human", "measure", "", "code\nstage: done", None):
             with self.assertRaises(SystemExit) as cm:
                 ticket.new_ticket(self.game, "x", request_ref="R-0001", kind=kind)
-            self.assertIn("is not a ticket kind. Use one of: code, sim-test, unity-test, playtest", str(cm.exception))
+            self.assertIn("is not a ticket kind. Use one of: code, sim-test, godot-test, playtest", str(cm.exception))
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(self.log(), events)
 
     def test_cli_kind(self):
         rc, out, err = self.call(ticket.main, ["new", "--project-dir", str(self.game), "--title", "Lights",
-                                               "--kind", "unity-test"])
+                                               "--kind", "godot-test"])
         self.assertEqual((rc, out.strip()), (0, "T-0001"))
-        self.assertEqual(ticket.split_front_matter(self.text("T-0001"))[0]["kind"], "unity-test")
+        self.assertEqual(ticket.split_front_matter(self.text("T-0001"))[0]["kind"], "godot-test")
         rc, out, err = self.call(ticket.main, ["new", "--project-dir", str(self.game), "--title", "Plain"])
         self.assertEqual(ticket.split_front_matter(self.text("T-0002"))[0]["kind"], "code")
         with self.assertRaises(SystemExit) as cm:
@@ -2141,7 +2160,7 @@ class BuilderRoleTests(ToolBase):
             last = new[-1]
             self.assertEqual((last["type"], last["control"], last["status"], last["actor"], last["project"],
                               last["summary"]),
-                             ("control.blocked", "C3", "blocked", "builder", "unity-game", self.WHY % what))
+                             ("control.blocked", "C3", "blocked", "builder", "godot-game", self.WHY % what))
 
     def test_builder_cannot_link_a_ticket_to_a_request(self):
         os.environ["STUDIO_ROLE"] = "builder"
@@ -2157,7 +2176,7 @@ class BuilderRoleTests(ToolBase):
         new = self.log()[len(events):]
         self.assertEqual([(e["type"], e["control"], e["status"], e["actor"], e["project"], e["summary"],
                            e["data"]["request_ref"]) for e in new],
-                         [("control.blocked", "C3", "blocked", "builder", "unity-game", self.WHY % what,
+                         [("control.blocked", "C3", "blocked", "builder", "godot-game", self.WHY % what,
                            self.done)] * 2)
 
     def test_builder_refusal_comes_before_any_other_answer(self):
