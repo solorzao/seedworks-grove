@@ -6,6 +6,10 @@ Status: written on 2026-12-25 and built without waiting for a yes to this text. 
 whether to write this plan and answered "Yes continue, only stop for something you absolutely need".
 What was decided on the way is listed under "Decided without asking", so it can be turned back.
 
+A little later Oliver asked for as many agents at once as possible. So the next two pieces of the brief
+are built at the same time as this one, in parts that do not touch each other's files: requests,
+experiments and the game map, and the dashboard's server with three drafts of its page.
+
 Copy source: Seedworks Studio `main` at `a06a65b`. Nothing newer was there on 2026-12-25.
 
 ## Done when
@@ -75,9 +79,13 @@ report must replay to the same state without Godot, or it is worth nothing (C21)
 | C | The check for Godot's names | |
 | D | Overlay, slow motion, bug report, their boot tests | |
 | E | Agents, commands, `CONTROLS.md`, `PLAYBOOK.md`, `README.md`, `CLAUDE.md` | A to D |
-| F | Reviews by fresh eyes that try to get past the guards; then a real ticket, end to end | all |
+| G | Requests, experiments, the game map, the catalogs, the tuning loader | |
+| H | The dashboard's server, and three drafts of its page | G |
+| F | Reviews by fresh eyes that try to break each part; then a real ticket, end to end | all |
 
-A to D do not touch the same files and are built side by side.
+Each part has its own copy of the repository and its own files. Each is built by one agent, attacked by
+two or more others that did not build it, and mended by another. Then the parts are put together and
+everything is tested once more.
 
 ## Break it on purpose
 
@@ -100,10 +108,11 @@ A to D do not touch the same files and are built side by side.
 
 - Points 1 to 7 above. Points 5 and 6 can be seen in the repository; the others only make guards stricter.
 - A new command, `/build T-0001`, that takes a ticket from ready to done with the agents.
+- Requests, experiments, the map and the dashboard are built now and not one after the other. They
+  follow the designs that Oliver approved for Studio.
 
 ## Not in this piece
 
-- Requests, experiments and the game map: the next piece. The agents already mention them, and
-  `CONTROLS.md` says that they are not here yet.
-- The dashboard, and the tuning loader that belongs to experiments.
+- The choice between the three drafts of the dashboard's page. That is Oliver's. Until then the page
+  of Studio is in its place.
 - Anything on Windows. It is written for it and not tried there.
