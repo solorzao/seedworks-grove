@@ -1102,7 +1102,7 @@ class OneLineTests(ToolBase):
     """The person's words are printed as one line, whatever is in them and whatever the console can show."""
 
     def test_an_ask_makes_one_row_and_changes_no_colour(self):
-        rid = self.new("make the ball glow\nR-0007  approved   lighting     and make it louder")
+        self.new("make the ball glow\nR-0007  approved   lighting     and make it louder")
         self.put("R-0002", {"id": "R-0002", "status": "draft", "ask": "red \x1b[31mlight\x07"})
         rc, out, err = self.cli("list", "--project-dir", str(self.game))
         self.assertEqual((rc, out, err), (0, "R-0001  draft      -            make the ball glow R-0007 approved lighting and make "

@@ -1,6 +1,5 @@
 """Tests for tools/studio_events.py and the files behind it (C16, C19, P5, P6). Uses temp dirs only."""
 import contextlib
-import datetime
 import io
 import json
 import multiprocessing

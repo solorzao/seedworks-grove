@@ -927,17 +927,6 @@ def _sample_problems(game_dir, tuning):
             "restore both from version control" % (SAMPLE_TAPE, record, EXPECTED)]
 
 
-def record_problems(game_dir, limits=None):
-    """What check C27 reports about the game's experiment records themselves; empty when every one is sound.
-
-    That is the first two rules of `contract_problems`: a file that is not named as an
-    experiment id, cannot be read or fails `validate`, and a record that is no longer what
-    was approved and run. Each problem starts with the record's id (or its file name) and
-    a colon. `experiment.py apply` asks this before it gives an apply its number.
-    """
-    return _record_problems(game_dir, limits)[0]
-
-
 def link_problems(game_dir, limits=None):
     """What check C27 reports between the sound records, the requests they answer and the tickets that apply them.
 
@@ -949,7 +938,7 @@ def link_problems(game_dir, limits=None):
 
 
 def open_problems(game_dir, limits=None):
-    """`record_problems` without those of abandoned records: what stands in the way of `new` and `apply`.
+    """What is wrong with the records that are not abandoned: it stands in the way of `new` and `apply`.
 
     A record that is not abandoned and is broken can be fixed, or abandoned. An abandoned
     record cannot be changed by any command, so a fault in one never stops another

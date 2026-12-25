@@ -89,7 +89,6 @@ def trace_path():
     return factory_common._dot_studio(find_root()) / "trace.jsonl"
 
 
-append_line = factory_common._append_line
 in_order = factory_common.in_order
 read_log = factory_common.read_log
 
