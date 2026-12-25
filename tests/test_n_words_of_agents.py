@@ -10,7 +10,6 @@ stopped before it does anything; Godot and dotnet are not started.
 """
 import argparse
 import contextlib
-import inspect
 import io
 import json
 import os
@@ -22,7 +21,6 @@ import subprocess
 import sys
 import time
 import unittest
-from pathlib import Path
 from unittest import mock
 
 from studio_case import REPO, Base
