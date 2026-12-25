@@ -258,7 +258,7 @@ both: the log says when something happened, and the files whether it still is so
 
 | Route of `dashboard/server.py` | What it does |
 |------|------|
-| `GET /api/studio` | everything the page shows |
+| `GET /api/studio` | everything the page shows, and whether an update of the studio has written this server or its page anew since it was started (`current`, `page`) |
 | `GET /api/state` | the state from the log, without tool calls older than six hours |
 | `GET /api/events` | the last lines of the log, without the same calls |
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters |

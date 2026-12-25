@@ -17,7 +17,8 @@ Routes:
   GET  /<file>        static files (path traversal rejected)
   GET  /api/state     derived board state (no-cache)
   GET  /api/events?limit=N
-  GET  /api/studio    everything the page shows (tools/studio_view.py; read only)
+  GET  /api/studio    everything the page shows (tools/studio_view.py; read only), whether this server is
+                      still the one that lies on the disk (current), and which page lies there (page)
   POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided
   POST /api/request   {project, request, decision, seen} -> runs `tools/request.py approve`
                       or `reject` and passes on what the tool says
@@ -55,6 +56,19 @@ MAX_BODY = 64 * 1024  # bytes: the longest note fits, also when JSON writes each
 REQUEST_DECISIONS = ("approve", "reject")
 TOOL_WAIT = 60  # seconds an answer waits for tools/request.py
 _deciding = threading.Lock()  # one request decision at a time
+
+
+def _written(file):
+    """When a file was written last. None when it is gone."""
+    try:
+        return os.stat(file).st_mtime_ns
+    except OSError:
+        return None
+
+
+# The files that this server runs on, each as old as it was at the start. An update of the studio writes them anew, and the
+# server goes on with what it had read, while the page that it hands out is the new one.
+RUNS_ON = {file: _written(file) for file in [HERE / "server.py", *(f for f in TOOLS.glob("*.py") if f.stem in sys.modules)]}
 
 
 def _host_of(value):
@@ -208,7 +222,8 @@ class Handler(BaseHTTPRequestHandler):
     def _read(self, parts):
         """The answer to a GET: what _send takes."""
         if parts.path == "/api/studio":
-            return 200, _as_json(studio_view.build(), allow_nan=False)
+            return 200, _as_json({**studio_view.build(), "current": all(_written(file) == at for file, at in RUNS_ON.items()),
+                                  "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
         if parts.path == "/api/state":
             return 200, _as_json(studio_events.state(studio_view.sound_events()))
         if parts.path == "/api/events":

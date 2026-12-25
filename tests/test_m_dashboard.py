@@ -58,7 +58,29 @@ class TestStudioRoute(RouteBase):
     def test_it_answers_with_the_whole_studio(self):
         status, headers, raw = self.ask("GET", "/api/studio")
         self.assertEqual((status, headers["Cache-Control"], headers["X-Frame-Options"]), (200, "no-cache, no-store", "DENY"))
-        self.assertEqual(json.loads(raw), json.loads(json.dumps(studio_view.build())))
+        got = json.loads(raw)
+        self.assertEqual((got.pop("current"), got.pop("page")), (True, str((server.STATIC / "index.html").stat().st_mtime_ns)))
+        self.assertEqual(got, json.loads(json.dumps(studio_view.build())))
+
+    def test_it_says_when_the_studio_was_updated(self):
+        """git writes the files anew, and the server goes on with what it read at its start. A tool that it does not run on is not its matter."""
+        self.assertLessEqual({"server.py", "studio_view.py", "studio_events.py", "factory_common.py", "records.py", "ticket.py"}, {f.name for f in server.RUNS_ON})
+        self.assertNotIn("demo_studio.py", {f.name for f in server.RUNS_ON})
+        told = lambda: [json.loads(self.ask("GET", "/api/studio")[2])[key] for key in ("current", "page")]
+        tool, static = self.root / "tool.py", self.root / "static"
+        static.mkdir()
+        for file in (tool, static / "index.html"):
+            file.write_text("as it was", encoding="utf-8")
+        with mock.patch.dict(server.RUNS_ON, {tool: server._written(tool)}), mock.patch.object(server, "STATIC", static):
+            before = told()
+            then = 10 ** 18  # a whole second: Windows keeps no finer part than 100 nanoseconds
+            os.utime(static / "index.html", ns=(then, then))
+            self.assertEqual((before[0], told()), (True, [True, str(then)]))
+            self.assertNotEqual(before[1], str(then))
+            os.utime(tool, ns=(then, then))
+            self.assertEqual(told()[0], False)
+            tool.unlink()
+            self.assertEqual(told()[0], False)
 
     def test_half_a_character_does_not_stop_the_answer(self):
         self.set_game_json(title="half \ud83d")

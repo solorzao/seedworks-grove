@@ -318,7 +318,7 @@ class TestPageFile(unittest.TestCase):
                  'if (past.length) path.classList.add("moved");', "past.length = 0;", "lastLook = new Date(now).toISOString();", "if (studio) render();",
                  "const again = !!used.dataset.key && document.activeElement.dataset.key === used.dataset.key;",  # a button in the drawer, drawn anew: the first Enter on it did nothing
                  "if (told && (used === document.body || !(used.isConnected || again))) {", 'toOpen("instant");', 'if (e.key === "Enter" || e.key === " ") e.preventDefault();',
-                 'if (path.matches(".moved")) setTimeout(() => path.classList.remove("moved"), 1000);', "if (now - before < 1e4 && lastLook) return;"]
+                 'if (path.matches(".moved")) setTimeout(() => path.classList.remove("moved"), 1000);', "if (Math.abs(now - before) < 1e4 && lastLook) return;"]
         self.assertEqual(sorted(steps, key=hand.index), steps)
         self.assertIn('const h = byId("now-h") || byId("step-h");\n  if (h) toTop(h, behavior); else focusNear("waiting", 0, true);', self.made("toOpen"))  # its head, and not a button
         self.assertIn("putAway();\n  render();\n  toOpen(smoothly());", self.made("onward"))
@@ -335,7 +335,8 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(self.page.count('classList.remove("moved")'), 1)  # a second after the hand is back, and not before
 
     def test_the_times_on_an_open_card_follow_the_calendar(self):
-        """The card stays as it was read, and went on saying "waiting since 14:20" the next day."""
+        """The card stays as it was read, and went on saying "waiting since 14:20" the next day, and after a flight to another time zone."""
+        self.assertIn("\n    const now = new Date().toDateString() + new Date().getTimezoneOffset() + JSON.stringify(data);\n    if (now === s.last) continue;\n", self.made("render"))
         self.assertIn('\nconst timed = (cls, say) => { const node = el("span", "timed " + cls, say()); node.say = say; return node; };\n', self.page)
         self.assertIn('\nconst onTime = (card) => { for (const t of card.querySelectorAll(".timed")) if (t.textContent !== t.say()) t.textContent = t.say(); return card; };\n', self.page)
         self.assertIn("    aside(was, null);\n    onTime(was);\n", self.made("openLine"))
@@ -371,7 +372,8 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("note.key = noteKey(slug, gate);", card)
         self.assertIn('note.value = drafts[note.key] || "";', card)
         # Asked for at each letter: a card that stands open may be older than the gate that waits. Under the older round, the words were gone with the click that drew the new card.
-        self.assertIn('note.addEventListener("input", () => { keepNote(note.key = noteKey(slug, gate), note.value); ', card)
+        # And between two rounds they went into the box of the next one: the person had typed on after the gate was decided in a second window.
+        self.assertIn('note.addEventListener("input", () => { if (waits("gate", slug, gate)) keepNote(note.key = noteKey(slug, gate), note.value); ', card)
         self.assertIn('if (note) keepNote(note.key, "");', self.made("written"))  # a decision takes it out, also one whose answer came later
 
     def test_a_note_is_called_unsent_only_when_it_is(self):
@@ -1045,11 +1047,28 @@ class TestPageFile(unittest.TestCase):
         steps = ["asking = false;", "setTimeout(poll, 3000);", "syncWrites();"]
         self.assertEqual(sorted(steps, key=last.index), steps)
         self.assertIn('el("div", "panel-body", ...body)), byId("live"));', self.made("openPanel"))  # the spoken line is not thrown away with what an open panel showed
-        self.assertIn("older = answer.status === 404;", poll)  # a server from before this page
+        self.assertIn("\n    if (!answer.ok) throw new Error(trouble);\n", poll)
+        self.assertIn('    if (live && !trouble) { trouble = "The page could not show the server\'s answer: " + e.message + ". Load the page again."; again = ""; }', poll)  # an older server or page explains it better
         words = self.made("showConnection")
         self.assertIn('" This page is as of " + when(asOf) + "."', words)  # with the day, once that is another one
         steps = ["place = reading(PAGE)", "=== words.textContent) return;", "box.replaceChildren(", "keep(PAGE, place);"]
         self.assertEqual(sorted(steps, key=words.index), steps)  # a command stays selected, and the page where it was
+
+    def test_it_says_when_the_studio_was_updated(self):
+        """After an update with git the server goes on with what it read at its start, and an open page stays the one from before. The page
+        said "Live", and nothing on it said why it lacked its news, or why a long note was refused."""
+        poll = self.page.split("\nasync function poll(")[1].split("\n}\n")[0]
+        self.assertIn("\n    loaded = loaded || body.page || \"\";\n", poll)  # of the first answer, also when an older server gives it
+        self.assertIn("older = answer.status === 404 || (answer.ok && !body.current);", poll)  # a server from before this page says nothing of it
+        self.assertIn('[trouble, again] = older ? ["The studio was updated, but its old server is still running.", "Stop it, and start it again"]\n', poll)
+        self.assertIn(': loaded !== body.page ? ["The studio was updated, but this is still the old page. Load it again.", ""] : ["", ""];\n', poll)
+        words = self.made("showConnection")
+        self.assertIn("well = live && !trouble, ", words)  # what is on the page can still be decided: only the words and the sky say it
+        self.assertIn('box.classList.toggle("lost", !well);', words)
+        self.assertIn("asOf && !live ? ", words)
+        self.assertIn('byId("live").textContent = well ? "Connected again." : live ? trouble : "Not connected.";', words)
+        for key in ('"current": ', '"page": '):
+            self.assertIn(key, (PAGE.parents[1] / "server.py").read_text(encoding="utf-8"))
 
     def test_a_line_that_is_in_use_stays_where_it_is(self):
         place = self.made("reading")

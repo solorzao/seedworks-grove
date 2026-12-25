@@ -1334,7 +1334,7 @@ function render() {
   for (const s of sections) {
     const box = byId(s.id), data = s.pick();
     box.hidden = data === null || (has(TABS, s.id) && s.id !== tab);
-    const now = new Date().toDateString() + JSON.stringify(data);
+    const now = new Date().toDateString() + new Date().getTimezoneOffset() + JSON.stringify(data);
     if (now === s.last) continue;
     s.last = now;
     const used = document.activeElement, had = box.contains(used), key = had ? used.dataset.key : null, at = placeOf(s.id, used);
@@ -1374,6 +1374,7 @@ let sending = false;
 
 // ==== asking the server ====
 let timer = null, asking = false, askAgain = false, asOf = null;
+let loaded = "";       // the page's file as the server first told of it: this page
 async function poll() {
   if (asking) { askAgain = true; return; }
   asking = true;
@@ -1384,12 +1385,12 @@ async function poll() {
     const answer = await fetch("/api/studio", { signal: stop.signal, cache: "no-store" });
     const body = await answer.json();
     clearTimeout(late);
-    if (!answer.ok) {
-      const older = answer.status === 404;  // it was started before this page was made
-      trouble = older ? "The server that is running is older than this page." : "The server had a problem: " + (body.error || "it gave no reason") + ".";
-      again = older ? "Stop it, and start it again" : "";
-      throw new Error(trouble);
-    }
+    loaded = loaded || body.page || "";
+    const older = answer.status === 404 || (answer.ok && !body.current);  // it was started before the studio was updated. One from before this page says nothing of it
+    [trouble, again] = older ? ["The studio was updated, but its old server is still running.", "Stop it, and start it again"]
+      : !answer.ok ? ["The server had a problem: " + (body.error || "it gave no reason") + ".", ""]
+      : loaded !== body.page ? ["The studio was updated, but this is still the old page. Load it again.", ""] : ["", ""];
+    if (!answer.ok) throw new Error(trouble);
     // A button that is drawn again while it is pressed loses the click, so the new state waits for it, a second at most.
     for (let i = 0; i < 20 && document.querySelector("button:active, summary:active"); i++) await new Promise((r) => setTimeout(r, 50));
     studio = body; live = true;
@@ -1401,7 +1402,7 @@ async function poll() {
     if (live) readOut();
   } catch (e) {  // it goes on asking, and nothing can be decided on what is not shown
     console.error(e);
-    if (live) { trouble = "The page could not show the server's answer: " + e.message + ". Load the page again."; again = ""; }
+    if (live && !trouble) { trouble = "The page could not show the server's answer: " + e.message + ". Load the page again."; again = ""; }
     live = false;
     showConnection(trouble, again);
   } finally {  // first of all the next look: whatever goes wrong here, the page does not stand still
@@ -1411,15 +1412,15 @@ async function poll() {
   }
 }
 function showConnection(trouble, again) {
-  const box = byId("conn"), lost = box.classList.contains("lost"), place = reading(PAGE);
-  if (lost === live) byId("live").textContent = live ? "Connected again." : "Not connected.";
-  box.classList.toggle("lost", !live);
+  const box = byId("conn"), well = live && !trouble, lost = box.classList.contains("lost"), place = reading(PAGE);
+  box.classList.toggle("lost", !well);
   // The command stands last: words after it would be typed along with it. On another port it would start a server that this page never asks.
-  const words = live ? el("span", "", "Live", el("span", "clock", ", ", el("span", "more", "updated "), asOf.toLocaleTimeString(HERE))) : el("span", "f", trouble, asOf ? " This page is as of " + when(asOf) + "." : "",
+  const words = well ? el("span", "", "Live", el("span", "clock", ", ", el("span", "more", "updated "), asOf.toLocaleTimeString(HERE))) : el("span", "f", trouble, asOf && !live ? " This page is as of " + when(asOf) + "." : "",
     !again ? "" : location.port === "8788" ? [" " + again + " in PowerShell, in the studio folder: ", el("code", "", "python dashboard/server.py")]
       : " " + again + ", the way it was started before.");
-  if (lost && !live && box.lastChild.textContent === words.textContent) return;  // drawn again, the command would not stay selected
-  box.replaceChildren(live ? icon("i-check") : icon("i-warn", 16), words);
+  if (lost && !well && box.lastChild.textContent === words.textContent) return;  // drawn again, the command would not stay selected
+  if (lost || !well) byId("live").textContent = well ? "Connected again." : live ? trouble : "Not connected.";
+  box.replaceChildren(well ? icon("i-check") : icon("i-warn", 16), words);
   keep(PAGE, place);  // these words stand above the page, and can need more lines
 }
 /* Whoever hears the page is told when its biggest words change, and in the same words. */
@@ -1825,7 +1826,8 @@ function gateCard({ w, shows }) {
   note.value = drafts[note.key] || "";
   filled();
   note.addEventListener("focus", (e) => { if ((first || e.relatedTarget) && !note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); first = false; });  // for a text box the browser itself only shows the line with the caret
-  note.addEventListener("input", () => { keepNote(note.key = noteKey(slug, gate), note.value); filled(); });  // the gate may have been asked for again while this card stood here
+  /* It may have been asked for again while this card stood here. And where it was decided behind this card, and does not wait now, the words are none for its next round. */
+  note.addEventListener("input", () => { if (waits("gate", slug, gate)) keepNote(note.key = noteKey(slug, gate), note.value); filled(); });
   const label = el("label", "", el("h3", "split", "A note, if you want to leave one", full));
   label.htmlFor = "note";
   const n = stageNumber(gate), nth = "stage " + n, play = g && !g.problem && gate !== "concept" ? COMMANDS.play(slug)[2] : null;
@@ -2572,7 +2574,7 @@ function hand(e) {
     }
   }
   if (path.matches(".moved")) setTimeout(() => path.classList.remove("moved"), 1000);
-  if (now - before < 1e4 && lastLook) return;
+  if (Math.abs(now - before) < 1e4 && lastLook) return;  // a last look that is still to come is none: the clock was ahead, and is right again
   lastLook = new Date(now).toISOString();
   try { localStorage.setItem(LOOKED, since + " " + lastLook + (firstLook ? " first" : "")); } catch (e) { /* see above */ }
 }
