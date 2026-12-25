@@ -658,6 +658,14 @@ class GameSchemaTests(unittest.TestCase):
             self.assertEqual(len(problems), 1, (value, problems))
             self.assertIn("renderer", problems[0])
 
+    def test_a_short_name_is_letters_digits_and_dashes_to_its_last_character(self):
+        for value in ("g1", "block-drop", "3"):
+            self.assertEqual(game_schema.validate(dict(self.GOOD, slug=value)), [], value)
+        for value in ("g1\n", "G", "-g", "g_1", "g 1", "\ng"):
+            problems = game_schema.validate(dict(self.GOOD, slug=value))
+            self.assertEqual(len(problems), 1, (value, problems))
+            self.assertIn("'slug'", problems[0])
+
     def test_template_game_json_is_valid(self):
         self.assertEqual(game_schema.validate_file(TEMPLATE / "game.json"), [])
 

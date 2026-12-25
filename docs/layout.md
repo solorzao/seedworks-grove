@@ -260,10 +260,13 @@ together.
 | Route of `dashboard/server.py` | What it does |
 |------|------|
 | `GET /api/studio` | everything the page shows |
-| `GET /api/state` | the state from the log |
-| `GET /api/events` | the last lines of the log |
+| `GET /api/state` | the state from the log, without tool calls older than six hours |
+| `GET /api/events` | the last lines of the log, without the same calls |
 | `POST /api/gate` | the person's own click at a gate (C19) |
 | `POST /api/request` | the person's own yes or no to a request (C25) |
+
+Both `POST` routes want `seen`, the fingerprint of what the person read. When the gate or the request says something else
+by now, nothing is decided. A page from anywhere else gets no answer from `/api/`.
 
 ## The life of a ticket
 

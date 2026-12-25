@@ -15,7 +15,7 @@ import json
 import re
 from pathlib import Path
 
-SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+SLUG_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
 ENGINES = ("godot",)
 RENDERERS = ("forward_plus", "mobile", "gl_compatibility")
 VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
@@ -51,7 +51,7 @@ def validate(game):
     for field in list(REQUIRED) + list(OPTIONAL):
         if field in game and (not isinstance(game[field], str) or not game[field].strip()):
             problems.append("game.json: '%s' must be a non-empty string" % field)
-    if isinstance(game.get("slug"), str) and game["slug"].strip() and not SLUG_RE.match(game["slug"]):
+    if isinstance(game.get("slug"), str) and game["slug"].strip() and not SLUG_RE.fullmatch(game["slug"]):
         problems.append("game.json: 'slug' must be lowercase letters, digits and dashes")
     title = game.get("title")
     if isinstance(title, str) and title.strip():
