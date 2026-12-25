@@ -81,7 +81,7 @@ a guard stops an agent that tries.
 | `/request the ball looks like a sticker` | asks a few plain questions, says what could be done and what it costs. **You say yes or no** |
 | `/experiment rallies end too fast` | plays a few sets of numbers against each other. You play up to three. **You pick one, or none** |
 | `/map` | shows what is there, what is missing and one good next step. **You say what is done** |
-| `/bug` | plays a bug of yours again and turns it into a test before anybody mends it |
+| `/bug` | plays a bug of yours again and turns it into a test before anybody mends it. Type it on the computer where you pressed F9: the report stays there |
 | `/gate milestone`, `/gate release` | **You decide** once more |
 
 ## Play
