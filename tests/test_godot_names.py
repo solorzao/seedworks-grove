@@ -143,7 +143,7 @@ class CommandTests(TempFolder):
 
     def test_none_and_some(self):
         with mock.patch.object(godot_names, "found", return_value=[]):
-            self.assertEqual(self.main(build=lambda _: None), (0, ["None found: the game makes no name of Godot's while it runs."]))
+            self.assertEqual(self.main(build=lambda _: None), (0, ["None found: after the start, no code that this can see makes a name of Godot's."]))
         with mock.patch.object(godot_names, "found", return_value=["a", "b"]):
             self.assertEqual(self.main(build=lambda _: None), (1, ["a", "b", "2 found."]))
 
@@ -529,8 +529,11 @@ namespace Game.Tests
         public static readonly Callable Handler = Callable.From<StringName>(n => { }); // event
         public static readonly Godot.Collections.Array<StringName> All = new Godot.Collections.Array<StringName> { First }; // container
         public static readonly List<StringName> Actions = InputMap.GetActions().ToList();
+        public static readonly IReadOnlyList<StringName> Listed = InputMap.GetActions(); // container
+        public static readonly StringName[] Slots = Enumerable.Range(1, 3).Select(i => new StringName($"slot_{i}")).ToArray(); // later
+        public static readonly StringName[] Looped = new StringName[3];
         public static readonly Dictionary<string, StringName> ByText = new() { { "first", First }, { "third", "third" } };
-        static Kinds() { ByText["fourth"] = "fourth"; }
+        static Kinds() { ByText["fourth"] = "fourth"; for (int i = 0; i < Looped.Length; i++) Looped[i] = $"loop_{i}"; }
         private static StringName Known(StringName name, int number)
         {
             if (!InputMap.HasAction(name)) InputMap.AddAction(name, number);
@@ -558,6 +561,9 @@ namespace Game.Tests
         public void OnFinished(StringName name) { Count++; } // called
         public void OnText(string name) { Count++; }
         public void OnGroup(StringName name) { if (Count++ < 0) OnGroup(name); } // called
+        public async void OnLater(StringName name) { Count++; await Task.Yield(); } // called
+        public void OnList(List<StringName> names) { Count += names.Count; }  // these two Godot does not know
+        public void OnEach(Action<StringName> then) { Count++; }
         public void Used(StringName name) { Count++; }
     }
 
@@ -579,9 +585,13 @@ namespace Game.Tests
     {
         public void GoodInOtherFile() { _current = Kept; }
         public void BadInOtherFile() { HasNode("Below"); } // text
+#line 1 "x/.godot/mono/temp/obj/a.cs"
+        public void BadElsewhereByLine() { HasNode("Below"); }
+#line default
     }
 }
 '''
+BY_LINE = ("Assets/Tests/x/.godot/mono/temp/obj/a.cs", 1, "text")  # a file of the generator's, says that #line. It is none
 
 COUNT = r'''
 // Runs every Good... and Bad... method of Marks in the real engine, and counts the names that GodotSharp makes meanwhile.
@@ -785,17 +795,19 @@ class BuiltTests(TempFolder):
     def test_what_is_found_is_what_is_marked(self):
         # Also that nothing is found in the template itself, and in the code that Godot's generator writes for it.
         lines = godot_names.found(self.dll)
-        self.assertEqual(read(lines), marks(), "\n".join(lines))
+        self.assertEqual(read(lines), sorted([*marks(), BY_LINE]), "\n".join(lines))
 
     def test_the_words_name_the_member_and_the_method(self):
         said = "\n".join(godot_names.found(self.dll))
         for words in ('makes a name each time it runs (Marks.BadGetNode). Keep it in a "static readonly NodePath" field.',
                       f"makes a name each time it runs (Marks.BadAsyncLambda). {KEPT}", f"makes a name each time it runs (Pair.Fill). {KEPT}",
-                      "Node.Name gives a new name each time (Marks.BadNameOfOther).", "InputMap.GetActions gives", "foreach over Array<StringName> gives",
-                      "Variant.As<StringName> gives", "a Variant turned into a NodePath gives", "Dictionary<StringName, Int32>.Keys gives",
+                      "Node.Name can give a new name each time (Marks.BadNameOfOther).", "InputMap.GetActions can give",
+                      "foreach over Array<StringName> can give",
+                      "Variant.As<StringName> can give", "a Variant turned into a NodePath can give", "Dictionary<StringName, Int32>.Keys can give",
                       "AnimationMixer.AnimationFinished hands in a new name at each call (Marks.BadEvent).", "Marks.Named hands in",
                       "Godot hands Marks.OnName a new name at each call (Marks.BadCallByName).", "Godot hands Asked._Get a new name",
                       "Godot hands Wired.OnFinished a new name at each call (no code of the game calls it).",
+                      "Kinds.Listed: Godot's own containers give a new name",
                       "Godot makes a new name for Exported.Path in each node.", "Kinds.Loose can be given another name"):
             self.assertIn(words, said)
 
@@ -827,23 +839,26 @@ class BuiltTests(TempFolder):
         self.assertEqual(sorted(game.rglob("*")), before, "it left something in the game")
 
     def test_files_around_it_do_not_change_it_and_two_at_once_do_not_disturb_each_other(self):
-        tools, temp = self.tmp / "my tools", self.tmp / "my temp"
+        tools, temp, person = self.tmp / "my tools", self.tmp / "my temp", self.tmp / "my data"
         shutil.copytree(ROOT / "tools", tools)
         temp.mkdir()
+        person.mkdir()  # .NET takes no other when it is not there
         stop = '<Project><Target Name="Stop" BeforeTargets="BeforeBuild"><Error Text="this file was read" /></Target></Project>'
         for file in (self.tmp / "Directory.Build.targets", tools / "godot_names.csproj.user", tools / "Directory.Build.props"):
             file.write_text(stop, encoding="utf-8")
         ask = "import sys; sys.path.insert(0, sys.argv[1]); import godot_names; print('\\n'.join(godot_names.found(sys.argv[2])))"
-        env = dict(os.environ, Configuration="Release", TMPDIR=str(temp), TEMP=str(temp), TMP=str(temp))
+        env = dict(os.environ, Configuration="Release", TMPDIR=str(temp), TEMP=str(temp), TMP=str(temp), XDG_DATA_HOME=str(person))
         both = [subprocess.Popen([sys.executable, "-c", ask, str(tools), str(self.dll)], env=env, encoding="utf-8", errors="replace",
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(2)]
         for p in both:
             self.addCleanup(p.kill)
         for out, err in [p.communicate(timeout=300) for p in both]:
             self.assertEqual(err, "")
-            self.assertEqual(read(out.splitlines()), marks())
+            self.assertEqual(read(out.splitlines()), sorted([*marks(), BY_LINE]))
         if os.name != "nt":  # there, whatever looks at new files can hold one for a moment, and its folder then stays
             self.assertEqual([p.name for p in temp.iterdir() if p.name.startswith("studio-")], [], "a temporary folder was left behind")
+        # There `dotnet run <file>` and `dotnet build <file>` keep a folder for each path. On Windows it is the temporary one.
+        self.assertEqual(list(self.tmp.rglob("runfile")), [], "it left something in the person's own folder")
 
     def test_a_build_that_cannot_be_read_is_a_problem(self):
         built = self.dll.parent

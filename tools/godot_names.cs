@@ -1,5 +1,3 @@
-#:property PublishAot=false
-#:property Nullable=disable
 // Controls: C8 (boot smoke, with --godot).
 // Reads a built game and finds the places in it that make one of Godot's names, a StringName or a NodePath, while the game
 // runs. tools/godot_names.py builds this, starts it and puts what it says into words. There it also says why that matters
@@ -19,6 +17,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -37,10 +36,11 @@ try
     List<MethodBase> own = [.. game.GetTypes().SelectMany(t => t.GetMethods(All).Concat<MethodBase>(t.GetConstructors(All)))
         .Where(m => m.GetMethodBody() != null && !IsMade(m))];
     foreach (MethodBase m in own) LookAt(m);
-    foreach (MethodBase m in own.Where(m => TakesName(m) && IsNode(m.DeclaringType) && !m.IsSpecialName && m.Name[0] != '<'))
+    foreach (MethodBase m in own.Where(m => TakesName(m) && IsNode(m.DeclaringType)))
     {
         if (m is MethodInfo { IsVirtual: true } over && over.GetBaseDefinition().Module.Assembly == sharp) Add(m, 0, "override", Where(m));
-        else if (!called.Contains(m.Name) && !found.Any(p => p.Sort == "called" && p.What == Where(m))) Add(m, 0, "called", Where(m), "no code of the game calls it");
+        // MethodName is the generator's own list of the methods that Godot can call.
+        else if (m.DeclaringType.GetNestedType("MethodName", All)?.GetField(m.Name, All) != null && !called.Contains(m.Name) && !found.Any(p => p.Sort == "called" && p.What == Where(m))) Add(m, 0, "called", Where(m), "no code of the game calls it");
     }
     foreach (Type type in game.GetTypes()) LookAtExports(type);
     var places = found.OrderBy(p => p.File, StringComparer.Ordinal).ThenBy(p => p.Line)
@@ -59,14 +59,16 @@ try
     void LookAt(MethodBase m)
     {
         bool made = false;
+        Type given = null;  // what the last call gave
         foreach ((int at, OpCode code, MemberInfo to) in Instructions(m))
         {
             if (to is MethodBase use)
             {
+                given = (use as MethodInfo)?.ReturnType;
                 if (use.Module.Assembly == game && use != m) called.Add(use.Name);
                 if (Judge(use) is not { } it) continue;
                 if (m.Name == ".cctor" && it.Sort is "text" or "gives") made = true;
-                else Add(m, at, it.Sort, it.What);
+                else Add(m, at, it.Sort == "text" && m.Name.StartsWith("<.cctor>") ? "later" : it.Sort, it.What);
             }
             // MethodName.OnHit stands where Godot is to call OnHit, and PropertyName.Title where it is to set Title.
             else if (code == OpCodes.Ldsfld && to.DeclaringType is { Name: "MethodName" or "PropertyName", DeclaringType: { } node } && node.Assembly == game)
@@ -76,8 +78,11 @@ try
             }
             else if (code == OpCodes.Stsfld && to is FieldInfo field && m.Name == ".cctor")
             {
-                if (made && !field.IsInitOnly && IsName(field.FieldType)) Add(m, at, "loose", Shown(field.DeclaringType) + "." + Plain(field.Name));
-                made = false;
+                string kept = Shown(field.DeclaringType) + "." + Plain(field.Name);
+                if (made && !field.IsInitOnly && IsName(field.FieldType)) Add(m, at, "loose", kept);
+                // A list of Godot's own, whatever the field calls it: IReadOnlyList<StringName> All = InputMap.GetActions().
+                if (given?.Namespace == "Godot.Collections" && IsName(given)) Add(m, at, "container", kept);
+                (made, given) = (false, null);
             }
         }
     }
@@ -141,9 +146,13 @@ try
 
     // ----------------------------------------------------------------- files, lines and names for people
     string PathOf(DocumentHandle h) => lines.GetString(lines.GetDocument(h).Name).Replace('\\', '/');
-    List<(int At, string File, int Line)> Points(MethodBase m) => [.. lines.GetMethodDebugInformation(MetadataTokens.MethodDefinitionHandle(m.MetadataToken & 0xFFFFFF))
-        .GetSequencePoints().Where(p => !p.IsHidden).Select(p => (p.Offset, PathOf(p.Document), p.StartLine))];
-    bool IsMade(MethodBase m) => Points(m) is [var first, ..] && first.File.Contains(Made);
+    IEnumerable<SequencePoint> Told(MethodBase m) => lines.GetMethodDebugInformation(MetadataTokens.MethodDefinitionHandle(m.MetadataToken & 0xFFFFFF))
+        .GetSequencePoints().Where(p => !p.IsHidden);
+    // An async method and one with `yield` have no lines of their own: the compiler puts them into a class that it makes.
+    List<(int At, string File, int Line)> Points(MethodBase m) => [.. Told(m.GetCustomAttribute<StateMachineAttribute>()?.StateMachineType.GetMethod("MoveNext", All) ?? m)
+        .Select(p => (p.Offset, PathOf(p.Document), p.StartLine))];
+    // A file of the generator's has a checksum. One that a #line in the game only claims has none.
+    bool IsMade(MethodBase m) => Told(m).Take(1).Any(p => PathOf(p.Document).Contains(Made) && !lines.GetDocument(p.Document).Hash.IsNil);
 
     void Add(MethodBase m, int at, string sort, string what, string where = null)
     {
