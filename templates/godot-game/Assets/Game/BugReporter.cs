@@ -11,7 +11,8 @@
 // does not, the rules have changed since (gitCommit), or something breaks the game's own replay. A
 // fault in the picture or the keys is not in the tape: the hash is the same, and only the note, the
 // picture and the log show it.
-// Nothing is written before Enter, so a report that is cancelled leaves nothing behind.
+// Nothing is written before Enter, so a report that is cancelled leaves nothing behind. Whoever closes
+// the window instead has not cancelled: what they typed is saved.
 // The game may run in a copy that is thrown away afterwards (godot_run.py play). So the one who
 // starts it says where the bundles go and which commit it is: --bugs=<folder> --commit=<text>.
 
@@ -70,6 +71,11 @@ namespace Game.Runtime
             }
             // No bug report from a game that is not playing (SimRunner.Blocked): there is nothing to replay.
             if (Runner != null && !Runner.Blocked && InputSource.Pressed(GameKey.BugReport)) Begin();
+        }
+
+        public override void _Notification(int what)
+        {
+            if (what == NotificationWMCloseRequest && _open && _note.Text.Length > 0) Save();
         }
 
         private void Begin()

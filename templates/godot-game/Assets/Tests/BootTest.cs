@@ -445,6 +445,16 @@ namespace Game.Tests
             await Click(Under<Button>(_reporter).Single(button => button.Text == "Save bundle"));
             Check(Directory.GetDirectories(bugs).Length == 2, "a second bug report at once was not written beside the first");
             Check(Json(dir, "meta.json")["note"].Equals(note), "the second bug report was written over the first");
+
+            // The X of the window, when a note is typed and when none is.
+            await Tap(Key.F9);
+            Root.PropagateNotification((int)Node.NotificationWMCloseRequest);
+            Check(Directory.GetDirectories(bugs).Length == 2, "a question that nobody answered was saved when the window was closed");
+            await Type(note);
+            Root.PropagateNotification((int)Node.NotificationWMCloseRequest);
+            made = Directory.GetDirectories(bugs);
+            Check(made.Length == 3 && made.All(one => one == dir || Json(one, "meta.json")["note"].Equals(note) || Json(one, "meta.json")["note"].Equals("")),
+                "the note was lost when the window was closed");
         }
 
         private async Task EscapeLeavesNothing()
