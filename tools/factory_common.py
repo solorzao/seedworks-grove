@@ -168,6 +168,29 @@ def log_files():
     return kept, copy, None if _one_file(kept, trace) else trace
 
 
+def typed(path, start=None):
+    """A path as a command takes it that runs in `start`, the working folder when nothing is said."""
+    try:
+        text = Path(path).relative_to(Path(start or ".").resolve()).as_posix()
+    except (OSError, ValueError):
+        text = Path(path).as_posix()
+    return _quoted(text)
+
+
+def _quoted(text):
+    """Between double quotes bash and PowerShell put something else for $ and `, and bash also for !."""
+    if text[:1] in ("-", ":"):  # an option for every command, and a pattern for git
+        text = "./" + text
+    if re.fullmatch(r"[A-Za-z0-9_./:-]+", text):
+        return text
+    if not re.search(r"[$`!\"]", text):
+        return '"%s"' % text
+    if os.name == "nt":
+        return "'%s'" % text.replace("'", "''")
+    import shlex  # no hook needs it
+    return shlex.quote(text)
+
+
 def load_studio_json():
     """studio.json as a dict; {} when it is missing, unreadable, not JSON or not an object."""
     try:  # new_game.py replaces the file, and a look that meets that instant must not take it for an empty studio

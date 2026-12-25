@@ -221,7 +221,7 @@ python tools/experiment.py play-file --project-dir games/feel-test E-0001 a
 
 ```
 /.../games/feel-test/.studio/play/E-0001-a.json
-Play it: python tools/godot_run.py play "/.../games/feel-test" --tuning "/.../games/feel-test/.studio/play/E-0001-a.json" --variant E-0001/a
+Play it: python tools/godot_run.py play games/feel-test --tuning games/feel-test/.studio/play/E-0001-a.json --variant E-0001/a
 ```
 
 and starts the game with the command in that second line.

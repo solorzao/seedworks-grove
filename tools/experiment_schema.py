@@ -45,9 +45,10 @@ import math
 import re
 from pathlib import Path
 
+import factory_common
 import records
 import request_schema
-from ticket import STAGES, _as_typed  # the stages a ticket may be in, and how a path is typed: tools/ticket.py
+from ticket import STAGES  # the stages a ticket may be in: tools/ticket.py
 
 STATUSES = ("draft", "approved", "ran", "decided", "abandoned")
 KINDS = {"ratio": 2, "gap": 2, "value": 1}  # kind of measure: how many counters it reads
@@ -84,8 +85,8 @@ def command(game_dir, words, tool="experiment.py"):
     --project-dir games/pong E-0001`.
     """
     name, _, rest = words.partition(" ")
-    return " ".join(["python", _as_typed(Path(__file__).resolve().parent / tool), name, "--project-dir",
-                     _as_typed(Path(game_dir).resolve())] + ([rest] if rest else []))
+    return " ".join(["python", factory_common.typed(Path(__file__).resolve().parent / tool), name, "--project-dir",
+                     factory_common.typed(Path(game_dir).resolve())] + ([rest] if rest else []))
 
 
 def _text(value):

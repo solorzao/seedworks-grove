@@ -235,7 +235,10 @@ class ToolBase(Base):
         for d in ("experiments", "tickets", "tests", "Assets", ".studio"):
             for p in sorted((self.game / d).rglob("*")):
                 if p.is_file():
-                    files[str(p.relative_to(self.game))] = p.read_bytes()
+                    try:
+                        files[str(p.relative_to(self.game))] = p.read_bytes()
+                    except PermissionError:  # on Windows nobody can read a file that another program has locked
+                        files[str(p.relative_to(self.game))] = "locked"
         return files
 
     def refused(self, control, cmd, *argv):
@@ -1298,8 +1301,8 @@ class PlayFileTests(ToolBase):
         eid = self.ran()
         self.ok("shortlist", eid, "a")
         path = self.game.resolve() / ".studio" / "play" / "E-0001-a.json"
-        said = '%s\nPlay it: python %s play "%s" --tuning "%s" --variant E-0001/a\n' % (
-            path, ticket._as_typed(REPO / "tools" / "godot_run.py"), self.game.resolve(), path)
+        said = "%s\nPlay it: python %s play %s --tuning %s --variant E-0001/a\n" % (
+            path, fc.typed(REPO / "tools" / "godot_run.py"), fc.typed(self.game.resolve()), fc.typed(path))
         self.assertEqual(self.ok("play-file", eid, "a"), said)
         self.assertTrue(Path(str(path)).is_absolute())
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), dict(DEFAULTS, ball_speed_per_hit=30))
@@ -1316,8 +1319,8 @@ class PlayFileTests(ToolBase):
                 with self.subTest(listed=listed, variant=variant):
                     path = folder / ("E-0001-%s.json" % variant)
                     self.assertEqual(self.ok("play-file", eid, variant), (
-                        '%s\nPlay it: python %s play "%s" --tuning "%s" --variant E-0001/%s\n'
-                        % (path, ticket._as_typed(REPO / "tools" / "godot_run.py"), self.game.resolve(), path, variant)))
+                        "%s\nPlay it: python %s play %s --tuning %s --variant E-0001/%s\n"
+                        % (path, fc.typed(REPO / "tools" / "godot_run.py"), fc.typed(self.game.resolve()), fc.typed(path), variant)))
                     self.assertEqual(json.loads(path.read_text(encoding="utf-8")), numbers[variant])
         self.assertEqual({p.name: json.loads(p.read_text(encoding="utf-8")) for p in folder.iterdir()},
                          {"E-0001-%s.json" % variant: values for variant, values in numbers.items()})
@@ -3973,7 +3976,7 @@ class SkillKnowsTheLinesTests(ToolBase):
 
     def knows(self, said):
         for line in said.splitlines():
-            line = line.replace(experiment_schema._as_typed(REPO / "tools"), "tools")
+            line = line.replace(fc.typed(REPO / "tools"), "tools")
             self.assertTrue(any(re.search(quote, line) for quote in self.known), "no row of the skill quotes: %s" % line)
 
     def setUp(self):

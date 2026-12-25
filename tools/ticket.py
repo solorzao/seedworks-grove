@@ -183,15 +183,6 @@ def fill_section(text, name, lines):
     return "%s\n## %s\n%s" % (text if text.endswith("\n") else text + "\n", name, block)
 
 
-def _as_typed(path):
-    """A path as it can be typed in the folder that this command was started in, on Windows too."""
-    try:
-        text = Path(path).relative_to(Path.cwd().resolve()).as_posix()
-    except (OSError, ValueError):
-        text = Path(path).as_posix()
-    return text if re.fullmatch(r"[\w./:~-]+", text) else '"%s"' % text
-
-
 def folder_problem(project_dir):
     """None when this is the folder of a game, else a sentence that says which folder to give instead.
 
@@ -208,22 +199,22 @@ def folder_problem(project_dir):
             except (OSError, ValueError, RecursionError) as e:
                 fault = str(e)
             return fault and ("the game.json of %s cannot be read (%s), so the log could not say which game this is. Put it in "
-                              "order first; git has it as it was last saved." % (_as_typed(folder), fault))
+                              "order first; git has it as it was last saved." % (fc.typed(folder), fault))
     except (OSError, ValueError, RuntimeError) as e:  # ValueError: a null character; RuntimeError: links that go in a circle
         return "%s cannot be a game's folder (%s)." % (ascii(str(project_dir)), e)
     if tid:
         own = fc.own_game(folder)
         return "%s lies in the copy of %s, and a ticket is kept in the game's own folder%s." % (
-            _as_typed(folder), tid, ": " + _as_typed(own.resolve()) if own else "")
+            fc.typed(folder), tid, ": " + fc.typed(own.resolve()) if own else "")
     own = fc.find_game_root(folder)
     if own:
-        return "%s holds no game.json. The game's own folder is %s." % (_as_typed(folder), _as_typed(own))
+        return "%s holds no game.json. The game's own folder is %s." % (fc.typed(folder), fc.typed(own))
     games = fc.load_studio_json().get("projects")
     games = [fc.studio_root() / p["path"] for p in (games if isinstance(games, list) else ())
              if isinstance(p, dict) and isinstance(p.get("path"), str)]
-    games = [_as_typed(g.resolve()) for g in games if (g / "game.json").is_file()]
+    games = [fc.typed(g.resolve()) for g in games if (g / "game.json").is_file()]
     known = "The games of this studio are: %s." % ", ".join(games) if games else "This studio has no game yet."
-    return "%s holds no game.json, so it is no game's folder. %s" % (_as_typed(folder), known)
+    return "%s holds no game.json, so it is no game's folder. %s" % (fc.typed(folder), known)
 
 
 def _told(project_dir):
@@ -543,7 +534,7 @@ def move_ticket(project_dir, tid, stage, reason=None):
     path = Path(project_dir) / "tickets" / (tid + ".md")
     if not path.is_file():
         sys.stderr.write("No such ticket: %s\nThis shows the tickets there are:  python tools/ticket.py list --project-dir "
-                         "%s\n" % (path, _as_typed(Path(project_dir).resolve())))
+                         "%s\n" % (path, fc.typed(Path(project_dir).resolve())))
         return 1
     try:
         with records.locked(path):  # another command may be moving it too: then one of the two sees what the other did

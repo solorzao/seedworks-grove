@@ -1114,9 +1114,8 @@ def play_file(project_dir, eid, variant):
         _stop("%s: cannot write %s: %s" % (eid, path, e))
         return 1
     print(path)
-    # Always in quotes: a path may hold a blank, and a shell like Git Bash eats the backslashes of one that has none.
-    print('Play it: python %s play "%s" --tuning "%s" --variant %s/%s' % (
-        ticket._as_typed(Path(__file__).resolve().parent / "godot_run.py"), game, path, eid, variant))
+    print("Play it: python %s play %s --tuning %s --variant %s/%s" % (
+        fc.typed(Path(__file__).resolve().parent / "godot_run.py"), fc.typed(game), fc.typed(path), eid, variant))
     return 0
 
 

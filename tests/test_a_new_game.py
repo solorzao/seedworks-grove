@@ -848,9 +848,9 @@ class GitTests(CommandBase):
                 self.assertIn("game.json\n", self.git("ls-files", at=self.tmp / name / slug))
                 self.follow(self.command("in-" + slug, "--title", "G", "--dest", str(self.root / name)), SHELL)
                 self.assertEqual(self.git("status", "--porcelain"), "")
-        self.assertEqual(new_game._typed("wow!g"), "'wow!g'")  # a bash that a person types into looks for an older command there
+        self.assertEqual(new_game.fc._quoted("wow!g"), "'wow!g'")  # a bash that a person types into looks for an older command there
         with mock.patch.object(new_game.os, "name", "nt"):
-            self.assertEqual(new_game._typed("C:\\Oma's $HOME"), "'C:\\Oma''s $HOME'")
+            self.assertEqual(new_game.fc._quoted("C:\\Oma's $HOME"), "'C:\\Oma''s $HOME'")
 
     def test_a_ticket_of_a_game_elsewhere_is_not_full_of_changes_on_windows(self):
         """Git for Windows gives text files the line ends of Windows when the repository does not say otherwise. Godot writes plain ones."""
