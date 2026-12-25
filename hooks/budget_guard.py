@@ -5,8 +5,9 @@ P3 enforce don't ask.
 
 PreToolUse for Edit|Write|NotebookEdit and Bash|PowerShell|Monitor. Counts the `tool.used` events that builders left in
 the trace for the ticket of the builder that asks; tools/factory_common.py `asker` knows who that is. If the count
-has reached studio.json budgets.tool_calls_per_ticket, emit control.blocked and block (exit 2). Any internal error
-= allow (exit 0).
+has reached studio.json budgets.tool_calls_per_ticket, emit control.blocked and block (exit 2). A count that cannot be
+read lets everything go on (exit 0). When this file itself is broken, every edit and every command is stopped until it is
+mended, whoever asks: .claude/settings.json says `onFailure: block`, as for every guard.
 
 - All builders of a ticket count together, in every session on this machine. The trace is not in git: on another
   machine the count begins at 0.

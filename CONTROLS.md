@@ -79,11 +79,12 @@ somebody who sets out to deceive.
   a path, every agent is stopped, and your own conversation goes on.
 - It follows what an ordinary command does and leaves the rest out on purpose, or it would never be finished. It
   does not see what a function of PowerShell is given, a script of PowerShell that the same command writes and
-  starts, a link made with mklink, what `exec` runs in Python, C# that the same command writes for `dotnet run`, a
-  build event on the command line of `dotnet`, what `7z`, `zip -m` and other programs write that it does not know, a
-  path for git that begins with `:/`, a decision that a program sends over a raw socket, or what runs in a `tmux`
-  that was started before. Bash's `!(a|b)` cannot be read. It does not look into an archive: the builder unpacks one
-  into a folder such as `Assets/Art`, not over the whole game.
+  starts, what is written through a link that the same command makes, or through a hard link, what `exec` runs or
+  `os.open` opens in Python, C# that the same command writes for `dotnet run`, a build event on the command line of
+  `dotnet`, what `7z`, `zip`, `split`, `script`, `ex -s` and other programs, or classes of .NET, write that it does not
+  know, a path for git that begins with `:/`, a decision that a program sends over a raw socket, or what runs in a
+  `tmux` that was started before. Bash's `!(a|b)` cannot be read. It does not look into an archive: the builder unpacks
+  one into a folder such as `Assets/Art`, not over the whole game.
 - What such a program writes in a ticket's copy is looked at again: `tools/worktree.py save` and `land` judge what has
   really changed there. What it writes in the studio's own files, or in the tests and the code of the game itself,
   `verify` and `land` notice as long as it is not committed. They do not look at the rest, such as the log (C16) or a
@@ -117,7 +118,8 @@ somebody who sets out to deceive.
   else. The count lies on this machine: on another one it begins at 0. After the limit ten calls more go through, for
   saving the work and handing the ticket back. The builder goes on when the number in `studio.json` is higher than the
   calls used by then: a stop names them, and saving the work afterwards counts too.
-  It also goes on when the guard stumbles or cannot read the count.
+  It also goes on when the count cannot be read. But a guard whose own file is broken stops every edit and every
+  command, whoever asks, until it is mended (`README.md` says how).
 - **C16** keeps what was decided. The second file is not in git: which tool was called when is gone with
   the machine. In the cloud a line that was not committed and pushed is gone too.
   Whoever gets past the guards can write a line into either file, also one that says that you approved, or that QA said yes.

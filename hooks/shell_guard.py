@@ -22,9 +22,11 @@ In this order:
    same rules and the same message as for the edit tools.
    - `*`, `?` and find mean the files that are there and fit, and one with a made-up name: `rm Assets/*.tscn` is a scene.
    - A folder that is deleted, moved or copied as a whole stands for what lies in it, as far as the studio, its games and
-     their copies go. A game that goes as a whole takes along what only Godot or the studio's tools write (C24, C16, C25,
-     C27 and C28 do not mind), and `rm -rf .godot SimTests/bin SimTests/obj` is allowed: Godot and dotnet make those anew.
-     A copy that somebody made to try something, outside of the studio, may be filled, emptied and deleted as a whole.
+     their copies go. A game that is copied as a whole takes along what only Godot or the studio's tools write (C24, C16, C25,
+     C27 and C28 do not mind) and the person's own pages, and `rm -rf .godot SimTests/bin SimTests/obj` is allowed: Godot and
+     dotnet make those anew. A copy that somebody made to try something, outside of the studio, comes and goes as a whole.
+   - No agent deletes or moves a whole game of this studio, or writes another one over it (C25), or takes away a ticket's copy
+     (C12). The conversation with the person may, unless git says that something in it is not committed.
    - A .uid or .import file may be deleted or moved with the file it belongs to, or when that file is gone.
    - A path with a part that nobody knows before the command runs: what is known of it is judged. The builder is stopped
      (C5) when the beginning is not known, or when the rest could lead into a protected place of the studio or a game.
@@ -59,9 +61,9 @@ the program wants it, without a word about permission.
 
 Fails closed (P3) like protect_tests.py: once something says block, the exit code is 2, whatever goes wrong afterwards. A
 command that cannot be read, wholly or in part, is a block for the builder, and for an agent when a studio tool is named in it;
-for everybody else what could be read is judged. When protect_tests.py is missing or broken, or cannot judge a path, no agent
-may run a command that writes files, whatever its role; the conversation with the person goes on. Hook input that holds no
-command is exit 0.
+for everybody else what could be read is judged. When shell_words.py is missing or broken, no agent may run any command but a
+plainly HARMLESS one, whatever its role, and when protect_tests.py is, or cannot judge a path, none that writes files; the
+conversation with the person goes on. Hook input that holds no command is exit 0.
 """
 import json
 import os
@@ -103,8 +105,8 @@ PERSONS = {
 GATE = ("C19", "C19 human gates (P6): only the person decides at a gate")
 INSTEAD = (". This command would record it as decided. Write down what you advise and why, and end your work with that: "
            "the person decides, in the conversation or on the dashboard.")
-# What git does here is the work of tools/worktree.py: it commits, or it puts aside what is not committed.
-GIT_BY_HAND = ("add", "stage", "commit", "stash", "reset", "merge", "pull", "rebase", "cherry-pick", "revert", "am")
+# What git does here is the work of tools/worktree.py: it commits, puts aside what is not committed, or hides that it has changed.
+GIT_BY_HAND = ("add", "stage", "commit", "stash", "reset", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "update-index")
 SAVE = "`python tools/worktree.py save --project-dir <game> %s -m \"...\"%s`"
 
 
@@ -157,7 +159,7 @@ class Files:
     def __init__(self, found, role, ticket, of_a_ticket, words, guard):
         self.role, self.ticket, self.of_a_ticket, self.words, self.guard = role, ticket, of_a_ticket, words, guard
         self.end, self.count, self.answers, self.writes, self.top = time.process_time() + SECONDS, 0, {}, found.writes, found.top
-        self.gone, self.made = set(), set()
+        self.gone, self.made, self.asks = set(), set(), found.ask
         # the names and endings that the file guard has a rule for: every text in its constants
         self.named = {text.lower() for name, value in vars(guard).items() if name.isupper() for text in (
             value if isinstance(value, tuple) else [value]) if isinstance(text, str)}
@@ -258,7 +260,7 @@ class Files:
 
     def beneath(self, write, top):
         """Judge what lies in a folder that is moved, copied or deleted as a whole."""
-        source = write.source or top
+        source = (write.source or top).rstrip("/") or "/"
         if not self.words.exact(source) or not self.matters(top) or not os.path.isdir(source):
             return None
         whole = set()  # folders of games, and of studios that are not this one, that go along as a whole
@@ -269,18 +271,39 @@ class Files:
             if any(name in files for name in ("project.godot", "game.json")) or "studio.json" in files and here != home or any(
                     below.startswith(w + "/") for w in whole):
                 whole.add(below)
-            folders[:] = [f for f in folders if f not in self.words.SKIPPED]
+                if stopped := self.whole_game(top.rstrip("/") + below, write.kind == "gone"):
+                    return stopped
+            folders[:] = sorted({*folders} - {*self.words.SKIPPED}, key=lambda f: (f == self.guard.COPIES_DIR, f))  # a game before its copies
             for name in files:
                 if self.tired():
                     return None if self.role != "builder" else self.too_many(top)
                 result = self.ask(top.rstrip("/") + below + "/" + name)
-                if result and result[0] in NOT_BY_HAND and below in whole:
+                if result and (result[0] in NOT_BY_HAND or name.lower() in self.guard.PERSONS_PAGES) and below in whole:
                     result = None if self.role != "builder" else self.ask(top.rstrip("/") + below + "/x")
                 if result and result[0] == "C24" and os.path.splitext(name)[1] in (".uid", ".import") and os.path.splitext(name)[0] in files:
                     continue  # it goes with its file, which is judged itself
                 if result:
                     return result
         return None
+
+    def whole_game(self, path, gone):
+        """What stops a command that takes away (gone) a whole game of this studio or a ticket's copy, or that writes another game over one."""
+        p = Path(os.path.realpath(path)) / "game.json"
+        copy = COPY.search(p.as_posix())  # a ticket's copy lies in a folder beside its game
+        if not p.is_file() or copy and not gone:
+            return None
+        import factory_common as fc
+        places = [fc.studio_root() / place for place in ["games", *(game["path"] for game in fc.load_studio_json().get("projects", []))]]
+        if not any(self.guard.depths_of(place.parent if copy else place, p) for place in places) or self.role == "human" and not self.asks(
+                p.parent.as_posix(), "status", "--porcelain", paths=["."]):
+            return None
+        if copy:
+            return ("C12", "C12 worktree isolation (P4): a ticket's copy (%s) is taken away with `python tools/worktree.py remove`, which keeps "
+                    "what is not saved in it." % copy.group().strip("/"), path)
+        return ("C25", "C25 request contract (P1, P6): this would take away a whole game, or write another one over it (%s). The person's own "
+                "words, requests and decisions lie in it, and %s" % (p.parent.name, (
+                    "something in it is not committed. Commit it first, for nothing else brings it back." if self.role == "human" else
+                    "only the conversation with the person may take a game away. If it has to go, say so in your answer, and why.")), path)
 
     def too_many(self, path):
         return ("C5", "C5/C3 test and spec protection (P2, P1): role 'builder' may not run a command that touches more files than can be "
@@ -491,7 +514,9 @@ def judge(found, command, role, ticket, of_a_ticket, agent):
         result = of_git(found, role, ticket)
     if result is None and found.trouble:
         why = found.trouble[0]
-        if role == "builder":
+        if agent and isinstance(found, Unread):
+            result = ("C5", "C5/C3 test and spec protection (P2, P1): %s. So no agent may run this command. Stop and say so." % why, None)
+        elif role == "builder":
             result = ("C5", "C5/C3 test and spec protection (P2, P1): this command could not be read (%s), so nobody can say what it writes, and "
                       "role 'builder' may not run it. Write it more simply, or as several commands." % why, None)
         elif agent and STUDIO_TOOL.search(command):
@@ -519,7 +544,7 @@ def reading(payload):
         # every other tool whose input holds a command starts Bash: Bash itself, Monitor
         return shell_words.read(command, "powershell" if payload.get("tool_name") == "PowerShell" else "bash", cwd)
     except BaseException as e:
-        return Unread("hooks/shell_words.py does not work: %s" % e.__class__.__name__)
+        return Unread("hooks/shell_words.py, which reads commands, does not work (%s)" % e.__class__.__name__)
 
 
 def told(payload):
