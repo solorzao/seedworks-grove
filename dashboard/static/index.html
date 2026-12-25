@@ -1169,6 +1169,8 @@ function playtests(slug) {
   });
 }
 const toPlay = (slug) => playtests(slug).filter(([, rest, built, more]) => !rest.length && (built || !more)).map(([t]) => t);  // when all else of a wish was given up, there is nothing to play
+/* A pick of an experiment is applied by QA alone: numbers in a file, no code and no review (.claude/agents/qa.md, C27). */
+const onlyPicks = (slug, tickets) => has(studio.game, slug) && tickets.length > 0 && tickets.every((id) => studio.game[slug].tickets.list.some((t) => t.id === id && t.kind === "tuning"));
 /* One that is all there is of its wish may be about the game as it was before. */
 const wasBuilt = (slug, tickets) => playtests(slug).every(([t, , built]) => built || !tickets.includes(t.id));
 /* Where something is broken that may hold an item for the person: then what waits is not known in full. */
@@ -1596,7 +1598,7 @@ const COMMANDS = {
   judge: (slug, tickets) => ["Play it", (wasBuilt(slug, tickets) ? "This is built. " : "") + "No program can say whether it is what you wanted. Claude Code starts the game for you and writes down what you say about it.", COMMANDS.play(slug)[2]],
   "go-on": (slug, tickets) => ["Go on with the work", "It looks how far the work got, and takes the next step with a fresh agent. Do this only when no other window of Claude Code is at work on these tickets: two at the same ticket are in each other's way.",
     COMMANDS.build(slug, tickets)[2]],
-  build: (slug, tickets) => ["Get it built", "Each ticket gets its tests, its code, a review and a last look before it goes into the game. You are not asked in between. You hear when it is done, or when something is in the way that only you can decide.",
+  build: (slug, tickets) => ["Get it built", (onlyPicks(slug, tickets || []) ? "The numbers that you picked are put into the game, and then it is checked." : "Each ticket gets its tests, its code, a review and a last look before it goes into the game.") + " You are not asked in between. You hear when it is done, or when something is in the way that only you can decide.",
     withFolder("/build", slug, (tickets || []).join(" "))],
   unblock: (slug, tickets) => ["See what is in the way", "Claude Code tells you what is in the way. When it has your answer, the work goes on.", COMMANDS.build(slug, tickets)[2]],
   checks: (slug) => {
@@ -2194,7 +2196,7 @@ function became({ key, slug, w, id = w && w.id, tickets }) {
     const blocked = key.startsWith("blocked/"), play = key.startsWith("play/");
     const unread = () => play && playtests(slug).some(([t, rest]) => tickets.includes(t.id) && rest.some((x) => !x.stage));  // another ticket of the same wish cannot be read
     return s && !play && underWay(slug) ? { head: "Claude Code is at work on this game now" } : !s || tickets.some(hurt) || unread() ? { lost: true }
-      : { head: blocked ? "Nothing is blocked any more" : play ? "This does not wait to be played any more" : tickets.length === 1 ? "This ticket does not wait any more" : "These tickets do not wait any more" };
+      : { head: blocked ? "Nothing is blocked any more" : play ? "This does not wait to be played any more" : "Nothing here waits to be built any more" };  // the card may show more tickets than were left at the last look
   }
   if (w && w.kind === "gate") {
     const g = s && s.gates.stages[w.id], n = stageNumber(w.id), did = g && { approved: "approved stage " + n, rejected: "sent back stage " + n, killed: "stopped the game" }[g.state];
@@ -2382,7 +2384,9 @@ function opening(text, most) {
   return out;
 }
 const NEXT_BUTTON = { "work finished": ["Say if it is done", "finished"], "in progress": ["Carry on", "carry"] };
-const LEFT_TO_DO = ["not started", "in progress", "work finished"];  // as in the skill walk-the-map, "The end of a stage"
+/* With such a part in it a stage has not got all it needs, also when nobody has said yet whether the game needs that part. The
+   skill walk-the-map names the gate a little earlier, but beside the next part: here that is the pale line below the card. */
+const LEFT_TO_DO = ["decide later", "not started", "in progress", "work finished"];
 /* What the page suggests for the game that is chosen, or nothing: then it is damaged, or what is done and what is not cannot
    be told because a ticket or a request cannot be read, and that stands on the path; or
    its gate waits, and that does too; or somebody is at work who may be writing the plan, or the brief for the gate, and
@@ -2414,7 +2418,7 @@ function nextStep() {
 /* It suggests, and does not ask: so it stands behind what waits, folded, and is open only when nothing does. */
 section("next", () => {
   const s = state(), g = game(), step = nextStep(), gate = step && step.on && !untouched(s) && !underWay(g.slug) && s.gates.stages[s.stage_now];  // beside a part of the map: every other step is about a gate, or comes long before one
-  return step && { g: g && [g.slug, g.title, g.folder], size: sizeOf(g), step: [step.lead, step.what, step.why, step.more ? asText(step.more) : "", step.acts.map((a) => a.textContent)], open: open === "next", after: stops().length > 0 || !!just || away(),
+  return step && { g: g && [g.slug, g.title, g.folder], size: sizeOf(g), step: [step.lead, step.what, step.why, step.more ? asText(step.more) : "", step.acts.map((a) => [a.textContent, a.className])], open: open === "next", after: stops().length > 0 || !!just || away(),
     later: gate && gate.state !== "waiting" && s.stage_now, stages: g ? null : studio.stages };
 }, ({ g, open, after, later, stages }) => {
   const [slug, title] = g || [], step = nextStep(), top = heading("next", after ? "If you want to go on" : "Your next step");
@@ -2470,7 +2474,7 @@ function fronts(slug) {
   const tickets = s.tickets.list.length - putAside(s).length, blocked = blockedIn(slug).length, plans = plansIn(slug).length, left = leftIn(slug).length, v = s.checks.verdict === "PASS" && s.checks.controls.some((c) => outOfDate(s, c)) ? "OLD" : s.checks.verdict, bugs = s.checks.bugs ? plural(s.checks.bugs, "open bug").replaceAll(" ", "\u00a0") : "";  // stays in one piece at the end of a line
   front("stages", mine("gate") ? "Gate for you" : "", s.stopped ? "Stopped" : s.stage_now ? stageNumber(s.stage_now) + " of 4" : "All approved");
   front("map", "", needed.length ? needed.filter(settled).length + " of " + plural(needed.length, "needed part") + " done" : "Nothing decided yet");
-  front("work", "", busy.length ? (busy.length > 1 ? busy.length + " " + callEach(busy) + "s" : roleOf(busy[0]) ? nameOf(busy[0].role) : "An agent") + " at work" : goingOn(slug) ? "Claude Code at work" : tickets ? (s.tickets.by_stage.done || 0) + " of " + tickets + " done" + (blocked ? ", " + blocked + " blocked" : "") : "No tickets yet", underWay(slug) ? "on" : "");
+  front("work", "", busy.length ? (busy.length > 1 ? busy.length + " " + callEach(busy) + "s" : roleOf(busy[0]) ? nameOf(busy[0].role) : "An agent") + " at work" : goingOn(slug) ? "Claude Code at work" : tickets ? (s.tickets.by_stage.done || 0) + " of " + tickets + " done" + (blocked ? ", " + blocked + " blocked" : "") : s.tickets.list.length ? "All put aside" : "No tickets yet", underWay(slug) ? "on" : "");
   front("requests", mine("request") ? mine("request") + " for you" : "", s.requests.list.length ? String(s.requests.list.length) : "None yet");
   front("experiments", mine("experiment") ? mine("experiment") + " for you" : plans ? (plans === 1 ? "A plan" : plans + " plans") + " for you" : left ? left + " did not run" : "", s.experiments.list.length ? String(s.experiments.list.length) : "None yet");
   front("health", "", (v === "FAIL" ? "Something failed" : { PASS: "All passed", OLD: "Out of date", INCOMPLETE: "Not all checked" }[v] || "Not checked on this computer") + (bugs ? ", " + bugs : ""), v === "FAIL" ? "bad" : "");

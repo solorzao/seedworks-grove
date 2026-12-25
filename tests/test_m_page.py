@@ -579,7 +579,7 @@ class TestPageFile(unittest.TestCase):
 
     def test_a_yes_to_a_request_leads_on_to_the_builder(self):
         # every ticket has its name in it, however many they are: else /build looks for some itself, and leaves out what it is not sure of
-        self.assertRegex(self.page, r'\n  build: \(slug, tickets\) => \["[^"]+", "[^"]+",\n    withFolder\("/build", slug, \(tickets \|\| \[\]\)\.join\(" "\)\)\],\n')
+        self.assertRegex(self.page, r'\n  build: \(slug, tickets\) => \["[^"]+", \(onlyPicks.+?\) \+ "[^"]+",\n    withFolder\("/build", slug, \(tickets \|\| \[\]\)\.join\(" "\)\)\],\n')
         self.assertIn("match(/\\bT-\\d", self.page.split("\nconst madeOf = ")[1].split("\n")[0])  # out of the tool's words only the numbers: the command is there to be pasted
         build = (PAGE.parents[2] / ".claude" / "commands" / "build.md").read_text(encoding="utf-8")
         for agent in ("tech-lead", "builder"):  # it takes tickets in backlog too
@@ -712,13 +712,29 @@ class TestPageFile(unittest.TestCase):
     def test_one_is_not_spoken_of_as_several(self):
         for name, words in (("goOn", 'mayNot(slug, one ? "this ticket" : "these tickets")'), ("goOn", '(one ? "it." : "them.")'),
                             ("buildCard", 'mayNot(slug, one ? "this one" : "these")'), ("buildCard", '(one ? "This ticket waits" : "These tickets wait") + " until you say so."'),
-                            ("became", 'tickets.length === 1 ? "This ticket does not wait any more" : "These tickets do not wait any more"'),
+                            ("became", '"Nothing here waits to be built any more"'),  # the card may show two, and one was left when somebody last looked
                             ("blockedStop", '"If you do not want " + (list.length === 1 ? "it" : "one of them") + " any more, '), ("standing", '", and something for you may be in there."'),
                             ("hint", 'hurt.names.length > 1 || hurt.names[0].endsWith("s") ? " are damaged" : " is damaged"')):  # "Its numbers" is one name
             self.assertIn(words, self.made(name))
         # a title holds commas, so something else stands between two of them
         for name, several in (("blockedStop", 'text: rows.map((r) => r[1]).join("; ")'), ("playStop", 'text: [...asks, ...titles].join("; ")'), ("buildStop", '[...asks, ...titles].join("; ")')):
             self.assertIn(several, self.made(name))
+
+    def test_a_pick_is_not_called_code_with_a_review(self):
+        """The ticket of a picked version has no builder and no review: QA puts its numbers into the game (.claude/agents/qa.md).
+        The page promised tests, code, a review and a last look for it."""
+        self.assertRegex(self.page, r'\nconst onlyPicks = .+ => .+ && tickets\.length > 0 && tickets\.every\(.+ && t\.kind === "tuning"\)\);\n')
+        self.assertIn('\n  build: (slug, tickets) => ["Get it built", (onlyPicks(slug, tickets || []) ? "The numbers that you picked are put into the game, and then it is checked." : "Each ticket gets its tests, its code, a review', self.page)
+        self.assertIn("It needs no test from you, no builder and no copy", (PAGE.parents[2] / ".claude" / "agents" / "qa.md").read_text(encoding="utf-8"))
+
+    def test_a_game_whose_tickets_are_all_put_aside_had_some(self):
+        """The row said "No tickets yet", and its drawer "1 ticket, 1 of them put aside"."""
+        self.assertIn(' : s.tickets.list.length ? "All put aside" : "No tickets yet", ', self.made("fronts"))
+
+    def test_the_button_of_the_next_step_is_drawn_anew_when_it_may_be_pressed(self):
+        """It is white while somebody is at work. They were done, the words of the card stayed the same, and so it stayed white."""
+        self.assertIn('? "btn" : "btn go";', self.made("nextStep"))
+        self.assertIn("step.acts.map((a) => [a.textContent, a.className])", self.section("next"))
 
     def test_a_stopped_game_asks_for_nothing(self):
         for name in ("unstarted", "plansIn", "playtests"):
@@ -944,11 +960,25 @@ class TestPageFile(unittest.TestCase):
         # and above the plan nobody reads "Your first step": a game with a gate that was decided is not untouched
         self.assertRegex(self.page, r"\nconst untouched = .+ && Object\.values\(s\.gates\.stages\)\.every\(\(g\) => !g\.ts\);\n")
 
-    def test_a_stage_has_all_it_needs_by_the_rule_of_the_map(self):
+    def test_a_stage_has_all_it_needs_only_when_all_of_its_parts_are_settled(self):
+        """After the first of the five questions of stage 1 the page said "Stage 1 has all it needs" and sent the person to the
+        gate. The other four were still to be decided, and nobody had asked them. The page before it led on to the second one."""
         left = json.loads(re.search(r"\nconst LEFT_TO_DO = (\[.+?\]);", self.page).group(1))
-        self.assertEqual(left, [s for s in map_schema.STATES if s not in (map_schema.DECIDE_LATER, map_schema.NOT_NEEDED, map_schema.DONE)])
-        skill = " ".join((PAGE.parents[2] / ".claude" / "skills" / "walk-the-map" / "SKILL.md").read_text(encoding="utf-8").split())
-        self.assertIn("at least one of its parts is `%s` and none is `%s`, `%s` or `%s`." % (map_schema.DONE, *left), skill)
+        self.assertEqual(left, list(map_schema.OPEN_STATES))  # the parts from which the map takes the next one
+        catalog, problems = map_schema.read_map()
+        self.assertEqual(problems, [])
+
+        def has_all(stage, **marks):
+            """The rule of the page, for a game with these marks: yes, no, or done."""
+            parts = {part: {"needed": "yes" if mark == "done" else mark, "reason": "", "done": {"stage": stage} if mark == "done" else None} for part, mark in marks.items()}
+            mine = [row["state"] for row in map_schema.rows(catalog, {"parts": parts}, {}, {}) if row["stage"] == stage]
+            return map_schema.DONE in mine and not any(state in left for state in mine)
+        for stage in map_schema.STAGES:
+            parts = [part["id"] for part in catalog["parts"] if part["stage"] == stage]
+            self.assertEqual([has_all(stage, **dict.fromkeys(parts[:n], "done")) for n in range(len(parts) + 1)], [False] * len(parts) + [True])
+            self.assertTrue(has_all(stage, **dict(dict.fromkeys(parts, "no"), **{parts[0]: "done"})))  # what a game does not need holds nothing up
+        # and until then the gate can be asked for below the part that is suggested
+        self.assertIn('later: gate && gate.state !== "waiting" && s.stage_now', self.section("next"))
 
     def test_only_what_the_log_has_under_the_persons_name_is_called_theirs(self):
         self.assertIn('return by === "human" ? ["You " + words] : ["The log says ", own(nameOf(by)), " " + words + ", not you"];', self.page)
