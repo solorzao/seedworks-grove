@@ -157,7 +157,7 @@ class KeptTicketTests(Base):
         self.assertEqual(self.call("Write", self.two + "/games/pong/World.cs", cwd=self.one), mine)  # it began in the folder of another one
         written = (self.kept / "a1").read_bytes()
         self.assertEqual(json.loads(written), {"role": "builder", "ticket": "T-0002", "project": "pong"})
-        for tool, what in (("Read", self.one + "/a.cs"), ("Grep", self.one), ("Glob", self.other), ("Bash", "ls"), ("Bash", "cat %s/a.cs" % self.one),
+        for tool, what in (("Read", self.one + "/a.cs"), ("Grep", self.one), ("Glob", self.other), ("Bash", "ls"), ("Bash", "cat '%s/a.cs'" % self.one),
                            ("Bash", "python tools/ticket.py move --project-dir games/pong T-0001 review"), ("Edit", self.one + "/b.cs"),
                            ("Write", self.other + "/games/tetris/b.cs"), ("Write", str(self.root / "games" / "pong" / "a.cs"))):
             with self.subTest(tool=tool, what=what):
@@ -168,11 +168,11 @@ class KeptTicketTests(Base):
     def test_it_keeps_the_ticket_for_which_it_first_runs_a_tool(self):
         (Path(self.two) / "games" / "pong" / "game.json").write_text("{", encoding="utf-8")  # a builder may write it: the folder tells the game
         for n, command in enumerate((
-                "cd %s/games/pong && python %s/tools/ticket.py move --project-dir . T-0002 building" % (self.two, self.root),
+                "cd '%s/games/pong' && python '%s/tools/ticket.py' move --project-dir . T-0002 building" % (self.two, self.root),
                 "python tools/ticket.py move --project-dir games/pong T-0002 building",
                 "python3 ./tools/worktree.py save --project-dir=games/pong T-0002 -m 'not T-0001'",
-                "cd %s && python tools/ticket.py --as builder/T-0001 move T-0002 building --project-dir games/pong" % self.root,
-                "STUDIO_PROJECT=pong python %s/tools/worktree.py save --project-dir '%s/games/pong' -m \"T-0001\" T-0002; ls" % (REPO, self.root),
+                "cd '%s' && python tools/ticket.py --as builder/T-0001 move T-0002 building --project-dir games/pong" % self.root,
+                "STUDIO_PROJECT=pong python '%s/tools/worktree.py' save --project-dir '%s/games/pong' -m \"T-0001\" T-0002; ls" % (REPO, self.root),
                 "git status # T-0001\npython tools/ticket.py list --project-dir games/pong && python tools/ticket.py move --project-dir games/pong T-0002 qa",
                 # what the shell guard sees counts, however it is written: there was a second reader here, which saw less
                 "if ! python tools/worktree.py save --project-dir games/pong T-0002 -m T-0001; then echo no; fi",
@@ -180,7 +180,7 @@ class KeptTicketTests(Base):
                 "G=games/pong; for t in T-0002; do python tools/ticket.py move --project-dir $G $t building; done",
                 "cd games/pong && python ../../tools/ticket.py move --project-dir . T-0077 qa; python ../../tools/ticket.py move --project-dir . T-0002 qa")):
             with self.subTest(command):
-                for what in (command, "ls", "cat %s/a.cs" % self.one):
+                for what in (command, "ls", "cat '%s/a.cs'" % self.one):
                     self.assertEqual(self.call(what=what, agent_id="b%d" % n), ("builder", "T-0002", "pong"))
 
     def test_a_call_that_was_refused_or_failed_binds_nothing(self):
@@ -199,7 +199,7 @@ class KeptTicketTests(Base):
     def test_what_it_only_reads_or_names_binds_nothing(self):
         for n, (tool, what, ticket) in enumerate((
                 ("Read", self.one + "/a.cs", "T-0001"), ("Grep", self.one, "T-0001"), ("Glob", self.one, "T-0001"),
-                ("Bash", "git -C %s log" % self.one, "T-0001"), ("Bash", "cp %s/a.cs ." % self.one, "T-0001"),
+                ("Bash", "git -C '%s' log" % self.one, "T-0001"), ("Bash", "cp '%s/a.cs' ." % self.one, "T-0001"),
                 ("Bash", "dotnet build # .worktrees/pong-T-9999", "T-9999"),
                 ("Bash", "python tools/ticket.py move --project-dir games/pong T-0077 building", "T-0077"),  # there is no such ticket
                 ("Bash", "cd games/pong; python ../../tools/ticket.py move T-0001 building; ls", "T-0001"),  # the tool wants --project-dir

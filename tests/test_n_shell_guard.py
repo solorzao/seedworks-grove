@@ -1376,8 +1376,8 @@ class HookTests(ShellCase):
         pong = self.real.as_posix()
         for command, wanted in (("python tools/ticket.py move --project-dir games/pong T-0001 qa", [(pong, "T-0001")]),
                                 ("cd games/pong && python ../../tools/worktree.py save --project-dir=. -m T-0009 T-0001 | tail -3", [(pong, "T-0001")]),
-                                ("python tools/worktree.py land T-0001 --project %s; python tools/ticket.py move --project-dir /x T-0002 qa" % pong,
-                                 [(pong, "T-0001"), ("/x", "T-0002")]),
+                                ("python tools/worktree.py land T-0001 --project '%s'; python tools/ticket.py move --project-dir /nowhere T-0002 qa" % pong,
+                                 [(pong, "T-0001"), ("/nowhere", "T-0002")]),
                                 ("cd games/pong; python ../../tools/ticket.py move T-0001 qa", [("", "T-0001")]),
                                 ("python tools/ticket.py new --project-dir games/pong --title T-0001 --spec-ref T-0001; python tools/ticket.py list", []),
                                 ("python tools/checks.py T-0001; echo python tools/ticket.py move T-0001 qa; git log --grep 'python tools/ticket.py "
@@ -1613,7 +1613,7 @@ class GitTests(ShellCase):
             "git checkout -- .", "git checkout -- log", "git restore .", "git checkout -f", "git checkout-index -f -a",
             "git read-tree -u --reset HEAD", "git switch -f main", "git switch --discard-changes main")))
         self.expect(*(("person", "studio", command, "through") for command in (
-            "git switch main", "git read-tree --reset HEAD", "git checkout-index -f -a --prefix=%s/" % self.out.as_posix(),
+            "git switch main", "git read-tree --reset HEAD", "git checkout-index -f -a --prefix='%s/'" % self.out.as_posix(),
             "git checkout-index -f game.json")))
         self.expect(*((who, "studio", command, "through") for who in ("person", "helper") for command in (
             "git stash push -- games/pong", "git checkout -- games/pong", "git restore games", "git stash list", "git reset -q",
@@ -1643,7 +1643,8 @@ class GitTests(ShellCase):
         own, trial = self.root / "games" / "own", self.out / "try"
         for place in (own, trial):
             shutil.copytree(self.real, place)
-        for args in (("init", "-q"), ("add", "-A"), ("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "all")):
+        for args in (("init", "-q"), ("config", "user.name", "test"), ("config", "user.email", "test@example.invalid"), ("add", "-A"),
+                     ("commit", "-qm", "all", "--no-gpg-sign")):
             self.git(*args, cwd=own)
         for game, control, commands in ((self.real, "C25", ("rm -rf games/pong", "rm -rf games/pong/", "mv games/pong games/old", "rm -rf games",
                                                             "cp -r '%s/.' games/pong/" % trial.as_posix())),
