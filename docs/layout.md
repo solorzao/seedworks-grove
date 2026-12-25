@@ -1,7 +1,7 @@
 # Layout
 
 Where everything is, what the event log holds, and how a ticket lives. Hooks, tools and agents go by
-this page, and `tests/test_n_documents.py` holds it against the code.
+this page, and `tests/test_n_documents.py` holds its names, lists and commands against the code.
 
 What each control does is in `CONTROLS.md`. What differs from Seedworks Studio is in
 `docs/engine-seams.md`.
@@ -95,6 +95,7 @@ tools/
   studio_view.py             everything the dashboard shows, read from the games and the log; writes nothing
   demo_studio.py             makes a pretend studio, to look at the dashboard
   demo_events.py             writes pretend events
+  cloud_setup.sh             gives a computer in the cloud .NET and Godot. A person pastes it there (README.md)
 ```
 
 These are made while the studio runs and are not in git:
@@ -105,7 +106,9 @@ These are made while the studio runs and are not in git:
 | `.studio/kept.jsonl` | every line of `log/events.jsonl` once more: git can put that file back, and no decision may be lost by it (C16) |
 | `.studio/agents/<agent id>` | the role, the ticket and the game of one agent, written once (C12, C14) |
 | `.studio/sessions/<session id>` | an empty file, renewed at every shell command: the hooks run in this session of Claude Code (C12) |
-| `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again |
+| `.studio/stops/<slug>-T-0001-<limit>` | an empty file: this ticket was stopped at this limit of tool calls. Of two stops at the same moment only one is written down as the first (C14) |
+| `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. One that was taken away while a program had a file of it open is called `.gone-` and a number, and goes with the next one |
+| `games/.worktrees/<slug>-T-0001/.studio/landing/` | what the ticket is about to bring in, while `land` runs the checks on it (C12) |
 
 ## A game
 
@@ -123,7 +126,7 @@ Assets/
   Tests/                     BootTest.cs, the test that starts the game in Godot (C8)
 SimTests/                    the tests of the rules. They run with dotnet alone (C8, C9)
 tests/                       recorded games (tapes) and the result each must give (C9)
-docs/                        concept, design, spec, direction, kill criteria. The person's
+docs/                        concept, design, direction, kill criteria: the person's. spec: the tech lead's
 tickets/                     T-0001.md and so on (C1)
 requests/                    R-0001.json and so on (C25)
 experiments/                 E-0001.json and so on (C27)
@@ -136,6 +139,7 @@ A tool adds these when they are needed:
 |-------|------------|------------|
 | `<game>/game-map.json` | `tools/new_game.py`, `tools/game_map.py` | which parts of `catalog/game-map.json` this game needs, why not, and what is done |
 | `<game>/Assets/tuning.json` | `tools/experiment.py` (`apply`) | the numbers the game plays with. Without it: the defaults in the rules |
+| `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
 | `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json` |
 | `<game>/.godot/` | Godot | its cache and the built game. Not in git |
@@ -143,8 +147,8 @@ A tool adds these when they are needed:
 The folders that are not the game hold an empty `.gdignore`, so that Godot leaves them alone.
 A file whose name ends in `.lock` is there while a tool is at work. One that was left behind does no harm.
 
-A game may also lie outside the studio (`tools/new_game.py --dest`). Then it has a git repository of its
-own, `studio.json` lists its full path, and its tickets' copies lie beside it.
+A game may also lie outside the studio (`tools/new_game.py --dest`). Then it needs a git repository of its own, and
+the tool prints the line that makes one. `studio.json` lists its full path, and its tickets' copies lie beside it.
 
 ## The checks
 
@@ -153,8 +157,8 @@ python tools/checks.py <game> [--controls C7,C8,C9,C25,C27,C28] [--godot] [--all
 ```
 
 Without `--controls` all of them run: C7 static gate, C8 boot smoke, C9 determinism, C25 request
-contract, C27 experiment contract, C28 map contract. `--godot` lets C8 also start the game in Godot,
-without a window.
+contract, C27 experiment contract, C28 map contract. Only with `--godot` does C8 also start the game in Godot,
+without a window. Then `GODOT_BIN` has to be set, or C8 is skipped.
 
 The last line is `RESULT: PASS`, `RESULT: INCOMPLETE (skipped: ...)` or `RESULT: FAIL (...)`. Only the first
 one ends with exit code 0. `--allow-skips` lets an incomplete run end with 0 too; the line still says
@@ -163,10 +167,10 @@ INCOMPLETE.
 ## The event log
 
 Two files, one story. `log/events.jsonl` keeps what was decided and done and is in git: in the cloud the
-machine is thrown away. `.studio/trace.jsonl` holds what can be measured again and is not kept. Both are
-read as one, in the order of time, by `read_log` in `tools/studio_events.py`. Nobody edits either file (C16).
-`.studio/kept.jsonl` holds the lines of the first one once more, on this machine, and what git took out of the
-first comes back from there. A line that has to go for good has to go from both.
+machine is thrown away. `.studio/trace.jsonl` holds what can be measured again and is not kept. Every program
+writes them through `write_event` in `tools/factory_common.py`, and `read_log` there reads both as one, in the order of
+time. Nobody edits either file (C16). `.studio/kept.jsonl` holds the lines of the first one once more, on this machine, and
+what git took out of the first comes back from there. A line that has to go for good has to go from both.
 
 One JSON object per line:
 
@@ -224,8 +228,8 @@ mark in a game that has no `game-map.json`).
 
 The types without a tool of their own are written with
 `python tools/studio_events.py emit --type <type> --summary "..." --project <slug>`. It refuses `project.created`, a gate
-without a game, and a decision at a gate that is not the person's (C19). An agent is the actor of what it writes,
-whatever `--actor` says.
+without a game or a name that it knows, and a decision at a gate that is not the person's (C19). An agent is the actor
+of what it writes, whatever `--actor` says.
 
 ### Not kept, in `.studio/trace.jsonl`
 
@@ -235,16 +239,17 @@ whatever `--actor` says.
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `check.run` | `tools/checks.py`, `.claude/commands/verify-template.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
-| `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id` |
+| `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `tools/studio_events.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id` |
 
 A `blocked` event also carries `data.studio_role` when `STUDIO_ROLE` was set to something that is no role.
 
 ### What is worked out from it
 
 `python tools/studio_events.py state` prints the state that the log gives: tickets, gates, checks, open bugs,
-who waits for the person. A ticket's title and stage come from its file, and at a gate only the person's
-decision counts. The dashboard reads more, also the games' own files (`tools/studio_view.py`), and `data.run`
-tells it which checks belong together.
+what waits for the person. A ticket's title and stage come from its file, and at a gate only the person's
+decision counts. `incomplete` names the games of which this computer has not seen every check and every agent. The
+dashboard reads more, also the games' own files (`tools/studio_view.py`), and `data.run` tells it which checks belong
+together.
 
 | Route of `dashboard/server.py` | What it does |
 |------|------|
@@ -275,8 +280,9 @@ for the pick of an experiment.
 ticket only to `building`, `review` and `blocked` (C12).
 
 `land` lets one ticket in at a time. It judges every commit once more by the role that saved it (C3, C5),
-brings the newest state of the game into the copy, runs the checks on exactly what will land (C7 to C9 and
-the rest), and only then moves the game forward, sets the ticket to `done` and takes the copy away. Where
+brings the newest state of the game into the copy, runs every check on exactly what will land,
+and only then moves the game forward, sets the ticket to `done` and takes the copy away. `verify` and `land` stop while
+the studio itself, or the tests or the code of the game itself, hold a change that is not committed (C3). Where
 the ticket and the game changed the same lines it stops, and nothing has changed: `update` marks the places
 in the copy, and after they are solved and saved QA looks again. `update --put-back` takes the marks away
 again. Without `GODOT_BIN` a ticket lands only with `--without-godot`, and the log says so.
@@ -303,7 +309,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 
 | Name | Who sets it | What it does |
 |------|-------------|--------------|
-| `GODOT_BIN` | you, once | the path of Godot's .NET build. On Windows the file whose name ends in `_console.exe` |
+| `GODOT_BIN` | you, once, on your computer and for the cloud | the path of Godot's .NET build. On Windows the file whose name ends in `_console.exe` |
 | `STUDIO_ROLE` | nobody, as a rule. The guards know an agent by its name | holds a whole session to one role. A word that is no role counts as `builder` |
 | `STUDIO_TICKET` | with `STUDIO_ROLE` | the ticket this session works on |
 | `STUDIO_PROJECT` | nobody, as a rule | the slug that events are written under, in place of the one in `game.json` |
@@ -311,7 +317,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `STUDIO_EVENTS` | tests, and the pretend studio | the file of the kept log. Without `STUDIO_TRACE` it takes both logs |
 | `STUDIO_TRACE` | tests, and the pretend studio | the file of the trace |
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
-| `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19) |
+| `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19). `dashboard/server.py` keeps them from the tools that it starts: a click is the person's |
 | `CLAUDE_CODE_REMOTE` | Claude Code | `true` in the cloud: there is no screen, and what is not pushed is lost |
 | `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet. Python 3.11 does not know it |
 

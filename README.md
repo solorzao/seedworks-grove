@@ -11,61 +11,92 @@ You do not have to know how to program. When a word is new to you, ask Claude.
 The studio is not finished.
 
 **Here:** a small Pong that runs in Godot 4.8.0 and is the start of every new game; the checks; the guards
-that keep the agents to the rules; tickets, six agents and the four gates; requests, experiments and
-the map of what a game needs; the dashboard.
+that keep the agents to the rules; tickets, six agents and the four gates, at which you decide whether a
+game goes on; requests, experiments and the map of what a game needs; the dashboard.
 
 **Not here yet:** a game that was built with it from the idea to the end. A finished program to give to
 somebody else: today you play a game from this folder. The last look of the dashboard: three drafts of
 the page wait for your choice. And nobody has played on Windows yet. The studio was built on Linux. After a
-change GitHub runs its tests and the checks of Pong on a Windows machine, without a window. At the first run
-Pong passed them all, and 339 of 340 tests passed. The tab Actions of the repository says how the last run went.
+change GitHub runs its tests and the checks of Pong on a Windows machine, without a window. The tab Actions of the
+repository says how the last run went.
 
 ## What you need
 
-- [Claude Code](https://claude.com/claude-code)
-- git 2.38 or newer
-- Python 3.11 or newer, as `python`
-- the .NET 10 SDK
-- Godot 4.8.0, the **.NET** build. Unpack it anywhere and keep the folder together
+Five programs:
+
+| Program | What it is for | Where it is | See that it is there |
+|---------|----------------|-------------|----------------------|
+| Claude Code | the agents work in it | [claude.com](https://claude.com/claude-code) | `claude --version` says 2.1.358 or more |
+| git | keeps every state of the studio and of your games | [git-scm.com](https://git-scm.com/downloads/win) | `git --version` says 2.38 or more |
+| Python | runs the tools and the guards of the studio | [python.org](https://www.python.org/downloads/). When the installer offers "Add python.exe to PATH", tick it | `python --version` says 3.11 or more |
+| the .NET 10 SDK | builds the code of a game | [microsoft.com](https://dotnet.microsoft.com/download/dotnet/10.0). Take the SDK, not the runtime | `dotnet --version` says a number that begins with 10 |
+| Godot 4.8.0, the .NET build | runs a game | [this file](https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_mono_win64.zip). Unpack it to `C:\Godot` and keep the folder together | step 3 below says so |
+
+It has to be exactly this Godot: with a newer one the checks say FAIL.
+
+Such lines are typed in PowerShell. Press the Windows key, type `PowerShell`, press Enter. Copy a line into the
+window that opens, and press Enter.
 
 ## Start on your own computer
 
-In PowerShell:
+**1. Once on a computer.** Put in your own name and e-mail address: git writes them into every state that it keeps,
+and without them it keeps none. The third line says where Godot is. If yours is somewhere else, change it, and take
+the file whose name ends in `_console.exe`.
 
 ```powershell
-git clone <address of this repository>
-cd seedworks-grove
-$env:GODOT_BIN = "C:\Godot\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe"
-setx GODOT_BIN $env:GODOT_BIN
-claude
+git config --global user.name "Your Name"
+git config --global user.email "you@example.com"
+setx GODOT_BIN "C:\Godot\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe"
 ```
 
-`GODOT_BIN` is the path of Godot on your computer. Take the file whose name ends in `_console.exe`.
-Next time the second and the last line are enough. Always start `claude` in this folder: the guards only
-run there. Claude Code asks once whether you trust the folder. Say yes, or the studio's settings do not count.
+Then close the window and open a new one. Only a new one knows where Godot is.
 
-To see that everything is in place:
+**2. Get the studio.** The page of this repository on GitHub has a green button, Code, with an address behind it.
+Type `git clone`, a blank and that address. Then go into the folder:
+
+```powershell
+cd seedworks-grove
+```
+
+**3. See that everything is in place:**
 
 ```powershell
 python tools/checks.py templates/godot-game --godot
 ```
 
-The last line must say `RESULT: PASS`. INCOMPLETE means that something is missing, and the lines above it say what.
+The last line must say `RESULT: PASS`. INCOMPLETE means that a program is missing, FAIL that something is not as it
+should be. The lines above it say what.
+
+**4. Start Claude Code**, in this folder and only here: the guards run nowhere else.
+
+```powershell
+claude
+```
+
+It asks once whether you trust the folder. Say yes, or the studio's settings do not count. The next time open
+PowerShell, type `cd seedworks-grove`, then `claude`.
 
 ## Start in the cloud
 
-Start a session with **this one repository and no other**, and do not add one later. If a second one is
-listed, take it out first.
+At [claude.ai/code](https://claude.ai/code) Claude Code works on a computer that is not yours, and that is thrown away
+afterwards.
 
-Why: the guards are small programs in this repository. Claude Code runs them before an agent changes a
-file, and in the cloud it does so only for a session's one repository. With a second one they stay away
-without a word, and nothing would keep an agent from changing its own tests. When a session begins like
-that, the studio notices, builds nothing and writes down no decision. When you add one later, it notices a few
-minutes late.
+**1. Once.** That computer begins empty. In the settings of the environment that you choose for the session, paste the
+whole text of [`tools/cloud_setup.sh`](tools/cloud_setup.sh) as the setup script, and give it this variable. The
+sessions that you start from then on have .NET and Godot.
 
-The machine in the cloud needs .NET 10, Godot and `GODOT_BIN` as well; the setup script of the environment that
-you choose has to install them. It has no screen: the agents build and test there, and you play on your own
-computer. Say "I want to play", and Claude gives you the lines to type there.
+```
+GODOT_BIN=/opt/godot/Godot_v4.8-stable_mono_linux_x86_64/Godot_v4.8-stable_mono_linux.x86_64
+```
+
+**2. Start the session with this one repository and no other**, and do not add one later. The guards are small
+programs in this repository. Claude Code runs them before an agent changes a file, and in the cloud only for a
+session's one repository. With a second one they stay away without a word. The studio notices, builds nothing and
+writes down no decision; when you add one later, it notices a few minutes late.
+
+**3. Bring the work home.** What was not pushed, that is sent to GitHub, is lost with that computer. Say yes when
+Claude asks whether to push. There is no screen either: say "I want to play", and Claude gives you the lines
+that fetch the work to your own computer and open the game there.
 
 ## How a game comes to be
 
@@ -75,35 +106,38 @@ a guard stops an agent that tries.
 | Step | What happens |
 |------|--------------|
 | `/new-game` | makes `games/<name>` with a playable Pong in it, and a map of what a small game needs |
-| Your idea | you say what the game is, in your own words (`docs/concept.md`). Write it yourself, or type `/map`: Claude asks you and puts in what you said, word for word. The designer asks questions and writes none of it for you |
-| `/gate concept` | asks which parts of the map your game needs, then shows you a short brief. **You say: approve, reject or stop** |
-| Plan | the tech lead turns the design into numbered rules and small tickets |
-| `/build` | takes a ticket from beginning to end: QA writes tests that fail, the builder makes them pass, a reviewer reads the change, QA looks again, every check runs, and only then the game changes. You are not asked in between |
-| `/playtest` | **you play** and say what felt good, bad or confusing |
-| `/gate slice` | the first piece that can be played from start to end. **You decide** |
+| Your idea | you write it down in your own words, in three files in `games/<name>/docs/`: `concept.md` says what the game is, `design.md` how it plays, `kill-criteria.md` what would make you stop. Or type `/map`: Claude asks you and puts in what you said, word for word. The designer asks questions and writes none of it for you |
+| `/gate concept` | asks which parts of the map your game needs, then shows you a short brief. **You say: approve, reject (not done yet) or kill (the game stops, and nothing is deleted)** |
+| The plan | Claude offers it once you have approved the concept. The tech lead turns the design into numbered rules, and those into tickets: small pieces of work. **You read them and say yes, or what to change** |
+| `/build games/<name>` | takes every ticket that is ready from beginning to end, or one, with `T-0001` behind it. QA, the agent for the tests, writes tests that fail, the builder makes them pass, a reviewer reads the change, QA looks again, every check runs, and only then the game changes. You are not asked in between |
+| `/playtest games/<name>` | **you play** and say what felt good, bad or confusing |
+| `/gate slice` | the first piece that can be played from start to end. **You decide** as before |
 | `/request the ball looks like a sticker` | asks a few plain questions, says what could be done and what it costs. **You say yes or no** |
-| `/experiment rallies end too fast` | plays a few sets of numbers against each other. You play up to three. **You pick one, or none** |
+| `/experiment rallies end too fast` | suggests a few sets of numbers to try. **You say yes to that.** A program plays the game with each of them, and you play the few that are left. **You pick one, or none** |
 | `/map` | shows what is there, what is missing and one good next step. **You say what is done** |
-| `/bug` | plays a bug of yours again and turns it into a test before anybody mends it. Type it on the computer where you pressed F9: the report lies there |
-| `/gate milestone`, `/gate release` | **You decide** once more |
+| `/bug <folder>` | plays a bug of yours again and turns it into a test before anybody mends it. The folder is the one that was named when you closed the game. Type it on the computer where you pressed F9: the report lies there |
+| `/gate milestone`, `/gate release` | **you decide** twice more |
 
 ## Play
 
 ```powershell
-python tools/godot_run.py play games/<name>
+python tools/godot_run.py play games/my-game
 ```
 
-It builds the newest state and opens the window. For the small Pong write `templates/godot-game` in place of `games/<name>`.
+Put the name of your game in the place of `my-game`. It builds the newest state and opens the window. In the small Pong
 W and S or the arrow keys move the left paddle. F3 shows a line with the inner workings, F4 is slow motion,
-F9 reports a bug: write one line, press Enter, and the game keeps what it takes to play the bug again.
+F9 reports a bug: write one line, press Enter, and the game keeps what it takes to play the bug again. When you
+close the game, the line `New bug report:` names the folder.
 
 ## Look at the state
+
+Claude Code fills its window. Type these in a second one, in the same folder:
 
 ```powershell
 python dashboard/server.py                                          # prints the address of the dashboard
 python tools/demo_studio.py --out C:\temp\demo-studio               # a pretend studio, to look around first
-python tools/game_map.py show --project-dir games/<name>            # what the game has and what it lacks
-python tools/checks.py games/<name> --godot                         # is the game sound? (C7, C8, C9, C25, C27, C28)
+python tools/game_map.py show --project-dir games/my-game           # what the game has and what it lacks
+python tools/checks.py games/my-game --godot                        # is the game sound? (C7, C8, C9, C25, C27, C28)
 ```
 
 The dashboard shows your games, what waits for you, and one next step. You can say yes or no there too. In the
@@ -113,8 +147,9 @@ cloud ask Claude instead: "where does the game stand?"
 
 | What | Where |
 |------|-------|
-| What each rule of the studio is, what holds it and what it cannot do | `CONTROLS.md` |
+| What each rule of the studio is, such as C7, what holds it and what it cannot do | `CONTROLS.md` |
 | The seven principles behind them | `PRINCIPLES.md` |
+| What each agent does | `.claude/agents/` |
 | What went wrong once and what holds it now | `PLAYBOOK.md` |
 | Every file, the event log, the life of a ticket | `docs/layout.md` |
 | What differs from Seedworks Studio, and the faults of Godot we stay clear of | `docs/engine-seams.md` |

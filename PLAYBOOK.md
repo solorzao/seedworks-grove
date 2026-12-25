@@ -18,6 +18,17 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 
 ## Entries
 
+### 2026-12-25 a document can say what the code never did
+- Project / ticket: studio, none
+- What happened: two reviewers held these documents against the code, sentence by sentence. More than a dozen
+  sentences were false. One said that every tool refuses a decision when it cannot tell who asks; the tools for the
+  map and for experiments wrote it down. Then ten false facts were put in on purpose, and the test noticed none.
+- Why it got through: the test asked whether what a document names is there, not whether what it says about it is true.
+- Change made: the sentences were mended or cut. `tests/test_n_documents.py` now asks the guards, the tools and the
+  checks themselves about what matters most: who decides, who may write what, and what a PASS stands for. Before you
+  write that something is always or never so, write the test.
+- Control(s) affected: C8, C12, C14, C16, C19, C27, C28
+
 ### 2026-12-25 git can take a decision out of the log
 - Project / ticket: studio, none
 - What happened: tried in a scratch studio. A yes at a gate stood in `log/events.jsonl` and was not committed
@@ -25,8 +36,8 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 - Why it got through: the log is in git so that it outlives a machine in the cloud. What git keeps, it can also
   put back to an older state.
 - Change made: every line of that log is written a second time, to `.studio/kept.jsonl`, which git leaves alone.
-  Both are read as one, and what is missing in the first is put back (`tools/studio_events.py`).
-  `hooks/shell_guard.py` stops the git commands that would throw lines of the log away.
+  Both are read as one, and what is missing in the first is put back (`tools/factory_common.py`).
+  `hooks/shell_guard.py` stops the usual git commands that would throw lines of the log away, not every one.
 - Control(s) affected: C16, C19, C25
 
 ### 2026-12-25 a guard that cannot start lets the write through
@@ -34,7 +45,7 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 - What happened: tried in Claude Code 2.1.358, in a throwaway folder. A hook was named whose program
   could not start, as on a computer without Python. The write went through, and nobody was told.
   Every guard of the studio would have been off there, while every text said that it was on.
-- Why it got through: the guards of Seedworks Studio block when something goes wrong inside them. That a
+- Why it got through: the file guard of Seedworks Studio blocks when something goes wrong inside it. That a
   guard does not even begin was never tried.
 - Change made: every guard in `.claude/settings.json` carries `"onFailure": "block"`. With it the same
   try was blocked. An older Claude Code does not know the word and still lets the call through.
@@ -49,10 +60,10 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 - Why it got through: the rule was tied to a tool and not to the file. Seedworks Studio knew the gap and
   had it written down as open.
 - Change made: `hooks/shell_guard.py` reads a command before it runs, finds the files it would write
-  and asks the same rules about them. It knows the usual ways and not every way. So
-  `tools/worktree.py save` and `land` look once more at what has really changed, however it was written.
-  Rules in `.claude/settings.json` are a second net for the files of C24 and the log: tried, they stop
-  `>>`, `sed -i`, `tee` and `cp`, and not a line of Python.
+  and asks the same rules about them. It knows the usual ways and not every way. So `tools/worktree.py save`
+  and `land` look once more at what has really changed in a ticket's copy, and `verify` and `land` at what is not
+  committed outside it. Rules in `.claude/settings.json` are a second net for the files of C24 and the log: tried,
+  they stop `>>`, `sed -i`, `tee` and `cp`, and not a line of Python.
 - Control(s) affected: C3, C5, C12, C16, C24
 
 ### 2026-12-25 in the cloud the guards can stay away without a word
@@ -66,28 +77,28 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 - Change made: games live in `games/` inside this repository. The shell guard leaves a mark for each session
   it runs in, and `tools/worktree.py create` makes no copy for a ticket when the mark is missing:
   no guards, no work. `README.md` says to choose this one repository and no other. The mark counts
-  for ten minutes, so a second repository that is added later is noticed too, a little late.
+  for 10 minutes, so a second repository that is added later is noticed too, a little late.
 - Control(s) affected: C12, and through it C3, C5, C14, C16, C19, C24
 
 ### 2026-12-25 a text where Godot wants a name can freeze the game
 - Project / ticket: `templates/godot-game`, none
 - What happened: found in long runs of Pong, made because of an open report. With .NET forced to clean up its
-  memory all the time, a copy of Pong that made 60 of Godot's names (`StringName`) in every frame froze
-  in 8 of 12 runs, and Pong as it is in none. In ordinary play .NET cleans up rarely and we never saw
-  it: a game would freeze once in a long while, and nobody could find out why. The numbers and the
-  cause stand in `docs/engine-seams.md`, "Faults of Godot 4.8.0".
+  memory all the time, a copy of Pong that made Godot's names (`StringName`) in every frame froze in most runs, and
+  Pong as it is in none. In ordinary play .NET cleans up rarely and we never saw it: a game would freeze once in a
+  long while, and nobody could find out why. The numbers and the cause stand in `docs/engine-seams.md`,
+  "Faults of Godot 4.8.0".
 - Why it got through: C# makes such a name without saying so, for example in `GetNode("Score")`. It
   cannot be seen in the text, and a test of a few seconds passes.
 - Change made: names are kept in `static readonly` fields, which are never cleaned up.
-  `tools/godot_names.py` reads the built game and lists every place that makes a name while the game
+  `tools/godot_names.py` reads the built game and lists nearly every place that makes a name while the game
   runs; C8 with `--godot` fails on one. `python tools/godot_run.py crashes <game>` can show the freeze itself.
 - Control(s) affected: C8
 
 ### 2026-12-25 Godot's editor mode may crash on a C# project
 - Project / ticket: `templates/godot-game`, none
 - What happened: an open report about Godot 4.8.0 on Windows: the editor mode can crash when it finds a
-  C# project. An import uses that mode, and so would every check. We never saw it: 120 of 120 starts on
-  Linux were sound, and 40 of 40 on a Windows machine of GitHub's.
+  C# project. An import uses that mode, and so would every check. We never saw it, on Linux or on a Windows
+  machine of GitHub's; `docs/engine-seams.md` has the numbers.
 - Why it got through: it did not. It was read before the checks were built on it.
 - Change made: `tools/godot_run.py` puts `Game.csproj` aside while Godot imports, and builds with `dotnet`.
   `python tools/godot_run.py crashes <game>` counts the crashes on the machine at hand.
