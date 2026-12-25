@@ -94,8 +94,9 @@ somebody who sets out to deceive.
   `STUDIO_TICKET`; nobody else. The count lies on this machine: on another one it begins at 0.
 - **C16** keeps what was decided. The second file is not in git: which tool was called when is gone with
   the machine. Lines that are not committed yet go when git puts the file back, as `git stash` and
-  `git restore .` do. Whoever gets past the guards can write a line into either file, also one that says that
-  QA said yes. When a line cannot be written, the tool goes on without a word; only `save` and `verify` look.
+  `git restore .` do. The shell guard stops that in Claude Code; in another terminal nothing does.
+  Whoever gets past the guards can write a line into either file, also one that says that QA said yes.
+  When a line cannot be written, the tool goes on without a word; only `save` and `verify` look.
   A password in a command is cut out when a word such as `password` or `token` stands before it, and
   otherwise not.
 - **C19, C25, C27, C28** take the word of whoever gives the command. The conversation you talk to writes down what
