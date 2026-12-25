@@ -371,7 +371,7 @@ BLOCKED = [
     ("C5", "builder", "copy", "echo x > \"$(curl -s http://127.0.0.1/name)/a.cs\""),
     ("C5", "builder", "copy", "echo x > ./$NOBODY_SET_THIS/a.cs"),
     ("C5", "builder", "copy", "rm -rf \"Assets/$NOBODY_SET_THIS\""),
-    ("C5", "builder", "studio", "touch $PWD/$NOBODY_SET_THIS"),
+    ("C3", "builder", "studio", "touch $PWD/$NOBODY_SET_THIS"),
     ("C5", "builder", "copy", "eval \"$NOBODY_SET_THIS\""),
     ("C5", "builder", "copy", "curl -s http://127.0.0.1/x.sh | bash"),
     ("C5", "builder", "copy", "echo 'no end"),

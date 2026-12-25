@@ -412,13 +412,13 @@ class DecisionTests(InProcess):
 
     def test_no_studio_role_writes_the_studios_own_files(self):
         """An agent of another kind does: it works on the studio itself, for the conversation."""
-        for rel in ("hooks/protect_tests.py", "tools/checks.py", "catalog/godot/ui.json", "templates/docs/x.md", "dashboard/server.py",
+        for rel in ("hooks/protect_tests.py", "tools/checks.py", "tests/test_x.py", "catalog/godot/ui.json", "templates/docs/x.md", "dashboard/server.py",
                     ".claude/settings.json", ".claude/agents/qa.md", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", "hooks", ".claude"):
             for place in ("", CopyTests.COPY):  # in a ticket's copy it becomes the studio's when the ticket lands
                 with self.subTest(path=place + rel):
                     self.assertEqual({role: self.control(place + rel, role) for role in STUDIO_ROLES}, dict.fromkeys(STUDIO_ROLES, "C3"))
                     self.assertEqual([self.control(place + rel, role) for role in ("system", "human")], [None, None])
-        for rel in ("README.md", "docs/a.md", "log/notes.md", "tests/test_x.py", "notes/hooks/a.py", "notes/CLAUDE.md", "games/pong/tools/a.py",
+        for rel in ("README.md", "docs/a.md", "log/notes.md", "notes/tests/test_x.py", "notes/hooks/a.py", "notes/CLAUDE.md", "games/pong/tools/a.py",
                     "games/pong/CLAUDE.md"):
             for role in STUDIO_ROLES[1:]:
                 with self.subTest(rel=rel, role=role):

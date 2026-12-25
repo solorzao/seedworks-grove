@@ -33,9 +33,9 @@ person, and "an agent" is every other role. An agent that is none of the studio'
 - C3: for every agent, deny writes to the person's own pages in a game's docs/: concept.md, design.md,
   direction.md and kill-criteria.md. The conversation with the person writes there what they say.
 - C3: for every agent that is one of the studio's roles, deny writes to the studio's own hooks/,
-  tools/, catalog/, templates/ and dashboard/ folders, to any .claude/ folder, and to the CLAUDE.md,
-  CLAUDE.local.md, AGENTS.md or .mcp.json in the studio's folder: no agent edits its guards, what the
-  agents that grade it are told, the engine catalog or the game template. Who works on the studio
+  tools/, tests/, catalog/, templates/ and dashboard/ folders, to any .claude/ folder, and to the
+  CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json in the studio's folder: no agent edits its guards,
+  what the agents that grade it are told, the engine catalog or the game template. Who works on the studio
   itself is the conversation, or an agent of another kind ("system"). The studio is every folder
   above the file that holds a studio.json, the one this hook runs from, and a ticket's copy that is
   no game itself: it is a copy of the studio's own repository, and what lies there becomes the
@@ -138,7 +138,7 @@ WORKTREES_DIR = "worktrees"  # .claude/worktrees/<name> holding a game is a plac
 ENGINE_TESTS = ("assets", "tests")  # the tests that Godot runs
 COPY = re.compile(r".+-(t-[0-9]{4,})")  # the folder of a ticket's copy, below COPIES_DIR
 COPIES_DIR = ".worktrees"
-GUARD_DIRS = ("hooks", "tools", "catalog", "templates", "dashboard", "log")  # in a studio's folder
+GUARD_DIRS = ("hooks", "tools", "tests", "catalog", "templates", "dashboard", "log")  # in a studio's folder
 STUDIO_HOME = Path(__file__).resolve().parent.parent
 DEVICE_PREFIX = re.compile(r"^(?:[\\/]{2}[?.]|[\\/]\?\?)[\\/](UNC[\\/])?", re.IGNORECASE)
 SHELL_DRIVE = re.compile(r"(?:(?:/proc)?/cygdrive|/mnt)?/([A-Za-z])(?:[\\/]|$)")  # /c/games: C:\games as Git Bash writes it
