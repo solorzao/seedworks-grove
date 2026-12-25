@@ -412,6 +412,19 @@ class SpellingTests(InProcess):
                 with self.subTest(path=spelled):
                     self.assertEqual(self.control(spelled), control)
 
+    def test_a_folder_that_is_another_one_for_each_program(self):
+        """/proc/self/cwd: a hook runs where the conversation is by now, and the program that writes stays where it was started."""
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.tmp)  # where the links lead now, to no studio and no game
+        for folder in ("/proc/self/cwd/", "/proc/thread-self/cwd/", "/proc/123/root/", "/proc/self/task/9/cwd/", "/proc/self/fd/3/", "/dev/fd/3/",
+                       "//proc/self/cwd/", "/tmp/../proc/./self//cwd/", "../" * 40 + "proc/self/cwd/"):
+            with self.subTest(folder=folder):
+                self.assertEqual([self.control(folder + rel, role, relative=True) for role in ("builder", "qa") for rel in ("hooks/x.py", "log/events.jsonl")],
+                                 ["C5", "C16", None, "C16"])
+        for path in ("/dev/null", "/dev/stderr", "/dev/fd/2", "/proc/self/fd/2", "/proc/self/cwd.txt", str(self.game / "proc" / "cwd" / "a.cs")):
+            with self.subTest(path=path):
+                self.assertIsNone(self.control(path, relative=True))
+
     def test_an_accent_written_as_a_sign_of_its_own(self):
         """The write tools put the two together, so u + the two dots leads into the folder with the one letter."""
         game = self.make_game(self.tmp / "M\u00fcller" / "pong")

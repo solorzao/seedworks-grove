@@ -64,6 +64,8 @@ any agent named builder; "the builder" below means both.
 Names are read the way Windows reads them: case does not matter, trailing dots and spaces
 are dropped, and an alternate data stream (name:stream) is a write to the file itself. On Windows
 a path as Git Bash writes it (/c/games/pong) is read as the write tools read it: C:\\games\\pong.
+The builder writes through no path that does not say for certain which folder it is in, such as
+/proc/self/cwd/ or a Windows volume without a letter.
 Block = exit code 2 and a reason on stderr.
 
 Fails closed (P3): once decide() says block, the exit code is 2. Writing the reason,
@@ -121,6 +123,9 @@ STUDIO_HOME = Path(__file__).resolve().parent.parent
 DEVICE_PREFIX = re.compile(r"^(?:[\\/]{2}[?.]|[\\/]\?\?)[\\/](UNC[\\/])?", re.IGNORECASE)
 SHELL_DRIVE = re.compile(r"(?:(?:/proc)?/cygdrive|/mnt)?/([A-Za-z])(?:[\\/]|$)")  # /c/games: C:\games as Git Bash writes it
 HALF_A_PATH = re.compile(r"[A-Za-z]:(?![\\/])|[\\/](?![\\/])")  # C:games, \games: Windows adds a folder or a drive to them
+# /proc/self/cwd/ is another folder for each program: this hook runs where the conversation is by now, and the program that
+# writes stays where it was started.
+OF_A_PROCESS = re.compile(r"/(?:proc/(?:self|thread-self|\d+)/(?:task/\d+/)?(?:cwd|root|fd/\d+)|dev/fd/\d+)/", re.IGNORECASE)
 # Whitespace and byte order marks as trim() of JavaScript knows them. Python's \s takes \x1c to \x1f and \x85 as well:
 # "\x1c/../a" is a file in the current folder to the write tools, and would be /../a here.
 WHITE = r"[\t-\r \xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+"
@@ -428,22 +433,23 @@ def judge(p, path_str, role, ask_helper, of_a_ticket=False):
                 "tools/godot_run.py sync <game>`." % p.name)
 
     games, studios = holding(p, "game.json"), studios_above(p)
+    lost = unplaceable(path_str) or OF_A_PROCESS.search(str(p).replace("\\", "/"))
     copies = copies_above(parts, games, studios)
     # The copy of a game in the studio's own repository: what lies beside that game there becomes the studio's.
     guarded = studios + [copy for copy in copies if copy not in games]
 
     # .studio as the last name too: a file put where the folder belongs stops the log being made.
-    if STUDIO_DIR in parts or is_event_log(p, guarded) or (unplaceable(path_str) and tuple(parts[-2:]) == KEPT_LOG):
+    if STUDIO_DIR in parts or is_event_log(p, guarded) or (lost and tuple(parts[-2:]) == KEPT_LOG):
         return ("C16", "C16 event log (P5, P3): nobody edits the event log or anything under .studio/ (%s). It holds what "
                 "was decided and what was seen, and the factory's tools write it (tools/studio_events.py emit)." % p.name)
 
     if role != "builder":
         return None
 
-    if unplaceable(path_str):
+    if lost:
         return ("C5", "C5/C3 test and spec protection (P2, P1): role 'builder' may not write through a "
-                "device path that names no drive (%s): it cannot be checked against the protected "
-                "folders. Use the file's ordinary path." % path_str)
+                "path that does not say for certain which folder it is in (%s): it cannot be checked "
+                "against the protected folders. Use the file's ordinary path." % path_str)
 
     if name in BUILDER_FILES:
         return ("C3", "C3 spec change control (P1, P3): role 'builder' may not edit %s. game.json is "
