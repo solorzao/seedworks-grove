@@ -1,0 +1,185 @@
+# Playbook
+
+Lessons learned while running the factory (P7). Add an entry when a failure, an escape or a
+surprise teaches something that should change the factory or how it is used. Newest first.
+
+What was learned in Seedworks Studio and holds here too stands in a part of its own at the end.
+
+## Entry format
+
+```
+### YYYY-MM-DD short title
+- Project / ticket: <slug>, <T-0000 or none>
+- What happened: <facts, with event-log or file references>
+- Why it got through: <which control was missing, off, or too weak>
+- Change made: <code, control turned on, prompt change; or "none, because ...">
+- Control(s) affected: <C#>
+```
+
+## Entries
+
+### 2026-12-25 a guard that cannot start lets the write through
+- Project / ticket: studio, none
+- What happened: tried in Claude Code 2.1.358, in a throwaway folder. A hook was named whose program
+  could not start, as on a computer without Python. The write went through, and nobody was told.
+  Every guard of the studio would have been off there, while every text said that it was on.
+- Why it got through: the guards of Seedworks Studio block when something goes wrong inside them. That a
+  guard does not even begin was never tried.
+- Change made: every guard in `.claude/settings.json` carries `"onFailure": "block"`. With it the same
+  try was blocked. An older Claude Code does not know the word and still lets the call through.
+  `tests/test_n_settings.py` fails when a guard has no such line or names a file that is not there.
+- Control(s) affected: C3, C5, C12, C14, C16, C19, C24
+
+### 2026-12-25 the shell goes past a guard that watches the edit tools
+- Project / ticket: studio, none
+- What happened: agents often change a file with `sed -i`, `cat > file` or a line of Python, and their
+  own program tells them to. The guard that keeps the builder out of the tests was asked only for the
+  edit tools. It saw none of that.
+- Why it got through: the rule was tied to a tool and not to the file. Seedworks Studio knew the gap and
+  had it written down as open.
+- Change made: `hooks/shell_guard.py` reads a command before it runs, finds the files it would write
+  and asks the same rules about them. It knows the usual ways and not every way. So
+  `tools/worktree.py save` and `land` look once more at what has really changed, however it was written.
+  Rules in `.claude/settings.json` are a second net for the files of C24 and the log: tried, they stop
+  `>>`, `sed -i`, `tee` and `cp`, and not a line of Python.
+- Control(s) affected: C3, C5, C12, C16, C24
+
+### 2026-12-25 in the cloud the guards can stay away without a word
+- Project / ticket: studio, none
+- What happened: in the cloud, Claude Code runs the hooks of a repository only when the session was
+  started with that one repository and no other was added (its documentation). Seen in the session that
+  built this piece: it held two repositories, one of them with hooks, and none of them ever ran.
+  Seedworks Studio keeps every game in a repository of its own. Working on a game in the cloud would
+  mean two repositories, and no guard at all.
+- Why it got through: a guard that does not run cannot say so.
+- Change made: games live in `games/` inside this repository. The shell guard leaves a mark for each session
+  it runs in, and `tools/worktree.py create` makes no copy for a ticket when the mark is missing:
+  no guards, no work. `README.md` says to choose this one repository and no other.
+- Control(s) affected: C12, and through it C3, C5, C14, C16, C19, C24
+
+### 2026-12-25 a text where Godot wants a name can freeze the game
+- Project / ticket: `templates/godot-game`, none
+- What happened: found by playing for hours with .NET made to clean up its memory all the time. A copy of
+  Pong that made 60 of Godot's names (`StringName`) in every frame froze in 8 of 12 runs. Pong as it is
+  froze in none. In ordinary play .NET cleans up rarely and we never saw it, so it would be a rare
+  fault that nobody can find. Numbers and cause: `docs/engine-seams.md`, "Faults of Godot 4.8.0".
+- Why it got through: C# makes such a name without saying so, for example in `GetNode("Score")`. It
+  cannot be seen in the text, and a test of a few seconds passes.
+- Change made: names are kept in `static readonly` fields, which are never cleaned up.
+  `tools/godot_names.py` reads the built game and lists every place that makes a name while the game
+  runs; C8 with `--godot` fails on one. `python tools/godot_run.py crashes <game>` can show the freeze itself.
+- Control(s) affected: C8
+
+### 2026-12-25 Godot's editor mode may crash on a C# project
+- Project / ticket: `templates/godot-game`, none
+- What happened: an open report about Godot 4.8.0 on Windows: the editor mode can crash when it finds a
+  C# project. An import uses that mode, and so would every check. We never saw it: 120 of 120 starts on
+  Linux were sound, and it has not been tried on Windows.
+- Why it got through: it did not. It was read before the checks were built on it.
+- Change made: `tools/godot_run.py` puts `Game.csproj` aside while Godot imports, and builds with `dotnet`.
+  `python tools/godot_run.py crashes <game>` counts the crashes on the machine at hand.
+  Opening the editor by hand on Windows can still meet it; the studio never does that.
+- Control(s) affected: C8
+
+## Brought along from Seedworks Studio
+
+These happened there, on 2026-12-20 and 2026-12-24. The mends were copied with the code. Each entry says
+what was learned and what holds it here; the story is in Seedworks Studio's own `PLAYBOOK.md`, under the
+title in quotes. Lessons about Unity alone stayed there.
+
+### A check that did not run is not a pass
+- Learned: checks said PASS when dotnet or the engine was missing, when a list of tests was empty, and when a
+  program ended early with exit code 0. A test even held the wrong behaviour in place.
+- What holds it: the last line is PASS, INCOMPLETE or FAIL, and only PASS counts. C7, C8 and C9 go by what a run says of
+  itself: how many tests passed, how many steps ran, and with `--godot` a results file with this run's own id.
+  `tests/test_c_checks.py`, `tests/test_godot.py`.
+- Story: "Checks that said PASS without having checked", "Review of the 'skipped is not a pass' fix found more unchecked passes"
+- Control(s) affected: C7, C8, C9
+
+### The tests can be swapped without touching the tests
+- Learned: one file such as `Directory.Build.props` in a folder above the tests, or a build left over from
+  before, made every check pass on a broken game. So did rules that end the program or print the
+  expected result themselves.
+- What holds it: `tools/checks.py` and `tools/experiment.py` build the tests from their own project file alone, in a new
+  folder each time. C7 reads the rules for the known ways to bend the tests. The builder may not write
+  build files in any folder (C5). `tests/test_c_checks.py`.
+- Story: "a check that passed although no test had run"
+- Control(s) affected: C5, C7, C8, C9, C27
+
+### A guard must hold when the files it reads are broken
+- Learned: the builder could write `[]` into `game.json`. The guard stumbled over it after it had said no, and
+  its stumble counted as a yes.
+- What holds it: `hooks/protect_tests.py` settles its answer first; whatever fails afterwards cannot take it back.
+  The builder may not write `game.json` or `studio.json`. Names are read as Windows reads them. An error
+  while a path is judged is a no for the builder. `tests/test_j_hook_failclosed.py` breaks every other tool and
+  looks whether the guards still hold.
+- Story: "A malformed game.json switched the builder's guards off"
+- Control(s) affected: C3, C5, C14, C16, C24
+
+### A yes counts only for what was read
+- Learned: a click on the dashboard approved whatever had changed in the seconds before it, and the second
+  press of a double click approved a gate that nobody had seen.
+- What holds it: every gate and request that waits comes with a fingerprint of what the page shows. The click brings it
+  back, and is refused when something has changed since. A deciding button takes no click in its first
+  second. `tests/test_m_dashboard.py`, `tests/test_m_page.py`, `tests/test_h_request_tool.py`.
+- Story: "a yes that could count for something nobody had read"
+- Control(s) affected: C19, C25
+
+### A name used twice inherits what was approved for the first
+- Learned: a second game under the short name of an older one took over its place in the list and its
+  approved gates.
+- What holds it: `tools/new_game.py` refuses a name that is taken. `project.created` begins a game's story anew,
+  only that tool may write it, and it is written before the first file. `tests/test_a_new_game.py`, `tests/test_b_events.py`.
+- Story: "a new game took another game's place, and its approvals"
+- Control(s) affected: C19
+
+### One place for the log, wherever a tool is started
+- Learned: a check that was started in the game's own folder wrote to a log of its own. The dashboard never
+  showed it, and the budget counted in the wrong file.
+- What holds it: hooks and tools ask the same function for the studio's folder, and fall back to the studio they lie in.
+  `tests/test_b_events.py`.
+- Story: "a tool started elsewhere kept a log of its own"
+- Control(s) affected: C14, C16
+
+### Two commands at the same moment
+- Learned: games vanished from the list, tickets overwrote each other, a yes and a no were both reported as
+  done. A command that was cut off in the middle left files that looked like somebody else's change.
+- What holds it: files are replaced in one step, new ones are made only while their name is free, and a command that
+  changes a record holds its lock from the first read to the last write (`tools/records.py`). What was cut
+  off is finished by the next run. `tests/test_a_tickets.py`, `tests/test_g_ticket_links.py`,
+  `tests/test_h_request_tool.py`, `tests/test_k_experiment_tool.py`.
+- Story: "two commands at the same moment could undo each other"
+- Control(s) affected: C1, C14, C16, C25, C27
+
+### A log that loses a line loses a decision
+- Learned: on Windows two programs that write at the same moment overwrote each other's lines, and a line
+  that was cut off took the next one with it.
+- What holds it: both writers let the system append in one step, and begin a new line when the last one has no end.
+  `tests/test_b_events.py`, `tests/test_d_fallback_append.py`.
+- Story: "Event log lost lines under concurrent writers on Windows", "two files that could lose what a person had decided or made"
+- Control(s) affected: C16
+
+### What is played must be what was asked for
+- Learned: a variant that could not be loaded played the usual numbers under the variant's name. A build line
+  that did not wait started the build from before. A person would have judged the wrong game.
+- What holds it: when the numbers asked for cannot be used, the window is dark red and nothing plays.
+  `python tools/godot_run.py play <game>` makes a fresh copy and builds it each time, and the line `tuning:` says what is
+  being played before anybody judges. The boot test covers the refusals (C8 `--godot`).
+- Story: "a variant that could not be loaded still showed its label; a path with a space split in two", "a build line that did not wait: the old build would have been played"
+- Control(s) affected: C8, C19, C27
+
+### Command lines in a text are code that nobody tests
+- Learned: the lines in `.claude/commands/` were wrong for a folder with a blank in its name, and named a
+  method that does not exist. No check runs them.
+- What holds it: tests take every command out of the agents, commands, skills and documents and ask the tool whether
+  it knows it. `tests/test_n_words_of_agents.py`, `tests/test_n_documents.py`.
+- Story: the same two entries
+- Control(s) affected: C19
+
+### Nobody can ask for what they do not know is missing
+- Learned: the studio built what it was asked for. Somebody who had never made a game could not see what a
+  game still lacks.
+- What holds it: the game map (`catalog/game-map.json`, `/map`): the parts a small game needs, the state of each, and
+  one suggested next step. Only the person's own words mark a part (C28).
+- Story: "a person new to games had no list of what a game needs"
+- Control(s) affected: C3, C28

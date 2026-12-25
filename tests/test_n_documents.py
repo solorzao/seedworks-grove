@@ -1,0 +1,554 @@
+"""The facts in the documents: files, commands, controls, events, environment variables.
+
+Controls: none of its own; it holds what CONTROLS.md says of every one of them. Principles: P5 (a claim
+without a trace is not accepted), P3 (enforce, don't ask).
+
+No test can judge whether a document reads well. These catch the cheap failures: a file that is not
+there, an option that a tool does not have, a control that the code names and the table does not, an event
+that nobody wrote down. Nothing here writes a file or needs Godot or dotnet.
+"""
+import ast
+import functools
+import json
+import re
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE = ROOT / "templates" / "godot-game"
+sys.path.insert(0, str(ROOT / "tools"))
+import checks  # noqa: E402
+import factory_common  # noqa: E402
+import studio_events  # noqa: E402
+import ticket  # noqa: E402
+
+README, CONTROLS, PLAYBOOK = "README.md", "CONTROLS.md", "PLAYBOOK.md"
+LAYOUT, SEAMS = "docs/layout.md", "docs/engine-seams.md"
+DOCUMENTS = (README, CONTROLS, PLAYBOOK, LAYOUT, SEAMS)
+
+# Parts of the studio that are built at the same time as these documents. While one is not there, a test that needs it is
+# skipped and names it. Once it is there it is held like everything else. When all of them are there, take this list
+# out: test_nothing_is_still_to_come then says so.
+COMING = (
+    "CLAUDE.md", ".claude/settings.json", ".claude/agents/", ".claude/commands/build.md", ".claude/commands/bug.md",
+    ".claude/commands/experiment.md", ".claude/commands/gate.md", ".claude/commands/map.md",
+    ".claude/commands/new-game.md", ".claude/commands/playtest.md", ".claude/commands/request.md",
+    ".claude/commands/verify-template.md", ".claude/skills/refine-request/", ".claude/skills/run-experiment/",
+    ".claude/skills/walk-the-map/", "catalog/game-map.json", "catalog/godot/", "dashboard/",
+    "hooks/budget_guard.py", "hooks/emit_event.py", "hooks/shell_guard.py",
+    "tools/demo_events.py", "tools/demo_studio.py", "tools/experiment.py", "tools/game_map.py", "tools/godot_names.cs",
+    "tools/godot_names.py", "tools/new_game.py", "tools/request.py", "tools/studio_view.py", "tools/worktree.py",
+    "templates/godot-game/README.md", "templates/godot-game/.gitignore", "templates/godot-game/Assets/Editor/",
+    "templates/godot-game/bugs/", "templates/godot-game/tickets/", "templates/godot-game/requests/",
+    "templates/godot-game/experiments/", "templates/godot-game/docs/",
+    "tests/test_a_budget.py", "tests/test_a_emit.py", "tests/test_a_new_game.py", "tests/test_a_worktree.py",
+    "tests/test_b_server.py", "tests/test_e_catalog.py", "tests/test_f_project_facts.py", "tests/test_g_ticket_links.py",
+    "tests/test_godot_names.py", "tests/test_h_request_tool.py", "tests/test_i_c25.py", "tests/test_j_hook_failclosed.py",
+    "tests/test_k_c27.py", "tests/test_k_experiment_tool.py", "tests/test_k_hook_experiments.py", "tests/test_l_c28.py",
+    "tests/test_l_hook_map.py", "tests/test_l_map_schema.py", "tests/test_l_map_tool.py", "tests/test_l_part_labels.py",
+    "tests/test_m_dashboard.py", "tests/test_m_page.py", "tests/test_n_settings.py", "tests/test_n_shell_guard.py",
+    "tests/test_n_words_of_agents.py",
+    "tools/godot_run.py edit", "tools/godot_run.py sync",
+)
+
+# Names that docs/engine-seams.md takes from Seedworks Studio or from Godot to compare with.
+ELSEWHERE = ("BootPlayModeTests.cs", "Assets/Editor/StudioSetup.cs")
+STUDIO_FOLDERS = ("tools/", "hooks/", "dashboard/", "catalog/", "templates/", "tests/", "docs/", ".claude/")
+UNITY = re.compile(r"unity|\.prefab|\.meta\b|playmode|editmode|scriptableobject|monobehaviour|\.asmdef|library/studioplay"
+                   r"|streamingassets|batchmode|render pipeline", re.I)
+EVENT_TYPE = re.compile(r"(?:project|map|ticket|request|experiment|gate|bug|tool|agent|check|control|budget)"
+                        r"\.(?!(?:godot|md|py|json)\b)[a-z]+(?:_[a-z]+)*|note")
+
+
+def read(rel):
+    return (ROOT / rel).read_text(encoding="utf-8")
+
+
+def has_come(entry):
+    """Is this entry of COMING there: a file, a folder, or a command that a tool did not have before?"""
+    tool, _, sub = entry.partition(" ")
+    return (ROOT / tool).exists() and (not sub or help_of(tool, sub)[0])
+
+
+def still_to_come(rel):
+    """The entry of COMING that `rel` waits for, or None. A folder waits for what is coming into it."""
+    for path in COMING:
+        if not has_come(path) and (rel == path or path.endswith("/") and (rel + "/").startswith(path)
+                                   or rel.endswith("/") and path.startswith(rel) and not (ROOT / rel).exists()):
+            return path
+    return None
+
+
+def waiting_for():
+    return [entry for entry in COMING if not has_come(entry)]
+
+
+def fenced(text):
+    """[(language, the lines of the block)] of a document."""
+    return [(kind, body.split("\n")) for kind, body in re.findall(r"(?ms)^```(\w*)\n(.*?)\n```$", text)]
+
+
+def prose(text):
+    """The document without its blocks of code."""
+    return re.sub(r"(?ms)^```\w*\n.*?\n```$", "", text)
+
+
+def spans(text):
+    """What stands between backticks, blocks of code left out."""
+    return re.findall(r"`([^`\n]+)`", prose(text))
+
+
+def section(text, heading):
+    """The text under a heading, up to the next heading of the same or a higher level."""
+    level = len(heading) - len(heading.lstrip("#"))
+    found = re.search(r"(?ms)^%s$(.*?)(?=^#{1,%d} |\Z)" % (re.escape(heading), level), text)
+    return found.group(1) if found else ""
+
+
+def rows(text):
+    """The rows of every table in the text, without the head: lists of cells."""
+    got = []
+    for table in re.findall(r"(?m)(?:^\|.*\|$\n?)+", text):
+        lines = table.strip().split("\n")
+        got += [[cell.strip() for cell in line.strip("|").split("|")] for line in lines[2:]]
+    return got
+
+
+def tree(lines):
+    """{path: comment} of a drawn folder: two blanks for each level, two or more before a comment."""
+    got, above, last = {}, [], None
+    for line in lines:
+        found = re.fullmatch(r"((?:  ){0,5})(\S+)(?: {2,}(.*))?", line)
+        if not found:  # a comment that goes on in the next line
+            got[last] += " " + line.strip()
+            continue
+        depth, name = len(found.group(1)) // 2, found.group(2)
+        del above[depth:]
+        last = "".join(above) + name
+        got[last] = found.group(3) or ""
+        above.append(name)
+    return got
+
+
+@functools.lru_cache(maxsize=None)
+def code_files():
+    """The studio's own programs: hooks, tools and the dashboard."""
+    return tuple(p for folder in ("hooks", "tools", "dashboard") for p in sorted((ROOT / folder).rglob("*.py")))
+
+
+@functools.lru_cache(maxsize=None)
+def corpus():
+    """Everything the studio is made of but its documents and tests, as one text."""
+    got = [read(name) for name in ("studio.json", ".gitignore", ".gitattributes")]
+    for folder in ("hooks", "tools", "dashboard", ".claude", "templates", "catalog"):
+        for p in sorted((ROOT / folder).rglob("*")):
+            if p.is_file() and p.suffix in (".py", ".md", ".json", ".cs", ".gd", ".html", ".csproj", ".godot", ".tscn"):
+                got.append(p.relative_to(ROOT).as_posix() + "\n" + p.read_text(encoding="utf-8", errors="replace"))
+    return "\n".join(got)
+
+
+def rel(path):
+    return path.relative_to(ROOT).as_posix()
+
+
+def _keys(node, inside, seen=()):
+    """The names of the fields that an expression given as `data` can hold, as far as they can be read off."""
+    def of(*nodes):
+        return set().union(*(_keys(n, inside, seen) for n in nodes))
+    if isinstance(node, ast.Dict):
+        return ({k.value for k in node.keys if isinstance(k, ast.Constant)}
+                | of(*(v for k, v in zip(node.keys, node.values) if k is None)))  # {**more}
+    if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "dict":
+        return {k.arg for k in node.keywords if k.arg} | of(*node.args)
+    if isinstance(node, ast.IfExp):
+        return of(node.body, node.orelse)
+    if isinstance(node, ast.BoolOp):
+        return of(*node.values)
+    got = set()
+    if isinstance(node, ast.Name) and inside is not None and node.id not in seen:
+        for n in ast.walk(inside):  # what the function puts into that name
+            for target in n.targets if isinstance(n, ast.Assign) else ():
+                if isinstance(target, ast.Name) and target.id == node.id:
+                    got |= _keys(n.value, inside, seen + (node.id,))
+                elif (isinstance(target, ast.Subscript) and getattr(target.value, "id", "") == node.id
+                        and isinstance(target.slice, ast.Constant)):
+                    got.add(target.slice.value)
+    return got
+
+
+@functools.lru_cache(maxsize=None)
+def written():
+    """{type: {file: the fields of its data}} of every event that the code writes, and that agents are told to write."""
+    got = {}
+    for path in code_files():
+        if path.name.startswith("demo_") or path.name == "studio_events.py":  # pretend events, and the writer itself
+            continue
+        module = ast.parse(path.read_text(encoding="utf-8"))
+        owner = {}
+        for f in ast.walk(module):
+            if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for n in ast.walk(f):
+                    owner[n] = f  # the innermost one wins: ast.walk goes from the outside in
+        for n in ast.walk(module):
+            if not isinstance(n, ast.Call):
+                continue
+            called = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+            if called not in ("emit", "_emit", "_event"):
+                continue
+            given = [a for a in n.args] + [k.value for k in n.keywords if k.arg == "data"]
+            kinds = [a.value for a in given if isinstance(a, ast.Constant) and isinstance(a.value, str)
+                     and EVENT_TYPE.fullmatch(a.value)][:1]
+            fields = set()
+            for a in given:
+                fields |= _keys(a, owner.get(n))
+            for kind in kinds:
+                got.setdefault(kind, {}).setdefault(rel(path), set()).update(fields)
+    for path in sorted((ROOT / ".claude").rglob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        for kind, rest in re.findall(r"emit --type ([a-z_.]+)([^`\n]*)", text):
+            fields = set(re.findall(r'"([a-z_]+)\\?":', rest))
+            got.setdefault(kind, {}).setdefault(rel(path), set()).update(fields)
+    return got
+
+
+@functools.lru_cache(maxsize=None)
+def types_in_code():
+    """{type: the files that name it}: also the ones that only read it."""
+    got = {kind: set(files) for kind, files in written().items()}
+    for path in code_files():
+        for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and EVENT_TYPE.fullmatch(n.value):
+                got.setdefault(n.value, set()).add(rel(path))
+    return got
+
+
+def event_rows():
+    """[(type, "kept" or "trace", cell of the writers, cell of the fields)] of docs/layout.md."""
+    log, got = section(read(LAYOUT), "## The event log"), []
+    for heading, where in (("### Kept, in `log/events.jsonl`", "kept"), ("### Not kept, in `.studio/trace.jsonl`", "trace")):
+        got += [(r[0].strip("`"), where, r[1], r[3]) for r in rows(section(log, heading))]
+    return got
+
+
+@functools.lru_cache(maxsize=None)
+def variables():
+    """{name of an environment variable: the files that read or set it}."""
+    got = {}
+
+    def is_environ(node):
+        return getattr(node, "attr", getattr(node, "id", "")) == "environ"
+    for path in code_files():
+        for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = []
+            if isinstance(n, ast.Call):
+                called = getattr(n.func, "attr", getattr(n.func, "id", ""))
+                if called == "getenv" or called in ("get", "pop", "setdefault") and is_environ(getattr(n.func, "value", None)):
+                    names = n.args[:1]
+                elif called == "dict" and any(map(is_environ, n.args)) or called == "update" and is_environ(getattr(n.func, "value", None)):
+                    names = [ast.Constant(k.arg) for k in n.keywords if k.arg]  # dict(os.environ, NAME="1")
+            elif isinstance(n, ast.Subscript) and is_environ(n.value):
+                names = [n.slice]
+            for name in names:
+                if isinstance(name, ast.Constant) and isinstance(name.value, str):
+                    got.setdefault(name.value, set()).add(rel(path))
+    if (ROOT / ".claude/settings.json").is_file():
+        for name in re.findall(r"\$\{?([A-Z_]+)\}?", read(".claude/settings.json")):
+            got.setdefault(name, set()).add(".claude/settings.json")
+    return got
+
+
+def controls():
+    """{id: cells} of the table in CONTROLS.md."""
+    return {r[0]: r for r in rows(read(CONTROLS).split("\n## ")[0])}
+
+
+def commands(text):
+    """[(tool, subcommand or None, options)] of every command a document gives, blocks of code included."""
+    got = []
+    for line in re.findall(r"(?:python )?((?:tools|dashboard)/\w+\.py(?: [^`\n#]*)?)(?=[`\n#])", text + "\n"):
+        words = line.replace("[", " ").replace("]", " ").split()
+        sub = words[1] if len(words) > 1 and re.fullmatch(r"[a-z][a-z-]+", words[1]) else None
+        got.append((words[0], sub, tuple(sorted({w.split("=")[0] for w in words[1:] if w.startswith("--")}))))
+    return got
+
+
+@functools.lru_cache(maxsize=None)
+def help_of(tool, sub):
+    """(did it take the subcommand, what it prints for --help)."""
+    got = subprocess.run([sys.executable, str(ROOT / tool)] + ([sub] if sub else []) + ["--help"], cwd=str(ROOT),
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    return got.returncode == 0, got.stdout
+
+
+class Case(unittest.TestCase):
+    maxDiff = None
+
+    def judge(self, problems, waiting=()):
+        """Fail on the problems; without any, be skipped while something is still to come."""
+        self.assertEqual(sorted(set(problems)), [])
+        if waiting:
+            self.skipTest("still to come: " + ", ".join(sorted(set(waiting))))
+
+
+class FileTests(Case):
+    def test_every_file_and_folder_that_is_named_is_there(self):
+        """Of the studio: it is there. Of a game: it is in the template, or some tool knows its name."""
+        problems, waiting = [], []
+        for doc in DOCUMENTS:
+            for span in spans(read(doc)):
+                name = span.split("#")[0].removeprefix("<studio>/")
+                looks = re.fullmatch(r"(?:[\w.<>*-]+/)+[\w.<>*-]*|[\w-]+\.(?:py|md|json|jsonl|cs|gd|html|csproj|godot|tscn|png|txt)", name)
+                if not looks or name in ELSEWHERE and doc == SEAMS:
+                    continue
+                of_game = name.startswith(("<game>/", "games/"))
+                name = re.sub(r"^(?:<game>|games/<\w+>)/", "", name)
+                plain = re.split(r"[<*]", name)[0]  # as far as it is written out
+                if any((base / plain).exists() for base in (ROOT, TEMPLATE, ROOT / "templates")) and plain:
+                    continue
+                if "/" not in name and list(ROOT.glob("*/" + name)) + list(TEMPLATE.rglob(name)):
+                    continue
+                late = still_to_come(plain) or still_to_come("templates/godot-game/" + plain)
+                if late:
+                    waiting.append(late)
+                elif name.startswith(STUDIO_FOLDERS) and not of_game:
+                    problems.append("%s names %s, which is not there" % (doc, span))
+                elif name.rstrip("/").split("/")[-1].split("<")[0].strip("*.") not in corpus():
+                    (waiting if waiting_for() else problems).append("%s names %s, which nothing makes" % (doc, span))
+        self.judge(problems, waiting)
+
+    def test_the_tree_of_the_studio(self):
+        drawn = tree(fenced(section(read(LAYOUT), "## The studio"))[0][1])
+        problems, waiting = [], []
+        for name in drawn:
+            if (ROOT / name).exists() or name in ("games/", "log/", "log/events.jsonl"):  # made with the first game
+                continue
+            late = still_to_come(name)
+            (waiting.append(late) if late else problems.append("%s is drawn and is not there" % name))
+        for folder in sorted({n for n in drawn if any(m != n and m.startswith(n) for m in drawn)} - {"docs/", "log/"}):
+            for p in sorted((ROOT / folder).iterdir()) if (ROOT / folder).is_dir() else ():
+                name = rel(p) + ("/" if p.is_dir() else "")
+                if p.name != "__pycache__" and not p.name.endswith((".tmp", ".local.json")) \
+                        and not any(n == name or n.startswith(name) for n in drawn):
+                    problems.append("%s is there and is not drawn" % name)
+        for p in sorted(ROOT.glob("*.*")):  # the documents and settings at the top
+            if p.is_file() and p.suffix in (".md", ".json", "") and p.name not in drawn and not p.name.startswith(".git"):
+                problems.append("%s is there and is not drawn" % p.name)
+        self.judge(problems, waiting)
+
+    def test_the_tree_of_a_game(self):
+        drawn = tree(fenced(section(read(LAYOUT), "## A game"))[0][1])
+        problems, waiting = [], []
+        for name in drawn:
+            if (TEMPLATE / name).exists():
+                continue
+            late = still_to_come("templates/godot-game/" + name)
+            (waiting.append(late) if late else problems.append("%s is drawn and is not in the template" % name))
+        for folder in (TEMPLATE, TEMPLATE / "Assets"):
+            for p in sorted(folder.iterdir()):
+                name = p.relative_to(TEMPLATE).as_posix() + ("/" if p.is_dir() else "")
+                if name not in drawn and p.name not in (".godot", ".studio") and p.suffix not in (".uid", ".import"):
+                    problems.append("%s is in the template and is not drawn" % name)
+        self.judge(problems, waiting)
+
+    def test_what_stands_between_backticks_is_a_word_the_studio_knows(self):
+        """Options, fields, stages, lines a tool prints: each word of them is in the code. The seams compare two studios."""
+        problems, known = [], corpus()
+        for doc in (README, CONTROLS, PLAYBOOK, LAYOUT):
+            for span in spans(read(doc)):
+                if "/" in span or span.startswith("python ") or re.fullmatch(r"[CPTRE]-?\d+", span):
+                    continue  # paths, commands and ids have tests of their own
+                for word in re.findall(r"[A-Za-z_][\w-]*[A-Za-z0-9_]", re.sub(r"<[^>]*>|\"\.\.\.\"", " ", span)):
+                    if word not in known and word not in ("git", "claude", "cat", "sed", "tee"):
+                        problems.append("%s: %s (%s)" % (doc, span, word))
+        self.judge([] if waiting_for() else problems, waiting_for())
+
+
+class CommandTests(Case):
+    def test_every_command_is_one_the_tool_takes(self):
+        problems, waiting = [], []
+        for doc in DOCUMENTS:
+            for tool, sub, options in sorted(set(commands(read(doc))), key=str):
+                if not (ROOT / tool).is_file():
+                    late = still_to_come(tool)
+                    (waiting.append(late) if late else problems.append("%s: there is no %s" % (doc, tool)))
+                    continue
+                if sub is None and not options:
+                    continue
+                takes, words = help_of(tool, sub)
+                if not takes:
+                    late = still_to_come("%s %s" % (tool, sub))
+                    (waiting.append(late) if late else problems.append("%s: %s has no '%s'" % (doc, tool, sub)))
+                    continue
+                for option in options:
+                    if not re.search(re.escape(option) + r"(?![\w-])", words):
+                        problems.append("%s: %s %s has no %s" % (doc, tool, sub or "", option))
+        self.judge(problems, waiting)
+
+    def test_every_slash_command_and_agent_is_there(self):
+        problems, waiting = [], []
+        for doc in DOCUMENTS:
+            for name in set(re.findall(r"`/([a-z][a-z-]+)(?: [^`]*)?`", read(doc))):
+                path = ".claude/commands/%s.md" % name
+                if not (ROOT / path).is_file():
+                    late = still_to_come(path)
+                    (waiting.append(late) if late else problems.append("%s names /%s, which is not there" % (doc, name)))
+        agents = ROOT / ".claude" / "agents"
+        if agents.is_dir():
+            self.assertEqual({p.stem for p in agents.glob("*.md")}, set(factory_common.ACTORS) - {"human", "system"})
+        else:
+            waiting.append(still_to_come(".claude/agents/x.md"))
+        self.judge(problems, waiting)
+
+
+class ControlTests(Case):
+    def test_the_table_and_the_code_name_the_same_controls(self):
+        table = controls()
+        self.assertEqual(list(table), sorted(table, key=lambda c: int(c[1:])), "in the order of their numbers, each once")
+        self.assertNotIn("C26", table)
+        named = set()
+        for text in [corpus()] + [read(doc) for doc in DOCUMENTS]:
+            named |= set(re.findall(r"\bC[1-9][0-9]?\b", text))
+        self.assertEqual(sorted(named - set(table) - {"C26"}), [])
+        self.assertEqual({r[4] for r in table.values()}, {"ON", "off"})
+
+    def test_a_control_that_is_on_is_named_by_what_enforces_it_and_by_a_test(self):
+        problems, waiting = [], []
+        for cid, row in controls().items():
+            files = [s for s in spans(row[3] + " " + row[5])
+                     if s.startswith(STUDIO_FOLDERS + ("Assets/Tests/",)) and re.fullmatch(r"[\w./-]+\.\w+", s)]
+            missing = [f for f in files if not (ROOT / f).exists() and not (TEMPLATE / f).exists()]
+            waiting += [still_to_come(f) for f in missing if still_to_come(f)]
+            problems += ["%s: %s is not there" % (cid, f) for f in missing if not still_to_come(f)]
+            if row[4] != "ON":
+                if row[5].startswith("`"):
+                    problems.append("%s is off, so its last cell says when to turn it on" % cid)
+                continue
+            if not [f for f in files if f.split("/")[-1].lower().startswith(("test_", "boottest"))]:
+                problems.append("%s is ON and names no test" % cid)
+            here = [ROOT / f if (ROOT / f).exists() else TEMPLATE / f for f in files if f not in missing]
+            if not any(re.search(r"\b%s\b" % cid, p.read_text(encoding="utf-8")) for p in here if p.is_file()) and not missing:
+                problems.append("%s: none of the files in its row names it" % cid)
+        self.judge(problems, waiting)
+
+    def test_every_control_that_is_on_says_what_it_cannot_do(self):
+        limits = section(read(CONTROLS), "## What the controls that are ON cannot do")
+        named = set(re.findall(r"\bC\d+\b", limits))
+        self.assertEqual([c for c, row in controls().items() if row[4] == "ON" and c not in named], [])
+
+    def test_the_checks_are_the_ones_the_checker_runs(self):
+        self.assertEqual([c for c in checks.NAMES if controls()[c][4] != "ON"], [])
+        text = " ".join(read(LAYOUT).split())
+        self.assertIn("--controls " + ",".join(checks.NAMES), text)
+        for cid, name in checks.NAMES.items():
+            self.assertIn("%s %s" % (cid, name), text)
+        self.assertIn("(%s)" % ", ".join(checks.NAMES), read(README))
+
+
+class LayoutTests(Case):
+    def test_every_event_type_is_written_down_with_its_writer(self):
+        problems, waiting = [], []
+        table = {}
+        for kind, where, writers, fields in event_rows():
+            self.assertNotIn(kind, table, "twice")
+            table[kind] = (where, spans(writers), set(re.findall(r"`(\w+)`", fields)))
+        for kind, files in types_in_code().items():
+            if kind not in table:
+                problems.append("%s (%s) is not in the table" % (kind, ", ".join(sorted(files))))
+        for kind, (where, writers, fields) in table.items():
+            if (where == "trace") != (kind in factory_common.TRACE_TYPES):
+                problems.append("%s goes to the other file" % kind)
+            there = [w for w in writers if (ROOT / w).is_file()]
+            waiting += [still_to_come(w) for w in writers if w not in there and still_to_come(w)]
+            problems += ["%s: %s is not there" % (kind, w) for w in writers if w not in there and not still_to_come(w)]
+            for w in there:
+                if kind not in re.findall(EVENT_TYPE, read(w)):
+                    problems.append("%s does not write %s" % (w, kind))
+            for w in written().get(kind, {}):
+                if w not in writers and not w.startswith((".claude/agents/", ".claude/skills/")):
+                    problems.append("%s writes %s, and the table does not say so" % (w, kind))
+            text = "\n".join(read(w) for w in there)
+            if len(there) == len(writers):
+                problems += ["%s: nothing in %s says %s" % (kind, ", ".join(writers), f) for f in fields
+                             if not re.search(r"\b%s\b" % f, text)]
+            if kind != "control.blocked":  # its fields differ with each refusal, and the table says so
+                for w, given in written().get(kind, {}).items():
+                    problems += ["%s: %s also gives %s" % (kind, w, f) for f in given - fields]
+        self.judge(problems, waiting)
+
+    def test_the_words_of_an_event_are_the_codes(self):
+        cells = {r[0].strip("`"): set(spans(r[1])) for r in rows(section(read(LAYOUT), "## The event log"))}
+        self.assertEqual(cells["actor"], set(factory_common.ACTORS))
+        self.assertEqual(cells["status"], set(factory_common.STATUSES))
+        gate = [r for r in event_rows() if r[0] == "gate.decided"][0][3]
+        self.assertLessEqual(set(studio_events.GATES) | set(studio_events.DECISIONS), set(spans(gate)))
+
+    def test_the_life_of_a_ticket(self):
+        life = section(read(LAYOUT), "## The life of a ticket")
+        self.assertEqual([r[0].strip("`") for r in rows(life)], list(ticket.STAGES))
+        for kind in ticket.KINDS:
+            self.assertIn("`%s`" % kind, life)
+        for field in ticket._FIELDS + ("experiment_ref", "part"):
+            self.assertIn("`%s`" % field, life)
+
+    def test_every_environment_variable(self):
+        table = {name for r in rows(section(read(LAYOUT), "## The environment variables")) for name in spans(r[0])}
+        used = {name for name in variables() if not name.startswith(("DOTNET_", "MSBUILD"))}  # dotnet's own, for dotnet
+        waiting = [p for p in (".claude/settings.json",) if still_to_come(p)]
+        self.assertEqual(sorted(used - table), [])
+        self.judge([n for n in table - used if n != "CLAUDE_PROJECT_DIR" or not waiting], waiting)
+
+    def test_every_route_of_the_dashboard(self):
+        if still_to_come("dashboard/server.py"):
+            self.skipTest("still to come: dashboard/server.py")
+        server = read("dashboard/server.py")
+        routes = set(re.findall(r"`((?:GET|POST) /api/\w+)`", section(read(LAYOUT), "### What is worked out from it")))
+        self.assertEqual({r.split()[1] for r in routes}, set(re.findall(r'"(/api/\w+)"', server)))
+        for route in routes:
+            self.assertRegex(server, r"(?m)^  %s\s+%s\b" % tuple(route.split()))
+
+
+class WordTests(Case):
+    def test_unity_is_named_only_where_the_two_studios_are_compared(self):
+        for doc in (README, CONTROLS, PLAYBOOK, LAYOUT):
+            for part in re.split(r"\n\s*\n|\n(?=[-|#])", read(doc)):
+                if UNITY.search(part):
+                    self.assertIn("Seedworks Studio", " ".join(part.split()), "%s: %s" % (doc, part[:200]))
+
+    def test_the_form_of_the_playbook(self):
+        text = read(PLAYBOOK)
+        entries = re.split(r"(?m)^### ", section(text, "## Entries"))[1:]
+        dates = [e[:10] for e in entries]
+        for entry in entries:
+            self.assertRegex(entry, r"\A\d{4}-\d\d-\d\d \S")
+            self.assertEqual(re.findall(r"(?m)^- ([^:\n]+):", entry), ["Project / ticket", "What happened",
+                             "Why it got through", "Change made", "Control(s) affected"], entry[:60])
+        self.assertEqual(dates, sorted(dates, reverse=True), "newest first")
+        brought = re.split(r"(?m)^### ", section(text, "## Brought along from Seedworks Studio"))[1:]
+        self.assertTrue(entries and brought)
+        for entry in brought:
+            self.assertEqual(re.findall(r"(?m)^- ([^:\n]+):", entry), ["Learned", "What holds it", "Story", "Control(s) affected"],
+                             entry[:60])
+
+    def test_they_are_plain_files(self):
+        for doc in DOCUMENTS:
+            raw = (ROOT / doc).read_bytes()
+            self.assertFalse(raw.startswith(b"\xef\xbb\xbf") or b"\r" in raw or b"\t" in raw, doc)
+            self.assertTrue(raw.endswith(b"\n") and not raw.endswith(b"\n\n"), doc)
+
+    def test_what_the_other_documents_and_the_agents_point_at(self):
+        """Tools, agents and commands name these headings. A new wording here would leave them pointing at nothing."""
+        self.assertTrue(section(read(CONTROLS), "## How to turn a control on"))
+        self.assertTrue(section(read(PLAYBOOK), "## Entry format"))
+        self.assertIn("### YYYY-MM-DD short title", read(PLAYBOOK))
+        self.assertTrue(section(read(SEAMS), "## Faults of Godot 4.8.0 and how we stay clear of them"))
+
+    def test_nothing_is_still_to_come(self):
+        if waiting_for():
+            self.skipTest("still to come: " + ", ".join(waiting_for()))
+        self.assertEqual(COMING, (), "all of it is here now: make COMING an empty tuple")
+
+
+if __name__ == "__main__":
+    unittest.main()
