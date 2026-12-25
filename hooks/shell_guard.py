@@ -50,8 +50,9 @@ In this order:
 5. git (C12). No agent of the studio, and none that keeps a ticket, runs `git add` or `git commit`, nor stash, reset, merge and
    what else commits or puts work aside: tools/worktree.py saves its work, and only the conversation with the person commits by
    hand. That is said before the files are judged, for what git would do to them does not matter then. The builder may also
-   not push, change branches, make and remove copies, or change git's settings. No agent at all may push with force, or write a
-   line `Studio-Role:` into a message: that line says whose work a commit is, and only tools/worktree.py writes it.
+   not push, change branches, make and remove copies, or change git's settings. No agent at all may push with force, or run
+   `git revert`, which can take back a decision of the person's, or write a line `Studio-Role:` into a message: that line says
+   whose work a commit is, and only tools/worktree.py writes it.
 
 Block = exit code 2 and a reason on stderr. Let through = exit code 0; when a command is changed, the new one is on stdout as
 the program wants it, without a word about permission.
@@ -340,7 +341,8 @@ class Files:
 def for_the_person(found):
     """(control, reason, None) when the command would record what only the person decides."""
     control, says = record_of(found)
-    return (control, says + INSTEAD, None) if control else None
+    instead = INSTEAD if control in ("C19", "C25") else INSTEAD.replace(" or on the dashboard", "")  # it has no button for the other two
+    return (control, says + instead, None) if control else None
 
 
 def record_of(found):
@@ -443,6 +445,9 @@ def of_git(found, role, ticket):
         if git.message and ROLE_LINE.search(git.message):
             return ("C12", "C12 worktree isolation (P4, P5): nobody writes `Studio-Role:` into a message. That line says whose work a "
                     "commit is, and only `python tools/worktree.py save` writes it, for whoever asks.", None)
+        if git.sub == "revert":
+            return ("C12", "C12 worktree isolation (P4, P6): no agent may run `git revert`. It would take back whatever that commit brought, also "
+                    "a decision of the person's. The conversation with the person does it: say in your answer which commit, and why.", None)
         if role == "builder" and forbidden(git, flags, letters, words):
             return refused(git, role, ticket)
     return None

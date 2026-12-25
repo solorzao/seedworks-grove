@@ -213,8 +213,14 @@ class AfterTheCapTests(AgentBase):
     def test_they_are_no_way_to_go_on_for_ever(self):
         self.used(3 + budget_guard.LAST_CALLS - 1)
         self.assertEqual(self.ask(command=self.ENDS[0]).returncode, 0)
+        self.assertIn("Two commands still work", self.ask().stderr)
         self.used(1)
-        self.assertEqual(self.ask(command=self.ENDS[0]).returncode, 2)
+        r = self.ask(command=self.ENDS[2])
+        self.assertEqual(r.returncode, 2)
+        self.assertNotIn("still work", r.stderr)  # it was told so, and then refused one of the two
+        for part in ("has used 13 tool calls (cap 3)", "No command and no edit of yours goes through any more", "what is not saved",
+                     "The conversation with the human moves the ticket to `blocked`", "budgets.tool_calls_per_ticket in studio.json"):
+            self.assertIn(part, r.stderr)
 
     def test_a_long_command_is_read_in_a_moment(self):
         self.used(3)
