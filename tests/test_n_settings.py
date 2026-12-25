@@ -42,6 +42,8 @@ throwaway studio. It is not tried again here: each run costs money.
 - What only reads git (status, log, diff, show, branch, grep, ls-files, worktree list) runs without a question by
   itself, but not with -C or behind a cd. There is no rule for `git blame`, which PowerShell asks about: with --output it
   empties a file.
+- `git add` and `git commit` have one: the conversation commits what the person decided, at once. The rule would hold for an
+  agent as well, but hooks/shell_guard.py comes first and refuses both to every agent of the studio.
 - An ask rule outranks an allow rule. `--force` may be shortened to `--f`.
 - What is allowed counts only in a folder that the person has said to trust. In a session that was started in another
   folder than the studio's, also in a game's, nothing of this file counts.
@@ -146,6 +148,19 @@ class HookSettingsTests(unittest.TestCase):
         self.assertEqual(set(SETTINGS["permissions"]), {"deny", "ask", "allow"})
 
 
+class CommitTests(Base):
+    def test_a_rule_lets_the_person_commit_and_the_shell_guard_no_agent_of_the_studio(self):
+        """C12: an agent's work is saved by tools/worktree.py, in its ticket's copy and with the name of its role."""
+        for command in ("git add log/events.jsonl", "git commit -m x"):
+            self.assertEqual([runs_unasked(shell, command) for shell in SHELLS], [True, True])
+            for role in [role for role in protect_tests.KNOWN_ROLES if role not in ("human", "system")] + [None]:  # None: the person
+                agent = {"agent_id": "a1", "agent_type": role} if role else {}
+                r = self.hook("shell_guard.py", dict(agent, hook_event_name="PreToolUse", tool_name="Bash", tool_input={"command": command},
+                                                     cwd=str(self.root), session_id="s1"))
+                with self.subTest(command=command, role=role):
+                    self.assertEqual((r.returncode, "BLOCKED [C12]" in r.stderr), (2, True) if role else (0, False), r.stderr)
+
+
 class DenyListTests(unittest.TestCase):
     """C24, C16: the list in the settings and the one in hooks/protect_tests.py are the same."""
 
@@ -164,8 +179,8 @@ class DenyListTests(unittest.TestCase):
 
 
 class AllowListTests(unittest.TestCase):
-    """What runs without a question: the studio's own tools, dotnet's builds and runs, and what reads git."""
-    OTHERS = ("dotnet build", "dotnet run --project", "git ls-tree")
+    """What runs without a question: the studio's own tools, dotnet's builds and runs, what reads git, and a commit."""
+    OTHERS = ("dotnet build", "dotnet run --project", "git ls-tree", "git add", "git commit")
     AS_IT_STANDS = "python -m unittest discover -s tests"  # and nothing behind it
 
     def programs(self):
@@ -206,7 +221,8 @@ class AllowListTests(unittest.TestCase):
                         "python tools/worktree.py remove --project-dir games/pong T-0001",  # it refuses while something would be lost
                         "python tools/godot_run.py play games/pong", "python dashboard/server.py --port 8788",
                         "python -m unittest discover -s tests", "python tests/side_by_side.py --only test_a_tickets",
-                        "dotnet build Game.csproj", "dotnet run --project SimTests -- --smoke --ticks=600", "git ls-tree HEAD games"):
+                        "dotnet build Game.csproj", "dotnet run --project SimTests -- --smoke --ticks=600", "git ls-tree HEAD games",
+                        "git add log/events.jsonl games/pong/tickets", "git commit -m \"Pong: the concept is approved\" -- log/events.jsonl"):
             for shell in SHELLS:
                 with self.subTest(command=command, shell=shell):
                     self.assertTrue(runs_unasked(shell, command))
@@ -214,7 +230,8 @@ class AllowListTests(unittest.TestCase):
     def test_what_pushes_deletes_installs_or_reaches_the_network_has_no_rule(self):
         for command in ("git push", "git push --force origin main", "git -C games/pong push origin diff", "git fetch", "git pull",
                         "git clone https://example.com/x.git", "git reset --hard", "git clean -fdx", "git branch -D x", "git checkout .",
-                        "git diff --output=games/pong/tests/expected.json", "git blame --output=README.md README.md", "git commit -m x",
+                        "git diff --output=games/pong/tests/expected.json", "git blame --output=README.md README.md", "git stash",
+                        "git -c core.editor=x commit", "git commit-tree x", "git merge x", "git switch x",
                         "rm -rf games", "Remove-Item -Recurse games", "pip install x", "python -m pip install x", "npm install x",
                         "winget install Godot", "dotnet add package X", "dotnet tool install x", "dotnet restore", "dotnet nuget push x",
                         "curl https://example.com", "Invoke-WebRequest https://example.com", "gh pr create", "ssh host",

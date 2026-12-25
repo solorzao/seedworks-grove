@@ -94,6 +94,8 @@
       "Bash(dotnet build *)",
       "Bash(dotnet run --project *)",
       "Bash(git ls-tree *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
       "PowerShell(python tools/checks.py *)",
       "PowerShell(python tools/experiment.py *)",
       "PowerShell(python tools/game_map.py *)",
@@ -110,7 +112,9 @@
       "PowerShell(python tests/side_by_side.py *)",
       "PowerShell(dotnet build *)",
       "PowerShell(dotnet run --project *)",
-      "PowerShell(git ls-tree *)"
+      "PowerShell(git ls-tree *)",
+      "PowerShell(git add *)",
+      "PowerShell(git commit *)"
     ]
   }
 }
