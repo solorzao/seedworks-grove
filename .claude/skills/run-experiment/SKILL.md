@@ -225,9 +225,9 @@ table and clears the shortlist. The table cannot be edited.
    - The whole window dark red with large text: the game is not playing at all. Close it and say so.
 
    The game never plays other values in place of the ones asked for: when it cannot use
-   them it stops and fills the window. Nobody has looked at that screen yet; it is
-   described from the game's code and tests. If the person describes something else,
-   believe them, do not count that run, and report what they saw.
+   them it stops and fills the window. All three were seen in pictures of the game's
+   window on Linux; no person has looked at them yet. If the person describes something
+   else, believe them, do not count that run, and report what they saw.
    Offer, once, to start the game as it is now first, for comparison (`/playtest <game>`);
    it does not count toward the three.
    Wait for them to say they have played before starting the next one. If they give their
