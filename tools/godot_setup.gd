@@ -25,20 +25,23 @@ func _initialize() -> void:
 
 
 # The title comes from game.json (shape in tools/game_schema.py). The assembly name is the name of
-# Game.csproj, the same in every game.
+# Game.csproj, the same in every game. The first scene is only named here for a new game: one that
+# has another keeps it.
 func _write_settings() -> String:
 	var game: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://game.json"))
 	if not game is Dictionary or not game.get("title") is String:
 		return "game.json gives no title"
 	ProjectSettings.set_setting("application/config/name", game["title"])
-	ProjectSettings.set_setting("application/run/main_scene", SCENE)
+	if ProjectSettings.get_setting("application/run/main_scene", "") == "":
+		ProjectSettings.set_setting("application/run/main_scene", SCENE)
 	ProjectSettings.set_setting("dotnet/project/assembly_name", "Game")
 	var error := ProjectSettings.save()
 	return "" if error == OK else "could not write project.godot: " + error_string(error)
 
 
-# One node with Boot.cs on it. Everything else is built when the game starts. A boot scene that is
-# there already is left as it is: Godot would give it new ids every time.
+# One node with Boot.cs on it. Everything else is built when the game starts. Only for a new game,
+# whose project.godot named no scene. A boot scene that is there already is left as it is: Godot
+# would give it new ids every time.
 func _write_scene() -> String:
 	if FileAccess.file_exists(SCENE):
 		var there := load(SCENE) as PackedScene
