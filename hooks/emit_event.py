@@ -104,6 +104,16 @@ def whole(text):
     return str(text).encode("utf-8", "replace").decode("utf-8")
 
 
+def with_writes(call):
+    """The call with the files that its command has written, for `asker`: an agent keeps the ticket in whose copy it first
+    wrote something. Only hooks/shell_guard.py can read that out of a command, and this hook goes on without it."""
+    try:
+        from shell_guard import told
+        return told(call)
+    except BaseException:
+        return call
+
+
 def game_of(fc, payload, who):
     """The game that the line of a call names: who.project, but for a session with STUDIO_TICKET.
 
@@ -170,7 +180,7 @@ def main():
             more["failed"] = True
         if call.get("tool_use_id"):
             more["tool_use_id"] = call["tool_use_id"]
-        tell("tool.used", tool + (" " + Path(target).name if target else ""), call, **more)
+        tell("tool.used", tool + (" " + Path(target).name if target else ""), with_writes(call) if tool_input.get("command") else call, **more)
 
     def stopped(summary, which):
         """agent.stopped for each agent of this session that is at work and that `which` is true for."""

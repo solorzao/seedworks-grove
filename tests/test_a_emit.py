@@ -48,6 +48,21 @@ class HookBase(Base):
         self.assertLessEqual(len(new), 1)
         return new[0] if new else None
 
+    def studio_with(self, **files):
+        """A copy of the hooks and tools with other files in it: hooks__a="..." is hooks/a.py. Gives back what starts its emit_event.py."""
+        home = self.tmp / "home"
+        for folder in ("hooks", "tools"):
+            shutil.copytree(REPO / folder, home / folder, ignore=shutil.ignore_patterns("__pycache__"), dirs_exist_ok=True)
+        for name, text in files.items():
+            (home / (name.replace("__", "/") + ".py")).write_text(text + "\n", encoding="utf-8")
+
+        def start(event, **more):
+            payload = dict({"hook_event_name": event, "session_id": "s1", "agent_id": "a1", "agent_type": "builder", "cwd": str(self.root)}, **more)
+            r = subprocess.run([sys.executable, str(home / "hooks" / "emit_event.py")], input=json.dumps(payload).encode("utf-8"),
+                               capture_output=True, env=self.env)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""))
+        return start
+
     def copy_of(self, game, ticket="T-0001"):
         copy = self.root / "games" / ".worktrees" / ("%s-%s" % (game, ticket)) / "games" / game
         copy.mkdir(parents=True, exist_ok=True)
@@ -89,17 +104,26 @@ class AgentTests(HookBase):
             self.assertEqual(self.tell(event, tool_name="Bash", tool_input={"command": "ls"}, tool_use_id="toolu_1")["data"]["tool_use_id"], "toolu_1")
 
     def test_a_tool_that_ends_the_program_does_not_end_the_hook_with_an_error(self):
-        home = self.tmp / "home"
-        for folder in ("hooks", "tools"):
-            shutil.copytree(REPO / folder, home / folder, ignore=shutil.ignore_patterns("__pycache__"))
-        for broken in ("studio_events.py", "factory_common.py"):
+        for broken in ("tools__studio_events", "tools__factory_common", "hooks__shell_guard"):
             for last_words in ("raise SystemExit(3)", "raise KeyboardInterrupt", "1 / 0", "not python"):
-                (home / "tools" / broken).write_text(last_words + "\n", encoding="utf-8")
-                payload = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": str(self.root)}
-                r = subprocess.run([sys.executable, str(home / "hooks" / "emit_event.py")], input=json.dumps(payload).encode("utf-8"),
-                                   capture_output=True, env=self.env)
+                before = len(self.log())
                 with self.subTest(broken, last_words=last_words):
-                    self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""))
+                    self.studio_with(**{broken: last_words})("PostToolUse", tool_name="Bash", tool_input={"command": "ls"})
+                    if broken == "hooks__shell_guard":  # nothing is lost without that one
+                        self.assertEqual(len(self.log()), before + 1)
+
+    def test_an_agent_that_writes_with_a_command_keeps_its_ticket_too(self):
+        """hooks/shell_guard.py of part shell reads which files a command writes. Here one that knows the answer takes its place."""
+        copy = self.copy_of("pong")
+        start = self.studio_with(hooks__shell_guard="def told(payload):\n    return dict(payload, writes=payload['tool_input']['command'].split(' > ')[1:])")
+        start("PostToolUseFailure", tool_name="Bash", tool_input={"command": "echo x > %s" % (self.copy_of("tetris") / "a.cs")})
+        start("PostToolUse", tool_name="Bash", tool_input={"command": "cat %s" % (copy / "a.cs")})
+        start("SubagentStop")
+        start("PostToolUse", tool_name="Bash", tool_input={"command": "cat %s > %s" % (self.copy_of("tetris") / "a.cs", copy / "a.cs")})
+        start("SubagentStop")
+        self.assertEqual([(e["type"], e["project"], e["ticket"]) for e in self.log()], [
+            ("tool.used", "tetris", "T-0001"), ("tool.used", "pong", "T-0001"), ("agent.stopped", "studio", None),
+            ("tool.used", "pong", "T-0001"), ("agent.stopped", "pong", "T-0001")])
 
     def test_half_a_character_does_not_lose_the_event(self):
         self.assertEqual(self.tell("PostToolUse", tool_name="Bash", tool_input={"command": "echo \ud83d."})["data"]["command"], "echo ?.")
