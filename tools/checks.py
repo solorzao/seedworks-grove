@@ -456,7 +456,7 @@ def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
         return False, f"GODOT_BIN is Godot {found}, the game is made with {wanted}"
     work = Path(tempfile.mkdtemp(prefix="studio-godot-"))
     try:
-        problem = godot_run.prepare(godot, r.game, work / "game")
+        problem = godot_run.prepare(godot, r.game, work / "game") or godot_run.amiss(godot, r.game, work / "game")
         if problem:
             return False, "godot: " + problem
         ok, text = godot_run.boot_test(godot, work / "game", work)

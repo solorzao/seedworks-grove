@@ -17,11 +17,18 @@ namespace Game.Tests
         private const double Seconds = 6;
         private const double PauseSeconds = 0.0005;  // without a pause between two clean-ups the game never gets a turn
 
+        // A run in which little happened proves nothing. After its 6 seconds a usual one has 6000 ticks or more, also on a
+        // computer that has much else to do. When one has too little by then it goes on until it has enough, but not for ever.
+        private const int LeastTicks = 3600;
+        private const int LeastCleanUps = 300;
+        private const double MostSeconds = 30;
+
         private readonly Stopwatch _watch = Stopwatch.StartNew();
         private System.Threading.Thread _cleaner;
         private volatile bool _stop;
-        private int _cleanUps;
+        private volatile int _cleanUps;
         private Node _game;
+        private SimRunner _runner;
 
         public override void _Initialize()
         {
@@ -34,23 +41,31 @@ namespace Game.Tests
 
         public override bool _Process(double delta)
         {
-            if (_watch.Elapsed.TotalSeconds < Seconds) return false;
+            double seconds = _watch.Elapsed.TotalSeconds;
+            if (seconds < Seconds) return false;
+            if (_runner == null) _runner = Runner();  // once, because every search makes something that is thrown away
+            int ticks = _runner == null ? 0 : _runner.World.Tick;
+            bool enough = ticks >= LeastTicks && _cleanUps >= LeastCleanUps;
+            if (!enough && seconds < MostSeconds) return false;
             _stop = true;
             _cleaner.Join();
 
-            int ticks = 0;
-            foreach (Node child in _game.GetChildren())
-            {
-                if (child is SimRunner runner) ticks = runner.World.Tick;
-            }
             GD.Print("LONG RUN: ", ticks, " ticks, ", _cleanUps, " clean-ups");
-            // A run in which little happened proves nothing. A usual one has 100000 ticks and 5000 clean-ups.
-            if (ticks < 3600 || _cleanUps < 300)
+            if (!enough)
             {
                 GD.PushError($"the long run did too little to prove anything: {ticks} ticks, {_cleanUps} clean-ups");
                 Quit(1);
             }
             return true;
+        }
+
+        private SimRunner Runner()
+        {
+            foreach (Node child in _game.GetChildren())
+            {
+                if (child is SimRunner runner) return runner;
+            }
+            return null;
         }
 
         private void CleanUp()
