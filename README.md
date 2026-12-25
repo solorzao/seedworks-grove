@@ -73,9 +73,12 @@ should be. The lines above it say what.
 claude
 ```
 
-It asks once whether you trust the folder. Say yes, or the studio's settings do not count. Then press Shift and Tab
-together until `accept edits on` stands at the bottom. Without that Claude Code asks you before every file that an agent
-writes, and `/build` cannot run through by itself. The next time open PowerShell, type `cd seedworks-grove`, then `claude`.
+The first time it asks a few questions. When it wants to know whether you trust this folder, choose yes with the arrow
+keys; with no it ends. Then look at the line at the bottom: `auto mode on` or `accept edits on` has to stand there. With
+`manual mode on` Claude Code asks you before every file that an agent writes, and `/build` cannot run through by itself.
+Shift and Tab together go on to the next mode.
+
+The next time open PowerShell, type `cd seedworks-grove`, then `claude`.
 
 ## Start in the cloud
 

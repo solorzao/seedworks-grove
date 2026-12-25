@@ -779,9 +779,10 @@ class ReadmeTests(Case):
         self.assertEqual(first, sorted(first), "name and address, the folder, the check, and only then Claude Code")
 
     def test_who_is_asked_before_a_file_is_written(self):
-        """The studio's settings choose no permission mode. So README.md says how a person does it, and what happens without."""
+        """The studio's settings choose no permission mode, so README.md says how a person does it. These are the words on the
+        screen of Claude Code 2.1.358, which begins with `auto mode on` by itself."""
         self.wait_for(".claude/settings.json")
-        self.assertIn("press Shift and Tab together until `accept edits on` stands at the bottom", flat(README))
+        self.assertIn("`auto mode on` or `accept edits on` has to stand there. With `manual mode on` Claude Code asks you", flat(README))
         self.assertNotIn("defaultMode", read(".claude/settings.json"))
 
     def test_the_person_is_told_what_to_write(self):
