@@ -204,8 +204,10 @@ class ContractTests(GameCase):
         path = self.game / "tickets" / "T-0001.md"
         path.write_text("\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
         self.assertEqual(self.result(), ([NO_FRONT], ""))
-        (self.game / "game-map.json").unlink()  # also in a game without a map: its label could be of any part
-        self.assertEqual(self.result(), ([NO_FRONT], ""))
+        whole = (self.game / "game-map.json").read_bytes()
+        (self.game / "game-map.json").unlink()  # no part is marked done, so there is nothing that the file could prove wrong
+        self.assertEqual(self.result(), ([], "no game map"))
+        (self.game / "game-map.json").write_bytes(whole)
         path.unlink()
         self.request("R-0001", "controls")
         path = self.game / "requests" / "R-0001.json"

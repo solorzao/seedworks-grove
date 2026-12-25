@@ -21,8 +21,8 @@ those files: tools/game_map.py names them wherever it shows the map, and marks n
 there is one.
 
 `contract_problems` is everything check C28 holds a game to: the studio's map and its guides,
-the game's own file, the done marks against the labelled work, the request and ticket files that
-cannot be read, and every part label.
+the game's own file, the done marks against the labelled work, beside such a file the request and
+ticket files that cannot be read, and every part label.
 
 Python stdlib only.
 """
@@ -560,8 +560,8 @@ def contract_problems(game_dir, catalog_root=None):
                                 "(%s); finish that work or have the person reopen the part: python "
                                 "tools/game_map.py reopen --project-dir <game> %s"
                                 % (MAP_FILE, row["id"], row["done"]["stage"], ", ".join(row["open"]), row["id"]))
-    problems += ["%s: %s; until it can be read, nobody can tell which part it is about and whether its work is open"
-                 % found for found in unread]
+        problems += ["%s: %s; until it can be read, nobody can tell which part it is about and whether its work is open"
+                     % found for found in unread]
     known = set(part_ids(game_map))
     for record_id, label in labels(requests, tickets):  # every record, whatever its status
         if label not in known:
