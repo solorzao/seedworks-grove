@@ -1666,7 +1666,6 @@ function unchanged(find, shown, again) {
   if (place) place.prepend(note);
   return false;
 }
-/* A button that decides. It works only while the server answers: see syncWrites. The mouse has to wait a second: see button. */
 /* What cannot be taken back is asked once more, where the buttons were. The focus goes on to "No, go back" and takes the
    question along for whoever hears the page. In a small window the question comes into view with it. */
 function askTwice(row, question, yes, no) {
@@ -1675,7 +1674,9 @@ function askTwice(row, question, yes, no) {
   syncWrites();
   focusOn(no);
   intoView(row);
+  if (row.getBoundingClientRect().top < 0) row.scrollIntoView({ block: "start", behavior: "instant" });  // it is higher than what the page keeps free: then its beginning counts
 }
+/* A button that decides. It works only while the server answers: see syncWrites. The mouse has to wait a second: see button. */
 function writer(cls, key, label, onClick) { const b = button(cls, key, onClick, label); b.dataset.write = ""; return b; }
 const meaning = (b, text) => { b.classList.add("two"); b.append(el("small", "", text)); return b; };  // what a button's word stands for, under it
 const part = (title, ...kids) => el("section", "", el("h3", "", title), ...kids);

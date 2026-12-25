@@ -254,7 +254,7 @@ class TestPageFile(unittest.TestCase):
             self.assertRegex(asked, r'\n +askTwice\(row, "[^\n]+",\n +writer\("btn stop", [^\n]+\n +button\("link", "%s", ' % back)
         twice = self.made("askTwice")
         self.assertIn('no.setAttribute("aria-description", question);', twice)
-        self.assertTrue(twice.endswith("\n  focusOn(no);\n  intoView(row);"), twice)
+        self.assertIn('\n  focusOn(no);\n  intoView(row);\n  if (row.getBoundingClientRect().top < 0) row.scrollIntoView({ block: "start", behavior: "instant" });', twice)
 
     def test_a_card_that_was_opened_is_not_changed_under_the_hand(self):
         """The open card stays as it was read, and says so when the server has something new."""
