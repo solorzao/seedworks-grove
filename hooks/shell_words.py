@@ -10,7 +10,8 @@ Principles: P3 (enforce, don't ask).
            studio's hooks would run in it
 - tickets  (the game's folder or "", the ticket) for each tools/ticket.py and tools/worktree.py that it starts for one
 - gits     what it asks of git (Git)
-- calls    requests to the dashboard's /api/gate and /api/request
+- calls    requests to the dashboard's /api/gate and /api/request; in PowerShell every text that names one of them and a word
+           that sends (SENDS)
 - trouble  why the command, or a part of it, could not be read; empty when all of it was
 
 What decides where a path leads is followed: cd (into a folder that is not there: both what follows when it fails and what
@@ -1601,10 +1602,11 @@ class Programs(Reader):
 
     def unseen(self, name, world):
         """A script or a program that lies there already is not followed. If it names the studio's tools, who asks goes along; the studio's own,
-        such as its tests and the dashboard, are left as they are."""
-        above = norm(self.place(name, world)).rpartition("/")[0].rpartition("/")[0]
+        in the four folders where it keeps them, are left as they are."""
+        above, _, folder = norm(self.place(name, world)).rpartition("/")[0].rpartition("/")
         if re.search(r"(?m)\btools(?:[\\/.]\w|\\?['\"]|\s+import\b)|\b(?:factory_common|studio_events)\b|(?:^|[\s;|&(\"'])claude(?:[\s\"']|$)",
-                     self.content(name, world)) and not os.path.isfile(above + "/studio.json"):
+                     self.content(name, world)) and not (
+                folder in ("tests", "tools", "dashboard", "hooks") and os.path.isfile(above + "/studio.json")):
             self.program(world)
 
     # ---- the shell's own words
@@ -1796,7 +1798,7 @@ class Programs(Reader):
         at = next((i for i, a in enumerate(args[1:6], 1) if self.tool(a, world)), None) if not exact(args[0]) else None
         if at:
             self.start(self.tool(args[at], world), args[at:], world, "nobody can know the program that starts it")
-        if "/" not in args[0]:
+        if "/" not in self.slashes(args[0]):
             return None
         if len(args) > 1 and (self.tool(args[1], world) or PROGRAMS.get(short(args[1]), Programs.p_quiet) is not Programs.p_quiet):
             return self.process(args[1:], world, call.stdin)
@@ -3208,6 +3210,8 @@ CMDLETS = {
     "foreach": "foreach-object", "?": "where-object", "where": "where-object", "echo": "write-output", "write": "write-output",
     "select": "select-object", "sort": "sort-object", "pwd": "get-location", "gl": "get-location", "sls": "select-string",
 }
+# A word that sends something, in PowerShell: `\b` and `(?! /)` leave out a search for do_POST or for "POST /api/gate".
+SENDS = re.compile(r"(?i)\bpost(?! /)|webclient|webrequest|httpclient|\b(?:irm|iwr|invoke-restmethod)\b[^;|\n]{0,200}\s@\w")
 # Which file a cmdlet writes: the parameters that may name it. What stands without a name comes first, or second behind a path.
 WRITING = ("set-content", "add-content", "clear-content", "out-file", "tee-object", "export-csv", "export-clixml", "set-item", "clear-item",
            "start-transcript")
@@ -3552,6 +3556,8 @@ class Windows(Inline):
         if text.strip() in (ANY, SOME):
             self.trouble.append("what %s runs is not known before it runs" % (inside or "it"))
             return worlds
+        if API.search(text) and SENDS.search(text):  # with the address in a table, made by -f, or given to a class of .NET, nobody follows it
+            self.api(text)
         before, self.inside, power, self.power = self.inside, inside or self.inside, self.power, True
         self.depth += 1
         try:

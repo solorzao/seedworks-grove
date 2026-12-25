@@ -96,10 +96,14 @@ def main():
     fact = "C14 budget (P4): ticket %s has used %d tool calls (cap %d)" % (who.ticket, used, cap)
     # The block is decided. Nothing below may undo it.
     try:
-        sys.stderr.write("BLOCKED [C14] %s. Stop here. Two commands still work: `python tools/worktree.py save` keeps what is good, and "
-                         "`python tools/ticket.py move` to `blocked` hands the ticket back. Then report status, and ask the human to split the "
-                         "ticket or raise budgets.tool_calls_per_ticket in studio.json. What you still do counts too, so the new number has "
-                         "to be well above this one.\n" % fact)
+        sys.stderr.write("BLOCKED [C14] %s. %s\n" % (fact, (
+            "Stop here. Two commands still work: `python tools/worktree.py save` keeps what is good, and `python tools/ticket.py move` to "
+            "`blocked` hands the ticket back. Then report status, and ask the human to split the ticket or raise "
+            "budgets.tool_calls_per_ticket in studio.json. What you still do counts too, so the new number has to be well above this one."
+        ) if used < cap + LAST_CALLS else (
+            "No command and no edit of yours goes through any more. End your work: say what is open and what is not saved. The conversation "
+            "with the human moves the ticket to `blocked`, and the human splits it or raises budgets.tool_calls_per_ticket in studio.json "
+            "well above this number.")))
     except Exception:
         pass
     try:

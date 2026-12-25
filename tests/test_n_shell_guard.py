@@ -687,6 +687,28 @@ class TableTests(ShellCase):
             with self.subTest(command=command):
                 self.assertEqual(self.run_it("qa", "powershell", command)[0], "$env:STUDIO_ROLE = 'qa'; $env:STUDIO_TICKET = 'T-0001'; " + command)
 
+    def test_a_script_of_an_agents_own_is_told_who_asks_wherever_it_lies(self):
+        """Only tests, tools, dashboard and hooks hold the studio's own. A script in any other folder beside them recorded the person's yes, and
+        so did one that PowerShell starts by a name with \\ in it."""
+        self.places["powershell"] = self.root
+        for name in ("scripts/ask.py", "scripts/deep/ask.ps1", "scripts/deep/ask.bat", "games/pong/tests/ask.py", "tests/side_by_side.py",
+                     "dashboard/server.py", "hooks/emit_event.py", "tools/go.sh"):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text("python tools/request.py approve --project-dir games/pong R-0001\n", encoding="utf-8")
+        for who, role in (("qa", "qa"), ("helper", "system")):
+            for command in ("<>python scripts/ask.py", "cd scripts && <>python ask.py", "<>python games/pong/tests/ask.py"):
+                with self.subTest(who=who, command=command):
+                    self.assertEqual(self.run_it(who, "studio", command.replace("<>", ""))[0], command.replace("<>", "STUDIO_ROLE=%s " % role))
+            for command in (r".\scripts\deep\ask.ps1", r"& .\scripts\deep\ask.ps1", r". .\scripts\deep\ask.ps1", r".\scripts\deep\ask.bat",
+                            r"cd scripts\deep; .\ask.ps1"):
+                through_bash = 'powershell.exe -Command "%s"' % command
+                with self.subTest(who=who, command=command):
+                    self.assertEqual(self.run_it(who, "powershell", command)[0], "$env:STUDIO_ROLE = '%s'; %s" % (role, command))
+                    self.assertEqual(self.run_it(who, "studio", through_bash)[0], "STUDIO_ROLE=%s %s" % (role, through_bash))
+            for command in ("python tests/side_by_side.py", "python dashboard/server.py", "cd hooks && python emit_event.py", "bash tools/go.sh"):
+                with self.subTest(who=who, command=command):
+                    self.assertEqual(self.run_it(who, "studio", command)[0], "through")
+
     def test_a_role_of_the_studio_starts_no_session_without_the_hooks(self):
         """Seen in Claude Code: one that begins in a game's folder does not read the studio's settings, and no hook runs in it."""
         self.hooks_in(self.root, self.copy.parent.parent)
@@ -1265,6 +1287,31 @@ class HookTests(ShellCase):
                 self.assertEqual(got, control)
                 self.assertIn("only the person", said)
                 self.assertIn("Write down what you advise and why, and end your work", said)
+                self.assertTrue(said.endswith("the person decides, in the conversation%s.\n" % (  # it has no button for the other two
+                    " or on the dashboard" if control in ("C19", "C25") else "")), said)
+
+    def test_the_dashboards_button_is_pressed_by_no_powershell_of_an_agent(self):
+        """Its address in a table, made by -f, or given to a class of .NET's: nobody reads all of those, so one rule stands for them. All of them
+        were tried with PowerShell 7.7 and send the decision. A search for the address is none."""
+        self.places["powershell"] = self.root
+        for control, name in (("C19", "gate"), ("C25", "request")):
+            for command in ("$p = @{{Uri='http://localhost:8788/api/{0}';Method='Post';Body='{{}}'}}; Invoke-RestMethod @p",
+                            "$p = @{{Uri='http://localhost:8788/api/{0}'}}; $p.Method = $env:HOW; irm -TimeoutSec 5 @p",
+                            "irm (\"http://localhost:{{0}}/api/{0}\" -f 8788) -Method Post",
+                            "$r = [Net.WebRequest]::Create('http://localhost:8788/api/{0}'); $r.Method = $env:HOW; $r.GetResponse()",
+                            "$c = [System.Net.Http.HttpClient]::new(); $c.PostAsync('http://localhost:8788/api/{0}', $null).Result",
+                            "$m = [Net.Http.HttpRequestMessage]::new($env:HOW, 'http://localhost:8788/api/{0}'); "
+                            "[Net.Http.HttpClient]::new().SendAsync($m).Result",
+                            "(New-Object Net.WebClient).UploadString('http://localhost:8788/api/{0}', '{{}}')"):
+                command = command.format(name)
+                through_bash = "powershell.exe -Command \"%s\"" % re.sub(r'(["$])', r"\\\1", command)
+                with self.subTest(command=command):
+                    self.assertEqual([self.run_it(*asked)[0] for asked in (("helper", "powershell", command), ("qa", "studio", through_bash),
+                                                                           ("person", "powershell", command))], [control, control, "through"])
+        for command in (r"Select-String '/api/gate' dashboard\server.py", r"Select-String 'POST /api/gate' docs\*.md",
+                        r"sls 'do_POST|/api/gate' dashboard\server.py", "git commit -m 'Dashboard: POST /api/gate answers 409'"):
+            with self.subTest(command=command):
+                self.assertEqual(self.run_it("helper", "powershell", command)[0], "through")
 
     def test_a_block_stays_a_block_whatever_fails_behind_it(self):
         broken = mock.Mock(write=mock.Mock(side_effect=OSError("closed")))
@@ -1489,13 +1536,24 @@ class GitTests(ShellCase):
                     self.assertEqual(got, "C12")
                     self.assertIn("python tools/worktree.py save --project-dir <game> T-0001 -m", said)
                     self.assertEqual("git restore <file>" in said, "stash" in command or "reset" in command)
-            self.expect(("person", "copy", command, "through"), ("helper", "studio", command, "through"), ("helper", "copy", command, "C12"))
+            self.expect(("person", "copy", command, "through"), ("helper", "studio", command, "C12" if "revert" in command else "through"),
+                        ("helper", "copy", command, "C12"))
         self.expect(*((who, "copy", command, "through") for who in roles for command in (
             "git stash list", "git stash show -p", "git diff --cached --stat", "git merge-base HEAD main", "git log --grep='git commit'")))
         with mock.patch.dict(os.environ, {"STUDIO_ROLE": "bulder"}):  # a slip in the name of a role is held to the builder's rules
             self.expect(("person", "copy", "git commit -am x", "C12"))
         with mock.patch.dict(os.environ, {"STUDIO_ROLE": "qa", "STUDIO_TICKET": "T-0007"}):
             self.assertIn("save --project-dir <game> T-0007 -m", self.run_it("person", "studio", "git commit -am x")[1])
+
+    def test_no_agent_takes_a_commit_back(self):
+        """What a revert would write nobody judges, and the commit may hold a decision of the person's."""
+        for command in ("git revert --no-edit HEAD", "git -C games/pong revert -n HEAD~2", "git fetch; git revert --continue"):
+            for who in ("helper", "qa"):
+                with self.subTest(who=who, command=command):
+                    got, said = self.run_it(who, "studio", command)
+                    self.assertEqual((got, "conversation with the person" in said), ("C12", True), said)
+            self.expect(("person", "studio", command, "through"))
+        self.expect(("helper", "studio", "git log --grep revert; git show HEAD", "through"))
 
     def test_nothing_was_changed_so_nothing_can_be_lost(self):
         self.expect(*((who, "studio", command, "through") for who in ("person", "helper") for command in (
