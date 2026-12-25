@@ -3123,7 +3123,7 @@ class RealDotnetTests(Base):
             "{ System.Console.WriteLine(\"{}\"); return 0; } } }\n", encoding="utf-8")
         shutil.copy(self.game / "swap.txt", self.game / "Directory.Build.targets")
         (self.game / "Directory.Build.rsp").write_text(
-            "-p:CustomAfterMicrosoftCommonTargets=%s\n" % (self.game / "swap.txt").as_posix(), encoding="utf-8")
+            '-p:CustomAfterMicrosoftCommonTargets="%s"\n' % (self.game / "swap.txt").as_posix(), encoding="utf-8")
         # A run by hand does read them, and the build it leaves in SimTests/ must not be taken for the game either.
         by_hand = subprocess.run(["dotnet", "run", "--project", "SimTests"], cwd=str(self.game), capture_output=True, text=True, timeout=600)
         self.assertEqual(by_hand.stdout.strip(), "{}", by_hand.stderr)
