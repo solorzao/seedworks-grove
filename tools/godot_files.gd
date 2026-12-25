@@ -1,10 +1,9 @@
-# Loads files of a game one after the other, and saves each where it lies when asked to. Or gives files their uid back.
+# Loads files of a game one after the other, to see which are broken. Or gives files their uid back.
 #
 # Controls: C8 (boot smoke), C24 (scene safety). Principles: P3, P5.
-# Run by `_load` and `_keep_uids` in tools/godot_run.py, only ever in a copy of a game. What Godot saves shows which files
-# something else has written, and what is said while it loads them shows which are broken.
+# Run by `_load` and `_keep_uids` in tools/godot_run.py, only ever in a copy of a game.
 #
-#   godot --headless --path <copy> --script <this file> -- load|save <list>
+#   godot --headless --path <copy> --script <this file> -- load <list>
 #   godot --headless --path <copy> --script <this file> -- uids <list>
 #
 # <list> is a file with a JSON list of names, such as "Assets/Scenes/Boot.tscn", and for `uids` with one of pairs, a name and
@@ -25,16 +24,14 @@ func _initialize() -> void:
 			if error != OK:
 				printerr("ERROR: ", pair[0], " cannot get its uid back: ", error_string(error))
 	else:
-		_go_through(given, args[0] == "save")
+		_go_through(given)
 	print("@ done")
 	quit()
 
 
-func _go_through(names: Array, save: bool) -> void:
-	var held := {}  # all of them are loaded before the first is saved
+func _go_through(names: Array) -> void:
+	var held := {}  # else Godot would load one again for another that needs it, and say its faults there
 	for name in _what_others_need_first(names):
-		if name == "project.godot":
-			continue  # Godot loaded it when it started
 		printerr("@ ", name)
 		var gone := _gone("res://" + name)
 		for path in gone:
@@ -45,12 +42,6 @@ func _go_through(names: Array, save: bool) -> void:
 		elif held[name] is PackedScene and gone.is_empty():
 			_look_at(held[name])
 	printerr("@ ")
-	if save:
-		for name: String in held:
-			if held[name] != null:
-				ResourceSaver.save(held[name], "res://" + name)
-		if "project.godot" in names:
-			ProjectSettings.save()
 
 
 # In an order in which each file comes after those that it needs. Godot loads a file once, and says only then what is wrong
@@ -68,9 +59,8 @@ func _what_others_need_first(names: Array) -> Array[String]:
 func _add(name: String, left: Dictionary, found: Array[String]) -> void:
 	if not left.erase(name):
 		return
-	if name != "project.godot":
-		for path in _needs("res://" + name):
-			_add(path.trim_prefix("res://"), left, found)
+	for path in _needs("res://" + name):
+		_add(path.trim_prefix("res://"), left, found)
 	found.append(name)
 
 

@@ -78,15 +78,15 @@ was written and tested for C# 9.
 - When Godot cannot import a picture or a sound, it says so once, writes `valid=false` into the `.import` file
   and is silent from then on. So the tools take such a file away and let Godot try again.
 - Opening the project in the editor and closing it changes no file that is in git.
-- A scene, a resource or a `project.godot` that Godot has written comes out the same when Godot loads and
-  saves it once more, but for ids, the last digits of a long number, and a few values that depend on the computer or the
-  code. So C8 `--godot` can tell when something else has written one. `python tools/godot_run.py edit` is the way to
+- A scene that Godot has written does not always come out the same when Godot loads and saves it once more: ids, the
+  last digits of a long number, and values that depend on the computer or the code can change. So nothing tells who
+  has written one, and C8 `--godot` looks only for one that is broken. `python tools/godot_run.py edit` is the way to
   change one.
 - A script that changes a scene opens it with `PackedScene.GEN_EDIT_STATE_MAIN`. Otherwise the scenes inside it
   are copied into it and no longer follow their own files.
 - Where an `override.cfg` lies, it wins over `project.godot`, and Godot writes its settings into that file at the next
-  save. Where a `project.binary` lies, Godot reads that one and not `project.godot`. The studio makes neither, C7 reads
-  the first along, and C8 `--godot` fails on the second.
+  save. Where a `project.binary` lies, Godot reads that one and not `project.godot`. The studio makes neither, and C7
+  fails on both.
 - One word without quotes in `project.godot`, such as `config/name=Pong`, makes Godot give up on the whole file. The
   game then runs without its name and its settings, and the exit code is 0. C7 refuses the same files.
 - An error in GDScript ends the function it happens in and not the program. When `quit()` stands further down,
