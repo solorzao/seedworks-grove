@@ -218,6 +218,10 @@ class Repos(Base):
         self.git("add", "-A", "--", *files, at=game or self.game)
         self.git("commit", "-q", "-m", message, "--", *files, at=game or self.game)
 
+    def no_log(self):
+        """Nobody can write into the event log, as when another program keeps it."""
+        return mock.patch.object(fc, "write_event", side_effect=PermissionError(13, "Permission denied"))
+
     def held(self, copy):
         """As on Windows while a program has a file of this copy open: the folder gets no other name."""
         real, folder = os.rename, copy if copy == self.copy_of("T-0001", self.own) else copy.parent.parent
@@ -698,8 +702,9 @@ class SaveTests(Repos):
 
     def test_a_log_that_cannot_be_written_is_said(self):
         write(self.copy, {"tests/new.json": "x\n"})
-        with mock.patch.object(fc, "emit"):
-            self.assertIn("WARNING: the event log could not be written", self.yes("save", "T-0001", "-m", "x", role="qa"))
+        with self.no_log():
+            said = self.yes("save", "T-0001", "-m", "x", role="qa")
+        self.assertRegex(said, r"WARNING: the event log has no line about this save: .* could not be written: Permission denied\. So the")
         self.move("T-0001", "qa")
         self.no("verify", "T-0001", role="qa", says=("the event log knows no such save, so it counts as the builder's", "tests/new.json"))
 
@@ -707,8 +712,8 @@ class SaveTests(Repos):
         copy = self.built("T-0002")
         write(copy, {"Assets/Game/New.cs": "class New { int a; }\n"})
         self.yes("save", "T-0002", "-m", "more", role="builder")
-        with mock.patch.object(fc, "emit"):
-            self.no("verify", "T-0002", role="qa", says="the yes was not recorded: the event log could not be written")
+        with self.no_log():
+            self.no("verify", "T-0002", role="qa", says=("the yes was not recorded: ", "could not be written: Permission denied"))
         self.no("land", "T-0002", says="and this was saved after it.\n  ")
 
     def test_a_copy_that_is_not_in_order_is_left_alone(self):
@@ -1485,6 +1490,16 @@ class LandTests(Repos):
         self.yes("land", "T-0001")
         self.assertEqual(self.git("status", "--porcelain"), "")
 
+    def test_when_the_log_cannot_be_written_the_work_is_in_all_the_same(self):
+        self.built("T-0001")
+        with self.no_log():
+            code, said = self.tool("land", "T-0001")
+        self.assertEqual((code, self.kept("ticket.landed")), (1, []), said)
+        self.assertRegex(said, r"the event log has no line about the landing of T-0001: .*Permission denied\. It is in the game \(")
+        self.assertTrue((self.game / "Assets" / "Game" / "New.cs").is_file())
+        self.yes("land", "T-0001")
+        self.assertEqual((len(self.kept("ticket.landed")), self.git("status", "--porcelain")), (1, ""))
+
     def test_when_the_ticket_cannot_go_to_done_the_work_is_in_all_the_same(self):
         self.built("T-0001")
         with mock.patch.object(ticket, "move_ticket", return_value=1):
@@ -1616,6 +1631,12 @@ class RemoveTests(Repos):
             self.yes("remove", "T-0001")
         self.yes("create", "T-0001")
         self.assertEqual([path.name for path in copy.parent.parent.parent.iterdir()], ["pong-T-0001"])
+
+    def test_a_copy_that_is_made_or_goes_while_nobody_can_write_the_log(self):
+        for command, did in (("create", "made"), ("remove", "taken away")):
+            with self.no_log():
+                said = self.yes(command, "T-0001")
+            self.assertIn("NOTE The copy of T-0001 was %s, but the event log has no line about it: " % did, said)
 
     def test_a_copy_that_somebody_told_git_to_keep(self):
         self.yes("create", "T-0001")

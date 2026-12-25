@@ -549,11 +549,12 @@ def data_of(event):
 
 
 def note(place, tid, kind, summary, **data):
+    """Write one line about a ticket into the event log. fc.not_written says whether the event that this returns is there."""
     for key, value in data.items():
         if isinstance(value, (list, str)):
             data[key] = [printable(v) for v in value] if isinstance(value, list) else printable(value)
-    fc.emit(kind, "%s: %s" % (tid, printable(summary)), project=place.slug, actor=place.role, ticket=tid, control="C12",
-            data=data)
+    return fc.emit(kind, "%s: %s" % (tid, printable(summary)), project=place.slug, actor=place.role, ticket=tid,
+                   control="C12", data=data)
 
 
 def saved_by(place):
@@ -817,8 +818,9 @@ def create(place, tid):
         kept = own_commits(place, tid, old, head) if old else []
         _make(place, copy, head, old, bool(kept))
         begin = git(place.top, "merge-base", old, head, fine=(0, 1)).out.strip() if kept else ""
-    note(place, tid, "ticket.copied", "its copy is made", commit=begin or head, branch=copy.branch, onto=place.branch,
-         path=seen_from_studio(copy.game))
+    event = note(place, tid, "ticket.copied", "its copy is made", commit=begin or head, branch=copy.branch,
+                 onto=place.branch, path=seen_from_studio(copy.game))
+    ticket_tool._say_when_unlogged(event, "The copy of " + tid, "made")
     if kept:
         print("%s has a copy again. Its branch was still there with work that has not landed, and it goes on from that:\n%s"
               % (tid, named(kept)))
@@ -982,8 +984,9 @@ def save(place, tid, messages, back=False):
         commit = commit_of(copy.folder, "HEAD")
     files = [in_game(place, change.path) for change in between(copy.folder, base, commit)]
     subject = text.split("\n")[0]
-    note(place, tid, "ticket.saved", "%s saved %s: %s" % (role, counted(len(files), "file"), subject), commit=commit,
-         role=role, files=files[:2 * SHOWN], count=len(files), message=subject)
+    lost = fc.not_written(note(
+        place, tid, "ticket.saved", "%s saved %s: %s" % (role, counted(len(files), "file"), subject), commit=commit,
+        role=role, files=files[:2 * SHOWN], count=len(files), message=subject))
     print("Saved for %s as %s, %s:\n%s" % (role, commit[:7], counted(len(files), "file"), some(files)))
     answers = judge(place, copy, "builder", base, commit) if role != "builder" else []
     if answers:  # what a builder's program left in the copy would come in under another name
@@ -991,9 +994,9 @@ def save(place, tid, messages, back=False):
         print("The builder may not change %s, so %s answers for them now%s\nIf you did not write one of them, somebody left "
               "it there. Put it back as it was (git checkout HEAD~1 -- <file>, or delete a new one), and save again."
               % (("these files", role, ".") if len(answers) == len(files) else ("some of these files", role, ":\n" + which)))
-    if role != "builder" and saved_by(place).get(commit) != role:  # an event that cannot be written makes no noise
-        print("WARNING: the event log could not be written (%s). So the landing will take this commit for the builder's; "
-              "when it stops at it, it says what to do." % fc.events_path())
+    if lost:
+        print("WARNING: the event log has no line about this save: %s.%s" % (lost, "" if role == "builder" else " So the "
+              "landing will take this commit for the builder's; when it stops at it, it says what to do."))
     said = git(copy.folder, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
     ignored = [in_game(place, path) for path in said.out.split("\0") if not _GENERATED.search("/" + path)]
     ignored = [path for path in ignored if path.startswith(("Assets/", "SimTests/", "tests/"))]
@@ -1135,10 +1138,10 @@ def verify(place, tid):
                    % (tid, place.branch))
     nothing_outside(place, "%s cannot have a yes" % tid)
     all_allowed(place, copy, main, commits, "%s cannot have a yes" % tid)
-    note(place, tid, "ticket.verified", "%s says yes to %s" % (role, tip[:7]), commit=tip, role=role,
-         sent_back=times_sent_back(kept_events(place), tid))
-    if tip not in [data_of(yes)["commit"] for yes in said_yes(place, tid)]:
-        raise Stop("the yes was not recorded: the event log could not be written (%s)." % fc.events_path())
+    lost = fc.not_written(note(place, tid, "ticket.verified", "%s says yes to %s" % (role, tip[:7]), commit=tip, role=role,
+                               sent_back=times_sent_back(kept_events(place), tid)))
+    if lost:
+        raise Stop("the yes was not recorded: %s." % lost)
     print("The yes of %s to %s is recorded, for %s and for nothing that is saved later:\n%s"
           % (role, tid, tip[:7], named(commits)))
     print("Next:  %s" % command(place, "land", tid))
@@ -1405,8 +1408,11 @@ def finish(place, copy, commit, yes, checks, godot):
     commits = [data_of(e)["commit"] for e in said_yes(place, tid)]
     if not any(e.get("type") == "ticket.landed" and data_of(e).get("verified") in commits for e in kept_events(place)):
         news = True
-        note(place, tid, "ticket.landed", "it is in the game now (%s)" % commit[:7], commit=commit, onto=place.branch,
-             verified=data_of(yes)["commit"], by=yes["actor"], checks=checks, godot=godot)
+        lost = fc.not_written(note(
+            place, tid, "ticket.landed", "it is in the game now (%s)" % commit[:7], commit=commit, onto=place.branch,
+            verified=data_of(yes)["commit"], by=yes["actor"], checks=checks, godot=godot))
+        if lost:
+            raise Stop("the event log has no line about the landing of %s: %s. %s" % (tid, lost, again))
     problem = _commit_the_end(place, tid, news)
     if problem:
         raise Stop("the stage of %s and the event log could not be committed. %s\n%s" % (tid, again, problem))
@@ -1531,8 +1537,9 @@ def remove(place, tid, force=False):
         held = _take_away(place, copy, force)
         if held:
             raise Stop("%s: %s" % (tid, held))
-    note(place, tid, "note", "its copy is taken away", path=seen_from_studio(copy.game), branch=copy.branch,
-         commits=[commit.id for commit in own][:SHOWN])
+    event = note(place, tid, "note", "its copy is taken away", path=seen_from_studio(copy.game), branch=copy.branch,
+                 commits=[commit.id for commit in own][:SHOWN])
+    ticket_tool._say_when_unlogged(event, "The copy of " + tid, "taken away")
     print("The copy of %s is taken away." % tid if known else "%s has no copy any more." % tid)
     if left:
         print("What was not saved is kept for some weeks:  git -C %s show %s" % (as_typed(place.top), aside[:12]) if aside
@@ -1579,11 +1586,6 @@ def _state(place, copy):
 
 
 def main(argv=None):
-    for stream in (sys.stdout, sys.stderr):  # a console that cannot show a character must not raise
-        try:
-            stream.reconfigure(errors="backslashreplace")
-        except (AttributeError, ValueError, OSError):
-            pass
     ap = argparse.ArgumentParser(description="A copy of the game for each ticket, and its way back (C12).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("create", "save", "update", "verify", "land", "list", "remove"):
