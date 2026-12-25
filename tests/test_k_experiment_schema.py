@@ -66,6 +66,14 @@ def decided():
     return exp
 
 
+def left_out():
+    """A run in which some games had no point at all: `hits_per_point` cannot be worked out for them."""
+    exp = ran()
+    exp["results"]["rows"][1]["left_out"] = {"hits_per_point": 14, "steps_per_point": 14}
+    exp["results"]["rows"][2]["left_out"] = {"hits_per_point": 20}
+    return exp
+
+
 def abandoned_run():
     exp = ran()
     exp["status"] = "abandoned"
@@ -168,7 +176,7 @@ class Shape(Base):
                   lambda e: e["fixed"], lambda e: e["measures"][0], lambda e: e["results"],
                   lambda e: e["results"]["rows"][1], lambda e: e["results"]["rows"][2]["values"],
                   lambda e: e["results"]["rows"][2]["measures"], lambda e: e["decision"], lambda e: e["applied"])
-        for make in (ran, decided, abandoned_run, Applied().applied):
+        for make in (ran, decided, abandoned_run, Applied().applied, left_out, Applied().again):
             for place in places:
                 target = place(make())
                 for key in (list(target) if isinstance(target, dict) else []):
@@ -791,6 +799,17 @@ class Results(Base):
         self.only(exp, "results row current: 'measures' must hold a number for every measure; not so for: "
                        "hits_per_point, steps_per_point, score_gap")
 
+    def test_runs_that_a_ratio_leaves_out(self):
+        self.ok(left_out())
+        exp = ran()
+        exp["results"]["rows"][1]["left_out"] = {}
+        self.ok(exp)
+        for bad in ([], "x", 5, True, {"score_gap": 1}, {"nope": 1}, {"hits_per_point": 0}, {"hits_per_point": -1},
+                    {"hits_per_point": 1.0}, {"hits_per_point": True}, {"hits_per_point": None}, {"hits_per_point": "1"}):
+            exp = left_out()
+            exp["results"]["rows"][1]["left_out"] = bad
+            self.only(exp, "results row a: 'left_out' must be an object of ratio measure to number of runs")
+
     def test_ran_has_no_decision_or_ticket(self):
         exp = ran()
         exp["decision"] = {"choice": "a", "reason": "r"}
@@ -845,6 +864,32 @@ class Applied(Base):
         exp = decided()
         exp["applied"] = {"ticket": "T-0003", "values": dict(BASELINE, ball_speed_per_hit=30), "seq": 1}
         return exp
+
+    def again(self, *dropped):
+        """Applied once more after the game lost some of its numbers."""
+        exp = self.applied()
+        exp["applied"]["dropped"] = list(dropped or ("ai_dead_zone",))
+        for name in exp["applied"]["dropped"]:
+            del exp["applied"]["values"][name]
+        return exp
+
+    def test_names_that_the_game_lost(self):
+        self.ok(self.again())
+        self.ok(self.again("ai_dead_zone", "ball_speed_per_hit"))  # also the number that was decided about
+        exp = self.again()
+        exp["applied"]["dropped"] = []
+        self.only(exp, "'applied.values' must be variant a's full values")
+        exp = self.applied()
+        exp["applied"]["dropped"] = []
+        self.ok(exp)
+        for change in ({"ai_dead_zone": 1500}, {"paddle_speed": 900}, {"new": 1}):  # there again, another, one more
+            exp = self.again()
+            exp["applied"]["values"].update(change)
+            self.only(exp, "'applied.values' must be variant a's full values, without those in 'applied.dropped'")
+        for bad in (None, "ai_dead_zone", {"ai_dead_zone": 1}, 5, [5], [None], ["Ai"], ["ai_dead_zone", "ai_dead_zone"], [[]]):
+            exp = self.again()
+            exp["applied"]["dropped"] = bad
+            self.only(exp, "'applied.dropped' must be a list of distinct names")
 
     def test_unshortlisted_choice_gives_one_message(self):
         exp = self.applied()
