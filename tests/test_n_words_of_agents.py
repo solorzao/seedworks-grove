@@ -18,6 +18,7 @@ import json
 import re
 import runpy
 import shlex
+import shutil
 import subprocess
 import sys
 import unittest
@@ -91,6 +92,7 @@ ELSEWHERE = {
     "<temp>/studio",  # /verify-template makes it, and throws it away
     "extends SceneTree", "static readonly", "StringName", "NodePath", 'GetNode("Score")', 'Input.IsActionPressed("jump")',  # Godot and C#
     "System.Random",
+    "AGENTS.md", ".mcp.json",  # other files that agents read as their instructions. No game has one
 }
 EXPERIMENT, RECORDS = "tools/experiment.py", "tools/experiment_schema.py"
 # What a tool or the game says: who says it, and the pieces of it that stand there word for word.
@@ -162,6 +164,9 @@ SECTIONS = {
     "Asking which parts the game needs": ".claude/skills/walk-the-map/SKILL.md",
     "Marking a part done": ".claude/skills/walk-the-map/SKILL.md",
 }
+# Options that these texts name without their tool.
+OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_common", "--data": "studio_events", "--part": "ticket",
+           "--request-ref": "ticket", "--without-godot": "worktree"}
 # Words that come with a file of another part.
 COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md"}
@@ -235,6 +240,13 @@ class CommandLineTests(Words):
                         wrong.append(f"{span}   in {', '.join(SPANS[span])}: {' '.join(said.split())[-160:]}")
                 self.assertEqual(wrong, [], "\n".join(wrong))
 
+    def test_every_option_named_alone_is_an_option_of_its_tool(self):
+        for span in SPANS:
+            if span.startswith("--"):
+                with self.subTest(span):
+                    self.assertIn(span.split()[0], OPTIONS)
+                    self.assertIn(f'"{span.split()[0]}"', self.text_of(f"tools/{OPTIONS[span.split()[0]]}.py"))
+
     def test_the_lines_that_write_the_log_write_it(self):
         """They are carried out here, into the log of this test: what is wrong with a gate or with --data shows no earlier."""
         lines = [(words, span) for words, whole, span in tool_lines()["studio_events"] if whole and words[0] == "emit"]
@@ -261,6 +273,76 @@ class CommandLineTests(Words):
         for name in ("kind: playtest", "kind: tuning"):
             self.assertIn(name, SPANS)
             self.assertIn(name.split()[1], ticket.KINDS)
+
+
+class WayTests(Words):
+    """The way of a ticket, with the lines that the texts give to each agent, in a studio of its own with the real tools and git.
+
+    Only the checks are a stand-in, which lets everything pass.
+    """
+    WAY = (
+        ("tech-lead", "python tools/ticket.py move --project-dir <game> T-0001 ready"),
+        ("/build", "python tools/worktree.py create --project-dir <game> T-0001"),
+        ("/build", "python tools/ticket.py move --project-dir <game> T-0001 building"),
+        ("qa", 'python tools/worktree.py save --project-dir <game> T-#### -m "T-####: tests that fail"'),
+        ("builder", "python tools/ticket.py move --project-dir <game> T-#### building"),
+        ("builder", 'python tools/worktree.py save --project-dir <game> T-#### -m "<what changed>"'),
+        ("builder", "python tools/ticket.py move --project-dir <game> T-#### review"),
+        ("qa", "python tools/ticket.py move --project-dir <game> T-#### qa"),
+        ("qa", "python tools/worktree.py verify --project-dir <game> T-####"),
+        ("/build", "python tools/worktree.py land --project-dir <game> T-0001"),
+    )
+
+    def git(self, *words):
+        ran = subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", *words], cwd=self.root, env=self.env, capture_output=True, text=True)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        return ran.stdout
+
+    def test_the_lines_bring_a_ticket_from_ready_to_done(self):
+        self.text_of("tools/worktree.py")
+        for folder in ("tools", "hooks"):
+            shutil.copytree(REPO / folder, self.root / folder, ignore=shutil.ignore_patterns("__pycache__"))
+        (self.root / "tools" / "checks.py").write_text('print("RESULT: PASS")\n', encoding="utf-8")
+        (self.root / ".gitignore").write_text(".worktrees/\n__pycache__/\n.studio/\n", encoding="utf-8")
+        game, copy = self.root / SAMPLE["game"], self.root / SAMPLE["copy"]
+        for folder in ("tickets", "tests", "Assets/Sim"):
+            (game / folder).mkdir(parents=True)
+            (game / folder / "kept.txt").write_text("", encoding="utf-8")
+        (game / "game.json").write_text('{"slug": "pong"}', encoding="utf-8")
+        said = "## Acceptance criteria\nIt says so.\n\n## Out of scope\nThe rest.\n\n## Evidence\n"
+        (game / "tickets" / "T-0001.md").write_text(f"---\nid: T-0001\ntitle: x\nstage: backlog\nkind: code\n---\n\n{said}", encoding="utf-8")
+        self.git("init", "-q", "-b", "main")
+        self.env = {name: value for name, value in self.env.items() if name not in ("CLAUDECODE", "STUDIO_EVENTS")}  # as when the person works alone
+        self.env.update(GODOT_BIN=sys.executable, **{f"GIT_{who}_{what}": "x" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")})
+        for text, line in self.WAY:
+            self.assertIn(text, SPANS.get(line, ()), line)
+            if "worktree.py create" in line:  # "it is committed", says step 1
+                self.git("add", "-A")
+                self.git("commit", "-q", "-m", "x")
+            if "tests that fail" in line:
+                (copy / "tests" / "new.txt").write_text("a test\n", encoding="utf-8")
+            if "<what changed>" in line:
+                (copy / "Assets" / "Sim" / "new.txt").write_text("code\n", encoding="utf-8")
+                with open(copy / "tickets" / "T-0001.md", "a", encoding="utf-8") as ticket_in_the_copy:
+                    ticket_in_the_copy.write("RESULT: PASS\n")
+            _, tool, *words = shlex.split(filled(line))
+            who = [] if text.startswith("/") else ["--as", text if text == "tech-lead" else text + "/T-0001"]  # what the hook puts there
+            ran = subprocess.run([sys.executable, tool, *who, *words], cwd=self.root, env=self.env, capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(ran.returncode, 0, f"{text}: {line}\n{ran.stdout}{ran.stderr}")
+        self.assertFalse(copy.exists(), "/build says that the landing removes the copy")
+        self.assertEqual(self.git("status", "--short"), "", "/build says that the landing commits the ticket and the log")
+        landed = (game / "tickets" / "T-0001.md").read_text(encoding="utf-8")
+        self.assertIn("\nstage: done\n", landed)
+        self.assertIn("RESULT: PASS", landed)
+        self.assertTrue((game / "tests" / "new.txt").is_file() and (game / "Assets" / "Sim" / "new.txt").is_file())
+
+    def test_who_may_do_what_on_that_way(self):
+        """The builder does not grade, and a yes that comes from the conversation is the person's: so /build never runs `verify` itself."""
+        self.text_of("tools/worktree.py")
+        import worktree
+        self.assertIn("ready", worktree.MAY_HAVE_A_COPY)
+        self.assertIn("qa", worktree.MAY_LAND)
+        self.assertEqual({"qa", "human", "builder"} & set(worktree.JUDGES), {"qa", "human"})
 
 
 # ------------------------------------------------------------ names
@@ -325,7 +407,7 @@ class TruthTests(Words):
             return "route"
         if " " in span:
             return "words" if re.fullmatch(r"kind: \w+", span) else None
-        return "path" if "/" in span or re.search(r"\.(md|json|jsonl|cs|gd|cfg|config|txt|png|godot|csproj|props|targets|rsp|tscn|scn|tres|res|import|uid)$", span) \
+        return "path" if "/" in span or re.search(r"\.(md|json|jsonl|cs|gd|cfg|config|txt|png|godot|csproj|user|props|targets|rsp|tscn|scn|tres|res|import|uid)$", span) \
             else "word"
 
     def of(self, *kinds):
@@ -401,14 +483,18 @@ class TruthTests(Words):
 
 
 # ------------------------------------------------------------ what the hook says to it
-def protected(name, role="builder"):
-    """The control that stops this role from writing a file of the game, in the ticket's copy, or None."""
-    copy = REPO / "games" / ".worktrees" / "pong-T-0001" / "games" / "pong"
-    found = protect_tests.decide(str(copy / name), role, str(copy), role == "builder")
-    return found and found[0]
-
-
 class GuardTests(Words):
+    def setUp(self):
+        super().setUp()
+        self.copy = self.root / SAMPLE["copy"]
+        self.copy.mkdir(parents=True)
+        (self.copy / "game.json").write_text('{"slug": "pong"}', encoding="utf-8")
+
+    def protected(self, name, role="builder"):
+        """The control that stops this role from writing a file of the game, in the ticket's copy, or None."""
+        found = protect_tests.decide(str(self.copy / name), role, str(self.copy), role == "builder")
+        return found and found[0]
+
     def bullets(self, text, begins):
         found = [line for line in TEXTS[text].splitlines() if line.startswith(begins)]
         self.assertTrue(found, begins)
@@ -424,9 +510,9 @@ class GuardTests(Words):
         for line in self.bullets("builder", "- `Assets/Sim/**/*.cs`"):
             for span, name in self.files(line):
                 with self.subTest(span):
-                    self.assertIsNone(protected(name.removeprefix(SAMPLE["copy"] + "/")))
-        self.assertIsNone(protected("Assets/Editor/change.gd"))
-        self.assertIsNone(protected("Assets/ball.png"))
+                    self.assertIsNone(self.protected(name.removeprefix(SAMPLE["copy"] + "/")))
+        self.assertIsNone(self.protected("Assets/Editor/change.gd"))
+        self.assertIsNone(self.protected("Assets/ball.png"))
 
     def test_the_hook_stops_the_builder_where_its_file_says_never(self):
         never, by_hand = self.bullets("builder", "- Never")
@@ -434,11 +520,13 @@ class GuardTests(Words):
             if span.startswith((".uid", ".import", "Assets/Editor/")):
                 continue  # named there as what Godot makes, and as the way to do it
             with self.subTest(span):
+                if span in ("*.csproj.user", "CLAUDE.md", "AGENTS.md", ".mcp.json", ".git") and not hasattr(protect_tests, "CLAUDE_FILES"):
+                    self.missing("the hook that stops the builder there")
                 ours = span.rstrip("/") in protect_tests.GUARD_DIRS  # the studio's own folder, not one of the game's
                 at = str(REPO / name) if ours else name
-                self.assertIsNotNone(protected(at), f"the hook lets the builder write {name}")
+                self.assertIsNotNone(self.protected(at), f"the hook lets the builder write {name}")
                 if line_says := re.search(rf"`{re.escape(span)}`[^`]*? \((C\d+)", never):
-                    self.assertEqual(protected(at), line_says[1])
+                    self.assertEqual(self.protected(at), line_says[1])
         for folder in protect_tests.GUARD_DIRS:
             self.assertIn(f"`{folder}/`", never)
 
@@ -451,14 +539,14 @@ class GuardTests(Words):
             self.assertEqual({s for s in re.findall(r"`([^`]+)`", said) if s in own}, own, text)
         for name in own:
             for role in ("human", *AGENTS):
-                self.assertEqual(protected(name.replace("*", "Assets/x"), role), "C24", (name, role))
+                self.assertEqual(self.protected(name.replace("*", "Assets/x"), role), "C24", (name, role))
 
     def test_qa_may_write_its_tests_and_the_builder_may_not(self):
         for name in ("tests/tapes/bug.json", "tests/expected.json", "SimTests/Tests.cs", "Assets/Tests/BootTest.cs"):
-            self.assertEqual((protected(name, "qa"), protected(name)), (None, "C5"), name)
+            self.assertEqual((self.protected(name, "qa"), self.protected(name)), (None, "C5"), name)
         for name, role in (("docs/spec.md", "tech-lead"), ("tickets/T-0001.md", "tech-lead"), ("docs/critique-loop.md", "designer"),
                            ("docs/gates/slice-brief.md", "producer")):
-            self.assertIsNone(protected(name, role), (name, role))
+            self.assertIsNone(self.protected(name, role), (name, role))
 
 
 # ------------------------------------------------------------ what has to be said
