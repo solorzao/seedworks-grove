@@ -336,6 +336,14 @@ def _committed(log):
     return _decisions(events) if got.returncode in (0, 1) else None  # 1: there is no such line in it
 
 
+def not_committed(log):
+    """[(time, game, kind, summary)] of the person's decisions that this file holds and the last commit does not, the oldest
+    first. [] also when git cannot say. For hooks/session_facts.py, which hands them to the conversation."""
+    there = _decisions(studio_events.read_log(log, tool_calls=False)[0])
+    saved = _committed(log) if there else None
+    return [] if saved is None else sorted(there - saved)
+
+
 def _unsaved(events):
     """(how many of the person's decisions the last commit does not hold, how many of those the log itself lacks too).
 

@@ -71,12 +71,13 @@ import test_j_hook_failclosed as hook_tests  # (helpers only; its test classes s
 from test_j_hook_failclosed import hooks_there_are
 
 sys.path.insert(0, str(REPO / "hooks"))
+import factory_common  # noqa: E402
 import protect_tests  # noqa: E402
 
 SHELLS = ("Bash", "PowerShell")
 ASKED = hook_tests.OtherToolsBrokenTests.ASKED  # hook -> (the call it is told of, what a sound one answers)
 RECORD = "emit_event.py"  # writes down what happened, and never stops anything
-FACTS = "session_facts.py"  # tells Claude at the start where it is, and never stops anything either
+FACTS = "session_facts.py"  # tells Claude at the start where it is, later what the person has decided, and never stops anything either
 COMMAND = re.compile(r'cd "\$\{CLAUDE_PROJECT_DIR\}"; python hooks/([a-z_]+\.py)(; exit 0)?')
 # These write wherever --out says, and are for somebody who looks around once.
 ASKED_ABOUT = ("tools/demo_studio.py",)
@@ -123,7 +124,7 @@ class HookSettingsTests(unittest.TestCase):
 
     def test_which_hook_is_asked_when(self):
         self.assertEqual({event: [(matcher, file_of(hook)) for matcher, hook in hooks_of(event)] for event in SETTINGS["hooks"]}, {
-            "SessionStart": [(None, FACTS)],
+            "SessionStart": [(None, FACTS)], "UserPromptSubmit": [(None, FACTS)],
             "PreToolUse": [("Edit|Write|NotebookEdit", "protect_tests.py"), ("Edit|Write|NotebookEdit", "budget_guard.py"),
                            ("Bash|PowerShell|Monitor", "shell_guard.py"), ("Bash|PowerShell|Monitor", "budget_guard.py")],
             "PostToolUse": [("*", RECORD)], "PostToolUseFailure": [("*", RECORD)], "PostToolBatch": [(None, RECORD)],
@@ -132,7 +133,7 @@ class HookSettingsTests(unittest.TestCase):
     def test_the_record_is_told_of_every_event_that_it_knows(self):
         """Its own header names them. Of one that is missing here nobody would ever hear."""
         said = re.search(r"Registered in \.claude/settings\.json for ([\w,\s]+)\.", (REPO / "hooks" / RECORD).read_text(encoding="utf-8"))
-        self.assertEqual(set(re.findall(r"[A-Z]\w+", said.group(1))), set(SETTINGS["hooks"]) - {"PreToolUse", "SessionStart"})
+        self.assertEqual(set(re.findall(r"[A-Z]\w+", said.group(1))), set(SETTINGS["hooks"]) - {"PreToolUse", "SessionStart", "UserPromptSubmit"})
 
     def test_every_command_names_a_hook_that_exists_and_every_hook_is_started(self):
         started = {file_of(hook) for event in SETTINGS["hooks"] for _, hook in hooks_of(event)}
@@ -179,6 +180,39 @@ class FactsTests(Base):
         self.assertIn("and there is no such file", self.told(GODOT_BIN=str(self.tmp / "Gödot"))[1])
         nothing = self.told(PATH=str(self.tmp))
         self.assertEqual((len(nothing), "There is no `dotnet` here" in nothing[-1]), (3, True))
+
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    def test_what_the_person_decided_reaches_the_conversation_until_a_commit_holds_it(self):
+        """C16: a click on the dashboard commits nothing and tells no conversation. In a trial Claude did not look by itself."""
+        def git(*args):
+            subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", "-c", "commit.gpgsign=false", *args],
+                           cwd=self.events.parent, check=True, capture_output=True)
+
+        def beside_the_next_message():
+            r = self.hook(FACTS, {"hook_event_name": "UserPromptSubmit", "prompt": "/map demo \u00c1", "cwd": str(self.root), "session_id": "s1"})
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+            return r.stdout.splitlines()
+
+        def decide(summary, **more):
+            factory_common.emit(**dict({"type": "gate.decided", "summary": summary, "project": "demo", "actor": "human"}, **more))
+
+        decide("Human approved: concept gate (heavy, like a real lamp)")
+        self.assertEqual(beside_the_next_message(), [])  # no repository, so nobody can say
+        git("init")
+        git("commit", "--allow-empty", "-m", "begin")
+        decide("concept gate requested", type="gate.requested", actor="producer")
+        first, what, last = beside_the_next_message()
+        self.assertIn("no commit holds it yet", first)
+        self.assertRegex(what, r"^- demo, \d{4}-\d\d-\d\d \d\d:\d\d UTC: Human approved: concept gate \(heavy, like a real lamp\)$")
+        self.assertIn("commit log/events.jsonl", last)
+        git("add", self.events.name)
+        git("commit", "-m", "decided")
+        self.assertEqual(beside_the_next_message(), [])
+        for n in range(10):
+            decide("R-%04d approved " % n + "\u00e4" * 700, type="request.approved")
+        said = beside_the_next_message()
+        self.assertEqual((len(said), "R-0009" in said[8], said[9]), (11, True, "- and 2 older ones"))
+        self.assertLess(sum(map(len, said)), 6000)  # Claude Code keeps 10,000 characters of what such a hook prints
 
 
 class CommitTests(Base):
@@ -368,7 +402,7 @@ class CommandTests(Base):
 
     def test_every_event_that_is_sent_to_the_record_lands_there(self):
         for event in SETTINGS["hooks"]:
-            if event not in ("PreToolUse", "SessionStart"):
+            if event not in ("PreToolUse", "SessionStart", "UserPromptSubmit"):
                 with self.subTest(event=event):
                     before = len(self.log())
                     call = {"tool_name": "Read", "tool_input": {}, "tool_use_id": "toolu_" + event}
