@@ -1592,8 +1592,8 @@ class Programs(Reader):
         """A script or a program that lies there already is not followed. If it names the studio's tools, who asks goes along; the studio's own,
         such as its tests and the dashboard, are left as they are."""
         above = norm(self.place(name, world)).rpartition("/")[0].rpartition("/")[0]
-        if re.search(r"(?m)\btools[\\/.]\w|['\"]tools['\"]|(?:^|[\s;|&(\"'])claude(?:[\s\"']|$)", self.content(name, world)) and not os.path.isfile(
-                above + "/studio.json"):
+        if re.search(r"(?m)\btools(?:[\\/.]\w|\\?['\"]|\s+import\b)|\b(?:factory_common|studio_events)\b|(?:^|[\s;|&(\"'])claude(?:[\s\"']|$)",
+                     self.content(name, world)) and not os.path.isfile(above + "/studio.json"):
             self.program(world)
 
     # ---- the shell's own words

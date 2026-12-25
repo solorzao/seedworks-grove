@@ -534,7 +534,8 @@ CLAUDE = [  # a session of its own that an agent starts, and where its role has 
 OWN = [  # programs of an agent's own that work with the studio's tools: these would take it for the person
     ("qa", "<>python -c \"import sys; sys.path.insert(0, 'tools'); import ticket; ticket.move_ticket('games/pong', 'T-0001', 'blocked')\""),
     ("qa", "ls; <>python - <<'E'\nfrom tools import game_map\ngame_map.mark('games/pong', 'core-loop', 'needed')\nE"),
-    ("helper", "<>bash {out}/go.sh"), ("qa", "<>{out}/go.sh > {out}/a.txt"), ("helper", "cd games; cd ..; <>python {out}/go.py"),
+    ("helper", "<>bash {out}/go.sh"), ("qa", "<>{out}/go.sh > {out}/a.txt"), ("qa", "<>bash {out}/in.sh"), ("qa", "<>python {out}/in.py"),
+    ("helper", "cd games; cd ..; <>python {out}/go.py"),
     ("qa", "<>tmux new-session -d 'claude -p hello'"),
 ]
 UNWATCHED = [  # sessions in which the studio's hooks would not run
@@ -670,6 +671,8 @@ class TableTests(ShellCase):
         """Its functions ask the environment. A script that lies there already is not followed, but it is looked at for their names."""
         (self.out / "go.sh").write_text("#!/bin/bash\npython tools/ticket.py list\n", encoding="utf-8")
         (self.out / "go.py").write_text("import subprocess\nsubprocess.run(['python', 'tools/ticket.py', 'list'])\n", encoding="utf-8")
+        (self.out / "in.sh").write_text("#!/bin/bash\npython3 -c \"import sys; sys.path.insert(0, \\\"tools\\\"); import ticket\"\n", encoding="utf-8")
+        (self.out / "in.py").write_text("from tools import studio_events as se\nse.emit('note.added', 'a')\n", encoding="utf-8")
         (self.out / "plain.sh").write_text("#!/bin/bash\n# /tmp/claude-0/a\ndotnet build\n", encoding="utf-8")
         self.hooks_in(self.root)
         for who, command in OWN:
