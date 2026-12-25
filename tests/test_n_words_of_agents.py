@@ -45,7 +45,7 @@ GAME = "templates/godot-game/"  # what every new game begins as
 LAYER = GAME + "Assets/Game/"  # what a player sees: the picture, F3, F4, F9 and the line that begins with `tuning:`
 
 # What the other parts of the studio bring.
-OTHERS = ("CONTROLS.md", "PLAYBOOK.md", "docs/layout.md", "dashboard/server.py", "hooks/shell_guard.py", "tools/worktree.py", "tools/new_game.py",
+OTHERS = ("CONTROLS.md", "PLAYBOOK.md", "docs/layout.md", "dashboard/server.py", "hooks/shell_guard.py", "hooks/budget_guard.py", "tools/worktree.py", "tools/new_game.py",
           "tools/request.py", "tools/experiment.py", "tools/game_map.py", "tools/studio_view.py", LAYER + "TuningSource.cs", GAME + "Assets/Editor/README.md", GAME + ".gitignore",
           "catalog/game-map.json", ".claude/settings.json", ".claude/skills/walk-the-map/SKILL.md",
           ".claude/commands/new-game.md", ".claude/commands/request.md", ".claude/commands/experiment.md", ".claude/commands/map.md")
@@ -547,6 +547,19 @@ class GuardTests(Words):
         for name in own:
             for role in ("human", *AGENTS):
                 self.assertEqual(self.protected(name.replace("*", "Assets/x"), role), "C24", (name, role))
+
+    def test_two_lines_of_the_builder_still_work_when_its_budget_is_used_up(self):
+        said = next(line for line in TEXTS["builder"].splitlines() if "C14 (" in line)
+        self.assertIn("nothing else in the call", said)
+        self.text_of("hooks/budget_guard.py")
+        import budget_guard
+        last = {"python tools/ticket.py move --project-dir <game> T-#### blocked", 'python tools/worktree.py save --project-dir <game> T-#### -m "<what changed>"'}
+        lines = {line for line, names in SPANS.items() if "builder" in names and line.startswith("python tools/")}
+        self.assertLess(last, lines)
+        for shell in ("Bash", "PowerShell"):
+            through = {line for line in lines if budget_guard.only_ends_the_work(
+                {"tool_name": shell, "cwd": str(REPO), "tool_input": {"command": filled(line)}}, "T-0001")}
+            self.assertEqual(through, last, shell)
 
     def test_qa_may_write_its_tests_and_the_builder_may_not(self):
         for name in ("tests/tapes/bug.json", "tests/expected.json", "SimTests/Tests.cs", "Assets/Tests/BootTest.cs"):
