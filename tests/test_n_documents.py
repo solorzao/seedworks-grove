@@ -73,7 +73,7 @@ A_FILE = re.compile(r"(?:[\w.<>*-]+/)+[\w.<>*-]*|[\w-]+\.(?:py|md|json|jsonl|cs|
 UNITY = re.compile(r"unity|\.prefab|\.meta\b|playmode|editmode|scriptableobject|monobehaviour|\.asmdef|library/studioplay"
                    r"|streamingassets|batchmode|render pipeline", re.I)
 EVENT_TYPE = re.compile(r"(?:project|map|ticket|request|experiment|gate|bug|tool|agent|check|control|budget)"
-                        r"\.(?!(?:godot|md|py|json)\b)[a-z]+(?:_[a-z]+)*|note")
+                        r"\.(?!(?:godot|binary|md|py|json)\b)[a-z]+(?:_[a-z]+)*|note")
 
 
 def read(rel):
@@ -209,9 +209,11 @@ def written():
             if not isinstance(n, ast.Call):
                 continue
             called = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
-            if called not in ("emit", "_emit", "_event"):
+            if called not in ("emit", "_emit", "_event", "note"):
                 continue
             given = [a for a in n.args] + [k.value for k in n.keywords if k.arg == "data"]
+            if called == "note":  # tools/worktree.py: every keyword is a field
+                given.append(ast.Dict([ast.Constant(k.arg) for k in n.keywords], [k.value for k in n.keywords]))
             kinds = [a.value for a in given if isinstance(a, ast.Constant) and isinstance(a.value, str)
                      and EVENT_TYPE.fullmatch(a.value)][:1]
             fields = set()
@@ -533,7 +535,7 @@ class LayoutTests(Case):
 
     def test_every_environment_variable(self):
         table = {name for r in rows(section(read(LAYOUT), "## The environment variables")) for name in spans(r[0])}
-        used = {name for name in variables() if not name.startswith(("DOTNET_", "MSBUILD"))}  # dotnet's own, for dotnet
+        used = {name for name in variables() if not name.startswith(("DOTNET_", "MSBUILD", "PYTHON"))}  # for dotnet and Python
         self.assertEqual(sorted(used - table), [])
         self.judge_when_all_is_here(["%s is in the table and in no file" % name for name in table - used])
 

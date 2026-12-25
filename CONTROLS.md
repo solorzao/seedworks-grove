@@ -22,7 +22,7 @@ What a control that is ON cannot do stands below the table. Read that part too.
 | C9 | Determinism check | P3 | `python tools/checks.py <game> --controls C9`: every recorded game in `tests/tapes/` is played twice, in two programs, and must end in the state that `tests/expected.json` names | ON | `tests/test_c_checks.py` |
 | C10 | Scripted playthrough | P3 | nothing yet; a tape that plays a whole level and checks how it ends | off | You have a level or loop long enough that testing by hand is a chore. |
 | C11 | Performance budget | P3 | nothing yet; limits for the time of a frame and a step | off | The picture stutters during playtests, or the steps get slow. |
-| C12 | Worktree isolation | P4 | One ticket, one copy, one branch, one way back: `tools/worktree.py`. `create` makes no copy in a session without guards. The builder writes only in its ticket's copy, nothing in a `.git` (`hooks/protect_tests.py`), and may not push, merge or change branches (`hooks/shell_guard.py`). `land` lets in only what QA said yes to, after every check has passed on exactly that | ON | `tests/test_a_worktree.py`, `tests/test_a_protect.py`, `tests/test_a_who.py`, `tests/test_n_shell_guard.py` |
+| C12 | Worktree isolation | P4 | One ticket, one copy, one branch, one way back: `tools/worktree.py`. `create` makes no copy in a session without guards. The builder writes only in its ticket's copy, nothing in a `.git` (`hooks/protect_tests.py`), and may not push, merge or change branches (`hooks/shell_guard.py`). `land` lets in only what QA, the reviewer or the person said yes to, after every check has passed on exactly that, and never does it for the builder | ON | `tests/test_a_worktree.py`, `tests/test_a_protect.py`, `tests/test_a_who.py`, `tests/test_n_shell_guard.py` |
 | C13 | Scoped permissions per role | P4 | `.claude/settings.json` says what may run without a question and what nobody may edit, the same for every role. Nothing sets it per role | off | An agent touches files or runs commands outside its role. |
 | C14 | Budgets / circuit breakers | P4 | `hooks/budget_guard.py` stops the builder after `budgets.tool_calls_per_ticket` calls for one ticket (`studio.json`; 150 when that cannot be read). Saving the work and moving the ticket to `blocked` still go through. The builder cannot edit the number or the log it is counted from (C3, C16) | ON | `tests/test_a_budget.py`, `tests/test_j_hook_failclosed.py` |
 | C15 | Diff size limit | P4 | nothing yet; a landing refused when a ticket changes more than N lines | off | Tickets come back too large to review in one sitting. |
@@ -52,6 +52,8 @@ C3, C5, C12, C14, C16, C19, C24, C25, C27 and C28 lean on hooks, and a hook has 
   later, no hook runs, and nobody says so.
 - What holds then: `tools/worktree.py create` refuses to make a copy, so no ticket can be built, and the
   checks run as always. Everything else in this table that names a hook is a written rule in that session.
+  `create` goes by a mark that the shell guard leaves once in a session. So it does not notice a second
+  repository that is added after the first command.
 - When a hook cannot start, for example because Python is missing, the call is blocked (`onFailure` in
   `.claude/settings.json`). An old version of Claude Code does not know that word and lets the call through.
 - They see what an agent does. A person at the keyboard, in an editor or another terminal, is not
@@ -84,8 +86,9 @@ somebody who sets out to deceive.
 - **C14** counts calls, not money or time. It stops the builder, and a session that was started with
   `STUDIO_TICKET`; nobody else. The count lies on this machine: on another one it begins at 0.
 - **C16** keeps what was decided. The second file is not in git: which tool was called when is gone with
-  the machine. Whoever gets past the guards can write a line into either file. A password in a command
-  is cut out when a word such as `password` or `token` stands before it, and otherwise not.
+  the machine. Whoever gets past the guards can write a line into either file, also one that says that QA
+  said yes. A password in a command is cut out when a word such as `password` or `token` stands before it,
+  and otherwise not.
 - **C19, C25, C27, C28** take the word of whoever gives the command. The conversation you talk to writes down what
   you said and is not stopped: it is told never to guess a yes. The dashboard answers only this
   computer and refuses a request that comes from another page, but it cannot
