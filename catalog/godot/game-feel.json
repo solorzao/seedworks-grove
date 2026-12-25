@@ -118,7 +118,7 @@
       "terms": ["squash and stretch", "tween"],
       "default_checks": [
         {"outcome": "The moment feels stronger.", "check": "human", "evidence": "Playtest note."},
-        {"outcome": "The drawn object changes its shape at that moment and then gets its old one back.", "check": "godot-test", "evidence": "A test in Godot that triggers the moment, checks that Scale of the drawn object changes (OffsetTransformScale of a button, or the size that a view draws), waits for the end, and compares it with the one before."}
+        {"outcome": "The drawn object changes its shape at that moment and then gets its old one back.", "check": "godot-test", "evidence": "A test in Godot that triggers the moment, checks that Scale of the drawn object changes (OffsetTransformScale of a button, with OffsetTransformEnabled on, or the size that a view draws), waits for the end, and compares it with the one before."}
       ]
     }
   ]

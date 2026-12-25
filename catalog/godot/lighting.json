@@ -73,7 +73,7 @@
       "terms": ["ambient light"],
       "default_checks": [
         {"outcome": "Every part of the play area can be seen clearly.", "check": "human", "evidence": "Playtest note with before and after screenshots."},
-        {"outcome": "The chosen ambient light is on.", "check": "godot-test", "evidence": "A test in Godot that fails if the Environment of the WorldEnvironment node has neither AmbientLightSource Color with the chosen AmbientLightColor (black at first) and AmbientLightEnergy, nor BackgroundMode Sky with a Sky. In 2D it fails if there is no visible CanvasModulate with the chosen Color (white at first)."}
+        {"outcome": "The chosen ambient light is on.", "check": "godot-test", "evidence": "A test in Godot that fails if the Environment of the WorldEnvironment node has neither AmbientLightSource Color with the chosen AmbientLightColor (black at first) and AmbientLightEnergy, nor BackgroundMode Sky with a Sky that has a SkyMaterial. In 2D it fails if there is no visible CanvasModulate with the chosen Color (white at first)."}
       ]
     },
     {
@@ -165,7 +165,7 @@
       "terms": ["ambient occlusion", "renderer"],
       "default_checks": [
         {"outcome": "Things look as if they stand on the ground, and corners have depth.", "check": "human", "evidence": "Playtest note with before and after screenshots."},
-        {"outcome": "The darkening of corners is on, and there is ambient light for it to darken.", "check": "godot-test", "evidence": "A test in Godot that fails if SsaoEnabled is off in the Environment of the WorldEnvironment node, or if that gives no ambient light: neither AmbientLightSource Color with an AmbientLightColor that is not black, nor BackgroundMode Sky with a Sky."},
+        {"outcome": "The darkening of corners is on, and there is ambient light for it to darken.", "check": "godot-test", "evidence": "A test in Godot that fails if SsaoEnabled is off in the Environment of the WorldEnvironment node, or if that gives no ambient light: neither AmbientLightSource Color with an AmbientLightColor that is not black, nor BackgroundMode Sky with a Sky that has a SkyMaterial."},
         {"outcome": "Frame time stays under the agreed limit on the weakest target machine.", "check": "measure", "evidence": "Frame time in milliseconds recorded at playtest."}
       ]
     },
