@@ -493,6 +493,7 @@ class WayTests(Words):
         self.went("qa", "python tools/ticket.py move --project-dir <game> T-#### qa")
         code, said = self.did("qa", "python tools/worktree.py verify --project-dir <game> T-####")
         self.assertEqual((code != 0, "changed by somebody who may not change them" in said), (True, True), said)
+        self.assertRegex(TEXTS["qa"], r"`python tools/worktree\.py verify .*word for word")  # so that /build has the line that follows
         line = re.search(r"git -C \S+ reset --soft \w+", said)[0]
         self.assertEqual([name for name in ("/build", *AGENTS) if not self.through_the_shell_guard(line, name, "Bash")[0]], ["/build"], "/build runs it itself")
         self.git(*line.split()[1:])

@@ -38,7 +38,7 @@ A hook puts `--as qa` or `--as qa/T-####` behind the name of a studio tool in yo
 2. `python tools/checks.py <copy> --godot`. Only `RESULT: PASS` verifies; `RESULT: INCOMPLETE` means a check was skipped.
    When the ticket changes the rules, the recorded games end differently, and C8 and C9 fail for that alone (`sample.json: hash ... != expected ...`, or `no entry in expected.json` for a new tape). Be sure first that the ticket asks for the change that causes it. Then `dotnet run --project <copy>/SimTests -- --replay=<copy>/tests/tapes/sample.json` prints the new `STATE_HASH`: write it into `tests/expected.json`, the same for every other tape named, save, and run the checks again. A ticket that does not change the rules may not change a hash: that is a no.
 3. Go through the acceptance criteria one by one: which test shows it, and does the code do it for every case or only for the ones your tests try? Look at Out of scope too. If a test of yours was too weak, write the better one now and save it.
-4. Yes: `python tools/worktree.py verify --project-dir <game> T-####`. It records your yes for exactly what is saved at that moment; when anything is saved after it, look again and give it again.
+4. Yes: `python tools/worktree.py verify --project-dir <game> T-####`. It records your yes for exactly what is saved at that moment; when anything is saved after it, look again and give it again. When the tool refuses and asks for a commit or another line of git, put what it says into your answer word for word: a hook refuses such a line to you, and `/build` goes on from there.
 5. No: `python tools/ticket.py move --project-dir <game> T-#### building`, and answer with the exact output that failed.
 You do not land the ticket.
 
