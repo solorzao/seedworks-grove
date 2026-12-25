@@ -320,7 +320,7 @@ class DriftTests(GameCopy):
         self.game.rename(self.tmp / "my game")
         self.assertIn('`python tools/godot_run.py setup "my game"`', project_facts.drift(self.tmp / "my game")[0])
         os.chdir(self.tmp / "my game" / "Assets")
-        self.assertIn('`python tools/godot_run.py setup "%s"`' % (self.tmp / "my game").resolve(),
+        self.assertIn('`python tools/godot_run.py setup "%s"`' % (self.tmp / "my game").resolve().as_posix(),
                       project_facts.drift(self.tmp / "my game")[0])
 
     def test_a_version_that_differs_says_what_to_correct(self):

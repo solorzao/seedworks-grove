@@ -900,7 +900,7 @@ class TitleTests(CommandBase):
         self.assertIn("and check C7 fails until it has. The reason: GODOT_BIN is not set. Set it to the path of Godot's .NET build, as README.md says, ", still)
         self.assertEqual(lines, ["  python tools/godot_run.py setup games/g1", "  git add games/g1", '  git commit -m "The title of g1"'])
         said = self.command("g2", "--title", "G2", "--dest", str(self.tmp / "out of here"))
-        there = '"%s"' % ((self.tmp / "out of here").resolve() / "g2")
+        there = '"%s"' % ((self.tmp / "out of here").resolve() / "g2").as_posix()
         self.assertEqual(said.splitlines()[-3:], ["  python tools/godot_run.py setup " + there, "  git -C %s add -A" % there,
                                                   '  git -C %s commit -m "The title of g2"' % there])
 
