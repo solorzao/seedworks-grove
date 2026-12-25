@@ -109,8 +109,8 @@ somebody who sets out to deceive.
 - **C16** keeps what was decided. The second file is not in git: which tool was called when is gone with
   the machine. In the cloud a line that was not committed and pushed is gone too.
   Whoever gets past the guards can write a line into either file, also one that says that you approved, or that QA said yes.
-  A password in a command is cut out when a word such as `password` or `token` stands before it, or when it stands
-  where git and curl take one. Otherwise it is not.
+  A password in a command is cut out when a word such as `password` or `token` stands before it, when it stands
+  where git and curl take one, or when it begins as GitHub's tokens do. Otherwise it is not: one behind `-p` stays.
 - **C19, C25, C27, C28** take the word of whoever gives the command. The conversation you talk to writes down what
   you said and is not stopped: it is told never to guess a yes, and never to say QA's yes itself (`verify`, C12,
   counts there as yours). The dashboard answers only this computer and refuses a request that comes

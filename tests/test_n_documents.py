@@ -764,6 +764,17 @@ class PromiseTests(studio_case.Base, Case):
         self.assertIn("It also goes on when the guard stumbles or cannot read the count", flat(CONTROLS))
         self.assertEqual(asked(3), (0, False))
 
+    def test_which_passwords_are_cut_out(self):
+        """CONTROLS.md, C16."""
+        self.wait_for("hooks/emit_event.py says PostToolBatch")
+        self.assertIn("when a word such as `password` or `token` stands before it, when it stands where git and curl take one, or "
+                      "when it begins as GitHub's tokens do. Otherwise it is not: one behind `-p` stays", flat(CONTROLS))
+        cut = importlib.import_module("emit_event").without_secrets
+        for typed in ("tool --password Geheim123", "API_TOKEN=Geheim123 tool", "git clone https://me:Geheim123@example.invalid/a",
+                      "curl -u me:Geheim123 https://example.invalid", "tool ghp_Geheim123Geheim123Geheim123Geheim123"):
+            self.assertNotIn("Geheim123", cut(typed))
+        self.assertIn("Geheim123", cut("tool -p Geheim123"))
+
     def test_where_the_logs_go(self):
         self.assertIn("Without `STUDIO_TRACE` it takes both logs", flat(LAYOUT))
         self.assertEqual(factory_common.trace_path(), factory_common.events_path())  # this test's studio sets STUDIO_EVENTS alone
