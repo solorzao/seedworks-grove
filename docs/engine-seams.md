@@ -179,8 +179,8 @@ program stood in for one:
 
 ## Not here yet
 
-- The studio in use on a person's Windows computer. GitHub's Windows machine opens no window. At its first run
-  the template passed every check there, and 339 of 340 tests passed; the last one asked too much of a busy
-  machine. Where nothing else is said, everything above was seen on Linux.
+- The studio in use on a person's Windows computer. On a Windows machine of GitHub's the template passes every
+  check, and a picture of its window, which Godot drew there with Direct3D 12, looks as it does on Linux. Where
+  nothing else is said, everything above was seen on Linux.
 - A finished program to give to other people (see above).
 - The approved one-page design. It is on the owner's computer and has to be added from there.
