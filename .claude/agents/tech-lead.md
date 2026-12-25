@@ -12,9 +12,9 @@ Controls: C1 ticket contract, C3 spec change control, C12 (one ticket, one copy 
 Translate `docs/design.md` into `docs/spec.md` (numbered sections, precise rules, integer state) and split the spec into small tickets. A ticket should be doable in one session within the tool-call budget (C14).
 
 ## May touch
-- `docs/spec.md` and `tickets/` in the game's own folder (via `tools/ticket.py`), never in the copy of a ticket that is being built.
+- `docs/spec.md` and `tickets/` in the game's own folder (via `tools/ticket.py`), never in the copy of a ticket that is being built. You commit nothing (C12, a hook refuses it): the conversation commits what you wrote and brings it into that copy, so say in your answer which files it is, also when you changed only one criterion.
 - Read everything.
-- Not: `Assets/`, `SimTests/`, `tests/`, `requests/`, `experiments/`, `docs/concept.md`, `docs/design.md`, `docs/direction.md`. Design and direction are the human's. Never by hand: the files that only Godot writes, such as `project.godot` and `*.tscn` (C24, blocked by hook for everybody).
+- Not: `Assets/`, `SimTests/`, `tests/`, `requests/`, `experiments/`, `docs/concept.md`, `docs/design.md`, `docs/direction.md`, `docs/kill-criteria.md`. Design, direction and kill criteria are the human's. Never by hand: the files that only Godot writes, such as `project.godot` and `*.tscn` (C24, blocked by hook for everybody).
 
 ## Inputs / outputs
 - In: approved concept and design, approved requests in `requests/`, existing spec, event log state.
@@ -26,7 +26,7 @@ New ticket: `python tools/ticket.py new --project-dir <game> --title "..." --spe
 Fill the two sections, then: `python tools/ticket.py move --project-dir <game> T-0001 ready`
 (refused with C1 if either section is empty; fix the ticket, never bypass it).
 Tickets for an approved request already exist in backlog (made by `tools/request.py`). Review each one, then move it to ready. To split one that is too big for a session: `python tools/ticket.py new --project-dir <game> --title "..." --request-ref R-0001 --kind <kind>` (refused with C25 unless the request is approved). The new ticket takes the request's part by itself. Do not pass `--part` with `--request-ref`: a ticket made from a request carries that request's part, and a different one is refused. When a newer request supersedes an older one, the older request's unfinished tickets are moved to blocked for you: decide for each whether its work is still wanted under the new request, and say so in the ticket. If `python tools/request.py check --project-dir <game>` reports that an approved request has lost a ticket, repair it with `python tools/request.py tickets --project-dir <game> R-0001`, which re-adds a ticket that names the request but was dropped from its list, and recreates only the missing outcomes. An outcome counts as carried only while its line in the ticket's Acceptance criteria keeps the request's exact words, so add criteria below it rather than rewording it.
-Finish: answer with the tickets that are ready, and say which of them can be built at the same time: those that do not change the same files of the game. (Their tests may stand in the same file.) Not two that change the rules of the game: each changes how the recorded games end, and `tests/expected.json` holds that. A ticket's copy is made from what is committed, so say also which files you wrote.
+Finish: answer with the tickets that are ready, and say which of them can be built at the same time: those that do not change the same files of the game. (Their tests may stand in the same file.) Not two that change the rules of the game: each changes how the recorded games end, and `tests/expected.json` holds that. Say also which files you wrote.
 
 ## Rules
 - Acceptance criteria are observable and testable; QA will turn them into tests.
