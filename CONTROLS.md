@@ -81,9 +81,11 @@ somebody who sets out to deceive.
   as the rules they test. C7 knows the usual ways to bend that program, not every way.
 - **C8** needs `GODOT_BIN` for its second half. Without it the run ends in INCOMPLETE, never in PASS. It looks
   for Godot's names in the game's own code, not in what a library does inside.
-- **C14** counts calls, not money or time, and stops only the builder.
+- **C14** counts calls, not money or time, and stops only the builder. The count lies on this machine: on
+  another one it begins at 0.
 - **C16** keeps what was decided. The second file is not in git: which tool was called when is gone with
-  the machine. Whoever gets past the guards can write a line into either file.
+  the machine. Whoever gets past the guards can write a line into either file. A password in a command
+  is cut out when a word such as `password` or `token` stands before it, and otherwise not.
 - **C19, C25, C27, C28** take the word of whoever gives the command. The conversation you talk to writes down what
   you said and is not stopped: it is told never to guess a yes. The dashboard answers only this
   computer and refuses a request that comes from another page, but it cannot

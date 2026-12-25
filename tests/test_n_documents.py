@@ -37,8 +37,9 @@ COMING = (
     ".claude/commands/new-game.md", ".claude/commands/playtest.md", ".claude/commands/request.md",
     ".claude/commands/verify-template.md", ".claude/skills/refine-request/", ".claude/skills/run-experiment/",
     ".claude/skills/walk-the-map/", "catalog/game-map.json", "catalog/godot/", "dashboard/",
-    "hooks/budget_guard.py", "hooks/emit_event.py", "hooks/shell_guard.py",
-    "tools/demo_events.py", "tools/demo_studio.py", "tools/experiment.py", "tools/game_map.py", "tools/godot_names.cs",
+    "hooks/budget_guard.py", "hooks/emit_event.py", "hooks/shell_guard.py", "hooks/shell_words.py",
+    "tools/demo_events.py", "tools/demo_studio.py", "tools/experiment.py", "tools/game_map.py", "tools/godot_files.gd",
+    "tools/godot_names.cs",
     "tools/godot_names.py", "tools/new_game.py", "tools/request.py", "tools/studio_view.py", "tools/worktree.py",
     "templates/godot-game/README.md", "templates/godot-game/.gitignore", "templates/godot-game/Assets/Editor/",
     "templates/godot-game/bugs/", "templates/godot-game/tickets/", "templates/godot-game/requests/",
@@ -187,7 +188,7 @@ def written():
         if path.name.startswith("demo_") or path.name == "studio_events.py":  # pretend events, and the writer itself
             continue
         module = ast.parse(path.read_text(encoding="utf-8"))
-        owner = {}
+        owner, here, loose = {}, {}, set()
         for f in ast.walk(module):
             if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 for n in ast.walk(f):
@@ -205,7 +206,10 @@ def written():
             for a in given:
                 fields |= _keys(a, owner.get(n))
             for kind in kinds:
-                got.setdefault(kind, {}).setdefault(rel(path), set()).update(fields)
+                here.setdefault(kind, set()).update(fields)
+            loose |= set() if kinds else fields
+        for kind, fields in here.items():  # a file with one type of its own may name it in one place and hand the data to that
+            got.setdefault(kind, {})[rel(path)] = fields | (loose if len(here) == 1 else set())
     for path in sorted((ROOT / ".claude").rglob("*.md")):
         text = path.read_text(encoding="utf-8")
         for kind, rest in re.findall(r"emit --type ([a-z_.]+)([^`\n]*)", text):
@@ -405,8 +409,8 @@ class CommandTests(Case):
 
 class ControlTests(Case):
     def test_the_table_and_the_code_name_the_same_controls(self):
-        table = controls()
-        self.assertEqual(list(table), sorted(table, key=lambda c: int(c[1:])), "in the order of their numbers, each once")
+        table, ids = controls(), [r[0] for r in rows(read(CONTROLS).split("\n## ")[0])]
+        self.assertEqual(ids, sorted(set(ids), key=lambda c: int(c[1:])), "in the order of their numbers, each once")
         self.assertNotIn("C26", table)
         named = set()
         for text in [corpus()] + [read(doc) for doc in DOCUMENTS]:
