@@ -27,6 +27,6 @@ SimTests/obj/
 /experiments/*.tmp
 /tickets/*.tmp
 
-# Bug bundles are not left out: a ticket's copy is made from what is committed, so the bundle of a bug has to be.
-# What is kept for good is the regression tape: copy bugs/<id>/tape.json to tests/tapes/ and add its hash to
-# tests/expected.json.
+# Bug bundles: log.txt can name folders of this computer. What is kept for good is the regression tape: copy
+# bugs/<id>/tape.json to tests/tapes/ and add its hash to tests/expected.json.
+/bugs/*/

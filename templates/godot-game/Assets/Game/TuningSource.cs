@@ -32,7 +32,7 @@ namespace Game.Runtime
         public const string TuningArg = "--tuning=";
         public const string VariantArg = "--variant=";
         public const string ShippedPath = "res://Assets/tuning.json";
-        private const int LongestReason = 500; // letters
+        private const int LongestReason = 500; // characters
 
         /// <summary>"E-0001/a" while that variant's values are really being played, else "". Always "" when Blocked.</summary>
         public static string Label = "";
@@ -126,7 +126,7 @@ namespace Game.Runtime
         {
             Label = "";
             Error = problem.Replace("\r", "").Replace("\n", " "); // one line, whatever is in it
-            // A damaged file can hold a name of any length, and Godot would be busy for minutes with laying it out.
+            // A damaged file can hold a name of any length. With 200000 characters the window stayed black: Godot was busy laying them out.
             if (Error.Length > LongestReason) Error = Error.Substring(0, LongestReason - (char.IsHighSurrogate(Error[LongestReason - 1]) ? 1 : 0)) + "...";
             GD.Print(linePrefix + Error);
             return Tuning.Default;

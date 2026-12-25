@@ -5,10 +5,11 @@ A Godot 4.8 game in C#, made in Seedworks Grove. Studio version `__STUDIO_VERSIO
 > **Honest status.** The simulation (`Assets/Sim`) and its tests (`SimTests`) are compiled and run with `dotnet`
 > on every check. The Godot layer (`Assets/Game`, `Assets/Tests`) compiles and passes an automated boot test in
 > Godot (`checks.py --godot`): the game builds itself, the simulation ticks at no more than 60 Hz, the test presses
-> the keys of this page and looks at what comes of it, a bug report replays to the state it was made in, and Godot
-> prints no error from its start to its end. That test has no window. A program has also played the template in a
-> window on Linux, and its pictures were looked at: large, small and very wide, with the debug line, a bug report,
-> a variant and values that cannot be used. It has **not yet been played by a person** and not yet run on Windows.
+> the keys and buttons of this page and looks at what comes of it, a bug report replays to the state it was made in,
+> and Godot prints no error from its start to its end. That test has no window: it knows where something is drawn,
+> but sees no colour, no word and no picture of a bug report. A program has also played the template in a window on
+> Linux, and its pictures were looked at: large, small and very wide, with the debug line, a bug report, a variant
+> and values that cannot be used. It has **not yet been played by a person**, and nobody has seen its window on Windows.
 
 ## How the Sim / Game split works
 
@@ -105,22 +106,29 @@ variant when one is being played; the yellow variant tag in the corner stays whe
 
 ## Replaying a bug bundle (C21)
 
-1. Play, hit **F9**, type a one-line note, press Enter (Escape leaves nothing behind). The game stands still
-   meanwhile. It writes `bugs/<utc-timestamp>/`: `screenshot.png`, `tape.json`, `state.json`, `log.txt` (the last 500
-   lines that Godot printed before F9), `meta.json` (note, seed, tick, state hash, Godot version, UTC time, git
-   commit, and whether there is a picture: without a window there is none).
+1. Play, hit **F9**, type a one-line note of at most 200 characters, press Enter (Escape leaves nothing behind). The game
+   stands still meanwhile. It writes `bugs/<utc-timestamp>/`: `screenshot.png`, `tape.json`, `state.json`, `log.txt` (the
+   last 500 messages that Godot printed before F9, an error with its stack trace, but not the first lines of all, in
+   which Godot names itself and the graphics card), `meta.json` (note, seed, tick, state hash, Godot version, UTC time,
+   git commit, and whether there is a picture: without a window there is none).
 2. Replay it without Godot:
    ```powershell
    dotnet run --project SimTests -- --replay=bugs/<id>/tape.json
    ```
-   It prints `STATE_HASH=...` and `TICKS=...`. The hash must equal `stateHash` in `meta.json`; if it does,
-   the bug lives in the simulation and is fully reproducible. If not, the bug is in the view or input layer.
-3. Write a failing regression test **before** fixing: copy the tape to `tests/tapes/<name>.json`, add a unit
-   test asserting the *correct* behaviour (state or invariant) after replaying it, and see it fail.
-4. Fix the Sim, see it pass. Record the now-correct hash in `tests/expected.json` so C9 guards it forever.
+   It prints `STATE_HASH=...` and `TICKS=...`. When the hash equals `stateHash` in `meta.json`, the replay ends exactly
+   where you were when you pressed F9. When it does not, the rules have changed since (`gitCommit` says which state of
+   the game was played), or something breaks the game's own replay, which is a fault too. When it prints `ERROR: ...`
+   and no hash, a step of the rules fails; there the game stood still, and the replay stops at the same place.
 
-A bundle that is to be worked on has to be committed, because a ticket's copy of the game is made from what is committed.
-Its `log.txt` can name folders of the computer that the game ran on.
+   A tape holds what the rules did. A fault in the picture or the keys is not in it: the hash is the same, and only the
+   note, `screenshot.png` and `log.txt` show the fault.
+3. Write a failing regression test **before** fixing: copy the tape to `tests/tapes/<name>.json`, add a unit
+   test asserting the *correct* behaviour (state or invariant) after replaying it, and see it fail. For a fault in the
+   picture or the keys it is a test in `Assets/Tests/BootTest.cs`.
+4. Fix it, see it pass. After a fix in the Sim record the now-correct hash in `tests/expected.json` so C9 guards it forever.
+
+Git leaves the bundles out, because `log.txt` can name folders of your computer. What is kept for good is the tape, once it
+is copied to `tests/tapes/`.
 
 The one who starts the game can say where bundles go and which commit it is, behind the `--` that ends Godot's own
 arguments: `--bugs=<folder> --commit=<text>`. `godot_run.py play` does, because it plays a copy of the game. Without
@@ -233,8 +241,8 @@ it; the same command records `tests/tapes/sample.json` again with the new values
 C27  experiment contract FAIL     tuning.json differs from E-0001's applied values (paddle_speed); only `experiment.py apply` writes this file, so restore it from version control
 ```
 
-The game asks Godot for that file (`res://Assets/tuning.json`). Nobody has exported a game of the studio yet. Whoever
-does has to tell Godot to take `*.json` files along, or the exported game plays the defaults.
+The game asks Godot for that file (`res://Assets/tuning.json`), so that an exported game has it too. Nobody has exported a
+game of the studio yet. In a small trial without C#, Godot 4.8.0 took the `*.json` files along by itself.
 
 **The game refuses values it cannot run with.** Every value has a lowest and a highest allowed number in
 `Assets/Sim/Pong/PongGame.cs`, and a name the game does not have is refused too. `approve` asks the game
@@ -283,15 +291,16 @@ below), or `This game's tuning file cannot be used` when the game's own `Assets/
 is the broken one (check C27 would report the same file). Nothing moves; judge nothing from that run.
 
 The game itself is told by two arguments behind the `--` that ends Godot's own: `--tuning=<file> --variant=<E-0001/a>`.
-They are read strictly: in exactly that case, each once, each value behind its `=`. Another case (`--Tuning=`), the
-value as the next argument (`--tuning <file>`), a flag given twice, or a value that starts with `-` stops the game with
-the reason.
+They are read strictly: in exactly that case, each once, each value behind its `=`. Another case (`--Tuning=`), a slip
+(`--tunning=`), the value as the next argument (`--tuning <file>`), a flag given twice, or a value that starts with `-`
+stops the game with the reason. A file that is named without its whole path is looked for in the game's folder.
 
 The game never falls back to other values on its own. It prints the same in one line:
 `tuning: E-0001/a {"paddle_speed": 900}` when the variant is playing,
 `tuning: NOT E-0001/a (not playing): <reason>` when it is not, and `tuning:  (defaults)` (no label) for the
-usual values. The boot test covers every refusal, that a refused game does not advance, and which of these the
-overlay draws; the tag and the dark red window were looked at in pictures of a window.
+usual values. The boot test covers every refusal, that a refused game does not advance, and that the tag and the filled
+window are drawn where they belong. It sees no colour and no word, so look at both in a window after a change to
+`DebugOverlay.cs`.
 
 ```powershell
 python tools/experiment.py list --project-dir <this game dir>     # every experiment and its status

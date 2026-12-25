@@ -29,7 +29,7 @@ namespace Game.Runtime
     {
         public const string BugsArg = "--bugs=";
         public const string CommitArg = "--commit=";
-        private const int LongestNote = 200; // letters
+        private const int LongestNote = 200; // characters
 
         private static readonly StringName PanelStyle = "panel";
         private static readonly Theme TextSize = new Theme();
@@ -231,7 +231,7 @@ namespace Game.Runtime
 
             _note = new LineEdit();
             _note.MaxLength = LongestNote;
-            _note.TextChangeRejected += rest => Say("Only " + LongestNote + " letters fit. The rest was left out.");
+            _note.TextChangeRejected += rest => Say("Only " + LongestNote + " characters fit. The rest was left out.");
             _note.ContextMenuEnabled = false; // the Escape that closes such a menu would close the dialog too, and the note were lost
             _note.KeepEditingOnTextSubmit = true;
             _note.TextSubmitted += text => Save();

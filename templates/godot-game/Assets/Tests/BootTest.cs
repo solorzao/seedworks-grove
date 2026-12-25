@@ -337,7 +337,7 @@ namespace Game.Tests
             Refused("variant", "file not found: " + Path.GetFullPath("nowhere.json"), "--tuning=nowhere.json");
             string endless = NewFile("endless.json", "{\"" + new string('x', 200000) + "\": 5}");
             Refused("variant", endless + ": tuning: unknown value 'xxx", "--tuning=" + endless);
-            Check(TuningSource.Error.Length < 600, "the reason has " + TuningSource.Error.Length + " letters");
+            Check(TuningSource.Error.Length < 600, "the reason has " + TuningSource.Error.Length + " characters");
             return Task.CompletedTask;
         }
 
@@ -500,10 +500,10 @@ namespace Game.Tests
             full.Text = new string('x', 199);
             full.CaretColumn = 199;
             await Type("y");
-            Check(!Asks("Only 200 letters fit."), "the note is called too long while it still fits");
+            Check(!Asks("Only 200 characters fit."), "the note is called too long while it still fits");
             await Type("z");
-            Check(full.Text.Length == 200 && full.Text.EndsWith("xy"), "of a note with 201 letters are left " + full.Text.Length);
-            Check(Asks("Only 200 letters fit."), "nothing says that a note is cut off");
+            Check(full.Text.Length == 200 && full.Text.EndsWith("xy"), "of a note with 201 characters are left " + full.Text.Length);
+            Check(Asks("Only 200 characters fit."), "nothing says that a note is cut off");
         }
 
         /// <summary>The question of a bug report shows a line that begins like this.</summary>
