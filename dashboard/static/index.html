@@ -1134,11 +1134,11 @@ function unstarted(slug) {
   return s.stopped ? [] : s.tickets.list.filter((t) => t.kind !== "playtest" && (busy ? t.stage === "backlog" && asked.includes(t.request_ref) : t.stage === "backlog" || t.stage === "ready")).map((t) => t.id);
 }
 /* Tickets that were begun and are not done, while nobody is at work on the game: its session was closed, or its work
-   ended there. None goes on by itself. */
+   ended there. None goes on by itself. One to play is not among them, wherever somebody moved it: it is still the person's own. */
 const BEGUN = ["building", "review", "qa"];
 function begun(slug) {
   const s = studio.game[slug];
-  return s.stopped || underWay(slug) ? [] : s.tickets.list.filter((t) => BEGUN.includes(t.stage)).map((t) => t.id);
+  return s.stopped || underWay(slug) ? [] : s.tickets.list.filter((t) => t.kind !== "playtest" && BEGUN.includes(t.stage)).map((t) => t.id);
 }
 /* The numbers of the requests that the person replaced or closed. The newer one names the old one too, and that counts while the
    file of the old one cannot be read. */
@@ -1180,7 +1180,7 @@ function playtests(slug) {
   const known = [...s.tickets.list.map((t) => t.id), ...s.requests.list.flatMap((r) => r.tickets)];
   const lost = damagedTickets(s).map((p) => p.split(":")[0]).filter((id) => /^T-\d+$/.test(id) && !known.includes(id));
   const torn = (x) => damagedTickets(s).some((p) => p.startsWith(x.id + ":"));  // two versions of it may be in one file, and each has a stage of its own
-  return s.stopped ? [] : s.tickets.list.filter((t) => t.kind === "playtest" && ["backlog", "ready"].includes(t.stage)).map((t) => {
+  return s.stopped ? [] : s.tickets.list.filter((t) => t.kind === "playtest" && ["backlog", "ready", ...BEGUN].includes(t.stage)).map((t) => {
     const all = s.tickets.list.filter((x) => sameWish(t, x)), wish = all.filter((x) => x.kind !== "playtest"), r = requestOf(slug, t.request_ref);
     const unread = r ? r.tickets.filter((id) => !all.some((x) => x.id === id)) : lost;
     return [t, [...wish.filter((x) => x.stage !== "done" && !aside.includes(x) && !torn(x)), ...[...wish.filter(torn).map((x) => x.id), ...unread].map((id) => ({ id }))], wish.some((x) => x.stage === "done"), wish.length > 0];

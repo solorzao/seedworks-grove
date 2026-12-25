@@ -655,7 +655,7 @@ class TestPageFile(unittest.TestCase):
         """It stood among those that wait to be built, with a command that leaves it out. And once the rest of its wish was built,
         nothing said that only the person can go on now."""
         made = self.made("playtests")
-        self.assertIn('t.kind === "playtest" && ["backlog", "ready"].includes(t.stage)', made)
+        self.assertIn('t.kind === "playtest" && ["backlog", "ready", ...BEGUN].includes(t.stage)', made)
         self.assertIn('const all = s.tickets.list.filter((x) => sameWish(t, x)), wish = all.filter((x) => x.kind !== "playtest"), ', made)
         # what of it is not built yet or cannot be read (TestWhichTicketIsDamaged), whether anything is, and whether there was anything else
         self.assertIn('return [t, [...wish.filter((x) => x.stage !== "done" && !aside.includes(x) && !torn(x)), ...[...wish.filter(torn).map((x) => x.id), ...unread].map((id) => ({ id }))], wish.some((x) => x.stage === "done"), wish.length > 0];', made)
@@ -716,7 +716,7 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(json.loads(stages), [s for s in ticket.STAGES if s not in ("backlog", "ready", "done", "blocked")])
         begun = self.made("begun")
         self.assertIn("return s.stopped || underWay(slug) ? [] : ", begun)
-        self.assertIn("BEGUN.includes(t.stage)", begun)
+        self.assertIn('t.kind !== "playtest" && BEGUN.includes(t.stage)', begun)  # /build does not take one to play, so it stays with the person
         work = self.section("work")
         self.assertIn("begun: begun(selected)", work)
         # /build leaves out what an agent worked on in the last half hour, unless the ticket is named. So they are named, and first.
