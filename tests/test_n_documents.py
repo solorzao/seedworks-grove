@@ -98,6 +98,9 @@ FACTS = (
     (LAYOUT, r"or yes: `python tools/worktree\.py (\w+) ", "tools/worktree.py", r"(?m)^(\w+) +records the yes"),
     (LAYOUT, r"worktree\.py (\w+) --project-dir <game> T-0001` leads here", "tools/worktree.py",
      r"(?m)^(\w+) +brings the ticket into the game"),
+    (LAYOUT, r"and this one already as `(\w+)`", "tools/worktree.py", r'now = "(\w+)" if file\.stem == copy\.ticket'),
+    (LAYOUT, r"keep the games of both, (each in its own) `\{ \}` with a comma between them", "tools/new_game.py",
+     r'keep the games of both, (each in its own) "\s+"\{ \} with a comma between them'),
     (SEAMS, r"starts Godot (\d+) times in each", "tools/godot_run.py", r'"--times", type=int, default=(\d+)'),
     (SEAMS, r"machine of GitHub's does (\d+) of each", ".github/workflows/windows.yml", r"crashes templates/godot-game --times (\d+)"),
 )
@@ -434,6 +437,19 @@ class FileTests(Case):
                 if p.name != "__pycache__" and not p.name.endswith((".tmp", ".local.json")) \
                         and not any(n == name or n.startswith(name) for n in drawn):
                     found.append(("%s is there and is not drawn" % name, None))
+        self.judge(found)
+
+    def test_the_controls_behind_a_program_are_those_in_its_head(self):
+        """All of them for a hook. For a tool the table names the main ones, and its head can name more."""
+        found = []
+        for name, words in tree(fenced(section(read(LAYOUT), "## The studio"))[0][1]).items():
+            drawn = set(re.findall(r"\bC\d+\b", words))
+            if drawn and name.endswith(".py") and (ROOT / name).is_file():
+                head = re.search(r"(?s)Controls?:(.*?)(?:Principles?:|\n\n)", ast.get_docstring(ast.parse(read(name))) or "")
+                own = set(re.findall(r"\bC\d+\b", head.group(1))) if head else drawn
+                if drawn - own or name.startswith("hooks/") and drawn != own:
+                    found.append(("%s: the tree says %s, its head %s" % (name, sorted(drawn), sorted(own)),
+                                  still_to_come("hooks/protect_tests.py says C25") if name.endswith("protect_tests.py") else None))
         self.judge(found)
 
     def test_everything_at_the_top_of_the_studio_is_drawn(self):

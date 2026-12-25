@@ -57,7 +57,7 @@ docs/
   plans/                     what was planned, and decided on the way
 games/                       the games, one folder each
 hooks/                       started by Claude Code at every tool call (.claude/settings.json)
-  protect_tests.py           before an edit: which files this role may not write (C3, C5, C12, C14, C16, C24)
+  protect_tests.py           before an edit: which files this role may not write (C3, C5, C12, C14, C16, C24, C25, C27, C28)
   shell_guard.py             before a shell command: the same rules for the files it would write, what only the
                              person records, and who may do what with git (C3, C5, C12, C16, C19, C24, C25, C27, C28)
   shell_words.py             reads a shell command for it: which files it writes, which tools it starts
@@ -150,6 +150,11 @@ A file whose name ends in `.lock` is there while a tool is at work. One that was
 
 A game may also lie outside the studio (`tools/new_game.py --dest`). Then it needs a git repository of its own, and
 the tool prints the line that makes one. `studio.json` lists its full path, and its tickets' copies lie beside it.
+
+Two computers can each begin a game before they meet in git. Then git stops at `studio.json`: keep the games of both,
+each in its own `{ }` with a comma between them, and take out the lines that git has put in. When both made a ticket with
+the same number git stops at that ticket. Keep one, and `python tools/ticket.py list --project-dir <game>` names the
+one that is missing.
 
 ## The checks
 
@@ -282,7 +287,8 @@ ticket only to `building`, `review` and `blocked` (C12).
 
 `land` lets one ticket in at a time. It judges every commit once more by the role that saved it (C3, C5),
 brings the newest state of the game into the copy, runs every check on exactly what will land,
-and only then moves the game forward, sets the ticket to `done` and takes the copy away. `verify` and `land` stop while
+and only then moves the game forward, sets the ticket to `done` and takes the copy away. The checks see every other
+ticket in the stage that it has in the game itself, and this one already as `done`. `verify` and `land` stop while
 the studio itself, or the tests or the code of the game itself, hold a change that is not committed (C3). Where
 the ticket and the game changed the same lines it stops, and nothing has changed: `update` marks the places
 in the copy, and after they are solved and saved QA looks again. `update --put-back` takes the marks away
