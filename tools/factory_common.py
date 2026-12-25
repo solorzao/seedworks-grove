@@ -670,7 +670,8 @@ def write_event(event):
     missing there goes back with the next line that is written.
     """
     kept, copy, trace = log_files()
-    lines, copied = _lines(kept, None if trace else _TRACE_END), _lines(copy) or []
+    # One file for both is as long as a trace, so its end has to do; but not where the copy is held against it.
+    lines, copied = _lines(kept, None if trace or copy else _TRACE_END), _lines(copy) or []
     latest = max(map(_time_of_line, (lines or []) + copied + (_lines(trace, _TRACE_END) or [])), default="")
     text = json.dumps(dict(event, ts=_time_after(latest)), ensure_ascii=False)
     # No file can hold half a character, as a text has it that was cut. It is written out, as \ud83d, for everybody to read.
