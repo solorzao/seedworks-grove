@@ -212,6 +212,7 @@ class SkillAndCommandTests(unittest.TestCase):
         """Not by the person, who may never have opened such a file, and not by an agent: the guard stops it (C28)."""
         skill = flat(SKILL)
         for said in ("**A damaged file.** You put it right, here in the conversation and on the person's word.",
+                     "This is the one time that you write in `game-map.json` by hand",
                      "change that and nothing else", "`git checkout --ours -- <file>`", "`git show :3:<file>`",
                      "`git log --oneline -- <file>`", "`git checkout <version> -- <file>`",
                      "record it again on their yes"):

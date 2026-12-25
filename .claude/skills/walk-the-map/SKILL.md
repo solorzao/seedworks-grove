@@ -448,8 +448,9 @@ out here.
 
 **A damaged file.** You put it right, here in the conversation and on the person's word. No agent
 with a job of its own may write in a game's map or in a request, and the person need not open a
-file. Say in plain words which file it is, what is wrong with it and what you would do, and wait
-for their yes. Then, with the file's path in place of `<file>`:
+file. This is the one time that you write in `game-map.json` by hand: where `/map` says never, it
+means the marks. Say in plain words which file it is, what is wrong with it and what you would do,
+and wait for their yes. Then, with the file's path in place of `<file>`:
 
 - The line names one field that is wrong, or one place where a sign is missing or too many: change
   that and nothing else. Where it leaves open what belongs there, ask the person; never guess it.
