@@ -7,24 +7,30 @@ C16 (event log) by emitting `check.run` events when tools/studio_events.py exist
 Principles: machine-checked gates instead of trust; same checks for humans and agents.
 
 Usage:
-    python tools/checks.py <game_dir> [--controls C7,C8,C9] [--allow-skips]
+    python tools/checks.py <game_dir> [--controls C7,C8,C9] [--godot] [--allow-skips]
 
 C7, C8 and C9 run by default. C25, C27 and C28 are here as copied from Seedworks Studio and run
 only when named: the tools and the catalog they judge have not been brought over yet.
-The tier of C8 that starts Godot itself is not written yet (docs/engine-seams.md): nothing here
-says that the game starts in Godot.
 
 C7  `dotnet build SimTests -warnaserror`, forbidden-API lint over Assets/Sim,
     no type there outside a namespace and no #if (the tests are built without
     Godot, so they would check other code than the game runs), a lint for C# 10+
     syntax anywhere in Assets/, and game.json validated against
-    tools/game_schema.py.
+    tools/game_schema.py and, for the version of Godot, against the Godot
+    project itself (tools/project_facts.py).
 C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
     game has Assets/StreamingAssets/tuning.json, so the smoke run plays the
     game's own values; the detail then says "(game tuning)"). The exit code alone
     is never enough: a SimTests run that reports zero tests is a fail, or one
     that does not say exactly once how many passed, and so is a smoke run that
     does not say exactly once that it ran its 600 ticks.
+    With --godot the game is also started in Godot, without a window
+    (tools/godot_run.py): a fresh copy of it is imported and built, and
+    Assets/Tests/BootTest.cs starts it, watches it tick, holds keys and replays
+    its tape. That passes only if Godot is the version game.json names, ends by
+    itself within its time limit with exit code 0, prints no error, and leaves a
+    results file that carries this run's own id and says that at least one test
+    ran and every test passed: "godot 4.8.0: 4/4 boot tests".
     For C7, C8 and C9 SimTests is built and run from SimTests.csproj alone. The
     files MSBuild and the compiler would take from the folders above it
     (Directory.Build.props, .targets and .rsp, Directory.Packages.props,
@@ -73,7 +79,7 @@ C28 the studio's game map (catalog/game-map.json) validated against
     "no game map".
 
 A check that could not run in full is SKIPPED, never PASS: dotnet missing (C7,
-C8, C9). The last line is one of
+C8, C9), or --godot asked for while GODOT_BIN is not set. The last line is one of
 
     RESULT: PASS                        every requested check ran and passed
     RESULT: INCOMPLETE (skipped: C8)    nothing failed, but something did not run
@@ -81,7 +87,7 @@ C8, C9). The last line is one of
 
 Exit code 0 only for PASS. INCOMPLETE and FAIL exit 1; `--allow-skips` makes
 INCOMPLETE exit 0 (the line still says INCOMPLETE). Exit 2 is a usage error:
-an empty or unknown --controls list.
+an empty or unknown --controls list, or --godot without C8 in --controls.
 Skipped checks are logged with event status "skipped".
 Python stdlib only, Windows-safe (no shell=True).
 """
@@ -104,7 +110,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import experiment_schema  # noqa: E402
 import factory_common  # noqa: E402
 import game_schema  # noqa: E402
+import godot_run  # noqa: E402
 import map_schema  # noqa: E402
+import project_facts  # noqa: E402
 import request_schema  # noqa: E402
 
 # Every control this tool can run, in order.
@@ -423,6 +431,7 @@ def check_c7(r: Runner) -> tuple[str, str]:
     for f in sorted((r.game / "Assets").rglob("*.cs")):
         problems += [f"C# 10+ {p}" for p in lint_file(f, CSHARP10)]
     problems += game_schema.validate_file(r.game / "game.json")
+    problems += project_facts.drift(r.game)
 
     if r.dotnet is not None:
         ok, detail = r.build()
@@ -436,6 +445,26 @@ def check_c7(r: Runner) -> tuple[str, str]:
     return "pass", f"build clean; {linted}"
 
 
+def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
+    """Start a fresh copy of the game in Godot, without a window. Returns (ok, detail)."""
+    wanted = json.loads((r.game / "game.json").read_text(encoding="utf-8-sig"))["godot_version"]
+    try:
+        found = godot_run.version(godot)
+    except godot_run.Problem as e:
+        return False, str(e)
+    if found != wanted:
+        return False, f"GODOT_BIN is Godot {found}, the game is made with {wanted}"
+    work = Path(tempfile.mkdtemp(prefix="studio-godot-"))
+    try:
+        problem = godot_run.prepare(godot, r.game, work / "game")
+        if problem:
+            return False, "godot: " + problem
+        ok, text = godot_run.boot_test(godot, work / "game", work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return ok, f"godot {found}: {text} boot tests" if ok else "godot: " + text
+
+
 def _not_once(times: int, line: str) -> str:
     """Why a run whose closing line is not there exactly once proves nothing. Exit code 0 alone is no proof: a simulation
     that ends the program early gives it too. The runner prints the line once, so a second one is not all its own."""
@@ -444,7 +473,7 @@ def _not_once(times: int, line: str) -> str:
     return f"the run printed its line {line} {times} times and not once, nothing proven"
 
 
-def check_c8(r: Runner) -> tuple[str, str]:
+def check_c8(r: Runner, godot: bool) -> tuple[str, str]:
     if r.dotnet is None:
         return "skipped", "dotnet not found"
     ok, detail = r.build()
@@ -473,6 +502,17 @@ def check_c8(r: Runner) -> tuple[str, str]:
     if len(ended) != 1:
         return "fail", "smoke: " + _not_once(len(ended), "SMOKE OK ticks=600")
     parts.append("smoke 600 ticks ok" + (" (game tuning)" if tuned else ""))
+    if godot:
+        try:
+            godot_bin = godot_run.binary()
+        except godot_run.Problem as e:
+            return "fail", str(e)
+        if godot_bin is None:
+            return "skipped", "ran and passed: " + "; ".join(parts) + ". Godot tier skipped: GODOT_BIN is not set"
+        ok, detail = godot_tier(r, godot_bin)
+        if not ok:
+            return "fail", detail
+        parts.append(detail)
     return "pass", "; ".join(parts)
 
 
@@ -657,6 +697,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=f"Run studio checks {', '.join(NAMES)} on a game directory.")
     ap.add_argument("game_dir")
     ap.add_argument("--controls", default=every, help=f"comma-separated subset of {','.join(NAMES)}; default {every}")
+    ap.add_argument("--godot", action="store_true", help="also start the game in Godot without a window (needs GODOT_BIN)")
     ap.add_argument("--allow-skips", action="store_true",
                     help="exit 0 when checks were skipped but none failed (the result still says INCOMPLETE)")
     args = ap.parse_args(argv)
@@ -673,6 +714,10 @@ def main(argv: list[str] | None = None) -> int:
     if not wanted:  # zero checks run must never print RESULT: PASS
         print(f"error: no controls given; choose from {', '.join(NAMES)}", file=sys.stderr)
         return 2
+    if args.godot and "C8" not in wanted:
+        print("error: --godot only affects C8, which is not in --controls", file=sys.stderr)
+        return 2
+
     r = Runner(game)
     emit = make_emitter(project_slug(game))
     run = uuid.uuid4().hex  # the same on every check.run event of this run, so the dashboard can tell runs apart
@@ -682,7 +727,7 @@ def main(argv: list[str] | None = None) -> int:
             if cid == "C7":
                 status, detail = check_c7(r)
             elif cid == "C8":
-                status, detail = check_c8(r)
+                status, detail = check_c8(r, args.godot)
             elif cid == "C9":
                 status, detail = check_c9(r)
             elif cid == "C25":

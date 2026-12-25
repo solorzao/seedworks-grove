@@ -233,7 +233,6 @@ class LintTests(unittest.TestCase):
         # What such a file says is up to the computer it is built on. Set-Content of Windows PowerShell 5.1 writes one.
         runner = self.template_game()
         text = "namespace Game.%s\n{\n    // caf\u00e9\n    public class Cafe { }\n}\n"
-        (runner.game / "Assets" / "Game").mkdir(exist_ok=True)
         (runner.game / "Assets" / "Game" / "Cafe.cs").write_text(text % "View", encoding="cp1252")
         (runner.game / "Assets" / "Sim" / "Fine.cs").write_text("\ufeff" + text % "Sim", encoding="utf-16-le")
         self.assertEqual(checks.check_c7(runner)[0], "skipped")
@@ -345,7 +344,7 @@ class ResultLineTests(unittest.TestCase):
         self.assertEqual(status, "skipped", detail)
         self.assertIn("dotnet not found", detail)
         self.assertIn("lint clean", detail)
-        self.assertEqual(checks.check_c8(r)[0], "skipped")
+        self.assertEqual(checks.check_c8(r, True)[0], "skipped")
         self.assertEqual(checks.check_c9(r)[0], "skipped")
 
     @unittest.skipIf(sys.platform == "win32" and sys.version_info < (3, 12), "shutil.which knows the switch from Python 3.12 on")
@@ -388,7 +387,7 @@ class C8WiringTests(unittest.TestCase):
 
     def c8(self, **stub):
         r = stub_runner(self.tmp, **stub)
-        return checks.check_c8(r), r
+        return checks.check_c8(r, False), r
 
     def test_fast_tier_only(self):
         (status, detail), r = self.c8()
@@ -523,6 +522,19 @@ class MainTests(unittest.TestCase):
             self.assertNotIn("RESULT", out)
             self.assertIn(bad, err)
         self.assertEqual(self.ran, [])
+
+    def test_godot_without_c8_is_a_usage_error(self):
+        code, out, err = self.main("--controls", "C7,C9", "--godot")
+        self.assertEqual(code, 2)
+        self.assertNotIn("RESULT", out)
+        self.assertIn("--godot", err)
+        self.assertIn("C8", err)
+        self.assertEqual(self.ran, [])
+
+    def test_the_godot_flag_reaches_c8(self):
+        self.assertEqual(self.main("--controls", "c8", "--godot")[0], 0)
+        self.assertEqual(self.main("--controls", "C8")[0], 0)
+        self.assertEqual(self.ran, [("C8", (True,)), ("C8", (False,))])
 
     def test_a_check_that_raises_is_a_fail(self):
         def boom(r):
@@ -703,7 +715,6 @@ class CheckRunTests(unittest.TestCase):
         self.assertIn("System.Random", p.stdout)
 
     def test_file_scoped_namespace_fails_c7(self):
-        (self.game / "Assets" / "Game").mkdir(exist_ok=True)
         (self.game / "Assets" / "Game" / "Modern.cs").write_text("namespace Game.Runtime;\npublic class Modern { }\n", encoding="utf-8")
         p = self.run_checks("--controls", "C7")
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)

@@ -5,8 +5,7 @@ Principles: P1 (a written contract before code), P3 (machine-checked, not truste
 
 game.json holds identity facts only: what the game is called, who makes it, which studio
 and engine version it was made with. Every agent reads it first. Design intent lives
-in docs/, not here. Nothing compares godot_version with the Godot project yet: there is none
-in the template (docs/engine-seams.md).
+in docs/, not here. tools/project_facts.py compares godot_version with the Godot project.
 
 Python stdlib only.
 """
