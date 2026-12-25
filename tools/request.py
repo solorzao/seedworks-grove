@@ -121,7 +121,7 @@ def _stop(message):
 
 
 def _shown(value):
-    """Text from a record as one line for the screen: without the characters that move the cursor or change its colour."""
+    """Text from a record as one line for the screen, without the characters that move the cursor or change colours."""
     return re.sub(r"[\x00-\x1f\x7f-\x9f]", lambda m: "\\x%02x" % ord(m.group()), records.one_line(value))
 
 
@@ -145,9 +145,9 @@ def _is_game(project_dir, writes=False):
 
 
 def _log(kind, summary, project_dir, data, status="info"):
-    """Write one event. Returns "", or a line for the screen when it is not in the log: what was done stands all the same."""
-    why = fc.not_written(fc.emit(kind, summary, project=ticket.slug_of(project_dir), actor=fc.current_role(), status=status,
-                                 data=data))
+    """Write one event. Returns "", or a line for the screen when it is not in the log: what was done stands."""
+    why = fc.not_written(fc.emit(kind, summary, project=ticket.slug_of(project_dir), actor=fc.current_role(),
+                                 status=status, data=data))
     return "%s: this counts, but it is not in the event log: %s\n" % (data["request"], why) if why else ""
 
 
@@ -227,8 +227,8 @@ def next_id(project_dir):
     """
     named = [ref for text in request_schema.read_tickets(project_dir).values() if isinstance(text, str)
              for ref in records.request_refs(text)]
-    used = [rid for rid in request_schema.request_ids(project_dir) + named + _logged(project_dir) if records.is_request_id(rid)]
-    number = max([int(rid[2:]) for rid in used], default=0) + 1
+    used = request_schema.request_ids(project_dir) + named + _logged(project_dir)
+    number = max([int(rid[2:]) for rid in used if records.is_request_id(rid)], default=0) + 1
     return "R-%04d" % number if number <= LAST_NUMBER else None
 
 
@@ -683,7 +683,8 @@ def _make_tickets(project_dir, rid, path, req, raw):
     outcomes = [records.one_line(o["outcome"]) for o in missing]
     unlogged = _log("request.tickets_repaired",
                     "%s: tickets repaired: created %s; no longer lists %s; added %s"
-                    % (rid, ", ".join(created) or "none", ", ".join(gone) or "none", ", ".join(adopted) or "none"), project_dir,
+                    % (rid, ", ".join(created) or "none", ", ".join(gone) or "none", ", ".join(adopted) or "none"),
+                    project_dir,
                     {"request": rid, "created": created, "adopted": adopted, "unlisted": gone, "outcomes": outcomes})
     for tid, why in gone.items():
         print("%s: %s is listed but %s" % (rid, tid, why))
@@ -918,7 +919,8 @@ def main(argv=None):
     c = sub.add_parser("check")
     c.add_argument("--project-dir", required=True)
     c.add_argument("request", nargs="?", help="test this one request the way approve will")
-    c.add_argument("--fingerprint", action="store_true", help="also name the version that was read, for approve --expect")
+    c.add_argument("--fingerprint", action="store_true",
+                   help="also name the version that was read, for approve --expect")
     n = sub.add_parser("new")
     n.add_argument("--project-dir", required=True)
     n.add_argument("--ask", required=True)
