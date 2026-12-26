@@ -155,6 +155,9 @@ What is new in the studio itself you get with this line. Then do step 3 from abo
 git pull --autostash --no-rebase --no-edit https://github.com/solorzao/seedworks-grove main
 ```
 
+And when Claude has mended something in the studio itself for you, others can have it too. Say: "Offer this mend to everybody's
+studio, without my games." It shows you first what would be seen by all.
+
 ## In the cloud
 
 At [claude.ai/code](https://claude.ai/code) Claude Code works on a computer that is not yours, and that is thrown away
