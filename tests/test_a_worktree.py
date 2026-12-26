@@ -1279,7 +1279,7 @@ class LandTests(Repos):
 
     def test_a_conflict_without_marks(self):
         copy = self.conflict("Assets/ball.png", ("ball", "left"), ("ball", "right"))
-        self.assertIn("Assets/ball.png  (builder: it is no text, so nothing is marked. The ticket's version is there", self.yes("update", "T-0002"))
+        self.assertIn("Assets/ball.png  (builder: it is no text, so nothing is marked. The version of the ticket is there", self.yes("update", "T-0002"))
         self.assertIn("right", (copy / "Assets" / "ball.png").read_text(encoding="utf-8"))
         self.rebuilt("T-0002", message="T-0002: the right one")
 

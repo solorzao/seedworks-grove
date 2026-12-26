@@ -499,9 +499,10 @@ def settled_copy(place, tid, so):
     copy = open_copy(place, tid)
     how = command(place, "save", tid, ' -m "..."')
     if under_way(copy.folder):
+        what = place.branch if holds(place.top, main_tip(place), commit_of(copy.folder, "MERGE_HEAD")) else "What was made on another computer"
         raise Stop("%s was brought into the copy of %s and that is not saved yet, so %s. Solve what is marked in the files, "
                    "then:  %s\nOr take it back:  %s"
-                   % (place.branch, tid, so, how, command(place, "update", tid, " --put-back")))
+                   % (what, tid, so, how, command(place, "update", tid, " --put-back")))
     left = changes(copy.folder)
     if left:
         raise Stop("not everything in the copy of %s is saved, so %s:\n%s\nWhoever wrote it saves it: %s"
@@ -914,11 +915,19 @@ def told_behind(place, saved):
                 data_of(saved).get("message", ""), saved.get("actor"), carrying(place, "fetch")))
 
 
-def not_behind(place, copy, tip, otherwise, find=saved_elsewhere):
+def not_behind(place, copy, tip, otherwise, find=saved_elsewhere, soon=False):
     """Raise Stop, beginning with `otherwise`, when the copy lacks the last save of its ticket. Then the work went on somewhere else."""
     saved = find(place, copy, tip)
-    if saved:
+    if saved and (find is saved_elsewhere or not gone_apart(place, tip, saved, soon)):
         raise Stop("%s. %s" % (otherwise, told_behind(place, saved)))
+
+
+def gone_apart(place, tip, saved, soon):
+    """Whether the conversation with the person asks, and something is saved here that a save made elsewhere does not hold: then that has come
+    here with `carry.py fetch`, and `carry.py settle`, which puts the two together, needs everything saved. No agent goes on here before.
+    soon: also when there will be, for something that nobody has saved can be in the way of what comes."""
+    commit = str(data_of(saved).get("commit"))
+    return place.role == "human" and _is_in(place, commit, commit) and (soon or not holds(place.top, commit, tip))
 
 
 def create(place, tid, from_main=False):
@@ -1120,7 +1129,7 @@ def save(place, tid, messages, back=False):
                           % (tid, stage, place.shown, tid))
         head, merge = commit_of(copy.folder, "HEAD"), commit_of(copy.folder, "MERGE_HEAD")
         if not merge:  # else it ends what was begun, and that may be what was made on another computer
-            not_behind(place, copy, head, "%s was not saved" % tid, never_here)
+            not_behind(place, copy, head, "%s was not saved" % tid, never_here, soon=True)
         base, both = merged(place, head, merge) if merge else (head, [])
         for name in _stage_lines_back(place, copy, base):
             print("The stage of a ticket is kept in the game's own folder, so the stage line of %s in the copy was put "
@@ -1148,7 +1157,8 @@ def save(place, tid, messages, back=False):
             raise Stop("%s was not saved: this ticket is not UTF-8 text any more, and the studio could not read it.\n%s\nIn "
                        "PowerShell > and >> write such a file. Take out what was added, and write it in another way."
                        % (tid, some(in_game(place, path) for path in broken)))
-        marked = [path for path in both if _MARKS.search(text_in(copy.folder, tree, path) or "")]
+        more = [change.path for change in between(copy.folder, base, tree)] if merge else []  # carry.py settle can leave marks in these too
+        marked = [path for path in dict.fromkeys(both + more) if _MARKS.search(text_in(copy.folder, tree, path) or "")]
         if marked:
             raise Stop("%s was not saved: in these files the marks <<<<<<< and >>>>>>> still stand around places that both "
                        "sides changed.\n%s\nMake one text of the two, take the marks out, and save again."
@@ -1215,19 +1225,18 @@ def _by_godot(copy, path):
     return protect_tests.decide(str(copy.folder / path), "human", str(copy.folder)) is not None
 
 
-def to_solve(place, copy, main, tree, both):
-    """[(file, who solves it, what there is to know)] of the files in which both sides changed the same lines."""
+def to_solve(place, copy, tree, both, ours, theirs):
+    """[(file, who solves it, what there is to know)] of the files in which both sides changed the same lines. ours, theirs: what each side
+    is called, and its commit."""
     found = []
     for path in both:
-        sides = (("the ticket", "HEAD"), (place.branch, main))
-        gone, more = [side for side, commit in sides if text_in(copy.folder, commit, path) is None], ""
+        gone, more = [side for side, commit in (ours, theirs) if text_in(copy.folder, commit, path) is None], ""
         if _by_godot(copy, path):
-            more = ("Godot writes it. The version of %s is taken; make the ticket's change again with tools/godot_run.py"
-                    % place.branch)
+            more = "Godot writes it. The version of %s is taken; make the change of %s again with tools/godot_run.py" % (theirs[0], ours[0])
         elif gone:
             more = "%s does not have it, and it was changed on the other side: keep it or delete it" % gone[0]
         elif not _MARKS.search(text_in(copy.folder, tree, path) or ""):
-            more = "it is no text, so nothing is marked. The ticket's version is there; say which of the two it shall be"
+            more = "it is no text, so nothing is marked. The version of %s is there; say which of the two it shall be" % ours[0]
         found.append((in_game(place, path), solver(place, copy, tree, path), more))
     return found
 
@@ -1236,18 +1245,40 @@ def told_solvers(found):
     return some("%s  (%s%s)" % (path, who, ": " + more if more else "") for path, who, more in found)
 
 
-def bring_in(place, copy, main, tip):
+def left_to_godot(copy, both, commit):
+    """Of the files with git's marks in them, make those that only Godot writes what they are in this commit."""
+    for path in both:
+        if _by_godot(copy, path):
+            there = text_in(copy.folder, commit, path) is not None
+            git(copy.folder, *(["checkout", "-q", commit, "--", path] if there else ["rm", "-q", "-f", "--", path]))
+
+
+def told_marks(place, copy, found, ours, theirs):
+    """Say who takes git's marks out of which files, and how."""
+    print("%s and %s changed the same lines. Who solves it stands behind each file.\n%s" % (
+        ours[0][0].upper() + ours[0][1:], theirs[0], told_solvers(found)))
+    print("In the files the version of %s stands between <<<<<<< and =======, that of %s between ======= and >>>>>>>. "
+          "Make one text of the two so that both work, take the marks out, and run the checks. Then:  %s"
+          % (ours[0], theirs[0], command(place, "save", copy.ticket, ' -m "..."')))
+    last = max((who for _, who, _ in found), key=("builder", "qa", "the person").index)
+    if last != "builder":
+        print("%s saves, after everything is solved: nobody else may save each of these files." % last)
+    print("To take all of this back:  %s" % command(place, "update", copy.ticket, " --put-back"))
+
+
+def bring_in(place, copy, main, tip, otherwise="", after="qa looks again."):
     """Merge the commit `main` into the ticket's branch, whose newest commit is `tip`, and into the copy. Returns the newest
-    commit of the branch. When both sides changed the same lines it raises Stop, and nothing has changed."""
+    commit of the branch. When both sides changed the same lines it raises Stop, and nothing has changed. otherwise, after: what it
+    says then of what has not happened, and of what comes next."""
     if holds(place.top, tip, main):
         return tip
     tree, both = merged(place, tip, main)
     if both:
-        raise Stop("%s has not landed, and nothing was changed: the ticket and %s changed the same lines. Who solves it "
+        raise Stop("%s: the ticket and %s changed the same lines. Who solves it "
                    "stands behind each file.\n%s\nNext:  %s\nThat brings %s into the copy and marks these places in the "
-                   "files. When they are solved and saved, qa looks again."
-                   % (copy.ticket, place.branch, told_solvers(to_solve(place, copy, main, tree, both)),
-                      command(place, "update", copy.ticket), place.branch))
+                   "files. When they are solved and saved, %s"
+                   % (otherwise or copy.ticket + " has not landed, and nothing was changed", place.branch, told_solvers(to_solve(place, copy, tree, both, ("the ticket", tip), (place.branch, main))),
+                      command(place, "update", copy.ticket), place.branch, after))
     commit = git(copy.folder, "commit-tree", tree, "-p", tip, "-p", main, "-F", "-",
                  given="Bring %s into %s\n\nStudio-Ticket: %s\n" % (place.branch, copy.branch, copy.ticket)).out.strip()
     forward(place, copy.folder, tip, commit, "%s could not be brought into the copy of %s" % (place.branch, copy.ticket))
@@ -1278,23 +1309,14 @@ def update(place, tid, back=False):
               "tools/checks.py %s --godot"
               % (place.branch, main[:7], tid, bring_in(place, copy, main, tip)[:7], as_typed(copy.game)))
         return 0
-    found = to_solve(place, copy, main, tree, both)
+    ours, theirs = ("the ticket", "HEAD"), (place.branch, main)
+    found = to_solve(place, copy, tree, both, ours, theirs)
     said = git(copy.folder, "merge", "-q", "--no-ff", "--no-commit", main, fine=(0, 1))
     if under_way(copy.folder) != "merge":
         raise Stop("git could not bring %s into the copy of %s: %s" % (place.branch, tid, said.err or said.out.strip()))
-    for path in both:
-        if _by_godot(copy, path):
-            there = text_in(copy.folder, main, path) is not None
-            git(copy.folder, *(["checkout", "-q", main, "--", path] if there else ["rm", "-q", "-f", "--", path]))
-    print("%s (%s) is in the copy of %s now, and not saved yet. The ticket and %s changed the same lines. Who solves it "
-          "stands behind each file.\n%s" % (place.branch, main[:7], tid, place.branch, told_solvers(found)))
-    print("In the files the ticket's version stands between <<<<<<< and =======, that of %s between ======= and >>>>>>>. "
-          "Make one text of the two so that both work, take the marks out, and run the checks. Then:  %s"
-          % (place.branch, command(place, "save", tid, ' -m "..."')))
-    last = max((who for _, who, _ in found), key=("builder", "qa", "the person").index)
-    if last != "builder":
-        print("%s saves, after everything is solved: nobody else may save each of these files." % last)
-    print("To take all of this back:  %s" % command(place, "update", tid, " --put-back"))
+    left_to_godot(copy, both, main)
+    print("%s (%s) is in the copy of %s now, and not saved yet." % (place.branch, main[:7], tid))
+    told_marks(place, copy, found, ours, theirs)
     return 0
 
 
@@ -1449,7 +1471,7 @@ def in_a_new_place(folder, old, came, now, where=""):
         for path in ["/".join(above[:n]) for n in range(1, len(above) + 1)]:
             there = Path(folder) / path
             if os.path.lexists(str(there)) and path.casefold() not in known and (path == change.path or not there.is_dir()):
-                found[path] = "" if path in now else "  (.gitignore names it)"
+                found[path] = "" if any(one == path or one.startswith(path + "/") for one in now) else "  (.gitignore names it)"
     return found
 
 
@@ -1567,7 +1589,7 @@ def begun_there(folder, **begun):
 
     mine, log: files that both sides have changed, where no commit holds what was done here, and the event log when it is one of them. They
     are what HEAD has meanwhile. `left` is a commit that has them as they are here, `then` a tree that has them with what comes. tree: all
-    files as git writes them, when that is not what `new` has.
+    files as git writes them, when that is not what `new` has. merge: the folder stays at `old`, and `new` is what the next save takes in.
     """
     begun = dict({"ticket": "", "mine": [], "log": ""}, **begun)
     begun["was"] = [path for path in changes(folder) if path not in (begun["ticket"], begun["log"], *begun["mine"])]  # git writes none of these
@@ -1578,10 +1600,15 @@ def begun_there(folder, **begun):
         _settle(folder, begun)
 
 
+def _has_come(folder, begun):
+    """True when git got to the end of what was begun in a folder (begun_there)."""
+    return holds(folder, "HEAD", begun["new"]) or bool(begun.get("merge")) and commit_of(folder, "MERGE_HEAD") == begun["new"]
+
+
 def _settle(folder, begun):
     """End what was begun in a folder (begun_there). When git did not get to the end, what it had written goes out of the files again and is
     kept for some weeks, for somebody may have written there since. The ticket is in its stage in both cases, and given up or not."""
-    there, mine, log = holds(folder, "HEAD", begun["new"]), set(begun.get("mine", ())), begun.get("log", "")
+    there, mine, log = _has_come(folder, begun), set(begun.get("mine", ())), begun.get("log", "")
     source, fine = begun["then" if there else "left"] if mine else "", set(begun.get("was", ()))
     if mine:
         other = git(folder, "diff", "--name-only", "-z", "--no-renames", source).out.split("\0")
@@ -1657,7 +1684,7 @@ def mend(place, folder):
         no_lock(folder, cut_off)
         _settle(folder, begun)
         print("NOTE %s. They are in order again: all of them %s." % (
-            cut_off, "are there now" if holds(folder, "HEAD", begun["new"]) else "are what they were before"))
+            cut_off, "are there now" if _has_come(folder, begun) else "are what they were before"))
 
 
 def finish(place, copy, commit, yes, checks, godot):

@@ -18,6 +18,18 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 
 ## Entries
 
+### 2026-12-26 a way out that is printed was never gone to its end
+- Project / ticket: studio, none
+- What happened: a ticket had gone on at home and in the cloud, and `tools/carry.py fetch` printed three ways to go on: with
+  both, with the one, with the other. When another ticket had landed in the cloud meanwhile, as in every good night, two of
+  them ended at a save that was refused. In a game with a repository of its own nothing would have refused it, and the
+  landing would have taken the other ticket's work out of the game again.
+- Why it got through: the tests ran each printed line, but in a studio where nothing else had happened. A small program found
+  it: it lets two computers do random things, runs what is printed, and looks for every word that was written.
+- Change made: one command for it, `tools/carry.py settle`, which brings in the newest main version first. The tests go each
+  way up to the landing, with and without such a night.
+- Control(s) affected: C12
+
 ### 2026-12-26 what git puts aside for a moment is lost when something happens in that moment
 - Project / ticket: studio, none
 - What happened: three readers tried to lose work between home and the cloud. `tools/carry.py fetch` had git put aside what

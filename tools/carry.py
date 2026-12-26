@@ -3,11 +3,12 @@
 Controls: C12 (worktree isolation): a ticket goes on from where it was left, on whichever computer that was.
 Principles: P4 (small reversible steps), P5 (evidence).
 
-  python tools/carry.py fetch [--project-dir <game>]
-  python tools/carry.py push  [--project-dir <game>]
+  python tools/carry.py fetch  [--project-dir <game>]
+  python tools/carry.py push   [--project-dir <game>]
+  python tools/carry.py settle --project-dir <game> T-0001 both|here|there [--with aside/<name>]
 
-It carries the studio's repository with all the games in it, or with --project-dir a game's own one that lies outside the
-studio. "Here" is the branch that its folder is on: main at home, one with another name in the cloud. "There" is `origin`,
+The first two carry the studio's repository with all the games in it, or with --project-dir a game's own one that lies outside
+the studio. "Here" is the branch that its folder is on: main at home, one with another name in the cloud. "There" is `origin`,
 the person's own repository on GitHub: its branch main, and beside it a branch for each ticket in work, ticket/<slug>-T-0001.
 
 fetch  brings what is there and not here. main is merged into the branch here. A ticket's branch is made, or goes on, in its
@@ -22,6 +23,10 @@ push   commits the event log and the stages of the tickets, does what fetch does
        alone; from the cloud also what `git stash` has put aside there. Then it says what stays here all the same. Refused
        while `origin` is the studio that everybody begins with, while a decision of the person's is not committed, and at home
        from a folder that is on another branch than main.
+settle for a ticket that went on on both computers, each without the other: puts into its copy what the person wants of it,
+       both, what was made here alone, or what was made there alone. What has landed in the main version meanwhile stays in it
+       in each case. Nothing is saved yet. The save after it has the work of both behind it, so nothing is lost and the ticket's
+       branch goes to its place again.
 
 Nothing is ever deleted or pushed with force. Only the person and the conversation with them carry: an agent keeps to its
 ticket. Ends with exit code 1 when something could not be carried to its place, and says what helps.
@@ -34,6 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common as fc  # noqa: E402
+import records  # noqa: E402
 import studio_view  # noqa: E402
 import worktree as wt  # noqa: E402
 from worktree import Blocked, Stop, commit_of, git, holds, some  # noqa: E402
@@ -232,51 +238,55 @@ def bring_ticket(place, branch, there, folder):
                        "copy again, with the folder behind it where the copy is now:  git -C %s worktree repair\nWhen the copy is gone:  "
                        "git -C %s worktree prune\nThen run this again." % (otherwise, folder, wt.as_typed(place.top), wt.as_typed(place.top)))
         if folder:
-            nothing_unsaved(folder, here, there, otherwise)
+            nothing_unsaved(place, branch, folder, here, there, otherwise)
             wt.forward(place, folder, here, there, otherwise)
         else:
             git(place.top, "update-ref", "refs/heads/" + branch, there, here)
         print("%s went on on another computer. Its work is here now%s." % (tid, ", in its copy" if folder else ""))
 
 
-def game_of(folder):
-    """The game of a ticket's copy, as it is written in a command."""
-    game = fc.own_game(folder) if folder else None
-    return wt.as_typed(game) if game else "<its game>"
+def game_of(place, branch, folder):
+    """The game of a ticket, as it is written in a command. folder: that of its copy, when there is one."""
+    for game in (fc.own_game(folder) if folder else None, place.top / "games" / its_game(place, branch).slug, place.top):
+        if game and (Path(game) / "game.json").is_file():
+            return wt.as_typed(game)
+    return "<its game>"
 
 
-def told_apart(place, branch, folder, other=None):
-    """What to do about a ticket that went on here and on another computer, each without the other. After each of the three ways the branch
-    holds all that was saved on both, so it goes to its place on GitHub, and `worktree.py` misses nothing. other: the branch on GitHub that
-    holds what the other computer has, when it lies beside its place."""
-    tid, top, at = ticket_of(branch), "git -C %s " % wt.as_typed(place.top), "git -C %s " % (wt.as_typed(folder) if folder else "<its copy>")
-    other = "origin/" + (other or branch)
+def told_apart(place, branch, folder, beside=None):
+    """What to do about a ticket that went on here and on another computer, each without the other (see `settle`). beside: the branch on
+    GitHub that holds what the other computer has, when it lies beside its place."""
+    tid, top, other = ticket_of(branch), "git -C %s log -p --no-merges " % wt.as_typed(place.top), "origin/" + (beside or branch)
+    one_of = "  python tools/carry.py settle --project-dir %s %s %%s%s\n" % (
+        game_of(place, branch, folder), tid, " --with " + wt.typed([beside]) if beside else "")
     return ("%s went on here and on another computer, each without the other. These show what the other has, and what is here:\n"
-            "  %slog -p %s..%s\n  %slog -p %s..%s\nTell the person in plain words what each is, and let them say what goes on. (After a "
-            "`git reset` in its copy, with nobody at work elsewhere, it is the one here.) Save everything in the copy here first%s. Then, for "
-            "both of them:\n  %smerge --no-commit %s\nor for the one here alone:\n  %smerge --no-commit -s ours %s\nor for the other's alone:\n"
-            "  %smerge --no-commit -s ours %s\n  %sread-tree --reset -u %s\nAfter that save, and push:  python tools/worktree.py save "
-            "--project-dir %s %s -m \"...\"" % (
-                tid, top, branch, other, top, other, branch, "" if folder else " (worktree.py create makes one)", at, other, at, other,
-                at, other, at, other, game_of(folder), tid))
+            "  %s%s..%s --not HEAD\n  %s%s..%s --not HEAD\nTell the person in plain words what each is, and let them say what goes on: both, "
+            "the one here alone, or the other's alone. (After a `git reset` in its copy, with nobody at work elsewhere, it is the one here.) "
+            "Save everything in the copy here first%s. Then one of these:\n%sIt says what comes after that." % (
+                tid, top, branch, other, top, other, branch, "" if folder and folder.is_dir() else " (worktree.py create makes one)",
+                "".join(one_of % which for which in ("both", "here", "there"))))
 
 
-def nothing_unsaved(folder, old, new, otherwise):
+def nothing_unsaved(place, branch, folder, old, new, otherwise):
     """Raise Stop, beginning with `otherwise`, when something in a copy that nobody has saved is in the way of what comes."""
     begun, now, came, at = wt.under_way(folder), wt.changes(folder), wt.between(folder, old, new), wt.as_typed(folder)
     if begun == "merge":
-        raise Stop("%s, for something was brought into its copy (`worktree.py update`) and is not saved yet. Solve it and save, or take it back, "
-                   "and run this again:  python tools/worktree.py update --project-dir %s %s --put-back" % (
-                       otherwise, game_of(folder), ticket_of(folder.name)))
+        raise Stop("%s, for something was brought into its copy (`worktree.py update`, `carry.py settle`) and is not saved yet. Solve it and "
+                   "save, or take it back, and run this again:  python tools/worktree.py update --project-dir %s %s --put-back" % (
+                       otherwise, game_of(place, branch, folder), ticket_of(branch)))
     if begun:
         raise Stop("%s, for a git %s was begun in its copy and has not ended. End it, or take it back, and run this again:  git -C %s %s --abort"
                    % (otherwise, begun, at, begun))
     found = {change.path: "" for change in came if change.path in now}
     found.update(wt.in_a_new_place(folder, old, came, now))
+    away = [path + more for path, more in found.items() if more]
+    if away:
+        raise Stop("%s, for a new file comes where one stands that no save holds:\n%s\nPut it somewhere else, and run this again."
+                   % (otherwise, some(away)))
     if found:
-        raise Stop("%s, for nobody has saved this in its copy:\n%s\nPut it aside, run this again, and take it up again:\n"
-                   "  git -C %s stash push --include-untracked\n  git -C %s stash pop" % (
-                       otherwise, some(path + more for path, more in found.items()), at, at))
+        raise Stop("%s, for nobody has saved this in its copy:\n%s\nSave it, and run this again. Then it asks which of the two goes on:\n"
+                   "  python tools/worktree.py save --project-dir %s %s -m \"What nobody had saved\"" % (
+                       otherwise, some(found), game_of(place, branch, folder), ticket_of(branch)))
 
 
 def told_new(place, before):
@@ -301,8 +311,10 @@ def told_landed(place):
     for branch, folder in copies(place).items():
         last = last_kept(place, branch)
         if last and last["type"] == "ticket.landed" and folder.is_dir():
+            more = git(place.top, "rev-list", "-n1", "--no-merges", branch, "--not", "HEAD", "--").out
             print("NOTE %s is in the game now, and its copy is still here%s:  python tools/worktree.py remove --project-dir %s %s" % (
-                ticket_of(branch), ", with something in it that nobody has saved" if wt.changes(folder) else "", game_of(folder), ticket_of(branch)))
+                ticket_of(branch), ", with something in it that nobody has saved" if wt.changes(folder) else ", with something in it that did not "
+                "land" if more else "", game_of(place, branch, folder), ticket_of(branch)))
 
 
 def told_beside(place, stuck):
@@ -441,18 +453,74 @@ def push(place):
     return 0
 
 
+# --------------------------------------------------------------------------- a ticket that went on on both computers
+WANTED = {"both": "what was made here and what was made on the other computer", "here": "what was made here and not what was made on the "
+          "other computer", "there": "what was made on the other computer and not what was made here"}
+
+
+def settle(place, tid, wanted, beside):
+    otherwise = "the copy of %s was left as it is" % tid
+    copy = wt.settled_copy(place, tid, "nothing can be brought into it")
+    wt.lands_here(place, copy)
+    here, newest, name = commit_of(copy.folder, "HEAD"), wt.main_tip(place), "origin/" + (beside or copy.branch)
+    there, main = commit_of(place.top, "refs/remotes/" + name), commit_of(place.top, THERE + "main")
+    if not there:
+        raise Stop("%s: this computer knows no branch %s on GitHub. This asks what is there:  python tools/carry.py fetch" % (otherwise, name))
+    if holds(place.top, here, there):
+        print("The copy of %s has all of that already." % tid)
+        return 0
+    if holds(place.top, there, here) or main and not holds(place.top, newest, main):
+        raise Stop("%s: first this, and what it says:  python tools/carry.py fetch" % otherwise)
+    # what has landed on one of the two would go out of the game again with the work of the other, if the copy did not have all of it
+    here = wt.bring_in(place, copy, newest, here, otherwise, "run this again. When the person wants the other's alone, either version will do.")
+    ours, theirs, (tree, both) = ("this computer", here), ("the other computer", there), wt.merged(place, copy.branch, name)
+    if wanted == "here":
+        tree, both = wt.tree_of(place.top, here), []
+    elif wanted == "there":
+        ours, theirs, (tree, both) = theirs, (place.branch, newest), wt.merged(place, name, place.branch)
+    in_the_way = wt.in_a_new_place(copy.folder, here, wt.between(place.top, here, tree), wt.changes(copy.folder))
+    if in_the_way:
+        raise Stop("%s, for a new file comes where one stands that is not saved.\n%s\nPut it somewhere else, and run this again." % (
+            otherwise, some(path + more for path, more in in_the_way.items())))
+    wt.not_held(copy.folder, here, tree, otherwise)
+    with wt.one_at_a_time(place, "studio-saving", 60, "%s: another command is saving at this moment." % otherwise), \
+            wt.one_at_a_time(place, "studio-forward", 60, "%s: another command is writing files." % otherwise), \
+            wt.begun_there(copy.folder, old=here, new=there, tree=tree, merge=True):
+        git(copy.folder, "update-index", "-q", "--refresh", fine=None)
+        git(copy.folder, "read-tree", "-m", "-u", "HEAD", tree)
+        wt.left_to_godot(copy, both, theirs[1])
+        records.write_atomic(wt.git_home(copy.folder) / "MERGE_HEAD", (there + "\n").encode("ascii"))  # what the next save takes in
+    print("The copy of %s has %s now, and it is not saved yet." % (tid, WANTED[wanted]))
+    if both:
+        wt.told_marks(place, copy, wt.to_solve(place, copy, tree, both, ours, theirs), ours, theirs)
+    else:
+        print("Next:  %s\nThen:  python tools/carry.py push%s\nTo take it back before that:  %s" % (
+            wt.command(place, "save", tid, ' -m "..."'), "" if place.prefix else " --project-dir " + place.shown,
+            wt.command(place, "update", tid, " --put-back")))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Carries the work between this computer and GitHub (C12).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("fetch", "push"):
         sub.add_parser(name).add_argument("--project-dir", help="a game with a repository of its own; else the studio is meant, with all its games")
+    s = sub.add_parser("settle")
+    s.add_argument("--project-dir", required=True, help="the game's own folder, never a copy")
+    s.add_argument("ticket")
+    s.add_argument("wanted", choices=tuple(WANTED), help="what the person wants of it: both, or what was made on one of the two alone")
+    s.add_argument("--with", dest="beside", metavar="BRANCH", help="the branch on GitHub with the other's work, when it lies beside its place")
     a, place = ap.parse_args(argv), None
     try:
-        place = find(a.project_dir)
+        if a.cmd == "settle" and not records.is_ticket_id(a.ticket):
+            raise Stop("%r is not a ticket id. Use the form T-0001." % a.ticket)
+        place = wt.find_place(a.project_dir) if a.cmd == "settle" else find(a.project_dir)
         if place.role != "human":
             raise Blocked("C12", "C12 worktree isolation (P4): role '%s' does not carry work between computers. Say in your answer what is "
                           "missing, and the conversation with the person brings it.%s" % (place.role, fc.role_note()))
         wt.mend(place, place.top)
+        if a.cmd == "settle":
+            return settle(place, a.ticket, a.wanted, a.beside)
         return {"fetch": fetch, "push": push}[a.cmd](place)
     except (Stop, OSError) as e:
         return wt.ended(e, "carry.py " + a.cmd, place)
