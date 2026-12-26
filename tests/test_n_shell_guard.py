@@ -7,7 +7,9 @@ in a folder of its own, and every file that it changed must be one that the read
 import io
 import json
 import os
+import random
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1335,6 +1337,39 @@ class RealShellTests(Base):
                 self.assertRegex("/out/" + real, r"(?s)\A%s\Z" % pattern(reader.writes[0].path))
                 if word in sharp:
                     self.assertEqual(reader.writes[0].path, "/out/" + real)
+
+    @unittest.skipUnless(os.name == "posix" and shutil.which("find"), "needs a find of its own system")
+    def test_find_with_what_nobody_thought_of(self):
+        """Expressions put together at random, the same ones each time. All that the real find gives has to be among what the reader names.
+        A Mac has another find than Linux."""
+        some, top = random.Random(5), self.tmp / "top"
+        for name in ("a.json", "tests/A.cs", "tests/old/Old.cs", "SimTests/a b.cs", "Assets/Sim/World.cs", "Assets/Sim/Deep/tests/X.cs", ".git/x.cs"):
+            (top / name).parent.mkdir(parents=True, exist_ok=True)
+            (top / name).touch()
+        for name, to in (("Assets/near", "../tests"), ("Assets/up", ".."), ("link.json", "a.json"), ("dead", "nowhere")):
+            (top / name).symlink_to(to)
+        names = ["*.cs", "World.cs", "*Tests", "tests", "old", "*", "[A-Z]*", "?ld*", ".*", "Sim", "a b.cs", "near", "[!A]*"]
+        paths = ["./tests", "./tests/*", "*/tests/*", "*/Sim/*", "tests/*", "*tests*", "./.git", "*/old", "Assets/*"]
+
+        def one(deep):
+            kind = some.choice("nnnnniippptttttxlrr!!((("[:21 if deep > 2 else None])
+            if kind in "nip":
+                return [{"n": "-name", "i": "-iname", "p": "-path"}[kind], some.choice(paths if kind == "p" else names)]
+            return {"t": lambda: ["-type", some.choice("fdl")], "x": lambda: some.choice([["-size", "+0"], ["-links", "1"], ["-newer", "a.json"]]),
+                    "l": lambda: ["-true"], "r": lambda: ["-prune"], "!": lambda: ["!", *one(deep)], "(": lambda: ["(", *way(deep + 1), ")"]}[kind]()
+
+        def way(deep):
+            return [word for i in range(some.choice((1, 1, 2, 3))) for word in ["-o"] * (i > 0) + one(deep) + one(deep) * some.choice((0, 1))]
+
+        for _ in range(400):
+            words = ["find", *some.choice(([], [], [], ["-L"], ["-H"])), *some.choice((["."], ["."], ["tests"], ["Assets", "SimTests"], ["Assets/near"], ["./"])),
+                     *some.choice(([], [], [], ["-maxdepth", "2"], ["-mindepth", "1"], ["-depth"])), *way(0)]
+            given = subprocess.run(words, cwd=top, capture_output=True, encoding="utf-8", timeout=60).stdout.splitlines()
+            command = shlex.join(words)
+            reader = shell_words.read(command + " | while IFS= read -r f; do echo x > \"$f\"; done", "bash", str(top))
+            named = [pattern(shell_words.norm(w.path)) for w in reader.writes]
+            missed = [g for g in given if not any(re.fullmatch(p, shell_words.norm(top.as_posix() + "/" + g), re.S) for p in named)]
+            self.assertEqual((missed, reader.trouble), ([], []), command)
 
     @unittest.skipUnless(shutil.which("pwsh"), "needs PowerShell 7")
     def test_powershell(self):

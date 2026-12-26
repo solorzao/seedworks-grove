@@ -2096,7 +2096,7 @@ class Programs(Reader):
         """find: each of its actions gets the files that are there and come to it, as find itself goes through its tests. What only a closer
         look can tell, such as -newer or what a program behind -exec says, may be so."""
         args, world, tops, wanted, actions, most, least, turned = list(call.args), call.world, [], [], [], 99, 0, False
-        below, links = True, "-follow" in args  # whether find goes into the folder that it looks at now, and where a link leads
+        stays, links = False, "-follow" in args  # whether it leaves the folder that it looks at now alone, and goes where a link leads
         unsure = False  # whether it comes to this test at all
         first = "-depth" not in args and "-delete" not in args  # else it looks at a folder after all that is in it, and -prune does nothing
         begins = links  # whether it goes on where one of the folders that it is given is a link
@@ -2161,8 +2161,8 @@ class Programs(Reader):
             return lambda *_: None
 
         def both():
-            """Tests one behind the other, up to -o or a ): the first one that says no ends it. A -prune among them holds only when all of them
-            say yes, for GNU's find asks for names before it comes to it, wherever they stand."""
+            """Tests one behind the other, up to -o or a ): the first one that says no ends it. A -prune in them holds only when all of them say
+            yes, for GNU's find asks for names before it comes to it, wherever they stand."""
             tests = []
             while args and args[0] not in ("-o", "-or", ",", ")"):
                 if args[0] in ("-a", "-and"):
@@ -2171,18 +2171,16 @@ class Programs(Reader):
                 tests.append(one())
 
             def test(*file):
-                nonlocal below, unsure
-                said, before = True, unsure
+                nonlocal stays, unsure
+                said, before = True, (stays, unsure)
                 for t in tests:
                     got = t(*file)
                     if got is False:
-                        unsure = before
+                        stays, unsure = before
                         return False
                     said = said and got
                     unsure = unsure or not said
-                unsure = before
-                if prune in tests and said and not before and first:
-                    below = False
+                stays, unsure = bool(said) and (stays or prune in tests and first and not before[1]), before[1]
                 return said
             return test
 
@@ -2222,16 +2220,16 @@ class Programs(Reader):
                 for _, hits in actions:
                     hits += [lead + "/" + DEEP + "/" + name.replace("*", STAR).replace("?", ONE) for name in wanted or ["*"]]
                 continue
-            below, folder = True, os.path.isdir(path) and (links or begins or top[-1:] == "/" or not os.path.islink(path))
+            stays, folder = False, os.path.isdir(path) and (links or begins or top[-1:] == "/" or not os.path.islink(path))
             for test in tests if not least else ():
                 test(top, lead.rpartition("/")[2] or "/", folder)
-            goes = below and folder and most != 0
-            for entry in self.walk(path, lambda name, depth: below and (most is None or depth < most), links) if goes else ():
+            goes = folder and not stays and most != 0
+            for entry in self.walk(path, lambda name, depth: not stays and (most is None or depth < most), links) if goes else ():
                 if entry is None:
                     for _, hits in actions:
                         hits.append(lead + "/" + SOME)
                     break
-                below = True
+                stays = False
                 for test in tests if entry[2] >= least else ():
                     test(lead + "/" + entry[0], entry[1], entry[3])
         printed = ""
