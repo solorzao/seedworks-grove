@@ -607,7 +607,7 @@ class EmitterTests(unittest.TestCase):
 @unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")
 class CheckRunTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(tempfile.mkdtemp()).resolve()  # it lies behind a link on a Mac, and there the compiler looks past an .editorconfig
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.game = self.tmp / "game"
         shutil.copytree(TEMPLATE, self.game, ignore=shutil.ignore_patterns("bin", "obj"))

@@ -631,6 +631,20 @@ namespace Game.Tests
             return news;
         }
 
+        // Between these two .NET clears nothing away. A name that is let go at once could be gone before it is counted: on a Mac one was.
+        private void Begin()
+        {
+            News();
+            if (!GC.TryStartNoGCRegion(64000000)) throw new InvalidOperationException("there is no room to count in");
+        }
+
+        private int End()
+        {
+            int news = News();
+            GC.EndNoGCRegion();  // it throws when something was cleared away all the same
+            return news;
+        }
+
         private async Task Count()
         {
             try
@@ -658,22 +672,23 @@ namespace Game.Tests
                     object[] given = m.GetParameters().Select(p => (object)LookName).ToArray();
                     m.Invoke(marks, given);  // once before, for the classes and static fields that are made at the first use
                     await ToSignal(this, SignalName.ProcessFrame);
-                    News();
+                    Begin();
                     object result = m.Invoke(marks, given);
                     if (result is Task task) await task;
                     else if (result is IEnumerable many and not string) foreach (object _ in many) { }
-                    GD.Print("MARK ", m.Name, " ", News());
+                    GD.Print("MARK ", m.Name, " ", End());
                 }
                 Asked asked = new Asked();
                 Exported exported = new Exported();
                 exported.Path = BelowPath;
                 PackedScene scene = new PackedScene();
                 scene.Pack(exported);
-                News();
+                Begin();
                 asked.Get(LookName);
-                GD.Print("MARK Asked._Get ", News());
+                GD.Print("MARK Asked._Get ", End());
+                Begin();
                 Node copy = scene.Instantiate();
-                GD.Print("MARK Exported.Path ", News());
+                GD.Print("MARK Exported.Path ", End());
                 Wired wired = new Wired();
                 AnimationPlayer player = new AnimationPlayer();
                 wired.AddChild(player);
@@ -682,23 +697,21 @@ namespace Game.Tests
                 PackedScene connected = new PackedScene();
                 connected.Pack(wired);
                 Wired inScene = connected.Instantiate<Wired>();
-                for (int round = 0; round < 2; round++)
-                {
-                    News();
-                    inScene.GetChild(0).EmitSignal(AnimationMixer.SignalName.AnimationFinished, LookName);
-                }
+                inScene.GetChild(0).EmitSignal(AnimationMixer.SignalName.AnimationFinished, LookName);
+                Begin();
+                inScene.GetChild(0).EmitSignal(AnimationMixer.SignalName.AnimationFinished, LookName);
+                GD.Print("MARK Wired.OnFinished ", End());
                 if (inScene.Count != 2) throw new InvalidOperationException("the scene did not connect the signal");
-                GD.Print("MARK Wired.OnFinished ", News());
                 foreach (Node node in new Node[] { marks, asked, exported, copy, wired, inScene }) node.Free();
                 // What no game can help: Godot's generated code makes names each time a class is loaded.
                 new Known().Free();
-                News();
+                Begin();
                 new Known().Free();
-                int alone = News();
+                int alone = End();
                 Known stays = new Known();
-                News();
+                Begin();
                 new Known().Free();
-                GD.Print("LOADED ", alone, " ", News());
+                GD.Print("LOADED ", alone, " ", End());
                 stays.Free();
                 GD.Print("DONE");
                 Quit(0);
