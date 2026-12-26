@@ -22,6 +22,7 @@ from unittest import mock
 
 from studio_case import GODOT, REPO, Base
 
+import carry
 import factory_common as fc
 import experiment_schema
 import records
@@ -534,22 +535,30 @@ class NextComputerTests(Repos):
         os.environ["STUDIO_ROOT"] = str(there)
         self.root, self.game, self.events = there, there / "games" / "pong", there / "log" / "events.jsonl"
 
+    def brought(self, said):
+        """Carry out the line that this tool gives when there is work on GitHub that is not here."""
+        told = io.StringIO()
+        with contextlib.redirect_stdout(told), contextlib.redirect_stderr(told):
+            code = carry.main(re.search(r"python tools/carry\.py (fetch)$", said, re.M)[1].split())
+        self.assertEqual(code, 0, told.getvalue())
+        return told.getvalue()
+
     def test_what_was_saved_on_another_computer_is_not_begun_anew(self):
         first, copy = self.next_computer(), self.copy_of("T-0001")
         saved = self.kept("ticket.saved")[0]
         says = ('T-0001 gets no copy: work on it was saved on another computer, and no branch here has it. The last save is of %s UTC, by builder: '
-                '"The ball is red" (%s)\n' % (saved["ts"][:16].replace("T", " "), saved["data"]["commit"][:7]), "it has to be pushed from that computer first")
+                '"The ball is red" (%s)\n' % (saved["ts"][:16].replace("T", " "), saved["data"]["commit"][:7]),
+                "sent from that computer first (python tools/carry.py push)")
         for words, role in (((), None), (("--from-main",), "qa"), (("--from-main",), "system")):  # only the person can give it up
             said = self.no("create", "T-0001", *words, role=role, says=says)
             self.assertEqual((copy.parent.parent.exists(), self.git("branch", "--list", "ticket/*")), (False, ""))
-        line = re.search(r"This brings it here, and then create goes on from it:  (git .*)", said)[1]
         for pushed in (False, True):
             if pushed:  # and the clone knows the branch as that of `origin`
                 self.git("push", "-q", "origin", "refs/heads/ticket/*:refs/heads/ticket/*", at=first)
                 self.git("fetch", "-q")
                 self.no("create", "T-0001", says=says)
-            ran = subprocess.run(shlex.split(line), cwd=str(self.root), capture_output=True)
-            self.assertEqual(ran.returncode == 0, pushed, ran)
+            self.brought(said)
+            self.assertEqual(self.git("branch", "--list", "--format=%(refname:short)", "ticket/*"), "ticket/pong-T-0001" * pushed)
         self.assertIn('has a copy again. Its branch was still there with work that has not landed, and it goes on from that:\n  %s "The ball is red"'
                       % saved["data"]["commit"][:7], self.yes("create", "T-0001"))
         self.built("T-0001", {"tests/new.json": "x\n"}, role="qa")
@@ -574,7 +583,7 @@ class NextComputerTests(Repos):
         for name, role, *more in (("land", None), ("verify", "reviewer"), ("create", None), ("update", None), ("save", "qa", "-m", "x")):
             said = self.no(name, "T-0001", *more, role=role, says=behind)
         self.assertIn("\n        " + behind, self.yes("list"))
-        self.typed(re.search(r"before anything else is saved here:  (git .*)", said)[1])
+        self.brought(said)
         self.assertNotIn("The last save", self.yes("list") + self.yes("update", "T-0001"))
         self.assertNotIn("The last save", self.no("create", "T-0001", says="has its copy already"))
         self.yes("verify", "T-0001", role="reviewer")
@@ -593,9 +602,8 @@ class NextComputerTests(Repos):
         self.at(self.tmp / "cloud")
         self.assertEqual(self.git("rev-list", "--count", "HEAD"), "1")
         self.assertIn("made from main at", self.yes("create", "T-0002"))  # that one begins here, and nothing is missing
-        self.typed(re.search(r"This brings the rest:  (git .*)", self.no("create", "T-0001", says="only the newest part of the history"))[1])
+        self.brought(self.no("create", "T-0001", says="only the newest part of the history"))
         self.assertGreater(int(self.git("rev-list", "--count", "HEAD")), 2)
-        self.typed(re.search(r"This brings it here, and then create goes on from it:  (git .*)", self.no("create", "T-0001"))[1])
         self.assertRegex(self.yes("create", "T-0001"), r'(?s)has a copy again.* goes on from that:\n  [0-9a-f]{7} "The ball is red"\nThe game')
         self.assertIn("There was nothing to solve", self.yes("update", "T-0001"))
 

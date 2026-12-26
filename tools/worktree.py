@@ -343,6 +343,30 @@ def _deleted(folder):
 
 
 # --------------------------------------------------------------------------- the game and its copies
+def repository(folder):
+    """(top, common, prefix, branch) of the repository that a folder lies in, as in `find_place`. Raises Stop when nothing can be brought
+    into the branch that it is on."""
+    said = git(folder, "--version").out.strip()
+    if tuple(int(n) for n in re.findall(r"\d+", said)[:2]) < GIT_NEEDED:
+        raise Stop("this git is too old (%s). Version %d.%d or later is needed." % ((said,) + GIT_NEEDED))
+    said = git(folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--show-prefix",
+               fine=(0, 128))
+    if said.code:
+        raise Stop("%s is in no git repository that can be used, so its tickets can have no copies. git says: %s"
+                   % (folder, said.err))
+    top, common, prefix = said.out.split("\n")[:3]
+    if commit_of(folder, "HEAD") is None:
+        raise Stop("nothing is committed in %s yet, and a copy is made from the last commit. Commit the game first: "
+                   "git add -A, then git commit." % top)
+    branch, begun = branch_of(folder), under_way(folder)
+    if not branch or re.fullmatch(r"ticket/.+-T-[0-9]+", branch):
+        raise Stop("%s is on %s. What lands there is not in the game. %s  git -C %s %s" % (
+            top, branch + ", which is the branch of a ticket" if branch else "no branch (git calls that a detached HEAD)",
+            "A git %s has not ended there. End it, or take it back:" % begun if begun else "Go back to the branch:", as_typed(top),
+            begun + " --abort" if begun else "switch -"))
+    return Path(top), Path(common), prefix, branch
+
+
 def find_place(project_dir):
     """Where a game lies and who asks, as a Place. Raises Stop when the folder is a copy or no game, or when nothing could
     land there.
@@ -362,25 +386,8 @@ def find_place(project_dir):
     if not studio_events.SLUG_RE.match(slug) or ".." in slug or slug.endswith((".", ".lock")):  # git has no such branch
         raise Stop("game.json gives the game the slug %r. A copy and its branch carry that name, so it has to be a short "
                    "one such as pong (C7)." % slug)
-    said = git(game, "--version").out.strip()
-    if tuple(int(n) for n in re.findall(r"\d+", said)[:2]) < GIT_NEEDED:
-        raise Stop("this git is too old (%s). Version %d.%d or later is needed." % ((said,) + GIT_NEEDED))
-    said = git(game, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--show-prefix",
-               fine=(0, 128))
-    if said.code:
-        raise Stop("%s is in no git repository that can be used, so its tickets can have no copies. git says: %s"
-                   % (game, said.err))
-    top, common, prefix = said.out.split("\n")[:3]
-    if commit_of(game, "HEAD") is None:
-        raise Stop("nothing is committed in %s yet, and a copy is made from the last commit. Commit the game first: "
-                   "git add -A, then git commit." % top)
-    branch, begun = branch_of(game), under_way(game)
-    if not branch or re.fullmatch(r"ticket/.+-T-[0-9]+", branch):
-        raise Stop("%s is on %s. What lands there is not in the game. %s  git -C %s %s" % (
-            top, branch + ", which is the branch of a ticket" if branch else "no branch (git calls that a detached HEAD)",
-            "A git %s has not ended there. End it, or take it back:" % begun if begun else "Go back to the branch:", as_typed(top),
-            begun + " --abort" if begun else "switch -"))
-    return Place(game, slug, as_typed(game), Path(top), prefix, Path(common), branch, *asking())
+    top, common, prefix, branch = repository(game)
+    return Place(game, slug, as_typed(game), top, prefix, common, branch, *asking())
 
 
 def copy_for(place, tid):
@@ -855,13 +862,18 @@ def not_committed(place):
     return {path: state for path, state in changes(place.top, place.prefix).items() if not _only_its_stage(place, path)}
 
 
+def last_kept(place, copy):
+    """The last event that says what became of a ticket's work, or None: a save, a landing, or that it was given up, which `remove` and
+    `create --from-main` note with the name of its branch."""
+    return ([e for e in kept_events(place) if e.get("ticket") == copy.ticket and (e.get("type") in ("ticket.saved", "ticket.landed")
+             or e.get("type") == "note" and data_of(e).get("branch") == copy.branch)] or [None])[-1]
+
+
 def saved_elsewhere(place, copy, head):
     """The event of the last save for a ticket, when the commit `head` does not hold it. None when the ticket has landed since then or
-    was given up, which `remove` and `create --from-main` note with the name of its branch."""
-    last = [e for e in kept_events(place) if e.get("ticket") == copy.ticket and (
-        e.get("type") in ("ticket.saved", "ticket.landed") or e.get("type") == "note" and data_of(e).get("branch") == copy.branch)][-1:]
-    waits = last and last[0]["type"] == "ticket.saved" and not _is_in(place, head, data_of(last[0]).get("commit"))
-    return last[0] if waits else None
+    was given up."""
+    last = last_kept(place, copy)
+    return last if last and last["type"] == "ticket.saved" and not _is_in(place, head, data_of(last).get("commit")) else None
 
 
 def never_here(place, copy, tip):
@@ -871,17 +883,22 @@ def never_here(place, copy, tip):
     return None if any(_is_in(place, state, data_of(saved).get("commit")) for state in dict.fromkeys(had)) else saved
 
 
-def told_behind(copy, saved):
+def carrying(place, what):
+    """The command that brings work here from GitHub, or takes it there."""
+    return "python tools/carry.py %s%s" % (what, "" if place.prefix else " --project-dir " + place.shown)
+
+
+def told_behind(place, saved):
     return ('The last save for this ticket is not in its copy: "%s", by %s. When that was made on another computer, the conversation with the '
-            "person brings it, before anything else is saved here:  git -C %s pull --ff-only origin %s" % (
-                data_of(saved).get("message", ""), saved.get("actor"), as_typed(copy.folder), copy.branch))
+            "person brings it, before anything else is saved here:  %s" % (
+                data_of(saved).get("message", ""), saved.get("actor"), carrying(place, "fetch")))
 
 
 def not_behind(place, copy, tip, otherwise, find=saved_elsewhere):
     """Raise Stop, beginning with `otherwise`, when the copy lacks the last save of its ticket. Then the work went on somewhere else."""
     saved = find(place, copy, tip)
     if saved:
-        raise Stop("%s. %s" % (otherwise, told_behind(copy, saved)))
+        raise Stop("%s. %s" % (otherwise, told_behind(place, saved)))
 
 
 def create(place, tid, from_main=False):
@@ -919,18 +936,16 @@ def create(place, tid, from_main=False):
         old = commit_of(place.top, "refs/heads/" + copy.branch)
         if (place.common / "shallow").is_file() and (old or saved_elsewhere(place, copy, head)):  # as in the cloud
             raise Stop("%s gets no copy yet: work on it was saved before, and git has only the newest part of the history here, so it cannot "
-                       "tell that work from what is in %s already. This brings the rest:  git -C %s fetch --unshallow origin"
-                       % (tid, place.branch, as_typed(place.top)))
+                       "tell that work from what is in %s already. This brings the rest:  %s" % (tid, place.branch, carrying(place, "fetch")))
         own = own_commits(place, old, head) if old else []
         saved = None if own else saved_elsewhere(place, copy, head)
         if saved and not (from_main and place.role == "human"):
             raise Stop("%s gets no copy: work on it was saved on another computer, and no branch here has it. The last save is of %s UTC, "
-                       'by %s: "%s" (%s)\nThis brings it here, and then create goes on from it:  git -C %s fetch origin %s:%s\nWhen git does '
-                       "not find it there, it has to be pushed from that computer first. Only the person can say that this work is gone, or "
-                       "not wanted any more. Then:  %s" % (
-                           tid, str(saved.get("ts"))[:16].replace("T", " "), saved.get("actor"), data_of(saved).get("message", ""),
-                           str(data_of(saved).get("commit"))[:7], as_typed(place.top), copy.branch, copy.branch,
-                           command(place, "create", tid, " --from-main")))
+                       'by %s: "%s" (%s)\nThis brings it here, and then create goes on from it:  %s\nWhen it does not come, it has to be '
+                       "sent from that computer first (%s). Only the person can say that this work is gone, or not wanted any more. Then:  "
+                       "%s" % (tid, str(saved.get("ts"))[:16].replace("T", " "), saved.get("actor"), data_of(saved).get("message", ""),
+                               str(data_of(saved).get("commit"))[:7], carrying(place, "fetch"), carrying(place, "push"),
+                               command(place, "create", tid, " --from-main")))
         _make(place, copy, head, old, bool(own))
     if saved:
         note(place, tid, "note", "its work on another computer is given up", branch=copy.branch, commits=[data_of(saved).get("commit")])
@@ -1491,6 +1506,14 @@ def _held_open(folder, changed):
     return found
 
 
+def not_held(folder, old, new, otherwise):
+    """Raise Stop, beginning with `otherwise`, when git could not replace a file on the way from one commit or tree to another."""
+    held = _held_open(folder, between(folder, old, new))
+    if held:
+        raise Stop("%s, and nothing was changed: another program has these files open.\n%s\nClose it (Godot, an editor), "
+                   "and run this again." % (otherwise, some(held)))
+
+
 def forward(place, folder, old, new, otherwise, ticket=""):
     """Take a folder and the branch it is on from the commit `old` to a later one, `new`.
 
@@ -1498,10 +1521,7 @@ def forward(place, folder, old, new, otherwise, ticket=""):
     moment, and is moved back after it. When git cannot do it everything is put back as it was, and it raises Stop,
     beginning with `otherwise`. As long as git is at work the file _BEGUN says at what: when this is cut off, `mend` finds it.
     """
-    held = _held_open(folder, between(folder, old, new))
-    if held:
-        raise Stop("%s, and nothing was changed: another program has these files open.\n%s\nClose it (Godot, an editor), "
-                   "and run this again." % (otherwise, some(held)))
+    not_held(folder, old, new, otherwise)
     meta = records.split_front_matter(records.read_text(folder / ticket))[0] if ticket else {}
     begun = {"old": old, "new": new, "ticket": ticket, "stage": meta.get("stage", "backlog"), "given_up": meta.get("given_up", "")}
     said = Said(0, "", "")
@@ -1709,8 +1729,20 @@ def list_copies(place):
         print("%s  %-9s  %-20s  %s ahead, %s behind  %s" % (tid, stage, state, ahead, behind, where))
         saved = copy.folder.is_dir() and tip and never_here(place, copy, tip)
         if saved:
-            print("        " + told_behind(copy, saved))
+            print("        " + told_behind(place, saved))
     return 0
+
+
+def ended(e, command, place, tid=None):
+    """Say why a command could not go on, and write down what a control has stopped. Returns the exit code."""
+    sys.stdout.flush()
+    if isinstance(e, Blocked):
+        fc.emit("control.blocked", str(e).split("\n")[0], project=place.slug, actor=place.role, ticket=tid,
+                control=e.control, status="blocked", data=dict(e.data, command=command))
+        sys.stderr.write("BLOCKED [%s] %s%s\n" % (e.control, e, "" if command.endswith(" create") else place.why))
+    else:
+        sys.stderr.write("STOP %s\n" % e)
+    return 1
 
 
 def main(argv=None):
@@ -1733,7 +1765,7 @@ def main(argv=None):
         if name == "remove":
             s.add_argument("--force", action="store_true", help="also when something is not saved or has not landed")
     a = ap.parse_args(argv)
-    tid = getattr(a, "ticket", None)
+    tid, place = getattr(a, "ticket", None), None
     try:
         if tid is not None and not records.is_ticket_id(tid):
             raise Stop("%r is not a ticket id. Use the form T-0001." % (tid,))
@@ -1746,15 +1778,8 @@ def main(argv=None):
         return {"create": lambda *it: create(*it, a.from_main), "verify": verify, "list": lambda place, _: list_copies(place),
                 "save": lambda *it: save(*it, a.message, a.put_back), "update": lambda *it: update(*it, a.put_back),
                 "land": lambda *it: land(*it, a.without_godot), "remove": lambda *it: remove(*it, a.force)}[a.cmd](place, tid)
-    except Blocked as e:
-        sys.stdout.flush()
-        fc.emit("control.blocked", str(e).split("\n")[0], project=place.slug, actor=place.role, ticket=tid,
-                control=e.control, status="blocked", data=dict(e.data, command="worktree.py " + a.cmd))
-        sys.stderr.write("BLOCKED [%s] %s%s\n" % (e.control, e, "" if a.cmd == "create" else place.why))
     except (Stop, OSError) as e:  # OSError: a full disk, a file that stays closed. To run the command again does no harm
-        sys.stdout.flush()
-        sys.stderr.write("STOP %s\n" % e)
-    return 1
+        return ended(e, "worktree.py " + a.cmd, place, tid)
 
 
 if __name__ == "__main__":

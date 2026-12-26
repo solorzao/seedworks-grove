@@ -59,6 +59,7 @@ was written and tested for C# 9.
 | `tools/godot_picture.gd` | none | Plays the game for a while with nobody at the keys, and saves a picture of it. So an agent can look at what it has built. |
 | `hooks/shell_guard.py`, `hooks/shell_words.py` | none | Read a shell command before it runs: which files it writes and which of the studio's tools it starts. In Studio what an agent writes in the shell goes past the guards. |
 | `tests/side_by_side.py`, `.github/workflows/tests.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on Windows, on a Mac and on Linux, two machines each, which share the tests, after a push to `main` that changes more than words, with every check of the template. That costs nothing as long as the repository is public. |
+| `tools/carry.py` | none | Carries the work between home and the cloud through the person's repository on GitHub, also a ticket that is half built. In Studio that is done with git by hand. |
 | `docs/layout.md` | part of `PLAN.md` | Every folder, event, stage and environment variable. A test compares its names, lists and commands with the code. |
 | `CLAUDE.md` | none | What the conversation with the person has to know. |
 | `tools/setup_computer.py`, `AGENTS.md` | none | One line gets the studio running: it says what this computer lacks and how to get it, and fetches Godot, which no other program has to be told of. An agent that was given the address of the repository can do it alone. |

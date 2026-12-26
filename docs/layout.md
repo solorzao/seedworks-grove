@@ -80,6 +80,7 @@ tools/
   new_game.py                makes a game from the template
   ticket.py                  makes, moves and lists tickets (C1)
   worktree.py                a copy for a ticket, and the one way back into the game (C12)
+  carry.py                   carries the work to GitHub and brings it from there, tickets in work too (C12)
   checks.py                  C7, C8, C9, C25, C27 and C28 for one game
   godot_run.py               every start of Godot (C8, C24)
   godot_setup.gd             lets Godot write a new game's own files

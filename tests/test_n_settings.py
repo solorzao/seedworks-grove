@@ -80,8 +80,9 @@ RECORD = "emit_event.py"  # writes down what happened, and never stops anything
 FACTS = "session_facts.py"  # tells Claude at the start where it is, later what the person has decided, and never stops anything either
 COMMAND = re.compile(r'cd "\$\{CLAUDE_PROJECT_DIR\}"; python hooks/([a-z_]+\.py)(; exit 0)?')
 # These write wherever --out says, and are for somebody who looks around once.
-# The second one fetches a program, or says which one is started as Godot from then on.
-ASKED_ABOUT = ("tools/demo_studio.py", "tools/setup_computer.py --godot")
+# The second one fetches a program, or says which one is started as Godot from then on. The third one gives GitHub the work, or mixes in
+# what lies there.
+ASKED_ABOUT = ("tools/demo_studio.py", "tools/setup_computer.py --godot", "tools/carry.py")
 
 
 def no_double_keys(pairs):
@@ -190,7 +191,7 @@ class FactsTests(Base):
         (self.root / ".git").mkdir()
         (self.root / ".git" / "shallow").touch()
         new = [line for line in self.told(STUDIO_ROOT=str(self.root)) if line not in before]
-        self.assertRegex(" ".join(new), "^Git has only the newest part of the history here, .*`git fetch --unshallow origin` brings the rest[.]$")
+        self.assertRegex(" ".join(new), "^Git has only the newest part of the history here, .*`python tools/carry.py fetch` brings the rest, ")
 
     def test_a_second_folder_of_claude_codes_is_named_first(self):
         """The hook runs in the studio's own folder then, and only what it is handed says where the session works (C12)."""
