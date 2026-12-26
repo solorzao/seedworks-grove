@@ -104,6 +104,7 @@ THROUGH = [
     ("builder", "copy", "find Assets/Sim -name '*.cs' ! -name World.cs -exec sed -i 's/3/4/' {} +"),
     ("builder", "copy", "find . -path ./tests -prune -o -path ./SimTests -prune -o -name '*.cs' -exec sed -i 's/3/4/' {} +"),
     ("builder", "copy", "find . \\( -name '*[Tt]ests' -o -name old \\) -prune -o -name '*.cs' -print | xargs sed -i 's/3/4/'"),
+    ("builder", "copy", "find . -name '[[:lower:]]*.cs' -delete; find Assets -name '[^P]*.cs' -exec touch {} +; find . -name '[^A-Z.]*.cs' -delete"),
     ("builder", "copy", "find -L Assets/Sim -name '*.cs' | xargs sed -i '' 's/3/4/'; find Assets/Sim -mindepth 1 -name '*.orig' -delete"),
     ("builder", "copy", "rg -lL Speed . | xargs sed -i 's/3/4/'; grep -rl Speed . | xargs sed -i 's/3/4/'"),
     ("builder", "copy", "find . -name Ball.cs -delete -o -name PaddleTests.cs -print; find . -path './Assets/*' -iname 'WORLD.cs' -exec cat {} \\;"),
@@ -279,6 +280,9 @@ BLOCKED = [
     ("C5", "builder", "copy", "find . -path ./Assets -prune -o -name '*.cs' -exec sed -i 's/3/4/' {} +"),
     ("C5", "builder", "copy", "find . -path ./tests -prune -o -path ./SimTests -prune -o -name '*.cs' -delete"),  # a Mac's own deletes them all
     ("C5", "builder", "copy", "find . -depth \\( -name tests -o -name SimTests \\) -prune -o -name '*.cs' -exec rm {} +"),
+    ("C5", "builder", "copy", "find . -name '[^W]*.cs' -delete"), ("C5", "builder", "copy", "find . -name '[[:upper:]]*Tests.cs' -exec rm {} +"),
+    ("C5", "builder", "copy", "find . -type f ! -name '[^P]*' ! -name '[[:digit:]]*' -delete"),
+    ("C5", "builder", "copy", "find . -name '*\\Tests.cs' -delete"),
     ("C5", "builder", "copy", "find . -name Old.cs -execdir rm {} \\;"),
     ("C5", "builder", "copy", "find tests -maxdepth 0 -exec true \\; -o -name none; find . -name PaddleTests.cs -execdir sh -c 'echo x > PaddleTests.cs' \\;"),
     # redirections
@@ -907,7 +911,9 @@ REAL = [
     "find . -name '*.txt' ! -name a.txt -exec touch {}.n \\;; find d -name e -prune -o -type f -print | while read -r f; do echo x > \"$f\"; done",
     "find . -depth -name d -prune -o -name '*.txt' -exec rm {} +; find d -name f.txt -execdir touch here {}.n \\;; echo x > end",
     "find . -name '*.sh' -delete -o \\( -name '[ab].txt' -o -path './d/e/*' \\) ! -type d -exec rm {} +; echo x > */c.txt",
-    "g() { for x in 1 2; do echo $x > g$x; done }; g; if [[ -f a.txt ]] then echo x > h; fi; { (echo x > i) }",
+    "g() { for x in 1 2; do echo $x > g$x; done }; g; if [[ -f a.txt ]]; then echo x > h; fi; { (echo x > i) }",
+    "find . -name '[^a]*.txt' -exec touch {}.n \\;; find d -name '[[:lower:]].txt' -exec rm {} +; touch 'q[1]'; find . -name 'q\\[*' -exec touch {}.n \\;; "
+    "rm [[:lower:]].txt; for f in [![:lower:]]* [^[:upper:]a-f]*; do echo x > \"$f.o\"; done",
     "mkdir to; cp -R d/ to; cp -R d new; cp a.t*t b.txt; cp [ab].txt d; mv g*.txt one.txt",
 ]
 # GNU's programs, as Linux and Git Bash have them, and a Mac's own, which want some options in another way.
@@ -932,6 +938,7 @@ REAL_ZSH = [  # what Bash takes in another way
     "f=(a.txt b.txt); for n in $f; do echo x > $n.z; done; echo 'q1\\nq2' | while read n; do echo x > $n; done",
     "echo x > d/{h1,h2}; echo x >> *.txt; rm ***/f.txt",
     "echo a.txt | read f; echo x > $f; ls d/*.txt | while read -r x; do g=$x; done; echo y >> $g; echo d | { read h; cd $h; }; echo z > here",
+    "if [[ -f a.txt ]] then echo x > h; fi",  # a new Bash does this too, a Mac's own does not
 ]
 
 # Programs of Python that stand in the command, behind python3 - <<'EOF'.
@@ -1348,7 +1355,7 @@ class RealShellTests(Base):
             (top / name).touch()
         for name, to in (("Assets/near", "../tests"), ("Assets/up", ".."), ("link.json", "a.json"), ("dead", "nowhere")):
             (top / name).symlink_to(to)
-        names = ["*.cs", "World.cs", "*Tests", "tests", "old", "*", "[A-Z]*", "?ld*", ".*", "Sim", "a b.cs", "near", "[!A]*"]
+        names = ["*.cs", "World.cs", "*Tests", "tests", "old", "*", "[A-Z]*", "?ld*", ".*", "Sim", "a b.cs", "near", "[!A]*", "[^AS]*", "[[:upper:]]*", "*\\.cs"]
         paths = ["./tests", "./tests/*", "*/tests/*", "*/Sim/*", "tests/*", "*tests*", "./.git", "*/old", "Assets/*"]
 
         def one(deep):
@@ -1362,7 +1369,7 @@ class RealShellTests(Base):
             return [word for i in range(some.choice((1, 1, 2, 3))) for word in ["-o"] * (i > 0) + one(deep) + one(deep) * some.choice((0, 1))]
 
         for _ in range(400):
-            words = ["find", *some.choice(([], [], [], ["-L"], ["-H"])), *some.choice((["."], ["."], ["tests"], ["Assets", "SimTests"], ["Assets/near"], ["./"])),
+            words = ["find", *some.choice(([], [], [], ["-L"], ["-H"])), *some.choice((["."], ["."], ["tests"], ["Assets", "SimTests"], ["Assets/near"], ["./"], ["tests/"])),
                      *some.choice(([], [], [], ["-maxdepth", "2"], ["-mindepth", "1"], ["-depth"])), *way(0)]
             given = subprocess.run(words, cwd=top, capture_output=True, encoding="utf-8", timeout=60).stdout.splitlines()
             command = shlex.join(words)
@@ -1422,12 +1429,14 @@ class HookTests(ShellCase):
         (self.copy / "game.json.bak").touch()
         (self.out / "pack" / "tests").mkdir(parents=True)
         (self.out / "pack" / "tests" / "PaddleTests.cs").touch()
-        for control, command in (("C3", "cp game.json.* game.json"), ("C3", "mv *.bak game.json"), ("through", "cp -R {out}/pack/ ."),
-                                 ("C5", "cp -R {out}/pack/. ."), ("C5", "ditto {out}/pack .")):
+        for control, command in (("C3", "cp game.json.* game.json"), ("C3", "mv *.bak game.json"), ("C5", "cp -R {out}/pack/. ."), ("C5", "ditto {out}/pack .")):
             with self.subTest(command=command):
                 self.assertEqual(self.run_it("builder", "copy", self.fill(command))[0], control)
-        with mock.patch.object(shell_words, "MAC", True):  # its own cp takes what is in `folder/`
-            self.assertEqual(self.run_it("builder", "copy", self.fill("cp -R {out}/pack/ ."))[0], "C5")
+        for mac, control in ((False, "through"), (True, "C5")):  # its own cp takes what is in `folder/`, and an older one's find writes .//tests here
+            for command in ("cp -R {out}/pack/ .", "find ./ -path ./tests -prune -o -path ./SimTests -prune -o -name '*.cs' -exec touch {} +",
+                            "find tests/ -name tests -prune -o -name '*.cs' -exec touch {} +"):
+                with self.subTest(command=command, mac=mac), mock.patch.object(shell_words, "MAC", mac):
+                    self.assertEqual(self.run_it("builder", "copy", self.fill(command))[0], control)
         with mock.patch.object(shell_words, "FILES", 3):  # there are more than can be looked at: so the pattern may mean any of them
             for command in ("rm **/PaddleTests.cs", "for f in **/*.cs; do sed -i 's/3/4/' \"$f\"; done", "find . -name '*.cs' -delete"):
                 with self.subTest(command=command):

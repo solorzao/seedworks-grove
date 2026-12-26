@@ -50,6 +50,7 @@ on purpose:
 """
 import collections
 import fnmatch
+import functools
 import os
 import posixpath
 import re
@@ -746,9 +747,24 @@ def exact(text):
     return not MARKS.search(text)
 
 
-def fitting(name, wanted):
-    """True if a name fits a pattern with * and ?. One so long that trying it takes its time counts as fitting."""
-    return len(wanted) > 1000 or fnmatch.fnmatchcase(name, wanted)
+_LETTERS = {"upper": "A-Z\xc0-\xd6\xd8-\xde", "lower": "a-z\xdf-\xf6\xf8-\xff", "digit": "0-9", "xdigit": "0-9A-Fa-f", "space": " \t\n\r\f\v", "blank": " \t",
+            "punct": "!-/:-@[-`{-~", "print": " -~\xa0-\U0010ffff", "graph": "!-~\xa1-\U0010ffff", "cntrl": "\0-\x1f\x7f"}
+_LETTERS.update(alpha=_LETTERS["upper"] + _LETTERS["lower"], alnum=_LETTERS["upper"] + _LETTERS["lower"] + "0-9")
+
+
+@functools.lru_cache(1000)
+def for_python(wanted):
+    """A pattern as Python's fnmatch takes it. In a shell, for find and for git \\* is a star itself, [^a] is [!a], and there is [[:upper:]]."""
+    def sign(m):
+        if m.group(1):
+            return "[%s]" % m.group(1) if m.group(1) in "*?[" else m.group(1)
+        return "[%s%s]" % ("!" * len(m.group(2)), re.sub(r"\[([:.=])([^\[\]]*)\1\]", lambda c: _LETTERS.get(c.group(2), c.group(2)), m.group(3)))
+    return re.sub(r"(?s)\\(.)|\[([!^]?)(\]?(?:\[[:.=][^\[\]]*[:.=]\]|[^\]])*)\]", sign, wanted)
+
+
+def fitting(name, wanted, way=for_python):
+    """True if a name fits a pattern. One so long that trying it takes its time counts as fitting. way: str for one that Python itself reads."""
+    return len(wanted) > 1000 or fnmatch.fnmatchcase(name, way(wanted))
 
 
 def as_typed(text):
@@ -1286,6 +1302,11 @@ class Reader:
                 if one:
                     add(one)
 
+        def closed():
+            """Where the [ in front of parts[at] ends: at a ] that is not the first thing in it, and not that of a class such as [:upper:]."""
+            ends = [i for i in range(at + 1, len(parts)) if parts[i][:2] == ("s", "]")]
+            return next((i for i in ends if parts[i - 1][0] != "t" or not re.search(r"(?s)\A([:.=]).*\1\Z", parts[i - 1][1])), ends[0])
+
         while at < len(parts):
             part = parts[at]
             kind, at = part[0], at + 1
@@ -1293,7 +1314,7 @@ class Reader:
                 add(part[1])
                 continue
             if kind == "s":
-                close = next(i for i in range(at + 1, len(parts)) if parts[i][:2] == ("s", "]")) if part[1] == "[" and at < last_close else 0
+                close = closed() if part[1] == "[" and at < last_close else 0
                 add(ONE if close else self.sign(part[1], parts[at:at + 3], now, world))
                 at = close + 1 if close else at
                 continue
@@ -2157,7 +2178,9 @@ class Programs(Reader):
             elif a.endswith(("name", "path")) and a != "-lname" and a != "-ilname":
                 whole, same = not a.endswith("ename") and a.endswith("path") or "whole" in a, str.lower if a[1] == "i" else str
                 wanted.extend([value] * (not whole and not turned))
-                return lambda path, name, _: fitting(same(path if whole else name), same(value)) if exact(value) else None
+                if not exact(value) or same is str.lower and "[:" in value:  # what -i makes of [:upper:] is not the same everywhere
+                    return lambda *_: None
+                return lambda path, name, _: fitting(same(path if whole else name), same(value))
             return lambda *_: None
 
         def both():
@@ -2214,15 +2237,19 @@ class Programs(Reader):
                 return None
             shown = act("-print")
             tests = [lambda *file, all_=tests: all(t(*file) is not False for t in all_) and shown(*file)]
-        for top in tops or ["."]:
-            path, lead = self.place(top, world), top.rstrip("/")
+        begun = []  # (what it begins with, what stands in front of all below it, its own name). GNU's takes one / away from the end,
+        for top in tops or ["."]:  # a new Mac's too, an older one's none, and on both a folder with a / behind it has no name
+            bare = top[:-1] if top.endswith("/") else top
+            begun += [(top, bare, ""), (top, top, "")] if MAC and bare and bare != top else [(top, bare, base(top) or "/")]
+        for top, lead, own in begun:
+            path = self.place(top, world)
             if not exact(path) or not os.path.lexists(path):
                 for _, hits in actions:
                     hits += [lead + "/" + DEEP + "/" + name.replace("*", STAR).replace("?", ONE) for name in wanted or ["*"]]
                 continue
             stays, folder = False, os.path.isdir(path) and (links or begins or top[-1:] == "/" or not os.path.islink(path))
             for test in tests if not least else ():
-                test(top, lead.rpartition("/")[2] or "/", folder)
+                test(top, own, folder)
             goes = folder and not stays and most != 0
             for entry in self.walk(path, lambda name, depth: not stays and (most is None or depth < most), links) if goes else ():
                 if entry is None:
@@ -3255,7 +3282,7 @@ class Python:
         done = [lead + (DEEP + "/" if deep else "") + wanted.replace("**/", "").replace("**", "*").replace("*", STAR).replace("?", ONE)]
         if exact(whole) and exact(wanted) and "/" not in wanted.replace("**/", "") and os.path.isdir(whole):
             done += [lead + (entry[0] if entry else SOME) for entry in self.reader.walk(whole, lambda *_: deep)
-                     if not entry or fitting(entry[1], name)]
+                     if not entry or fitting(entry[1], name, str)]
         return done
 
     def by_name(self, name, args, given):
