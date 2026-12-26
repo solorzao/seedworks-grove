@@ -860,6 +860,7 @@ REAL_MAC = [
     "mkdir -p x/y && cd $_ && env -C .. touch up && echo 'touch \"$1\"' > go && chmod +x go && ./go to",
     "find . -name '[ab].txt' | xargs -J % mv % d/e",
     "ditto d d3; ditto a.txt d3/a2.txt; ditto a.txt d/e; ditto d3 d",
+    "echo x > f1; ditto f1 f2; ditto f2 d; ditto d w; ditto w d/e",
     "ditto -c -k d d.zip && ditto -x -k d.zip un",
 ]
 REAL_ZSH = [  # what Bash takes in another way

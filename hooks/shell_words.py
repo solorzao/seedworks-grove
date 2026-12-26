@@ -2146,8 +2146,9 @@ class Programs(Reader):
                 self.write(base(names[0]), call.world)
             return ""
         sources, to = (names, into) if into is not None else (names[:-1], names[-1])
-        if call.name == "ditto" or call.name == "rsync":  # what is in the folder goes, and not the folder
-            sources = [s.rstrip("/") + "/." if s[-1:] == "/" or call.name == "ditto" and self.folder(s, call.world) else s for s in sources]
+        if call.name in ("ditto", "rsync"):  # what is in the folder goes, and not the folder
+            files = [isinstance(call.world.files.get(at), str) or os.path.isfile(at) for at in (self.place(s, call.world) for s in sources)]
+            sources = [s.rstrip("/") + "/." if s[-1:] == "/" or call.name == "ditto" and not file else s for s, file in zip(sources, files)]
         self.copied(sources, to, call.world, into is not None or len(sources) > 1, call.name == "mv",
                     call.name in ("mv", "rsync", "ditto") or has(found, "r", "R", "a", "recursive", "archive"), has(found, "T", "no-target-directory"))
         if any(name.startswith("del") for name in found):  # rsync --delete
