@@ -175,6 +175,12 @@ class BothTests(Carrying):
         beside = "aside/main-" + mine[:7]
         self.stopped("push", says="lies there beside it until then:\n  %s\n" % beside)
         self.assertEqual(self.there(), {**before, beside: mine})
+        self.assertNotIn("beside its place", self.stopped("fetch"))  # a branch here holds it
+        self.cloud()
+        line = re.search(r"NOTE this lies on GitHub beside its place, .*\n  (git .*)\n", self.carried("fetch"))[1]
+        self.assertTrue(line.endswith("log -p HEAD..origin/" + beside), line)
+        self.assertIn("+from home\n", self.typed(line))
+        self.home()
         with self.assertRaisesRegex(AssertionError, "Merge conflict in games/pong/docs/spec.md"):  # the line that it gives marks the places
             self.typed(re.search(r"In the conversation with the person:  (git .*)", said)[1])
         self.stopped("fetch", says="a git merge was begun in ")
@@ -182,6 +188,8 @@ class BothTests(Carrying):
         self.git("commit", "-q", "-a", "-m", "Both")
         self.carried("push")
         self.assertEqual(self.there()["main"], self.git("rev-parse", "HEAD"))
+        self.cloud()
+        self.assertNotIn("beside its place", self.carried("fetch"))  # it has come with main
 
     def test_the_same_ticket(self):
         self.begun()
@@ -308,8 +316,11 @@ class LeftTests(Carrying):
         self.assertEqual(self.there()["aside/stash-" + kept[:7]], kept)
         self.assertIn("SimTests/Odd.cs", self.git("show", "--name-only", "--format=", kept + "^3", at=self.hub))
         self.home()
-        self.carried("fetch")
-        self.assertEqual(self.git("for-each-ref", "--format=%(refname)", "refs/remotes/origin/aside", "refs/heads/aside"), "")
+        said = self.carried("fetch")
+        self.assertIn("SimTests/Odd.cs", self.typed(re.search(r"Each line shows one:\n  (git .*origin/aside/stash-\w+)\n", said)[1]))
+        self.typed(re.search(r"goes away for good with:  (git .*)", said)[1])
+        self.assertEqual(self.carried("fetch"), "Everything that GitHub has is here.\n")
+        self.assertNotIn("aside/stash-" + kept[:7], self.there())
 
     def test_another_change_of_a_ticket_is_not_committed_by_the_way(self):
         self.move("T-0001", "building")

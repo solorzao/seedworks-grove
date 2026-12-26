@@ -14,7 +14,8 @@ fetch  brings what is there and not here. main is merged into the branch here. A
        copy too; one whose work has landed or was given up stays there. What no commit holds here stays in its files. When both
        sides have changed the same lines nothing is written, and the files are named. Then it says what is new, and of a
        ticket that waits for the person also why. In a clone that has only the newest commits, as in the cloud, the older ones
-       come too, for `worktree.py` goes by them.
+       come too, for `worktree.py` goes by them. What lies on GitHub beside its place, as aside/..., is named until a branch here
+       holds it or it is deleted there.
 push   commits the event log and the stages of the tickets, does what fetch does, and gives GitHub main and the tickets'
        branches. What GitHub holds other work on goes there beside it, as aside/<name>-<commit>, so nothing is on this computer
        alone; from the cloud also what `git stash` has put aside there. Then it says what stays here all the same. Refused
@@ -63,7 +64,7 @@ def look(place):
     """Ask GitHub what it has. Returns False when it has no main yet."""
     cut_off = ["--unshallow"] if (place.common / "shallow").is_file() else []
     said = git(place.top, "fetch", "-q", "--no-tags", "--prune", *cut_off, "origin", "+refs/heads/main:%smain" % THERE,
-               "+refs/heads/ticket/*:%sticket/*" % THERE, fine=None)
+               *["+refs/heads/%s/*:%s%s/*" % (kind, THERE, kind) for kind in ("ticket", "aside")], fine=None)
     if said.code and "couldn't find remote ref" not in said.err.lower():
         raise Stop("GitHub could not be asked, and nothing was changed. git says:\n%s" % said.err)
     for name, _ in refs(place, THERE) if said.code else ():  # an empty repository. These are from the one that `origin` was before
@@ -179,10 +180,22 @@ def told_new(place, before):
                 print("      " + line)
 
 
+def told_beside(place):
+    """Name what lies on GitHub beside its place, for it could not go there, and what no branch here holds."""
+    beside = [name for name, commit in refs(place, THERE + "aside/") if not git(place.top, "for-each-ref", "--contains", commit, "refs/heads/").out]
+    if beside:
+        at = "git -C %s " % wt.as_typed(place.top)
+        print("NOTE this lies on GitHub beside its place, for it could not go there, and no branch here holds it. Each line shows one:\n%s\n"
+              "Tell the person in plain words what it is, and bring in what they want of it. What they do not want goes away for good with:  "
+              "%spush origin --delete aside/%s" % (some("%s%sorigin/aside/%s" % (
+                  at, "stash show -p -u " if name.startswith("stash-") else "log -p HEAD..", name) for name in beside), at, beside[0]))
+
+
 def fetch(place):
     before = commit_of(place.top, "HEAD")
     stuck = bring(place)
     told_new(place, before)
+    told_beside(place)
     if stuck:
         raise Stop("not everything has come:\n" + "\n".join(stuck.values()))
     print("Everything that GitHub has is here.")
