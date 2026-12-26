@@ -175,10 +175,15 @@ class RunTests(TempFolder):
         self.assertIsNone(r.code)
         self.assertLess(time.monotonic() - started, limit + 13)
         self.assertTrue(alive.exists(), "the program it started never ran, so this proves nothing")
+        self.has_ended(alive)
+
+    def has_ended(self, alive):
+        """The program that writes a number into this file all the time does so no more. When its end came between the opening and the writing,
+        the file is empty from then on, and Windows can take its time for that."""
         time.sleep(0.3)
         last = alive.read_text()
         time.sleep(0.5)
-        self.assertEqual(alive.read_text(), last, "what it started is still running")
+        self.assertIn(alive.read_text(), (last, ""), "what it started is still running")
 
     def test_the_lines_are_handed_on_while_the_program_still_runs(self):
         # The program goes on only when the line that it printed has come through.
@@ -239,9 +244,7 @@ class RunTests(TempFolder):
             time.sleep(0.05)
         process.terminate()
         self.assertEqual(process.wait(30), 128 + signal.SIGTERM)
-        last = alive.read_text()
-        time.sleep(0.5)
-        self.assertEqual(alive.read_text(), last, "what it started is still running")
+        self.has_ended(alive)
 
 
 class VersionTests(TempFolder):
