@@ -744,7 +744,7 @@ def fitting(name, wanted):
 
 def as_typed(text):
     """A pattern with its * and ? written out again: so a program gets it when no file fits it."""
-    return text.replace(STAR, "*").replace(ONE, "?")
+    return text.replace(STAR, "*").replace(ONE, "?").replace(DEEP, "**")
 
 
 def number(text):
@@ -876,6 +876,11 @@ class Reader:
         if text.endswith("/") or base(text) in (".", "..") or world.files.get(path) is FOLDER:
             return True
         return exact(path) and os.path.isdir(path)
+
+    def is_there(self, text, world):
+        """True if there is something of this name, as far as can be seen."""
+        path = self.place(text, world)
+        return path in world.files or os.path.lexists(path)
 
     def content(self, text, world):
         """What a file holds: as this command wrote it, else as it lies there. ANY when that cannot be said."""
@@ -1480,7 +1485,7 @@ def behind(args, letters=""):
         a, i = args[i], i + 1
         if a == "--":
             break
-        i += a[2:] in VALUED if a[:2] == "--" else a[-1] in letters
+        i += a[2:] in VALUED if a[:2] == "--" else next((at for at, letter in enumerate(a) if at and letter in letters), 0) == len(a) - 1
     return args[i:]
 
 
@@ -2117,7 +2122,7 @@ class Programs(Reader):
     def p_rm(self, call):
         found, names = options(call.args)
         for name in names:
-            self.write(name, call.world, "gone", has(found, "r", "R", "recursive"))
+            self.write(name, call.world, "gone", has(found, "r", "R", "recursive") or call.name == "trash")
             call.world.files.pop(self.place(name, call.world), None)
         return ""
 
@@ -2179,8 +2184,8 @@ class Programs(Reader):
 
     def p_sed(self, call):
         args = []
-        for a in call.args:  # a Mac's own takes the word behind -i for the ending of what it keeps, and '' for: keep nothing
-            if args and re.fullmatch(r"-[aEHlnrsuz]*[iI]", args[-1]) and re.fullmatch(r"(?:\.[^/\s]*)?", a):
+        for a in call.args:  # a Mac's own takes the word behind -i for the ending of what it keeps, and '' for: keep nothing. GNU's for a file
+            if args and re.fullmatch(r"-[aEHlnrsuz]*[iI]", args[-1]) and re.fullmatch(r"(?:\.[^/\s]*)?", a) and not (a and self.is_there(a, call.world)):
                 args[-1] = arg(args[-1] + a)
             else:
                 args.append(a)

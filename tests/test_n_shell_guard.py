@@ -220,6 +220,7 @@ BLOCKED = [
     ("C5", "builder", "copy", "gfind tests -name '*.cs' | gxargs gsed -i 's/3/4/'"),
     ("C5", "builder", "copy", "echo x | gtee tests/PaddleTests.cs; grm -f {out}/a"),
     ("C5", "builder", "copy", "trash tests/PaddleTests.cs"),
+    ("C24", "builder", "copy", "trash Assets"),
     # and its shell, zsh: **/ goes into every folder below, and >! writes over a file as >| does
     ("C5", "builder", "studio", "rm games/**/PaddleTests.cs"),
     ("C24", "qa", "studio", "for f in games/**/*.tscn; do echo x >> \"$f\"; done"),
@@ -846,6 +847,7 @@ REAL = [
     "sort -r a.txt | head -1 | xargs touch; ls -t *.txt | tail -1 | xargs -d '\\n' rm; find . -name '*.txt' | sed -n 1p | xargs -d '\\n' rm",
     "git init -q r && cd r && echo a > one && echo b > two && git add . && git -c user.name=n -c user.email=e@e commit -qm 'x > y' && "
     "echo c >> one && rm two && git checkout -- . && git mv one three && git rm -q two && git status --short > st",
+    "ls d/*.txt | xargs -tIFILES mv FILES FILES.moved; ls *.txt | xargs -IDIR cp DIR d/",
 ]
 # GNU's programs, as Linux and Git Bash have them, and a Mac's own, which want some options in another way.
 REAL_GNU = [
@@ -1303,6 +1305,14 @@ class HookTests(ShellCase):
                 self.assertEqual(self.run_it("builder", "copy", "rm Assets/Sim/Old.cs")[0], "through")
                 self.assertEqual(self.run_it("qa", "studio", "python tools/ticket.py list")[0], "python tools/ticket.py --as qa list")
 
+    def test_a_word_behind_the_i_of_sed(self):
+        """A Mac's own takes it for the ending of what it keeps, and GNU's for a file: so it is one when it is there."""
+        for command, wanted in (("sed -e 's/3/4/' -i .mcp.json", "C3"), ("sed 's/3/4/' -i .mcp.json", "C3"), ("sed -n -i .mcp.json -e 1p", "C3"),
+                                ("sed -i .mcp 's/3/4/' Assets/Sim/World.cs", "through"), ("sed -e 's/3/4/' -i .kept tests/PaddleTests.cs", "C5")):
+            with self.subTest(command=command):
+                (self.copy / ".mcp.json").write_text("{}\n", encoding="utf-8")
+                self.assertEqual(self.run_it("builder", "copy", command)[0], wanted)
+
     def test_the_command_counts_and_not_the_name_of_the_tool(self):
         """Monitor starts a command too, and it asks the hooks for Bash."""
         for tool in ("Bash", "Monitor", "SomethingNew", None):
@@ -1644,6 +1654,12 @@ class GitTests(ShellCase):
             self.expect(("person", "copy", "git commit -am x", "C12"))
         with mock.patch.dict(os.environ, {"STUDIO_ROLE": "qa", "STUDIO_TICKET": "T-0007"}):
             self.assertIn("save --project-dir <game> T-0007 -m", self.run_it("person", "studio", "git commit -am x")[1])
+
+    def test_names_that_git_prints(self):
+        self.expect(("qa", "studio", "git ls-files games/**/*.tscn | xargs sed -i 's/3/4/'", "C24"),
+                    ("qa", "studio", "for f in $(git ls-files 'games/**/*.tscn'); do sed -i 's/3/4/' $f; done", "C24"),
+                    ("builder", "copy", "git ls-files **/*.cs | xargs sed -i 's/3/4/'", "C5"),
+                    ("builder", "copy", "git ls-files Assets/**/*.cs | xargs sed -i 's/3/4/'", "through"))
 
     def test_no_agent_takes_a_commit_back(self):
         """What a revert would write nobody judges, and the commit may hold a decision of the person's."""
