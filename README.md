@@ -124,8 +124,9 @@ thrown away.
 
 **Not here yet:** a finished program to give to somebody else: today you play a game from this folder. And no
 person has played on Windows yet. The studio was built on Linux. After a change GitHub runs its tests and the
-checks of Pong on Windows machines, and has one draw a picture of the game. The tab Actions of the repository says
-how the last run went. Nobody has tried it on a Mac, or on Windows with an ARM processor.
+checks of Pong on Windows, on a Mac and on Linux, and has each draw a picture of the game. The tab Actions of the
+repository says how the last run went. No person has tried it on a Mac yet, and nobody at all on Windows with an ARM
+processor.
 
 ## A place of your own
 

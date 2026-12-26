@@ -23,7 +23,7 @@ studio.json                  the versions of the studio and of Godot, the budget
 .gitattributes
 .gitignore
 .github/
-  workflows/windows.yml      every test once more on two Windows machines of GitHub's, after a push to main
+  workflows/tests.yml        every test once more on GitHub's machines: Windows, a Mac and Linux, after a push to main
 .claude/
   settings.json              starts the hooks; what may run without a question, and what nobody may edit
   agents/                    one file for each role
