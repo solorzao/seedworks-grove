@@ -464,13 +464,15 @@ def settle(place, tid, wanted, beside):
     wt.lands_here(place, copy)
     here, newest, name = commit_of(copy.folder, "HEAD"), wt.main_tip(place), "origin/" + (beside or copy.branch)
     there, main = commit_of(place.top, "refs/remotes/" + name), commit_of(place.top, THERE + "main")
+    if _BESIDE.sub(r"ticket/\1", beside or copy.branch) != copy.branch:
+        raise Stop("%s: %s holds no work on it." % (otherwise, beside))
     if not there:
-        raise Stop("%s: this computer knows no branch %s on GitHub. This asks what is there:  python tools/carry.py fetch" % (otherwise, name))
+        raise Stop("%s: this computer knows no branch %s on GitHub. This asks what is there:  %s" % (otherwise, name, wt.carrying(place, "fetch")))
     if holds(place.top, here, there):
         print("The copy of %s has all of that already." % tid)
         return 0
     if holds(place.top, there, here) or main and not holds(place.top, newest, main):
-        raise Stop("%s: first this, and what it says:  python tools/carry.py fetch" % otherwise)
+        raise Stop("%s: first this, and what it says:  %s" % (otherwise, wt.carrying(place, "fetch")))
     # what has landed on one of the two would go out of the game again with the work of the other, if the copy did not have all of it
     here = wt.bring_in(place, copy, newest, here, otherwise, "run this again. When the person wants the other's alone, either version will do.")
     ours, theirs, (tree, both) = ("this computer", here), ("the other computer", there), wt.merged(place, copy.branch, name)
@@ -494,9 +496,8 @@ def settle(place, tid, wanted, beside):
     if both:
         wt.told_marks(place, copy, wt.to_solve(place, copy, tree, both, ours, theirs), ours, theirs)
     else:
-        print("Next:  %s\nThen:  python tools/carry.py push%s\nTo take it back before that:  %s" % (
-            wt.command(place, "save", tid, ' -m "..."'), "" if place.prefix else " --project-dir " + place.shown,
-            wt.command(place, "update", tid, " --put-back")))
+        print("Next:  %s\nThen:  %s\nTo take it back before that:  %s" % (
+            wt.command(place, "save", tid, ' -m "..."'), wt.carrying(place, "push"), wt.command(place, "update", tid, " --put-back")))
     return 0
 
 

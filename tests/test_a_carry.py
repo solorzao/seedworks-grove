@@ -424,6 +424,40 @@ class BothTests(Carrying):
         self.assertEqual((copy / "docs/spec.md").read_text(encoding="utf-8"), "from both\n")
         self.assertEqual({path.stem for path in (copy / "Assets" / "Game").glob("*.cs")}, {"New", "View", "cloud", "home", "half"})
 
+    def test_in_a_game_with_a_repository_of_its_own(self):
+        """There no folder around the game shows a save that something of the main version is missing."""
+        hub, other, new = self.tmp / "own hub", self.tmp / "elsewhere" / "tetris", {"Assets/Game/New.cs": "x\n"}
+        self.git("init", "-q", "--bare", "-b", "main", hub)
+        self.git("remote", "add", "origin", hub.as_uri(), at=self.own)
+        self.yes("create", "T-0001", game=self.own)
+        write(self.copy_of("T-0001", self.own), new)
+        self.yes("save", "T-0001", "-m", "x", role="builder", game=self.own)
+        self.carried("push", "--project-dir", str(self.own))
+        self.git("clone", "-q", hub.as_uri(), other)
+        write(self.copy_of("T-0001", self.own), {"Assets/Game/own.cs": "x\n"})
+        self.yes("save", "T-0001", "-m", "x", role="builder", game=self.own)
+        self.cloud()
+        self.carried("fetch", "--project-dir", str(other))
+        write(other, {"Assets/Game/Night.cs": "x\n"})
+        self.git("add", "Assets", at=other)
+        self.git("commit", "-q", "-m", "What landed in the night", "--", "Assets", at=other)
+        self.yes("create", "T-0001", game=other)
+        self.yes("update", "T-0001", game=other)
+        write(other.parent / self.copy_of("T-0001", self.own).relative_to(self.own.parent), {"Assets/Game/elsewhere.cs": "x\n"})
+        self.yes("save", "T-0001", "-m", "x", role="builder", game=other)
+        self.carried("push", "--project-dir", str(other))
+        self.home()
+        for wanted in ("here", "there", "both"):
+            said = self.stopped("fetch", "--project-dir", str(self.own), says=("T-0001 went on here and on another computer", "settle --project-dir"))
+            done, copy = self.settled(said, wanted), self.copy_of("T-0001", self.own)
+            self.assertEqual({path.stem for path in (copy / "Assets/Game").glob("*.cs")} - {"View"}, {"New", "Night"} | {
+                "here": {"own"}, "there": {"elsewhere"}, "both": {"own", "elsewhere"}}[wanted])
+            if wanted != "both":
+                self.printed(done, "update", game=self.own)
+        self.printed(done, "save", game=self.own)
+        words = shlex.split(re.search(r"(?m)^Then:  python tools/carry\.py (push --project-dir .*)$", done)[1])
+        self.assertIn("GitHub has everything", self.carried("push", "--project-dir", str(self.root / words[2])))
+
     def test_what_has_to_come_before_that(self):
         self.both_built()
         said, copy = self.stopped("fetch"), self.copy_of("T-0001")
@@ -431,7 +465,8 @@ class BothTests(Carrying):
         write(copy, {"Assets/Game/half.cs": "x\n"})
         self.stopped(*words, "both", says=("not everything in the copy of T-0001 is saved", "Assets/Game/half.cs"))
         (copy / "Assets/Game/half.cs").unlink()
-        self.stopped(*words, "both", "--with", "aside/nothing", says="knows no branch origin/aside/nothing on GitHub")
+        self.stopped(*words, "both", "--with", "aside/pong-T-0001-1234567", says="knows no branch origin/aside/pong-T-0001-1234567 on GitHub")
+        self.stopped(*words, "both", "--with", "aside/pong-T-0002-1234567", says="aside/pong-T-0002-1234567 holds no work on it")
         self.stopped("settle", "--project-dir", str(self.game), "T-0002", "both", says="T-0002 has no copy.")
         self.stopped("settle", "--project-dir", str(self.game), "x", "both", says="is not a ticket id")
         self.assertIn("does not carry work between computers", self.stopped(*words, "both", role="qa"))
