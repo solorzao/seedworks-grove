@@ -51,7 +51,7 @@ command, and it can say no. C3, C5, C12, C14, C16, C19, C24, C25, C27 and C28 le
 - Claude Code starts the hooks from `.claude/settings.json` when it was itself started in this folder, or when you have
   brought it here from a terminal with `/cd` and the path of the folder. That was tried with 2.1.358. Started in a
   game's folder or in a ticket's copy it runs none of them. In the cloud they run only in a session with this one
-  repository. With a second one, or when one is added later, no hook runs. Nobody says so.
+  repository. With a second one, when one is added later, or in one of Claude's Projects, no hook runs. Nobody says so.
 - What holds then: `tools/new_game.py` makes no game. `tools/worktree.py` makes no copy, so no ticket can be built. It believes nobody who says
   yes to one, and lands none. `tools/ticket.py` moves none to `qa` or `done`.
   The tools that write down a decision of yours refuse everybody, because they cannot

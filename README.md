@@ -6,6 +6,10 @@ can talk round check their work. It is the sibling of Seedworks Studio, which do
 
 You do not have to know how to program. When a word is new to you, ask Claude.
 
+**At home or in the cloud?** Both, if you like. At home, on your own computer, you play and decide. The cloud is a computer
+of Anthropic's: Claude builds and tests there, also at night while yours is off, and shows you pictures. GitHub carries the
+work from one to the other. Begin at home, as the next part says. What the cloud needs stands further down, under "In the cloud".
+
 ## Get it running
 
 **Let Claude do it.** Open Claude Code in the folder where your projects lie, or in a new and empty one:
@@ -161,10 +165,12 @@ need a computer of your own.
 yours. Without a computer you get one on [github.com/new/import](https://github.com/new/import): give it the address
 of this one, and choose Private.
 
-**2. Start the session with this one repository and no other**, and do not add one later. The guards are small
-programs in this repository. Claude Code runs them before an agent changes a file, and in the cloud only for a
-session's one repository. With a second one they stay away without a word. The studio notices, builds nothing and
-writes down no decision; when you add one later, it notices a few minutes late.
+**2. Start the session with this one repository and no other**, your own from step 1, and do not add one later. The guards
+are small programs in it. Claude Code runs them before an agent changes a file, and in the cloud only for a session's one
+repository. With a second one, and in one of Claude's Projects, they stay away without a word. The studio notices, builds
+nothing and writes down no decision; when you add one later, it notices a few minutes late. When your repository is not in
+the list, Claude has no access to it yet: allow it on
+[github.com/apps/claude/installations/new](https://github.com/apps/claude/installations/new).
 
 **3. Say: "Get it running as its README says."** That computer lacks .NET and Godot. Claude fetches Godot, and asks you whether it
 may install .NET. So that your next sessions have both from the beginning, paste the whole text of
@@ -173,17 +179,39 @@ session. Claude can also prepare such an environment for your yes.
 
 **4. Bring the work home.** What was not pushed, that is sent to GitHub, is lost with that computer. Say yes when
 Claude asks whether to push it to `main`. The next session in the cloud goes on from there. So does your own computer,
-once you have typed this in the studio's folder there:
+once you have typed this in the studio's folder there, or have told Claude there: "Fetch what was done in the cloud."
 
 ```powershell
-git switch -m main
-git pull --autostash --no-rebase --no-edit
+python tools/carry.py fetch
 ```
 
-When the studio is not there yet, get it running as at the top of this page, but with the address of your own repository.
-When git stops at one of the two, start Claude Code in that folder and tell it what git said. A ticket that is only half
-built comes along. The other way round it is the same: the cloud sees what you did at home once it is pushed. Say "I want
-to play", and Claude gives you the lines that fetch the work to your own computer and open the game there.
+It says what is new. A ticket that is only half built comes along. When both computers have changed the same thing it
+stops: then start Claude Code in that folder and tell it what the line said. When the studio is not there yet, get it
+running as at the top of this page, but with the address of your own repository.
+
+**The other way round** say at home: "Push everything, I go on in the cloud." The cloud sees only what lies on GitHub.
+To play what was made there, say "I want to play": Claude gives you the lines that fetch it to your own computer and open the
+game.
+
+### While you sleep
+
+The cloud goes on when you close the page or switch your computer off. So it can work through a night: one ticket after the
+other, from the plan that you have said yes to. Nothing gets past a gate without you, and no wish is added.
+
+In the evening say to Claude at home: "Push everything, I go on in the cloud tonight." Then begin a session as in steps 1
+to 3, with `tools/cloud_setup.sh` in the settings of its environment. For the mode choose "Auto" (in the browser it is behind
+the + in the box you type in, under Permission mode): in "Accept edits" Claude Code can stop in the middle of the night and wait
+for a yes. Then say, with the name of your game:
+
+> /build games/my-game I am asleep, so ask me nothing. Install what is missing, push to main after every ticket, and leave for the
+> morning what only I can decide.
+
+In the morning read Claude's last message in that session first: it says what was not built, and why. Then open Claude Code at
+home in the studio's folder and say: "Fetch what was built last night. What is new, and what waits for me?" Then play.
+
+Such a night counts towards the limits of your plan like any other work. When one is reached, it ends, and what was pushed
+until then is kept. With usage credits switched on it goes on instead, and that costs extra: at
+[claude.ai/settings/usage](https://claude.ai/settings/usage) you see whether they are on, and can set a limit.
 
 ## How a game comes to be
 

@@ -598,7 +598,8 @@ def guards_seen():
     except (OSError, AttributeError):  # there is none; AttributeError: this session has no name
         pass
     start = ("so nothing would keep a builder away from the tests. Start Claude Code in the studio's own folder, or type into the "
-             "one that runs in a terminal: /cd %s . In the cloud, start a session with this one repository and add no other" % studio_root())
+             "one that runs in a terminal: /cd %s . In the cloud, start a session with this one repository, not in a Project, and add no "
+             "other" % studio_root())
     held = _not_writable(trace_path().parent / "sessions")
     if held:
         return ("nobody can tell whether the studio's guards run in this session, because the mark that they leave before "

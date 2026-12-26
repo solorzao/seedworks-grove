@@ -55,6 +55,10 @@ def find(project_dir):
     return wt.Place(top, "studio", wt.as_typed(top), top, "", common, branch, fc.current_role(), "")
 
 
+def everybodys(place):
+    return EVERYBODYS.search(git(place.top, "remote", "get-url", "origin").out.strip())
+
+
 def look(place):
     """Ask GitHub what it has. Returns False when it has no main yet."""
     cut_off = ["--unshallow"] if (place.common / "shallow").is_file() else []
@@ -182,6 +186,9 @@ def fetch(place):
     if stuck:
         raise Stop("not everything has come:\n" + "\n".join(stuck.values()))
     print("Everything that GitHub has is here.")
+    if everybodys(place):
+        print("NOTE that was the studio that everybody begins with, for `origin` is still its address, and no work of the person's own can be "
+              "there. README.md says how this folder gets the address of their own repository: \"A place of your own\".")
     return 0
 
 
@@ -228,7 +235,7 @@ def told_left(place):
 
 
 def push(place):
-    if EVERYBODYS.search(git(place.top, "remote", "get-url", "origin").out.strip()):
+    if everybodys(place):
         raise Stop("nothing was pushed: `origin` is the studio that everybody begins with, and no game belongs in it. The person needs a "
                    "repository of their own first: README.md, \"A place of your own\".")
     commit_under_way(place)

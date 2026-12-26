@@ -24,14 +24,12 @@ What the human sees on screen says which values are being played. Tell them, in 
 7. Commit what steps 4 and 5 have recorded: `git add log/events.jsonl`, with `<game-dir>/tickets/T-####.md` behind it when step 5 wrote there, then `git commit -m "<slug>: notes from playing"`.
 
 ## In the cloud
-`CLAUDE_CODE_REMOTE` is `true` there. The human plays on their own computer, from the same state of the studio. Do step 1, then make sure that everything is committed and, when the human says yes to it, pushed. Give them the lines with the folder and the branch filled in, for PowerShell, in the studio's folder:
+`CLAUDE_CODE_REMOTE` is `true` there. The human plays on their own computer, from the same state of the studio. Do step 1, commit everything, and when the human says yes to it: `python tools/carry.py push`. Give them the lines with the folder filled in, for PowerShell, in the studio's folder:
 ```powershell
-git fetch
-git switch -m <branch>
-git pull --autostash --no-rebase --no-edit
+python tools/carry.py fetch
 python tools/godot_run.py play "games/<slug>"
 ```
-(The studio on that computer has usually written into `log/events.jsonl` itself. Without the options of the second and the third line git refuses then; with them nothing is lost. When git stops at one of these lines all the same, both computers have changed the same thing. Then they delete nothing and do not start the game: they start Claude Code in that folder and tell it what git said.) For a variant, two lines take the place of the last one. The first writes the variant's file on their computer:
+When the first line stops, most often because both computers have changed the same thing, they delete nothing and do not start the game: they start Claude Code in that folder and tell it what the line said. For a variant, two lines take the place of the last one. The first writes the variant's file on their computer:
 ```powershell
 python tools/experiment.py play-file --project-dir "games/<slug>" E-0001 a
 python tools/godot_run.py play "games/<slug>" --tuning "games/<slug>/.studio/play/E-0001-a.json" --variant E-0001/a

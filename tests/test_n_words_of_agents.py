@@ -80,11 +80,12 @@ for _name, _text in TEXTS.items():
 # ------------------------------------------------------------ what is not the studio's own
 ELSEWHERE = {
     "sed -i", "cat >", "cd <copy>", "true",  # the shell
-    "git diff <branch>...ticket/<slug>-T-####", "git log <branch>..ticket/<slug>-T-####", "git log -2 -- <game>/tickets/T-0001.md", "git branch --show-current", "-C", '-C "<game>"', "cd",
-    'git clone -q . "<temp>/studio"', "git fetch", "git pull --autostash --no-rebase --no-edit", "git switch -m <branch>", "git status --short", "git init", "git add", "git commit", 'git -C "<game>"',
+    "git diff <branch>...ticket/<slug>-T-####", "git log <branch>..ticket/<slug>-T-####", "git branch --show-current", "-C", '-C "<game>"', "cd",
+    'git log -1 --grep "^<slug>: T-0001 is blocked"',  # test_a_blocked_ticket_goes_on_in_its_copy_or_is_given_up runs it
+    'git clone -q . "<temp>/studio"', "git status --short", "git init", "git add", "git commit", 'git -C "<game>"',
     "git remote -v", "https://github.com/solorzao/seedworks-grove",  # test_a_place_of_ones_own does what README.md says about them
     'git -C "<game>" branch --show-current',  # CommitTests runs it, and every line with `git add` or `git commit`
-    'git push origin HEAD:main "refs/heads/ticket/*:refs/heads/ticket/*"', "git pull --no-rebase origin main", "git fetch origin ticket/<slug>-T-0001:ticket/<slug>-T-0001",  # CloudTests runs them
+    "git stash push -u -- <its path>",  # test_what_a_night_puts_aside runs it
     "git checkout -- hooks tools",  # the person types it with ! in front. Tried with Claude Code 2.1.358 and a broken guard: it went past
     "CLAUDE_CODE_REMOTE",  # Claude Code sets it in a session in the cloud
     "run_in_background", "timeout: 600000", "timeout: 7200000",  # what its Bash tool is given; the numbers are its own upper limits
@@ -432,7 +433,7 @@ class WayTests(Words):
         self.went("builder", self.SAVE, "python tools/ticket.py move --project-dir <game> T-#### blocked")
         self.went("/build", "git add <game>/tickets/T-0001.md log/events.jsonl", 'git commit -m "<slug>: T-0001 is blocked" -m "<what is in the way>"')
         # the window may be closed before the person has read it, and then nothing else says why the ticket waits
-        self.assertIn(SAMPLE["what is in the way"], self.went("/build", "git log -2 -- <game>/tickets/T-0001.md"))
+        self.assertIn(SAMPLE["what is in the way"], self.went("/build", 'git log -1 --grep "^<slug>: T-0001 is blocked"'))
         self.assertEqual(self.git("status", "--short"), "")
         self.assertNotIn("not saved", self.went("/build", "python tools/worktree.py list --project-dir <game>"))
         self.put(self.copy / "tests" / "new.txt", "a better test\n")
@@ -493,90 +494,40 @@ class WayTests(Words):
 
 
 class CloudTests(Words):
-    def test_what_was_done_in_the_cloud_is_there_for_the_next_session_and_at_home(self):
-        """A session in the cloud has a clone on a branch of its own, and the next one begins with `main`: what lay only on that
-        branch was not there the next day. Meanwhile `main` has moved on, and the studio at home has written into its log."""
-        said = "whatever is not pushed is lost with the machine"
-        line = next(line for line in TEXTS["CLAUDE.md"].splitlines() if said in line)
-        push, pull, fetch = [shlex.split(span.replace("<slug>", "frog")) for span in re.findall(r"`([^`]+)`", line) if span.startswith("git ")]
-        hub, home, cloud, next_one = (self.tmp / name for name in ("hub", "home", "cloud", "next"))
+    def test_home_and_the_cloud_are_joined_by_one_command(self):
+        """Three texts gave lines of git for it, to be typed in the right order. Work was lost all the same, or built twice: a half
+        built ticket stayed behind, and a clone in the cloud has only the newest commits. test_a_carry.py tries the command."""
+        fetch, push = "python tools/carry.py fetch", "python tools/carry.py push"
+        for name, lines in (("CLAUDE.md", {fetch, push}), ("/build", {fetch, push}), ("/playtest", {fetch, push}), ("README.md", {fetch})):
+            said = set(code(read(name) if name == "README.md" else TEXTS[name]))
+            self.assertLessEqual(lines, said, name)
+            by_hand = [line for line in said if re.match("git (?:fetch|pull|push|switch|merge)", line)]
+            self.assertEqual([line for line in by_hand if name != "README.md" or line not in self.own()], [], name)
 
-        def log(folder, words):
-            with open(folder / "log" / "events.jsonl", "a", encoding="utf-8") as written:
-                written.write(words + "\n")
-        self.git("init", "-q", "--bare", "-b", "main", str(hub))
-        self.git("clone", "-q", str(hub), str(home))
-        (home / "log").mkdir()
-        log(home, "first")
-        shutil.copy(REPO / ".gitattributes", home)
-        for words in (["checkout", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "x"], ["push", "-q", "origin", "HEAD:main"]):
-            self.git("-C", str(home), *words)
-        self.git("clone", "-q", str(hub), str(cloud))
-        self.git("-C", str(cloud), "switch", "-q", "-c", "claude/frog-x1")
-        (cloud / "games").mkdir()
-        (cloud / "games" / "frog.txt").write_text("a game\n", encoding="utf-8")
-        log(cloud, "in the cloud")
-        self.git("-C", str(cloud), "add", "-A")
-        self.git("-C", str(cloud), "commit", "-q", "-m", "a game")
-        self.git("-C", str(cloud), "branch", "ticket/frog-T-0001")  # half built: in work when the session ends
-        log(home, "at home")
-        self.git("-C", str(home), "commit", "-q", "-a", "-m", "y")
-        self.git("-C", str(home), "push", "-q", "origin", "main")
-        log(home, "not committed yet")
+    def test_what_a_night_puts_aside(self):
+        """Nobody answers, and the ticket goes on: a change that no one can explain lies aside then, and is not lost."""
+        for name in ("old.md", "other.md"):
+            (self.root / name).write_text("as it was\n", encoding="utf-8")
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "old.md", "other.md")
+        self.git("commit", "-q", "-m", "x")
+        for name in ("old.md", "new.md", "other.md"):
+            (self.root / name).write_text("changed\n", encoding="utf-8")
+        line = "git stash push -u -- <its path>"
+        self.assertIn("/build", SPANS[line])
+        for name in ("old.md", "new.md"):
+            self.git(*shlex.split(line.replace("<its path>", name))[1:])
+        self.assertEqual([(self.root / name).read_text(encoding="utf-8") for name in ("old.md", "other.md")], ["as it was\n", "changed\n"])
+        self.assertEqual(((self.root / "new.md").exists(), self.git("stash", "list").count("\n")), (False, 2))
 
-        refused = subprocess.run(["git", "-C", str(cloud), *push[1:]], capture_output=True, env=self.env)
-        self.assertNotEqual(refused.returncode, 0)  # as it is written: when `main` has moved on
-        for words in (pull, push):
-            self.git("-C", str(cloud), *words[1:])
-        self.git("clone", "-q", "--single-branch", str(hub), str(next_one))
-        self.assertTrue((next_one / "games" / "frog.txt").is_file())
-        self.git("-C", str(next_one), *fetch[1:])
-        self.git("-C", str(next_one), "rev-parse", "--verify", "-q", "refs/heads/ticket/frog-T-0001")
-        self.git("-C", str(home), *"pull --autostash".split())  # what /playtest gives the person
-        self.assertTrue((home / "games" / "frog.txt").is_file())
-        self.assertEqual(sorted((home / "log" / "events.jsonl").read_text(encoding="utf-8").split("\n")),
-                         ["", "at home", "first", "in the cloud", "not committed yet"])
-
-    def test_the_line_that_brings_the_work_home_joins_it_with_what_was_only_committed_there(self):
-        """At home Claude commits what the person decided, and nobody pushes it. `git pull --autostash` alone stopped at the next
-        work from the cloud, with "Need to specify how to reconcile divergent branches". Where git was told to merge it opened
-        an editor instead, and somebody who has never programmed does not get out of that."""
-        lines = {span for text in (read("README.md"), TEXTS["/playtest"]) for span in code(text) if span.startswith("git pull") and "https" not in span}
-        self.assertEqual(len(lines), 1, "README.md and /playtest give the person the same line: %s" % lines)
-        self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_MERGE_AUTOEDIT="yes", GIT_EDITOR="false")  # as in a window, and nobody at the editor
-        for told in (None, "false"):  # git as it comes, and git that was told to merge
-            hub, home, cloud = (self.tmp / ("%s-%s" % (name, told)) for name in ("hub", "home", "cloud"))
-            self.git("init", "-q", "--bare", "-b", "main", str(hub))
-            self.git("clone", "-q", str(hub), str(home))
-            (home / "log").mkdir()
-            shutil.copy(REPO / ".gitattributes", home)
-
-            def writes(folder, words, commit=True):
-                with open(folder / "log" / "events.jsonl", "a", encoding="utf-8") as written:
-                    written.write(words + "\n")
-                if commit:
-                    self.git("-C", str(folder), "add", "-A")
-                    self.git("-C", str(folder), "commit", "-q", "-m", words)
-            writes(home, "first")
-            self.git("-C", str(home), "push", "-q", "origin", "HEAD:main")
-            self.git("clone", "-q", str(hub), str(cloud))
-            writes(cloud, "in the cloud")
-            self.git("-C", str(cloud), "push", "-q", "origin", "HEAD:main")
-            writes(home, "a yes at home, committed")
-            writes(home, "a click, not committed yet", commit=False)
-            if told:
-                self.git("-C", str(home), "config", "pull.rebase", told)
-            self.git("-C", str(home), *shlex.split(min(lines))[1:])
-            self.assertEqual(sorted((home / "log" / "events.jsonl").read_text(encoding="utf-8").split("\n")),
-                             ["", "a click, not committed yet", "a yes at home, committed", "first", "in the cloud"])
-
+    def own(self):
+        return [line for line in code(read("README.md").split("\n## A place of your own\n")[1].split("\n## ")[0]) if line.startswith("git ")]
 
     def test_a_place_of_ones_own(self):
         """README.md: the person's games go to a repository of their own, and what is new in the studio still comes to them, also when
         both have written at the top of PLAYBOOK.md. Nothing on the way asks a question or opens an editor."""
         theirs = "https://github.com/solorzao/seedworks-grove"
-        own = read("README.md").split("\n## A place of your own\n")[1].split("\n## ")[0]
-        address, push, pull = [line for line in code(own) if line.startswith("git ")]
+        address, push, pull = self.own()
         self.assertIn(theirs, pull)
         self.assertIn("While `git remote -v` shows that address for `origin`", TEXTS["CLAUDE.md"])
         self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_MERGE_AUTOEDIT="yes", GIT_EDITOR="false")
@@ -984,7 +935,8 @@ class GuardTests(Words):
             rules = [rule[len(shell) + 1:-1] for rule in allowed if rule.startswith(shell + "(")]
             asked = [line for line in SPANS if re.match(r"python (tools/|tests/|-m unittest )|dotnet |git (add|commit) .", line)
                      and not any(re.fullmatch(re.escape(rule).replace(r"\ \*", "( .*)?"), filled(line)) for rule in rules)]
-            self.assertEqual([line for line in asked if not line.startswith("python tools/setup_computer.py --godot")], [], shell)
+            on_a_yes = "python tools/setup_computer.py --godot", "python tools/carry.py"  # to fetch a program, and to give GitHub the work
+            self.assertEqual([line for line in asked if not line.startswith(on_a_yes)], [], shell)
 
     def test_two_lines_of_the_builder_still_work_when_its_budget_is_used_up(self):
         said = next(line for line in TEXTS["builder"].splitlines() if "C14 (" in line)

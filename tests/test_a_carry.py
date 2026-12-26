@@ -260,6 +260,9 @@ class RefusedTests(Carrying):
             self.stopped("push", says='"A place of your own"')
         for address in ("https://github.com/somebody/seedworks-grove", "https://github.com/solorzao/seedworks-grove-games"):
             self.assertIsNone(carry.EVERYBODYS.search(address))
+        self.git("remote", "set-url", "origin", self.hub.as_uri())
+        with mock.patch.object(carry, "EVERYBODYS", re.compile("hub$")):  # who has made a place of their own on the way, and not here
+            self.assertRegex(self.carried("fetch"), "is here[.]\nNOTE .*\"A place of your own\"[.]\n$")
 
     def test_only_the_conversation_with_the_person_carries(self):
         for role in ("builder", "qa", "tech-lead", "system"):
