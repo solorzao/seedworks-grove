@@ -3,11 +3,11 @@
 Tickets, event log, hooks, agents, gates and worktrees: the second piece of the brief.
 
 Status: carried out on 2026-12-25. What came out otherwise than planned stands under "What became
-different". The text was written that day and built without waiting for a yes to it. Oliver had been asked
+different". The text was written that day and built without waiting for a yes to it. The owner had been asked
 whether to write this plan and answered "Yes continue, only stop for something you absolutely need".
 What was decided on the way is listed under "Decided without asking", so it can be turned back.
 
-A little later Oliver asked for as many agents at once as possible. So the next two pieces of the brief
+A little later the owner asked for as many agents at once as possible. So the next two pieces of the brief
 are built at the same time as this one, in parts that do not touch each other's files: requests,
 experiments and the game map, and the dashboard's server with three drafts of its page.
 
@@ -114,7 +114,7 @@ everything is tested once more.
 - Each break of the table above was tried, and each was stopped.
 - All tests pass on Linux and on GitHub's Windows machines, where seven of them are left out, each with its
   reason. The template passes every check there.
-- Of the three drafts of the dashboard's page Oliver took the one that shows one thing at a time.
+- Of the three drafts of the dashboard's page the owner took the one that shows one thing at a time.
 
 ## What became different
 
@@ -135,7 +135,7 @@ everything is tested once more.
 - Points 1 to 7 above. Points 5 and 6 can be seen in the repository; the others only make guards stricter.
 - A new command, `/build T-0001`, that takes a ticket from ready to done with the agents.
 - Requests, experiments, the map and the dashboard are built now and not one after the other. They
-  follow the designs that Oliver approved for Studio.
+  follow the designs that the owner approved for Studio.
 - The builder makes no tickets, which it may do in Studio: it could give itself new work, and a new budget.
 - `/map` asks about all open parts in one list with one question. In Studio it asks about one after the other.
 - No agent of the studio changes the studio: its tools, guards, tests, templates and lists. The conversation can.
@@ -143,7 +143,7 @@ everything is tested once more.
 - A ticket in work travels to another computer as a branch, `ticket/...`. Such branches stay on GitHub until
   somebody deletes them there, for a session in the cloud cannot.
 
-Oliver chose the third of the three drafts of the dashboard. While it was tried out, this was decided too:
+The owner chose the third of the three drafts of the dashboard. While it was tried out, this was decided too:
 
 - **A yes to a request needs something that a test can see.** Without it the person only got something to
   play, and nobody made the change. In Studio the person's own look can be enough. Every technique in the

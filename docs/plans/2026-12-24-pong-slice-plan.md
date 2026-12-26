@@ -1,6 +1,6 @@
 # Seedworks Grove: plan for the first Pong slice
 
-Status: approved by Oliver on 2026-12-24, with the `.csproj` exception below. It follows the approved one-page design and does not replace it.
+Status: approved by the owner on 2026-12-24, with the `.csproj` exception below. It follows the approved one-page design and does not replace it.
 Written without Godot at hand: every line marked **(try)** is a claim to confirm by running it.
 
 Copy source: Seedworks Studio `main` at `a06a65b` (2026-12-24). It contains all of
@@ -9,7 +9,7 @@ Baseline on Linux, Python 3.13: 1,869 tests run, 0 failed, 45 skipped.
 
 ## Done when
 
-1. Oliver has played Pong in a window.
+1. The owner has played Pong in a window.
 2. C7, C8 and C9 pass, and C8 with `--godot` really started Godot 4.8.0.
 3. Each deliberate break in step 6 is caught by the check named beside it.
 
@@ -35,9 +35,9 @@ Keeping the name `Assets/` means the copied tools and tests that use `Assets/Sim
 **2. The game without Godot.** Copy the simulation, `SimTests`, the tape and its expected result.
 Copy `tools/checks.py` and what it imports. Done when C7, C8 and C9 pass without Godot.
 
-**3. Crash test, before building on Godot.** Needs Oliver's yes to the 101 MB download. On the
+**3. Crash test, before building on Godot.** Needs the owner's yes to the 101 MB download. On the
 Windows PC, run 30 imports and 30 builds without a window and count the crashes. No crash: go on.
-Any crash: show Oliver the numbers and choose between retrying, 4.7.2, or waiting for a fix.
+Any crash: show the owner the numbers and choose between retrying, 4.7.2, or waiting for a fix.
 
 **4. The Godot layer.** Small files, each with one job:
 - `Boot`: builds everything in code from an almost empty scene.
@@ -72,7 +72,7 @@ state is valid. No Godot on the machine reads INCOMPLETE, never PASS.
 | Zero boot tests | C8 `--godot` |
 | An old results file left in place | C8 `--godot` |
 
-**7. Oliver plays it.** Then a longer run of Pong, because of the open memory-fault report.
+**7. The owner plays it.** Then a longer run of Pong, because of the open memory-fault report.
 
 Steps 2 and 4 can be written side by side. Step 3 decides whether 5 to 7 go ahead on 4.8.0.
 
@@ -99,7 +99,7 @@ Godot's own files is only a written rule, not an enforced one.
 
 ## What came of it (2026-12-25)
 
-Built and checked on a Linux machine in the cloud, because Oliver asked for as little work on their
+Built and checked on a Linux machine in the cloud, because the owner asked for as little work on their
 side as possible. The text above is the plan as approved; this is what differs.
 
 | Step | Result |
@@ -108,7 +108,7 @@ side as possible. The text above is the plan as approved; this is what differs.
 | 3, crash test | Done on Linux, not yet on Windows. The checks now avoid the reported crash (`docs/engine-seams.md`, fault 1). |
 | 6, breaks | All ten are caught by the check named beside them, and so are eight more. They are in `tests/test_godot.py`. |
 | 7, long run | Done, and it found a second fault of Godot that Pong does not touch (`docs/engine-seams.md`, fault 2). |
-| 7, Oliver plays | Open. |
+| 7, the owner plays | Open. |
 
 The four claims marked (try):
 
