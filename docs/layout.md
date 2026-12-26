@@ -18,6 +18,7 @@ AGENTS.md                    what an agent of another maker can do here, and wha
 PRINCIPLES.md                P1 to P7
 CONTROLS.md                  C1 to C28 (C26 is not used): what enforces each one, on or off, what it cannot do
 PLAYBOOK.md                  what went wrong once, and what holds it now
+LICENSE                      MIT: what everybody may do with the studio
 studio.json                  the versions of the studio and of Godot, the budgets (C14, C27), the list of games
 .gitattributes
 .gitignore

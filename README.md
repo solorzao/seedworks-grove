@@ -251,3 +251,8 @@ session. In the cloud only that computer can open the page, so there Claude show
 | The parts that a small game needs | `catalog/game-map.json`, and your answers in `<game>/game-map.json` |
 
 No check knows whether a game is fun. You do.
+
+## Licence
+
+[MIT](LICENSE): everybody may use the studio, change it, pass it on and make games with it, also games that are sold. The text of
+the licence goes along with every copy, and with every finished game too, for each has a part of the studio in it.

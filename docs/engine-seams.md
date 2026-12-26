@@ -176,7 +176,8 @@ program stood in for one:
 - With `export_filter` at `all_resources` the boot test and `game.json` are in the package too.
 - A script can let Godot write `export_presets.cfg` (`ConfigFile.save`), so C24 can hold for it as well.
 - Godot's and .NET's licences ask that their text goes with every copy. `Engine.GetLicenseText`,
-  `Engine.GetLicenseInfo` and `Engine.GetCopyrightInfo` give Godot's.
+  `Engine.GetLicenseInfo` and `Engine.GetCopyrightInfo` give Godot's. The studio's own licence (`LICENSE`) asks the
+  same, for every game has parts of the template in it.
 
 ## Not here yet
 
