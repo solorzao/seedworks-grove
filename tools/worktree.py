@@ -864,13 +864,24 @@ def saved_elsewhere(place, copy, head):
     return last[0] if waits else None
 
 
-def not_behind(place, copy, tip, otherwise):
-    """Raise Stop, beginning with `otherwise`, when the copy lacks the last save of its ticket. Then the work went on somewhere else."""
+def never_here(place, copy, tip):
+    """The same, but None too when the copy has held that save once. Then somebody has taken it back in here, and nothing is missing."""
     saved = saved_elsewhere(place, copy, tip)
+    had = git(place.top, "log", "-g", "--format=%H", "refs/heads/" + copy.branch, "--", fine=None).out.split() if saved else []
+    return None if any(_is_in(place, state, data_of(saved).get("commit")) for state in dict.fromkeys(had)) else saved
+
+
+def told_behind(copy, saved):
+    return ('The last save for this ticket is not in its copy: "%s", by %s. When that was made on another computer, the conversation with the '
+            "person brings it, before anything else is saved here:  git -C %s pull --ff-only origin %s" % (
+                data_of(saved).get("message", ""), saved.get("actor"), as_typed(copy.folder), copy.branch))
+
+
+def not_behind(place, copy, tip, otherwise, find=saved_elsewhere):
+    """Raise Stop, beginning with `otherwise`, when the copy lacks the last save of its ticket. Then the work went on somewhere else."""
+    saved = find(place, copy, tip)
     if saved:
-        raise Stop('%s. The last save for this ticket is not in its copy: "%s", by %s. When that was made on another computer, this '
-                   "brings it, before anything else is saved here:  git -C %s pull --ff-only origin %s" % (
-                       otherwise, data_of(saved).get("message", ""), saved.get("actor"), as_typed(copy.folder), copy.branch))
+        raise Stop("%s. %s" % (otherwise, told_behind(copy, saved)))
 
 
 def create(place, tid, from_main=False):
@@ -906,6 +917,10 @@ def create(place, tid, from_main=False):
                        % (tid, some("%-8s %s" % (word, path) for word, _, path, _ in found), to_look_at(place, found)))
         _drop(place, copy)  # what git still knows of a copy whose folder somebody has deleted
         old = commit_of(place.top, "refs/heads/" + copy.branch)
+        if (place.common / "shallow").is_file() and (old or saved_elsewhere(place, copy, head)):  # as in the cloud
+            raise Stop("%s gets no copy yet: work on it was saved before, and git has only the newest part of the history here, so it cannot "
+                       "tell that work from what is in %s already. This brings the rest:  git -C %s fetch --unshallow origin"
+                       % (tid, place.branch, as_typed(place.top)))
         own = own_commits(place, old, head) if old else []
         saved = None if own else saved_elsewhere(place, copy, head)
         if saved and not (from_main and place.role == "human"):
@@ -1069,6 +1084,7 @@ def save(place, tid, messages, back=False):
                           "--project-dir %s %s building\nThen save. After that it is reviewed and looked at once more."
                           % (tid, stage, place.shown, tid))
         head, merge = commit_of(copy.folder, "HEAD"), commit_of(copy.folder, "MERGE_HEAD")
+        not_behind(place, copy, head, "%s was not saved" % tid, never_here)
         base, both = merged(place, head, merge) if merge else (head, [])
         for name in _stage_lines_back(place, copy, base):
             print("The stage of a ticket is kept in the game's own folder, so the stage line of %s in the copy was put "
@@ -1216,6 +1232,7 @@ def update(place, tid, back=False):
     copy = settled_copy(place, tid, "%s cannot be brought in" % place.branch)
     lands_here(place, copy)
     tip, main = commit_of(copy.folder, "HEAD"), main_tip(place)
+    not_behind(place, copy, tip, "%s was not brought into the copy of %s" % (place.branch, tid), never_here)
     if holds(place.top, tip, main):
         print("The copy of %s has everything that is in %s (%s)." % (tid, place.branch, main[:7]))
         return 0
@@ -1690,6 +1707,9 @@ def list_copies(place):
             except Stop:
                 state = "not in order"  # `save` says what is wrong
         print("%s  %-9s  %-20s  %s ahead, %s behind  %s" % (tid, stage, state, ahead, behind, where))
+        saved = copy.folder.is_dir() and tip and never_here(place, copy, tip)
+        if saved:
+            print("        " + told_behind(copy, saved))
     return 0
 
 

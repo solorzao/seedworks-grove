@@ -245,7 +245,8 @@ namespace Game.Tests
             for (int i = 0; i < 4 && normal <= 15; i++) normal = await TicksIn(0.5);
             Check(normal > 15, normal + " ticks in half a second");
             await Tap(Key.F4);
-            int slow = await TicksIn(0.5);
+            int slow = 0;
+            for (int i = 0; i < 4 && slow == 0; i++) slow = await TicksIn(0.5);
             Check(slow > 0 && slow <= 15, slow + " ticks in half a second of slow motion");
             await Tap(Key.F4);
             Check(_runner.TimeScale == 1f, "after F4 twice the game runs at " + _runner.TimeScale + " times its speed");
@@ -494,6 +495,7 @@ namespace Game.Tests
                 await Ticks(10, "the game does not go on");
                 Check(pong.Paddle1Y == before, held + ", held since before the bug report, moved the paddle from " + before + " to " + pong.Paddle1Y);
                 Press(held, false);
+                await Frames(1); // only now is the key up for the game: before that a slow frame can make its ticks with the key down
                 await Ticks(2, "the game does not go on");
                 await Moves(pong, held, way);
             }
@@ -622,10 +624,11 @@ namespace Game.Tests
             return RenderingServer.DebugCanvasItemGetRect(item.GetCanvasItem());
         }
 
+        /// <summary>Let the game go on for so long, and for three frames at least: on a busy computer one alone can take longer.</summary>
         private async Task Seconds(double seconds)
         {
             ulong end = Time.GetTicksUsec() + (ulong)(seconds * 1000000.0);
-            while (Time.GetTicksUsec() < end) await ToSignal(this, SceneTree.SignalName.ProcessFrame);
+            for (int frame = 0; frame < 3 || Time.GetTicksUsec() < end; frame++) await Frames(1);
         }
 
         private async Task Frames(int count)

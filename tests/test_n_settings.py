@@ -179,10 +179,18 @@ class FactsTests(Base):
         self.assertIn("runs in the cloud (CLAUDE_CODE_REMOTE is true)", self.told(CLAUDE_CODE_REMOTE="true")[0])
         self.assertEqual(self.told(GODOT_BIN=sys.executable)[1], "Godot is %s." % sys.executable)
         self.assertRegex(self.told(GODOT_BIN=str(self.tmp / "Gödot"))[1], "^Godot is not at .*Gödot, .*`python tools/setup_computer.py`")
-        nothing = self.told(PATH=str(self.tmp))
+        nothing = self.told(PATH=str(self.tmp), STUDIO_ROOT=str(self.root))  # the studio itself may have a history that was cut off
         self.assertEqual(len(nothing), 3)
         for line, begins in zip(nothing[1:], ("Godot is not here", "There is no `dotnet` here")):
             self.assertRegex(line, "^%s, .*`python tools/setup_computer.py`" % begins)
+
+    def test_a_history_that_was_cut_off_is_named(self):
+        """As in the cloud: the commit that says why a ticket is blocked may be an older one."""
+        before = self.told(STUDIO_ROOT=str(self.root))
+        (self.root / ".git").mkdir()
+        (self.root / ".git" / "shallow").touch()
+        new = [line for line in self.told(STUDIO_ROOT=str(self.root)) if line not in before]
+        self.assertRegex(" ".join(new), "^Git has only the newest part of the history here, .*`git fetch --unshallow origin` brings the rest[.]$")
 
     def test_a_second_folder_of_claude_codes_is_named_first(self):
         """The hook runs in the studio's own folder then, and only what it is handed says where the session works (C12)."""

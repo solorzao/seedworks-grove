@@ -557,7 +557,8 @@ class NextComputerTests(Repos):
         self.assertTrue((self.game / "Assets" / "Game" / "New.cs").is_file())
 
     def test_a_copy_that_is_here_may_be_behind(self):
-        """The ticket went on in the cloud, and at home its copy stands as it was left. It would land without that work."""
+        """The ticket went on in the cloud, and at home its copy stands as it was left. It would land without that work, and what is saved
+        at home meanwhile would stand beside it."""
         home, both = self.next_computer(), "refs/heads/ticket/*:refs/heads/ticket/*"
         self.git("push", "-q", "origin", both, at=home)
         self.git("fetch", "-q", "origin", both)
@@ -569,13 +570,34 @@ class NextComputerTests(Repos):
         self.git("push", "-q", "origin", "HEAD:main", both)
         self.at(home)
         self.git("pull", "-q", "--no-rebase", "origin", "main")
-        for name, role in (("land", None), ("verify", "reviewer"), ("create", None)):
-            said = self.no(name, "T-0001", role=role, says='The last save for this ticket is not in its copy: "Made in the cloud", by builder.')
+        behind = 'The last save for this ticket is not in its copy: "Made in the cloud", by builder.'
+        for name, role, *more in (("land", None), ("verify", "reviewer"), ("create", None), ("update", None), ("save", "qa", "-m", "x")):
+            said = self.no(name, "T-0001", *more, role=role, says=behind)
+        self.assertIn("\n        " + behind, self.yes("list"))
         self.typed(re.search(r"before anything else is saved here:  (git .*)", said)[1])
+        self.assertNotIn("The last save", self.yes("list") + self.yes("update", "T-0001"))
         self.assertNotIn("The last save", self.no("create", "T-0001", says="has its copy already"))
         self.yes("verify", "T-0001", role="reviewer")
         self.yes("land", "T-0001")
         self.assertTrue((self.game / "Assets" / "Game" / "Cloud.cs").is_file())
+
+    def test_git_may_have_only_the_newest_part_of_the_history(self):
+        """As in the cloud. What was in the game before a ticket was begun would look like that ticket's own work, or another one's."""
+        first = self.next_computer()
+        self.git("push", "-q", "origin", "refs/heads/ticket/*:refs/heads/ticket/*", at=first)
+        write(self.game, {"Assets/Game/More.cs": "x\n"})
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "The game goes on")
+        self.git("push", "-q", "origin", "HEAD:main")
+        self.git("clone", "-q", "--depth", "1", (self.tmp / "hub").as_uri(), self.tmp / "cloud")
+        self.at(self.tmp / "cloud")
+        self.assertEqual(self.git("rev-list", "--count", "HEAD"), "1")
+        self.assertIn("made from main at", self.yes("create", "T-0002"))  # that one begins here, and nothing is missing
+        self.typed(re.search(r"This brings the rest:  (git .*)", self.no("create", "T-0001", says="only the newest part of the history"))[1])
+        self.assertGreater(int(self.git("rev-list", "--count", "HEAD")), 2)
+        self.typed(re.search(r"This brings it here, and then create goes on from it:  (git .*)", self.no("create", "T-0001"))[1])
+        self.assertRegex(self.yes("create", "T-0001"), r'(?s)has a copy again.* goes on from that:\n  [0-9a-f]{7} "The ball is red"\nThe game')
+        self.assertIn("There was nothing to solve", self.yes("update", "T-0001"))
 
     def test_the_person_gives_it_up_once(self):
         self.next_computer()

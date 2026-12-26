@@ -37,6 +37,9 @@ def facts(cwd):
     else:
         yield "Godot is %s, so no check can start a game in it. `python tools/setup_computer.py` says how to get it." % (
             "not at %s" % godot if godot else "not here")
+    if (Path(factory_common.studio_root()) / ".git" / "shallow").is_file():
+        yield ("Git has only the newest part of the history here, so it does not find why an older ticket is blocked. `git fetch --unshallow "
+               "origin` brings the rest.")
     if not shutil.which("dotnet"):
         yield "There is no `dotnet` here, so no game can be built or tested. `python tools/setup_computer.py` says how to get it."
 
