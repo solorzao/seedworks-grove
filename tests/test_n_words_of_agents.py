@@ -82,6 +82,7 @@ ELSEWHERE = {
     "sed -i", "cat >", "cd <copy>", "true",  # the shell
     "git diff <branch>...ticket/<slug>-T-####", "git log <branch>..ticket/<slug>-T-####", "git log -2 -- <game>/tickets/T-0001.md", "git branch --show-current", "-C", '-C "<game>"', "cd",
     'git clone -q . "<temp>/studio"', "git fetch", "git pull --autostash --no-rebase --no-edit", "git switch -m <branch>", "git status --short", "git init", "git add", "git commit", 'git -C "<game>"',
+    "git remote -v", "https://github.com/solorzao/seedworks-grove",  # test_a_place_of_ones_own does what README.md says about them
     'git -C "<game>" branch --show-current',  # CommitTests runs it, and every line with `git add` or `git commit`
     'git push origin HEAD:main "refs/heads/ticket/*:refs/heads/ticket/*"', "git pull --no-rebase origin main", "git fetch origin ticket/<slug>-T-0001:ticket/<slug>-T-0001",  # CloudTests runs them
     "git checkout -- hooks tools",  # the person types it with ! in front. Tried with Claude Code 2.1.358 and a broken guard: it went past
@@ -540,7 +541,7 @@ class CloudTests(Words):
         """At home Claude commits what the person decided, and nobody pushes it. `git pull --autostash` alone stopped at the next
         work from the cloud, with "Need to specify how to reconcile divergent branches". Where git was told to merge it opened
         an editor instead, and somebody who has never programmed does not get out of that."""
-        lines = {span for text in (read("README.md"), TEXTS["/playtest"]) for span in code(text) if span.startswith("git pull")}
+        lines = {span for text in (read("README.md"), TEXTS["/playtest"]) for span in code(text) if span.startswith("git pull") and "https" not in span}
         self.assertEqual(len(lines), 1, "README.md and /playtest give the person the same line: %s" % lines)
         self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_MERGE_AUTOEDIT="yes", GIT_EDITOR="false")  # as in a window, and nobody at the editor
         for told in (None, "false"):  # git as it comes, and git that was told to merge
@@ -568,6 +569,41 @@ class CloudTests(Words):
             self.git("-C", str(home), *shlex.split(min(lines))[1:])
             self.assertEqual(sorted((home / "log" / "events.jsonl").read_text(encoding="utf-8").split("\n")),
                              ["", "a click, not committed yet", "a yes at home, committed", "first", "in the cloud"])
+
+
+    def test_a_place_of_ones_own(self):
+        """README.md: the person's games go to a repository of their own, and what is new in the studio still comes to them, also when
+        both have written at the top of PLAYBOOK.md. Nothing on the way asks a question or opens an editor."""
+        theirs = "https://github.com/solorzao/seedworks-grove"
+        own = read("README.md").split("\n## A place of your own\n")[1].split("\n## ")[0]
+        address, push, pull = [line for line in code(own) if line.startswith("git ")]
+        self.assertIn(theirs, pull)
+        self.assertIn("While `git remote -v` shows that address for `origin`", TEXTS["CLAUDE.md"])
+        self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_MERGE_AUTOEDIT="yes", GIT_EDITOR="false")
+        studio, mine, work, home = (self.tmp / name for name in ("studio", "mine", "work", "home"))
+
+        def learns(folder, words):
+            book = folder / "PLAYBOOK.md"
+            book.write_text("# What was learned\n\n## %s\n\n%s" % (words, book.read_text(encoding="utf-8").partition("\n\n")[2]), encoding="utf-8")
+            self.git("-C", str(folder), "add", "-A")
+            self.git("-C", str(folder), "commit", "-q", "-m", words)
+        for hub in (studio, mine):
+            self.git("init", "-q", "--bare", "-b", "main", str(hub))
+        self.git("clone", "-q", str(studio), str(work))
+        shutil.copy(REPO / ".gitattributes", work)
+        (work / "PLAYBOOK.md").write_text("# What was learned\n\n## The first thing\n", encoding="utf-8")
+        learns(work, "The second thing")
+        self.git("-C", str(work), "push", "-q", "origin", "HEAD:main")
+        self.git("clone", "-q", str(studio), str(home))
+        learns(home, "What a game taught")
+        for line in (address, push):
+            self.git("-C", str(home), *[str(mine) if word.startswith("https:") else word for word in shlex.split(line)[1:]])
+        self.assertIn("What a game taught", self.git("--git-dir", str(mine), "log", "-1", "--format=%s", "main"))
+        learns(work, "The studio got better")
+        self.git("-C", str(work), "push", "-q", "origin", "HEAD:main")
+        self.git("-C", str(home), *[str(studio) if word == theirs else word for word in shlex.split(pull)[1:]])
+        book = (home / "PLAYBOOK.md").read_text(encoding="utf-8")
+        self.assertEqual(sorted(re.findall("(?m)^## (.*)$", book)), ["The first thing", "The second thing", "The studio got better", "What a game taught"])
 
 
 class CommitTests(Words):
@@ -947,8 +983,8 @@ class GuardTests(Words):
         for shell in ("Bash", "PowerShell"):
             rules = [rule[len(shell) + 1:-1] for rule in allowed if rule.startswith(shell + "(")]
             asked = [line for line in SPANS if re.match(r"python (tools/|tests/|-m unittest )|dotnet |git (add|commit) .", line)
-                     and not any(re.fullmatch(re.escape(rule).replace(r"\*", ".*"), filled(line) + " ") for rule in rules)]
-            self.assertEqual(asked, [], shell)
+                     and not any(re.fullmatch(re.escape(rule).replace(r"\ \*", "( .*)?"), filled(line)) for rule in rules)]
+            self.assertEqual([line for line in asked if not line.startswith("python tools/setup_computer.py --godot")], [], shell)
 
     def test_two_lines_of_the_builder_still_work_when_its_budget_is_used_up(self):
         said = next(line for line in TEXTS["builder"].splitlines() if "C14 (" in line)

@@ -1,4 +1,5 @@
-"""Tests for who is asking: tools/factory_common.py asker, --as, guards_seen, not_the_person (C5, C12, C14, C19)."""
+"""Tests for who is asking: tools/factory_common.py asker, --as, guards_seen, not_the_person (C5, C12, C14, C19). And for what a tool
+starts: a program that it looks for on PATH, and Godot."""
 import concurrent.futures
 import json
 import os
@@ -539,6 +540,79 @@ class ProgramTests(Base):
             with mock.patch.dict(os.environ, PATH=str(self.bin)):
                 self.assertEqual(fc._which("only-there"), str(self.bin / "only-there.EXE"))
             self.assertEqual(fc._which(str(self.game / "only-here"))[0], "python's own")  # who names a folder means it
+
+
+class GodotTests(Base):
+    """Where Godot is on this computer: GODOT_BIN says it, else a note that tools/setup_computer.py or tools/cloud_setup.sh has written."""
+
+    def setUp(self):
+        super().setUp()
+        os.environ.pop("GODOT_BIN", None)  # tearDown puts it back
+        self.note, self.clouds = self.root / ".studio" / "godot.txt", self.tmp / "opt" / "godot" / "godot.txt"
+        for note in (self.note, self.clouds):
+            note.parent.mkdir(parents=True)
+
+    def found(self, studio=None):
+        """What the tools of a studio answer. For them /opt lies in this test's folder: this computer can have a note there too."""
+        with mock.patch.multiple(fc, TOOLS_DIR=(studio or self.root) / "tools", Path=lambda path: self.tmp / path.lstrip("/")):
+            return fc.godot_bin()
+
+    def test_the_variable_goes_before_the_studios_note_and_that_before_the_clouds(self):
+        self.assertIsNone(self.found())
+        for note in (self.clouds, self.note):
+            note.write_text("godot/Godot\n", encoding="utf-8")
+            self.assertEqual(self.found(), str(note.parent / "godot" / "Godot"))
+        for named, godot in (("another", "another"), ("none", None), ("", str(self.note.parent / "godot" / "Godot"))):
+            with self.subTest(named), mock.patch.dict(os.environ, GODOT_BIN=named):
+                self.assertEqual(self.found(), godot)
+
+    def test_a_whole_path_in_a_note_stays_what_it_is(self):
+        """So a person's own Godot can lie where it always lay."""
+        own = str(self.tmp / "Eigene Programme" / "Gödot")
+        self.note.write_text(own + "\n", encoding="utf-8")
+        self.assertEqual(self.found(), own)
+
+    def test_a_note_that_says_nothing_or_cannot_be_read_does_not_count(self):
+        for raw in (b"", b" \r\n", "godot/Godot".encode("utf-16")):  # the last is what > writes in the PowerShell of Windows
+            self.note.write_bytes(raw)
+            with self.subTest(raw):
+                self.assertIsNone(self.found())
+        self.note.unlink()
+        self.note.mkdir()
+        self.assertIsNone(self.found())
+
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    def test_the_note_of_the_main_folder_counts_in_every_copy_of_the_studio(self):
+        """A ticket's copy and a second working folder of Claude Code's have tools of their own, and git brings no .studio/ along."""
+        self.note.write_text("godot/Godot", encoding="utf-8")
+        copies = [self.root / "games" / ".worktrees" / "pong-T-0001", self.root / ".claude" / "worktrees" / "x"]
+        git = ["git", "-c", "user.name=x", "-c", "user.email=x@example.com", "-c", "commit.gpgsign=false"]
+        env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}  # a git hook that runs the tests sets some
+        for words in (["init", "-q"], ["add", "studio.json"], ["commit", "-q", "-m", "x"],
+                      *(["worktree", "add", "-q", str(copy)] for copy in copies)):
+            subprocess.run(git + words, cwd=self.root, env=env, check=True)
+        for copy in copies:
+            with self.subTest(copy.name):
+                self.assertTrue((copy / ".git").is_file())
+                self.assertEqual(self.found(copy), str(self.note.parent / "godot" / "Godot"))
+
+    def test_studio_root_does_not_change_where_it_is_looked_for(self):
+        """It names the games and the log of another studio, such as the pretend one. The computer stays the same."""
+        self.note.write_text("godot/Godot", encoding="utf-8")
+        with mock.patch.dict(os.environ, STUDIO_ROOT=str(self.tmp / "another")):
+            self.assertEqual(self.found(), str(self.note.parent / "godot" / "Godot"))
+
+    @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "needs a Bash of its own system")
+    def test_the_note_that_the_cloud_gets_names_the_program_that_was_unpacked_there(self):
+        """Nobody sees tools/cloud_setup.sh at work. What is in the .zip stands in tools/setup_computer.py."""
+        import setup_computer
+        name, program, _, checksum = setup_computer.FILES["linux", "x86_64"]
+        script = (REPO / "tools" / "cloud_setup.sh").read_text(encoding="utf-8")
+        begin = script.index("name=%s\nsum=%s\n" % (name.removesuffix(".zip"), checksum))  # the same .zip, or this would fetch another one
+        (self.clouds.parent / program).parent.mkdir()
+        (self.clouds.parent / program).touch()
+        subprocess.run(["bash", "-c", script[begin:].replace("/opt/godot", str(self.clouds.parent))], check=True)
+        self.assertEqual(self.found(), str(self.clouds.parent / program))
 
 
 if __name__ == "__main__":

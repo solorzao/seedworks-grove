@@ -115,7 +115,7 @@ somebody who sets out to deceive.
   proves that the game runs, takes keys and saves a bug bundle. The unit tests run in the same program
   as the rules they test. C7 knows the usual ways to bend that program, not every way.
 - **C8** starts Godot only with `--godot`. Without that option the run looks at the rules alone and can still end in
-  PASS. Its line then says `not started in Godot`. With the option, and without `GODOT_BIN`, the run ends in
+  PASS. Its line then says `not started in Godot`. With the option, and without Godot on this computer, the run ends in
   INCOMPLETE. C8 finds nearly all code that makes Godot's names; the head of `tools/godot_names.py` says what it
   cannot see.
 - **C14** counts calls, not money or time, also those that failed or were refused. It stops the builder and nobody

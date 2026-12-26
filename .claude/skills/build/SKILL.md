@@ -8,7 +8,7 @@ Run this from beginning to end without asking the person between the steps: they
 
 `<game>` is the game's own folder, such as `games/<slug>`; ticket and copy commands take that one. `<copy>` is the same game in the ticket's copy, which step 2 prints.
 
-When an agent could write no file at all, and no line with `BLOCKED` says why: tell the person that `auto mode on` or `accept edits on` has to stand at the bottom of their window (Shift and Tab together change it), and begin the step again.
+When an agent could write no file at all, and no line with `BLOCKED` says why: tell the person that `auto mode on` or `accept edits on` has to stand at the bottom of their window (Shift and Tab together change it; in the app it is "Auto" or "Accept edits", under the box they type in), and begin the step again.
 
 ## Which tickets
 - `python tools/ticket.py list --project-dir <game>` shows them. No ticket named means every ticket in `ready`, and before them those that an earlier run has left in `building`, `review` or `qa`; when there are none of these, every one in `backlog`. The list does not show the kind, the ticket's file does.
@@ -31,7 +31,7 @@ When a tool refuses because something is not committed: commit what the studio i
 Hand each agent `<game>`, `<copy>`, the ticket's id and what you want from it now; for a bug also the path of its bundle in `<game>`; in a later round the exact output that sent the work back; never what another agent thinks of its own work.
 When it has ended, go by what is there, not only by its answer: `python tools/worktree.py list --project-dir <game>` shows the ticket's stage and whether all in its copy is saved.
 
-1. The ticket is in `ready` and committed, and `GODOT_BIN` is set: without Godot the checks end in `RESULT: INCOMPLETE`, and no ticket gets through. If it is not set, stop and tell the person what is missing (README.md says how).
+1. The ticket is in `ready` and committed, and Godot is there (the first lines of this session say it, and `python tools/setup_computer.py`): without Godot the checks end in `RESULT: INCOMPLETE`, and no ticket gets through. If it is missing, tell the person what that tool says, and get it with their yes.
 2. The copy: `python tools/worktree.py create --project-dir <game> T-0001`, then `python tools/ticket.py move --project-dir <game> T-0001 building`.
 3. The tests: the `qa` agent writes them ("Before the builder" in its file). When it says that the game does this already, or that a criterion cannot be understood: the `tech-lead` agent with QA's words, then this step again.
 4. The code: the `builder` agent. Tell it which tests fail now, and every name QA's tests ask for. Only recorded games that end differently because the ticket changes the rules may still be red then: QA judges them in step 6.

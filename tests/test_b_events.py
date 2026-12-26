@@ -633,6 +633,24 @@ class TestWithGit(EnvCase):
             self.assertEqual(self.git("check-ignore", "-q", path, fine=False).returncode, ignored, path)
         self.assertIn("merge: union", self.git("check-attr", "merge", "--", "log/events.jsonl").stdout)
 
+    def test_two_studios_write_into_the_playbook_and_git_asks_nobody(self):
+        """Each puts what it has learned at the top. A line with which both new entries end is there only once after that: git takes it for
+        the same one. test_n_documents.py finds such an entry by its form."""
+        def write(*lessons):
+            (self.here / "PLAYBOOK.md").write_text("## Entries\n\n" + "\n\n".join(lessons) + "\n", encoding="utf-8", newline="\n")
+            self.commit("a lesson")
+        form = "### 2026-12-26 %s\n- Project / ticket: studio, none\n- What happened: %s\n- Control(s) affected: %s"
+        old, ours, theirs = (form % (name, name, control) for name, control in (("old", "C1"), ("ours", "C8"), ("theirs", "C19")))
+        write(old)
+        self.git("switch", "-q", "-c", "theirs")
+        write(theirs, old)
+        self.git("switch", "-q", "main")
+        write(ours, old)
+        self.git("merge", "-q", "--no-edit", "theirs")
+        there = (self.here / "PLAYBOOK.md").read_text(encoding="utf-8")
+        self.assertEqual([there.count(lesson) for lesson in (old, ours, theirs)], [1, 1, 1], there)
+        self.assertEqual(there.count("### "), 3)
+
 
 class TestOnlyThePerson(EnvCase):
     """Only the person decides at a gate (C19), and the tool holds that too."""

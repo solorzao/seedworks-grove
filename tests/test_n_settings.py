@@ -80,7 +80,8 @@ RECORD = "emit_event.py"  # writes down what happened, and never stops anything
 FACTS = "session_facts.py"  # tells Claude at the start where it is, later what the person has decided, and never stops anything either
 COMMAND = re.compile(r'cd "\$\{CLAUDE_PROJECT_DIR\}"; python hooks/([a-z_]+\.py)(; exit 0)?')
 # These write wherever --out says, and are for somebody who looks around once.
-ASKED_ABOUT = ("tools/demo_studio.py",)
+# The second one fetches a program, or says which one is started as Godot from then on.
+ASKED_ABOUT = ("tools/demo_studio.py", "tools/setup_computer.py --godot")
 
 
 def no_double_keys(pairs):
@@ -166,20 +167,32 @@ class HookSettingsTests(unittest.TestCase):
 class FactsTests(Base):
     """A command that looks at a variable makes Claude Code ask the person first, so a session is told these at its start."""
 
-    def told(self, **env):
-        kept = {key: value for key, value in self.env.items() if key not in ("CLAUDE_CODE_REMOTE", "GODOT_BIN")}
-        r = subprocess.run([sys.executable, str(REPO / "hooks" / FACTS)], input=b"{}", capture_output=True, env=dict(kept, **env))
+    def told(self, cwd=None, **env):
+        kept = {key: value for key, value in self.env.items() if key not in ("CLAUDE_CODE_REMOTE", "STUDIO_ROOT")}
+        r = subprocess.run([sys.executable, str(REPO / "hooks" / FACTS)], input=json.dumps({"cwd": cwd} if cwd else {}).encode(),
+                           capture_output=True, env={**kept, "GODOT_BIN": "none", **env})
         self.assertEqual((r.returncode, r.stderr), (0, b""))
         return r.stdout.decode("utf-8").splitlines()
 
     def test_where_it_runs_and_what_is_there(self):
         self.assertIn("does not run in the cloud", self.told()[0])
         self.assertIn("runs in the cloud (CLAUDE_CODE_REMOTE is true)", self.told(CLAUDE_CODE_REMOTE="true")[0])
-        self.assertIn("GODOT_BIN is not set", self.told()[1])
-        self.assertEqual(self.told(GODOT_BIN=sys.executable)[1], "GODOT_BIN is %s." % sys.executable)
-        self.assertIn("and there is no such file", self.told(GODOT_BIN=str(self.tmp / "Gödot"))[1])
+        self.assertEqual(self.told(GODOT_BIN=sys.executable)[1], "Godot is %s." % sys.executable)
+        self.assertRegex(self.told(GODOT_BIN=str(self.tmp / "Gödot"))[1], "^Godot is not at .*Gödot, .*`python tools/setup_computer.py`")
         nothing = self.told(PATH=str(self.tmp))
-        self.assertEqual((len(nothing), "There is no `dotnet` here" in nothing[-1]), (3, True))
+        self.assertEqual(len(nothing), 3)
+        for line, begins in zip(nothing[1:], ("Godot is not here", "There is no `dotnet` here")):
+            self.assertRegex(line, "^%s, .*`python tools/setup_computer.py`" % begins)
+
+    def test_a_second_folder_of_claude_codes_is_named_first(self):
+        """The hook runs in the studio's own folder then, and only what it is handed says where the session works (C12)."""
+        (self.root / "studio.json").touch()
+        second = self.root / ".claude" / "worktrees" / "calm-otter"
+        second.mkdir(parents=True)
+        (second / "studio.json").touch()
+        first, *others = self.told(str(second))
+        self.assertRegex(first, "^Say this to the person before anything else: .* Worktree off[.]$")
+        self.assertEqual(others, self.told(str(self.root)))
 
     @unittest.skipUnless(shutil.which("git"), "git is not installed")
     def test_what_the_person_decided_reaches_the_conversation_until_a_commit_holds_it(self):
@@ -265,7 +278,7 @@ class SlashTests(unittest.TestCase):
 class AllowListTests(unittest.TestCase):
     """What runs without a question: the studio's own tools, dotnet's builds and runs, what reads git, and a commit."""
     OTHERS = ("dotnet build", "dotnet run --project", "git ls-tree", "git add", "git commit")
-    AS_IT_STANDS = "python -m unittest discover -s tests"  # and nothing behind it
+    AS_IT_STANDS = ("python -m unittest discover -s tests", "python tools/setup_computer.py")  # and nothing behind it
 
     def programs(self):
         """The studio's programs that are started from the command line, such as tools/ticket.py. A single file of tests is none."""
@@ -278,8 +291,8 @@ class AllowListTests(unittest.TestCase):
                 found = re.fullmatch(r"(?:%s)\(([^*]+)( \*)?\)" % "|".join(SHELLS), rule)
                 self.assertTrue(found, "no * but the last sign, or it stands for more than anybody meant")
                 command = found.group(1)
-                self.assertEqual(found.group(2) is None, command == self.AS_IT_STANDS)
-                if command not in self.OTHERS + (self.AS_IT_STANDS,):
+                self.assertEqual(found.group(2) is None, command in self.AS_IT_STANDS)
+                if command not in self.OTHERS + self.AS_IT_STANDS[:1]:
                     file = re.fullmatch(r"python ((?:tools|dashboard|tests)/[a-z_]+\.py)", command)
                     self.assertTrue(file, "not one of the studio's own programs")
                     self.assertTrue((REPO / file.group(1)).exists(), "there is no such program")

@@ -4,7 +4,7 @@ Controls: C25 (a request may only choose a technique that the catalog lists and 
 The rules for any topic file are tested in tests/test_e_requests.py, with topics made up for it. Here
 the real files are read. Needs no dotnet. The names of the engine are looked up in a file that lies
 beside Godot, and Godot is started once to say what its classes are like before anybody sets anything;
-those tests are skipped when GODOT_BIN is not set.
+those tests are skipped when there is no Godot here.
 """
 import json
 import os
@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import catalog_schema  # noqa: E402
 import godot_run  # noqa: E402
 import project_facts  # noqa: E402
+from studio_case import GODOT  # noqa: E402
 
 FACTS = {"engine": "godot", "editor_version": "4.8.0", "renderer": "forward_plus", "has_scene_objects": False}
 # Every fact that project_facts.gather() gives, and what it can say.
@@ -216,7 +217,7 @@ class CatalogContentTests(unittest.TestCase):
                             self.assertRegex(str(value), "^(?:%s)$" % POSSIBLE[fact])
 
 
-@unittest.skipUnless(os.environ.get("GODOT_BIN"), "GODOT_BIN is not set")
+@unittest.skipUnless(GODOT, "there is no Godot here")
 class EngineTests(unittest.TestCase):
     """What the texts say, against Godot itself."""
 
@@ -236,7 +237,7 @@ class EngineTests(unittest.TestCase):
             "\tout.store_string(JSON.stringify([parents, first]))\n\tout.close()\n\tquit()\n" % json.dumps(asked), encoding="utf-8")
         data = str(folder / "data")  # what Godot keeps for a player goes there and not into the person's own folder
         with mock.patch.dict(os.environ, XDG_DATA_HOME=data, APPDATA=data):
-            ran = godot_run.windowless(os.environ["GODOT_BIN"], folder, "--script", "res://say.gd", timeout=60, log=folder / "log")
+            ran = godot_run.windowless(GODOT, folder, "--script", "res://say.gd", timeout=60, log=folder / "log")
         if not (folder / "said").is_file():
             raise AssertionError(ran.out + ran.err)
         cls.parents, cls.first = json.loads((folder / "said").read_text(encoding="utf-8"))
@@ -254,7 +255,10 @@ class EngineTests(unittest.TestCase):
         one that this class takes after; or it belongs to a script of the template. At the beginning of a sentence it may be an
         ordinary word. In the texts that a builder goes by, that has to be one that the catalog has in small letters too.
         """
-        api = Path(os.environ["GODOT_BIN"]).resolve().parent / "GodotSharp" / "Api" / "Debug" / "GodotSharp.xml"
+        beside = Path(GODOT).resolve().parent
+        if beside.name == "MacOS":  # on a Mac Godot is an app: a folder that keeps the program and everything else apart
+            beside = beside.parent / "Resources"
+        api = beside / "GodotSharp" / "Api" / "Debug" / "GodotSharp.xml"
         has = {}  # class: its members, and the values of its enums
         for name in re.findall(r'<member name="[TPMEF]:Godot\.([\w.]+)', api.read_text(encoding="utf-8")):
             of, *inner = name.split(".")

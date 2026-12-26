@@ -61,6 +61,7 @@ was written and tested for C# 9.
 | `tests/side_by_side.py`, `.github/workflows/windows.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on two Windows machines, which share the tests, after a push to `main` that changes more than words, with every check of the template. That uses minutes of the owner's GitHub account, to which the owner said yes on 2026-12-25. On that day one run took 37 minutes of both machines together: $0.37 by GitHub's price list, of the $12 that a free account has each month. |
 | `docs/layout.md` | part of `PLAN.md` | Every folder, event, stage and environment variable. A test compares its names, lists and commands with the code. |
 | `CLAUDE.md` | none | What the conversation with the person has to know. |
+| `tools/setup_computer.py`, `AGENTS.md` | none | One line gets the studio running: it says what this computer lacks and how to get it, and fetches Godot, which no other program has to be told of. An agent that was given the address of the repository can do it alone. |
 | `tools/cloud_setup.sh` | none | Gives a computer in the cloud .NET and Godot. |
 | `.gdignore` in `SimTests/`, `tests/`, `docs/`, `bugs/` and the other folders that are not the game | none | Empty files. They keep Godot out. |
 
@@ -118,11 +119,11 @@ Moving to another version means: change it
 - in `studio.json`, and in `GODOT_VERSION` of `tools/new_game.py`,
 - in the three files of `templates/godot-game` that C7 compares: `game.json`, `Game.csproj` and
   `project.godot`. Only Godot writes the last one (C24),
-- in `.github/workflows/windows.yml` and `tools/cloud_setup.sh`: the name of the download, and its checksum,
+- in `tools/setup_computer.py` and `tools/cloud_setup.sh`: the version, the names of the downloads and their checksums,
 - in the texts for people and agents: `README.md`, `CLAUDE.md` and the template's own `README.md`.
 
-Then set `GODOT_BIN` to the new one and run every check of the template with `--godot`, and every test
-(`python tests/side_by_side.py`).
+Then get the new one (`python tools/setup_computer.py --godot`) and run every check of the template with `--godot`, and
+every test (`python tests/side_by_side.py`).
 
 On 2026-12-25 Godot 4.8.0 was started 120 times on Linux and 40 times on a Windows machine of GitHub's (Windows
 Server 2025, of the same generation as Windows 11, which both open reports below name): the boot test, a long run

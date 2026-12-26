@@ -31,11 +31,14 @@ def facts(cwd):
     yield ("This session runs in the cloud (CLAUDE_CODE_REMOTE is true): there is no screen, the person cannot open a file "
            "here, and what is not pushed is lost with this computer." if cloud else
            "This session does not run in the cloud (CLAUDE_CODE_REMOTE is not set): it is a computer the person has at hand.")
-    godot = os.environ.get("GODOT_BIN")
-    yield ("GODOT_BIN is not set, so no check can start a game in Godot. README.md says how to set it." if not godot else
-           "GODOT_BIN is %s%s." % (godot, "" if os.path.isfile(godot) else ", and there is no such file. README.md says how to set it"))
+    godot = factory_common.godot_bin()
+    if godot and os.path.isfile(godot):
+        yield "Godot is %s." % godot
+    else:
+        yield "Godot is %s, so no check can start a game in it. `python tools/setup_computer.py` says how to get it." % (
+            "not at %s" % godot if godot else "not here")
     if not shutil.which("dotnet"):
-        yield "There is no `dotnet` here, so no game can be built or tested. README.md says how to get it."
+        yield "There is no `dotnet` here, so no game can be built or tested. `python tools/setup_computer.py` says how to get it."
 
 
 def decided():

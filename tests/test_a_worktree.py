@@ -20,7 +20,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from studio_case import REPO, Base
+from studio_case import GODOT, REPO, Base
 
 import factory_common as fc
 import experiment_schema
@@ -1093,12 +1093,12 @@ class LandTests(Repos):
 
     def test_without_godot_somebody_has_to_say_so(self):
         self.built("T-0001")
-        self.no("land", "T-0001", "--without-godot", says="GODOT_BIN is set")
-        with mock.patch.dict(os.environ, {"GODOT_BIN": str(self.tmp / "no godot")}):
-            self.no("land", "T-0001", says="T-0001 has not landed: ")
-        with mock.patch.dict(os.environ):
-            del os.environ["GODOT_BIN"]
-            self.no("land", "T-0001", says=("GODOT_BIN is not set", "was not started in Godot", "--without-godot"))
+        self.no("land", "T-0001", "--without-godot", says="T-0001 has not landed: Godot is here")
+        with mock.patch.dict(os.environ, GODOT_BIN=str(self.tmp / "no godot")):
+            self.no("land", "T-0001", says=("T-0001 has not landed: Godot is not where it should be", "`python tools/setup_computer.py`"))
+        with mock.patch.dict(os.environ, GODOT_BIN="none"):
+            self.no("land", "T-0001", says=("there is no Godot on this computer yet", "`python tools/setup_computer.py`",
+                                            "the game was not started in it", "--without-godot"))
             self.assertEqual(self.seen(), [])
             self.assertIn("It was not started in Godot.", self.yes("land", "T-0001", "--without-godot"))
         self.assertEqual(len(self.seen()[0]["argv"]), 1)
@@ -2185,7 +2185,7 @@ class WordTests(unittest.TestCase):
 @unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed, so the checks of the studio cannot run")
 class RealCheckTests(Repos):
     def test_a_ticket_lands_with_the_studios_own_checks(self):
-        """The template as a game, the checks as they are, and Godot when GODOT_BIN names it."""
+        """The template as a game, the checks as they are, and Godot when it is here."""
         remove_tree(self.game)
         shutil.copytree(REPO / "templates" / "godot-game", self.game, ignore=shutil.ignore_patterns("bin", "obj", ".godot", ".studio"))
         game = json.loads((self.game / "game.json").read_text(encoding="utf-8"))
@@ -2193,13 +2193,11 @@ class RealCheckTests(Repos):
         shutil.copy(REPO / "studio.json", self.root / "studio.json")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "The template")
-        os.environ.pop("GODOT_BIN")
-        if self._saved.get("GODOT_BIN"):
-            os.environ["GODOT_BIN"] = self._saved["GODOT_BIN"]
+        os.environ["GODOT_BIN"] = GODOT or "none"
         self.yes("create", "T-0001")
         copy = self.copy_of("T-0001")
         view = (copy / "Assets" / "Game" / "PongView.cs").read_text(encoding="utf-8")
-        without = [] if "GODOT_BIN" in os.environ else ["--without-godot"]
+        without = [] if GODOT else ["--without-godot"]
         with mock.patch.object(worktree, "CHECKS", REPO / "tools" / "checks.py"):
             self.built("T-0001", {"Assets/Sim/Wrong.cs": "namespace Game.Sim { public static class Wrong { public static float Half = 0.5f; } }\n"})
             said = self.no("land", "T-0001", *without, says=("RESULT: FAIL", "not all checks pass"))

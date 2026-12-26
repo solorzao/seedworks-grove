@@ -3,7 +3,7 @@
 MARKS below is a file of small methods, each called Good... or Bad... by whether it makes a name. BuiltTests puts it into a
 copy of the template, builds that once, and compares what is found with the marks, in both directions. It also runs these
 methods in the real Godot and counts the names that they make, which proves the marks. BuiltTests is skipped when dotnet is
-not installed, and the part with Godot when GODOT_BIN is not set. All other classes need neither.
+not installed, and the part with Godot when there is no Godot here. All other classes need neither.
 """
 import json
 import os
@@ -23,9 +23,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 import checks  # noqa: E402
 import godot_names  # noqa: E402
 import godot_run  # noqa: E402
+from studio_case import GODOT  # noqa: E402
 
 DOTNET = shutil.which("dotnet")
-GODOT = os.environ.get("GODOT_BIN")
 KEPT = 'Keep it in a "static readonly StringName" field.'
 
 
@@ -811,7 +811,7 @@ class BuiltTests(TempFolder):
                       "Godot makes a new name for Exported.Path in each node.", "Kinds.Loose can be given another name"):
             self.assertIn(words, said)
 
-    @unittest.skipUnless(GODOT, "GODOT_BIN is not set")
+    @unittest.skipUnless(GODOT, "there is no Godot here")
     def test_the_marks_are_true_in_the_real_engine(self):
         ran = godot_run.windowless(GODOT, self.game, "--script", "res://Assets/Tests/CountNames.cs", timeout=120, log=self.tmp / "godot.log")
         self.assertIsNone(godot_run.verdict(ran, "counting"), ran.out[-2000:])

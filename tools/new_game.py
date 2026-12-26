@@ -40,7 +40,7 @@ and it needs a repository of its own, with a .gitattributes of its own. Neither 
 are printed at the end (worktree.py needs a commit).
 
 The title of the window stands in project.godot, and only Godot writes that file (C24). So the last step has Godot do it
-(godot_run.setup, a few seconds). When GODOT_BIN is not set, or it fails, the game is made all the same, and the last
+(godot_run.setup, a few seconds). When there is no Godot here, or it fails, the game is made all the same, and the last
 lines say what is still to do: C7 fails until then.
 """
 import argparse
@@ -442,7 +442,7 @@ def main(argv=None):
         return 1
     target, root = scaffold(a.slug, a.title, a.dest), fc.studio_root()
     print("Created %s" % target)
-    if os.environ.get("GODOT_BIN"):
+    if fc.godot_bin():
         print("Godot is writing the title \"%s\" into project.godot. This takes a few seconds." % a.title, flush=True)
     undone = _title_undone(target)
     listed = _listed(target, root)

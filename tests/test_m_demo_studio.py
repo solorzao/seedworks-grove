@@ -4,6 +4,8 @@ import datetime
 import io
 import json
 import os
+import shlex
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -46,12 +48,7 @@ class TestDemoStudio(unittest.TestCase):
             return studio_view.build()
 
     def test_the_full_studio_shows_every_state(self):
-        said = self.make()
-        self.assertIn("server.py\" --port %d" % demo_studio.PORT, said)
-        self.assertNotEqual(demo_studio.PORT, 8788, "8788 is the real dashboard's")
-        root = self.tmp / "demo"  # without these three settings the server would show the real studio, and decide there
-        self.assertIn('$env:STUDIO_ROOT = "%s"; $env:STUDIO_EVENTS = "%s"; $env:STUDIO_TRACE = "%s"\n'
-                      % (root, root / "log" / "events.jsonl", root / ".studio" / "trace.jsonl"), said)
+        self.assertIn(str(self.tmp / "demo" / ".studio" / "trace.jsonl"), self.make())
         got = self.look()
         self.assertEqual(got["studio"]["problems"], [])
         self.assertEqual([(g["slug"], g["stage_now"], g["waiting"]) for g in got["games"]],
@@ -73,6 +70,29 @@ class TestDemoStudio(unittest.TestCase):
                          ["building", "building", "qa"])
         self.assertEqual(game["checks"]["bugs"], 1)
         self.assertTrue(got["game"]["lantern-maze"]["map"]["problems"])
+
+    def test_what_it_prints_starts_the_page_on_it(self):
+        """Without these three settings the server would show the real studio, and decide there. PowerShell takes them on a line of their
+        own. In sh they stand before the program, and the folder may be called whatever a folder can be called."""
+        self.assertNotEqual(demo_studio.PORT, 8788, "8788 is the real dashboard's")
+        server, said = REPO / "dashboard" / "server.py", {}
+        for name, folder in (("nt", "my games"), ("posix", "Ada's $HOME games")):
+            root = self.tmp / folder / "demo"
+            where = {"STUDIO_ROOT": root, "STUDIO_EVENTS": root / "log" / "events.jsonl", "STUDIO_TRACE": root / ".studio" / "trace.jsonl"}
+            out = io.StringIO()
+            with mock.patch.object(demo_studio, "make", return_value=tuple(where.values())[1:]), mock.patch.object(os, "name", name), \
+                    contextlib.redirect_stdout(out):
+                demo_studio.main(["--out", str(root)])
+            said[name] = out.getvalue().split("\n")[1:]
+            self.assertEqual("PowerShell" in said[name][0], name == "nt")
+            if name == "nt":
+                self.assertEqual(said[name][1:], ["  " + "; ".join('$env:%s = "%s"' % pair for pair in where.items()),
+                                                  '  python "%s" --port %d' % (server, demo_studio.PORT), ""])
+        line, start = said["posix"][1], "python %s --port %d" % (shlex.quote(str(server)), demo_studio.PORT)
+        self.assertTrue(line.endswith(" " + start), line)
+        if os.name != "nt":
+            ran = subprocess.run(["sh", "-c", line.replace(start, "env")], capture_output=True, encoding="utf-8", check=True)
+            self.assertLessEqual({"%s=%s" % pair for pair in where.items()}, set(ran.stdout.split("\n")))
 
     def test_the_two_logs_are_in_order_and_end_now(self):
         now = datetime.datetime(2026, 1, 3, 12, tzinfo=datetime.timezone.utc)

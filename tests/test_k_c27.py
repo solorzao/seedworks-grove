@@ -1348,8 +1348,7 @@ class TuningAwareChecksTests(GameCase):
 
     def test_skipped_godot_tier_still_says_game_tuning(self):
         self.tuning(WINNER)
-        with mock.patch.dict(os.environ):
-            os.environ.pop("GODOT_BIN", None)
+        with mock.patch.dict(os.environ, GODOT_BIN="none"):
             status, detail = checks.check_c8(stub_runner(self.game), True)
         self.assertEqual(status, "skipped")
         self.assertIn("smoke 600 ticks ok (game tuning). Godot tier skipped", detail)
@@ -1552,8 +1551,7 @@ class TemplateCopyCase(unittest.TestCase):
         shutil.copytree(TEMPLATE, self.game, ignore=shutil.ignore_patterns("bin", "obj", ".godot", ".studio"))
         self.events = self.tmp / "events.jsonl"
         self.env = dict(os.environ, STUDIO_ROOT=str(self.tmp), STUDIO_EVENTS=str(self.events),
-                        DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1")
-        self.env.pop("GODOT_BIN", None)
+                        DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1", GODOT_BIN="none")
 
     def run_checks(self, *extra, env=None):
         return subprocess.run([sys.executable, str(CHECKS), str(self.game), *extra], env=env or self.env,

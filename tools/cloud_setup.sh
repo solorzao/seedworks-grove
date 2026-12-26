@@ -18,4 +18,6 @@ if [ ! -d "/opt/godot/$name" ]; then
   fi
   rm -f "$zip"
 fi
+program=$name/Godot_v4.8-stable_mono_linux.x86_64
+[ -f "/opt/godot/$program" ] && echo "$program" > /opt/godot/godot.txt  # here the studio's tools look for it
 exit 0

@@ -3,9 +3,7 @@
 Controls: C25 (a technique's required facts are read from the project), C7 (game.json may
 not contradict the project).
 Every test works on a temp COPY of templates/godot-game or on files of its own in a temp folder,
-so the template is not touched. Needs no dotnet. Two tests ask Godot itself: whether it reads a
-project.godot the same way, and which place of a setting it goes by. They are skipped when GODOT_BIN
-is not set.
+so the template is not touched. Needs neither dotnet nor Godot.
 """
 import contextlib
 import io

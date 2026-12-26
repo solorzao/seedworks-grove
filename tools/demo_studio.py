@@ -7,7 +7,7 @@ Principle: P5 (everything leaves evidence) as demo data.
   python tools/demo_studio.py --out C:/temp/demo --empty      a studio with no games
   python tools/demo_studio.py --out C:/temp/demo --hostile    and one game full of awkward text
 
-It prints the two lines that start the dashboard on it, on a port of its own (PORT), so a real
+It prints what starts the dashboard on it, on a port of its own (PORT), so a real
 dashboard that is open on 8788 is never taken for the pretend one. The games:
 
   block-drop    half way: marks on the map, a request in every status, tickets in every
@@ -37,6 +37,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 from pathlib import Path
@@ -333,9 +334,16 @@ def main(argv=None):
         ap.error("--empty and --hostile do not go together")
     log, trace = make(a.out, a.empty, a.hostile)
     print("Made a demo studio in %s" % log.parent.parent)
-    print("Look at it (PowerShell; a new window, so that nothing else uses these three settings):")
-    print("  $env:STUDIO_ROOT = \"%s\"; $env:STUDIO_EVENTS = \"%s\"; $env:STUDIO_TRACE = \"%s\"" % (log.parent.parent, log, trace))
-    print("  python \"%s\" --port %d" % (REPO / "dashboard" / "server.py", PORT))
+    where = (("STUDIO_ROOT", log.parent.parent), ("STUDIO_EVENTS", log), ("STUDIO_TRACE", trace))
+    server = REPO / "dashboard" / "server.py"
+    if os.name == "nt":
+        print("Look at it (PowerShell; a new window, so that nothing else uses these three settings):")
+        print("  " + "; ".join("$env:%s = \"%s\"" % pair for pair in where))
+        print("  python \"%s\" --port %d" % (server, PORT))
+    else:
+        print("Look at it:")
+        print("  " + " ".join("%s=%s" % (name, shlex.quote(str(path))) for name, path in where)
+              + " python %s --port %d" % (shlex.quote(str(server)), PORT))
     return 0
 
 

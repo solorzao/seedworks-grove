@@ -82,7 +82,7 @@ In the studio's folder:
 
 ```powershell
 python tools/checks.py <this game dir>            # C7 static gate, C8 boot smoke, C9 determinism, C25 request contract, C27 experiment contract, C28 map contract
-python tools/checks.py <this game dir> --godot    # also starts the game in Godot and runs the boot test (needs GODOT_BIN)
+python tools/checks.py <this game dir> --godot    # also starts the game in Godot and runs the boot test
 ```
 
 In this game's folder:
@@ -93,13 +93,13 @@ dotnet run --project SimTests -- --smoke --ticks=600
 dotnet run --project SimTests -- --replay=tests/tapes/sample.json
 ```
 
-`GODOT_BIN` is the path to Godot's .NET build; on Windows the file whose name ends in `_console.exe`. The Godot tier
+The tools find Godot by themselves; `python tools/setup_computer.py` in the studio's folder says how to get it. The Godot tier
 passes only if the results file of the boot test shows that tests ran and every one passed, and Godot printed no error
 (`godot 4.8.0: 15/15 boot tests`). Before that it looks whether the files that only Godot writes are all there and were
 written by it (see "Written by Godot"). `SimTests` with an empty test list exits non-zero, and a run that ends without
 saying how many tests passed is a fail. The checks build `SimTests` anew each time and from
 `SimTests/SimTests.csproj` alone: a `Directory.Build.props`, an `.editorconfig` or the like beside it is not read. A
-check that could not run (no `dotnet`, or `--godot` without `GODOT_BIN`) is reported as SKIPPED and the last line is
+check that could not run (no `dotnet`, or `--godot` without Godot) is reported as SKIPPED and the last line is
 `RESULT: INCOMPLETE (skipped: ...)` with exit code 1, never `RESULT: PASS`. Add `--allow-skips` to get exit code 0 for
 an incomplete run; the line still says INCOMPLETE.
 

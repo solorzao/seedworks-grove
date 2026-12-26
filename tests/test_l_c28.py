@@ -489,8 +489,7 @@ class TemplateCopyCase(unittest.TestCase):
         shutil.copytree(TEMPLATE, self.game, ignore=shutil.ignore_patterns("bin", "obj"))
         self.events = self.tmp / "events.jsonl"
         self.env = dict(os.environ, STUDIO_ROOT=str(self.tmp), STUDIO_EVENTS=str(self.events),
-                        DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1")
-        self.env.pop("GODOT_BIN", None)
+                        DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1", GODOT_BIN="none")
 
     def run_checks(self, *extra, env=None):
         return subprocess.run([sys.executable, str(CHECKS), str(self.game), *extra], env=env or self.env,

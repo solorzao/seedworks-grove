@@ -2,7 +2,7 @@
 and the Godot files of the template.
 
 Everything but the last class runs without Godot. GodotRunTests breaks a copy of the template on purpose, one way at a
-time, and starts it in the real engine; it is skipped when GODOT_BIN is not set or dotnet is not installed.
+time, and starts it in the real engine; it is skipped when there is no Godot here or dotnet is not installed.
 """
 import contextlib
 import hashlib
@@ -29,6 +29,7 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "hooks")]
 import checks  # noqa: E402
 import godot_run  # noqa: E402
 import protect_tests  # noqa: E402  (not a test: the hook that keeps everybody but Godot away from its files)
+from studio_case import GODOT  # noqa: E402
 
 HEADER = "Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org\n\n"
 
@@ -69,6 +70,7 @@ class ErrorsTests(unittest.TestCase):
 
     def test_a_warning_does_not(self):
         self.assertEqual(godot_run.errors(ran(err="WARNING: pushed warning\n     at: void Game.Runtime.Boot._Ready()\n\n")), [])
+        self.assertEqual(godot_run.errors(ran(err="MESA-INTEL: warning: Haswell Vulkan support is incomplete\nMESA: error: no\n")), ["MESA: error: no"])
 
     def test_what_a_computer_lacks_is_no_error_when_godot_goes_on_without_it(self):
         """GitHub's Windows machine has no Vulkan. The game was drawn all the same, and `play` said that something was wrong."""
@@ -79,7 +81,9 @@ class ErrorsTests(unittest.TestCase):
         sound = ("ALSA lib confmisc.c:855:(parse_card) cannot find card '0'\n"
                  "ERROR: Condition \"status < 0\" is true. Returning: ERR_CANT_OPEN\n   at: init_output_device (drivers/alsa/audio_driver_alsa.cpp:97)\n")
         silent = "WARNING: All audio drivers failed, falling back to the dummy driver.\n     at: initialize (servers/audio/audio_driver.cpp:244)\n"
-        for lacks, instead in ((vulkan, drawn), (sound, silent), (vulkan + drawn + sound, silent)):
+        x11 = "ERROR: X11 Display is not available\n   at: DisplayServerX11 (platform/linuxbsd/x11/display_server_x11.cpp:7005)\n"  # but Wayland is
+        wayland = "WARNING: Display driver x11 failed, falling back to wayland.\n     at: create (servers/display/display_server.cpp:1)\n"
+        for lacks, instead in ((vulkan, drawn), (sound, silent), (vulkan + drawn + sound, silent), (x11, wayland)):
             for stream in ("out", "err"):
                 with self.subTest(instead, stream=stream):
                     self.assertEqual(godot_run.errors(ran(**{stream: lacks + instead})), [])
@@ -88,6 +92,17 @@ class ErrorsTests(unittest.TestCase):
         said = []
         godot_run._another_way(ran(out=HEADER + vulkan + drawn, err=sound + silent), said.append)
         self.assertEqual([line.split("says: ")[1][:20] for line in said], ["Your video card driv", "All audio drivers fa"])
+
+    def test_what_macos_says_of_every_window_is_no_error(self):
+        """And nothing else is taken for it: a game that broke would pass for a sound one."""
+        mac = "2026-12-26 03:00:00.123 Godot[812:9034] "
+        its_own = "+[IMKClient subclass]: chose IMKClient_Modern"
+        for line, counts in ((mac + its_own, False), (mac + "+[IMKInputSession subclass]: chose IMKInputSession_Modern", False),
+                             (mac + "error messaging the mach port for IMKCFRunLoopWakeUpReliable", False),
+                             ("ERROR: " + mac + its_own, True), (mac + its_own + ": it failed", True), (its_own, True),
+                             (mac + "-[IMKClient subclass]: unrecognized selector", True), (mac + "Metal: out of memory", True)):
+            with self.subTest(line):
+                self.assertEqual(godot_run.errors(ran(err=line + "\nERROR: boom\n")), [line] * counts + ["ERROR: boom"])
 
     def test_of_an_endless_output_the_beginning_and_the_end_are_shown(self):
         self.assertEqual(godot_run._shortened("one\ntwo"), "one\ntwo")
@@ -120,6 +135,22 @@ class VerdictTests(unittest.TestCase):
         # Godot always says its name first. When that did not come through, no error could have either.
         for out in ("", "something else\n"):
             self.assertIn("nothing is proven", godot_run.verdict(ran(out=out), "the import"))
+
+
+class BuildTests(unittest.TestCase):
+    """What is said of a build that failed. The texts are what .NET 10 printed."""
+
+    def test_without_the_internet_it_says_what_the_first_build_needs(self):
+        """It said that an SDK could not be resolved, and nobody took that for a missing connection. A mistake in the game is none."""
+        for said, fetches in (('Game.csproj : error : Could not resolve SDK "Godot.NET.Sdk". Exactly one of the probing messages below', True),
+                              ("Game.csproj : error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json", True),
+                              ("World.cs(7,5): error CS1002: ; expected", False)):
+            printed = "%s [%s]\n" % (said, TEMPLATE / "Game.csproj")
+            with self.subTest(said), mock.patch.object(shutil, "which", return_value="dotnet"), \
+                    mock.patch.object(godot_run, "run", return_value=ran(1, out=printed * 2)):
+                told = godot_run.build(TEMPLATE)
+            self.assertTrue(told.startswith("the game does not build: " + said), told)
+            self.assertEqual("from nuget.org. It needs the internet, and an agent's sandbox may keep it off" in told, fetches)
 
 
 class RunTests(TempFolder):
@@ -783,8 +814,8 @@ class GodotWritesTests(TempFolder):
         # It would write every file in its own way, and C8 refuses them all.
         before = self.files()
         for command in (lambda: self.edit(lambda made: None), lambda: godot_run.sync(self.game), lambda: godot_run.setup(self.game)):
-            with mock.patch.object(godot_run, "version", return_value="4.9.0-dev1"), \
-                    self.assertRaisesRegex(godot_run.Problem, "^GODOT_BIN is Godot 4.9.0-dev1, the game is made with 4.8.0$"):
+            with mock.patch.object(godot_run, "version", return_value="4.9.0-dev1"), self.assertRaisesRegex(
+                    godot_run.Problem, "^Godot 4.9.0-dev1 is here, and the game is made with 4.8.0.*`python tools/setup_computer.py`"):
                 command()
         self.assertEqual((self.did, self.files()), ([], before))
         self.write("game.json", "{")
@@ -1333,7 +1364,9 @@ class GodotTierTests(TempFolder):
 
     def test_another_version_of_godot_is_a_fail(self):
         for found in ("4.7.2", "4.8.1", "4.8.0-rc1"):
-            self.assertEqual(self.tier(found), (False, f"GODOT_BIN is Godot {found}, the game is made with 4.8.0"))
+            ok, detail = self.tier(found)
+            self.assertFalse(ok)
+            self.assertRegex(detail, f"^Godot {found} is here, and the game is made with 4.8.0.*`python tools/setup_computer.py`")
             self.boot.assert_not_called()
 
     def test_what_went_wrong_is_passed_on(self):
@@ -1347,23 +1380,20 @@ class GodotTierTests(TempFolder):
         r = checks.Runner(self.tmp)
         r.dotnet, r.build = "dotnet", lambda: (True, "")
         r.simtests = lambda *a: subprocess.CompletedProcess(a, 0, "SMOKE OK ticks=600\n" if a else "ALL 34 TESTS PASSED\n", "")
-        with mock.patch.dict(os.environ), mock.patch.object(checks, "godot_tier", return_value=tier) as self.called:
-            os.environ.pop("GODOT_BIN", None)
-            if godot_bin:
-                os.environ["GODOT_BIN"] = str(godot_bin)
+        with mock.patch.dict(os.environ, GODOT_BIN=str(godot_bin)), mock.patch.object(checks, "godot_tier", return_value=tier) as self.called:
             return checks.check_c8(r, True)
 
     def test_without_godot_it_is_skipped_and_never_a_pass(self):
-        status, detail = self.c8(None)
+        status, detail = self.c8("none")
         self.assertEqual(status, "skipped")
-        self.assertIn("GODOT_BIN is not set", detail)
+        self.assertRegex(detail, "there is no Godot on this computer yet.*`python tools/setup_computer.py`")
         self.assertIn("all 34 tests passed", detail)
         self.called.assert_not_called()
 
     def test_a_path_that_leads_nowhere_is_a_fail(self):
         status, detail = self.c8(self.tmp / "nope")
         self.assertEqual(status, "fail")
-        self.assertIn("GODOT_BIN does not exist", detail)
+        self.assertRegex(detail, "^Godot is not where it should be: .*nope.*`python tools/setup_computer.py`")
         self.called.assert_not_called()
 
     def test_the_tier_decides(self):
@@ -1374,25 +1404,23 @@ class GodotTierTests(TempFolder):
 class CommandTests(TempFolder):
     """The command line says what is wrong in a sentence, never with a traceback."""
 
-    def command(self, *args, godot_bin=None):
-        env = {k: v for k, v in os.environ.items() if k != "GODOT_BIN"}
-        if godot_bin:
-            env["GODOT_BIN"] = str(godot_bin)
-        return subprocess.run([sys.executable, str(ROOT / "tools" / "godot_run.py"), *map(str, args)], env=env,
-                              capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+    def command(self, *args, godot_bin):
+        return subprocess.run([sys.executable, str(ROOT / "tools" / "godot_run.py"), *map(str, args)], capture_output=True,
+                              env=dict(os.environ, GODOT_BIN=str(godot_bin)), encoding="utf-8", errors="replace", timeout=60)
 
     def test_problems(self):
-        for args, godot_bin, said in ((("play", TEMPLATE), None, "GODOT_BIN is not set"),
-                                      (("setup", TEMPLATE), self.tmp / "no", "GODOT_BIN does not exist"),
-                                      (("setup", TEMPLATE), self.tmp, "GODOT_BIN names a folder"),
+        way_out = ".*`python tools/setup_computer.py`"
+        for args, godot_bin, said in ((("play", TEMPLATE), "none", "there is no Godot on this computer yet" + way_out),
+                                      (("setup", TEMPLATE), self.tmp / "no", "Godot is not where it should be: " + way_out),
+                                      (("setup", TEMPLATE), self.tmp, "this is a folder, and Godot is the program in it" + way_out),
                                       (("setup", self.tmp), sys.executable, "is not a Godot game of this studio"),
                                       (("edit", TEMPLATE, "Assets/Editor/no.gd"), sys.executable, "Assets/Editor/no.gd is not there"),
                                       (("play", TEMPLATE, "--variant", "E-0001/a"), sys.executable, "--tuning and --variant belong together"),
-                                      (("boot", TEMPLATE), None, "GODOT_BIN is not set"),
+                                      (("boot", TEMPLATE), "none", "there is no Godot on this computer yet"),
                                       (("picture", TEMPLATE, TEMPLATE / "game.json"), sys.executable, "game.json does not end in .png")):
             p = self.command(*args, godot_bin=godot_bin)
             self.assertEqual((p.returncode, p.stdout), (1, ""), args)
-            self.assertTrue(p.stderr.startswith("PROBLEM: ") and said in p.stderr and p.stderr.count("\n") == 1, p.stderr)
+            self.assertRegex(p.stderr, rf"\APROBLEM: .*{said}.*\n\Z")
 
     def main(self, *args, **functions):
         """The command line in this process, with some of the functions behind it replaced. Returns (exit code, out, err)."""
@@ -1488,10 +1516,7 @@ class TemplateTests(unittest.TestCase):
         self.assertIn('<Compile Remove="SimTests/**" />', self.read("Game.csproj"))
 
 
-REAL = os.environ.get("GODOT_BIN") and shutil.which("dotnet")
-
-
-@unittest.skipUnless(REAL, "GODOT_BIN is not set or dotnet is not installed")
+@unittest.skipUnless(GODOT and shutil.which("dotnet"), "there is no Godot here, or dotnet is not installed")
 class GodotRunTests(TempFolder):
     """The template broken on purpose, one way at a time, in the real engine. Each break must be caught, and by the
     check that is meant to catch it. Run these again whenever the version of Godot changes."""
@@ -1508,7 +1533,7 @@ class GodotRunTests(TempFolder):
         path.write_text(text.replace(old, new), encoding="utf-8")
 
     def tier(self):
-        return checks.godot_tier(checks.Runner(self.game), os.environ["GODOT_BIN"])
+        return checks.godot_tier(checks.Runner(self.game), GODOT)
 
     def caught(self, *said):
         ok, detail = self.tier()
@@ -1674,7 +1699,7 @@ class GodotRunTests(TempFolder):
         """What C8 says about the files that Godot writes."""
         with tempfile.TemporaryDirectory(dir=self.tmp) as work:
             made = Path(work) / "game"
-            return godot_run.prepare(os.environ["GODOT_BIN"], self.game, made) or godot_run.amiss(os.environ["GODOT_BIN"], self.game, made)
+            return godot_run.prepare(GODOT, self.game, made) or godot_run.amiss(GODOT, self.game, made)
 
     def test_the_edit_that_the_documentation_shows(self):
         # Both pieces in one script: a new scene that the game starts with, and a node in the scene of the template.
@@ -1959,7 +1984,7 @@ func _initialize() -> void:
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
     def test_a_picture_shows_the_game_after_so_many_ticks(self):
         made = self.tmp / "made"
-        self.assertIsNone(godot_run.prepare(os.environ["GODOT_BIN"], self.game, made))
+        self.assertIsNone(godot_run.prepare(GODOT, self.game, made))
         pictures = []
         with mock.patch.object(godot_run, "prepare", lambda godot, game, to: shutil.copytree(made, to) and None):
             for name, ticks in (("one", 60), ("the same", 60), ("later", 600)):
@@ -1973,8 +1998,8 @@ func _initialize() -> void:
     def test_the_template_passes_in_a_window_too(self):
         """checks.py has no window, and so it never sees the picture that belongs to a bug report."""
         made, results = self.tmp / "made", self.tmp / "results.json"
-        self.assertIsNone(godot_run.prepare(os.environ["GODOT_BIN"], self.game, made))
-        went = subprocess.run([shutil.which("xvfb-run"), "-a", "-s", "-screen 0 1920x1080x24", os.environ["GODOT_BIN"], "--path", str(made), "--audio-driver", "Dummy",
+        self.assertIsNone(godot_run.prepare(GODOT, self.game, made))
+        went = subprocess.run([shutil.which("xvfb-run"), "-a", "-s", "-screen 0 1920x1080x24", GODOT, "--path", str(made), "--audio-driver", "Dummy",
                                "--rendering-method", "gl_compatibility", "--script", "res://Assets/Tests/BootTest.cs", "--", "--run=1", "--results=" + str(results)],
                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
         self.assertTrue(results.is_file(), went.stdout[-2000:] + went.stderr[-2000:])

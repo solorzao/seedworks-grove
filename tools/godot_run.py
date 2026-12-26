@@ -70,8 +70,8 @@ A script may change what Godot owns (`of_godot`) and nothing else. That holds in
 computer. What it changes in the game itself is found and named, but nothing here can stop it or undo it. An edit may begin
 with a game that does not start, to mend it, but afterwards the game has to start.
 
-GODOT_BIN is the path of Godot's .NET build. On Windows take the file whose name ends in
-_console.exe: it waits for Godot and passes on what it prints.
+Which Godot: the one that tools/setup_computer.py has fetched, or the one that GODOT_BIN names (factory_common.godot_bin).
+On Windows that is the file whose name ends in _console.exe: it waits for Godot and passes on what it prints.
 
 Godot's exit code alone proves little: it is 0 when every frame threw an exception, and when a
 build did nothing. So `errors` reads what was printed. A healthy run without a window prints
@@ -117,6 +117,8 @@ WRITTEN = (".uid", ".import")  # what Godot puts beside a script and beside a pi
 # could be another one. It makes a .remap file only in an exported game, and never an .import file for any of these.
 SWAPS = (".remap", *(ending + ".import" for ending in (".cs", ".gd", ".gdshader", ".gdshaderinc", *GODOT_ENDINGS)))
 NOT_SET_UP = "the game has no project.godot yet. Run `setup` first"
+HELP = "`python tools/setup_computer.py` says how to get the right one"
+NO_GODOT = "there is no Godot on this computer yet. `python tools/setup_computer.py` says how to get it"
 SETUP = Path(__file__).resolve().parent / "godot_setup.gd"
 FILES = Path(__file__).resolve().parent / "godot_files.gd"
 LOST = "ERROR: Godot cannot load it"  # what godot_files.gd says of such a file
@@ -128,10 +130,14 @@ HEADER = re.compile(r"^Godot Engine v(\S+)", re.M)  # the first line of every st
 _VERSION = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?\.([a-z]+\d*)\.(.+)")
 _COLOUR = re.compile(r"\x1b\[[0-9;]*m")
 _ERROR = re.compile(r"(?:[A-Z]+ )?ERROR: ")
-_WARNING = re.compile(r"(?:[A-Z]+ )?WARNING: ")
-_LOOKED_FOR = re.compile(r"\s+at: .*\(drivers[\\/]")  # stands below an error over what this computer lacks: Vulkan, a sound card
+_WARNING = re.compile(r"(?:[A-Z]+ )?WARNING: |MESA[\w-]*: (?:warning|info): ")  # Mesa draws on Linux, and has something to say about older chips
+# Stands below an error over what this computer lacks: Vulkan, a sound card, X11 where there is only Wayland.
+_LOOKED_FOR = re.compile(r"\s+at: .*\((?:drivers|platform[\\/]linuxbsd[\\/]x11)[\\/]")
 _ANOTHER_WAY = re.compile(r"WARNING: (.*(?:switching|falling back) to .*)")
 _TUNING = re.compile(r"(?:ERROR: )?(tuning:.*)")  # what a game says about the values it plays with (Assets/Game/TuningSource.cs)
+# macOS says these of every window that takes keys; nobody has seen them with Godot yet
+_THE_MACS = re.compile(r"\d{4}-\d\d-\d\d [\d:.]+ [^\[]+\[\w+:\w+\] (?:\+\[IMK\w+ subclass\]: chose|error messaging the mach port for) IMK\w+$")
+_NOT_FETCHED = re.compile(r"Could not resolve SDK|\bNU1(?:101|301)\b")  # .NET could not get a package: no internet, or an agent's sandbox
 _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
 _TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one of its tests
 
@@ -280,6 +286,8 @@ def errors(ran):
         for line, below in zip(lines, [*lines[1:], ""]):
             if _ANOTHER_WAY.match(line):
                 lacks = []
+            elif _THE_MACS.match(line):
+                pass
             elif _ERROR.match(line) or all_of_it and line.strip() and not line[0].isspace() and not _WARNING.match(line):
                 (lacks if _LOOKED_FOR.match(below) or line.startswith("ALSA lib ") else found).append(line.strip())  # ALSA: Linux's own words over sound
         found += lacks
@@ -321,19 +329,19 @@ def verdict(ran, what):
     if ran.code != 0:
         return f"{what} {_ended(ran.code)}"
     if not HEADER.search(ran.out):  # nothing came through, so no error could have either
-        return f"{what}: nothing of what Godot prints could be read, so nothing is proven (on Windows GODOT_BIN must be the _console.exe)"
+        return f"{what}: nothing of what Godot prints could be read, so nothing is proven (on Windows it has to be the Godot that ends in _console.exe)"
     return None
 
 
 def binary():
-    """The path in GODOT_BIN, or None when it is not set."""
-    value = os.environ.get("GODOT_BIN")
+    """The path of Godot's .NET build, or None when there is none here."""
+    value = factory_common.godot_bin()
     if not value:
         return None
     if Path(value).is_dir():
-        raise Problem(f"GODOT_BIN names a folder, and it has to name the program in it (on Windows the file that ends in _console.exe): {value}")
+        raise Problem(f"this is a folder, and Godot is the program in it (on Windows the file that ends in _console.exe): {value}. {HELP}")
     if not Path(value).is_file():
-        raise Problem(f"GODOT_BIN does not exist: {value}")
+        raise Problem(f"Godot is not where it should be: {value}. {HELP}")
     return value
 
 
@@ -345,14 +353,14 @@ def version(godot, timeout=60):
     try:
         ran = run([godot, "--version"], Path(godot).resolve().parent, timeout)
     except OSError as e:
-        raise Problem(f"GODOT_BIN cannot be started: {e}")
+        raise Problem(f"Godot cannot be started: {e}")
     found = [_VERSION.fullmatch(line.strip()) for line in ran.out.split("\n")]
     found = [m for m in found if m]
     if ran.code != 0 or len(found) != 1:
-        raise Problem(f"GODOT_BIN does not answer like Godot when asked for its version: {(ran.out + ran.err).strip()[:200]!r}")
+        raise Problem(f"{godot} does not answer like Godot when asked for its version: {(ran.out + ran.err).strip()[:200]!r}")
     major, minor, patch, stage, rest = found[0].groups()
     if "mono" not in rest.split("."):
-        raise Problem("GODOT_BIN is the Godot without C#; take the .NET build")
+        raise Problem(f"this is the Godot without C#: {godot}. {HELP}")
     return f"{major}.{minor}.{patch or 0}" + ("" if stage == "stable" else "-" + stage)
 
 
@@ -433,7 +441,10 @@ def build(project_dir, timeout=600):
     lines = [line.strip() for line in (ran.out + "\n" + ran.err).split("\n") if re.search(r"\berror\b", line, re.I)]
     # MSBuild repeats each error, with the project's path behind it and its own folder in front of it.
     short = [re.sub(r"\s*\[[^\[\]]*\]$", "", line).replace(str(Path(project_dir).resolve()) + os.sep, "") for line in lines]
-    return "the game does not build: " + (" | ".join(list(dict.fromkeys(short))[:3]) or (ran.out + ran.err).strip()[-300:])
+    said = " | ".join(list(dict.fromkeys(short))[:3]) or (ran.out + ran.err).strip()[-300:]
+    if _NOT_FETCHED.search(said):
+        said += " | The first build on a computer fetches 27 MB from nuget.org. It needs the internet, and an agent's sandbox may keep it off"
+    return "the game does not build: " + said
 
 
 def windowless(godot, project_dir, *args, timeout, log=None, watch=None, quiet=None):
@@ -691,7 +702,7 @@ def _game(game_dir, is_set_up=False):
 def _godot():
     godot = binary()
     if godot is None:
-        raise Problem("GODOT_BIN is not set. Set it to the path of Godot's .NET build, as README.md says, and open a new window after that")
+        raise Problem(NO_GODOT)
     return godot
 
 
@@ -712,7 +723,7 @@ def _its_godot(game):
         raise Problem(f"game.json does not say which Godot the game is made with ({type(e).__name__}: {e})")
     found = version(godot)
     if found != wanted:
-        raise Problem(f"GODOT_BIN is Godot {found}, the game is made with {wanted}")
+        raise Problem(f"Godot {found} is here, and the game is made with {wanted}. {HELP}")
     return godot
 
 

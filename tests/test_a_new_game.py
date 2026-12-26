@@ -17,9 +17,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from studio_case import REPO, Base
+from studio_case import GODOT, REPO, Base
 
-GODOT = os.environ.get("GODOT_BIN")
 SHELL = ["powershell", "-NoProfile", "-Command"] if os.name == "nt" else ["bash", "-c"]  # that the printed lines are for
 FULL = OSError(28, "No space left on device")
 
@@ -591,7 +590,7 @@ class CommandBase(NoOtherGit):
 
     def setUp(self):
         super().setUp()
-        os.environ.pop("GODOT_BIN", None)  # tearDown puts it back
+        os.environ["GODOT_BIN"] = "none"  # tearDown puts it back
         self.template = self.root / "templates" / "godot-game"
         self.template.mkdir()
         self.put("game.json", json.dumps({"slug": "x", "title": "x", "godot_version": "4.8.0"}))
@@ -897,7 +896,8 @@ class TitleTests(CommandBase):
         self.assertNotIn("Godot is writing", said)
         still, *lines = said.splitlines()[-4:]
         self.assertTrue(still.startswith('STILL TO DO: Godot has not written the title "G1" into project.godot, '), still)
-        self.assertIn("and check C7 fails until it has. The reason: GODOT_BIN is not set. Set it to the path of Godot's .NET build, as README.md says, ", still)
+        self.assertRegex(still, "and check C7 fails until it has. The reason: there is no Godot on this computer yet"
+                                ".*`python tools/setup_computer.py`")
         self.assertEqual(lines, ["  python tools/godot_run.py setup games/g1", "  git add games/g1", '  git commit -m "The title of g1"'])
         said = self.command("g2", "--title", "G2", "--dest", str(self.tmp / "out of here"))
         there = '"%s"' % ((self.tmp / "out of here").resolve() / "g2").as_posix()
@@ -1110,7 +1110,7 @@ class RealTemplateTests(NoOtherGit):
         self.assertNotIn("renderer", self.scaffold()[1])
 
 
-@unittest.skipUnless(GODOT and shutil.which("dotnet"), "GODOT_BIN is not set or dotnet is not installed")
+@unittest.skipUnless(GODOT and shutil.which("dotnet"), "there is no Godot here, or dotnet is not installed")
 class RealGodotTests(CommandBase):
     """The real template and the real engine; about 15 seconds."""
 

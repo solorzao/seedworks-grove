@@ -1,6 +1,7 @@
 # Every test once more on real Windows machines of GitHub's: that is where the studio is used and the games are played.
 # It runs after a push to main that changes more than words, and by hand (Actions, Windows, Run workflow).
-# It uses up minutes of the owner's GitHub account, so a newer push ends the run of an older one.
+# It uses up minutes of the owner's GitHub account, so a newer push ends the run of an older one. In the copies that other
+# people have of the studio it does not run (see `if` below).
 name: Windows
 
 on:
@@ -25,13 +26,9 @@ concurrency:
   group: windows
   cancel-in-progress: true
 
-env:
-  GODOT: Godot_v4.8-stable_mono_win64
-  # from SHA512-SUMS.txt of the release
-  GODOT_SHA512: 949d5e8cb5c6e59d6c62ba925e41eb944500a11f5bf3f1959bfc6adf7b416b61229814de9a9ab6f834f40db6324c7a7dd76c16bdd631a7829d1e128c234fca79
-
 jobs:
   tests:
+    if: github.repository == 'solorzao/seedworks-grove'
     runs-on: windows-latest
     timeout-minutes: 50
     strategy:
@@ -43,15 +40,14 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - name: Godot
+      - name: Get this computer ready, as README.md says
         run: |
-          curl.exe -sSLf -o C:\godot.zip "https://github.com/godotengine/godot/releases/download/4.8-stable/$env:GODOT.zip"
-          if ((Get-FileHash C:\godot.zip -Algorithm SHA512).Hash -ne $env:GODOT_SHA512) { throw "this is not the file that Godot's makers published" }
-          Expand-Archive C:\godot.zip C:\godot
-          "GODOT_BIN=C:\godot\$env:GODOT\${env:GODOT}_console.exe" >> $env:GITHUB_ENV
+          git config --global user.name "A machine of GitHub's"
+          git config --global user.email "nobody@example.com"
+          python tools/setup_computer.py --godot
       - name: What is on this machine
         run: |
-          python --version; git --version; dotnet --list-sdks; & $env:GODOT_BIN --version
+          python --version; git --version; dotnet --list-sdks
           python -c "import locale, sys, os; print(locale.getpreferredencoding(False), sys.stdout.encoding, os.cpu_count(), 'processors')"
       - name: Half of the tests
         timeout-minutes: 42  # the two steps below still get their turn

@@ -12,8 +12,9 @@ What each control does is in `CONTROLS.md`. What differs from Seedworks Studio i
 ## The studio
 
 ```
-README.md                    for the owner: start here
+README.md                    for the owner, and for the agent that is to get it running: start here
 CLAUDE.md                    what a session of Claude Code has to know first
+AGENTS.md                    what an agent of another maker can do here, and what it cannot
 PRINCIPLES.md                P1 to P7
 CONTROLS.md                  C1 to C28 (C26 is not used): what enforces each one, on or off, what it cannot do
 PLAYBOOK.md                  what went wrong once, and what holds it now
@@ -96,7 +97,8 @@ tools/
   map_schema.py              the shape of both maps, and what check C28 reports
   studio_view.py             everything the dashboard shows, read from the games and the log; writes nothing
   demo_studio.py             makes a pretend studio, to look at the dashboard
-  cloud_setup.sh             gives a computer in the cloud .NET and Godot. A person pastes it there (README.md)
+  setup_computer.py          says what the studio lacks on this computer and how to get it, and fetches Godot
+  cloud_setup.sh             gives a computer in the cloud .NET and Godot before a session begins (README.md)
 ```
 
 These are made while the studio runs and are not in git:
@@ -107,6 +109,8 @@ These are made while the studio runs and are not in git:
 | `.studio/kept.jsonl` | every line of `log/events.jsonl` once more: git can put that file back, and no decision may be lost by it (C16) |
 | `.studio/agents/<agent id>` | the role, the ticket and the game of one agent, written once, after the first thing that it did for a ticket (C12, C14) |
 | `.studio/sessions/<session id>` | an empty file, renewed at every shell command: the hooks run in this session of Claude Code (C12) |
+| `.studio/godot/`, `.studio/godot.txt` | the Godot that `tools/setup_computer.py` has fetched, and the path of the one that every tool starts |
+| `.studio/pong.png` | in the cloud, where there is no screen: the picture of the small Pong that `tools/setup_computer.py` has an agent draw |
 | `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. It is on this computer only; what is saved in it lies on the branch `ticket/<slug>-T-0001`, which can be pushed. What could not be deleted of one that was taken away, because a program had a file open, is called `.gone-` and a number. It goes when the next one is made or taken away |
 | `games/.worktrees/<slug>-T-0001/.studio/landing/` | what the ticket is about to bring in, while `land` runs the checks on it (C12) |
 
@@ -164,7 +168,7 @@ python tools/checks.py <game> [--controls C7,C8,C9,C25,C27,C28] [--godot] [--all
 
 Without `--controls` all of them run: C7 static gate, C8 boot smoke, C9 determinism, C25 request
 contract, C27 experiment contract, C28 map contract. Only with `--godot` does C8 also start the game in Godot,
-without a window. Then `GODOT_BIN` has to be set, or C8 is skipped.
+without a window. Without Godot on this computer C8 is skipped.
 
 The last line is `RESULT: PASS`, `RESULT: INCOMPLETE (skipped: ...)` or `RESULT: FAIL (...)`. Only the first
 one ends with exit code 0. `--allow-skips` lets an incomplete run end with 0 too; the line still says
@@ -295,8 +299,8 @@ ticket in the stage that it has in the game itself, and this one already as `don
 the studio itself, or the tests or the code of the game itself, hold a change that is not committed (C3). When that is
 the pick of an experiment, their answer holds the two lines that commit it. Where the ticket and the game changed the
 same lines it stops, and nothing has changed: `update` marks the places in the copy, and after they are solved and saved
-QA looks again. `update --put-back` takes the marks away again. Without `GODOT_BIN` a ticket lands only with
-`--without-godot`, and the log says so.
+QA looks again. `update --put-back` takes the marks away again. Without Godot on this computer a ticket lands only
+with `--without-godot`, and the log says so.
 
 A yes holds for what was saved when it was given. Whatever is saved later needs a new one, and so does a
 ticket that was sent back.
@@ -322,7 +326,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 
 | Name | Who sets it | What it does |
 |------|-------------|--------------|
-| `GODOT_BIN` | you, once, on your computer and for the cloud | the path of Godot's .NET build. On Windows the file whose name ends in `_console.exe` |
+| `GODOT_BIN` | you, only to use another Godot than the one that `tools/setup_computer.py` has fetched | the path of its .NET build, which goes before every other one. On Windows the file whose name ends in `_console.exe`. `none` stands for a computer without Godot |
 | `STUDIO_ROLE` | nobody, as a rule. The guards know an agent by its name | holds a whole session to one role. A word that is no role counts as `builder` |
 | `STUDIO_TICKET` | with `STUDIO_ROLE` | the ticket this session works on |
 | `STUDIO_PROJECT` | nobody, as a rule | the slug that events are written under, in place of the one in `game.json` |
@@ -332,6 +336,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
 | `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19). `dashboard/server.py` forgets them at its start, and the first three above with them: a click is the person's |
 | `CLAUDE_CODE_REMOTE` | Claude Code | `true` in the cloud: there is no screen, and what is not pushed is lost |
+| `AI_AGENT` | Claude Code | its version, which `tools/setup_computer.py` looks at |
 | what other makers' agents set | those agents | `OTHER_AGENTS` in `tools/factory_common.py`: the guards do not run for them, so the tools refuse them what they refuse a session without guards |
 | `PATH`, `PATHEXT`, `DISPLAY`, `WAYLAND_DISPLAY` | the computer | where the tools find `git` and `dotnet`, which endings Windows gives a program, and whether there is a screen on Linux |
 | `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet. Python 3.11 does not know it |

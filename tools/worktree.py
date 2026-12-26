@@ -1380,12 +1380,10 @@ def _with_godot(tid, without):
     except godot_run.Problem as e:
         raise Stop("%s has not landed: %s" % (tid, e))
     if there and without:
-        raise Stop("%s has not landed: GODOT_BIN is set, so the game is started in Godot before it lands. Leave "
-                   "--without-godot out." % tid)
+        raise Stop("%s has not landed: Godot is here, so the game is started in it before it lands. Leave --without-godot out." % tid)
     if not there and not without:
-        raise Stop("%s has not landed: GODOT_BIN is not set, so the game was not started in Godot, and nobody knows whether "
-                   "it still starts. Set GODOT_BIN to Godot's .NET build and run this again. To land without that, say so: "
-                   "--without-godot" % tid)
+        raise Stop("%s has not landed: %s. So the game was not started in it, and nobody knows whether it still starts. To land "
+                   "without that, say so: --without-godot" % (tid, godot_run.NO_GODOT))
     return there
 
 
@@ -1711,7 +1709,7 @@ def main(argv=None):
         if name == "update":
             s.add_argument("--put-back", action="store_true", help="take back what was brought in and is not saved")
         if name == "land":
-            s.add_argument("--without-godot", action="store_true", help="GODOT_BIN is not set, and it lands all the same")
+            s.add_argument("--without-godot", action="store_true", help="there is no Godot here, and it lands all the same")
         if name == "remove":
             s.add_argument("--force", action="store_true", help="also when something is not saved or has not landed")
     a = ap.parse_args(argv)

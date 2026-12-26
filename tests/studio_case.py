@@ -18,6 +18,10 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 import factory_common  # noqa: E402
 
+GODOT = factory_common.godot_bin()  # the real one of this computer, or None
+if GODOT:  # a studio that a test makes elsewhere has no .studio/godot.txt that would name it
+    os.environ["GODOT_BIN"] = GODOT
+
 
 def of_a_session(name):
     """True for a variable that tells a program which session started it. The tests ask as the person does, in a terminal of

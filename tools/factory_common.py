@@ -29,6 +29,10 @@ import sys
 import time
 from pathlib import Path
 
+if sys.version_info < (3, 11):  # every tool and every hook comes by here. An older one goes wrong later, with words that lead nowhere
+    sys.exit("The studio needs Python 3.11 or newer, and the word python starts %d.%d here (%s). `python tools/setup_computer.py` says "
+             "how to get it." % (sys.version_info[:2] + (sys.executable,)))
+
 TOOLS_DIR = Path(__file__).resolve().parent
 ACTORS = ("designer", "tech-lead", "builder", "qa", "producer", "reviewer", "human", "system")
 STATUSES = ("info", "pass", "fail", "blocked", "waiting", "skipped")
@@ -168,6 +172,32 @@ def trace_path():
     if env:
         return Path(env)
     return _dot_studio() / "trace.jsonl"
+
+
+def godot_note():
+    """The file that says where Godot is on this computer: .studio/godot.txt in the studio's main folder.
+
+    A ticket's copy and a second working folder of Claude Code's lie inside the main folder, with tools of their own. There
+    .git is a file, and in the main folder it is a folder.
+    """
+    main = next((f for f in TOOLS_DIR.parents if (f / ".git").is_dir() and _is_file(f / "studio.json")), TOOLS_DIR.parent)
+    return main / ".studio" / "godot.txt"
+
+
+def godot_bin():
+    """The path of Godot's .NET build on this computer, or None: what GODOT_BIN names, else what tools/setup_computer.py has
+    written down, or tools/cloud_setup.sh in the cloud. GODOT_BIN=none is a computer without Godot, whatever is written down."""
+    named = os.environ.get("GODOT_BIN")
+    if named:
+        return None if named == "none" else named
+    for note in (godot_note(), Path("/opt/godot/godot.txt")):
+        try:
+            written = note.read_text(encoding="utf-8").strip()
+        except (OSError, ValueError):
+            continue
+        if written:
+            return str(note.parent / written)  # a whole path stays what it is
+    return None
 
 
 def _one_file(a, b):

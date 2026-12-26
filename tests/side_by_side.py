@@ -23,6 +23,7 @@ from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS.parent / "tools"))
+import factory_common  # noqa: E402
 import godot_run  # noqa: E402
 
 ONE_BY_ONE = ("CheckRunTests", "GodotRunTests", "RealDotnetTests")
@@ -57,6 +58,9 @@ def main(argv=None):
     for name in [name for name in os.environ if name.startswith("STUDIO_")]:
         del os.environ[name]
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    godot = factory_common.godot_bin()
+    if godot:  # a studio that a test makes elsewhere has no .studio/godot.txt that would name it
+        os.environ["GODOT_BIN"] = godot
     began = time.monotonic()
     code, said = run([sys.executable, "-c", LIST], 300)
     ids = [line.strip() for line in said.split("\n") if re.fullmatch(r"\w+(\.\w+)+", line.strip())]

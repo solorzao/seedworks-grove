@@ -44,10 +44,11 @@ FACTS = (
     (README, r"runs in Godot ([\d.]+) ", "studio.json", r'"godot_version": "([\d.]+)"'),
     (README, r"\| Godot ([\d.]+), the \.NET build", "studio.json", r'"godot_version": "([\d.]+)"'),
     (README, r"the \.NET (\d+) SDK", "templates/godot-game/SimTests/SimTests.csproj", r"<TargetFramework>net(\d+)\."),
-    (README, r"a number that begins with (\d+)", "templates/godot-game/SimTests/SimTests.csproj", r"<TargetFramework>net(\d+)\."),
-    (README, r"`git --version` says (\d+)\.(\d+) or more", "tools/worktree.py", r"(?m)^GIT_NEEDED = \((\d+), (\d+)\)"),
-    (README, r"`python --version` says ([\d.]+) or more", "tools/factory_common.py", r"# Python ([\d.]+) does not know that line"),
-    (README, r"`claude --version` says ([\d.]+) or more", "tests/test_n_settings.py", r"seen in Claude Code ([\d.]+) on Linux"),
+    (README, r"git, (\d+)\.(\d+) or newer", "tools/worktree.py", r"(?m)^GIT_NEEDED = \((\d+), (\d+)\)"),
+    (README, r"Python, (\d+)\.(\d+) or newer", "tools/setup_computer.py", r"(?m)^OLDEST = \((\d+), (\d+)\)"),
+    ("tools/setup_computer.py", r"OLDEST = \((\d+), (\d+)\)", "tools/factory_common.py", r"(?m)^if sys\.version_info < \((\d+), (\d+)\)"),
+    (README, r"Claude Code, (\d+)\.(\d+)\.(\d+) or newer", "tools/setup_computer.py", r"(?m)^CLAUDE = \((\d+), (\d+), (\d+)\)"),
+    (README, r"Claude Code, ([\d.]+) or newer", "tests/test_n_settings.py", r"seen in Claude Code ([\d.]+) on Linux"),
     (CONTROLS, r"tried with Claude Code ([\d.]+)\. ", "tests/test_n_settings.py", r"seen in Claude Code ([\d.]+) on Linux"),
     (PLAYBOOK, r"tried in Claude Code ([\d.]+),", "tests/test_n_settings.py", r"seen in Claude Code ([\d.]+) on Linux"),
     (README, r"F(\d) shows and hides", "templates/godot-game/Assets/Game/InputSource.cs", r'"game_debug_toggle", Key\.F(\d)'),
@@ -96,13 +97,14 @@ def listed(names):
 
 
 def git(*args, fine=(0,)):
-    """What git says of this studio. Without git, or in a folder that it does not know, the test that asks is left out."""
+    """What git says of this studio. Without git, or in a folder that it does not know, the test that asks is left out. When git
+    does not understand the question, the test fails: left out, it would hide what is wrong."""
     try:
         ran = subprocess.run(["git", *args], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError as e:
         raise unittest.SkipTest("git cannot be asked: %s" % e)
     if ran.returncode not in fine:
-        raise unittest.SkipTest("git cannot be asked: %s" % ran.stderr.strip())
+        raise (unittest.SkipTest if "not a git repository" in ran.stderr else AssertionError)("git cannot be asked: %s" % ran.stderr.strip())
     return ran
 
 
@@ -633,11 +635,11 @@ class PromiseTests(studio_case.Base, Case):
             return types.SimpleNamespace(returncode=0, stderr="", stdout="SMOKE OK ticks=600\n" if args else "ALL 3 TESTS PASSED\n")
         with mock.patch.multiple(checks.Runner, build=lambda _: (True, ""), simtests=played), \
                 mock.patch.object(checks.shutil, "which", return_value="dotnet"):
-            os.environ.pop("GODOT_BIN", None)
+            os.environ["GODOT_BIN"] = "none"
             said = [self.told("checks", str(TEMPLATE), "--controls", "C8", *godot)[1].splitlines() for godot in ([], ["--godot"])]
         ends = tuple(re.findall(r"\w+", out[-1])[1] for out in said)
         self.assertIn("Without that option the run looks at the rules alone and can still end in %s. Its line then says `not started in "
-                      "Godot`. With the option, and without `GODOT_BIN`, the run ends in %s." % ends, flat(CONTROLS))
+                      "Godot`. With the option, and without Godot on this computer, the run ends in %s." % ends, flat(CONTROLS))
         self.assertIn("When C8 passed without `--godot`, its own line says `not started in Godot`", flat(LAYOUT))
         self.assertIn("It prints nothing until it has finished", flat(README))
         self.assertEqual([out[0].split()[0] for out in said], ["ID", "ID"])  # the head of the table
@@ -679,41 +681,49 @@ class PromiseTests(studio_case.Base, Case):
 class ReadmeTests(Case):
     """README.md is for somebody who has never programmed and does what it says, line by line."""
 
-    def test_godot_is_the_one_that_was_tried(self):
-        """Where to get it and where it then lies: on Windows as on GitHub's machine, in the cloud as tools/cloud_setup.sh does it."""
-        readme, windows, cloud = read(README), read(".github/workflows/windows.yml"), read("tools/cloud_setup.sh")
-        name = re.search(r"(?m)^  GODOT: (\S+)$", windows).group(1)
-        address = re.search(r'"(https://\S+)"', windows).group(1).replace("$env:GODOT", name)
-        self.assertIn("(%s)" % address, readme)
-        self.assertIn('setx GODOT_BIN "C:\\Godot\\%s\\%s_console.exe"' % (name, name), readme)
-        there = re.search(r"(?m)^name=(\S+)$", cloud).group(1)
-        self.assertIn('unzip -q "$zip" -d /opt/godot', cloud)
-        self.assertIn("\nGODOT_BIN=/opt/godot/%s/%s\n" % (there, there.replace("linux_x86_64", "linux.x86_64")), readme)
-        self.assertEqual(name.replace("win64", ""), there.replace("linux_x86_64", ""), "the same version in both")
-        wanted = json.loads(read("studio.json"))["godot_version"]
-        self.assertTrue(name.startswith("Godot_v%s-stable_mono_" % wanted.removesuffix(".0")), wanted)
-        net = re.search(r"<TargetFramework>net(\d+)", read("templates/godot-game/Game.csproj")).group(1)
-        self.assertIn("dotnet-sdk-%s.0 " % net, cloud)
+    def test_the_tool_and_the_table_send_people_to_the_same_pages(self):
+        import setup_computer
+        table = " ".join(r[2] for r in rows(section(read(README), "### What it needs")))
+        self.assertEqual([page for _, page in setup_computer.HOW.values() if "(%s)" % page.split()[0] not in table], [])
+        self.assertIn("dotnet-sdk-%d.0 " % setup_computer.NET, read("tools/cloud_setup.sh"))
+
+    def test_an_agent_can_get_it_running(self):
+        """The first section is what an agent goes by that was given the address and nothing else. What stands there is what the tool
+        says next, in the same order, and it ends before the first game."""
+        import setup_computer
+        steps = section(read(README), "## Get it running")
+        said = io.StringIO()
+        with mock.patch.object(setup_computer, "look", return_value=[]), contextlib.redirect_stdout(said), mock.patch.dict(os.environ):
+            for name in ("CLAUDE_CODE_REMOTE", "CLAUDECODE"):
+                os.environ.pop(name, None)
+            self.assertEqual(setup_computer.tell(), 0)
+        lines = re.findall(r"(?m)^  (python \S+\.py.*)$", said.getvalue())
+        self.assertEqual(len(lines), 3, said.getvalue())
+        typed = [line for kind, block in fenced(steps) if kind == "powershell" for line in block]
+        self.assertEqual(typed[2:], [setup_computer.LINE] + lines)
+        address = "https://github.com/solorzao/seedworks-grove"
+        self.assertEqual(typed[:2], ["git clone " + address, "cd seedworks-grove"])
+        self.assertIn("> Clone %s and get it running as its README says." % address, steps)
+        self.assertIn("**5. An agent stops here**, unless its session was started in this very folder.", steps)
+        self.assertIn("steps 1 to 4 under \"Get it running\" in [README.md](README.md)", flat("AGENTS.md"))
+        for name in ("Open a folder", "Local", "Worktree off"):  # the words of the app, once for the person and once in the tool
+            self.assertIn(name, steps)
+            self.assertIn(name, said.getvalue())
 
     def test_what_is_typed_can_be_typed(self):
         blocks = ["\n".join(lines) for kind, lines in fenced(read(README)) if kind == "powershell"]
         self.assertEqual([b for b in blocks if "<" in b or ">" in b], [], "PowerShell takes these for signs of its own")
-        self.assertEqual([b for b in blocks if re.search(r"(?m)^claude\b", b)], ["claude"],
-                         "it fills the window: what stands behind it would be typed into Claude Code")
-        self.assertNotIn("play templates/", read(README), "what F9 saves there would come into every new game")
-        first = [next(i for i, b in enumerate(blocks) if words in b) for words in
-                 ("git config --global user.name", "cd seedworks-grove", "checks.py templates/godot-game --godot", "claude")]
-        self.assertEqual(first, sorted(first), "name and address, the folder, the check, and only then Claude Code")
 
     def test_who_is_asked_before_a_file_is_written(self):
-        """The studio's settings choose no permission mode, so README.md says how a person does it. These are the words on the
-        screen of Claude Code 2.1.358, which begins with `auto mode on` by itself."""
-        self.assertIn("`auto mode on` or `accept edits on` has to stand there. With `manual mode on` Claude Code asks you", flat(README))
+        """The studio's settings choose no permission mode, so README.md says how a person does it. The app has other words for them
+        than the line at the bottom of a terminal: these are the ones of its documentation, and of the screen of Claude Code 2.1.358."""
+        self.assertIn('choose "Auto" or "Accept edits". In a terminal it stands in the line at the bottom, `auto mode on` or `accept edits on`',
+                      flat(README))
         self.assertNotIn("defaultMode", read(".claude/settings.json"))
 
     def test_what_only_the_cloud_asks_for(self):
         """The conversation is told to ask whether to push, and the person what happens without it."""
-        cloud = " ".join(section(read(README), "## Start in the cloud").split())
+        cloud = " ".join(section(read(README), "## In the cloud").split())
         self.assertIn("with this one repository and no other", cloud)
         self.assertIn("What was not pushed, that is sent to GitHub, is lost with that computer. Say yes when Claude asks", cloud)
         self.assertIn("whatever is not pushed is lost with the machine. Say so, and ask whether you may push it to `main`", flat("CLAUDE.md"))

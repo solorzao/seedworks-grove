@@ -80,7 +80,7 @@ C28 the studio's game map (catalog/game-map.json) validated against
     "no game map".
 
 A check that could not run in full is SKIPPED, never PASS: dotnet missing (C7,
-C8, C9), or --godot asked for while GODOT_BIN is not set. The last line is one of
+C8, C9), or --godot asked for while there is no Godot here. The last line is one of
 
     RESULT: PASS                        every requested check ran and passed
     RESULT: INCOMPLETE (skipped: C8)    nothing failed, but something did not run
@@ -467,7 +467,7 @@ def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
     except godot_run.Problem as e:
         return False, str(e)
     if found != wanted:
-        return False, f"GODOT_BIN is Godot {found}, the game is made with {wanted}"
+        return False, f"Godot {found} is here, and the game is made with {wanted}. {godot_run.HELP}"
     work = Path(tempfile.mkdtemp(prefix="studio-godot-"))
     try:
         problem = godot_run.prepare(godot, r.game, work / "game") or godot_run.amiss(godot, r.game, work / "game")
@@ -525,7 +525,7 @@ def check_c8(r: Runner, godot: bool) -> tuple[str, str]:
         except godot_run.Problem as e:
             return "fail", str(e)
         if godot_bin is None:
-            return "skipped", "ran and passed: " + "; ".join(parts) + ". Godot tier skipped: GODOT_BIN is not set"
+            return "skipped", "ran and passed: " + "; ".join(parts) + ". Godot tier skipped: " + godot_run.NO_GODOT
         ok, detail = godot_tier(r, godot_bin)
         if not ok:
             return "fail", detail
@@ -708,7 +708,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=f"Run studio checks {', '.join(NAMES)} on a game directory.")
     ap.add_argument("game_dir")
     ap.add_argument("--controls", default=every, help=f"comma-separated subset of {','.join(NAMES)}; default {every}")
-    ap.add_argument("--godot", action="store_true", help="also start the game in Godot without a window (needs GODOT_BIN)")
+    ap.add_argument("--godot", action="store_true", help="also start the game in Godot, without a window")
     ap.add_argument("--allow-skips", action="store_true",
                     help="exit 0 when checks were skipped but none failed (the result still says INCOMPLETE)")
     args = ap.parse_args(argv)
