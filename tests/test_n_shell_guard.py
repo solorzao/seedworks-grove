@@ -1368,6 +1368,7 @@ class RealShellTests(Base):
         def way(deep):
             return [word for i in range(some.choice((1, 1, 2, 3))) for word in ["-o"] * (i > 0) + one(deep) + one(deep) * some.choice((0, 1))]
 
+        wrong = []
         for _ in range(400):
             words = ["find", *some.choice(([], [], [], ["-L"], ["-H"])), *some.choice((["."], ["."], ["tests"], ["Assets", "SimTests"], ["Assets/near"], ["./"], ["tests/"])),
                      *some.choice(([], [], [], ["-maxdepth", "2"], ["-mindepth", "1"], ["-depth"])), *way(0)]
@@ -1376,7 +1377,16 @@ class RealShellTests(Base):
             reader = shell_words.read(command + " | while IFS= read -r f; do echo x > \"$f\"; done", "bash", str(top))
             named = [pattern(shell_words.norm(w.path)) for w in reader.writes]
             missed = [g for g in given if not any(re.fullmatch(p, shell_words.norm(top.as_posix() + "/" + g), re.S) for p in named)]
-            self.assertEqual((missed, reader.trouble), ([], []), command)
+            if missed or reader.trouble:
+                wrong.append((command, missed[:3], reader.trouble))
+        self.assertFalse(wrong, "\n" + "\n".join(map(str, wrong[:20])))
+
+    def test_the_order_of_a_dictionary(self):
+        """Where a program goes by it, as a Mac's find does, there are small letters between A and Z."""
+        for name, wanted, said in (("x.cs", "[A-Z]*", None), ("x.cs", "[^A-Z]*", None), ("X.cs", "[A-Z]*", True), ("1.cs", "[A-Z]*", False), ("Old.cs", "[a-f]*", False),
+                                   ("Bee.cs", "[a-f]*", None), ("x.cs", "[[:upper:]]*", False), ("x.cs", "[A-Za-z]*", True), ("a-b", "a[-]b", True)):
+            with self.subTest(name=name, wanted=wanted):
+                self.assertIs(shell_words.perhaps_fitting(name, wanted), said)
 
     @unittest.skipUnless(shutil.which("pwsh"), "needs PowerShell 7")
     def test_powershell(self):

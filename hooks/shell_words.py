@@ -754,18 +754,27 @@ _LETTERS.update(alpha=_LETTERS["upper"] + _LETTERS["lower"], alnum=_LETTERS["upp
 
 
 @functools.lru_cache(1000)
-def for_python(wanted):
-    """A pattern as Python's fnmatch takes it. In a shell, for find and for git \\* is a star itself, [^a] is [!a], and there is [[:upper:]]."""
+def for_python(wanted, wide=False):
+    """A pattern as Python's fnmatch takes it. In a shell, for find and for git \\* is a star itself, [^a] is [!a], and there is [[:upper:]].
+    wide: from A to Z as a dictionary has it, with the small letters in between."""
     def sign(m):
         if m.group(1):
             return "[%s]" % m.group(1) if m.group(1) in "*?[" else m.group(1)
-        return "[%s%s]" % ("!" * len(m.group(2)), re.sub(r"\[([:.=])([^\[\]]*)\1\]", lambda c: _LETTERS.get(c.group(2), c.group(2)), m.group(3)))
+        inside = re.sub("([A-Za-z])-([A-Za-z])", lambda r: "%s-%s%s-%s\xc0-\xd6\xd8-\xf6\xf8-\xff" % (
+            r[1].lower(), r[2].lower(), r[1].upper(), r[2].upper()), m.group(3)) if wide else m.group(3)
+        return "[%s%s]" % ("!" * len(m.group(2)), re.sub(r"\[([:.=])([^\[\]]*)\1\]", lambda c: _LETTERS.get(c.group(2), c.group(2)), inside))
     return re.sub(r"(?s)\\(.)|\[([!^]?)(\]?(?:\[[:.=][^\[\]]*[:.=]\]|[^\]])*)\]", sign, wanted)
 
 
 def fitting(name, wanted, way=for_python):
     """True if a name fits a pattern. One so long that trying it takes its time counts as fitting. way: str for one that Python itself reads."""
     return len(wanted) > 1000 or fnmatch.fnmatchcase(name, way(wanted))
+
+
+def perhaps_fitting(name, wanted):
+    """The same for a program that goes by the language of the computer: None when that decides. A Mac's find takes x.cs for [A-Z]*."""
+    plain = fitting(name, wanted)
+    return plain if plain == fitting(name, wanted, lambda w: for_python(w, True)) else None
 
 
 def as_typed(text):
@@ -2098,7 +2107,8 @@ class Programs(Reader):
                                     has(found, "R", "S", "dereference-recursive", "follow"))
             for entry in entries:
                 name, hit = top.rstrip("/") + "/" + (entry[0] if entry else SOME) if entry is None or entry[0] else top, None
-                if entry and (entry[3] or only and entry[0] and not any(fitting(entry[1], o.rpartition("/")[2]) for o in only) or entry[1] in out):
+                if entry and (entry[3] or entry[1] in out or only and entry[0] and all(
+                        perhaps_fitting(entry[1], o.rpartition("/")[2]) is False for o in only)):
                     continue
                 try:
                     left -= os.path.getsize(self.place(name, world)) if exact(name) else left
@@ -2177,7 +2187,7 @@ class Programs(Reader):
                 wanted.extend([value] * (not whole and not turned))
                 if not exact(value) or same is str.lower and "[:" in value:  # what -i makes of [:upper:] is not the same everywhere
                     return lambda *_: None
-                return lambda path, name, _: fitting(same(path if whole else name), same(value))
+                return lambda path, name, _: perhaps_fitting(same(path if whole else name), same(value))
             return lambda *_: None
 
         def both():
