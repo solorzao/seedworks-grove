@@ -88,6 +88,10 @@ somebody who sets out to deceive.
   know, a path for git that begins with `:/`, a decision that a program sends over a raw socket, or what runs in a
   `tmux` that was started before. Bash's `!(a|b)` cannot be read. It does not look into an archive: the builder unpacks
   one into a folder such as `Assets/Art`, not over the whole game.
+- It reads Bash and PowerShell. On a Mac, and for some on Linux, Claude Code runs the commands in zsh. An ordinary
+  command does the same there, and what is different in it the guard knows, but for two things: the entries of a list
+  are counted from 1, and a variable without quotes stays one word when there is a blank in it. What only zsh has, such
+  as `zmv` or `^a.txt`, it does not see.
 - What such a program writes in a ticket's copy is looked at again: `tools/worktree.py save` and `land` judge what has
   really changed there. What it writes in the studio's own files, or in the tests and the code of the game itself,
   `verify` and `land` notice as long as it is not committed. They do not look at the rest, such as the log (C16) or a

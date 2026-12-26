@@ -35,6 +35,8 @@ on purpose:
 
 - Bash         `!(a|b)` and its like cannot be read. What stands in [[ ]] is not looked at, so both ways behind it are followed. The
                commands of a `while` are followed once, and of all the ways through a command no more than WORLDS.
+- zsh          is read as Bash, but for `**/` and `>!`. That its arrays begin at 1 and that $x is one word there is not known, nor what
+               only zsh has: zmv, ^a.txt, $f:r.
 - Python       is read one statement after the other. What an object of a class of its own holds, what a generator gives and what
                exec runs is not known. When the file that a program writes is not known, every path in the program counts.
 - PowerShell   and cmd are read as words, without their grammar: what a function is given, the values of @{ } and the methods of a
@@ -111,7 +113,7 @@ _COMMENT = re.compile(r"#[^\n]*")
 _END = r"(?=[\s;|&()<>]|$)"
 _STOP = re.compile(r"(?:then|do|done|fi|elif|else|esac|\})" + _END)
 _BEGIN = re.compile(r"(?:if|while|until|for|select|case|function|time|!|\{|\[\[)" + _END)
-_TURN = re.compile(r"(\d+|\{\w+\})?(<<<|<<-|<<|<>|<&|<(?!\()|>>|>\||>&|>(?!\()|&>>|&>)")
+_TURN = re.compile(r"(\d+|\{\w+\})?(<<<|<<-|<<|<>|<&|<(?!\()|>>|>&|>(?!\()|&>>|&>)(?:(?<=[>&])[|!])?")  # zsh, a Mac's shell, has >! for >|
 _ASSIGN = re.compile(r"([A-Za-z_]\w*)(\[[^\]\n]*\])?(\+?=)")
 _NAME = re.compile(r"[A-Za-z_]\w*")
 _SPECIAL = re.compile(r"[0-9@*#?$!\-]")
@@ -1202,10 +1204,15 @@ class Reader:
 
     def there(self, text, world):
         """The files that are there and fit a pattern with * and ?, and the pattern: the command may make more of them."""
-        if not (STAR in text or ONE in text) or any(sign in text for sign in (ANY, PART, DEEP, SOME)) or world.cwd == ANY or len(text) > LONG_PATH:
+        if not any(sign in text for sign in (STAR, ONE, DEEP)) or any(sign in text for sign in (ANY, PART, SOME)) or world.cwd == ANY or len(
+                text) > LONG_PATH:
             return [text]
         found, parts = [""], text.rstrip("/").split("/")
         for i, part in enumerate(parts):
+            if part == DEEP:
+                found = [lead + below for lead in found for below in [""] + [
+                    e[0] + "/" for e in self.walk(self.place(lead or ".", world), lambda name, _: name[0] != ".") if e and e[3] and e[1][0] != "."]]
+                continue
             if not exact(part):
                 signs = {STAR: "*", ONE: "?", "*": "[*]", "?": "[?]", "[": "[[]"}
                 fits, names = re.compile(fnmatch.translate("".join(signs.get(c, c) for c in part)), re.I if WINDOWS else 0), []
@@ -1222,7 +1229,7 @@ class Reader:
             if i < len(parts) - 1:
                 found = [f + "/" for f in found]
         end = "/" if text.endswith("/") else ""
-        return [f + end for f in found if os.path.lexists(self.place(f, world))] + [text]
+        return [f + end * (f[-1:] != "/") for f in found if f and os.path.lexists(self.place(f, world))] + [text]
 
     def pieces(self, parts, world, split=False):
         """The texts that the parts of a word become: one, or with split as many as the shell makes of it."""
@@ -1255,7 +1262,7 @@ class Reader:
                 continue
             if kind == "s":
                 close = next(i for i in range(at + 1, len(parts)) if parts[i][:2] == ("s", "]")) if part[1] == "[" and at < last_close else 0
-                add(ONE if close else self.sign(part[1], parts[at:at + 1], now, world))
+                add(ONE if close else self.sign(part[1], parts[at:at + 2], now, world))
                 at = close + 1 if close else at
                 continue
             if kind == "p":
@@ -1282,9 +1289,11 @@ class Reader:
         return done if done or split else [""]
 
     def sign(self, sign, after, now, world):
-        """What * ? [ ~ and the like mean outside of quotes. after: the part that follows, now: the text before it."""
+        """What * ? [ ~ and the like mean outside of quotes. after: the two parts that follow, now: the text before it."""
         if sign == "*":
-            return "" if now.endswith(STAR) else STAR
+            if now[-1:] in ("", "/") and len(after) > 1 and after[0][:2] == ("s", "*") and after[1][0] == "t" and after[1][1][:1] == "/":
+                return DEEP  # **/ is one folder in Bash, and in zsh every folder below
+            return "" if now.endswith((STAR, DEEP)) else STAR
         if sign == "?":
             return ONE
         if sign == "~" and not now:
@@ -1453,12 +1462,14 @@ class Call:
 
 
 def short(name):
-    """The name of a program without its folder, its version and .exe."""
+    """The name of a program without its folder, its version and .exe, and without the g that GNU's programs get on a Mac: gsed."""
     name = re.sub(r"(?i)\.(?:exe|cmd|bat|com)\Z", "", base(slashes(name)))
     name = name.lower() if WINDOWS or name[:1].isupper() else name
     if name == "py" or re.fullmatch(r"(?:python|pypy)w?[0-9.]*w?", name):
         return "python"
-    return {"pwsh": "powershell", "dash": "bash", "sh": "bash", "zsh": "bash", "nodejs": "node", "gawk": "awk", "mawk": "awk", "egrep": "grep",
+    if name[:1] == "g" and name not in PROGRAMS and name[1:] in PROGRAMS:
+        return name[1:]
+    return {"pwsh": "powershell", "dash": "bash", "sh": "bash", "zsh": "bash", "nodejs": "node", "mawk": "awk", "egrep": "grep",
             "fgrep": "grep", "claude-code": "claude"}.get(name, name)
 
 
@@ -1812,22 +1823,25 @@ class Programs(Reader):
         return None
 
     def p_xargs(self, call):
-        rest = behind(call.args, "adEILnPs")
-        found, _ = options(call.args[:len(call.args) - len(rest)], "adEILnPs", VALUED)
+        rest, after = behind(call.args, "adEIJLnPRsS"), []
+        found, _ = options(call.args[:len(call.args) - len(rest)], "adEIJLnPRsS", VALUED)
+        if last(found, "J") in rest:  # a Mac's own: this word stands where all of them go
+            at = rest.index(last(found, "J"))
+            rest, after = rest[:at], rest[at + 1:]
         given = self.content(last(found, "a", "arg-file") or "", call.world) if has(found, "a", "arg-file") else call.stdin or ""
         mark = last(found, "I", "replace") or ("{}" if has(found, "i", "replace") else None)
         whole = mark or has(found, "0", "null", "d", "delimiter", "L")
         items = [x.strip("\"'") for x in re.split(r"[\0\n]+" if whole else r"\s+", given) if x]
-        return self.each(rest or [arg("echo")], items, mark, call.world)
+        return self.each(rest or [arg("echo")], items, mark, call.world, after)
 
-    def each(self, command, items, mark, world, apart=False):
-        """Run a command with items behind it, or once for each item, in the place of mark."""
+    def each(self, command, items, mark, world, after=()):
+        """Run a command with items behind it, and what comes after them, or once for each item, in the place of mark."""
         before = self.guess
         if not items:  # nothing may come in, or it was read wrongly: look at the command all the same
             items, self.guess = [ANY], True
         try:
             if mark is None:
-                return self.process(command + [arg(i) for i in items], world, None)
+                return self.process(command + [arg(i) for i in items] + list(after), world, None)
             return "".join(self.process([arg(a.replace(mark, item)) if mark in a else a for a in command], world, None)
                            for item in items[:VALUES] + [ANY] * (len(items) > VALUES))
         finally:
@@ -2124,15 +2138,18 @@ class Programs(Reader):
                                ("target-directory", "suffix", "mode", "owner", "group", "exclude", "include", "filter", "rsh"))
         if call.name == "install" and has(found, "d", "directory"):
             return self.p_mkdir(Call("mkdir", ["mkdir"] + names, call.world, None))
+        if call.name == "ditto" and has(found, "c", "x"):  # into an archive, or out of one
+            return self.write("".join(names[1:][-1:]) + ("/" + SOME) * has(found, "x"), call.world)
         into = last(found, "t", "target-directory") if call.name != "rsync" else None
         if into is None and len(names) < 2 or call.name == "rsync" and has(found, "n", "dry-run"):
             if call.name == "ln" and names:
                 self.write(base(names[0]), call.world)
             return ""
         sources, to = (names, into) if into is not None else (names[:-1], names[-1])
-        self.copied([s.rstrip("/") + "/." if s[-1:] == "/" and call.name == "rsync" else s for s in sources], to, call.world,
-                    into is not None or len(sources) > 1, call.name == "mv",
-                    call.name in ("mv", "rsync") or has(found, "r", "R", "a", "recursive", "archive"), has(found, "T", "no-target-directory"))
+        if call.name == "ditto" or call.name == "rsync":  # what is in the folder goes, and not the folder
+            sources = [s.rstrip("/") + "/." if s[-1:] == "/" or call.name == "ditto" and self.folder(s, call.world) else s for s in sources]
+        self.copied(sources, to, call.world, into is not None or len(sources) > 1, call.name == "mv",
+                    call.name in ("mv", "rsync", "ditto") or has(found, "r", "R", "a", "recursive", "archive"), has(found, "T", "no-target-directory"))
         if any(name.startswith("del") for name in found):  # rsync --delete
             self.write(to, call.world, "gone", True)
         return ""
@@ -2160,15 +2177,21 @@ class Programs(Reader):
         return ""
 
     def p_sed(self, call):
-        found, others = options(call.args, "efl", ("expression", "file", "line-length"), glued="i")
+        args = []
+        for a in call.args:  # a Mac's own takes the word behind -i for the ending of what it keeps, and '' for: keep nothing
+            if args and re.fullmatch(r"-[aEHlnrsuz]*[iI]", args[-1]) and re.fullmatch(r"(?:\.[^/\s]*)?", a):
+                args[-1] = arg(args[-1] + a)
+            else:
+                args.append(a)
+        found, others = options(args, "efl", ("expression", "file", "line-length"), glued="iI")
         scripts = [v for name in ("e", "expression") for v in found.get(name, []) if v is not True]
         if not scripts and not has(found, "f", "file"):
             scripts, others = others[:1], others[1:]
         for script in scripts:
             for name in re.findall(r"(?m)(?:^[\d,$]*|/[gpiI]*)w\s+(\S+)$", script):
                 self.write(name, call.world)
-        if has(found, "i", "in-place"):
-            kept = last(found, "i", "in-place")  # -i.bak: the file as it was stays under that name
+        if has(found, "i", "I", "in-place"):
+            kept = last(found, "i", "I", "in-place")  # -i.bak: the file as it was stays under that name
             for name in others:
                 self.write(name, call.world)
                 self.write(name + kept if kept and "*" not in kept else "", call.world)
@@ -3623,8 +3646,8 @@ def _programs():
         "p_words": "cut tr awk rev fold fmt paste join comm jq", "p_pwd": "pwd", "p_basename": "basename", "p_dirname": "dirname",
         "p_realpath": "realpath readlink", "p_mktemp": "mktemp", "p_ls": "ls dir", "p_grep": "grep rg ag", "p_find": "find",
         "p_write": "touch truncate gzip gunzip bzip2 bunzip2 xz unxz zstd black gdformat dos2unix unix2dos prettier clang-format yq ed ex vi vim",
-        "p_tee": "tee sponge", "p_rm": "rm unlink shred rmdir", "p_mkdir": "mkdir", "p_copy": "cp mv ln install rsync robocopy xcopy", "p_dd": "dd",
-        "p_sed": "sed", "p_patch": "patch", "p_tar": "tar bsdtar unzip", "p_picture": "import montage convert magick ffmpeg",
+        "p_tee": "tee sponge", "p_rm": "rm unlink shred rmdir trash", "p_mkdir": "mkdir", "p_copy": "cp mv ln install rsync ditto robocopy xcopy",
+        "p_dd": "dd", "p_sed": "sed", "p_patch": "patch", "p_tar": "tar bsdtar unzip", "p_picture": "import montage convert magick ffmpeg",
         "p_net": "curl wget http https xh nc ncat", "p_claude": "claude", "p_dotnet": "dotnet", "p_wrap": " ".join(WRAPPERS), "p_git": "git",
         "p_tmux": "tmux screen",
         "p_python": "python", "p_language": "node bun deno ruby perl php lua", "p_powershell": "powershell", "p_cmd": "cmd",

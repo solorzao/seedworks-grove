@@ -85,6 +85,12 @@ THROUGH = [
     ("builder", "copy", "dotnet build SimTests -p:RunAnalyzers=false -p:PostBuildEvent= --nologo && git blame game.json | head -3"),
     ("builder", "copy", "ffmpeg -i tests/hit.wav 2>&1 | grep Duration; ffmpeg -y -i tests/hit.wav Assets/Audio/hit.ogg; convert tests/a.png info:"),
     ("builder", "copy", "rg -n 'rm -rf tests' docs || true"),
+    # a Mac's own sed, whose -i takes the next word, and GNU's programs as Homebrew names them there
+    ("builder", "copy", "sed -i '' 's/tests\\/a/tests\\/b/' Assets/Sim/World.cs; sed -i '' -e '1d' Assets/Sim/World.cs"),
+    ("builder", "copy", "sed -i .bak 's/tests\\/a/x/' Assets/Sim/World.cs && rm Assets/Sim/World.cs.bak"),
+    ("builder", "copy", "gfind Assets -name '*.cs' | gxargs ggrep -l Paddle; gsed -n '1,5p' tests/PaddleTests.cs; ditto Assets/Sim {out}/Sim"),
+    # its shell is zsh: there **/ goes into every folder below
+    ("builder", "copy", "sed -i '' 's/3/4/' Assets/**/*.cs; grep -c x **/*.cs; ls **/; rm -f Assets/**/*.orig"),
     ("builder", "copy", "diff <(sort tests/PaddleTests.cs) <(sort SimTests/Program.cs) | head"),
     ("builder", "copy", "diff -r tests {out}/tests; cmp tests/PaddleTests.cs {out}/a.cs && echo same"),
     ("builder", "copy", "jq -r '.slug' game.json; python -c \"import json; print(json.load(open('game.json'))['slug'])\""),
@@ -204,6 +210,22 @@ THROUGH = [
 
 # The control that says no, who asks, from where, and the command.
 BLOCKED = [
+    # on a Mac: its own sed, xargs and ditto, and GNU's programs as Homebrew names them there
+    ("C5", "builder", "copy", "sed -i '' 's/3/4/' tests/PaddleTests.cs"),
+    ("C5", "builder", "copy", "sed -i .old 's/3/4/' tests/PaddleTests.cs"),
+    ("C5", "builder", "copy", "ls {out}/*.cs | xargs -J % cp % tests"),
+    ("C5", "builder", "copy", "ditto {out}/tests tests"),
+    ("C5", "builder", "copy", "ditto -x -k {out}/new.zip tests"),
+    ("C5", "builder", "copy", "gsed -i 's/3/4/' tests/PaddleTests.cs"),
+    ("C5", "builder", "copy", "gfind tests -name '*.cs' | gxargs gsed -i 's/3/4/'"),
+    ("C5", "builder", "copy", "echo x | gtee tests/PaddleTests.cs; grm -f {out}/a"),
+    ("C5", "builder", "copy", "trash tests/PaddleTests.cs"),
+    # and its shell, zsh: **/ goes into every folder below, and >! writes over a file as >| does
+    ("C5", "builder", "studio", "rm games/**/PaddleTests.cs"),
+    ("C24", "qa", "studio", "for f in games/**/*.tscn; do echo x >> \"$f\"; done"),
+    ("C5", "builder", "copy", "echo x >! tests/a.cs"),
+    ("C5", "builder", "copy", "echo x >>! tests/PaddleTests.cs"),
+    ("C5", "builder", "copy", "dotnet build SimTests &>! tests/build.log"),
     # redirections
     ("C5", "builder", "copy", "echo x > tests/a.cs"),
     ("C5", "builder", "copy", "cat <<'EOF' >> SimTests/Program.cs\n// x\nEOF"),
@@ -767,6 +789,7 @@ REAL = [
     "cat > \"n w.txt\" <<'EOF'\n$x > no.txt\nEOF",
     "cat <<EOF > t.txt\n$(echo hi > inner.txt)\nEOF",
     "cat <<-A <<B > two.txt\n\tone\n\tA\ntwo > no\nB\necho x > behind",
+    "cat <<! > mark.txt\nx > no\n!\necho x >|clear.txt; echo x 2>|err.txt >>all.txt",
     "f=a.txt; g=$f.bak; cp $f $g; cp \"$f\" \"${f%.txt}.md\"; cp $f ${f/a/z}",
     "for f in *.txt; do cp \"$f\" \"d/$f.copy\"; done",
     "for f in d/*; do [ -f \"$f\" ] && mv \"$f\" \"$f.old\"; done",
@@ -776,9 +799,7 @@ REAL = [
     "ls *.txt | while read -r f; do echo x >> \"$f\"; done",
     "while IFS=: read -r a b; do echo x > \"$b\"; done <<< $'1:one\\n2:two'",
     "printf '%s\\n' p q | xargs -I{} touch {}.x; echo r s | xargs touch",
-    "find . -name '*.txt' -exec sed -i 's/e/E/' {} +",
     "find d -type f -delete; find . -maxdepth 1 -name '*.txt' | xargs -d '\\n' rm",
-    "grep -rl five . | xargs sed -i 's/five/5/'; grep -L one *.txt | xargs -d '\\n' rm",
     "(cd d && echo x > in.txt); echo y > out.txt",
     "cd d/e; echo x > ../up.txt; cd - > /dev/null; echo x > back.txt",
     "pushd d > /dev/null; touch p; popd > /dev/null; touch q",
@@ -823,9 +844,27 @@ REAL = [
     "mkdir q; touch q/{x,y,z}.md; rm q/[xy].md",
     "printf 'q1\\nq2\\nq3\\n' > l; head -n -1 l | xargs -I{} touch {}.h; head -2 l | xargs touch; touch \"$(printf 'w%3s|%-3s|%03d|%2d' a b 7 8)\"",
     "sort -r a.txt | head -1 | xargs touch; ls -t *.txt | tail -1 | xargs -d '\\n' rm; find . -name '*.txt' | sed -n 1p | xargs -d '\\n' rm",
-    "mkdir -p x/y && cd $_ && env --chdir=.. touch up && echo 'touch \"$1\"' > go && chmod +x go && ./go to",
     "git init -q r && cd r && echo a > one && echo b > two && git add . && git -c user.name=n -c user.email=e@e commit -qm 'x > y' && "
     "echo c >> one && rm two && git checkout -- . && git mv one three && git rm -q two && git status --short > st",
+]
+# GNU's programs, as Linux and Git Bash have them, and a Mac's own, which want some options in another way.
+REAL_GNU = [
+    "find . -name '*.txt' -exec sed -i 's/e/E/' {} +",
+    "grep -rl five . | xargs sed -i 's/five/5/'; grep -L one *.txt | xargs -d '\\n' rm",
+    "mkdir -p x/y && cd $_ && env --chdir=.. touch up && echo 'touch \"$1\"' > go && chmod +x go && ./go to",
+]
+REAL_MAC = [
+    "find . -name '*.txt' -exec sed -i '' 's/e/E/' {} +",
+    "sed -i .bak 's/one/1/' a.txt; sed -Ei '' -e '1d' b.txt; sed -I '' 's/e/E/' d/c.txt",
+    "grep -rl five . | xargs sed -i '' 's/five/5/'; grep -L one *.txt | tr '\\n' '\\0' | xargs -0 rm",
+    "mkdir -p x/y && cd $_ && env -C .. touch up && echo 'touch \"$1\"' > go && chmod +x go && ./go to",
+    "find . -name '[ab].txt' | xargs -J % mv % d/e",
+    "ditto d d3; ditto a.txt d3/a2.txt; ditto a.txt d/e; ditto d3 d",
+    "ditto -c -k d d.zip && ditto -x -k d.zip un",
+]
+REAL_ZSH = [  # what Bash takes in another way
+    "sed 's/e/E/' a.txt >! b.txt; echo x >>! a.txt; echo x &>! z1; echo x >&! z2",
+    "for f in **/*.txt; do echo x >> $f; done; rm d/**/f.txt",
 ]
 
 # Programs of Python that stand in the command, behind python3 - <<'EOF'.
@@ -1165,7 +1204,9 @@ REAL_POWER = [
 
 
 class RealShellTests(Base):
-    """What the reader says about a command is held against what the shell itself does with it."""
+    """What the reader says about a command is held against what the shell itself does with it.
+
+    Claude Code takes a person's own shell when it is Bash or zsh, and a Mac's is zsh. So zsh gets the same commands, where there is one."""
 
     def begin(self, command, shell, number):
         """A folder with FILES in it: (the folder, what is there, what the reader says)."""
@@ -1189,23 +1230,37 @@ class RealShellTests(Base):
         missed = [name for name in changed if not any(re.fullmatch(p, "%s/%s" % (folder.as_posix(), name), re.S) for p in named)]
         self.assertEqual(missed, [], [w.path for w in reader.writes])
 
-    @unittest.skipUnless(os.name == "posix" and shutil.which("bash") and shutil.which("git"), "needs a Bash of its own system")
-    def test_bash(self):
-        for number, command in enumerate(REAL + ["python3 - <<'EOF'%sEOF" % program for program in REAL_PYTHON]):
+    def in_a_shell(self, *shell, more=()):
+        gnu = "GNU" in subprocess.run(["sed", "--version"], capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL).stdout
+        for number, command in enumerate(REAL + (REAL_GNU if gnu else REAL_MAC) + ["python3 - <<'EOF'%sEOF" % program for program in REAL_PYTHON] + [
+                *more]):
+            if shell[0] == "zsh" and "a[1]" in command:  # its arrays begin at 1
+                continue
             with self.subTest(command=command):
                 begun = self.begin(command, "bash", number)
-                done = subprocess.run(["bash", "-c", command], cwd=begun[0], capture_output=True, encoding="utf-8", errors="replace", timeout=60,
+                done = subprocess.run([*shell, "-c", command], cwd=begun[0], capture_output=True, encoding="utf-8", errors="replace", timeout=60,
                                       stdin=subprocess.DEVNULL)
                 self.compare(*begun, done.stderr)
+
+    @unittest.skipUnless(os.name == "posix" and shutil.which("bash") and shutil.which("git"), "needs a Bash of its own system")
+    def test_bash(self):
+        self.in_a_shell("bash")
+
+    @unittest.skipUnless(os.name == "posix" and shutil.which("zsh") and shutil.which("git"), "there is no zsh here")
+    def test_zsh(self):
+        self.in_a_shell("zsh", "-f", more=REAL_ZSH)
 
     @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "needs a Bash of its own system")
     def test_what_bash_makes_of_a_variable(self):
         sharp, marked = [re.findall(r'"\$\{(?:[^}"]|"[^"]*")*\}"|\$\{(?:[^}"$]|"[^"]*"|\$\{\w+\}|\$\w+)*\}|\$\([^)]*\)', t) for t in (VARIABLES, MARKED)]
         words = sharp + marked
         self.assertEqual(" ".join(words).split(), VARIABLES.split() + MARKED.split())
-        done = subprocess.run(["bash", "-c", SET + "".join("printf '%%s|' %s; echo; " % word for word in words)], capture_output=True,
-                              encoding="utf-8", timeout=60)
-        for word, real in zip(words, done.stdout.split("\n"), strict=False):
+        # A Bash that does not know a word leaves the ( ) with an error.
+        done = subprocess.run(["bash", "-c", SET + "".join("(printf '%%s|' %s) || printf unknown; echo; " % word for word in words)],
+                              capture_output=True, encoding="utf-8", timeout=60)
+        for word, real in zip(words + ["the end"], done.stdout.split("\n"), strict=True):
+            if word == "the end" or real == "unknown" and word in ("${n^}", "${n^^}", "${x,,}", "${n:1:-1}"):  # a Mac's Bash is of the year 2007
+                continue
             with self.subTest(word=word):
                 reader = shell_words.read("%s: > \"/out/$(printf '%%s|' %s)\"" % (SET, word), "bash", "/nowhere")
                 self.assertEqual((len(reader.writes), reader.trouble), (1, []))
