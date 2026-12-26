@@ -53,11 +53,12 @@ import fnmatch
 import os
 import posixpath
 import re
+import sys
 import time
 
 ANY, PART, STAR, ONE, DEEP, SOME = "\ue000", "\ue001", "\ue002", "\ue003", "\ue004", "\ue005"
 MARKS = re.compile("[\ue000-\ue005]")
-WINDOWS = os.name == "nt"
+WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 HOME = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the studio that this file belongs to
 SECONDS = 2.0  # how long a command may take to read
 DEEPEST = 40  # how deep commands may lie in each other
@@ -969,7 +970,7 @@ class Reader:
                 kept.append(world)
             elif twin.out != world.out:
                 twin.out = one_of([twin.out, world.out])[:LONGEST]
-        return kept[:WORLDS]
+        return sorted(kept, key=lambda world: bool(world.left))[:WORLDS]  # a way that has ended makes room for one that goes on
 
     def do_list(self, node, world, stdin):
         worlds = [world]
@@ -995,14 +996,16 @@ class Reader:
                 aside = []
         return self.fewer(worlds + aside)
 
-    def apart(self, node, world, stdin, heard=True):
-        """Run it in a shell of its own: what it prints and what files hold comes back, nothing else."""
+    def apart(self, node, world, stdin, heard=True, ways=None):
+        """Run it in a shell of its own: what it prints and what files hold comes back, nothing else. ways: a list for how it ended."""
         before, self.heard, inner = self.heard, self.heard or heard, world.copy(out="")
         inner.names.pop("trap ", None)
         ends = self.leaving(self.run(node, [inner], stdin))
         self.heard = before
         for end in ends:
             world.files.update(end.files)
+        if ways is not None:
+            ways += ends
         return one_of([end.out for end in ends])
 
     def do_sub(self, node, world, stdin):
@@ -1012,11 +1015,19 @@ class Reader:
     do_back = do_sub
 
     def do_pipe(self, node, world, stdin):
+        """a | b: each in a shell of its own. But in zsh the last one runs in this one, so what it sets may hold behind it."""
         for n in node[1]:
-            mixed, stdin = stdin in self.mixed, self.apart(n, world, stdin, n is not node[1][-1])
+            ways, mixed = [], stdin in self.mixed
+            stdin = self.apart(n, world, stdin, n is not node[1][-1], ways)
             self.mixed.update([stdin] * mixed)
         world.out += stdin
-        return [world]
+        worlds = [world]
+        for way in ways:
+            if (way.names, way.cwd) != ({k: v for k, v in world.names.items() if k != "trap "}, world.cwd):
+                worlds.append(world.copy())
+                worlds[-1].names.update(way.names)
+                worlds[-1].cwd = way.cwd
+        return self.fewer(worlds) if len(worlds) > 1 else worlds
 
     def do_if(self, node, world, stdin):
         worlds, ends = [world], []
@@ -1224,12 +1235,13 @@ class Reader:
                 text) > LONG_PATH:
             return [text]
         flat = self.there(text.replace(DEEP, STAR), world)[:-1] if DEEP in text else []  # so Bash reads it, and goes through links too
-        found, parts = [""], text.rstrip("/").split("/")
+        found, parts, seen = [""], text.rstrip("/").split("/"), self.seen
         for i, part in enumerate(parts):
             if part == DEEP:
                 below = [(lead, e) for lead in found for e in self.walk(self.place(lead or ".", world), lambda name, _: name[0] != ".")]
                 if None in [e for _, e in below]:  # there are more than can be looked at
                     return flat + [text, text.replace(DEEP, SOME)]
+                self.seen = seen  # the next pattern may look at as many
                 found += [lead + e[0] + "/" for lead, e in below if e[3] and e[1][0] != "."]
                 continue
             if not exact(part):
@@ -1466,7 +1478,7 @@ API = re.compile(r"/api/(gate|request)(?![\w-])")  # the dashboard's own address
 FILES = 20000  # how many files a command's looks into folders may pass before they give up
 HEAVY = 30000000  # how many bytes of files a search may read
 # Programs that run another one: the letters of their options that take a value, and how many words come before it.
-WRAPPERS = {"arch": ("de", 0), "sudo": ("ughpCrtTUDR", 0), "nohup": ("", 0), "setsid": ("", 0), "time": ("fo", 0), "timeout": ("ks", 1), "nice": ("n", 0),
+WRAPPERS = {"sudo": ("ughpCrtTUDR", 0), "nohup": ("", 0), "setsid": ("", 0), "time": ("fo", 0), "timeout": ("ks", 1), "nice": ("n", 0),
             "ionice": ("cnpPu", 0), "stdbuf": ("ioe", 0), "exec": ("a", 0), "builtin": ("", 0), "winpty": ("", 0), "npx": ("p", 0),
             "xvfb-run": ("efnpsw", 0), "uv": ("p", 1), "flock": ("wE", 1)}
 VALUED = ("user", "group", "format", "output", "kill-after", "signal", "adjustment", "class", "classdata", "input", "error", "package", "server-num",
@@ -1723,7 +1735,7 @@ class Programs(Reader):
             return None
         if any("c" in a for a in flags):
             text, world.given, stdin = (args[given:] or [""])[0], args[given + 2:], call.stdin
-            world.names["0"], name = (args[given + 1:] or [arg(name)])[0], name + " -c"
+            world.names["0"], name = str((args[given + 1:] or [name])[0]), name + " -c"
         elif args[given:] and args[given] not in ("-", "--"):
             text, world.names["0"], world.given = world.files.get(self.place(args[given], world)), args[given], args[given + 1:]
             name = "a file that this command writes"
@@ -1745,15 +1757,23 @@ class Programs(Reader):
         letters, more = WRAPPERS[call.name]
         rest = behind(behind(call.args, letters)[more:], letters)
         if not rest:
-            return self.p_number(call) if call.name == "arch" else ""  # on a Mac `arch -arm64` starts what stands behind it
+            return ""
         return (self.call if call.name in ("exec", "builtin") else self.process)(rest, call.world, call.stdin)
+
+    def p_arch(self, call):
+        """A Mac's own runs a command: arch -arm64 <command>. Without one it prints what the machine is, as everywhere."""
+        args = call.args
+        while args and args[0][:1] == "-":
+            args = args[2 if args[0] in ("-arch", "-d", "-e") else 1:]
+        return self.process(args, call.world, call.stdin) if args else self.p_number(call)
 
     def p_tmux(self, call):
         """tmux and screen: a command behind their options runs in a window of its own; one word alone is a line for a shell."""
         tmux, args = call.name == "tmux", call.args
         while tmux and args and (args[0][:1] == "-" or not re.match("new|split|respawn|send", args[0])):  # tmux -L name kill-server
             args = args[2 if args[0] in ("-L", "-S", "-f") else 1:]
-        words, known = [w for w in behind(args[tmux:], "csnxyteFlSTph") if w not in ("Enter", "C-m")], len(self.trouble)
+        letters = "csnxyteFSTp" + "h" * (not tmux) + "l" * ("".join(args[:1])[:4] != "send")  # -h of tmux and -l of send-keys take no value
+        words, known = [w for w in behind(args[tmux:], letters) if w not in ("Enter", "C-m")], len(self.trouble)
         if len(words) > 1:
             self.process(words, call.world, None)
         elif words:
@@ -1978,18 +1998,18 @@ class Programs(Reader):
         """Every file and folder below a folder, as (path below it, its name, how deep, whether it is a folder).
 
         into(name, how deep) says whether a folder that was just given is looked into; without it all are. links: it also goes where a link
-        leads, once for each such folder, and not back up. After FILES of them, in all the folders of a command together, it ends with None:
-        there is more. The files that the command itself has just made come last.
+        leads, but not round and round. After FILES of them, in all the folders of a command together, it ends with None: there is more.
+        The files that the command itself has just made come last.
         """
-        waiting, been = [("", 1)], set()
+        waiting = [("", 1, {os.path.realpath(top)} if links else None)]
         while waiting:
-            below, depth = waiting.pop()
+            below, depth, above = waiting.pop()
             try:
                 with os.scandir(top + "/" + below if below else top) as entries:
-                    entries = sorted(((e.name, e.is_dir(follow_symlinks=links), links and e.is_symlink()) for e in entries), reverse=True)
+                    entries = sorted(((e.name, e.is_dir(follow_symlinks=links)) for e in entries), reverse=True)
             except (OSError, ValueError):
                 continue
-            for name, folder, link in entries:
+            for name, folder in entries:
                 self.clock.tick()
                 self.seen += 1
                 if self.seen > FILES:
@@ -1998,11 +2018,9 @@ class Programs(Reader):
                 path = below + "/" + name if below else name
                 yield path, name, depth, folder
                 if folder and (into is None or into(name, depth)):
-                    leads = os.path.realpath(top + "/" + path) if link else ""
-                    if link and (leads in been or (os.path.realpath(top + "/" + below) + os.sep).startswith(leads.rstrip(os.sep) + os.sep)):
-                        continue
-                    been.add(leads)
-                    waiting.append((path, depth + 1))
+                    leads = {os.path.realpath(top + "/" + path)} if links else set()
+                    if not links or not leads & above:
+                        waiting.append((path, depth + 1, above | leads if links else None))
         for path in self.made(top):
             if path and not os.path.lexists(top + "/" + path):
                 yield path, base(path), path.count("/") + 1, False
@@ -2079,9 +2097,11 @@ class Programs(Reader):
         look can tell, such as -newer or what a program behind -exec says, may be so."""
         args, world, tops, wanted, actions, most, least, turned = list(call.args), call.world, [], [], [], 99, 0, False
         below, links = True, "-follow" in args  # whether find goes into the folder that it looks at now, and where a link leads
+        unsure = False  # whether it comes to this test at all
         first = "-depth" not in args and "-delete" not in args  # else it looks at a folder after all that is in it, and -prune does nothing
+        begins = links  # whether it goes on where one of the folders that it is given is a link
         while args and re.fullmatch("-(?:[EHLPXdsx]+|O[0-9]?)", args[0]):
-            links, first = links or "L" in args[0], first and "d" not in args[0]
+            links, first, begins = links or "L" in args[0], first and "d" not in args[0], begins or "H" in args[0]
             args.pop(0)
         while args and args[0][:1] not in ("-", "(", "!"):
             tops.append(args.pop(0))
@@ -2091,9 +2111,11 @@ class Programs(Reader):
             actions.append((words, []))
             return lambda path, *_, hits=actions[-1][1]: hits.append(path) or (True if words[0] == "-print" else None)
 
+        def kind(path, folder):
+            at = "" if folder else self.place(path, world)
+            return "d" if folder else "l" if os.path.islink(at) and not (links and os.path.exists(at)) else "f"
+
         def prune(*_):
-            nonlocal below
-            below = not first
             return True
 
         def one():
@@ -2131,7 +2153,7 @@ class Programs(Reader):
                 most, least = (number(value), least) if a == "-maxdepth" else (most, number(value) or 0)
                 return lambda *_: True
             elif a == "-type":
-                return lambda path, name, folder: "d" in value if folder else value.strip("d,") != ""
+                return lambda path, name, folder: kind(path, folder) in value.split(",")
             elif a.endswith(("name", "path")) and a != "-lname" and a != "-ilname":
                 whole, same = not a.endswith("ename") and a.endswith("path") or "whole" in a, str.lower if a[1] == "i" else str
                 wanted.extend([value] * (not whole and not turned))
@@ -2139,7 +2161,8 @@ class Programs(Reader):
             return lambda *_: None
 
         def both():
-            """Tests one behind the other, up to -o or a ): the first one that says no ends it."""
+            """Tests one behind the other, up to -o or a ): the first one that says no ends it. A -prune among them holds only when all of them
+            say yes, for GNU's find asks for names before it comes to it, wherever they stand."""
             tests = []
             while args and args[0] not in ("-o", "-or", ",", ")"):
                 if args[0] in ("-a", "-and"):
@@ -2148,28 +2171,40 @@ class Programs(Reader):
                 tests.append(one())
 
             def test(*file):
-                said = True
+                nonlocal below, unsure
+                said, before = True, unsure
                 for t in tests:
                     got = t(*file)
                     if got is False:
+                        unsure = before
                         return False
                     said = said and got
+                    unsure = unsure or not said
+                unsure = before
+                if prune in tests and said and not before and first:
+                    below = False
                 return said
             return test
 
         def either():
-            """Ways joined by -o, or by a comma: the first one that says yes ends it, but a comma goes on."""
+            """Ways joined by -o, or by a comma: the first one that says yes ends it, but a comma goes on. Of what a comma joins the last
+            one should count, but GNU's find does not always hold to that."""
             ways = [(None, both())]
             while args and args[0] in ("-o", "-or", ","):
                 ways.append((args.pop(0), both()))
 
             def test(*file):
-                said = False
+                nonlocal unsure
+                said, earlier, before = False, False, unsure
                 for sign, way in ways:
-                    if said is not True or sign == ",":
+                    if sign == ",":
+                        said, earlier = False, earlier or said is not False
+                    if said is not True:
+                        unsure = before or said is None
                         got = way(*file)
-                        said = got if sign == "," or got or said is False else said
-                return said
+                        said = got if got or said is False else said
+                unsure = before
+                return None if earlier and said is False else said
             return test
 
         tests = []
@@ -2183,15 +2218,15 @@ class Programs(Reader):
             tests = [lambda *file, all_=tests: all(t(*file) is not False for t in all_) and shown(*file)]
         for top in tops or ["."]:
             path, lead = self.place(top, world), top.rstrip("/")
-            if not exact(path) or not os.path.isdir(path):
+            if not exact(path) or not os.path.lexists(path):
                 for _, hits in actions:
                     hits += [lead + "/" + DEEP + "/" + name.replace("*", STAR).replace("?", ONE) for name in wanted or ["*"]]
-            if not exact(path) or not os.path.exists(path):
                 continue
-            below = True
+            below, folder = True, os.path.isdir(path) and (links or begins or top[-1:] == "/" or not os.path.islink(path))
             for test in tests if not least else ():
-                test(top, base(path), os.path.isdir(path))
-            for entry in self.walk(path, lambda name, depth: below and (most is None or depth < most), links) if below and most != 0 else ():
+                test(top, lead.rpartition("/")[2] or "/", folder)
+            goes = below and folder and most != 0
+            for entry in self.walk(path, lambda name, depth: below and (most is None or depth < most), links) if goes else ():
                 if entry is None:
                     for _, hits in actions:
                         hits.append(lead + "/" + SOME)
@@ -2270,8 +2305,8 @@ class Programs(Reader):
             return ""
         sources, to = (names, into) if into is not None else (names[:-1], names[-1])
         many = into is not None or len(sources) > 1
-        if call.name == "cp" and has(found, "r", "R", "a", "recursive", "archive"):  # a Mac's own takes what is in `folder/`, and not the folder
-            sources = sources + [s + "." for s in sources if s[-1:] == "/"]
+        if MAC and base(call.all[0]) == "cp":  # its own takes what is in `folder/`, and not the folder
+            sources = [s + "." if s[-1:] == "/" else s for s in sources]
         if call.name in ("ditto", "rsync"):  # what is in the folder goes, and not the folder
             files = [isinstance(call.world.files.get(at), str) or os.path.isfile(at) for at in (self.place(s, call.world) for s in sources)]
             sources = [s.rstrip("/") + "/." if s[-1:] == "/" or call.name == "ditto" and not file else s for s, file in zip(sources, files)]
@@ -2603,7 +2638,7 @@ class Repository(Programs):
         other = any(a.startswith(("--stat", "--name", "--num", "--short", "--raw", "--rel", "--word")) for a in args)
         if not only and (other or ":" in "".join(others)):
             return None
-        found = self.ask(world.cwd, *sub, "--name-only", *flags, given=others, paths=args[at + 1:])
+        found = self.ask(world.cwd, *sub, "--name-only", *flags, given=others, paths=[as_typed(a) for a in args[at + 1:]])
         if only or not found:
             return found or (SOME + "\n" if only or found is None else "")
         return "".join("diff --git a/{0} b/{0}\n--- a/{0}\n+++ b/{0}\n".format(name) for name in found.split("\n") if name) + ANY + "\n"
@@ -3777,7 +3812,7 @@ def _programs():
         "p_write": "touch truncate gzip gunzip bzip2 bunzip2 xz unxz zstd black gdformat dos2unix unix2dos prettier clang-format yq ed ex vi vim",
         "p_tee": "tee sponge", "p_rm": "rm unlink shred rmdir trash", "p_mkdir": "mkdir", "p_copy": "cp mv ln install rsync ditto robocopy xcopy",
         "p_dd": "dd", "p_sed": "sed", "p_patch": "patch", "p_tar": "tar bsdtar unzip", "p_picture": "import montage convert magick ffmpeg",
-        "p_net": "curl wget http https xh nc ncat", "p_claude": "claude", "p_dotnet": "dotnet", "p_wrap": " ".join(WRAPPERS), "p_git": "git",
+        "p_net": "curl wget http https xh nc ncat", "p_claude": "claude", "p_dotnet": "dotnet", "p_wrap": " ".join(WRAPPERS), "p_arch": "arch", "p_git": "git",
         "p_tmux": "tmux screen",
         "p_python": "python", "p_language": "node bun deno ruby perl php lua", "p_powershell": "powershell", "p_cmd": "cmd",
     }.items():

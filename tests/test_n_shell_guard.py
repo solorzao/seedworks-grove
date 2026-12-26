@@ -91,7 +91,8 @@ THROUGH = [
     ("builder", "copy", "gfind Assets -name '*.cs' | gxargs ggrep -l Paddle; gsed -n '1,5p' tests/PaddleTests.cs; ditto Assets/Sim {out}/Sim"),
     # its shell is zsh: there **/ goes into every folder below
     ("builder", "copy", "sed -i '' 's/3/4/' Assets/**/*.cs; grep -c x **/*.cs; ls **/; rm -f Assets/**/*.orig"),
-    ("builder", "copy", "git checkout Assets/**/World.cs; git checkout Assets/Sim/*.cs; arch; arch -arm64 ls tests"),
+    ("builder", "copy", "git checkout Assets/**/World.cs; git checkout Assets/Sim/*.cs; arch; arch -arm64 ls tests; echo $(arch) > arch.txt"),
+    ("builder", "copy", "n=0; ls tests | while read -r f; do n=$((n+1)); done; echo $n > count.txt; ls tests/*.cs | tail -1 | read x; echo \"$x\""),
     # a way out that is taken now and then, and what may stand behind a loop or a condition without a ;
     ("builder", "copy", "[ -f x ] && exit 0; sed -i 's/3/4/' Assets/Sim/World.cs; git diff --stat"),
     ("builder", "copy", "bash -euo pipefail -c \"sed -i 's/3/4/' Assets/Sim/World.cs\"; bash -O globstar -c 'ls **/'"),
@@ -103,7 +104,8 @@ THROUGH = [
     ("builder", "copy", "find . \\( -name '*[Tt]ests' -o -name old \\) -prune -o -name '*.cs' -print | xargs sed -i 's/3/4/'"),
     ("builder", "copy", "find -L Assets/Sim -name '*.cs' | xargs sed -i '' 's/3/4/'; find Assets/Sim -mindepth 1 -name '*.orig' -delete"),
     ("builder", "copy", "rg -lL Speed . | xargs sed -i 's/3/4/'; grep -rl Speed . | xargs sed -i 's/3/4/'"),
-    ("builder", "copy", "find . -name Ball.cs -delete -o -name PaddleTests.cs -print; find . -path './Assets/*' -iname 'WORLD.cs' -exec touch {} \\;"),
+    ("builder", "copy", "find . -name Ball.cs -delete -o -name PaddleTests.cs -print; find . -path './Assets/*' -iname 'WORLD.cs' -exec cat {} \\;"),
+    ("builder", "copy", "find tests Assets/Sim ! -type f -exec echo {} \\; -o -path 'Assets/*' -name World.cs -exec sed -i 's/3/4/' {} +"),
     ("builder", "copy", "diff <(sort tests/PaddleTests.cs) <(sort SimTests/Program.cs) | head"),
     ("builder", "copy", "diff -r tests {out}/tests; cmp tests/PaddleTests.cs {out}/a.cs && echo same"),
     ("builder", "copy", "jq -r '.slug' game.json; python -c \"import json; print(json.load(open('game.json'))['slug'])\""),
@@ -258,6 +260,14 @@ BLOCKED = [
     ("C5", "builder", "copy", "ls tests/*.cs | xargs -n1 sh -c 'echo x > \"$0\"'"),
     ("C25", "qa", "studio", "arch -arm64 python tools/request.py approve --project-dir games/pong R-0001"),
     ("C5", "builder", "copy", "arch -x86_64 sed -i '' 's/3/4/' tests/PaddleTests.cs"),
+    ("C5", "builder", "copy", "arch -arch arm64 sed -i '' 's/3/4/' tests/PaddleTests.cs"),
+    ("C5", "builder", "copy", "arch -arm64e /bin/bash -c \"rm tests/PaddleTests.cs\""),
+    # in zsh the last part of a pipe runs in the shell itself
+    ("C5", "builder", "copy", "echo tests/PaddleTests.cs | read f; sed -i '' 's/3/4/' \"$f\""),
+    ("C5", "builder", "copy", "ls tests/*.cs | while read -r x; do f=$x; done; rm \"$f\""),
+    ("C5", "builder", "copy", "tmux split-window -hp 30 \"sed -i 's/3/4/' tests/PaddleTests.cs\""),
+    ("C5", "builder", "copy", "tmux split-window -h \"rm tests/PaddleTests.cs\"; tmux send-keys -lt a \"ls\""),
+    ("C5", "builder", "copy", "tmux send-keys -lt a \"rm tests/PaddleTests.cs\" Enter"),
     # find with its own tests
     ("C24", "qa", "game", "cd Assets/Sim && find -L ../Scenes -name '*.tscn' -exec sed -i 's/a/b/' {} +"),
     ("C5", "builder", "copy", "find . -iname '*TESTS.cs' -delete"),
@@ -919,6 +929,7 @@ REAL_ZSH = [  # what Bash takes in another way
     "for f in **/*.txt; do echo x >> $f; done; rm d/**/f.txt",
     "f=(a.txt b.txt); for n in $f; do echo x > $n.z; done; echo 'q1\\nq2' | while read n; do echo x > $n; done",
     "echo x > d/{h1,h2}; echo x >> *.txt; rm ***/f.txt",
+    "echo a.txt | read f; echo x > $f; ls d/*.txt | while read -r x; do g=$x; done; echo y >> $g; echo d | { read h; cd $h; }; echo z > here",
 ]
 
 # Programs of Python that stand in the command, behind python3 - <<'EOF'.
@@ -1376,9 +1387,12 @@ class HookTests(ShellCase):
         (self.copy / "game.json.bak").touch()
         (self.out / "pack" / "tests").mkdir(parents=True)
         (self.out / "pack" / "tests" / "PaddleTests.cs").touch()
-        for control, command in (("C3", "cp game.json.* game.json"), ("C3", "mv *.bak game.json"), ("C5", "cp -R {out}/pack/ ."), ("C5", "ditto {out}/pack .")):
+        for control, command in (("C3", "cp game.json.* game.json"), ("C3", "mv *.bak game.json"), ("through", "cp -R {out}/pack/ ."),
+                                 ("C5", "cp -R {out}/pack/. ."), ("C5", "ditto {out}/pack .")):
             with self.subTest(command=command):
                 self.assertEqual(self.run_it("builder", "copy", self.fill(command))[0], control)
+        with mock.patch.object(shell_words, "MAC", True):  # its own cp takes what is in `folder/`
+            self.assertEqual(self.run_it("builder", "copy", self.fill("cp -R {out}/pack/ ."))[0], "C5")
         with mock.patch.object(shell_words, "FILES", 3):  # there are more than can be looked at: so the pattern may mean any of them
             for command in ("rm **/PaddleTests.cs", "for f in **/*.cs; do sed -i 's/3/4/' \"$f\"; done", "find . -name '*.cs' -delete"):
                 with self.subTest(command=command):
@@ -1397,6 +1411,12 @@ class HookTests(ShellCase):
                         "find -L Assets -name World.cs -exec touch {} +"):
             with self.subTest(command=command):
                 self.assertEqual(self.run_it("builder", "copy", command)[0], "through")
+
+    def test_many_ways_out_in_one_command(self):
+        """More of them than ways are followed side by side. The one on which none was taken stays."""
+        doors = "".join("v%d=1; [ -f a%d ] && exit 0\n" % (i, i) for i in range(30))
+        self.assertEqual([self.run_it("builder", "copy", doors + "rm %s" % path)[0] for path in ("tests/PaddleTests.cs", "Assets/Sim/Ball.cs")],
+                         ["C5", "through"])
 
     def test_the_command_counts_and_not_the_name_of_the_tool(self):
         """Monitor starts a command too, and it asks the hooks for Bash."""
@@ -1742,6 +1762,7 @@ class GitTests(ShellCase):
 
     def test_names_that_git_prints(self):
         self.expect(("qa", "studio", "git ls-files games/**/*.tscn | xargs sed -i 's/3/4/'", "C24"),
+                    ("qa", "studio", "echo b >> games/pong/Assets/Scenes/Boot.tscn; git diff --name-only -- games/**/*.tscn | xargs sed -i 's/3/4/'", "C24"),
                     ("qa", "studio", "for f in $(git ls-files 'games/**/*.tscn'); do sed -i 's/3/4/' $f; done", "C24"),
                     ("builder", "copy", "git ls-files **/*.cs | xargs sed -i 's/3/4/'", "C5"),
                     ("builder", "copy", "git ls-files Assets/**/*.cs | xargs sed -i 's/3/4/'", "through"))
