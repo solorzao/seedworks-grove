@@ -182,8 +182,8 @@ program stood in for one:
 
 ## Not here yet
 
-- The studio in use on a person's Windows computer. On a Windows machine of GitHub's the template passes every
-  check, and a picture of its window, which Godot drew there with Direct3D 12, looks as it does on Linux. Where
-  nothing else is said, everything above was seen on Linux.
+- A whole game made on a person's computer. The first one has begun, on Windows. On GitHub's machines the template
+  passes every check on Windows and on a Mac too, and a picture of its window looks there as it does on Linux; on
+  Windows Godot drew it with Direct3D 12. Where nothing else is said, everything above was seen on Linux.
 - A finished program to give to other people (see above).
 - The approved one-page design. It is on the owner's computer and has to be added from there.

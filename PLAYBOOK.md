@@ -18,6 +18,37 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 
 ## Entries
 
+### 2026-12-26 a table of cases holds only what somebody thought of
+- Project / ticket: studio, none
+- What happened: two readers tried to get past the shell guard with ordinary commands, and 21 of their findings were
+  right. After those were mended, a small program put expressions of `find` together at random, asked the real `find`, and
+  compared. The guard misread 567 of 11,867, among them commands that delete. After the next mends it was 1 of 11,443.
+- Why it got through: every row in the tables of the tests was a command that one of us had had in mind.
+- Change made: the guard goes through find's tests as find itself does. `tests/test_n_shell_guard.py` puts 400 expressions
+  together and asks the computer's own `find`, the same ones each time, on Linux and on a Mac. Where a real program can be
+  asked, ask it, with more than you can think of.
+- Control(s) affected: C3, C5, C12
+
+### 2026-12-26 work on one computer does not know what the other one did
+- Project / ticket: a throwaway studio, T-0005 to T-0009
+- What happened: agents built through a night in a pretended cloud, with a person's evening at home before it and the
+  morning after. A ticket that had gone on in the cloud was gone on with at home from its older state, and nothing said
+  so. A clone in the cloud held the newest 50 commits only, so why a ticket was blocked could not be found there.
+- Why it got through: every tool was tried on one computer, with the whole history.
+- Change made: `tools/carry.py` carries the work through GitHub, tickets that are half built too, and says what it could
+  not take along. `tools/worktree.py update` and `save` stop when the other computer is further, and `/build` says how a
+  night goes.
+- Control(s) affected: C12
+
+### 2026-12-26 a game's test can fail because the computer was busy
+- Project / ticket: `templates/godot-game`, none
+- What happened: on GitHub's Mac the boot test of Pong failed in one of three runs. It let go of a key and looked at the
+  paddle after a certain time. One frame had taken longer than that, so the game had not seen yet that the key was up.
+- Why it got through: on the machine where it was written no frame takes that long, and there it had always passed.
+- Change made: every wait in the boot test lasts three frames at least, however long they take. A test waits for what it
+  wants to see, not for a time in which it ought to have happened.
+- Control(s) affected: C8
+
 ### 2026-12-25 a document can say what the code never did
 - Project / ticket: studio, none
 - What happened: two reviewers held these documents against the code, sentence by sentence. More than a dozen

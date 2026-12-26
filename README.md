@@ -116,21 +116,21 @@ cloud begin a new session instead.
 
 ## Where it stands
 
-Everything that was planned is built. No person has made a game with it yet.
+Everything that was planned is built. The first person has begun a game with it on Windows. Nobody has finished one yet.
 
 **Here:** a small Pong that runs in Godot 4.8.0 and is the start of every new game; the checks; the guards
 that keep the agents to the rules; tickets, six agents and the four gates, at which you decide whether a
 game goes on; requests, experiments and the map of what a game needs; the dashboard.
 
 **Tried:** a frog that crosses a river on logs, from the idea to the second gate, with a wish, an experiment and a
-bug on the way. Claude took the person's place in that, so nobody knows yet whether it is any fun, and it was
-thrown away.
+bug on the way. Then two nights of building with nobody there, on a computer set up like the one in the cloud, and
+the morning after at home. Claude took the person's place in all that, so nobody knows yet whether it is any fun, and
+it was thrown away.
 
-**Not here yet:** a finished program to give to somebody else: today you play a game from this folder. And no
-person has played on Windows yet. The studio was built on Linux. After a change GitHub runs its tests and the
-checks of Pong on Windows, on a Mac and on Linux, and has each draw a picture of the game. The tab Actions of the
-repository says how the last run went. No person has tried it on a Mac yet, and nobody at all on Windows with an ARM
-processor.
+**Not here yet:** a finished program to give to somebody else: today you play a game from this folder. The studio was
+built on Linux. After a change GitHub runs its tests and the checks of Pong on Windows, on a Mac and on Linux, and has
+each draw a picture of the game. The tab Actions of the repository says how the last run went. No person has tried it on
+a Mac yet, and nobody at all on Windows with an ARM processor.
 
 ## A place of your own
 
