@@ -1447,6 +1447,9 @@ class HookTests(ShellCase):
                             "find tests/ -name tests -prune -o -name '*.cs' -exec touch {} +"):
                 with self.subTest(command=command, mac=mac), mock.patch.object(shell_words, "MAC", mac):
                     self.assertEqual(self.run_it("builder", "copy", self.fill(command))[0], control)
+            for command in ("find tests/ -name tests -exec rm -r {} +", "find tests/ -name '[^AS]*' -exec rm -r {} +"):
+                with self.subTest(command=command, mac=mac), mock.patch.object(shell_words, "MAC", mac):
+                    self.assertEqual(self.run_it("builder", "copy", command)[0], "C5")
         with mock.patch.object(shell_words, "FILES", 3):  # there are more than can be looked at: so the pattern may mean any of them
             for command in ("rm **/PaddleTests.cs", "for f in **/*.cs; do sed -i 's/3/4/' \"$f\"; done", "find . -name '*.cs' -delete"):
                 with self.subTest(command=command):

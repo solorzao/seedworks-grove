@@ -2245,9 +2245,9 @@ class Programs(Reader):
             shown = act("-print")
             tests = [lambda *file, all_=tests: all(t(*file) is not False for t in all_) and shown(*file)]
         begun = []  # (what it begins with, what stands in front of all below it, its own name). GNU's takes one / away from the end,
-        for top in tops or ["."]:  # a new Mac's too, an older one's none, and on both a folder with a / behind it has no name
+        for top in tops or ["."]:  # a new Mac's too. An older one's takes none, and there a folder with a / behind it has no name
             bare = top[:-1] if top.endswith("/") else top
-            begun += [(top, bare, ""), (top, top, "")] if MAC and bare and bare != top else [(top, bare, base(top) or "/")]
+            begun += [(top, bare, base(top) or "/")] + ([(top, bare, ""), (top, top, "")] if MAC and bare and bare != top else [])
         for top, lead, own in begun:
             path = self.place(top, world)
             if not exact(path) or not os.path.lexists(path):
