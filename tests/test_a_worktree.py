@@ -2020,10 +2020,10 @@ class CutOffTests(Repos):
                 self.killed(at, words, *([half] if half else [lambda: None, True]))
                 if half == half_of_the_game:
                     with mock.patch.object(worktree, "_PAUSES", (0.01,)):
-                        self.assertIn("a landing was cut off while git wrote files in %s: git can do nothing in" % self.root, self.no("list"))
+                        self.assertIn("a command was cut off while git wrote files in %s: git can do nothing in" % self.root, self.no("list"))
                     lock.unlink()  # as that says
                 said = self.yes("list")
-                self.assertIn("NOTE a landing was cut off while git wrote files in", said)
+                self.assertIn("NOTE a command was cut off while git wrote files in", said)
                 self.assertIn("They are in order again: all of them are what they were before.", said)
                 self.assertEqual(self.picture(), before)
                 self.assertEqual((self.git("status", "--porcelain", at=copy), self.kept("ticket.landed")), ("", []))

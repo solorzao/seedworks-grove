@@ -202,10 +202,12 @@ def _asked(root, *words):
 
 
 def _left_branches(root, slug):
-    """The branches of an older game's tickets in the studio's own repository: there they outlive the game's folder (C12)."""
-    said = _asked(root, "for-each-ref", "--format=%(refname)", "refs/heads/ticket")  # git's short form is another one when a tag has that name
-    name = re.compile("ticket/" + re.escape(slug) + r"-T-[0-9]+", re.I)
-    return [branch for branch in (line[len("refs/heads/"):] for line in said) if name.fullmatch(branch)]
+    """The branches of an older game's tickets in the studio's own repository, and as origin/... those on GitHub, from where
+    tools/carry.py brings them here again: they outlive the game's folder (C12)."""
+    # git's short form is another one when a tag has that name
+    said = _asked(root, "for-each-ref", "--format=%(refname)", "refs/heads/ticket", "refs/remotes/origin/ticket")
+    name = re.compile("(?:origin/)?ticket/" + re.escape(slug) + r"-T-[0-9]+", re.I)
+    return [branch for branch in (re.sub("^refs/(?:heads|remotes)/", "", line) for line in said) if name.fullmatch(branch)]
 
 
 def _some(found):
@@ -277,8 +279,12 @@ def _scaffold(slug, title, target, root, studio_path):
             how.append("move those folders away or delete them" + ("" if branches else "."))
         if branches:
             told.append("These branches hold the work on tickets of an older game with this short name: %s." % _some(branches))
-            how.append("run these two lines in the studio's folder, %s. They delete the branches for good:\n  git worktree prune\n"
-                       "  git branch -D %s" % (root, " ".join(branches)))
+            there = [branch[len("origin/"):] for branch in branches if branch.startswith("origin/")]
+            here = [branch for branch in branches if not branch.startswith("origin/")]
+            lines = ["git worktree prune", "git branch -D " + " ".join(here)] if here else []
+            lines += ["git push origin --delete " + " ".join(there)] if there else []
+            how.append("run %s in the studio's folder, %s. That deletes the branches for good:%s" % (
+                "this line" if len(lines) == 1 else "these lines", root, "".join("\n  " + line for line in lines)))
         raise SystemExit("refusing to scaffold, so nothing was made. %s The tickets of the new game would go on with that work. Choose another "
                          "short name. Or, when nobody needs that work any more, %s" % (" ".join(told), ", and then ".join(how)))
 

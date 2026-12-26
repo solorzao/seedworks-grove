@@ -5,6 +5,7 @@ import contextlib
 import io
 import os
 import re
+import shutil
 import sys
 import unittest
 from pathlib import Path
@@ -13,7 +14,8 @@ from unittest import mock
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent / "tools"), str(Path(__file__).resolve().parent)]
 import carry  # noqa: E402
 import factory_common  # noqa: E402
-from test_a_worktree import Repos, write  # noqa: E402
+import worktree  # noqa: E402
+from test_a_worktree import Repos, remove_tree, write  # noqa: E402
 
 NEW = {"Assets/Game/New.cs": "class New { }\n"}
 
@@ -171,27 +173,58 @@ class BothTests(Carrying):
         mine, before = self.git("rev-parse", "HEAD"), self.there()
         said = self.stopped("fetch", says=("the one here have changed the same lines", "\n  games/pong/docs/spec.md\n"))
         self.assertIn("T-0002 was begun on another computer", said)  # that comes all the same
+        self.assertNotIn("Code and tests", said)
         self.assertEqual((self.git("rev-parse", "HEAD"), self.not_committed()), (mine, ""))
         beside = "aside/main-" + mine[:7]
         self.stopped("push", says="lies there beside it until then:\n  %s\n" % beside)
         self.assertEqual(self.there(), {**before, beside: mine})
         self.assertNotIn("beside its place", self.stopped("fetch"))  # a branch here holds it
         self.cloud()
-        line = re.search(r"NOTE this lies on GitHub beside its place, .*\n  (git .*)\n", self.carried("fetch"))[1]
+        line = re.search(r"Each line shows one:\n  (git .*)\n", self.carried("fetch"))[1]
         self.assertTrue(line.endswith("log -p HEAD..origin/" + beside), line)
         self.assertIn("+from home\n", self.typed(line))
         self.home()
+        self.move("T-0001", "building")  # the log and a stage are nearly always ahead of the last commit, and git would stop at them
+        first, then = re.findall(r"(?m)^  (git .*)$", self.stopped("fetch").partition("In the conversation with the person:")[2])
+        self.typed(first)
+        self.assertEqual(self.not_committed(), "")
         with self.assertRaisesRegex(AssertionError, "Merge conflict in games/pong/docs/spec.md"):  # the line that it gives marks the places
-            self.typed(re.search(r"In the conversation with the person:  (git .*)", said)[1])
+            self.typed(then)
         self.stopped("fetch", says="a git merge was begun in ")
         write(self.game, {"docs/spec.md": "from both\n"})
         self.git("commit", "-q", "-a", "-m", "Both")
         self.carried("push")
         self.assertEqual(self.there()["main"], self.git("rev-parse", "HEAD"))
         self.cloud()
-        self.assertNotIn("beside its place", self.carried("fetch"))  # it has come with main
+        self.assertTrue(self.carried("fetch").endswith("Everything that GitHub has is here.\n"))  # it has come with main
 
-    def test_the_same_ticket(self):
+    def test_the_same_lines_of_code(self):
+        for place in (self.cloud, self.home):
+            place()
+            self.commit({"Assets/Sim/World.cs": "class World { int %s; }\n" % place.__name__})
+            if place == self.cloud:
+                self.carried("push")
+        self.stopped("fetch", says=("\n  games/pong/Assets/Sim/World.cs\n", "Code and tests are no question for them", "python tools/checks.py <game> --godot"))
+
+    def test_the_same_game_in_other_places(self):
+        """Each side was checked alone."""
+        told = "games/pong was changed here and on another computer, and no check has seen the two together."
+        self.cloud()
+        self.commit({"Assets/Sim/Cloud.cs": "class Cloud { }\n"})
+        self.carried("push")
+        self.home()
+        self.commit({"docs/spec.md": "from home\n"})  # nothing that a check looks at
+        self.assertNotIn(told, self.carried("push"))
+        self.cloud()
+        self.commit({"SimTests/Cloud.cs": "class Tested { }\n"})
+        self.carried("push")
+        self.home()
+        self.commit({"Assets/Sim/Home.cs": "class Home { }\n"})
+        self.assertIn(told + " Before somebody plays it, or a ticket of it goes on:  python tools/checks.py games/pong --godot\n", self.carried("fetch"))
+        self.assertNotIn(told, self.carried("fetch"))
+
+    def both_built(self):
+        """T-0001 went on on both computers, and what was made in the cloud has its place on GitHub. Returns its commit there."""
         self.begun()
         self.carried("push")
         self.cloud()
@@ -203,8 +236,39 @@ class BothTests(Carrying):
             self.yes("save", "T-0001", "-m", "Made in " + place.__name__, role="builder")
         self.cloud()
         self.carried("push")
-        theirs = self.there()["ticket/pong-T-0001"]
         self.home()
+        return self.there()["ticket/pong-T-0001"]
+
+    def test_which_of_the_two_goes_on(self):
+        """The person says it, and the lines that were printed do it."""
+        theirs = self.both_built()
+        said = self.stopped("fetch", says="T-0001 went on here and on another computer, each without the other.")
+        self.assertNotIn("hold work that none here has", said)  # that would be the same once more
+        shows, *ways = [re.findall(r"(?m)^  (git .*)$", part) for part in re.split("for (?:both of them|the one here alone|the other's alone):", said)]
+        self.assertIn("+++ b/games/pong/Assets/Game/cloud.cs", self.typed(shows[0]))
+        self.assertIn("+++ b/games/pong/Assets/Game/home.cs", self.typed(shows[1]))
+        self.assertNotIn("New.cs", self.typed(shows[0]) + self.typed(shows[1]))  # that is in both
+        for name in (self.root.name, "hub"):
+            shutil.copytree(self.tmp / name, self.tmp / "before" / name)
+        for lines, holds in zip(ways, ({"cloud.cs", "home.cs"}, {"home.cs"}, {"cloud.cs"}), strict=True):
+            with self.subTest(holds):
+                for name in (self.root.name, "hub"):
+                    remove_tree(self.tmp / name)
+                    shutil.copytree(self.tmp / "before" / name, self.tmp / name)
+                for line in lines:
+                    self.typed(line)
+                self.printed(said, "save")
+                self.assertEqual({path.name for path in (self.copy_of("T-0001") / "Assets" / "Game").glob("*.cs")} - {"New.cs", "View.cs"}, holds)
+                self.assertEqual(self.git("status", "--porcelain", at=self.copy_of("T-0001")), "")
+                self.carried("push")
+                self.git("merge-base", "--is-ancestor", theirs, self.there()["ticket/pong-T-0001"], at=self.hub)
+                self.move("T-0001", "qa")
+                self.yes("verify", "T-0001", role="qa")
+                self.yes("land", "T-0001")
+                self.assertEqual({path.name for path in (self.game / "Assets" / "Game").glob("*.cs")} - {"New.cs", "View.cs"}, holds)
+
+    def test_the_same_ticket(self):
+        theirs = self.both_built()
         mine = self.git("rev-parse", "ticket/pong-T-0001")
         self.stopped("fetch", says="T-0001 went on here and on another computer, each without the other.")
         self.stopped("push", says="beside it until then:\n  aside/pong-T-0001-%s\n" % mine[:7])
@@ -223,7 +287,7 @@ class BothTests(Carrying):
         self.home()
         head = self.git("rev-parse", "HEAD")
         for files, says in (({"docs/spec.md": "eins\ntwo\nthree\nfour\nfive\nsix\n"}, "changed the same lines as somebody here, and no commit holds"),
-                            ({"docs/spec.md": "one\ntwo\nthree\nfour\nfive\nsechs\n", "docs/new.md": "from home\n"}, "untracked")):
+                            ({"docs/spec.md": "one\ntwo\nthree\nfour\nfive\nsechs\n", "docs/new.md": "from home\n"}, "a new file where one stands")):
             write(self.game, files)
             before = self.not_committed()
             self.stopped("fetch", says=(says, "games/pong/docs/"))
@@ -234,6 +298,16 @@ class BothTests(Carrying):
         self.assertIn("NOTE no commit holds this, so it stays on this computer:\n  games/pong/docs/spec.md\n", self.carried("push"))
         self.assertEqual((self.game / "docs" / "spec.md").read_text(encoding="utf-8"), "ONE\ntwo\nthree\nfour\nfive\nsechs\n")
         self.assertEqual(self.not_committed(), "M games/pong/docs/spec.md")
+
+    def test_a_decision_that_only_the_second_copy_of_the_log_still_has(self):
+        factory_common.emit("gate.decided", "Human approved: concept gate", project="pong", actor="human")
+        self.git("checkout", "-q", "--", "log/events.jsonl")  # as "discard changes" does in many a program
+        self.stopped("push", says="no commit holds it yet:\n  pong: Human approved: concept gate\n")
+        self.events.unlink()
+        self.stopped("push", says="no commit holds it yet:\n  pong: Human approved: concept gate\n")
+        self.git("commit", "-q", "-m", "decided", "--", "log/events.jsonl")
+        self.carried("push")
+        self.assertIn("concept gate", self.git("show", "main:log/events.jsonl", at=self.hub))
 
     def test_somebody_pushes_at_the_same_moment(self):
         self.cloud()
@@ -249,6 +323,235 @@ class BothTests(Carrying):
         with mock.patch.object(carry, "git", git):
             self.assertIn("  From the cloud\n", self.carried("push"))
         self.assertLessEqual({"From home", "From the cloud"}, set(self.git("log", "--format=%s", "main", at=self.hub).splitlines()))
+
+
+class OtherBranchTests(Carrying):
+    """Work that lies on a branch of its own is named."""
+
+    def test_a_branch_of_a_session_in_the_cloud(self):
+        """It has sent its own branch, and not asked this tool."""
+        self.cloud()
+        self.commit({"docs/night.md": "x\n"})
+        self.git("push", "-q", "origin", "HEAD")
+        self.home()
+        said = self.carried("fetch")
+        self.assertIn("NOTE these branches on GitHub hold work that none here has.", said)
+        self.assertTrue(said.endswith("Everything else that GitHub has is here.\n"), said)
+        self.assertIn("+++ b/games/pong/docs/night.md", self.typed(re.search(r"\n  (git .* log -p HEAD\.\.origin/claude/night)\n", said)[1]))
+
+    def test_a_branch_that_is_here_alone(self):
+        self.git("switch", "-q", "-c", "an-idea")
+        self.commit({"docs/idea.md": "x\n"})
+        self.git("switch", "-q", "main")
+        self.assertIn("NOTE these branches have commits that are nowhere else, and they do not go to GitHub:\n  an-idea\n", self.carried("push"))
+
+    def test_a_session_at_home_that_has_a_folder_of_its_own(self):
+        """What it tries is not the main version."""
+        other, before = self.tmp / "trial", self.there()
+        self.git("worktree", "add", "-q", "-b", "worktree-trial", other)
+        self.at(other)
+        self.commit({"docs/trial.md": "x\n"})
+        self.stopped("push", says=("this folder is on worktree-trial", "git merge worktree-trial"))
+        self.assertEqual(self.there(), before)
+        self.home()
+        self.assertIn("nowhere else, and they do not go to GitHub:\n  worktree-trial\n", self.carried("push"))
+        self.git("merge", "-q", "worktree-trial")
+        self.assertNotIn("worktree-trial", self.carried("push"))
+
+    def test_what_was_saved_after_the_ticket_had_landed_here(self):
+        self.begun()
+        self.carried("push")
+        self.cloud()
+        self.carried("fetch")
+        self.yes("create", "T-0001")
+        self.home()
+        self.move("T-0001", "qa")
+        self.yes("verify", "T-0001", role="qa")
+        self.yes("land", "T-0001")
+        self.cloud()
+        write(self.copy_of("T-0001"), {"Assets/Game/Late.cs": "x\n"})
+        self.yes("save", "T-0001", "-m", "Made in the cloud", role="builder")
+        self.carried("push")
+        self.home()
+        self.assertRegex(self.carried("fetch"), r"(?s)hold work that none here has.*\n  git .* log -p HEAD\.\.origin/ticket/pong-T-0001\n|T-0001 was begun on another computer")
+
+    def test_what_went_on_there_after_it_was_given_up_here(self):
+        self.begun()
+        self.carried("push")
+        self.cloud()
+        self.carried("fetch")
+        self.yes("create", "T-0001")
+        write(self.copy_of("T-0001"), {"Assets/Game/Late.cs": "x\n"})
+        self.yes("save", "T-0001", "-m", "Made in the cloud", role="builder")
+        self.home()
+        said = self.yes("remove", "T-0001", "--force")
+        self.assertNotIn("T-0001", self.carried("fetch"))  # still what was given up
+        self.typed(re.search(r"To throw it away for good:  (git .*)", said)[1])
+        self.cloud()
+        self.carried("push")
+        self.home()
+        self.assertIn("T-0001 was begun on another computer. Its work is here now", self.carried("fetch"))
+        self.assertIn("Late.cs", self.git("ls-tree", "-r", "--name-only", "ticket/pong-T-0001"))
+
+    def test_work_that_was_given_up_and_taken_up_again(self):
+        self.begun()
+        self.yes("remove", "T-0001", "--force")
+        self.assertIn("has a copy again", self.yes("create", "T-0001"))
+        self.carried("push")
+        self.cloud()
+        self.assertIn("T-0001 was begun on another computer", self.carried("fetch"))
+
+
+class UnsavedTests(Carrying):
+    """What no commit holds stays as it is, whatever comes from GitHub and whatever goes wrong meanwhile."""
+
+    def setUp(self):
+        super().setUp()
+        self.commit({"docs/spec.md": "one\ntwo\nthree\nfour\nfive\nsix\n", "docs/two.md": "x\n", "docs/old.md": "x\n"})
+        self.begun()
+        self.carried("push")
+        self.cloud()
+        self.carried("fetch")
+        self.yes("create", "T-0001")
+        write(self.copy_of("T-0001"), {"Assets/Game/New.cs": "class New { int cloud; }\n", "Assets/Game/Cloud.cs": "x\n"})
+        self.yes("save", "T-0001", "-m", "Made in the cloud", role="builder")
+        (self.game / "docs" / "old.md").unlink()
+        self.commit({"docs/spec.md": "ONE\ntwo\nthree\nfour\nfive\nsix\n", "docs/two.md": "from the cloud\n", "docs/new.md": "from the cloud\n"})
+        self.git("commit", "-q", "-a", "-m", "docs/old.md is not needed")
+        self.carried("push")
+        self.home()
+        self.move("T-0002", "building")
+        write(self.game, {"docs/spec.md": "one\ntwo\nthree\nfour\nfive\nsechs\n", "Assets/Sim/World.cs": "class World { int home; }\n", "docs/odd.md": "from home\n"})
+
+    def here(self):
+        """{file: what is in it} in the whole studio but the copies, and what git says of them."""
+        files = {path.relative_to(self.root).as_posix(): path.read_bytes() for path in sorted(self.root.rglob("*"))
+                 if path.is_file() and not {".git", ".studio", ".worktrees"} & set(path.relative_to(self.root).parts)}
+        return files, self.git("status", "--porcelain"), self.git("rev-parse", "HEAD"), self.git("stash", "list")
+
+    def cut_off(self, words, before=lambda: None, really=False):
+        """A fetch in which the computer goes off while git does this: nothing behind it happens, and no tidying up either."""
+        real, off = worktree.git, []
+
+        def git(folder, *given, **more):
+            if off or given[:len(words)] == words:
+                if not off:
+                    before()
+                    if really:
+                        real(folder, *given, **more)
+                    off.append(words)
+                raise KeyboardInterrupt
+            return real(folder, *given, **more)
+        with mock.patch.object(worktree, "git", git), mock.patch.object(carry, "git", git), self.assertRaises(KeyboardInterrupt):
+            self.carry("fetch")
+        self.assertTrue(off)
+
+    def test_both_have_changed_the_same_files_and_more(self):
+        self.carried("fetch")
+        files, status, _, aside = self.here()
+        self.assertEqual({name: files.get("games/pong/" + name) for name in ("docs/spec.md", "docs/two.md", "docs/new.md", "docs/odd.md", "docs/old.md", "Assets/Sim/World.cs")}, {
+            "docs/spec.md": b"ONE\ntwo\nthree\nfour\nfive\nsechs\n", "docs/two.md": b"from the cloud\n", "docs/new.md": b"from the cloud\n",
+            "docs/odd.md": b"from home\n", "docs/old.md": None, "Assets/Sim/World.cs": b"class World { int home; }\n"})
+        self.assertEqual((sorted(line.split()[-1] for line in status.splitlines()), aside), (
+            ["games/pong/Assets/Sim/World.cs", "games/pong/docs/odd.md", "games/pong/docs/spec.md", "games/pong/tickets/T-0002.md", "log/events.jsonl"], ""))
+        self.assertEqual([e["data"].get("to") for e in self.kept("ticket.moved")], ["building", "building"])
+
+    def test_the_computer_goes_off_while_git_writes(self):
+        def half():
+            write(self.game, {"docs/two.md": "from the", "docs/new.md": "from the cloud\n"})
+            (self.game / "docs" / "old.md").unlink()
+        shutil.copytree(self.root, self.tmp / "whole")
+        for words, before, really in ((("checkout", "-q", "HEAD"), lambda: None, False), (("checkout", "-q", "HEAD"), lambda: None, True),
+                                      (("merge", "-q", "--ff"), lambda: None, False), (("merge", "-q", "--ff"), half, False),
+                                      (("merge", "-q", "--ff"), lambda: None, True), (("restore", "-q"), lambda: None, False), (("restore", "-q"), lambda: None, True)):
+            with self.subTest(words, half=before is half, really=really):
+                remove_tree(self.root)
+                shutil.copytree(self.tmp / "whole", self.root)
+                self.cut_off(words, before, really)
+                self.assertIn("They are in order again", self.carried("fetch"))
+                self.test_both_have_changed_the_same_files_and_more()
+
+    def test_an_event_that_is_written_while_git_writes(self):
+        """Another conversation is at work in the same folder."""
+        shutil.copytree(self.root, self.tmp / "whole")
+        for words, after in ((("checkout", "-q", "HEAD"), False), (("checkout", "-q", "HEAD"), True), (("merge", "-q", "--ff"), True), (("restore", "-q"), True)):
+            with self.subTest(words, after=after):
+                remove_tree(self.root)
+                shutil.copytree(self.tmp / "whole", self.root)
+                real, said = worktree.git, []
+
+                def git(folder, *given, **more):
+                    now = given[:len(words)] == words and not said
+                    if now and not after:
+                        said.append(factory_common.emit("note", "Said meanwhile", project="pong"))
+                    result = real(folder, *given, **more)
+                    if now and after:
+                        said.append(factory_common.emit("note", "Said meanwhile", project="pong"))
+                    return result
+                with mock.patch.object(worktree, "git", git), mock.patch.object(carry, "git", git):
+                    self.assertNotIn("half written", self.carried("fetch"))
+                self.assertEqual(len(said), 1)
+                self.test_both_have_changed_the_same_files_and_more()
+                self.assertEqual([e["summary"] for e in self.kept("note")], ["Said meanwhile"])
+
+    def test_a_file_that_gitignore_names_where_a_new_one_comes(self):
+        """git writes over such a file without a word."""
+        self.cloud()
+        write(self.game, {"docs/own.local": "from the cloud\n"})
+        self.git("add", "-f", "games/pong/docs/own.local")
+        self.git("commit", "-q", "-m", "It is needed everywhere")
+        self.carried("push")
+        self.home()
+        write(self.game, {"docs/own.local": "from home\n"})
+        before = self.here()
+        self.assertIn("games/pong/docs/own.local  (.gitignore names it)\n", self.stopped("fetch"))
+        self.assertEqual(self.here(), before)
+
+    def test_a_folder_where_the_file_was(self):
+        (self.game / "docs" / "two.md").unlink()
+        write(self.game, {"docs/two.md/one.txt": "from home\n"})
+        before = self.here()
+        self.stopped("fetch", says="games/pong/docs/two.md")
+        self.assertEqual(self.here(), before)
+
+    def test_a_folder_where_an_old_file_was(self):
+        """GitHub brings something else, and git would have put the file back and the folder away."""
+        (self.game / "docs" / "home.md").write_bytes(b"x\n")
+        self.git("add", "games/pong/docs/home.md")
+        self.git("commit", "-q", "-m", "At home", "--", "games/pong/docs/home.md")
+        (self.game / "docs" / "home.md").unlink()
+        write(self.game, {"docs/home.md/one.txt": "from home\n"})
+        self.carried("fetch")
+        self.assertEqual((self.game / "docs" / "home.md" / "one.txt").read_bytes(), b"from home\n")
+        self.assertEqual((self.game / "docs" / "two.md").read_bytes(), b"from the cloud\n")
+
+    def test_what_nobody_has_saved_in_a_copy(self):
+        copy = self.copy_of("T-0001")
+        write(copy, {"Assets/Game/New.cs": "class New { int home; }\n", "Assets/Game/Cloud.cs": "from home\n"})
+        tip = self.git("rev-parse", "HEAD", at=copy)
+        said = self.stopped("fetch", says="\n  games/pong/Assets/Game/New.cs\n")
+        self.assertEqual((self.git("rev-parse", "HEAD", at=copy), (copy / "Assets/Game/New.cs").read_text(encoding="utf-8"),
+                          (copy / "Assets/Game/Cloud.cs").read_text(encoding="utf-8"), self.git("stash", "list")),
+                         (tip, "class New { int home; }\n", "from home\n", ""))
+        aside, back = re.findall(r"(?m)^  (git -C .* stash .*)$", said)
+        self.typed(aside)
+        self.carried("fetch")
+        self.assertEqual((copy / "Assets/Game/Cloud.cs").read_text(encoding="utf-8"), "x\n")
+        with self.assertRaisesRegex(AssertionError, "CONFLICT"):  # both have changed the same line, and now the file says so
+            self.typed(back)
+        self.assertIn("int home;", (copy / "Assets/Game/New.cs").read_text(encoding="utf-8"))
+
+    def test_a_copy_that_git_does_not_find_any_more(self):
+        """The studio's folder was moved, or somebody has deleted the copy."""
+        folder, tip = self.copy_of("T-0001").parent.parent, self.git("rev-parse", "ticket/pong-T-0001")
+        away = folder.with_name("away")
+        folder.rename(away)
+        said = self.stopped("fetch", says="T-0001 went on on another computer, and that was not brought here")
+        self.assertEqual(self.git("rev-parse", "ticket/pong-T-0001"), tip)
+        away.rename(folder)
+        self.carried("fetch")
+        self.assertIn("worktree repair", said)
+        self.assertEqual(self.git("status", "--porcelain", at=folder), "")
 
 
 class RefusedTests(Carrying):
@@ -278,6 +581,18 @@ class RefusedTests(Carrying):
                 self.assertIn("BLOCKED [C12] ", self.stopped(name, role=role, says="role '%s' does not carry work" % role))
         self.assertEqual({(e["type"], e["control"], e["data"]["command"]) for e in self.trace()}, {
             ("control.blocked", "C12", "carry.py fetch"), ("control.blocked", "C12", "carry.py push")})
+
+    def test_github_refuses_a_part(self):
+        """Then it takes nothing of the same push: a file that is too large, or a password, would keep the tickets back too."""
+        hook = self.hub / "hooks" / "pre-receive"
+        hook.write_text("#!/bin/sh\nwhile read old new name; do case $name in refs/heads/main)\n"
+                        "echo 'error: File big.bin is 123.00 MB; this exceeds the limit' >&2; exit 1;; esac; done\n", encoding="utf-8", newline="\n")
+        hook.chmod(0o755)
+        before = self.there()
+        self.begun()
+        self.stopped("push", says=("GitHub has not taken this, but the rest. Nothing of it is lost here.\n  main\nIt says:\n",
+                                   "  error: File big.bin is 123.00 MB; this exceeds the limit\n"))
+        self.assertEqual(self.there(), {**before, "ticket/pong-T-0001": self.git("rev-parse", "ticket/pong-T-0001")})
 
     def test_without_a_place_on_github(self):
         self.git("remote", "set-url", "origin", (self.tmp / "not there").as_uri())

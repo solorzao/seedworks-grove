@@ -191,6 +191,20 @@ def some(names):
 
 
 # --------------------------------------------------------------------------- git
+def _ran(cmd, given, env):
+    """subprocess.run with GIT_LIMIT, which holds on Windows too. There what git has started, such as the window that asks for the login,
+    keeps the pipes open when git alone is ended, and subprocess.run waits for the end of the pipes."""
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env) as at_work:
+        try:
+            out, err = at_work.communicate(given, timeout=GIT_LIMIT)
+        except BaseException:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(at_work.pid)], capture_output=True)
+            at_work.kill()
+            raise
+    return subprocess.CompletedProcess(cmd, at_work.returncode, out, err)
+
+
 def git(folder, *words, given="", index=None, fine=(0,)):
     """Run git in a folder and return what it Said. given: what it reads; index: another file than the folder's own index.
 
@@ -211,8 +225,7 @@ def git(folder, *words, given="", index=None, fine=(0,)):
            "-C", str(folder)] + [str(word) for word in words]
     for pause in _PAUSES + (None,):
         try:
-            ran = subprocess.run(cmd, input=given.encode("utf-8", "surrogateescape"), capture_output=True, env=env,
-                                 timeout=GIT_LIMIT)
+            ran = _ran(cmd, given.encode("utf-8", "surrogateescape"), env)
         except subprocess.TimeoutExpired:
             raise Stop("git %s did not end within %d minutes, so it was stopped." % (words[0], GIT_LIMIT // 60))
         except OSError as e:
@@ -864,9 +877,15 @@ def not_committed(place):
 
 def last_kept(place, copy):
     """The last event that says what became of a ticket's work, or None: a save, a landing, or that it was given up, which `remove` and
-    `create --from-main` note with the name of its branch."""
-    return ([e for e in kept_events(place) if e.get("ticket") == copy.ticket and (e.get("type") in ("ticket.saved", "ticket.landed")
-             or e.get("type") == "note" and data_of(e).get("branch") == copy.branch)] or [None])[-1]
+    `create --from-main` note with the name of its branch. A copy that went on from such work has taken it up again."""
+    found = []
+    for e in kept_events(place):
+        kind, of_it = e.get("type"), data_of(e).get("branch") == copy.branch
+        if e.get("ticket") == copy.ticket and (kind in ("ticket.saved", "ticket.landed") or kind == "note" and of_it):
+            found.append(e)
+        elif e.get("ticket") == copy.ticket and kind == "ticket.copied" and of_it and data_of(e).get("goes_on"):
+            found = [one for one in found if one["type"] != "note"]
+    return found[-1] if found else None
 
 
 def saved_elsewhere(place, copy, head):
@@ -950,7 +969,7 @@ def create(place, tid, from_main=False):
     if saved:
         note(place, tid, "note", "its work on another computer is given up", branch=copy.branch, commits=[data_of(saved).get("commit")])
     event = note(place, tid, "ticket.copied", "its copy is made", commit=begun_at(place, old, head) if own else head,
-                 branch=copy.branch, onto=place.branch, path=seen_from_studio(copy.game))
+                 branch=copy.branch, onto=place.branch, path=seen_from_studio(copy.game), goes_on=bool(own))
     ticket_tool._say_when_unlogged(event, "The copy of " + tid, "made")
     if own:
         print("%s has a copy again. Its branch was still there with work that has not landed, and it goes on from that:\n%s"
@@ -1099,7 +1118,8 @@ def save(place, tid, messages, back=False):
                           "--project-dir %s %s building\nThen save. After that it is reviewed and looked at once more."
                           % (tid, stage, place.shown, tid))
         head, merge = commit_of(copy.folder, "HEAD"), commit_of(copy.folder, "MERGE_HEAD")
-        not_behind(place, copy, head, "%s was not saved" % tid, never_here)
+        if not merge or saved_elsewhere(place, copy, merge):  # else this very save takes in what was made on another computer
+            not_behind(place, copy, head, "%s was not saved" % tid, never_here)
         base, both = merged(place, head, merge) if merge else (head, [])
         for name in _stage_lines_back(place, copy, base):
             print("The stage of a ticket is kept in the game's own folder, so the stage line of %s in the copy was put "
@@ -1419,22 +1439,27 @@ def _with_godot(tid, without):
     return there
 
 
+def in_a_new_place(folder, old, came, now, where=""):
+    """{path: what to say behind it} of what stands in a folder where one of the changes `came`, made since the commit `old`, brings a new
+    file. now: what is not committed there. git would write over a file that .gitignore names without a word."""
+    known, found = {path.casefold() for path in files_of(folder, old, where)}, {}
+    for change in came:
+        above = change.path.split("/") if change.letter == "A" else []
+        for path in ["/".join(above[:n]) for n in range(1, len(above) + 1)]:
+            there = Path(folder) / path
+            if os.path.lexists(str(there)) and path.casefold() not in known and (path == change.path or not there.is_dir()):
+                found[path] = "" if path in now else "  (.gitignore names it)"
+    return found
+
+
 def nothing_in_the_way(place, copy, main, commit):
     """Raise Stop when git could not write the landing into the main folder, or would write over something there that is not committed."""
     otherwise = "%s has not landed, and nothing in the game was changed" % copy.ticket
     no_lock(place.top, otherwise)
-    now, found = changes(place.top, place.prefix), {}
-    known = {path.casefold() for path in files_of(place.top, main, place.prefix)}
-    for change in between(place.top, main, commit):
-        if change.path in now:
-            if change.path != ticket_file(place, copy.ticket) or not _only_its_stage(place, change.path):
-                found[change.path] = ""
-        elif change.letter == "A":  # git would write over a file that .gitignore names without a word
-            above = change.path.split("/")
-            for path in ["/".join(above[:n]) for n in range(1, len(above) + 1)]:
-                there = place.top / path
-                if os.path.lexists(str(there)) and path.casefold() not in known and (path == change.path or not there.is_dir()):
-                    found[path] = "" if path in now else "  (.gitignore names it)"
+    now, came = changes(place.top, place.prefix), between(place.top, main, commit)
+    found = {change.path: "" for change in came if change.path in now
+             and (change.path != ticket_file(place, copy.ticket) or not _only_its_stage(place, change.path))}
+    found.update(in_a_new_place(place.top, main, came, now, place.prefix))
     if found:
         raise Stop("%s: these files in %s are not committed, and the ticket brings its own to the same place.\n%s\nCommit them, or "
                    "put them away, and run this again." % (
@@ -1526,33 +1551,59 @@ def forward(place, folder, old, new, otherwise, ticket=""):
     begun = {"old": old, "new": new, "ticket": ticket, "stage": meta.get("stage", "backlog"), "given_up": meta.get("given_up", "")}
     said = Said(0, "", "")
     with one_at_a_time(place, "studio-forward", 60, "%s, and nothing was changed: another command is writing files." % otherwise):
-        records.write_atomic(git_home(folder) / _BEGUN, json.dumps(begun).encode("ascii"), own_temp=True)
-        try:
+        with begun_there(folder, **begun):
             if ticket:
                 git(folder, "checkout", "-q", "HEAD", "--", ticket)
             said = git(folder, "merge", "--ff-only", "--no-autostash", "-q", new, fine=None)
-        finally:  # also after Ctrl+C
-            _settle(folder, begun)
     if commit_of(folder, "HEAD") != new:
         raise Stop("%s: git could not write the files in %s. What it had written was put back as it was.\ngit says: %s" % (
             otherwise, folder, said.err or "nothing"))
 
 
+@contextlib.contextmanager
+def begun_there(folder, **begun):
+    """While git takes a folder from the commit `old` to `new` the file _BEGUN says so, for `mend`.
+
+    mine, log: files that both sides have changed, where no commit holds what was done here, and the event log when it is one of them. They
+    are what HEAD has meanwhile. `left` is a commit that has them as they are here, `then` a tree that has them with what comes. tree: all
+    files as git writes them, when that is not what `new` has.
+    """
+    begun = dict({"ticket": "", "mine": [], "log": ""}, **begun)
+    begun["was"] = [path for path in changes(folder) if path not in (begun["ticket"], begun["log"], *begun["mine"])]  # git writes none of these
+    records.write_atomic(git_home(folder) / _BEGUN, json.dumps(begun).encode("ascii"), own_temp=True)
+    try:
+        yield
+    finally:  # also after Ctrl+C
+        _settle(folder, begun)
+
+
 def _settle(folder, begun):
-    """End what `forward` has begun in a folder. When git did not get to the end, what it had written goes out of the files again and is
+    """End what was begun in a folder (begun_there). When git did not get to the end, what it had written goes out of the files again and is
     kept for some weeks, for somebody may have written there since. The ticket is in its stage in both cases, and given up or not."""
-    if not holds(folder, "HEAD", begun["new"]):
-        now = changes(folder)
-        half = "".join(change.path + "\0" for change in between(folder, begun["old"], begun["new"]) if change.path in now)
+    there, mine, log = holds(folder, "HEAD", begun["new"]), set(begun.get("mine", ())), begun.get("log", "")
+    source, fine = begun["then" if there else "left"] if mine else "", set(begun.get("was", ()))
+    if mine:
+        other = git(folder, "diff", "--name-only", "-z", "--no-renames", source).out.split("\0")
+        fine |= mine.difference(other)
+    if mine - fine or not there:
+        now, came = changes(folder), [] if there else between(folder, begun["old"], begun.get("tree") or begun["new"])
+        half = [path for path in sorted({change.path for change in came} | mine) if path in now and path not in fine]
+        if log in half and _only_longer(folder, log):
+            half.remove(log)
         if half:
             try:
-                git(folder, "stash", "push", "-q", "-u", "--pathspec-from-file=-", "--pathspec-file-nul", given=half)
+                git(folder, "stash", "push", "-q", "-u", "--pathspec-from-file=-", "--pathspec-file-nul", given="\0".join(half))
             except Stop as e:
                 raise Stop("the files in %s are half written, and that could not be taken back yet. Every command of this tool tries it "
                            "again, such as list. Put this right first:\n%s" % (folder, e))
             print("NOTE what was half written in %s is kept for some weeks:  git -C %s stash show --include-untracked %s" % (
                 folder, as_typed(folder), commit_of(folder, "refs/stash")))  # whole: git stash takes one that is all digits for a count
             git(folder, "stash", "drop", "-q")
+    back = [change.path for change in between(folder, "HEAD", source) if change.path in mine - fine] if mine - fine else []
+    if back:
+        git(folder, "restore", "-q", "--worktree", "--source=" + source, "--pathspec-from-file=-", "--pathspec-file-nul", given="\0".join(back))
+    if log:  # each line is an event, so nothing in it is ever written over
+        fc.put_back((text_in(folder, begun["left"], log) or "").encode("utf-8", "surrogateescape").split(b"\n"))
     path = begun["ticket"]
     if path and path not in changes(folder, path):  # else somebody has written in it since then
         text = with_stage(records.read_text(folder / path, errors="surrogateescape"), begun["stage"], begun.get("given_up", ""))
@@ -1560,13 +1611,21 @@ def _settle(folder, begun):
     (git_home(folder) / _BEGUN).unlink(missing_ok=True)
 
 
+def _only_longer(folder, log):
+    """True when the event log has every line that HEAD has of it, and perhaps more: then git has not begun to write it."""
+    try:
+        return (Path(folder) / log).read_bytes().replace(b"\r\n", b"\n").startswith((text_in(folder, "HEAD", log) or "").encode("utf-8", "surrogateescape"))
+    except OSError:
+        return False
+
+
 def mend(place, folder):
-    """Put a folder in order in which `forward` was cut off, because a console was closed or a computer went off. Then some of the
-    files are new and some are old, and nobody has changed them."""
+    """Put a folder in order in which a command was cut off while git wrote there, because a console was closed or a computer went off.
+    Then some of the files are new and some are old, and nobody has changed them."""
     file = git_home(folder) / _BEGUN
     if not file.exists():
         return
-    cut_off = "a landing was cut off while git wrote files in %s" % folder
+    cut_off = "a command was cut off while git wrote files in %s" % folder
     with one_at_a_time(place, "studio-forward", 60, "another command is writing files in %s at this moment." % folder):
         try:
             begun = json.loads(file.read_text(encoding="ascii"))
@@ -1692,7 +1751,7 @@ def remove(place, tid, force=False):
             raise Stop("%s has no copy." % tid)
         own = _take_away(place, copy, force)
     event = note(place, tid, "note", "its copy is taken away", path=seen_from_studio(copy.game), branch=copy.branch,
-                 commits=[commit.id for commit in own][:SHOWN])
+                 commits=[commit.id for commit in own][-SHOWN:])  # the last one holds all of them
     ticket_tool._say_when_unlogged(event, "The copy of " + tid, "taken away")
     print("The copy of %s is taken away." % tid)
     if own:

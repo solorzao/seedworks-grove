@@ -772,10 +772,20 @@ class GitTests(CommandBase):
         said = self.refused("g1", "--title", "G1")
         self.assertIn("builders' copies of tickets of an older game with this short name: %s, %s. These branches hold the work on tickets of an "
                       "older game with this short name: ticket/g1-T-0001, ticket/g1-T-0002. " % (copies / "g1-T-0001", copies / "g1-T-0002"), said)
-        self.assertIn("move those folders away or delete them, and then run these two lines in the studio's folder, ", said)
+        self.assertIn("move those folders away or delete them, and then run these lines in the studio's folder, ", said)
         for folder in list(copies.iterdir()):
             folder.rename(self.tmp / folder.name)
         self.assertEqual(self.follow(said), ["git worktree prune", "git branch -D ticket/g1-T-0001 ticket/g1-T-0002"])
+        self.command("g1", "--title", "G1")
+
+    def test_the_branches_of_an_older_games_tickets_on_github(self):
+        """tools/carry.py would bring them here again, for the tickets of the new game."""
+        hub = self.tmp / "hub"
+        self.git("init", "-q", "--bare", str(hub))
+        self.git("remote", "add", "origin", hub.as_uri())
+        self.git("push", "-q", "origin", "HEAD:refs/heads/ticket/g1-T-0001", "HEAD:refs/heads/ticket/g2-T-0001")
+        self.git("fetch", "-q", "origin")
+        self.assertEqual(self.follow(self.refused("g1", "--title", "G1")), ["git push origin --delete ticket/g1-T-0001"])
         self.command("g1", "--title", "G1")
 
     def test_a_folder_that_git_leaves_out_is_refused(self):

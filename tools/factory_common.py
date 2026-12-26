@@ -717,15 +717,27 @@ def write_event(event):
     if event["type"] in TRACE_TYPES:
         _append_line(trace or kept, line + b"\n")
         return json.loads(line)
-    there = set(copied if lines is None else lines)  # from a log that cannot be read at this moment nothing is missing
-    back = [one for one in dict.fromkeys(copied) if one not in there and _event_in(one)]
-    _append_line(kept, b"".join(one + b"\n" for one in back + [line]))
+    _append_line(kept, b"".join(one + b"\n" for one in _missing(lines, copied) + [line]))
     if copy:
         try:
             _append_line(copy, line + b"\n")
         except OSError:  # the event is in the log all the same
             pass
     return json.loads(line)
+
+
+def _missing(lines, copied):
+    """The events of `copied` that these lines of a log lack. lines: None when it cannot be read at this moment; then nothing is missing."""
+    there = set(copied if lines is None else lines)
+    return [one for one in dict.fromkeys(copied) if one not in there and _event_in(one)]
+
+
+def put_back(lines=()):
+    """Give the kept log the events that it lacks: those among these lines, and those that its second copy has."""
+    kept, copy, _ = log_files()
+    back = _missing(_lines(kept), [*map(_bare, lines), *(_lines(copy) or [])])
+    if back:
+        _append_line(kept, b"".join(one + b"\n" for one in back))
 
 
 def _time_of_line(line):
