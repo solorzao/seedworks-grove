@@ -2079,8 +2079,9 @@ class Programs(Reader):
         look can tell, such as -newer or what a program behind -exec says, may be so."""
         args, world, tops, wanted, actions, most, least, turned = list(call.args), call.world, [], [], [], 99, 0, False
         below, links = True, "-follow" in args  # whether find goes into the folder that it looks at now, and where a link leads
+        first = "-depth" not in args and "-delete" not in args  # else it looks at a folder after all that is in it, and -prune does nothing
         while args and re.fullmatch("-(?:[EHLPXdsx]+|O[0-9]?)", args[0]):
-            links = links or "L" in args[0]
+            links, first = links or "L" in args[0], first and "d" not in args[0]
             args.pop(0)
         while args and args[0][:1] not in ("-", "(", "!"):
             tops.append(args.pop(0))
@@ -2092,7 +2093,7 @@ class Programs(Reader):
 
         def prune(*_):
             nonlocal below
-            below = False
+            below = not first
             return True
 
         def one():
@@ -2112,7 +2113,7 @@ class Programs(Reader):
                 end = next((i for i, w in enumerate(args) if w == ";" or w == "+" and args[i - 1] == "{}"), len(args))
                 words = args[:end + 1]
                 del args[:end + 1]
-                return act(*words) if words else lambda *_: None
+                return act(*[a] * (a[-3:] == "dir"), *words) if words else lambda *_: None
             if a in ("-delete", "-print", "-print0", "-ls"):
                 return act(a.rstrip("0"))
             if a == "-prune":
@@ -2205,6 +2206,12 @@ class Programs(Reader):
                     self.write(hit, world, "gone")
             elif words[0] in ("-print", "-ls"):
                 printed += "".join(hit + "\n" for hit in hits)
+            elif words[0] in ("-execdir", "-okdir"):  # it runs in the folder of each file
+                for hit in hits:
+                    there = world.copy()
+                    there.cwd = self.place(hit.rpartition("/")[0] or ".", world)
+                    printed += self.process([arg(w.replace("{}", "./" + base(hit))) if "{}" in w else w for w in words[1:]
+                                             if w not in (";", "+")], there, None) or ""
             elif words[-1] == "+":
                 printed += self.process([a for w in words[:-1] for a in ([arg(h) for h in hits] if w == "{}" else [w])], world, None)
             else:

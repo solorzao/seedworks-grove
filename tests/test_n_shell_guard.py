@@ -265,6 +265,10 @@ BLOCKED = [
     ("C5", "builder", "copy", "find . -name World.cs -o -name PaddleTests.cs -delete"),
     ("C5", "builder", "copy", "find . -name '*.cs' ! -path './Assets/*' -newer game.json -exec sed -i 's/3/4/' {} +"),
     ("C5", "builder", "copy", "find . -path ./Assets -prune -o -name '*.cs' -exec sed -i 's/3/4/' {} +"),
+    ("C5", "builder", "copy", "find . -path ./tests -prune -o -path ./SimTests -prune -o -name '*.cs' -delete"),  # a Mac's own deletes them all
+    ("C5", "builder", "copy", "find . -depth \\( -name tests -o -name SimTests \\) -prune -o -name '*.cs' -exec rm {} +"),
+    ("C5", "builder", "copy", "find . -name Old.cs -execdir rm {} \\;"),
+    ("C5", "builder", "copy", "find tests -maxdepth 0 -exec true \\; -o -name none; find . -name PaddleTests.cs -execdir sh -c 'echo x > PaddleTests.cs' \\;"),
     # redirections
     ("C5", "builder", "copy", "echo x > tests/a.cs"),
     ("C5", "builder", "copy", "cat <<'EOF' >> SimTests/Program.cs\n// x\nEOF"),
@@ -889,6 +893,7 @@ REAL = [
     "[ -f none ] && exit 0; echo x > after; for f in a.txt b.txt; do [ $f = a.txt ] && continue; echo x > $f.c; done; [ -f a.txt ] && exit; echo x > no",
     "bash -euo pipefail -c 'echo x > p1; echo y > \"$0\"' p2; printf '%s\\n' p3 p4 | xargs -n1 sh -c 'echo x > \"$0\"'",
     "find . -name '*.txt' ! -name a.txt -exec touch {}.n \\;; find d -name e -prune -o -type f -print | while read -r f; do echo x > \"$f\"; done",
+    "find . -depth -name d -prune -o -name '*.txt' -exec rm {} +; find d -name f.txt -execdir touch here {}.n \\;; echo x > end",
     "find . -name '*.sh' -delete -o \\( -name '[ab].txt' -o -path './d/e/*' \\) ! -type d -exec rm {} +; echo x > */c.txt",
     "g() { for x in 1 2; do echo $x > g$x; done }; g; if [[ -f a.txt ]] then echo x > h; fi; { (echo x > i) }",
     "mkdir to; cp -R d/ to; cp -R d new; cp a.t*t b.txt; cp [ab].txt d; mv g*.txt one.txt",
