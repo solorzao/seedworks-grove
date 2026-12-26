@@ -1,7 +1,8 @@
 """SessionStart and UserPromptSubmit hook: tells Claude what it would otherwise have to look up, or forget to.
 
 - When a session begins: where it runs, and whether .NET and Godot are there. Several texts of the studio depend on the
-  answers, and a command that looks at a variable of the environment makes Claude Code ask the person first.
+  answers, and a command that looks at a variable of the environment makes Claude Code ask the person first. And when it
+  works in a second folder of Claude Code's: no game that is made there arrives in the studio (C12).
 - With each message of the person's: what they have decided and no commit holds yet. A click on the dashboard writes a
   decision down, but it commits nothing and tells no conversation.
 
@@ -14,13 +15,18 @@ import shutil
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 # Decisions; characters of one that is cut; characters of all. A note at a gate can have 5,000 (dashboard/server.py), and
 # Claude Code keeps 10,000 of what such a hook prints. So the newest one comes whole, and every other one while there is room.
 SHOWN, SHORT, ROOM = 8, 400, 8600
 CUT = " ... (cut here; the whole of it stands in log/events.jsonl)"
 
 
-def facts():
+def facts(cwd):
+    import factory_common
+    second = factory_common.second_folder(cwd)
+    if second:
+        yield "Say this to the person before anything else: %s." % second
     cloud = os.environ.get("CLAUDE_CODE_REMOTE") == "true"
     yield ("This session runs in the cloud (CLAUDE_CODE_REMOTE is true): there is no screen, the person cannot open a file "
            "here, and what is not pushed is lost with this computer." if cloud else
@@ -33,7 +39,6 @@ def facts():
 
 
 def decided():
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
     import factory_common
     import studio_view
     new = studio_view.not_committed(factory_common.log_files()[0])
@@ -56,7 +61,7 @@ if __name__ == "__main__":
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         asked = json.loads(sys.stdin.buffer.read().decode("utf-8-sig", "replace"))  # as text, Windows would read it in its own code page
-        for line in decided() if asked.get("hook_event_name") == "UserPromptSubmit" else facts():
+        for line in decided() if asked.get("hook_event_name") == "UserPromptSubmit" else facts(asked.get("cwd")):
             print(line)
     except Exception:
         pass

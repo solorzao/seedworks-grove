@@ -102,6 +102,7 @@ class TestDemoStudio(unittest.TestCase):
         def approve(*args, **kwargs):
             heard.append(sorted(k for k in os.environ if k.startswith("STUDIO_") or k in demo_studio.SESSION))
             return real(*args, **kwargs)
+        os.environ["CODEX_CI"] = self.before["CODEX_CI"] = "1"  # nor do they when another maker's agent runs it
         with mock.patch.object(demo_studio.request_tool, "approve", approve):
             self.make()
         self.assertEqual(heard, [["STUDIO_EVENTS", "STUDIO_ROOT", "STUDIO_TRACE"]] * 2)

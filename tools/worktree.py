@@ -1305,7 +1305,8 @@ def land(place, tid, without_godot=False):
         raise Blocked("C12", "C12 worktree isolation (P4, P2): the builder does not land its own work. %s lands after qa's "
                       "yes. Move it to review and end your work." % tid)
     # Who asks is settled here. The checks may last longer than the mark of the guards counts, and the move to done would be refused.
-    os.environ.pop("CLAUDECODE", None)
+    for name in ("CLAUDECODE", *fc.OTHER_AGENTS):  # Claude Code can run in the window of another agent
+        os.environ.pop(name, None)
     otherwise = "%s has not landed" % tid
     with one_at_a_time(place, "studio-landing", None, "%s: another ticket is landing at this moment." % otherwise):
         copy, main = copy_for(place, tid), main_tip(place)

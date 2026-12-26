@@ -387,6 +387,18 @@ class GuardsSeenTests(Base):
         del os.environ["CLAUDECODE"]
         self.assertIsNone(fc.guards_seen())
 
+    def test_an_agent_of_another_maker_never_has_them(self):
+        """Its shell is no terminal of the person's: a wish could be approved there by the agent that had written it. Claude Code can be
+        started from such a shell too, and then the mark counts."""
+        fc.note_guards("5c1f-22")
+        for name in ("CODEX_THREAD_ID", "CODEX_CI", "CURSOR_AGENT", "GEMINI_CLI"):
+            with self.subTest(name), mock.patch.dict(os.environ, {name: "1"}):
+                self.assertIsNone(fc.guards_seen())
+                del os.environ["CLAUDECODE"]
+                said = fc.guards_seen()
+                self.assertRegex(said, r"^an agent asks here that is not Claude Code \(%s is set\), and .+[^.]$" % name)
+                self.assertIn("nobody can tell here whether the person asks or an agent: " + said, fc.not_the_person("The approval of R-0001"))
+
     def test_inside_the_hooks_of_this_very_session_must_have_run(self):
         self.assertIn("the studio's guards do not run in this session", fc.guards_seen())
         fc.note_guards("another")
@@ -481,6 +493,18 @@ class ClaudeWorktreeTests(Base):
             fc.note_guards("s1")
             os.chdir(self.second)
             self.assertIsNone(fc.guards_seen())
+
+    def test_who_works_there_is_told_where_the_studio_is(self):
+        """The app starts a session in such a folder when its switch Worktree is on (C12)."""
+        for folder in (self.second, self.second / ".claude" / "worktrees" / "agent-2"):
+            os.chdir(folder)
+            said = fc.second_folder()
+            self.assertIn("Claude Code's, %s . " % folder.resolve(), said)
+            self.assertTrue(said.endswith("a new session in %s , in the app with Worktree off" % self.root.resolve()), said)
+            os.chdir(self.root)
+            self.assertEqual((fc.second_folder(str(folder)), fc.second_folder()), (said, None))
+        for folder in (self.root / "worktrees" / "x", self.tmp / ".claude" / "worktrees" / "y"):
+            self.assertIsNone(fc.second_folder(str(folder)))
 
     def test_its_name_does_not_make_it_a_tickets_copy(self):
         self.assertEqual(fc.copy_of(str(self.root / ".claude" / "worktrees" / "pong-T-0001" / "a.cs")), (None, None))

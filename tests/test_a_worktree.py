@@ -1004,7 +1004,8 @@ class LandTests(Repos):
     def test_a_landing_may_last_longer_than_the_mark_of_the_guards_counts(self):
         self.built("T-0001")
         mark = self.root / ".studio" / "sessions" / "s1"
-        with mock.patch.dict(os.environ, {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s1", "FAKE_DO": "os.utime(%r, (0, 0))" % str(mark)}):
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s1", "FAKE_DO": "os.utime(%r, (0, 0))" % str(mark),
+                                          "CODEX_CI": "1"}):  # Codex started this Claude Code, whose guards run all the same
             fc.note_guards("s1")
             self.yes("land", "T-0001")
         self.assertEqual((mark.stat().st_mtime, self.kept("ticket.landed")[0]["actor"]), (0, "human"))

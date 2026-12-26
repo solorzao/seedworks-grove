@@ -56,6 +56,10 @@ _TIME_OF_LINE = re.compile((r'\{\s*"ts"\s*:\s*"(%s)' % _TIME).encode("ascii"))
 _TOOL_CALL = re.compile(rb'\{"ts": "([^"]*)", "project": "[^"]*", "actor": "[^"]*", "type": "tool\.used"')
 _TRACE_END = 256 * 1024  # bytes at the end of the trace in which its latest time is looked for
 _MARK_HOLDS = 10 * 60  # seconds that a mark of the guards is believed (guards_seen)
+# What the agents of other makers set for the commands that they run: OpenAI's Codex, Cursor, Google's Gemini CLI and Antigravity,
+# GitHub's Copilot, OpenCode, Augment. The last one several set, Claude Code too, but that is known by CLAUDECODE.
+OTHER_AGENTS = ("CODEX_THREAD_ID", "CODEX_CI", "CURSOR_AGENT", "GEMINI_CLI", "ANTIGRAVITY_AGENT", "COPILOT_CLI", "COPILOT_AGENT_SESSION_ID",
+                "OPENCODE", "AUGMENT_AGENT", "AI_AGENT")
 # What a tool of the studio prints is read as UTF-8, by Claude Code and by the dashboard. Windows' Python writes the code page
 # of the computer into a pipe, and ended a tool with an error over a sign that it lacks, after its work was done.
 for _stream in (sys.stdout, sys.stderr):
@@ -108,29 +112,43 @@ def _is_file(path):
         return False
 
 
-def studio_root():
-    """STUDIO_ROOT, else nearest dir above cwd with studio.json, else this repo."""
+def studio_root(start=None):
+    """STUDIO_ROOT, else nearest dir above `start`, or above cwd, with studio.json, else this repo."""
     env = os.environ.get("STUDIO_ROOT")
     if env:
         return Path(env).resolve()
     try:
-        cur = Path.cwd().resolve()
+        cur = Path(start or Path.cwd()).resolve()
     except OSError:  # that folder was taken away meanwhile
         return TOOLS_DIR.parent
     return next((d for d in [cur] + list(cur.parents) if _is_file(d / "studio.json")), TOOLS_DIR.parent)
 
 
-def _dot_studio(root=None):
-    """The folder .studio/ for what is not kept in git: the trace, the second copy of the kept log, marks, agents.
-
-    A second working folder of Claude Code's, <studio>/.claude/worktrees/<name>, has none of its own. The program deletes
-    such a folder when its agent is done, and what was measured there belongs to the studio.
-    """
-    root = root or studio_root()
+def _main_folder(root):
+    """The studio's own folder, also for a second working folder of Claude Code's that lies in it: <studio>/.claude/worktrees/<name>."""
     while [d.name.lower() for d in (root.parent, root.parent.parent)] == ["worktrees", ".claude"] and _is_file(
             root.parent.parent.parent / "studio.json"):
         root = root.parent.parent.parent
-    return root / ".studio"
+    return root
+
+
+def _dot_studio(root=None):
+    """The folder .studio/ for what is not kept in git: the trace, the second copy of the kept log, marks, agents.
+
+    A second working folder of Claude Code's has none of its own. The program deletes such a folder when its agent is done, and
+    what was measured there belongs to the studio.
+    """
+    return _main_folder(root or studio_root()) / ".studio"
+
+
+def second_folder(cwd=None):
+    """None, or what is wrong when somebody makes a game in a second working folder of Claude Code's, and what helps, to stand
+    behind a colon (C12). The app works in one when its switch Worktree is on."""
+    here = studio_root(cwd)
+    main = _main_folder(here)
+    return None if main == here else (
+        "this is a second working folder of Claude Code's, %s . What is made here does not arrive in the studio's own folder, and a game "
+        "that was made there may be missing here. Go on in a new session in %s , in the app with Worktree off" % (here, main))
 
 
 def events_path():
@@ -533,13 +551,15 @@ def _not_writable(folder):
 def guards_seen():
     """None when this program may rely on the guards, else what is wrong and what helps, to stand behind a colon (C12).
 
-    Outside Claude Code nobody needs them: the person works alone. Inside, the hooks of this very session must have left
-    their mark a short while ago: they run before every command, so also before the one that started this program. They do
-    not run when Claude Code was started in another folder, in the cloud with more than one repository, or when the settings
-    were changed meanwhile.
+    Where no agent is at work nobody needs them: the person is alone. An agent of another maker's never has them. In Claude
+    Code the hooks of this very session must have left their mark a short while ago: they run before every command, so also
+    before the one that started this program. They do not run when Claude Code was started in another folder and nobody has
+    brought it here with /cd, in the cloud with more than one repository, or when the settings were changed meanwhile.
     """
     if not os.environ.get("CLAUDECODE"):
-        return None
+        other = next((name for name in OTHER_AGENTS if os.environ.get(name)), None)
+        return other and ("an agent asks here that is not Claude Code (%s is set), and the studio's guards run in Claude Code alone, so "
+                          "nothing would keep it to the rules. Start Claude Code in the studio's own folder (%s)" % (other, studio_root()))
     mark, last = _mark(os.environ.get("CLAUDE_CODE_SESSION_ID")), None
     try:
         last = mark.stat().st_mtime
@@ -547,8 +567,8 @@ def guards_seen():
             return None
     except (OSError, AttributeError):  # there is none; AttributeError: this session has no name
         pass
-    start = ("so nothing would keep a builder away from the tests. Start Claude Code in the studio's own folder (%s); in the "
-             "cloud, start a session with this one repository and add no other" % studio_root())
+    start = ("so nothing would keep a builder away from the tests. Start Claude Code in the studio's own folder, or type into the "
+             "one that runs in a terminal: /cd %s . In the cloud, start a session with this one repository and add no other" % studio_root())
     held = _not_writable(trace_path().parent / "sessions")
     if held:
         return ("nobody can tell whether the studio's guards run in this session, because the mark that they leave before "

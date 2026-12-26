@@ -53,7 +53,7 @@ import ticket  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 PORT = 8791
-SESSION = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID")  # by these a tool knows that Claude Code started it
+SESSION = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", *factory_common.OTHER_AGENTS)  # by these a tool knows that an agent started it
 BASELINE = {"fall_speed": 250, "piece_speed": 1200, "speed_per_row": 60, "top_fall_speed": 700}
 HOSTILE = "<script>document.title='owned'</script><img src=x onerror=\"document.title='owned'\"> \"double\" 'single' & \u202egnp.exe"
 LONG = "Donaudampfschifffahrtsgesellschaft" * 40

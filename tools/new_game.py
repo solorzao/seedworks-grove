@@ -1,8 +1,9 @@
 """Scaffold a new game from templates/godot-game.
 
 Controls: C1 (creates tickets/ for the ticket contract), C3 (docs/ holds the specs the
-builder may not edit), C21 (creates bugs/), C16 (emits project.created), C24 (has Godot write
-the title into project.godot), C28 (writes game-map.json with every part "decide later").
+builder may not edit), C12 (begins no game where the guards do not run), C21 (creates bugs/), C16
+(emits project.created), C24 (has Godot write the title into project.godot), C28 (writes
+game-map.json with every part "decide later").
 Principles: P1 spec before code, P5 evidence.
 
   python tools/new_game.py <slug> --title "My Game" [--dest <dir>]
@@ -27,6 +28,10 @@ line in it. If the studio's map is missing or not valid, or the game map cannot 
 it warns and writes no game map; the game is still made. If the template is missing or
 empty it creates the skeleton directories and warns. When the copying cannot go on, or is stopped, what was copied is
 taken away again, so that the same command can be run once more.
+
+Where an agent runs this and the studio's guards do not run (factory_common.guards_seen), nothing is made: no decision
+about such a game could be recorded there, and none of its tickets would get a copy. Only a game called verify-tmp is made there
+too: /verify-template tries it in a clone of the studio, where the guards leave no mark, and deletes it again.
 
 A game in the studio's folder belongs to the studio's repository and gets none of its own: in the cloud the hooks run
 only in a session with that one repository. studio.json and the log name its folder as seen from the studio's
@@ -229,10 +234,10 @@ def _reason(e):
 
 
 def _told_of(slug):
-    """True when the log tells more of a game with this short name than that one was made."""
+    """True when the log tells more of a game with this short name than that one was made, or was refused."""
     mine = [e.get("type") for e in fc.read_events_raw() if e.get("project") == slug]
     begun = max((i for i, kind in enumerate(mine) if kind == "project.created"), default=-1)
-    return any(kind != "map.created" for kind in mine[begun + 1:])
+    return any(kind not in ("map.created", "control.blocked") for kind in mine[begun + 1:])
 
 
 def _scaffold(slug, title, target, root, studio_path):
@@ -428,6 +433,12 @@ def main(argv=None):
                "builder's to write (new_game.py). The person begins one with /new-game.")
         fc.emit("control.blocked", msg, project=a.slug, actor="builder", control="C3", status="blocked", data={"command": "new_game.py"})
         sys.stderr.write("BLOCKED [C3] %s%s\n" % (msg, fc.role_note()))
+        return 1
+    unguarded = None if a.slug == "verify-tmp" else fc.second_folder() or fc.guards_seen()
+    if unguarded:  # the first evening would go into a game about which nothing can be decided
+        msg = "C12 worktree isolation (P4): no game was made: %s (new_game.py)" % unguarded
+        fc.emit("control.blocked", msg, project=a.slug, control="C12", status="blocked", data={"command": "new_game.py"})
+        sys.stderr.write("BLOCKED [C12] %s\n" % msg)
         return 1
     target, root = scaffold(a.slug, a.title, a.dest), fc.studio_root()
     print("Created %s" % target)

@@ -56,7 +56,8 @@ docs/
   plans/                     what was planned, and decided on the way
 games/                       the games, one folder each
 hooks/                       started by Claude Code at every tool call (.claude/settings.json)
-  session_facts.py           when a session begins: tells Claude whether this is the cloud, and whether .NET and Godot are there;
+  session_facts.py           when a session begins: tells Claude whether this is the cloud, whether .NET and Godot are there, and
+                             whether it works in a second folder, where no game belongs;
                              with each message of the person's: which of their decisions no commit holds yet
   protect_tests.py           before an edit: which files this role may not write (C3, C5, C12, C14, C16, C24, C25, C27, C28)
   shell_guard.py             before a shell command: the same rules for the files it would write, what only the
@@ -331,6 +332,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
 | `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19). `dashboard/server.py` forgets them at its start, and the first three above with them: a click is the person's |
 | `CLAUDE_CODE_REMOTE` | Claude Code | `true` in the cloud: there is no screen, and what is not pushed is lost |
+| what other makers' agents set | those agents | `OTHER_AGENTS` in `tools/factory_common.py`: the guards do not run for them, so the tools refuse them what they refuse a session without guards |
 | `PATH`, `PATHEXT`, `DISPLAY`, `WAYLAND_DISPLAY` | the computer | where the tools find `git` and `dotnet`, which endings Windows gives a program, and whether there is a screen on Linux |
 | `NoDefaultCurrentDirectoryInExePath` | `tools/factory_common.py` | keeps Windows from taking a `dotnet.cmd` that lies in the game's folder for dotnet. Python 3.11 does not know it |
 

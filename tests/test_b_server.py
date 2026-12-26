@@ -1,4 +1,5 @@
 """Tests for dashboard/server.py (C16, C19). Temp dirs only."""
+import contextlib
 import http.client
 import io
 import json
@@ -13,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "dashboard"))
+import factory_common  # noqa: E402
 import studio_events as se  # noqa: E402
 import server  # noqa: E402
 
@@ -211,6 +213,19 @@ class TestRefusedPostReadsTheBody(unittest.TestCase):
             self.assertEqual([e["type"] for e in se.read_events()], ["gate.requested"])
             self.assertEqual(self.post("/api/gate", body=body), (200, len(body), False))
             self.assertEqual(self.post("/api/gate", body=b"{not json")[:2], (400, 9))
+
+
+class TestStartedByAnAgent(unittest.TestCase):
+    def test_a_click_stays_the_persons_and_the_cloud_is_no_place_to_click(self):
+        """Any agent may start the page for the person, not only Claude Code. In the cloud nobody but that computer gets to its address."""
+        for cloud in ("true", ""):
+            said = io.StringIO()
+            with unittest.mock.patch.dict(os.environ, dict.fromkeys(factory_common.OTHER_AGENTS, "1"), CLAUDE_CODE_REMOTE=cloud), \
+                    unittest.mock.patch.object(server, "make_server"), contextlib.redirect_stdout(said):
+                self.assertIsNotNone(factory_common.not_the_person("The approval"))
+                server.main([])
+                self.assertIsNone(factory_common.not_the_person("The approval"))
+            self.assertEqual("Only this computer in the cloud can open that address: show the person a picture" in said.getvalue(), bool(cloud))
 
 
 if __name__ == "__main__":

@@ -400,7 +400,7 @@ def main(argv=None):
         raise SystemExit("--host %s cannot be used: this server answers only the computer it runs on, whatever it listens on. Leave "
                          "--host out, and open http://127.0.0.1:%d/" % (args.host, args.port))
     # They say who started the server. A click is the person's all the same.
-    for name in ("STUDIO_ROLE", "STUDIO_PROJECT", "STUDIO_TICKET", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID"):
+    for name in ("STUDIO_ROLE", "STUDIO_PROJECT", "STUDIO_TICKET", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", *factory_common.OTHER_AGENTS):
         os.environ.pop(name, None)
     # One root for the log and for the games: the two modules fall back differently without it.
     os.environ.setdefault("STUDIO_ROOT", str(factory_common.studio_root()))
@@ -412,6 +412,8 @@ def main(argv=None):
                          "http://%s:%d/, stop it, or give --port another number." % (args.port, e, at, args.port))
     print("Dashboard on http://%s:%d/  (log: %s)\nLeave this window open while you use the page. Ctrl-C stops it." % (
         at, srv.server_address[1], studio_events.log_path()), flush=True)
+    if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
+        print("Only this computer in the cloud can open that address: show the person a picture of the page.", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

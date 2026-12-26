@@ -16,12 +16,13 @@ from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
+import factory_common  # noqa: E402
 
 
 def of_a_session(name):
     """True for a variable that tells a program which session started it. The tests ask as the person does, in a terminal of
     their own, also when an agent runs them."""
-    return name.startswith("STUDIO_") or name in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID")
+    return name.startswith("STUDIO_") or name in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", *factory_common.OTHER_AGENTS)
 
 
 class Base(unittest.TestCase):

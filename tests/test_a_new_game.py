@@ -981,12 +981,50 @@ class FilesTests(CommandBase):
     def test_the_builder_may_not_begin_a_game(self):
         """Its own work lies in the copy of its ticket. A game is studio.json, game.json and docs/, which C3 keeps from it."""
         import new_game
+        for slug in ("g1", "verify-tmp"):
+            said = io.StringIO()
+            with mock.patch.dict(os.environ, STUDIO_ROLE="builder"), mock.patch.object(sys, "stderr", said):
+                self.assertEqual(new_game.main([slug, "--title", "G"]), 1)
+            self.assertTrue(said.getvalue().startswith("BLOCKED [C3] "), said.getvalue())
+        self.assertFalse((self.root / "games").exists())
+        self.assertEqual([(e["type"], e["actor"], e["control"]) for e in self.log()], [("control.blocked", "builder", "C3")] * 2)
+
+    def test_where_the_guards_do_not_run_no_game_is_begun(self):
+        """The first evening would go into a game about which nothing can be decided there (C12). /verify-template tries verify-tmp in a clone
+        of the studio, where the guards leave no mark, and deletes it again: that one is made. With no agent at all is every other test here."""
+        import factory_common
+        import new_game
+        claude, before = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s1"}, (self.root / "studio.json").read_bytes()
+        for who, why in ((claude, "the studio's guards have left no mark in this session yet."),
+                         ({"CODEX_CI": "1"}, "an agent asks here that is not Claude Code (CODEX_CI is set), ")):
+            said = io.StringIO()
+            with self.subTest(why), mock.patch.dict(os.environ, who), contextlib.redirect_stderr(said):
+                self.assertEqual(new_game.main(["g1", "--title", "G"]), 1)
+                self.assertTrue(said.getvalue().startswith("BLOCKED [C12] C12 worktree isolation (P4): no game was made: " + why), said.getvalue())
+                self.assertIn(" Start Claude Code in the studio's own folder", said.getvalue())
+                self.assertIn(str(self.root), said.getvalue())
+                self.assertNotIn("verify", said.getvalue())  # it is no way out for a game that somebody wants to keep
+        self.assertEqual(((self.root / "games").exists(), (self.root / "studio.json").read_bytes()), (False, before))
+        self.assertEqual([(e["type"], e["control"], e["status"], e["project"]) for e in self.log()], [("control.blocked", "C12", "blocked", "g1")] * 2)
         said = io.StringIO()
-        with mock.patch.dict(os.environ, STUDIO_ROLE="builder"), mock.patch.object(sys, "stderr", said):
+        with mock.patch.dict(os.environ, claude):
+            self.command("verify-tmp", "--title", "G")
+            factory_common.note_guards("s1")
+            with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+                self.assertEqual(new_game.main(["g1", "--title", "G"]), 0)
+        self.assertNotIn("already tells of a game", said.getvalue())  # the log tells of g1 only that it was refused
+        self.assertEqual([p["slug"] for p in self.projects()], ["verify-tmp", "g1"])
+
+    def test_in_a_second_folder_of_claude_codes_no_game_is_begun(self):
+        """The app works in one when its switch Worktree is on. The game would lie in there, and the next session would not find it (C12)."""
+        import new_game
+        second, said = self.root / ".claude" / "worktrees" / "calm-otter", io.StringIO()
+        second.mkdir(parents=True)
+        (second / "studio.json").write_bytes((self.root / "studio.json").read_bytes())
+        with mock.patch.dict(os.environ, STUDIO_ROOT=str(second)), contextlib.redirect_stderr(said):
             self.assertEqual(new_game.main(["g1", "--title", "G"]), 1)
-        self.assertTrue(said.getvalue().startswith("BLOCKED [C3] "), said.getvalue())
-        self.assertFalse((self.root / "games" / "g1").exists())
-        self.assertEqual([(e["type"], e["actor"], e["control"]) for e in self.log()], [("control.blocked", "builder", "C3")])
+        self.assertRegex(said.getvalue(), r"^BLOCKED \[C12\] .*: no game was made: this is a second working folder of Claude Code's, .* Worktree off ")
+        self.assertFalse((second / "games").exists())
 
     def test_a_game_with_a_repository_of_its_own_has_the_studios_rules_for_line_ends(self):
         rules = b"".join((REPO / ".gitattributes").read_bytes().splitlines(keepends=True)[:2])
