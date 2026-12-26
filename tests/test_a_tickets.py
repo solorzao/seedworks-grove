@@ -514,12 +514,13 @@ class FolderTests(ToolCase):
 
     def test_a_game_whose_name_cannot_be_read_gets_no_ticket(self):
         """Its events went into the log for a project "studio"."""
-        for text, why in (('{"slug": "pong"', "Expecting ',' delimiter: line 1 column 16 (char 15)"), ("[1]", "it holds no { ... }"),
-                          ("[" * 100000, "recursion"), ("", "Expecting value: line 1 column 1 (char 0)")):
+        for text, *why in (('{"slug": "pong"', "Expecting ',' delimiter: line 1 column 16 (char 15)"), ("[1]", "it holds no { ... }"),
+                           ("[" * 100000, "recursion", "Stack overflow"),  # Python 3.14 says the second
+                           ("", "Expecting value: line 1 column 1 (char 0)")):
             with self.subTest(text[:20]):
                 (self.pong / "game.json").write_text(text, encoding="utf-8")
                 said = self.refused("games/pong")
-                self.assertIn(why, said)
+                self.assertTrue(any(words in said for words in why), said)
                 self.assertTrue(said.startswith("the game.json of games/pong cannot be read ("), said)
                 self.assertTrue(said.endswith("Put it in order first; git has it as it was last saved."), said)
 
