@@ -18,6 +18,18 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 
 ## Entries
 
+### 2026-12-26 what git puts aside for a moment is lost when something happens in that moment
+- Project / ticket: studio, none
+- What happened: three readers tried to lose work between home and the cloud. `tools/carry.py fetch` had git put aside what
+  no commit held while it wrote the files (`merge --autostash`). When the computer went off just then, another program had
+  one of the files open, or a tool wrote an event, that work was out of its files, and the next fetch said that everything
+  was there.
+- Why it got through: in every test each command ran to its end, with nobody else at work.
+- Change made: a file that only this computer has changed is not touched any more. What git is about to write is noted
+  first, and the next command ends what was cut off. The tests cut a fetch off at seven points, write events meanwhile,
+  and compare every file of the studio afterwards.
+- Control(s) affected: C12
+
 ### 2026-12-26 a table of cases holds only what somebody thought of
 - Project / ticket: studio, none
 - What happened: two readers tried to get past the shell guard with ordinary commands, and 21 of their findings were

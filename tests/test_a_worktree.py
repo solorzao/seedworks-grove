@@ -299,7 +299,7 @@ class CreateTests(Repos):
         event = self.kept()[-1]
         self.assertEqual((event["type"], event["project"], event["ticket"], event["control"]), ("ticket.copied", "pong", "T-0001", "C12"))
         self.assertEqual(event["data"], {"commit": self.git("rev-parse", "HEAD"), "branch": "ticket/pong-T-0001", "onto": "main",
-                                         "path": "games/.worktrees/pong-T-0001/games/pong"})
+                                         "path": "games/.worktrees/pong-T-0001/games/pong", "goes_on": False})
 
     def test_a_game_with_a_repository_of_its_own_is_the_whole_copy(self):
         said = self.yes("create", "T-0001", game=self.own)
@@ -2059,8 +2059,8 @@ class CutOffTests(Repos):
                     write(self.game, {"Assets/Pic1.bin": "1234", "Assets/Pic2.bin": "", "Assets/Sim/World.cs": "class Wor"})
                     (self.game / "Assets" / "ball.png").unlink()
                     return worktree.Said(1, "", "error: unable to write file games/pong/Assets/Sim/World.cs")
-                if words[0] == "stash":
-                    raise worktree.Stop("git stash failed: No space left on device")
+                if words[0] == "write-tree":
+                    raise worktree.Stop("git write-tree failed: No space left on device")
             return real(folder, *words, **more)
         with mock.patch.object(worktree, "git", full):
             for _ in range(2):
@@ -2072,6 +2072,15 @@ class CutOffTests(Repos):
             self.assertIn("all of them are what they were before", self.yes("list"))
             self.assertEqual(self.picture(), before)
             self.yes("land", "T-0001")
+
+    def test_what_finder_and_explorer_leave_behind(self):
+        for name in (".DS_Store", "Assets/Thumbs.db", "Assets/Game/desktop.ini"):
+            write(self.game, {name: "x\n"})
+        self.yes("create", "T-0001")
+        copy = self.copy_of("T-0001")
+        write(copy, {".DS_Store": "x\n", "Assets/desktop.ini": "x\n", "Assets/Game/New.cs": "x\n"})
+        said = self.yes("save", "T-0001", "-m", "x", role="builder")
+        self.assertTrue(said.endswith(", 1 file:\n  Assets/Game/New.cs\n"), said)
 
     def test_nothing_is_deleted_that_could_not_be_kept(self):
         self.yes("create", "T-0001")

@@ -110,8 +110,9 @@ _MARKS = re.compile(r"^(?:<{7}|>{7})(?: |$)", re.M)  # what git puts around a pl
 _EVIDENCE = re.compile(r"^##[ \t]+Evidence[ \t]*$.*?(?=^##[ \t]|\Z)", re.S | re.M | re.I)  # as records.section_text reads it
 _NO_TEXT = re.compile("[\0\udc80-\udcff]")  # in what `git` below gave: bytes that no UTF-8 text has
 _ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
-# What every build, every start and every editor makes anew. No other file that .gitignore names is passed over without a word.
-_GENERATED = re.compile(r"(?:SimTests/(?:bin|obj)|\.godot|\.studio|\.vs|\.vscode|\.idea)/|(?:.+/)?__pycache__/|.+\.pyc$")
+# What every build, every start, every editor and a look into the folder make anew. No other file that .gitignore names is passed over without a word.
+_GENERATED = re.compile(r"(?:SimTests/(?:bin|obj)|\.godot|\.studio|\.vs|\.vscode|\.idea)/|(?:.+/)?__pycache__/|.+\.pyc$|"
+                        r"(?:.+/)?(?:\.DS_Store|Thumbs\.db|desktop\.ini)$")
 _BEGUN = "studio-forward.json"  # what `forward` is doing in a folder, for whoever finds it cut off there
 
 Said = collections.namedtuple("Said", "code out err")  # what a git command gave
@@ -1592,13 +1593,11 @@ def _settle(folder, begun):
             half.remove(log)
         if half:
             try:
-                git(folder, "stash", "push", "-q", "-u", "--pathspec-from-file=-", "--pathspec-file-nul", given="\0".join(half))
+                print("NOTE what was half written in %s is kept for some weeks:  git -C %s show %s" % (
+                    folder, as_typed(folder), _taken_out(folder, half)))
             except Stop as e:
                 raise Stop("the files in %s are half written, and that could not be taken back yet. Every command of this tool tries it "
                            "again, such as list. Put this right first:\n%s" % (folder, e))
-            print("NOTE what was half written in %s is kept for some weeks:  git -C %s stash show --include-untracked %s" % (
-                folder, as_typed(folder), commit_of(folder, "refs/stash")))  # whole: git stash takes one that is all digits for a count
-            git(folder, "stash", "drop", "-q")
     back = [change.path for change in between(folder, "HEAD", source) if change.path in mine - fine] if mine - fine else []
     if back:
         git(folder, "restore", "-q", "--worktree", "--source=" + source, "--pathspec-from-file=-", "--pathspec-file-nul", given="\0".join(back))
@@ -1609,6 +1608,29 @@ def _settle(folder, begun):
         text = with_stage(records.read_text(folder / path, errors="surrogateescape"), begun["stage"], begun.get("given_up", ""))
         records.write_atomic(folder / path, text.encode("utf-8", "surrogateescape"), own_temp=True)
     (git_home(folder) / _BEGUN).unlink(missing_ok=True)
+
+
+def _taken_out(folder, paths):
+    """Make these files again what they are in HEAD, and keep what stood there in a commit that is on no branch. Returns its id. `git stash`
+    starts other gits for that, and with some hundred files they failed with Windows' git."""
+    index, listed, known = git_home(folder) / "studio-aside", ("--pathspec-from-file=-", "--pathspec-file-nul"), set(files_of(folder, "HEAD"))
+    old, new = [path for path in paths if path in known], [path for path in paths if path not in known]
+    there = [path for path in new if os.path.lexists(str(Path(folder) / path))]
+    try:
+        git(folder, "read-tree", "HEAD", index=index)
+        if old + there:  # without a name `git add -A` would take everything
+            git(folder, "add", "-A", "-f", "--sparse", *listed, index=index, given="\0".join(old + there))
+        tree = git(folder, "write-tree", index=index).out.strip()
+    finally:
+        index.unlink(missing_ok=True)
+    kept = git(folder, "-c", "user.name=x", "-c", "user.email=x", "commit-tree", tree, "-p", "HEAD", "-m", "What was half written").out.strip()
+    if there:
+        git(folder, "add", "-f", "--sparse", *listed, given="\0".join(there))
+    if new:  # first, for a folder may stand where a file was
+        git(folder, "rm", "-q", "-f", "--sparse", "--ignore-unmatch", *listed, given="\0".join(new))
+    if old:
+        git(folder, "checkout", "-q", "--ignore-skip-worktree-bits", *listed, "HEAD", given="\0".join(old))
+    return kept
 
 
 def _only_longer(folder, log):

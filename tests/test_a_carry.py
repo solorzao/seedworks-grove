@@ -549,6 +549,20 @@ class UnsavedTests(Carrying):
                 self.assertIn("They are in order again", self.carried("fetch"))
                 self.test_both_have_changed_the_same_files_and_more()
 
+    def test_hundreds_of_files_are_half_written(self):
+        self.cloud()
+        self.commit({"Assets/Pics/%d.txt" % n: "from the cloud\n" for n in range(400)}, "Pictures")
+        self.carried("push")
+        self.home()
+        before = self.here()
+        self.cut_off(("merge", "-q", "--ff"), lambda: write(self.game, {"Assets/Pics/%d.txt" % n: "from" for n in range(300)}))
+        with mock.patch.object(carry, "bring", return_value={}):
+            self.assertRegex(self.carried("fetch"), r"NOTE what was half written in .*\n?.* is kept for some weeks:  git -C \. show \w{40}\n")
+        self.assertEqual((self.here(), (self.game / "Assets" / "Pics").exists()), (before, False))
+        self.assertIn("Pictures", self.carried("fetch"))
+        self.assertEqual((self.game / "Assets" / "Pics" / "399.txt").read_bytes(), b"from the cloud\n")
+        self.test_both_have_changed_the_same_files_and_more()
+
     def test_git_refuses_and_the_computer_goes_off_as_all_is_in_order_again(self):
         """What is in order is not taken out of the files once more."""
         before, real, back = self.here(), worktree.git, []

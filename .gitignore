@@ -15,3 +15,8 @@ obj/
 .vs/
 .vscode/
 .idea/
+
+# What Finder and Explorer leave behind
+.DS_Store
+Thumbs.db
+desktop.ini
