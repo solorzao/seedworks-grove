@@ -91,6 +91,19 @@ THROUGH = [
     ("builder", "copy", "gfind Assets -name '*.cs' | gxargs ggrep -l Paddle; gsed -n '1,5p' tests/PaddleTests.cs; ditto Assets/Sim {out}/Sim"),
     # its shell is zsh: there **/ goes into every folder below
     ("builder", "copy", "sed -i '' 's/3/4/' Assets/**/*.cs; grep -c x **/*.cs; ls **/; rm -f Assets/**/*.orig"),
+    ("builder", "copy", "git checkout Assets/**/World.cs; git checkout Assets/Sim/*.cs; arch; arch -arm64 ls tests"),
+    # a way out that is taken now and then, and what may stand behind a loop or a condition without a ;
+    ("builder", "copy", "[ -f x ] && exit 0; sed -i 's/3/4/' Assets/Sim/World.cs; git diff --stat"),
+    ("builder", "copy", "bash -euo pipefail -c \"sed -i 's/3/4/' Assets/Sim/World.cs\"; bash -O globstar -c 'ls **/'"),
+    ("builder", "copy", "f() { for x in Assets/Sim/*.cs; do sed -i 's/3/4/' \"$x\"; done }; f; if [[ -f x ]] then echo a; fi; { (echo a) }"),
+    ("builder", "copy", "files=(Assets/Sim/*.cs); last=${files[$((${#files[@]}-1))]}; echo \"$last\"; rm -f ${files[@]/%/.orig}"),
+    # find leaves the tests alone, in all the ways that it knows
+    ("builder", "copy", "find Assets/Sim -name '*.cs' ! -name World.cs -exec sed -i 's/3/4/' {} +"),
+    ("builder", "copy", "find . -path ./tests -prune -o -path ./SimTests -prune -o -name '*.cs' -exec sed -i 's/3/4/' {} +"),
+    ("builder", "copy", "find . \\( -name '*[Tt]ests' -o -name old \\) -prune -o -name '*.cs' -print | xargs sed -i 's/3/4/'"),
+    ("builder", "copy", "find -L Assets/Sim -name '*.cs' | xargs sed -i '' 's/3/4/'; find Assets/Sim -mindepth 1 -name '*.orig' -delete"),
+    ("builder", "copy", "rg -lL Speed . | xargs sed -i 's/3/4/'; grep -rl Speed . | xargs sed -i 's/3/4/'"),
+    ("builder", "copy", "find . -name Ball.cs -delete -o -name PaddleTests.cs -print; find . -path './Assets/*' -iname 'WORLD.cs' -exec touch {} \\;"),
     ("builder", "copy", "diff <(sort tests/PaddleTests.cs) <(sort SimTests/Program.cs) | head"),
     ("builder", "copy", "diff -r tests {out}/tests; cmp tests/PaddleTests.cs {out}/a.cs && echo same"),
     ("builder", "copy", "jq -r '.slug' game.json; python -c \"import json; print(json.load(open('game.json'))['slug'])\""),
@@ -227,6 +240,31 @@ BLOCKED = [
     ("C5", "builder", "copy", "echo x >! tests/a.cs"),
     ("C5", "builder", "copy", "echo x >>! tests/PaddleTests.cs"),
     ("C5", "builder", "copy", "dotnet build SimTests &>! tests/build.log"),
+    ("C5", "builder", "copy", "rm ***/PaddleTests.cs"),
+    ("C5", "builder", "copy", "files=(Assets/Sim/World.cs tests/PaddleTests.cs); for f in $files; do sed -i '' 's/3/4/' \"$f\"; done"),
+    ("C5", "builder", "copy", "echo x > {{tests,SimTests}}/new.cs"),
+    ("C5", "builder", "copy", "echo x >> */PaddleTests.cs"),
+    ("C24", "qa", "studio", "echo x >> games/pong/*.godot"),
+    # what stands behind a way out that is taken now and then
+    ("C25", "qa", "studio", "[ -f x ] && exit 0; python tools/request.py approve --project-dir games/pong R-0001"),
+    ("C12", "qa", "studio", "git diff --quiet && { echo same; exit 0; }; git push --force"),
+    ("C5", "builder", "copy", "for f in tests/*.cs; do [[ $f == *Old* ]] && continue; sed -i 's/3/4/' \"$f\"; done"),
+    ("C5", "builder", "copy", "f() { [ -f x ] && return; rm tests/PaddleTests.cs; }; f"),
+    # a shell in the shell, whose options take a word, and what it calls $0
+    ("C5", "builder", "copy", "bash -euo pipefail -c \"sed -i 's/3/4/' tests/PaddleTests.cs\""),
+    ("C25", "qa", "studio", "timeout 60 bash -euo pipefail <<'E'\npython tools/request.py approve --project-dir games/pong R-0001\nE"),
+    ("C5", "builder", "copy", "cat > {out}/go.sh <<'E'\nrm tests/a.cs\nE\nbash -e -o pipefail {out}/go.sh"),
+    ("C5", "builder", "copy", "find tests -name '*.cs' -exec sh -c 'sed -i s/3/4/ \"$0\"' {} \\;"),
+    ("C5", "builder", "copy", "ls tests/*.cs | xargs -n1 sh -c 'echo x > \"$0\"'"),
+    ("C25", "qa", "studio", "arch -arm64 python tools/request.py approve --project-dir games/pong R-0001"),
+    ("C5", "builder", "copy", "arch -x86_64 sed -i '' 's/3/4/' tests/PaddleTests.cs"),
+    # find with its own tests
+    ("C24", "qa", "game", "cd Assets/Sim && find -L ../Scenes -name '*.tscn' -exec sed -i 's/a/b/' {} +"),
+    ("C5", "builder", "copy", "find . -iname '*TESTS.cs' -delete"),
+    ("C5", "builder", "copy", "find tests -name \"$NOBODY_SET_THIS\" -delete"),
+    ("C5", "builder", "copy", "find . -name World.cs -o -name PaddleTests.cs -delete"),
+    ("C5", "builder", "copy", "find . -name '*.cs' ! -path './Assets/*' -newer game.json -exec sed -i 's/3/4/' {} +"),
+    ("C5", "builder", "copy", "find . -path ./Assets -prune -o -name '*.cs' -exec sed -i 's/3/4/' {} +"),
     # redirections
     ("C5", "builder", "copy", "echo x > tests/a.cs"),
     ("C5", "builder", "copy", "cat <<'EOF' >> SimTests/Program.cs\n// x\nEOF"),
@@ -848,6 +886,12 @@ REAL = [
     "git init -q r && cd r && echo a > one && echo b > two && git add . && git -c user.name=n -c user.email=e@e commit -qm 'x > y' && "
     "echo c >> one && rm two && git checkout -- . && git mv one three && git rm -q two && git status --short > st",
     "ls d/*.txt | xargs -tIFILES mv FILES FILES.moved; ls *.txt | xargs -IDIR cp DIR d/",
+    "[ -f none ] && exit 0; echo x > after; for f in a.txt b.txt; do [ $f = a.txt ] && continue; echo x > $f.c; done; [ -f a.txt ] && exit; echo x > no",
+    "bash -euo pipefail -c 'echo x > p1; echo y > \"$0\"' p2; printf '%s\\n' p3 p4 | xargs -n1 sh -c 'echo x > \"$0\"'",
+    "find . -name '*.txt' ! -name a.txt -exec touch {}.n \\;; find d -name e -prune -o -type f -print | while read -r f; do echo x > \"$f\"; done",
+    "find . -name '*.sh' -delete -o \\( -name '[ab].txt' -o -path './d/e/*' \\) ! -type d -exec rm {} +; echo x > */c.txt",
+    "g() { for x in 1 2; do echo $x > g$x; done }; g; if [[ -f a.txt ]] then echo x > h; fi; { (echo x > i) }",
+    "mkdir to; cp -R d/ to; cp -R d new; cp a.t*t b.txt; cp [ab].txt d; mv g*.txt one.txt",
 ]
 # GNU's programs, as Linux and Git Bash have them, and a Mac's own, which want some options in another way.
 REAL_GNU = [
@@ -868,6 +912,8 @@ REAL_MAC = [
 REAL_ZSH = [  # what Bash takes in another way
     "sed 's/e/E/' a.txt >! b.txt; echo x >>! a.txt; echo x &>! z1; echo x >&! z2",
     "for f in **/*.txt; do echo x >> $f; done; rm d/**/f.txt",
+    "f=(a.txt b.txt); for n in $f; do echo x > $n.z; done; echo 'q1\\nq2' | while read n; do echo x > $n; done",
+    "echo x > d/{h1,h2}; echo x >> *.txt; rm ***/f.txt",
 ]
 
 # Programs of Python that stand in the command, behind python3 - <<'EOF'.
@@ -1234,7 +1280,10 @@ class RealShellTests(Base):
         self.assertEqual(missed, [], [w.path for w in reader.writes])
 
     def in_a_shell(self, *shell, more=()):
-        gnu = "GNU" in subprocess.run(["sed", "--version"], capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL).stdout
+        # On a Mac some have a few of GNU's programs in front of its own, in folders of this name. Then it is neither the one nor the other.
+        own = dict(os.environ, PATH=os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep) if not p.rstrip("/").endswith("/gnubin")))
+        gnu = "GNU" in subprocess.run(["sed", "--version"], capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                                      env=own).stdout
         for number, command in enumerate(REAL + (REAL_GNU if gnu else REAL_MAC) + ["python3 - <<'EOF'%sEOF" % program for program in REAL_PYTHON] + [
                 *more]):
             if shell[0] == "zsh" and "a[1]" in command:  # its arrays begin at 1
@@ -1242,7 +1291,7 @@ class RealShellTests(Base):
             with self.subTest(command=command):
                 begun = self.begin(command, "bash", number)
                 done = subprocess.run([*shell, "-c", command], cwd=begun[0], capture_output=True, encoding="utf-8", errors="replace", timeout=60,
-                                      stdin=subprocess.DEVNULL)
+                                      stdin=subprocess.DEVNULL, env=own)
                 self.compare(*begun, done.stderr)
 
     @unittest.skipUnless(os.name == "posix" and shutil.which("bash") and shutil.which("git"), "needs a Bash of its own system")
@@ -1312,6 +1361,37 @@ class HookTests(ShellCase):
             with self.subTest(command=command):
                 (self.copy / ".mcp.json").write_text("{}\n", encoding="utf-8")
                 self.assertEqual(self.run_it("builder", "copy", command)[0], wanted)
+
+    def test_what_a_pattern_or_a_folder_holds_right_now(self):
+        """Which files a command changes hangs on what is there. A pattern gives them by name, and not only a sign that would fit them."""
+        for command, wanted in (("rm **/Paddle*.cs", "tests/PaddleTests.cs"), ("rm */old/*", "tests/old/Old.cs"), ("touch {docs,none}/*.md", "docs/spec.md"),
+                                ("for f in **/Pro*; do echo x > $f; done", "SimTests/Program.cs")):
+            with self.subTest(command=command):
+                self.assertIn(self.copy.as_posix() + "/" + wanted, [w.path for w in shell_words.read(command, "bash", str(self.copy)).writes])
+        (self.copy / "game.json.bak").touch()
+        (self.out / "pack" / "tests").mkdir(parents=True)
+        (self.out / "pack" / "tests" / "PaddleTests.cs").touch()
+        for control, command in (("C3", "cp game.json.* game.json"), ("C3", "mv *.bak game.json"), ("C5", "cp -R {out}/pack/ ."), ("C5", "ditto {out}/pack .")):
+            with self.subTest(command=command):
+                self.assertEqual(self.run_it("builder", "copy", self.fill(command))[0], control)
+        with mock.patch.object(shell_words, "FILES", 3):  # there are more than can be looked at: so the pattern may mean any of them
+            for command in ("rm **/PaddleTests.cs", "for f in **/*.cs; do sed -i 's/3/4/' \"$f\"; done", "find . -name '*.cs' -delete"):
+                with self.subTest(command=command):
+                    self.assertEqual(self.run_it("builder", "copy", command)[0], "C5")
+
+    @unittest.skipIf(os.name == "nt", "a link needs a right of its own on Windows")
+    def test_a_link_leads_to_the_tests(self):
+        for name, to in (("near", "../tests"), ("up", ".."), ("again", "../Assets")):  # the last two lead round and round
+            (self.copy / "Assets" / name).symlink_to(to)
+        for command in ("cd Assets && rm */PaddleTests.cs", "cd Assets && rm **/PaddleTests.cs", "find -L Assets -name PaddleTests.cs -delete",
+                        "cat a > Assets/near/PaddleTests.cs", "grep -Rl Assert Assets | xargs sed -i 's/3/4/'",
+                        "rg -l --follow Assert Assets | xargs sed -i 's/3/4/'"):
+            with self.subTest(command=command):
+                self.assertEqual(self.run_it("builder", "copy", command)[0], "C5")
+        for command in ("find Assets -name PaddleTests.cs -delete", "find -L Assets/Sim -name '*.cs' -exec sed -i 's/3/4/' {} +",
+                        "find -L Assets -name World.cs -exec touch {} +"):
+            with self.subTest(command=command):
+                self.assertEqual(self.run_it("builder", "copy", command)[0], "through")
 
     def test_the_command_counts_and_not_the_name_of_the_tool(self):
         """Monitor starts a command too, and it asks the hooks for Bash."""
