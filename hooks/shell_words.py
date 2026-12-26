@@ -48,6 +48,7 @@ on purpose:
 - git          is asked which files it would touch. A path that begins with `:/` or another of its signs is not known.
 - archives     are not opened: what comes out of one is SOME in its folder.
 """
+import bisect
 import collections
 import fnmatch
 import functools
@@ -1282,7 +1283,8 @@ class Reader:
     def pieces(self, parts, world, split=False):
         """The texts that the parts of a word become: one, or with split as many as the shell makes of it."""
         done, now, begun, at = [], "", False, 0
-        last_close = next((i for i in range(len(parts) - 1, -1, -1) if parts[i][:2] == ("s", "]")), -1)
+        each = [i for i, part in enumerate(parts) if part[:2] == ("s", "]")]
+        ends = [i for i in each if not i or parts[i - 1][0] != "t" or not re.search(r"(?s)\A([:.=]).*\1\Z", parts[i - 1][1])], each  # not that of [:upper:]
 
         def add(text):
             nonlocal now, begun
@@ -1302,11 +1304,6 @@ class Reader:
                 if one:
                     add(one)
 
-        def closed():
-            """Where the [ in front of parts[at] ends: at a ] that is not the first thing in it, and not that of a class such as [:upper:]."""
-            ends = [i for i in range(at + 1, len(parts)) if parts[i][:2] == ("s", "]")]
-            return next((i for i in ends if parts[i - 1][0] != "t" or not re.search(r"(?s)\A([:.=]).*\1\Z", parts[i - 1][1])), ends[0])
-
         while at < len(parts):
             part = parts[at]
             kind, at = part[0], at + 1
@@ -1314,7 +1311,7 @@ class Reader:
                 add(part[1])
                 continue
             if kind == "s":
-                close = closed() if part[1] == "[" and at < last_close else 0
+                close = next((e[bisect.bisect_right(e, at)] for e in ends if e and e[-1] > at), 0) if part[1] == "[" else 0  # not right behind it
                 add(ONE if close else self.sign(part[1], parts[at:at + 3], now, world))
                 at = close + 1 if close else at
                 continue
