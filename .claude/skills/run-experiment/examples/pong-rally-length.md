@@ -212,7 +212,7 @@ to compare?
 
 **Person:** no, i know how it plays now
 
-The skill follows `.claude/commands/playtest.md` for `games/feel-test experiment E-0001 a`.
+The skill follows `.claude/skills/playtest/SKILL.md` for `games/feel-test experiment E-0001 a`.
 That command runs the checks and then:
 
 ```

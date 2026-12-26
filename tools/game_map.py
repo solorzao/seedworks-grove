@@ -73,7 +73,7 @@ import ticket  # noqa: E402
 CHOICES = {"needed": "yes", "not-needed": "no", "later": "later"}  # the command's word: the file's
 SAID = {"yes": "needed", "no": "not needed", "later": "decide later"}
 NOTHING_LEFT = "Every part is done or not needed. Nothing to suggest."
-GATE_DECISIONS = ("approve", "reject", "kill")  # the words /gate records (.claude/commands/gate.md)
+GATE_DECISIONS = ("approve", "reject", "kill")  # the words /gate records (.claude/skills/gate/SKILL.md)
 LOCK_WAIT = records.LOCK_WAIT  # seconds mark, done and reopen wait for another one to finish
 
 

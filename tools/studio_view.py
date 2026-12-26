@@ -857,7 +857,7 @@ def _news(events, states):
     its experiment abandoned, or the person gave the ticket up. An experiment is here while its record says that it has run,
     or that a version of it is in the game, and while experiment.py would take that record.
 
-    No file says which bugs are open. The line that calls one fixed names its bundle (.claude/commands/build.md). Where it
+    No file says which bugs are open. The line that calls one fixed names its bundle (.claude/skills/build/SKILL.md). Where it
     does not, the newest ones count as open. There are never more here than studio_events.state counts. One that the person
     has reported is open, and no news to them. The name of the bundle, which /bug writes in front, is for the tools.
     """

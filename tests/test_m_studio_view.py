@@ -178,7 +178,7 @@ class TestGames(ViewBase):
         # the folder is the one with the commands in it, for Claude Code, and not the one with the games
         self.assertEqual(got["studio"], {"name": "Test Studio", "folder": str(REPO), "problems": [], "unsaved": 0, "taken_out": 0,
                                          "trace_lost": 0, "trace": str(self.events)})
-        self.assertTrue((REPO / ".claude" / "commands").is_dir())
+        self.assertTrue((REPO / ".claude" / "skills").is_dir())
         self.assertEqual([s["id"] for s in got["stages"]], list(map_schema.STAGES))
 
     def test_no_studio_json_is_a_plain_sentence(self):

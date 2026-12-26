@@ -202,7 +202,7 @@ title in quotes. Lessons about Unity alone stayed there.
 - Control(s) affected: C8, C19, C27
 
 ### Command lines in a text are code that nobody tests
-- Learned: the lines in `.claude/commands/` were wrong for a folder with a blank in its name, and named a
+- Learned: the lines in `/build` and the other commands were wrong for a folder with a blank in its name, and named a
   method that does not exist. No check runs them.
 - What holds it: tests take every command out of the agents, commands, skills and documents and ask the tool whether
   it knows it. `tests/test_n_words_of_agents.py`, `tests/test_n_documents.py`.

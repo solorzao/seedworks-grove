@@ -199,7 +199,7 @@ table and clears the shortlist.
 2. `python tools/experiment.py shortlist --project-dir <game> <id> a c` prints
    `E-0001: shortlist a, c`. It replaces any earlier shortlist.
 3. For each shortlisted variant, one at a time, you start the game for them: read
-   `.claude/commands/playtest.md` and do what it says for the arguments
+   `.claude/skills/playtest/SKILL.md` and do what it says for the arguments
    `<game> experiment <id> <variant>`. It also says, in the words to use, what they see when
    the variant is on the screen, and what they do in the cloud. If the person describes
    something else, believe them, do not count that run, and report what they saw.

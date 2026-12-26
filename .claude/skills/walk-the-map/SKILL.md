@@ -217,7 +217,7 @@ sentence, then carry on with "Any other part".
 1. **Look for unfinished work.** A file in `<game>/requests/` whose `status` is `draft` and
    whose `part` is this part's id is a request that was started and not finished. Say what
    it asks and ask whether to carry on with it. On their yes, read
-   `.claude/commands/request.md` and do what it says for the argument `<that request's id>`.
+   `.claude/skills/request/SKILL.md` and do what it says for the argument `<that request's id>`.
    On their no, ask one question: "Shall I drop that unfinished request? Its words are
    kept, and it no longer counts as open work for <title>." On a plain yes, reject the draft
    (`python tools/request.py reject --project-dir <game> <that request's id>`), commit its file
@@ -237,7 +237,7 @@ sentence, then carry on with "Any other part".
    request's words. If they answer "I don't know" or "not sure", ask the part's first
    starter question instead; their answer to that is the request's words.
 5. **Hand over.** Save the marks first: see "After a mark, a walk or a stop", step 2. Then
-   read `.claude/commands/request.md` and do what it says for the argument
+   read `.claude/skills/request/SKILL.md` and do what it says for the argument
    `<their answer, unedited>`, with one addition: this request belongs to the part
    `<part id>` (see "The part of the game map" in the `refine-request` skill). From here that
    skill leads, and its rules about approval hold unchanged.

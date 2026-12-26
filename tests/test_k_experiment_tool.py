@@ -42,7 +42,7 @@ def told():
     """The skill, and beside it the table of what the tool says."""
     return "\n".join((SKILL.parent / name).read_text(encoding="utf-8") for name in ("SKILL.md", "what-the-tool-says.md"))
 
-COMMAND = REPO / ".claude" / "commands" / "experiment.md"
+COMMAND = REPO / ".claude" / "skills" / "experiment" / "SKILL.md"
 LEFT_OUT = shutil.ignore_patterns("bin", "obj", ".godot", ".studio")
 DEFAULTS = {"ai_dead_zone": 1500, "ball_max_speed": 2200, "ball_speed_per_hit": 60,
             "ball_start_speed": 1000, "paddle_speed": 1200}

@@ -1013,7 +1013,7 @@ class WordsTests(CommandBase):
     """/new-game tells an agent nothing that the tool does not do."""
 
     def test_its_command_line_its_words_and_its_files_are_the_tools(self):
-        text = (REPO / ".claude" / "commands" / "new-game.md").read_text(encoding="utf-8")
+        text = (REPO / ".claude" / "skills" / "new-game" / "SKILL.md").read_text(encoding="utf-8")
         self.assertRegex(text.split("\n")[1], r"^description: [^:]+ \((C\d+, )*C\d+; P\d\)$")  # a second colon is not YAML
         self.assertIn("$ARGUMENTS", text)
         line = re.search(r"`python tools/new_game\.py ([^`]*)`", text)[1]

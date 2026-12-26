@@ -49,7 +49,7 @@ def read(name):
 
 
 TEXTS = {name: read(f".claude/agents/{name}.md") for name in AGENTS}
-TEXTS.update({"/" + name: read(f".claude/commands/{name}.md") for name in COMMANDS})
+TEXTS.update({"/" + name: read(f".claude/skills/{name}/SKILL.md") for name in COMMANDS})
 TEXTS["CLAUDE.md"] = read("CLAUDE.md")
 
 # ------------------------------------------------------------ what stands in code font
@@ -147,9 +147,9 @@ SECTIONS = {
     "Applying an experiment's pick": ".claude/agents/qa.md",
     "Before the builder": ".claude/agents/qa.md",
     "After the builder": ".claude/agents/qa.md",
-    "Which tickets": ".claude/commands/build.md",
-    "At a no": ".claude/commands/build.md",
-    "In the cloud": ".claude/commands/playtest.md",
+    "Which tickets": ".claude/skills/build/SKILL.md",
+    "At a no": ".claude/skills/build/SKILL.md",
+    "In the cloud": ".claude/skills/playtest/SKILL.md",
     "Game map: the parts for this stage": "templates/docs/gate-brief.md",
     "Faults of Godot 4.8.0 and how we stay clear of them": "docs/engine-seams.md",
     "How to turn a control on": "CONTROLS.md",
@@ -161,7 +161,7 @@ OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_comm
            "--request-ref": "ticket", "--without-godot": "worktree", "--dest": "new_game"}
 # Words that come with a file of another part.
 COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
-              "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md", "tailor": ".claude/commands/map.md"}
+              "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md", "tailor": ".claude/skills/map/SKILL.md"}
 
 
 class Words(Base):
@@ -678,9 +678,9 @@ class NameTests(Words):
         self.assertLessEqual(named, set(AGENTS))
 
     def test_every_command_named_exists(self):
-        for name in sorted({m[1] for m in map(re.compile(r"/([a-z-]+)(?: .*)?").fullmatch, SPANS) if m}):
+        for name in sorted({m[1] for m in map(re.compile(r"/([a-z-]+)(?: .*)?").fullmatch, SPANS) if m} - {"cd"}):  # /cd is Claude Code's own
             with self.subTest(name):
-                self.text_of(f".claude/commands/{name}.md")
+                self.text_of(f".claude/skills/{name}/SKILL.md")
 
     def test_every_control_and_principle_named_exists(self):
         for letter, name in (("P", "PRINCIPLES.md"), ("C", "CONTROLS.md")):
@@ -1030,7 +1030,7 @@ class SaidTests(Words):
             self.assertEqual(pattern.findall(said), [], text)
 
     def test_the_files_are_written_as_the_others_are(self):
-        names = [f".claude/agents/{name}.md" for name in AGENTS] + [f".claude/commands/{name}.md" for name in COMMANDS] + ["CLAUDE.md"]
+        names = [f".claude/agents/{name}.md" for name in AGENTS] + [f".claude/skills/{name}/SKILL.md" for name in COMMANDS] + ["CLAUDE.md"]
         for name in names:
             raw = (REPO / name).read_bytes()
             self.assertEqual((raw[:3] == b"\xef\xbb\xbf", b"\r" in raw, raw[-1:], b"\xe2\x80\x94" in raw), (False, False, b"\n", False), name)

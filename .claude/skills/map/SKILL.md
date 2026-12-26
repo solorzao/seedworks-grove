@@ -18,7 +18,7 @@ record, and wait for a plain yes. A bare yes to
 a question that offered more than one answer changes nothing: ask which they mean. A remark
 is not a request to change a mark. "Start that" is
 not a request: ask one opening question, and the human's answer is the request's words; then
-follow `.claude/commands/request.md` with those words. A part that is answered in a document
+follow `.claude/skills/request/SKILL.md` with those words. A part that is answered in a document
 is answered in the human's own words. Say where the file is. Open it, or put their own
 answers into it unedited, only when they ask. Never compose it. Tell the human what was
 marked, that any mark can be changed later by saying so, which part is suggested next, and

@@ -622,7 +622,7 @@ class TestPageFile(unittest.TestCase):
         # every ticket has its name in it, however many they are: else /build looks for some itself, and leaves out what it is not sure of
         self.assertRegex(self.page, r'\n  build: \(slug, tickets\) => \["[^"]+", howBuilt\(.+?\) \+ "[^"]+",\n    withFolder\("/build", slug, \(tickets \|\| \[\]\)\.join\(" "\)\)\],\n')
         self.assertIn("match(/\\bT-\\d", self.page.split("\nconst madeOf = ")[1].split("\n")[0])  # out of the tool's words only the numbers: the command is there to be pasted
-        build = (PAGE.parents[2] / ".claude" / "commands" / "build.md").read_text(encoding="utf-8")
+        build = (PAGE.parents[2] / ".claude" / "skills" / "build" / "SKILL.md").read_text(encoding="utf-8")
         for agent in ("tech-lead", "builder"):  # it takes tickets in backlog too
             self.assertIn("`%s` agent" % agent, build)
             self.assertTrue((PAGE.parents[2] / ".claude" / "agents" / (agent + ".md")).is_file())
@@ -660,7 +660,7 @@ class TestPageFile(unittest.TestCase):
         """They come with the plan. When its window was closed before the person had said yes, the page offered to have them built."""
         self.assertIn('const plan = s.tickets.list.every((t) => !t.request_ref && !t.experiment_ref && ["backlog", "ready"].includes(t.stage));', self.made("buildStop"))
         self.assertIn('plan ? el("p", "", "If you have not said yes to the plan of your game yet, let Claude Code show it to you first.") : null,', self.made("buildCard"))
-        self.assertIn("the human reads them and says yes or what to change", (PAGE.parents[2] / ".claude" / "commands" / "gate.md").read_text(encoding="utf-8"))
+        self.assertIn("the human reads them and says yes or what to change", (PAGE.parents[2] / ".claude" / "skills" / "gate" / "SKILL.md").read_text(encoding="utf-8"))
 
     def test_a_ticket_to_play_is_the_persons_own(self):
         """It stood among those that wait to be built, with a command that leaves it out. And once the rest of its wish was built,
@@ -784,7 +784,7 @@ class TestPageFile(unittest.TestCase):
         """The drawer said what an experiment is, and had no button and no command for the first one."""
         self.assertIn('d.stopped ? null : button("btn small", "new-try", (e) => commandPanel("new-try", e.currentTarget, d.slug), icon("i-plus", 12), "Try a few versions"))', self.section("experiments"))
         self.assertRegex(self.page, r'\n  "new-try": \(slug\) => \["Try a few versions", "[^"]+ Nothing runs before your yes\.",\n    \["/experiment", nameIt\(slug\)\]\],\n')
-        asks = (PAGE.parents[2] / ".claude" / "commands" / "experiment.md").read_text(encoding="utf-8")
+        asks = (PAGE.parents[2] / ".claude" / "skills" / "experiment" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("If there is no argument, ask what about the way the game plays they are unsure of", " ".join(asks.split()))  # as the panel says
 
     def test_a_stopped_game_asks_for_nothing(self):
@@ -935,19 +935,19 @@ class TestPageFile(unittest.TestCase):
         said = {name: re.search(r'\n  "?%s"?: \(\w*\) => (.+(?:\n    .+)?)\n' % name, self.page).group(1) for name in ("new-game", "tailor", "plan")}
         said["mend"] = re.search(r"\n  mend: \(slug, stage\) => (.+\n    .+)\n", self.page).group(1)
         self.assertIn("It asks what your game is called, and what it is.", said["new-game"])
-        new = (texts / "commands" / "new-game.md").read_text(encoding="utf-8")
+        new = (texts / "skills" / "new-game" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("Ask only when nothing they said can serve as a title.", new)
         self.assertIn('"In your own words, what is your game?"', new)
         self.assertIn("You get one list with a suggestion for every part. Say yes to it, or what to change. Nothing is recorded before you answer.", said["tailor"])
         skill = " ".join((texts / "skills" / "walk-the-map" / "SKILL.md").read_text(encoding="utf-8").split())
         self.assertIn("That they get one list and one question, that nothing is recorded before they answer", skill)
         # the plan is no command of its own: it is what /gate does after the yes, and the words to paste name its steps
-        self.assertIn('"Stage 1 of " + slug + " is approved. Save that if it is not saved yet, then go on with the plan: steps 7 and 8 in .claude/commands/gate.md."', said["plan"])
-        gate = (texts / "commands" / "gate.md").read_text(encoding="utf-8")
+        self.assertIn('"Stage 1 of " + slug + " is approved. Save that if it is not saved yet, then go on with the plan: steps 7 and 8 in .claude/skills/gate/SKILL.md."', said["plan"])
+        gate = (texts / "skills" / "gate" / "SKILL.md").read_text(encoding="utf-8")
         self.assertRegex(gate, r"(?m)^7\. Commit at once exactly what belongs to the decision")
         self.assertRegex(gate, r"(?m)^8\. .*After the concept gate that is the plan: the `tech-lead` agent writes the spec and the first tickets, and the human reads them and says yes or what to change")
         # and so is what comes after a no. The person has just written what should be different: they are not asked to say it again
-        self.assertIn('" was sent back. Save that if it is not saved yet, then go through what should be different: steps 7 and 8 in .claude/commands/gate.md."', said["mend"])
+        self.assertIn('" was sent back. Save that if it is not saved yet, then go through what should be different: steps 7 and 8 in .claude/skills/gate/SKILL.md."', said["mend"])
         self.assertIn("Claude Code suggests what to do about each point. You choose where to begin, and nothing is built before your yes.", said["mend"])
         for promise in ("If reject, go with them through what should be different, point by point: their note, or without one what they tell you now. Say for each what you suggest: ",
                         "They choose where to begin, and nothing is built before their yes. "):
@@ -1143,7 +1143,7 @@ class TestPageFile(unittest.TestCase):
         repo = PAGE.parents[2]
         code = "".join(p.read_text(encoding="utf-8") for d in ("tools", "dashboard") for p in (repo / d).glob("*.py")
                        if not p.name.startswith("demo_"))
-        words = "".join(p.read_text(encoding="utf-8") for p in (repo / ".claude" / "commands").glob("*.md"))
+        words = "".join(p.read_text(encoding="utf-8") for p in (repo / ".claude" / "skills").glob("*/SKILL.md"))
         # a kind that a tool only reads, or that a demo makes up, does not count
         written = re.findall(r'(?:emit|_log)\(\s*(?:project_dir, )?"([a-z.]+)"', code) + re.findall(r"emit --type ([a-z.]+)", words)
         self.assertEqual((len(told), set(told) - set(written)), (13, set()))
@@ -1161,7 +1161,7 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(re.sub(rule, "", "20261225T112334Z: The ball sticks to the paddle."), "The ball sticks to the paddle.")
         self.assertIn("told.map(bugWords) : [];", self.made("openBugs"))
         self.assertIn('"bug.reported": (e) => "Bug: " + bugWords(e),', self.page)
-        self.assertIn('--type bug.reported --actor human --project <slug> --summary "<bundle-id>: <note>"', (PAGE.parents[2] / ".claude" / "commands" / "bug.md").read_text(encoding="utf-8"))
+        self.assertIn('--type bug.reported --actor human --project <slug> --summary "<bundle-id>: <note>"', (PAGE.parents[2] / ".claude" / "skills" / "bug" / "SKILL.md").read_text(encoding="utf-8"))
 
     def test_the_news_tell_only_what_still_is_so(self):
         """The last lines of the log hold more: that a ticket was blocked, which is done by now, and that a test failed in a ticket's own

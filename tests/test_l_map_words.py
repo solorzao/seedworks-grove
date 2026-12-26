@@ -20,7 +20,7 @@ def told():
     """The skill, and beside it the table of what the tool says."""
     return "\n".join((SKILL.parent / name).read_text(encoding="utf-8") for name in ("SKILL.md", "what-the-tool-says.md"))
 
-COMMAND = ROOT / ".claude" / "commands" / "map.md"
+COMMAND = ROOT / ".claude" / "skills" / "map" / "SKILL.md"
 TOOLS = ROOT / "tools"
 MAP = ROOT / "catalog" / "game-map.json"
 
@@ -128,8 +128,8 @@ class SkillAndCommandTests(unittest.TestCase):
 
     def test_a_ticket_can_be_set_aside_too(self):
         self.assertIn('only on the person\'s word: an unfinished request (`status` `draft`) as in "Any other part", step 1, '
-                      'a ticket as `.claude/commands/build.md` says ("The person gives a ticket up")', told())
-        self.assertIn("- The person gives a ticket up: ", read(ROOT / ".claude" / "commands" / "build.md"))
+                      'a ticket as `.claude/skills/build/SKILL.md` says ("The person gives a ticket up")', told())
+        self.assertIn("- The person gives a ticket up: ", read(ROOT / ".claude" / "skills" / "build" / "SKILL.md"))
         self.assertTrue(accepts("ticket", "move", "--given-up"))
 
     def test_the_skill_says_where_open_work_is_named(self):
@@ -263,8 +263,8 @@ class MapTextTests(unittest.TestCase):
                                     r"we write down|we will time")
 
 
-GATE = ROOT / ".claude" / "commands" / "gate.md"
-NEW_GAME = ROOT / ".claude" / "commands" / "new-game.md"
+GATE = ROOT / ".claude" / "skills" / "gate" / "SKILL.md"
+NEW_GAME = ROOT / ".claude" / "skills" / "new-game" / "SKILL.md"
 BRIEF = ROOT / "templates" / "docs" / "gate-brief.md"
 AGENTS = ROOT / ".claude" / "agents"
 PRODUCER, TECH_LEAD, QA = (AGENTS / (name + ".md") for name in ("producer", "tech-lead", "qa"))
@@ -396,7 +396,7 @@ class DocsTests(unittest.TestCase):
     def test_the_layout_lists_the_files_the_events_and_the_check(self):
         text = read(LAYOUT)
         for words in ("game_map.py", "map_schema.py", "catalog/game-map.json", "<game>/game-map.json",
-                      "map.md", "walk-the-map/", "`map.created`", "`map.marked`", "`map.done`",
+                      "    map/\n", "walk-the-map/", "`map.created`", "`map.marked`", "`map.done`",
                       "`map.reopened`", "--controls %s" % ",".join(checks.NAMES), "C28 map contract"):
             with self.subTest(words=words):
                 self.assertIn(words, text)

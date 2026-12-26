@@ -3124,7 +3124,7 @@ class SkillTests(unittest.TestCase):
             self.assertIn("\n%s\n" % line.replace("<game>", "games/feel-test").replace("<slug>", "feel-test"), example)
 
     def test_every_command_and_option_it_names_is_one_the_tool_has(self):
-        for path in (SKILL, REPO / ".claude" / "commands" / "request.md"):
+        for path in (SKILL, REPO / ".claude" / "skills" / "request" / "SKILL.md"):
             for name, rest in re.findall(r"tools/request\.py ([a-z][a-z-]*)([^`]*)`", path.read_text(encoding="utf-8")):
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as end:

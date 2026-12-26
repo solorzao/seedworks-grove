@@ -1605,9 +1605,9 @@ const COMMANDS = {
   tailor: (slug) => ["Go through the parts", "You get one list with a suggestion for every part. Say yes to it, or what to change. Nothing is recorded before you answer.", withFolder("/map", slug, "tailor")],
   gate: (slug, stage) => ["Ask for the gate", "It shows what is done and what is still open in stage " + stageNumber(stage) + ", and then asks you whether the game goes on.", ["/gate " + stage + " " + slug, null]],
   plan: (slug) => ["Ask for the plan", "The tech lead writes down the rules of your game and the first tickets. You read them, and say yes or what to change. Nothing is built before that.",
-    ["Stage 1 of " + slug + " is approved. Save that if it is not saved yet, then go on with the plan: steps 7 and 8 in .claude/commands/gate.md.", null]],
+    ["Stage 1 of " + slug + " is approved. Save that if it is not saved yet, then go on with the plan: steps 7 and 8 in .claude/skills/gate/SKILL.md.", null]],
   mend: (slug, stage) => ["Go through it", "Claude Code suggests what to do about each point. You choose where to begin, and nothing is built before your yes.",
-    ["Stage " + stageNumber(stage) + " of " + slug + " was sent back. Save that if it is not saved yet, then go through what should be different: steps 7 and 8 in .claude/commands/gate.md.", null]],
+    ["Stage " + stageNumber(stage) + " of " + slug + " was sent back. Save that if it is not saved yet, then go through what should be different: steps 7 and 8 in .claude/skills/gate/SKILL.md.", null]],
   ask: (slug) => ["Ask for something", "It asks what you want. Say it in your own words. It asks a few questions back and writes a request for you to read.",
     ["/request", nameIt(slug)]],
   request: (slug, id) => ["Continue " + id, "It goes on with this request where it stopped.", ["/request " + id, nameIt(slug)]],
@@ -1788,7 +1788,7 @@ const checkSays = (c) => c.summary.replace(new RegExp("^" + c.id + " (skipped: |
    older than the damage: it does not stand under "Checked" any more. */
 const READS = { C25: "requests", C27: "experiments", C28: "map" };
 const outOfDate = (s, c) => c.status === "pass" && has(READS, c.id) && (s[READS[c.id]].problems.length > 0 || (c.id === "C27" && s.experiments.list.some((x) => x.problem)));
-/* The words of a bug, without the name of its folder in front, which is a time and is for the tools (.claude/commands/bug.md). */
+/* The words of a bug, without the name of its folder in front, which is a time and is for the tools (.claude/skills/bug/SKILL.md). */
 const bugWords = (e) => e.summary.replace(/^\d{8}T\d{6}Z: /, "");
 /* The words of the open bugs, when the log's newest lines tell all of them and none that was fixed. */
 function openBugs(s) {
@@ -2120,7 +2120,7 @@ function buildStop(slug) {
   const list = tickets.map((id) => s.tickets.list.find((t) => t.id === id)), g = gameOf(slug), busy = underWay(slug), lost = quietSince(slug), [asks, titles] = wishesOf(s, list);
   const rows = list.map((t) => [t.id, t.title || "(no title)", left.length < list.length && left.includes(t.id) ? "begun" : ""]);
   const later = playtests(slug).filter(([, rest]) => rest.length && rest.every((t) => tickets.includes(t.id))).map(([t]) => t.id);  // what is blocked or already being built is not on this card
-  /* The first ones come with the plan, and nothing records the person's yes to it: they give it in Claude Code (step 8 in .claude/commands/gate.md). */
+  /* The first ones come with the plan, and nothing records the person's yes to it: they give it in Claude Code (step 8 in .claude/skills/gate/SKILL.md). */
   const plan = s.tickets.list.every((t) => !t.request_ref && !t.experiment_ref && ["backlog", "ready"].includes(t.stage));
   return { key: "build/" + slug, icon: "i-hammer", kind: "To be built", game: g.title, slug, title: toBuild(tickets.length),
     text: lost ? "Nothing heard of an agent since " + when(lost) + ". Perhaps it waits for your answer." : [...asks, ...titles].join("; "),

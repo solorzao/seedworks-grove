@@ -28,7 +28,7 @@ class DashboardWords(unittest.TestCase):
         self.assertIn("cannot\n  tell an agent's shell command from the person's click", read("CONTROLS.md"))
 
     def test_the_command_and_the_skill_know_about_a_decision_on_the_page(self):
-        self.assertIn("`POST /api/gate`", read(".claude", "commands", "gate.md"))
+        self.assertIn("`POST /api/gate`", read(".claude", "skills", "gate", "SKILL.md"))
         self.assertIn("`POST /api/request`", read(".claude", "skills", "refine-request", "SKILL.md"))
 
     def test_the_layout_lists_every_route_the_server_has(self):

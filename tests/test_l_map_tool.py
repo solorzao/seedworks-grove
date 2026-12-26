@@ -209,7 +209,7 @@ class MapBase(Base):
         return [e for e in self.log() if e["type"] == kind]
 
     def decide(self, gate, decision, project="demo", actor="human"):
-        """Record a gate decision as .claude/commands/gate.md has it recorded."""
+        """Record a gate decision as .claude/skills/gate/SKILL.md has it recorded."""
         game_map.fc.emit("gate.decided", "%s: %s" % (gate, decision), project=project, actor=actor,
                          data={"gate": gate, "decision": decision})
 

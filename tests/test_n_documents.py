@@ -38,7 +38,7 @@ LAYOUT, SEAMS = "docs/layout.md", "docs/engine-seams.md"
 DOCUMENTS = (README, CONTROLS, PLAYBOOK, LAYOUT, SEAMS)
 
 # Names that docs/engine-seams.md takes from Seedworks Studio or from Godot to compare with.
-ELSEWHERE = ("PLAN.md", "BootPlayModeTests.cs", "TuningSourceTests.cs", "Assets/Editor/StudioSetup.cs", "test_a_factory.py")
+ELSEWHERE = (".claude/commands/", "PLAN.md", "BootPlayModeTests.cs", "TuningSourceTests.cs", "Assets/Editor/StudioSetup.cs", "test_a_factory.py")
 # A number or a name in a document, and where the code has it. Each is a regular expression with that in brackets.
 FACTS = (
     (README, r"runs in Godot ([\d.]+) ", "studio.json", r'"godot_version": "([\d.]+)"'),
@@ -479,11 +479,12 @@ class CommandTests(Case):
     def test_every_slash_command_and_agent_is_there(self):
         found = []
         for doc in DOCUMENTS:
-            for name in sorted(set(re.findall(r"`/([a-z][a-z-]+)(?: [^`]*)?`", read(doc)))):
-                path = ".claude/commands/%s.md" % name
+            for name in sorted(set(re.findall(r"`/([a-z][a-z-]+)(?: [^`]*)?`", read(doc))) - {"cd"}):  # /cd is Claude Code's own
+                path = ".claude/skills/%s/SKILL.md" % name
                 if not (ROOT / path).is_file():
                     found.append("%s names /%s, which is not there" % (doc, name))
-        typed = {p.stem for p in (ROOT / ".claude" / "commands").glob("*.md")} - {"verify-template"}  # for work on the studio
+        typed = {p.parent.name for p in (ROOT / ".claude" / "skills").glob("*/SKILL.md") if "\nargument-hint: " in p.read_text(encoding="utf-8")}
+        self.assertEqual(len(typed), 8, "the others are read by these, or are for work on the studio, as /verify-template is")
         told = set(re.findall(r"`/([a-z][a-z-]+)", section(read(README), "## How a game comes to be")))
         self.assertEqual(sorted(typed - told), [], "a command that nobody hears of")
         agents = {p.stem for p in (ROOT / ".claude" / "agents").glob("*.md")}

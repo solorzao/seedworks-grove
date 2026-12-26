@@ -252,6 +252,16 @@ class DenyListTests(unittest.TestCase):
                     self.assertIn((protect_tests.decide(str(REPO / rel), role, str(REPO)) or (None,))[0], ("C24", "C16"))
 
 
+class SlashTests(unittest.TestCase):
+    def test_what_is_typed_with_a_slash_comes_along_when_a_session_is_brought_here(self):
+        """Seen in Claude Code 2.1.358, in a terminal. README.md has the person type `/cd <the studio's folder>` into the session that
+        has fetched the studio. The hooks run from then on, and /new-game is there when it is a skill. As .claude/commands/new-game.md
+        it was an "Unknown command" for the rest of that session."""
+        self.assertFalse((REPO / ".claude" / "commands").exists())
+        for name in ("bug", "build", "experiment", "gate", "map", "new-game", "playtest", "request", "verify-template"):
+            self.assertIn("\ndescription: ", (REPO / ".claude" / "skills" / name / "SKILL.md").read_text(encoding="utf-8").split("\n---\n")[0])
+
+
 class AllowListTests(unittest.TestCase):
     """What runs without a question: the studio's own tools, dotnet's builds and runs, what reads git, and a commit."""
     OTHERS = ("dotnet build", "dotnet run --project", "git ls-tree", "git add", "git commit")

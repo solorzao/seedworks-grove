@@ -31,17 +31,16 @@ studio.json                  the versions of the studio and of Godot, the budget
     qa.md
     reviewer.md
     tech-lead.md
-  commands/                  what is typed with a slash: /build, /gate, ...
-    bug.md
-    build.md
-    experiment.md
-    gate.md
-    map.md
-    new-game.md
-    playtest.md
-    request.md
-    verify-template.md
-  skills/
+  skills/                    one folder each, with a SKILL.md. The first nine are typed with a slash: /build, /gate, ...
+    bug/
+    build/
+    experiment/
+    gate/
+    map/
+    new-game/
+    playtest/
+    request/
+    verify-template/
     refine-request/          turns a wish in plain words into a request record (C25)
     run-experiment/          takes a question about the game's numbers to a decided experiment (C27)
     walk-the-map/            shows the game map, asks which parts a game needs, records the person's marks (C28)
@@ -221,12 +220,12 @@ One JSON object per line:
 | `experiment.applied` | `tools/experiment.py` | the pick is in the game; once more, when a ticket took one of its numbers out of the game | `experiment`, `variant`, `ticket`, `values`, `sample_hash`, sometimes `dropped` (the numbers that are gone) |
 | `experiment.abandoned` | `tools/experiment.py` | given up | `experiment`, `reason`, `was`, sometimes `decision`, `ticket` |
 | `experiment.ticket_failed` | `tools/experiment.py` | the ticket could not be kept and was taken back | `experiment`, `error`, `removed`, `not_undone` |
-| `gate.requested` | `.claude/commands/gate.md` | a brief waits for the person | `gate` |
-| `gate.decided` | `.claude/commands/gate.md`, `dashboard/server.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note` |
-| `bug.reported` | `.claude/commands/bug.md` | a bug bundle came in | `bundle` |
+| `gate.requested` | `.claude/skills/gate/SKILL.md` | a brief waits for the person | `gate` |
+| `gate.decided` | `.claude/skills/gate/SKILL.md`, `dashboard/server.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note` |
+| `bug.reported` | `.claude/skills/bug/SKILL.md` | a bug bundle came in | `bundle` |
 | `bug.reproduced` | `.claude/agents/qa.md` | a test fails because of it | `bundle` |
-| `bug.fixed` | `.claude/commands/build.md` | the fix is in the game | |
-| `note` | `.claude/commands/playtest.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, work that `create --from-main` gave up, anything else worth keeping | from `remove`: `path`, `branch`, `commits`; from `create`: `branch`, `commits` |
+| `bug.fixed` | `.claude/skills/build/SKILL.md` | the fix is in the game | |
+| `note` | `.claude/skills/playtest/SKILL.md`, `.claude/agents/reviewer.md`, `.claude/agents/designer.md`, `tools/worktree.py` | what the person said while playing, the reviewer's verdict (`control` is `C6`), a copy that `remove` took away, work that `create --from-main` gave up, anything else worth keeping | from `remove`: `path`, `branch`, `commits`; from `create`: `branch`, `commits` |
 
 A game's map begins with `map.created` (written by new_game.py after `project.created`, or by the first
 mark in a game that has no `game-map.json`).
@@ -243,7 +242,7 @@ that is not the person's (C19). An agent is the actor of what it writes, whateve
 | `tool.used` | `hooks/emit_event.py` | after a tool call, also one that failed or was refused. C14 counts the builder's. A call that C14 itself refused leaves none, nor does one that was cut off with Esc | `session_id`, `tool_name`, `file_path`, `agent_id`, `agent_type`, `failed`, `tool_use_id` |
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends or is stopped, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
-| `check.run` | `tools/checks.py`, `.claude/commands/verify-template.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
+| `check.run` | `tools/checks.py`, `.claude/skills/verify-template/SKILL.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
 | `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `tools/studio_events.py`, `tools/new_game.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/godot_run.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id` |
 
 A `blocked` event also carries `data.studio_role` when `STUDIO_ROLE` was set to something that is no role.
