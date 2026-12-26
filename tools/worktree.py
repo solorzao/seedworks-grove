@@ -1514,7 +1514,7 @@ def _settle(folder, begun):
                 raise Stop("the files in %s are half written, and that could not be taken back yet. Every command of this tool tries it "
                            "again, such as list. Put this right first:\n%s" % (folder, e))
             print("NOTE what was half written in %s is kept for some weeks:  git -C %s stash show --include-untracked %s" % (
-                folder, as_typed(folder), commit_of(folder, "refs/stash")[:12]))
+                folder, as_typed(folder), commit_of(folder, "refs/stash")))  # whole: git stash takes one that is all digits for a count
             git(folder, "stash", "drop", "-q")
     path = begun["ticket"]
     if path and path not in changes(folder, path):  # else somebody has written in it since then

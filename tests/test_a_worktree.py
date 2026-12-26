@@ -1999,7 +1999,7 @@ class CutOffTests(Repos):
                 self.assertEqual((self.git("status", "--porcelain", at=copy), self.kept("ticket.landed")), ("", []))
                 if at == folder:
                     self.assertEqual(self.git("rev-parse", "HEAD", at=copy), tip)
-        self.assertIn("+class O", self.typed(re.search(r"is kept for some weeks:  (git .*)", said)[1] + " -p"), "it may be somebody else's")
+        self.assertIn("+class O", self.typed(re.search(r"is kept for some weeks:  (git .* [0-9a-f]{40})", said)[1] + " -p"), "it may be somebody else's")
         self.assertEqual(self.git("stash", "list"), "")
         self.killed(self.root, ("merge", "--ff-only"), really=True)  # and once git had got to its end
         said = self.yes("land", "T-0001")
