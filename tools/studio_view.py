@@ -336,11 +336,15 @@ def _decisions(events):
 
 
 def _committed(log):
-    """The person's decisions that the last commit holds. None when git cannot say: no repository, no commit yet, no git."""
+    """The person's decisions that the last commit holds, and in the middle of a merge also the commit that comes in. None when git
+    cannot say: no repository, no commit yet, no git."""
     try:
-        got = subprocess.run(["git", "grep", "--no-color", "-h", "-a", "-F", "-e", "human", "HEAD", "--", log.name],
-                             cwd=log.parent, timeout=10, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        for commits in (["HEAD", "MERGE_HEAD"], ["HEAD"]):  # git refuses the first when no merge is under way
+            got = subprocess.run(["git", "grep", "--no-color", "-h", "-a", "-F", "-e", "human", *commits, "--", log.name],
+                                 cwd=log.parent, timeout=10, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if got.returncode in (0, 1):
+                break
     except (OSError, subprocess.SubprocessError):
         return None
     events = []

@@ -1118,7 +1118,7 @@ def save(place, tid, messages, back=False):
                           "--project-dir %s %s building\nThen save. After that it is reviewed and looked at once more."
                           % (tid, stage, place.shown, tid))
         head, merge = commit_of(copy.folder, "HEAD"), commit_of(copy.folder, "MERGE_HEAD")
-        if not merge or saved_elsewhere(place, copy, merge):  # else this very save takes in what was made on another computer
+        if not merge:  # else it ends what was begun, and that may be what was made on another computer
             not_behind(place, copy, head, "%s was not saved" % tid, never_here)
         base, both = merged(place, head, merge) if merge else (head, [])
         for name in _stage_lines_back(place, copy, base):
@@ -1156,20 +1156,20 @@ def save(place, tid, messages, back=False):
             print("There is nothing to save: the copy of %s is as it was saved last (%s)." % (tid, head[:7]))
             told_left_out(place, copy)
             return 0
-        if role in JUDGES:
-            try:
-                nothing_lost(place, copy, main_tip(place), head, "NOTE " + tid)
-            except Stop as e:
-                print(e)
         git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=text)
         commit = commit_of(copy.folder, "HEAD")
+        if role in JUDGES:
+            try:
+                nothing_lost(place, copy, main_tip(place), commit, "NOTE " + tid)
+            except Stop as e:
+                print(e)
     files, subject = [in_game(place, change.path) for change in between(copy.folder, base, commit)], text.split("\n")[0]
     many = "%d file%s" % (len(files), "" if len(files) == 1 else "s")
     lost = fc.not_written(note(
         place, tid, "ticket.saved", "%s saved %s: %s" % (role, many, subject), commit=commit,
         role=role, files=files[:2 * SHOWN], count=len(files), message=subject))
-    print("Saved for %s as %s, %s" % (role, commit[:7], many + ":\n" + some(files) if files else
-                                      "%s as it is now and nothing else." % place.branch))
+    print("Saved for %s as %s, %s" % (role, commit[:7], many + ":\n" + some(files) if files else "%s and nothing else." % (
+        "%s as it is now" % place.branch if not merge or holds(place.top, main_tip(place), merge) else "what was made on both computers")))
     answers = [change for _, change, _ in judge(place, copy, "builder", base, commit)] if role != "builder" else []
     if answers:  # what a builder's program left in the copy would come in under another name
         which = some(in_game(place, change.path) for change in answers)

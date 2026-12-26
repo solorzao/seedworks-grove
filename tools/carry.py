@@ -14,8 +14,9 @@ fetch  brings what is there and not here. main is merged into the branch here. A
        copy too; one whose work has landed or was given up stays there. What no commit holds here stays in its files, also when
        the computer goes off meanwhile. When both sides have changed the same lines nothing is written, and the files are named.
        Then it says what is new, and of a ticket that waits for the person also why; which games both sides have changed, for no
-       check has seen the two together; and which branches there hold work that none here has, such as aside/... In a clone that
-       has only the newest commits, as in the cloud, the older ones come too, for `worktree.py` goes by them.
+       check has seen the two together; which tickets' copies are here though they have landed elsewhere; and which branches
+       there hold work that none here has, such as aside/... In a clone that has only the newest commits, as in the cloud, the
+       older ones come too, for `worktree.py` goes by them.
 push   commits the event log and the stages of the tickets, does what fetch does, and gives GitHub main and the tickets'
        branches. What GitHub holds other work on goes there beside it, as aside/<name>-<commit>, so nothing is on this computer
        alone; from the cloud also what `git stash` has put aside there. Then it says what stays here all the same. Refused
@@ -44,6 +45,7 @@ NEWS = 40  # commits that are named
 WHERE_THINGS_STAND = "The event log, and where the tickets stand"
 _TICKET = re.compile(r"(?:.+/)?tickets/T-[0-9]+\.md")
 _BUILT = re.compile(r"((?:.+/)?)(?:Assets|SimTests|tests)/.+")  # what the checks of a game look at
+_BESIDE = re.compile(r"aside/(.+-T-[0-9]+)-[0-9a-f]+")  # work on a ticket that could not go to its place
 _LAST_LINES = re.compile(r"(?:Co-Authored-By|Claude-Session|Studio-\w+): ")  # of a commit's text; they are not for the person
 
 
@@ -96,9 +98,19 @@ def ticket_of(branch):
     return "T-" + branch.rpartition("-T-")[2]
 
 
+def its_game(place, branch):
+    return place._replace(slug=branch[len("ticket/"):].rpartition("-T-")[0])
+
+
 def last_kept(place, branch):
     """What the event log says last of the work on a ticket's branch (worktree.py), or None."""
-    return wt.last_kept(place._replace(slug=branch[len("ticket/"):].rpartition("-T-")[0]), wt.Copy(ticket_of(branch), None, None, branch))
+    return wt.last_kept(its_game(place, branch), wt.Copy(ticket_of(branch), None, None, branch))
+
+
+def landed(place, branch, commit):
+    """True when the ticket is in the game, and this work on it does not go on from there."""
+    return any(e.get("type") == "ticket.landed" and e.get("ticket") == ticket_of(branch) and not wt._is_in(place, commit, wt.data_of(e).get("commit"))
+               for e in wt.kept_events(its_game(place, branch)))
 
 
 def given_up(place, branch, commit):
@@ -144,8 +156,10 @@ def bring_main(place):
                    "conversation with the person:\n%s  %smerge origin/main\nThat marks the places in the files. Tell the person in plain "
                    "words what both say, write what they choose, commit it, and run this again.%s" % (
                        some(both), "  %scommit -q -m \"%s\" -- %s\n" % (at, WHERE_THINGS_STAND, wt.typed(first)) if first else "", at,
-                       " Code and tests are no question for them: the `qa` agent makes one text of the two so that both work, and before you "
-                       "commit it  python tools/checks.py <game> --godot  has to pass." if any(_BUILT.fullmatch(path) for path in both) else ""))
+                       (" Code and tests are no question for them: the `qa` agent makes one text of the two so that both work, and before you "
+                        "commit it  python tools/checks.py <game> --godot  has to pass." if any(_BUILT.fullmatch(path) for path in both) else "")
+                       + (" Two tickets that only have the same number are no question for them either, for both are wanted: docs/layout.md, "
+                          "\"Two computers\", says which one keeps it." if any(made_twice(place, path, here, there) for path in both) else "")))
     came, otherwise = wt.between(place.top, here, tree), "the main version on GitHub was not brought in"
     in_the_way = wt.in_a_new_place(place.top, here, came, wt.changes(place.top))
     if in_the_way:
@@ -160,6 +174,12 @@ def bring_main(place):
         if not wt.log_in(place) or wt.log_in(place) not in said.err:  # else an event was written just as git came to the log
             break
     raise Stop("%s. git says:\n%s" % (otherwise, said.err or said.out.strip()))
+
+
+def made_twice(place, path, here, there):
+    """Whether this is a ticket that both computers have made, each its own."""
+    base = git(place.top, "merge-base", here, there).out.strip()
+    return bool(_TICKET.fullmatch(path)) and wt.text_in(place.top, base, path) is None
 
 
 def written(place, here, there, tree, came, otherwise):
@@ -198,9 +218,7 @@ def bring_ticket(place, branch, there, folder):
     """A ticket's branch here gets what the one on GitHub has more. folder: that of its copy, when it is here."""
     here, tid = commit_of(place.top, "refs/heads/" + branch), ticket_of(branch)
     if not here:
-        last = last_kept(place, branch)
-        landed = holds(place.top, "HEAD", there) or last and last["type"] == "ticket.landed"
-        if not landed and not given_up(place, branch, there):
+        if not (holds(place.top, "HEAD", there) or landed(place, branch, there) or given_up(place, branch, there)):
             git(place.top, "branch", "-q", "--no-track", branch, there)
             print("%s was begun on another computer. Its work is here now, on the branch %s." % (tid, branch))
     elif holds(place.top, here, there):
@@ -221,26 +239,38 @@ def bring_ticket(place, branch, there, folder):
         print("%s went on on another computer. Its work is here now%s." % (tid, ", in its copy" if folder else ""))
 
 
-def told_apart(place, branch, folder):
+def game_of(folder):
+    """The game of a ticket's copy, as it is written in a command."""
+    game = fc.own_game(folder) if folder else None
+    return wt.as_typed(game) if game else "<its game>"
+
+
+def told_apart(place, branch, folder, other=None):
     """What to do about a ticket that went on here and on another computer, each without the other. After each of the three ways the branch
-    holds all that was saved on both, so it goes to its place on GitHub, and `worktree.py` misses nothing."""
+    holds all that was saved on both, so it goes to its place on GitHub, and `worktree.py` misses nothing. other: the branch on GitHub that
+    holds what the other computer has, when it lies beside its place."""
     tid, top, at = ticket_of(branch), "git -C %s " % wt.as_typed(place.top), "git -C %s " % (wt.as_typed(folder) if folder else "<its copy>")
-    game = wt.as_typed(folder.parent.parent / folder.name[:-len("-" + tid)]) if folder else "<its game>"
+    other = "origin/" + (other or branch)
     return ("%s went on here and on another computer, each without the other. These show what the other has, and what is here:\n"
-            "  %slog -p %s..origin/%s\n  %slog -p origin/%s..%s\nTell the person in plain words what each is, and let them say what goes on. "
-            "Save everything in the copy here first%s. Then, for both of them:\n  %smerge --no-commit origin/%s\nor for the one here alone:\n"
-            "  %smerge --no-commit -s ours origin/%s\nor for the other's alone:\n  %smerge --no-commit -s ours origin/%s\n  %sread-tree "
-            "--reset -u origin/%s\nAfter that save, and push:  python tools/worktree.py save --project-dir %s %s -m \"...\"" % (
-                tid, top, branch, branch, top, branch, branch, "" if folder else " (worktree.py create makes one)", at, branch, at, branch,
-                at, branch, at, branch, game, tid))
+            "  %slog -p %s..%s\n  %slog -p %s..%s\nTell the person in plain words what each is, and let them say what goes on. (After a "
+            "`git reset` in its copy, with nobody at work elsewhere, it is the one here.) Save everything in the copy here first%s. Then, for "
+            "both of them:\n  %smerge --no-commit %s\nor for the one here alone:\n  %smerge --no-commit -s ours %s\nor for the other's alone:\n"
+            "  %smerge --no-commit -s ours %s\n  %sread-tree --reset -u %s\nAfter that save, and push:  python tools/worktree.py save "
+            "--project-dir %s %s -m \"...\"" % (
+                tid, top, branch, other, top, other, branch, "" if folder else " (worktree.py create makes one)", at, other, at, other,
+                at, other, at, other, game_of(folder), tid))
 
 
 def nothing_unsaved(folder, old, new, otherwise):
     """Raise Stop, beginning with `otherwise`, when something in a copy that nobody has saved is in the way of what comes."""
     begun, now, came, at = wt.under_way(folder), wt.changes(folder), wt.between(folder, old, new), wt.as_typed(folder)
+    if begun == "merge":
+        raise Stop("%s, for something was brought into its copy (`worktree.py update`) and is not saved yet. Solve it and save, or take it back, "
+                   "and run this again:  python tools/worktree.py update --project-dir %s %s --put-back" % (
+                       otherwise, game_of(folder), ticket_of(folder.name)))
     if begun:
-        raise Stop("%s, for a git %s was begun in its copy and has not ended. End it and save, or take it back, and run this again:  "
-                   "git -C %s %s --abort" % (otherwise, begun, at, begun))
+        raise Stop("%s, for a git %s was begun in its copy and has not ended. End it, or take it back, and run this again:  git -C %s %s --abort"
+                   % (otherwise, begun, at, begun))
     found = {change.path: "" for change in came if change.path in now}
     found.update(wt.in_a_new_place(folder, old, came, now))
     if found:
@@ -266,19 +296,36 @@ def told_new(place, before):
                 print("      " + line)
 
 
+def told_landed(place):
+    """Name the copies here of tickets that are in the game, on whichever computer they landed."""
+    for branch, folder in copies(place).items():
+        last = last_kept(place, branch)
+        if last and last["type"] == "ticket.landed" and folder.is_dir():
+            print("NOTE %s is in the game now, and its copy is still here%s:  python tools/worktree.py remove --project-dir %s %s" % (
+                ticket_of(branch), ", with something in it that nobody has saved" if wt.changes(folder) else "", game_of(folder), ticket_of(branch)))
+
+
 def told_beside(place, stuck):
     """Name the branches on GitHub with work that no branch here has: aside/... could not go to its place, a session in the cloud may have
     sent its own, claude/..., and a ticket may have landed here without what was saved for it there. Returns whether there are any.
     stuck: those of which more is said."""
-    beside = [name for name, commit in refs(place, THERE) if name not in ("main", "HEAD", *stuck) and not everybodys(place)
+    beside = {name: commit for name, commit in refs(place, THERE) if name not in ("main", "HEAD", *stuck) and not everybodys(place)
               and not (name.startswith("ticket/") and given_up(place, name, commit))
-              and not git(place.top, "for-each-ref", "--contains", commit, "refs/heads/").out]
-    if beside:
+              and not git(place.top, "for-each-ref", "--contains", commit, "refs/heads/").out}
+    beside = [name for name, commit in beside.items() if not any(more != commit and holds(place.top, more, commit) for more in beside.values())]
+    folders, rest = copies(place), []
+    for name in beside:
+        branch = _BESIDE.sub(r"ticket/\1", name)
+        if branch != name and branch not in stuck and commit_of(place.top, "refs/heads/" + branch):
+            print("NOTE " + told_apart(place, branch, folders.get(branch), name))
+        else:
+            rest.append(name)
+    if rest:
         at = "git -C %s " % wt.as_typed(place.top)
         print("NOTE these branches on GitHub hold work that none here has. Each line shows one:\n%s\nTell the person in plain words what it is, "
               "and bring in what they want of it. What they do not want goes away for good with:  %spush origin --delete %s" % (
                   some("%s%sorigin/%s" % (at, "stash show -p -u " if name.startswith("aside/stash-") else "log -p HEAD..", name)
-                       for name in beside), at, wt.typed(beside[:1])))
+                       for name in rest), at, wt.typed(rest[:1])))
     return bool(beside)
 
 
@@ -286,6 +333,7 @@ def fetch(place):
     before = commit_of(place.top, "HEAD")
     stuck = bring(place)
     told_new(place, before)
+    told_landed(place)
     beside = told_beside(place, stuck)
     if stuck:
         raise Stop("not everything has come:\n" + "\n".join(stuck.values()))
