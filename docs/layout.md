@@ -213,7 +213,7 @@ One JSON object per line:
 | `ticket.created` | `tools/ticket.py` | also for the tickets of a request or an experiment | `title`, `spec_ref`, `request_ref`, `kind`; when there is one `experiment_ref`, `part` |
 | `ticket.moved` | `tools/ticket.py` | a ticket changes its stage, or the person gives it up | `title`, `from`, `to`; sometimes `reason`, `given_up` |
 | `ticket.copied` | `tools/worktree.py` | `create` made the ticket's copy | `commit`, `branch`, `onto`, `path`, `goes_on` (true when work that was there already goes on in it) |
-| `ticket.saved` | `tools/worktree.py` | `save` committed work in the copy. `land` goes by this to know whose a commit is | `commit`, `role`, `files`, `count`, `message` |
+| `ticket.saved` | `tools/worktree.py` | `save` committed work in the copy. `land` goes by this to know whose a commit is | `commit`, `role`, `files`, `count`, `message`; when QA, the reviewer or the person saved it, `lost`: the older saves that are not on the ticket's branch any more. Whoever saved was told what of them is missing |
 | `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit | `commit`, `role` |
 | `ticket.landed` | `tools/worktree.py` | `land` brought the work into the game | `commit`, `onto`, `verified`, `by`, `checks`, `godot` |
 | `request.created` | `tools/request.py` | `new` | `request`, `ask`, sometimes `part` |
@@ -297,9 +297,10 @@ for the pick of an experiment.
 ticket only to `building`, `review` and `blocked` (C12). The stage and `given_up` are kept in the game's own folder. A copy
 can show older ones, and the checks there go by the game's.
 
-`land` lets one ticket in at a time. It judges every commit once more by the role that saved it (C3, C5), stops at
-one that is not this ticket's, brings the newest state of the game into the copy, runs every check on exactly what will
-land, and only then moves the game forward, sets the ticket to `done` and takes the copy away. The checks see every other
+`land` lets one ticket in at a time. By who saved what, it works out what the tests and the design should be after the
+landing, and stops when something else would come into the game (C3, C5), however it got into the copy. It also stops at a
+commit that is not this ticket's. Then it brings the newest state of the game into the copy, runs every check on exactly what
+will land, and only then moves the game forward, sets the ticket to `done` and takes the copy away. The checks see every other
 ticket in the stage that it has in the game itself, and this one already as `done`. `verify` and `land` stop while
 the studio itself, or the tests or the code of the game itself, hold a change that is not committed (C3). When that is
 the pick of an experiment, their answer holds the two lines that commit it. Where the ticket and the game changed the
@@ -313,7 +314,8 @@ ticket that was sent back.
 `list` shows the copies there are. `remove` takes one away, and refuses while something in it is not saved
 or has not landed. `create` goes on from the branch `ticket/<slug>-T-0001` where it is still there. When the log knows
 of work that was saved on another computer and is not here, it makes nothing and gives the line that brings it.
-`create --from-main` begins without that work, when the person says that it is gone or not wanted any more.
+`create --from-main` does without that work, also when the copy is there already, when the person says that it is
+gone or not wanted any more.
 
 Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.py apply` in the game itself. A
 `playtest` ticket is the person's own work: it is done when they have played and say so.

@@ -234,7 +234,7 @@ def written():
                 continue
             given = [a for a in n.args] + [k.value for k in n.keywords if k.arg == "data"]
             if called == "note":  # tools/worktree.py: every keyword is a field
-                given.append(ast.Dict([ast.Constant(k.arg) for k in n.keywords], [k.value for k in n.keywords]))
+                given.append(ast.Dict([k.arg and ast.Constant(k.arg) for k in n.keywords], [k.value for k in n.keywords]))
             kinds = next((words for words in map(_words, given) if words and all(map(EVENT_TYPE.fullmatch, words))), [])
             fields = set()
             for a in given:

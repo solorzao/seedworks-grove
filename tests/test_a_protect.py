@@ -523,7 +523,7 @@ class WhatElseTheBuilderLeavesAloneTests(InProcess):
             with self.subTest(rel=rel):
                 self.assertEqual(self.control(rel), "C12")
                 self.assertIsNone(self.control(rel, "qa"))
-        for rel in (".gitignore", "games/pong/.gitattributes", ".github/x.yml", "games/pong/Assets/git/a.cs"):
+        for rel in (".gitignore", "games/pong/.gitignore", ".github/x.yml", "games/pong/Assets/git/a.cs"):
             with self.subTest(rel=rel):
                 self.assertIsNone(self.control(rel))
 

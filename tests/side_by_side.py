@@ -4,8 +4,8 @@
   python tests/side_by_side.py [--jobs 4] [--only TEXT] [--part 1/2]
 
 `python -m unittest discover -s tests` runs the same tests one after the other. Here each class of
-tests is a program of its own, and so is every single test of the classes that start Godot or dotnet
-again and again (ONE_BY_ONE), because those take most of the time. What fails is shown when it has
+tests is a program of its own, and so is every single test of the classes that start Godot, dotnet or
+git again and again (ONE_BY_ONE), because those take most of the time. What fails is shown when it has
 failed, and every minute it says what is at work. At the end it says how many ran, which failed, and
 which were left out for what reason. Exit 0 only when every test could be loaded and none failed. On
 GitHub what failed also stands on the page of the run.
@@ -26,8 +26,9 @@ sys.path.insert(0, str(TESTS.parent / "tools"))
 import factory_common  # noqa: E402
 import godot_run  # noqa: E402
 
-ONE_BY_ONE = ("CheckRunTests", "GodotRunTests", "RealDotnetTests")
-LIMIT = 1200  # seconds for one program; on GitHub's Windows machine LandTests may need half of it
+ONE_BY_ONE = ("CheckRunTests", "GodotRunTests", "RealDotnetTests",
+              "LandTests", "BothTests", "UnsavedTests", "PastTheGuardTests", "MoreWaysTests", "HonestTests")
+LIMIT = 1200  # seconds for one program; on GitHub's Windows machine MainFolderTests may need a third of it
 LIST = """import unittest
 def walk(suite):
     for test in suite:

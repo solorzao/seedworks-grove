@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -54,6 +55,7 @@ class Carrying(Repos):
 
     def carry(self, *words, role=None):
         """(exit code, all that was printed) of carry.py."""
+        self.forget()  # the other computer has the same folder here, and other things in it
         said = io.StringIO()
         with mock.patch.dict(os.environ, {"STUDIO_ROLE": role} if role else {}), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
             code = carry.main(list(words))
@@ -201,6 +203,39 @@ class ThereAndBackTests(Carrying):
         self.assertNotIn("NOTE", self.carried("push"))
 
 
+class AnewTests(Carrying):
+    def test_a_save_that_git_has_written_anew_on_another_computer(self):
+        """The person has put a forgotten file into the last save. In the cloud nobody has that save itself, and nothing is missing."""
+        tests = {"SimTests/New.cs": "class NewTest { }\n"}
+        for tid in ("T-0001", "T-0002"):
+            self.begun(tid, {"Assets/Game/%s.cs" % tid[-1]: "x\n"})
+        write(self.copy_of("T-0002"), tests)
+        self.yes("save", "T-0002", "-m", "A test", role="qa")
+        self.move("T-0002", "review")
+        for tid in ("T-0001", "T-0002"):
+            write(self.copy_of(tid), {"Assets/Game/Forgotten%s.cs" % tid[-1]: "x\n"})
+            self.git("add", "-A", at=self.copy_of(tid))
+            self.git("commit", "-q", "--amend", "--no-edit", at=self.copy_of(tid))
+        self.carried("push")
+        self.cloud()
+        self.carried("fetch")
+        for tid in ("T-0001", "T-0002"):
+            self.yes("create", tid)
+        self.assertNotIn("The last save", self.yes("list"))
+        time.sleep(1.1)  # git writes down whole seconds
+        write(self.copy_of("T-0001"), {"Assets/Game/Cloud.cs": "x\n"})
+        self.assertRegex(self.yes("save", "T-0001", "-m", "In the cloud", role="builder"), r"Saved for builder as \w{7}, 1 file:\n  Assets/Game/Cloud.cs\n")
+        self.carried("push")
+        said = self.no("verify", "T-0002", role="reviewer", says=("BLOCKED [C5]", '"A test": it says that it is by qa, but the event log knows no such save'))
+        self.typed(re.search(r"git -C \S+ reset --soft \w+", said)[0])
+        self.assertIn("SimTests/New.cs\n", self.printed(said, "save", role="qa"))
+        self.yes("verify", "T-0002", role="reviewer")
+        self.home()  # what was written anew here is older than the last save now
+        self.git("pull", "-q", "--no-rebase", "origin", "main")
+        write(self.copy_of("T-0001"), NEW)
+        self.no("save", "T-0001", "-m", "At home", role="builder", says='The last save for this ticket is not in its copy: "In the cloud", by builder')
+
+
 class BothTests(Carrying):
     """The two computers went on side by side."""
 
@@ -246,6 +281,87 @@ class BothTests(Carrying):
             if place == self.cloud:
                 self.carried("push")
         self.stopped("fetch", says=("\n  games/pong/Assets/Sim/World.cs\n", "Code and tests are no question for them", "python tools/checks.py <game> --godot"))
+
+    def of_qa_on_both(self):
+        """qa saves a test at home, and later another one in the cloud, which goes to GitHub."""
+        self.begun()
+        self.carried("push")
+        self.cloud()
+        self.carried("fetch")
+        self.yes("create", "T-0001")
+        for place, name in ((self.home, "Home"), (self.cloud, "Cloud")):
+            place()
+            write(self.copy_of("T-0001"), {"SimTests/%s.cs" % name: "class %s { }\n" % name})
+            self.yes("save", "T-0001", "-m", "A test at %s" % name, role="qa")
+        self.carried("push")
+        self.home()
+
+    def test_a_test_that_is_gone_is_named_though_qa_has_saved_later_on_the_other(self):
+        """Whoever saves there is not told of it, for that computer does not know the test."""
+        self.of_qa_on_both()
+        self.git("reset", "-q", "--hard", "HEAD~1", at=self.copy_of("T-0001"))
+        self.carried("fetch")
+        self.assertTrue((self.copy_of("T-0001") / "SimTests" / "Cloud.cs").exists())
+        self.move("T-0001", "qa")
+        self.no("verify", "T-0001", role="qa", says=("this was saved for it, and is not on its branch any more", '"A test at Home"  (qa)\nqa looks'))
+
+    def test_the_others_alone_after_another_ticket_has_landed(self):
+        """In between, before anybody has saved what the person has chosen."""
+        self.of_qa_on_both()
+        said = self.stopped("fetch")
+        self.move("T-0001", "qa")
+        self.no("verify", "T-0001", says='The last save for this ticket is not in its copy: "A test at Cloud", by qa')  # the person too decides first
+        done = self.settled(said, "there")
+        self.commit_in_game({"Assets/Game/Landed.cs": "x\n"})
+        saved = self.printed(done, "save")
+        self.assertIn("what was made on the other computer alone. These files are not as this computer had them, or not there:\n  SimTests/Home.cs\n", saved)
+        self.assertNotIn("checkout", saved.split("what was made on")[1], "this would bring back what the person did not want")
+
+    def test_the_others_alone_and_main_has_changed_the_same_lines(self):
+        """The builder could solve that, but not take out the test that qa has saved here."""
+        view = GAME["Assets/Game/View.cs"]
+        self.begun()
+        self.carried("push")
+        self.cloud()
+        self.carried("fetch")
+        self.yes("create", "T-0001")
+        write(self.copy_of("T-0001"), {"Assets/Game/View.cs": view.replace("red = 1", "red = 11")})
+        self.yes("save", "T-0001", "-m", "In the cloud", role="builder")
+        self.carried("push")
+        self.home()
+        write(self.copy_of("T-0001"), {"SimTests/Home.cs": "class Home { }\n"})
+        self.yes("save", "T-0001", "-m", "A test at home", role="qa")
+        self.commit({"Assets/Game/View.cs": view.replace("red = 1", "red = 12")})
+        for wanted, who in (("both", ""), ("there", "the person saves, after everything is solved: with that also goes what the builder may not take out.")):
+            said = self.settled(self.stopped("push"), wanted)
+            self.assertIn("  Assets/Game/View.cs  (builder)\n", said)
+            self.assertEqual(re.findall(r"(?m)^.* saves, after .*$", said), [who] if who else [])
+            if not who:
+                self.printed(said, "update")
+        write(self.copy_of("T-0001"), {"Assets/Game/View.cs": view.replace("red = 1", "red = 112")})
+        self.printed(said, "save")
+        self.assertFalse((self.copy_of("T-0001") / "SimTests" / "Home.cs").exists())
+
+    def test_a_file_on_the_other_computer_and_a_folder_of_its_name_here(self):
+        self.begun()
+        self.carried("push")
+        self.cloud()
+        self.carried("fetch")
+        self.yes("create", "T-0001")
+        write(self.copy_of("T-0001"), {"Assets/global.json": "{}\n"})
+        self.yes("save", "T-0001", "-m", "In the cloud", role="qa")
+        self.carried("push")
+        self.home()
+        write(self.copy_of("T-0001"), {"Assets/global.json/Home.cs": "class Home { }\n"})
+        self.yes("save", "T-0001", "-m", "At home", role="builder")
+        said = self.stopped("push")
+        for wanted, now in (("there", "main is in the copy of T-0001 now, and nothing else was brought in"), ("both", "the copy of T-0001 was left as it is")):
+            self.assertRegex(self.settled(said, wanted, code=1), r"^STOP %s: this is a file in the one version and a folder in the other\. Whoever .*\n"
+                                                                 r"  Assets/global\.json\n$" % now)
+        (self.copy_of("T-0001") / "Assets" / "global.json").rename(self.copy_of("T-0001") / "Assets" / "Home")
+        self.yes("save", "T-0001", "-m", "Another name", role="builder")
+        self.printed(self.settled(said, "both"), "save")
+        self.assertEqual([(self.copy_of("T-0001") / "Assets" / name).is_file() for name in ("global.json", "Home/Home.cs")], [True, True])
 
     def test_two_tickets_with_the_same_number(self):
         """docs/layout.md says which one keeps it: one that is begun, for its work lies on the branch with that number."""
@@ -357,8 +473,8 @@ class BothTests(Carrying):
                     self.stopped("fetch", says="went on here and on another computer")  # as long as nobody has saved it
                     self.no("update", "T-0001", says="What was made on another computer was brought into the copy of T-0001 and that is not saved yet")
                     saved = self.printed(done, "save")
-                    alone = {"here": "this computer", "there": "the other computer"}.get(wanted)
-                    self.assertIn("what was made on %s alone. These files are not as the other one has them, or not there:\n" % alone if alone else
+                    alone = {"here": ("this computer", "the other computer"), "there": ("the other computer", "this computer")}.get(wanted)
+                    self.assertIn("what was made on %s alone. These files are not as %s had them, or not there:\n" % alone if alone else
                                   "what was made on both computers and nothing else.", saved)
                     self.assertEqual(set(re.findall(r"(?m)^  ((?:Assets|SimTests)/\S+)$", saved)), {"both": set(), "there": {"Assets/Game/home.cs"}}.get(
                         wanted, {"Assets/Game/cloud.cs"} | ({"SimTests/Cloud.cs"} if overnight else set())))

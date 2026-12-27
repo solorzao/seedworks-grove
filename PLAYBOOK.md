@@ -18,6 +18,22 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 
 ## Entries
 
+### 2026-12-27 every step looked right, and what came of them did not
+- Project / ticket: studio, none
+- What happened: after the two entries below, readers set out once more to change the tests past QA with nothing but git's
+  ordinary commands, and found more than twenty further ways. An older state of the game was merged in after a newer one,
+  so that git took back a test of today. A new file looked like a test that had moved, and git carried the change into it. QA
+  saved a test on top of what a program had left there, and then the program made the file what it had been before.
+- Why it got through: each commit was judged as a step from the one before. A step can look right in itself, and there
+  is no end to the ways of putting steps together. Every mend had closed the ways that were known.
+- Change made: `verify` and `land` judge the end. They work out what the ticket would bring into the game, and what it ought to:
+  its history once more, with only those changes that their author may make, and of a file that ought to be something else
+  only when the author had that in front of them too. Whatever else would land in the tests is refused, and nobody has to
+  know how it came in. `tests/test_a_guard_ways.py` keeps the ways that were found, and honest work that looks like one of
+  them. Two more tests go through random histories: `tests/test_a_guard_states.py` compares the end with a model of what is
+  right, and `tests/test_a_guard_words.py` asks who has written each line.
+- Control(s) affected: C5, C12
+
 ### 2026-12-27 what a merge leaves out, nobody has written
 - Project / ticket: studio, none
 - What happened: the check of a ticket's commits passed over those of which nothing had come along, so that the version of

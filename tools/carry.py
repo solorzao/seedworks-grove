@@ -533,13 +533,17 @@ def settle(place, tid, wanted, beside):
     before, here = here, wt.bring_in(place, copy, newest, here, otherwise, "run this again. When the person wants the other's alone, either version will do.")
     if here != before:
         otherwise = "%s is in the copy of %s now, and nothing else was brought in" % (place.branch, tid)
-    ours, theirs, (tree, both) = ("this computer", here), ("the other computer", there), wt.merged(place, copy.branch, name)
+    ours, theirs, (tree, both) = ("this computer", here), ("the other computer", there), wt.merged_or_stop(place, copy.branch, name, otherwise)
     if wanted == "here":
-        tree, both = wt.tree_of(place.top, here), []
+        tree, both = wt.tree_of(place.top, here), {}
     elif wanted == "there":
-        ours, theirs, (tree, both) = theirs, (place.branch, newest), wt.merged(place, name, place.branch)
-    after = wt.told_marks(place, copy, tree, both, ours, theirs) if both else "Next:  %s\nThen:  %s\nTo take it back before that:  %s" % (
-        wt.command(place, "save", tid, ' -m "..."'), wt.carrying(place, "push"), wt.command(place, "update", tid, " --put-back"))
+        ours, theirs, (tree, both) = theirs, (place.branch, newest), wt.merged_or_stop(place, name, place.branch, otherwise)
+    if both:  # with one side alone goes what qa or the person has saved on the other
+        out = [change for _, change, _ in wt.judge(place, copy, "builder", wt.merged(place, here, there)[0], tree, both) if change.path not in both]
+        after = wt.told_marks(place, copy, tree, both, ours, theirs, *["the person"] * bool(out))
+    else:
+        after = "Next:  %s\nThen:  %s\nTo take it back before that:  %s" % (
+            wt.command(place, "save", tid, ' -m "..."'), wt.carrying(place, "push"), wt.command(place, "update", tid, " --put-back"))
     wt.bring_unsaved(place, copy, here, there, tree, both, "The copy of %s has %s now, and it is not saved yet.\n%s" % (
         tid, WANTED[wanted], after), otherwise)
     return 0

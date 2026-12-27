@@ -624,9 +624,15 @@ class BuilderBuildFileTests(JudgeBase):
             with self.subTest(rel=rel):
                 self.assertIsNone(self.control(self.game / rel))
 
+    def test_how_git_brings_two_changes_together(self):
+        for folder in (self.game, self.game / "Assets" / "Game", self.root):
+            with self.subTest(folder=str(folder)):
+                self.assertEqual((self.control(folder / ".gitattributes"), self.control(folder / ".GitAttributes")), ("C5", "C5"))
+        self.assertIsNone(self.control(self.game / "Assets" / "Game" / "gitattributes.txt"))
+
     def test_other_roles_may(self):
         for role in OTHER_ROLES:
-            for name in self.NAMES + ("SimTests/SimTests.csproj",):
+            for name in self.NAMES + ("SimTests/SimTests.csproj", ".gitattributes"):
                 with self.subTest(role=role, name=name):
                     self.assertIsNone(self.control(self.game / name, role))
 

@@ -61,6 +61,8 @@ person, and "an agent" is every other role. An agent that is none of the studio'
   the tests for others. tools/checks.py does not read those either. Game.csproj.user is read with
   Game.csproj and can take the boot test out. global.json and nuget.config are read by dotnet
   itself, and a wrong one stops every build.
+- C5: for the builder, deny writes to .gitattributes, in any folder. With a line in it git takes both
+  versions of a test that two have changed, or one of them, and asks nobody.
 - C3: for the builder, deny writes to any CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json, in any
   folder, and to the log/ folder of the studio.
 - The path is judged as the write tools act on it: trimmed of whitespace and byte order
@@ -118,6 +120,7 @@ REMAP = ".remap"  # C24 too: what Godot makes only in an exported game, and nobo
 BUILDER_FILES = ("game.json", "studio.json")
 BUILD_FILES = ("global.json", "nuget.config")  # with BUILD_SUFFIXES, any folder: how the tests are built (C5)
 BUILD_SUFFIXES = (".csproj", ".props", ".targets", ".rsp", ".user")
+GIT_ATTRIBUTES = ".gitattributes"  # any folder: how git brings two changes of a file together (C5)
 TUNING_FILE = "tuning.json"  # any folder: the game reads it from Assets/
 MAP_FILE = "game-map.json"  # any folder: a game's decisions about its parts. Keep in step with tools/map_schema.py MAP_FILE.
 # The roles there are, for when tools/factory_common.py cannot say: keep in step with its ACTORS.
@@ -591,6 +594,11 @@ def judge(p, path_str, role, real, of_a_ticket=False):
                 "built, in the folder they are in and in every folder below it, and the builder does not grade its own "
                 "work. If the build itself has to change, stop and escalate to tech-lead or qa."
                 % (name if name in BUILD_FILES else os.path.splitext(name)[1], p.name))
+
+    if name == GIT_ATTRIBUTES:
+        return ("C5", "C5 test protection (P2): role 'builder' may not write .gitattributes. It tells git how to bring two changes of the same "
+                "file together, also in the tests, and then nobody is asked which of them is right. If git has to treat a file in another "
+                "way, stop and escalate to tech-lead or qa.")
 
     if scratch and of_a_ticket:  # no game above it: such a builder may make the copy and write in it with one command
         return None
