@@ -173,13 +173,15 @@ def bring_main(place):
                    "again." % (otherwise, some(path + more for path, more in in_the_way.items())))
     wt.not_held(place.top, here, tree, otherwise)
     for _ in range(ROUNDS):
-        said = written(place, here, there, tree, {change.path for change in came}, otherwise)
+        said = written(place, here, there, tree, {change.path: change.letter for change in came}, otherwise)
         if holds(place.top, "HEAD", there):
             told_both(place, here, there)
             return
         if not wt.log_in(place) or wt.log_in(place) not in said.err:  # else an event was written just as git came to the log
             break
-    raise Stop("%s. git says:\n%s" % (otherwise, said.err or said.out.strip()))
+    said = said.err or said.out.strip()
+    raise Stop("%s. git says:\n%s%s" % (otherwise, said, "\nDelete nothing for that: commit what is named here, and run this again."
+                                        if re.search(r"would (?:be|lose) ", said) else ""))
 
 
 def made_twice(place, path, here, there):
@@ -190,22 +192,38 @@ def made_twice(place, path, here, there):
 
 def written(place, here, there, tree, came, otherwise):
     """git writes the files of a merge. One that is changed here alone stays as it is, and the program that has it open need not close it.
-    In one that comes too, both changes are afterwards."""
-    left = git(place.top, "stash", "create", fine=(0, 1)).out.strip() or here  # a commit of all that none holds yet. No file moves
-    then = git(place.top, "-c", "user.name=x", "-c", "user.email=x", "commit-tree", tree, "-p", here, "-m", "x").out.strip()
+    One that comes too has both changes before git begins, and what comes in git's index: such a file git leaves alone. So what nobody has
+    committed is in its file at every moment. came: {file: letter} of what git writes."""
+    top, listed, log = place.top, ("--pathspec-from-file=-", "--pathspec-file-nul"), wt.log_in(place)
+    left = git(top, "stash", "create", fine=(0, 1)).out.strip() or here  # a commit of all that none holds yet. No file moves
+    then = git(top, "-c", "user.name=x", "-c", "user.email=x", "commit-tree", tree, "-p", here, "-m", "x").out.strip()
     then, both = wt.merged(place, then, left)
+    ours = {change.path: change.letter for change in wt.between(top, here, left)}
+    mine = [path for path, letter in ours.items() if path != log and letter in "MT" and came.get(path, "-") in "MT"]
     if both:
-        raise Stop("GitHub has changed the same lines as somebody here, and no commit holds what is here. So nothing of the main version "
-                   "there was brought in:\n%s\nLook at what changed (git -C %s diff), commit it or take it back, and run this again."
-                   % (some(both), wt.as_typed(place.top)))
-    mine, log = [change.path for change in wt.between(place.top, here, left) if change.letter != "A" and change.path in came], wt.log_in(place)
+        why = "GitHub has changed the same lines as somebody here"
+    else:  # each file has to become what it is in `then`, and it does not when one of the two has moved it, or has put a folder in its place
+        both = {change.path for change in wt.between(top, tree, then) if change.path in came}
+        both |= {change.path for change in wt.between(top, left, then) if change.path not in came}
+        both |= {path for path, letter in ours.items() if path in came and (letter, came[path]) != ("D", "D")}
+        gone = tuple(path + "/" for path in came)  # from a folder that stands where a file went git takes what is new in it, without a word
+        both |= {path for path, letter in ours.items() if letter == "A" and path.startswith(gone)}
+        lacks = git(top, "diff", "--name-only", "-z", "--no-renames", left).out.split("\0")  # what `left` has not got as it is here
+        both = sorted(both.difference(mine).union(path for path in lacks if path in came).difference([log]))
+        why = "GitHub and somebody here have changed the same file, and one of the two moved or replaced it"
+    if both:
+        raise Stop("%s, and no commit holds what is here. So nothing of the main version there was brought in:\n%s\nLook at what changed "
+                   "(git -C %s diff), commit it or take it back, and run this again." % (why, some(both), wt.as_typed(top)))
+    new = there if holds(top, there, here) else git(top, "commit-tree", tree, "-p", here, "-p", there, "-m", "Bring what was done on another "
+                                                    "computer into %s" % place.branch).out.strip()
     with wt.one_at_a_time(place, "studio-forward", 60, "%s: another command is writing files." % otherwise):
-        with wt.begun_there(place.top, old=here, new=there, tree=tree, left=left, then=then, mine=[path for path in mine if path != log],
-                            log=log if log in came else ""):
+        with wt.begun_there(top, old=here, new=new, left=left, then=then, mine=mine, log=log if log in came else ""):
+            if log in ours and log in came:  # it gets back what it had (begun_there)
+                git(top, "checkout", "-q", "HEAD", "--", log)
             if mine:
-                git(place.top, "checkout", "-q", "HEAD", "--", *mine)
-            return git(place.top, "merge", "-q", "--ff", "--no-autostash", "-m", "Bring what was done on another computer into %s" % place.branch,
-                       there, fine=None)
+                git(top, "checkout", "-q", then, *listed, given="\0".join(mine))
+                git(top, "reset", "-q", new, *listed, given="\0".join(mine))
+            return git(top, "merge", "-q", "--ff-only", "--no-autostash", new, fine=None)
 
 
 def told_both(place, here, there):

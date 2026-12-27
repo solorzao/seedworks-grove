@@ -747,16 +747,57 @@ class UnsavedTests(Carrying):
         def half():
             write(self.game, {"docs/two.md": "from the", "docs/new.md": "from the cloud\n"})
             (self.game / "docs" / "old.md").unlink()
+
+        def half_of_both():
+            write(self.game, {"docs/spec.md": "ONE\ntw"})
         shutil.copytree(self.root, self.tmp / "whole")
-        for words, before, really in ((("checkout", "-q", "HEAD"), lambda: None, False), (("checkout", "-q", "HEAD"), lambda: None, True),
-                                      (("merge", "-q", "--ff"), lambda: None, False), (("merge", "-q", "--ff"), half, False),
-                                      (("merge", "-q", "--ff"), lambda: None, True), (("restore", "-q"), lambda: None, False), (("restore", "-q"), lambda: None, True)):
-            with self.subTest(words, half=before is half, really=really):
+        for words, before, really in ((("checkout", "-q", "HEAD"), None, False), (("checkout", "-q", "HEAD"), None, True), (("reset", "-q"), half_of_both, False),
+                                      (("reset", "-q"), None, False), (("reset", "-q"), None, True), (("merge", "-q", "--ff-only"), None, False),
+                                      (("merge", "-q", "--ff-only"), half, False), (("merge", "-q", "--ff-only"), None, True)):
+            with self.subTest(words, half=before, really=really):
                 remove_tree(self.root)
                 shutil.copytree(self.tmp / "whole", self.root)
-                self.cut_off(words, before, really)
+                self.cut_off(words, before or (lambda: None), really)
+                if before is not half_of_both:  # somebody may read the file now, before a tool of the studio is started again
+                    self.assertTrue((self.game / "docs" / "spec.md").read_bytes().endswith(b"\ntwo\nthree\nfour\nfive\nsechs\n"))
                 self.assertIn("They are in order again", self.carried("fetch"))
                 self.test_both_have_changed_the_same_files_and_more()
+
+    def test_a_file_that_has_another_name_on_one_side(self):
+        """git finds out by itself that it is the same file, once a commit holds what is here."""
+        for name in ("there", "here"):
+            with self.subTest(name):
+                old, new, text = "docs/%s.md" % name, "docs/new %s.md" % name, "\n".join(name + str(n) for n in range(30)) + "\n"
+                self.home()
+                self.git("checkout", "-q", "--", "games/pong/docs", "games/pong/Assets")
+                self.carried("fetch")
+                self.commit({old: text})
+                self.carried("push")
+                self.cloud()
+                self.carried("fetch")
+                for place in ("there", "here"):
+                    if place == name:
+                        self.git("mv", "games/pong/" + old, "games/pong/" + new)
+                    else:
+                        write(self.game, {old: text + "more words\n"})
+                    if place == "there":
+                        self.git("commit", "-q", "-a", "-m", "x")
+                        self.carried("push")
+                        self.home()
+                before = self.here()
+                self.stopped("fetch", says=("one of the two moved or replaced it, and no commit holds what is here", "\n  games/pong/%s\n" % old))
+                self.assertEqual(self.here(), before)
+                self.git("commit", "-q", "-a", "-m", "x")  # as that says
+                self.carried("push")
+                self.assertEqual((self.game / new).read_text(encoding="utf-8"), text + "more words\n")
+                self.assertFalse((self.game / old).exists())
+
+    def test_what_is_ready_for_a_commit_and_is_none_yet(self):
+        """git makes no merge of its own as long as there is something in its index."""
+        self.commit({"docs/home.md": "x\n"})
+        self.git("add", "games/pong/docs/spec.md", "games/pong/docs/odd.md", "games/pong/Assets/Sim/World.cs")
+        self.test_both_have_changed_the_same_files_and_more()
+        self.assertEqual(self.git("log", "-1", "--format=%s"), "Bring what was done on another computer into main")
 
     def test_hundreds_of_files_are_half_written(self):
         self.cloud()
@@ -764,7 +805,7 @@ class UnsavedTests(Carrying):
         self.carried("push")
         self.home()
         before = self.here()
-        self.cut_off(("merge", "-q", "--ff"), lambda: write(self.game, {"Assets/Pics/%d.txt" % n: "from" for n in range(300)}))
+        self.cut_off(("merge", "-q", "--ff-only"), lambda: write(self.game, {"Assets/Pics/%d.txt" % n: "from" for n in range(300)}))
         with mock.patch.object(carry, "bring", return_value={}):
             self.assertRegex(self.carried("fetch"), r"NOTE what was half written in .*\n?.* is kept for some weeks:  git -C \. show \w{40}\n")
         self.assertEqual((self.here(), (self.game / "Assets" / "Pics").exists()), (before, False))
@@ -777,7 +818,7 @@ class UnsavedTests(Carrying):
         before, real, back = self.here(), worktree.git, []
 
         def git(folder, *given, **more):
-            if given[:3] == ("merge", "-q", "--ff"):
+            if given[:3] == ("merge", "-q", "--ff-only"):
                 given, more = ("merge", "-q", "no-such-commit"), {"fine": None}
             result = real(folder, *given, **more)
             if given[:2] == ("restore", "-q"):
@@ -794,7 +835,7 @@ class UnsavedTests(Carrying):
     def test_an_event_that_is_written_while_git_writes(self):
         """Another conversation is at work in the same folder."""
         shutil.copytree(self.root, self.tmp / "whole")
-        for words, after in ((("checkout", "-q", "HEAD"), False), (("checkout", "-q", "HEAD"), True), (("merge", "-q", "--ff"), True), (("restore", "-q"), True)):
+        for words, after in ((("checkout", "-q", "HEAD"), False), (("checkout", "-q", "HEAD"), True), (("reset", "-q"), True), (("merge", "-q", "--ff-only"), True)):
             with self.subTest(words, after=after):
                 remove_tree(self.root)
                 shutil.copytree(self.tmp / "whole", self.root)
@@ -828,11 +869,73 @@ class UnsavedTests(Carrying):
         self.assertEqual(self.here(), before)
 
     def test_a_folder_where_the_file_was(self):
-        (self.game / "docs" / "two.md").unlink()
-        write(self.game, {"docs/two.md/one.txt": "from home\n"})
+        """Also when git's index has another version of the file, which goes together with the one on GitHub."""
+        write(self.game, {"docs/spec.md": "one\ntwo\nthree\nfour\nfive\nsechs\n"})
+        self.git("add", "games/pong/docs/spec.md")
+        for name in ("two", "spec"):
+            (self.game / "docs" / (name + ".md")).unlink()
+            write(self.game, {"docs/%s.md/one.txt" % name: "from home\n"})
+            before = self.here()
+            self.stopped("fetch", says="\n  games/pong/docs/%s.md\n" % name)
+            self.assertEqual(self.here(), before)
+            remove_tree(self.game / "docs" / "two.md")
+            write(self.game, {"docs/two.md": "x\n"})
+
+    def test_a_folder_where_a_file_was_that_github_has_not_any_more(self):
+        (self.game / "docs" / "old.md").unlink()
+        write(self.game, {"docs/old.md/one.txt": "from home\n"})
         before = self.here()
-        self.stopped("fetch", says="games/pong/docs/two.md")
+        self.stopped("fetch", says=("one of the two moved or replaced it", "\n  games/pong/docs/old.md\n"))
         self.assertEqual(self.here(), before)
+        self.git("add", "games/pong/docs/old.md/one.txt")  # git would take it away without a word now
+        before = self.here()
+        self.stopped("fetch", says="\n  games/pong/docs/old.md/one.txt\n")
+        self.assertEqual(self.here(), before)
+        self.commit({"docs/old.md/one.txt": "from home\n"})
+        self.carried("fetch")
+        self.assertEqual((self.game / "docs" / "old.md" / "one.txt").read_bytes(), b"from home\n")
+
+    def test_a_file_where_a_folder_was_that_github_has_not_any_more(self):
+        """git itself refuses that, and would have the person move or remove something."""
+        self.git("checkout", "-q", "--", "games/pong/docs", "games/pong/Assets")
+        self.carried("fetch")
+        self.commit({"docs/pics/a.md": "x\n"})
+        self.carried("push")
+        self.cloud()
+        self.carried("fetch")
+        self.git("rm", "-q", "-r", "games/pong/docs/pics")
+        self.git("commit", "-q", "-m", "x")
+        self.carried("push")
+        self.home()
+        remove_tree(self.game / "docs" / "pics")
+        write(self.game, {"docs/pics": "from home\n"})
+        before = self.here()
+        self.stopped("fetch", says=("games/pong/docs/pics", "\nDelete nothing for that: commit what is named here, and run this again."))
+        self.assertEqual(self.here(), before)
+
+    def test_a_file_where_a_folder_was(self):
+        for more in (False, True):  # with something in the folder here that no commit holds
+            with self.subTest(more=more):
+                name = "docs/pics %d" % more
+                self.git("checkout", "-q", "--", "games/pong/docs", "games/pong/Assets")
+                self.carried("fetch")
+                self.commit({name + "/a.md": "x\n", name + "/deep/b.md": "x\n"})
+                self.carried("push")
+                self.cloud()
+                self.carried("fetch")
+                remove_tree(self.game / name)
+                self.git("rm", "-q", "-r", "--cached", "games/pong/" + name)
+                self.commit({name: "from the cloud\n"})
+                self.carried("push")
+                self.home()
+                if more:
+                    write(self.game, {name + "/deep/c.md": "from home\n"})
+                    before = self.here()
+                    self.assertIn("\n  games/pong/%s\nCommit it or put it somewhere else" % name, self.stopped("fetch"))
+                    self.assertEqual(self.here(), before)
+                else:
+                    self.carried("fetch")
+                    self.assertEqual((self.game / name).read_bytes(), b"from the cloud\n")
 
     def test_a_folder_where_an_old_file_was(self):
         """GitHub brings something else, and git would have put the file back and the folder away."""

@@ -18,6 +18,18 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 
 ## Entries
 
+### 2026-12-27 a mend can lose what the fault did not
+- Project / ticket: studio, none
+- What happened: after the mend of "what git puts aside for a moment" (below), words that no commit held were gone from
+  their file when GitHub had given that file another name. Before the mend git had carried them along.
+- Why it got through: the mend was tried against everything that the readers had found, and against nothing else. The reader
+  who checked it brought files into random states instead: changed, renamed, deleted, replaced by a folder, half committed.
+- Change made: `tools/carry.py fetch` compares what every file will be with what it has to be, and stops before it when git
+  would not get there. That program ran again after every step of the new mend and found two more states, which git itself
+  gets wrong; after the last step it was 930 states with nothing lost. Run such a program against a mend too, not only
+  against the fault.
+- Control(s) affected: C12
+
 ### 2026-12-26 a way out that is printed was never gone to its end
 - Project / ticket: studio, none
 - What happened: a ticket had gone on at home and in the cloud, and `tools/carry.py fetch` printed three ways to go on: with
@@ -37,9 +49,9 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
   one of the files open, or a tool wrote an event, that work was out of its files, and the next fetch said that everything
   was there.
 - Why it got through: in every test each command ran to its end, with nobody else at work.
-- Change made: a file that only this computer has changed is not touched any more. What git is about to write is noted
-  first, and the next command ends what was cut off. The tests cut a fetch off at seven points, write events meanwhile,
-  and compare every file of the studio afterwards.
+- Change made: a file that only this computer has changed is not touched any more. One that both have changed holds both
+  texts before git begins. What git is about to write is noted first, and the next command ends what was cut off. The
+  tests cut a fetch off at eight points, write events meanwhile, and compare every file of the studio afterwards.
 - Control(s) affected: C12
 
 ### 2026-12-26 a table of cases holds only what somebody thought of

@@ -1470,7 +1470,10 @@ def in_a_new_place(folder, old, came, now, where=""):
         above = change.path.split("/") if change.letter == "A" else []
         for path in ["/".join(above[:n]) for n in range(1, len(above) + 1)]:
             there = Path(folder) / path
-            if os.path.lexists(str(there)) and path.casefold() not in known and (path == change.path or not there.is_dir()):
+            if not os.path.lexists(str(there)) or path.casefold() in known or path != change.path and there.is_dir():
+                continue
+            within = [one.relative_to(folder).as_posix() for one in there.rglob("*") if one.is_symlink() or not one.is_dir()] if there.is_dir() else [path]
+            if any(one in now or one.casefold() not in known for one in within):  # a folder that is as it was committed git takes away
                 found[path] = "" if any(one == path or one.startswith(path + "/") for one in now) else "  (.gitignore names it)"
     return found
 
@@ -1587,9 +1590,9 @@ def forward(place, folder, old, new, otherwise, ticket=""):
 def begun_there(folder, **begun):
     """While git takes a folder from the commit `old` to `new` the file _BEGUN says so, for `mend`.
 
-    mine, log: files that both sides have changed, where no commit holds what was done here, and the event log when it is one of them. They
-    are what HEAD has meanwhile. `left` is a commit that has them as they are here, `then` a tree that has them with what comes. tree: all
-    files as git writes them, when that is not what `new` has. merge: the folder stays at `old`, and `new` is what the next save takes in.
+    mine: files that both sides have changed, where no commit holds what was done here. `left` is a commit that has them as they are here,
+    `then` a tree that has them with what comes, and so they stand there while git is at work. log: the event log, when it is one of them.
+    That is what HEAD has meanwhile. merge: the folder stays at `old`, `new` is what the next save takes in, and `tree` what git writes.
     """
     begun = dict({"ticket": "", "mine": [], "log": ""}, **begun)
     begun["was"] = [path for path in changes(folder) if path not in (begun["ticket"], begun["log"], *begun["mine"])]  # git writes none of these
@@ -1608,14 +1611,12 @@ def _has_come(folder, begun):
 def _settle(folder, begun):
     """End what was begun in a folder (begun_there). When git did not get to the end, what it had written goes out of the files again and is
     kept for some weeks, for somebody may have written there since. The ticket is in its stage in both cases, and given up or not."""
-    there, mine, log = _has_come(folder, begun), set(begun.get("mine", ())), begun.get("log", "")
-    source, fine = begun["then" if there else "left"] if mine else "", set(begun.get("was", ()))
-    if mine:
-        other = git(folder, "diff", "--name-only", "-z", "--no-renames", source).out.split("\0")
-        fine |= mine.difference(other)
-    if mine - fine or not there:
-        now, came = changes(folder), [] if there else between(folder, begun["old"], begun.get("tree") or begun["new"])
-        half = [path for path in sorted({change.path for change in came} | mine) if path in now and path not in fine]
+    there, mine, log = _has_come(folder, begun), begun.get("mine", ()), begun.get("log", "")
+    if not there:
+        now, came, fine = changes(folder), between(folder, begun["old"], begun.get("tree") or begun["new"]), set(begun.get("was", ()))
+        for whole in (begun["left"], begun["then"]) if mine else ():
+            fine |= set(mine).difference(git(folder, "diff", "--name-only", "-z", "--no-renames", whole).out.split("\0"))
+        half = [path for path in sorted({change.path for change in came}.union(mine)) if path in now and path not in fine]
         if log in half and _only_longer(folder, log):
             half.remove(log)
         if half:
@@ -1625,9 +1626,8 @@ def _settle(folder, begun):
             except Stop as e:
                 raise Stop("the files in %s are half written, and that could not be taken back yet. Every command of this tool tries it "
                            "again, such as list. Put this right first:\n%s" % (folder, e))
-    back = [change.path for change in between(folder, "HEAD", source) if change.path in mine - fine] if mine - fine else []
-    if back:
-        git(folder, "restore", "-q", "--worktree", "--source=" + source, "--pathspec-from-file=-", "--pathspec-file-nul", given="\0".join(back))
+        for where, source in (("--worktree", begun["left"]), ("--staged", begun["left"] + "^2")) if mine else ():
+            git(folder, "restore", "-q", where, "--source=" + source, "--pathspec-from-file=-", "--pathspec-file-nul", given="\0".join(mine))
     if log:  # each line is an event, so nothing in it is ever written over
         fc.put_back((text_in(folder, begun["left"], log) or "").encode("utf-8", "surrogateescape").split(b"\n"))
     path = begun["ticket"]
