@@ -144,12 +144,15 @@ that is yours. Say to Claude: "I want a place of my own on GitHub for my games".
 
 ```powershell
 git remote set-url origin https://github.com/your-name/your-repository
+git push -u origin main
 python tools/carry.py push
 ```
 
-The second line sends the games, and what is saved of a ticket that is half built. It names what stays here all the same,
-because nobody has saved it in git yet. Then say to Claude: "Save everything in git, and push it." When it says
-`can't open file`, your studio is older than this page: get what is new in it first, with the last line of this part.
+The second line sends the games, and the first time GitHub asks there who you are. Where git does not remember that, log in once
+with [GitHub's own tool](https://cli.github.com): `gh auth login`. The third line also sends what is saved of a ticket that is
+half built, and names what stays here all the same because nobody has saved it in git yet. Then say to Claude: "Save everything
+in git, and push it." When it says `can't open file`, your studio is older than this page: get what is new in it first, with the
+last line of this part.
 
 On another computer you then get the studio running as at the top of this page, but with the address of your own repository.
 
@@ -171,7 +174,8 @@ studio, without my games." It shows you first what would be seen by all.
 
 At [claude.ai/code](https://claude.ai/code) Claude Code works on a computer that is not yours, and that is thrown away
 afterwards. A game can be built there, but not played, for there is no screen: Claude shows you pictures of it. To play you
-need a computer of your own.
+need a computer of your own. When you got the studio there some time ago, first get what is new in it ("A place of your own"):
+an older one lacks files that are named here.
 
 **1. A place of your own.** What you make there is only kept when it is sent to GitHub, and that takes a repository that is
 yours. Without a computer you get one on [github.com/new/import](https://github.com/new/import): give it the address

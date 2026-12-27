@@ -724,6 +724,7 @@ class ReadmeTests(Case):
     def test_what_only_the_cloud_asks_for(self):
         """The conversation is told to ask whether to push, and the person what happens without it."""
         cloud = " ".join(section(read(README), "## In the cloud").split())
+        self.assertRegex(cloud, r'^[^*]*first get what is new in it \("A place of your own"\): an older one lacks files')  # before step 1
         self.assertIn("with this one repository and no other", cloud)
         self.assertIn("What was not pushed, that is sent to GitHub, is lost with that computer. Say yes when Claude asks", cloud)
         self.assertIn("whatever is not pushed is lost with the machine. Say so, and ask whether you may push it to `main`", flat("CLAUDE.md"))

@@ -44,9 +44,11 @@ class TempFolder(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
 
-def hear_ctrl_c(test):
-    """A shell starts what it puts into the background deaf to Ctrl+C, and these tests may be there."""
-    test.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))
+def hear_who_stops_it(test):
+    """A shell starts what it puts into the background deaf to Ctrl+C, and `nohup` what it starts to a terminal that is closed. These tests
+    may be there."""
+    for number in (signal.SIGINT, *godot_run.STOPS):
+        test.addCleanup(signal.signal, number, signal.signal(number, signal.default_int_handler if number == signal.SIGINT else signal.SIG_DFL))
 
 
 class ErrorsTests(unittest.TestCase):
@@ -891,7 +893,7 @@ class GodotWritesTests(TempFolder):
 
     def test_who_stops_it_while_the_files_are_put_back_gets_the_game_as_it_was(self):
         # Else a game would be left that is half the old one and half the new one.
-        hear_ctrl_c(self)
+        hear_who_stops_it(self)
 
         def script(made):
             (made / "Assets/Scenes/Old.tscn").unlink()
@@ -1474,7 +1476,7 @@ class CommandTests(TempFolder):
         self.assertEqual((code, err.count("\n"), err.split("\n")[-2]), (1, 62, "PROBLEM: it failed"))
 
     def test_a_command_that_is_stopped_says_in_which_state_the_game_is(self):
-        hear_ctrl_c(self)
+        hear_who_stops_it(self)
 
         def stopped(number):
             def command(*args):

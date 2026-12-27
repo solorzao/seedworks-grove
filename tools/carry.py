@@ -53,6 +53,11 @@ _TICKET = re.compile(r"(?:.+/)?tickets/T-[0-9]+\.md")
 _BUILT = re.compile(r"((?:.+/)?)(?:Assets|SimTests|tests)/.+")  # what the checks of a game look at
 _BESIDE = re.compile(r"aside/(.+-T-[0-9]+)-[0-9a-f]+")  # work on a ticket that could not go to its place
 _LAST_LINES = re.compile(r"(?:Co-Authored-By|Claude-Session|Studio-\w+): ")  # of a commit's text; they are not for the person
+_LOGIN = re.compile(r"could not read (?:Username|Password)|terminal prompts disabled|Authentication failed")
+
+
+def in_the_cloud():
+    return os.environ.get("CLAUDE_CODE_REMOTE") == "true"
 
 
 def find(project_dir):
@@ -63,8 +68,8 @@ def find(project_dir):
         raise Stop("a git %s was begun in %s and has not ended. End it, or take it back:  git -C %s %s --abort" % (begun, top, wt.as_typed(top), begun))
     if git(top, "remote", "get-url", "origin", fine=None).code:
         raise Stop("%s knows no repository on GitHub (git calls it `origin`), so there is nowhere to carry the work. README.md says how to get "
-                   "one: \"A place of your own\". When there is a new and empty one, this tells git of it, and then run this again:\n"
-                   "  git -C %s remote add origin <its address>" % (top, wt.as_typed(top)))
+                   "one: \"A place of your own\", step 1. Then this tells git of it, with its own address, and after that run this again:\n"
+                   "  git -C %s remote add origin https://github.com/your-name/your-repository" % (top, wt.as_typed(top)))
     return wt.Place(top, "studio", wt.as_typed(top), top, "", common, branch, fc.current_role(), "")
 
 
@@ -78,7 +83,9 @@ def look(place):
     said = git(place.top, "fetch", "-q", "--no-tags", "--prune", *cut_off, "origin", "+refs/heads/main:%smain" % THERE,
                "+refs/heads/*:%s*" % THERE, fine=None)  # main is named so that it fails without one
     if said.code and "couldn't find remote ref" not in said.err.lower():
-        raise Stop("GitHub could not be asked, and nothing was changed. git says:\n%s" % said.err)
+        raise Stop("GitHub could not be asked, and nothing was changed. git says:\n%s%s" % (said.err, (
+            "\nGitHub wants to know who asks, and nobody can type that here. The person logs in once so that git remembers it, for example with "
+            "GitHub's own tool (https://cli.github.com):  gh auth login") if _LOGIN.search(said.err) and not in_the_cloud() else ""))
     for name, _ in refs(place, THERE) if said.code else ():  # an empty repository. These are from the one that `origin` was before
         git(place.top, "update-ref", "-d", THERE + name)
     return not said.code
@@ -228,13 +235,12 @@ def written(place, here, there, tree, came, otherwise):
 
 
 def told_both(place, here, there):
-    """Name the games that both sides have changed since they went apart: each was checked alone."""
-    base = git(place.top, "merge-base", here, there).out.strip()
-
-    def built(commit, since=base):
-        found = {match[1] for match in (_BUILT.fullmatch(change.path) for change in wt.between(place.top, since, commit)) if match}
+    """Name the games that are now what neither side had: each was checked alone. What both have in the same way, as a newer studio that each
+    has brought in, does not count."""
+    def built(commit):
+        found = {match[1] for match in (_BUILT.fullmatch(change.path) for change in wt.between(place.top, commit, "HEAD")) if match}
         return {wt.as_typed(place.top / name) for name in found if (place.top / name / "game.json").is_file()}
-    for game in sorted(built(here) & built(there) & built(there, here)):  # what both have brought in, such as a newer studio, is one thing
+    for game in sorted(built(here) & built(there)):
         print("NOTE %s was changed here and on another computer, and no check has seen the two together. Before somebody plays it, or a ticket "
               "of it goes on:  python tools/checks.py %s --godot" % (game, game))
 
@@ -433,7 +439,7 @@ def told_left(place):
         left += ["%s  (in the copy of %s)" % (path, ticket_of(branch)) for path in (wt.changes(folder) if folder.is_dir() else [])]
     if left:
         print("NOTE no commit holds this, so it stays on this computer%s:\n%s" % (
-            " and is lost with it" if os.environ.get("CLAUDE_CODE_REMOTE") == "true" else "", some(left)))
+            " and is lost with it" if in_the_cloud() else "", some(left)))
     for game in studio_view.list_games(fc.load_studio_json())[0] if wt._same(place.top, fc.studio_root()) else ():
         if not game["problem"] and place.top not in game["dir"].resolve().parents and not_there(game["dir"]):
             print("NOTE %s has a repository of its own and does not go along with the studio. This carries it:  "
@@ -454,7 +460,7 @@ def push(place):
     if everybodys(place):
         raise Stop("nothing was pushed: `origin` is the studio that everybody begins with, and no game belongs in it. The person needs a "
                    "repository of their own first: README.md, \"A place of your own\".")
-    if place.branch != "main" and commit_of(place.top, "refs/heads/main") and os.environ.get("CLAUDE_CODE_REMOTE") != "true":
+    if place.branch != "main" and commit_of(place.top, "refs/heads/main") and not in_the_cloud():
         raise Stop("nothing was pushed: GitHub gets the branch main, and this folder is on %s, such as a session has that works in a folder of its "
                    "own. When that work is wanted, commit it here, and in the folder that is on main run  git merge %s  and then this again."
                    % (place.branch, place.branch))

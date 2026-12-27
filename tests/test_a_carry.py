@@ -2,6 +2,7 @@
 two clones of a bare repository that stands for the person's own on GitHub.
 """
 import contextlib
+import http.server
 import io
 import json
 import os
@@ -10,6 +11,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -168,7 +170,7 @@ class ThereAndBackTests(Carrying):
         self.assertEqual(said.count("NOTE"), 1, said)
         line = re.search(r"NOTE .* has a repository of its own .*:  python tools/carry\.py (push --project-dir .*)\n", said)[1]
         said = self.stopped(*shlex.split(line), says="README.md says how to get one")
-        self.typed(re.search(r"  (git -C .* remote add origin) <its address>", said)[1] + " " + hub.as_uri())
+        self.typed(re.search(r"\n  (git -C .* remote add origin) https://github.com/your-name/your-repository\n", said)[1] + " " + hub.as_uri())
         self.carried(*shlex.split(line))
         self.assertNotIn("NOTE", self.carried("push"))
         write(self.own, {"notes.md": "x\n"})
@@ -1199,6 +1201,29 @@ class RefusedTests(Carrying):
         self.git("remote", "remove", "origin")
         for name in ("fetch", "push"):
             self.stopped(name, says="README.md says how to get one")
+
+    def test_github_wants_to_know_who_asks(self):
+        """git may not ask for it here, for an agent's command would wait for ever. So the person is told how to log in."""
+        class Asks(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Basic realm="GitHub"')
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *words):
+                pass
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Asks)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.git("remote", "set-url", "origin", "http://127.0.0.1:%d/games.git" % server.server_address[1])
+        with mock.patch.dict(os.environ, no_proxy="127.0.0.1", NO_PROXY="127.0.0.1"):
+            for name in ("GIT_ASKPASS", "SSH_ASKPASS"):  # such a program would ask in a window
+                os.environ.pop(name, None)
+            self.stopped("push", says=("GitHub could not be asked", "could not read Username", "The person logs in once", "  gh auth login\n"))
+            os.environ["CLAUDE_CODE_REMOTE"] = "true"  # nobody logs in there: Claude's own way to GitHub does it
+            self.assertNotIn("gh auth", self.stopped("push", says="could not read Username"))
 
     def test_a_new_repository(self):
         hub = self.tmp / "new hub"
