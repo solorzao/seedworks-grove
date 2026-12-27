@@ -25,9 +25,9 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 - Why it got through: the mend was tried against everything that the readers had found, and against nothing else. The reader
   who checked it brought files into random states instead: changed, renamed, deleted, replaced by a folder, half committed.
 - Change made: `tools/carry.py fetch` compares what every file will be with what it has to be, and stops before it when git
-  would not get there. That program ran again after every step of the new mend and found two more states, which git itself
-  gets wrong; after the last step it was 930 states with nothing lost. Run such a program against a mend too, not only
-  against the fault.
+  would not get there. Such a program is one of the tests now (`tests/test_a_carry_states.py`), and it can go on with new
+  states as long as it is let: it found two more that git itself gets wrong. After a mend run it for some minutes, for a
+  mend is as new as the fault was.
 - Control(s) affected: C12
 
 ### 2026-12-26 a way out that is printed was never gone to its end
