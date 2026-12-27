@@ -447,10 +447,13 @@ def told_left(place):
             " and is lost with it" if in_the_cloud() else "", some(left)))
     for game in studio_view.list_games(fc.load_studio_json())[0] if wt._same(place.top, fc.studio_root()) else ():
         if not game["problem"] and place.top not in game["dir"].resolve().parents and not_there(game["dir"]):
-            shown, begun = fc.typed(game["dir"]), not git(game["dir"], "rev-parse", "HEAD", fine=None).code
-            print("NOTE %s %s and does not go along with the studio. This carries it:%s  python tools/carry.py push --project-dir %s" % (
-                game["slug"], "has a repository of its own" if begun else "lies outside of it, nothing of it is saved in git yet,", "" if begun else
-                "\n  git -C %s init\n  git -C %s add -A\n  git -C %s commit -m \"Initial scaffold\"\n" % (shown, shown, shown), shown))
+            shown, carried = fc.typed(game["dir"]), "  python tools/carry.py push --project-dir "
+            if git(game["dir"], "rev-parse", "HEAD", fine=None).code:
+                print("NOTE %s lies outside the studio and does not go along with it, and nothing of it is saved in git yet. These lines save and carry "
+                      "it, one after the other:\n  git -C %s init\n  git -C %s add -A\n  git -C %s commit -m \"Initial scaffold\"\n%s%s" % (
+                          game["slug"], shown, shown, shown, carried, shown))
+            else:
+                print("NOTE %s has a repository of its own and does not go along with the studio. This carries it:%s%s" % (game["slug"], carried, shown))
 
 
 def not_there(game):

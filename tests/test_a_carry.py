@@ -193,7 +193,7 @@ class ThereAndBackTests(Carrying):
         write(self.root, {"studio.json": json.dumps({"projects": [{"slug": "pong", "path": "games/pong"}, {"slug": "chess", "path": str(game)}]})})
         self.git("commit", "-q", "-am", "Two games")
         said = self.carried("push")
-        self.assertIn("NOTE chess lies outside of it, nothing of it is saved in git yet, and does not go along with the studio.", said)
+        self.assertIn("NOTE chess lies outside the studio and does not go along with it, and nothing of it is saved in git yet. These lines save", said)
         for line in re.findall(r"(?m)^  (git .*)$", said):
             self.typed(line)
         self.git("remote", "add", "origin", hub.as_uri(), at=game)

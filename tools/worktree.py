@@ -917,7 +917,8 @@ def saved_by_itself(place, copy, own, main, tip):
     """The files of the game that are no tests, and that the one who says yes has saved last itself."""
     saved, last, path, base = saves(place), {}, ticket_file(place, copy.ticket), begun_at(place, tip, main)
     for commit in own:
-        for change in between(place.top, before(place, commit, main)[0], commit.id):
+        old, both = before(place, commit, main)
+        for change in answered_for(place.top, old, commit.id, both):
             if not change.path.endswith(BESIDE):
                 last[change.path] = role_for(commit, saved)
     still = {change.path for change in between(place.top, base, tip)}

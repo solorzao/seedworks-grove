@@ -1486,6 +1486,13 @@ class LandTests(Repos):
                 self.assertRegex(self.yes("save", "T-0001", "-m", "The ticket's", role="qa"), r"Saved for qa as \w{7}, 1 file:\n  tests/golden.png\n")
                 self.yes("verify", "T-0001", role="qa")
 
+    def test_whoever_left_a_picture_as_it_was_does_not_grade_that(self):
+        self.met({"Assets/hero.png": "\0first\0"}, {"Assets/hero.png": "\0ticket\0"}, {"Assets/hero.png": "\0main\0"})
+        self.assertRegex(self.yes("save", "T-0001", "-m", "The ticket's", role="qa"), r"Saved for qa as \w{7}, 1 file:\n  Assets/hero.png\n")
+        self.move("T-0001", "qa")
+        self.no("verify", "T-0001", role="qa", says=("qa has saved these files itself, and they are no tests.\n  Assets/hero.png\n", "the reviewer or the person"))
+        self.yes("verify", "T-0001", role="reviewer")
+
     def test_a_file_where_main_has_a_folder(self):
         said, copy = self.met({}, {"Assets/map": "mine\n"}, {"Assets/map/one.cs": "x\n"})
         name = re.search(r"  Assets/(map~\S+)  \(builder: main has a folder where it was, so git has called it that[.] Give it or the folder another name\)", said)[1]
