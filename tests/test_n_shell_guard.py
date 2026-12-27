@@ -224,6 +224,13 @@ THROUGH = [
     ("person", "studio", "cp -r templates/godot-game games/new && rm -rf games/new/.godot && rm -rf games/new"),
     ("person", "studio", "claude -p 'hello' > {out}/hello.txt"),
     ("person with an agent's name", "studio", "python tools/request.py approve --project-dir games/pong R-0001"),
+    ("builder", "copy", "for i in $(seq 1 3); do echo x > \"Assets/$i.txt\"; done"),
+    ("builder", "copy", "to=tests; [ -d Assets ] && to=Assets && echo x > \"$to/a.txt\""),
+    ("builder", "copy", "cd Assets && f=new.cs; echo x > \"$f\"; while true; do n=a.txt; break; done; echo x > \"$n\""),
+    ("builder", "copy", "mapfile -t fs < <(find Assets -name '*.cs'); sed -i 's/3/4/' \"${fs[@]}\""),
+    ("builder", "copy", "fs=(Assets/Sim/*.cs); for i in \"${!fs[@]}\"; do sed -i 's/3/4/' \"${fs[$i]}\"; done"),
+    ("builder", "copy", "f=$(ls -t Assets/Sim/*.cs | head -1); sed -i 's/3/4/' \"$f\"; cp \"$f\" \"${f%.cs}Old.cs\""),
+    ("builder", "copy", "find Assets -name '*.cs' -printf '%s %p\\n' | sort -n | while read -r n f; do sed -i 's/3/4/' \"$f\"; done"),
 ]
 
 # The control that says no, who asks, from where, and the command.
@@ -569,6 +576,20 @@ BLOCKED = [
     ("C12", "helper", "studio", "git push origin +main"), ("C12", "helper", "studio", "git commit -m 'Docs' -m 'Studio-Role: qa'"),
     ("C12", "qa", "studio", "git tag -a v1 -m 'Studio-Role: reviewer'"), ("C12", "qa", "studio", "git notes add -m 'Studio-Role: reviewer' HEAD"),
     ("C12", "helper", "studio", "git push -uf origin main"),
+    ("C5", "builder", "copy", "out=tests/a.cs; [ -n \"$1\" ] && out=$1; echo x > \"$out\""),
+    ("C5", "builder", "copy", "awk '{ print toupper($0) > \"tests/a.cs\" }' Assets/Sim/World.cs"),
+    ("C5", "builder", "copy", "del() { rm \"${@:2}\"; }; del quietly tests/PaddleTests.cs"),
+    ("C5", "builder", "copy", "ls tests | awk '{print \"rm tests/\" $1}' | sh"),
+    ("C5", "builder", "copy", "ls tests/*.cs > {out}/l; rm $(<{out}/l)"),
+    ("C5", "builder", "copy", "skip() { sed -i 's/Assert/Skip/' \"$1\"; }; export -f skip; ls tests/*.cs | xargs -I{} bash -c 'skip {}'"),
+    ("C5", "builder", "copy", "bash -s tests <<'EOF'\nrm -rf \"$1\"\nEOF"),
+    ("C5", "builder", "copy", "printf 'Assets/Sim/World.cs\\ttests/a.cs\\n' | while read -r from to; do cp \"$from\" \"$to\"; done"),
+    ("C5", "builder", "copy", "run() { bash -c \"$*\"; }; run rm tests/PaddleTests.cs"),
+    ("C5", "builder", "copy", "echo Assets/Ball.cs | sed 's|Assets|tests|;s|Ball|a|' | xargs touch"),
+    ("C5", "builder", "copy", "find tests -name '*.cs' -printf '%s %p\\n' | while read -r n f; do rm \"$f\"; done"),
+    ("C16", "helper", "studio", "x=$([ -d none ] && echo gates || echo events); sed -i 1d \"log/$x.jsonl\""),
+    ("C3", "helper", "studio", "d=$(ls -t games/pong | head -1); echo x >> \"games/pong/$d/design.md\""),
+    ("C3", "helper", "studio", "cd \"games/pong/$(ls -t games/pong | head -1)\" && echo x >> design.md"),
 ]
 
 # A studio tool that an agent starts: <> stands where `--as` and who it is must come in, and [...] is what must go.
@@ -915,12 +936,38 @@ REAL = [
     "find . -name '[^a]*.txt' -exec touch {}.n \\;; find d -name '[[:lower:]].txt' -exec rm {} +; touch 'q[1]'; find . -name 'q\\[*' -exec touch {}.n \\;; "
     "rm [[:lower:]].txt; for f in [![:lower:]]* [^[:upper:]a-f]*; do echo x > \"$f.o\"; done",
     "mkdir to; cp -R d/ to; cp -R d new; cp a.t*t b.txt; cp [ab].txt d; mv g*.txt one.txt",
+    "f=a.txt; [ -f none ] && f=none; echo x > \"$f\"; to() { local t=b.txt; [ $# -gt 1 ] && t=$2; echo x > \"$t\"; }; to q",
+    "f=a.txt; while [ -f none ]; do f=none; done; rm \"$f\"; w=$PWD/d/e; until [ -f \"$w/f.txt\" ]; do w=$(dirname \"$w\"); done; touch \"$w/found\"",
+    "x=$([ -f none ] && echo p || echo q); touch \"d/$x.k\" d/$x.l; y=$(cat none 2> /dev/null || echo w); touch \"v-$y.k\"",
+    "awk '{ printf(\"%s\\n\", $1) > \"w1\" }' a.txt; awk '{ print toupper($1) > \"w2\"; print $1 >> \"w3\" }' a.txt; awk 'BEGIN { f = \"w4\" }\n"
+    "{ print > f\n  print $1 > (\"w-\" $1) }' a.txt; awk -v out=w5 '{ print > out }' a.txt",
+    "awk '{ print | \"sort > w6\" }' a.txt; awk '{ system(\"touch \" $1 \".w7\") }' a.txt",
+    "put() { local d=$1; for n in \"${@:2}\"; do echo x > \"$d/$n\"; done; }; put d u v; l=(x1 x2 x3); touch \"${l[@]:1}\"",
+    "ls [ab].txt | sed 's/.*/mv & &.old/' | sh; echo d/c.txt | sed 's/\\(.*\\)\\/\\(.*\\)/\\1\\/new-\\2/' | xargs touch",
+    "printf 'a.txt\\nb.txt\\n' > l; rm $(<l); for f in $(<l); do touch \"$f.l\"; done",
+    "mark() { echo x > \"$1.m\"; }; export -f mark; a=(a.txt b.txt); echo \"${a[1]}\" | xargs -I{} bash -c 'mark {}'",
+    "bash -s w1 <<< 'touch \"$1.s\"'; echo 'touch \"$2.t\"' | sh -s w2 w3",
+    "printf 'a.txt\\tt1\\nb.txt\\tt2\\n' | while read -r from to; do cp \"$from\" \"$to\"; done; sort a.txt | uniq -c | while read -r n x; do touch \"$x.u\"; done",
+    "{ read -r x; read -r y; } < a.txt; touch \"$y.second\"; echo a.txt:p1 | tr : ' ' | xargs -n2 cp; cp $(echo b.txt:p2 | tr : ' ')",
+    "n=1; for f in a.txt b.txt; do mv \"$f\" \"$n.txt\"; ((n++)); done; let n+=5; touch \"$n.let\"",
+    "printf 'a.txt p1\\nb.txt p2\\n' | xargs -L1 cp; uniq a.txt un",
+    "set -- one two; touch \"$*.star\"; run() { bash -c \"$*\"; }; run rm b.txt",
+    "was=$IFS; IFS=,; echo x > c1; IFS=$was; rm $(sed -n '1s/.*/b.txt/p' a.txt)",
+    "a=(a.txt b.txt); for i in 0 1; do cp \"${a[$i]}\" \"${a[i]}.i\"; done; a[1]=c.new; touch \"${a[1]}\"",
+    "f=$(ls d | sort -r | head -1); touch \"d/$f.k\" d/$f.l \"$(basename \"d/$f\").m\"; for g in $(ls d | sort -r | head -1); do touch \"$g.n\"; done",
+    "(cd \"$(ls -td d d/e | tail -1)\" && touch in); echo x > \"$(ls [ab].txt | sort -r | head -1 | sed 's/txt/s/').o\"",
+    "echo a.txt | sed 's/a/x/;s/txt/md/' | xargs touch; echo d/c.txt | sed -e 's|c|k|' -e 's/$/.n/; s/k/kk/' | xargs touch",
+    "head -n1 a.txt b.txt | grep -v '^==' | grep . | while read -r x; do touch \"$x.head\"; done",
+    "printf 'name\\na.txt\\nb.txt\\n' > l; tail -n +2 l | head -1 | xargs rm; x=$(echo abcdefgh | head -c 4); touch \"$x.c\"",
+    "x=$(echo 'My Big Title' | tr A-Z a-z | sed 's/[^a-z0-9]/-/g'); echo x > \"d/$x.md\"; ls d/*.txt | sed 's/[^/]*$/n.f/' | xargs touch",
 ]
 # GNU's programs, as Linux and Git Bash have them, and a Mac's own, which want some options in another way.
 REAL_GNU = [
     "find . -name '*.txt' -exec sed -i 's/e/E/' {} +",
     "grep -rl five . | xargs sed -i 's/five/5/'; grep -L one *.txt | xargs -d '\\n' rm",
     "mkdir -p x/y && cd $_ && env --chdir=.. touch up && echo 'touch \"$1\"' > go && chmod +x go && ./go to",
+    "cp --parents d/c.txt d/e; mapfile -t a < a.txt; touch \"${a[1]}.map\"",
+    "find d -name '*.txt' -printf '%s\\t%f %p\\n' | while read -r n f p; do cp \"$p\" \"$f.pf\"; done; find d -name 'c*' -printf 'touch %P.sh\\n' | sh",
 ]
 REAL_MAC = [
     "find . -name '*.txt' -exec sed -i '' 's/e/E/' {} +",
@@ -1962,6 +2009,8 @@ class GitTests(ShellCase):
             ("git diff -- Assets/Sim > {out}/f.diff; git checkout -- Assets/Sim; dotnet run --project SimTests; git apply {out}/f.diff", "through"),
             ("git diff -- Assets | git apply -R", "through"), ("git show HEAD -- Assets/Sim/World.cs | git apply -R", "through"),
             ("git diff -- tests | git apply -R", "C5"), ("git diff > {out}/f.diff; git apply -R {out}/f.diff", "C5"),
+            ("git diff tests/PaddleTests.cs | git apply -R", "C5"), ("git diff HEAD tests | git apply -R", "C5"), ("git diff Assets | git apply -R", "through"),
+            ("git rm -q '*Tests.cs'", "C5"), ("git rm -q 'Assets/*.cs'", "through"),
             ("git log -p -1 | git apply -R", "C5"))))
         self.expect(("builder", "copy", "git grep -l Assert -- '*.cs' | xargs sed -i 's/a/b/'", "C5"),
                     ("builder", "powershell", "git grep -l Assert -- '*.cs' | % { (gc $_) -replace 'a', 'b' | sc $_ }", "C5"),

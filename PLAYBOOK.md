@@ -47,6 +47,8 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 - What happened: two readers tried to get past the shell guard with ordinary commands, and 21 of their findings were
   right. After those were mended, a small program put expressions of `find` together at random, asked the real `find`, and
   compared. The guard misread 567 of 11,867, among them commands that delete. After the next mends it was 1 of 11,443.
+  Then the same was done with whole commands, in a real Bash and a real zsh. Of 1,770 with a condition in them, such as
+  `[ -n "$1" ] && to=$1`, the guard missed what 474 write, and now 53. Names taken from "the newest folder" it missed too.
 - Why it got through: every row in the tables of the tests was a command that one of us had had in mind.
 - Change made: the guard goes through find's tests as find itself does. `tests/test_n_shell_guard.py` puts 400 expressions
   together and asks the computer's own `find`, the same ones each time, on Linux and on a Mac. Where a real program can be
