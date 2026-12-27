@@ -65,10 +65,11 @@ _MARK_HOLDS = 10 * 60  # seconds that a mark of the guards is believed (guards_s
 OTHER_AGENTS = ("CODEX_THREAD_ID", "CODEX_CI", "CURSOR_AGENT", "GEMINI_CLI", "ANTIGRAVITY_AGENT", "COPILOT_CLI", "COPILOT_AGENT_SESSION_ID",
                 "OPENCODE", "AUGMENT_AGENT", "AI_AGENT")
 # What a tool of the studio prints is read as UTF-8, by Claude Code and by the dashboard. Windows' Python writes the code page
-# of the computer into a pipe, and ended a tool with an error over a sign that it lacks, after its work was done.
+# of the computer into a pipe, and ended a tool with an error over a sign that it lacks, after its work was done. Each line goes
+# out at once: a tool says where it keeps what it is about to delete, and that has to be read also when it is killed then.
 for _stream in (sys.stdout, sys.stderr):
     try:
-        _stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+        _stream.reconfigure(encoding="utf-8", errors="backslashreplace", line_buffering=True)
     except (AttributeError, ValueError, OSError):  # a stream of another kind, as in a test, or none at all
         pass
 # Windows looks for a program in the folder a tool is started from before it looks on PATH, unless this is set: a dotnet.cmd

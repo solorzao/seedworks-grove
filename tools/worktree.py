@@ -467,13 +467,7 @@ def open_copy(place, tid):
     if being_made(place, copy).exists():
         raise Stop("the copy of %s is not whole. It is being made at this moment, or its making was cut off. This makes it whole: "
                    " %s" % (tid, command(place, "create", tid)))
-    said = git(copy.folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", fine=(0, 128)).out
-    top, common = (said.split("\n") + ["", ""])[:2]
-    if not _same(top, copy.folder) or not _same(common, place.common):  # git would answer for the studio around it
-        raise Stop("%s is no copy that git knows. When the studio's folder was moved (and not copied), this makes git find it again:  "
-                   "git -C %s worktree repair %s\nWhen that does not help, look at what is in it, and delete it by hand when nothing "
-                   "there is needed."
-                   % (copy.folder, as_typed(place.top), fc.typed(copy.folder, place.top)))
+    known_to_git(place, copy)
     mend(place, copy.folder)
     begun, branch, at = under_way(copy.folder), branch_of(copy.folder), as_typed(copy.folder)
     if begun and begun != "merge":
@@ -484,6 +478,17 @@ def open_copy(place, tid):
                    "Then go back:  git -C %s switch %s" % (tid, "the branch " + branch if branch else "no branch", at, copy.branch,
                                                            at, copy.branch))
     return copy
+
+
+def known_to_git(place, copy):
+    """Raise Stop when git does not take this folder for a copy: then it would answer for the studio around it."""
+    said = git(copy.folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", fine=(0, 128)).out
+    top, common = (said.split("\n") + ["", ""])[:2]
+    if not _same(top, copy.folder) or not _same(common, place.common):
+        raise Stop("%s is no copy that git knows. When the studio's folder was moved (and not copied), this makes git find it again:  "
+                   "git -C %s worktree repair %s\nWhen that does not help, look at what is in it, and delete it by hand when nothing "
+                   "there is needed."
+                   % (copy.folder, as_typed(place.top), fc.typed(copy.folder, place.top)))
 
 
 def left_out(place, copy):
@@ -620,10 +625,11 @@ def begun_at(place, tip, main):
     return (git(place.top, "merge-base", main, tip, fine=(0, 1)).out.split() or [main])[0]
 
 
-def merged(place, ours, theirs):
+def merged(place, ours, theirs, at=None):
     """(tree, [files]) of bringing two commits together. The files are those in which both changed the same lines: in the tree they
-    hold both versions, with git's marks around them. No branch and no file is touched."""
-    said = git(place.top, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours, theirs, fine=(0, 1))
+    hold both versions, with git's marks around them, and the names given here behind the marks. No branch and no file is touched. at: the
+    folder that `ours` is a name in, else the main one."""
+    said = git(at or place.top, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours, theirs, fine=(0, 1))
     names = said.out.split("\0")
     if not _ID.fullmatch(names[0]):  # it ends with 1 for a conflict, and for a name that is no commit too
         raise Stop("git could not bring %s and %s together: %s" % (ours[:7], theirs[:7], said.err or "it does not say why"))
@@ -940,7 +946,13 @@ def create(place, tid, from_main=False):
             tid, stage, "A ticket gets one when it is ready" if stage != "done" else "When there is more to do for it", place.shown, tid))
     copy = copy_for(place, tid)
     with one_at_a_time(place, "studio-copies", 60, "%s got no copy: another command is making or removing one." % tid):
-        if being_made(place, copy).exists():  # that was cut off, and nobody has worked in it
+        if being_made(place, copy).exists():  # that was cut off
+            if copy.folder.is_dir() and any(copy.folder.iterdir()):  # it looks like a whole one, so somebody may have worked in it
+                known_to_git(place, copy)
+                written = [path for path, state in changes(copy.folder).items() if "D" not in state] + left_out(place, copy)
+                kept = _some_aside(copy.folder, written, "%s: written in a copy that was never whole" % tid)
+                if kept:
+                    print("NOTE the making of this copy was cut off, so it is made anew. " + told_aside(place, "What was written in it", kept))
             _drop(place, copy)
         if copy.folder.is_dir() and any(copy.folder.iterdir()):
             open_copy(place, tid)  # says what is wrong when it is not in order
@@ -1070,20 +1082,43 @@ def _all_taken(copy, index=None, more=()):
 
 
 def kept_aside(place, copy, what, more=()):
-    """Keep all that is in a copy, and also `more` that .gitignore names, in a commit that is on no branch, which git throws away after
-    some weeks, and say how to see it. The copy stays as it is, and so does git's own index."""
+    """Keep all that is in a copy, and also `more` that .gitignore names, in a commit that is on no branch (_commit_aside), and say how to
+    see it. The copy stays as it is, and so does git's own index."""
     index = git_home(copy.folder) / "studio-aside"
     shutil.copy2(str(index.with_name("index")), str(index))  # with its time: git overlooks an edit from the second of a save in a newer index
     try:
-        tree = _all_taken(copy, index, more)
-        inner = [change.path for change in between(copy.folder, "HEAD", tree) if change.mode == "160000"]
-        if inner:
-            raise Stop("git would keep no file of a folder that is a git repository of its own. Take it out of the copy, or delete the "
-                       "folder .git in it:\n%s" % some(inner))
-        commit = git(copy.folder, "commit-tree", tree, "-p", "HEAD", "-F", "-", given="%s: %s\n" % (copy.ticket, what)).out
+        commit = _commit_aside(copy.folder, _all_taken(copy, index, more), "%s: %s" % (copy.ticket, what))
     finally:
         index.unlink()
-    print("%s is kept for some weeks:  git -C %s show %s" % (what, as_typed(place.top), commit[:12]))
+    print(told_aside(place, what, commit))
+
+
+def told_aside(place, what, commit):
+    return "%s is kept for some weeks:  git -C %s show %s" % (what, as_typed(place.top), commit[:12])
+
+
+def _commit_aside(folder, tree, what):
+    """The id of a commit of this tree after HEAD that is on no branch. git throws such a one away after some weeks."""
+    inner = [change.path for change in between(folder, "HEAD", tree) if change.mode == "160000"]
+    if inner:
+        raise Stop("git would keep no file of a folder that is a git repository of its own. Take it out of the copy, or delete the "
+                   "folder .git in it:\n%s" % some(inner))
+    return git(folder, "-c", "user.name=x", "-c", "user.email=x", "commit-tree", tree, "-p", "HEAD", "-F", "-", given=what + "\n").out.strip()
+
+
+def _some_aside(folder, paths, what):
+    """Keep these files as they stand in a folder in such a commit, with all others as HEAD has them. Returns its id, or None when HEAD has
+    these as they are too."""
+    index = git_home(folder) / "studio-aside"
+    there = [path for path in paths if os.path.lexists(str(Path(folder) / path))]
+    try:
+        git(folder, "read-tree", "HEAD", index=index)
+        if there:  # without a name `git add -A` would take everything
+            git(folder, "add", "-A", "-f", "--sparse", "--pathspec-from-file=-", "--pathspec-file-nul", index=index, given="\0".join(there))
+        tree = git(folder, "write-tree", index=index).out.strip()
+    finally:
+        index.unlink(missing_ok=True)
+    return None if tree == tree_of(folder, "HEAD") else _commit_aside(folder, tree, what)
 
 
 def _put_back(place, copy, base, refused):
@@ -1137,7 +1172,7 @@ def save(place, tid, messages, back=False):
         tree = _all_taken(copy)
         refused = judge(place, copy, role, base, tree)
         if refused and back and not any(change.path in both or change.mode == "160000" for _, change, _ in refused):
-            kept_aside(place, copy, "Everything as it was until now")
+            kept_aside(place, copy, "Everything as it was until now", left_out(place, copy))
             _put_back(place, copy, base, refused)
             print("Put back, because role '%s' may not change them:\n%s" % (
                 role, some(in_game(place, change.path) for _, change, _ in refused)))
@@ -1266,23 +1301,47 @@ def told_marks(place, copy, found, ours, theirs):
     print("To take all of this back:  %s" % command(place, "update", copy.ticket, " --put-back"))
 
 
+def room_for(place, copy, old, new, otherwise):
+    """Raise Stop, beginning with `otherwise`, when git would write what comes into a copy over something that no commit has, such as a file
+    that .gitignore names: that it does without a word."""
+    found = in_a_new_place(copy.folder, old, between(copy.folder, old, new), changes(copy.folder))
+    if found:
+        raise Stop("%s, for a new file comes where one stands that no save holds:\n%s\nPut it somewhere else, and run this again." % (
+            otherwise, some(in_game(place, path) + more for path, more in found.items())))
+
+
 def bring_in(place, copy, main, tip, otherwise="", after="qa looks again."):
     """Merge the commit `main` into the ticket's branch, whose newest commit is `tip`, and into the copy. Returns the newest
     commit of the branch. When both sides changed the same lines it raises Stop, and nothing has changed. otherwise, after: what it
     says then of what has not happened, and of what comes next."""
     if holds(place.top, tip, main):
         return tip
-    tree, both = merged(place, tip, main)
+    otherwise, (tree, both) = otherwise or copy.ticket + " has not landed, and nothing was changed", merged(place, tip, main)
     if both:
         raise Stop("%s: the ticket and %s changed the same lines. Who solves it "
                    "stands behind each file.\n%s\nNext:  %s\nThat brings %s into the copy and marks these places in the "
                    "files. When they are solved and saved, %s"
-                   % (otherwise or copy.ticket + " has not landed, and nothing was changed", place.branch, told_solvers(to_solve(place, copy, tree, both, ("the ticket", tip), (place.branch, main))),
+                   % (otherwise, place.branch, told_solvers(to_solve(place, copy, tree, both, ("the ticket", tip), (place.branch, main))),
                       command(place, "update", copy.ticket), place.branch, after))
+    room_for(place, copy, tip, tree, otherwise)
     commit = git(copy.folder, "commit-tree", tree, "-p", tip, "-p", main, "-F", "-",
                  given="Bring %s into %s\n\nStudio-Ticket: %s\n" % (place.branch, copy.branch, copy.ticket)).out.strip()
     forward(place, copy.folder, tip, commit, "%s could not be brought into the copy of %s" % (place.branch, copy.ticket))
     return commit
+
+
+def bring_unsaved(place, copy, here, there, tree, both, theirs, otherwise):
+    """Bring the commit `there` into a copy that is at `here`, for the next save to take in: `tree` is what the two come to, with git's marks
+    in the files `both`. theirs: the commit whose version is taken of those that only Godot writes."""
+    room_for(place, copy, here, tree, otherwise)
+    not_held(copy.folder, here, tree, otherwise)
+    with one_at_a_time(place, "studio-saving", 60, "%s: another command is saving at this moment." % otherwise), \
+            one_at_a_time(place, "studio-forward", 60, "%s: another command is writing files." % otherwise), \
+            begun_there(copy.folder, old=here, new=there, tree=tree, merge=True):
+        git(copy.folder, "update-index", "-q", "--refresh", fine=None)
+        git(copy.folder, "read-tree", "-m", "-u", "HEAD", tree)
+        left_to_godot(copy, both, theirs)
+        records.write_atomic(git_home(copy.folder) / "MERGE_HEAD", (there + "\n").encode("ascii"))
 
 
 def update(place, tid, back=False):
@@ -1291,32 +1350,28 @@ def update(place, tid, back=False):
         if not under_way(copy.folder):
             raise Stop("nothing was brought into the copy of %s that is not saved, so there is nothing to take back." % tid)
         with one_at_a_time(place, "studio-saving", 60, "%s was left as it is: another command is saving." % tid):
-            kept_aside(place, copy, "Everything as it was until now")
+            kept_aside(place, copy, "Everything as it was until now", left_out(place, copy))
             _all_taken(copy)  # git takes nothing back once a file that was brought in has changed after that
             git(copy.folder, "reset", "-q", "--merge")
         print("The copy of %s is again as it was saved last (%s)." % (tid, commit_of(copy.folder, "HEAD")[:7]))
         return 0
     copy = settled_copy(place, tid, "%s cannot be brought in" % place.branch)
     lands_here(place, copy)
-    tip, main = commit_of(copy.folder, "HEAD"), main_tip(place)
-    not_behind(place, copy, tip, "%s was not brought into the copy of %s" % (place.branch, tid), never_here)
+    tip, main, otherwise = commit_of(copy.folder, "HEAD"), main_tip(place), "%s was not brought into the copy of %s" % (place.branch, tid)
+    not_behind(place, copy, tip, otherwise, never_here)
     if holds(place.top, tip, main):
         print("The copy of %s has everything that is in %s (%s)." % (tid, place.branch, main[:7]))
         return 0
-    tree, both = merged(place, tip, main)
+    tree, both = merged(place, "HEAD", main, copy.folder)
     if not both:
         print("%s (%s) is in the copy of %s now, as %s. There was nothing to solve. See whether both work together:  python "
               "tools/checks.py %s --godot"
-              % (place.branch, main[:7], tid, bring_in(place, copy, main, tip)[:7], as_typed(copy.game)))
+              % (place.branch, main[:7], tid, bring_in(place, copy, main, tip, otherwise)[:7], as_typed(copy.game)))
         return 0
-    ours, theirs = ("the ticket", "HEAD"), (place.branch, main)
-    found = to_solve(place, copy, tree, both, ours, theirs)
-    said = git(copy.folder, "merge", "-q", "--no-ff", "--no-commit", main, fine=(0, 1))
-    if under_way(copy.folder) != "merge":
-        raise Stop("git could not bring %s into the copy of %s: %s" % (place.branch, tid, said.err or said.out.strip()))
-    left_to_godot(copy, both, main)
+    ours, theirs = ("the ticket", tip), (place.branch, main)
+    bring_unsaved(place, copy, tip, main, tree, both, main, otherwise)
     print("%s (%s) is in the copy of %s now, and not saved yet." % (place.branch, main[:7], tid))
-    told_marks(place, copy, found, ours, theirs)
+    told_marks(place, copy, to_solve(place, copy, tree, both, ours, theirs), ours, theirs)
     return 0
 
 
@@ -1621,8 +1676,7 @@ def _settle(folder, begun):
             half.remove(log)
         if half:
             try:
-                print("NOTE what was half written in %s is kept for some weeks:  git -C %s show %s" % (
-                    folder, as_typed(folder), _taken_out(folder, half)))
+                _taken_out(folder, half)
             except Stop as e:
                 raise Stop("the files in %s are half written, and that could not be taken back yet. Every command of this tool tries it "
                            "again, such as list. Put this right first:\n%s" % (folder, e))
@@ -1638,26 +1692,20 @@ def _settle(folder, begun):
 
 
 def _taken_out(folder, paths):
-    """Make these files again what they are in HEAD, and keep what stood there in a commit that is on no branch. Returns its id. `git stash`
-    starts other gits for that, and with some hundred files they failed with Windows' git."""
-    index, listed, known = git_home(folder) / "studio-aside", ("--pathspec-from-file=-", "--pathspec-file-nul"), set(files_of(folder, "HEAD"))
+    """Make these files again what they are in HEAD, keep what stood there, and say how to see it. `git stash` starts other gits for that, and
+    with some hundred files they failed with Windows' git."""
+    listed, known = ("--pathspec-from-file=-", "--pathspec-file-nul"), set(files_of(folder, "HEAD"))
     old, new = [path for path in paths if path in known], [path for path in paths if path not in known]
-    there = [path for path in new if os.path.lexists(str(Path(folder) / path))]
-    try:
-        git(folder, "read-tree", "HEAD", index=index)
-        if old + there:  # without a name `git add -A` would take everything
-            git(folder, "add", "-A", "-f", "--sparse", *listed, index=index, given="\0".join(old + there))
-        tree = git(folder, "write-tree", index=index).out.strip()
-    finally:
-        index.unlink(missing_ok=True)
-    kept = git(folder, "-c", "user.name=x", "-c", "user.email=x", "commit-tree", tree, "-p", "HEAD", "-m", "What was half written").out.strip()
+    there, kept = [path for path in new if os.path.lexists(str(Path(folder) / path))], _some_aside(folder, paths, "What was half written")
+    if kept:
+        print("NOTE what was half written in %s is kept for some weeks:  git -C %s show %s" % (folder, as_typed(folder), kept))
     if there:
         git(folder, "add", "-f", "--sparse", *listed, given="\0".join(there))
     if new:  # first, for a folder may stand where a file was
         git(folder, "rm", "-q", "-f", "--sparse", "--ignore-unmatch", *listed, given="\0".join(new))
     if old:
         git(folder, "checkout", "-q", "--ignore-skip-worktree-bits", *listed, "HEAD", given="\0".join(old))
-    return kept
+        git(folder, "sparse-checkout", "reapply", fine=None)  # what lies outside the game goes out of a copy again
 
 
 def _only_longer(folder, log):

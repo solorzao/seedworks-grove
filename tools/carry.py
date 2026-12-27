@@ -498,18 +498,7 @@ def settle(place, tid, wanted, beside):
         tree, both = wt.tree_of(place.top, here), []
     elif wanted == "there":
         ours, theirs, (tree, both) = theirs, (place.branch, newest), wt.merged(place, name, place.branch)
-    in_the_way = wt.in_a_new_place(copy.folder, here, wt.between(place.top, here, tree), wt.changes(copy.folder))
-    if in_the_way:
-        raise Stop("%s, for a new file comes where one stands that is not saved.\n%s\nPut it somewhere else, and run this again." % (
-            otherwise, some(path + more for path, more in in_the_way.items())))
-    wt.not_held(copy.folder, here, tree, otherwise)
-    with wt.one_at_a_time(place, "studio-saving", 60, "%s: another command is saving at this moment." % otherwise), \
-            wt.one_at_a_time(place, "studio-forward", 60, "%s: another command is writing files." % otherwise), \
-            wt.begun_there(copy.folder, old=here, new=there, tree=tree, merge=True):
-        git(copy.folder, "update-index", "-q", "--refresh", fine=None)
-        git(copy.folder, "read-tree", "-m", "-u", "HEAD", tree)
-        wt.left_to_godot(copy, both, theirs[1])
-        records.write_atomic(wt.git_home(copy.folder) / "MERGE_HEAD", (there + "\n").encode("ascii"))  # what the next save takes in
+    wt.bring_unsaved(place, copy, here, there, tree, both, theirs[1], otherwise)
     print("The copy of %s has %s now, and it is not saved yet." % (tid, WANTED[wanted]))
     if both:
         wt.told_marks(place, copy, wt.to_solve(place, copy, tree, both, ours, theirs), ours, theirs)
