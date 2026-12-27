@@ -929,6 +929,31 @@ class SaveTests(Repos):
         self.assertRegex(said, r"WARNING: the event log has no line about this save: .* could not be written: Permission denied\. So the")
         self.move("T-0001", "qa")
         self.no("verify", "T-0001", role="qa", says=("the event log knows no such save, so it counts as the builder's", "tests/new.json"))
+        self.assertIn("There is nothing to save", self.yes("save", "T-0001", "-m", "y", role="human"))  # qa's name is qa's alone
+        said = self.yes("save", "T-0001", "-m", "y", role="qa")
+        self.assertRegex(said, r"Saved for qa as \w{7}, 1 file:\n  tests/new.json\nThe builder may not change these files, so qa answers for them now")
+        self.assertEqual([(e["actor"], e["data"]["message"], e["data"]["commit"]) for e in self.kept("ticket.saved")],
+                         [("qa", "x", self.git("rev-parse", "HEAD", at=self.copy))])
+        self.yes("verify", "T-0001", role="qa")
+        self.assertIn("There is nothing to save", self.yes("save", "T-0001", "-m", "y", role="qa"))
+
+    def test_a_save_that_is_cut_off_before_its_line_in_the_log(self):
+        """Also one that takes in the main version."""
+        write(self.copy, {"tests/new.json": "x\n"})
+        self.commit_in_game({"docs/spec.md": "Main's\n"})
+        write(self.copy, {"docs/spec.md": "The ticket's\n"})
+        for step in ("a save", "an update"):
+            with self.subTest(step):
+                with mock.patch.object(worktree, "note", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                    self.tool("save", "T-0001", "-m", step, role="qa")
+                self.assertRegex(self.yes("save", "T-0001", "-m", "again", role="qa"), r"(?s)Saved for qa as \w{7}, .*docs/spec.md")
+                self.assertEqual(self.kept("ticket.saved")[-1]["data"]["message"], step)
+                if step == "a save":
+                    self.yes("update", "T-0001")
+                    write(self.copy, {"docs/spec.md": "Both\n", "tests/new.json": "y\n"})
+        self.assertEqual(self.kept("ticket.saved")[-1]["data"]["files"], ["docs/spec.md", "tests/new.json"])
+        self.move("T-0001", "qa")
+        self.yes("verify", "T-0001", role="reviewer")
 
     def test_a_yes_that_cannot_be_written_is_none(self):
         copy = self.built("T-0002")
@@ -1247,7 +1272,9 @@ class LandTests(Repos):
         self.assertNotIn("qa saves", said)
         self.assertIn("a merge is not saved", self.yes("list"))
         self.no("land", "T-0002", says="main was brought into the copy of T-0002 and that is not saved yet")
-        self.no("update", "T-0002", says=("that is not saved yet", "Or take it back:  python tools/worktree.py update "))
+        self.no("update", "T-0002", says=("that is not saved yet", "To take all of this back:  python tools/worktree.py update "))
+        (Path(self.git("rev-parse", "--absolute-git-dir", at=copy)) / worktree._SAID).unlink()  # so it is after a merge by hand
+        self.no("update", "T-0002", says=("Solve what is marked in the files, then:  ", "\nOr take it back:  python tools/worktree.py update "))
         self.move("T-0002", "building")
         self.no("save", "T-0002", "-m", "x", role="builder", says=("the marks <<<<<<< and >>>>>>>", "  Assets/Game/View.cs\n"))
         text = (copy / "Assets" / "Game" / "View.cs").read_text(encoding="utf-8")
@@ -1307,7 +1334,10 @@ class LandTests(Repos):
         copy = self.conflict("Assets/Game/View.cs", ("red = 1", "red = 7"), ("red = 1", "red = 8"))
         tip = self.git("rev-parse", "HEAD", at=copy)
         self.no("update", "T-0002", "--put-back", says="there is nothing to take back")
-        self.assertIn("update --project-dir games/pong T-0002 --put-back", self.yes("update", "T-0002", role="builder"))
+        said = self.yes("update", "T-0002", role="builder")
+        self.assertIn("update --project-dir games/pong T-0002 --put-back", said)
+        for words in (("update", "T-0002"), ("verify", "T-0002")):  # whoever goes on in another conversation has seen none of it
+            self.assertIn(" is not saved yet, so ", self.no(*words, says="This was said about it:\n" + said.strip()))
         # half of it is solved, and changed for that: a file that came from main without a conflict, and one that is new
         self.assertTrue((copy / "Assets" / "Game" / "New.cs").exists())
         write(copy, {"Assets/Game/View.cs": "class View { int both; }\n", "Assets/Game/New.cs": "class New { int more; }\n", "Assets/Game/Half.cs": "x\n"})
@@ -1337,12 +1367,72 @@ class LandTests(Repos):
     def test_a_file_that_one_side_deleted_and_the_other_changed(self):
         copy = self.conflict("Assets/Game/View.cs", None, ("red = 1", "red = 8"))
         said = self.yes("update", "T-0002")
-        self.assertIn("Assets/Game/View.cs  (builder: main does not have it, and it was changed on the other side: keep it or delete it)", said)
+        self.assertIn("Assets/Game/View.cs  (builder: main does not have it, or with another name, and it was changed on the other side: "
+                      "keep it or delete it)", said)
+        self.assertNotIn("<<<<<<<", said)
         (copy / "Assets" / "Game" / "View.cs").unlink()
         self.rebuilt("T-0002", message="T-0002: gone here too")
         self.yes("verify", "T-0002", role="qa")
         self.yes("land", "T-0002")
         self.assertFalse((self.game / "Assets" / "Game" / "View.cs").exists())
+
+    LINES = "".join("line %d\n" % n for n in range(9))
+
+    def met(self, begun, ticket, main):
+        """What `update` says when T-0001 has made this of the files `begun`, and main that. None takes a file away. Returns the copy too."""
+        self.commit_in_game({"docs/more.md": "x\n", **begun})
+        self.yes("create", "T-0001")
+        copy = self.copy_of("T-0001")
+        for folder, files in ((copy, ticket), (self.game, main)):
+            for name in [name for name, text in files.items() if text is None]:
+                (folder / name).unlink()
+            write(folder, {name: text for name, text in files.items() if text is not None})
+        self.yes("save", "T-0001", "-m", "The ticket's")
+        self.git("add", "-A", "games/pong")
+        self.git("commit", "-q", "-m", "Main's", "--", "games/pong")
+        return self.yes("update", "T-0001"), copy
+
+    def test_a_file_that_has_another_name_in_the_ticket(self):
+        """git takes the two for one file, and the version of main is not under that name in main."""
+        begun, mine, theirs = self.LINES, self.LINES.replace("line 4", "red"), self.LINES.replace("line 4", "blue")
+        said, copy = self.met({"Assets/Old.tscn": begun, "Assets/Old.cs": begun}, {"Assets/Old.tscn": None, "Assets/Old.cs": None, "Assets/New.tscn": mine,
+                              "Assets/New.cs": mine}, {"Assets/Old.tscn": theirs, "Assets/Old.cs": theirs})
+        self.assertIn("  Assets/New.tscn  (builder: Godot writes it. The version of main is taken; make the change of the ticket again", said)
+        self.assertIn("\n  Assets/New.cs  (builder)\n", said)
+        self.assertNotIn("Old", said)
+        self.assertEqual((copy / "Assets/New.tscn").read_text(encoding="utf-8"), theirs)
+        self.assertRegex((copy / "Assets/New.cs").read_text(encoding="utf-8"), r"(?s)<<<<<<< .*\nred\n=======\nblue\n>>>>>>> ")
+        self.assertEqual({path.name for path in (copy / "Assets").glob("*.*")}, {"New.cs", "New.tscn", "ball.png"})
+
+    def test_a_file_that_each_side_calls_otherwise(self):
+        said, copy = self.met({"Assets/Old.tscn": self.LINES}, {"Assets/Old.tscn": None, "Assets/Mine.tscn": self.LINES.replace("line 4", "red")},
+                              {"Assets/Old.tscn": None, "Assets/Main.tscn": self.LINES.replace("line 4", "blue")})
+        for name, without in (("Mine", "main"), ("Main", "the ticket")):
+            self.assertIn("  Assets/%s.tscn  (builder: %s does not have it, or with another name, " % (name, without), said)
+            self.assertTrue((copy / "Assets" / (name + ".tscn")).is_file())
+        self.assertNotIn("Old", said)
+
+    def test_a_file_where_main_has_a_folder(self):
+        said, copy = self.met({}, {"Assets/map": "mine\n"}, {"Assets/map/one.cs": "x\n"})
+        name = re.search(r"  Assets/(map~\S+)  \(builder: main has a folder where it was, so git has called it that[.] Give it or the folder another name\)", said)[1]
+        self.assertEqual((copy / "Assets" / name).read_text(encoding="utf-8"), "mine\n")
+
+    def test_the_same_new_name_on_both_sides(self):
+        """git itself leaves one of the two files out, says nothing, and calls it a merge without a conflict."""
+        other, news = "another page\n", {"docs/old.md": None, "docs/new.md": self.LINES}
+        for at, (ticket, main) in enumerate(((dict(news, **{"docs/old.md": other}), news), (news, dict(news, **{"docs/old.md": other})))):
+            with self.subTest(at):
+                self.setUp() if at else None
+                said, copy = self.met({"docs/old.md": self.LINES}, ticket, main)
+                self.assertIn("There was nothing to solve", said)
+                self.assertEqual([(copy / "docs" / name).read_text(encoding="utf-8") for name in ("old.md", "new.md")], [other, self.LINES])
+                self.assertEqual(self.git("status", "--porcelain", at=copy), "")
+
+    def test_each_file_is_named_in_which_nothing_is_marked(self):
+        names = ["Assets/S%02d.tscn" % n for n in range(12)]
+        said, _ = self.met(dict.fromkeys(names, self.LINES), dict.fromkeys(names, self.LINES.replace("line 4", "red")),
+                           dict.fromkeys(names, self.LINES.replace("line 4", "blue")))
+        self.assertEqual([name for name in names if name + "  (builder: Godot writes it." not in said], [])
 
     def test_update_alone(self):
         copy = self.built("T-0001")
@@ -1829,6 +1919,18 @@ class WhoseWorkTests(Repos):
             (copy / "Assets" / name).unlink()
         self.assertIn("  Assets/Game/New.cs  (builder)\n", self.yes("update", "T-0002"))
         self.assertEqual((copy / "Assets/key.local").read_text(encoding="utf-8"), "theirs\n")
+
+    def test_what_gitignore_names_no_more_stays_when_it_is_put_back(self):
+        self.commit_in_game({".gitignore": "/Assets/key.local\n/Assets/a.local\n"})
+        copy = self.conflict("Assets/Game/View.cs", ("red = 1", "red = 7"), ("red = 1", "red = 8"))
+        write(copy, {"Assets/key.local": "mine\n"})
+        self.commit_in_game({".gitignore": "/Assets/a.local\n"})
+        self.yes("update", "T-0002")
+        write(copy, {"Assets/Game/Half.cs": "x\n"})
+        self.assertIn("Assets/key.local", self.git("status", "--porcelain", at=copy))
+        self.yes("update", "T-0002", "--put-back")
+        self.assertEqual((copy / "Assets/key.local").read_text(encoding="utf-8"), "mine\n")
+        self.assertEqual((self.git("status", "--porcelain", at=copy), (copy / "Assets/Game/Half.cs").exists()), ("", False))
 
     def test_what_is_put_back_takes_no_file_along_that_gitignore_names(self):
         """A program made a folder where a file was, and in it is such a file."""

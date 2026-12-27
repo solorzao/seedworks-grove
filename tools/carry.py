@@ -278,6 +278,11 @@ def told_apart(place, branch, folder, beside=None):
     tid, top, other = ticket_of(branch), "git -C %s log -p --no-merges " % wt.as_typed(place.top), "origin/" + (beside or branch)
     one_of = "  python tools/carry.py settle --project-dir %s %s %%s%s\n" % (
         game_of(place, branch, folder), tid, " --with " + wt.typed([beside]) if beside else "")
+    if holds(place.top, "HEAD", "refs/remotes/" + other):
+        return ("%s has landed on another computer, so what was made there is in the game. It went on here without that. This shows what is "
+                "here:\n  %s%s..%s --not HEAD\nTell the person in plain words what it is, and let them say whether it is wanted. Save "
+                "everything in the copy here first%s. Then, when it is:\n%sand when it is not:\n%sIt says what comes after that." % (
+                    tid, top, other, branch, "" if folder and folder.is_dir() else " (worktree.py create makes one)", one_of % "both", one_of % "there"))
     return ("%s went on here and on another computer, each without the other. These show what the other has, and what is here:\n"
             "  %s%s..%s --not HEAD\n  %s%s..%s --not HEAD\nTell the person in plain words what each is, and let them say what goes on: both, "
             "the one here alone, or the other's alone. (After a `git reset` in its copy, with nobody at work elsewhere, it is the one here.) "
@@ -503,19 +508,24 @@ def settle(place, tid, wanted, beside):
     if holds(place.top, there, here) or main and not holds(place.top, newest, main):
         raise Stop("%s: first this, and what it says:  %s" % (otherwise, wt.carrying(place, "fetch")))
     # what has landed on one of the two would go out of the game again with the work of the other, if the copy did not have all of it
-    here = wt.bring_in(place, copy, newest, here, otherwise, "run this again. When the person wants the other's alone, either version will do.")
+    for lies, commit in refs(place, THERE + "aside/"):
+        base = git(place.top, "merge-base", commit, there, fine=(0, 1)).out.strip() if lies.startswith("main-") else ""
+        if base and not holds(place.top, newest, base):
+            raise Stop("%s: what was made of it on the other computer goes on from a main version that is not here yet, for it could not go to its "
+                       "place on GitHub. That one comes first, in the conversation with the person:  git -C %s merge origin/aside/%s"
+                       % (otherwise, wt.as_typed(place.top), lies))
+    before, here = here, wt.bring_in(place, copy, newest, here, otherwise, "run this again. When the person wants the other's alone, either version will do.")
+    if here != before:
+        otherwise = "%s is in the copy of %s now, and nothing else was brought in" % (place.branch, tid)
     ours, theirs, (tree, both) = ("this computer", here), ("the other computer", there), wt.merged(place, copy.branch, name)
     if wanted == "here":
         tree, both = wt.tree_of(place.top, here), []
     elif wanted == "there":
         ours, theirs, (tree, both) = theirs, (place.branch, newest), wt.merged(place, name, place.branch)
-    wt.bring_unsaved(place, copy, here, there, tree, both, theirs[1], otherwise)
-    print("The copy of %s has %s now, and it is not saved yet." % (tid, WANTED[wanted]))
-    if both:
-        wt.told_marks(place, copy, wt.to_solve(place, copy, tree, both, ours, theirs), ours, theirs)
-    else:
-        print("Next:  %s\nThen:  %s\nTo take it back before that:  %s" % (
-            wt.command(place, "save", tid, ' -m "..."'), wt.carrying(place, "push"), wt.command(place, "update", tid, " --put-back")))
+    after = wt.told_marks(place, copy, tree, both, ours, theirs) if both else "Next:  %s\nThen:  %s\nTo take it back before that:  %s" % (
+        wt.command(place, "save", tid, ' -m "..."'), wt.carrying(place, "push"), wt.command(place, "update", tid, " --put-back"))
+    wt.bring_unsaved(place, copy, here, there, tree, both, "The copy of %s has %s now, and it is not saved yet.\n%s" % (
+        tid, WANTED[wanted], after), otherwise)
     return 0
 
 

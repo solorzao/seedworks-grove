@@ -114,6 +114,7 @@ _ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 _GENERATED = re.compile(r"(?:SimTests/(?:bin|obj)|\.godot|\.studio|\.vs|\.vscode|\.idea)/|(?:.+/)?__pycache__/|.+\.pyc$|"
                         r"(?:.+/)?(?:\.DS_Store|Thumbs\.db|desktop\.ini)$")
 _BEGUN = "studio-forward.json"  # what `forward` is doing in a folder, for whoever finds it cut off there
+_SAID = "studio-to-solve"  # the commit that was brought into a copy and is not saved there yet, and what was said about it
 
 Said = collections.namedtuple("Said", "code out err")  # what a git command gave
 Place = collections.namedtuple("Place", "game slug shown top prefix common branch role why")  # see find_place
@@ -504,10 +505,12 @@ def settled_copy(place, tid, so):
     copy = open_copy(place, tid)
     how = command(place, "save", tid, ' -m "..."')
     if under_way(copy.folder):
-        what = place.branch if holds(place.top, main_tip(place), commit_of(copy.folder, "MERGE_HEAD")) else "What was made on another computer"
-        raise Stop("%s was brought into the copy of %s and that is not saved yet, so %s. Solve what is marked in the files, "
-                   "then:  %s\nOr take it back:  %s"
-                   % (what, tid, so, how, command(place, "update", tid, " --put-back")))
+        commit, file = commit_of(copy.folder, "MERGE_HEAD"), git_home(copy.folder) / _SAID
+        what = place.branch if holds(place.top, main_tip(place), commit) else "What was made on another computer"
+        then, _, said = (records.read_text(file, errors="surrogateescape") if file.exists() else "").partition("\n")
+        raise Stop("%s was brought into the copy of %s and that is not saved yet, so %s. %s" % (
+            what, tid, so, "This was said about it:\n" + said if then == commit else "Solve what is marked in the files, then:  %s\n"
+            "Or take it back:  %s" % (how, command(place, "update", tid, " --put-back"))))
     left = changes(copy.folder)
     if left:
         raise Stop("not everything in the copy of %s is saved, so %s:\n%s\nWhoever wrote it saves it: %s"
@@ -626,15 +629,42 @@ def begun_at(place, tip, main):
 
 
 def merged(place, ours, theirs, at=None):
-    """(tree, [files]) of bringing two commits together. The files are those in which both changed the same lines: in the tree they
-    hold both versions, with git's marks around them, and the names given here behind the marks. No branch and no file is touched. at: the
-    folder that `ours` is a name in, else the main one."""
-    said = git(at or place.top, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours, theirs, fine=(0, 1))
-    names = said.out.split("\0")
-    if not _ID.fullmatch(names[0]):  # it ends with 1 for a conflict, and for a name that is no commit too
+    """(tree, {file: {side: its version}}) of bringing two commits together. The files are those in which both changed the same lines: in the
+    tree they hold both versions, with git's marks around them, and the names given here behind the marks. The side "2" is `ours` and "3" is
+    `theirs`, a version is what `git update-index --cacheinfo` takes, and a side that is not there deleted the file or has it with another
+    name. No branch and no file is touched. at: the folder that `ours` is a name in, else the main one."""
+    said = git(at or place.top, "merge-tree", "--write-tree", "--no-messages", "-z", ours, theirs, fine=(0, 1))
+    tree, *entries = said.out.split("\0")
+    if not _ID.fullmatch(tree):  # it ends with 1 for a conflict, and for a name that is no commit too
         raise Stop("git could not bring %s and %s together: %s" % (ours[:7], theirs[:7], said.err or "it does not say why"))
-    files = list(dict.fromkeys(name for name in names[1:] if name))
-    return names[0], (files or ["(git does not say which)"]) if said.code else []
+    files = {}
+    for facts, path in (entry.split("\t", 1) for entry in entries if "\t" in entry):
+        mode, blob, side = facts.split(" ")
+        files.setdefault(path, {})[side] = "%s,%s,%s" % (mode, blob, path)
+    return _none_for_another(at or place.top, ours, theirs, tree), (files or {"(git does not say which)": {}}) if said.code else {}
+
+
+def _none_for_another(folder, ours, theirs, tree):
+    """The tree of `merged` with the files that git leaves out of it without a word. When both sides gave a file the same new name, and one of
+    them made another file under the old name, git takes the two for one."""
+    base, lost = git(folder, "merge-base", ours, theirs, fine=(0, 1)).out.split()[:1], []
+    here, there = [{change.path: change for change in between(folder, base[0], side)} for side in (ours, theirs)] if base else ({}, {})
+    alike = {path for path, change in here.items() if change.letter == "A" and there.get(path) == change}
+    for side, other in ((ours, there), (theirs, here)) if alike else ():
+        moves = git(folder, "diff-tree", "-r", "-M", "-z", "--name-status", "--diff-filter=R", base[0], side).out.split("\0")
+        for old, new in zip(moves[1::3], moves[2::3]):
+            if new in alike and old in other and other[old].letter == "M":
+                lost += [other[old], other[new]]
+    if not lost:
+        return tree
+    index = git_home(folder) / "studio-merged"
+    try:
+        git(folder, "read-tree", tree, index=index)
+        git(folder, "update-index", "-z", "--add", "--replace", "--index-info", index=index,
+            given="".join("%s %s\t%s\0" % (change.mode, change.id, change.path) for change in lost))
+        return git(folder, "write-tree", index=index).out.strip()
+    finally:
+        index.unlink(missing_ok=True)
 
 
 def named(commits):
@@ -664,12 +694,19 @@ def before(place, commit, main):
     return commit.parents[0] if commit.parents else main
 
 
+def _passed_over(place, own):
+    """The ids of the commits of which nothing came along: a merge has them behind it and the files of its first side alone. `carry.py settle
+    ... here` makes such a one."""
+    return {one for commit in own if len(commit.parents) == 2 and tree_of(place.top, commit.id) == tree_of(place.top, commit.parents[0])
+            for one in git(place.top, "rev-list", commit.parents[1], "--not", commit.parents[0]).out.split()}
+
+
 def all_allowed(place, copy, own, main, otherwise):
     """Raise Blocked, beginning with `otherwise`, when a commit on the ticket's branch holds what its author may not change, or is not
     known to be this ticket's: work of another one, or what was in the main branch before that was written anew."""
-    saved, lines, wrong, ids = saves(place), [], [], []
+    saved, lines, wrong, ids, passed = saves(place), [], [], [], _passed_over(place, own)
     for commit in own:
-        if is_plain_merge(place, commit, main):
+        if commit.id in passed or is_plain_merge(place, commit, main):
             continue
         role = role_for(commit, saved)  # and the ticket: as the event log has it, else as its last lines say
         tid = str(saved[commit.id].get("ticket")) if commit.id in saved else commit.ticket
@@ -1091,7 +1128,7 @@ def _all_taken(copy, index=None, more=()):
 
 def kept_aside(place, copy, what, more=()):
     """Keep all that is in a copy, and also `more` that .gitignore names, in a commit that is on no branch (_commit_aside), and say how to
-    see it. The copy stays as it is, and so does git's own index."""
+    see it. The copy stays as it is, and so does git's own index. Returns the commit."""
     index = git_home(copy.folder) / "studio-aside"
     shutil.copy2(str(index.with_name("index")), str(index))  # with its time: git overlooks an edit from the second of a save in a newer index
     try:
@@ -1099,6 +1136,7 @@ def kept_aside(place, copy, what, more=()):
     finally:
         index.unlink()
     print(told_aside(place, what, commit))
+    return commit
 
 
 def told_aside(place, what, commit):
@@ -1160,6 +1198,14 @@ def _way_out(refused, role, solvers):
     return more
 
 
+def _cut_off_save(place, tid, role, tip):
+    """The newest commit of the ticket when `save` has made it for this role and could not write its event after that, else None."""
+    for last in own_commits(place, tip, main_tip(place))[-1:]:
+        if (last.ticket, last.says) == (tid, role) and last.id not in saves(place):
+            return last
+    return None
+
+
 def save(place, tid, messages, back=False):
     role = place.role
     text = commit_text(messages, tid, role)
@@ -1173,7 +1219,7 @@ def save(place, tid, messages, back=False):
         head, merge = commit_of(copy.folder, "HEAD"), commit_of(copy.folder, "MERGE_HEAD")
         if not merge:  # else it ends what was begun, and that may be what was made on another computer
             not_behind(place, copy, head, "%s was not saved" % tid, never_here, soon=True)
-        base, both = merged(place, head, merge) if merge else (head, [])
+        base, both = merged(place, head, merge) if merge else (head, {})
         for name in _stage_lines_back(place, copy, base):
             print("The stage of a ticket is kept in the game's own folder, so the stage line of %s in the copy was put "
                   "back." % name)
@@ -1207,16 +1253,22 @@ def save(place, tid, messages, back=False):
                        "PowerShell > and >> write such a file. Take out what was added, and write it in another way."
                        % (tid, some(in_game(place, path) for path in broken)))
         more = [change.path for change in between(copy.folder, base, tree)] if merge else []  # carry.py settle can leave marks in these too
-        marked = [path for path in dict.fromkeys(both + more) if _MARKS.search(text_in(copy.folder, tree, path) or "")]
+        marked = [path for path in dict.fromkeys([*both, *more]) if _MARKS.search(text_in(copy.folder, tree, path) or "")]
         if marked:
             raise Stop("%s was not saved: in these files the marks <<<<<<< and >>>>>>> still stand around places that both "
                        "sides changed.\n%s\nMake one text of the two, take the marks out, and save again."
                        % (tid, some(in_game(place, path) for path in marked)))
-        if not merge and tree == tree_of(copy.folder, head):
-            print("There is nothing to save: the copy of %s is as it was saved last (%s)." % (tid, head[:7]))
-            told_left_out(place, copy)
-            return 0
-        git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=text)
+        last = None
+        if merge or tree != tree_of(copy.folder, head):
+            git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=text)
+        else:
+            last = _cut_off_save(place, tid, role, head)
+            if not last:
+                print("There is nothing to save: the copy of %s is as it was saved last (%s)." % (tid, head[:7]))
+                told_left_out(place, copy)
+                return 0
+            base, both = merged(place, *last.parents) if len(last.parents) == 2 else (last.parents[0], {})
+            text = last.subject
         commit = commit_of(copy.folder, "HEAD")
         if role in JUDGES:
             try:
@@ -1240,8 +1292,8 @@ def save(place, tid, messages, back=False):
         if was:
             print("Any other, by its name:  git -C %s checkout %s -- %s" % (as_typed(copy.folder), base[:12], typed(was[:SHOWN])))
     if lost:
-        print("WARNING: the event log has no line about this save: %s.%s" % (lost, "" if role == "builder" else " So the "
-              "landing will take this commit for the builder's; when it stops at it, it says what to do."))
+        print("WARNING: the event log has no line about this save: %s.%s Put that right and run the same again: that writes the line."
+              % (lost, "" if role == "builder" else " So the landing would take this commit for the builder's."))
     told_left_out(place, copy)
     return 0
 
@@ -1279,11 +1331,16 @@ def to_solve(place, copy, tree, both, ours, theirs):
     is called, and its commit."""
     found = []
     for path in both:
-        gone, more = [side for side, commit in (ours, theirs) if text_in(copy.folder, commit, path) is None], ""
-        if _by_godot(copy, path):
-            more = "Godot writes it. The version of %s is taken; make the change of %s again with tools/godot_run.py" % (theirs[0], ours[0])
+        gone, more = [side[0] for side, number in ((ours, "2"), (theirs, "3")) if number not in both[path]], ""
+        name = path.rpartition("~")[0]
+        if len(gone) == 2:
+            continue  # each has given it another name, and both of those are named too
+        if gone and name and any(one != name for one in files_of(copy.folder, tree, name)):
+            more = "%s has a folder where it was, so git has called it that. Give it or the folder another name" % gone[0]
         elif gone:
-            more = "%s does not have it, and it was changed on the other side: keep it or delete it" % gone[0]
+            more = "%s does not have it, or with another name, and it was changed on the other side: keep it or delete it" % gone[0]
+        elif _by_godot(copy, path):
+            more = "Godot writes it. The version of %s is taken; make the change of %s again with tools/godot_run.py" % (theirs[0], ours[0])
         elif not _MARKS.search(text_in(copy.folder, tree, path) or ""):
             more = "it is no text, so nothing is marked. The version of %s is there; say which of the two it shall be" % ours[0]
         found.append((in_game(place, path), solver(place, copy, tree, path), more))
@@ -1291,28 +1348,36 @@ def to_solve(place, copy, tree, both, ours, theirs):
 
 
 def told_solvers(found):
-    return some("%s  (%s%s)" % (path, who, ": " + more if more else "") for path, who, more in found)
+    """A line for each. All of those are named in which no marks show that there is something to solve."""
+    marked = ["%s  (%s)" % (path, who) for path, who, more in found if not more]
+    return "\n".join(["  %s  (%s: %s)" % one for one in found if one[2]] + ([some(marked)] if marked else []))
 
 
-def left_to_godot(copy, both, commit):
-    """Of the files with git's marks in them, make those that only Godot writes what they are in this commit."""
+def left_to_godot(copy, both):
+    """Of the files with git's marks in them, make those that only Godot writes what they are on the second side, or on the first when that
+    alone has them. One that each side calls otherwise is not there under its old name."""
     for path in both:
         if _by_godot(copy, path):
-            there = text_in(copy.folder, commit, path) is not None
-            git(copy.folder, *(["checkout", "-q", commit, "--", path] if there else ["rm", "-q", "-f", "--", path]))
+            version = both[path].get("3") or both[path].get("2")
+            git(copy.folder, "rm", "-q", "-f", "--ignore-unmatch", "--", path)
+            if version:
+                git(copy.folder, "update-index", "--add", "--cacheinfo", version)
+                git(copy.folder, "checkout-index", "-q", "-f", "--", path)
 
 
-def told_marks(place, copy, found, ours, theirs):
-    """Say who takes git's marks out of which files, and how."""
-    print("%s and %s changed the same lines. Who solves it stands behind each file.\n%s" % (
-        ours[0][0].upper() + ours[0][1:], theirs[0], told_solvers(found)))
-    print("In the files the version of %s stands between <<<<<<< and =======, that of %s between ======= and >>>>>>>. "
-          "Make one text of the two so that both work, take the marks out, and run the checks. Then:  %s"
-          % (ours[0], theirs[0], command(place, "save", copy.ticket, ' -m "..."')))
+def told_marks(place, copy, tree, both, ours, theirs):
+    """Who takes git's marks out of which files, and how, as text."""
+    found = to_solve(place, copy, tree, both, ours, theirs)
+    lines = ["%s and %s changed the same lines. Who solves it stands behind each file." % (ours[0][0].upper() + ours[0][1:], theirs[0]),
+             told_solvers(found)]
+    if any(not more for _, _, more in found):
+        lines.append("In the files the version of %s stands between <<<<<<< and =======, that of %s between ======= and >>>>>>>. Make one text "
+                     "of the two so that both work, and take the marks out." % (ours[0], theirs[0]))
+    lines.append("When all of it is solved, run the checks. Then:  %s" % command(place, "save", copy.ticket, ' -m "..."'))
     last = max((who for _, who, _ in found), key=("builder", "qa", "the person").index)
     if last != "builder":
-        print("%s saves, after everything is solved: nobody else may save each of these files." % last)
-    print("To take all of this back:  %s" % command(place, "update", copy.ticket, " --put-back"))
+        lines.append("%s saves, after everything is solved: nobody else may save each of these files." % last)
+    return "\n".join(lines + ["To take all of this back:  %s" % command(place, "update", copy.ticket, " --put-back")])
 
 
 def room_for(place, copy, old, new, otherwise):
@@ -1344,9 +1409,9 @@ def bring_in(place, copy, main, tip, otherwise="", after="qa looks again."):
     return commit
 
 
-def bring_unsaved(place, copy, here, there, tree, both, theirs, otherwise):
-    """Bring the commit `there` into a copy that is at `here`, for the next save to take in: `tree` is what the two come to, with git's marks
-    in the files `both`. theirs: the commit whose version is taken of those that only Godot writes."""
+def bring_unsaved(place, copy, here, there, tree, both, said, otherwise):
+    """Bring the commit `there` into a copy that is at `here`, for the next save to take in: `tree` is what comes into the files, and `both`
+    those with git's marks in them (`merged`). `said` is said about it then, and again until it is saved."""
     room_for(place, copy, here, tree, otherwise)
     not_held(copy.folder, here, tree, otherwise)
     with one_at_a_time(place, "studio-saving", 60, "%s: another command is saving at this moment." % otherwise), \
@@ -1354,8 +1419,10 @@ def bring_unsaved(place, copy, here, there, tree, both, theirs, otherwise):
             begun_there(copy.folder, old=here, new=there, tree=tree, merge=True):
         git(copy.folder, "update-index", "-q", "--refresh", fine=None)
         git(copy.folder, "read-tree", "-m", "-u", "HEAD", tree)
-        left_to_godot(copy, both, theirs)
+        left_to_godot(copy, both)
+        records.write_atomic(git_home(copy.folder) / _SAID, (there + "\n" + said).encode("utf-8", "surrogateescape"))
         records.write_atomic(git_home(copy.folder) / "MERGE_HEAD", (there + "\n").encode("ascii"))
+    print(said)
 
 
 def update(place, tid, back=False):
@@ -1364,9 +1431,13 @@ def update(place, tid, back=False):
         if not under_way(copy.folder):
             raise Stop("nothing was brought into the copy of %s that is not saved, so there is nothing to take back." % tid)
         with one_at_a_time(place, "studio-saving", 60, "%s was left as it is: another command is saving." % tid):
-            kept_aside(place, copy, "Everything as it was until now", left_out(place, copy))
+            new = [path for path, state in changes(copy.folder).items() if state == "??"]
+            kept = kept_aside(place, copy, "Everything as it was until now", left_out(place, copy))
             _all_taken(copy)  # git takes nothing back once a file that was brought in has changed after that
             git(copy.folder, "reset", "-q", "--merge")
+            named = git(copy.folder, "--no-literal-pathspecs", "check-ignore", "-z", "--stdin", given="\0".join(new), fine=(0, 1)).out if new else ""
+            if named:  # what came in did not, and so these went along
+                git(copy.folder, "restore", "--worktree", "--source=" + kept, "--pathspec-from-file=-", "--pathspec-file-nul", given=named, fine=None)
         print("The copy of %s is again as it was saved last (%s)." % (tid, commit_of(copy.folder, "HEAD")[:7]))
         return 0
     copy = settled_copy(place, tid, "%s cannot be brought in" % place.branch)
@@ -1382,10 +1453,8 @@ def update(place, tid, back=False):
               "tools/checks.py %s --godot"
               % (place.branch, main[:7], tid, bring_in(place, copy, main, tip, otherwise)[:7], as_typed(copy.game)))
         return 0
-    ours, theirs = ("the ticket", tip), (place.branch, main)
-    bring_unsaved(place, copy, tip, main, tree, both, main, otherwise)
-    print("%s (%s) is in the copy of %s now, and not saved yet." % (place.branch, main[:7], tid))
-    told_marks(place, copy, to_solve(place, copy, tree, both, ours, theirs), ours, theirs)
+    bring_unsaved(place, copy, tip, main, tree, both, "%s (%s) is in the copy of %s now, and not saved yet.\n%s" % (
+        place.branch, main[:7], tid, told_marks(place, copy, tree, both, ("the ticket", tip), (place.branch, main))), otherwise)
     return 0
 
 
