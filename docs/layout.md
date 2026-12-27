@@ -157,11 +157,12 @@ A game may also lie outside the studio (`tools/new_game.py --dest`). Then it nee
 the tool prints the line that makes one. `studio.json` lists its full path, and its tickets' copies lie beside it.
 
 Two computers can each begin a game before they meet in git. Then git stops at `studio.json`: keep the games of both,
-each in its own `{ }` with a comma between them, and take out the lines that git has put in. When both made a ticket with
-the same number git stops at that ticket. Keep the one with a line `experiment_ref` when there is one, for no tool makes
-such a ticket again, else either one. `python tools/ticket.py list --project-dir <game>` then names the one that is
-missing, and `new` makes it once more. With a request or an experiment it is the same: `list` of `tools/request.py` and of
-`tools/experiment.py` names the missing one, which is made again with `new` and needs the person's yes again.
+each in its own `{ }` with a comma between them, and take out the lines that git has put in. When both made a ticket
+with the same number git stops at that ticket. Keep the one with a line `experiment_ref` when there is one, for it
+belongs to what the person has picked and `new` cannot make it, else either one.
+`python tools/ticket.py list --project-dir <game>` then names the one that is missing, and `new` makes it once more.
+With a request or an experiment it is the same: `list` of `tools/request.py` and of `tools/experiment.py` names the
+missing one, which is made again with `new` and needs the person's yes again.
 
 ## The checks
 

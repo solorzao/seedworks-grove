@@ -162,8 +162,8 @@ def bring_main(place):
                    "conversation with the person:\n%s  %smerge origin/main\nThat marks the places in the files. Tell the person in plain "
                    "words what both say, write what they choose, commit it, and run this again.%s" % (
                        some(both), "  %scommit -q -m \"%s\" -- %s\n" % (at, WHERE_THINGS_STAND, wt.typed(first)) if first else "", at,
-                       (" Code and tests are no question for them: the `qa` agent makes one text of the two so that both work, and before you "
-                        "commit it  python tools/checks.py <game> --godot  has to pass." if any(_BUILT.fullmatch(path) for path in both) else "")
+                       (" Code and tests are no question for them: make one text of the two yourself, so that both work, and before you commit "
+                        "it  python tools/checks.py <game> --godot  has to pass." if any(_BUILT.fullmatch(path) for path in both) else "")
                        + (" Two tickets that only have the same number are no question for them either, for both are wanted: docs/layout.md, "
                           "\"Two computers\", says which one keeps it." if any(made_twice(place, path, here, there) for path in both) else "")))
     came, otherwise = wt.between(place.top, here, tree), "the main version on GitHub was not brought in"
