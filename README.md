@@ -157,8 +157,8 @@ last line of this part.
 On another computer you then get the studio running as at the top of this page, but with the address of your own repository.
 
 What is new in the studio itself you get with this line. Then do step 3 from above once more, and begin a new conversation with
-Claude: one that is open may go on with the old rules. In the cloud `python tools/carry.py fetch` comes before the line, for git
-has only the newest part of the history there.
+Claude: one that is open may go on with the old rules. In the cloud `git fetch --unshallow` comes before the line, for git has
+only the newest part of the history there. When it answers that this does not make sense, all of it is there already.
 
 ```powershell
 git pull --no-rebase --no-edit https://github.com/solorzao/seedworks-grove main

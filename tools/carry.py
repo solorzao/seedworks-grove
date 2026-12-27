@@ -83,7 +83,7 @@ def look(place):
     said = git(place.top, "fetch", "-q", "--no-tags", "--prune", *cut_off, "origin", "+refs/heads/main:%smain" % THERE,
                "+refs/heads/*:%s*" % THERE, fine=None)  # main is named so that it fails without one
     if said.code and "couldn't find remote ref" not in said.err.lower():
-        raise Stop("GitHub could not be asked, and nothing was changed. git says:\n%s%s" % (said.err, (
+        raise Stop("GitHub could not be asked, so nothing came from there, and nothing went there. git says:\n%s%s" % (said.err, (
             "\nGitHub wants to know who asks, and nobody can type that here. The person logs in once so that git remembers it, for example with "
             "GitHub's own tool (https://cli.github.com):  gh auth login") if _LOGIN.search(said.err) and not in_the_cloud() else ""))
     for name, _ in refs(place, THERE) if said.code else ():  # an empty repository. These are from the one that `origin` was before
@@ -447,8 +447,10 @@ def told_left(place):
             " and is lost with it" if in_the_cloud() else "", some(left)))
     for game in studio_view.list_games(fc.load_studio_json())[0] if wt._same(place.top, fc.studio_root()) else ():
         if not game["problem"] and place.top not in game["dir"].resolve().parents and not_there(game["dir"]):
-            print("NOTE %s has a repository of its own and does not go along with the studio. This carries it:  "
-                  "python tools/carry.py push --project-dir %s" % (game["slug"], fc.typed(game["dir"])))
+            shown, begun = fc.typed(game["dir"]), not git(game["dir"], "rev-parse", "HEAD", fine=None).code
+            print("NOTE %s %s and does not go along with the studio. This carries it:%s  python tools/carry.py push --project-dir %s" % (
+                game["slug"], "has a repository of its own" if begun else "lies outside of it, nothing of it is saved in git yet,", "" if begun else
+                "\n  git -C %s init\n  git -C %s add -A\n  git -C %s commit -m \"Initial scaffold\"\n" % (shown, shown, shown), shown))
 
 
 def not_there(game):

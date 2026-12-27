@@ -186,6 +186,21 @@ class ThereAndBackTests(Carrying):
         self.git("reset", "-q", "--hard", at=self.own)
 
 
+    def test_a_game_outside_the_studio_that_nobody_has_saved_in_git(self):
+        game, hub = self.tmp / "loose" / "chess", self.tmp / "own hub"
+        self.git("init", "-q", "--bare", "-b", "main", hub)
+        write(game, {"game.json": json.dumps({"slug": "chess"})})
+        write(self.root, {"studio.json": json.dumps({"projects": [{"slug": "pong", "path": "games/pong"}, {"slug": "chess", "path": str(game)}]})})
+        self.git("commit", "-q", "-am", "Two games")
+        said = self.carried("push")
+        self.assertIn("NOTE chess lies outside of it, nothing of it is saved in git yet, and does not go along with the studio.", said)
+        for line in re.findall(r"(?m)^  (git .*)$", said):
+            self.typed(line)
+        self.git("remote", "add", "origin", hub.as_uri(), at=game)
+        self.carried(*shlex.split(re.search(r"(?m)^  python tools/carry\.py (push --project-dir .*)$", said)[1]))
+        self.assertNotIn("NOTE", self.carried("push"))
+
+
 class BothTests(Carrying):
     """The two computers went on side by side."""
 
@@ -542,6 +557,35 @@ class BothTests(Carrying):
         self.git("commit", "-q", "-am", "By hand again", at=copy)
         said = self.no("verify", "T-0001", role="qa", says='"By hand again": it counts as the builder\'s')
         self.assertNotIn('"By hand":', said)
+
+    def test_what_was_taken_away_here_after_both_had_brought_main_in(self):
+        """They have two newest commits in common then. A ticket that has made a second file out of one, and then deleted the first, looks from one
+        of these as if git had left that out. Also when a folder stands in its place now."""
+        page = "".join("line %d\n" % n for n in range(12))
+        for at, instead in enumerate(({}, {"Assets/levels/one.json": "1\n", "Assets/levels/two.json": "2\n"})):
+            with self.subTest(instead):
+                self.setUp() if at else None
+                self.commit({"Assets/levels": page})
+                self.begun(files={"Assets/levels": page.replace("line 6", "the ticket's"), "Assets/bonus": page.replace("line 11", "another")})
+                self.carried("push")
+                self.commit({"docs/more.md": "x\n"})
+                self.carried("push")
+                self.cloud()
+                self.carried("fetch")
+                self.yes("create", "T-0001")
+                for place, name in ((self.home, "Home"), (self.cloud, "Cloud")):
+                    place()
+                    self.yes("update", "T-0001", role="builder")
+                    if name == "Home":
+                        (self.copy_of("T-0001") / "Assets/levels").unlink()
+                        write(self.copy_of("T-0001"), instead)
+                    write(self.copy_of("T-0001"), {"Assets/Game/%s.cs" % name: "x\n"})
+                    self.yes("save", "T-0001", "-m", name, role="builder")
+                self.carried("push")
+                self.home()
+                self.settled(self.stopped("fetch"), "both")
+                self.assertEqual(self.git("status", "--porcelain", at=self.copy_of("T-0001")), "A  games/pong/Assets/Game/Cloud.cs")
+                self.assertEqual(len(self.git("merge-base", "--all", "HEAD", "MERGE_HEAD", at=self.copy_of("T-0001")).split()), 2)
 
     def test_the_main_version_has_come_and_nothing_else(self):
         self.begun()
@@ -1197,8 +1241,8 @@ class RefusedTests(Carrying):
 
     def test_without_a_place_on_github(self):
         self.git("remote", "set-url", "origin", (self.tmp / "not there").as_uri())
-        for name in ("fetch", "push"):
-            self.stopped(name, says="GitHub could not be asked")
+        for name in ("fetch", "push"):  # push has committed the event log here before it asks
+            self.stopped(name, says="GitHub could not be asked, so nothing came from there, and nothing went there.")
         self.git("remote", "remove", "origin")
         for name in ("fetch", "push"):
             self.stopped(name, says="README.md says how to get one")

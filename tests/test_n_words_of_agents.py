@@ -523,7 +523,7 @@ class CloudTests(Words):
 
     def own(self):
         """The lines of README.md for a place of one's own: they give the address, push, push what lies on other branches too, pull what is
-        new, and fetch before that in the cloud."""
+        new, and get the older history before that in the cloud."""
         return [line for line in code(read("README.md").split("\n## A place of your own\n")[1].split("\n## ")[0]) if re.match("git |python ", line)]
 
     def test_a_studio_at_home_that_is_older(self):
@@ -536,7 +536,7 @@ class CloudTests(Words):
         """README.md: the person's games go to a repository of their own, and what is new in the studio still comes to them, also when
         both have written at the top of PLAYBOOK.md. Nothing on the way asks a question or opens an editor."""
         theirs = "https://github.com/solorzao/seedworks-grove"
-        address, first, push, pull, fetch = self.own()
+        address, first, push, pull, rest = self.own()
         self.assertIn(theirs, pull)
         self.assertIn("While `git remote -v` shows that address for `origin`", TEXTS["CLAUDE.md"])
         self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_MERGE_AUTOEDIT="yes", GIT_EDITOR="false")
@@ -564,15 +564,23 @@ class CloudTests(Words):
         env = {**{k: v for k, v in self.env.items() if not k.startswith("STUDIO_")}, **{
             f"GIT_{who}_{what}": "x" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}}
         self.git("-C", str(home), *shlex.split(first)[1:])
-        for line in (push, fetch):
-            ran = subprocess.run([sys.executable, *shlex.split(line)[1:]], cwd=home, env=env, capture_output=True, text=True)
-            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        ran = subprocess.run([sys.executable, *shlex.split(push)[1:]], cwd=home, env=env, capture_output=True, text=True)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertIn("What a game taught", self.git("--git-dir", str(mine), "log", "-1", "--format=%s", "main"))
         learns(work, "The studio got better")
         self.git("-C", str(work), "push", "-q", "origin", "HEAD:main")
-        self.git("-C", str(home), *[str(studio) if word == theirs else word for word in shlex.split(pull)[1:]])
-        book = (home / "PLAYBOOK.md").read_text(encoding="utf-8")
-        self.assertEqual(sorted(re.findall("(?m)^## (.*)$", book)), ["The first thing", "The second thing", "The studio got better", "What a game taught"])
+        cloud = self.tmp / "cloud"  # with the newest commit alone, so git does not see there where the two studios began
+        self.git("clone", "-q", "--depth", "1", mine.as_uri(), str(cloud))
+        get = ["git", "-C", str(cloud), *[str(studio) if word == theirs else word for word in shlex.split(pull)[1:]]]
+        self.assertNotEqual(subprocess.run(get, env=env, capture_output=True).returncode, 0)
+        self.git("-C", str(cloud), *shlex.split(rest)[1:])
+        again = subprocess.run(["git", "-C", str(cloud), *shlex.split(rest)[1:]], env={**env, "LC_ALL": "C"}, capture_output=True, text=True)
+        self.assertIn("does not make sense", again.stderr)  # as the page says it
+        self.git(*get[1:])
+        self.git("-C", str(home), *get[3:])
+        for folder in (home, cloud):
+            book = (folder / "PLAYBOOK.md").read_text(encoding="utf-8")
+            self.assertEqual(sorted(re.findall("(?m)^## (.*)$", book)), ["The first thing", "The second thing", "The studio got better", "What a game taught"])
 
 
 class CommitTests(Words):
