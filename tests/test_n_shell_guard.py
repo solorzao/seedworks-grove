@@ -231,6 +231,10 @@ THROUGH = [
     ("builder", "copy", "fs=(Assets/Sim/*.cs); for i in \"${!fs[@]}\"; do sed -i 's/3/4/' \"${fs[$i]}\"; done"),
     ("builder", "copy", "f=$(ls -t Assets/Sim/*.cs | head -1); sed -i 's/3/4/' \"$f\"; cp \"$f\" \"${f%.cs}Old.cs\""),
     ("builder", "copy", "find Assets -name '*.cs' -printf '%s %p\\n' | sort -n | while read -r n f; do sed -i 's/3/4/' \"$f\"; done"),
+    ("builder", "copy", "f=tests/PaddleTests.cs; cat $f && f=Assets/Sim/World.cs && sed -i 's/3/4/' $f"),
+    ("builder", "copy", "fs=(tests/PaddleTests.cs Assets/a.cs); echo x > \"${fs[@]:1}\"; v=$(<tests/PaddleTests.cs); echo \"$v\" > Assets/copy.txt"),
+    ("builder", "copy", "n=$(wc -l < game.json); bash -c \"echo $n\""),
+    ("helper", "studio", "ls tests | sed 's|.*|cat tests/&|' | sh"),
 ]
 
 # The control that says no, who asks, from where, and the command.
@@ -579,6 +583,8 @@ BLOCKED = [
     ("C5", "builder", "copy", "out=tests/a.cs; [ -n \"$1\" ] && out=$1; echo x > \"$out\""),
     ("C5", "builder", "copy", "awk '{ print toupper($0) > \"tests/a.cs\" }' Assets/Sim/World.cs"),
     ("C5", "builder", "copy", "del() { rm \"${@:2}\"; }; del quietly tests/PaddleTests.cs"),
+    ("C5", "builder", "copy", "fs=(game.json tests/PaddleTests.cs); rm \"${fs[@]:1}\""),
+    ("C5", "builder", "copy", "rm $(<{out}/nobody-knows.txt)"),
     ("C5", "builder", "copy", "ls tests | awk '{print \"rm tests/\" $1}' | sh"),
     ("C5", "builder", "copy", "ls tests/*.cs > {out}/l; rm $(<{out}/l)"),
     ("C5", "builder", "copy", "skip() { sed -i 's/Assert/Skip/' \"$1\"; }; export -f skip; ls tests/*.cs | xargs -I{} bash -c 'skip {}'"),

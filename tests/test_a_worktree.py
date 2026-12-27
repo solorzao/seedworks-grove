@@ -2082,6 +2082,22 @@ class CutOffTests(Repos):
         said = self.yes("save", "T-0001", "-m", "x", role="builder")
         self.assertTrue(said.endswith(", 1 file:\n  Assets/Game/New.cs\n"), said)
 
+    def test_an_edit_in_the_very_second_of_a_save_is_kept_too(self):
+        """git looks at the times first, and it sees such an edit of the same length only because its index is not newer than the file."""
+        self.git("config", "core.trustctime", "false")  # no program can set that time
+        self.yes("create", "T-0001")
+        copy, then = self.copy_of("T-0001"), time.time_ns() - 9 * 10 ** 9
+        file, index = copy / "Assets" / "Game" / "New.cs", worktree.git_home(copy) / "index"
+        write(copy, {"Assets/Game/New.cs": "one\n"})
+        os.utime(file, ns=(then, then))
+        self.yes("save", "T-0001", "-m", "x", role="builder")
+        with open(file, "r+b") as f:  # the same file on the disk
+            f.write(b"two\n")
+        for path in (file, index):
+            os.utime(path, ns=(then, then))
+        said = self.yes("remove", "T-0001", "--force")
+        self.assertIn("+two", self.typed(re.search(r"What was not saved is kept for some weeks:  (git .* show \w+)", said)[1]))
+
     def test_nothing_is_deleted_that_could_not_be_kept(self):
         self.yes("create", "T-0001")
         copy = self.copy_of("T-0001")

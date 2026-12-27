@@ -1073,7 +1073,7 @@ def kept_aside(place, copy, what, more=()):
     """Keep all that is in a copy, and also `more` that .gitignore names, in a commit that is on no branch, which git throws away after
     some weeks, and say how to see it. The copy stays as it is, and so does git's own index."""
     index = git_home(copy.folder) / "studio-aside"
-    shutil.copyfile(str(index.with_name("index")), str(index))
+    shutil.copy2(str(index.with_name("index")), str(index))  # with its time: git overlooks an edit from the second of a save in a newer index
     try:
         tree = _all_taken(copy, index, more)
         inner = [change.path for change in between(copy.folder, "HEAD", tree) if change.mode == "160000"]

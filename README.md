@@ -152,8 +152,11 @@ On another computer you then get the studio running as at the top of this page, 
 What is new in the studio itself you get with this line. Then do step 3 from above once more.
 
 ```powershell
-git pull --autostash --no-rebase --no-edit https://github.com/solorzao/seedworks-grove main
+git pull --no-rebase --no-edit https://github.com/solorzao/seedworks-grove main
 ```
+
+When git says instead that your local changes would be overwritten, nothing has happened. Say to Claude: "Save everything in
+git, and then bring in what is new in the studio."
 
 And when Claude has mended something in the studio itself for you, others can have it too. Say: "Offer this mend to everybody's
 studio, without my games." It shows you first what would be seen by all.
