@@ -144,12 +144,18 @@ that is yours. Say to Claude: "I want a place of my own on GitHub for my games".
 
 ```powershell
 git remote set-url origin https://github.com/your-name/your-repository
-git push -u origin main
+python tools/carry.py push
 ```
+
+The second line sends the games, and what is saved of a ticket that is half built. It names what stays here all the same,
+because nobody has saved it in git yet. Then say to Claude: "Save everything in git, and push it." When it says
+`can't open file`, your studio is older than this page: get what is new in it first, with the last line of this part.
 
 On another computer you then get the studio running as at the top of this page, but with the address of your own repository.
 
-What is new in the studio itself you get with this line. Then do step 3 from above once more.
+What is new in the studio itself you get with this line. Then do step 3 from above once more, and begin a new conversation with
+Claude: one that is open may go on with the old rules. In the cloud `python tools/carry.py fetch` comes before the line, for git
+has only the newest part of the history there.
 
 ```powershell
 git pull --no-rebase --no-edit https://github.com/solorzao/seedworks-grove main
@@ -192,7 +198,8 @@ python tools/carry.py fetch
 ```
 
 It says what is new. A ticket that is only half built comes along. When both computers have changed the same thing it
-stops: then start Claude Code in that folder and tell it what the line said. When the studio is not there yet, get it
+stops: then start Claude Code in that folder and tell it what the line said. When it says `can't open file`, the studio there
+is older than this page: get what is new in it first ("A place of your own"). When the studio is not there yet, get it
 running as at the top of this page, but with the address of your own repository.
 
 **The other way round** say at home: "Push everything, I go on in the cloud." The cloud sees only what lies on GitHub.

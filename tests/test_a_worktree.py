@@ -815,6 +815,14 @@ class SaveTests(Repos):
         self.assertIn("\nstage: ready\n", text)
         self.assertTrue(text.endswith("RESULT: PASS\n"))
 
+    def test_a_link_in_the_copy_leads_the_tool_nowhere(self):
+        """With its folder of tickets a link to the game's own, the tool wrote the stage of long ago into the game's own ticket."""
+        self.move("T-0001", "building")
+        remove_tree(self.copy / "tickets")
+        with contextlib.suppress(OSError, NotImplementedError):  # Windows lets nobody make one without a right of its own
+            os.symlink(str(self.game / "tickets"), str(self.copy / "tickets"), target_is_directory=True)
+        self.no("save", "T-0001", "-m", "x", role="builder", says="BLOCKED [C")
+
     def test_nothing_outside_the_game_whoever_wrote_it(self):
         outside = self.copy.parent.parent
         write(outside, {"tools/checks.py": "print('RESULT: PASS')\n", "games/blocks/x.cs": "x"})
@@ -861,6 +869,19 @@ class SaveTests(Repos):
         write(self.copy, {"docs/spec.md/x.md": "x\n"})
         self.assertIn("is kept for some weeks:  git -C", self.yes("save", "T-0001", "-m", "x", "--put-back", role="builder"))
         self.assertEqual((self.copy / "docs" / "spec.md").read_text(encoding="utf-8"), "# Spec\n")
+
+    def test_put_back_names_what_has_to_make_room(self):
+        """The builder may write these files, and nothing else would tell it that they are out of its copy again."""
+        self.commit_in_game({"Assets/b.props": "x\n"})
+        self.yes("update", "T-0001")
+        (self.copy / "Assets" / "b.props").unlink()
+        write(self.copy, {"Assets/b.props/New.cs": "x\n", "Assets/b.props/key.local": "x\n", "Assets/Game/New.cs": "x\n"})
+        said = self.yes("save", "T-0001", "-m", "x", "--put-back", role="builder")
+        self.assertIn("Put back, because role 'builder' may not change them:\n  Assets/b.props\nThese are out of the copy now, for they stood where "
+                      "one of them belongs, and are kept with the rest:\n  Assets/b.props/New.cs\n  Assets/b.props/key.local\n", said)
+        self.assertEqual(self.kept("ticket.saved")[-1]["data"]["files"], ["Assets/Game/New.cs"])
+        write(self.copy, {"tests/expected.json": "[]\n"})
+        self.assertNotIn("out of the copy", self.yes("save", "T-0001", "-m", "x", "--put-back", role="builder"))
 
     def test_who_counts_as_the_builder(self):
         write(self.copy, {"tests/new.json": "x\n"})
@@ -1554,7 +1575,7 @@ class MainFolderTests(Repos):
     def test_somebody_works_in_the_copy_while_the_checks_run(self):
         copy = self.built("T-0001")
         with mock.patch.dict(os.environ, {"FAKE_DO": "Path(%r).write_text('x')" % str(copy / "Assets" / "late.cs")}):
-            self.no("land", "T-0001", says="somebody wrote in its copy while the checks ran")
+            self.no("land", "T-0001", says="somebody wrote in its copy while the checks ran. Nothing in the game was changed.\n  Assets/late.cs\n")
         (copy / "Assets" / "late.cs").unlink()
         with mock.patch.dict(os.environ, {"FAKE_DO": "import subprocess; subprocess.run(['git', '-C', %r, 'commit', '-q', '--allow-empty', '-m', 'x'], check=True)" % str(copy)}):
             self.no("land", "T-0001", says="somebody wrote in its copy while the checks ran")
@@ -1768,6 +1789,13 @@ class WhoseWorkTests(Repos):
         kept = re.search(r"What was not saved is kept for some weeks:  git -C \. show (\w+)\n  Assets/Models/obj/  \(\.gitignore names it\)\n", said)[1]
         self.assertEqual(self.git("show", "%s:%s" % (kept, name)), "crate")
 
+    def test_a_file_that_gitignore_does_not_name_any_more(self):
+        """What comes from the main branch may name less, and then a file that was never saved is one that somebody has to save."""
+        write(self.built("T-0001"), {"Assets/key.local": "x\n"})
+        self.commit_in_game({".gitignore": GAME[".gitignore"].replace("*.local\n", "")})
+        self.no("land", "T-0001", says="not everything in the copy of T-0001 is saved, so it cannot land:\n  Assets/key.local\nWhoever wrote it saves it")
+        self.assertEqual(self.seen(), [], "that is said before the checks, for they take minutes")
+
     def test_what_comes_from_the_main_branch_is_not_written_over_a_file_that_gitignore_names(self):
         """git does that without a word, and no commit has such a file."""
         def comes(*names):
@@ -1955,6 +1983,13 @@ class RemoveTests(Repos):
         self.no("remove", "T-0001", says="Not landed:")
         self.git(*re.search(r"git -C \S+ (branch -D \S+)", said).group(1).split())
         self.assertIn("No ticket of pong has a copy.", self.yes("list"))
+
+    def test_what_lies_beside_the_game_in_the_copy_and_gitignore_names(self):
+        self.yes("create", "T-0001")
+        write(self.copy_of("T-0001").parent.parent, {"bin/notes.txt": "mine\n"})
+        self.no("remove", "T-0001", says="Never saved, because .gitignore names them:\n  bin/\n")
+        kept = re.search(r"show ([0-9a-f]{12})", self.yes("remove", "T-0001", "--force"))[1]
+        self.assertEqual(self.git("show", kept + ":bin/notes.txt"), "mine")
 
     def test_the_builder_may_not(self):
         self.yes("create", "T-0001")
@@ -2285,8 +2320,10 @@ class CutOffTests(Repos):
         slow = self.tmp / "slow"
         write(slow, {"git": "#!/bin/sh\n: > '%s'\nexec sleep 60\n" % (self.tmp / "begun")})
         os.chmod(slow / "git", 0o755)
-        ran = subprocess.Popen([sys.executable, str(REPO / "tools" / "worktree.py"), "list", "--project-dir", str(self.game)], stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, env=dict(os.environ, PATH=str(slow) + os.pathsep + os.environ["PATH"]), start_new_session=True)
+        ran = subprocess.Popen(  # in the background of a shell, where these tests may run, a program begins deaf to Ctrl+C
+            [sys.executable, str(REPO / "tools" / "worktree.py"), "list", "--project-dir", str(self.game)], stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, env=dict(os.environ, PATH=str(slow) + os.pathsep + os.environ["PATH"]), start_new_session=True,
+            preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
         for _ in range(600):
             if (self.tmp / "begun").exists():
                 break

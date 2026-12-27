@@ -29,7 +29,7 @@ What the human sees on screen says which values are being played. Tell them, in 
 python tools/carry.py fetch
 python tools/godot_run.py play "games/<slug>"
 ```
-When the first line stops, most often because both computers have changed the same thing, they delete nothing and do not start the game: they start Claude Code in that folder and tell it what the line said. For a variant, two lines take the place of the last one. The first writes the variant's file on their computer:
+When the first line stops, most often because both computers have changed the same thing, they delete nothing and do not start the game: they start Claude Code in that folder and tell it what the line said. When it says `can't open file`, the studio there is older than the one here: README.md has the line that gets what is new in it ("A place of your own"). For a variant, two lines take the place of the last one. The first writes the variant's file on their computer:
 ```powershell
 python tools/experiment.py play-file --project-dir "games/<slug>" E-0001 a
 python tools/godot_run.py play "games/<slug>" --tuning "games/<slug>/.studio/play/E-0001-a.json" --variant E-0001/a

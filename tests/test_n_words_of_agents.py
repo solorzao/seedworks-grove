@@ -99,6 +99,7 @@ EXPERIMENT, RECORDS = "tools/experiment.py", "tools/experiment_schema.py"
 MESSAGES = {
     "auto mode on": ("README.md", "`auto mode on`"),
     "accept edits on": ("README.md", "`accept edits on`"),
+    "can't open file": ("README.md", "`can't open file`"),  # Python says it: test_a_studio_at_home_that_is_older
     "File is in a directory that is denied by your permission settings": ("tests/test_n_settings.py", "File is in a directory that is denied by your permission settings"),
     "Permission to use Bash with command ... has been denied": ("tests/test_n_settings.py", "Permission to use Bash with command ... has been denied"),
     "E-0001: applied a (T-0003)": (EXPERIMENT, ": applied "),
@@ -521,13 +522,20 @@ class CloudTests(Words):
         self.assertEqual(((self.root / "new.md").exists(), self.git("stash", "list").count("\n")), (False, 2))
 
     def own(self):
-        return [line for line in code(read("README.md").split("\n## A place of your own\n")[1].split("\n## ")[0]) if line.startswith("git ")]
+        """The lines of README.md for a place of one's own: they give the address, push, pull what is new, and fetch before that in the cloud."""
+        return [line for line in code(read("README.md").split("\n## A place of your own\n")[1].split("\n## ")[0]) if re.match("git |python ", line)]
+
+    def test_a_studio_at_home_that_is_older(self):
+        """Whoever got theirs before `carry.py` was there reads the page as it is on GitHub, and is told by Python alone."""
+        said = subprocess.run([sys.executable, "tools/not_there.py", "push"], cwd=self.root, env=self.env, capture_output=True, text=True).stderr
+        self.assertIn("can't open file", said)
+        self.assertEqual(read("README.md").count("When it says\n`can't open file`") + read("README.md").count("When it says `can't open file`"), 2)
 
     def test_a_place_of_ones_own(self):
         """README.md: the person's games go to a repository of their own, and what is new in the studio still comes to them, also when
         both have written at the top of PLAYBOOK.md. Nothing on the way asks a question or opens an editor."""
         theirs = "https://github.com/solorzao/seedworks-grove"
-        address, push, pull = self.own()
+        address, push, pull, fetch = self.own()
         self.assertIn(theirs, pull)
         self.assertIn("While `git remote -v` shows that address for `origin`", TEXTS["CLAUDE.md"])
         self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_MERGE_AUTOEDIT="yes", GIT_EDITOR="false")
@@ -541,14 +549,22 @@ class CloudTests(Words):
         for hub in (studio, mine):
             self.git("init", "-q", "--bare", "-b", "main", str(hub))
         self.git("clone", "-q", str(studio), str(work))
-        shutil.copy(REPO / ".gitattributes", work)
+        for name in (".gitattributes", ".gitignore"):
+            shutil.copy(REPO / name, work)
+        for name in ("tools", "hooks"):
+            shutil.copytree(REPO / name, work / name, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(self.root / "studio.json", work)
         (work / "PLAYBOOK.md").write_text("# What was learned\n\n## The first thing\n", encoding="utf-8")
         learns(work, "The second thing")
         self.git("-C", str(work), "push", "-q", "origin", "HEAD:main")
         self.git("clone", "-q", str(studio), str(home))
         learns(home, "What a game taught")
-        for line in (address, push):
-            self.git("-C", str(home), *[str(mine) if word.startswith("https:") else word for word in shlex.split(line)[1:]])
+        self.git("-C", str(home), *[str(mine) if word.startswith("https:") else word for word in shlex.split(address)[1:]])
+        env = {**{k: v for k, v in self.env.items() if not k.startswith("STUDIO_")}, **{
+            f"GIT_{who}_{what}": "x" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}}
+        for line in (push, fetch):
+            ran = subprocess.run([sys.executable, *shlex.split(line)[1:]], cwd=home, env=env, capture_output=True, text=True)
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertIn("What a game taught", self.git("--git-dir", str(mine), "log", "-1", "--format=%s", "main"))
         learns(work, "The studio got better")
         self.git("-C", str(work), "push", "-q", "origin", "HEAD:main")

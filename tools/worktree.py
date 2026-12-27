@@ -492,10 +492,10 @@ def known_to_git(place, copy):
 
 
 def left_out(place, copy):
-    """What lies in the game in a copy and is never saved, because .gitignore names it: files, and whole folders with a / at the
-    end. What every build makes anew does not count."""
+    """What lies in a copy and is never saved, because .gitignore names it: files, and whole folders with a / at the end. What every
+    build makes anew does not count."""
     said = git(copy.folder, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignored=matching")
-    found = [entry[3:] for entry in said.out.split("\0") if entry.startswith("!! " + place.prefix)]
+    found = [entry[3:] for entry in said.out.split("\0") if entry.startswith("!! ")]
     return [path for path in found if not _GENERATED.match(in_game(place, path))]
 
 
@@ -891,9 +891,17 @@ def last_kept(place, copy):
         kind, of_it = e.get("type"), data_of(e).get("branch") == copy.branch
         if e.get("ticket") == copy.ticket and (kind in ("ticket.saved", "ticket.landed") or kind == "note" and of_it):
             found.append(e)
-        elif e.get("ticket") == copy.ticket and kind == "ticket.copied" and of_it and data_of(e).get("goes_on"):
+        elif e.get("ticket") == copy.ticket and kind == "ticket.copied" and of_it and data_of(e).get("goes_on", _went_on(place, copy, found)):
             found = [one for one in found if one["type"] != "note"]
     return found[-1] if found else None
+
+
+def _went_on(place, copy, found):
+    """`goes_on` of a copy that was made with a studio of before 2026-12-27, which did not write it down: whether its branch, here or on
+    GitHub, still holds the work that a `remove` before it left there. found: the events before it."""
+    left = data_of(found[-1]) if found and found[-1]["type"] == "note" else {}
+    tip = left.get("path") and (commit_of(place.top, "refs/heads/" + copy.branch) or commit_of(place.top, "refs/remotes/origin/" + copy.branch))
+    return bool(tip) and any(_is_in(place, tip, commit) for commit in left.get("commits") or [])
 
 
 def saved_elsewhere(place, copy, head):
@@ -1056,8 +1064,8 @@ def commit_text(messages, tid, role):
 def _stage_lines_back(place, copy, base):
     """Make the stage line of every ticket in the copy again what it is in `base`. Returns the tickets where it was not."""
     found = []
-    for path in changes(copy.folder):
-        then = text_in(copy.folder, base, path) if is_ticket(place, path) else None
+    for path, state in changes(copy.folder).items():  # one that is gone may still be found, through a link that stands there now
+        then = text_in(copy.folder, base, path) if is_ticket(place, path) and "D" not in state else None
         if then is None:
             continue
         file = copy.folder / path
@@ -1172,11 +1180,17 @@ def save(place, tid, messages, back=False):
         tree = _all_taken(copy)
         refused = judge(place, copy, role, base, tree)
         if refused and back and not any(change.path in both or change.mode == "160000" for _, change, _ in refused):
-            kept_aside(place, copy, "Everything as it was until now", left_out(place, copy))
+            before, ignored, theirs = tree, left_out(place, copy), {change.path for _, change, _ in refused}
+            kept_aside(place, copy, "Everything as it was until now", ignored)
             _put_back(place, copy, base, refused)
             print("Put back, because role '%s' may not change them:\n%s" % (
                 role, some(in_game(place, change.path) for _, change, _ in refused)))
             tree = _all_taken(copy)
+            went = {change.path for change in between(copy.folder, before, tree)}.union(
+                path for path in ignored if not os.path.lexists(str(copy.folder / path))) - theirs
+            if went:
+                print("These are out of the copy now, for they stood where one of them belongs, and are kept with the rest:\n%s" % some(
+                    in_game(place, path) for path in sorted(went)))
             refused = judge(place, copy, role, base, tree)
         if refused:
             if not merge:  # with one, git would forget that it was begun
@@ -1472,6 +1486,7 @@ def land(place, tid, without_godot=False):
         godot = _with_godot(tid, without_godot)
         for _ in range(ROUNDS):
             tip = bring_in(place, copy, main, tip)
+            settled_copy(place, tid, "it cannot land")  # .gitignore may name less now
             nothing_in_the_way(place, copy, main, tip)
             print("Checking %s together with %s (%s), %s." % (tid, place.branch, main[:7], "also in Godot" if godot else
                                                              "but not in Godot"), flush=True)
@@ -1484,8 +1499,10 @@ def land(place, tid, without_godot=False):
         else:
             raise Stop("%s: %s has moved %d times while the checks ran. Nothing in the game was changed. "
                        "Run this again when nobody else is committing." % (otherwise, place.branch, ROUNDS))
-        if commit_of(copy.folder, "HEAD") != tip or changes(copy.folder):
-            raise Stop("%s: somebody wrote in its copy while the checks ran. Nothing in the game was changed." % otherwise)
+        left = changes(copy.folder)
+        if commit_of(copy.folder, "HEAD") != tip or left:
+            raise Stop("%s: somebody wrote in its copy while the checks ran. Nothing in the game was changed.\n%s" % (
+                otherwise, some(in_game(place, path) for path in left)))
         if find_place(place.game).branch != place.branch:
             raise Stop("%s: %s went to another branch while the checks ran." % (otherwise, place.top))
         nothing_outside(place, tid, otherwise)  # the checks have run what the builder wrote

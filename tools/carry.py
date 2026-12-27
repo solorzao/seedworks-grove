@@ -63,7 +63,8 @@ def find(project_dir):
         raise Stop("a git %s was begun in %s and has not ended. End it, or take it back:  git -C %s %s --abort" % (begun, top, wt.as_typed(top), begun))
     if git(top, "remote", "get-url", "origin", fine=None).code:
         raise Stop("%s knows no repository on GitHub (git calls it `origin`), so there is nowhere to carry the work. README.md says how to get "
-                   "one: \"A place of your own\"." % top)
+                   "one: \"A place of your own\". When there is a new and empty one, this tells git of it, and then run this again:\n"
+                   "  git -C %s remote add origin <its address>" % (top, wt.as_typed(top)))
     return wt.Place(top, "studio", wt.as_typed(top), top, "", common, branch, fc.current_role(), "")
 
 
@@ -230,10 +231,10 @@ def told_both(place, here, there):
     """Name the games that both sides have changed since they went apart: each was checked alone."""
     base = git(place.top, "merge-base", here, there).out.strip()
 
-    def built(commit):
-        found = {match[1] for match in (_BUILT.fullmatch(change.path) for change in wt.between(place.top, base, commit)) if match}
+    def built(commit, since=base):
+        found = {match[1] for match in (_BUILT.fullmatch(change.path) for change in wt.between(place.top, since, commit)) if match}
         return {wt.as_typed(place.top / name) for name in found if (place.top / name / "game.json").is_file()}
-    for game in sorted(built(here) & built(there)):
+    for game in sorted(built(here) & built(there) & built(there, here)):  # what both have brought in, such as a newer studio, is one thing
         print("NOTE %s was changed here and on another computer, and no check has seen the two together. Before somebody plays it, or a ticket "
               "of it goes on:  python tools/checks.py %s --godot" % (game, game))
 
@@ -428,6 +429,16 @@ def told_left(place):
     if left:
         print("NOTE no commit holds this, so it stays on this computer%s:\n%s" % (
             " and is lost with it" if os.environ.get("CLAUDE_CODE_REMOTE") == "true" else "", some(left)))
+    for game in studio_view.list_games(fc.load_studio_json())[0] if wt._same(place.top, fc.studio_root()) else ():
+        if not game["problem"] and place.top not in game["dir"].resolve().parents and not_there(game["dir"]):
+            print("NOTE %s has a repository of its own and does not go along with the studio. This carries it:  "
+                  "python tools/carry.py push --project-dir %s" % (game["slug"], fc.typed(game["dir"])))
+
+
+def not_there(game):
+    """Whether a game with a repository of its own has something that no GitHub has, as far as this computer knows."""
+    ahead = git(game, "rev-list", "-n1", "--branches", "--not", "--remotes", fine=None)
+    return bool(ahead.code or ahead.out.strip() or wt.changes(game))
 
 
 def sent(place, wanted):

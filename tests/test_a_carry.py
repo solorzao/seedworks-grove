@@ -3,10 +3,12 @@ two clones of a bare repository that stands for the person's own on GitHub.
 """
 import contextlib
 import io
+import json
 import os
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -17,7 +19,8 @@ import carry  # noqa: E402
 import factory_common  # noqa: E402
 import studio_view  # noqa: E402
 import worktree  # noqa: E402
-from test_a_worktree import GAME, Repos, remove_tree, write  # noqa: E402
+from studio_case import REPO  # noqa: E402
+from test_a_worktree import GAME, TICKET, Repos, remove_tree, write  # noqa: E402
 
 NEW = {"Assets/Game/New.cs": "class New { }\n"}
 
@@ -155,9 +158,22 @@ class ThereAndBackTests(Carrying):
         self.assertEqual(self.git("branch", "--list", "ticket/*"), "")
 
     def test_a_game_with_a_repository_of_its_own(self):
+        """It does not go along with the studio, and that is said for as long as GitHub does not have all of it."""
         hub = self.tmp / "own hub"
         self.git("init", "-q", "--bare", "-b", "main", hub)
-        self.git("remote", "add", "origin", hub.as_uri(), at=self.own)
+        write(self.root, {"studio.json": json.dumps({"projects": [
+            {"slug": "pong", "path": "games/pong"}, {"slug": "tetris", "path": str(self.own)}, {"slug": "chess", "path": str(self.tmp / "not here")}]})})
+        self.git("commit", "-q", "-am", "Three games")
+        said = self.carried("push")
+        self.assertEqual(said.count("NOTE"), 1, said)
+        line = re.search(r"NOTE .* has a repository of its own .*:  python tools/carry\.py (push --project-dir .*)\n", said)[1]
+        said = self.stopped(*shlex.split(line), says="README.md says how to get one")
+        self.typed(re.search(r"  (git -C .* remote add origin) <its address>", said)[1] + " " + hub.as_uri())
+        self.carried(*shlex.split(line))
+        self.assertNotIn("NOTE", self.carried("push"))
+        write(self.own, {"notes.md": "x\n"})
+        self.assertIn(line, self.carried("push"))
+        (self.own / "notes.md").unlink()
         self.yes("create", "T-0001", game=self.own)
         write(self.copy_of("T-0001", self.own), NEW)
         self.yes("save", "T-0001", "-m", "x", role="builder", game=self.own)
@@ -215,12 +231,24 @@ class BothTests(Carrying):
         self.stopped("fetch", says=("\n  games/pong/Assets/Sim/World.cs\n", "Code and tests are no question for them", "python tools/checks.py <game> --godot"))
 
     def test_two_tickets_with_the_same_number(self):
+        """docs/layout.md says which one keeps it: one that is begun, for its work lies on the branch with that number."""
+        self.assertIn("the one whose `stage` is further than `ready`", (REPO / "docs" / "layout.md").read_text(encoding="utf-8"))
         for place in (self.cloud, self.home):
             place()
-            self.commit({"tickets/T-0009.md": "Made in %s\n" % place.__name__})
+            self.commit({"tickets/T-0009.md": TICKET % ("T-0009", "Made in the %s" % place.__name__, "ready", "T-0009")})
             if place == self.cloud:
+                self.begun("T-0009")
                 self.carried("push")
-        self.stopped("fetch", says=("\n  games/pong/tickets/T-0009.md\n", "Two tickets that only have the same number are no question for them"))
+        merge = re.search(r"(?m)^  (git .* merge origin/main)$", self.stopped("fetch", says=(
+            "T-0009 was begun on another computer. Its work is here now", "\n  games/pong/tickets/T-0009.md\n",
+            "Two tickets that only have the same number are no question for them")))[1]
+        subprocess.run(shlex.split(merge), cwd=self.root, capture_output=True)
+        text = (self.game / "tickets/T-0009.md").read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?s)<<<<<<<.*Made in the home.*stage: ready.*=======.*Made in the cloud.*stage: building.*>>>>>>>")
+        self.git("checkout", "--theirs", "--", "games/pong/tickets/T-0009.md")
+        self.git("commit", "-q", "-am", "The one of the cloud keeps its number")
+        self.assertEqual(self.carried("fetch"), "Everything that GitHub has is here.\n")
+        self.assertIn('"T-0009 begun"', self.yes("create", "T-0009"))
 
     def test_what_comes_in_with_a_merge_is_no_new_decision(self):
         """The hook would ask for a commit before anything else, and git's marks still stand in the files."""
@@ -255,6 +283,14 @@ class BothTests(Carrying):
         self.commit({"Assets/Sim/Home.cs": "class Home { }\n"})
         self.assertIn(told + " Before somebody plays it, or a ticket of it goes on:  python tools/checks.py games/pong --godot\n", self.carried("fetch"))
         self.assertNotIn(told, self.carried("fetch"))
+        self.carried("push")
+        for place in (self.cloud, self.home):  # both bring in the same newer studio
+            place()
+            if place == self.cloud:
+                self.carried("fetch")
+            self.commit({"Assets/Sim/Newer.cs": "class Newer { }\n", "docs/spec.md": "from %s\n" % place.__name__} if place == self.cloud else
+                        {"Assets/Sim/Newer.cs": "class Newer { }\n"})
+            self.assertNotIn(told, self.carried("push"))
 
     def both_built(self, overnight=False):
         """T-0001 went on on both computers, and what was made in the cloud has its place on GitHub. Returns its commit there. overnight: before
@@ -685,6 +721,27 @@ class OtherBranchTests(Carrying):
         self.yes("remove", "T-0001", "--force")
         self.assertIn("has a copy again", self.yes("create", "T-0001"))
         self.carried("push")
+        self.cloud()
+        self.assertIn("T-0001 was begun on another computer", self.carried("fetch"))
+
+    def test_the_same_with_a_studio_of_before(self):
+        """There `create` did not write down whether it went on from work that was there."""
+        def as_before():
+            for log in (self.events, self.root / ".studio" / "kept.jsonl"):
+                text = log.read_text(encoding="utf-8")
+                self.assertIn('"goes_on"', text)
+                log.write_text(re.sub(r', "goes_on": \w+', "", text), encoding="utf-8")
+        self.begun()
+        self.yes("remove", "T-0001", "--force")
+        self.yes("create", "T-0001")
+        as_before()
+        self.carried("push")
+        self.begun("T-0002")
+        self.typed(re.search(r"To throw it away for good:  (git .*)", self.yes("remove", "T-0002", "--force"))[1])
+        self.yes("create", "T-0002")
+        as_before()
+        write(self.copy_of("T-0002"), {"Assets/Game/Anew.cs": "x\n"})
+        self.yes("save", "T-0002", "-m", "Begun anew", role="builder")  # what was thrown away is not missing
         self.cloud()
         self.assertIn("T-0001 was begun on another computer", self.carried("fetch"))
 
