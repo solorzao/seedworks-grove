@@ -1333,7 +1333,7 @@ def to_solve(place, copy, tree, both, ours, theirs):
     for path in both:
         gone, more = [side[0] for side, number in ((ours, "2"), (theirs, "3")) if number not in both[path]], ""
         name = path.rpartition("~")[0]
-        if len(gone) == 2:
+        if set(both[path]) == {"1"}:
             continue  # each has given it another name, and both of those are named too
         if gone and name and any(one != name for one in files_of(copy.folder, tree, name)):
             more = "%s has a folder where it was, so git has called it that. Give it or the folder another name" % gone[0]

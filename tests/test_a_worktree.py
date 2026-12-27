@@ -1417,6 +1417,17 @@ class LandTests(Repos):
         name = re.search(r"  Assets/(map~\S+)  \(builder: main has a folder where it was, so git has called it that[.] Give it or the folder another name\)", said)[1]
         self.assertEqual((copy / "Assets" / name).read_text(encoding="utf-8"), "mine\n")
 
+    def test_something_new_in_a_folder_that_the_ticket_has_moved(self):
+        """It stays where main has put it, also when git by itself would take it along, or could not tell to which of two places."""
+        begun = {"Assets/Old/a.cs": self.LINES, "Assets/Old/b.cs": self.LINES.replace("line", "row")}
+        for at, places in enumerate((("New", "New"), ("New", "Other"))):
+            with self.subTest(places):
+                self.setUp() if at else None
+                said, copy = self.met(begun, {**dict.fromkeys(begun), "Assets/%s/a.cs" % places[0]: begun["Assets/Old/a.cs"],
+                                              "Assets/%s/b.cs" % places[1]: begun["Assets/Old/b.cs"]}, {"Assets/Old/c.cs": "class C { }\n"})
+                self.assertIn("There was nothing to solve", said)
+                self.assertEqual((copy / "Assets/Old/c.cs").read_text(encoding="utf-8"), "class C { }\n")
+
     def test_the_same_new_name_on_both_sides(self):
         """git itself leaves one of the two files out, says nothing, and calls it a merge without a conflict."""
         other, news = "another page\n", {"docs/old.md": None, "docs/new.md": self.LINES}
