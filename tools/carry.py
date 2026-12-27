@@ -163,7 +163,7 @@ def bring_main(place):
     if git(place.top, "merge-base", here, there, fine=(0, 1)).code:
         raise Stop("the main version on GitHub has nothing in common with the studio here: that repository was begun with something else, "
                    "such as a file README. It has to be empty in the beginning. See README.md, \"A place of your own\".")
-    tree, both = wt.merged(place, here, there)
+    tree, both = wt.merged(place, here, there, of_a_ticket=False)
     if both:
         raise Stop("the main version on GitHub and the one here have changed the same lines, so nothing of it was brought in:\n%s\n%s%s" % (
                        some(both), told_merge(place, "main"),
@@ -210,7 +210,7 @@ def written(place, here, there, tree, came, otherwise):
     top, listed, log = place.top, ("--pathspec-from-file=-", "--pathspec-file-nul"), wt.log_in(place)
     left = git(top, "stash", "create", fine=(0, 1)).out.strip() or here  # a commit of all that none holds yet. No file moves
     then = git(top, "-c", "user.name=x", "-c", "user.email=x", "commit-tree", tree, "-p", here, "-m", "x").out.strip()
-    then, both = wt.merged(place, then, left)
+    then, both = wt.merged(place, then, left, of_a_ticket=False)
     ours = {change.path: change.letter for change in wt.between(top, here, left)}
     mine = [path for path, letter in ours.items() if path != log and letter in "MT" and came.get(path, "-") in "MT"]
     if both:
@@ -453,7 +453,8 @@ def told_left(place):
                       "it, one after the other:\n  git -C %s init\n  git -C %s add -A\n  git -C %s commit -m \"Initial scaffold\"\n%s%s" % (
                           game["slug"], shown, shown, shown, carried, shown))
             else:
-                print("NOTE %s has a repository of its own and does not go along with the studio. This carries it:%s%s" % (game["slug"], carried, shown))
+                print("NOTE %s has a repository of its own and does not go along with the studio. This carries it:%s%s" % (
+                    game["slug"], carried, shown))
 
 
 def not_there(game):

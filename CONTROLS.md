@@ -95,7 +95,9 @@ somebody who sets out to deceive.
 - What such a program writes in a ticket's copy is looked at again: `tools/worktree.py save` and `land` judge what has
   really changed there. What it writes in the studio's own files, or in the tests and the code of the game itself,
   `verify` and `land` notice as long as it is not committed. They do not look at the rest, such as the log (C16) or a
-  game's requests and its map.
+  game's requests and its map. Nor do they look at git's own settings: there a program can tell git to pass over a file, or
+  to change files while it saves them or brings them together. What lies in git's folder for hooks the tools do not start,
+  but for a push.
 - For Godot's own files (C24) it is C8 `--godot` that looks, for every role. It finds a broken file, not who wrote a
   sound one: a scene from another program goes through when Godot can load it and nothing in it is missing. Scenes
   and resources in a folder `addons/` it does not load.

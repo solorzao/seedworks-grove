@@ -356,7 +356,14 @@ class BothTests(Carrying):
                     self.assertEqual({path.stem for path in (copy / "Assets" / "Game").glob("*.cs")} - {"New", "View"}, holds)
                     self.stopped("fetch", says="went on here and on another computer")  # as long as nobody has saved it
                     self.no("update", "T-0001", says="What was made on another computer was brought into the copy of T-0001 and that is not saved yet")
-                    self.printed(done, "save")
+                    saved = self.printed(done, "save")
+                    alone = {"here": "this computer", "there": "the other computer"}.get(wanted)
+                    self.assertIn("what was made on %s alone. These files are not as the other one has them, or not there:\n" % alone if alone else
+                                  "what was made on both computers and nothing else.", saved)
+                    self.assertEqual(set(re.findall(r"(?m)^  ((?:Assets|SimTests)/\S+)$", saved)), {"both": set(), "there": {"Assets/Game/home.cs"}}.get(
+                        wanted, {"Assets/Game/cloud.cs"} | ({"SimTests/Cloud.cs"} if overnight else set())))
+                    self.assertEqual('what is saved now does not have it:\n' in saved, overnight and wanted == "here", saved)
+                    self.assertNotIn("answers for them now", saved, "nobody has left there what the person has chosen")
                     self.assertEqual(self.git("status", "--porcelain", at=copy), "")
                     self.carried("push")
                     self.git("merge-base", "--is-ancestor", theirs, self.there()["ticket/pong-T-0001"], at=self.hub)

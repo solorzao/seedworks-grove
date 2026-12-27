@@ -18,6 +18,21 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 
 ## Entries
 
+### 2026-12-27 what a merge leaves out, nobody has written
+- Project / ticket: studio, none
+- What happened: the check of a ticket's commits passed over those of which nothing had come along, so that the version of
+  one computer could be left out as a whole. A reader made two merges by hand: the first took back a test that the main
+  version had changed, the second hid the first, and the ticket got its yes. Three ways were older: a merge of three
+  sides at once, a commit whose text held the sign at which a list is taken apart, and a change that git carried into a
+  test, because the other side had moved the file to there.
+- Why it got through: every commit was compared with what git makes of the sides before it, and that counted as nobody's
+  work. The tests had one merge at a time.
+- Change made: only what qa, the reviewer or the person has left out with a save is passed over. What git carries into a
+  file that is not the builder's, somebody has to decide. git is asked without hooks and without what somebody put in the
+  place of a commit. `tests/test_a_guard_states.py` makes up histories by chance, with a model beside it that says what is
+  right in each, and it found two more ways. After a change to the guard let it run for some minutes.
+- Control(s) affected: C5, C12
+
 ### 2026-12-27 a mend can lose what the fault did not
 - Project / ticket: studio, none
 - What happened: after the mend of "what git puts aside for a moment" (below), words that no commit held were gone from

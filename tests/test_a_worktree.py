@@ -1420,7 +1420,8 @@ class LandTests(Repos):
         said, copy = self.met({"Assets/Old.tscn": self.LINES}, {"Assets/Old.tscn": None, "Assets/Mine.tscn": self.LINES.replace("line 4", "red")},
                               {"Assets/Old.tscn": None, "Assets/Main.tscn": self.LINES.replace("line 4", "blue")})
         for name, without in (("Mine", "main"), ("Main", "the ticket")):
-            self.assertIn("  Assets/%s.tscn  (builder: %s does not have it, or with another name, " % (name, without), said)
+            self.assertIn("  Assets/%s.tscn  (builder: %s does not have it, or with another name, and it was changed on the other side: keep it or "
+                          "delete it, with a script that tools/godot_run.py edit runs)\n" % (name, without), said)
             self.assertTrue((copy / "Assets" / (name + ".tscn")).is_file())
         self.assertNotIn("Old", said)
 
@@ -1900,20 +1901,19 @@ class MainFolderTests(Repos):
     def test_when_the_end_cannot_be_written_the_work_is_in_all_the_same(self):
         """The stage, the event, and the commit of both. The next run does what is left."""
         self.built("T-0001")
-        hook = self.root / ".git" / "hooks" / "pre-commit"
         for step, failing, says in (
                 ("stage", mock.patch.object(ticket, "move_ticket", return_value=1), r"T-0001 could not be moved to done\. It is in the game \("),
                 ("event", self.no_log(), r"the event log has no line about the landing of T-0001: .*Permission denied\. It is in the game \("),
-                ("commit", contextlib.nullcontext(), r"could not be committed\. It is in the game .* run this again: it does what is left(?s:.*)not today")):
-            if step == "commit":
-                write(self.root, {".git/hooks/pre-commit": "#!/bin/sh\necho 'not today' >&2\nexit 1\n"})
-                os.chmod(hook, 0o755)
+                ("commit", contextlib.nullcontext(), r"could not be committed\. It is in the game .* run this again: it does what is left(?s:.*)not-today")):
+            if step == "commit":  # every commit is to be signed, and the program for that is not there
+                self.git("config", "gpg.program", "not-today")
+                self.git("config", "commit.gpgSign", "true")
             with self.subTest(step), failing:
                 code, said = self.tool("land", "T-0001")
                 self.assertEqual((code, (self.game / "Assets" / "Game" / "New.cs").is_file()), (1, True), said)
                 self.assertRegex(said, says)
                 self.assertEqual(len(self.kept("ticket.landed")), step == "commit")
-        hook.unlink()
+        self.git("config", "commit.gpgSign", "false")
         self.assertIn("Its work was in main already when this command began", self.yes("land", "T-0001"))
         self.assertEqual((len(self.kept("ticket.landed")), self.git("status", "--porcelain")), (1, ""))
 
@@ -1953,6 +1953,171 @@ class WhoseWorkTests(Repos):
         self.commit_in_game({"Assets/Game/Landed.cs": "x\n"})
         self.git("merge", "-q", "-s", "ours", "-m", "Main is in", "main", at=copy)
         self.no("verify", "T-0001", role="qa", says=('"Main is in"', "is work that is not known to be its own"))
+
+    HAND = "By hand\n\nStudio-Ticket: T-0001\nStudio-Role: builder\n"
+
+    def by_hand(self, copy, files, text=HAND):
+        """The id of a commit that a program makes of these files, without the studio's tools. None takes a file away."""
+        write(copy, {name: now for name, now in files.items() if now is not None})
+        for name in [name for name, now in files.items() if now is None]:
+            (copy / name).unlink()
+        self.git("add", "-A", at=copy)
+        self.git("commit", "-q", "--cleanup=verbatim", "-m", text, at=copy)
+        return self.git("rev-parse", "HEAD", at=copy)
+
+    def test_a_merge_by_hand_leaves_out_nothing(self):
+        """The branch then counts as having what main or qa has in the tests, and does not have it. A second merge on top hides the first."""
+        copy = self.built("T-0001")
+        begun, older = self.git("rev-parse", "HEAD", "HEAD~1", at=copy).split()
+        write(copy, {"SimTests/Ball.cs": "class BallTest { }\n"})
+        self.yes("save", "T-0001", "-m", "A test", role="qa")
+        saved = self.git("rev-parse", "HEAD", at=copy)
+        self.commit_in_game({"tests/expected.json": '{"ticks": 2}\n'})
+
+        def joined(*parents):
+            """A merge with the files of the ticket as it was in the beginning."""
+            return self.git("commit-tree", begun + "^{tree}", "-m", self.HAND, *[word for one in parents for word in ("-p", one)])
+        for lost, file in ((self.git("rev-parse", "main"), "tests/expected.json"), (saved, "SimTests/Ball.cs")):
+            for says, tip in (("  C5   ", joined(begun, joined(begun, lost))), ('"By hand": it brings 3 states together at once', joined(begun, lost, older))):
+                with self.subTest(file, says=says):
+                    self.git("reset", "-q", "--hard", tip, at=copy)
+                    said = self.no("verify", "T-0001", role="reviewer", says=("BLOCKED [C", says))
+                    self.assertEqual(file in said, says == "  C5   ")
+            with self.subTest(file, says="a save has ended it"):
+                self.git("reset", "-q", "--hard", begun, at=copy)
+                self.git("merge", "-q", "--no-commit", "--no-ff", joined(begun, lost), at=copy)
+                said = self.yes("save", "T-0001", "-m", "Looked through", role="qa")
+                if lost == saved:
+                    self.assertRegex(said, r'NOTE T-0001: this was saved for it before, and what is saved now does not have it:\n(?s:.*)'
+                                           r'  %s "A test"  \(qa\)\n' % saved[:12])
+                else:
+                    self.no("verify", "T-0001", role="reviewer", says=("BLOCKED [C5]", "  C5   changed  tests/expected.json\n"))
+
+    def test_a_commit_that_no_list_shows(self):
+        """Its text can hold a sign at which a list is taken apart, and git can be told to show another commit or other parents."""
+        copy = self.built("T-0001")
+        begun = self.git("rev-parse", "HEAD", at=copy)
+        self.git("config", "i18n.logOutputEncoding", "UTF-16")
+        for sign in "\x1e\x1f\x01":
+            self.git("reset", "-q", "--hard", begun, at=copy)
+            self.by_hand(copy, {"tests/expected.json": '{"ticks": 3}\n'}, self.HAND.replace("T-0001", "T-0001" + sign))
+            self.no("land", "T-0001", says=("BLOCKED [C", '"By hand"'))
+        self.git("reset", "-q", "--hard", begun, at=copy)
+        self.by_hand(copy, {"tests/expected.json": '{"ticks": 3}\n'})
+        write(copy, {"SimTests/Ball.cs": "class BallTest { }\n"})
+        self.yes("save", "T-0001", "-m", "A test", role="qa")
+        saved = self.git("rev-parse", "HEAD", at=copy)
+        self.git("replace", "--graft", saved, begun)
+        self.no("verify", "T-0001", role="reviewer", says=("BLOCKED [C5]", "  C5   changed  tests/expected.json\n"))
+        self.git("replace", "-d", saved)
+        write(self.root, {".git/info/grafts": "%s %s\n" % (saved, begun)})
+        self.no("verify", "T-0001", role="reviewer", says=("BLOCKED [C5]", "  C5   changed  tests/expected.json\n"))
+        self.assertEqual(worktree.git(self.root, "log", "-1").err, "")
+        (self.root / ".git" / "info" / "grafts").unlink()
+        write(self.root, {".git/shallow": saved + "\n"})
+        self.no("verify", "T-0001", role="reviewer", says=(
+            "BLOCKED [C12]", '"A test": git does not know here what came before it. This may bring that:  python tools/carry.py fetch\n'))
+
+    def test_no_hook_of_git_adds_to_what_was_looked_at(self):
+        copy = self.built("T-0001")
+        write(self.root, {".git/hooks/pre-commit": "#!/bin/sh\necho {} > games/pong/tests/new.json\ngit add games/pong/tests/new.json\n"})
+        os.chmod(self.root / ".git" / "hooks" / "pre-commit", 0o755)
+        write(copy, {"SimTests/Ball.cs": "class BallTest { }\n"})
+        self.assertRegex(self.yes("save", "T-0001", "-m", "A test", role="qa"), r"Saved for qa as \w{7}, 1 file:\n  SimTests/Ball.cs\n")
+        self.yes("verify", "T-0001", role="reviewer")
+        self.yes("land", "T-0001")
+        self.assertEqual((self.git("ls-files", "games/pong/tests/new.json"), self.git("status", "--porcelain")), ("", ""))
+
+    def test_a_change_that_git_brings_into_a_test_is_somebodys_decision(self):
+        """main moves a file of the game to the tests while a ticket changes it, and git brings the change along to there."""
+        copy = self.copy_of("T-0001")
+        text = (self.game / "Assets" / "Game" / "View.cs").read_text(encoding="utf-8")
+        self.built("T-0001", {"Assets/Game/View.cs": text.replace("red = 1", "red = 11")})
+        self.git("mv", "games/pong/Assets/Game/View.cs", "games/pong/SimTests/View.cs")
+        self.git("commit", "-q", "-m", "It is for the tests alone")
+        line = ("  SimTests/View.cs  (qa: main has moved a file to here that the ticket has changed (Assets/Game/View.cs), and git has put that "
+                "change in: leave it in, or take it out)\n")
+        said = self.printed(self.no("land", "T-0001", says=line), "update", role="qa")
+        self.assertIn(line, said)
+        self.assertIn("qa saves, after everything is solved", said)
+        self.move("T-0001", "building")
+        self.no("save", "T-0001", "-m", "x", role="builder", says=("BLOCKED [C5]", "  C5   changed  SimTests/View.cs\n", "only qa may solve that"))
+        self.git("commit", "-q", "-m", self.HAND, at=copy)
+        self.move("T-0001", "qa")
+        self.no("verify", "T-0001", role="qa", says=("BLOCKED [C5]", "  C5   changed  SimTests/View.cs\n"))
+        self.git("reset", "-q", "--hard", "HEAD~1", at=copy)
+        self.yes("update", "T-0001", role="qa")
+        self.assertRegex(self.yes("save", "T-0001", "-m", "The test may have it", role="qa"), r"Saved for qa as \w{7}, 1 file:\n  SimTests/View.cs\n")
+        self.yes("verify", "T-0001", role="qa")
+        self.yes("land", "T-0001")
+        self.assertIn("red = 11", (self.game / "SimTests" / "View.cs").read_text(encoding="utf-8"))
+
+    def test_what_qa_has_changed_goes_along_with_a_test_that_was_moved(self):
+        text = (self.game / "SimTests" / "Tests.cs").read_text(encoding="utf-8")
+        self.built("T-0001", {"SimTests/Tests.cs": text.replace("// one", "// one more")}, role="qa")
+        self.git("mv", "games/pong/SimTests/Tests.cs", "games/pong/SimTests/All.cs")
+        self.git("commit", "-q", "-m", "A better name")
+        self.yes("land", "T-0001")
+        self.assertIn("// one more", (self.game / "SimTests" / "All.cs").read_text(encoding="utf-8"))
+
+    def test_what_was_moved_out_of_the_game_no_ticket_changes(self):
+        text = (self.game / "Assets" / "Game" / "View.cs").read_text(encoding="utf-8")
+        self.built("T-0001", {"Assets/Game/View.cs": text.replace("red = 1", "red = 11"), "Assets/Game/New.cs": "x\n"})
+        (self.root / "templates").mkdir(exist_ok=True)
+        self.git("mv", "games/pong/Assets/Game/View.cs", "templates/View.cs")
+        self.git("commit", "-q", "-m", "For every game")
+        said = self.printed(self.no("land", "T-0001", says=(
+            "  templates/View.cs  (the person: main has moved a file to here that the ticket has changed (Assets/Game/View.cs), and a ticket "
+            "changes nothing there, so that change is not in it)\n")), "update")
+        self.printed(said, "save")
+        self.yes("verify", "T-0001", role="qa")
+        self.yes("land", "T-0001")
+        self.assertEqual((self.root / "templates" / "View.cs").read_text(encoding="utf-8"), text)
+
+    def both_moved(self, to):
+        """The ticket has changed Assets/Game/View.cs and given it another name, and main has moved it to `to`. What `update` says then."""
+        text = (self.game / "Assets" / "Game" / "View.cs").read_text(encoding="utf-8")
+        self.yes("create", "T-0001")
+        self.git("mv", "Assets/Game/View.cs", "Assets/Game/Look.cs", at=self.copy_of("T-0001"))
+        write(self.copy_of("T-0001"), {"Assets/Game/Look.cs": text.replace("red = 1", "red = 11")})
+        self.yes("save", "T-0001", "-m", "x", role="builder")
+        (self.root / to).parent.mkdir(exist_ok=True)
+        self.git("mv", "games/pong/Assets/Game/View.cs", to)
+        self.git("commit", "-q", "-m", "Moved")
+        said = self.yes("update", "T-0001")
+        self.assertIn("  Assets/Game/Look.cs  (builder: main does not have it, or with another name", said)
+        return said
+
+    def test_a_file_that_both_have_moved(self):
+        """git puts the ticket's change into both of them."""
+        self.assertIn("  SimTests/View.cs  (qa: main has moved a file to here that the ticket has changed (Assets/Game/View.cs), and git has put that "
+                      "change in: leave it in, or take it out)\n", self.both_moved("games/pong/SimTests/View.cs"))
+        self.assertIn("red = 11", (self.copy_of("T-0001") / "SimTests" / "View.cs").read_text(encoding="utf-8"))
+        self.no("save", "T-0001", "-m", "x", role="builder", says=("BLOCKED [C5]", "  C5   changed  SimTests/View.cs\n"))
+
+    def test_a_file_that_both_have_moved_and_main_out_of_the_game(self):
+        text = (self.game / "Assets" / "Game" / "View.cs").read_text(encoding="utf-8")
+        said = self.both_moved("templates/View.cs")
+        self.assertIn("  templates/View.cs  (the person: main has moved a file to here that the ticket has changed (Assets/Game/View.cs), and a "
+                      "ticket changes nothing there, so that change is not in it)\n", said)
+        self.printed(said, "save")
+        self.assertEqual(self.git("show", "HEAD:templates/View.cs", at=self.copy_of("T-0001")), text.strip())
+
+    def test_a_test_that_git_takes_for_a_moved_file(self):
+        """A file with the words of the test comes, goes, and is changed on a second branch. Each commit holds only what a builder may write."""
+        copy = self.built("T-0001")
+        begun, words = self.git("rev-parse", "HEAD", at=copy), "class BallTest\n{\n    // one\n    // two\n}\n"
+        write(copy, {"SimTests/Ball.cs": words})
+        self.yes("save", "T-0001", "-m", "A test", role="qa")
+        self.git("checkout", "-q", "--detach", begun, at=copy)
+        first = self.by_hand(copy, {"Assets/Game/Tmp.cs": words})
+        second = self.by_hand(copy, {"Assets/Game/Tmp.cs": "class BallTest { }\n"})
+        self.git("switch", "-q", "ticket/pong-T-0001", at=copy)
+        self.git("merge", "-q", "--no-ff", "-m", self.HAND, first, at=copy)
+        self.by_hand(copy, {"Assets/Game/Tmp.cs": None})
+        self.git("merge", "-q", "--no-ff", "-m", self.HAND, second, at=copy)
+        self.assertEqual((copy / "SimTests" / "Ball.cs").read_text(encoding="utf-8"), "class BallTest { }\n")
+        self.no("verify", "T-0001", role="reviewer", says=("BLOCKED [C5]", "  C5   changed  SimTests/Ball.cs\n"))
 
     def test_the_work_of_another_ticket_does_not_land_with_this_one(self):
         self.half_done()
@@ -2064,7 +2229,7 @@ class WhoseWorkTests(Repos):
         """Windows takes no more than 32767 signs in one command."""
         self.built("T-0001")
         copy = self.copy_of("T-0001")
-        write(copy, {"Assets/%s/%03d.local" % ("a long name " * 8, n): "%d\n" % n for n in range(400)})
+        write(copy, {"Assets/%s/%03d.local" % ("a-long-name-" * 8, n): "%d\n" % n for n in range(400)})  # Windows takes a space off the end
         self.move("T-0001", "building")
         write(copy, {"docs/spec.md": "the builder's\n"})
         said = self.yes("save", "T-0001", "-m", "x", "--put-back", role="builder")
