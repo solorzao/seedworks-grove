@@ -28,9 +28,10 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 - Why it got through: every commit was compared with what git makes of the sides before it, and that counted as nobody's
   work. The tests had one merge at a time.
 - Change made: only what qa, the reviewer or the person has left out with a save is passed over. What git carries into a
-  file that is not the builder's, somebody has to decide. git is asked without hooks and without what somebody put in the
-  place of a commit. `tests/test_a_guard_states.py` makes up histories by chance, with a model beside it that says what is
-  right in each, and it found two more ways. After a change to the guard let it run for some minutes.
+  file that is not the builder's, somebody has to decide. git is asked without what somebody put in the place of a commit,
+  and without hooks but for a save, which names what one has changed. `tests/test_a_guard_states.py` makes up histories by
+  chance, with a model beside it that says what is right in each, and it found two more ways. After a change to the guard
+  let it run for some minutes.
 - Control(s) affected: C5, C12
 
 ### 2026-12-27 a mend can lose what the fault did not

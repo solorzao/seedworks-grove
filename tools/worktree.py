@@ -207,8 +207,9 @@ def _ran(cmd, given, env):
     return subprocess.CompletedProcess(cmd, at_work.returncode, out, err)
 
 
-def git(folder, *words, given="", index=None, fine=(0,)):
-    """Run git in a folder and return what it Said. given: what it reads; index: another file than the folder's own index.
+def git(folder, *words, given="", index=None, fine=(0,), hooks=False):
+    """Run git in a folder and return what it Said. given: what it reads; index: another file than the folder's own index. hooks: whether git
+    starts the programs that somebody has set up for that, such as git-lfs for a push. One could change what was judged before.
 
     Raises Stop with git's own words when it ends with a code that is not in `fine` (None: any is fine). Another git that is
     at work in the same repository holds a lock file for a moment: then this one waits and asks again.
@@ -227,7 +228,7 @@ def git(folder, *words, given="", index=None, fine=(0,)):
     cmd = [program, "--literal-pathspecs", "-c", "core.quotePath=false", "-c", "core.longPaths=true",
            "-c", "core.fsmonitor=false", "-c", "merge.conflictStyle=merge", "-c", "merge.directoryRenames=false",
            "-c", "i18n.commitEncoding=UTF-8", "-c", "i18n.logOutputEncoding=UTF-8", "-C", str(folder)] + [str(word) for word in words]
-    if words[0] != "push":  # git-lfs has a hook there. Anywhere else one could change what was judged before
+    if not hooks:
         cmd[1:1] = ["-c", "core.hooksPath=" + os.devnull]
     for pause in _PAUSES + (None,):
         try:
@@ -1352,15 +1353,19 @@ def save(place, tid, messages, back=False):
         from_main = not merge or holds(place.top, main_tip(place), merge)
         alone = "" if from_main else "this computer" if tree == tree_of(copy.folder, head) else (
             "the other computer" if tree == merged(place, merge, main_tip(place))[0] else "")  # carry.py settle: the one as a whole
-        git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=text)
+        git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=text, hooks=True)  # the person's own may look at new work
         commit = commit_of(copy.folder, "HEAD")
+        by_hook = [in_game(place, change.path) for change in between(copy.folder, tree, commit)]
+        if by_hook:
+            print("NOTE a hook of git has changed these files while they were saved, and nobody has looked at that:\n%s" % some(by_hook))
         if role in JUDGES:
             try:
                 lost = lost_saves(place, copy, main_tip(place), commit, {**saves(place), commit: {"actor": role}})
                 if lost:
-                    print("NOTE %s: this was saved for it before, and what is saved now does not have it:\n%s\nWhen that was not meant, look "
-                          "at it with git show and the id, bring a file of it back with  git -C %s checkout, the id, -- and the file, and "
-                          "save once more." % (tid, some(lost), as_typed(copy.folder)))
+                    print("NOTE %s: this was saved for it before, and what is saved now does not have it:\n%s\nWhen it is gone for a good "
+                          "reason, the Evidence of the ticket has to say so. When that was not meant, look at it with git show and the id, "
+                          "bring a file of it back with  git -C %s checkout, the id, -- and the file, and save once more."
+                          % (tid, some(lost), as_typed(copy.folder)))
             except Stop as e:  # it is saved, and nothing may keep that out of the event log
                 print("WARNING: nobody has looked whether an older save is missing in this one: %s" % e)
     files, subject = [in_game(place, change.path) for change in answered_for(copy.folder, base, commit, both)], text.split("\n")[0]

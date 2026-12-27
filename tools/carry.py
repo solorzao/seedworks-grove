@@ -464,7 +464,7 @@ def not_there(game):
 
 
 def sent(place, wanted):
-    return git(place.top, "push", "--porcelain", "origin", *["%s:refs/heads/%s" % pair for pair in wanted], fine=None)
+    return git(place.top, "push", "--porcelain", "origin", *["%s:refs/heads/%s" % pair for pair in wanted], fine=None, hooks=True)
 
 
 def push(place):

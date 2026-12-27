@@ -2018,15 +2018,34 @@ class WhoseWorkTests(Repos):
         self.no("verify", "T-0001", role="reviewer", says=(
             "BLOCKED [C12]", '"A test": git does not know here what came before it. This may bring that:  python tools/carry.py fetch\n'))
 
-    def test_no_hook_of_git_adds_to_what_was_looked_at(self):
+    def hook(self, name, text):
+        """Set up a program that git starts at that moment."""
+        write(self.root, {".git/hooks/" + name: "#!/bin/sh\n" + text})
+        os.chmod(self.root / ".git" / "hooks" / name, 0o755)
+
+    def test_what_a_hook_of_git_adds_to_a_save_is_named_and_a_landing_starts_none(self):
         copy = self.built("T-0001")
-        write(self.root, {".git/hooks/pre-commit": "#!/bin/sh\necho {} > games/pong/tests/new.json\ngit add games/pong/tests/new.json\n"})
-        os.chmod(self.root / ".git" / "hooks" / "pre-commit", 0o755)
+        self.hook("pre-commit", "echo {} > games/pong/tests/new.json\ngit add games/pong/tests/new.json\n")
         write(copy, {"SimTests/Ball.cs": "class BallTest { }\n"})
-        self.assertRegex(self.yes("save", "T-0001", "-m", "A test", role="qa"), r"Saved for qa as \w{7}, 1 file:\n  SimTests/Ball.cs\n")
+        said = self.yes("save", "T-0001", "-m", "A test", role="qa")
+        self.assertIn("NOTE a hook of git has changed these files while they were saved, and nobody has looked at that:\n  tests/new.json\n", said)
+        self.assertRegex(said, r"Saved for qa as \w{7}, 2 files:\n  SimTests/Ball.cs\n  tests/new.json\n")
+        (copy / "tests" / "new.json").unlink()
+        (self.root / ".git" / "hooks" / "pre-commit").unlink()
+        self.assertNotIn("a hook of git", self.yes("save", "T-0001", "-m", "Without that", role="qa"))
         self.yes("verify", "T-0001", role="reviewer")
+        self.hook("pre-commit", "echo {} > games/pong/tests/new.json\ngit add games/pong/tests/new.json\n")
         self.yes("land", "T-0001")
         self.assertEqual((self.git("ls-files", "games/pong/tests/new.json"), self.git("status", "--porcelain")), ("", ""))
+
+    def test_a_hook_of_the_persons_own_can_refuse_a_save(self):
+        """Such as one that looks for passwords. Then all of the work is there still."""
+        self.yes("create", "T-0001")
+        write(self.copy_of("T-0001"), {"Assets/Game/New.cs": "password\n"})
+        self.hook("pre-commit", "git diff --cached | grep -q '^+password' || exit 0\necho 'there is a password in it' >&2\nexit 1\n")
+        self.no("save", "T-0001", "-m", "x", role="builder", says="there is a password in it")
+        write(self.copy_of("T-0001"), {"Assets/Game/New.cs": "none\n"})
+        self.assertRegex(self.yes("save", "T-0001", "-m", "x", role="builder"), r"Saved for builder as \w{7}, 1 file:\n  Assets/Game/New.cs\n")
 
     def test_a_change_that_git_brings_into_a_test_is_somebodys_decision(self):
         """main moves a file of the game to the tests while a ticket changes it, and git brings the change along to there."""
@@ -2335,7 +2354,7 @@ class YesTests(Repos):
         self.git("reset", "-q", "--hard", "HEAD~1", at=copy)  # so the yes is again for what is there
         self.assertNotIn("red", self.no("land", "T-0001", says=("is not on its branch any more", '"T-0001: blue too"')))
         self.change(copy, "tickets/T-0001.md", "## Evidence\n", "## Evidence\nThere is no blue any more.\n")
-        self.assertRegex(self.yes("save", "T-0001", "-m", "T-0001: no blue", role="qa"), 'NOTE T-0001: this was saved for it, and is not .*\n.*blue too')
+        self.assertRegex(self.yes("save", "T-0001", "-m", "T-0001: no blue", role="qa"), 'NOTE T-0001: this was saved for it before, .*\n.*blue too')
         self.yes("verify", "T-0001", role="qa")
         self.yes("land", "T-0001")
 
