@@ -1602,7 +1602,8 @@ class GodotRunTests(TempFolder):
         self.caught("the simulation did not tick in one second")
 
     def test_the_frame_rate_leaks_into_the_simulation(self):
-        self.change("Assets/Game/SimRunner.cs", "_accumulator += delta", "_accumulator = StepSeconds + 0 * delta")
+        # four steps a frame: a busy computer can draw fewer than 60 frames a second, and with one step a frame that would not be too fast
+        self.change("Assets/Game/SimRunner.cs", "_accumulator += delta", "_accumulator = 4.5 * StepSeconds + 0 * delta")
         self.caught("is faster than 60 a second")
 
     def test_the_game_hangs(self):

@@ -4,11 +4,11 @@
   python tests/side_by_side.py [--jobs 4] [--only TEXT] [--part 1/2]
 
 `python -m unittest discover -s tests` runs the same tests one after the other. Here each class of
-tests is a program of its own, and so is every single test of the classes that start Godot, dotnet or
-git again and again (ONE_BY_ONE), because those take most of the time. What fails is shown when it has
-failed, and every minute it says what is at work. At the end it says how many ran, which failed, and
-which were left out for what reason. Exit 0 only when every test could be loaded and none failed. On
-GitHub what failed also stands on the page of the run.
+tests is a program of its own, and so is every single test of the classes and files that start Godot,
+dotnet or git again and again (ONE_BY_ONE), because those take most of the time. What fails is shown
+when it has failed, and every minute it says what is at work. At the end it says how many ran, which
+failed, and which were left out for what reason. Exit 0 only when every test could be loaded and none
+failed. On GitHub what failed also stands on the page of the run.
 Python stdlib only.
 """
 import argparse
@@ -26,9 +26,8 @@ sys.path.insert(0, str(TESTS.parent / "tools"))
 import factory_common  # noqa: E402
 import godot_run  # noqa: E402
 
-ONE_BY_ONE = ("CheckRunTests", "GodotRunTests", "RealDotnetTests",
-              "LandTests", "BothTests", "UnsavedTests", "PastTheGuardTests", "MoreWaysTests", "HonestTests")
-LIMIT = 1200  # seconds for one program; on GitHub's Windows machine MainFolderTests may need a third of it
+ONE_BY_ONE = {"CheckRunTests", "GodotRunTests", "RealDotnetTests", "test_a_carry", "test_a_guard_ways", "test_a_worktree"}
+LIMIT = 1200  # seconds for one program; as a whole class LandTests needed two thirds of it on GitHub's Windows machine
 LIST = """import unittest
 def walk(suite):
     for test in suite:
@@ -76,10 +75,9 @@ def main(argv=None):
     groups = collections.OrderedDict()
     for test in ids:
         if args.only in test and test not in failed:
-            of = test.rsplit(".", 1)[0]
-            groups.setdefault(test if of.rsplit(".", 1)[-1] in ONE_BY_ONE else of, []).append(test)
+            groups.setdefault(test if ONE_BY_ONE.intersection(test.split(".")) else test.rsplit(".", 1)[0], []).append(test)
     this, of = map(int, args.part.split("/"))
-    order = sorted(groups, key=lambda name: name.split(".")[1] not in ONE_BY_ONE)[this - 1::of]  # the long ones first
+    order = sorted(groups, key=lambda name: not ONE_BY_ONE.intersection(name.split(".")))[this - 1::of]  # the long ones first
     ran, left_out, slowest, at_work, told = 0, collections.Counter(), [], [], began
 
     def one(name):
