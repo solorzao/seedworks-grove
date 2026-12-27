@@ -106,7 +106,7 @@ _NOT_OURS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GI
 _LOCK = re.compile(r"(?:create '(.+)\.lock'|could not lock config file (.+)): File exists")  # another git has this, .lock
 _PAUSES = (0.05, 0.1, 0.2, 0.4, 0.8, 1.6)  # seconds
 _HELD = re.compile(r"Permission denied|Access is denied|used by another process|unable to unlink", re.I)
-_MARKS = re.compile(r"^(?:<{7}|>{7})(?: |$)", re.M)  # what git puts around a place that both sides changed
+_MARKS = re.compile(r"^(?:<{7,8}|>{7,8}) |^(?:<{7}|>{7})$", re.M)  # what git puts around a place that both sides changed. 8: each renamed the file too
 _EVIDENCE = re.compile(r"^##[ \t]+Evidence[ \t]*$.*?(?=^##[ \t]|\Z)", re.S | re.M | re.I)  # as records.section_text reads it
 _NO_TEXT = re.compile("[\0\udc80-\udcff]")  # in what `git` below gave: bytes that no UTF-8 text has
 _ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
@@ -633,22 +633,25 @@ def merged(place, ours, theirs, at=None):
     tree they hold both versions, with git's marks around them, and the names given here behind the marks. The side "2" is `ours` and "3" is
     `theirs`, a version is what `git update-index --cacheinfo` takes, and a side that is not there deleted the file or has it with another
     name. No branch and no file is touched. at: the folder that `ours` is a name in, else the main one."""
-    said = git(at or place.top, "merge-tree", "--write-tree", "--no-messages", "-z", ours, theirs, fine=(0, 1))
+    folder = at or place.top
+    said = git(folder, "merge-tree", "--write-tree", "--no-messages", "-z", ours, theirs, fine=(0, 1))
     tree, *entries = said.out.split("\0")
     if not _ID.fullmatch(tree):  # it ends with 1 for a conflict, and for a name that is no commit too
         raise Stop("git could not bring %s and %s together: %s" % (ours[:7], theirs[:7], said.err or "it does not say why"))
-    files = {}
+    base, files = git(folder, "merge-base", ours, theirs, fine=(0, 1)).out.split()[:1], {}
+    here, there = [{change.path: change for change in between(folder, base[0], side)} for side in (ours, theirs)] if base else ({}, {})
     for facts, path in (entry.split("\t", 1) for entry in entries if "\t" in entry):
         mode, blob, side = facts.split(" ")
-        files.setdefault(path, {})[side] = "%s,%s,%s" % (mode, blob, path)
-    return _none_for_another(at or place.top, ours, theirs, tree), (files or {"(git does not say which)": {}}) if said.code else {}
+        own = {"2": here, "3": there}.get(side, {}).get(path)  # when each side renamed a file, git names what it made of the two, with marks
+        files.setdefault(path, {})[side] = "%s,%s,%s" % ((own.mode, own.id, path) if own and own.letter != "D" else (mode, blob, path))
+    return (_none_for_another(folder, base, ours, theirs, here, there, tree),
+            (files or {"(git does not say which)": {}}) if said.code else {})
 
 
-def _none_for_another(folder, ours, theirs, tree):
+def _none_for_another(folder, base, ours, theirs, here, there, tree):
     """The tree of `merged` with the files that git leaves out of it without a word. When both sides gave a file the same new name, and one of
-    them made another file under the old name, git takes the two for one."""
-    base, lost = git(folder, "merge-base", ours, theirs, fine=(0, 1)).out.split()[:1], []
-    here, there = [{change.path: change for change in between(folder, base[0], side)} for side in (ours, theirs)] if base else ({}, {})
+    them made another file under the old name, git takes the two for one. here, there: {file: Change} of each side since the commit `base`."""
+    lost = []
     alike = {path for path, change in here.items() if change.letter == "A" and there.get(path) == change}
     for side, other in ((ours, there), (theirs, here)) if alike else ():
         moves = git(folder, "diff-tree", "-r", "-M", "-z", "--name-status", "--diff-filter=R", base[0], side).out.split("\0")
@@ -1337,14 +1340,21 @@ def to_solve(place, copy, tree, both, ours, theirs):
             continue  # each has given it another name, and both of those are named too
         if gone and name and any(one != name for one in files_of(copy.folder, tree, name)):
             more = "%s has a folder where it was, so git has called it that. Give it or the folder another name" % gone[0]
+        elif gone and marks_in(copy, tree, path):
+            more = "%s calls it something else, so it stands here twice: make one text of the two, and delete the other file" % gone[0]
         elif gone:
             more = "%s does not have it, or with another name, and it was changed on the other side: keep it or delete it" % gone[0]
         elif _by_godot(copy, path):
             more = "Godot writes it. The version of %s is taken; make the change of %s again with tools/godot_run.py" % (theirs[0], ours[0])
-        elif not _MARKS.search(text_in(copy.folder, tree, path) or ""):
+        elif not marks_in(copy, tree, path):
             more = "it is no text, so nothing is marked. The version of %s is there; say which of the two it shall be" % ours[0]
         found.append((in_game(place, path), solver(place, copy, tree, path), more))
     return found
+
+
+def marks_in(copy, tree, path):
+    """Whether git's marks stand in this file after a merge. In what only Godot writes none are left (left_to_godot)."""
+    return not _by_godot(copy, path) and bool(_MARKS.search(text_in(copy.folder, tree, path) or ""))
 
 
 def told_solvers(found):
@@ -1370,7 +1380,7 @@ def told_marks(place, copy, tree, both, ours, theirs):
     found = to_solve(place, copy, tree, both, ours, theirs)
     lines = ["%s and %s changed the same lines. Who solves it stands behind each file." % (ours[0][0].upper() + ours[0][1:], theirs[0]),
              told_solvers(found)]
-    if any(not more for _, _, more in found):
+    if any(marks_in(copy, tree, path) for path in both):
         lines.append("In the files the version of %s stands between <<<<<<< and =======, that of %s between ======= and >>>>>>>. Make one text "
                      "of the two so that both work, and take the marks out." % (ours[0], theirs[0]))
     lines.append("When all of it is solved, run the checks. Then:  %s" % command(place, "save", copy.ticket, ' -m "..."'))

@@ -165,11 +165,8 @@ def bring_main(place):
                    "such as a file README. It has to be empty in the beginning. See README.md, \"A place of your own\".")
     tree, both = wt.merged(place, here, there)
     if both:
-        at, first = "git -C %s " % wt.as_typed(place.top), written_all_the_time(place)
-        raise Stop("the main version on GitHub and the one here have changed the same lines, so nothing of it was brought in:\n%s\nIn the "
-                   "conversation with the person:\n%s  %smerge origin/main\nThat marks the places in the files. Tell the person in plain "
-                   "words what both say, write what they choose, commit it, and run this again.%s" % (
-                       some(both), "  %scommit -q -m \"%s\" -- %s\n" % (at, WHERE_THINGS_STAND, wt.typed(first)) if first else "", at,
+        raise Stop("the main version on GitHub and the one here have changed the same lines, so nothing of it was brought in:\n%s\n%s%s" % (
+                       some(both), told_merge(place, "main"),
                        (" Code and tests are no question for them: make one text of the two yourself, so that both work, and before you commit "
                         "it  python tools/checks.py <game> --godot  has to pass." if any(_BUILT.fullmatch(path) for path in both) else "")
                        + (" Two tickets that only have the same number are no question for them either, for both are wanted: docs/layout.md, "
@@ -190,6 +187,14 @@ def bring_main(place):
     said = said.err or said.out.strip()
     raise Stop("%s. git says:\n%s%s" % (otherwise, said, "\nDelete nothing for that: commit what is named here, and run this again."
                                         if re.search(r"would (?:be|lose) ", said) else ""))
+
+
+def told_merge(place, branch):
+    """How another main version comes in that has changed the same lines. git by itself would stop at what is written all the time."""
+    at, first = "git -C %s " % wt.as_typed(place.top), written_all_the_time(place)
+    return ("In the conversation with the person:\n%s  %smerge origin/%s\nThat marks the places in the files. Tell the person in plain words "
+            "what both say, write what they choose, commit it, and run this again." % (
+                "  %scommit -q -m \"%s\" -- %s\n" % (at, WHERE_THINGS_STAND, wt.typed(first)) if first else "", at, branch))
 
 
 def made_twice(place, path, here, there):
@@ -518,8 +523,7 @@ def settle(place, tid, wanted, beside):
         base = git(place.top, "merge-base", commit, there, fine=(0, 1)).out.strip() if lies.startswith("main-") else ""
         if base and not holds(place.top, newest, base):
             raise Stop("%s: what was made of it on the other computer goes on from a main version that is not here yet, for it could not go to its "
-                       "place on GitHub. That one comes first, in the conversation with the person:  git -C %s merge origin/aside/%s"
-                       % (otherwise, wt.as_typed(place.top), lies))
+                       "place on GitHub. That one comes first.\n%s" % (otherwise, told_merge(place, "aside/" + lies)))
     before, here = here, wt.bring_in(place, copy, newest, here, otherwise, "run this again. When the person wants the other's alone, either version will do.")
     if here != before:
         otherwise = "%s is in the copy of %s now, and nothing else was brought in" % (place.branch, tid)

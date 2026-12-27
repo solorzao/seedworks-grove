@@ -485,11 +485,12 @@ class BothTests(Carrying):
         said = self.stopped("fetch")
         tip = self.git("rev-parse", "HEAD", at=self.copy_of("T-0001"))
         for wanted in ("here", "both", "there"):
-            first = re.search(r"goes on from a main version that is not here yet, .*:  (git .* merge origin/aside/main-\w+)\n",
-                              self.settled(said, wanted, code=1))[1]
+            stop = self.settled(said, wanted, code=1)
+            self.assertIn("goes on from a main version that is not here yet", stop)
         self.assertEqual((self.git("rev-parse", "HEAD", at=self.copy_of("T-0001")), self.git("status", "--porcelain", at=self.copy_of("T-0001"))), (tip, ""))
-        self.git("commit", "-q", "-am", "The event log")
-        subprocess.run(shlex.split(first), cwd=self.root, capture_output=True)
+        with self.assertRaisesRegex(AssertionError, "CONFLICT.*docs/spec.md"):  # the lines as they stand there: the event log first, for git stops at it
+            for line in re.findall(r"(?m)^  (git .*)$", stop):
+                self.typed(line)
         write(self.game, {"docs/spec.md": "both\n"})
         self.git("commit", "-q", "-am", "Both main versions")
         self.printed(self.settled(said, "here"), "save")

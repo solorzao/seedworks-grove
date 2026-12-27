@@ -1412,6 +1412,22 @@ class LandTests(Repos):
             self.assertTrue((copy / "Assets" / (name + ".tscn")).is_file())
         self.assertNotIn("Old", said)
 
+    def test_the_same_lines_in_a_file_that_each_side_calls_otherwise(self):
+        """git's marks have one sign more then, and stand in both files. In a scene nobody could take them out."""
+        begun, mine, theirs = self.LINES, self.LINES.replace("line 4", "red"), self.LINES.replace("line 4", "blue")
+        said, copy = self.met({"docs/old.md": begun, "Assets/Old.tscn": begun}, {"docs/old.md": None, "Assets/Old.tscn": None, "docs/mine.md": mine,
+                              "Assets/Mine.tscn": mine}, {"docs/old.md": None, "Assets/Old.tscn": None, "docs/main.md": theirs, "Assets/Main.tscn": theirs})
+        for name, without in (("mine", "main"), ("main", "the ticket")):
+            self.assertIn("  docs/%s.md  (qa: %s calls it something else, so it stands here twice: make one text of the two" % (name, without), said)
+            self.assertIn("\n<<<<<<<< ", (copy / "docs" / (name + ".md")).read_text(encoding="utf-8"))
+        self.assertIn("the version of the ticket stands between <<<<<<<", said)
+        self.assertEqual([(copy / "Assets" / name).read_text(encoding="utf-8") for name in ("Mine.tscn", "Main.tscn")], [mine, theirs])
+        self.no("save", "T-0001", "-m", "x", role="human", says=("the marks <<<<<<< and >>>>>>> still stand", "\n  docs/main.md\n  docs/mine.md\n"))
+        (copy / "docs/main.md").unlink()
+        (copy / "Assets/Main.tscn").unlink()
+        write(copy, {"docs/mine.md": "both\n"})
+        self.yes("save", "T-0001", "-m", "x", role="human")
+
     def test_a_file_where_main_has_a_folder(self):
         said, copy = self.met({}, {"Assets/map": "mine\n"}, {"Assets/map/one.cs": "x\n"})
         name = re.search(r"  Assets/(map~\S+)  \(builder: main has a folder where it was, so git has called it that[.] Give it or the folder another name\)", said)[1]
@@ -2516,7 +2532,8 @@ class WordTests(unittest.TestCase):
                 self.assertEqual(worktree.commit_text(given, "T-0001", "qa"), made)
 
     def test_the_marks_of_git_and_what_only_looks_like_them(self):
-        for text, found in (("<<<<<<< HEAD\n", True), ("a\n>>>>>>> main", True), ("a <<<<<<< b", False), ("=======\n", False), ("<<<<<<<<\n", False)):
+        for text, found in (("<<<<<<< HEAD\n", True), ("a\n>>>>>>> main", True), ("a <<<<<<< b", False), ("=======\n", False), ("<<<<<<<<\n", False),
+                            ("<<<<<<<< HEAD:docs/mine.md\n", True), ("<<<<<<<\n", True), (">>>>>>>>> a mail\n", False)):
             self.assertEqual(bool(worktree._MARKS.search(text)), found, text)
 
 
