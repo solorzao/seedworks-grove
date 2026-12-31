@@ -17,13 +17,13 @@ they have parts of their own further down.
 - In the Claude app: the tab Code, a new session. Choose Open a folder and that folder, and to run on Local.
 - In a terminal, which on Windows is PowerShell: `cd` and the path of the folder, then `claude`.
 
-Then say:
+Choose the mode "Auto" (step 2 says where), or it asks you before nearly every command. Then say:
 
 > Clone https://github.com/solorzao/seedworks-grove and get it running as its README says.
 
 Claude goes by "Line by line", further down. It looks at what your computer has, and asks you before it installs a program. It
-fetches Godot, which runs the games, into the studio's folder. In the end a small Pong opens, as which every game begins, and a
-page that shows how your games stand. When only Godot is missing, all this takes a few minutes.
+fetches Godot, which runs the games, into the studio's folder. In the end a small Pong opens, as which every game begins. Close it
+when you have seen it. When only Godot is missing, all this takes a few minutes.
 
 **2. Go on in the new folder**, `seedworks-grove`. The guards that keep the agents to the rules run only there.
 
@@ -37,7 +37,7 @@ another mode Claude Code stops again and again to ask you in its own window. "Ac
 sit beside it. In "Manual" it asks before every file that an agent writes, and `/build` cannot run through by itself.
 
 **3. Type `/run-studio`.** A page opens in your browser. Press "Start a new game" there and say what it is, in your own words.
-Everything else comes on that page.
+After a few minutes the first questions about it stand there, with suggestions. Everything else comes on that page too.
 
 ## A day with the studio
 
@@ -162,8 +162,8 @@ python tools/setup_computer.py --godot
 
 About 100 MB come from the page of Godot's makers on GitHub into the folder `.studio` in here, and are unpacked when they are
 the file that we know. Nothing is installed. Behind everything else that the studio needs and does not find stands the line or
-the page that brings it. Type this again until it says `READY`. An agent asks the person before it installs a program, and which name
-and address git shall write into what it saves. It makes up neither.
+the page that brings it. Type this again until it says `READY`. An agent asks the person before it installs a program. Git writes a
+name and an address into what it saves. When you have never chosen any, it takes "Seedworks Grove" and no real address, only in this folder.
 
 This line needs Python itself. When `python` is not found, or Windows names its Store, type `py` for it on Windows and
 `python3` on a Mac or on Linux: it says how to change that. When there is no Python at all, get it first, from the table below.
@@ -184,12 +184,10 @@ Whether to switch it off (Windows Security, App & browser control) only the pers
 
 ```powershell
 python tools/godot_run.py play templates/godot-game
-python dashboard/server.py
 ```
 
-The first line opens the small Pong and ends when you close its window. The second one prints the address of the page and
-runs until you press Ctrl and C. The page is nearly empty until you have a game. An agent starts both in the background,
-and opens the page for the person.
+It opens the small Pong and ends when you close its window. An agent starts it in the background. The page comes later: `/run-studio`
+opens it, in the new folder.
 
 **5. An agent stops here**, unless its session was started in this very folder. It makes no game before the person has gone on
 in the new folder, and tells them the whole path of it and how to do that, as it stands under "Get it running".

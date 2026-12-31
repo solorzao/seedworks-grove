@@ -79,17 +79,17 @@ class LookTests(Computer):
     def test_ready_when_nothing_is_missing(self):
         """Then it says how to go on, and that is another way for everybody: a window or a picture, and where a game may begin."""
         claude = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s1", "AI_AGENT": "claude-code_2-1-358_agent"}
-        play, page = "python tools/godot_run.py play templates/godot-game\n", "python dashboard/server.py\n"
+        play, page = "python tools/godot_run.py play templates/godot-game\n", "dashboard/server.py"  # /run-studio opens the page
         itself, one = "/run-studio in the mode Auto", "/new-game with a name"
         picture = "python tools/godot_run.py picture templates/godot-game .studio/pong.png --ticks 200\n"
         stop, brought, typed = "An agent stops here", "   /cd %s\n" % REPO, " cd %s     and then: claude\n" % fc.typed(REPO, fc.TOOLS_DIR)
         for who, env, there, not_there in (
-                ("a person in a terminal", {}, [play, page, stop, typed, itself], [picture, brought, one]),
-                ("another maker's agent", {"CODEX_CI": "1"}, [play, page, stop, typed], [picture, brought]),
-                ("Claude Code that was started elsewhere", claude, [play, page, stop, brought], [picture, typed]),
+                ("a person in a terminal", {}, [play, stop, typed, itself], [page, picture, brought, one]),
+                ("another maker's agent", {"CODEX_CI": "1"}, [play, stop, typed], [page, picture, brought]),
+                ("Claude Code that was started elsewhere", claude, [play, stop, brought], [page, picture, typed]),
                 ("Claude Code in the cloud", dict(claude, CLAUDE_CODE_REMOTE="true"),
                  [picture, stop, "a new session with this one repository and no other\n", one], [play, page, brought, typed, itself]),
-                ("Claude Code with its guards", claude, [play, page, itself], [picture, stop, brought, typed, "a new session", one])):
+                ("Claude Code with its guards", claude, [play, itself], [page, picture, stop, brought, typed, "a new session", one])):
             with self.subTest(who), mock.patch.dict(os.environ, env):
                 if "with its guards" in who:
                     fc.note_guards("s1")
@@ -118,7 +118,7 @@ class LookTests(Computer):
                 # git's own words, all of them: the folder may belong to somebody else, and then they name the line that helps
                 ("this folder is one of git's", {"git rev-parse": ""}, ["fatal: no\n", " git config --global this\n", "`git clone`"]),
                 ("a name for what git saves", {"git -c": ""},
-                 ['git config --global user.name "..."\n', 'git config --global user.email "..."\n']),
+                 [sc.LINE, "Seedworks Grove"]),
                 (python, {"python -c": ""}, [first]), (python, {"python -c": "3.10.12"}, [older]),
                 (net, {"dotnet --list-sdks": ""}, ["https://dotnet.microsoft.com/download/dotnet/10.0 (the SDK"]),
                 (net, {"dotnet --list-sdks": "8.0.404 [/x]"}, ["(the SDK, not the runtime)"]),
@@ -335,6 +335,21 @@ class ProgramTests(Base):
                 (self.tmp / ".gitconfig").write_text(chosen, encoding="utf-8")
                 with mock.patch.object(sc, "ROOT", self.tmp):  # no repository, whose own settings could name somebody
                     self.assertIn((bool(chosen), what), [(there, what) for there, what, _ in itertools.islice(sc.look(), 3)])
+
+    def test_git_gets_a_name_of_the_studios_in_this_folder_when_nobody_has_chosen_one(self):
+        """The first run of a stranger could save nothing: git had no name, and the question for one stood unanswered in a window closed since."""
+        settings = self.tmp / "settings"
+        with mock.patch.dict(os.environ, GIT_CONFIG_GLOBAL=str(settings), GIT_CONFIG_NOSYSTEM="1"), mock.patch.object(sc, "ROOT", self.tmp):
+            for name in [name for name in os.environ if name.startswith(("GIT_AUTHOR", "GIT_COMMITTER"))]:
+                del os.environ[name]
+            subprocess.run(["git", "init", "-q"], cwd=self.tmp, check=True)
+            for chosen, name in (("[user]\n\tname = Ada\n\temail = a@example.com\n", "Ada"), ("", "Seedworks Grove")):
+                settings.write_text(chosen, encoding="utf-8")
+                with mock.patch.object(sc, "get_godot"), mock.patch.object(sc, "tell", return_value=0):
+                    sc.main([])
+                    self.assertEqual(sc.saves_as(), "Ada" if chosen else "")
+                    sc.main(["--godot"])
+                self.assertEqual((sc.saves_as(), settings.read_text(encoding="utf-8")), (name, chosen))
 
     def python(self, *path):
         """What it says of Python with this PATH: (whether it is there, the lines)."""
