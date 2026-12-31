@@ -150,6 +150,12 @@ class PagesTests(TalkBase):
         again = self.field_of(self.ask(field("hook", "docs/concept.md#Hook"), title="Once more"))
         self.assertEqual(again["now"], words)  # the box shows it as they wrote it
 
+    def test_a_comment_that_begins_within_another_hides_nothing_of_the_page(self):
+        qid = self.told(("hook", "docs/concept.md#Hook", "A frog <!---> a pond <!---> a fly"))
+        frame = [h[0] for h in question._headings(self.concept.read_bytes().decode())]
+        question.write(qid)
+        self.assertEqual([h[0] for h in question._headings(self.concept.read_bytes().decode())], frame)
+
     def test_words_that_are_only_a_comment_of_the_page_can_be_written_twice(self):
         self.concept.write_text("# C\n\n## Hook\nA frog.\n<!-- or a toad -->\n", encoding="utf-8")
         qid = self.told(("hook", "docs/concept.md#Hook", "<!-- or a toad -->"))
@@ -326,6 +332,13 @@ class AskAndAnswerTests(TalkBase):
         self.assertIn("It is built.", self.cli(question, "show", qid)[1])
         self.assertEqual([e["type"] for e in self.log()], ["question.asked", "question.answered", "question.closed"])
         self.assertEqual([e["actor"] for e in self.log()], ["system", "human", "system"])
+
+    def test_who_takes_a_question_back_hears_that_it_was_answered_meanwhile(self):
+        qid, open_one = self.ask(field("loop", label="The loop")), self.ask(title="Another")
+        question.answer(qid, {"loop": {"words": "Jump, land, jump."}})
+        said = self.cli(question, "close", qid, "--outcome", "It is out of date.")[1]
+        self.assertIn("The loop: Jump, land, jump.", said)
+        self.assertEqual(self.cli(question, "close", open_one, "--outcome", "It is out of date.")[1], "%s: closed\n" % open_one)
 
     def test_what_is_refused_stays_in_its_file(self):
         file = self.tmp / "q.json"

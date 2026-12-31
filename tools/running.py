@@ -224,9 +224,11 @@ def status():
 def paused():
     """Since when the person wants nothing new begun, "" when they do not."""
     try:
-        return (home() / "paused").read_text(encoding="utf-8").strip() or fc._now()
-    except (OSError, ValueError):
+        return records.read_text(home() / "paused").strip() or fc._now()
+    except FileNotFoundError:
         return ""
+    except OSError:  # it is there, and another program has it just now
+        return fc._now()
 
 
 def pause():

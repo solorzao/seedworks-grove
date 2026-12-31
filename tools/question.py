@@ -272,7 +272,7 @@ def _as_written(words, stood):
     """The person's words as they may stand on a page: a sign before what would begin a heading or a comment, and nobody who
     reads the page sees it. What stood under the heading already stays as it was."""
     there = {line.strip() for line in _without_comments(stood).splitlines()}
-    words = re.sub(r"<!--(?:.*?-->)?", lambda c: c.group() if c.group() != "<!--" and c.group() in stood else "<\\!--" + c.group()[4:],
+    words = re.sub(r"<!--(?:.*?-->)?", lambda c: c.group() if c.group() != "<!--" and c.group() in stood else c.group().replace("<!--", "<\\!--"),
                    re.sub(r"\r\n?", "\n", words).strip(), flags=re.S)
     return "".join(line if line.strip() in there else re.sub(r"\A(\ufeff?[ \t]*)" + _FRAME, r"\1\\", line) for line in words.splitlines(keepends=True))
 
@@ -732,7 +732,8 @@ def main(argv=None):
                   or "The person left all of these fields empty, so nothing was written.")
         elif args.cmd == "close":
             close(args.question, args.outcome)
-            print("%s: closed" % args.question)
+            said = "; ".join("%s: %s" % one for one in in_words(everything()[args.question]))  # whoever took it for an open one hears it here
+            print("%s: closed%s" % (args.question, ". The person had answered it. If that is new to you, it is still to be done: " + short(said) if said else ""))
         elif args.cmd == "show":
             print(tell(_asked(args.question)))
         else:
