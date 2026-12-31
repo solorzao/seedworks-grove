@@ -956,6 +956,17 @@ class BellTests(RunBase):
         self.run_is(helpers=0, rung={})
         self.assertEqual(self.bell()[1], 0)
 
+    def test_a_ticket_that_is_ready_rings_when_the_studio_goes_on_though_an_agent_is_at_work(self):
+        self.gate("concept", "approve")
+        self.settle_plan()
+        self.mark("slice", needed="no")
+        self.ticket("T-0001", "ready")
+        self.assertIsNone(on_the_page(running.pause))
+        self.run_is(helpers=1, left=[])  # what hooks/keep_going.py notes at the end of a turn while the studio is held
+        self.at[20] = lambda: on_the_page(running.go_on)
+        said, after = self.bell()
+        self.assertTrue(20 <= after <= 24 and "build (demo)" in said, (after, said))
+
     def test_a_ticket_that_the_tech_lead_is_making_ready_does_not_ring(self):
         """One conversation was woken five times in 34 seconds, for tickets that its own agent was going through. But one that lies ready when
         that agent is gone must not be forgotten."""

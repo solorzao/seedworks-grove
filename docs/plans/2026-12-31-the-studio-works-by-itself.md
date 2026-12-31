@@ -108,7 +108,7 @@ The output without `--json` is for the conversation: the items with their `how`,
 step when `now` is empty. A conversation that does not run the studio is told instead to set no bell and to ask the person there.
 
 `--bell` waits until: the run is resting and there is an item to ring for; or the time is up (`--minutes`, 110 in the cloud and 720 elsewhere; where nobody sits at the computer, Claude Code ends it after two hours and wakes the conversation as well). Then it
-prints the list and that a new bell has to be set first. With helpers at work it rings only for keys that are not in `left`, and not for `build`: a ticket becomes ready through one of them, and Claude Code wakes the conversation when it ends. For the same keys as last time it waits
+prints the list and that a new bell has to be set first. With helpers at work it rings only for keys that are not in `left`. For the same keys as last time it waits
 longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RINGS`: then `status()["stuck"]` is true until the list changes. It ends quietly when the run ended or belongs to another conversation, and when the Claude Code that started it is gone (`running.window()`).
 
 ### `tools/studio_view.py`: what `build()` gives in addition
