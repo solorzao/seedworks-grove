@@ -34,11 +34,13 @@ save    commits everything in the copy, for whoever asks (factory_common.current
 update  brings the main branch into the copy. Where both changed the same lines, the places are marked in the files, and
         whoever solves them saves. land does the same by itself as long as there is nothing to solve. --put-back takes back
         what was brought in and is not saved.
-verify  records the yes of qa, the reviewer or the person, for what is saved at that moment (event ticket.verified). What is
-        saved later has no yes, and to send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved
-        a file that is no test does not say yes to it, the person apart. And what qa or the person has saved for the ticket,
-        such as a test, has to be on its branch still.
-land    brings the ticket into the game, one ticket at a time; see `land` below. The builder may not (C12).
+verify  runs the checks on what is saved at that moment, with Godot when it is here, and records the yes of qa, the reviewer or
+        the person for it when all pass (event ticket.verified). Meanwhile other tickets go on. What is saved later has no
+        yes, and to send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved a file that is no
+        test does not say yes to it, the person apart. And what qa or the person has saved for the ticket, such as a test, has
+        to be on its branch still.
+land    brings the ticket into the game, one ticket at a time; see `land` below. The builder may not (C12). What the checks of the yes
+        have passed on is not built, played and started in Godot a second time (`passed_before`).
 list    shows each copy: the ticket's stage, whether all is saved, how far it is ahead of the main branch and behind it.
 remove  takes the copy away. Refused while it holds something that is not saved or has not landed. With --force, or when the
         person has given the ticket up, the branch stays when it has commits of its own, and what was not saved is kept for some
@@ -67,6 +69,7 @@ import argparse
 import collections
 import contextlib
 import functools
+import hashlib
 import json
 import os
 import re
@@ -93,6 +96,9 @@ MAY_HAVE_A_COPY = ("ready", "building", "review", "qa")  # C1 was checked on the
 MAY_LAND = ("review", "qa")
 JUDGES = ("qa", "reviewer", "human")  # whose yes counts
 ONE_TICKET = ("builder", "qa", "reviewer")  # an agent in such a role keeps one ticket for as long as it lives
+TWICE = ("C7", "C8", "C9")  # what a landing leaves out when it has passed on the same files at the yes
+READ_BY_THEM = ("tools", "catalog", "studio.json")  # of the studio's own files
+CHECKS_WAIT = 300  # seconds for another command that runs the checks of the same ticket
 ROUNDS = 3  # how often a landing begins again because the main branch has moved
 BESIDE = (".uid", ".import")  # what Godot writes beside a script and beside a picture, whoever made that
 # What judges a ticket and what every agent and every new game begins with; and of a game what it is tested by and made of.
@@ -122,6 +128,8 @@ _ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 # What every build, every start, every editor and a look into the folder make anew. No other file that .gitignore names is passed over without a word.
 _GENERATED = re.compile(r"(?:SimTests/(?:bin|obj)|\.godot|\.studio|\.vs|\.vscode|\.idea)/|(?:.+/)?__pycache__/|.+\.pyc$|"
                         r"(?:.+/)?(?:\.DS_Store|Thumbs\.db|desktop\.ini)$")
+# What none of TWICE reads but by its name. Anything else in these folders, such as a .cs or a picture, could go into the game
+_NOT_READ = re.compile(r"(?:tickets|docs|requests|experiments)/.+\.(?:md|json)|game-map\.json")
 _BEGUN = "studio-forward.json"  # what `forward` is doing in a folder, for whoever finds it cut off there
 _SAID = "studio-to-solve"  # the commit that was brought into a copy and is not saved there yet, and what was said about it
 
@@ -2011,44 +2019,74 @@ def update(place, tid, back=False):
 
 # --------------------------------------------------------------------------- verify
 def verify(place, tid):
-    """Record the yes of whoever asks to what is saved at this moment."""
-    role = place.role
+    """Record the yes of whoever asks to what is saved at this moment, when the checks pass on it. They take minutes, and other tickets are
+    saved meanwhile. So all that could have changed since is looked at once more behind them."""
+    role, otherwise = place.role, "%s cannot have a yes" % tid
     if role not in JUDGES:
         raise Blocked("C5", "C5 test protection (P2): role '%s' cannot say yes to %s. Whoever builds does not grade: qa, "
                       "the reviewer or the person says it." % (role, tid))
-    with one_at_a_time(place, "studio-saving", 60, "the yes to %s was not recorded: another command is saving." % tid):
-        stage, move = stage_of(place, tid), "python tools/ticket.py move --project-dir %s %s qa" % (place.shown, tid)
-        if stage not in MAY_LAND:
-            raise Stop("%s is in stage %s, so there is nothing to say yes to yet. First:  %s" % (tid, stage, move))
-        if role == "qa" and stage != "qa":  # a builder may take it back while qa looks, save, and hand it over once more
-            raise Stop("%s is in stage %s. qa looks at a ticket in stage qa, where the builder saves nothing. First:  %s\nThen "
-                       "look at what is saved now, for something may have come since you looked." % (tid, stage, move))
-        copy, otherwise = settled_copy(place, tid, "nobody could tell what the yes is for"), "%s cannot have a yes" % tid
-        main, tip = main_tip(place), commit_of(copy.folder, "HEAD")
-        own = own_commits(place, tip, main)
-        if not own:
-            raise Stop("in the copy of %s nothing is saved that %s does not have, so there is nothing to say yes to."
-                       % (tid, place.branch))
-        nothing_outside(place, tid, otherwise)
-        if not asks_the_same(place, tid, tip, main):
-            raise Stop("%s, for the ticket itself was changed in %s, and its copy does not have that yet. Bring it in, and look "
-                       "again:  %s" % (otherwise, place.branch, command(place, "update", tid)))
-        all_allowed(place, copy, own, main, otherwise)
-        not_behind(place, copy, tip, otherwise)
-        nothing_lost(place, copy, main, tip, otherwise)
-        itself = saved_by_itself(place, copy, own, main, tip) if role != "human" else []
-        if itself:
-            raise Blocked("C5", "C5 test protection (P2): %s of %s, for %s has saved these files itself, and they are no tests.\n%s\nWhoever "
-                          "builds does not grade: %s or the person looks at them and says yes, with the same command." % (
-                              otherwise, role, role, some(in_game(place, one) for one in itself),
-                              "the reviewer" if role == "qa" else "qa"), files=[in_game(place, one) for one in itself][:SHOWN])
-        told_left_out(place, copy)
-        lost = fc.not_written(note(place, tid, "ticket.verified", "%s says yes to %s" % (role, tip[:7]), commit=tip, role=role))
+    with checks_of(place, tid, otherwise):
+        with _saving(place, tid):
+            copy, tip, _ = _to_say_yes_to(place, tid, otherwise)
+        godot, by = _godot_is_here(otherwise), checked_with(copy)  # what changes from here on is not what the yes went by
+        print("Checking %s as it is saved (%s), %s." % (tid, tip[:7], _where(godot)), flush=True)
+        checks = check(place, copy, tip, godot, otherwise, ": not all checks pass on what is saved (%s). When the fault is in a test or in "
+                       "the hash of a recorded game, qa mends it, saves, and says yes to that. Else the ticket goes back to the builder, with "
+                       "these lines:  python tools/ticket.py move --project-dir %s %s building" % (tip[:7], place.shown, tid))
+        with _saving(place, tid):
+            copy, now, own = _to_say_yes_to(place, tid, otherwise)
+            if now != tip:
+                raise Stop("%s: something was saved in its copy while the checks ran (%s). Look at that, and run this again." % (otherwise, now[:7]))
+            told_left_out(place, copy)
+            lost = fc.not_written(note(place, tid, "ticket.verified", "%s says yes to %s" % (role, tip[:7]), commit=tip, role=role,
+                                       checks=checks, godot=godot, checked_with=by))
     if lost:
         raise Stop("the yes was not recorded: %s." % lost)
     print("The yes of %s to %s is recorded, for %s and for nothing that is saved later:\n%s" % (role, tid, tip[:7], named(own)))
+    if not godot:
+        print("The game was not started in Godot, for there is none on this computer.")
     print("Next:  %s" % command(place, "land", tid))
     return 0
+
+
+def _saving(place, tid):
+    return one_at_a_time(place, "studio-saving", 60, "the yes to %s was not recorded: another command is saving." % tid)
+
+
+def checks_of(place, tid, otherwise):
+    """Only one command at a time runs the checks of this ticket, for they lie in its copy, and a landing takes that away."""
+    return one_at_a_time(place, "studio-checks-" + copy_for(place, tid).folder.name, CHECKS_WAIT,
+                         "%s: another command is checking this ticket. Run this again when it has ended." % otherwise)
+
+
+def _to_say_yes_to(place, tid, otherwise):
+    """(the copy, its newest commit, the ticket's own commits) when whoever asks may say yes to it. Else Stop."""
+    role, stage, move = place.role, stage_of(place, tid), "python tools/ticket.py move --project-dir %s %s qa" % (place.shown, tid)
+    if stage not in MAY_LAND:
+        raise Stop("%s is in stage %s, so there is nothing to say yes to yet. First:  %s" % (tid, stage, move))
+    if role == "qa" and stage != "qa":  # a builder may take it back while qa looks, save, and hand it over once more
+        raise Stop("%s is in stage %s. qa looks at a ticket in stage qa, where the builder saves nothing. First:  %s\nThen "
+                   "look at what is saved now, for something may have come since you looked." % (tid, stage, move))
+    copy = settled_copy(place, tid, "nobody could tell what the yes is for")
+    main, tip = main_tip(place), commit_of(copy.folder, "HEAD")
+    own = own_commits(place, tip, main)
+    if not own:
+        raise Stop("in the copy of %s nothing is saved that %s does not have, so there is nothing to say yes to."
+                   % (tid, place.branch))
+    nothing_outside(place, tid, otherwise)
+    if not asks_the_same(place, tid, tip, main):
+        raise Stop("%s, for the ticket itself was changed in %s, and its copy does not have that yet. Bring it in, and look "
+                   "again:  %s" % (otherwise, place.branch, command(place, "update", tid)))
+    all_allowed(place, copy, own, main, otherwise)
+    not_behind(place, copy, tip, otherwise)
+    nothing_lost(place, copy, main, tip, otherwise)
+    itself = saved_by_itself(place, copy, own, main, tip) if role != "human" else []
+    if itself:
+        raise Blocked("C5", "C5 test protection (P2): %s of %s, for %s has saved these files itself, and they are no tests.\n%s\nWhoever "
+                      "builds does not grade: %s or the person looks at them and says yes, with the same command." % (
+                          otherwise, role, role, some(in_game(place, one) for one in itself),
+                          "the reviewer" if role == "qa" else "qa"), files=[in_game(place, one) for one in itself][:SHOWN])
+    return copy, tip, own
 
 
 # --------------------------------------------------------------------------- land
@@ -2061,7 +2099,8 @@ def land(place, tid, without_godot=False):
     3. qa, the reviewer or the person said yes to it, and nothing was saved since (`approved`), also not on another computer
        (`not_behind`), or got lost (`nothing_lost`).
     4. The main branch comes into the copy, when both have not changed the same lines, and the checks pass on exactly that commit
-       (`check`). When the main branch has moved meanwhile, once more.
+       (`check`). C7, C8 and C9 do not run again on what they have passed on at the yes (`passed_before`). When the main branch has moved
+       meanwhile, once more.
     5. The main branch and the main folder go to that commit, when nothing is in the way there and 2 and 3 are still so.
     6. The ticket moves to done, that and the event log are committed, and the copy and its branch go (`finish`).
     """
@@ -2072,7 +2111,8 @@ def land(place, tid, without_godot=False):
     for name in ("CLAUDECODE", *fc.OTHER_AGENTS):  # Claude Code can run in the window of another agent
         os.environ.pop(name, None)
     otherwise = "%s has not landed" % tid
-    with one_at_a_time(place, "studio-landing", None, "%s: another ticket is landing at this moment." % otherwise):
+    with checks_of(place, tid, otherwise), \
+            one_at_a_time(place, "studio-landing", None, "%s: another ticket is landing at this moment." % otherwise):
         copy, main = copy_for(place, tid), main_tip(place)
         tip = commit_of(place.top, "refs/heads/" + copy.branch)
         inside = [yes for yes in said_yes(place, tid) if _is_in(place, main, data_of(yes)["commit"])]
@@ -2108,9 +2148,14 @@ def land(place, tid, without_godot=False):
             tip = bring_in(place, copy, main, tip)
             settled_copy(place, tid, "it cannot land")  # .gitignore may name less now
             nothing_in_the_way(place, copy, main, tip)
-            print("Checking %s together with %s (%s), %s." % (tid, place.branch, main[:7], "also in Godot" if godot else
-                                                             "but not in Godot"), flush=True)
-            checks = check(place, copy, tip, godot)
+            before = passed_before(place, copy, tip, yes)
+            print("The game would be, file for file, what the checks of the yes passed on at %s. So it is not built, played and started in "
+                  "Godot once more, and only the other checks run now." % _when(yes) if before else
+                  "Checking %s together with %s (%s), %s." % (tid, place.branch, main[:7], _where(godot)), flush=True)
+            checks = check(place, copy, tip, godot and not before, otherwise, ", and nothing in the game was changed: not all checks pass on what "
+                           "the game would be then, the ticket together with %s as it is now. The copy holds just that, so the fault shows there "
+                           "too:  python tools/checks.py %s%s\nThe builder goes on from there, or qa when the fault is in a test. "
+                           "Then qa looks at it again." % (place.branch, as_typed(copy.game), " --godot" if godot else ""), before)
             now = main_tip(place)
             if now == main:
                 break
@@ -2139,13 +2184,26 @@ def _is_in(place, newer, older):
     return bool(_ID.fullmatch(str(older))) and commit_of(place.top, older) == older and holds(place.top, newer, older)
 
 
-def _with_godot(tid, without):
-    """Whether the checks start the game in Godot. Raises Stop when that is not possible and nobody said to do without."""
+def _godot_is_here(otherwise):
     import godot_run  # here: the dashboard loads this file for the paths alone
     try:
-        there = godot_run.binary() is not None
+        return godot_run.binary() is not None
     except godot_run.Problem as e:
-        raise Stop("%s has not landed: %s" % (tid, e))
+        raise Stop("%s: %s" % (otherwise, e))
+
+
+def _where(godot):
+    return "also in Godot" if godot else "but not in Godot"
+
+
+def _when(event):
+    return "%s UTC" % str(event.get("ts"))[:16].replace("T", " ")
+
+
+def _with_godot(tid, without):
+    """Whether the checks start the game in Godot. Raises Stop when that is not possible and nobody said to do without."""
+    import godot_run
+    there = _godot_is_here("%s has not landed" % tid)
     if there and without:
         raise Stop("%s has not landed: Godot is here, so the game is started in it before it lands. Leave --without-godot out." % tid)
     if not there and not without:
@@ -2184,22 +2242,59 @@ def nothing_in_the_way(place, copy, main, commit):
                        otherwise, place.top, some(path + more for path, more in found.items())))
 
 
-def _stages_then(place, copy, game):
+def checked_with(copy):
+    """A fingerprint of what C7, C8 and C9 go by beside the game: the studio's own files, and the Godot and the .NET of this computer. Another
+    Godot is another file, so nobody has to start it for this. Which .NET it is a global.json above the copy can say."""
+    import godot_run
+    root, dotnet, godot, found = fc.studio_root(), shutil.which("dotnet"), fc.godot_bin(), hashlib.sha256()
+    for top in [root / name for name in READ_BY_THEM]:
+        for path in sorted(top.rglob("*")) if top.is_dir() else [top]:
+            if path.is_file() and "__pycache__" not in path.parts:
+                found.update(("%s %d\n" % (path.relative_to(root).as_posix(), path.stat().st_size)).encode("utf-8", "surrogateescape"))
+                found.update(path.read_bytes())
+    for program in filter(None, (godot, dotnet)):
+        its = os.stat(program)
+        found.update(("%s %d %d\n" % (os.path.realpath(program), its.st_size, its.st_mtime_ns)).encode("utf-8", "surrogateescape"))
+    if dotnet:
+        found.update(godot_run.run([dotnet, "--version"], copy.game, 60).out.encode("utf-8", "surrogateescape"))
+    return found.hexdigest()
+
+
+def passed_before(place, copy, commit, yes):
+    """{control: what it found at the yes} of C7, C8 and C9, when all that they read is in this commit what it was then; else {}, and they run."""
+    import checks
+    data = data_of(yes)
+    found = data.get("checks") if data.get("godot") is True else None
+    if not isinstance(found, dict) or not all(isinstance(found.get(one), str) for one in TWICE) or data.get("checked_with") != checked_with(copy):
+        return {}
+    for change in between(place.top, data["commit"], commit):  # .gitattributes: with which line ends git writes the files
+        if change.path == ".gitattributes" or change.path.startswith(place.prefix) and not _NOT_READ.fullmatch(in_game(place, change.path)):
+            return {}
+    if checks.names_not_for_windows(copy.game):  # C7 looks at the name of each file, in docs/ too
+        return {}
+    return {one: "%s (at the yes of %s, %s, on the same files)" % (found[one], yes["actor"], _when(yes)) for one in TWICE}
+
+
+def _stages_then(place, copy, game, behind):
     """Give every ticket in these files of the game the stage that it has after the landing, and the word on whether it was given up, for
-    the checks of requests, experiments and the map go by both (C25, C27, C28)."""
+    the checks of requests, experiments and the map go by both (C25, C27, C28). behind: these files lack something that the main branch has.
+    Then its map and its experiments may be older than the stages, and they are read as in a copy (request_schema.read_tickets)."""
     for file in game.glob("tickets/*.md"):
         if records.is_ticket_id(file.stem):
             with contextlib.suppress(Stop):  # somebody has deleted it there
                 text = records.read_text(file, errors="surrogateescape")
                 here, there = records.split_front_matter(text)[0], read_ticket(place, file.stem)[0]
+                if behind and file.stem != copy.ticket and (here.get("stage") == "done" or here.get("given_up") == "yes" or here.get("experiment_ref")):
+                    continue
                 now = "done" if file.stem == copy.ticket else there.get("stage")
                 given_up = there.get("given_up", "")
                 if now and (now, given_up) != (here.get("stage"), here.get("given_up", "")):
                     file.write_bytes(with_stage(text, now, given_up).encode("utf-8", "surrogateescape"))
 
 
-def check(place, copy, commit, godot):
-    """Run the checks on the game exactly as a commit has it: {control: what was found}. Raises Stop when not all pass.
+def check(place, copy, commit, godot, otherwise, red, before=None):
+    """Run the checks on the game exactly as a commit has it: {control: what was found}. Raises Stop when not all pass: `otherwise`, and then
+    `red`. before: what `passed_before` gives. These do not run, and what they found then stands in the answer.
 
     The copy may hold more than was saved, such as a file that .gitignore names. So the commit's files are written once more,
     into a folder of the copy that git passes over and where no agent may write (C16).
@@ -2207,16 +2302,17 @@ def check(place, copy, commit, godot):
     home = copy.folder / ".studio"
     folder, index = home / "landing", home / "landing.index"
     if not _deleted(folder):
-        raise Stop("%s has not landed: %s is left from a landing that was cut off, and a program has it open. Close that "
-                   "program and run this again." % (copy.ticket, folder))
+        raise Stop("%s: %s is left from checks that were cut off, and a program has it open. Close that "
+                   "program and run this again." % (otherwise, folder))
     folder.mkdir(parents=True)
     (home / ".gitignore").write_text("*\n", encoding="utf-8")
     try:
         git(copy.folder, "read-tree", commit, index=index)
         git(copy.folder, "checkout-index", "-f", "-z", "--stdin", "--prefix=.studio/landing/", index=index,
             given="".join(path + "\0" for path in files_of(copy.folder, commit, place.prefix)))
-        _stages_then(place, copy, folder / place.prefix)
-        ran = subprocess.run([sys.executable, str(CHECKS), str(folder / place.prefix)] + (["--godot"] if godot else []),
+        _stages_then(place, copy, folder / place.prefix, not holds(place.top, commit, main_tip(place)))
+        rest = ["--controls", "C25,C27,C28"] if before else []
+        ran = subprocess.run([sys.executable, str(CHECKS), str(folder / place.prefix)] + rest + (["--godot"] if godot else []),
                              cwd=str(fc.studio_root()), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
     finally:
@@ -2226,12 +2322,8 @@ def check(place, copy, commit, godot):
     text = ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n").strip()
     print(text, flush=True)
     if ran.returncode != 0 or text.split("\n")[-1] != "RESULT: PASS":
-        raise Stop("%s has not landed, and nothing in the game was changed: not all checks pass on what the game would be "
-                   "then, the ticket together with %s as it is now. The copy holds just that, so the fault shows there "
-                   "too:  python tools/checks.py %s%s\nThe builder goes on from there, or qa when the fault is in a test. "
-                   "Then qa looks at it again."
-                   % (copy.ticket, place.branch, as_typed(copy.game), " --godot" if godot else ""))
-    return {m[1]: m[2].strip() for m in re.finditer(r"^(C\d+)\s.*?\sPASS\s+(.*)$", text, re.M)}
+        raise Stop(otherwise + red)
+    return dict(before or {}, **{m[1]: m[2].strip() for m in re.finditer(r"^(C\d+)\s.*?\sPASS\s+(.*)$", text, re.M)})
 
 
 def _held_open(folder, changed):

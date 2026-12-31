@@ -127,7 +127,7 @@ These are made while the studio runs and are not in git:
 | `.studio/play.log` | what the game printed that the dashboard opened last |
 | `drafts/` | where the conversation writes a question before it asks it (`tools/question.py ask`) |
 | `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. It is on this computer only; what is saved in it lies on the branch `ticket/<slug>-T-0001`, which can be pushed. What could not be deleted of one that was taken away, because a program had a file open, is called `.gone-` and a number. It goes when the next one is made or taken away |
-| `games/.worktrees/<slug>-T-0001/.studio/landing/` | what the ticket is about to bring in, while `land` runs the checks on it (C12) |
+| `games/.worktrees/<slug>-T-0001/.studio/landing/` | what the ticket is about to bring in, while `verify` or `land` runs the checks on it (C12) |
 
 ## A game
 
@@ -228,8 +228,8 @@ One JSON object per line:
 | `ticket.moved` | `tools/ticket.py` | a ticket changes its stage, or the person gives it up | `title`, `from`, `to`; sometimes `reason`, `given_up`, in a run `answer` |
 | `ticket.copied` | `tools/worktree.py` | `create` made the ticket's copy | `commit`, `branch`, `onto`, `path`, `goes_on` (true when work that was there already goes on in it) |
 | `ticket.saved` | `tools/worktree.py` | `save` committed work in the copy. `land` goes by this to know whose a commit is | `commit`, `role`, `files`, `count`, `message`; when QA, the reviewer or the person saved it, `lost`: the older saves that are not on the ticket's branch any more. Whoever saved was told what of them is missing |
-| `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit | `commit`, `role` |
-| `ticket.landed` | `tools/worktree.py` | `land` brought the work into the game | `commit`, `onto`, `verified`, `by`, `checks`, `godot` |
+| `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit, after the checks have passed on it | `commit`, `role`, `checks` (what each check found), `godot` (whether the game was started in it), `checked_with` (a fingerprint of the studio's `tools/`, `catalog/` and `studio.json`, of Godot and of .NET). An older one without `checks` counts as not checked |
+| `ticket.landed` | `tools/worktree.py` | `land` brought the work into the game | `commit`, `onto`, `verified`, `by`, `checks` (behind one that passed at the yes and did not run again it says so, and when), `godot` |
 | `request.created` | `tools/request.py` | `new` | `request`, `ask`, sometimes `part` |
 | `request.approved` | `tools/request.py` | the person's yes | `request`, `topic`, `technique`, `tickets`, `supersedes`, sometimes `part` |
 | `request.rejected` | `tools/request.py` | the person's no | `request`, in a run `answer` |
@@ -263,7 +263,7 @@ mark in a game that has no `game-map.json`).
 
 The types without a tool of their own are written with
 `python tools/studio_events.py emit --type <type> --summary "..." --project <slug>`, with `--set <field>=<text>` for each
-field of `data`. It refuses `project.created`, a gate without a game or a name that it knows, and a decision at a gate
+field of `data`. It refuses `project.created`, `ticket.verified`, a gate without a game or a name that it knows, and a decision at a gate
 that is not the person's (C19). An agent is the actor of what it writes, whatever `--actor` says.
 
 ### Not kept, in `.studio/trace.jsonl`
@@ -318,7 +318,7 @@ for the pick of an experiment.
 | `ready` | may be built | `python tools/worktree.py create --project-dir <game> T-0001` makes its copy (C12) |
 | `building` | in the copy QA writes tests that fail, then the builder makes them pass | both save with `python tools/worktree.py save --project-dir <game> T-0001 -m "..."` |
 | `review` | a reviewer who knows nothing of it yet reads the change | back to `building`, or on to QA |
-| `qa` | QA runs every check and holds the change against the ticket | back to `building`, or yes: `python tools/worktree.py verify --project-dir <game> T-0001` |
+| `qa` | QA holds the change against the ticket | back to `building`, or yes: `python tools/worktree.py verify --project-dir <game> T-0001`, which runs every check first and takes minutes |
 | `done` | in the game | `python tools/worktree.py land --project-dir <game> T-0001` leads here |
 | `blocked` | cannot go on, and the person hears why | back to where it was, or left as it is. Only the person gives it up: `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up` writes `given_up: yes` into it. It is no open work then, until somebody moves it on |
 
@@ -328,8 +328,11 @@ can show older ones, and the checks there go by the game's.
 
 `land` lets one ticket in at a time. By who saved what, it works out what the tests and the design should be after the
 landing, and stops when something else would come into the game (C3, C5), however it got into the copy. It also stops at a
-commit that is not this ticket's. Then it brings the newest state of the game into the copy, runs every check on exactly what
-will land, and only then moves the game forward, sets the ticket to `done` and takes the copy away. The checks see every other
+commit that is not this ticket's. Then it brings the newest state of the game into the copy, runs the checks on exactly what
+will land, and only then moves the game forward, sets the ticket to `done` and takes the copy away. C7, C8 and C9 do not run
+a second time when they passed at the yes, with Godot, and nothing that they read has changed since: every file of the game is
+the same, but for the texts in `tickets/`, `docs/`, `requests/`, `experiments/` and `game-map.json`, and so are the studio's own
+tools, Godot and .NET. The answer and the log say so. The checks see every other
 ticket in the stage that it has in the game itself, and this one already as `done`. `verify` and `land` stop while
 the studio itself, or the tests or the code of the game itself, hold a change that is not committed (C3). When that is
 the pick of an experiment, their answer holds the two lines that commit it. Where the ticket and the game changed the
@@ -337,7 +340,8 @@ same lines it stops, and nothing has changed: `update` marks the places in the c
 QA looks again. `update --put-back` takes the marks away again. Without Godot on this computer a ticket lands only
 with `--without-godot`, and the log says so.
 
-A yes holds for what was saved when it was given. Whatever is saved later needs a new one, and so does a
+`verify` runs every check on what is saved, and writes the yes down only when all pass. Other tickets are saved, verified and
+landed meanwhile. A yes holds for what was saved when it was given. Whatever is saved later needs a new one, and so does a
 ticket that was sent back.
 
 `list` shows the copies there are. `remove` takes one away, and refuses while something in it is not saved
