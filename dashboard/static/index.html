@@ -407,6 +407,10 @@ p + .made { margin-top: 18px; }
 .ask label { display: grid; gap: 5px; font-size: var(--t-sm); font-weight: 600; }
 .ask textarea, .why textarea { field-sizing: content; min-height: 76px; max-height: 340px; font-size: var(--t-base); font-weight: 400; }
 .choices + label textarea { min-height: 46px; }
+@container (min-width: 561px) {  /* the box beside its name: a form has up to twelve of them */
+  .choices + label:has(textarea) { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 14px; }
+  .choices + label > small { grid-column: 2; }
+}
 .lack { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; font-weight: 700; font-size: var(--t-sm); }
 .lack svg { margin-top: 1px; }
 .now-foot.slim { grid-template-columns: auto minmax(0, 1fr); }  /* one line, so that the questions get the room */
@@ -2532,11 +2536,13 @@ function form(key, fields, waiting) {
     goThere(open[0].open());
   }, "Take what is suggested");
   let go;
+  const taking = hinted.length > 1 ? el("div", "take", take, el("small", "", "You can still change each one.")) : null;
+  if (taking) taking.addEventListener("mousedown", (e) => { if (e.detail > 1) e.preventDefault(); });  // as in the foot: the button is gone by the second press
   took.setAttribute("role", "status");
   node.id = "note";
   node.key = key;
   show();
-  return { node: [hinted.length > 1 ? el("div", "take", take, el("small", "", "You can still change each one.")) : null, node], said, foot: (sent) => foot(el("div", "decide", go = writer("btn go", "answer/send", "Send", () => {
+  return { node: [taking, node], said, foot: (sent) => foot(el("div", "decide", go = writer("btn go", "answer/send", "Send", () => {
     const [first] = [...node.children].map((row) => row.lack()).filter(Boolean);
     if (first) goThere(first); else sent();
   })), el("p", "small num", took, count), " slim") };

@@ -108,6 +108,10 @@ class TestCards(unittest.TestCase):
         self.assertEqual((kept, said, focus, sent), (4, ["4 chosen, none left open."], "answer/send", []))
         self.assertEqual((changed, again), (["answer/one/cook", [""]], True))
 
+    def test_the_second_press_of_a_double_click_on_it_takes_the_focus_from_nobody(self):
+        self.assertEqual(self.run_page("""ask({ fields: [FIELDS[0], { ...FIELDS[0], id: "two" }] }); const row = find(draw(questionStop(studio.waiting[0])), "answer/take").up;
+            for (const detail of [1, 2]) { let kept = false; row.on.mousedown({ detail, preventDefault: () => { kept = true; } }); say(kept); }"""), [False, True])
+
     def test_the_button_for_all_suggestions_is_there_only_where_there_are_two(self):
         self.assertEqual(self.run_page("""for (const some of [FIELDS, [FIELDS[0], { ...FIELDS[0], id: "two" }]]) { ask({ fields: some }); say(!!find(draw(questionStop(studio.waiting[0])), "answer/take")); }"""), [False, True])
 
@@ -272,6 +276,9 @@ class TestTheRest(unittest.TestCase):
     def test_no_step_is_offered_while_the_studio_works_by_itself(self):
         for name in ("nextStep", "goOn"):
             self.assertRegex(taken(name).split("\n\n")[0], r"\n  if \(byItself\(\)(?: && \(studio\.games\.length .*)?\) return null;", name)  # but for the first game
+
+    def test_on_a_wide_card_the_box_for_own_words_stands_beside_its_name(self):
+        self.assertRegex(PAGE, r"@container \(min-width: 561px\) \{[^\n]*\n  \.choices \+ label:has\(textarea\) \{ grid-template-columns: auto ")
 
     def test_the_cards_of_the_questions_have_one_block_of_style_behind_the_other_cards(self):
         style = PAGE.split("</style>")[0]
