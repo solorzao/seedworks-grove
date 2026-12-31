@@ -17,6 +17,7 @@ from studio_case import Base, a_run  # noqa: E402
 from test_a_worktree import Repos, write  # noqa: E402
 import records  # noqa: E402
 import sketch  # noqa: E402
+import studio_events  # noqa: E402
 import ticket  # noqa: E402
 import worktree  # noqa: E402
 
@@ -276,15 +277,19 @@ class NumberTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")
 class TryTests(Base):
+    def tried(self):
+        return [(e["project"], e["ticket"]) for e in studio_events.read_events() if e["type"] == "sketch.tried"]
+
     def test_the_stand_ins_play_a_round_is_recorded_and_what_is_wrong_is_said(self):
         """One test, for the build takes seconds."""
-        game = self.tmp / "own games" / "dot"
+        game = self.tmp / "own games" / ".worktrees" / "dot-T-0001" / "dot"
         write(game, {"game.json": '{"slug": "dot"}', **{"Assets/Sim/" + name: text for name, text in RULES.items()}})
         code, said = said_by(sketch.main, "try", game)
         self.assertEqual(0, code, said)
         self.assertEqual([["clumsy", "20/20", "3.3", "3.3", "3.3", "0/20"], ["fair", "20/20", "2.0", "2.0", "2.0", "20/20"], ["good", "20/20", "1.0", "1.0", "1.0", "20/20"]],
                          [line.split()[:6] for line in said.splitlines()[1:4]])
         self.assertNotIn("LOOK AT THIS", said)
+        self.assertEqual([("dot", "T-0001")], self.tried(), "the plan can be begun now")
         self.assertEqual(["Assets", "game.json"], sorted(p.name for p in game.iterdir() if p.name != ".studio"))
         tape = records.read_json(game / ".studio" / "round.json")[0]
         again = [row[0] for row in tape["commands"] if row[2] == "again"]
@@ -297,6 +302,7 @@ class TryTests(Base):
                 code, said = said_by(sketch.main, "try", game)
         self.assertRegex(said, r"clumsy stand-in \(round 1, tick 7\): Exception: no way\n  Assets/Sim/StandIn.cs line 5")
         self.assertEqual((1, False), (code, (game / ".studio" / "round.json").exists()))
+        self.assertEqual(2, len(self.tried()), "rules that stop with an error do not stand")
 
     def test_the_compilers_words_are_short(self):
         rules = (self.game / "Assets" / "Sim").resolve()

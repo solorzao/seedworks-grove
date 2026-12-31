@@ -18,8 +18,8 @@ work is finished, a ticket to be played and a blocked one are not named again af
 game (a blocked one also when it is blocked anew), and the parts that nobody has decided about only once in a stage: else the same
 question would come back the moment it is answered. So it is with a draft of a request or an experiment, when the choice "later" was taken.
 The yes to the plan of a game is the choice "yes" of the field "plan" in the last answer about "<game> plan", and nothing else.
-The sketch (tools/sketch.py) is one item from its ticket to its last look, and the plan waits for it as long as it is made, not for what the
-person says of it.
+The sketch (tools/sketch.py) is one item from its ticket to its last look. The plan is written as soon as the rules of the sketch stand, while it
+is still being drawn, and the person is asked about it when they can play the sketch. It does not wait for what they say of it.
 A game of which nothing is named, nothing waits and nobody is at work gets the item `next`, so that no game is forgotten: once after
 each answer or decision of the person's about it, and after each thing that is new in it.
 
@@ -252,6 +252,8 @@ def _of_game(view, asked, slug, title, state, folder):
                     "" if _times_in(slug, drawn["id"], "blocked") > 1 else
                     "When a fresh builder agent can get past what is in the way, it goes on (/build, \"A sketch\"), once. Else: ", _ask(slug, [drawn["id"]])))
 
+    tried = _tried(slug, drawn["id"]) if drawn else ""
+
     # ---- tickets
     torn = {p.split(":")[0].split("/")[-1].split(".")[0] for p in tickets["problems"] + requests["problems"]}  # nobody knows where such a one stands
     over = studio_view.over(state)
@@ -408,7 +410,12 @@ def _of_game(view, asked, slug, title, state, folder):
                     show, ", ".join(r["id"] for r in mine if r["state"] in map_schema.OPEN_STATES), _ask(slug, ["concept"])))
             return out
     elif not planned:  # it decides what of the map is begun, and how
-        if free("plan") and "tech-lead" not in roles and not making:
+        if free("plan") and "tech-lead" not in roles and making and tried and not written:
+            add("plan", ["plan"], "Write the plan from your concept", (
+                "The tech-lead agent writes docs/spec.md and the first tickets of %(place)s, in the background%(wishes)s. The sketch is still being drawn, but its rules stand: "
+                "the agent goes by them (python tools/sketch.py show --project-dir %(place)s says where they lie), and reads them once more before it hands over. "
+                "Commit what it has written, and ask nothing yet: this list names the plan again when the sketch can be played") % {"place": place, "wishes": wishes})
+        elif free("plan") and "tech-lead" not in roles and not making:
             text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s. When git status --short names one "
                          "of them, its writing was cut off: the tech-lead agent finishes it first.") if written else \
                 ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
@@ -418,7 +425,7 @@ def _of_game(view, asked, slug, title, state, folder):
             if shown:
                 how += " The tech-lead agent goes by their sketch, %s, and by what they have said about it (python tools/wish.py list --all)." % (
                     fc.typed(shown["copy"], fc.TOOLS_DIR.parent).replace("%", "%%"))
-                if written and shown["done"] > max((asked_at.get(t["id"], "") for t in tickets["list"]), default=""):
+                if written and (tried or shown["done"]) > max((asked_at.get(t["id"], "") for t in tickets["list"]), default=""):
                     how += " This sketch is newer than the plan: unless that was done since, the plan is changed by it first."
             add("plan", ["plan"], text, "%s Nothing is built before the yes: %s. The text says which numbers in it they will feel, such as a speed, a gap or "
                 "the lives, that the studio chose them, and that they can have others tried out later" % (how % place, _ask(slug, ["plan"]) + (' and "play": "sketch"' if shown else "")))
@@ -519,6 +526,11 @@ def _times_in(slug, tid, stage):
     """How many times this ticket has come into this stage."""
     return sum(e.get("project") == slug and e.get("ticket") == tid and e.get("type") == "ticket.moved" and (e.get("data") or {}).get("to") == stage
                for e in studio_view.sound_events())
+
+
+def _tried(slug, tid):
+    """When the stand-ins played the rules of this sketch last, "" when they never did. After a change of the rules they play again."""
+    return max((e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug and e.get("ticket") == tid and e.get("type") == "sketch.tried"), default="")
 
 
 def _sketch(slug, place, t):

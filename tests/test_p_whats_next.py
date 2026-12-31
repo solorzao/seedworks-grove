@@ -397,6 +397,33 @@ class SketchTests(PagesBase):
         self.settle("demo plan")
         self.assertEqual(self.now(), ["drafts demo look", "sort demo T-0002", "parts demo slice"])
 
+    def test_the_plan_is_written_while_the_sketch_is_drawn_and_shown_when_it_can_be_played(self):
+        self.told()
+        self.moved("building")
+        self.emit("sketch.tried", ticket="T-0001", actor="builder")
+        self.assertNotIn("plan demo plan", self.now(), "they have not said yet whether the game goes on")
+        self.mark("concept")
+        self.gate("concept", "approve")
+        how = self.one("plan")["how"]
+        self.assertIn("ask nothing yet", how)
+        self.assertNotIn("question.py ask", how)
+        self.emit("agent.started", actor="tech-lead", data={"agent_id": "a2", "session_id": "s"})
+        self.assertNotIn("plan demo plan", self.now())
+        with mock.patch.object(whats_next, "_spec_begun", lambda folder: True):
+            self.ticket("T-0002", "backlog")
+            self.emit("ticket.created", ticket="T-0002")
+            self.emit("agent.stopped", actor="tech-lead", data={"agent_id": "a2", "session_id": "s"})
+            self.assertNotIn("plan demo plan", self.now(), "the plan is there, and nothing can be played yet")
+            self.copied()
+            self.moved("review")
+            self.assertNotIn("plan demo plan", self.now())
+            self.moved("done")
+            how = self.one("plan")["how"]
+            self.assertIn('and "play": "sketch"', how)
+            self.assertNotIn("newer than the plan", how, "the tech lead has read the rules as they are")
+            self.emit("sketch.tried", ticket="T-0001", actor="builder")
+            self.assertIn("newer than the plan", self.one("plan")["how"], "its rules were changed after that")
+
     def test_one_that_was_cut_off_goes_on_and_is_no_work_on_the_game(self):
         self.told()
         self.mark("concept")
