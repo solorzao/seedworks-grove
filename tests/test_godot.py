@@ -314,7 +314,7 @@ class BootTestTests(TempFolder):
     """What godot_run.boot_test makes of a run: with Godot played by a function."""
 
     def boot(self, passed=(True,), code=0, err="", write=True, run_id=None):
-        def windowless(godot, project_dir, *args, timeout, log=None, watch=None):
+        def windowless(godot, project_dir, *args, timeout, log=None, watch=None, also=None, stop=None):
             given = dict(a[2:].split("=", 1) for a in args if "=" in a)
             if write:
                 tests = [{"name": "t", "passed": ok, "message": ""} for ok in passed]
@@ -359,6 +359,168 @@ class BootTestTests(TempFolder):
             with self.assertRaisesRegex(godot_run.Problem, "^the boot test: 1 of 2 failed$") as e:
                 godot_run.boot(TEMPLATE, said.append)
             self.assertEqual(e.exception.said, "tuning:  (defaults)\nERROR: x")
+
+
+class PartsTests(TempFolder):
+    """Several Godots play the boot test side by side, each a part of its list: here each is a function that does what BootTest.cs does."""
+    NAMES = ["a", "b", "c", "d", "e", "f", "g"]
+
+    def setUp(self):
+        super().setUp()
+        self.made, self.work, self.told, self.dies = self.tmp / "game", self.tmp / "work", [], {}
+        self.work.mkdir()
+        self.write("".join(f'            Test("{name}", t => t.X()),\n' for name in self.NAMES))
+
+    def write(self, tests, text="        private static readonly KeyValuePair<string, Func<BootTest, Task>>[] All =\n        {\n%s        };\n"
+                                "            foreach (KeyValuePair<string, Func<BootTest, Task>> test in All)\n"):
+        (self.made / "Assets/Tests").mkdir(parents=True, exist_ok=True)
+        (self.made / "Assets/Tests/BootTest.cs").write_text(text % tests, encoding="utf-8")
+
+    def godot(self, godot, made, *args, timeout, log, watch, also, stop):
+        """`dies` says of a test what happens there: how the Godot ends, what it prints, and what it leaves of its results."""
+        given = dict(a[2:].split("=", 1) for a in args if "=" in a)
+        self.told.append((made, given["results"], given["run"], str(log), also["HOME"]))
+        self.assertTrue((Path(made) / "Assets/Tests/BootTest.cs").is_file())
+        self.assertEqual({also[name] for name in godot_run.PERSONS}, {also["HOME"]})
+        self.assertTrue(Path(also["HOME"]).is_dir())
+        self.part = also["STUDIO_BOOT_PART"]
+        at, of, path = (self.part or "0 1 " + str(self.tmp / "unasked")).split(" ", 2)
+        Path(path).write_bytes("\0".join(self.NAMES).encode("utf-8"))
+        tests, err, code = [], "", 0
+        for name in self.NAMES[int(at)::int(of)]:
+            how = self.dies.get(name, {})
+            if "code" in how:
+                return ran(how["code"], err=how.get("err", ""))
+            err += how.get("err", "")
+            if "left out" in how:
+                continue
+            ok = "why" not in how
+            code = code if ok else 1
+            watch(("  PASS  " if ok else "  FAIL  ") + name)
+            tests.append({"name": name, "passed": ok, "message": how.get("why", "")})
+        watch(f"the end of {at}")
+        Path(given["results"]).write_text(json.dumps({"run": given["run"], "total": len(tests), "passed": sum(t["passed"] for t in tests), "tests": tests}),
+                                          encoding="utf-8")
+        return ran(code, err=err)
+
+    def boot(self, processors=3, watch=None, **dies):
+        shutil.rmtree(self.work)
+        self.work.mkdir()
+        self.told, self.dies = [], dies
+        godot_run._divisible(self.made)
+        with mock.patch.object(godot_run, "windowless", self.godot), mock.patch.object(godot_run, "_at_once", self.at_once(processors)):
+            return godot_run.boot_test("godot", self.made, self.work, watch)
+
+    def at_once(self, processors):
+        really = godot_run._at_once
+
+        def at_once(made):
+            with mock.patch.object(godot_run.os, "cpu_count", return_value=processors):
+                return really(made)
+        return at_once
+
+    def test_each_test_is_played_once_and_the_whole_list_is_counted(self):
+        said = []
+        self.assertEqual(self.boot(watch=said.append), (True, "7/7"))
+        self.assertGreater(len(self.told), 1)
+        self.assertEqual(sorted(said[:7]), ["  PASS  " + name for name in self.NAMES])
+        self.assertEqual(said[7:], [f"the end of {n}" for n in range(len(self.told))], "what else was printed comes at the end, in order")
+
+    def test_no_godot_writes_where_another_one_or_the_person_does(self):
+        self.boot()
+        for of_each in zip(*self.told):
+            self.assertEqual(len(set(map(str, of_each))), len(self.told), of_each)
+
+    def test_a_name_may_hold_any_sign(self):
+        self.write('            Test("...", t => t.X()),\n' * 3)
+        with mock.patch.object(self, "NAMES", ["a\r\nb", "c\rd", "\u00e4 \U0001f438"]):
+            self.assertEqual(self.boot(), (True, "3/3"))
+
+    def test_no_path_in_a_copy_is_longer_than_in_the_game_that_was_built(self):
+        self.boot()  # Windows takes 260 signs, and a build that just fitted has to run, too
+        for made, *_ in self.told[1:]:
+            self.assertLessEqual(len(str(Path(made).relative_to(self.work))), len("game"))
+
+    def test_there_are_no_more_of_them_than_tests(self):
+        self.write('            Test("a", t => t.X()),\n            // Test("b", t => t.X()),\n')
+        with mock.patch.object(self, "NAMES", ["a"]):
+            self.assertEqual(self.boot(processors=64), (True, "1/1"))
+        self.assertEqual(len(self.told), 1)
+
+    def test_a_part_that_fails_is_named_with_what_was_said_there(self):
+        self.assertEqual(self.boot(b=dict(why="it did not"), e=dict(why="nor this")), (False, "the boot test: 2 of 7 failed: b (it did not) | e (nor this)"))
+        self.assertEqual(self.boot(c=dict(code=139, err="ERROR: x\n")), (
+            False, "the boot test: it ended without writing its results (it stood at: c); the boot test crashed (exit code 139) and printed errors: ERROR: x"))
+        self.assertEqual(self.boot(b=dict(code=None), a=dict(why="no")), (
+            False, "the boot test: 1 of 7 failed: a (no); the boot test did not end by itself within 1 seconds (it stood at: b)"))
+        self.assertEqual(self.boot(c=dict(code=0)), (False, "the boot test: it ended without writing its results (it stood at: c)"))
+        ok, text = self.boot(b=dict(err="ERROR: x\n"))
+        self.assertFalse(ok)
+        self.assertRegex(text, r"^the boot test printed errors: ERROR: x, although its results say \d/\d$")
+
+    def test_an_error_that_each_of_them_prints_is_said_once(self):
+        ok, text = self.boot(a=dict(err="ERROR: x\n"), b=dict(err="ERROR: x\n"))
+        self.assertFalse(ok)
+        self.assertEqual(text.count("ERROR: x"), 1)
+
+    def test_a_test_that_nobody_played_is_a_fail(self):
+        ok, text = self.boot(c={"left out": True})
+        self.assertFalse(ok)
+        self.assertRegex(text, r"^the boot test: it played \d tests that are not the \d which it was told to play")
+
+    def test_a_test_file_that_is_written_in_another_way_is_played_in_one_go(self):
+        path = self.made / "Assets/Tests/BootTest.cs"
+        whole = path.read_text(encoding="utf-8")
+        for text in (whole.replace("[] All =", "[] Tests =").replace("in All)", "in Tests)"), whole + whole, whole.replace("in All)", "in Others)"),
+                     whole.replace("BootTest, Task>>[] All =", "BootTest, Task>>[] All = new[]"),
+                     whole + 'x = All.Length; y = All.Length; Check(All.Length == 7, "a test was lost");\n',  # a test that looks at the whole list
+                     whole.replace('            Test("a"', '/*\n            Test("old", t => t.X()),\n*/\n            Test("a"')):
+            path.write_text(text, encoding="utf-8")
+            self.assertEqual(self.boot(), (True, "7/7"))
+            self.assertEqual((len(self.told), path.read_text(encoding="utf-8")), (1, text))
+        self.assertEqual(self.part, "", "what somebody else has set does not make it a part")
+        path.write_text(whole + "x = All.Length; y = All.Length; (int First, int All) z; z.All = 1; ok = tests.All(t => t.All);\n", encoding="utf-8")
+        self.boot()
+        self.assertGreater(len(self.told), 1, "another thing of that name")
+
+    def test_the_games_own_test_file_is_not_touched_and_the_lines_of_the_copy_stay_where_they_are(self):
+        path = "Assets/Tests/BootTest.cs"
+        before = (TEMPLATE / path).read_bytes()
+        with mock.patch.object(godot_run, "import_assets", return_value=None), mock.patch.object(godot_run, "build", return_value=None):
+            self.assertIsNone(godot_run.prepare("godot", TEMPLATE, self.tmp / "made"))
+        self.assertEqual((TEMPLATE / path).read_bytes(), before)
+        old, new = before.decode("utf-8").splitlines(), (self.tmp / "made" / path).read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(old), len(new))
+        self.assertEqual(len([1 for one, other in zip(old, new) if one != other]), 1, "the template's own list has to be one that can be shared")
+
+    def test_none_of_them_goes_on_when_somebody_stops_it(self):
+        # Each Godot is a program that writes as long as it lives. Ctrl+C and the end of an agent's shell reach only the tool.
+        for number in (signal.SIGINT, signal.SIGTERM) if os.name != "nt" else ():
+            with self.subTest(number):
+                alive = self.tmp / f"alive{number}"
+                alive.mkdir()
+                tool = ("import signal, sys\nsys.path.insert(0, sys.argv[1])\nimport godot_run\nsignal.signal(signal.SIGINT, signal.default_int_handler)\n"
+                        "def windowless(godot, made, *args, timeout, log, watch, also, stop):\n"
+                        "    n = also['STUDIO_BOOT_PART'][0]\n"
+                        "    return godot_run.run([sys.executable, '-c', sys.argv[2], sys.argv[3] + '/' + n], made, 60, watch, None, also, stop)\n"
+                        "godot_run.windowless, godot_run.os.cpu_count = windowless, lambda: 3\n"
+                        "godot_run.boot_test('godot', sys.argv[4], sys.argv[5])\n")
+                child = "import sys, time\nfor n in range(1200):\n    open(sys.argv[1], 'w').write(str(n)); time.sleep(0.05)\n"
+                godot_run._divisible(self.made)
+                shutil.rmtree(self.work)
+                self.work.mkdir()
+                process = subprocess.Popen([sys.executable, "-c", tool, str(ROOT / "tools"), child, str(alive), str(self.made), str(self.work)],
+                                           stderr=subprocess.DEVNULL)
+                self.addCleanup(process.kill)
+                ends = time.monotonic() + 30
+                while len(list(alive.iterdir())) < 2 and time.monotonic() < ends:
+                    time.sleep(0.05)
+                process.send_signal(number)
+                self.assertNotEqual(process.wait(30), 0)
+                self.assertGreater(len(list(alive.iterdir())), 1)
+                before = [path.read_text() for path in sorted(alive.iterdir())]
+                time.sleep(0.3)
+                self.assertEqual([path.read_text() for path in sorted(alive.iterdir())], before, "a Godot goes on")
 
 
 class PrepareTests(TempFolder):
@@ -1801,8 +1963,8 @@ class GodotRunTests(TempFolder):
         # The test ends at once with exit code 0, and the file of an earlier, passing run lies where the new one belongs.
         self.change("Assets/Tests/BootTest.cs", "            RunAll();\n", "            Quit(0);\n")
         work, really = self.tmp / "work", checks.tempfile.mkdtemp
-        work.mkdir()
-        (work / "results.json").write_text(
+        (work / "1").mkdir(parents=True)
+        (work / "1" / "results.json").write_text(
             '{"run": "0123456789abcdef0123456789abcdef", "total": 1, "passed": 1, "tests": [{"name": "a", "passed": true, "message": ""}]}', encoding="utf-8")
 
         def the_folder_of_the_check(suffix=None, prefix=None, folder=None):  # every other temporary folder is a real one

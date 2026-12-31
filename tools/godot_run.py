@@ -80,6 +80,7 @@ nothing at all on the error stream.
 Python stdlib only.
 """
 import argparse
+import concurrent.futures
 import contextlib
 import hashlib
 import json
@@ -102,7 +103,8 @@ import records  # noqa: E402
 PROJECT = "Game.csproj"  # the same in every game; project.godot names it as its assembly
 SCENE = "Assets/Scenes/Boot.tscn"  # what a new game starts with
 BOOT_TEST = "res://Assets/Tests/BootTest.cs"
-BOOT_LIMIT = 120  # seconds for the boot test, which takes about 12
+BOOT_LIMIT = 120  # seconds for the boot test, or for each part of it. That of a new game takes about 12
+AT_ONCE = 8  # Godots at most, each with a part of the boot test, and two for each processor: they mostly wait (docs/engine-seams.md)
 IMPORT_LIMIT = 600  # seconds for an import, which takes 5 to 30 for a small game
 STANDSTILL = 60  # seconds without a new line, after which an import is thought to hang: it names each file that it takes up
 EDITS = "Assets/Editor"  # where the scripts of `edit` lie
@@ -148,6 +150,21 @@ _CRASH = re.compile(r"^(?:Illegal instruction|Aborted|Segmentation fault)\b", re
 _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
 _CAME_TO = re.compile(r"^@ tick (\d+)\n", re.M)  # godot_picture.gd says it once a second
 _TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one of its tests
+# The list of the tests in BootTest.cs, and the one place that goes through it. In a copy `prepare` gives the list another name, and its
+# own name to a part of it, all in the one line, so that .NET names the right lines of the file. No game has to know of it.
+_LIST = re.compile(r"^([ \t]*private static )readonly (KeyValuePair<string, Func<BootTest, Task>>\[\]) All =[ \t]*$", re.M)
+_ALL_OF_IT = re.compile(r"\bforeach \(.* in All\)")
+# The loop, and twice the length for the results. One more, and a test looks at the list itself: then it has to see all of it.
+_USES = re.compile(r"\bin All\b|(?<![\w.])(?:BootTest\.)?All\s*[.\[]|[(,=]\s*(?:BootTest\.)?All\s*[,;)]")
+_ITS_LIST = "StudioListOfTests"
+_A_PART = (r"\1\2 All => StudioPart(" + _ITS_LIST + r"); \1\2 StudioPart(\2 all) { "
+           r'string told = global::System.Environment.GetEnvironmentVariable("STUDIO_BOOT_PART"); if (string.IsNullOrEmpty(told)) return all; '
+           r"string[] part = told.Split(' ', 3); int at = int.Parse(part[0]), of = int.Parse(part[1]); "
+           r"global::System.IO.File.WriteAllText(part[2], string.Join('\\0', global::System.Linq.Enumerable.Select(all, test => test.Key))); "
+           r"return global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Where(all, (test, n) => n % of == at)); } "
+           r"\1readonly \2 " + _ITS_LIST + " =")
+# Where a program looks for the folders of the person: with others it neither reads nor changes anything there, such as the best score
+PERSONS = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME")
 
 
 class Problem(Exception):
@@ -205,16 +222,16 @@ class _Watched:
         return [answer for answer in answers if answer is not None]
 
 
-def _wait(process, ends, watched, quiet):
+def _wait(process, ends, watched, quiet, stop=None):
     """The exit code of a program that ended by itself, or None when the time `ends` came before that, or when it had said
-    nothing but the same line for `quiet` seconds."""
+    nothing but the same line for `quiet` seconds, or when `stop` was set."""
     while True:
         try:
             return process.wait(max(0, min(0.1, ends - time.monotonic())))
         except subprocess.TimeoutExpired:
             for each in watched:
                 ends = min([ends, *(time.monotonic() + seconds for seconds in each.look())])
-            if time.monotonic() >= ends or quiet is not None and time.monotonic() >= max(each.since for each in watched) + quiet:
+            if stop and stop.is_set() or time.monotonic() >= ends or quiet is not None and time.monotonic() >= max(each.since for each in watched) + quiet:
                 return None
 
 
@@ -234,7 +251,7 @@ def _stoppable():
             signal.signal(number, signal.SIG_DFL)
 
 
-def run(cmd, cwd, timeout, watch=None, quiet=None, also=None):
+def run(cmd, cwd, timeout, watch=None, quiet=None, also=None, stop=None):
     """Run a program with a time limit.
 
     What it prints goes to files and not to pipes. On Windows the program we start may start another, which would hold
@@ -242,7 +259,8 @@ def run(cmd, cwd, timeout, watch=None, quiet=None, also=None):
 
     `watch` gets each line that the program prints, as soon as it is there. When it answers with a number, the program has
     that many seconds left and no more. `quiet` is how many seconds it may go on without a new line: one that hangs can print
-    the same one again and again. `also` holds more environment variables for it.
+    the same one again and again. `also` holds more environment variables for it. `stop` is a threading.Event
+    that ends it: Ctrl+C reaches only the main thread, and not one that waits for a program beside others.
     """
     env = {**os.environ, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1", "DOTNET_CLI_UI_LANGUAGE": "en",
            "MSBUILDDISABLENODEREUSE": "1", **(also or {})}
@@ -260,7 +278,7 @@ def run(cmd, cwd, timeout, watch=None, quiet=None, also=None):
         process = subprocess.Popen([str(part) for part in cmd], cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=err, start_new_session=os.name != "nt")
         try:
-            code = _wait(process, float("inf") if timeout is None else started + timeout, watched, quiet)
+            code = _wait(process, float("inf") if timeout is None else started + timeout, watched, quiet, stop)
             if code is None:
                 _end(process)
         except BaseException:  # Ctrl+C, or somebody ends this program: leave nothing running
@@ -459,10 +477,10 @@ def build(project_dir, timeout=600, more=()):
     return "the game does not build: " + said
 
 
-def windowless(godot, project_dir, *args, timeout, log=None, watch=None, quiet=None):
+def windowless(godot, project_dir, *args, timeout, log=None, watch=None, quiet=None, also=None, stop=None):
     """Start Godot without a window in a project."""
     keep = ["--log-file", str(log)] if log else []  # else a game leaves its log in a folder of the person's own
-    return run([godot, "--headless", "--path", str(project_dir), *keep, *args], project_dir, timeout, watch, quiet)
+    return run([godot, "--headless", "--path", str(project_dir), *keep, *args], project_dir, timeout, watch, quiet, also, stop)
 
 
 @contextlib.contextmanager
@@ -531,53 +549,172 @@ def prepare(godot, game, to):
     if hidden:
         return hidden
     copy(game, to)
+    _divisible(to)
     return import_assets(godot, to) or build(to)
+
+
+def _divisible(made):
+    """Change BootTest.cs in a copy, so that a Godot can be told to play only a part of its tests. A test file that is not
+    written as in the template stays as it is, and its tests run in one go."""
+    path = Path(made) / BOOT_TEST.removeprefix("res://")
+    if path.is_file():
+        text = path.read_bytes().decode("utf-8", "surrogateescape").replace("\r\n", "\n")
+        if len(_LIST.findall(text)) == len(_ALL_OF_IT.findall(text)) == 1 and len(_USES.findall(text)) <= 3 and _ITS_LIST not in text \
+                and not re.search(r"/\*|^[ \t]*#", _LIST.split(text)[-1].partition("};")[0], re.M):  # then not each line of it is a test
+            path.write_bytes(_LIST.sub(_A_PART, text).encode("utf-8", "surrogateescape"))
+
+
+def _at_once(made):
+    """How many Godots share the boot test of a prepared copy, no more than it has tests. 0 when it cannot be shared."""
+    try:
+        text = (Path(made) / BOOT_TEST.removeprefix("res://")).read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return 0
+    its = re.search(_ITS_LIST + r" =\s*\{\n(.*?)^[ \t]*\};", text, re.M | re.S)
+    return min(len(re.findall(r"^[ \t]*Test\(", its[1], re.M)), 2 * (os.cpu_count() or 1), AT_ONCE) if its else 0
+
+
+def _tests(path, run_id):
+    """The tests in what the boot test wrote. Raises Problem when the file is not a sound one of this very run."""
+    try:
+        said = json.loads(Path(path).read_text(encoding="utf-8"))
+        tests = said["tests"]
+        if said["run"] != run_id:
+            raise Problem("the results file is of another run")
+        if not isinstance(tests, list) or said["total"] != len(tests):
+            raise Problem(f"the results file lists {len(tests)} tests and says {said['total']}")
+        passed = sum(t["passed"] is True for t in tests)
+        if said["passed"] != passed:
+            raise Problem(f"the results file lists {passed} passed tests and says {said['passed']}")
+        return [(str(t["name"]), t["passed"] is True, " ".join(t["message"].split())) for t in tests]
+    except FileNotFoundError:
+        raise Problem("it ended without writing its results")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as e:
+        raise Problem(f"unreadable results file: {type(e).__name__}: {e}")
+
+
+def _failed_tests(tests, count):
+    """What to say of the tests that failed, or None. `count` is how many tests there are."""
+    failed = [name + (f" ({message[:200]})" if message else "") for name, passed, message in tests if not passed]
+    return f"{len(failed)} of {count} failed: " + " | ".join(failed[:3]) if failed else None
 
 
 def read_results(path, run_id):
     """Read what the boot test wrote. Returns (ok, text). ok only when the file is of this very run, at least one test
     ran and every test passed; else the text says why not."""
     try:
-        said = json.loads(Path(path).read_text(encoding="utf-8"))
-        tests = said["tests"]
-        if said["run"] != run_id:
-            return False, "the results file is of another run"
-        if not isinstance(tests, list) or said["total"] != len(tests):
-            return False, f"the results file lists {len(tests)} tests and says {said['total']}"
-        if not tests:
-            return False, "0 tests ran"
-        failed = [str(t["name"]) + (f" ({' '.join(t['message'].split())[:200]})" if t["message"] else "")
-                  for t in tests if t["passed"] is not True]
-        if failed:
-            return False, f"{len(failed)} of {len(tests)} failed: " + " | ".join(failed[:3])
-        if said["passed"] != len(tests):
-            return False, f"the results file lists {len(tests)} passed tests and says {said['passed']}"
-    except FileNotFoundError:
-        return False, "it ended without writing its results"
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as e:
-        return False, f"unreadable results file: {type(e).__name__}: {e}"
-    return True, f"{len(tests)}/{len(tests)}"
+        tests = _tests(path, run_id)
+    except Problem as e:
+        return False, str(e)
+    if not tests:
+        return False, "0 tests ran"
+    failed = _failed_tests(tests, len(tests))
+    return not failed, failed or f"{len(tests)}/{len(tests)}"
+
+
+class _Part:
+    """One Godot of the boot test, which plays the tests `at`, `at` + `of` and so on of the list, counted from 0. With `of` 0 it is
+    told nothing and plays them all. Nothing that it writes to is there for another one, too, or is the person's."""
+
+    def __init__(self, made, work, at, of, watch, stop):
+        self.at, self.of, self.watch, self.stop = at, of, watch, stop
+        self.work = Path(work) / str(at + 1)  # short, as is the name of the copy: Windows takes no path of more than 260 signs
+        self.work.mkdir(exist_ok=True)
+        (self.work / "home").mkdir(exist_ok=True)
+        self.made, self.list, self.others, self.done = Path(made), self.work / "list.txt", [], 0
+        if at:
+            self.made = self.work / "g"
+            shutil.copytree(made, self.made)
+
+    def listen(self, line):
+        if _TESTED.match(line):
+            self.done += 1
+            if self.watch:
+                self.watch(line)
+        else:
+            self.others.append(line)
+
+    def play(self, godot):
+        run_id = uuid.uuid4().hex  # an old file, or one the game wrote, does not carry it
+        results, also = self.work / "results.json", dict.fromkeys(PERSONS, str(self.work / "home"))
+        also["STUDIO_BOOT_PART"] = f"{self.at} {self.of} {self.list}" if self.of else ""
+        self.ran = windowless(godot, self.made, "--script", BOOT_TEST, "--", f"--results={results}", f"--run={run_id}", timeout=BOOT_LIMIT,
+                              log=self.work / "godot.log", watch=self.listen, also=also, stop=self.stop)
+        try:
+            self.names = self.list.read_bytes().decode("utf-8").split("\0") if self.of else None
+        except FileNotFoundError:
+            self.names = None
+        self.problem, self.tests, self.lost = verdict(self.ran, "the boot test"), [], None
+        try:
+            self.tests = _tests(results, run_id)
+            mine = self.names[self.at::self.of] if self.names else []
+            if self.of and [name for name, *_ in self.tests] != mine:
+                self.lost = f"it played {len(self.tests)} tests that are not the {len(mine)} which it was told to play"
+            elif not self.tests:
+                self.lost = "0 tests ran"
+        except Problem as e:
+            self.lost = str(e)
+
+    def stood(self):
+        """At which test a part stood that has left no results."""
+        left = self.names[self.at::self.of][self.done:] if self.names else []
+        return f" (it stood at: {left[0]})" if left else ""
+
+
+def _side_by_side(godot, project_dir, work, watch):
+    """Start the Godots of the boot test, and wait for them all. Whoever stops this program ends each of them."""
+    stop, of, alone = threading.Event(), _at_once(project_dir), threading.Lock()
+
+    def one_at_a_time(line):
+        with alone:
+            watch(line)
+    with _stoppable(), concurrent.futures.ThreadPoolExecutor(max(1, of)) as pool:
+        try:  # each copy is made before the first Godot starts, for that one plays in `project_dir` itself
+            parts = [_Part(project_dir, work, at, of, watch and one_at_a_time, stop) for at in range(max(1, of))]
+            jobs = [pool.submit(part.play, godot) for part in parts]
+            while concurrent.futures.wait(jobs, 0.2, concurrent.futures.FIRST_EXCEPTION).not_done and not any(
+                    job.done() and job.exception() for job in jobs):
+                pass
+        finally:
+            stop.set()
+    for job in jobs:
+        job.result()
+    return parts
 
 
 def boot_test(godot, project_dir, work, watch=None):
     """Run Assets/Tests/BootTest.cs in a prepared copy. Returns (ok, text).
 
-    ok needs all of it: Godot ended by itself with exit code 0, printed no error, and left results of this run in which
-    every test passed. `work` is a folder for the results and the log. `watch` gets each line that is printed (see `run`).
+    Nearly all of its tests only wait for frames. So several Godots play it side by side, each a part of the list.
+    ok needs all of it, from each of them: Godot ended by itself with exit code 0, printed no error, and left results of this
+    run in which every test passed. And together they played each test of the list once. `work` is a folder for what they
+    write. `watch` gets the line of each test as soon as it is done, and at the end what else was printed, one Godot after the other.
     """
-    run_id = uuid.uuid4().hex  # an old file, or one the game wrote, does not carry it
-    results = Path(work) / "results.json"
-    ran = windowless(godot, project_dir, "--script", BOOT_TEST, "--", f"--results={results}", f"--run={run_id}",
-                     timeout=BOOT_LIMIT, log=Path(work) / "godot.log", watch=watch)
-    problem = verdict(ran, "the boot test")
-    ok, text = read_results(results, run_id)
-    if ran.code is None:
-        return False, problem
-    if not ok:
-        return False, f"the boot test: {text}" + (f"; {problem}" if errors(ran) else "")
-    if problem:
-        return False, f"{problem}, although its results say {text}"
-    return True, text
+    parts = _side_by_side(godot, project_dir, work, watch)
+    for part in parts if watch else ():
+        for line in part.others:
+            watch(line)
+    names = next((part.names for part in parts if part.names), None)
+    tests = [test for part in parts for test in part.tests]
+    count = len(names) if names else len(tests)
+    failed = _failed_tests(sorted(tests, key=lambda test: names.index(test[0]) if names and test[0] in names else 0), count)
+    said, known = [f"the boot test: {failed}"] if failed else [], set()
+    for part in parts:
+        complaints = errors(part.ran)
+        again = bool(complaints) and complaints[0] in known  # a fault of the game's is printed by every Godot, and to read it once is enough
+        known.update(complaints[:1])
+        if part.ran.code is None:
+            said.append(part.problem + part.stood())
+        elif part.lost:
+            said.append(f"the boot test: {part.lost}{part.stood()}" + (
+                f"; {part.problem}" if (complaints or _crashed(part.ran.code)) and not again else ""))
+        elif part.problem and not again and (complaints or all(passed for _, passed, _ in part.tests)):
+            said.append(part.problem + ("" if failed else f", although its results say {len(part.tests)}/{len(part.tests)}"))
+    if said:
+        return False, "; ".join(dict.fromkeys(said))
+    if len(tests) != count or any(part.names != names for part in parts):
+        return False, f"the boot test: {len(tests)} tests ran, and its list has {count}"
+    return True, f"{count}/{count}"
 
 
 # --------------------------------------------------------------------------- the files that Godot writes
