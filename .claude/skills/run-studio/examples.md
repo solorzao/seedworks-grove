@@ -1,0 +1,81 @@
+# Three whole questions
+
+For `python tools/question.py ask --project-dir games/frog drafts/<name>.json`. The game is a pretended one: take over the shape, and find the words anew for each game. In `then`, `<Q-id>` is the question itself: its number is not known before it is asked.
+
+## The first questions about a new game
+What the person wrote with their wish: "a frog that crosses a road, my kid should be able to play it". The label of a choice with `into` is a sentence that can stand on their page; the first one here is their own. One field for each heading. The last two fields take the marks on the map, so `about` names every part that they may mark.
+```json
+{
+ "title": "The Frog: what kind of game is it?",
+ "text": "You want to make a game about a frog that crosses a road. Before anything is built, the studio needs to know what you have in mind. Short answers will do, and you can change them later.\n\nWhere something is suggested, take it, or write your own words into the box. What you answer is written into the pages of your game exactly as it stands here.\n\n## The parts of the game\nFor the first version that can be played, the studio suggests these parts:\n- Controls that feel right\n- The thing the player does over and over, working on screen\n- One complete round: a start, an end, and a way to play again\n- What the player must be able to read while playing\n- Plain shapes and beeps for now, chosen with care\n\nEverything else, such as menus, music and saving, is asked about later.",
+ "fields": [
+  {"id": "hook", "label": "What is the game, in one or two sentences?", "help": "As you would say it to a friend who has ten seconds. Who is it for, and what should they feel?",
+   "into": "docs/concept.md#Hook", "suggest": "yours", "words": "may",
+   "choices": [{"id": "yours", "label": "A frog that crosses a road, my kid should be able to play it.", "means": "Your own words, as you sent them"},
+               {"id": "longer", "label": "You are a small frog on a busy road. My kid can play it, and it is exciting but never mean.", "means": "Says also how it should feel"}]},
+  {"id": "loop", "label": "What does the player do again and again?", "help": "Three to five short steps: what they do, what they see then, and why they go again.",
+   "into": "docs/concept.md#Core loop", "suggest": "hop", "words": "may",
+   "choices": [{"id": "hop", "label": "Wait for a gap, hop one lane, see the cars pass, hop again. At the far side the road gets a little busier.", "means": "Short and quick, about finding the right moment"},
+               {"id": "collect", "label": "Hop from lane to lane and pick up flies on the way. The more flies, the more points.", "means": "Slower, about which way to take"}]},
+  {"id": "end", "label": "How does a round end, and what is counted?", "help": "Can the player lose or win? What do they see then, and how long should one round last?",
+   "into": "docs/design.md#Mechanics", "suggest": "three", "words": "may",
+   "choices": [{"id": "three", "label": "The frog has three lives. A car takes one. The game counts the roads that were crossed, and after the last life it shows them and starts again at a key.", "means": "Forgiving, with a number to beat"},
+               {"id": "one", "label": "One touch of a car ends the round. The game counts the lanes, and starts again at a key.", "means": "Hard and very short"}]},
+  {"id": "scope", "label": "How big may it get, and how is it played?", "help": "The time you want to give it, the computer, what the player holds, and two things that it will not have.",
+   "into": "docs/concept.md#Scope", "suggest": "small", "words": "may",
+   "choices": [{"id": "small", "label": "Two weekends. One screen, on this computer, with the arrow keys. No story and no levels.", "means": "Small enough to get finished"},
+               {"id": "month", "label": "A month. Several roads that look different, on this computer, with the arrow keys. No story and no play over the internet.", "means": "More to see, and more that can go wrong"}]},
+  {"id": "sign", "label": "What would tell you that it is no fun?", "help": "Something that you can see when you try the first version.",
+   "into": "docs/kill-criteria.md#Fun test", "suggest": "again", "words": "may",
+   "choices": [{"id": "again", "label": "I play for five minutes and do not want another round.", "means": "You can check it alone"},
+               {"id": "kid", "label": "My kid puts it down within two minutes.", "means": "Needs somebody else who tries it"}]},
+  {"id": "limit", "label": "When is the time up?", "into": "docs/kill-criteria.md#Time and effort", "suggest": "weekends", "words": "may",
+   "choices": [{"id": "weekends", "label": "After two weekends there has to be something to play.", "means": "Fits the small size"},
+               {"id": "month", "label": "After a month there has to be something to play.", "means": "Fits the bigger one"}]},
+  {"id": "rule", "label": "And what do you do then, or when the sign shows up?", "into": "docs/kill-criteria.md#Decision rule", "suggest": "smaller", "words": "may",
+   "choices": [{"id": "smaller", "label": "I make it smaller once. If that does not help, I stop.", "means": "One more try, and no more"},
+               {"id": "stop", "label": "I stop and begin something else.", "means": "No second try"}]},
+  {"id": "parts", "label": "Are these the right parts for the first version?", "help": "The list stands above.", "suggest": "yes", "words": "may",
+   "choices": [{"id": "yes", "label": "Yes, the game needs these", "means": "They go onto your list, and you can change it at any time"},
+               {"id": "change", "label": "Not quite", "means": "Say below which one the game does not need, and why"}]},
+  {"id": "enough", "label": "Are your answers above good enough to begin with?", "suggest": "yes", "words": "may",
+   "choices": [{"id": "yes", "label": "Yes, go on with them", "means": "The studio sums them up, and you decide whether the game goes on"},
+               {"id": "no", "label": "No, I want to think about it again", "means": "The studio asks again about what you name below"}]}
+ ],
+ "about": ["frog concept", "frog idea", "frog core-loop", "frog win-lose-score", "frog size-and-platform", "frog kill-criteria",
+           "frog controls", "frog core-loop-playable", "frog one-round", "frog on-screen-info", "frog placeholder-look-and-sound"],
+ "then": "The game is games/frog. 1. `python tools/question.py write <Q-id>`. 2. On parts=yes: `python tools/game_map.py mark --project-dir games/frog <part> needed --answer <Q-id>` for idea, core-loop, win-lose-score, size-and-platform, kill-criteria, controls, core-loop-playable, one-round, on-screen-info and placeholder-look-and-sound. On change: the same for all but those that their words take out; not-needed only with the reason that they give. 3. On enough=yes: hold each of the first five against its `enough` in catalog/game-map.json, and for each that has every piece `python tools/game_map.py done --project-dir games/frog <part> --answer <Q-id>`. What is missing, or named with enough=no: a new question with only that. 4. Close this one, and commit games/frog/docs, games/frog/game-map.json and log/events.jsonl. The gate comes by itself then."
+}
+```
+
+## The yes to the plan
+```json
+{
+ "title": "The Frog: shall it be built like this?",
+ "text": "You said yes to the idea of your frog game. The studio has now written down how the game works, rule by rule, and cut the work into three pieces. Nothing is built yet.\n\n## What you can play afterwards\n- A frog that hops one lane for each press of an arrow key\n- Cars that cross in four lanes, and three lives\n- The number of roads crossed, and a new round at a key\n\n## What was decided for you\n- The frog cannot leave the screen at the sides\n- The cars of one lane all have the same speed\n\nThe rules and the three pieces stand below in full. You need not read them to answer. The studio suggests yes, for this is the smallest version that shows whether the hopping is fun.",
+ "fields": [
+  {"id": "plan", "label": "The plan", "suggest": "yes", "words": "may",
+   "choices": [{"id": "yes", "label": "Yes, build it", "means": "The studio begins at once. You hear from it when there is something to play"},
+               {"id": "change", "label": "Change something first", "means": "Say below what. You see the plan again before anything is built"}]}
+ ],
+ "show": ["docs/spec.md", "tickets/T-0001.md", "tickets/T-0002.md", "tickets/T-0003.md"],
+ "about": ["frog plan", "frog T-0001", "frog T-0002", "frog T-0003"],
+ "then": "The game is games/frog. On plan=yes: close this one and commit log/events.jsonl. The three tickets go through the tech-lead agent to ready then, and are built. Words beside a yes: the tech-lead agent puts them into the spec and the tickets first, when they change nothing else. On plan=change: the tech-lead agent changes docs/spec.md and the tickets by their words. Commit that, ask this question again with what is new in the text, and only then close this one, for a closed answer counts as the yes."
+}
+```
+
+## A piece of work that does not go on
+```json
+{
+ "title": "The Frog: may a car wait when the frog is in front of it?",
+ "text": "Your frog game can be played up to the third lane. The piece that is being built now is the end of the road, where the frog climbs onto the far side.\n\nThe rules say two things that do not go together: a car never stops, and the frog is safe as soon as it touches the far side. In the last lane both happen at the same moment, and the studio has tried three times to do justice to both.\n\nIt suggests that the frog is safe. Whoever has come that far should not lose there. Everything else goes on meanwhile.",
+ "fields": [
+  {"id": "far-side", "label": "What happens when a car and the frog reach the far side at the same moment?", "suggest": "safe", "words": "may",
+   "choices": [{"id": "safe", "label": "The frog is safe", "means": "The last hop always counts, and the game gets a little easier"},
+               {"id": "hit", "label": "The frog is hit", "means": "The last lane stays as dangerous as the others"},
+               {"id": "give-up", "label": "Leave this piece out altogether", "means": "The round ends in the last lane. What was built for the far side is thrown away"}]}
+ ],
+ "about": ["frog T-0004"],
+ "then": "The game is games/frog, the ticket T-0004, blocked after three rounds; its copy is still there with the tests of qa. On safe or hit: the tech-lead agent writes it into section 2.4 of docs/spec.md and into the ticket's Acceptance criteria. Commit that, close this one, and go on as .claude/skills/build/SKILL.md says at 'A ticket in `blocked` goes on', at step 3. On give-up: `python tools/ticket.py move --project-dir games/frog T-0004 blocked --given-up --answer <Q-id>`, then `python tools/worktree.py remove --project-dir games/frog T-0004`, close this one, and commit the ticket and log/events.jsonl."
+}
+```

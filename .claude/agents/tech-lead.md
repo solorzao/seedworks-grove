@@ -41,6 +41,6 @@ Finish: answer with the tickets that are ready, and say which of them can be bui
 - `docs/direction.md` is the human's creative direction. Read it; never write it.
 
 ## Controls you are subject to
-Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25). Those are the person's own clicks, and a call would be logged as their decision.
+Never call an address of the dashboard, but to read (C19, C25, C27). The others are the person's own clicks, and a call would be logged as their decision.
 
 C1 (you must satisfy it), C3 (spec changes require the human), C25 (a ticket may only reference an approved request), C28 (labels only; never mark a part), C16.
