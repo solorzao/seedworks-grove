@@ -443,7 +443,13 @@ def tell(found, view=None, most=10):
     lines += ["Waits for the person:"] if found["waits"] else []
     lines += ["- %s" % _short("%s (%s) %s: %s" % (w["kind"], w["project"], " ".join(w["ids"]), w["text"]), 160) for w in found["waits"][:most]]
     lines += ["And %d more." % (len(found["waits"]) - most)] if len(found["waits"]) > most else []
-    return "\n".join(lines + ([] if now else ["Next, unless a bell waits already: " + SET_IT, "Then end your turn. The bell wakes you."]))
+    if _me() and not running.mine():  # the person sits there, and no bell would wake it
+        other = running.status()["state"] in ("working", "resting", "asking")
+        lines.append("This conversation does not run the studio, so it sets no bell. What a line above wants to ask on the page, ask the person here."
+                     + (" Another one runs the studio by itself, so begin only what the person asks for here." if other else ""))
+    elif not now:
+        lines += ["Next, unless a bell waits already: " + SET_IT, "Then end your turn. The bell wakes you."]
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------- the bell

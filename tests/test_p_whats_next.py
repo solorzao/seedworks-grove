@@ -899,6 +899,18 @@ class OutputTests(RunBase):
         view["waiting"] = [{"kind": "question", "game": "studio", "title": "The studio", "id": "Q-1a2b3c", "text": "Shall it be so?", "ts": "", "seen": ""}]
         self.assertIn("- question (studio) Q-1a2b3c: Shall it be so?", whats_next.tell(whats_next.items(view), view))
 
+    def test_a_conversation_that_does_not_run_the_studio_sets_no_bell_and_asks_the_person_itself(self):
+        """The person sits there and asks what comes next. No bell would wake it, and nobody looks at the page."""
+        for run, says in ({}, "sets no bell"), ({"state": "ended"}, "sets no bell"), ({"session": "other", "state": "working"}, "Another one runs the studio by itself"):
+            with self.subTest(run=run):
+                self.run_is(**run) if run else running.run_file().unlink(missing_ok=True)
+                out = self.main()
+                self.assertIn("ask the person here", out)
+                self.assertIn(says, out)
+                self.assertNotIn("The bell wakes you", out)
+        self.run_is(state="working")
+        self.assertNotIn("ask the person here", self.main())
+
     def test_the_conversation_of_the_run_works_by_itself_again_once_it_has_looked(self):
         self.run_is(here=True)
         self.main()
