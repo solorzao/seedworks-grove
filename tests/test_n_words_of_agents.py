@@ -1188,7 +1188,7 @@ class RunTests(Words):
         self.assertEqual([(f["id"], [c["id"] for c in f["choices"]]) for f in self.plan["fields"]], [("plan", ["yes", "change"])])
         self.assertIn("only the choice `yes` of its field `plan`", self.item("plan"))
         self.assertNotIn("counts as the yes", self.RUN + self.plan["then"])
-        self.assertIn('question.py answer <Q-id> drafts/yes.json` with `{"plan": {"choice": "yes", ', TEXTS["/gate"], "typed without a run, it would be asked for again")
+        self.assertIn('question.py answer <Q-id> drafts/yes.json` with {"plan": {"choice": "yes", ', TEXTS["/gate"], "typed without a run, it would be asked for again")
         self.assertIn("## First numbers, chosen for you", self.plan["text"])
 
     def test_what_the_person_gives_up_in_an_answer_names_that_answer(self):
