@@ -3,7 +3,7 @@
 For `python tools/question.py ask --project-dir games/frog drafts/<name>.json`. The game is a pretended one: take over the shape, and find the words anew for each game. In `then`, `<Q-id>` is the question itself: its number is not known before it is asked.
 
 ## The first questions about a new game
-What the person wrote with their wish: "a frog that crosses a road, my kid should be able to play it". The label of a choice with `into` is a sentence that can stand on their page; the first one here is their own. One field for each heading. The last two fields take the marks on the map, so `about` names every part that they may mark.
+What the person wrote with their wish: "a frog that crosses a road, my kid should be able to play it". The label of a choice with `into` is a sentence that can stand on their page. The first one here stands for their own words, however long they are: it names their wish (`python tools/wish.py list --all` has its real number), the page shows the whole text below the label, and `write` puts that text under the heading. One field for each heading. The last two fields take the marks on the map, so `about` names every part that they may mark.
 ```json
 {
  "title": "The Frog: what kind of game is it?",
@@ -11,7 +11,7 @@ What the person wrote with their wish: "a frog that crosses a road, my kid shoul
  "fields": [
   {"id": "hook", "label": "What is the game, in one or two sentences?", "help": "As you would say it to a friend who has ten seconds. Who is it for, and what should they feel?",
    "into": "docs/concept.md#Hook", "suggest": "yours", "words": "may",
-   "choices": [{"id": "yours", "label": "A frog that crosses a road, my kid should be able to play it.", "means": "Your own words, as you sent them"},
+   "choices": [{"id": "yours", "label": "Your own words, as you sent them", "wish": "W-1a2b3c", "means": "They stand on the page of your game exactly like this"},
                {"id": "longer", "label": "You are a small frog on a busy road. My kid can play it, and it is exciting but never mean.", "means": "Says also how it should feel"}]},
   {"id": "loop", "label": "What does the player do again and again?", "help": "Three to five short steps: what they do, what they see then, and why they go again.",
    "into": "docs/concept.md#Core loop", "suggest": "hop", "words": "may",

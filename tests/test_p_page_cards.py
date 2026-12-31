@@ -38,7 +38,7 @@ const button = (cls, key, run, ...kids) => { const b = el("button", cls, ...kids
 const writer = (cls, key, label, run) => button(cls, key, run, label);
 const icon = () => null, own = (t) => t, band = (stop, when, ...more) => el("header", "", stop.title, ...more), foot = (...kids) => el("footer", "", ...kids);
 const part = (title, ...kids) => el("div", "", el("h3", "", title), ...kids), meaning = (b, words) => el("span", "", b, el("small", "", words));
-const longText = (tag, cls, text) => el(tag, cls, text), fromItsTop = (x) => x, timed = (cls, say) => { const e = el("small", cls, say()); e.say = say; return e; };
+const opened = new Set(), backInView = () => {}, fromItsTop = (x) => x, timed = (cls, say) => { const e = el("small", cls, say()); e.say = say; return e; };
 const command = (words) => el("code", "", words), withFolder = (...words) => words, toPaste = command, pasteIt = () => "Paste it into Claude Code.", nameIt = () => "", COMMANDS = { "try-out": () => ["", "", ""] };
 const askTwice = (row, question, yes, no) => row.replaceChildren(el("p", "", question), yes, no), results = () => el("table", ""), seenBox = () => null, tick = () => null, wordsFor = (t, v) => t[v] || "", unstarted = () => [], goOn = () => null;
 const atTime = (t) => t, number = String, capital = (t) => t[0].toUpperCase() + t.slice(1), has = (o, k) => Object.hasOwn(o, k), whatGame = () => null, gameOf = (slug) => studio.games.find((g) => g.slug === slug);
@@ -70,7 +70,7 @@ def taken(name):
     return found[0] if found else "throw Error('the page has no %s');" % name
 
 
-PARTS = "\n".join([taken(n) for n in ("keyOf", "waits", "byItself", "goesOn", "spaced", "briefLines", "movesOf", "moves", "stops", "became", "unsent", "onTime", "byRun", "damage")]
+PARTS = "\n".join([taken(n) for n in ("keyOf", "waits", "byItself", "goesOn", "spaced", "briefLines", "movesOf", "moves", "stops", "became", "unsent", "onTime", "byRun", "damage", "longText")]
                   + [SCRIPT.split("\n// ==== questions ====\n")[1].split("\n// ====")[0]]
                   + [taken(n) for n in ("experimentStop", "differs", "experimentCard", "trialStop", "trialCard", "STOPS")])
 
@@ -119,6 +119,16 @@ class TestCards(unittest.TestCase):
             const f = draw(questionStop(studio.waiting[0])).querySelectorAll("details"); say(f.length); say(f.map((d) => d.kids[0].textContent)); say(f[0].kids[1].children.map((k) => [k.tag, k.textContent]));""")
         self.assertEqual((folds, title), (2, ["The rules", "First idea"]))
         self.assertEqual(words, [["p", "<b>One</b>"], ["ul", "two"]])
+
+    def test_the_persons_own_text_of_a_choice_stands_below_its_label_and_a_long_one_behind_a_fold(self):
+        short, inside, cut, whole, sent = self.run_page("""const choose = (text) => ask({ fields: [{ ...FIELDS[0], choices: [{ id: "yours", label: "Your own words", means: "", wish: "W-1", text }, FIELDS[0].choices[1]] }] });
+            choose("<b>One</b>\\n- two"); let c = draw(questionStop(studio.waiting[0])); say(c.querySelectorAll(".own-text").map((k) => k.children.map((x) => [x.tag, x.textContent])));
+            choose("frog ".repeat(100)); c = draw(questionStop(studio.waiting[0])); const text = c.querySelectorAll(".own-text")[0].children[1], more = c.all((k) => (k.dataset.key || "").startsWith("more/"))[0];
+            say(c.querySelectorAll(".choice").map((k) => k.all((x) => x.tag === "button" || x === text).length)); say([text.textContent.length, text.className.includes("clamp")]);
+            more.press(); say([text.className.includes("clamp"), more.textContent, pressed(c)]); press(c, "answer/idea/yours"); press(c, "answer/send"); say(sent[0][1].answers);""")
+        self.assertEqual(short, [[["button", "Your own words"], ["p", "<b>One</b>\n- two"]]])
+        self.assertEqual((inside, cut, whole), ([0, 0], [500, True], [False, "Show less", []]))
+        self.assertEqual(sent, {"idea": {"choice": "yours", "words": ""}})
 
     def test_the_plan_of_an_experiment_says_what_changes_and_a_yes_is_one_click(self):
         rows, sent = self.run_page("""plan("trial"); const c = draw(trialStop(studio.waiting[0])); say(c.querySelectorAll("tr").map((r) => r.children.map((k) => k.textContent)));

@@ -87,9 +87,17 @@ class TestDemoStudio(unittest.TestCase):
         self.assertEqual(asked[2]["show"], ["docs/concept.md", "tickets/T-0011.md"])
         self.assertTrue(all(question.shown_file(game, name) for name in asked[2]["show"]))
         self.assertEqual([(w["project"], w["kind"], w["state"]) for w in wishes],
-                         [("block-drop", "wish", "taken"), ("block-drop", "played", "taken"), ("block-drop", "wish", "waits"),
+                         [("studio", "new-game", "taken"), ("block-drop", "wish", "taken"), ("block-drop", "played", "taken"), ("block-drop", "wish", "waits"),
                           ("studio", "new-game", "waits")])
-        self.assertTrue(all(w["answer"] for w in wishes[:2]))
+        self.assertTrue(all(w["answer"] for w in wishes[:3]))
+
+    def test_the_first_questions_go_onto_the_pages_and_show_the_wish_that_began_the_game(self):
+        self.make()
+        first = list(self.look(question.everything).values())[3]
+        idea, loop = first["fields"][:2]
+        self.assertEqual((idea["into"], loop["into"]), ("docs/concept.md#Hook", "docs/concept.md#Core loop"))
+        self.assertEqual([c["text"] for c in idea["choices"]], [demo_studio.RALLY, ""])
+        self.assertGreater(len(demo_studio.RALLY), question.MOST["label"])
 
     def test_the_page_gets_all_that_the_contract_brings(self):
         """docs/plans/2026-12-31-the-studio-works-by-itself.md, what tools/studio_view.py gives in addition."""
@@ -99,7 +107,7 @@ class TestDemoStudio(unittest.TestCase):
                          [("gate", "block-drop"), ("question", "block-drop"), ("question", "rally"), ("request", "block-drop"),
                           ("trial", "block-drop"), ("experiment", "block-drop")])
         self.assertEqual([len(q["shown"]) for q in got["questions"]], [0, 0, 2, 0])
-        self.assertEqual([w["state"] for w in got["wishes"]], ["waits", "waits", "taken", "taken"])
+        self.assertEqual([w["state"] for w in got["wishes"]], ["waits", "waits", "taken", "taken", "taken"])
         self.assertEqual([bool(g["picture"]) for g in got["games"]], [True, False, False])
         draft = got["game"]["block-drop"]["experiments"]["list"][0]
         self.assertEqual((draft["id"], draft["ready"], len(draft["versions"])), ("E-0004", True, 2))

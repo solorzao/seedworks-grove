@@ -44,6 +44,10 @@ into `now` what stands under it, "" while that is only the template's comment, s
 write them again. `write` puts the answer there: the chosen label and the words. An empty answer changes nothing. An answer that is
 not on its page yet cannot be closed.
 
+A label is short. When a choice stands for a longer text that the person has told the studio already, it names their wish:
+{"id": "yours", "label": "Your own words, as you sent them", "wish": "W-1a2b3c"}. `ask` puts the words of the wish into `text`, sign
+by sign, the page shows them below the label, and `write` puts them on the page in place of the label.
+
 The file for `answer`: {"<field id>": {"choice": "<choice id>", "words": "<their words, unedited>"}}
 
 Every refusal is a line on stderr and exit 1, and writes nothing. Python stdlib only.
@@ -164,10 +168,19 @@ def problems_of(spec, game_dir=None):
         known = []
         for c in choices:
             if not isinstance(c, dict) or not isinstance(c.get("id"), str) or not FIELD_ID.fullmatch(c["id"]) \
-                    or not _is_text(c.get("label"), MOST["label"]) or not _is_text(c.get("means", ""), MOST["means"], empty=True):
-                out.append("%s: each choice is {\"id\", \"label\", \"means\"}, the id a short name of small letters" % name)
-            else:
-                known.append(c["id"])
+                    or not _is_text(c.get("label"), sys.maxsize) or not _is_text(c.get("means", ""), MOST["means"], empty=True):
+                out.append("%s: each choice is {\"id\", \"label\", \"means\"}, the id a short name of small letters, `means` at most %d characters"
+                           % (name, MOST["means"]))
+                continue
+            known.append(c["id"])
+            if len(c["label"]) > MOST["label"]:
+                out.append("%s: the label of the choice %r is %d characters long, and there is room for %d. When it is a text of the person's own, "
+                           "give the choice a short label and name their wish, which holds the whole text: \"wish\": \"W-...\""
+                           % (name, c["id"], len(c["label"]), MOST["label"]))
+            if c.get("wish", "") != "" and not (isinstance(c["wish"], str) and re.fullmatch(r"W-[0-9a-f]{6}", c["wish"])):
+                out.append("%s: 'wish' of the choice %r must be the id of a wish, such as \"W-1a2b3c\"" % (name, c["id"]))
+            if not _is_text(c.get("text", ""), MOST["words"], empty=True) or c.get("text") and not c.get("wish"):
+                out.append("%s: 'text' of the choice %r is only ever taken from the wish that it names" % (name, c["id"]))
         if len(set(known)) != len(known):
             out.append("%s: two of its choices have the same id" % name)
         if field.get("suggest", "") not in ("", *known):
@@ -183,7 +196,7 @@ def _whole(spec):
     """A spec that has no problems, with everything that was left out put in, so that nobody who reads it has to ask what is missing."""
     fields = []
     for f in spec["fields"]:
-        choices = [{"id": c["id"], "label": c["label"], "means": c.get("means", "")} for c in f.get("choices", [])]
+        choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text")}, id=c["id"], label=c["label"]) for c in f.get("choices", [])]
         fields.append({"id": f["id"], "label": f["label"], "help": f.get("help", ""), "must": f.get("must", True), "suggest": f.get("suggest", ""),
                        "choices": choices, "words": f.get("words", "no" if choices else "must"), "into": f.get("into", ""), "now": f.get("now", "")})
     return {"title": spec["title"].strip(), "text": spec.get("text", ""), "fields": fields, "show": list(spec.get("show", [])),
@@ -313,6 +326,20 @@ def _with_now(spec, game_dir):
     return spec
 
 
+def _with_wishes(spec, project):
+    """The whole spec with the person's own text in each choice that names a wish of theirs. Raises Refused."""
+    import wish  # it needs this file itself
+    named = [(f, c) for f in spec["fields"] for c in f["choices"] if c["wish"]]
+    wishes = wish._known() if named else {}
+    for f, c in named:
+        one = wishes.get(c["wish"])
+        if one is None or one["project"] not in (project, "studio"):  # an idea for a new game was told to the studio
+            raise Refused("field %r: %s" % (f["id"], "there is no wish %s" % c["wish"] if one is None else
+                                            "the wish %s is about another game, %s" % (c["wish"], one["project"])))
+        c["text"] = one["text"]
+    return spec
+
+
 # ---------------------------------------------------------------- reading
 
 def read(events):
@@ -402,9 +429,9 @@ def answer_problems(question, answers):
     return out
 
 
-def _chosen(field, one):
-    """The label of the choice in an answer to a field, "" when there is none."""
-    return next((c["label"] for c in field["choices"] if c["id"] == one.get("choice")), "")
+def _chosen(field, one, key="label"):
+    """The label of the choice in an answer to a field, or its text, "" when there is none."""
+    return next((c[key] for c in field["choices"] if c["id"] == one.get("choice")), "")
 
 
 def in_words(question, answers=None):
@@ -469,7 +496,7 @@ def ask(project, spec, game_dir=None):
         if wrong:
             raise Refused("; ".join(wrong))
     with _turn():
-        spec, known = _with_now(_whole(spec), game_dir), _known()
+        spec, known = _with_wishes(_with_now(_whole(spec), game_dir), project), _known()
         wrong = problems_of(spec)
         if wrong:
             raise Refused("; ".join(wrong))
@@ -549,15 +576,20 @@ def _home(slug):
     return fc.studio_root() / folder
 
 
+def _lines(text):
+    return re.sub(r"\r\n?", "\n", text).strip()
+
+
 def _pages_with(question):
     """[(the page's file, its text, its text with the answers)]. Raises Refused when one of them cannot take its answer."""
     home, pages = _home(question["project"]), {}
     for f in question["fields"]:
         one = question["answers"].get(f["id"], {})
-        chosen, words = _chosen(f, one), one.get("words", "").strip()
-        first, _, rest = words.partition("\n")
-        if chosen and first == f["now"].partition("\n")[0] and first in [c["label"] for c in f["choices"]]:
-            words = rest.strip()  # what they chose the last time gives way to what they choose now
+        chosen, words = _chosen(f, one, "text") or _chosen(f, one), _lines(one.get("words", ""))
+        there, now = [_lines(c["text"] or c["label"]) for c in f["choices"]], _lines(f["now"])
+        last = max((t for t in there if (words + "\n").startswith(t + "\n") and (now + "\n").startswith(t + "\n")), key=len, default="")
+        if chosen:
+            words = words[len(last):].strip()  # what they chose the last time gives way to what they choose now
         said = "\n\n".join(t for t in (chosen, words) if t)
         if not f["into"] or not said:
             continue
@@ -608,13 +640,17 @@ def write(qid):
 
 # ---------------------------------------------------------------- the command
 
+def _in_full(head, text):
+    return ["    %s:" % head] + ["    | " + line for line in text.splitlines()] if text.strip() else []
+
+
 def _said(question, answers):
     out = []
     for f in question["fields"]:
         one = answers.get(f["id"], {})
-        out.append("- %s (%s): %s" % (f["label"], f["id"], "choice=%s" % one["choice"] if one.get("choice") else "no choice" if f["choices"] else ""))
-        if one.get("words", "").strip():
-            out += ["    in their own words:"] + ["    | " + line for line in one["words"].splitlines()]
+        out.append("- %s (%s): %s" % (f["label"], f["id"], "choice=%s, %s" % (one["choice"], _chosen(f, one)) if one.get("choice") else
+                                      "no choice" if f["choices"] else ""))
+        out += _in_full("the text of this choice", _chosen(f, one, "text")) + _in_full("in their own words", one.get("words", ""))
     return out
 
 
@@ -623,7 +659,9 @@ def tell(question):
     lines = ["%s  %s  (%s, %s)" % (question["id"], question["title"], question["project"], question["state"])]
     if question["state"] == OPEN:
         lines += [question["text"]] if question["text"] else []
-        lines += ["- %s%s" % (f["label"], " [%s]" % " | ".join(c["label"] for c in f["choices"]) if f["choices"] else "") for f in question["fields"]]
+        for f in question["fields"]:
+            lines.append("- %s%s" % (f["label"], " [%s]" % " | ".join(c["label"] for c in f["choices"]) if f["choices"] else ""))
+            lines += [line for c in f["choices"] for line in _in_full("the text of '%s'" % c["label"], c["text"])]
         other = changed(question)
         if other:
             lines.append("No answer to it counts any more, for this has changed since it was asked: %s. Close it, then ask anew." % ", ".join(other))

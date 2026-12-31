@@ -66,6 +66,14 @@ RUNS = ("working", "resting", "held", "asking", "failed", "silent", "none")
 BASELINE = {"fall_speed": 250, "piece_speed": 1200, "speed_per_row": 60, "top_fall_speed": 700}
 HOSTILE = "<script>document.title='owned'</script><img src=x onerror=\"document.title='owned'\"> \"double\" 'single' & \u202egnp.exe"
 LONG = "Donaudampfschifffahrtsgesellschaft" * 40
+RALLY = """Two people sit at one keyboard and hit a ball back and forth. My daughter and I did that on the kitchen table when it rained.
+
+It should be quick to begin: one key, and the ball is in the air. The longer it goes back and forth, the faster it gets.
+At some point one of us laughs and misses.
+- No points for power, only for staying in.
+- The wall in the middle moves a little, and it is on nobody's side.
+
+It should feel like a rainy afternoon, not like a contest."""
 
 
 def _say_nothing(fn, *args, **kwargs):
@@ -213,21 +221,29 @@ def _questions(game, blocked):
         "then": "Write the answers into the acceptance of %s, then build it." % blocked}, game)
 
 
-def _first_questions(slug):
-    """What a new game begins with: many fields, most of them in the person's own words."""
+def _first_questions(game):
+    """What a new game begins with: the wish that it was made of, and many fields, most of them in the person's own words."""
+    told = wish.make("studio", RALLY, "new-game", "Rally")
+    wish.take(told, "Your game is there. The first questions about it wait for you.")
+    slug, choices = game.name, _choices(("yours", "Your own words, as you sent them", "They stand on the page of your game exactly like this"),
+                                        ("short", "Two people, one ball, and the wall is on nobody's side.", "The same in one sentence"))
+    choices[0]["wish"] = told
     question.ask(slug, {
         "title": "Your game in your own words", "text": "One line for each is enough. Nothing is built before you have said yes to it.",
-        "fields": [{"id": "idea", "label": "What is it, for somebody who has never heard of it?"},
-                   {"id": "loop", "label": "What do you do again and again?", "help": "Three to five steps, each something that you do or see."},
-                   {"id": "end", "label": "How does a round end?", "suggest": "lose", "words": "may",
+        "fields": [{"id": "idea", "label": "What is it, for somebody who has never heard of it?", "suggest": "yours", "words": "may",
+                    "into": "docs/concept.md#Hook", "choices": choices},
+                   {"id": "loop", "label": "What do you do again and again?", "help": "Three to five steps, each something that you do or see.",
+                    "into": "docs/concept.md#Core loop"},
+                   {"id": "end", "label": "How does a round end?", "suggest": "lose", "words": "may", "into": "docs/design.md#Mechanics",
                     "choices": _choices(("lose", "You lose at some point", "The next round is the chance to do better"),
                                         ("win", "You can win", "There is a last thing to reach"), ("time", "The time is up", ""))},
                    {"id": "keys", "label": "What do you play it with?", "suggest": "keys",
                     "choices": _choices(("keys", "Keyboard", ""), ("mouse", "Mouse", ""), ("pad", "Controller", "You need one at hand to try it"))},
-                   {"id": "size", "label": "How much time may it take until you can play it all?", "words": "must"},
+                   {"id": "size", "label": "How much time may it take until you can play it all?", "words": "must", "into": "docs/concept.md#Scope"},
                    {"id": "not", "label": "What will it not have?", "must": False, "words": "may"},
-                   {"id": "stop", "label": "By what do you notice that it is no fun?", "help": "Then we stop, and nobody is angry."}],
-        "about": [slug + " concept"], "then": "Write each answer under its heading in the documents of the game, then ask for the gate."})
+                   {"id": "stop", "label": "By what do you notice that it is no fun?", "help": "Then we stop, and nobody is angry.",
+                    "into": "docs/kill-criteria.md#Fun test"}],
+        "about": [slug + " concept"], "then": "python tools/question.py write puts them on the pages of the game. Then ask for the gate."}, game)
 
 
 def _wishes():
@@ -377,15 +393,16 @@ def _hostile(root):
                      [("current", -4.5, 0), ("a", 123456789.123, 0)], shortlist=["a"]))
     _event("gate.requested", HOSTILE, slug, "producer", control="C19", status="waiting", data={"gate": "concept"})
     _event("note", HOSTILE + LONG, slug, "designer")
+    told = [wish.make(slug, LONG), wish.make(slug, HOSTILE + "\n" + LONG, "new-game", LONG[:80])]
     choices = _choices(("a", HOSTILE, HOSTILE), ("b", LONG[:300], LONG[:300]))
+    choices[1]["wish"] = told[1]
     fields = [{"id": "one", "label": HOSTILE, "help": HOSTILE + LONG[:800], "choices": choices, "suggest": "a", "words": "may"},
               {"id": "two", "label": LONG[:300]}]
     for title in (HOSTILE, LONG[:200]):
         qid = question.ask(slug, {"title": title, "text": HOSTILE + "\n## " + HOSTILE + "\n- " + LONG, "fields": fields, "then": HOSTILE})
     question.answer(qid, {"one": {"choice": "a", "words": HOSTILE}, "two": {"words": LONG}})
     question.close(qid, HOSTILE)
-    wish.take(wish.make(slug, LONG), HOSTILE)
-    wish.make(slug, HOSTILE + "\n" + LONG, "new-game", LONG[:80])
+    wish.take(told[0], HOSTILE)
     return game
 
 
@@ -427,8 +444,7 @@ def make(out, empty=False, hostile=False, now=None, run="working"):
             (root / "catalog").mkdir()
             shutil.copyfile(REPO / "catalog" / "game-map.json", root / "catalog" / "game-map.json")
             _block_drop(root)
-            _game(root, "rally", "Rally")
-            _first_questions("rally")
+            _first_questions(_game(root, "rally", "Rally"))
             _lantern_maze(root)
             if hostile:
                 _hostile(root)
