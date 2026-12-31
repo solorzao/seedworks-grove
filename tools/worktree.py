@@ -2059,6 +2059,7 @@ def verify(place, tid):
     with checks_of(place, tid, otherwise):
         with _saving(place, tid):
             copy, tip, _ = _to_say_yes_to(place, tid, otherwise)
+            back = _sent_back(place, tid)
         godot, by = _godot_is_here(otherwise), checked_with(copy)  # what changes from here on is not what the yes went by
         print("Checking %s as it is saved (%s), %s." % (tid, tip[:7], _where(godot)), flush=True)
         checks = check(place, copy, tip, godot, otherwise, ": not all checks pass on what is saved (%s). When the fault is in a test or in "
@@ -2066,6 +2067,8 @@ def verify(place, tid):
                        "these lines:  python tools/ticket.py move --project-dir %s %s building" % (tip[:7], place.shown, tid))
         with _saving(place, tid):
             copy, now, own = _to_say_yes_to(place, tid, otherwise)
+            if _sent_back(place, tid) != back:  # and handed over again since: that takes a yes back, also this one
+                raise Stop("%s: it was sent back while the checks ran. Look at why, and run this again." % otherwise)
             if now != tip:
                 raise Stop("%s: something was saved in its copy while the checks ran (%s). Look at that, and run this again." % (otherwise, now[:7]))
             told_left_out(place, copy)
@@ -2078,6 +2081,12 @@ def verify(place, tid):
         print("The game was not started in Godot, for there is none on this computer.")
     print("Next:  %s" % command(place, "land", tid))
     return 0
+
+
+def _sent_back(place, tid):
+    """How often the ticket was sent back to be built, by the log."""
+    return sum(event.get("ticket") == tid and event.get("type") == "ticket.moved" and data_of(event).get("to") not in MAY_LAND
+               for event in kept_events(place))
 
 
 def _saving(place, tid):
@@ -2357,8 +2366,8 @@ def check(place, copy, commit, godot, otherwise, red, before=None):
     text = ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n").strip()
     print(text, flush=True)
     if text.split("\n")[-1].startswith("RESULT: INCOMPLETE"):  # nothing is red, so to send the ticket back would lead in a circle
-        raise Stop("%s: not every check ran, and the lines above say what this computer lacks. No builder can mend that. Leave the ticket in its "
-                   "stage, and put these lines into your answer." % otherwise)
+        raise Stop("%s: not all checks pass, for some did not run. The lines above say what this computer lacks. No builder can mend "
+                   "that. Leave the ticket in its stage, and put these lines into your answer." % otherwise)
     if ran.returncode != 0 or text.split("\n")[-1] != "RESULT: PASS":
         raise Stop(otherwise + red)
     return dict(before or {}, **{m[1]: m[2].strip() for m in re.finditer(r"^(C\d+)\s.*?\sPASS\s+(.*)$", text, re.M)})
