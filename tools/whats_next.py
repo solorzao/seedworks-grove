@@ -396,11 +396,13 @@ def _next(view, asked, slug, title, state, folder):
     blocked, over = [t for t in state["tickets"]["list"] if t["stage"] == "blocked"], studio_view.over(state)
     blocked = [t["id"] for t in blocked if not t["given_up"] and not {t["request_ref"], t["experiment_ref"]} & over]
     waits = {r["id"]: r["waits_for"] for r in state["requests"]["list"] if r["waits_for"]}  # nothing on the list brings about what they wait for
-    left = blocked + [*waits] + [r["id"] for r in rows if r["state"] in (map_schema.DECIDE_LATER, *UNSETTLED)]
+    played = [t["id"] for t in state["tickets"]["list"] if t["kind"] == "playtest" and t["stage"] not in ("done", "blocked")]
+    left = blocked + played + [*waits] + [r["id"] for r in rows if r["state"] in (map_schema.DECIDE_LATER, *UNSETTLED)]
+    lie = ["They have put off %s, which cannot go on: ask about it too." % _listed(blocked)] if blocked else []
+    lie += ["They were not content with %s, and nothing is under way for it: ask whether it is good enough now." % _listed(played)] if played else []
+    lie += ["Their wish %s waits for %s and comes no sooner: ask about it too." % (i, _listed(of)) for i, of in waits.items()]
     how = "This holds it back: %s. Mend it. What only the person can say:" % "; ".join(_short(p, 300) for p in wrong[:3]) if wrong else \
-        (" ".join((["They have put off %s, which cannot go on: ask about it too." % _listed(blocked)] if blocked else []) + [
-            "Their wish %s waits for %s and comes no sooner: ask about it too." % (i, _listed(of)) for i, of in waits.items()])
-         or "Nothing is open in it, and nothing waits.") + " python tools/game_map.py show --project-dir %s says how far it is. Then" % (
+        (" ".join(lie) or "Nothing is open in it, and nothing waits.") + " python tools/game_map.py show --project-dir %s says how far it is. Then" % (
             fc.typed(folder, fc.TOOLS_DIR.parent) if folder else slug)
     return [_item("next", slug, title, ["next"], "Find out what holds your game back" if wrong else "Ask you how your game goes on",
                   "%s %s" % (how, _ask(slug, ["next", *left])))]

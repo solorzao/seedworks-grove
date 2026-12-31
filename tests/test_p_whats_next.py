@@ -502,6 +502,25 @@ class TicketTests(NextBase):
         self.put(rid, dict(self.read(rid), waits_for=["T-0001"]))
         self.assertNotIn("It waited for", self.one("request")["how"])
 
+    def test_what_was_not_good_enough_is_not_forgotten_after_a_no_to_what_was_to_mend_it(self):
+        """The list said that nothing was open, and the ticket kept its part and its stage open for ever."""
+        self.slice()
+        self.mark("slice")
+        self.mark("slice", done=False, only=["controls"])
+        self.ticket("T-0001", "done", part="controls")
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.ticket("T-0002", "backlog", kind="playtest", part="controls")
+        self.assertIn("play demo T-0002", self.now())
+        self.settle("demo T-0002", "demo controls")
+        rid = self.new()
+        self.fill(rid, part="controls")
+        self.assertEqual(self.cli("reject", "--project-dir", str(self.game), rid)[0], 0)
+        self.assertEqual(self.now(), ["next demo next"])
+        how = self.one("next")["how"]
+        self.assertIn("They were not content with T-0002", how)
+        self.assertIn('"demo T-0002"', how)
+        self.assertNotIn("Nothing is open", how)
+
     def test_a_wish_that_waits_for_a_playing_does_not_hold_it_back(self):
         """Each waited for the other after a first \"not yet\"."""
         self.slice()
