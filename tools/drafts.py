@@ -29,7 +29,7 @@ import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import factory_common  # noqa: E402,F401  (it takes the `--as <role>` that a hook puts into an agent's command)
+import factory_common  # noqa: E402  (it takes the `--as <role>` that a hook puts into an agent's command)
 
 FOLDER = "docs/drafts"
 NAME = re.compile(r"[a-z]{1,2}")
@@ -245,6 +245,9 @@ def main(argv=None):
         made, wrong = None, [str(e)]
     if made:
         print("Saved: %s (%s)" % (made, "from the left; Godot draws no words, and a browser does"))
+        if not (Path(args.game_dir) / "Assets/Game/Art.cs").is_file() and factory_common.current_role() == "human":
+            print("This game began before it could draw such pictures. Before the first ticket that uses one gets its copy: python tools/new_game.py art %s"
+                  % factory_common.typed(args.game_dir))
     for one in wrong:
         print("PROBLEM: %s" % one, file=sys.stderr)
     return 1 if wrong else 0

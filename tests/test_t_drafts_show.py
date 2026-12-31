@@ -1,6 +1,7 @@
 """Tests for `tools/drafts.py show`: which pictures it takes, what it says of them, and that Godot draws them beside each other (C7)."""
 import contextlib
 import io
+import os
 import struct
 import subprocess
 import sys
@@ -56,6 +57,15 @@ class ShowTests(DraftsBase):
         self.assertEqual((self.game / ".studio" / "drafts.png").read_bytes(), b"png")
         self.show("b")
         self.assertEqual(self.drawn, ["b.svg"])
+
+    def test_a_game_from_before_is_told_what_it_lacks_to_draw_them(self):
+        self.draw("a")
+        self.assertIn("python tools/new_game.py art %s" % self.game, self.show()[1])
+        with mock.patch.dict(os.environ, {"STUDIO_ROLE": "designer"}):  # not its to do
+            self.assertNotIn("new_game.py", self.show()[1])
+        (self.game / "Assets" / "Game").mkdir(parents=True)
+        (self.game / "Assets" / "Game" / "Art.cs").write_text("// it can", encoding="utf-8")
+        self.assertNotIn("new_game.py", self.show()[1])
 
     def test_what_may_not_be_shown_is_named_and_not_drawn(self):
         self.draw("a")
