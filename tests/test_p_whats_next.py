@@ -254,6 +254,8 @@ class TicketTests(NextBase):
         self.assertNotIn("blocked demo T-0002", self.now())
         self.ticket("T-0001", "blocked", request=rid, given_up=True)
         self.assertIn("blocked demo T-0002", self.now())
+        self.settle("demo T-0002")
+        self.assertNotIn("blocked demo T-0002", self.now())  # "not now": the same question does not come back at once
         self.ticket("T-0002", "blocked", request=rid, given_up=True, kind="playtest")
         self.assertNotIn("blocked demo T-0002", self.now())
 

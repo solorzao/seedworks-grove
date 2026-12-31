@@ -168,6 +168,10 @@ def _of_game(view, asked, slug, title, state, folder):
     def newest(*kinds):
         return max((n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] in kinds), default="")
 
+    played = {t["id"] for t in tickets["list"] if t["kind"] == "playtest"}  # to have played is nothing new to play
+    fresh = max(newest("experiment.applied"), max((n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] == "ticket." + "done"
+                                                   and n["id"] not in played), default=""))
+
     for name in free(*_bundles(folder, slug)):
         add("bug", [name], "Look into the fault that you reported while playing", "The skill bug with %s/bugs/%s" % (place, name))
 
@@ -206,7 +210,8 @@ def _of_game(view, asked, slug, title, state, folder):
         if t["stage"] == "blocked" and not aside(t) and not unread(t["request_ref"], requests) and not unread(t["experiment_ref"], experiments):
             add("blocked", [t["id"]], "Ask you about %s, which cannot go on" % _named([t]),
                 'git log -1 --grep "^%s: %s is blocked" says why. Then %s' % (slug, t["id"], _ask(slug, [t["id"]])))
-        elif t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and not aside(t) and _nothing_to_play(t, sound, aside):
+        elif t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and not aside(t) and said(t["id"]) <= fresh \
+                and _nothing_to_play(t, sound, aside):
             add("blocked", [t["id"]], "Ask you about %s, for what was to be played was given up" % _named([t]),
                 "Nothing is left of it to play. Whether this is given up too: %s" % _ask(slug, [t["id"]]))
 
@@ -242,10 +247,6 @@ def _of_game(view, asked, slug, title, state, folder):
                 "The skill refine-request with %s %s" % (place, r["id"]))
 
     # ---- what the person plays
-    played = {t["id"] for t in tickets["list"] if t["kind"] == "playtest"}  # to have played is nothing new to play
-    fresh = max(newest("experiment.applied"), max((n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] == "ticket." + "done"
-                                                   and n["id"] not in played), default=""))
-
     def new_since(i):
         """Is there something new in the game since the person has answered about this?"""
         return said(i) <= fresh
