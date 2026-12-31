@@ -2542,10 +2542,12 @@ function form(key, fields, waiting) {
   })), el("p", "small num", took, count), " slim") };
 }
 const questionOf = (id) => (studio.questions || []).find((q) => q.id === id);
+/* The name of the game stands beside the title wherever a question is shown. So a title that begins with it says it once. */
+const titleOf = (q) => { const name = (gameOf(q.project) || { title: "" }).title + ": "; return capital(name.length > 2 && q.title.startsWith(name) ? q.title.slice(name.length) : q.title); };
 /* What the studio wants to know. It goes on with something else meanwhile. */
 function questionStop(w) {
   const q = questionOf(w.id), text = briefLines(q.text).find((l) => l.trim() && !l.startsWith("#")) || "";
-  return { key: keyOf(w), w, icon: "i-ask", kind: "Question", game: w.game === "studio" ? "" : w.title, slug: w.game, title: q.title, text, go: q.changed ? "Look" : "Answer", shows: [w, q, whatGame(w.game)], card: questionCard };
+  return { key: keyOf(w), w, icon: "i-ask", kind: "Question", game: w.game === "studio" ? "" : w.title, slug: w.game, title: titleOf(q), text, go: q.changed ? "Look" : "Answer", shows: [w, q, whatGame(w.game)], card: questionCard };
 }
 /* Words that were typed for a question which had to be asked anew stand in the new one. A choice does not: it was made after other texts. */
 function carryOver(q, key) {
@@ -2586,7 +2588,7 @@ function remember() {
 function settledLine(p) {
   if (!p.question) return p;
   const q = answered().find((x) => x.id === p.question);
-  return q && { head: "You answered: " + q.title, game: q.project === "studio" ? "The studio" : (gameOf(q.project) || { title: q.project }).title, ts: q.answered,
+  return q && { head: "You answered: " + titleOf(q), game: q.project === "studio" ? "The studio" : (gameOf(q.project) || { title: q.project }).title, ts: q.answered,
     about: q.said.map(([label, words]) => q.said.length > 1 ? label.replace(/([^?:])$/, "$1:") + " " + words : words).join("; ").replace(/([.?!]);/g, "$1"), outcome: q.outcome };
 }
 // ==== the path: what waits for the person, from every game, always in the same order ====
