@@ -187,7 +187,7 @@ python tools/checks.py <game> [--controls C7,C8,C9,C25,C27,C28] [--godot] [--all
 
 Without `--controls` all of them run: C7 static gate, C8 boot smoke, C9 determinism, C25 request
 contract, C27 experiment contract, C28 map contract. Only with `--godot` does C8 also start the game in Godot,
-without a window. Without Godot on this computer C8 is skipped.
+without a window, also when a test of the rules is red. Without Godot on this computer C8 is skipped.
 
 The last line is `RESULT: PASS`, `RESULT: INCOMPLETE (skipped: ...)` or `RESULT: FAIL (...)`. Only the first
 one ends with exit code 0. `--allow-skips` lets an incomplete run end with 0 too; the line still says

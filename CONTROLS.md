@@ -123,7 +123,9 @@ somebody who sets out to deceive.
   as the rules they test. C7 knows the usual ways to bend that program, not every way.
 - **C8** starts Godot only with `--godot`. Without that option the run looks at the rules alone and can still end in
   PASS. Its line then says `not started in Godot`. With the option, and without Godot on this computer, the run ends in
-  INCOMPLETE. C8 finds nearly all code that makes Godot's names; the head of `tools/godot_names.py` says what it
+  INCOMPLETE. A red test of the rules does not keep Godot from starting: the check fails, and its line says both. Nobody
+  sees a colour without a window, so the line also counts the tests of the boot test that `leave out what only a window
+  shows`. C8 finds nearly all code that makes Godot's names; the head of `tools/godot_names.py` says what it
   cannot see.
 - **C14** counts calls, not money or time, also those that failed or were refused. It stops the builder and nobody
   else. The count lies on this machine: on another one it begins at 0. After the limit ten calls more go through, for
