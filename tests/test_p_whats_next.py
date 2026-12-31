@@ -616,6 +616,16 @@ class TicketTests(NextBase):
         self.settle("demo E-0001", "demo E-0002", "demo E-0003")
         self.assertEqual(named(), [])
 
+    def test_an_experiment_that_fits_no_more_and_the_wish_it_was_opened_for_are_one_question(self):
+        rid = self.new()
+        exp = self.experiment("E-0001", "draft", request_ref=rid)
+        self.tuning(exp, paddle_speed=800)
+        how = self.one("experiment")["how"]
+        self.assertIn('"about": ["demo E-0001", "demo %s"]' % rid, how)
+        self.assertIn("what becomes of %s then" % rid, how)
+        self.put(rid, dict(self.read(rid), status="rejected"))
+        self.assertNotIn(rid, self.one("experiment")["how"])
+
     def test_a_run_that_was_cut_off_before_its_versions_were_chosen_goes_on(self):
         """The page can offer nothing to play or to pick then, and says that the studio has still to choose."""
         self.experiment("E-0001", "ran", shortlist=[])

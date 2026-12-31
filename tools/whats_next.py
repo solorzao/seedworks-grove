@@ -264,11 +264,13 @@ def _of_game(view, asked, slug, title, state, folder):
         no = x.get("refused") or {"why": "", "ts": ""}
         if x["changed"] and not x["applied"]:  # no yes and no pick counts any more, and only the person can give it up
             if (status in ("draft", "approved", "ran") or picked and not (on and aside(on))) and said(x["id"]) <= max(other_values, no["ts"]):
+                of = [r["id"] for r in requests["list"] if r["id"] == x["request_ref"] and r["status"] == "draft"]
                 add("experiment" if status == "draft" else "pick" if picked else "try", [x["id"]],
                     'Ask you what becomes of the experiment "%s", which does not fit your game any more' % asks,
                     "The game's values have changed since it was opened, so it can go on no more: only a new one can. Say so, and %s. "
-                    "When they give it up: python tools/experiment.py abandon --project-dir %s %s --reason ' <their words>' --answer <Q-id>"
-                    % (_ask(slug, [i for i in (x["id"], x["ticket"]) if i]), place, x["id"]))
+                    "When they give it up: python tools/experiment.py abandon --project-dir %s %s --reason ' <their words>' --answer <Q-id>%s"
+                    % (_ask(slug, [i for i in (x["id"], x["ticket"], *of) if i]), place, x["id"],
+                       ". The same question says what becomes of %s then, the wish that it was opened for: nobody asks about that once more" % of[0] if of else ""))
         elif draft and no["ts"]:
             add("experiment", [x["id"]], 'Mend the plan of the experiment "%s", which your game did not take' % asks,
                 "At their yes: %s. Mend the plan, or what is broken in the game. Then python tools/experiment.py check --project-dir %s %s "
