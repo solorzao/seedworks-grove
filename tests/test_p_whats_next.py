@@ -301,6 +301,22 @@ class TicketTests(NextBase):
         self.at_work()
         self.assertEqual(self.now()[0], "carry-on demo T-0002")
 
+    def test_an_agent_that_has_just_begun_leaves_no_ticket_alone_though_it_has_not_named_it_yet(self):
+        self.ticket("T-0001", "review")
+        self.emit("agent.started", actor="reviewer", data={"agent_id": "a2", "session_id": "s"})
+        self.assertNotIn("carry-on demo T-0001", self.now())
+        with mock.patch.object(whats_next, "BEGINS", 0):
+            self.assertIn("carry-on demo T-0001", self.now())
+
+    def test_what_the_tech_lead_has_moved_is_built_when_it_is_through_with_all_of_them(self):
+        for tid in ("T-0001", "T-0002"):
+            self.ticket(tid, "ready")
+        self.at_work("tech-lead", tid="T-0003")
+        self.emit("ticket.moved", ticket="T-0002", data={"from": "backlog", "to": "ready"})
+        self.assertIn("build demo T-0001", self.now())
+        self.emit("agent.stopped", actor="tech-lead", data={"agent_id": "a1", "session_id": "s"})
+        self.assertIn("build demo T-0001 T-0002", self.now())
+
     def test_an_agent_that_was_cut_off_holds_no_ticket(self):
         self.ticket("T-0001", "building")
         view = self.view()
@@ -324,11 +340,8 @@ class TicketTests(NextBase):
         self.assertIn("one of them alone", self.one("sort")["how"])
         self.ticket("T-0001", "ready")
         self.assertEqual(self.now()[:2], ["build demo T-0001", "sort demo T-0002"])
-        self.assertNotIn("has ended", self.one("build")["how"])
         self.ticket("T-0003", "backlog")
         self.assertNotIn("alone", self.one("sort")["how"])
-        self.at_work("tech-lead", "T-0002")
-        self.assertIn("once it has ended and you have committed", self.one("build")["how"])
 
     def test_a_ticket_in_a_damaged_file_is_nobodys_to_build(self):
         self.ticket("T-0001", "ready")
@@ -370,6 +383,26 @@ class TicketTests(NextBase):
         self.ticket("T-0003", "done")
         self.emit("ticket.moved", ticket="T-0003", data={"from": "qa", "to": "done"})
         self.assertIn("play demo T-0002", self.now())
+
+    def test_what_was_not_good_enough_is_played_again_when_it_was_mended_and_not_after_something_else(self):
+        self.ticket("T-0001", "done", part="controls")
+        self.ticket("T-0002", "ready", title="Is it fun", kind="playtest", part="controls")
+        self.settle("demo T-0002")  # "not yet"
+        self.ticket("T-0003", "ready", part="controls")  # what they want changed
+        self.ticket("T-0004", "done", part="one-round")
+        self.emit("ticket.moved", ticket="T-0004", data={"from": "qa", "to": "done"})
+        self.assertNotIn("play demo T-0002", self.now())
+        self.ticket("T-0003", "done", part="controls")
+        self.emit("ticket.moved", ticket="T-0003", data={"from": "qa", "to": "done"})
+        self.assertIn("play demo T-0002", self.now())
+
+    def test_a_part_is_asked_about_in_the_same_form_as_its_last_ticket_to_play(self):
+        self.mark("slice", done=False, only=["controls", "one-round"])
+        self.ticket("T-0001", "done", part="controls")
+        self.ticket("T-0002", "ready", title="Is it fun", kind="playtest", part="controls")
+        self.assertIn('"about": ["demo T-0002", "demo controls"]', self.one("play")["how"])
+        self.ticket("T-0003", "ready", part="controls", request="R-0009")
+        self.assertIn('"about": ["demo T-0002"]', self.one("play")["how"])
 
     def test_a_draft_of_a_request_is_finished_and_one_that_is_ready_waits_for_the_person(self):
         rid = self.new()
@@ -540,6 +573,26 @@ class StageTests(NextBase):
         self.ticket("T-0001", "blocked", part="controls", given_up=True)
         self.emit("ticket.moved", ticket="T-0001", data={"to": "blocked", "given_up": True})
         self.assertIn("They said no to T-0001", self.one("start")["how"])
+
+    def test_a_note_that_came_with_a_yes_is_named_where_the_next_stage_begins(self):
+        self.mark("concept")
+        self.gate("concept", "approve", note="Only one river, please.")
+        self.assertIn('"Only one river, please."', self.one("plan")["how"])
+        self.settle("demo plan")
+        self.mark("slice", needed="later")
+        self.mark("slice", done=False, only=["controls"])
+        self.assertEqual(["Only one river" in self.one(kind)["how"] for kind in ("parts", "start")], [True, False])
+        self.settle("demo slice")
+        self.assertIn("Only one river", self.one("start")["how"])
+        self.gate("slice", "approve")
+        self.assertNotIn("before they said", self.one("parts")["how"])
+
+    def test_what_the_game_has_already_is_asked_about_in_the_same_form_as_what_is_to_be_begun(self):
+        """That each river is faster was in the first version. It took a card of its own, in front of six requests that waited."""
+        self.slice()
+        self.mark("slice")
+        self.mark("slice", done=False, only=["controls"])
+        self.assertIn("the same form asks whether it is done like this", self.one("start")["how"])
 
     def test_a_part_of_an_earlier_stage_that_they_want_after_all_is_begun(self):
         self.slice()
@@ -863,24 +916,24 @@ class BellTests(RunBase):
         self.run_is(helpers=0, rung={})
         self.assertEqual(self.bell()[1], 0)
 
-    def test_a_ticket_that_an_agent_is_making_ready_does_not_ring(self):
+    def test_a_ticket_that_the_tech_lead_is_making_ready_does_not_ring(self):
         """One conversation was woken five times in 34 seconds, for tickets that its own agent was going through. But one that lies ready when
-        that agent is gone, also without a word, must not be forgotten."""
+        that agent is gone must not be forgotten."""
         self.gate("concept", "approve")
         self.settle_plan()
         self.mark("slice", needed="no")
+        os.environ.pop("CLAUDE_CODE_SESSION_ID")
+        self.emit("agent.started", actor="tech-lead", data={"agent_id": "a1", "session_id": ME})
         self.ticket("T-0001", "ready")
-        self.run_is(helpers=1, left=[], at=ago(minutes=50))
+        self.emit("ticket.moved", ticket="T-0001", data={"from": "backlog", "to": "ready"})
+        os.environ["CLAUDE_CODE_SESSION_ID"] = ME
+        self.run_is(helpers=1, left=[])
         self.assertEqual(self.bell(minutes=1)[1], 60)
         self.assertFalse(running.read().get("rung"), "it would ring later then")
-        self.run_is(at=ago(minutes=61))
-        self.assertEqual(self.bell()[1], 0)
-        self.run_is(helpers=0, at=ago(), rung={})
-        self.assertEqual(self.bell()[1], 0)
-        self.run_is(helpers=1, rung={})
-        self.ticket("T-0002", "building")
+        self.emit("agent.stopped", actor="tech-lead", data={"agent_id": "a1", "session_id": ME})
+        self.run_is(helpers=0)
         said, after = self.bell()
-        self.assertEqual((after, "carry-on (demo)" in said, "build (demo)" in said), (0, True, True))
+        self.assertEqual((after, "build (demo)" in said), (0, True))
 
     def settle_plan(self):
         os.environ.pop("CLAUDE_CODE_SESSION_ID")

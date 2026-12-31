@@ -2219,10 +2219,11 @@ const COST = { none: "no extra work for the computer", low: "a little extra work
 const requestOf = (slug, id) => { const s = stateOf(slug); return s ? s.requests.list.find((x) => x.id === id) : undefined; };
 /* The parts of a request, as they stand on a card and in the panel. */
 function requestParts(slug, r) {
+  const cost = r.choice.cost ? wordsFor(COST, r.choice.cost, r.choice.cost) : "";
   return {
     goal: r.goal ? part("What it should give you", el("p", "f", r.goal)) : null,
-    choice: r.choice.technique ? part("What was chosen", el("p", "f", el("b", "", own(r.choice.name || r.choice.engine_name || r.choice.technique)), r.choice.cost ? " (" + wordsFor(COST, r.choice.cost, r.choice.cost) + ")" : ""), el("p", "f", r.choice.reason),
-      r.choice.name ? el("p", "soft small f", "In Godot: ", own(r.choice.engine_name)) : null) : null,
+    choice: r.choice.technique ? part("What was chosen", r.choice.name ? el("p", "f", el("b", "", own(r.choice.name)), cost && " (" + cost + ")") : null, el("p", "f", r.choice.reason),
+      r.choice.name || !cost ? null : el("p", "f", capital(cost) + "."), r.choice.engine_name ? el("p", "soft small f", "In Godot: ", own(r.choice.engine_name)) : null) : null,
     ruled: r.ruled_out.length ? part("What was ruled out", el("ul", "plain", r.ruled_out.map((x) => el("li", "f", el("b", "", own(x.name || x.technique)), ": ", own(x.reason))))) : null,
     done: r.done_when.length ? part("It is done when", el("ul", "plain", r.done_when.map((x) => el("li", "f", x.outcome, el("div", "soft small", "How we know: " + wordsFor(CHECKED, x.check, x.check) + ". " + x.evidence))))) : null,
     answers: r.answers.length ? part("What you answered", el("dl", "", r.answers.map((x) => el("div", "f", el("dt", "", x.question), el("dd", "", x.answer))))) : null,
@@ -2262,16 +2263,16 @@ const replaces = (r, draft) => r.supersedes && r.status !== "rejected" && (draft
 const change = (slug, id) => byRun(() => byItself() ? el("p", "", "Say it in your own words under \u201cTell the studio\u201d, and leave this open meanwhile.") : command("/request " + id, pasteIt() + " " + nameIt(slug)));
 function requestStop(w) {
   const r = requestOf(w.game, w.id);
-  return { key: keyOf(w), w, icon: "i-note", kind: "Request " + w.id, id: w.id, game: w.title, slug: w.game, title: "Shall this be built?", text: "\u201c" + w.text + "\u201d", go: "Read it", shows: [w, r, whatGame(w.game)], card: requestCard };
+  return { key: keyOf(w), w, icon: "i-note", kind: "Request " + w.id, id: w.id, game: w.title, slug: w.game, title: "Shall this be built?", text: w.text, go: "Read it", shows: [w, r, whatGame(w.game)], card: requestCard };
 }
 function requestCard({ w, shows }) {
   const slug = w.game, r = requestOf(slug, w.id), s = stateOf(slug), about = s.map.rows.find((x) => x.id === r.part), p = requestParts(slug, r);
   const compared = r.topic !== "uncatalogued";  // only a choice out of the catalog is held to the game's facts (tools/request_schema.py)
   const find = () => { const now = waits("request", slug, w.id); return now && requestStop(now).shows; }, shown = JSON.stringify(shows);
   return [
-    band(requestStop(w), w.ts ? () => "written " + atTime(w.ts) : "", el("div", "sub", longText("p", "", r.ask, "ask/now/" + r.id, "\u201c", "\u201d")), about ? el("p", "about small", "For the part: " + about.title) : null),
+    band(requestStop(w), w.ts ? () => "written " + atTime(w.ts) : "", el("div", "sub", longText("p", "", r.goal, "goal/now/" + r.id)), about ? el("p", "about small", "For the part: " + about.title) : null),
     el("div", "now-body",
-      el("div", "col", p.goal, p.choice, p.ruled, p.answers),
+      el("div", "col", part("What you said", longText("p", "", r.ask, "ask/now/" + r.id, "\u201c", "\u201d")), p.choice, p.ruled, p.answers),
       el("div", "col",
         seenBox("Checked", "", [tick(true, "Nothing is missing from it"), compared ? tick(true, "The choice fits how this game is set up") : null],
           [compared ? null : tick(null, "Whether the choice fits how this game is set up", el("small", "", "The studio has no list of choices for this yet, so no tool has compared it.")), tick(null, "Nobody has built or tried it yet"), tick(null, el("b", "", "Whether you want it."), " Only you can say that.")]),
@@ -2907,13 +2908,16 @@ function ending(list) {
 }
 section("waiting", () => {
   const list = stops(), b = gone(), stays = away(), unsaved = onPath().length || just || stays || byItself() ? 0 : studio.studio.unsaved, out = unsaved && studio.studio.taken_out, end = ending(list);
-  return list.length || just || stays || past.length || unsaved || end ? { list, open, stays, gone: b && [b, headOf(b), unsent(drawnLine(open), b)], just: just && [just.title, sizeOf(gameOf(just.stop.slug))], all: opened.has("waiting"), past: past.map(settledLine), playing: studio.playing, run: byItself(), unsaved, out, end } : null;
+  return list.length || just || stays || past.length || unsaved || end ? { list, open, stays, gone: b && [b, headOf(b), unsent(drawnLine(open), b)], just: just && [just.title, sizeOf(gameOf(just.stop.slug))], all: opened.has("waiting"), past: past.map(settledLine), told: opened.has("past"), playing: studio.playing, run: byItself(), unsaved, out, end } : null;
 }, (d) => {
   const list = stops(), b = gone(), items = onPath().length, some = list.filter((s, i) => s.w ? i < 6 : s.key === "mend" || list.slice(items, i).length < 3), hidden = list.filter((s) => !some.includes(s) && (just || s.key !== open));
   const lines = list.map((s, i) => s.key === open && !just ? openLine(s, i + 1) : d.all || some.includes(s) ? foldLine(s, i + 1) : null), unsaved = unsavedWords(d.unsaved, d.out, "path");
   if (just) lines.splice(just.at, 0, doneLine(items > 0));
   else if (d.stays) { const card = onTime(drawnLine(open)); lines.splice(held.at, 0, b ? aside(card, b, items > 0) : card); }
-  put(trail, [...d.past.map((p, i) => p && line("past/" + i, "past", p.head + when(p.ts) + (p.outcome || ""), icon("i-check", 24), longText("p", "", p.about, "past/" + i, [el("b", "", p.head.replace(/([^.!?])$/, "$1.")), " ", own(short(p.game)), when(p.ts) ? ", " + when(p.ts) : "", p.about ? ". " : ""]),
+  const older = items ? d.past.filter(Boolean).length - 1 : 0, last = d.past.findLastIndex(Boolean);  // what waits must be seen without scrolling, so of what was settled only the newest stands above it
+  put(trail, [older > 0 ? line("past", "more", String(d.told) + older, icon("i-dots", 24), button("link", "all/past", () => { d.told ? opened.delete("past") : opened.add("past"); redraw("waiting"); },
+      d.told ? "Show only the last thing that you decided" : "Show " + (older > 1 ? older + " earlier decisions" : "an earlier decision"))) : null,
+    ...d.past.map((p, i) => p && (older < 1 || d.told || i === last) && line("past/" + i, "past", p.head + when(p.ts) + (p.outcome || ""), icon("i-check", 24), longText("p", "", p.about, "past/" + i, [el("b", "", p.head.replace(/([^.!?])$/, "$1.")), " ", own(short(p.game)), when(p.ts) ? ", " + when(p.ts) : "", p.about ? ". " : ""]),
     p.outcome ? el("p", "f", el("b", "", "What became of it:"), " ", own(p.outcome)) : null)), ...lines,
     hidden.length ? line("more", "more", String(d.all) + list.length, icon("i-dots", 24), button("link", "all/waiting", (e) => {
       d.all ? opened.delete("waiting") : opened.add("waiting");

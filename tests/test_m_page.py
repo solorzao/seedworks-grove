@@ -349,6 +349,13 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(sorted(steps, key=follow.index), steps)
         self.assertEqual(self.page.count('classList.remove("moved")'), 1)  # a second after the hand is back, and not before
 
+    def test_what_waits_is_seen_without_scrolling_past_what_was_decided(self):
+        """After four answers the page said that one thing waits, and showed nothing but the four answers in the whole window."""
+        path = self.section("waiting")
+        self.assertIn("older = items ? d.past.filter(Boolean).length - 1 : 0", path)
+        self.assertIn("p && (older < 1 || d.told || i === last) && line(", path)
+        self.assertIn('told: opened.has("past")', path)  # else the button would change nothing: a section is drawn when what it shows has changed
+
     def test_the_times_on_an_open_card_follow_the_calendar(self):
         """The card stays as it was read, and went on saying "waiting since 14:20" the next day, and after a flight to another time zone."""
         self.assertIn("\n    const now = new Date().toDateString() + new Date().getTimezoneOffset() + JSON.stringify(data);\n    if (now === s.last) continue;\n", self.made("render"))

@@ -1530,12 +1530,12 @@ class TestWaiting(ViewBase):
                         {"slug": "gone", "path": str(self.tmp / "gone"), "title": "Gone Game"})
         self.gate("slice", project="gone")
         self.gate("concept", project="other")
-        self.fill(self.new("in the demo"))
+        self.fill(self.new("in the demo"), goal="It is brighter.")
         self.call(request_tool.new_request, other, "in the other")
         got = self.build()
         self.assertEqual([(w["title"], w["id"], w["text"]) for w in got["waiting"]],
                          [("Gone Game", "slice", "slice please"), ("Other Game", "concept", "concept please"),
-                          ("Demo Game", "R-0001", "in the demo")])
+                          ("Demo Game", "R-0001", "It is brighter.")])  # and not their words: two requests can come from the same
         for slug in ("demo", "other"):
             game = got["game"][slug]
             self.assertEqual([r["ask"] for r in game["requests"]["list"]], ["in the " + slug])

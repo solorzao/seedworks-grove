@@ -195,8 +195,8 @@ R-0003  approved   game-feel    when the ball hits the paddle it feels like noth
 
 - `tickets/T-0005.md`, kind `godot-test`, titled "After 100 paddle hits there are no more
   particle nodes than before the first."
-- `tickets/T-0006.md`, kind `playtest`, titled "Playtest: when the ball hits the paddle it
-  feels like nothing happened. can you add some screen shake or something", with one
+- `tickets/T-0006.md`, kind `playtest`, titled "Playtest: A paddle hit feels like you
+  actually smacked the ball: a little pop.", with one
   criterion: "A paddle hit feels like you actually smacked the ball. (human: Playtest note.)"
 
 Both list the four ruled-out techniques under Out of scope, for example

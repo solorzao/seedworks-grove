@@ -52,6 +52,7 @@ UNSETTLED = (map_schema.NOT_STARTED, map_schema.IN_PROGRESS, map_schema.WORK_FIN
 STRAY = "file name must look like"  # such a file is no record, so nothing hangs on it
 
 LOOK, SIGN, AGAIN = 2, 10, 60    # seconds: between two looks at the files, two signs of the bell, two lists when no file changed
+BEGINS = 120                    # seconds within which an agent that was started has named its ticket
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...
 HANGS = 3600  # seconds after which an agent that is still at work holds nothing back any more: it may never end
 BELL = "python tools/whats_next.py --bell"
@@ -199,7 +200,9 @@ def _of_game(view, asked, slug, title, state, folder):
 
     sound = [t for t in tickets["list"] if t["id"] not in torn]
     can = [t for t in sound if t["id"] not in held and free(t["id"])]
-    work = [t for t in can if t["kind"] not in ("tuning", "playtest")]  # a pick has a kind of its own, and to play is the person's
+    # An agent names its ticket with its first calls. Until then the ticket that it was started for looks left alone
+    begins = any(not a["ticket"] and 0 <= running.age(a["since"]) < BEGINS for a in here)
+    work = [t for t in can if t["kind"] not in ("tuning", "playtest") and not (begins and t["stage"] in BEGUN)]  # a pick has a kind of its own, and to play is the person's
 
     def add_tickets(kind, some, text, how):
         if some:
@@ -210,10 +213,10 @@ def _of_game(view, asked, slug, title, state, folder):
     told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [(t["kind"], t["stage"]) for t in tickets["list"]])
     add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN], "Go on with %s", "The skill build with %(place)s %(ids)s")
     if planned:
-        # a copy is made of what is committed, and `create` refuses while the tech lead writes in the tickets
-        add_tickets("build", [t for t in work if t["stage"] == "ready"], "Build %s", "The skill build with %(place)s %(ids)s" + (
-            ". The tech-lead agent is at work: begin what it has moved to ready once it has ended and you have committed"
-            if "tech-lead" in roles else ""))
+        # What the tech lead has moved is not saved yet, and it goes on to the next: each one would wake the conversation for nothing
+        leads = min((a["since"] for a in here if a["role"] == "tech-lead"), default="")
+        moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
+        add_tickets("build", [t for t in work if t["stage"] == "ready" and t["id"] not in moved], "Build %s", "The skill build with %(place)s %(ids)s")
         if "tech-lead" not in roles:
             rest = [t for t in work if t["stage"] == "backlog"]
             first = len(rest) > 1 and not any(t["stage"] in ("ready", *BEGUN) and t["kind"] not in ("tuning", "playtest") for t in sound)
@@ -272,9 +275,22 @@ def _of_game(view, asked, slug, title, state, folder):
         """Is there something new in the game since the person has answered about this?"""
         return said(i) <= fresh
 
+    parted = {r["id"]: r["part"] for r in requests["list"]}
+
+    def part_of(t):
+        return t["part"] or parted.get(t["request_ref"], "")
+
+    def mended(t):
+        """What was not good enough at the first playing: is nothing of the same part open any more, so that a second one shows the difference?"""
+        return not said(t["id"]) or not any(part_of(o) == part_of(t) and o["stage"] != "done" and o["kind"] != "playtest" and not aside(o) for o in tickets["list"]) \
+            and not any(r["status"] == "draft" and r["part"] == part_of(t) for r in requests["list"])
+
     to_play = [t for t in can if planned and t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and new_since(t["id"])
-               and _built(t, tickets["list"], requests["list"], torn, aside)]
-    add_tickets("play", to_play, "Ask you to play %s", _ask(slug, [t["id"] for t in to_play]) + ' and "play": "game"')
+               and _built(t, tickets["list"], requests["list"], torn, aside) and mended(t)]
+    ids = {t["id"] for t in to_play}
+    whole = [r["id"] for r in state["map"]["rows"] if r["state"] == map_schema.IN_PROGRESS and r["open"] and ids.issuperset(r["open"]) and free(r["id"])]
+    add_tickets("play", to_play, "Ask you to play %s", _ask(slug, [t["id"] for t in to_play] + whole) + ' and "play": "game"' + (
+        ". The same form asks whether these parts are done: %s" % ", ".join(whole) if whole else ""))
 
     # ---- the stage and its map. Where a ticket, a request or the history cannot be read, a part may be further than it seems
     stage, map_ = state["stage_now"], state["map"]
@@ -284,6 +300,9 @@ def _of_game(view, asked, slug, title, state, folder):
     before = map_schema.STAGES[:map_schema.STAGES.index(stage)]
     mine += [r for r in map_["rows"] if r["stage"] in before and r["state"] in UNSETTLED]  # one that they want after all, or once more
     show = "python tools/game_map.py show --project-dir %s" % place
+    yes = state["gates"]["stages"][before[-1]] if before else {}  # nothing else names a note that came with a yes
+    wishes = '. With their yes to the stage before they said: "%s". What nobody has taken up of it belongs into the same form, or into a draft for each thing, with ' \
+        "only the words about that one" % _short(yes["note"], 1000) if yes.get("state") == "approved" and yes.get("note") else ""
     if gate["state"] == "waiting":
         return out
     if gate["state"] == "rejected" and (not free(stage) or said(stage) <= gate["ts"] and not _came_of_it(view, asked, slug, stage, gate["ts"])):
@@ -303,6 +322,7 @@ def _of_game(view, asked, slug, title, state, folder):
             text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s. When git status --short names one "
                          "of them, its writing was cut off: the tech-lead agent finishes it first.") if there else \
                 ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
+            how += wishes.replace("%", "%%")
             how += " Their last answer was no yes: python tools/question.py show %s." % told["id"] if told else ""
             add("plan", ["plan"], text, "%s Nothing is built before the yes: %s" % (how % place, _ask(slug, ["plan"])))
         return out
@@ -313,14 +333,15 @@ def _of_game(view, asked, slug, title, state, folder):
     undecided = [] if said(stage) > began else parts(map_schema.DECIDE_LATER)
     if undecided and free(stage):
         add("parts", [stage], "Ask you which parts your game needs in this stage",
-            "%s. Undecided: %s. Then %s" % (show, ", ".join(r["id"] for r in undecided), _ask(slug, [stage])))
+            "%s. Undecided: %s. Then %s" % (show, ", ".join(r["id"] for r in undecided), _ask(slug, [stage])) + wishes)
     start = [r for r in parts(map_schema.NOT_STARTED) if free(r["id"])]
     noes = {r["id"]: _noes(slug, r["id"], tickets["list"], requests["list"], said(r["id"])) for r in start}
     if start:
         add("start", [r["id"] for r in start], "Begin with: %s" % _listed([r["title"] for r in start]),
-            "%s, then the skill walk-the-map for %s" % (show, ", ".join(r["id"] for r in start)) + "".join(
+            "%s, then the skill walk-the-map for %s. When the game has one of them already, the same form asks whether it is done like this" % (
+                show, ", ".join(r["id"] for r in start)) + "".join(
                 ". They said no to %s: first ask what they want of %s instead, or whether the game needs it" % (_listed(ids), part)
-                for part, ids in noes.items() if ids))
+                for part, ids in noes.items() if ids) + (wishes if not undecided else ""))
     done = [r for r in parts(map_schema.WORK_FINISHED) if free(r["id"]) and new_since(r["id"])]
     if done:
         add("finished", [r["id"] for r in done], "Ask you whether this is done: %s" % _listed([r["title"] for r in done]),
@@ -517,8 +538,7 @@ def _shown(me, found):
 def _rings(me, run, found):
     """Is there something to ring for, and is it time? Then it is written down that it rang."""
     helped = run.get("helpers") and 0 <= running.age(run.get("at")) < HANGS
-    # What an agent is making ready is no news: Claude Code wakes the conversation when it ends
-    new = new_among([i for i in found["now"] if not (helped and i["kind"] == "build")], (run.get("left") or []) if helped else [])
+    new = new_among(found["now"], (run.get("left") or []) if helped else [])
     rung = run.get("rung") if isinstance(run.get("rung"), dict) else {}
     if not new:
         if rung and not run.get("helpers"):  # with an agent at work a thing is off the list only for as long as that takes

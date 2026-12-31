@@ -596,19 +596,19 @@ class ApproveTests(ToolBase):
     def test_braces_in_the_ask_and_outcomes_reach_the_tickets_unchanged(self):
         done = [{"outcome": "Shows {kind} and {{stage}}.", "check": "godot-test", "evidence": "{id}Tests.{title}"},
                 {"outcome": "Feels {request_ref}.", "check": "human", "evidence": "Note {spec_ref}."}]
-        rid = self.approved("make {kind} {{stage}} better", done_when=done,
+        rid = self.approved("make {kind} {{stage}} better", goal="It is a better {kind} {{stage}}.", done_when=done,
                             ruled_out=[{"technique": "baked-gi", "reason": "{title} {id}"}])
         first, second = self.read(rid)["tickets"]
         texts = [(self.game / "tickets" / (t + ".md")).read_text(encoding="utf-8") for t in (first, second)]
         metas = [ticket.split_front_matter(t)[0] for t in texts]
         self.assertEqual([m["title"] for m in metas],
-                         ["Shows {kind} and {{stage}}.", "Playtest: make {kind} {{stage}} better"])
+                         ["Shows {kind} and {{stage}}.", "Playtest: It is a better {kind} {{stage}}."])
         self.assertEqual([(m["stage"], m["kind"], m["request_ref"]) for m in metas],
                          [("backlog", "godot-test", rid), ("backlog", "playtest", rid)])
         self.assertIn("- [ ] Shows {kind} and {{stage}}. (godot-test: {id}Tests.{title})\n", texts[0])
         self.assertIn("- [ ] Feels {request_ref}. (human: Note {spec_ref}.)\n", texts[1])
         self.assertIn("- Do not use baked-gi: {title} {id}\n", texts[0])
-        self.assertIn("\n# %s: Playtest: make {kind} {{stage}} better\n" % second, texts[1])
+        self.assertIn("\n# %s: Playtest: It is a better {kind} {{stage}}.\n" % second, texts[1])
 
     def test_uncatalogued_topic_can_be_approved(self):
         self.approved("weather", topic="uncatalogued", choice=dict(REALTIME, technique="rain-particles"))
@@ -1405,7 +1405,7 @@ class TicketsFromApprovalTests(ToolBase):
         self.assertIn("- Do not use baked-gi", playtest)
         self.assertEqual([(self.meta(t)["title"], self.meta(t)["stage"], self.meta(t)["kind"]) for t in tickets],
                          [("At most two realtime lights exist.", "backlog", "godot-test"),
-                          ("Playtest: better lighting", "backlog", "playtest")])
+                          ("Playtest: The play area is easy to read and has some depth.", "backlog", "playtest")])
         self.assertNotIn("{", machine + playtest)
         self.assertEqual(request_schema.validate_game(self.game), [])
         self.assertEqual([(e["ticket"], e["data"]["kind"], e["data"]["request_ref"])
@@ -1505,12 +1505,12 @@ class TicketsFromApprovalTests(ToolBase):
         done = [{"outcome": "  At most two\trealtime   lights  exist.\n", "check": "godot-test",
                  "evidence": "LightTests.Two\nstage: done"},
                 {"outcome": "Looks \t good.", "check": "human", "evidence": "Playtest\nnote."}]
-        rid = self.approved("better\nlighting", done_when=done,
+        rid = self.approved("better\nlighting", goal="It has\nsome depth.", done_when=done,
                             ruled_out=[{"technique": "baked-gi", "reason": "Nothing\n## Evidence\nto bake."}])
         first, second = self.read(rid)["tickets"]
         self.assertEqual(self.meta(first)["title"], "At most two realtime lights exist.")
         self.assertEqual(self.meta(first)["stage"], "backlog")
-        self.assertEqual(self.meta(second)["title"], "Playtest: better lighting")
+        self.assertEqual(self.meta(second)["title"], "Playtest: It has some depth.")
         text = self.ticket_text(first)
         self.assertIn("- [ ] At most two realtime lights exist. (godot-test: LightTests.Two stage: done)\n", text)
         self.assertIn("- Do not use baked-gi: Nothing ## Evidence to bake.\n", text)
@@ -2917,14 +2917,14 @@ class OneHomeTests(ToolBase):
     def test_one_function_makes_text_one_line(self):
         self.assertFalse(hasattr(request_tool, "_one_line"))
         rid = self.new("better\nlighting")
-        self.fill(rid, done_when=[{"outcome": "Depth\tis visible.", "check": "human", "evidence": "A\nnote."}, DONE_WHEN[1]],
+        self.fill(rid, goal="Some\ndepth.", done_when=[{"outcome": "Depth\tis visible.", "check": "human", "evidence": "A\nnote."}, DONE_WHEN[1]],
                   ruled_out=[{"technique": "baked-gi", "reason": "Nothing\nto bake."}])
         marked = lambda text: str(text).replace("\n", "<NL>").replace("\t", "<NL>")  # noqa: E731
         with mock.patch.object(records, "one_line", side_effect=marked):
             self.assertEqual(self.call(request_tool.approve, self.game, rid)[0], 0)
             tid = self.read(rid)["tickets"][-1]
             text = self.ticket_text(tid)
-            self.assertEqual(self.meta(tid)["title"], "Playtest: better<NL>lighting")
+            self.assertEqual(self.meta(tid)["title"], "Playtest: Some<NL>depth.")
             self.assertIn("- [ ] Depth<NL>is visible. (human: A<NL>note.)\n", text)
             self.assertIn("- Do not use baked-gi: Nothing<NL>to bake.\n", text)
             # the repair names an outcome the same way, on the screen and in the event

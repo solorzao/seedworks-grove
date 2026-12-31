@@ -937,7 +937,7 @@ def _waiting(games, states, board, asked):
     for slug, state in states.items():
         for r in state["requests"]["list"]:
             if r["ready"]:
-                add("request", slug, r["id"], r["ask"], r["asked"])
+                add("request", slug, r["id"], r["goal"], r["asked"])  # two of them can come from the same words
     for slug, state in states.items():
         for e in state["experiments"]["list"]:
             if e["ready"]:
