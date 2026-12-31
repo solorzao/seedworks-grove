@@ -530,6 +530,21 @@ def _give_up_problem(project_dir, meta):
     return None
 
 
+def _no_plan_yet(project_dir, slug, meta):
+    """Why a studio that works by itself may not begin this ticket, or None: nothing is built before the person's yes to the plan. The pick of
+    an experiment is a yes of its own."""
+    import question  # here, as the next two: they import this file
+    import running
+    import whats_next
+    if meta.get("kind") in ("tuning", "playtest") or not running.alone():
+        return None
+    stages = [split_front_matter(records.read_text(path))[0].get("stage") for path in (Path(project_dir) / "tickets").glob("T-*.md")]
+    if whats_next.has_yes(question.everything().values(), slug, stages):
+        return None
+    return ("C19 human gates (P6): nothing of %s is built yet, for the person has not said yes to its plan, and here the studio works by itself. "
+            "Show it to them first: run-studio, plan (.claude/skills/run-studio/SKILL.md)" % slug)
+
+
 def _c12_problem(tid, stage):
     """Why the builder may not make this move, or None (C12). For every other role None, but where nobody can tell who asks."""
     mine, builder = os.environ.get("STUDIO_TICKET"), fc.current_role() == "builder"
@@ -611,6 +626,11 @@ def _move(project_dir, path, tid, stage, reason, give_up, answer):
     meta, body = split_front_matter(text)
     old, was_given_up = meta.get("stage", "backlog"), given_up(meta)
     slug = slug_of(project_dir)
+    wrong = _no_plan_yet(project_dir, slug, meta) if stage == "building" else None
+    if wrong:
+        fc.emit("control.blocked", wrong, project=slug, actor=fc.current_role(), ticket=tid, control="C19", status="blocked", data={"to": stage})
+        sys.stderr.write("BLOCKED [C19] %s\n" % wrong)
+        return 1
     wrong = _give_up_problem(project_dir, meta) if give_up else None
     if wrong:
         sys.stderr.write("%s was not given up: %s\n" % (tid, wrong))

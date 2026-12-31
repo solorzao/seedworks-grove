@@ -350,6 +350,34 @@ class AnswerTests(Case):
                         self.assertRegex(err, r"does not count for it: .*`about`")
             self.assertEqual(len([e for e in self.log() if e["type"] in ("map.marked", "ticket.moved")]), before)
 
+    def test_an_answer_that_says_nothing_is_no_yes(self):
+        qid = question.ask("demo", {"title": "Shall it stay?", "about": ["demo " + self.part, "demo " + self.tid], "then": "Do it.", "fields": [
+            {"id": "x", "label": "Say it", "must": False, "words": "may"}]})
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": ""}):
+            question.answer(qid, {"x": {"choice": "", "words": " "}})
+        for code, _, err in (self.mark("--answer", qid), self.give_up("--answer", qid)):
+            self.assertEqual((code, "that is no yes" in err), (1, True))
+
+    def test_no_ticket_is_begun_before_the_yes_to_the_plan(self):
+        def begin(tid="T-0001"):
+            return self.tool(ticket.main, "move", "--project-dir", self.game, tid, "building")
+
+        def plan(say):
+            qid = question.ask("demo", {"title": "Like this? " + say, "about": ["demo plan"], "then": "Build.", "fields": [
+                {"id": "plan", "label": "The plan", "choices": [{"id": "yes", "label": "Yes"}, {"id": "change", "label": "No"}]}]})
+            with mock.patch.dict(os.environ, {"CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": ""}):
+                question.answer(qid, {"plan": {"choice": say}})
+        with mock.patch.object(ticket, "c1_problems", return_value=[]):
+            for role in ("", "tech-lead"):  # the conversation, and one of its agents
+                with mock.patch.dict(os.environ, STUDIO_ROLE=role):
+                    self.assertRegex(begin()[2], r"BLOCKED \[C19\] .*has not said yes to its plan")
+            plan("change")
+            self.assertEqual(begin()[0], 1)
+            self.tool(ticket.main, "new", "--project-dir", self.game, "--title", "Try it", "--kind", "playtest")
+            self.assertNotIn("C19", begin("T-0002")[2])  # to play is the person's
+            plan("yes")
+            self.assertEqual(begin()[0], 0)
+
     def test_no_agent_uses_one(self):
         qid = self.asked("demo " + self.part, "demo " + self.tid)
         for role in ("system", "tech-lead", "qa", "builder"):
@@ -364,6 +392,75 @@ class AnswerTests(Case):
     def test_an_answer_moves_a_ticket_nowhere_else(self):
         ran = self.tool(ticket.main, "move", "--project-dir", self.game, self.tid, "blocked", "--answer", self.asked("demo " + self.tid))
         self.assertEqual((ran[0], "--answer goes with --given-up" in ran[2]), (1, True))
+
+
+class WhatIsTheirsTests(Case):
+    """What a studio that works by itself may not take away or change with a command."""
+    def setUp(self):
+        super().setUp()
+        self.game = self.root / "games" / "demo"
+        for name, text in {"game.json": '{"slug": "demo"}', "requests/R-0001.json": "{}", "experiments/E-0001.json": "{}", "tickets/T-0001.md": "x",
+                           "Assets/Sim/World.cs": "x"}.items():
+            (self.game / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.game / name).write_text(text, encoding="utf-8")
+        (self.root / "studio.json").write_text(json.dumps({"projects": [{"slug": "demo", "path": "games/demo"}]}), encoding="utf-8")
+        (self.root / "hooks").mkdir()
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.git("-c", "user.name=x", "-c", "user.email=x", "commit", "-qm", "all")
+
+    def git(self, *args):
+        subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True, timeout=60)
+
+    def stopped(self, command):
+        r = self.hook("shell_guard.py", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": RUN, "cwd": str(self.root),
+                                         "tool_input": {"command": command}})
+        return r.stderr[:14] if r.returncode else ""
+
+    def test_nothing_of_a_game_is_taken_away(self):
+        (self.game / "requests" / "R-0001.json").write_text('{"status": "approved"}', encoding="utf-8")  # a yes that no commit holds yet
+        (self.game / "tickets" / "T-0002.md").write_text("made with it", encoding="utf-8")
+        cases = ["rm games/demo/tickets/T-0001.md", "rm -r games/demo/experiments", "git rm -q games/demo/requests/R-0001.json",
+                 "git restore games/demo/requests", "git stash push -u -- games/demo", "git clean -fd games"]
+        self.assertEqual([self.stopped(c) for c in cases], [""] * len(cases))  # the person is there
+        self.begin()
+        for command in cases:
+            with self.subTest(command):
+                self.assertEqual(self.stopped(command), "BLOCKED [C25] ")
+        self.git("add", ".")
+        self.git("-c", "user.name=x", "-c", "user.email=x", "commit", "-qm", "all")
+        self.assertEqual([self.stopped(c) for c in ("rm -rf games/demo", "git revert --no-edit HEAD", "git push --force")],
+                         ["BLOCKED [C25] ", "BLOCKED [C12] ", "BLOCKED [C12] "])
+        for command in ("rm games/demo/Assets/Sim/World.cs", "git restore games/demo/Assets", "sed -i s/a/b/ games/demo/requests/R-0001.json",
+                        "git push", "rm drafts/a.json", "rm -rf games/.worktrees/demo-T-0001/games/demo/tickets/T-0001.md"):
+            with self.subTest(command):
+                self.assertEqual(self.stopped(command), "")
+
+    def test_no_decision_is_written_into_a_record_by_hand(self):
+        request, card = self.game / "requests" / "R-0001.json", self.game / "tickets" / "T-0001.md"
+        request.write_text('{"status": "draft", "goal": ""}', encoding="utf-8")
+        card.write_text("---\nstage: blocked\n---\n", encoding="utf-8")
+
+        def edit(file, old, new, **who):
+            r = self.hook("protect_tests.py", dict({"hook_event_name": "PreToolUse", "tool_name": "Edit", "session_id": RUN, "cwd": str(self.root),
+                                                    "tool_input": {"file_path": str(file), "old_string": old, "new_string": new}}, **who))
+            return r.stderr[:14] if r.returncode else ""
+        self.begin()
+        for file, old, new, more in ((request, '"draft"', '"approved"', {}), (request, "draft", "rejected", {}), (card, "blocked", "blocked\ngiven_up: yes", {}),
+                                     (card, "blocked", "blocked\ngiven_up: yes", {"agent_id": "a1", "agent_type": "tech-lead"})):
+            with self.subTest(new, **more):
+                self.assertEqual(edit(file, old, new, **more), "BLOCKED [C25] ")
+        self.assertEqual((edit(request, '"goal": ""', '"goal": "x"'), edit(card, "stage: blocked", "stage: blocked\nkind: code")), ("", ""))
+        self.say("away with it")
+        self.assertEqual(edit(card, "blocked", "blocked\ngiven_up: yes"), "")
+
+    def test_it_does_not_change_its_own_guards(self):
+        cases = ("echo x > hooks/shell_guard.py", "sed -i s/a/b/ tools/running.py", "rm .claude/settings.json", "echo x > dashboard/server.py")
+        self.assertEqual([self.stopped(c) for c in cases], [""] * 4)
+        self.begin()
+        self.assertEqual([self.stopped(c) for c in cases], ["BLOCKED [C3] C"] * 4)
+        self.say("mend the guard")
+        self.assertEqual([self.stopped(c) for c in cases], [""] * 4)
 
 
 class KeepGoingTests(Case):
@@ -447,6 +544,13 @@ class KeepGoingTests(Case):
                     self.assertIn(instead, said["permissionDecisionReason"])
         self.say("Ask me here")
         self.assertIsNone(self.keep("PreToolUse", tool_name="AskUserQuestion"))
+
+    def test_no_browser_of_the_run_clicks_in_the_persons_place(self):
+        tool = {"tool_name": "mcp__Claude_Browser__computer", "tool_input": {"action": "left_click"}}
+        self.assertIsNone(self.keep("PreToolUse", **tool))
+        self.begin()
+        for more in ({}, {"agent_id": "a1", "agent_type": "qa"}):
+            self.assertIn("would count as the person's", self.keep("PreToolUse", **tool, **more)["hookSpecificOutput"]["permissionDecisionReason"])
 
     def test_an_input_that_is_none_breaks_nothing(self):
         self.begin()

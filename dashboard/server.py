@@ -7,9 +7,10 @@ human's yes or no runs tools/request.py) and C27 (experiments: the same with
 tools/experiment.py). Principles P5: Everything leaves evidence, P6: humans decide.
 
 The POST routes are the person's own clicks. No agent may call them: an
-agent's call would be logged as the person's decision. The server cannot tell the
-two apart. hooks/shell_guard.py stops an agent's command that calls them; for what
-it does not see, this is a written rule (CONTROLS.md C19 and C25, .claude/agents/).
+agent's call would be logged as the person's decision. The server answers only a call that
+names this page as where it comes from, as a browser does and curl or a script does not.
+Whoever makes that up cannot be told apart. hooks/shell_guard.py stops an agent's command that
+calls them; for what it does not see, this is a written rule (CONTROLS.md C19 and C25, .claude/agents/).
 
 Usage: python dashboard/server.py [--port 8788] [--host 127.0.0.1] [--open]
   --open  opens the page in the browser. When this studio's dashboard runs on that port already, it
@@ -467,6 +468,9 @@ class Handler(BaseHTTPRequestHandler):
         if route is None:
             self._drain_body()
             return self._json(404, {"error": "not found"})
+        if self.headers.get("Origin") is None:  # a browser names the page with every click; curl and a script name none
+            self._drain_body()
+            return self._json(403, {"error": "only the person decides, with a click on the page, and this came from no page"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:

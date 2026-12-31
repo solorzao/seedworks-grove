@@ -137,6 +137,7 @@ class HookSettingsTests(unittest.TestCase):
             "SessionStart": [(None, FACTS)], "UserPromptSubmit": [(None, FACTS)],
             "PreToolUse": [("Edit|Write|NotebookEdit", "protect_tests.py"), ("Edit|Write|NotebookEdit", "budget_guard.py"),
                            ("Bash|PowerShell|Monitor", "shell_guard.py"), ("Bash|PowerShell|Monitor", "budget_guard.py"),
+                           ("mcp__.*([Bb]rowser|[Cc]hrome|computer).*", KEEPS),
                            ("AskUserQuestion|EnterPlanMode|ExitPlanMode|CronCreate|ScheduleWakeup", KEEPS)],
             "PostToolUse": [("*", RECORD)], "PostToolUseFailure": [("*", RECORD)], "PostToolBatch": [(None, RECORD)],
             "SubagentStart": [(None, RECORD)], "SubagentStop": [(None, RECORD)], "Stop": [(None, RECORD), (None, KEEPS)],

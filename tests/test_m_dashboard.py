@@ -40,7 +40,9 @@ class RouteBase(ViewBase):
     def ask(self, method, path, body=None, headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=60)
         data = body if body is None or isinstance(body, bytes) else json.dumps(body).encode("utf-8")
-        conn.request(method, path, body=data, headers=headers or {})
+        # as a browser does it: with a click it names the page. None: it is left out
+        named = {"Origin": "http://127.0.0.1:%d" % self.srv.server_address[1]} if method == "POST" else {}
+        conn.request(method, path, body=data, headers={k: v for k, v in dict(named, **(headers or {})).items() if v is not None})
         got = conn.getresponse()
         raw = got.read()
         conn.close()

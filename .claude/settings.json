@@ -30,6 +30,12 @@
         ]
       },
       {
+        "matcher": "mcp__.*([Bb]rowser|[Cc]hrome|computer).*",
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/keep_going.py; exit 0", "timeout": 30 }
+        ]
+      },
+      {
         "matcher": "AskUserQuestion|EnterPlanMode|ExitPlanMode|CronCreate|ScheduleWakeup",
         "hooks": [
           { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/keep_going.py; exit 0", "timeout": 30 }
