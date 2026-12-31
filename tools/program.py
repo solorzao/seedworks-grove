@@ -92,7 +92,7 @@ def _origins(made):
     """(What stands in the game about where its pictures, sounds and fonts come from, the names of those of which nothing stands there)"""
     path = made / ORIGINS
     text = path.read_text(encoding="utf-8-sig", errors="replace").strip() if path.is_file() else ""
-    known = [line.partition(":")[0].strip().rstrip("/") for line in text.split("\n") if ":" in line]
+    known = [line.partition(":")[0].strip().rstrip("/") for line in text.split("\n") if line.partition(":")[2].strip()]
     files = [file.relative_to(made) for file in sorted(made.rglob("*")) if file.suffix.lower() in OF_SOMEBODY]
     return text, [file.as_posix() for file in files if not {file.as_posix(), *(folder.as_posix() for folder in file.parents)} & set(known)]
 

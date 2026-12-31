@@ -188,7 +188,8 @@ class Program(Base):
             (self.game / "Assets" / name).write_text("", encoding="utf-8")
         self.assertIn("\nNobody has written down where these come from: Assets/Art/frog.png, Assets/Art/log.PNG, "
                       "Assets/Sounds/water/splash.ogg, Assets/theme.ttf. ", self.make()[1])
-        (self.game / program.ORIGINS).write_text("Assets/Art/frog.png: made for this game\nAssets/Sounds/: Ann Example, https://example.com, CC0\n", encoding="utf-8")
+        (self.game / program.ORIGINS).write_text(
+            "Assets/Art/frog.png: made for this game\nAssets/theme.ttf: \nAssets/Sounds/: Ann Example, https://example.com, CC0\n", encoding="utf-8")
         self.assertIn("\nNobody has written down where these come from: Assets/Art/log.PNG, Assets/theme.ttf. ", self.make()[1])
         with zipfile.ZipFile(next((self.root / "programs").glob("*.zip"))) as z:
             self.assertIn("Assets/Sounds/: Ann Example, https://example.com, CC0", z.read("Frog the Hop/LICENSES.txt").decode("utf-8"))
