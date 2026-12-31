@@ -351,7 +351,7 @@ of work that was saved on another computer and is not here, it makes nothing and
 gone or not wanted any more.
 
 `create T-0002 --after T-0001` makes the copy from the newest save of T-0001 while that one is in review or qa, so that
-the next tests are written meanwhile. T-0002 cannot have a yes or land before T-0001 has. Then `update` brings the game into it.
+the next tests are written meanwhile. T-0002 gets no yes and does not land before T-0001 has landed. Then `update` brings the game into it.
 
 Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.py apply` in the game itself. A
 `playtest` ticket is the person's own work: it is done when they have played and say so.

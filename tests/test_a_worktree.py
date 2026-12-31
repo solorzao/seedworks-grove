@@ -651,6 +651,27 @@ class AfterTests(Repos):
         said = self.no("create", "T-0002", "--after", "T-0001", says="It is in the game")
         self.printed(said, "create")
 
+    def test_nobody_is_told_to_wait_for_a_ticket_that_is_blocked(self):
+        for more in ({}, {"give_up": True}):
+            self.move("T-0001", "blocked", **more)
+            said = self.no("create", "T-0002", "--after", "T-0001", says=("is in stage blocked", "When T-0002 makes sense without it"))
+            self.assertNotIn("Wait", said)
+        self.printed(said, "create")
+
+    def test_the_first_one_may_have_landed_before_and_be_at_work_again(self):
+        self.built("T-0001")
+        self.yes("land", "T-0001")
+        self.move("T-0001", "ready")
+        self.git("commit", "-q", "-am", "There is more to do for it")
+        self.handed_over()
+        self.move("T-0002", "building")
+        self.move("T-0002", "qa")
+        said = self.no("verify", "T-0002", role="qa", says=("work of T-0001, and main does not have it", "lands with that one first"))
+        self.assertNotIn("has landed without it", said)
+        self.land_first()
+        self.move("T-0002", "building")
+        self.land_next()
+
     def test_its_ticket_is_in_the_copy_as_it_is_now(self):
         self.yes("create", "T-0001")
         self.change(self.game, "tickets/T-0002.md", "does what the title says", "is twice as big")
