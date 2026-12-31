@@ -294,8 +294,10 @@ def tell():
         print("  python dashboard/server.py")
         print("      is the page that shows what waits for the person: http://127.0.0.1:8788/ . It runs until it is stopped. An agent")
         print("      starts this one and the game in the background, and opens the page for the person.")
+    begin = ("/new-game with a name, and what the game is" if os.environ.get("CLAUDE_CODE_REMOTE") == "true" else
+             "/run-studio in the mode Auto: the page opens, and there the person says what the first game is")
     if os.environ.get("CLAUDECODE") and not fc.guards_seen():
-        print("  /new-game with a name, and what the game is: this begins the first game.")
+        print("  %s." % begin)
         return 0
     print("  Then the first game. An agent stops here and tells the person how to go on: the guards that hold every agent to the rules")
     print("  run only in a session that was started in this folder or was brought here, and without them no game is made.")
@@ -306,7 +308,7 @@ def tell():
         print("      in a terminal: %s" % ("type this into Claude Code, and the conversation goes on here:   /cd %s" % ROOT if os.environ.get("CLAUDECODE")
                                           else "cd %s     and then: claude" % fc.typed(ROOT, fc.TOOLS_DIR)))
         print("      in the app: a new session, Open a folder, this folder, to run on Local, with Worktree off")
-    print("      and there: /new-game with a name, and what the game is")
+    print("      and there: %s" % begin)
     return 0
 
 

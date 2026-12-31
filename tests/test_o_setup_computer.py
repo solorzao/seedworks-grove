@@ -80,15 +80,16 @@ class LookTests(Computer):
         """Then it says how to go on, and that is another way for everybody: a window or a picture, and where a game may begin."""
         claude = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s1", "AI_AGENT": "claude-code_2-1-358_agent"}
         play, page = "python tools/godot_run.py play templates/godot-game\n", "python dashboard/server.py\n"
+        itself, one = "/run-studio in the mode Auto", "/new-game with a name"
         picture = "python tools/godot_run.py picture templates/godot-game .studio/pong.png --ticks 200\n"
         stop, brought, typed = "An agent stops here", "   /cd %s\n" % REPO, " cd %s     and then: claude\n" % fc.typed(REPO, fc.TOOLS_DIR)
         for who, env, there, not_there in (
-                ("a person in a terminal", {}, [play, page, stop, typed], [picture, brought]),
+                ("a person in a terminal", {}, [play, page, stop, typed, itself], [picture, brought, one]),
                 ("another maker's agent", {"CODEX_CI": "1"}, [play, page, stop, typed], [picture, brought]),
                 ("Claude Code that was started elsewhere", claude, [play, page, stop, brought], [picture, typed]),
                 ("Claude Code in the cloud", dict(claude, CLAUDE_CODE_REMOTE="true"),
-                 [picture, stop, "a new session with this one repository and no other\n"], [play, page, brought, typed]),
-                ("Claude Code with its guards", claude, [play, page], [picture, stop, brought, typed, "a new session"])):
+                 [picture, stop, "a new session with this one repository and no other\n", one], [play, page, brought, typed, itself]),
+                ("Claude Code with its guards", claude, [play, page, itself], [picture, stop, brought, typed, "a new session", one])):
             with self.subTest(who), mock.patch.dict(os.environ, env):
                 if "with its guards" in who:
                     fc.note_guards("s1")
@@ -96,7 +97,7 @@ class LookTests(Computer):
                 self.assertEqual((code, err, re.findall(r"(?m)^  (\S+) ", out.partition("\n\n")[0])), (0, "", ["there"] * 7), out)
                 ready = out.split("\n\n")[-1]
                 self.assertTrue(ready.startswith("READY. "), ready)
-                for words in ["  python tools/checks.py templates/godot-game --godot\n", "/new-game with a name", *there]:
+                for words in ["  python tools/checks.py templates/godot-game --godot\n", *there]:
                     self.assertIn(words, ready)
                 for words in not_there:
                     self.assertNotIn(words, ready)
