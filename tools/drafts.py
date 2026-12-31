@@ -26,8 +26,10 @@ FOLDER = "docs/drafts"
 NAME = re.compile(r"[a-z]{1,2}")
 LINE = re.compile(r"The picture: (docs/drafts/([a-z]{1,2})\.svg)")  # what `question.py write` puts under "Look"
 MOST_BYTES = 200 * 1024
+MOST_DRAWN = 20000  # shapes, each <use> counted as what it draws again: a few lines of them can hold up the browser for minutes
 VIEW = "0 0 960 540"
 SVG = "{http://www.w3.org/2000/svg}"
+LINK = "{http://www.w3.org/1999/xlink}href"
 NOT_DRAWN = ("script", "foreignobject", "image", "feimage", "iframe", "audio", "video")
 
 
@@ -100,17 +102,32 @@ def _wrong(data):
                 out.append("<%s> changes where a link leads" % name)
             else:
                 out += _wrong_style("%s on <%s>" % (key, name), value)
+    if not out and _drawn(root) > MOST_DRAWN:
+        out.append("it draws more than %d shapes, with all that a <use> draws again" % MOST_DRAWN)
     return list(dict.fromkeys(out))
+
+
+def _drawn(root):
+    """How many shapes the browser draws, more than MOST_DRAWN when a <use> leads to itself or through too many others."""
+    parts, many = list(root.iter())[::-1], {}  # what stands inside a part comes before it
+    ids = {part.get("id"): part for part in parts}
+    for _ in range(12):
+        before, many = many, {}
+        for part in parts:
+            again = ids.get((part.get("href") or part.get(LINK) or "").strip()[1:]) if part.tag == SVG + "use" else None
+            many[part] = 1 + sum(many[inside] for inside in part) + before.get(again, 0)
+        if many == before or many[root] > MOST_DRAWN:
+            return many[root]
+    return MOST_DRAWN + 1
 
 
 def _wrong_style(where, text):
     """What a style, or an attribute that can hold one, brings in from elsewhere."""
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     if "\\" in text:  # another way to write a letter, so that nobody sees which word it is
         return ["%s has a \\ in it" % where]
     if re.search(r"@import", text, re.I):
         return ["%s brings in another file (@import)" % where]
-    if "://" in text or any(not m.startswith("#") for m in re.findall(r"url\(\s*[\"']?\s*(.?)", text, re.I | re.S)):
+    if re.search(r"://|\b(?:image-set|src)\(", text, re.I) or any(not m.startswith("#") for m in re.findall(r"url\(\s*[\"']?\s*(.?)", text, re.I | re.S)):
         return ["%s leads out of the file" % where]
     return []
 

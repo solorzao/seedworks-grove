@@ -718,6 +718,9 @@ def _pages_with(question):
             raise Refused("what stands in %s under %r was changed after the question was asked, and may be newer than the answer. Nothing was "
                           "written. Close the question and ask anew: the new one shows what stands there now. Put the words of this answer "
                           "into its text, so that they are not lost" % (name, heading))
+        if pages[name][2] != text and _has_pictures(f) and line and question["texts"].get(picture) != _print_of(home, picture):
+            raise Refused("%s is not the picture any more that the person has chosen: it was changed after their answer. Nothing was written. "
+                          "Close the question and ask anew, with the pictures as they are now and the words of this answer in its text" % picture)
     return list(pages.values())
 
 

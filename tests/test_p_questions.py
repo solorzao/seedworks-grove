@@ -450,6 +450,19 @@ class PictureTests(TalkBase):
         (self.game / "docs/drafts/a.svg").unlink()
         self.assertEqual(["docs/drafts/a.svg", "docs/drafts/b.svg"], question.changed(question.everything()[qid]))
 
+    def test_a_picture_that_was_drawn_anew_after_the_click_is_not_the_one_they_chose(self):
+        qid, before = self.ask(self.looks()), self.stands()
+        question.answer(qid, {"look": {"choice": "b"}})
+        self.draw("b", "<circle r='9'/>")
+        self.assertIn("docs/drafts/b.svg is not the picture any more", self.refused(question.write, qid))
+        self.assertEqual(before, self.stands())
+        question.close(qid, "The picture had changed. The studio asks you again.")
+        qid = self.ask(self.looks())
+        question.answer(qid, {"look": {"choice": "c"}})
+        self.draw("a", "<circle r='8'/>")  # one that they did not choose may change
+        question.write(qid)
+        self.assertEqual("c.svg", drafts.chosen(self.game).name)
+
     def test_only_sound_pictures_of_this_game_can_be_asked_about(self):
         (self.game / "docs" / "a.svg").write_bytes((self.game / "docs/drafts/a.svg").read_bytes())
         self.draw("g", "<script>1</script>")

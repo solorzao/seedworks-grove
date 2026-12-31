@@ -43,7 +43,8 @@ class SoundTests(DraftsBase):
                        '<use href="data:image/svg+xml,x"/>', '<rect fill="url(b.svg#g)"/>', "<rect fill=\"URL( 'http://example.com' )\"/>",
                        '<rect style="fill: url(//example.com/x)"/>', '<style>@import "x.css";</style>', "<style>@IMPORT url(#a);</style>",
                        '<style>.a { fill: u\\72l(x.svg) }</style>', "<style>.a { fill: url(/* # */x.svg) }</style>",
-                       '<a><set attributeName="href" to="x.svg"/></a>', '<body xmlns="http://www.w3.org/1999/xhtml"/>'):
+                       '<style>.a { content: "/*"; fill: url(//example.com/x); quotes: "*/" }</style>',
+                       '<style>.a { background: image-set("x.png" 1x) }</style>', '<a><set attributeName="href" to="x.svg"/></a>', '<body xmlns="http://www.w3.org/1999/xhtml"/>'):
             self.assertEqual(1, len(drafts.problems(self.draw(text=svg(inside)))), inside)
 
     def test_what_is_no_such_drawing_at_all_is_named(self):
@@ -57,6 +58,16 @@ class SoundTests(DraftsBase):
         latin = self.draw()
         latin.write_bytes(svg("<title>é</title>").encode("latin-1"))
         self.assertEqual(["it is not saved as UTF-8"], drafts.problems(latin))
+
+
+    def test_a_small_file_that_draws_the_same_thing_a_million_times_is_refused(self):
+        def nested(levels):
+            return svg('<rect id="g0" width="9" height="9"/>' + "".join('<g id="g%d">%s</g>' % (n, '<use href="#g%d"/>' % (n - 1) * 10) for n in range(1, levels + 1)))
+        self.assertEqual([], drafts.problems(self.draw(text=nested(3))))
+        self.assertIn("draws more than", drafts.problems(self.draw(text=nested(6)))[0])
+        self.assertIn("draws more than", drafts.problems(self.draw(text=svg('<g id="a"><use href="#a"/></g>')))[0])
+        self.assertEqual([], drafts.problems(self.draw(text=svg('<path d="M1 1h9"/>' * 10000))))
+        self.assertEqual([], drafts.problems(self.draw(text=svg("<g>" * 9000 + '<use href="#z"/>' + "</g>" * 9000))))
 
 
 class ChosenTests(DraftsBase):
