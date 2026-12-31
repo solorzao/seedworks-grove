@@ -15,10 +15,11 @@ background that ends as soon as there is something new to do.
 .studio/run.json holds the run of this computer. It is no record of anything decided, and git leaves it out:
   session    the conversation that runs the studio
   since      when it began
-  state      working, resting, failed (its last turn ended with an error), ended
+  state      working, resting, asking (Claude Code shows a question in its own window), failed (its last turn ended with an
+             error), ended
   at         when that was so last. A bell that waits renews it every few seconds
   here       the person has just written into this conversation themselves (hooks/session_facts.py)
-  why        why it failed or ended
+  why        what it asks, or why it failed or ended
   helpers    how many agents and programs it had left at work when it rested last (hooks/keep_going.py)
   left       what it could have gone on with when it rested last (the keys of whats_next.py)
   bell       {"at": the last sign of the bell that waits, "pid": its process}
@@ -39,7 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 
-WORKING, RESTING, FAILED, ENDED = "working", "resting", "failed", "ended"
+WORKING, RESTING, ASKING, FAILED, ENDED = "working", "resting", "asking", "failed", "ended"
 SIGN = 60           # seconds without a sign after which a bell that waited is gone
 SILENT = 30 * 60    # seconds without a sign after which a conversation at work counts as gone
 MOST_RINGS = 4      # times in a row that the bell rings for the same things. After that they have to change first
@@ -115,22 +116,25 @@ def heard(run=None):
         mark = datetime.datetime.fromtimestamp(fc._mark(run.get("session")).stat().st_mtime, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     except (OSError, AttributeError, ValueError, OverflowError):
         mark = ""
-    return max(str(run.get("at") or ""), str(bell.get("at") or ""), mark if run.get("state") == WORKING else "")
+    return max(str(run.get("at") or ""), str(bell.get("at") or ""), mark if run.get("state") in (WORKING, ASKING) else "")
 
 
 def status():
     """How the studio stands, for the page: {"state", "since", "at", "why", "paused", "stuck"}. Never raises.
 
-    state: "none" (it has never worked by itself here), "ended", "failed", "working", "resting" (its bell wakes it), or "silent":
-    it should be at work or have a bell that waits, and nothing is heard of it any more. at: its last sign. paused: since when the
+    state: "none" (it has never worked by itself here), "ended", "failed", "working", "asking" (Claude Code shows a question in its
+    own window, and nothing has happened since), "resting" (its bell wakes it), or "silent": it should be at work or have a bell
+    that waits, and nothing is heard of it any more. at: its last sign. paused: since when the
     person wants nothing new begun, or "". stuck: it was woken again and again for the same things and does not get on with them.
     """
     run = read()
     state, at = run.get("state") if run else "none", heard(run)
+    if state == ASKING and at > str(run.get("at") or ""):  # the guards have seen a command since: it was answered
+        state = WORKING
     if state == RESTING and age(at) > SIGN or state == WORKING and age(at) > SILENT:
         state = "silent"
     rung = run.get("rung") if isinstance(run.get("rung"), dict) else {}
-    return {"state": state if state in ("none", WORKING, RESTING, FAILED, ENDED, "silent") else "none", "since": str(run.get("since") or ""), "at": at,
+    return {"state": state if state in ("none", WORKING, RESTING, ASKING, FAILED, ENDED, "silent") else "none", "since": str(run.get("since") or ""), "at": at,
             "why": str(run.get("why") or ""), "paused": paused(), "stuck": rung.get("times", 0) >= MOST_RINGS if isinstance(rung.get("times", 0), int) else False}
 
 

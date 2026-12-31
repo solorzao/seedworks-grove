@@ -30,6 +30,14 @@ the page. A **wish** is what the person says without having been asked.
 Their docstrings say everything. Events: `question.asked`, `question.answered`, `question.closed`, `wish.made`, `wish.taken`, all in the kept log with control
 C19. `question.read(events)` and `wish.read(events)` give the state. `question.answer`, `wish.make` write as the person and refuse everybody else.
 
+**The person's own pages** (`docs/concept.md`, `design.md`, `direction.md`, `kill-criteria.md`) are in their words, and no agent writes there. In a run nobody types them
+anywhere but on the dashboard, so the tool takes them from there, sign by sign, and the conversation does not copy them by hand:
+- A field may have `into`: `"docs/concept.md#Core loop"`, one of the four pages and a heading in it that is there. Such a field also gets `now`, which `ask` fills in by itself: what
+  stands under that heading at the moment, "" while it is only the template's comment. The page puts it into the box, so the person changes their own words instead of writing them again.
+- `python tools/question.py write <Q-id>` puts the answers of these fields under their headings (chosen label and words, as they are; an empty answer changes nothing; a line of theirs that begins with
+  `#` must not become a heading of the page) and prints which files it wrote. Only for an answered question that is not closed, and once more does no harm.
+- In a run (`running.alone()`) `hooks/protect_tests.py` stops every edit of the four pages by hand, also by the conversation, and names that command (C3).
+
 ### `tools/running.py` (`.studio/run.json`, `.studio/paused`)
 
 Its docstring says what is in the file. `status()` is what the page shows, `alone()` is true in the conversation of the run (and for its agents) unless the
@@ -43,6 +51,10 @@ person has just typed something there.
   `left` (the keys of the items there are), and lets the turn end. Without a bell it sends the conversation back with the line that sets one, three times in a row
   at most (`nudged`); after that it notes `state` failed with the reason and lets it end. An ended run is left alone.
 - The same file, StopFailure: `state` failed, `why` what the input says of the error. SessionEnd: `state` ended.
+- The same file, PreToolUse of `AskUserQuestion`, `EnterPlanMode` and `ExitPlanMode`: while `running.alone()` they are stopped, for they wait in a window that nobody looks at. The answer names `tools/question.py ask`.
+- The same file, when Claude Code shows a permission question in its own window (PermissionRequest or Notification, whichever is there): `state` asking, `why` what it asks. The run stands still until the person
+  answers there, so the page must say it. It is over with the next sign of life. A run whose window is not in the mode `auto` would stand still at once: `hooks/session_facts.py` says so when `/run-studio` is typed.
+- SessionStart in the conversation of a run that is not ended (after a compaction, for instance): `hooks/session_facts.py` says that it runs the studio, that `.claude/skills/run-studio/SKILL.md` is to be read again, and that a bell has to be set.
 - `factory_common.not_the_person(what, answer=None, project=None)` refuses in a run. A mark on the map and the giving up of a ticket take `--answer Q-xxxxxx`: the
   question that the person has answered on the page and that is not closed yet.
 
@@ -69,7 +81,7 @@ Kinds in `now`, in this order:
 | `request` | R-... | drafts of requests that are not ready to be shown |
 | `experiment` | E-... | drafts of experiments whose plan is not ready to be shown |
 | `concept` | `concept` | the first stage is not approved, and one of its parts is not settled |
-| `plan` | `plan` | the first gate is approved, and there is neither a ticket nor a request |
+| `plan` | `plan` | the first gate is approved, and the person has not said yes to a plan: no question about `<game> plan` was ever answered, and no ticket ever left the backlog (or there is none) |
 | `sent-back` | the stage | its gate was sent back, and nothing came of it yet |
 | `parts` | the stage | a part of the current stage nobody has decided about (not in the first stage: `concept` asks for it) |
 | `start` | part ids | needed parts of the current stage with nothing begun |
@@ -77,8 +89,8 @@ Kinds in `now`, in this order:
 | `play` | T-... | tickets of kind playtest whose other tickets are finished |
 | `gate` | the stage | everything the current stage needs is settled, and nothing of it is open: write the brief and ask for the gate |
 
-Not in `now`: anything of a stopped game but a wish and an answer; an id that an open question is about (`"<project> <id>"` in its `about`); a ticket that an agent
-of any conversation is at work on; with `paused` nothing but `save`. `tuning` and `playtest` tickets are never in `build` or `sort`. `waits` holds what `view["waiting"]` holds, one item each.
+Not in `now`: anything of a stopped game but a wish and an answer; an id that an open question is about (`"<project> <id>"` in its `about`); `sort` and `build` of a game whose plan has no yes yet (then `plan`
+stands there, also with tickets in the backlog: its `how` says that they are shown to the person first); a ticket that an agent of any conversation is at work on; with `paused` nothing but `save`. `tuning` and `playtest` tickets are never in `build` or `sort`. `waits` holds what `view["waiting"]` holds, one item each.
 
 The output without `--json` is for the conversation: the items with their `how`, then what waits for the person in one line each, then `python tools/whats_next.py --bell` as the next
 step when `now` is empty.
@@ -90,7 +102,7 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
 ### `tools/studio_view.py`: what `build()` gives in addition
 
 - `run`: `running.status()`.
-- `questions`: the open and the answered ones, and those closed in the last 7 days, the oldest first: `{id, project, title, state, text, fields, play, asked, answers, said, answered, outcome, closed, seen, shown}`.
+- `questions`: the open and the answered ones, and those closed in the last 7 days, the oldest first: `{id, project, title, state, text, fields, play, about, asked, answers, said, answered, outcome, closed, seen, shown}`.
   `said` is `question.in_words`. `shown` holds the texts of `show`: `[{"name": "docs/spec.md", "text": "..."}]` for open ones, `[]` else.
 - `wishes`: those that wait and those taken up in the last 7 days, the newest first: `{id, project, kind, text, title, about, state, made, answer, taken}`.
 - `waiting` has two more kinds. `question`: `{kind, game, title, id, text, ts, seen}`, `game` is `studio` for one about no game. `trial`: a draft of an experiment whose plan is ready, id `E-...`.
@@ -122,10 +134,10 @@ closed, until another one opens, so that the page can ask how it was. `--open` o
 
 ### The page
 
-When a run is on (`run.state` is working, resting, failed or silent, or it is paused), the page is where everything is done, and no card tells the person to copy a line into Claude Code. When none is on, everything is as it was,
+When a run is on (`run.state` is working, resting, asking, failed or silent, or it is paused), the page is where everything is done, and no card tells the person to copy a line into Claude Code. When none is on, everything is as it was,
 and one card in front says how to let the studio work by itself: `/run-studio`.
 
-- The sky says how it stands: at work (on what), resting and waiting for them, held by them, failed or silent (and what to do: look into Claude Code), stuck.
+- The sky says how it stands: at work (on what), resting and waiting for them, held by them, asking in Claude Code's own window, failed or silent (and what to do: look into Claude Code), stuck.
 - "What the studio does next": the texts of `next`, a few of them.
 - "Tell the studio": a box that is always there. What was sent stands below it with what became of it.
 - A new game: its name and what it is, in their own words.
