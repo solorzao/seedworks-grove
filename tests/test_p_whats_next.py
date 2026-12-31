@@ -291,6 +291,18 @@ class DraftsTests(NextBase):
         question.close(self.show("a", "b", "c"), "one was mended", take_back=True)
         self.assertEqual(self.look(), self.ASK)
 
+    def test_a_question_without_pictures_in_between_brings_none_back_that_they_have_refused(self):
+        self.told()
+        self.draw("a", "b", "c")
+        self.say(self.show("a", "b", "c"), "none")
+        qid = question.ask("demo", {"title": "What is missing?", "about": ["demo look"], "then": "draw", "fields": [
+            {"id": "what", "label": "What?", "words": "must"}]}, self.game)
+        question.answer(qid, {"what": {"words": "The sea."}})
+        question.close(qid, "it goes to the designer")
+        self.assertEqual(self.look(), self.AGAIN)
+        self.assertIn("d.svg, e.svg and f.svg in docs/drafts", self.one("drafts")["how"])
+        self.assertIn("python tools/question.py show " + qid, self.one("drafts")["how"])
+
     def test_it_stands_beside_the_first_gate_and_the_plan(self):
         self.told()
         self.mark("concept")

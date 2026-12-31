@@ -189,10 +189,13 @@ def _of_game(view, asked, slug, title, state, folder):
     def free(*ids):
         return [i for i in ids if "%s %s" % (slug, i) not in in_hand]
 
+    def answers_about(i):
+        about = "%s %s" % (slug, i)
+        return sorted((q for q in asked if q["answered"] and about in map(records.one_line, q["about"])), key=lambda q: q["answered"])
+
     def last(i):
         """The question about this that the person answered last, {} when they never did."""
-        about = "%s %s" % (slug, i)
-        return max((q for q in asked if q["answered"] and about in map(records.one_line, q["about"])), key=lambda q: q["answered"], default={})
+        return (answers_about(i) or [{}])[-1]
 
     def said(i):
         return last(i).get("answered", "")
@@ -215,7 +218,7 @@ def _of_game(view, asked, slug, title, state, folder):
     for name in free(*_bundles(folder, slug)):
         add("bug", [name], "Look into the fault that you reported while playing", "The skill bug with %s/bugs/%s" % (place, name))
 
-    look = _drafts(folder, place, last("look"), tickets["list"]) if free("look") and "designer" not in roles else None
+    look = _drafts(folder, place, answers_about("look"), tickets["list"]) if free("look") and "designer" not in roles else None
     if look:
         add("drafts", ["look"], look[0], look[1] or "The three are there: python tools/drafts.py show %s. Commit them. Then %s" % (place, _ask(slug, ["look"])))
 
@@ -464,7 +467,7 @@ def _wrong(state):
 
 def _drafts(folder, place, told, tickets):
     """(text, how) of what is to be done about the three pictures of how the game may look, None when there is nothing. `how` is "" when they
-    have only to be shown. told: the question about the look that the person answered last. A game that is further along is not asked by
+    have only to be shown. told: the questions about the look that the person has answered. A game that is further along is not asked by
     itself: something of it is seen already. Neither is one that was being built before there were such pictures."""
     stages = {t["stage"] for t in tickets if t["kind"] not in ("tuning", "playtest")}
     if folder is None or "done" in stages or drafts.chosen(folder):
@@ -476,14 +479,15 @@ def _drafts(folder, place, told, tickets):
         return None
     if not there and stages & set(BEGUN) or not all(records.section_text(page, heading) for heading in ("Hook", "Core loop")):
         return None
-    seen = {c.get("picture") for f in told.get("fields", []) for c in f["choices"]}
+    seen = {c.get("picture") for q in told for f in q["fields"] for c in f["choices"]} - {None, ""}
     fresh = [name for name in there if "%s/%s.svg" % (drafts.FOLDER, name) not in seen]
     if len(fresh) == drafts.OF_A_SET:
         return "Ask you which of three pictures your game is to look like", ""
     names = [name for name in drafts.set_of(number if fresh == there and there else number + 1) if name not in there]  # none that they have seen is drawn over
-    return "Draw %s of how your game may look" % ("three other pictures" if told else "three pictures"), (
+    return "Draw %s of how your game may look" % ("three other pictures" if seen else "three pictures"), (
         "The designer agent, in the background, for %s: %s in docs/drafts. Go on with the next item meanwhile" % (place, _listed([n + ".svg" for n in names]))
-        + (". None of the last three was right: python tools/question.py show %s has their words, and it gets them" % told["id"] if told else ""))
+        + (". None of the last three was right" if seen else "")
+        + (". python tools/question.py show %s has their words, and it gets them" % told[-1]["id"] if told else ""))
 
 
 def _not_chosen(folder, view, slug):
