@@ -243,8 +243,23 @@ class RunTests(Case):
             claude.wait()
         self.assertEqual(at_work(), [])
         self.env["CLAUDE_PID"] = str(os.getpid())
-        self.say("Go on")  # opened again
-        self.assertEqual(at_work(), ["a1"])
+        self.say("Go on")  # opened again, and that brings no agent back
+        self.assertEqual(at_work(), [])
+        self.hook("emit_event.py", {"hook_event_name": "SubagentStart", "session_id": RUN, "agent_id": "a2", "agent_type": "builder", "cwd": str(self.root)})
+        self.assertEqual(at_work(), ["a2"])
+
+    def test_a_run_that_was_cut_off_once_and_went_on_is_watched_like_every_other_after_its_end(self):
+        with subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE) as claude:
+            with mock.patch.dict(os.environ, CLAUDE_PID=str(claude.pid)):
+                self.begin()
+            running.note(cut={RUN: at(-600)})
+            self.hook("emit_event.py", {"hook_event_name": "SubagentStart", "session_id": RUN, "agent_id": "a1", "agent_type": "builder", "cwd": str(self.root)})
+            self.assertIsNone(running.end())
+            self.begin(OTHER)
+            self.assertEqual(len(studio_view._working(studio_view.sound_events(), running.cut_off())), 1)
+            claude.kill()
+            claude.wait()
+        self.assertEqual(studio_view._working(studio_view.sound_events(), running.cut_off()), [])
 
     def test_an_agent_that_is_silent_for_long_is_at_work_while_its_conversation_rests(self):
         """A command of ten minutes behind an answer of six: the page said that nobody was at work, and the bell rang for what waited for that agent."""

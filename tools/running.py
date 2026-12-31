@@ -170,7 +170,7 @@ def prompted(who, typed):
             if typed:
                 on["noes"] = {}
             return dict(run, here=typed, cut=cut_off(run), claude=_claude() or (known if there else {}), **on)  # one that is gone is not what this came into
-        return dict(run, before=[s for s in _names(run, "before") if s != who],
+        return dict(run, before=[s for s in _names(run, "before") if s != who], cut=cut_off(run),
                     windows=dict(_windows(run), **{who: _claude()} if who in _windows(run) else {}))  # opened again, it is another process
     if who and run and (run["session"] == who or typed and (who in _names(run, "before") or who in _windows(run))):
         _change(how)
@@ -399,7 +399,7 @@ def begin():
             before.append(run["session"])
         again = mine(run)  # typed once more: its bell goes on waiting
         cut = dict(list(cut_off(run).items())[-5:])
-        windows = {s: c for s, c in {**_windows(run), **({run["session"]: claude} if run and claude else {})}.items() if s != who and s not in cut}
+        windows = {s: c for s, c in {**_windows(run), **({run["session"]: claude} if run and claude else {})}.items() if s != who and window(c)()}
         return {"session": who, "since": run["since"] if again and run.get("since") else now, "at": now, "state": WORKING, "here": False,
                 "before": [s for s in dict.fromkeys(before) if s != who][-20:], "later": _names(run, "later"), "why": "", "helpers": 0, "left": [],
                 "bell": run.get("bell") or {} if again else {}, "claude": _claude(), "cut": cut,
