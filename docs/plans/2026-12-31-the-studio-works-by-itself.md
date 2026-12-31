@@ -88,10 +88,10 @@ Kinds in `now`, in this order:
 | `plan` | `plan` | the first gate is approved, and the person has not said yes to a plan: no question about `<game> plan` was ever answered, and no ticket ever left the backlog (or there is none) |
 | `sent-back` | the stage | its gate was sent back, and nothing came of it yet |
 | `parts` | the stage | a part of the current stage nobody has decided about (not in the first stage: `concept` asks for it) |
-| `start` | part ids | needed parts of the current stage with nothing begun |
+| `start` | part ids | needed parts of the current stage, or of an earlier one, with nothing begun. Its `how` names what the person has said no to there |
 | `finished` | part ids | parts of the current stage whose work is finished: the person says whether they are done |
-| `play` | T-... | tickets of kind playtest whose other tickets are finished |
-| `gate` | the stage | everything the current stage needs is settled, and nothing of it is open: write the brief and ask for the gate |
+| `play` | T-... | tickets of kind playtest whose other tickets are finished. When those were all given up, it stands in `blocked`: the person is asked about it as well |
+| `gate` | the stage | everything the current stage needs is settled, and nothing of it is open (in the first stage what came of a wish does not count, for nothing is built there): write the brief and ask for the gate |
 | `next` | `next` | none of the kinds above names the game, no card of it waits and nobody is at work on it: ask the person how it goes on, or mend the files that hold it back. Once after each answer or decision of theirs about the game, and after each thing that is new in it |
 
 Not in `now`: anything of a stopped game but a wish and an answer; an id that an open question is about (`"<project> <id>"` in its `about`); `sort` and `build` of a game whose plan has no yes yet (then `plan`

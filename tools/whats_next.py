@@ -178,6 +178,10 @@ def _of_game(view, asked, slug, title, state, folder):
         return max((n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] in kinds and of in ("", n["id"])), default="")
     fresh = newest("ticket." + "done", "experiment.applied")
 
+    played = {t["id"] for t in tickets["list"] if t["kind"] == "playtest"}  # to have played is nothing new to play
+    fresh = max(newest("experiment.applied"), max((n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] == "ticket." + "done"
+                                                   and n["id"] not in played), default=""))
+
     for name in free(*_bundles(folder, slug)):
         add("bug", [name], "Look into the fault that you reported while playing", "The skill bug with %s/bugs/%s" % (place, name))
 
@@ -213,6 +217,10 @@ def _of_game(view, asked, slug, title, state, folder):
                 and said(t["id"]) <= max(fresh, newest("ticket." + "blocked", of=t["id"])):  # "not now" holds until something is new
             add("blocked", [t["id"]], "Ask you about %s, which cannot go on" % _named([t]),
                 'git log -1 --grep "^%s: %s is blocked" says why. Then %s' % (slug, t["id"], _ask(slug, [t["id"]])))
+        elif t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and not aside(t) and said(t["id"]) <= fresh \
+                and _nothing_to_play(t, sound, aside):
+            add("blocked", [t["id"]], "Ask you about %s, for what was to be played was given up" % _named([t]),
+                "Nothing is left of it to play. Whether this is given up too: %s" % _ask(slug, [t["id"]]))
 
     # ---- experiments and requests
     by_id, other_values = {t["id"]: t for t in tickets["list"]}, newest("experiment.applied")
@@ -264,6 +272,8 @@ def _of_game(view, asked, slug, title, state, folder):
     if not stage or state["problems"] or map_["problems"] or any(STRAY not in p for p in tickets["problems"] + requests["problems"]):
         return out
     gate, mine = state["gates"]["stages"][stage], [r for r in map_["rows"] if r["stage"] == stage]
+    before = map_schema.STAGES[:map_schema.STAGES.index(stage)]
+    mine += [r for r in map_["rows"] if r["stage"] in before and r["state"] in UNSETTLED]  # one that they want after all, or once more
     show = "python tools/game_map.py show --project-dir %s" % place
     if gate["state"] == "waiting":
         return out
@@ -279,8 +289,9 @@ def _of_game(view, asked, slug, title, state, folder):
                     show, ", ".join(r["id"] for r in mine if r["state"] in map_schema.OPEN_STATES), _ask(slug, ["concept"])))
             return out
     elif not planned:  # it decides what of the map is begun, and how
-        if free("plan") and "tech-lead" not in roles:
-            text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s.") if tickets["list"] else \
+        if free("plan") and "tech-lead" not in roles:  # what came of a wish or an experiment is no plan yet
+            there = any(not t["request_ref"] and not t["experiment_ref"] for t in tickets["list"])
+            text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s.") if there else \
                 ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
             how += " Their last answer was no yes: python tools/question.py show %s." % told["id"] if told else ""
             add("plan", ["plan"], text, "%s Nothing is built before the yes: %s" % (how % place, _ask(slug, ["plan"])))
@@ -294,15 +305,20 @@ def _of_game(view, asked, slug, title, state, folder):
         add("parts", [stage], "Ask you which parts your game needs in this stage",
             "%s. Undecided: %s. Then %s" % (show, ", ".join(r["id"] for r in undecided), _ask(slug, [stage])))
     start = [r for r in parts(map_schema.NOT_STARTED) if free(r["id"])]
+    noes = {r["id"]: _noes(slug, r["id"], tickets["list"], requests["list"], said(r["id"])) for r in start}
     if start:
         add("start", [r["id"] for r in start], "Begin with: %s" % _listed([r["title"] for r in start]),
-            "%s, then the skill walk-the-map for %s" % (show, ", ".join(r["id"] for r in start)))
+            "%s, then the skill walk-the-map for %s" % (show, ", ".join(r["id"] for r in start)) + "".join(
+                ". They said no to %s: first ask what they want of %s instead, or whether the game needs it" % (_listed(ids), part)
+                for part, ids in noes.items() if ids))
     done = [r for r in parts(map_schema.WORK_FINISHED) if free(r["id"]) and new_since(r["id"])]
     if done:
         add("finished", [r["id"] for r in done], "Ask you whether this is done: %s" % _listed([r["title"] for r in done]),
             "%s. Then %s" % (show, _ask(slug, [r["id"] for r in done])))
+    # In the first stage nothing is built, so what came of a wish waits for the gate, and the gate not for it
+    loose = stage != map_schema.STAGES[0] and _loose(tickets["list"], requests["list"], experiments["list"], aside)
     if free(stage) and "producer" not in roles and not undecided and not parts(*UNSETTLED) and len(parts(map_schema.DECIDE_LATER)) < len(mine) \
-            and not any(r["open"] for r in mine) and not _loose(tickets["list"], requests["list"], experiments["list"], aside):
+            and not any(r["open"] for r in mine) and not loose:
         name = next((s["title"] for s in view.get("stages", []) if s["id"] == stage), stage)
         add("gate", [stage], "Get everything together for your decision about the stage %s" % name, "The skill gate with %s %s" % (stage, slug))
     return out
@@ -362,6 +378,22 @@ def _built(ticket, tickets, requests, torn, aside):
     lost = {i for r in requests if r["id"] == ref for i in r["tickets"]} - known if ref else {i for i in torn if records.is_ticket_id(i)} - known
     over = all(t["id"] not in torn and (t["stage"] == "done" or aside(t)) for t in same)
     return not lost and over and (not same or any(t["stage"] == "done" for t in same))
+
+
+def _noes(slug, part, tickets, requests, since):
+    """What the person has said no to in this part, and nothing after it: the same must not be put before them once more."""
+    of = {r["id"]: r["part"] for r in requests}
+    of.update({t["id"]: t["part"] or of.get(t["request_ref"], "") for t in tickets})
+    said = [((e.get("data") or {}).get("request") if e["type"] == "request.rejected" else e.get("ticket"), e.get("ts") or "")
+            for e in studio_view.sound_events() if e.get("project") == slug
+            and (e["type"] == "request.rejected" or e["type"] == "ticket.moved" and (e.get("data") or {}).get("given_up"))]
+    return sorted({one for one, ts in said if of.get(one) == part and ts > since})
+
+
+def _nothing_to_play(ticket, tickets, aside):
+    """Was everything given up that this ticket was to try? Nobody can play it then, and it would hold its part of the map open for ever."""
+    same = [t for t in tickets if t["kind"] != "playtest" and t["request_ref"] == ticket["request_ref"]] if ticket["request_ref"] else []
+    return bool(same) and all(map(aside, same))
 
 
 def _came_of_it(view, asked, slug, stage, since):

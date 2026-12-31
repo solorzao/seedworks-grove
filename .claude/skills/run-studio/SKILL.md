@@ -39,7 +39,7 @@ An item is over when its work is committed, when agents are at work on it, or wh
 - A question of theirs: look it up and answer.
 - How it was to play a ticket: step 5 of `/playtest`. Playing a version decides nothing. What bothered them is a wish too.
 
-Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and commit.
+Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and commit. What cannot be done, it says too.
 
 **bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last: from then on the list does not name it any more. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, and step 2 after the answer. The ticket is an item `build` then, and its agents get the path of the bundle out of its title.
 
@@ -67,7 +67,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **parts**: a question with a field for each undecided part of this stage: needed, or decide later, and your suggestion, as "Asking which parts the game needs" in the `walk-the-map` skill has it. Not needed takes a reason of theirs. About `<slug> <gate>` and each part.
 
-**start**: when their pages say how the part shall be, those words are the words of the request. Else one question with a field for each of these parts: the opening question, its starter questions as help, choices out of what they have said. Then for each `python tools/request.py new --project-dir <game> --ask ' <their exact words>' --part <part>`, and the item `request`.
+**start**: when their pages say how the part shall be, those words are the words of the request. Else, and always when its line names a no of theirs, one question with a field for each of these parts: the opening question, its starter questions as help, choices out of what they have said. Then for each `python tools/request.py new --project-dir <game> --ask ' <their exact words>' --part <part>`, and the item `request`.
 
 **finished**: a question with `play` "game" and a field for each part: its title, its `enough` as help, good enough or not yet, their words. Good enough: `python tools/game_map.py done --project-dir <game> <part> --answer <Q-id>`. Not yet: a draft with their words and that part.
 
