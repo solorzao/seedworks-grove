@@ -114,8 +114,14 @@ class ListTests(NextBase):
         self.ticket("T-0001", "ready")
         got = self.one("build")
         self.assertEqual({k: got[k] for k in ("key", "kind", "project", "title", "ids", "text")}, {
-            "key": "build demo T-0001", "kind": "build", "project": "demo", "title": "Demo Game", "ids": ["T-0001"], "text": "Build the ticket Jump"})
+            "key": "build demo T-0001", "kind": "build", "project": "demo", "title": "Demo Game", "ids": ["T-0001"], "text": 'Build the ticket "Jump"'})
         self.assertRegex(got["how"], r"\AThe skill build with (\S+|\"[^\"]+\") T-0001\nThe rest: run-studio, build\Z")
+
+    def test_where_one_long_title_of_a_ticket_ends_and_the_next_begins_can_be_seen(self):
+        self.slice()
+        self.ticket("T-0001", "building", title="Harder as the round goes on: ships follow closer, and each wreck dims the lamp")
+        self.ticket("T-0002", "building", title="The horn is heard.")
+        self.assertEqual(self.one("carry-on")["text"], 'Go on with the tickets "Harder as the round goes on: ships follow closer, and..." and "The horn is heard"')
 
     def test_no_text_for_the_person_names_a_number_and_every_how_names_its_paragraph(self):
         self.slice()

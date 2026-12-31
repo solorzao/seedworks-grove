@@ -9,7 +9,7 @@ Controls: C16 (event log, read side), and the read side of C19, C25, C27 and C28
 
 An item: {"key", "kind", "project", "title", "ids", "text", "how"}
   key      names it: the kind, the game, and what it is about, such as "build frog T-0003" ("save" alone has no game)
-  text     one plain sentence for the person: "Build the ticket Jump"
+  text     one plain sentence for the person: 'Build the ticket "Jump"'
   how      what the conversation does about it, for the reader of this tool's output
   later    true, and only there then: the run knew of it when it rested last and left it for later, and an agent is still at work
 
@@ -67,7 +67,7 @@ def _item(kind, project, title, ids, text, how):
 
 def _short(text, most=80):
     text = records.one_line(text or "")
-    return text if len(text) <= most else text[:most - 3].rstrip() + "..."
+    return text if len(text) <= most else text[:most - 3].rsplit(" ", 1)[0].rstrip() + "..."  # not in the middle of a word
 
 
 def _in_hand(view):
@@ -88,7 +88,7 @@ def _listed(names):
 
 
 def _named(tickets):
-    names = [_short(t["title"], 60).rstrip(".") or "without a name" for t in tickets]
+    names = ['"%s"' % _short(t["title"].rstrip("."), 60) if t["title"].strip(" .") else "without a name" for t in tickets]
     return "%d tickets" % len(names) if len(names) > 3 else "the ticket%s %s" % ("" if len(names) == 1 else "s", _listed(names))
 
 
