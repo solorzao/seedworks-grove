@@ -435,6 +435,25 @@ class TicketTests(NextBase):
         self.emit("ticket.moved", ticket="T-0003", data={"from": "qa", "to": "done"})
         self.assertIn("play demo T-0002", self.now())
 
+    def test_a_playing_that_names_no_part_waits_only_for_what_came_after_the_answer(self):
+        """All work without a part counted as one part: a wish about something else held it back for as long as it was open."""
+        self.slice()
+        self.ticket("T-0001", "done")
+        self.ticket("T-0002", "backlog", kind="playtest")
+        other = self.new("a red ball")  # it is there already when they answer
+        self.settle("demo T-0002")
+        mend = self.new("jump higher")
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.assertNotIn("play demo T-0002", self.now())
+        self.put(mend, dict(self.read(mend), status="approved"))
+        for stage, named in (("ready", False), ("done", True)):
+            self.ticket("T-0003", stage, request=mend)
+            self.assertEqual("play demo T-0002" in self.now(), named, stage)
+        self.assertEqual(self.read(other)["status"], "draft")
+        self.ticket("T-0004", "ready")
+        self.emit("ticket.created", ticket="T-0004")  # for a fault that they have found
+        self.assertNotIn("play demo T-0002", self.now())
+
     def test_a_part_is_asked_about_in_the_same_form_as_its_last_ticket_to_play(self):
         self.mark("slice", done=False, only=["controls", "one-round"])
         self.ticket("T-0001", "done", part="controls")

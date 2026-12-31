@@ -316,10 +316,17 @@ def _of_game(view, asked, slug, title, state, folder):
     def part_of(t):
         return t["part"] or parted.get(t["request_ref"], "")
 
+    asked_at = {r["id"]: r["asked"] for r in requests["list"]}
+    asked_at.update({e.get("ticket"): e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug and e.get("type") == "ticket.created"})
+
     def mended(t):
-        """What was not good enough at the first playing: is nothing of the same part open any more, so that a second one shows the difference?"""
-        return not said(t["id"]) or not any(part_of(o) == part_of(t) and o["stage"] != "done" and o["kind"] != "playtest" and not aside(o) for o in tickets["list"]) \
-            and not any(r["status"] == "draft" and r["part"] == part_of(t) and t["id"] not in r["waits_for"] for r in requests["list"])
+        """What was not good enough at the first playing: is nothing of the same part open any more, so that a second one shows the difference?
+        Where no part is named, only what came after their answer can be meant to mend it."""
+        def meant(part, i):
+            return part == part_of(t) and (part or asked_at.get(i, "") > said(t["id"]))
+        return not said(t["id"]) or not any(meant(part_of(o), o["request_ref"] or o["id"]) and o["stage"] != "done" and o["kind"] != "playtest" and not aside(o)
+                                            for o in tickets["list"]) \
+            and not any(r["status"] == "draft" and meant(r["part"], r["id"]) and t["id"] not in r["waits_for"] for r in requests["list"])
 
     to_play = [t for t in can if planned and t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and new_since(t["id"])
                and _built(t, tickets["list"], requests["list"], torn, aside) and mended(t)]
