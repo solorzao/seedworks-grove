@@ -124,8 +124,8 @@ Before there was `/run-studio`, two nights of building with nobody there, on a c
 `/run-studio` on for a whole night yet.
 
 The studio was built on Linux. After a change GitHub runs its tests and the checks of Pong on Windows, on a Mac and on Linux. Each of
-them draws a picture of the game there, makes a program to give away out of it and starts that. The tab Actions of the
-repository says how the last run went. No person has tried the studio on a Mac yet, and nobody at all on Windows with an ARM processor.
+them draws a picture of the game there, makes a program to give away out of it and starts that, though without a window. The tab
+Actions of the repository says how the last run went. No person has tried the studio on a Mac yet, and nobody at all on Windows with an ARM processor.
 
 ## How a game comes to be
 
