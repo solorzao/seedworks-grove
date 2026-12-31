@@ -349,11 +349,11 @@ the studio itself, or the tests or the code of the game itself, hold a change th
 the pick of an experiment, their answer holds the two lines that commit it. Where the ticket and the game changed the
 same lines it stops, and nothing has changed: `update` marks the places in the copy, and after they are solved and saved
 QA looks again. `update --put-back` takes the marks away again. In the two lists of tests, `Assets/Tests/BootTest.cs` and
-`SimTests/Tests.cs`, there is nothing to solve where both have only added whole tests at the same place: both stay, one after
-the other, and the commit and the answer name the file. It is checked like any other landing, and QA's yes holds as after any
-merge without something to solve. Where one of them has changed or taken away a line there, or both have added a test of the
-same name or lines inside the same test, `qa` solves it as before. Without Godot on this computer a ticket lands only with
-`--without-godot`, and the log says so.
+`SimTests/Tests.cs`, there is nothing to solve where one of the two has only added whole tests, beside what the other one has
+added, changed or taken away at the same place: both stay, one after the other, and the commit and the answer name the file.
+It is checked like any other landing, and QA's yes holds as after any merge without something to solve. Where both have
+changed a line there, or have added a test of the same name or lines inside the same test, `qa` solves it as before. Without
+Godot on this computer a ticket lands only with `--without-godot`, and the log says so.
 
 `verify` runs every check on what is saved, and writes the yes down only when all pass. Other tickets are saved, verified and
 landed meanwhile. A yes holds for what was saved when it was given. Whatever is saved later needs a new one, and so does a

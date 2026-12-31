@@ -1572,7 +1572,7 @@ class LandTests(Repos):
                 copy = self.both_add(name, self.listed("one"), self.listed("one", "blue"), self.listed("one", "red"))
                 tip, yes = self.git("rev-parse", "HEAD", at=copy), self.kept("ticket.verified")[-1]["data"]["commit"]
                 said = self.yes("land", "T-0002")  # with the yes that it had, as after any merge in which nothing was to solve
-                line = "Both had added something at the same place in %s. Both stay, one after the other." % name
+                line = "Both had written something at the same place in %s. Both stay, one after the other." % name
                 self.assertEqual((yes, said.count(line + "\n")), (tip, 1))
                 self.assertEqual((self.game / name).read_bytes().decode("utf-8"), self.listed("one", "blue", "red"))
                 self.assertEqual(self.seen()[-1]["files"][name], self.listed("one", "blue", "red"), "the checks saw what landed")
@@ -1602,18 +1602,34 @@ class LandTests(Repos):
                              first={"Assets/Game/View.cs": "class Left { }\n"}, second={"Assets/Game/View.cs": "class Right { }\n"})
         self.assertNotIn(name, self.no("land", "T-0002", says="  Assets/Game/View.cs  (builder)\n"))
         said = self.yes("update", "T-0002", role="builder")
-        self.assertIn("Both had added something at the same place in %s. Both stay" % name, said)
+        self.assertIn("Both had written something at the same place in %s. Both stay" % name, said)
         self.assertNotIn("qa saves", said)
         self.assertEqual((copy / name).read_bytes().decode("utf-8"), self.listed("one", "blue", "red"))
         self.rebuilt("T-0002", {"Assets/Game/View.cs": "class Both { }\n"})
         self.yes("verify", "T-0002", role="qa")
         self.yes("land", "T-0002")
 
+    def test_a_whole_test_also_stays_beside_a_line_that_the_other_ticket_has_changed_or_taken_away(self):
+        """Two tickets of a real game met like that: one gave a test a new name, and the other put its own before it."""
+        name, two, red = "SimTests/Tests.cs", '        Test("two", t => t.Two()),\n', '        Test("red", t => t.One()),\n'
+        begun = self.listed("one", "two")
+        for why, theirs, mine, both in (
+                ("before a changed one", two.replace('"two"', '"three"'), red + two, red + two.replace('"two"', '"three"')),
+                ("behind a changed one", two + red, two.replace('"two"', '"three"'), two.replace('"two"', '"three"') + red),
+                ("where one was taken away", "", red + two, red)):
+            with self.subTest(why):
+                self.both_add(name, begun, begun.replace(two, theirs), begun.replace(two, mine))
+                self.assertIn("Both stay, one after the other.\n", self.yes("land", "T-0002"))
+                self.assertEqual((self.game / name).read_bytes().decode("utf-8"), begun.replace(two, both))
+                self.again()
+
     def test_what_stays_to_solve_though_it_is_in_a_list_of_tests(self):
         name, begun = "SimTests/Tests.cs", self.listed("one", "two")
         for why, theirs, mine in (
-                ("the one has changed a line, and the other has added some before it",
-                 begun.replace('Test("two"', 'Test("three"'), begun.replace('        Test("two"', '        Test("red", t => t.One()),\n        Test("two"')),
+                ("the one has changed a line of a test, and the other has added one beside it",
+                 begun.replace("Check(true)", "Check(1)", 1), begun.replace("        Check(true)", "        wanted = 3;\n        Check(true)", 1)),
+                ("the one has given a test the name of the one that the other has added beside it",
+                 begun.replace('Test("two"', 'Test("red"'), begun.replace('        Test("two"', '        Test("red", t => t.One()),\n        Test("two"')),
                 ("in the list both have only added, and further down both have changed a line",
                  self.listed("one", "two", "blue").replace("Check(true)", "Check(1)", 1), self.listed("one", "two", "red").replace("Check(true)", "Check(2)", 1)),
                 ("both have added a test of the same name", self.listed("one", "two", "red"), self.listed("one", "two", "blue", "red")),

@@ -34,8 +34,8 @@ save    commits everything in the copy, for whoever asks (factory_common.current
         What .gitignore names is never saved, and is named.
 update  brings the main branch into the copy. Where both changed the same lines, the places are marked in the files, and
         whoever solves them saves. land does the same by itself as long as there is nothing to solve. --put-back takes back
-        what was brought in and is not saved. In the two lists of tests (LISTS below) both stay, one after the other, where both
-        sides have only added whole tests at the same place. Then there is nothing to solve there.
+        what was brought in and is not saved. In the two lists of tests (LISTS below) whole tests that one side has added stay
+        beside what the other one has added or changed at the same place. Then there is nothing to solve there.
 verify  records the yes of qa, the reviewer or the person, for what is saved at that moment (event ticket.verified), when all
         checks pass on it, with Godot when it is here. Meanwhile other tickets go on. What is saved later has no yes, and to
         send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved a file that is no test does
@@ -128,8 +128,8 @@ _MET = re.compile(r"unable to write (?:loose object )?file|insufficient permissi
 _PAUSES = (0.05, 0.1, 0.2, 0.4, 0.8, 1.6)  # seconds
 _HELD = re.compile(r"Permission denied|Access is denied|used by another process|unable to unlink", re.I)
 _MARKS = re.compile(r"^(?:<{7,8}|>{7,8}) |^(?:<{7}|>{7})$", re.M)  # what git puts around a place that both sides changed. 8: each renamed the file too
-# With what stood there before (diff3): a place where nothing did, so both sides have only added
-_ADDED = re.compile(r"^<{7} [^\n]*\n(.*?)^\|{7}[^\n]*\n={7}\r?\n(.*?)^>{7} [^\n]*\n", re.S | re.M)
+# Such a place with what stood there before, in the middle (diff3)
+_PLACE = re.compile(r"^<{7} [^\n]*\n(.*?)^\|{7}[^\n]*\n(.*?)^={7}\r?\n(.*?)^>{7} [^\n]*\n", re.S | re.M)
 # What a list of tests calls by a name: an entry, as Test("the name", whatever is declared, and what it is using
 _NAMES = re.compile(r"""^[ \t]*(?:T(?:est)?\([ \t]*("(?:[^"\\\n]|\\.)*")|"""
                     r"""(?:(?:public|private|protected|internal|static)[ \t]+)+[^=(;{\n]*?(\w+)[ \t]*(?:[=(;{\r\n]|$)|"""
@@ -859,7 +859,7 @@ def _three(place, begun, ours, theirs, names=(), marks=False):
 @functools.lru_cache(256)
 def _by_themselves(folder, begun, ours, theirs, lists=()):
     """(the ids of two commits, {path: (mode, id)}, files) of git bringing together these files alone, each side ((path, (mode, id)), ...). The
-    commits are made for it, and hold nothing else. lists: the files in which both stay when both sides have only added something (_both_stay)."""
+    commits are made for it, and hold nothing else. lists: the files in which what one side has added stays beside what the other wrote (_both_stay)."""
     ids = []
     for side in (begun, ours, theirs):
         tree = _with(folder, None, [Change("", path, *one) for path, one in side])
@@ -886,15 +886,29 @@ def _lists(place):
 
 
 def _both_stay(shown, ours, theirs):
-    """The text of a file with what both sides have added at the same place, the one after the other, or None when somebody has to decide: at one
-    place something stood before, or not only whole things were added (_stands_alone), or both have added the same name. shown: the file with
-    git's marks (diff3). Which side is which does not matter for the order: every merge is made again later, and also from the other side."""
-    if not all(_stands_alone(block) for place in _ADDED.findall(shown) for block in place):
+    """The text of a file with what both sides have written at the same place, the one after the other, or None when somebody has to decide:
+    at one place that cannot be (_side_by_side), or both have added the same name. shown: the file with git's marks (diff3)."""
+    kept = [_side_by_side(*place) for place in _PLACE.findall(shown)]
+    if not kept or None in kept:
         return None
-    text, places = _ADDED.subn(lambda place: "".join(sorted(place.groups())), shown)
+    text = _PLACE.sub(lambda _, left=iter(kept): next(left), shown)
     names, *before = [collections.Counter(_NAMES.findall(one)) for one in (text, ours, theirs)]
     twice = any(count > max(one[name] for one in before) for name, count in names.items())
-    return None if not places or _MARKS.search(text) or twice else text
+    return None if _MARKS.search(text) or twice else text
+
+
+def _side_by_side(ours, before, theirs):
+    """What stays at one place, or None: both sides have added whole things there (_stands_alone), or one has, beside what the other has changed
+    or taken away. Which side is which does not matter: every merge is made again later, and also from the other side."""
+    first, second = sorted((ours, theirs))
+    if not before:
+        return first + second if _stands_alone(first) and _stands_alone(second) else None
+    for one, other in ((first, second), (second, first)):
+        if one.endswith(before) and _stands_alone(one[:-len(before)]):
+            return one[:-len(before)] + other
+        if one.startswith(before) and _stands_alone(one[len(before):]):
+            return other + one[len(before):]
+    return None
 
 
 def _stands_alone(block):
@@ -907,9 +921,9 @@ def _stands_alone(block):
 
 
 def both_stayed(place, ours, theirs):
-    """A line about the files in which both sides have added something at the same place and `merged` has kept both, else ""."""
+    """A line about the files in which both sides have written something at the same place and `merged` has kept both, else ""."""
     kept = sorted(set(merged(place, ours, theirs, of_a_ticket=False)[1]).intersection(_lists(place)).difference(merged(place, ours, theirs)[1]))
-    return kept and "Both had added something at the same place in %s. Both stay, one after the other." % " and ".join(
+    return kept and "Both had written something at the same place in %s. Both stay, one after the other." % " and ".join(
         in_game(place, path) for path in kept) or ""
 
 
