@@ -2647,6 +2647,7 @@ class ChecksOfTheYesTests(Repos):
         refused(save, "T-0001 cannot have a yes: something was saved in its copy while the checks ran")
         refused(lambda: self.move("T-0001", "building"), "T-0001 is in stage building")
         self.move("T-0001", "qa")
+        refused(lambda: (self.move("T-0001", "building"), self.move("T-0001", "qa")), "T-0001 cannot have a yes: it was sent back while the checks ran")
         refused(lambda: write(copy, {"Assets/late.cs": "x\n"}), "not everything in the copy of T-0001 is saved", "Assets/late.cs")
         (copy / "Assets" / "late.cs").unlink()
         refused(lambda: write(self.root, {"tools/checks.py": "x\n"}), "BLOCKED [C3]", "tools/checks.py")
