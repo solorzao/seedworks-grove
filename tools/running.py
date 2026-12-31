@@ -165,7 +165,8 @@ def prompted(who, typed):
             there = window(known)()
             if run.get("state") != ENDED:  # what its agents ask for in the window is still asked, whatever comes into the conversation
                 still = [q for q in asked(run) if q["agent"]] if there else []
-                on = dict({"was": WORKING} if run.get("state") == ASKING and still else {"state": WORKING, "why": ""}, asked=still, at=fc._now(), nudged=0)
+                on = dict({"was": WORKING} if run.get("state") == ASKING and still else {"state": WORKING, "why": ""},
+                          asked=still, at=fc._now(), nudged=0)
             if typed:
                 on["noes"] = {}
             return dict(run, here=typed, cut=cut_off(run), claude=_claude() or (known if there else {}), **on)  # one that is gone is not what this came into
@@ -333,7 +334,8 @@ def status():
     """
     run = read()
     state, at = run.get("state") if run else "none", heard(run)
-    one = next((q for q in asked(run) if not q.get("until")), (asked(run) or [{}])[-1]) if state == ASKING else {}  # first what does not end by itself
+    open = asked(run) if state == ASKING else []
+    one = next((q for q in open if not q.get("until")), open[-1] if open else {})  # first what does not end by itself
     why, gone = run.get("why") if state in (FAILED, ENDED) else one.get("why"), _gone(run)
     if gone or state == RESTING and age(at) > SIGN or state == WORKING and age(at) > SILENT:
         state = "silent"
@@ -400,7 +402,8 @@ def begin():
         windows = {s: c for s, c in {**_windows(run), **({run["session"]: claude} if run and claude else {})}.items() if s != who and s not in cut}
         return {"session": who, "since": run["since"] if again and run.get("since") else now, "at": now, "state": WORKING, "here": False,
                 "before": [s for s in dict.fromkeys(before) if s != who][-20:], "later": _names(run, "later"), "why": "", "helpers": 0, "left": [],
-                "bell": run.get("bell") or {} if again else {}, "claude": _claude(), "cut": cut, "windows": dict(list(windows.items())[-5:]), "rung": {}, "nudged": 0}
+                "bell": run.get("bell") or {} if again else {}, "claude": _claude(), "cut": cut,
+                "windows": dict(list(windows.items())[-5:]), "rung": {}, "nudged": 0}
     try:
         _change(how)  # looked at and written in one: of two that begin at once, one hears of the other
     except OSError as e:

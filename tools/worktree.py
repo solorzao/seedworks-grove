@@ -2105,7 +2105,8 @@ def _saving(place, tid):
 def checks_of(place, tid, otherwise, wait=None):
     """Only one command at a time runs the checks of this ticket, for they lie in its copy, and a landing or `remove` takes that away."""
     return one_at_a_time(place, "studio-checks-" + copy_for(place, tid).folder.name, wait or CHECKS_WAIT,
-                         "%s: another command is checking this ticket at this moment. That takes some minutes, so wait two and then run this again." % otherwise)
+                         "%s: another command is checking this ticket at this moment. That takes some minutes, so wait two and then run "
+                         "this again." % otherwise)
 
 
 def _to_say_yes_to(place, tid, otherwise):
