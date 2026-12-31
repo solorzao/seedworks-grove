@@ -364,6 +364,66 @@ p + .made { margin-top: 18px; }
 .grows h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-md); letter-spacing: -0.02em; }
 .grows > p { margin: 2px 0 14px; }
 
+/* ==== questions ==== */
+.by-run { display: contents; }
+.prose { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; white-space: normal; overflow-wrap: anywhere; }
+.prose b { display: block; font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; }
+.prose * + b { margin-top: 6px; }
+.prose li { position: relative; padding: 2px 0 2px 18px; }
+.prose li::before { content: ""; position: absolute; left: 3px; top: .62em; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+.texts details { border: var(--line-calm); border-radius: var(--r-md); }
+.texts details + details { margin-top: 8px; }
+.texts summary { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 12px; font-weight: 600; cursor: pointer; }
+.texts summary::-webkit-details-marker { display: none; }
+.texts summary:hover { background: var(--quiet); }
+.texts summary svg { transition: transform .15s; }
+.texts details[open] summary { border-bottom: var(--line-calm); border-radius: 12px 12px 0 0; }
+.texts details[open] summary svg { transform: rotate(90deg); }
+.texts .paper { border: 0; border-radius: 0 0 12px 12px; max-height: min(60vh, 420px); }
+.asks { display: grid; grid-template-columns: minmax(0, 1fr); }
+.ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 22px 0; border-top: 1.5px solid var(--hair); }
+.ask:first-child { border-top: 0; padding-top: 0; }
+.ask:last-child { padding-bottom: 4px; }
+.now-body .ask h3 { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 1.125rem; line-height: 1.3; }
+.ask .n { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; font-size: var(--t-sm); line-height: 1; }
+.ask.has .n { background: var(--grow); }
+.ask h3 small { font-family: var(--body); font-weight: 400; font-size: var(--t-xs); letter-spacing: 0; color: var(--ink-soft); }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 8px; }
+.choice { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; text-align: left; background: #fff; border: var(--line-calm); border-radius: var(--r-md); padding: 10px 14px 11px 12px; }
+.choice:hover:enabled { background: var(--quiet); }
+.choice b { font-weight: 700; margin-right: 6px; }
+.choice small { display: block; font-size: var(--t-sm); color: var(--ink-soft); }
+.choice i { width: 20px; height: 20px; margin-top: 1px; border: 2px solid var(--ink); border-radius: 50%; display: grid; place-items: center; background: #fff; }
+.choice i svg { visibility: hidden; }
+.choice[aria-pressed="true"] { background: var(--grow-pale); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.choice[aria-pressed="true"] i { background: var(--grow); }
+.choice[aria-pressed="true"] svg { visibility: visible; }
+.choice[aria-pressed="true"] small { color: var(--ink); }
+.ask label { display: grid; gap: 5px; font-size: var(--t-sm); font-weight: 600; }
+.ask textarea, .why textarea { field-sizing: content; min-height: 76px; max-height: 340px; font-size: var(--t-base); font-weight: 400; }
+.choices + label textarea { min-height: 46px; }
+.lack { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; font-weight: 700; font-size: var(--t-sm); }
+.lack svg { margin-top: 1px; }
+.now-foot.slim { grid-template-columns: auto minmax(0, 1fr); }  /* one line, so that the questions get the room */
+.now-foot.slim > :not(.decide, p:last-child) { grid-column: 1 / -1; }
+.why { flex: 1 1 100%; display: grid; gap: 6px; font-weight: 600; font-size: var(--t-sm); }
+.play-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.play-row > :empty { display: none; }
+.play-row .said { flex: 1 1 100%; }
+.changes { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
+.changes th, .changes td { text-align: left; vertical-align: top; padding: 6px 12px 6px 0; }
+.changes thead th { font-weight: 600; color: var(--ink-soft); }
+.changes thead th + th, .changes td { width: 6.5em; }
+.changes tbody th { font-weight: 400; }
+.changes tbody tr:first-child th { border-top: 1.5px solid var(--hair); padding-top: 12px; font-size: var(--t-base); }
+.changes tbody tr:last-child > * { padding-bottom: 12px; }
+.changes tbody b { font-family: var(--display); font-weight: 800; }
+@media screen and (forced-colors: active) {  /* the person's own colours: what is chosen stands out by them */
+  .choice[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .choice[aria-pressed="true"] small { color: HighlightText; }
+  .choice i, .ask .n { forced-color-adjust: none; color: var(--ink); }
+}
+
 /* ==== the grove: the games, and the drawers of the one that is chosen ==== */
 .grove { padding: var(--start) 0 72px; }
 #next .fold i { background: var(--card); }
@@ -841,6 +901,7 @@ dd { overflow-wrap: anywhere; }
     <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M6 5h12l-3 4.5 3 4.5H6Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="6" fill="currentColor"/><path d="M10 8l6 4-6 4Z" fill="var(--yours)"/></symbol>
     <symbol id="i-note" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="4" fill="currentColor"/><path d="M8 9h8M8 13h8M8 17h4" stroke="var(--yours)" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-ask" viewBox="0 0 24 24"><path d="M8 3h8a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5h-3l-5 4v-4a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5Z" fill="currentColor"/><path d="M9.500 8.700a2.600 2.600 0 1 1 3.700 2.400c-.8.4-1.200.8-1.200 1.500" stroke="var(--yours)" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="12" cy="15.300" r="1.200" fill="var(--yours)"/></symbol>
     <symbol id="i-sprout" viewBox="0 0 24 24"><path d="M12 21v-8" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><path d="M12 14C6.5 14 3.5 11 3.5 6.5 8.5 6.5 12 9 12 14Z" fill="currentColor"/><path d="M12 11.5c0-4 3-6.5 8.5-6.5 0 4-3 6.5-8.5 6.5Z" fill="currentColor"/></symbol>
     <symbol id="i-hammer" viewBox="0 0 24 24"><path d="M12.500 10.500L5 18.800" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M8.500 6.500C11 3.300 15 3 17.500 5.500L21.300 9.300 17.300 13.300 10.500 9Z" fill="currentColor" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round"/></symbol>
     <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 1.8l6.6 11.7H1.4Z" fill="var(--stop)" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6v3.6" stroke="var(--ink)" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.6" r=".9" fill="var(--ink)"/></symbol>
@@ -1073,7 +1134,7 @@ function tree(kind, size, small) {
 }
 const kindOf = (slug) => Object.keys(TREES)[Math.max(0, studio.games.findIndex((g) => g.slug === slug)) % 3];
 const sizeOf = (g) => !g || g.problem ? "sign" : g.stopped ? "bare" : g.stage_now ? stageNumber(g.stage_now) : 5;
-const treeOf = (slug, small) => tree(kindOf(slug), sizeOf(gameOf(slug)), small);
+const treeOf = (slug, small) => tree(kindOf(slug), slug === "studio" ? 3 : sizeOf(gameOf(slug)), small);  // a question may be about no game
 
 // ==== what the page knows ====
 let studio = null;     // the last answer of GET /api/studio
@@ -1162,7 +1223,7 @@ function blockedIn(slug) {
 /* Experiments whose plan is written. Nothing of one runs before the person says yes to it. */
 function plansIn(slug) {
   const s = studio.game[slug];
-  return s.stopped ? [] : s.experiments.list.filter((x) => x.status === "draft" && !x.problem && !x.changed && x.variants.length);
+  return s.stopped ? [] : s.experiments.list.filter((x) => x.status === "draft" && !x.problem && !x.changed && x.variants.length && !waits("trial", slug, x.id));
 }
 /* Experiments that have the person's yes, and that nobody has run since: the window that was to do it was closed. */
 function leftIn(slug) {
@@ -1467,9 +1528,9 @@ function partOfDay() {
 }
 const GREET = { morning: "Good morning.", day: "Good afternoon.", evening: "Good evening.", night: "Good evening." };
 /* What kinds of things wait, and in which games. */
-const KINDS = { gate: ["a gate", "gates"], request: ["a request", "requests"], experiment: ["an experiment", "experiments"] };
+const KINDS = { gate: ["a gate", "gates"], question: ["a question", "questions"], request: ["a request", "requests"], trial: ["a plan of an experiment", "plans of experiments"], experiment: ["an experiment", "experiments"] };
 function whatWaits() {
-  const of = (kind) => studio.waiting.filter((w) => w.kind === kind).length, titles = [...new Map(studio.waiting.map((w) => [w.game, w.title])).values()];
+  const of = (kind) => studio.waiting.filter((w) => w.kind === kind).length, titles = [...new Map(studio.waiting.map((w) => [w.game, w.game === "studio" ? "the studio" : w.title])).values()];
   const kinds = Object.entries(KINDS).filter(([kind]) => of(kind)).map(([kind, [one, many]]) => of(kind) === 1 ? one : of(kind) + " " + many);
   return [capital(and(kinds).join("")), " in ", titles.length > 3 ? titles.length + " games" : and(titles.map(own)), "."];
 }
@@ -1744,7 +1805,14 @@ const settled = (r) => r.state === "done for this stage";
 /* A time on a card. The card stays as it was read, but what was "at 14:20" is "yesterday, 14:20" the next day. So the
    element keeps how it is said, and onTime() has it said again. */
 const timed = (cls, say) => { const node = el("span", "timed " + cls, say()); node.say = say; return node; };
-const onTime = (card) => { for (const t of card.querySelectorAll(".timed")) if (t.textContent !== t.say()) t.textContent = t.say(); return card; };
+const onTime = (card) => { for (const t of card.querySelectorAll(".timed")) if (t.textContent !== t.say()) t.textContent = t.say(); for (const t of card.querySelectorAll(".by-run")) if (t.run !== byItself()) t.draw(); return card; };
+/* What an open card says while the studio works by itself, and what else. The person can begin or end that with the card open. */
+function byRun(say) {
+  const node = el("span", "by-run");
+  node.draw = () => { node.run = byItself(); node.replaceChildren(...[say()].flat().filter(Boolean)); };
+  node.draw();
+  return node;
+}
 /* A card says the same things in the same places, whatever it is about: what it is, what was checked and what was not,
    how to try it, and at its foot what to press. */
 function band(s, since, ...sub) {
@@ -1818,6 +1886,12 @@ function weigh(s, gate) {
     bugs ? [false, plural(bugs, "open bug")] : null].filter(Boolean).sort((a, b) => AGAINST_FIRST.indexOf(a[0]) - AGAINST_FIRST.indexOf(b[0]));
 }
 /* A stage that was sent back is mended in the conversation. The page can only say so, and give the words for it (nextStep). */
+/* While one conversation runs the studio, it does by itself what the cards otherwise ask the person to do. So they are not
+   there then, and no card gives a line to copy. Held it counts too: that is the person's own word. */
+const byItself = () => { const { state = "none", paused = "" } = studio.run || {}; return ["working", "resting", "asking", "failed", "silent"].includes(state) || !!paused; };
+/* What happens after a click. other: the words for a studio that does not work by itself. */
+const goesOn = (other = "") => !byItself() ? other : studio.run.paused ? "You hold the studio. It goes on with this when you let it go on."
+  : ["working", "resting"].includes(studio.run.state) ? "The studio goes on with it by itself." : "The studio goes on with it as soon as it is at work again. How it stands is said at the top of this page.";
 const SENT_BACK = "Go through what should be different with Claude Code, and ask for this gate again after that.";
 /* The lines of a brief, still only text, but without the signs that Markdown is written with: a row of a table becomes "first cell: the others".
    The line under a table's head and the marks round a block go. A mark without a partner in its line is meant as it stands, and so are two stars before a blank or a slash. */
@@ -1856,7 +1930,7 @@ function gateCard({ w, shows }) {
   label.htmlFor = "note";
   const n = stageNumber(gate), nth = "stage " + n, play = g && !g.problem && gate !== "concept" ? COMMANDS.play(slug)[2] : null;
   const SAID = { approve: ["You approved " + nth, "You approved it."], reject: ["You sent back " + nth, "You sent it back."], kill: ["You stopped the game", "You stopped the game."] };
-  const after = (decision) => decision === "reject" ? "\nNothing changes by itself. " + SENT_BACK
+  const after = (decision) => byItself() ? "\n" + (decision === "kill" ? "The studio begins nothing new in it." : goesOn()) : decision === "reject" ? "\nNothing changes by itself. " + SENT_BACK
     : decision === "kill" && (agentsOn(slug).length || goingOn(slug)) ? "\nClaude Code may still be at work on it. It stops only when you tell it to, there." : "";
   const decide = (decision) => unchanged(find, shown, () => drawAnew(w)) && send("/api/gate", { project: slug, gate, decision, seen: w.seen, note: note.value },
     { title: SAID[decision][0], text: () => SAID[decision][1] + " It is written down." + after(decision), where: onCard });
@@ -1880,7 +1954,7 @@ function gateCard({ w, shows }) {
       el("div", "col",
         listed(slug) ? null : el("p", "said bad", "The studio has no game with the short name \u201c", own(slug), "\u201d, so a decision here reaches no game."),
         w.text && w.text !== gate + " gate requested" ? el("p", "f", w.text) : null,  // that is what /gate always writes
-        play ? part("Play it before you decide", command(play[0], pasteIt() + (play[1] ? " " + play[1] : ""))) : null,
+        play ? part("Play it before you decide", byRun(() => byItself() ? playRow(slug, "", "Play the game") : command(play[0], pasteIt() + (play[1] ? " " + play[1] : "")))) : null,
         listed(slug) ? part("The brief", brief ? paper : el("p", "soft", s ? "There is no brief at docs/gates/" + gate + "-brief.md in the game's folder." :
           "The files of this game cannot be read, so its brief and the parts of this stage cannot be shown.")) : null),
       s ? el("div", "col",
@@ -1936,6 +2010,7 @@ const toPaste = ([text, note], cls = " first") => command(text, pasteIt() + (not
 /* How to get tickets built, or how to play what was built: the one thing that is left to do for a request that is
    approved. So it comes first, and in yellow. */
 function goOn(slug, tickets, name = "build") {
+  if (byItself()) return null;
   if (!tickets.length) return null;  // somebody has begun with them
   const [title, happens, words] = COMMANDS[name](slug, tickets), one = tickets.length === 1;
   return part(title, toPaste(words), name === "build" && underWay(slug) ? el("p", "small how-long", el("b", "", whoIsOn(slug) + " at work on this game now."), " " + mayNot(slug, one ? "this ticket" : "these tickets")
@@ -1949,7 +2024,7 @@ const toBegin = (slug, id, made) => { const r = requestOf(slug, id); return !r ?
 function decideRequest(slug, r, find, shown, again, where) {
   const id = r.id, row = el("div", "decide"), tests = r.done_when.filter((x) => x.check.endsWith("-test")).length;  // each of these becomes a ticket to be built, and the rest one to play, which is made last (_ticket_plan in tools/request.py)
   const decide = (decision) => unchanged(find, shown, again) && send("/api/request", { project: slug, request: id, decision, seen: r.seen },
-    { title: "You " + SAY[decision] + " " + id, text: (a) => ["You " + SAY[decision] + " it. It is written down.", ...a.lines.filter((l) => l !== id + ": " + SAY[decision]).map(plainly), ...madeOf(a).slice(tests).map((t) => t + " is yours: you play it once the rest is built."), ...(decision === "reject" ? ["Nothing in the game changes. If you want it after all, ask for it again with /request."] : [])].join("\n"),
+    { title: "You " + SAY[decision] + " " + id, text: (a) => ["You " + SAY[decision] + " it. It is written down.", ...a.lines.filter((l) => l !== id + ": " + SAY[decision]).map(plainly), ...madeOf(a).slice(tests).map((t) => t + " is yours: you play it once the rest is built."), ...(decision === "reject" ? ["Nothing in the game changes. If you want it after all, " + (byItself() ? "tell the studio." : "ask for it again with /request.")] : [goesOn()].filter(Boolean))].join("\n"),
       next: decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, toBegin(slug, id, a ? madeOf(a).slice(0, tests) : [])) : null, where });
   const ask = () => row.replaceChildren(...[r.ready ? null : el("p", "soft small", "It can be approved once nothing is missing."),
     r.ready ? meaning(writer("btn yes", "request/approve", "Approve", () => decide("approve")), "It becomes tickets") : null,
@@ -1962,6 +2037,7 @@ function decideRequest(slug, r, find, shown, again, where) {
   return row;
 }
 const replaces = (r, draft) => r.supersedes && r.status !== "rejected" && (draft || r.status !== "draft") ? el("p", draft ? "undecided" : "", (draft ? "If you approve it, it replaces " + r.supersedes + ", and the" : "It replaces " + r.supersedes + ". The") + " unfinished tickets of that one are put aside.") : null;
+const change = (slug, id) => byItself() ? el("p", "", "Say it in your own words under \u201cTell the studio\u201d, and leave this open meanwhile.") : command("/request " + id, pasteIt() + " " + nameIt(slug));
 function requestStop(w) {
   const r = requestOf(w.game, w.id);
   return { key: keyOf(w), w, icon: "i-note", kind: "Request " + w.id, id: w.id, game: w.title, slug: w.game, title: "Shall this be built?", text: "\u201c" + w.text + "\u201d", go: "Read it", shows: [w, r, whatGame(w.game)], card: requestCard };
@@ -1978,7 +2054,7 @@ function requestCard({ w, shows }) {
         seenBox("Checked", "", [tick(true, "Nothing is missing from it"), compared ? tick(true, "The choice fits how this game is set up") : null],
           [compared ? null : tick(null, "Whether the choice fits how this game is set up", el("small", "", "The studio has no list of choices for this yet, so no tool has compared it.")), tick(null, "Nobody has built or tried it yet"), tick(null, el("b", "", "Whether you want it."), " Only you can say that.")]),
         p.done),
-      el("div", "wide", replaces(r, true), part("If something in it should change", command("/request " + r.id, pasteIt() + " " + nameIt(slug))))),
+      el("div", "wide", replaces(r, true), part("If something in it should change", change(slug, r.id)))),
     foot(decideRequest(slug, r, find, shown, () => drawAnew(w), onCard), el("p", "soft small", "Nothing in the game changes until the tickets are built."))];
 }
 /* The same request in the panel, to be read: from the list of requests, whatever became of it. */
@@ -1992,7 +2068,7 @@ function requestPanel(from, slug, id) {
     unstarted(slug).some((t) => r.tickets.includes(t)) ? goOn(slug, unstarted(slug).filter((t) => r.tickets.includes(t))) : null,
     play.length ? goOn(slug, play, "judge") : null,
     draft && !r.ready ? el("div", "undecided", part("Still missing", el("ul", "plain", missing(r).map((x) => el("li", "f", capital(x)))))) : null,
-    draft ? el("div", "undecided", part(r.ready ? "If something in it should change" : "Go on with it", command("/request " + id, pasteIt() + " " + nameIt(slug)))) : null,
+    draft ? el("div", "undecided", byRun(() => r.ready || !byItself() ? part(r.ready ? "If something in it should change" : "Go on with it", change(slug, id)) : el("p", "", goesOn()))) : null,
     draft ? decideRequest(slug, r, find, shown, () => { requestPanel(null, slug, id); return panel.querySelector(".panel-body"); }, onPanel) : null,
     el("div", "answer"));
 }
@@ -2007,7 +2083,7 @@ function requestWords(r, stopped) {
 
 const experimentOf = (slug, id) => { const s = stateOf(slug); return s ? s.experiments.list.find((x) => x.id === id) : undefined; };
 function experimentStop(w) {
-  return { key: keyOf(w), w, icon: "i-play", kind: "Experiment " + w.id, id: w.id, game: w.title, slug: w.game, title: "Which version feels best?", text: w.text, go: "Play them", shows: [w, experimentOf(w.game, w.id), whatGame(w.game)], card: experimentCard };
+  return { key: keyOf(w), w, icon: "i-play", kind: "Experiment", game: w.title, slug: w.game, title: "Which version feels best?", text: w.text, go: "Play them", shows: [w, experimentOf(w.game, w.id), whatGame(w.game)], card: experimentCard };
 }
 /* What is different in a version, in words: "fall speed 200 instead of 250". */
 const spaced = (name) => name.replaceAll("_", " "), valueOf = (v) => typeof v === "number" ? number(v) : String(v);
@@ -2015,22 +2091,71 @@ function differs(t, variant) {
   const row = (name) => t.rows.find((r) => r.variant === name), now = t && row("current"), it = t && row(variant);
   return !now || !it ? [] : t.values.map((name, i) => it.values[i] === now.values[i] ? null : spaced(name) + " " + valueOf(it.values[i]) + " instead of " + valueOf(now.values[i])).filter(Boolean);
 }
-function experimentCard({ w }) {
-  const slug = w.game, id = w.id, x = experimentOf(slug, id), some = x.shortlist.length > 0;
+function experimentCard({ w, shows }) {
+  const slug = w.game, id = w.id, x = experimentOf(slug, id), some = x.shortlist.length > 0, here = () => studio.screen || byItself();
   /* What a version tries, in the words of its plan, and small under it the numbers. An older server does not hand those words over. */
   const version = (v) => {
     const numbers = differs(x.table, v).join(", "), tries = wordsFor(x.tests || {}, v, ""), first = tries || numbers;
     return [el("p", "", el("b", "", "Version " + v), first ? el("span", "f", first) : null), tries && numbers ? el("p", "soft small f", capital(numbers) + ".") : null];
   };
+  const find = () => { const now = waits("experiment", slug, id); return now && experimentStop(now).shows; }, shown = JSON.stringify(shows);
+  const pick = some ? form(keyOf(w), [
+    { id: "choice", label: "Which one do you pick?", must: true, words: "no", choices: [...x.shortlist.map((v) => ({ id: v, label: "Version " + v })), { id: "none", label: "Keep it as it is", means: "Nothing in the game changes" }] },
+    { id: "reason", label: "Why?", help: "A few words are enough.", must: true, words: "must", choices: [] }], () => waits("experiment", slug, id)) : null;
+  const next = () => { const now = experimentOf(slug, id); return now && now.ticket ? goOn(slug, unstarted(slug).filter((t) => t === now.ticket)) : null; };
+  const sent = () => {
+    const { choice: { choice }, reason: { words: reason } } = pick.said;
+    if (unchanged(find, shown, () => drawAnew(w))) send("/api/experiment", { project: slug, experiment: id, decision: "decide", choice, reason, seen: x.seen },
+      { title: choice === "none" ? "You kept the game as it was" : "You picked version " + choice, text: () => "It is written down." + (choice === "none" ? " Nothing in the game changes." : " " + goesOn("Its numbers are not in the game yet.")), next, where: onCard });
+  };
   return [
     band(experimentStop(w), x.ran ? () => "ran " + atTime(x.ran) : "", el("div", "sub", longText("p", "", x.question, "question/now/" + id))),
     el("div", "now-body",
       some ? el("div", "wide", part("Play each one", el("ol", "versions", x.shortlist.map((v) => el("li", "", version(v),
-        command(...withFolder("/playtest", slug, "experiment " + id + " " + v), "Copy " + v)))), el("p", "soft small f", "One at a time. " + pasteIt() + " A small yellow tag in the corner of the game says which version you are playing."))) : null,
+        byRun(() => here() ? playRow(slug, id + "/" + v) : command(...withFolder("/playtest", slug, "experiment " + id + " " + v), "Copy " + v))))), el("p", "soft small f", byRun(() => el("span", "", here() ? "" : pasteIt() + " ")), "One at a time. A small yellow tag in the corner of the game says which version you are playing."))) : null,
+      some ? el("div", "wide", pick.node) : null,
       el("div", "wide", x.table ? part("The numbers", fromItsTop(results(x.table, "now/" + id))) : null),
       el("div", "col", seenBox("Checked", "", [tick(true, "A small script played each version by itself, always for the same time. The numbers are averages for that whole time, and many rounds can fit into it.")], [tick(null, el("b", "", "What feels better."), " No number can say that. You can.")]))),
-    foot(el("div", "decide", part(some ? "Then say which one you pick" : "Say which ones to play", command("/experiment " + id,
-      pasteIt() + (some ? " Name the version you pick, or none, and one line of why. " : " It asks which versions you want to play. ") + nameIt(slug)))), null, " still")];
+    some ? pick.foot(sent) : foot(el("div", "decide", byRun(() => byItself() ? el("p", "", "The studio still has to choose the versions that are worth playing. Then you play them here, and pick one.")
+      : part("Say which ones to play", command("/experiment " + id, pasteIt() + " It asks which versions you want to play. " + nameIt(slug))))), null, " still")];
+}
+/* The plan of an experiment. Nothing runs before the person says yes to it. */
+function trialStop(w) {
+  const x = experimentOf(w.game, w.id);
+  return { key: keyOf(w), w, icon: "i-note", kind: "Experiment", game: w.title, slug: w.game, title: "Shall this be tried?", text: "\u201c" + x.question + "\u201d", go: "Read it", shows: [w, x, whatGame(w.game)], card: trialCard };
+}
+function trialCard({ w, shows }) {
+  const slug = w.game, id = w.id, x = experimentOf(slug, id), row = el("div", "decide");
+  const find = () => { const now = waits("trial", slug, id); return now && trialStop(now).shows; }, shown = JSON.stringify(shows);
+  const sent = (body, title, text, next) => unchanged(find, shown, () => drawAnew(w)) && send("/api/experiment", { project: slug, experiment: id, ...body, seen: x.seen }, { title, text: () => "It is written down. " + text, next, where: onCard });
+  const head = (cls, ...words) => { const c = el("th", cls, words); c.scope = "col"; return c; };
+  const table = el("table", "changes num", el("thead", "", el("tr", "", head("", "Version"), head("", "Now"), head("", "Then"))), x.versions.map((v) => {
+    const name = el("th", "f", el("b", "", "Version " + v.id), v.tests ? ["  ", own(v.tests)] : null);
+    name.colSpan = 3;
+    name.scope = "rowgroup";
+    return el("tbody", "", el("tr", "", name), v.values.map(([what, now, then]) => { const h = el("th", "f", capital(spaced(what))); h.scope = "row"; return el("tr", "", h, el("td", "f", valueOf(now)), el("td", "f", el("b", "", valueOf(then)))); }));
+  }));
+  const ask = () => row.replaceChildren(
+    meaning(writer("btn yes", "trial/approve", "Yes, try it", () => sent({ decision: "approve" }, "You said yes to this plan", goesOn("Nobody has tried it out yet."), () => byItself() ? null : part(COMMANDS["try-out"](slug, id)[0], toPaste(COMMANDS["try-out"](slug, id)[2])))), "The versions are tried out"),
+    meaning(writer("btn", "trial/leave", "No, leave it", () => {
+      const note = noteBox(keyOf(w), drafts[keyOf(w)] || ""), lack = lacks("note-lack"), question = "Give this experiment up? The plan cannot be opened again.";
+      note.id = "note";
+      note.addEventListener("input", () => { lack.replaceChildren(); if (waits("trial", slug, id)) keepNote(note.key, note.value); });
+      askTwice(row, question,
+        writer("btn stop", "trial/sure", "Yes, give it up", () => note.value.trim() ? sent({ decision: "abandon", reason: note.value }, "You left it as it is", "Nothing is tried, and nothing in the game changes.") : (lack.replaceChildren(...lacking("Say in a few words why.")), focusOn(note, true))),
+        button("link", "trial/back", () => { ask(); syncWrites(); if (!focusOn(byKey("trial/leave"), true)) focusOn(byId("now-h"), true); }, "No, go back"));
+      const label = el("label", "why", "Why not? A few words are enough.", note, lack);
+      note.setAttribute("aria-describedby", lack.id);
+      row.firstChild.after(label);
+    }), "Nothing is tried"));
+  ask();
+  return [
+    band(trialStop(w), "", el("div", "sub", longText("p", "", x.question, "question/now/" + id, "\u201c", "\u201d"))),
+    el("div", "now-body",
+      el("div", "col", part("What each version changes", table)),
+      el("div", "col", part("How it goes", el("p", "", "A program plays the game as it is now and every version, many times. Then you play some of them yourself, and pick one or none. The game stays as it is until you have picked.")),
+        x.measures.length ? part("What is measured", el("ul", "prose", x.measures.map((m) => el("li", "f", capital(spaced(m.name)))))) : null)),
+    foot(row, el("p", "soft small", "No number can say what feels best. That is for you to say."))];
 }
 /* The results as a table: the values that differ, then each measure with a bar under its number.
    old: the game's numbers changed since, so the first row is not the game of now. */
@@ -2054,8 +2179,153 @@ function results(t, key, old) {
   box.setAttribute("aria-label", "Results table");
   return box;
 }
+// ==== questions ====
+/* A text of the studio's as headings, points of a list and sentences. It stays text. */
+function prose(text) {
+  const out = [];
+  for (const line of briefLines(text.replace(/<!--[^]*?-->/g, "")).filter((l) => l.trim())) {
+    const [, head] = /^#{1,6} +(.+)/.exec(line) || [], [, point] = /^\s*[-*] +(.+)/.exec(line) || [];
+    if (!point) out.push(el(head ? "b" : "p", "", head || line));
+    else if (out.length && out.at(-1).tagName === "UL") out.at(-1).append(el("li", "", point));
+    else out.push(el("ul", "", el("li", "", point)));
+  }
+  return out;
+}
+/* A text of the game behind a fold. It is called by its own heading: the name of a file says little. */
+function textFold({ name, text }) {
+  const title = ((/^# +(.+)$/m.exec(text) || [])[1] || capital(name.split("/").pop().replace(/\.\w+$/, "").replaceAll("-", " "))).replace(/^T-\d+: */, ""), paper = el("div", "paper prose", prose(text.replace(/^\s*# .+\n?/, "")));
+  paper.tabIndex = 0;
+  paper.setAttribute("role", "region");
+  paper.setAttribute("aria-label", title);
+  const summary = el("summary", "", el("span", "f", title), icon("i-chev"));
+  summary.dataset.key = "text/" + name;
+  return el("details", "", summary, fromItsTop(paper));
+}
+/* How a game stands whose window was opened from this page. */
+function howPlayed(slug, variant) {
+  const p = studio.playing;
+  if (!p || p.project !== slug || (p.variant || "") !== variant) return "";
+  return { starting: "It is starting. That can take a moment.", open: "It is open in a window of its own.", closed: "You played it " + atTime(p.until) + ".", failed: "It did not start. " + p.said.map((l) => l.replace(/^PROBLEM:? */, "")).join(" ") }[p.state] || "";
+}
+/* It decides nothing, so the card stays as it is: not through send(). */
+function playRow(slug, variant, label = "Play it") {
+  if (!studio.screen) return el("p", "soft small", "There is no screen here to open the game on. You can play it on your own computer.");
+  let why = "", then = "";
+  const now = timed("small", () => howPlayed(slug, variant)), tell = timed("said bad f", () => then === JSON.stringify(studio.playing) ? why : "");  // until another window opens, or that one closes
+  tell.setAttribute("role", "alert");
+  now.setAttribute("role", "status");
+  const play = writer("btn small", "play-it/" + slug + "/" + variant, label, async () => {
+    why = "The dashboard server did not answer. Try again in a moment.";
+    try {
+      const got = await fetch("/api/play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project: slug, variant }) }), answer = await got.json();
+      why = got.ok && answer.ok ? "" : (answer.reason || answer.error || why).replace(/^(STOP|PROBLEM):? */, "");
+    } catch (e) { /* no answer, or one that is not JSON: why says so */ }
+    then = JSON.stringify(studio.playing);
+    tell.textContent = why;
+    poll();
+  });
+  if (variant) play.setAttribute("aria-label", label + ": version " + variant.split("/")[1]);
+  return el("div", "play-row", play, now, tell);
+}
+/* A box for the person's own words. key: under which name they are kept until they are sent. */
+function noteBox(key, value) {
+  const note = el("textarea");
+  let first = true;
+  note.key = key;
+  note.maxLength = 5000;
+  note.value = value;
+  note.addEventListener("focus", (e) => { if ((first || e.relatedTarget) && !note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); first = false; });  // as the note of a gate
+  return note;
+}
+const lacks = (id) => { const p = el("p", "lack"); p.id = id; p.setAttribute("role", "alert"); return p; }, lacking = (words) => [icon("i-warn", 18), el("span", "", words)];
+/* What a field still lacks, or "": the rules of answer_problems in tools/question.py. */
+const missingIn = (f, { choice, words }) => choice || words.trim() ? (f.words === "must" && !words.trim() ? "Write something here too." : "") : !f.must ? "" : f.words === "must" || !f.choices.length ? "Write something here."
+  : f.words === "no" ? "Choose one of these." : "Choose one of these, or say it in your own words.";
+/* Fields with choices to press and room for words, on a card that waits. All that is chosen and typed is kept under `key`, as the
+   note of a gate is: the id "note" is what written() looks for. said: {field: {choice, words}}. */
+function form(key, fields, waiting) {
+  let kept = {};
+  try { kept = JSON.parse(drafts[key]) || {}; } catch (e) { /* nothing was typed yet */ }
+  const said = {}, count = el("p", "small num"), changed = [];
+  const node = el("div", "asks", fields.map((f, i) => {
+    const was = (has(kept, f.id) && kept[f.id]) || {}, one = said[f.id] = { choice: f.choices.some((c) => c.id === was.choice) ? was.choice : "", words: typeof was.words === "string" ? was.words : f.now || "" };
+    const name = "field-" + f.id, lack = lacks(name + "-lack"), full = el("small", "", "It is full."), title = el("span", "f", f.label);
+    title.id = name;
+    const press = f.choices.map((c) => {
+      const b = button("choice", "answer/" + f.id + "/" + c.id, () => { one.choice = one.choice === c.id ? "" : c.id; edited(); }, el("i", "", icon("i-check", 12)),
+        el("span", "f", el("b", "", c.label), c.id === f.suggest ? el("span", "hint", "suggested") : null, c.means ? el("small", "", c.means) : null));
+      return [c.id, b];
+    });
+    const note = f.words === "no" ? null : noteBox(key, ""), row = el("section", "ask", el("h3", "", fields.length > 2 ? el("span", "n num", i + 1) : null, title, f.must ? null : el("small", "", "if you like")), f.help ? el("p", "soft f", f.help) : null,
+      press.length ? el("div", "choices", press.map(([, b]) => b)) : null, note ? el("label", "", press.length ? "In your own words" : null, note, full) : null, lack);
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-labelledby", name);
+    row.setAttribute("aria-describedby", lack.id);
+    if (note) {
+      note.name = f.id;
+      note.defaultValue = f.now || "";  // these are not new: see unsent
+      note.value = one.words;
+      if (!press.length) note.setAttribute("aria-labelledby", name);
+      note.setAttribute("aria-describedby", lack.id);
+      note.addEventListener("input", () => { one.words = note.value; edited(); });
+    }
+    changed.push(() => {
+      for (const [id, b] of press) b.setAttribute("aria-pressed", String(one.choice === id));
+      row.classList.toggle("has", !!(one.choice || one.words.trim()));
+      if (!missingIn(f, one)) lack.replaceChildren();
+      full.hidden = one.words.length < 5000;
+    });
+    row.lack = () => { const words = missingIn(f, one); lack.replaceChildren(...(words ? lacking(words) : [])); return words && (note && f.words === "must" ? note : press.length ? press[0][1] : note); };
+    return row;
+  }));
+  const show = () => {
+    for (const f of changed) f();
+    count.textContent = (fields.length > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it.";
+  };
+  const edited = () => { show(); if (waiting()) keepNote(key, JSON.stringify(said)); };  // between two cards the words are none for the next one
+  node.id = "note";
+  node.key = key;
+  show();
+  return { node, said, foot: (sent) => foot(el("div", "decide", writer("btn go", "answer/send", "Send", () => {
+    const [first] = [...node.children].map((row) => row.lack()).filter(Boolean);
+    if (!first) return sent();
+    focusOn(first);
+    first.closest(".ask").scrollIntoView({ block: "center", behavior: "instant" });
+  })), count, " slim") };
+}
+const questionOf = (id) => (studio.questions || []).find((q) => q.id === id);
+/* What the studio wants to know. It goes on with something else meanwhile. */
+function questionStop(w) {
+  const q = questionOf(w.id), text = briefLines(q.text).find((l) => l.trim() && !l.startsWith("#")) || "";
+  return { key: keyOf(w), w, icon: "i-ask", kind: "Question", game: w.game === "studio" ? "" : w.title, slug: w.game, title: q.title, text, go: "Answer", shows: [w, q, whatGame(w.game)], card: questionCard };
+}
+function questionCard({ w, shows }) {
+  const q = questionOf(w.id), find = () => { const now = waits("question", w.game, w.id); return now && questionStop(now).shows; }, shown = JSON.stringify(shows);
+  const asked = form(keyOf(w), q.fields, () => waits("question", w.game, w.id));
+  return [
+    band(questionStop(w), q.asked ? () => "asked " + atTime(q.asked) : ""),
+    el("div", "now-body",
+      q.text.trim() ? el("div", "wide prose", prose(q.text)) : null,
+      q.shown.length ? el("div", "wide texts", part("To read", q.shown.map(textFold))) : null,
+      q.play ? el("div", "wide", q.play === "game" ? playRow(w.game, "", "Play the game") : playRow(w.game, q.play, "Play version " + q.play.split("/")[1])) : null,
+      el("div", "wide", asked.node)),
+    asked.foot(() => unchanged(find, shown, () => drawAnew(w)) && send("/api/answer", { question: w.id, answers: asked.said, seen: q.seen },
+      { title: "You answered", text: () => "It is written down. " + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];
+}
+/* What the person answered stays as a line, until the visit after the one in which the studio has acted on it. The newest five. */
+const answered = () => (studio.questions || []).filter((q) => q.answered && (q.state === "answered" || q.closed > since)).slice(-5);
+function remember() {
+  for (const q of answered()) if (!(just && just.stop.w.id === q.id) && !past.some((p) => p.question === q.id)) past.push({ question: q.id });
+}
+/* A line of what was settled. What became of an answer comes later, so it is looked up each time. */
+function settledLine(p) {
+  if (!p.question) return p;
+  const q = answered().find((x) => x.id === p.question);
+  return q && { head: "You answered: " + q.title, game: q.project === "studio" ? "The studio" : (gameOf(q.project) || { title: q.project }).title, ts: q.answered,
+    about: q.said.map(([label, words]) => q.said.length > 1 ? label.replace(/([^?:])$/, "$1:") + " " + words : words).join("; ").replace(/([.?!]);/g, "$1"), outcome: q.outcome };
+}
 // ==== the path: what waits for the person, from every game, always in the same order ====
-const STOPS = { gate: gateStop, request: requestStop, experiment: experimentStop };
+const STOPS = { gate: gateStop, question: questionStop, request: requestStop, trial: trialStop, experiment: experimentStop };
 const keyOf = (w) => ["wait", w.kind, w.game, w.id].join("/");
 const waits = (kind, slug, id) => studio.waiting.find((w) => w.kind === kind && w.game === slug && w.id === id);
 let chosen = null;    // the card that the person opened. While it is null, the first one is open
@@ -2142,7 +2412,7 @@ function buildCard(stop) {
 }
 /* All of these, in the order in which they stand on the path. */
 const MOVES = { blocked: blockedStop, plan: planStops, run: runStops, build: buildStop, play: playStop };
-const movesOf = (kind) => studio.games.filter((g) => stateOf(g.slug)).flatMap((g) => MOVES[kind](g.slug)).filter(Boolean);
+const movesOf = (kind) => byItself() ? [] : studio.games.filter((g) => stateOf(g.slug)).flatMap((g) => MOVES[kind](g.slug)).filter(Boolean);
 const moves = () => Object.keys(MOVES).flatMap(movesOf);
 
 /* Damaged files. They are not counted either. One line for all of them: they are mended in one go. */
@@ -2172,7 +2442,7 @@ function mendCard({ list, quiet }) {
     foot(el("div", "decide", part("Have it mended", command(text, pasteIt(), "Copy", " first"))), null, " still")];
 }
 /* The same in the panel, for one game: it is asked for from where something cannot be shown. */
-const damage = (key, slug, words) => el("p", "small", words, " ", button("link small", "paste/" + key, (e) => mendPanel(e.currentTarget, slug), "What to paste"));
+const damage = (key, slug, words) => el("p", "small", words, " ", byRun(() => byItself() ? null : button("link small", "paste/" + key, (e) => mendPanel(e.currentTarget, slug), "What to paste")));
 function mendPanel(from, slug) {
   const d = damaged(slug), [what, text] = mendBody([d]);
   if (!d.said.length) return openPanel(from, "Nothing is damaged any more", null);  // the card with this button stays as it was read
@@ -2180,7 +2450,7 @@ function mendPanel(from, slug) {
 }
 
 const stops = () => {
-  const mend = [mendStop()].filter(Boolean), hides = mend.some((m) => !m.quiet);
+  const mend = [byItself() ? null : mendStop()].filter(Boolean), hides = mend.some((m) => !m.quiet);
   return [...onPath().map((w) => STOPS[w.kind](w)), ...(hides ? mend : []), ...moves(), ...(hides ? [] : mend)];
 };
 const drawnLine = (key) => [...trail.children].find((x) => x.shows && x.dataset.line === key);
@@ -2190,6 +2460,7 @@ const handy = () => document.hasFocus() && lastLook && Date.now() - Date.parse(l
    or while its answer is on the way: it stays in its place until the person goes on. So no other card's button ever comes
    under the hand. The one the person opened stays open while others come and go, and so does the first one. */
 function followPath() {
+  remember();
   if (just) return;
   const list = stops(), at = (key) => list.findIndex((s) => s.key === key), card = drawnLine(open);
   if (at(open) < 0 && held && held.stop.key === open) {
@@ -2209,12 +2480,13 @@ function followPath() {
   held = at(open) < 0 ? null : { stop: list[at(open)], at: at(open) };
   if (idle && held) path.classList.add("moved");  // see hand()
 }
-/* Are there words in the note of this card that did not go out with the decision b? A second window of this page may have sent them, or a click whose answer got lost. */
-const unsent = (card, b) => { const note = card.querySelector("textarea"), words = note ? note.value.trim() : ""; return words !== "" && words !== (b.note || "").trim(); };
+/* Are there words on this card that did not go out with the decision b? A second window of this page may have sent them, or a click whose answer got lost. */
+const unsent = (card, b) => [...card.querySelectorAll("textarea")].some((note) => { const words = note.value.trim(), went = (b.answers && b.answers[note.name] || {}).words || b.note || ""; return !["", note.defaultValue.trim(), went.trim()].includes(words); });
 /* What became of a stop that is not on the path any more, out of the game's own record: who did what and when, or else a
    head of its own. lost: its file cannot be read just now, so it may come back. */
 function became({ key, slug, w, id = w && w.id, tickets }) {
   const s = stateOf(slug), away = (one, problems) => !s || problems(s).length ? { lost: true } : { head: one + " does not wait for you any more" };
+  if (!w && byItself()) return { head: "The studio works by itself now", text: "You do not have to copy anything any more." };
   if (key === "mend") return { head: "Nothing is damaged any more" };
   if (!w && s && s.stopped) return { head: "This game is stopped" };
   if (tickets) {
@@ -2224,6 +2496,10 @@ function became({ key, slug, w, id = w && w.id, tickets }) {
     const unread = () => play && playtests(slug).some(([t, rest]) => tickets.includes(t.id) && rest.some((x) => !x.stage));  // another ticket of the same wish cannot be read
     return s && !play && underWay(slug) ? { head: "Claude Code is at work on this game now" } : !s || tickets.some(hurt) || unread() ? { lost: true }
       : { head: blocked ? "Nothing is blocked any more" : play ? "This does not wait to be played any more" : "Nothing here waits to be built any more" };  // the card may show more tickets than were left at the last look
+  }
+  if (w && w.kind === "question") {
+    const q = questionOf(w.id) || {};
+    return q.answered ? { by: "human", did: "answered", ts: q.answered, answers: q.answers } : { head: "This question does not wait for you any more", text: q.outcome, ts: q.closed };
   }
   if (w && w.kind === "gate") {
     const g = s && s.gates.stages[w.id], n = stageNumber(w.id), did = g && { approved: "approved stage " + n, rejected: "sent back stage " + n, killed: "stopped the game" }[g.state];
@@ -2239,7 +2515,8 @@ function became({ key, slug, w, id = w && w.id, tickets }) {
   if (!x || x.problem) return away(id, (y) => y.experiments.problems.concat(x ? [x.problem] : []));
   if (!w && key.startsWith("run/") && (x.status === "ran" || underWay(slug))) return { head: x.status === "ran" ? id + " has run" : "Claude Code is at work on this game now" };
   if (!w && ["approved", "ran"].includes(x.status)) return { by: x.by, did: "said yes to the plan of " + id };
-  return x.status === "decided" ? { by: x.by, did: x.decision.choice === "none" ? "kept the game as it was" : "picked version " + x.decision.choice } : x.status === "abandoned" ? { head: x.id + " was given up" }
+  if (w && w.kind === "trial" && ["approved", "ran", "decided"].includes(x.status)) return { by: x.by, did: "said yes to this plan" };
+  return x.status === "decided" ? { by: x.by, note: x.decision.reason, did: x.decision.choice === "none" ? "kept the game as it was" : "picked version " + x.decision.choice } : x.status === "abandoned" ? { head: x.id + " was given up" }
     : { head: x.id + " does not wait for you any more", text: asText(experimentWords(x, s.stopped)) };
 }
 /* The open card stands there, and its item is not on the path any more. While an answer is on its way nothing is said about it: that answer tells. */
@@ -2289,7 +2566,7 @@ function settle(title, text, next) {
 /* What was decided becomes one line of the path. */
 function putAway() {
   const b = gone(), stop = (just || held || {}).stop;
-  if (just || (b && !b.lost && stop.w)) past.push({ head: just ? just.title : headOf(b), game: (gameOf(stop.slug) || { title: stop.game }).title, ts: just ? just.ts : b.ts, about: stop.w.kind === "request" ? stop.text : "" });
+  if ((just || (b && !b.lost && stop.w)) && !(stop.w.kind === "question" && (just || b.did))) past.push({ head: just ? just.title : headOf(b), game: (gameOf(stop.slug) || { title: stop.game }).title, ts: just ? just.ts : b.ts, about: stop.w.kind === "request" ? stop.text : "" });
   just = chosen = open = held = doubt = null;
 }
 function onward() {
@@ -2361,8 +2638,8 @@ function doneLine(left) {
   const { key, stop, title, text, next } = just, g = gameOf(stop.slug), h = heading("now", title), gate = stop.w.kind === "gate";
   h.className = "title";
   /* The tree has grown: the server's next answer brings the stage that the game goes on to. */
-  const way = next ? next() : null, on = !gate ? el("p", "sub f clamp", stop.text) : !g || g.stopped || g.problem || g.stage_now === stop.w.id ? null : el("p", "sub", own(g.title), g.stage_now ? " goes on to stage " + stageNumber(g.stage_now) + ": " + stageTitle(g.stage_now) + "." : " is through all four stages.");
-  const card = cardOf(" done" + (/^You approved/.test(title) ? "" : " no"), [el("header", "band with-tree", el("div", "kind", icon("i-check", 18), "Your answer", own(short(g ? g.title : stop.game, 44))), h, on, treeOf(stop.slug)),
+  const way = next ? next() : null, on = !gate ? el("p", "sub f clamp", stop.w.kind === "question" ? stop.title : stop.text) : !g || g.stopped || g.problem || g.stage_now === stop.w.id ? null : el("p", "sub", own(g.title), g.stage_now ? " goes on to stage " + stageNumber(g.stage_now) + ": " + stageTitle(g.stage_now) + "." : " is through all four stages.");
+  const card = cardOf(" done" + (/^You (approved|answered|said yes|picked)/.test(title) ? "" : " no"), [el("header", "band with-tree", el("div", "kind", icon("i-check", 18), "Your answer", g || stop.game ? own(short(g ? g.title : stop.game, 44)) : null), h, on, treeOf(stop.slug)),
     el("div", "now-body", el("div", "wide", el("p", "told f", text), way)),
     el("div", "now-foot", el("div", "decide", button(left && !way ? "btn go" : "btn", "now/on", onward, left ? "On to the next one" : "Done")))]);
   return line(key, "open past", JSON.stringify([title, sizeOf(g), left, way && way.textContent]), icon("i-check", 26), card);  // what is left to do may be done by now, while the answer still stands there
@@ -2382,14 +2659,15 @@ function ending(list) {
   return list.some((s) => !s.quiet) ? ["Then you are done.", "Nothing else waits for your yes or no."] : past.length ? ["You are done.", "Nothing else waits for your yes or no."] : standing().rest ? ["Nothing to decide.", nextStep() ? "Take a break, or go on below." : "Take a break."] : null;
 }
 section("waiting", () => {
-  const list = stops(), b = gone(), stays = away(), unsaved = onPath().length || just || stays ? 0 : studio.studio.unsaved, out = unsaved && studio.studio.taken_out, end = ending(list);
-  return list.length || just || stays || past.length || unsaved || end ? { list, open, stays, gone: b && [b, headOf(b), unsent(drawnLine(open), b)], just: just && [just.title, sizeOf(gameOf(just.stop.slug))], all: opened.has("waiting"), past: past.length, unsaved, out, end } : null;
+  const list = stops(), b = gone(), stays = away(), unsaved = onPath().length || just || stays || byItself() ? 0 : studio.studio.unsaved, out = unsaved && studio.studio.taken_out, end = ending(list);
+  return list.length || just || stays || past.length || unsaved || end ? { list, open, stays, gone: b && [b, headOf(b), unsent(drawnLine(open), b)], just: just && [just.title, sizeOf(gameOf(just.stop.slug))], all: opened.has("waiting"), past: past.map(settledLine), playing: studio.playing, run: byItself(), unsaved, out, end } : null;
 }, (d) => {
   const list = stops(), b = gone(), items = onPath().length, some = list.filter((s, i) => s.w ? i < 6 : s.key === "mend" || list.slice(items, i).length < 3), hidden = list.filter((s) => !some.includes(s) && (just || s.key !== open));
   const lines = list.map((s, i) => s.key === open && !just ? openLine(s, i + 1) : d.all || some.includes(s) ? foldLine(s, i + 1) : null), unsaved = unsavedWords(d.unsaved, d.out, "path");
   if (just) lines.splice(just.at, 0, doneLine(items > 0));
   else if (d.stays) { const card = onTime(drawnLine(open)); lines.splice(held.at, 0, b ? aside(card, b, items > 0) : card); }
-  put(trail, [...past.map((p, i) => line("past/" + i, "past", p.head + when(p.ts), icon("i-check", 24), el("p", "f clamp", el("b", "", p.head, "."), " ", own(short(p.game)), when(p.ts) ? ", " + when(p.ts) : "", p.about ? [". ", own(p.about)] : null))), ...lines,
+  put(trail, [...d.past.map((p, i) => p && line("past/" + i, "past", p.head + when(p.ts) + (p.outcome || ""), icon("i-check", 24), longText("p", "", p.about, "past/" + i, [el("b", "", p.head.replace(/([^.!?])$/, "$1.")), " ", own(short(p.game)), when(p.ts) ? ", " + when(p.ts) : "", p.about ? ". " : ""]),
+    p.outcome ? el("p", "f", el("b", "", "What became of it:"), " ", own(p.outcome)) : null)), ...lines,
     hidden.length ? line("more", "more", String(d.all) + list.length, icon("i-dots", 24), button("link", "all/waiting", (e) => {
       d.all ? opened.delete("waiting") : opened.add("waiting");
       redraw("waiting");
@@ -2419,6 +2697,7 @@ const LEFT_TO_DO = ["decide later", "not started", "in progress", "work finished
    its gate waits, and that does too; or somebody is at work who may be writing the plan, or the brief for the gate, and
    a second one would be in their way. on: the part of the map that is suggested, when it is one. */
 function nextStep() {
+  if (byItself()) return null;  // the studio takes the next step itself
   const s = state(), g = game(), lost = s && !s.stopped ? quietSince(g.slug) : "";  // one that fell silent may be at this very step
   const say = (lead, what, why, go, more, ...acts) => ({ lead, what, why, go, more: lost ? [el("p", "", "Nothing was heard of an agent here since " + when(lost) + ". Look into Claude Code first: perhaps it waits for your answer."), more] : more, acts: acts.filter(Boolean) });
   if (!g) return listBroken() ? null : say("", "Start your first game", "", "Look", el("p", "", "You say what it is called. The studio makes the folder and a map of what a small game needs."), commandButton("btn go", "next/new-game", "Start a new game", "new-game"));

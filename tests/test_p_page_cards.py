@@ -1,0 +1,190 @@
+"""The cards that wait for the person: questions, plans of experiments, picks. The page's own functions run in node, on a
+page made of nothing but the few parts they use. What can be seen is judged by looking at the page.
+"""
+import json
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+PAGE = (REPO / "dashboard" / "static" / "index.html").read_text(encoding="utf-8")
+SCRIPT = PAGE.split("\n<script>\n")[1].split("\n</script>\n")[0]
+
+# A page without a browser: an element knows its words, its parts and what is to happen when it is pressed.
+FAKE = r"""
+class El {
+  constructor(tag, cls = "") { Object.assign(this, { tag, tagName: tag.toUpperCase(), className: cls, kids: [], dataset: {}, at: {}, on: {}, value: "" }); }
+  get children() { return this.kids.filter((k) => k instanceof El); }
+  get firstChild() { return this.kids[0]; }
+  get textContent() { return this.kids.map((k) => k instanceof El ? k.textContent : k).join(""); }
+  set textContent(words) { this.kids = [String(words)]; }
+  append(...more) { for (const k of more.flat(Infinity)) if (k !== null && k !== undefined) { if (k instanceof El) k.up = this; this.kids.push(k); } }
+  after(...more) { for (const k of more) k.up = this.up; this.up.kids.splice(this.up.kids.indexOf(this) + 1, 0, ...more); }
+  replaceChildren(...more) { this.kids = []; this.append(...more); }
+  setAttribute(name, value) { this.at[name] = value; }
+  addEventListener(name, run) { this.on[name] = run; }
+  matches() { return false; }
+  closest() { return this; }
+  scrollIntoView() {}
+  get classList() { return { toggle: (name, yes) => { this.className = this.className.split(" ").filter((c) => c !== name).concat(yes ? name : []).join(" "); } }; }
+  all(test) { return this.children.flatMap((k) => [...(test(k) ? [k] : []), ...k.all(test)]); }
+  querySelectorAll(what) { return this.all((k) => what[0] === "." ? k.className.split(" ").includes(what.slice(1)) : k.tag === what); }
+}
+const document = { createElement: (tag) => new El(tag) };
+const el = (tag, cls, ...kids) => { const e = new El(tag, cls); e.append(...kids); return e; };
+const button = (cls, key, run, ...kids) => { const b = el("button", cls, ...kids); b.dataset.key = key; b.press = run; return b; };
+const writer = (cls, key, label, run) => button(cls, key, run, label);
+const icon = () => null, own = (t) => t, band = (stop, when, ...more) => el("header", "", stop.title, ...more), foot = (...kids) => el("footer", "", ...kids);
+const part = (title, ...kids) => el("div", "", el("h3", "", title), ...kids), meaning = (b, words) => el("span", "", b, el("small", "", words));
+const longText = (tag, cls, text) => el(tag, cls, text), fromItsTop = (x) => x, timed = (cls, say) => { const e = el("small", cls, say()); e.again = () => { e.textContent = say(); }; return e; };
+const command = (words) => el("code", "", words), withFolder = (...words) => words, toPaste = command, pasteIt = () => "Paste it into Claude Code.", nameIt = () => "", COMMANDS = { "try-out": () => ["", "", ""] };
+const askTwice = (row, question, yes, no) => row.replaceChildren(el("p", "", question), yes, no), results = () => el("table", ""), seenBox = () => null, tick = () => null, wordsFor = (t, v) => t[v] || "", unstarted = () => [], goOn = () => null;
+const atTime = (t) => t, number = String, capital = (t) => t[0].toUpperCase() + t.slice(1), has = (o, k) => Object.hasOwn(o, k), whatGame = () => null, gameOf = (slug) => studio.games.find((g) => g.slug === slug);
+const experimentOf = (slug, id) => studio.experiments[id], keepNote = (key, words) => { drafts[key] = words; }, unchanged = (find, shown) => JSON.stringify(find()) === shown, drawAnew = () => {};
+const syncWrites = () => {}, byKey = () => null, byId = () => null, focusOn = (e) => { focus = e; return true; }, onCard = "card", poll = () => {}, damaged = () => ({ said: [] });
+const mendStop = () => ({ kind: "Mend" }), onPath = () => studio.waiting, MOVES = { build: () => [{ kind: "Move" }] }, stateOf = () => ({}), gateStop = (w) => w, requestStop = (w) => w;
+let drafts = {}, focus = null, just = null, past = [], since = "2026-12-30T00:00:00Z", sent = [], posted = [], reply = { ok: true };
+const send = (path, body, done) => { sent.push([path, body]); told = done.title + ". " + done.text(); }, fetch = async (path, ask) => { posted.push([path, JSON.parse(ask.body)]); return { ok: reply.ok, json: async () => reply }; };
+let told = "", studio = { screen: true, playing: null, run: { state: "none", paused: "" }, games: [{ slug: "frog", title: "Frog Pond" }], waiting: [], questions: [], experiments: {} };
+const FIELDS = [
+  { id: "idea", label: "What is it about?", help: "One sentence.", must: true, words: "may", now: "", suggest: "pond", choices: [{ id: "pond", label: "A pond", means: "Calm" }, { id: "cook", label: "A cook", means: "" }] },
+  { id: "loop", label: "What do you do?", help: "", must: true, words: "must", now: "You hop.", suggest: "", choices: [] },
+  { id: "look", label: "How does it look?", help: "", must: false, words: "no", now: "", suggest: "", choices: [{ id: "flat", label: "Flat", means: "" }] }];
+const ask = (more = {}) => { const q = { id: "Q-1", project: "frog", title: "What shall it be?", state: "open", text: "Three questions.", fields: FIELDS, play: "", asked: "10:00", said: [], answered: "", outcome: "", closed: "", seen: "s1", shown: [], ...more };
+  studio.questions = [q]; studio.waiting = [{ kind: "question", game: q.project, title: "Frog Pond", id: q.id, text: q.title, seen: q.seen }]; return q; };
+const plan = (kind, more = {}) => { studio.experiments["E-1"] = { id: "E-1", question: "Is slower better?", status: "draft", seen: "e1", shortlist: ["a", "b"], tests: { a: "More time" }, table: null, ran: "", measures: [{ name: "rows_per_round" }],
+  versions: [{ id: "a", tests: "More time", values: [["fall_speed", 250, 200]] }], ...more }; studio.waiting = [{ kind, game: "frog", title: "Frog Pond", id: "E-1", text: "Is slower better?" }]; };
+const draw = (stop) => { const c = new El("section"); c.append(...stop.card(stop)); return c; };
+const find = (c, key) => c.all((k) => k.dataset.key === key)[0], press = (c, key) => find(c, key).press();
+const type = (c, words, name = "") => { const n = c.all((k) => k.tag === "textarea" && (k.name || "") === name)[0]; n.value = words; n.on.input(); };
+const pressed = (c) => c.all((k) => k.at["aria-pressed"] === "true").map((k) => k.dataset.key), lack = (c) => c.querySelectorAll(".lack").map((k) => k.textContent);
+const say = (x) => console.log(JSON.stringify(x));
+"""
+
+
+def taken(name):
+    """One function of the page, or one line of it, as it stands there."""
+    found = re.search(r"^(?:function %s\(.*?\n}|const %s = [^\n]*(?:\n[ }][^\n]*)*)$" % (name, name), SCRIPT, re.M | re.S)
+    return found[0] if found else "throw Error('the page has no %s');" % name
+
+
+PARTS = "\n".join([taken(n) for n in ("keyOf", "waits", "byItself", "goesOn", "spaced", "briefLines", "movesOf", "moves", "stops", "unsent", "onTime", "byRun", "damage")]
+                  + [SCRIPT.split("\n// ==== questions ====\n")[1].split("\n// ====")[0]]
+                  + [taken(n) for n in ("experimentStop", "differs", "experimentCard", "trialStop", "trialCard", "STOPS")])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class TestCards(unittest.TestCase):
+    def run_page(self, steps):
+        done = subprocess.run(["node", "--input-type=module", "-"], input=FAKE + PARTS + "\n" + steps, capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        return [json.loads(line) for line in done.stdout.splitlines()]
+
+    def test_a_question_is_answered_with_all_its_fields_at_once(self):
+        sent, = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0]));
+            press(c, "answer/idea/cook"); type(c, "He is late.", "idea"); type(c, "You cook.", "loop"); press(c, "answer/send"); say(sent);""")
+        self.assertEqual(sent, [["/api/answer", {"question": "Q-1", "seen": "s1", "answers": {
+            "idea": {"choice": "cook", "words": "He is late."}, "loop": {"choice": "", "words": "You cook."}, "look": {"choice": "", "words": ""}}}]])
+
+    def test_the_suggested_choice_is_marked_and_never_chosen_beforehand(self):
+        words, before, one, none = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])); say(find(c, "answer/idea/pond").textContent); say(pressed(c));
+            press(c, "answer/idea/cook"); press(c, "answer/idea/pond"); say(pressed(c)); press(c, "answer/idea/pond"); say(pressed(c));""")
+        self.assertEqual((words, before, one, none), ("A pondsuggestedCalm", [], ["answer/idea/pond"], []))
+
+    def test_what_is_missing_is_said_beside_its_field_and_nothing_is_sent(self):
+        lack, sent, focus, after = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])); type(c, " ", "loop"); press(c, "answer/send");
+            say(lack(c)); say(sent); say(focus.dataset.key); press(c, "answer/idea/pond"); say(lack(c));""")
+        self.assertEqual(lack, ["Choose one of these, or say it in your own words.", "Write something here.", ""])
+        self.assertEqual((sent, focus, after), ([], "answer/idea/pond", ["", "Write something here.", ""]))
+
+    def test_the_words_that_stand_there_now_are_in_the_box_and_are_not_called_unsent(self):
+        box, before, after = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])), note = c.querySelectorAll("textarea")[1];
+            say(note.value); say(unsent(c, {})); type(c, "You swim.", "loop"); say(unsent(c, {}));""")
+        self.assertEqual((box, before, after), ("You hop.", False, True))
+
+    def test_what_is_chosen_and_typed_is_there_again_after_the_page_was_loaded_anew(self):
+        chosen, words, broken = self.run_page("""ask(); let c = draw(questionStop(studio.waiting[0])); press(c, "answer/idea/cook"); type(c, "You cook.", "loop");
+            c = draw(questionStop(studio.waiting[0])); say(pressed(c)); say(c.querySelectorAll("textarea")[1].value);
+            drafts["wait/question/frog/Q-1"] = '{"idea":null,"look":{"choice":"gone"}}'; c = draw(questionStop(studio.waiting[0])); say(pressed(c));""")
+        self.assertEqual((chosen, words, broken), (["answer/idea/cook"], "You cook.", []))
+
+    def test_a_question_that_changed_meanwhile_is_not_answered(self):
+        self.assertEqual(self.run_page("""ask({ fields: [FIELDS[1]] }); const c = draw(questionStop(studio.waiting[0])); studio.questions = [{ ...studio.questions[0], title: "Another?" }];
+            press(c, "answer/send"); say(sent);"""), [[]])
+
+    def test_the_texts_of_a_question_stand_behind_folds_and_stay_text(self):
+        folds, title, words = self.run_page("""ask({ shown: [{ name: "docs/spec.md", text: "# The rules\\n<b>One</b>\\n- two" }, { name: "docs/first-idea.md", text: "Three" }] });
+            const f = draw(questionStop(studio.waiting[0])).querySelectorAll("details"); say(f.length); say(f.map((d) => d.kids[0].textContent)); say(f[0].kids[1].children.map((k) => [k.tag, k.textContent]));""")
+        self.assertEqual((folds, title), (2, ["The rules", "First idea"]))
+        self.assertEqual(words, [["p", "<b>One</b>"], ["ul", "two"]])
+
+    def test_the_plan_of_an_experiment_says_what_changes_and_a_yes_is_one_click(self):
+        rows, sent = self.run_page("""plan("trial"); const c = draw(trialStop(studio.waiting[0])); say(c.querySelectorAll("tr").map((r) => r.children.map((k) => k.textContent)));
+            press(c, "trial/approve"); say(sent);""")
+        self.assertEqual(rows, [["Version", "Now", "Then"], ["Version a  More time"], ["Fall speed", "250", "200"]])
+        self.assertEqual(sent, [["/api/experiment", {"project": "frog", "experiment": "E-1", "decision": "approve", "seen": "e1"}]])
+
+    def test_a_no_to_a_plan_is_asked_twice_and_needs_a_word(self):
+        first, empty, sent = self.run_page("""plan("trial"); const c = draw(trialStop(studio.waiting[0])); press(c, "trial/leave"); say(sent); press(c, "trial/sure"); say([sent, lack(c)]);
+            type(c, "Not now."); press(c, "trial/sure"); say(sent);""")
+        self.assertEqual((first, empty), ([], [[], ["Say in a few words why."]]))
+        self.assertEqual(sent, [["/api/experiment", {"project": "frog", "experiment": "E-1", "decision": "abandon", "reason": "Not now.", "seen": "e1"}]])
+
+    def test_a_pick_needs_a_version_and_a_reason(self):
+        lack, keys, sent = self.run_page("""plan("experiment", { status: "ran" }); const c = draw(experimentStop(studio.waiting[0])); press(c, "answer/send"); say([lack(c), sent]);
+            say(c.all((k) => k.className === "choice").map((k) => k.dataset.key)); press(c, "answer/choice/none"); type(c, "It is good now.", "reason"); press(c, "answer/send"); say(sent);""")
+        self.assertEqual(lack, [["Choose one of these.", "Write something here."], []])
+        self.assertEqual(keys, ["answer/choice/a", "answer/choice/b", "answer/choice/none"])
+        self.assertEqual(sent, [["/api/experiment", {"project": "frog", "experiment": "E-1", "decision": "decide", "choice": "none", "reason": "It is good now.", "seen": "e1"}]])
+
+    def test_play_it_opens_one_version_and_decides_nothing(self):
+        posted, sent, said, refused, none = self.run_page("""plan("experiment", { status: "ran" }); let c = draw(experimentStop(studio.waiting[0])); await press(c, "play-it/frog/E-1/b"); say(posted); say(sent);
+            studio.playing = { project: "frog", variant: "E-1/b", state: "open", said: [] }; say([howPlayed("frog", "E-1/a"), howPlayed("frog", "E-1/b")]);
+            reply = { ok: false, reason: "STOP: Close the other window first." }; await press(c, "play-it/frog/E-1/a"); say(c.querySelectorAll(".said").map((k) => k.textContent));
+            studio.screen = false; studio.run.state = "working"; c = draw(experimentStop(studio.waiting[0])); say(c.all((k) => (k.dataset.key || "").startsWith("play-it")).length);""")
+        self.assertEqual((posted, sent), ([["/api/play", {"project": "frog", "variant": "E-1/b"}]], []))
+        self.assertEqual((said, refused, none), (["", "It is open in a window of its own."], ["Close the other window first.", ""], 0))
+
+    def test_while_the_studio_works_by_itself_only_what_waits_for_the_person_is_on_the_path(self):
+        kinds = self.run_page("""ask(); for (const run of [undefined, { state: "none" }, ...["working", "resting", "asking", "failed", "silent"].map((state) => ({ state })), { state: "none", paused: "10:00" }]) { studio.run = run; say(stops().map((s) => s.kind)); }""")
+        self.assertEqual(kinds, [["Question", "Mend", "Move"]] * 2 + [["Question"]] * 6)
+
+    def test_no_card_names_claude_code_while_the_studio_works_by_itself(self):
+        told, words = self.run_page("""studio.run = { state: "working" }; const all = [], done = []; const look = (stop) => { const c = draw(stop); all.push(c.textContent); return c; };
+            ask({ fields: [FIELDS[1]] }); press(look(questionStop(studio.waiting[0])), "answer/send"); done.push(told); plan("trial"); press(look(trialStop(studio.waiting[0])), "trial/approve"); done.push(told);
+            plan("experiment", { shortlist: [] }); look(experimentStop(studio.waiting[0])); plan("experiment"); const c = look(experimentStop(studio.waiting[0])); press(c, "answer/choice/a"); type(c, "Nice.", "reason"); press(c, "answer/send"); done.push(told);
+            say(done); say(all.join(" "));""")
+        self.assertEqual(told, [t + ". It is written down. The studio goes on with it by itself." for t in ("You answered", "You said yes to this plan", "You picked version a")])
+        self.assertNotIn("Claude Code", words)
+
+    def test_a_card_that_is_open_when_the_run_begins_has_no_line_to_copy_any_more(self):
+        before, after, kept = self.run_page("""studio.screen = false; plan("experiment"); const c = draw(experimentStop(studio.waiting[0])); type(c, "Nice.", "reason"); say(c.textContent.includes("Claude Code"));
+            studio.run.state = "resting"; onTime(c); say([c.textContent.includes("Claude Code"), c.querySelectorAll("code").length]); say(c.querySelectorAll("textarea")[0].value);""")
+        self.assertEqual((before, after, kept), (True, [False, 0], "Nice."))
+
+    def test_without_a_run_the_card_says_who_takes_the_answer_up(self):
+        self.assertEqual(self.run_page("""ask({ fields: [FIELDS[1]] }); press(draw(questionStop(studio.waiting[0])), "answer/send"); say(told);"""),
+                         ["You answered. It is written down. Claude Code takes it up the next time you write something there."])
+
+    def test_an_answered_question_stays_as_a_line_with_what_became_of_it(self):
+        lines = self.run_page("""const done = { state: "answered", answered: "11:00", said: [["What is it about?", "A pond"], ["The name", "Hop"]] }, show = () => { remember(); say(past.map(settledLine)); };
+            ask(done); show(); ask({ ...done, state: "closed", closed: "2026-12-31T00:00:00Z", outcome: "It is built." }); show(); since = "2027-01-01T00:00:00Z"; show(); ask(); past = []; show();""")
+        line = {"head": "You answered: What shall it be?", "game": "Frog Pond", "ts": "11:00", "about": "What is it about? A pond; The name: Hop"}
+        self.assertEqual(lines, [[dict(line, outcome="")], [dict(line, outcome="It is built.")], [None], []])
+
+
+class TestTheRest(unittest.TestCase):
+    def test_no_step_is_offered_while_the_studio_works_by_itself(self):
+        for name in ("nextStep", "goOn"):
+            self.assertIn("\n  if (byItself()) return null;", taken(name).split("\n\n")[0], name)
+
+    def test_the_cards_of_the_questions_have_one_block_of_style_behind_the_other_cards(self):
+        style = PAGE.split("</style>")[0]
+        self.assertEqual(style.count("/* ==== questions ==== */"), 1)
+        self.assertLess(style.index("/* ==== questions ==== */"), style.index("/* ==== the grove"))
+
+
+if __name__ == "__main__":
+    unittest.main()
