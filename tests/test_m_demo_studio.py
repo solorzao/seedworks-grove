@@ -91,6 +91,11 @@ class TestDemoStudio(unittest.TestCase):
                           ("studio", "new-game", "waits")])
         self.assertTrue(all(w["answer"] for w in wishes[:3]))
 
+    def test_one_open_form_has_a_suggestion_wherever_an_answer_is_needed(self):
+        self.make()
+        opened = [q["fields"] for q in self.look(question.everything).values() if q["state"] == question.OPEN]
+        self.assertTrue(any(len(some) > 2 and all(f["suggest"] or not f["must"] for f in some) for some in opened))
+
     def test_the_first_questions_go_onto_the_pages_and_show_the_wish_that_began_the_game(self):
         self.make()
         first = list(self.look(question.everything).values())[3]
