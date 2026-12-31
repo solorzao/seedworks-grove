@@ -10,6 +10,33 @@ You do not have to know how to program. When a word is new to you, ask Claude.
 You need a computer of your own, and Claude Code with a plan that is paid for. A second computer and the cloud can come later:
 they have parts of their own further down.
 
+## A sentence goes in, a small game comes out
+
+Two of the games that the studio has made in trials, on 2026-12-31. A program took the person's place in both. It typed the sentence and
+answered on the page, but it never really played, so nobody knows yet whether they are fun. The pictures of the games are as the games
+draw them. For the one of the frog a program pressed the key that makes it hop.
+
+**Typed:** "I want to make a little game with a frog that has to get across a river. Logs drift by and you hop from one to the next,
+and if you miss you fall in the water."
+
+![A square green frog sits on one of the brown logs that drift by in five rows on a dark blue river. At the top: Lives 3, Rivers 0](docs/pictures/frog-crossing.png)
+
+**What came out:** Frog Crossing, after an hour and three quarters and eight answers. The first two of its four stages are done: what the
+game is, and a first round that can be played from start to end. The plain shapes are meant to be so for now: the real
+look belongs to the third stage.
+
+**Typed:** "A small game where I am the keeper of a lighthouse. It is night, ships come in, and I swing the beam of light so that they see the
+rocks and do not hit them."
+
+![A dark sea from above. A lighthouse shines out between rocks, a ship with a green light passes them, and three more lights come nearer](docs/pictures/lighthouse-keeper.png)
+
+**What came out:** Lighthouse Keeper, after two hours and a quarter and nineteen answers, for this person changed their mind on the way and
+had more wishes. It is still in the second stage: a round can be played, and three pieces of work were open when we ended the trial.
+
+**What you do meanwhile** happens on one page. This one shows a pretend studio: six things wait for the person, and two builders are at work.
+
+![The page. A card asks whether stage 2 of a game is done: Play the game, Approve, Reject. Beside it: what the studio does next, and a box to tell it something](docs/pictures/dashboard.png)
+
 ## Get it running
 
 **1. Let Claude get it.** Open Claude Code in the folder where your projects lie, or in a new and empty one:

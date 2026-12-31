@@ -722,7 +722,7 @@ class ReadmeTests(Case):
         page = read(README)
         self.assertEqual(re.findall(r"(?i)type `(/[a-z-]+)", section(page, "## Get it running")), ["/cd", "/run-studio"])
         heads = re.findall(r"(?m)^## (.+)$", page)
-        self.assertEqual(heads[:2], ["Get it running", "A day with the studio"])
+        self.assertEqual(heads[:3], ["A sentence goes in, a small game comes out", "Get it running", "A day with the studio"])
         self.assertLess(heads.index("Look at the state"), heads.index("Line by line"))  # what a newcomer needs comes first
         day = section(page, "## A day with the studio")
         self.assertLess(page.index(day), page.index("## How a game comes to be"))
@@ -755,6 +755,23 @@ class ReadmeTests(Case):
         self.assertIn("in three files in `games/<name>/docs/`", row)
         blanks = {p.name for folder in (TEMPLATE / "docs", ROOT / "templates/docs") for p in folder.glob("*.md")}
         self.assertEqual(set(wanted) - blanks, set())
+
+    def test_the_pictures_are_there_and_small_and_have_words(self):
+        """Every copy of the studio carries them. What a program hides in a picture, such as a path or a name, nobody sees by looking."""
+        shown = dict((name, words) for words, name in re.findall(r"!\[([^\]]*)\]\(([^)]+)\)", read(README)))
+        self.assertGreater(len(shown), 1)
+        self.assertEqual(set(shown), {rel(p) for p in (ROOT / "docs" / "pictures").iterdir() if p.name[0] != "."})  # a Mac puts a hidden one there
+        self.assertIn("a program pressed the key", section(read(README), "## A sentence goes in, a small game comes out"))  # nobody has played it
+        for name, words in shown.items():
+            data, at, kinds = (ROOT / name).read_bytes(), 8, set()
+            while at < len(data):
+                kinds.add(data[at + 4:at + 8])
+                at += 12 + int.from_bytes(data[at:at + 4], "big")
+            with self.subTest(name):
+                self.assertGreater(len(words), 40, "somebody who cannot see it is told too little")
+                self.assertLess(len(data), 300_000)
+                self.assertLessEqual(int.from_bytes(data[16:20], "big"), 1600)
+                self.assertLessEqual(kinds, {b"IHDR", b"PLTE", b"IDAT", b"IEND"})
 
 
 class LayoutTests(Case):

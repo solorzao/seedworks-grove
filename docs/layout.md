@@ -57,6 +57,7 @@ docs/
   layout.md                  this page
   engine-seams.md            what was copied from Seedworks Studio, what differs, what we learned about Godot
   plans/                     what was planned, and decided on the way
+  pictures/                  what README.md shows. No game has a part in them
 games/                       the games, one folder each
 hooks/                       started by Claude Code at every tool call (.claude/settings.json)
   session_facts.py           when a session begins: tells Claude whether this is the cloud, whether .NET and Godot are there, and
