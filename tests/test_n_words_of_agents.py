@@ -734,6 +734,12 @@ class NameTests(Words):
         self.assertNotIn("checks.py", TEXTS["reviewer"])
         self.assertIn("Judge only what is committed", TEXTS["reviewer"])
 
+    def test_the_tests_of_the_next_ticket_do_not_wait_for_the_verdict_on_the_last_one(self):
+        """Most tickets of a small game change the same files. Its tests waited five minutes, until the ticket before had landed."""
+        which = TEXTS["/build"].split("\n## Which tickets\n")[1].split("\n## ")[0]
+        self.assertRegex(which, r"T-0002 --after T-0001`.* its `qa` agent \(step 3\) in the same message .* `builder` begins when T-0001 has landed, .*update --project-dir")
+        self.assertIn("lands with that one first, unless that one was given up", TEXTS["/build"])
+
     def test_qa_tries_its_tests_with_the_work_of_the_builder(self):
         """In nine of ten tickets it wrote the whole ticket itself before that, up to nine minutes, and started it in Godot and in a window."""
         self.assertIn("Write no code of the ticket to try your tests", TEXTS["qa"])
