@@ -40,6 +40,7 @@ anywhere but on the dashboard, so the tool takes them from there, sign by sign, 
 - `python tools/question.py write <Q-id>` puts the answers of these fields under their headings (chosen label or its text, and the words, as they are; an empty answer changes nothing; a line of theirs that begins with
   `#` must not become a heading of the page) and prints which files it wrote. Only for an answered question that is not closed, and once more does no harm.
   `--leave-out <field>` keeps words that answer nothing ("I don't know") off the page. Not where they chose something, and `close` adds these words to the outcome that the person reads.
+- What still needs the yes to a request has no `into`: its words go into the request, and onto the page after the yes.
 - In a run (`running.alone()`) `hooks/protect_tests.py` stops every edit of the four pages by hand, also by the conversation, and names that command (C3).
 
 ### `tools/running.py` (`.studio/run.json`, `.studio/paused`)
