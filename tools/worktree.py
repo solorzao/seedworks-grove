@@ -2571,7 +2571,8 @@ def keep_look(place, copy):
             return
         its.parent.mkdir(exist_ok=True)
         shutil.copy2(made, its.with_name("look.new"))
-        os.replace(its.with_name("look.new"), its)
+        # Windows refuses it while the page reads the old one
+        records._past_a_meeting(lambda: os.replace(its.with_name("look.new"), its))
 
 
 def _commit_the_end(place, tid, news):

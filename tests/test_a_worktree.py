@@ -2476,6 +2476,18 @@ class WhoseWorkTests(Repos):
                 os.utime(look, (at, at))
             worktree.keep_look(*place)
             self.assertEqual((its.read_bytes(), [p.name for p in its.parent.glob("look*")]), (there, ["look.png"]), picture)
+        write(place[1].game, {".studio/look.png": "newest"})
+        os.utime(look, (3000, 3000))
+        real, tries = os.replace, []
+
+        def read_by_the_page(old, new):  # Windows puts nothing in the place of a file that the dashboard reads at that moment
+            tries.append(old)
+            if len(tries) == 1:
+                raise PermissionError(13, "in use")
+            real(old, new)
+        with mock.patch.object(worktree.os, "replace", read_by_the_page):
+            worktree.keep_look(*place)
+        self.assertEqual((its.read_bytes(), [p.name for p in its.parent.glob("look*")]), (b"newest", ["look.png"]))
 
     def test_a_ticket_that_lands_twice_is_in_the_log_twice(self):
         self.built("T-0001")
