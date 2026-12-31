@@ -471,6 +471,39 @@ class TicketTests(NextBase):
         self.experiment("E-0001", "decided", shortlist=["a"], decision={"choice": "none", "reason": "r"}, request_ref=rid)
         self.assertIn(item, self.now())
 
+    def test_a_wish_that_waits_for_something_put_off_is_named_when_nothing_else_is(self):
+        """The game had nothing open then, as the list said, and the wish was forgotten."""
+        self.slice()
+        self.mark("slice", needed="later")
+        self.settle("demo slice")
+        rid = self.new()
+        self.put(rid, dict(self.read(rid), waits_for=["T-0001"]))
+        self.ticket("T-0001", "blocked")
+        self.settle("demo T-0001")
+        how = self.one("next")["how"]
+        self.assertIn("%s waits for T-0001" % rid, how)
+        self.assertIn('"demo %s"' % rid, how)
+        exp = self.experiment("E-0001", "approved", request_ref=rid)
+        self.ticket("T-0001", "done", kind="playtest")
+        self.tuning(exp, paddle_speed=800)
+        self.settle("demo E-0001")
+        how = self.one("next")["how"]
+        self.assertIn("%s waits for E-0001" % rid, how)
+        self.assertNotIn("nothing waits", how)
+
+    def test_a_wish_that_waits_for_a_playing_does_not_hold_it_back(self):
+        """Each waited for the other after a first \"not yet\"."""
+        self.slice()
+        self.ticket("T-0001", "done", part="controls")
+        self.ticket("T-0002", "backlog", kind="playtest", part="controls")
+        self.settle("demo T-0002")
+        rid = self.new()
+        self.put(rid, dict(self.read(rid), part="controls"))
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.assertNotIn("play demo T-0002", self.now())
+        self.put(rid, dict(self.read(rid), waits_for=["T-0002"]))
+        self.assertIn("play demo T-0002", self.now())
+
     def test_an_experiment_is_finished_run_and_put_into_the_game(self):
         self.ticket("T-0001", "ready", kind="tuning", experiment="E-0003")
         self.experiment("E-0001", "draft")
