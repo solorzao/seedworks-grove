@@ -27,12 +27,15 @@ import factory_common  # noqa: E402
 import game_map  # noqa: E402
 import map_schema  # noqa: E402
 import new_game  # noqa: E402
+import question  # noqa: E402
 import records  # noqa: E402
 import request as request_tool  # noqa: E402
 import request_schema  # noqa: E402
+import running  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
 import ticket  # noqa: E402
+import wish  # noqa: E402
 
 HOSTILE = "<script>alert(1)</script> \"q\" 'q' \u202e \ud83d"
 DEEP = "[" * 200000 + "]" * 200000  # sound JSON that Python cannot read: RecursionError, not ValueError
@@ -84,6 +87,12 @@ class ViewBase(ToolBase):
             self.emit("gate.decided", project=project, actor="human", data={"gate": gate, "decision": decision, "note": note})
         else:
             self.emit("gate.requested", gate + " please", project=project, data={"gate": gate})
+
+    def asks(self, title="Shall it be built like this?", project="demo", **more):
+        """The studio asks on the dashboard. Returns the question's id."""
+        fields = [{"id": "plan", "label": "The plan", "choices": [{"id": "yes", "label": "Yes, build it"}, {"id": "no", "label": "No"}],
+                   "words": "may"}]
+        return question.ask(project, dict({"title": title, "fields": fields, "then": "On yes: build."}, **more), self.game)
 
     def check(self, control, status, run=None, summary=""):
         self.emit("check.run", summary, control=control, status=status, data={"run": run} if run else {})
@@ -175,6 +184,7 @@ class TestGames(ViewBase):
         self.list_games()
         got = self.build()
         self.assertEqual((got["games"], got["game"], got["waiting"], got["working"], got["recent"], got["news"]), ([], {}, [], [], [], []))
+        self.assertEqual((got["questions"], got["wishes"], got["run"]["state"]), ([], [], "none"))
         # the folder is the one with the commands in it, for Claude Code, and not the one with the games
         self.assertEqual(got["studio"], {"name": "Test Studio", "folder": str(REPO), "problems": [], "unsaved": 0, "taken_out": 0,
                                          "trace_lost": 0, "trace": str(self.events)})
@@ -194,12 +204,19 @@ class TestGames(ViewBase):
         got = self.build()
         self.assertEqual(got["games"], [{"slug": "demo", "title": "Demo Game", "folder": str(self.game), "terminal": str(self.game),
                                          "going_on": "", "problem": "",
-                                         "stage_now": "concept", "stopped": False, "unsure": False, "waiting": 0}])
+                                         "stage_now": "concept", "stopped": False, "unsure": False, "picture": "", "waiting": 0}])
         game = got["game"]["demo"]
         self.assertEqual({k: game[k]["problems"] for k in ("gates", "map", "tickets", "requests", "experiments", "checks")},
                          dict.fromkeys(("gates", "map", "tickets", "requests", "experiments", "checks"), []))
         self.assertEqual((game["checks"]["verdict"], game["requests"]["list"], game["experiments"]["list"]), ("", [], []))
         self.assertIs(game["map"]["has_file"], False)  # the page then says that the first mark creates it
+
+    def test_the_picture_of_a_game_comes_with_its_time(self):
+        look = self.game / ".studio" / "look.png"
+        look.parent.mkdir(exist_ok=True)
+        look.write_bytes(b"a picture")
+        os.utime(look, (1767225600, 1767225600))
+        self.assertEqual(self.build()["games"][0]["picture"], "2026-01-01T00:00:00.000000Z")
 
     def test_a_relative_path_is_read_from_the_studio_folder(self):
         shutil.copytree(self.game, self.root / "games" / "demo")
@@ -672,6 +689,17 @@ class TestGoingOn(LineBase):
         self.line("agent.stopped", "human", "Stop", project="studio", hook_event="Stop", session_id="s2")
         self.assertEqual(going_on(), "")
 
+    def test_the_run_goes_on_with_a_game_only_while_it_is_at_work(self):
+        """When its last turn ended with an error, no hook says that the turn is over."""
+        step = self.line("tool.used", "human", "Bash", ticket="T-0001", session_id="s1")
+        for state, going_on in (("working", step), ("resting", ""), ("asking", ""), ("failed", ""), ("ended", step)):
+            now = factory_common._now()
+            running.note(session="s1", state=state, at=now, bell={"at": now})
+            got = self.build()
+            self.assertEqual((got["run"]["state"], got["games"][0]["going_on"]), (state, going_on))
+        running.note(session="s2", state="resting")  # another conversation runs the studio
+        self.assertEqual(self.build()["games"][0]["going_on"], step)
+
     def test_a_talk_about_no_ticket_is_no_work_on_one(self):
         self.line("tool.used", "human", "Read spec.md", session_id="s1")
         self.line("check.run", "system", "C7 static gate pass: x")
@@ -750,13 +778,31 @@ class TestUnsaved(ViewBase):
 
     def test_a_decision_is_what_the_tools_write_down_as_one(self):
         said = "".join((REPO / name).read_text(encoding="utf-8") for name in (
-            "dashboard/server.py", "tools/request.py", "tools/experiment.py", "tools/game_map.py"))
+            "dashboard/server.py", "tools/request.py", "tools/experiment.py", "tools/game_map.py", "tools/question.py", "tools/wish.py"))
         self.assertEqual([kind for kind in studio_view.DECISIONS if '"%s"' % kind not in said], [])
-        with mock.patch.object(studio_view, "_committed", return_value=set()):  # and none of the nine is missing
+        with mock.patch.object(studio_view, "_committed", return_value=set()):  # and none of them is missing
             for n, kind in enumerate(("gate.decided", "request.approved", "request.rejected", "experiment.approved", "experiment.decided",
-                                      "experiment.abandoned", "map.marked", "map.done", "map.reopened"), 1):
+                                      "experiment.abandoned", "map.marked", "map.done", "map.reopened", "question.answered", "wish.made"), 1):
                 self.emit(kind, actor="human")
                 self.assertEqual(self.unsaved(), n, kind)
+
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    def test_an_answer_and_a_wish_are_told_to_a_conversation_that_knows_nothing_of_them(self):
+        for args in (("init",), ("commit", "--allow-empty", "-m", "begin")):
+            self.git(*args)
+        qid, wid = self.asks(), wish.make("demo", "Make the frog\nfaster")
+        question.answer(qid, {"plan": {"choice": "yes", "words": "But small."}})
+        self.assertEqual(self.unsaved(), 2)  # that one was asked is no decision
+        said = ["told the studio something, %s (python tools/wish.py show %s): Make the frog faster" % (wid, wid),
+                "answered the question %s (python tools/question.py show %s): Shall it be built like this? "
+                "The plan: Yes, build it. But small." % (qid, qid)]
+        self.assertEqual([what for *_, what in studio_view.not_committed(self.events)], said)
+        told = self.hook("session_facts.py", {"hook_event_name": "UserPromptSubmit", "prompt": "go on", "session_id": "s1"}).stdout
+        for line in said:
+            self.assertIn("UTC: %s\n" % line, told)
+        self.git("add", self.events.name)
+        self.git("commit", "-m", "the log")
+        self.assertEqual((self.unsaved(), studio_view.not_committed(self.events)), (0, []))
 
     def test_giving_a_ticket_up_is_a_decision_and_no_other_move_is(self):
         def moved(**data):
@@ -1068,6 +1114,49 @@ class TestExperiments(ViewBase):
         self.assertEqual(exp["tests"], {"a": "A slower paddle: are the rallies longer?", "c": "",
                                         "b": "x" * 600 + " ... (cut here; the whole text is 601 characters)"})
 
+    def test_a_version_says_what_it_changes_and_the_plan_what_is_measured(self):
+        self.experiment("E-0001", "draft", variants=[
+            {"id": "b", "values": {"paddle_speed": 900, "ball_start_speed": 300, "ai_dead_zone": 600}, "tests": "A slower paddle."}])
+        exp = self.demo()["experiments"]["list"][0]
+        self.assertEqual(exp["versions"], [{"id": "b", "tests": "A slower paddle.",
+                                            "values": [["ball start speed", 250, 300], ["paddle speed", 1200, 900]]}])
+        self.assertEqual(exp["measures"], [{"name": "hits per point", "kind": "ratio", "of": ["total hits", "points"]},
+                                           {"name": "steps per point", "kind": "ratio", "of": ["ticks", "points"]}])
+
+    def test_a_plan_with_odd_things_in_it_leaves_the_page_alone(self):
+        self.experiment("E-0002", "draft")
+        self.experiment("E-0001", "draft", baseline=[1], measures=[5, {"name": 7, "of": "x"}],
+                        variants=[{"id": 1, "values": {"speed": float("nan"), "on": True}}, {"values": 3}, 4])
+        good, odd = self.demo()["experiments"]["list"]
+        self.assertEqual((good["ready"], odd["ready"], bool(odd["not_ready"])), (True, False, True))
+        self.assertEqual(odd["versions"], [{"id": "1", "tests": "", "values": [["on", "", "true"], ["speed", "", "NaN"]]},
+                                           {"id": "", "tests": "", "values": []}])
+        self.assertEqual(odd["measures"], [{"name": "7", "kind": "", "of": []}])
+
+    def test_a_draft_is_ready_when_the_command_line_says_so(self):
+        for n, more in enumerate(({}, {"variants": []}, {"measures": []}, {"request_ref": "R-0009"}, {"id": "E-0009"}), 1):
+            self.experiment("E-%04d" % n, "draft", **more)
+        listed = self.demo()["experiments"]["list"]
+        self.assertEqual([e["ready"] for e in reversed(listed)], [True] + [False] * 4)
+        for exp in listed:
+            code, out, _ = self.call(experiment.check, self.game, exp["id"])
+            said = [line.partition(": ")[2] for line in out.splitlines() if line.startswith("PROBLEM ")]
+            self.assertEqual((exp["ready"], exp["not_ready"]), (code == 0, said))
+        self.assertEqual([w["id"] for w in self.build()["waiting"]], ["E-0001"])
+
+    def test_a_plan_from_before_the_games_numbers_changed_is_not_shown_for_a_yes(self):
+        """The tool would refuse the yes, and the studio has to open a new one."""
+        exp = self.experiment("E-0001", "draft")
+        self.assertEqual(self.demo()["experiments"]["list"][0]["seen"], records.fingerprint(exp))
+        self.tuning(exp, paddle_speed=1000)
+        got = self.build()
+        exp = got["game"]["demo"]["experiments"]["list"][0]
+        self.assertEqual((got["waiting"], exp["ready"], exp["not_ready"]), ([], False, [
+            "the game's values have changed since it was opened. Abandon it and open a new experiment from the current values."]))
+        self.experiment("E-0001", "ran")
+        exp = self.demo()["experiments"]["list"][0]
+        self.assertEqual((exp["ready"], exp["not_ready"]), (False, []))  # both are about drafts
+
     def test_a_ratio_that_no_run_has_is_no_number(self):
         """Nobody scored in any run of that version. A 0 would call the longest rallies the shortest."""
         exp = self.experiment("E-0001", "ran", shortlist=["a"])
@@ -1203,7 +1292,7 @@ class TestExperiments(ViewBase):
         got = self.build()
         self.assertEqual([(e["status"], e["problem"], e["table"] is not None) for e in reversed(got["game"]["demo"]["experiments"]["list"])],
                          [("draft", "", False), ("approved", "", False), ("ran", "", True), ("decided", "", True), ("abandoned", "", False)])
-        self.assertEqual([w["id"] for w in got["waiting"]], ["E-0003"])  # only the one that has run
+        self.assertEqual([(w["kind"], w["id"]) for w in got["waiting"]], [("trial", "E-0001"), ("experiment", "E-0003")])
 
     def test_an_experiment_that_has_its_yes_and_was_left_is_told_from_one_that_runs(self):
         """The conversation that got the yes runs it at once, in some minutes. When its window was closed, nobody does."""
@@ -1323,11 +1412,13 @@ class TestWaiting(ViewBase):
         self.gate("concept", project="not-listed")
         time.sleep(0.02)  # the clock of an older Python moves in steps on Windows, and two equal times would turn these round
         self.gate("concept")
+        qid = self.asks()
         got = self.build()
         self.assertEqual([(w["kind"], w["game"], w["id"]) for w in got["waiting"]],
-                         [("gate", "not-listed", "concept"), ("gate", "demo", "concept"), ("request", "demo", "R-0001"),
-                          ("request", "demo", "R-0003"), ("experiment", "demo", "E-0003"), ("experiment", "demo", "E-0001")])
-        self.assertEqual((got["games"][0]["waiting"], got["waiting"][1]["title"]), (5, "Demo Game"))
+                         [("gate", "not-listed", "concept"), ("gate", "demo", "concept"), ("question", "demo", qid), ("request", "demo", "R-0001"),
+                          ("request", "demo", "R-0003"), ("trial", "demo", "E-0002"), ("experiment", "demo", "E-0003"),
+                          ("experiment", "demo", "E-0001")])
+        self.assertEqual((got["games"][0]["waiting"], got["waiting"][1]["title"]), (7, "Demo Game"))
 
     def test_nothing_waits_after_the_decision(self):
         self.gate("concept")
@@ -1435,6 +1526,104 @@ class TestWaiting(ViewBase):
             self.assertEqual({e["project"] for e in game["recent"]}, {slug})
 
 
+class TestQuestionsAndWishes(ViewBase):
+    """What the studio asks on the dashboard, and what the person tells it there."""
+
+    def test_a_question_from_its_asking_to_its_end(self):
+        qid = self.asks(text="x" * 8000, about=["demo plan"], play="game")
+        asked = self.log()[-1]["ts"]
+        got = self.build()
+        (q,), (w,) = got["questions"], got["waiting"]
+        self.assertEqual(set(q), {"id", "project", "title", "state", "text", "fields", "play", "about", "asked", "answers", "said", "answered",
+                                  "outcome", "closed", "seen", "shown"})
+        self.assertEqual((q["id"], q["project"], q["state"], q["text"], q["play"], q["about"], q["asked"]),
+                         (qid, "demo", "open", "x" * 8000, "game", ["demo plan"], asked))
+        self.assertEqual(w, {"kind": "question", "game": "demo", "title": "Demo Game", "id": qid, "text": "Shall it be built like this?", "ts": asked,
+                             "seen": q["seen"]})
+        question.answer(qid, {"plan": {"choice": "yes", "words": "But small."}}, q["seen"])  # the fingerprint is the one that the tool takes
+        got = self.build()
+        (q,) = got["questions"]
+        self.assertEqual((got["waiting"], q["state"], q["said"]), ([], "answered", [["The plan", "Yes, build it. But small."]]))
+        question.close(qid, "It is being built.")
+        (q,) = self.build()["questions"]
+        self.assertEqual((q["state"], q["outcome"], q["closed"]), ("closed", "It is being built.", self.log()[-1]["ts"]))
+
+    def test_the_oldest_question_and_the_newest_wish_come_first_and_old_ones_go(self):
+        questions = [self.asks(title) for title in ("One?", "Two?", "Three?")]
+        wishes = [wish.make("demo", text) for text in ("One.", "Two.", "Three.")]
+        question.close(questions[0], "Not needed.")
+        wish.take(wishes[0], "It is done.")
+        got = self.build()
+        self.assertEqual(([q["id"] for q in got["questions"]], [w["id"] for w in got["wishes"]]), (questions, wishes[::-1]))
+        with mock.patch.object(studio_view, "WEEK", timedelta(seconds=-5)):  # as if it were long ago
+            got = self.build()
+        self.assertEqual(([q["id"] for q in got["questions"]], [w["id"] for w in got["wishes"]]), (questions[1:], wishes[:0:-1]))
+
+    def test_a_question_brings_the_texts_that_it_shows_while_it_is_open(self):
+        docs = self.game / "docs"
+        (docs / "spec.md").write_text("# The rules\n" + HOSTILE.replace("\ud83d", ""), encoding="utf-8")
+        (docs / "long.txt").write_text("x" * 30000, encoding="utf-8")
+        (docs / "gone.md").write_text("Soon gone.", encoding="utf-8")
+        self.call(ticket.new_ticket, self.game, "Move the piece")
+        qid = self.asks(show=["docs/spec.md", "docs/long.txt", "docs/gone.md", "tickets/T-0001.md"])
+        (docs / "gone.md").unlink()
+        spec, long, gone, one = self.build()["questions"][0]["shown"]
+        self.assertEqual(spec, {"name": "docs/spec.md", "text": "# The rules\n" + HOSTILE.replace("\ud83d", "")})
+        self.assertEqual(long["text"], "x" * studio_view.MAX_BRIEF + " ... (cut here; the whole text is 30000 characters)")
+        self.assertEqual(gone["text"], "This text is not there any more.")
+        self.assertTrue(one["text"].startswith("# T-0001: Move the piece\n"), one["text"][:80])
+        question.close(qid, "Not needed.")
+        self.assertEqual(self.build()["questions"][0]["shown"], [])
+
+    def test_a_question_shows_nothing_from_outside_of_its_game(self):
+        (self.game.parent / "secret.md").write_text("secret", encoding="utf-8")
+        qid = self.asks(show=["README.md"])
+        self.events.write_text(self.events.read_text(encoding="utf-8").replace("README.md", "../secret.md"), encoding="utf-8")
+        (q,) = self.build()["questions"]
+        self.assertEqual((q["id"], q["shown"]), (qid, [{"name": "../secret.md", "text": "This text is not there any more."}]))
+
+    def test_a_wish_from_its_making_to_its_answer(self):
+        wid = wish.make("studio", "A frog that crosses a road", "new-game", "Frog")
+        made = self.log()[-1]["ts"]
+        self.assertEqual(self.build()["wishes"], [{"id": wid, "project": "studio", "kind": "new-game", "text": "A frog that crosses a road",
+                                                   "title": "Frog", "about": "", "state": "waits", "made": made, "answer": "", "taken": ""}])
+        wish.take(wid, "The game is made.")
+        (w,) = self.build()["wishes"]
+        self.assertEqual((w["state"], w["answer"], w["taken"]), ("taken", "The game is made.", self.log()[-1]["ts"]))
+
+    def test_a_question_about_a_stopped_game_or_about_none_waits_too(self):
+        """The person may have told the studio something about a game that they stopped, and the studio asks back."""
+        self.gate("concept", "kill")
+        qid, other = self.asks(), self.asks("Which one first?", project="studio")
+        self.assertEqual([(w["id"], w["game"], w["title"]) for w in self.build()["waiting"]],
+                         [(qid, "demo", "Demo Game"), (other, "studio", "The studio")])
+
+    def test_what_belongs_to_an_older_game_with_the_same_name_is_left_out(self):
+        self.asks()
+        wish.make("demo", "Faster")
+        kept = wish.make("studio", "Another game")
+        self.emit("project.created")
+        got = self.build()
+        self.assertEqual((got["questions"], got["waiting"], [w["id"] for w in got["wishes"]]), ([], [], [kept]))
+
+    def test_when_the_questions_cannot_be_read_the_rest_stays_and_it_is_said(self):
+        self.gate("concept")
+        wish.make("demo", "Faster")
+        with mock.patch.object(question, "read", side_effect=RuntimeError("boom")):
+            got = self.build()
+        self.assertEqual((len(got["waiting"]), len(got["wishes"]), got["questions"]), (1, 1, []))
+        self.assertEqual(got["studio"]["problems"], ["the questions to you: this could not be read: RuntimeError: boom"])
+
+    def test_the_page_is_told_how_the_run_stands(self):
+        now = factory_common._now()
+        running.note(session="s1", since=now, at=now, state="asking", why="May I run this? " + "x" * 9000)
+        running.pause()
+        run = self.build()["run"]
+        self.assertEqual(sorted(run), ["at", "paused", "since", "state", "stuck", "why"])
+        self.assertEqual((run["state"], run["since"], bool(run["paused"]), run["why"][:15], len(run["why"]) < 4100),
+                         ("asking", now, True, "May I run this?", True))
+
+
 class TestNews(ViewBase):
     """`news` is for somebody who comes back: what has happened, as long as it is so. The log's last lines told of a ticket
     that was blocked an hour before it was done, and after a long evening they did not reach back to the last visit."""
@@ -1477,6 +1666,19 @@ class TestNews(ViewBase):
             {"ts": at["bug.reported"], "project": "demo", "kind": "bug", "id": "", "text": "The frog falls in"},
             {"ts": at["ticket.movedT-0002"], "project": "demo", "kind": "ticket.blocked", "id": "T-0002", "text": "Draw the river, and the logs"},
             {"ts": at["ticket.movedT-0001"], "project": "demo", "kind": "ticket.done", "id": "T-0001", "text": "Draw the frog"}])
+
+    def test_what_became_of_a_question_and_of_a_wish_is_news(self):
+        """That a question was asked, or answered, is none: the first waits on a card, and the second the person did themselves."""
+        qid, other = self.asks(), self.asks("Another?")
+        question.answer(qid, {"plan": {"choice": "yes"}})
+        wid = wish.make("studio", "A frog", "new-game")
+        self.assertEqual(self.news("id"), [])
+        question.close(qid, "It is being built.")
+        wish.take(wid, "The game is made.")
+        question.close(other, "Not needed any more.")
+        self.assertEqual(self.news("project", "kind", "id", "text"), [
+            ("demo", "question.closed", other, "Not needed any more."), ("studio", "wish.taken", wid, "The game is made."),
+            ("demo", "question.closed", qid, "It is being built.")])
 
     def test_a_ticket_is_news_with_its_last_move_and_while_its_file_says_the_same(self):
         tid = self.ticket("Draw it", "building", "blocked")
@@ -1609,6 +1811,9 @@ class TestHarmless(ViewBase):
         self.approved()
         self.experiment("E-0001", "ran", shortlist=["a"])
         self.gate("concept")
+        self.asks(show=["README.md"])
+        wish.make("demo", "Faster")
+        running.note(session="s1", state="resting")
 
         def everything():
             return {str(p): (p.read_bytes(), p.stat().st_mtime_ns) for p in sorted(self.tmp.rglob("*")) if p.is_file()}
@@ -1635,6 +1840,9 @@ class TestHarmless(ViewBase):
                dict(good, type="bug.reported", summary=None, actor="qa"),
                dict(good, type="bug.reported", ts=None, summary={"a": 1}, data={"bundle": ["x"]}, actor="qa"),
                dict(good, type="bug.fixed", summary=5), dict(good, type="bug.fixed", project=None, summary=["x"]),
+               dict(good, type="question.asked", data={"question": "Q-000001", "title": ["x"], "fields": {}}),
+               dict(good, type="question.closed", data={"question": ["Q-000001"]}), dict(good, type="wish.taken", project=None, data={"wish": {}}),
+               dict(good, type="wish.made", data={"wish": "W-000001", "text": 5}),
                dict(good, type="gate.requested", data={"gate": "concept"})]  # a sound one, for the odd ones to stand beside
         self.experiment("E-0001", "ran")  # an odd line could be about it
         lines = [json.dumps(e) for e in bad] + ["not json", '{"type": "note", "data": %s}' % DEEP, json.dumps(good)]
