@@ -23,6 +23,12 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  What the game looks like after so many ticks, 60 to a second, with
                                                  nobody at the keys. The next one of an unchanged game takes seconds.
                                                  Without a file it is .studio/look.png in the game.
+  python tools/godot_run.py picture <game_dir> [<file.png>] --tape <tape.json> [--ticks 120,300,480]
+                                                 The same while the game plays a recorded game, such as one of tests/tapes/
+                                                 or the tape.json of a bug report. Without --ticks: nine moments, from
+                                                 the beginning to the end. Several moments, also without a tape, come into
+                                                 one picture. Without a file that is .studio/looks.png, and the last moment
+                                                 alone .studio/look.png.
 
 All of them work on a fresh copy of the game in a temporary folder. `setup`, `edit` and `sync` put the files that
 Godot wrote back into the game, all of them or none, and only when every step went well. One of them at a time works
@@ -128,6 +134,16 @@ FILES = Path(__file__).resolve().parent / "godot_files.gd"
 LOST = "ERROR: Godot cannot load it"  # what godot_files.gd says of such a file
 PICTURE = Path(__file__).resolve().parent / "godot_picture.gd"
 LOOK = ".studio/look.png"  # where the picture of a game lies that the dashboard shows
+LOOKS = ".studio/looks.png"  # and where several moments lie together
+TAPE = Path(__file__).resolve().parent / "godot_tape.cs"
+# Where a recorded game comes into the copy of a game that `picture` makes, all in the one line: so .NET names the right lines of the file
+TAPE_PLACES = {
+    "Assets/Sim/World.cs": ("public void Step(IReadOnlyList<Command> commands)", "{0} {{ StudioStep(StudioTape.Next(Tick, commands)); "
+                            "StudioTape.Done(this); }} private void StudioStep(IReadOnlyList<Command> commands)"),
+    "Assets/Sim/GameFactory.cs": ("public static World CreateWorld(int seed, Tuning tuning)", "{0} {{ StudioTape.Begin(ref seed, ref tuning); "
+                                  "return StudioWorld(seed, tuning); }} private static World StudioWorld(int seed, Tuning tuning)")}
+TAPE_LOOKS = '{"seed": 1, "ticks": 200, "commands": [[40, 1, "hop", 1]]}'
+MOMENTS = 9  # of a recorded game, when nobody says which
 # What no copy of a game takes along. A .user file can change what is built, the tests too, and git does not show it to anybody.
 LEFT_OUT = shutil.ignore_patterns(".godot", ".git", "bin", "obj", ".studio", ".worktrees", "__pycache__", "*.user")
 STOPS = [getattr(signal, name) for name in ("SIGTERM", "SIGHUP", "SIGBREAK") if hasattr(signal, name)]  # and Ctrl+C is SIGINT
@@ -147,6 +163,7 @@ _NOT_FETCHED = re.compile(r"Could not resolve SDK|\bNU1(?:101|301)\b")  # .NET c
 _CRASH = re.compile(r"^(?:Illegal instruction|Aborted|Segmentation fault)\b", re.M)
 _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
 _CAME_TO = re.compile(r"^@ tick (\d+)\n", re.M)  # godot_picture.gd says it once a second
+_ACROSS = re.compile(r"^@ across (\d+)\n", re.M)  # godot_picture.gd says how many moments lie beside each other
 _TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one of its tests
 
 
@@ -1106,6 +1123,60 @@ class _Values:
         return problem
 
 
+class _Recorded(_Values):
+    """A recorded game that a game is to play, with the seed and the values of that recording."""
+
+    def __init__(self, path, report):
+        super().__init__(None, None, report)
+        self.path, self.played = Path(path).resolve(), False
+        try:
+            tape = json.loads(self.path.read_text(encoding="utf-8-sig"))
+            self.ticks, self.tuning = tape["ticks"], tape.get("tuning", {})
+            whole = [tape["seed"], self.ticks, *self.tuning.values(), *(n for at, player, _, value in tape["commands"] for n in (at, player, value))]
+            if not all(type(n) is int for n in whole) or not all(type(row[2]) is str for row in tape["commands"]) or self.ticks < 1:
+                raise ValueError("a number is not a whole one, or an action is no text")
+        except OSError as e:
+            raise Problem(f"{self.path} cannot be read: {e.strerror}")
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            raise Problem(f"{self.path} is no recorded game ({type(e).__name__}: {e}). One looks like {TAPE_LOOKS}: in each command "
+                          "the tick, the player, the action and its value")
+        self.says = f"tape: seed {tape['seed']}, {self.ticks} ticks"
+
+    def listen(self, line):
+        self.played |= line == self.says
+        super().listen(line)
+
+    def verdict(self, ran):
+        problem = verdict(ran, "the game")
+        if not self.played:
+            return "the game never said that it plays the recorded game, so this is no picture of it" + (f"; {problem}" if problem else "")
+        return problem
+
+    def put_into(self, made, home):
+        """Give a prepared copy the values of the recording, for the view reads them, too. Returns the environment for Godot: with other
+        folders for the person's, or a best score that the recording reaches would become theirs."""
+        shipped = Path(made) / "Assets/tuning.json"
+        shipped.unlink(missing_ok=True)
+        if self.tuning:
+            shipped.write_text(json.dumps(self.tuning), encoding="utf-8")
+        home.mkdir()
+        return {"STUDIO_TAPE": str(self.path), **dict.fromkeys(("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME",
+                                                                "XDG_CACHE_HOME"), str(home))}
+
+
+def _with_tape(game):
+    """What the two places in a game are to be, so that it can play a recorded game: {name: text}."""
+    found = {}
+    for name, (line, now) in TAPE_PLACES.items():
+        path = Path(game) / name
+        text = path.read_bytes().decode("utf-8", "surrogateescape") if path.is_file() else ""
+        if text.count(line) != 1:
+            raise Problem(f"a recorded game cannot be shown in this game: it comes in at `{line}`, which has to stand in {name} exactly once, "
+                          f"as in templates/godot-game, and stands there {text.count(line)} times. Without --tape a picture can be made")
+        found[name] = text.replace(line, now.format(line))
+    return found
+
+
 def _another_way(ran, report):
     """Say what Godot did without on this computer: with another way to draw a game may look a little different."""
     for line in _ANOTHER_WAY.findall(ran.out + "\n" + ran.err):
@@ -1213,11 +1284,11 @@ def _screen():
 
 
 def _made_before(godot, game, to):
-    """`prepare` for a picture. What it made is kept in the game's .studio/, and the next picture of the very same game takes that.
-    Only for looking: every check makes its own."""
+    """`prepare` for a picture, of a game that can play a recorded one where that is possible. What it made is kept in the game's
+    .studio/, and the next picture of the very same game takes that. Only for looking: every check makes its own."""
     def print_of():
         names = [name for name in _names(game) if not name.startswith("tickets/")]  # pictures lie there, too
-        of_all = [str(godot), os.path.getmtime(godot), _hidden(game), _prints(game, names)]
+        of_all = [str(godot), os.path.getmtime(godot), _hidden(game), _prints(game, names), TAPE.read_text(encoding="utf-8"), TAPE_PLACES]
         return hashlib.sha256(json.dumps(of_all).encode()).hexdigest()[:16]
     shelf, name = game / ".studio" / "prepared", None
     try:
@@ -1229,7 +1300,15 @@ def _made_before(godot, game, to):
                 return None
     except OSError:
         shutil.rmtree(to, ignore_errors=True)
-    problem = prepare(godot, game, to)
+    problem = _hidden(game)
+    if not problem:
+        with _Work() as work:
+            copy(game, work / "game")
+            with contextlib.suppress(Problem):
+                for file, text in _with_tape(game).items():
+                    (work / "game" / file).write_bytes(text.encode("utf-8", "surrogateescape"))
+                shutil.copyfile(TAPE, work / "game/Assets/Sim/StudioTape.cs")
+            problem = prepare(godot, work / "game", to)
     with contextlib.suppress(OSError):  # then nothing is kept, and the picture comes all the same
         if not problem and print_of() == name:  # nobody has changed the game meanwhile
             with records.locked(shelf, TURN_LIMIT):
@@ -1253,12 +1332,29 @@ def _too_long(ran, ticks):
             + (f"Ask for fewer ticks: --ticks {fits} should fit" if fits else "So fewer ticks would not help: it hangs, or this computer is very busy"))
 
 
-def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
-    """Play a copy of the game for so many ticks with nobody at the keys, and save what its window shows then. On Windows and
-    on a Mac the window opens for a moment. Returns a Problem when something was wrong meanwhile, or None. The picture is
-    saved all the same: it may show what was wrong. When the drawing crashes without a graphics card, it is tried once more."""
+def _moments(text):
+    """The numbers of --ticks."""
+    try:
+        return [int(n) for n in text.split(",")]
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"whole numbers with commas and no spaces between them, such as 120,300,480, and not {text!r}")
+
+
+def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, report=_say):
+    """Play a copy of the game for so many ticks, with nobody at the keys or as it was recorded in `tape`, and save what its window
+    shows then. `ticks` is one number or a list of them. On Windows and on a Mac the window opens for a moment. Returns a Problem
+    when something was wrong meanwhile, or None. The picture is saved all the same: it may show what was wrong. When the drawing
+    crashes without a graphics card, it is tried once more."""
     game, godot = _game(game_dir), _godot()
-    file = Path(file or game / LOOK).resolve()
+    if tape and (tuning or variant):
+        raise Problem("--tape and --variant do not go together: a recorded game is played with the values that it was recorded with")
+    values = _Recorded(tape, report) if tape else _Values(tuning, variant, report)
+    if tape:
+        _with_tape(game)
+        ticks = ticks or sorted({max(1, values.ticks * n // MOMENTS) for n in range(1, MOMENTS + 1)})
+    ticks = ticks if isinstance(ticks, list) else [60 if ticks is None else ticks]
+    alone = game / LOOK if len(ticks) > 1 and not file else None  # the last moment, for the dashboard
+    file = Path(file or game / (LOOKS if alone else LOOK)).resolve()
     if file.suffix != ".png":
         raise Problem(f"{file.name} does not end in .png, and nothing else is written")
     its = game if file.is_relative_to(game) else factory_common.find_game_root(file)  # it may be another copy of the game
@@ -1267,27 +1363,36 @@ def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
         raise Problem(f"Godot would take {file.relative_to(its).as_posix()} for a part of the game. Put the picture into .studio/, or into a "
                       "folder with a .gdignore, such as tickets/")
     _its_own_copy(file.parent)
-    if ticks < 1:
+    if min(ticks) < 1:
         raise Problem("--ticks must be at least 1")
-    values, screen, limit = _Values(tuning, variant, report), _screen(), _time_for(ticks)
+    if tape and max(ticks) > values.ticks:
+        raise Problem(f"the recorded game ends with tick {values.ticks}, and --ticks asks for {max(ticks)}")
+    screen, limit = _screen(), _time_for(max(ticks))
     with _Work() as work:
         _must(_made_before(godot, game, work / "game"))
         cmd = [*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
-               "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={ticks}", *values.given]
-        ran = run(cmd, work / "game", limit, values.listen)
+               "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={','.join(map(str, ticks))}",
+               *([f"--last={work / 'last.png'}"] if alone else []), *values.given]
+        also = values.put_into(work / "game", work / "home") if tape else None
+        ran = run(cmd, work / "game", limit, values.listen, also=also)
         # Mesa calls the processor llvmpipe when it draws in place of a graphics card
         if "llvmpipe" in ran.out and (_crashed(ran.code) or ran.code and _CRASH.search(ran.out + "\n" + ran.err)):
-            ran = run(cmd, work / "game", limit, values.listen, also=AFRESH)
+            ran = run(cmd, work / "game", limit, values.listen, also={**(also or {}), **AFRESH})
             if ran.code == 0:
                 report("This computer draws without a graphics card, and that crashed at first. A second try went well, and the game looks the same.")
         there = (work / "picture.png").is_file()
         if there:
             file.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(work / "picture.png", file)
-            report(f"Saved: {file}")
+            across = int((_ACROSS.findall(ran.out) or [len(ticks)])[0])
+            rows = " / ".join(", ".join(map(str, ticks[n:n + across])) for n in range(0, len(ticks), across))
+            report(f"Saved: {file}" + (f" (row by row, from the left, after tick {rows})" if len(ticks) > 1 else ""))
+            if alone:
+                shutil.copyfile(work / "last.png", alone)
+                report(f"Saved: {alone} (after tick {ticks[-1]} alone)")
     _another_way(ran, report)
-    late = _too_long(ran, ticks) if ran.code is None else None
-    ran.out = _CAME_TO.sub("", ran.out)
+    late = _too_long(ran, max(ticks)) if ran.code is None else None
+    ran.out = _ACROSS.sub("", _CAME_TO.sub("", ran.out))
     problem = values.verdict(ran) or (None if there else "the game ended before the picture was taken")
     problem = f"{problem}; {late}" if late else problem
     return Problem(problem, _said(ran)) if problem else None
@@ -1314,14 +1419,16 @@ def main(argv=None):
                        ("sync", "after files were added or taken away: the .uid and .import files that belong to them"),
                        ("play", "open the game in a window"),
                        ("boot", "run the boot test alone"),
-                       ("picture", "save what the game looks like, with nobody at the keys")):
+                       ("picture", "save what the game looks like, with nobody at the keys or in a recorded game")):
         p = sub.add_parser(name, help=text)
         p.add_argument("game_dir")
         if name == "edit":
             p.add_argument("script", help=f"a .gd file in the game's {EDITS}/")
         if name == "picture":
-            p.add_argument("file", nargs="?", help=f"the .png file to write (default: the game's own, {LOOK})")
-            p.add_argument("--ticks", type=int, default=60, help="how long the game plays before that; 60 are a second (default 60)")
+            p.add_argument("file", nargs="?", help=f"the .png file to write (default: the game's own, {LOOK}, and {LOOKS} for several moments)")
+            p.add_argument("--ticks", type=_moments, help="how long the game plays before that; 60 are a second (default 60). Several, such as "
+                           "120,300,480, come into one picture")
+            p.add_argument("--tape", help=f"a recorded game to play, such as one of tests/tapes/ (without --ticks: {MOMENTS} moments of it)")
         if name in ("play", "picture"):
             p.add_argument("--tuning", help="a file with the values of one variant of an experiment")
             p.add_argument("--variant", help="what that variant is called, such as E-0001/a")
@@ -1342,7 +1449,7 @@ def main(argv=None):
         elif args.command == "boot":
             print(f"The boot test: {boot(args.game_dir)} passed")
         else:
-            _must(picture(args.game_dir, args.file, args.ticks, args.tuning, args.variant))
+            _must(picture(args.game_dir, args.file, args.ticks, args.tuning, args.variant, args.tape))
         return 0
     except (Problem, OSError) as e:
         if getattr(e, "said", ""):
