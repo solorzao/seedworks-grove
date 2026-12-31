@@ -130,6 +130,7 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
   Order: gate, question, request, trial, experiment.
 - Each request gets `waits_for`: the ids of what its draft still waits for. A draft gets `waited_for` too: those tickets of it that were given up or replaced.
 - Each experiment gets `ready`, `not_ready` (of a draft, as `requests` have them), `refused` (`{why, ts}` while the draft is the one that the game refused at the person's yes, else null; it is not ready then), `seen`, `measures` (`[{name, kind, of}]`) and `versions`: `[{"id", "tests", "values": [[name, now, then], ...]}]`.
+- `worked`: `[[from, until], ...]`, when somebody was at work in the studio in the last 36 hours, the oldest first.
 - Each entry of `games` gets `picture`: the time of `<game>/.studio/look.png`, or "".
 - `DECISIONS` holds `question.answered` and `wish.made` too, so that the hook names them to the conversation and the page counts them as not saved.
 
@@ -167,6 +168,8 @@ When a run is on (`run.state` is working, resting, asking, failed or silent, or 
 and one card in front says how to let the studio work by itself: `/run-studio`.
 
 - The sky says how it stands: at work (on what), resting and waiting for them, held by them, asking in Claude Code's own window, failed or silent (and what to do: look into Claude Code), stuck. While there is no game and no idea was sent, it asks for the first one.
+- Who comes back after half an hour or more reads in the sky what was done since they last looked, or why nothing was, and how long the studio worked in that time. The list of it, "While you were away", stands
+  before "What the studio does next" until they put it away. The browser keeps when a hand was on the page last.
 - "What the studio does next": the texts of `next`, a few of them. What is `later` stands behind the rest, under a line that says so. While a ticket is being built, a line says how long one usually takes.
 - "Tell the studio": a box that is always there. What was sent stands below it with what became of it.
 - A new game: its name and what it is, in their own words.

@@ -12,7 +12,7 @@ It prints what starts the dashboard on it, on a port of its own (PORT), so a rea
 dashboard that is open on 8788 is never taken for the pretend one. The games:
 
   block-drop    half way: marks on the map, a request in every status, tickets in every
-                stage, two builders at work, one agent that was cut off, experiments,
+                stage, two builders at work, a night of work, one agent that was cut off, experiments,
                 a gate waiting for you, checks with one failure, a question in every state,
                 wishes that wait and that were taken up, a picture of the game
   rally         just made: nothing decided yet, and the first questions about it wait for you
@@ -415,6 +415,10 @@ def _spread(now):
     for i, event in enumerate(events):
         back = datetime.timedelta(hours=46) * ((len(events) - 1 - i) / max(1, len(events) - 1)) ** 1.6
         event["ts"] = (now - back).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    # An evening and a night at work: the page says how long that was to somebody who was away.
+    call = next((e for e in events if e["type"] == "tool.used"), None)
+    events += [dict(call, ts=(now - datetime.timedelta(minutes=ago)).strftime("%Y-%m-%dT%H:%M:%S.%fZ"), data=dict(call["data"], agent_id="demo-agent-9"))
+               for ago in [*range(1800, 1680, -10), *range(660, 420, -10)] if call]
     log, copy, trace = factory_common.log_files()
     for path, traced in ((log, False), (copy, False), (trace, True)):
         path.write_text("".join(json.dumps(e) + "\n" for e in events if (e["type"] in studio_events.TRACE_TYPES) == traced),

@@ -68,6 +68,8 @@ NOT_A_GAME = "%s is not a game folder (no game.json)"
 NO_FOLDER = "studio.json gives no folder for this game"
 _UNSAFE_IN_COMMAND = re.compile(r"[\"\u201c\u201d\u201e`$%\x00-\x1f\x7f-\x9f\u2028\u2029]")
 LONGEST_WORK = timedelta(hours=6)  # far more than an agent takes for one ticket (budgets.tool_calls_per_ticket)
+KNOWN_WORK = timedelta(hours=36)   # how far back it is told when the studio was at work: from one evening to the next, and some more
+BREATH = timedelta(minutes=2)      # between the end of an agent and the next step of the conversation nobody rests
 WEEK = timedelta(days=7)           # how long a question that was closed, or a wish that was taken up, is listed
 QUIET = timedelta(minutes=15)      # an agent is heard of after each of its calls, and none of its commands runs longer than ten
 
@@ -75,6 +77,14 @@ QUIET = timedelta(minutes=15)      # an agent is heard of after each of its call
 # --------------------------------------------------------------------------- time, in the log's own form
 def _log_time(moment):
     return moment.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _moment(ts):
+    """The time that a line of the log has, or None."""
+    try:
+        return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
 
 
 def _ago(span):
@@ -182,12 +192,12 @@ def _again(what, files, read):
 def _read_all():
     """({"events", "lost", "trace_lost"}) of both logs: the events in the order of time, and how many lines hold none.
 
-    A tool call from before LONGEST_WORK tells nothing here, and there are very many. A line of the kept log that was cut
+    A tool call from before KNOWN_WORK tells nothing here, and there are very many. A line of the kept log that was cut
     off stays in it for good. It is lost only while its whole text stands nowhere: the next kept event brings that back out
     of the second copy (factory_common.write_event).
     """
     kept, copy, _ = fc.log_files()
-    events, lost = studio_events.read_log(tool_calls=_ago(LONGEST_WORK))
+    events, lost = studio_events.read_log(tool_calls=_ago(KNOWN_WORK))
     torn, whole = [], []
     if lost:
         for line in dict.fromkeys(fc._lines(kept) or ()):
@@ -302,6 +312,32 @@ def _working(events, cut=()):
                         "agent_id": _text(a["agent_id"], 600), "since": _text(min(a["since"], last), 60),
                         "last": _text(last, 60), "quiet": last < quiet, "summary": _text(a["summary"], 600)})
     return out
+
+
+def _worked(events):
+    """[[from, until]]: when somebody was at work in the studio, the oldest first, as far back as KNOWN_WORK.
+
+    An agent is at work from its start to its stop, and a conversation from the first call of its turn to the end of that turn. Neither is once
+    nothing was heard of it for longer than QUIET: then it was cut off, or it waited for somebody. What was begun together counts once.
+    """
+    last, spans = {}, []
+    for e in events:
+        who = _ids(e)
+        ts = _moment(e.get("ts")) if any(who) and e.get("type") in ("agent.started", "tool.used", "agent.stopped") else None
+        if not ts:
+            continue
+        if who in last and ts - last[who] <= QUIET:
+            spans.append([last[who], ts])
+        last[who] = ts
+        if e["type"] == "agent.stopped":
+            del last[who]
+    out = []
+    for begun, ended in sorted(spans):
+        if out and begun - out[-1][1] <= BREATH:
+            out[-1][1] = max(out[-1][1], ended)
+        else:
+            out.append([begun, ended])
+    return [[_log_time(begun), _log_time(ended)] for begun, ended in out if _log_time(ended) >= _ago(KNOWN_WORK)]
 
 
 def _going_on(events, rests=None, cut=()):
@@ -1093,4 +1129,4 @@ def build():
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
         "questions": _questions(asked, {g["slug"]: g["dir"] for g in games if not g["problem"]}),
         "wishes": [w for w in reversed(told) if w["state"] == wish.WAITS or w["taken"] >= _ago(WEEK)],
-        "agents": agents, "working": working, "recent": _recent(events), "news": _news(events, states, asked, told)}
+        "agents": agents, "working": working, "worked": _worked(log["events"]), "recent": _recent(events), "news": _news(events, states, asked, told)}

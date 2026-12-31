@@ -882,7 +882,9 @@ dd { overflow-wrap: anywhere; }
 .desk ul p.clamp { -webkit-line-clamp: 2; }
 .became { margin-top: 5px; padding: 6px 10px; border-left: 5px solid var(--grow); background: var(--grow-pale); }
 #playing { border: var(--line-bold); background: var(--yours-pale); }
-#news { margin-top: 34px; }
+#news:not(.desk) { margin-top: 34px; }
+#news.desk .btn { margin-left: 14px; }
+.words > .new { font-weight: 700; }
 .typed { display: grid; gap: 6px; }
 .typed > b { display: flex; justify-content: space-between; gap: 10px; font-family: var(--display); font-weight: 800; }
 .typed small { font-weight: 400; font-size: var(--t-xs); }
@@ -890,6 +892,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .look { margin: 0; border-top: var(--line-calm); background: var(--ink); }
 .look img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
 .look figcaption { padding: 3px 14px 5px; font-size: var(--t-xs); color: #fff; }
+.now-body .look img { max-height: 280px; }
 .look:has(> [hidden]) { display: none; }
 @media (forced-colors: active) { .desk, .became, input { border-color: CanvasText; } }
 </style>
@@ -1581,10 +1584,10 @@ function partOfDay() {
 const GREET = { morning: "Good morning.", day: "Good afternoon.", evening: "Good evening.", night: "Good evening." };
 /* What kinds of things wait, and in which games. */
 const KINDS = { gate: ["a gate", "gates"], question: ["a question", "questions"], request: ["a request", "requests"], trial: ["a plan of an experiment", "plans of experiments"], experiment: ["an experiment", "experiments"] };
+const kindsIn = (list) => Object.entries(KINDS).map(([kind, words]) => [list.filter((w) => w.kind === kind).length, words]).filter(([n]) => n).map(([n, [one, many]]) => n === 1 ? one : n + " " + many);
 function whatWaits() {
-  const of = (kind) => studio.waiting.filter((w) => w.kind === kind).length, titles = [...new Map(studio.waiting.map((w) => [w.game, w.game === "studio" ? "the studio" : w.title])).values()];
-  const kinds = Object.entries(KINDS).filter(([kind]) => of(kind)).map(([kind, [one, many]]) => of(kind) === 1 ? one : of(kind) + " " + many);
-  return [capital(and(kinds).join("")), " in ", titles.length > 3 ? titles.length + " games" : and(titles.map(own)), "."];
+  const titles = [...new Map(studio.waiting.map((w) => [w.game, w.game === "studio" ? "the studio" : w.title])).values()];
+  return [capital(and(kindsIn(studio.waiting)).join("")), " in ", titles.length > 3 ? titles.length + " games" : and(titles.map(own)), "."];
 }
 /* An agent goes by its role. One that is none of the studio's works by a role's rules, and is not called by it. */
 const roleOf = (a) => !a.agent_type || has(ROLES, a.agent_type) ? a.role : "";
@@ -1619,7 +1622,7 @@ function atWhat() {
 /* How the studio stands while it works by itself. first: that comes before anything that waits. type: it has to be begun again. */
 function runStands() {
   if (!byItself()) return null;
-  const { state, at, why, until, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = studio.next || [], what = atWhat(), since = atTime(at), ended = (text) => own(/[.?!]"$/.test(text) ? text : text.replace(/[.\s]*$/, "."));
+  const { state, at, why, until, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = (studio.next || []).filter((x) => x.kind !== "save"), what = atWhat(), since = atTime(at), ended = (text) => own(/[.?!]"$/.test(text) ? text : text.replace(/[.\s]*$/, "."));
   const more = n ? [" ", plural(n, "thing"), n === 1 ? " waits" : " wait", " for you below."] : "", open = " open Claude Code in the studio folder, if it is closed, and type this:";
   if (state === "asking") return { first: true, head: "Claude Code asks you something", line: [until ? ["It asks in its own window. You can answer there until ", when(until), ". After that the studio does without it, and goes on."]
     : "It asks in its own window. Until you answer there, that part stands still, and perhaps the whole studio. When it asks there again and again, choose the mode \u201cAuto\u201d in that window, and type there that it goes on.", why ? [" It is about: \u201c", own(cut(why, 200)), "\u201d."] : "", more] };
@@ -1632,6 +1635,38 @@ function runStands() {
   if (stuck && state === "resting" && next.length && !what) return { first: true, head: "The studio does not get on", line: ["It has tried the same thing again and again: ", ended(next[0].text), " Tell it what to do, or look into Claude Code.", more] };
   if (what || state === "working") return { rest: true, busy: true, head: "The studio is at work", line: what || (next.length ? ["First on its list: ", ended(next[0].text)] : "The studio looks at what there is to do.") };
   return { rest: true, head: "Nothing to do for now", line: next.length ? "The studio rests for a moment, and goes on by itself." : n ? "The studio rests until you have answered." : "The studio has done all that it can, and rests. Tell it something, and it goes on." };
+}
+/* What is new to somebody who was away, until they put it away. Only what came while they were: what they saw happen is no news. */
+const NEWS_SEEN = "news/away";
+const wasAway = () => !!studio.news && studio.games.length > 0 && !firstLook && !!came && drafts[NEWS_SEEN] !== since;
+const whileAway = (ts) => ts > since && ts <= came;
+function spell(ms) {
+  const all = Math.round(ms / 6e4), hours = Math.floor(all / 60), minutes = all % 60;
+  return [hours ? plural(hours, "hour") : "", minutes ? plural(minutes, "minute") : ""].filter(Boolean).join(" ");
+}
+/* How long the studio was at work in that time, and since when it has not been. worked: null when the log does not reach back that far. */
+function hours() {
+  const times = studio.worked || [], [from, to] = [since, came].map(Date.parse), last = (times.at(-1) || [])[1];
+  if (!times.length || times[0][0] > since) return { worked: null, still: "" };
+  const worked = times.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(Date.parse(b), to) - Math.max(Date.parse(a), from)), 0);
+  return { worked, rested: to - from - worked, still: last <= came && !working().length ? last : "" };
+}
+function awayWords() {
+  if (!wasAway()) return null;
+  const news = studio.news.filter((n) => whileAway(n.ts)), of = (kind) => news.filter((n) => n.kind === kind).length, { worked, rested, still } = hours();
+  const isPiece = (n) => n.kind === "ticket.done" && !(stateOf(n.project) || { tickets: { list: [] } }).tickets.list.some((t) => t.id === n.id && t.kind === "playtest");
+  const games = new Map(), asks = studio.waiting.filter((w) => whileAway(w.ts)), up = kindsIn(asks), run = theRun(), waits = studio.waiting.length > 0;
+  for (const n of news.filter(isPiece)) games.set(n.project, (games.get(n.project) || 0) + 1);
+  const pieces = [...games].map(([slug, n]) => [plural(n, "piece"), " of ", own(gameOf(slug).title)]), all = [...games.values()].reduce((a, b) => a + b, 0);
+  const parts = [pieces.length > 3 ? plural(all, "piece") + " went into " + pieces.length + " games" : pieces.length ? [...and(pieces), " went into the game", pieces.length > 1 ? "s" : ""] : null,
+    of("ticket.blocked") ? plural(of("ticket.blocked"), "ticket") + " got stuck" : null, of("bug") ? plural(of("bug"), "bug") + (of("bug") === 1 ? " was" : " were") + " found" : null,
+    up.length ? [up.length > 2 ? asks.length + " things for you" : and(up), " came up"] : null].filter(Boolean);
+  const rests = run.state === "resting" && !run.paused, waited = rests && waits && still;
+  const why = run.paused ? "you have held the studio since " + when(run.paused) : ["none", "ended"].includes(run.state) ? "the studio has not worked by itself" + (run.state === "ended" && run.at ? " since " + when(run.at) : "")
+    : ["failed", "silent"].includes(run.state) ? "the studio had stopped" : rests && waits ? "the studio has waited for you" + (still ? " since " + when(still) : "") : rests ? "the studio had nothing left to do" : "";
+  const long = worked >= 6e4 ? ["The studio worked for ", spell(worked), " in that time", waited ? ", and has waited for you since " + when(still) : rested >= 6e4 ? ", and rested for " + spell(rested) : "", "."] : null;
+  return [el("p", "f new", "While you were away: ", parts.length ? and(parts) : news.length ? "a few small things, and nothing that went into a game" : ["nothing new", why ? ", for " + why : ""], "."), long ? el("p", "small num", long) : null,
+    news.length ? el("div", "sky-do", button("btn small to-tell", "sky/news", () => focusOn(byId("news-h"), true), "See what is new")) : null];
 }
 /* Under the biggest words: how to begin, or the short way to the box where that is not in sight. */
 function skyDo() {
@@ -1826,7 +1861,7 @@ function standing() {
   if (untouched(s)) return { head: "Your first step", line: [name, " is planted. Nothing happens in it until you begin."] };
   return { head: "It is your move", line: ["Nothing needs a yes or no, and no agent on this computer is at work. ", name, " goes on when you take the next step."] };
 }
-section("hello", () => { const { head, line } = standing(); return { words: asText([head, line, skyDo()]), hour: new Date().getHours(), games: studio.games.map((g) => [g.slug, g.title, sizeOf(g)]) }; }, ({ hour, games }) => {
+section("hello", () => { const { head, line } = standing(); return { words: asText([head, line, skyDo(), awayWords()]), hour: new Date().getHours(), games: studio.games.map((g) => [g.slug, g.title, sizeOf(g)]) }; }, ({ hour, games }) => {
   const part = partOfDay(), { head, line } = standing();
   document.documentElement.dataset.sky = part;
   const h1 = heading("hello", "", "h1");
@@ -1846,7 +1881,7 @@ section("hello", () => { const { head, line } = standing(); return { words: asTe
   /* On a wide screen the hills go on to both sides as in a mirror. */
   const hills = shape("svg", { class: "hills", viewBox: "-3200 0 8000 130", "aria-hidden": "true" },
     ["translate(-3198)", "translate(1) scale(-1 1)", "translate(3198)", "translate(3199) scale(-1 1)", ""].map((transform) => shape("use", { href: "#hills", width: 1600, height: 130, transform })));
-  return [hills, el("div", "scene", el("div", "words", el("p", "greet", (hour < 5 ? "Hello." : GREET[part]) + " It is " + new Date().toLocaleDateString(ENGLISH, { weekday: "long", day: "numeric", month: "long" }) + "."), h1, el("p", "f", line), skyDo()), air, trees)];
+  return [hills, el("div", "scene", el("div", "words", el("p", "greet", (hour < 5 ? "Hello." : GREET[part]) + " It is " + new Date().toLocaleDateString(ENGLISH, { weekday: "long", day: "numeric", month: "long" }) + "."), h1, awayWords(), el("p", "f", line), skyDo()), air, trees)];
 });
 // ==== the panel: a command to copy, or a request to read ====
 let openedBy = null, openedIn = "waiting", openedAt = 0;  // the key of the button that opened it, which may be redrawn meanwhile, its section and its place there
@@ -3172,6 +3207,12 @@ function checkNews(last) {
   return bad.length ? ["bad", bad.length + " of " + all + " failed", names(bad)] : not.length ? ["", (last.length - not.length) + " of " + all + " passed", "Not checked: " + names(not)] : ["good", all + " passed", ""];
 }
 const MOST_NEWS = 5;
+/* Before anything else beside the path until the person has put it away, and at the end of the grove after that. */
+function newsPlace(front) {
+  const box = byId("news"), next = byId("ahead");
+  box.classList.toggle("desk", front);
+  if (front !== (box.nextElementSibling === next)) next.parentNode.insertBefore(box, front ? next : null);
+}
 section("news", () => {
   if (!studio.games.length || !studio.news) return null;  // a server from before this page tells of none, and there may be some
   const kinds = new Map(), list = [], line = (slug, some, told) => list.push({ slug, some, told, ts: some.map((x) => x.ts).sort().pop() });
@@ -3185,34 +3226,37 @@ section("news", () => {
   /* The server hands over the newest lines of the log alone. Where they do not reach back to the last visit, nobody can say here how many there were. */
   const told = new Set(list.flatMap((x) => x.some.map((one) => one.ts))), oldest = studio.recent.at(-1);
   const steps = oldest && oldest.ts <= since ? studio.recent.filter((e) => e.ts > since && who(e) !== "You" && !told.has(e.ts)).length : 0;
-  return { since: when(since), first: firstLook, gone: !live && !list.length, hurt: allDamaged().length > 0, steps, more: list.length - MOST_NEWS, list: list.slice(0, MOST_NEWS).map((x) => [...x.told, (gameOf(x.slug) || { title: x.slug === "studio" ? "The studio" : x.slug }).title, when(x.ts)]) };
+  return { front: wasAway() && list.length > 0, since: when(since), first: firstLook, gone: !live && !list.length, hurt: allDamaged().length > 0, steps, more: list.length - MOST_NEWS, list: list.slice(0, MOST_NEWS).map((x) => [...x.told, (gameOf(x.slug) || { title: x.slug === "studio" ? "The studio" : x.slug }).title, when(x.ts)]) };
 }, (d) => [
+  newsPlace(d.front),
   el("header", "", heading("news", d.first ? "Since yesterday" : "While you were away"), d.first || !d.since ? null : el("span", "aside num", "since " + d.since)),
   d.list.length ? el("ul", "", d.list.map(([cls, what, text, title, at]) => el("li", cls, cls === "i-play" ? icon(cls, 18) : el("span", "box" + (cls === "bad" ? " no" : cls ? "" : " open"), cls ? icon(cls === "bad" ? "i-cross" : "i-check", 12) : null),
     el("div", "", el("b", "", what), text ? el("p", "f clamp", text) : null, el("small", "f", own(short(title)), at ? ", " + at : ""))))) : el("p", "small", d.gone ? "Not connected, so there may be news that this page cannot show."
     : d.hurt ? "Something is damaged, so there may be news that this page cannot show." : "Nothing that you need to know."),
   d.more > 0 ? el("p", "small", "And " + plural(d.more, "more thing") + ".") : null,
   button("link small", "news/all", (e) => { everyGame = true; openDrawer(e.currentTarget, selected, "activity"); }, d.steps ? "And " + plural(d.steps, "small step") : "See all that happened"),
+  d.front ? button("btn small", "news/away", () => { keepNote(NEWS_SEEN, since); render(); focusOn(byId("ahead-h")) || focusOn(byId("news-h")); }, "Put this away") : null,
 ]);
 
-/* When the person was last here: the browser keeps it. After three hours without a hand on the page the next look is a
-   new visit. Then "While you were away" begins where the last visit ended, and what was settled is put away. An open card
+/* When the person was last here: the browser keeps it. After half an hour without a hand on the page the next look is a
+   new visit, which began when they came. Then "While you were away" begins where the last visit ended, and what was settled is put away. An open card
    stays as it is, with all that is typed in it: the key or the click that wakes the page is meant for that one. Where an
    answer stood, the next card comes, and nobody has read that yet: so that key presses nothing on it.
    moved: lines over the open card went, or another card opened by itself while no hand was here. The mouse may be on its
    way to what stood there before. So until a second after the hand is back it finds no button on the path, and gives none
    the focus: else the first space that is typed would press it. */
-const LOOKED = "seedworks-grove/last-look", AWAY = 3 * 36e5;
-const kept = () => { try { const [begun, last, first] = (localStorage.getItem(LOOKED) || " ").split(" "); return [dateOf(begun) ? begun : "", dateOf(last) ? last : "", first === "first"]; } catch (e) { return ["", "", false]; } };  // it may not be kept: then every visit is the first
-let [since, lastLook, firstLook] = kept();
+const LOOKED = "seedworks-grove/last-look", AWAY = 18e5;
+const kept = () => { try { const [begun, last, at, first] = (localStorage.getItem(LOOKED) || " ").split(" "); return [dateOf(begun) ? begun : "", dateOf(last) ? last : "", [at, first].includes("first"), dateOf(at) ? at : last || ""]; } catch (e) { return ["", "", false, ""]; } };  // it may not be kept: then every visit is the first
+let [since, lastLook, firstLook, came] = kept();
 function hand(e) {
   const now = Date.now(), before = lastLook ? Date.parse(lastLook) : 0;
   if (now - before > AWAY || !since) {
     const told = just, used = document.activeElement;
-    const [begun, last, first] = kept(), latest = last > lastLook ? last : lastLook;  // the last visit may have ended in a second window of this page
+    const [begun, last, first, at] = kept(), latest = last > lastLook ? last : lastLook;  // the last visit may have ended in a second window of this page
     firstLook = !latest;
     since = latest || new Date(now - 864e5).toISOString();
-    if (begun && now - Date.parse(last) < AWAY) [since, firstLook] = [begun, first];  // nobody was away: the person was in a second window of this page
+    came = new Date(now).toISOString();
+    if (begun && now - Date.parse(last) < AWAY) [since, firstLook, came] = [begun, first, at];  // nobody was away: the person was in a second window of this page
     if (told) putAway();
     if (past.length) path.classList.add("moved");  // the answer that was put away is one of these lines
     past.length = 0;
@@ -3227,7 +3271,7 @@ function hand(e) {
   if (path.matches(".moved")) setTimeout(() => path.classList.remove("moved"), 1000);
   if (Math.abs(now - before) < 1e4 && lastLook) return;  // a last look that is still to come is none: the clock was ahead, and is right again
   lastLook = new Date(now).toISOString();
-  try { localStorage.setItem(LOOKED, since + " " + lastLook + (firstLook ? " first" : "")); } catch (e) { /* see above */ }
+  try { localStorage.setItem(LOOKED, since + " " + lastLook + " " + came + (firstLook ? " first" : "")); } catch (e) { /* see above */ }
 }
 /* A card counts as read once the window that shows it was in front of the person. */
 function looked() {
@@ -3586,7 +3630,7 @@ window.addEventListener("resize", () => fitMore(document));
 document.addEventListener("toggle", (e) => fitMore(e.target), true);  // a stage of the map was opened
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") poll(); });  // a window that was behind others asks less often
 for (const kind of ["pointermove", "pointerdown", "keydown", "wheel"]) addEventListener(kind, hand, { capture: true, passive: kind === "wheel" });
-hand();
+if (document.visibilityState === "visible") hand();  // a window that comes back by itself behind others is no look
 favicon();
 poll();
 </script>
