@@ -30,6 +30,7 @@ class El {
   scrollIntoView() {}
   get classList() { return { toggle: (name, yes) => { this.className = this.className.split(" ").filter((c) => c !== name).concat(yes ? name : []).join(" "); } }; }
   all(test) { return this.children.flatMap((k) => [...(test(k) ? [k] : []), ...k.all(test)]); }
+  querySelector(what) { return this.querySelectorAll(what)[0]; }
   querySelectorAll(what) { return this.all((k) => what[0] === "." ? k.className.split(" ").includes(what.slice(1)) : k.tag === what); }
 }
 const document = { createElement: (tag) => new El(tag) };
@@ -92,6 +93,23 @@ class TestCards(unittest.TestCase):
         words, before, one, none = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])); say(find(c, "answer/idea/pond").textContent); say(pressed(c));
             press(c, "answer/idea/cook"); press(c, "answer/idea/pond"); say(pressed(c)); press(c, "answer/idea/pond"); say(pressed(c));""")
         self.assertEqual((words, before, one, none), ("A pondsuggestedCalm", [], ["answer/idea/pond"], []))
+
+    def test_one_click_takes_what_is_suggested_only_where_the_person_said_nothing_and_sends_nothing(self):
+        more = """const hint = (id, more = {}) => ({ ...FIELDS[0], id, words: "may", suggest: "pond", ...more });
+            ask({ fields: [hint("one"), hint("two"), hint("three"), hint("four", { now: "Not sure yet." }), hint("five", { words: "must" }), FIELDS[1], FIELDS[2], { ...FIELDS[1], id: "six", now: "" }] });
+            const c = draw(questionStop(studio.waiting[0])), there = () => !find(c, "answer/take").hidden, status = () => c.all((k) => k.at.role === "status").map((k) => k.textContent); """
+        before, chosen, boxes, said, focus, there, sent = self.run_page(more + """press(c, "answer/two/cook"); type(c, "Late.", "three"); say([there(), pressed(c)]); press(c, "answer/take"); say(pressed(c));
+            say(c.querySelectorAll("textarea").map((k) => k.value)); say(lack(c)); say(focus.name); say(there()); say(sent);""")
+        self.assertEqual((before, chosen), ([True, ["answer/two/cook"]], ["answer/one/pond", "answer/two/cook", "answer/four/pond", "answer/five/pond"]))
+        self.assertEqual(boxes, ["", "", "Late.", "Not sure yet.", "", "You hop.", ""])
+        self.assertEqual((said, focus, there, sent), (["", "", "", "", "3 chosen, 2 still need you.", "", "", ""], "five", False, []))
+        kept, said, focus, sent, changed, again = self.run_page(more + """type(c, "x", "five"); type(c, "y", "six"); press(c, "answer/take"); say(pressed(draw(questionStop(studio.waiting[0]))).length); say(status()); say(focus.dataset.key); say(sent);
+            press(c, "answer/one/cook"); say([pressed(c)[0], status()]); press(c, "answer/one/cook"); say(there());""")
+        self.assertEqual((kept, said, focus, sent), (4, ["4 chosen, none left open."], "answer/send", []))
+        self.assertEqual((changed, again), (["answer/one/cook", [""]], True))
+
+    def test_the_button_for_all_suggestions_is_there_only_where_there_are_two(self):
+        self.assertEqual(self.run_page("""for (const some of [FIELDS, [FIELDS[0], { ...FIELDS[0], id: "two" }]]) { ask({ fields: some }); say(!!find(draw(questionStop(studio.waiting[0])), "answer/take")); }"""), [False, True])
 
     def test_what_is_missing_is_said_beside_its_field_and_nothing_is_sent(self):
         lack, sent, focus, after = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])); type(c, " ", "loop"); press(c, "answer/send");

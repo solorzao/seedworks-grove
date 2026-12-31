@@ -380,6 +380,7 @@ p + .made { margin-top: 18px; }
 .texts details[open] summary { border-bottom: var(--line-calm); border-radius: 12px 12px 0 0; }
 .texts details[open] summary svg { transform: rotate(90deg); }
 .texts .paper { border: 0; border-radius: 0 0 12px 12px; max-height: min(60vh, 420px); }
+.take { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 46px; margin-bottom: 22px; }
 .asks { display: grid; grid-template-columns: minmax(0, 1fr); }
 .ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 22px 0; border-top: 1.5px solid var(--hair); }
 .ask:first-child { border-top: 0; padding-top: 0; }
@@ -2477,7 +2478,7 @@ const missingIn = (f, { choice, words }) => choice || words.trim() ? (f.words ==
 function form(key, fields, waiting) {
   let kept = {};
   try { kept = JSON.parse(drafts[key]) || {}; } catch (e) { /* nothing was typed yet */ }
-  const said = {}, count = el("p", "small num"), changed = [];
+  const said = {}, took = el("span"), count = el("span"), changed = [];
   const node = el("div", "asks", fields.map((f, i) => {
     const was = (has(kept, f.id) && kept[f.id]) || {}, one = said[f.id] = { choice: f.choices.some((c) => c.id === was.choice) ? was.choice : "", words: typeof was.words === "string" ? was.words : f.now || "" };
     const name = "field-" + f.id, lack = lacks(name + "-lack"), full = el("small", "", "It is full."), title = el("span", "f", f.label);
@@ -2506,23 +2507,39 @@ function form(key, fields, waiting) {
       if (!missingIn(f, one)) lack.replaceChildren();
       full.hidden = one.words.length < 5000;
     });
-    row.lack = () => { const words = missingIn(f, one); lack.replaceChildren(...(words ? lacking(words) : [])); return words && (note && f.words === "must" ? note : press.length ? press[0][1] : note); };
+    row.open = () => missingIn(f, one) && (note && f.words === "must" ? note : press.length ? press[0][1] : note);
+    row.lack = () => { const words = missingIn(f, one); lack.replaceChildren(...(words ? lacking(words) : [])); return row.open(); };
     return row;
   }));
-  const show = () => {
+  /* Where the person has said nothing yet and something is suggested. What stood there before is no answer to this. */
+  const hinted = fields.filter((f) => f.choices.some((c) => c.id === f.suggest)), free = () => hinted.filter((f) => !said[f.id].choice && said[f.id].words === (f.now || ""));
+  const show = (words = "") => {
     for (const f of changed) f();
-    count.textContent = (fields.length > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it.";
+    take.hidden = !free().length;
+    took.textContent = words;
+    count.textContent = (words ? " " : fields.length > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it.";
   };
-  const edited = () => { show(); if (waiting()) keepNote(key, JSON.stringify(said)); };  // between two cards the words are none for the next one
+  const edited = (words) => { show(words); if (waiting()) keepNote(key, JSON.stringify(said)); };  // between two cards the words are none for the next one
+  const goThere = (field) => { focusOn(field); field.closest(".ask").scrollIntoView({ block: "center", behavior: "instant" }); };
+  /* It only chooses, by the person's own click. Sending is another one. */
+  const take = button("btn", "answer/take", () => {
+    const them = free();
+    for (const f of them) said[f.id].choice = f.suggest;
+    const open = [...node.children].filter((row) => row.open()), chosen = them.length + " chosen, ";
+    if (!open.length) { edited(chosen + "none left open."); focusOn(go, true); return; }
+    edited();
+    open[0].querySelector(".lack").replaceChildren(...lacking(chosen + open.length + (open.length === 1 ? " still needs you." : " still need you.")));  // there, for the foot is out of sight on a phone
+    goThere(open[0].open());
+  }, "Take what is suggested");
+  let go;
+  took.setAttribute("role", "status");
   node.id = "note";
   node.key = key;
   show();
-  return { node, said, foot: (sent) => foot(el("div", "decide", writer("btn go", "answer/send", "Send", () => {
+  return { node: [hinted.length > 1 ? el("div", "take", take, el("small", "", "You can still change each one.")) : null, node], said, foot: (sent) => foot(el("div", "decide", go = writer("btn go", "answer/send", "Send", () => {
     const [first] = [...node.children].map((row) => row.lack()).filter(Boolean);
-    if (!first) return sent();
-    focusOn(first);
-    first.closest(".ask").scrollIntoView({ block: "center", behavior: "instant" });
-  })), count, " slim") };
+    if (first) goThere(first); else sent();
+  })), el("p", "small num", took, count), " slim") };
 }
 const questionOf = (id) => (studio.questions || []).find((q) => q.id === id);
 /* What the studio wants to know. It goes on with something else meanwhile. */

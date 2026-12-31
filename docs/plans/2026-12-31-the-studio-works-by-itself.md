@@ -158,7 +158,7 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
 - "Tell the studio": a box that is always there. What was sent stands below it with what became of it.
 - A new game: its name and what it is, in their own words.
 - "Play the game" opens the window (`screen`), and afterwards asks how it was.
-- A question is a card on the path like the others: title, text, what is `shown` behind a fold, the fields, one button "Send". A suggested choice is marked, and never chosen beforehand.
+- A question is a card on the path like the others: title, text, what is `shown` behind a fold, the fields, one button "Send". A suggested choice is marked, and never chosen beforehand. Where two fields or more have one, a button takes them all, but only where the person has said nothing yet; it chooses and sends nothing.
 - An experiment: the plan with yes and no; the pick with "Play it" beside each version, one to choose and why.
 - The picture of the game as it is now, on its card in the grove.
 
