@@ -317,13 +317,14 @@ class TestAnswerAndWish(TellBase):
         self.assertEqual(self.tell("answer", body), (200, {"ok": True}))
         self.assertEqual(question.everything()[qid]["answers"], body["answers"])
         self.assertEqual(self.log()[-1]["actor"], "human")
-        self.assertEqual(self.tell("answer", body), (409, {"ok": False, "reason": "This question is answered already."}))
+        status, got = self.tell("answer", body)
+        self.assertEqual((status, got["ok"], "is answered already" in got["reason"]), (409, False, True))
         self.assertEqual(len(self.events_of("question.answered")), 1)
 
     def test_an_answer_counts_only_for_the_question_as_it_was_read(self):
         qid, seen = self.asked()
         for body, why in (({"seen": self.NOTHING, "answers": {"ok": {"choice": "yes"}}}, "says something else by now"),
-                          ({"seen": seen, "answers": {}}, "Is it right?: nothing was chosen."),
+                          ({"seen": seen, "answers": {}}, "Is it right?: choose one"),
                           ({"seen": seen, "answers": {"ok": {"choice": "maybe"}}}, "none of its choices"),
                           ({"seen": seen, "answers": {"ok": ["yes"]}}, "a choice, words, or both")):
             status, got = self.tell("answer", dict(body, question=qid))
@@ -342,7 +343,8 @@ class TestAnswerAndWish(TellBase):
     def test_an_answer_waits_for_its_turn_and_says_so_when_it_does_not_come(self):
         qid, seen = self.asked()
         with question._turn(), mock.patch.object(records, "LOCK_WAIT", 0.05):
-            self.assertEqual(self.tell("answer", {"question": qid, "answers": {"ok": {"choice": "yes"}}, "seen": seen})[0], 503)
+            status, got = self.tell("answer", {"question": qid, "answers": {"ok": {"choice": "yes"}}, "seen": seen})
+        self.assertEqual((status, got["ok"], "Do the same once more" in got["reason"]), (409, False, True))
 
     def test_a_wish_is_written_down_in_the_persons_own_words(self):
         for project, more, whose in (("", {}, "studio"), ("studio", {"kind": "new-game", "title": "Frog"}, "studio"),

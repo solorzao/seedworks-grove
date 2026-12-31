@@ -103,13 +103,14 @@ class TestDemoStudio(unittest.TestCase):
         self.assertEqual([bool(g["picture"]) for g in got["games"]], [True, False, False])
         draft = got["game"]["block-drop"]["experiments"]["list"][0]
         self.assertEqual((draft["id"], draft["ready"], len(draft["versions"])), ("E-0004", True, 2))
-        self.assertEqual(got["run"]["state"], "resting")
+        self.assertEqual(got["run"]["state"], "working")
 
     def test_the_run_stands_as_it_was_asked_for(self):
-        """And it still rests a quarter of an hour later: nobody is there who could renew the sign of its bell."""
+        """And it is still at work a quarter of an hour later. Its rest is over in a minute: no bell waits that could renew its sign."""
         real = running.age
         for kind in demo_studio.RUNS:
-            with self.subTest(kind), mock.patch.object(running, "age", lambda ts: real(ts) + 1000):
+            later = 0 if kind in ("resting", "held") else 1000
+            with self.subTest(kind), mock.patch.object(running, "age", lambda ts: real(ts) + later):
                 demo_studio.make(self.tmp / kind, empty=True, run=kind)
                 with mock.patch.object(running, "home", lambda: self.tmp / kind / ".studio"):
                     got = running.status()

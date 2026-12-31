@@ -6,7 +6,7 @@ Principle: P5 (everything leaves evidence) as demo data.
   python tools/demo_studio.py --out C:/temp/demo              three games in different states
   python tools/demo_studio.py --out C:/temp/demo --empty      a studio with no games
   python tools/demo_studio.py --out C:/temp/demo --hostile    and one game full of awkward text
-  python tools/demo_studio.py --out C:/temp/demo --run held   how the studio that works by itself stands: resting when nothing is said (RUNS)
+  python tools/demo_studio.py --out C:/temp/demo --run held   how the studio that works by itself stands: at work when nothing is said (RUNS)
 
 It prints what starts the dashboard on it, on a port of its own (PORT), so a real
 dashboard that is open on 8788 is never taken for the pretend one. The games:
@@ -62,7 +62,7 @@ import wish  # noqa: E402
 REPO = Path(__file__).resolve().parent.parent
 PORT = 8791
 SESSION = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", *factory_common.OTHER_AGENTS)  # by these a tool knows that an agent started it
-RUNS = ("resting", "working", "held", "asking", "failed", "silent", "none")
+RUNS = ("working", "resting", "held", "asking", "failed", "silent", "none")
 BASELINE = {"fall_speed": 250, "piece_speed": 1200, "speed_per_row": 60, "top_fall_speed": 700}
 HOSTILE = "<script>document.title='owned'</script><img src=x onerror=\"document.title='owned'\"> \"double\" 'single' & \u202egnp.exe"
 LONG = "Donaudampfschifffahrtsgesellschaft" * 40
@@ -255,14 +255,14 @@ def _picture(game):
 
 
 def _run(kind, now):
-    """How the studio that works by itself stands. No bell waits here that could renew its sign, so its last one lies a day ahead."""
+    """How the studio that works by itself stands. No bell waits here that could renew its sign, so it rests for a minute only."""
     if kind == "none":
         return
     at = lambda **ago: (now - datetime.timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")  # noqa: E731
     state = {"held": "resting", "silent": "working"}.get(kind, kind)
     why = {"asking": "May I run this command: git status", "failed": "The usage limit is reached. It is lifted at 6 pm."}.get(kind, "")
     running.note(session="demo", since=at(hours=5), at=at(hours=2) if kind == "silent" else at(), state=state, here=False, why=why, helpers=0,
-                 left=[], bell={"at": at(days=-1), "pid": 0} if state == "resting" else {}, rung={}, nudged=0)
+                 left=[], bell={"at": at(), "pid": 0} if state == "resting" else {}, rung={}, nudged=0)
     if kind == "held":
         running.pause()
 
@@ -403,7 +403,7 @@ def _spread(now):
                         encoding="utf-8", newline="\n")
 
 
-def make(out, empty=False, hostile=False, now=None, run="resting"):
+def make(out, empty=False, hostile=False, now=None, run="working"):
     """Write the demo studio into `out`, a new or empty folder. Returns the paths of its two logs."""
     root = Path(out).resolve()
     if root.exists() and (not root.is_dir() or any(root.iterdir())):
@@ -448,7 +448,7 @@ def main(argv=None):
     ap.add_argument("--out", required=True, help="a new or empty folder")
     ap.add_argument("--empty", action="store_true", help="a studio with no games")
     ap.add_argument("--hostile", action="store_true", help="add a game whose text tries to break the page")
-    ap.add_argument("--run", choices=RUNS, default="resting", help="how the studio that works by itself stands (resting)")
+    ap.add_argument("--run", choices=RUNS, default="working", help="how the studio that works by itself stands (working); it rests for a minute only, for no bell waits here")
     a = ap.parse_args(argv)
     if a.empty and a.hostile:
         ap.error("--empty and --hostile do not go together")

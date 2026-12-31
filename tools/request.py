@@ -195,9 +195,9 @@ def _refuse(project_dir, rid, message, data=None):
     return 1
 
 
-def _not_the_person(project_dir, rid, what):
+def _not_the_person(project_dir, rid, what, answer=None):
     """None when this may be recorded as the person's own decision, else the exit code of the refusal (P6)."""
-    why = fc.not_the_person("%s of %s" % (what, rid))
+    why = fc.not_the_person("%s of %s" % (what, rid), answer, ticket.slug_of(project_dir), rid)
     return _refuse(project_dir, rid, why) if why else None
 
 
@@ -771,11 +771,12 @@ def refresh_facts(project_dir, rid):
     return 0
 
 
-def reject(project_dir, rid, expect=None):
-    """Return 0 when rejected, 1 when refused. Only a draft can be rejected. `expect`: the --expect above."""
+def reject(project_dir, rid, expect=None, answer=None):
+    """Return 0 when rejected, 1 when refused. Only a draft can be rejected. `expect`: the --expect above. answer: the question on
+    the dashboard in whose answer the person has given it up."""
     if _builder(project_dir, "reject %s" % (rid,)):
         return 1
-    if _not_the_person(project_dir, rid, "The rejection") or not _is_game(project_dir, writes=True):
+    if _not_the_person(project_dir, rid, "The rejection", answer) or not _is_game(project_dir, writes=True):
         return 1
     found = _open(project_dir, rid)
     if found is None:
@@ -791,7 +792,7 @@ def reject(project_dir, rid, expect=None):
     except (OSError, ValueError, RecursionError) as e:
         _stop("%s was not rejected: cannot write the request: %s" % (rid, e))
         return 1
-    unlogged = _log("request.rejected", "%s rejected" % rid, project_dir, {"request": rid})
+    unlogged = _log("request.rejected", "%s rejected" % rid, project_dir, {"request": rid, **({"answer": answer} if answer else {})})
     sys.stdout.write("%s: rejected\n%s" % (rid, unlogged))
     return 0
 
@@ -921,6 +922,8 @@ def main(argv=None):
         p.add_argument("request")
         if name in ("approve", "reject"):
             p.add_argument("--expect", metavar="FINGERPRINT", help="decide only when the record still says what was read")
+        if name == "reject":
+            p.add_argument("--answer", metavar="Q-ID", help="the question on the dashboard in whose answer the person has given it up")
     a = ap.parse_args(argv)
     if a.cmd == "facts":
         return facts(a.project_dir)
@@ -937,7 +940,7 @@ def main(argv=None):
     if a.cmd == "list":
         return list_requests(a.project_dir)
     change = {"approve": approve, "reject": reject, "refresh-facts": refresh_facts, "tickets": make_tickets}[a.cmd]
-    more = [a.expect] if a.cmd in ("approve", "reject") else []
+    more = {"approve": [getattr(a, "expect", None)], "reject": [getattr(a, "expect", None), getattr(a, "answer", None)]}.get(a.cmd, [])
     try:
         with ticket.request_held(a.project_dir, a.request):
             return change(a.project_dir, a.request, *more)

@@ -389,12 +389,11 @@ def _builder(project_dir, what):
     return True
 
 
-def _not_the_person(project_dir, eid, cmd):
+def _not_the_person(project_dir, eid, cmd, answer=None):
     """True, after a C27 refusal, when `cmd` cannot be recorded as the person's own decision (P6)."""
-    why = fc.not_the_person("%s %s" % (DECISIONS[cmd], eid if records.is_experiment_id(eid) else "an experiment"))
+    why = fc.not_the_person("%s %s" % (DECISIONS[cmd], eid if records.is_experiment_id(eid) else "an experiment"), answer, ticket.slug_of(project_dir), eid)
     if why:
-        _refuse(project_dir, eid, "%s An experiment is decided in the conversation or in such a terminal; the dashboard "
-                "only shows it." % why)
+        _refuse(project_dir, eid, "%s An experiment is decided on the dashboard, in the conversation or in such a terminal." % why)
     return why is not None
 
 
@@ -414,7 +413,7 @@ def _id_problems(exp, eid):
     return [] if exp.get("id") == eid else ["'id' must match the file name %s.json" % eid]
 
 
-def _begin(project_dir, eid, what, expect=None):
+def _begin(project_dir, eid, what, expect=None, answer=None):
     """What every command on one record starts with: the folder, who asks, the file, and whether it is still what was read.
 
     Returns (path, experiment, bytes on disk), or None after saying why on stderr. what is the
@@ -424,7 +423,7 @@ def _begin(project_dir, eid, what, expect=None):
         return None
     if what is not None:
         cmd = what.split(" ")[0]
-        if (_builder(project_dir, what) or (cmd in DECISIONS and _not_the_person(project_dir, eid, cmd))
+        if (_builder(project_dir, what) or (cmd in DECISIONS and _not_the_person(project_dir, eid, cmd, answer))
                 or (cmd != "apply" and _in_a_copy(project_dir))):
             return None
     path = experiment_schema.path_for(project_dir, eid)
@@ -1640,7 +1639,7 @@ def apply(project_dir, eid):
 
 
 # --------------------------------------------------------------------------- abandon, list
-def _park_ticket(project_dir, eid, tid):
+def _park_ticket(project_dir, eid, tid, answer=None):
     """Give the apply ticket of an abandoned experiment up; print what happened to it.
 
     tools/ticket.py moves it and prints its own line (`T-0005: building -> blocked (given up)`).
@@ -1663,7 +1662,7 @@ def _park_ticket(project_dir, eid, tid):
     by_hand = "(%s)" % experiment_schema.command(project_dir, "move %s blocked" % tid, "ticket.py")
     if stage in ticket.FINISHED_STAGES:
         print("%s: is %s and stays there; move it to blocked %s" % (tid, stage, by_hand))
-    elif ticket.move_ticket(project_dir, tid, "blocked", reason="%s was abandoned" % eid, give_up=True) != 0:
+    elif ticket.move_ticket(project_dir, tid, "blocked", reason="%s was abandoned" % eid, give_up=True, answer=answer) != 0:
         print("%s: could not be moved to blocked; move it by hand %s" % (tid, by_hand))
 
 
@@ -1704,7 +1703,7 @@ def _take_out(project_dir, eid, path, raw, after):
     return _change_game(project_dir, eid, path, raw, "was not abandoned", steps) is not None
 
 
-def abandon(project_dir, eid, reason, expect=None):
+def abandon(project_dir, eid, reason, expect=None, answer=None):
     """Give an experiment up: before it is decided, or decided and never applied. Returns 0, or 1 when refused.
 
     What was decided is kept as `abandoned_decision`, `decision` and `ticket` become null,
@@ -1712,7 +1711,7 @@ def abandon(project_dir, eid, reason, expect=None):
     killed left the pick in the game, the game gets its values back first (`_take_out`). If
     the record cannot be written nothing has changed.
     """
-    found = _begin(project_dir, eid, "abandon %s" % (eid,), expect)
+    found = _begin(project_dir, eid, "abandon %s" % (eid,), expect, answer)
     if found is None:
         return 1
     path, exp, raw = found
@@ -1746,7 +1745,7 @@ def abandon(project_dir, eid, reason, expect=None):
         if not (_take_out(project_dir, eid, path, raw, after) if taken_out else
                 _write(path, after, eid, "was not abandoned")):
             return 1
-    data = {"experiment": eid, "reason": reason, "was": status}
+    data = {"experiment": eid, "reason": reason, "was": status, **({"answer": answer} if answer else {})}
     if kept is not None:
         data.update(decision=kept, ticket=tid)
     parked = tid if records.is_ticket_id(tid) else None
@@ -1757,7 +1756,7 @@ def abandon(project_dir, eid, reason, expect=None):
         print("%s: its values were in the game, because its apply was cut off; tuning.json, %s and %s are as they were before"
               % (eid, SAMPLE_TAPE, EXPECTED))
     if parked is not None:
-        _park_ticket(project_dir, eid, parked)
+        _park_ticket(project_dir, eid, parked, answer)
     return 0
 
 
@@ -1795,7 +1794,7 @@ def list_experiments(project_dir):
 
 
 @contextlib.contextmanager
-def _held(project_dir, eid, cmd):
+def _held(project_dir, eid, cmd, answer=None):
     """Hold a record's lock while a command reads it, starts the game and writes it, as ticket.request_held does for
     a request: the second of two commands then sees what the first one did.
 
@@ -1804,7 +1803,7 @@ def _held(project_dir, eid, cmd):
     record: the command itself then says so, and no file is touched.
     """
     path = experiment_schema.path_for(project_dir, eid)
-    if (fc.current_role() == "builder" or (cmd in DECISIONS and fc.not_the_person(cmd))
+    if (fc.current_role() == "builder" or (cmd in DECISIONS and fc.not_the_person(cmd, answer, ticket.slug_of(project_dir), eid))
             or path is None or not path.is_file()):
         yield
         return
@@ -1872,6 +1871,7 @@ def main(argv=None):
     b.add_argument("--project-dir", required=True)
     b.add_argument("experiment")
     b.add_argument("--reason", required=True)
+    b.add_argument("--answer", metavar="Q-ID", help="the question on the dashboard in whose answer the person has given it up")
     for name in DECISIONS:
         sub.choices[name].add_argument("--expect", help="which version of the record was read; for any other one nothing is decided")
     a = ap.parse_args(argv)
@@ -1886,10 +1886,10 @@ def main(argv=None):
     change = {"approve": approve, "run": run, "shortlist": shortlist, "play-file": play_file, "decide": decide, "apply": apply,
               "abandon": abandon}[a.cmd]
     more = {"shortlist": ["variants"], "play-file": ["variant"], "approve": ["expect"], "decide": ["choice", "reason", "expect"],
-            "abandon": ["reason", "expect"]}.get(a.cmd, [])
+            "abandon": ["reason", "expect", "answer"]}.get(a.cmd, [])
     raw = None
     try:
-        with _held(a.project_dir, a.experiment, a.cmd):
+        with _held(a.project_dir, a.experiment, a.cmd, getattr(a, "answer", None)):
             path = experiment_schema.path_for(a.project_dir, a.experiment)
             raw = _read(path)[1] if path is not None else None
             try:

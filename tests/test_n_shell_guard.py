@@ -1653,6 +1653,8 @@ class HookTests(ShellCase):
                         "python tools/wish.py list; python tools/wish.py take W-3fa1c2", "python tools/running.py state",
                         "python tools/game_map.py mark --project-dir games/pong sound needed --answer Q-3fa1c2",
                         "python tools/ticket.py move --project-dir games/pong T-0001 blocked --given-up --answer Q-3fa1c2",
+                        "python tools/request.py reject --project-dir games/pong R-0001 --answer Q-3fa1c2",
+                        "python tools/experiment.py abandon --project-dir games/pong E-0001 --reason 'x' --answer=Q-3fa1c2",
                         "python tools/running.py begin; python tools/running.py end --why x", "python dashboard/server.py --open",
                         "python tools/request.py check R-0001; python tools/experiment.py run E-0001; python tools/new_game.py frog",
                         "curl -s http://127.0.0.1:8737/api/studio",

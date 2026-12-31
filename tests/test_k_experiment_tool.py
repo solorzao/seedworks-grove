@@ -884,7 +884,7 @@ class OnlyThePersonTests(ToolBase):
     only the guard before a command could stop that, and it does not run in every session."""
     DECIDING = (("approve", (), "The approval of E-0001"), ("decide", ("a", "--reason", "r"), "The decision on E-0001"),
                 ("decide", ("none", "--reason", "r"), "The decision on E-0001"), ("abandon", ("--reason", "r"), "Giving up E-0001"))
-    ENDS = " An experiment is decided in the conversation or in such a terminal; the dashboard only shows it.\n"
+    ENDS = " An experiment is decided on the dashboard, in the conversation or in such a terminal.\n"
 
     def ready_for(self, cmd):
         """The person could give this command now."""

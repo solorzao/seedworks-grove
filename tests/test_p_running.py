@@ -14,10 +14,12 @@ from unittest import mock
 
 from studio_case import REPO, Base
 
+import experiment
 import factory_common as fc
 import game_map
 import map_schema
 import question
+import request
 import running
 import ticket
 import whats_next
@@ -296,6 +298,20 @@ class AnswerTests(Case):
         self.assertEqual([(e["type"], e["actor"], e["data"].get("answer")) for e in self.log() if e["type"] in (
             "map.marked", "ticket.moved", "map.done", "map.reopened")],
             [(kind, "human", qid) for kind in ("map.marked", "ticket.moved", "map.done", "map.reopened")])
+
+    def test_a_request_and_an_experiment_are_given_up_with_one(self):
+        """Else a draft that nobody can mend is asked about for ever."""
+        self.assertEqual(self.tool(request.main, "new", "--project-dir", self.game, "--ask", " A frog that sings")[0], 0)
+        (self.game / "experiments").mkdir(exist_ok=True)
+        (self.game / "experiments" / "E-0001.json").write_text(json.dumps({"id": "E-0001", "status": "draft"}), encoding="utf-8")
+        for other, about in (True, ["demo R-0002", "demo E-0002"]), (False, ["demo R-0001", "demo E-0001"]):
+            qid = self.asked(*about)
+            ran = [self.tool(request.main, "reject", "--project-dir", self.game, "R-0001", "--answer", qid),
+                   self.tool(experiment.main, "abandon", "--project-dir", self.game, "E-0001", "--reason", "x", "--answer", qid)]
+            with self.subTest(about):
+                self.assertEqual([r[0] for r in ran], [1, 1] if other else [0, 0], ran)
+        self.assertEqual([(e["type"], e["actor"], e["data"]["answer"]) for e in self.log() if e["type"] in (
+            "request.rejected", "experiment.abandoned")], [(kind, "human", qid) for kind in ("request.rejected", "experiment.abandoned")])
 
     def test_what_no_answer_stands_for(self):
         """A question about another game or another thing, one that is open or closed, one that nobody asked."""
