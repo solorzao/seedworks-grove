@@ -747,6 +747,10 @@ class ReadmeTests(Case):
                 self.assertIn(said, flat(page), page)
         self.assertNotIn("would stand still at once", read("docs/plans/2026-12-31-the-studio-works-by-itself.md"))
 
+    def test_the_machines_of_github_are_counted(self):
+        self.assertEqual(len(re.findall(r"\{system: ", read(".github/workflows/tests.yml"))), 10)
+        self.assertIn("on ten machines that share the tests", flat(SEAMS))
+
     def test_the_head_of_a_tool_names_every_option_that_it_takes(self):
         """An agent reads the head and not the code. `--answer` was missing in three of them, and a run gets nothing given up without it."""
         for tool in sorted((ROOT / "tools").glob("*.py")):
