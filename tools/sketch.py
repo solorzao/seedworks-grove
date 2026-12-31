@@ -18,7 +18,8 @@ changed it builds nothing. The stand-ins are the game's own, Assets/Sim/StandIn.
 points are better. Each plays 20 rounds, and a round that goes on for five minutes of the game has no end. The first round of the fair one that
 ended lies in .studio/round.json of the copy afterwards, with the moments after it and what begins the next, for `godot_run.py picture --tape`.
 When all went well it says so in the log (ticket.tried): the rules stand then, and the plan can be begun from them while the sketch is drawn.
-Exit 1 when the rules do not build, stop with an error or give no such round. What is odd about the numbers is said, and stops nothing.
+Exit 1 when the rules do not build, stop with an error or give no such round, or when that round, played again from its recording, goes another
+way. What is odd about the numbers is said, and stops nothing.
 
 `of(game_dir)` is the sketch of a game, the newest ticket of this kind in stage `done` whose copy is there:
 {"ticket": "T-0001", "copy": Path to the game in the copy, "done": when, as the log has it, or ""}, or None.
@@ -47,7 +48,7 @@ NOT_WANTED = ("- Tests, saving and menus", "- More to see and to do than one rou
 RUNNER = Path(__file__).resolve().parent / "sketch_runner"
 ROUND = ".studio/round.json"  # in the copy
 HANDS = ("clumsy", "fair", "good")
-BUILD_LIMIT, PLAY_LIMIT = 180, 120  # seconds, on a computer that is busy. They take about ten and two
+BUILD_LIMIT, PLAY_LIMIT = 180, 60  # seconds, on a computer that is busy. They take about ten and two, and an agent's command ends after 120
 SHOWN = 8  # errors of the compiler
 STAND_IN = """Assets/Sim/StandIn.cs has to hold this, in the namespace Game.Sim:
   public static class StandIn
@@ -113,6 +114,17 @@ def _said_what_it_is(game_dir):
 
 def new(game_dir):
     """Write the ticket. Returns the exit code."""
+    tickets = Path(game_dir) / "tickets"
+    try:
+        tickets.mkdir(exist_ok=True)
+        with records.locked(tickets / "sketch"):  # two at once would both see that none is being made
+            return _new(game_dir)
+    except records.Busy as e:
+        sys.stderr.write("STOP no sketch was begun: %s\n" % e)
+        return 1
+
+
+def _new(game_dir):
     now, further = making(game_dir), [tid for tid, meta in _tickets(game_dir) if meta.get("kind") != ticket_tool.SKETCH_KIND
                                       and meta.get("stage", "").strip().lower() in (*BEGUN, "done")]
     wrong = (
@@ -213,7 +225,9 @@ def try_out(game_dir):
             raise Wrong("the rules stopped in a round of the %s stand-in (round %s, tick %s): %s%s" % (
                 HANDS[int(stopped[0])], stopped[1], stopped[2], stopped[3], "\n  " + _place(stopped[4], rules) if stopped[4] else ""))
         if ran.code is None:
-            raise Wrong("60 rounds were not played within %d minutes. Something in the rules or in the stand-in is very slow, or never ends" % (PLAY_LIMIT // 60))
+            played = sum(map(len, rounds.values()))
+            raise Wrong("60 rounds were not played within %d seconds. Something in the rules or in the stand-in is very slow, or never ends: it was "
+                        "round %d of the %s one" % (PLAY_LIMIT, played % 20 + 1, HANDS[min(played // 20, 2)]))
         if ran.code or len(rounds) != 3:
             raise Wrong("the rules could not be played: %s" % ((ran.err or ran.out).strip()[-600:] or "exit code %s" % ran.code))
     except (Wrong, records.Busy, OSError) as e:
@@ -224,6 +238,11 @@ def try_out(game_dir):
         print("LOOK AT THIS: %s" % one)
     if not tape.is_file():
         sys.stderr.write("PROBLEM: no round of the fair stand-in came to its end, so there is no recording\n")
+        return 1
+    if "replay no" in ran.out.splitlines():
+        tape.unlink()
+        sys.stderr.write("PROBLEM: the round of the fair one, played again from its recording, goes another way, so there is no recording. Something "
+                         "changes the game besides the commands: StandIn may only read it, and the rules keep nothing in `static` and know no clock and no Random.\n")
         return 1
     if "again no" in ran.out.splitlines():
         print("LOOK AT THIS: after the end no new round begins, neither by the key of the stand-in nor by the command `again`.")

@@ -1,10 +1,13 @@
 // Plays the rules of a sketch with its three stand-ins, 20 rounds each, without Godot. tools/sketch.py builds and starts it, and reads
-// the lines it prints: "round <hand> <ticks, or -1 when it had no end> <won> <points>", "stopped ..." and "again no".
+// the lines it prints: "round <hand> <ticks, or -1 when it had no end> <won> <points>", "stopped ...", "again no" and
+// "replay no": the recording, played again, goes another way. What the rules print themselves is heard by nobody.
 // The one argument is the file for the recording: the first round of the fair one that ended, the moments after it, and what begins the next.
 
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
+using System.Text;
 using Game.Sim;
 
 static class Runner
@@ -13,6 +16,7 @@ static class Runner
     const int After = 150, Next = 90; // ticks: the end is looked at, and the next round has begun
 
     static readonly List<Command> Doing = new List<Command>();
+    static readonly TextWriter Said = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
     static World world;
     static Tape tape;
     static Rng chance;
@@ -38,13 +42,23 @@ static class Runner
         for (int i = 0; i < 60 && Over; i++) Step(true);
         if (Over) Step(false, "again");
         for (int i = 0; i < 10 && Over; i++) Step(false);
-        if (Over) Console.WriteLine("again no");
+        if (Over) Said.WriteLine("again no");
         for (int i = 0; i < Next; i++) Step(true);
+    }
+
+    /// <summary>What the game is after so many ticks of the recording.</summary>
+    static string Again(string file, int ticks)
+    {
+        Tape recorded = Tape.Load(file);
+        recorded.Ticks = ticks;
+        return recorded.Replay().StateHash();
     }
 
     static int Main(string[] args)
     {
         bool saved = false;
+        Console.SetOut(TextWriter.Null);
+        Console.SetError(TextWriter.Null);
         for (hand = 0; hand < 3; hand++)
         {
             for (int round = 1; round <= Rounds; round++)
@@ -57,11 +71,14 @@ static class Runner
                     world = GameFactory.CreateWorld(round);
                     do Step(true); while (!Over && world.Tick < Most);
                     bool ended = Over;
-                    Console.WriteLine("round {0} {1} {2} {3}", hand, ended ? world.Tick : -1, StandIn.Won(world.Sim) ? 1 : 0, StandIn.Points(world.Sim));
+                    Said.WriteLine("round {0} {1} {2} {3}", hand, ended ? world.Tick : -1, StandIn.Won(world.Sim) ? 1 : 0, StandIn.Points(world.Sim));
                     if (hand != 1 || !ended || saved) continue;
+                    int over = world.Tick;
+                    string end = world.StateHash();
                     PlayOn();
                     tape.Ticks = world.Tick;
                     tape.Save(args[0]);
+                    if (Again(args[0], over) != end || Again(args[0], world.Tick) != world.StateHash()) Said.WriteLine("replay no");
                     saved = true;
                 }
                 catch (Exception e)
@@ -71,7 +88,7 @@ static class Runner
                     {
                         if (where == "" && frame.GetFileName() != null) where = frame.GetFileName() + "(" + frame.GetFileLineNumber() + ")";
                     }
-                    Console.WriteLine("stopped {0} {1} {2} {3}: {4}\t{5}", hand, round, world == null ? 0 : world.Tick, e.GetType().Name,
+                    Said.WriteLine("stopped {0} {1} {2} {3}: {4}\t{5}", hand, round, world == null ? 0 : world.Tick, e.GetType().Name,
                         e.Message.Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' '), where);
                     return 1;
                 }

@@ -62,7 +62,7 @@ The first sketch of a game: small, whole from its beginning to its end, made bef
 
 - `new --project-dir <game>` writes its ticket, in stage `ready`. Refused before the person's pages say what the game is, while one is being made, and once a ticket of another kind was begun. No other tool makes a ticket of this kind.
 - `worktree.py create` lays `templates/sketch/Assets` over the game in its copy, takes out what `AWAY.txt` names, and saves that with the role `system`. `update`, `verify` and `land` refuse it, `remove` takes the copy of one that is done without `--force`.
-- `try <the game in the copy>` builds `Assets/Sim` alone and lets `Game.Sim.StandIn` play 20 rounds with each of its three hands. It prints how many ended, how long they took, how many were won and the points, and what is odd about that. It writes one round of the fair one, the moments after it and the beginning of the next into `.studio/round.json`.
+- `try <the game in the copy>` builds `Assets/Sim` alone and lets `Game.Sim.StandIn` play 20 rounds with each of its three hands. It prints how many ended, how long they took, how many were won and the points, and what is odd about that. It writes one round of the fair one, the moments after it and the beginning of the next into `.studio/round.json`, and refuses when that does not play again the same way.
 - `ticket.py move ... done` is refused while something in the copy is not saved, or `.studio/look.png` or `film.png` is missing there. It needs no yes to the plan, and is no sign of one.
 - `of(game_dir)`: `{"ticket", "copy", "done"}` of the newest that is done and whose copy is there, or None. `making(game_dir)`: `{"ticket", "stage", "since"}` of the one that is being made, or None. `show` says both in words.
 

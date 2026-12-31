@@ -2,7 +2,7 @@
 
   <!--
     The rules of a sketch and the program that plays them. tools/sketch.py builds it for each sketch in a folder of its own, and
-    names the rules in the environment, as SKETCH_RULES. No packages, so it builds offline.
+    names the rules in the environment, as SKETCH_RULES (Escape: a path may hold a ; or a %). No packages, so it builds offline.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -17,7 +17,7 @@
 
   <ItemGroup>
     <Compile Include="Runner.cs" />
-    <Compile Include="$(SKETCH_RULES)/**/*.cs" />
+    <Compile Include="$([MSBuild]::Escape($(SKETCH_RULES)))/**/*.cs" />
   </ItemGroup>
 
 </Project>

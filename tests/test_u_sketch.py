@@ -35,6 +35,7 @@ namespace Game.Sim { public sealed class Dot : ISimulation {
     public int Went, Tired; public bool Over; public int Rounds;
     public void Start(Rng rng) { }
     public void Step(IReadOnlyList<Command> commands, Rng rng) {
+        System.Console.WriteLine("heard by nobody"); System.Console.Write("and in the way");
         foreach (Command c in commands) { if (c.Action == "again" && Over) { Went = Tired = 0; Over = false; Rounds++; return; } if (c.Action == "go") Went++; }
         if (!Over) { Tired++; Over = Went >= 60 || Tired >= 200; } }
     public void Write(StateWriter w) { w.Int("went", Went); }
@@ -44,6 +45,8 @@ namespace Game.Sim { public static class StandIn {
     public static void Play(ISimulation game, int tick, int hand, Rng chance, List<Command> doing) {
         if (tick == 7 && System.Environment.GetEnvironmentVariable("DOT_STOPS") != null)
             throw new System.Exception("no way");
+        if (System.Environment.GetEnvironmentVariable("DOT_CHEATS") != null && tick == 20) ((Dot)game).Went += 5;
+        while (System.Environment.GetEnvironmentVariable("DOT_HANGS") != null) { }
         if (tick % (hand == 0 ? 6 : 3 - hand) == 0) doing.Add(new Command(1, "go", 1)); }
     public static bool Over(ISimulation game) { return ((Dot)game).Over; }
     public static bool Won(ISimulation game) { return ((Dot)game).Went >= 60; }
@@ -126,6 +129,18 @@ class TicketTests(Sketches):
         self.refused("T-0001 is being made already")
         self.ticket(1, stage="done")
         self.assertEqual(0, self.new()[0])
+
+    def test_two_at_once_write_one_ticket(self):
+        real, others = ticket.new_ticket, []
+
+        def meanwhile(*words, **more):
+            if not others:
+                others.append(None)
+                others[0] = self.new()
+            return real(*words, **more)
+        with mock.patch.object(ticket, "new_ticket", meanwhile), mock.patch.object(records, "LOCK_WAIT", 0):
+            self.assertEqual(0, self.new()[0])
+        self.assertEqual((1, ["T-0001.md"]), (others[0][0], [p.name for p in (self.game / "tickets").iterdir()]), others)
 
     def test_there_is_none_before_the_pages_say_what_the_game_is(self):
         (self.game / "docs" / "concept.md").write_text(CONCEPT % "<!-- One sentence. -->", encoding="utf-8")
@@ -282,7 +297,7 @@ class TryTests(Base):
 
     def test_the_stand_ins_play_a_round_is_recorded_and_what_is_wrong_is_said(self):
         """One test, for the build takes seconds."""
-        game = self.tmp / "own games" / ".worktrees" / "dot-T-0001" / "dot"
+        game = self.tmp / "own games; 100% (1)" / ".worktrees" / "dot-T-0001" / "dot"  # each of these signs means something to the one who builds
         write(game, {"game.json": '{"slug": "dot"}', **{"Assets/Sim/" + name: text for name, text in RULES.items()}})
         code, said = said_by(sketch.main, "try", game)
         self.assertEqual(0, code, said)
@@ -302,6 +317,11 @@ class TryTests(Base):
                 code, said = said_by(sketch.main, "try", game)
         self.assertRegex(said, r"clumsy stand-in \(round 1, tick 7\): Exception: no way\n  Assets/Sim/StandIn.cs line 5")
         self.assertEqual((1, False), (code, (game / ".studio" / "round.json").exists()))
+        for how, limit, words in (("DOT_CHEATS", sketch.PLAY_LIMIT, "played again from its recording, goes another way"),
+                                  ("DOT_HANGS", 1, "it was round 1 of the clumsy one")):
+            with mock.patch.dict(os.environ, {how: "1"}), mock.patch.object(sketch, "PLAY_LIMIT", limit):
+                code, said = said_by(sketch.main, "try", game)
+            self.assertEqual((1, True, False), (code, words in said, (game / ".studio" / "round.json").exists()), said)
         self.assertEqual(2, len(self.tried()), "rules that stop with an error do not stand")
 
     def test_the_compilers_words_are_short(self):
