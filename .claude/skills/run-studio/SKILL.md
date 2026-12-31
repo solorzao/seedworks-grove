@@ -51,7 +51,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **build**: `/build <game> T-0001 ...`, with "When the person is away". A ticket that ends in `blocked` gets its question at once, as below.
 
-**sort**: the `tech-lead` agent goes through all of them, moves them to `ready`, and you commit ("What you commit"). When the spec has to change for one: a question that shows the old and the new sentence, about that ticket. It is written in after the yes.
+**sort**: the `tech-lead` agent moves all of them to `ready`, and you commit ("What you commit"). What a request with their yes says goes into the spec at once. For any other change of it: a question with the old and the new sentence, about that ticket, first.
 
 **blocked**: `git log -1 --grep "^<slug>: T-0001 is blocked"` says what is in the way. When it is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as one choice. After the answer: "A ticket in `blocked` goes on" in `/build`, or `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up --answer <Q-id>`. Then its copy goes, as `/build` says, and never with `--force`: before that Claude Code asks in this window. After "not now" only close the question: the list is quiet about the ticket until something is new.
 
@@ -75,7 +75,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **gate**: steps 2 and 3 of `/gate <gate>`, no more. The brief says what the person should try. Commit both: `git add <game>/docs log/events.jsonl`, then `git commit -m "<slug>, <gate> gate: asked"`. The page takes the decision, and the item `save` comes after it.
 
-**next**: nothing is open in the game, and only they can say how it goes on. One question with what there is to choose: a part that was put off, one that was not good enough yet, the decision about this stage, where they can also stop the game, or to let it rest. Then the marks, a draft (`request`) or `gate`; to let it rest takes nothing. When its line says what holds the game back, mend that first.
+**next**: nothing is open, and only they can say how it goes on. One question with what there is to choose: a part that was put off, one that was not good enough yet, the decision about this stage, where they can also stop the game, or to let it rest. Then the marks, a draft (`request`) or `gate`; to let it rest takes nothing. When its line says what holds the game back, mend that first.
 
 ## Instead of asking
 Nobody reads this conversation. Write the question into `drafts/<name>.json` and run `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. The beginning of `tools/question.py` says what may stand in it, and `.claude/skills/run-studio/examples.md` holds three whole ones: read both before your first question.

@@ -18,7 +18,7 @@ Translate `docs/design.md` into `docs/spec.md` (numbered sections, precise rules
 
 ## Inputs / outputs
 - In: approved concept and design, approved requests in `requests/`, existing spec, event log state.
-- Out: spec sections, tickets with `spec_ref`, Acceptance criteria and Out of scope filled in. Spec changes need human sign-off (C3): propose the change, tell the human, wait. You cannot ask anybody while you work: what the human has to be told or asked is your answer, and the work ends there.
+- Out: spec sections, tickets with `spec_ref`, Acceptance criteria and Out of scope filled in. Spec changes need human sign-off (C3): propose the change, tell the human, wait. The yes to a request is that sign-off for all that its record says: write it into the spec, with a first value for every number that it leaves open, and name in your answer only what goes beyond it or against another rule. You cannot ask anybody while you work: what the human has to be told or asked is your answer, and the work ends there.
 
 ## Commands
 `<game>` is the game's own folder, such as `games/<slug>`. A hook puts `--as tech-lead` or `--as tech-lead/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone. Give each of these commands a call of its own, with nothing else in it: Claude Code lets it through as it stands, and what is mixed with it is now and then refused.

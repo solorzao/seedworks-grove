@@ -1076,6 +1076,12 @@ class RunTests(Words):
             self.assertIn(said, self.item(kind), kind)
         self.assertIn("such as a change that you have put aside, goes into a question", TEXTS["/build"], "there is no report in a run")
 
+    def test_the_yes_to_a_request_is_not_asked_for_a_second_time_as_rules(self):
+        """Six requests had their yes, and half of their tickets waited for another one, to the same words in the spec."""
+        self.assertIn("What a request with their yes says goes into the spec at once", self.RUN)
+        self.assertIn("The yes to a request is that sign-off for all that its record says", read(".claude/agents/tech-lead.md"))
+        self.assertIn("each rule of `docs/spec.md` that it changes or adds", read(".claude/skills/refine-request/SKILL.md"))
+
     def test_the_example_questions_can_be_asked_as_they_stand(self):
         import question
         import wish
