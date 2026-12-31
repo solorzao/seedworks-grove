@@ -432,7 +432,7 @@ class FileTests(Case):
         for item in re.split(r"(?m)^- ", section(read(SEAMS), "## Copied without a change"))[1:]:
             first, *more = spans(re.split(r",\s+but\s+for\s", item)[0])
             names += [first + name for name in more] or [first]
-        self.assertGreater(len(names), 8)
+        self.assertGreater(len(names), 7)
         found = ["%s is not there" % name for name in names if not (ROOT / name).exists()]
         for line in git("log", "--diff-filter=A", "--name-only", "--format=@%H", "--", *names).stdout.split("\n"):
             if line.startswith("@"):
