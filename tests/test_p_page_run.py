@@ -265,6 +265,14 @@ class TestWhatItSends(PageCase):
             self.assertIn("It is louder now.", words)
         self.assertEqual(["comes to it by itself" in words for words in got], [True, False, False])
 
+    def test_a_wish_that_the_studio_asks_about_does_not_say_that_it_comes_to_it(self):
+        one = {"id": "W-000001", "project": "demo", "kind": "wish", "text": "Louder", "title": "", "about": "", "state": "waits", "made": RUN["at"], "answer": "", "taken": ""}
+        asks = [dict(id="Q-000001", project="demo", state=state, about=["demo W-000001"]) for state in ("open", "answered")]
+        opened, answered = (words for words, in self.ask([self.studio(dict(state="resting"), wishes=[one], questions=[q]) for q in asks], "return [said(drawn('tell'))];"))
+        self.assertIn("The studio asks you about it on this page.", opened)
+        self.assertNotIn("comes to it by itself", opened)
+        self.assertIn("comes to it by itself", answered)
+
     def test_words_that_were_typed_are_kept_until_they_are_sent(self):
         code = """tellBox = typing("tell", "x"); tellBox.area.value = "Half a thought"; tellBox.area.on.input();
           drafts = {}; readNotes(); const again = typing("tell", "x").area.value; tellBox.sent(); drafts = {}; readNotes(); return [again, typing("tell", "x").area.value];"""
