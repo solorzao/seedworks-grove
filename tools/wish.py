@@ -1,0 +1,171 @@
+"""What the person tells the studio without having been asked: a wish, an idea for a new game, how it was to play.
+
+Controls: C19 (human gates: these are the person's own words), C16 (event log: wish.made, wish.taken).
+Principles: P6 (the person decides), P5 (everything leaves evidence).
+
+  python tools/wish.py list [--all]
+  python tools/wish.py show <W-id>
+  python tools/wish.py take <W-id> --answer "<one or two sentences for the person: what becomes of it>"
+  python tools/wish.py say  [--project-dir <game>] [--kind new-game --title ' <title>'] ' <their exact words>'
+
+The box "Tell the studio" on the dashboard writes one. The studio takes it up as soon as it comes to it, and says with `take` what
+becomes of it: a request to say yes to, a question back, a new game, a ticket for a bug, or simply an answer. Until then it waits.
+`say` is for what the person has said in a conversation and wants to be done later; nobody else writes in their name.
+
+A wish lives in the event log and nowhere else. Its kind:
+  wish       anything they want, notice or ask
+  new-game   an idea for a new game; `title` is its name when they gave one
+  played     how it was to play. `about` says what was played: "", a ticket such as T-0007, or a version such as E-0001/a
+
+Every refusal is a line on stderr and exit 1, and writes nothing. Python stdlib only.
+"""
+import argparse
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory_common as fc  # noqa: E402
+import records  # noqa: E402
+from question import Refused, _project, _written, new_id  # noqa: E402
+
+WISH_ID = re.compile(r"W-[0-9a-f]{6}")
+KINDS = ("wish", "new-game", "played")
+ABOUT = re.compile(r"T-[0-9]{4,}|E-[0-9]{4}/[a-z]")
+WAITS, TAKEN = "waits", "taken"
+MOST_TEXT, MOST_TITLE, MOST_ANSWER = 5000, 80, 1000
+
+
+def is_wish_id(value):
+    return isinstance(value, str) and WISH_ID.fullmatch(value) is not None
+
+
+def problems_of(text, kind="wish", title="", about=""):
+    """What is wrong with what the person sends, in sentences; [] when it can be written down."""
+    out = []
+    if kind not in KINDS:
+        out.append("the kind must be one of: %s" % ", ".join(KINDS))
+    if not isinstance(text, str) or not text.strip() or len(text) > MOST_TEXT:
+        out.append("write something, and at most %d characters" % MOST_TEXT)
+    if not isinstance(title, str) or len(title) > MOST_TITLE or len(title.splitlines()) > 1:
+        out.append("the name of a game is one line of at most %d characters" % MOST_TITLE)
+    if not isinstance(about, str) or about and not ABOUT.fullmatch(about):
+        out.append("what was played is a ticket or a version of an experiment")
+    try:
+        (str(text) + str(title)).encode("utf-8")
+    except UnicodeEncodeError:
+        out.append("there is half a character in it, which no file can hold")
+    return out
+
+
+def read(events):
+    """{id: wish} out of the events of the log, the oldest first.
+
+    A wish: id, project ("studio" when it is about no game), kind, text, title, about, state, made (its time), answer and taken
+    ("" while it waits).
+    """
+    found = {}
+    for e in events:
+        if e.get("type") not in ("wish.made", "wish.taken"):
+            continue
+        data = e.get("data") if isinstance(e.get("data"), dict) else {}
+        wid = data.get("wish")
+        if not is_wish_id(wid):
+            continue
+        if e["type"] == "wish.made":
+            said = [data.get("text"), data.get("kind", "wish"), data.get("title", ""), data.get("about", "")]
+            if wid not in found and e.get("actor") == "human" and not problems_of(*said):
+                found[wid] = {"id": wid, "project": e.get("project") or "studio", "kind": said[1], "text": said[0], "title": said[2], "about": said[3],
+                              "state": WAITS, "made": e.get("ts") or "", "answer": "", "taken": ""}
+        elif wid in found and found[wid]["state"] == WAITS:
+            answer = data.get("answer")
+            found[wid].update(state=TAKEN, answer=answer if isinstance(answer, str) else "", taken=e.get("ts") or "")
+    return found
+
+
+def everything():
+    return read(fc.read_log(tool_calls=False, quietly=True)[0])
+
+
+def _turn():
+    beside = fc.log_files()[1] or fc.events_path()
+    beside.parent.mkdir(parents=True, exist_ok=True)
+    return records.locked(beside.with_name("wishes"))
+
+
+def make(project, text, kind="wish", title="", about=""):
+    """Write down what the person says. Returns the wish's id. Raises Refused."""
+    refused = fc.not_the_person("A wish")
+    if refused:
+        fc.emit("control.blocked", "C19 human gates (P6): " + refused, project=project, actor=fc.current_role(), control="C19", status="blocked")
+        raise Refused(refused)
+    wrong = problems_of(text, kind, title, about)
+    if wrong:
+        raise Refused("; ".join(wrong))
+    wid, shown = new_id("W", project, text), records.one_line(text)
+    _written(fc.emit("wish.made", shown if len(shown) <= 300 else shown[:297] + "...", project=project, actor="human", control="C19", status="waiting",
+                     data={"wish": wid, "kind": kind, "text": text, "title": title.strip(), "about": about}))
+    return wid
+
+
+def take(wid, answer):
+    """Say what becomes of a wish. Returns the event. Raises Refused."""
+    if not isinstance(answer, str) or not answer.strip() or len(answer) > MOST_ANSWER:
+        raise Refused("--answer must tell the person in a sentence or two what becomes of it")
+    with _turn():
+        wish = everything().get(wid)
+        if wish is None:
+            raise Refused("there is no wish %s" % wid)
+        if wish["state"] == TAKEN:
+            raise Refused("%s was taken up already: %s" % (wid, wish["answer"]))
+        role = fc.current_role()
+        return _written(fc.emit("wish.taken", answer, project=wish["project"], actor="system" if role == "human" else role, control="C19",
+                                data={"wish": wid, "answer": answer}))
+
+
+def tell(wish):
+    """A wish as the conversation reads it."""
+    lines = ["%s  %s  (%s, %s)" % (wish["id"], {"wish": "a wish", "new-game": "a new game", "played": "after playing"}[wish["kind"]], wish["project"], wish["state"])]
+    lines += ["name of the game: " + wish["title"]] if wish["title"] else []
+    lines += ["played: " + wish["about"]] if wish["about"] else []
+    lines += ["| " + line for line in wish["text"].splitlines()]
+    return "\n".join(lines + (["What became of it: " + wish["answer"]] if wish["answer"] else []))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="What the person tells the studio (C19)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list").add_argument("--all", action="store_true", help="also those that were taken up")
+    sub.add_parser("show").add_argument("wish")
+    t = sub.add_parser("take")
+    t.add_argument("wish")
+    t.add_argument("--answer", required=True)
+    s = sub.add_parser("say")
+    s.add_argument("--project-dir")
+    s.add_argument("--kind", choices=KINDS, default="wish")
+    s.add_argument("--title", default="")
+    s.add_argument("--about", default="")
+    s.add_argument("text")
+    args = ap.parse_args(argv)
+    try:
+        if args.cmd == "say":
+            wid = make(_project(args.project_dir) if args.project_dir else "studio", args.text.strip(), args.kind, args.title.strip(), args.about)
+            print(tell(everything()[wid]))
+        elif args.cmd == "take":
+            take(args.wish, args.answer)
+            print("%s: taken up" % args.wish)
+        elif args.cmd == "show":
+            if args.wish not in everything():
+                raise Refused("there is no wish %s" % args.wish)
+            print(tell(everything()[args.wish]))
+        else:
+            some = [w for w in everything().values() if args.all or w["state"] == WAITS]
+            print("\n\n".join(map(tell, some)) or "No wish waits.")
+    except (Refused, OSError) as e:
+        print("STOP %s" % e, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

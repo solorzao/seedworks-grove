@@ -20,3 +20,6 @@ obj/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Where Claude Code puts a question before it asks it (tools/question.py)
+/drafts/

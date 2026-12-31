@@ -1,0 +1,144 @@
+# The studio works by itself, and the person looks in when they want to
+
+Status: begun on 2026-12-31. The goal, in the owner's words: "automated studio game development, with the ability to check in via dashboard when I want".
+The approval points stay as they are: the four gates, requests, the plan and the pick of an experiment, the plan of the game, the parts of the map. What
+changes is that the studio never stands still for them, and that every one of them can be answered on the dashboard.
+
+## What stood in the way (measured on 2026-12-31)
+
+From the idea of a game to its second gate a person had to type 12 messages into Claude Code, 5 more for a wish and 7 more for an experiment. Of 15 places
+where the studio stopped, the page could take the answer at 3. And after a click on the page nothing went on: the click was written down, and nobody noticed.
+
+## How it goes now
+
+1. The person types `/run-studio` once, in Claude Code, in the studio's folder. The dashboard opens. From then on that is where everything happens.
+2. The conversation works off what `python tools/whats_next.py` names, until nothing is left that can go on without the person. Whatever it wants to know it
+   puts on the page as a question, and goes on with something else meanwhile.
+3. Then it rests. A bell wakes it: `python tools/whats_next.py --bell`, a program in the background that ends as soon as there is something new to do, such as
+   a click. Claude Code wakes a resting conversation when a program of it in the background ends (tried on 2026-12-31 with 2.1.358, in a terminal and in
+   the way the app runs it; it took about a second).
+4. On the page the person answers, says yes or no, plays the game, says how it was, tells the studio a wish or an idea for a new game, holds the studio or
+   lets it go on. They see what it is doing and what it does next.
+
+Words: the **run** is one conversation that works by itself. The **bell** wakes it. An **item** is something that can go on now. A **question** is a form on
+the page. A **wish** is what the person says without having been asked.
+
+## The parts, and what each one promises to the others
+
+### `tools/question.py`, `tools/wish.py` (records in the event log, no files)
+
+Their docstrings say everything. Events: `question.asked`, `question.answered`, `question.closed`, `wish.made`, `wish.taken`, all in the kept log with control
+C19. `question.read(events)` and `wish.read(events)` give the state. `question.answer`, `wish.make` write as the person and refuse everybody else.
+
+### `tools/running.py` (`.studio/run.json`, `.studio/paused`)
+
+Its docstring says what is in the file. `status()` is what the page shows, `alone()` is true in the conversation of the run (and for its agents) unless the
+person has just typed something there.
+
+- `hooks/session_facts.py`, UserPromptSubmit, in the conversation of the run: `state` working, `at` now, `nudged` 0, and `here` true when the person typed it
+  themselves. What Claude Code sends by itself begins with `<` (`<task-notification>`); that sets `here` to false and is no word of the person's.
+- `python tools/whats_next.py` without `--bell` sets `here` to false: from then on the conversation works by itself again.
+- `hooks/keep_going.py`, Stop, in the conversation of the run only (no `agent_id`): when a bell is among `background_tasks` (a running shell whose command holds
+  `whats_next.py` and `--bell`), it notes `state` resting, `helpers` (how many other tasks run; the dashboard's server and the game's window do not count) and
+  `left` (the keys of the items there are), and lets the turn end. Without a bell it sends the conversation back with the line that sets one, three times in a row
+  at most (`nudged`); after that it notes `state` failed with the reason and lets it end. An ended run is left alone.
+- The same file, StopFailure: `state` failed, `why` what the input says of the error. SessionEnd: `state` ended.
+- `factory_common.not_the_person(what, answer=None, project=None)` refuses in a run. A mark on the map and the giving up of a ticket take `--answer Q-xxxxxx`: the
+  question that the person has answered on the page and that is not closed yet.
+
+### `tools/whats_next.py`
+
+`items(view)` takes what `studio_view.build()` gives (and looks for itself at what is not in there: bundles of F9, the headings of the documents) and gives
+`{"now": [...], "waits": [...]}`. An item: `key`, `kind`, `project`, `title` (of the game), `ids`, `text` (one plain sentence for the person), `how` (one or two lines for the
+conversation: which command or which section of which skill). The key is `<kind> <project> <id> <id> ...`; `save` has no project.
+
+Kinds in `now`, in this order:
+
+| kind | ids | when |
+|---|---|---|
+| `save` | none | the person decided something, and no commit holds it (`studio.unsaved`) |
+| `answered` | Q-... | a question is answered and not closed |
+| `wish` | W-... | a wish was not taken up yet |
+| `bug` | the bundle's folder name | `<game>/bugs/<name>/meta.json` is there, and no `bug.reported` names it |
+| `carry-on` | T-... | tickets in building, review or qa, and no agent at work on them |
+| `pick` | E-... | a version was picked and is not in the game yet |
+| `try` | E-... | an experiment has its yes and has not run |
+| `build` | T-... | tickets in ready |
+| `sort` | T-... | tickets in the backlog, for the tech lead |
+| `blocked` | T-... | blocked tickets that nobody gave up or put aside: the person has to be asked |
+| `request` | R-... | drafts of requests that are not ready to be shown |
+| `experiment` | E-... | drafts of experiments whose plan is not ready to be shown |
+| `concept` | `concept` | the first stage is not approved, and one of its parts is not settled |
+| `plan` | `plan` | the first gate is approved, and there is neither a ticket nor a request |
+| `sent-back` | the stage | its gate was sent back, and nothing came of it yet |
+| `parts` | the stage | a part of the current stage nobody has decided about (not in the first stage: `concept` asks for it) |
+| `start` | part ids | needed parts of the current stage with nothing begun |
+| `finished` | part ids | parts of the current stage whose work is finished: the person says whether they are done |
+| `play` | T-... | tickets of kind playtest whose other tickets are finished |
+| `gate` | the stage | everything the current stage needs is settled, and nothing of it is open: write the brief and ask for the gate |
+
+Not in `now`: anything of a stopped game but a wish and an answer; an id that an open question is about (`"<project> <id>"` in its `about`); a ticket that an agent
+of any conversation is at work on; with `paused` nothing but `save`. `tuning` and `playtest` tickets are never in `build` or `sort`. `waits` holds what `view["waiting"]` holds, one item each.
+
+The output without `--json` is for the conversation: the items with their `how`, then what waits for the person in one line each, then `python tools/whats_next.py --bell` as the next
+step when `now` is empty.
+
+`--bell` waits until: the run is resting and there is an item to ring for; the run failed 10 minutes ago; or the time is up (`--minutes`, 110 in the cloud and 720 elsewhere). Then it
+prints the list and that a new bell has to be set first. With helpers at work it rings only for keys that are not in `left`. For the same keys as last time it waits
+longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RINGS`: then `status()["stuck"]` is true until the list changes. It ends quietly when the run ended or belongs to another conversation.
+
+### `tools/studio_view.py`: what `build()` gives in addition
+
+- `run`: `running.status()`.
+- `questions`: the open and the answered ones, and those closed in the last 7 days, the oldest first: `{id, project, title, state, text, fields, play, asked, answers, said, answered, outcome, closed, seen, shown}`.
+  `said` is `question.in_words`. `shown` holds the texts of `show`: `[{"name": "docs/spec.md", "text": "..."}]` for open ones, `[]` else.
+- `wishes`: those that wait and those taken up in the last 7 days, the newest first: `{id, project, kind, text, title, about, state, made, answer, taken}`.
+- `waiting` has two more kinds. `question`: `{kind, game, title, id, text, ts, seen}`, `game` is `studio` for one about no game. `trial`: a draft of an experiment whose plan is ready, id `E-...`.
+  Order: gate, question, request, trial, experiment.
+- Each experiment gets `ready`, `not_ready` (of a draft, as `requests` have them), `seen`, `measures` (`[{name, kind, of}]`) and `versions`: `[{"id", "tests", "values": [[name, now, then], ...]}]`.
+- Each entry of `games` gets `picture`: the time of `<game>/.studio/look.png`, or "".
+- `DECISIONS` holds `question.answered` and `wish.made` too, so that the hook names them to the conversation and the page counts them as not saved.
+
+### `dashboard/server.py`
+
+`GET /api/studio` gives in addition `next` (`whats_next.items(view)["now"]` without `how`), `playing` (below) and `screen` (false in the cloud). Every POST has the guards of the two that are there: only
+this computer, only this page, `MAX_BODY`, a JSON object. An answer is `200 {"ok": true, ...}`, `409 {"ok": false, "reason"}` when the tool refuses, `400 {"error"}` for a wrong body.
+
+| route | body | does |
+|---|---|---|
+| `POST /api/answer` | `{question, answers, seen}` | `question.answer` |
+| `POST /api/wish` | `{project, text, kind, title, about}`, `project` "" or "studio" for none | `wish.make`, gives `wish` |
+| `POST /api/experiment` | `{project, experiment, decision, choice, reason, seen}`, decision `approve`, `decide` or `abandon` | `tools/experiment.py` with `--expect`, as `/api/request` does it |
+| `POST /api/run` | `{do}`, `pause` or `go-on` | `running.pause`, `running.go_on` |
+| `POST /api/play` | `{project, variant}`, variant "" or `E-0001/a` | opens the game's window on this computer (`tools/godot_run.py play`) |
+| `GET /api/picture?project=<slug>` | | `<game>/.studio/look.png` |
+
+`playing`: `null`, or `{"project", "variant", "state": "starting"|"open"|"closed"|"failed", "since", "until", "said": [lines that begin with PROBLEM], "bundles": n}`. One window at a time. It stays after the window
+closed, until another one opens, so that the page can ask how it was. `--open` opens the page in the browser.
+
+### The guards
+
+`/api/(gate|request|answer|wish|experiment|run|play)` in a command, `question.py answer`, `wish.py say`, `running.py pause|go-on` are the person's: C19 for the new ones, stopped for every agent as the old ones are. The conversation may run them outside of a run.
+
+### The page
+
+When a run is on (`run.state` is working, resting, failed or silent, or it is paused), the page is where everything is done, and no card tells the person to copy a line into Claude Code. When none is on, everything is as it was,
+and one card in front says how to let the studio work by itself: `/run-studio`.
+
+- The sky says how it stands: at work (on what), resting and waiting for them, held by them, failed or silent (and what to do: look into Claude Code), stuck.
+- "What the studio does next": the texts of `next`, a few of them.
+- "Tell the studio": a box that is always there. What was sent stands below it with what became of it.
+- A new game: its name and what it is, in their own words.
+- "Play the game" opens the window (`screen`), and afterwards asks how it was.
+- A question is a card on the path like the others: title, text, what is `shown` behind a fold, the fields, one button "Send". A suggested choice is marked, and never chosen beforehand.
+- An experiment: the plan with yes and no; the pick with "Play it" beside each version, one to choose and why.
+- The picture of the game as it is now, on its card in the grove.
+
+### The skill `run-studio`
+
+What the conversation does with each kind of item, how a good question is asked ("instead of asking"), what it does when the person types into it, and what stays theirs. The other commands and skills name it in one line where they say
+that the person is asked.
+
+## Who builds what
+
+Each part has its own files. Nobody changes a file of another part; what is missing there goes into the answer.

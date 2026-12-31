@@ -614,13 +614,17 @@ def guards_seen():
             "Claude run it. If Claude did run it, the studio's guards do not run in this session, %s" % start)
 
 
-def not_the_person(what):
+def not_the_person(what, answer=None, project=None):
     """None when a decision may be recorded as the person's, else why not (P6; C12, C19, C25, C27, C28).
 
     what: the decision, as the sentence begins: "The approval of R-0001".
+    answer: the question on the dashboard in whose answer the person has said it (tools/question.py), and project the game
+    that the decision is about.
 
     An agent never records one: `--as` or STUDIO_ROLE says that it is asking. And where Claude Code runs this program and
-    the guards do not (guards_seen), nobody can tell an agent from the person, so there it is refused for everybody.
+    the guards do not (guards_seen), nobody can tell an agent from the person, so there it is refused for everybody. In the
+    conversation of a studio that works by itself nobody is there who could have said anything (tools/running.py `alone`):
+    there only what the person has answered on the dashboard counts, as long as the question is not closed.
     """
     role = current_role()
     if role != "human":
@@ -631,7 +635,19 @@ def not_the_person(what):
     if unseen:
         return ("%s is for the person alone, and nobody can tell here whether the person asks or an agent: %s. Two ways are "
                 "always open to the person: the dashboard, and a terminal outside Claude Code." % (what, unseen))
-    return None
+    import running  # here, and not above: it imports this file
+    if not running.alone():
+        return None
+    if answer is not None:
+        import question
+        asked = question.everything().get(answer)
+        if asked and asked["state"] == question.ANSWERED and asked["project"] == project:
+            return None
+        return ("%s is for the person alone, and %s is no question about this game that the person has answered and that is still to be "
+                "acted on" % (what, answer))
+    return ("%s is for the person alone, and here the studio works by itself: nobody is there who could have said it. It waits on the "
+            "dashboard. What stands on no card there goes into a question (tools/question.py). If the person has just written it into this "
+            "conversation, ask them to write it once more, and record it before anything else" % what)
 
 
 def role_note():
