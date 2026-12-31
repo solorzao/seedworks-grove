@@ -343,6 +343,18 @@ class PartTests(Computer):
         self.assertEqual(sc.part("linux").read_bytes(), b"l" * 500)
         self.assertEqual([path.name for path in self.note.parent.iterdir()], ["godot"], "the download is taken away again")
 
+    def test_curl_does_not_bring_the_whole_archive_in_place_of_the_piece(self):
+        """A server may pass over the wish for a piece. curl then went on to the end of the 1185 MB, which nobody had said yes to."""
+        def curl(cmd, **_):
+            most = int(cmd[cmd.index("--max-filesize") + 1])
+            self.assertEqual((cmd[cmd.index("-r") + 1], most), ("%d-%d" % (first, first + len(self.piece) - 1), len(self.piece)))
+            return subprocess.CompletedProcess(cmd, 63)
+        first = sc.PARTS["linux"][1]
+        with self.answers(b"", 200), mock.patch.object(shutil, "which", return_value="/usr/bin/curl"), mock.patch.object(subprocess, "run", curl):
+            code, _, err = self.told("--program", "linux")
+        self.assertEqual((code, sc.part("linux").exists()), (1, False))
+        self.assertIn("the whole file came", err)
+
     def test_a_browser_can_have_fetched_the_whole(self):
         with mock.patch.object(sc, "fetch", side_effect=AssertionError("it is here already")):
             self.assertEqual(self.told("--program", "linux", str(self.whole))[::2], (0, ""))

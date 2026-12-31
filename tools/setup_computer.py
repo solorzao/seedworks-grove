@@ -317,8 +317,9 @@ def fetch(there, name, megabytes, line, piece=()):
         # The Python from python.org knows no certificates on a Mac until a script beside it was run. curl does. The sum proves the
         # file, whoever has brought it.
         curl = shutil.which("curl")
-        if not curl or subprocess.run([curl, "-fsSL", "--connect-timeout", "60", "--max-time", "1800", *(["-r", "%d-%d" % piece] if piece else []),
-                                       "-o", there, address],
+        # A server may send the whole archive all the same. Then curl stops.
+        only = ["-r", "%d-%d" % piece, "--max-filesize", str(piece[1] - piece[0] + 1)] if piece else []
+        if not curl or subprocess.run([curl, "-fsSL", "--connect-timeout", "60", "--max-time", "1800", *only, "-o", there, address],
                                       stdin=subprocess.DEVNULL, capture_output=True).returncode:
             raise Stop("it did not come (%s). A browser can fetch it too: %s . Then: %s <that file>" % (e, address, line))
     return there
