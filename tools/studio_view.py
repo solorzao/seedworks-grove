@@ -891,16 +891,28 @@ def over(state):
 def _still_waiting(state):
     """What each draft of a request waits for, only as long as it does: the tickets that it names (`request.py new --waits-for`) until they
     are in the game or put aside, and an experiment that was opened for it until the person has picked. Nothing can be done about it before.
+    A ticket whose request was replaced is no longer to come: what the new request builds comes in its place.
     `waited_for`: those of its tickets that were put aside."""
     nobodys = over(state)
     to_come = {t["id"] for t in state["tickets"]["list"] if t["stage"] not in ticket.FINISHED_STAGES
                and not (t["stage"] == "blocked" and (t["given_up"] or {t["request_ref"], t["experiment_ref"]} & nobodys))}
+    all_, by = {t["id"]: t for t in state["tickets"]["list"]}, {r["id"]: r["superseded_by"] for r in state["requests"]["list"]}
+
+    def instead(tid):
+        """The ticket itself, or those that build the request which replaced its own."""
+        one, seen = all_.get(tid), set()
+        ref = one["request_ref"] if one and one["stage"] == "blocked" and not one["given_up"] else ""
+        while by.get(ref) and ref not in seen:
+            seen.add(ref)
+            ref = by[ref]
+        return [t for t in to_come if all_[t]["request_ref"] == ref and all_[t]["kind"] != "playtest"] if seen else [tid]
     trials = [x for x in state["experiments"]["list"] if x["status"] in ("draft", "approved", "ran") and not (x["problem"] and x["status"] != "draft")]
     for r in state["requests"]["list"]:
         if r["status"] == "draft":
             r["waited_for"] = [t["id"] for t in state["tickets"]["list"]
                                if t["id"] in r["waits_for"] and t["stage"] == "blocked" and t["id"] not in to_come]
-            r["waits_for"] = [t for t in r["waits_for"] if t in to_come] + [x["id"] for x in trials if x["request_ref"] == r["id"]]
+            r["waits_for"] = sorted({t for tid in r["waits_for"] for t in instead(tid) if t in to_come}) + [
+                x["id"] for x in trials if x["request_ref"] == r["id"]]
     return state
 
 

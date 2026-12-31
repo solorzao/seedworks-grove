@@ -265,13 +265,13 @@ class ToolBase(Base):
         return "`%s`" % experiment_schema.command(self.game, words, tool)
 
     def stopped(self, cmd, *argv):
-        """The command stops: exit 1, a STOP line, no event but that of a plan that was refused, nothing written. Returns stderr."""
+        """The command stops: exit 1, a STOP line, no event but that of a plan or a pick that was refused, nothing written. Returns stderr."""
         before, events = self.snapshot(), len(self.log())
         rc, out, err = self.cli(cmd, *argv)
         self.assertEqual((rc, out), (1, ""), err)
         self.assertTrue(err.startswith("STOP "), err)
         self.assertEqual(self.snapshot(), before)
-        self.assertEqual([e["type"] for e in self.log()[events:] if (cmd, e["type"]) != ("approve", "experiment.refused")], [])
+        self.assertEqual([e["type"] for e in self.log()[events:] if cmd not in ("approve", "decide") or e["type"] != "experiment.refused"], [])
         return err
 
     def args_for(self, cmd, eid="E-0001"):
@@ -958,6 +958,7 @@ class OnlyThePersonTests(ToolBase):
                 self.assertIn("E-0001 was not changed: it says something else since it was read. Read it again, then decide.",
                               self.refused("C27", cmd, "E-0001", *more, "--expect=" + old))
                 self.assertEqual(len(self.fake.calls), calls)
+            self.assertEqual(len(self.events_of("experiment.refused")), 3 if cmd == "decide" else 0, cmd)
             self.ok(cmd, "E-0001", *more, "--expect", records.fingerprint(self.read()))
 
     def test_every_other_command_is_open_to_the_agents_and_the_log_says_whose_it_was(self):
@@ -2115,6 +2116,9 @@ class StaleBaselineTests(ToolBase):
         self.assertEqual(self.refused("C27", "decide", "E-0002", "b", "--reason", "r"),
                          BLOCKED_C27 + "E-0002 cannot be decided: " + self.CHANGED + self.ABANDON)
         self.assertEqual(self.ticket_files(), ["T-0001.md"])
+        (event,) = self.events_of("experiment.refused")  # in the log that is kept: the person has clicked, and somebody has to see why nothing came of it
+        self.assertEqual((event["actor"], event["data"]), ("human", {
+            "experiment": "E-0002", "choice": "b", "words": "r", "reason": self.CHANGED + self.ABANDON.rstrip("\n")}))
         self.assertEqual(self.ok("decide", "E-0002", "none", "--reason", "it is out of date"),
                          "E-0002: decided none; the current values stay\n")
 

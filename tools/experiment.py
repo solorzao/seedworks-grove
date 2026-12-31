@@ -75,7 +75,8 @@ variant's full values to .studio/play/ (outside version control) for /playtest. 
 path, and on a second line the command that plays the game with them. Both are refused once
 another experiment's pick went in: nobody is asked to play what can no longer be picked.
 
-`decide` records the human's pick. For a variant it first creates one ticket of kind
+`decide` records the human's pick. One that is out of date does not count, and is written down as well (experiment.refused).
+For a variant it first creates one ticket of kind
 `tuning` that names the experiment, then writes the decision; if the record cannot be
 written, or the command is interrupted, the ticket is removed (and
 experiment.ticket_failed says so), so there is never one without the other. A ticket an
@@ -439,10 +440,15 @@ def _begin(project_dir, eid, what, expect=None, answer=None):
     if problem:
         _stop(problem)
         return None
-    if expect is not None and expect != _fingerprint(exp):
-        _refuse(project_dir, eid, "%s was not changed: it says something else since it was read. Read it again, then decide." % eid)
-        return None
-    return path, exp, raw
+    return None if _read_before(project_dir, eid, exp, expect) else (path, exp, raw)
+
+
+def _read_before(project_dir, eid, exp, expect):
+    """True, after a C27 refusal, when the record says something else than the person has read."""
+    if expect is None or expect == _fingerprint(exp):
+        return False
+    _refuse(project_dir, eid, "%s was not changed: it says something else since it was read. Read it again, then decide." % eid)
+    return True
 
 
 def _fingerprint(exp):
@@ -791,7 +797,7 @@ def _approval_problems(project_dir, eid, exp, limits):
 def _last_refusal(events, eid):
     """The event in which this experiment was refused last, or None when it never was, or when `check` found it mended since."""
     last = next((e for e in reversed(events) if e.get("type") in ("experiment.refused", "experiment.mended")
-                 and isinstance(e.get("data"), dict) and e["data"].get("experiment") == eid), None)
+                 and isinstance(e.get("data"), dict) and e["data"].get("experiment") == eid and "choice" not in e["data"]), None)  # that is a pick
     return last if last and last["type"] == "experiment.refused" else None
 
 
@@ -1365,10 +1371,18 @@ def decide(project_dir, eid, choice, reason, expect=None):
     A variant gets its apply ticket first; the decision and the ticket are written together
     or not at all.
     """
-    found = _begin(project_dir, eid, "decide %s" % (eid,), expect)
+    found = _begin(project_dir, eid, "decide %s" % (eid,))
     if found is None:
         return 1
     path, exp, raw = found
+
+    def came_to_nothing(why):
+        """The person has picked, and nothing comes of it: the log that is kept says why, for a refusal alone goes to the trace."""
+        fc.emit("experiment.refused", "%s: the pick of %s did not count: %s" % (eid, choice, why), project=ticket.slug_of(project_dir),
+                actor=fc.current_role(), data={"experiment": eid, "choice": choice, "words": reason, "reason": why})
+        return 1
+    if _read_before(project_dir, eid, exp, expect):
+        return came_to_nothing("the experiment says something else since it was read")
     refused = _ran_only(project_dir, eid, exp, "be decided", "decided")
     if refused is not None:
         return refused
@@ -1381,9 +1395,14 @@ def decide(project_dir, eid, choice, reason, expect=None):
         return _refuse(project_dir, eid, "%s cannot be decided: %s" % (eid, "; ".join(problems)),
                        {"problems": problems, "choice": choice})
     if for_variant:  # `none` keeps the game as it is, whatever it is; a variant is a change from the baseline
-        refused = _stale(project_dir, eid, exp, _game(project_dir), "be decided", _ABANDON)
-        if refused is not None:
-            return refused
+        said = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(said):
+                refused = _stale(project_dir, eid, exp, _game(project_dir), "be decided", _ABANDON)
+        finally:
+            sys.stderr.write(said.getvalue())
+        if refused is not None:  # or the game could not be asked
+            return came_to_nothing(records.one_line(re.sub(r"^(STOP |BLOCKED \[C27\] .*? cannot be decided: )", "", said.getvalue())))
     cleared = [] if for_variant else _clear_tickets(project_dir, eid, exp)
     refused, tid, created, _ = _ticket_and_record(project_dir, eid, exp, raw, choice if for_variant else None, path,
                                                   lambda tid: dict(decided, ticket=tid), "be decided", "was not decided")
@@ -1761,10 +1780,25 @@ def abandon(project_dir, eid, reason, expect=None, answer=None):
     found = _begin(project_dir, eid, "abandon %s" % (eid,), expect, answer)
     if found is None:
         return 1
-    path, exp, raw = found
     if not isinstance(reason, str) or not reason.strip():
         _stop("--reason must say why")
         return 1
+    return _abandon(project_dir, eid, found, reason, answer)
+
+
+def abandon_with(project_dir, rid, answer=None):
+    """The person's no to a request (tools/request.py) is one to each plan that was opened for it and has no yes yet."""
+    for eid, exp in sorted(experiment_schema.load_all(project_dir).items()):
+        if isinstance(exp, dict) and (exp.get("status"), exp.get("request_ref")) == ("draft", rid):
+            with records.locked(experiment_schema.path_for(project_dir, eid)):
+                found = _begin(project_dir, eid, None)
+                if found and found[1].get("status") == "draft":
+                    _abandon(project_dir, eid, found, "%s, which it was opened for, was rejected" % rid, answer)
+
+
+def _abandon(project_dir, eid, found, reason, answer):
+    """abandon(), once it is clear that the person has said so."""
+    path, exp, raw = found
     reason, status = reason.strip(), exp.get("status")
 
     def refuse(why, **data):

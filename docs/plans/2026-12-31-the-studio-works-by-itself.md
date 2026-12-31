@@ -32,6 +32,7 @@ C19. `question.read(events)` and `wish.read(events)` give the state. `question.a
 `question.py close` closes only an answered question, and with `--take-back` only one without an answer: one that came meanwhile is shown instead, and acted on.
 A no to a request may say why, or what instead: `POST /api/request` takes a `reason` with it, never needed. The words stand in the request (`reject_reason`) and in `request.rejected`, and
 `tools/request.py reject --reason` makes a wish of them, `about` that request. So the item `wish` brings them to the conversation, and the page says what became of them.
+The plan of an experiment that was opened for that request, and has no yes of its own yet, is given up with it.
 
 **The person's own pages** (`docs/concept.md`, `design.md`, `direction.md`, `kill-criteria.md`) are in their words, and no agent writes there. In a run nobody types them
 anywhere but on the dashboard, so the tool takes them from there, sign by sign, and the conversation does not copy them by hand:
@@ -96,7 +97,7 @@ Kinds in `now`, in this order:
 | `build` | T-... | tickets in ready, but for those that a tech lead still at work has just moved there. Which of them waits for which only their own words say, so all are named and `text` says that they are built as they allow it |
 | `sort` | T-... | tickets in the backlog, for the tech lead. When none is ready or begun yet, one goes first alone and is begun, and the rest is made ready meanwhile |
 | `blocked` | T-... | blocked tickets that nobody gave up or put aside: the person has to be asked. Not again after their answer, until that ticket was blocked once more or something new is in the game |
-| `request` | R-... | drafts of requests that are not ready to be shown. One that has to wait comes when it can be done: when the tickets that it names (`request.py new --waits-for`) are in the game or given up, and when the experiment that was opened for it has its pick |
+| `request` | R-... | drafts of requests that are not ready to be shown. One that has to wait comes when it can be done: when the tickets that it names (`request.py new --waits-for`), or those of the request that replaced theirs, are in the game or given up, and when the experiment that was opened for it has its pick. One that they leave as it is (the choice `later`, in a form about several things in the field with its id in small letters) comes when something new is in the game, and so does an `experiment` |
 | `experiment` | E-... | drafts of experiments whose plan is not ready to be shown, also because the game refused it at the person's yes; and those whose game has other values by now, once |
 | `concept` | `concept` | the first stage is not approved, and one of its parts is not settled |
 | `plan` | `plan` | the first gate is approved, and the person has not said yes to a plan: no question about `<game> plan` was ever answered, and no ticket ever left the backlog, a pick or a round to play apart (or there is none) |
@@ -108,7 +109,7 @@ Kinds in `now`, in this order:
 | `gate` | the stage | everything the current stage needs is settled, and nothing of it is open (in the first stage what came of a wish does not count, for nothing is built there): write the brief and ask for the gate |
 | `next` | `next` | none of the kinds above names the game, no card of it waits and nobody is at work on it: ask the person how it goes on, or mend the files that hold it back. Once after each answer or decision of theirs about the game, and after each thing that is new in it |
 
-A note of the person's beside the yes to a stage stands in the `how` of `plan`, `parts` or `start` of the next one. A ticket that a tech lead still at work has just blocked is named when it is through.
+A note of the person's beside the yes to a stage stands in the `how` of `plan`, `parts`, `start` or `gate` of the next one, and after the last one in that of `next`. A ticket that a tech lead still at work has just blocked is named when it is through.
 
 Not in `now`: anything of a stopped game but a wish and an answer; an id that an open question is about (`"<project> <id>"` in its `about`); `sort` and `build` of a game whose plan has no yes yet (then `plan`
 stands there, also with tickets in the backlog: its `how` says that they are shown to the person first); a ticket that an agent of any conversation is at work on; with `paused` nothing but `save`. `tuning` and `playtest` tickets are never in `build` or `sort`. `waits` holds what `view["waiting"]` holds, one item each.

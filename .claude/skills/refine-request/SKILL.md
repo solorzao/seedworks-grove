@@ -171,8 +171,9 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
      instead, put `--reason ' <their exact words>'` behind it. A second line then names the
      wish that these words became. Take it up at once: what they want instead is a request
      of its own, and `python tools/wish.py take <W-id> --answer "<what becomes of it>"` says so.
-5. Commit at once exactly what belongs to the decision: the file of every request and every
-   ticket that these lines name, and `log/events.jsonl`, where the decision is written.
+5. Commit at once exactly what belongs to the decision: the file of every request, every
+   ticket and every experiment that these lines name, and `log/events.jsonl`, where the
+   decision is written.
    `git add <game>/requests/R-0001.json <game>/tickets/T-0001.md <game>/tickets/T-0002.md log/events.jsonl`,
    then `git commit -m "<slug>: R-0001 approved"` (or `rejected`). A draft that has to wait
    (they want to think about it, or an experiment comes first) is saved the same way: its file

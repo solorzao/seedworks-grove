@@ -2,6 +2,7 @@
 
 The list is worked out from a pretend studio with one game, and the bell runs with a clock of its own, so nothing here waits.
 """
+import contextlib
 import json
 import os
 import shutil
@@ -12,8 +13,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from studio_case import a_run, on_the_page
+from studio_case import a_run, answered, on_the_page
 from test_m_studio_view import ViewBase
+import experiment
 import factory_common as fc
 import map_schema
 import question
@@ -269,6 +271,28 @@ class TicketTests(NextBase):
         self.emit("ticket.moved", ticket="T-0002", data={"from": "qa", "to": "done"})
         self.assertIn("blocked demo T-0001", self.now())
 
+    def test_one_outcome_that_has_to_wait_does_not_take_the_others_with_it(self):
+        """A ticket carries up to three of a wish. All of them waited for the one, and went when it was given up."""
+        self.ticket("T-0001", "blocked")
+        self.assertNotIn("a ticket of its own", self.one("blocked")["how"])
+        (self.game / "tickets" / "T-0001.md").unlink()
+        three = [{"outcome": "The %s is heard." % what, "check": "sim-test", "evidence": "SoundTests.%s" % what} for what in ("Horn", "Bell", "Gull")]
+        rid = self.new()
+        self.fill(rid, done_when=three)
+        self.assertEqual(self.cli("approve", "--project-dir", str(self.game), rid)[0], 0)
+        (all_,) = self.read(rid)["tickets"]
+        self.call(ticket.move_ticket, self.game, all_, "blocked")
+        self.assertIn("more than one outcome of %s and only one is in the way" % rid, self.one("blocked")["how"])
+        # and what it says can be done: the outcome that waits leaves the ticket, is given up, and every check is content
+        path = self.game / "tickets" / (all_ + ".md")
+        text = path.read_text(encoding="utf-8")
+        line = next(one for one in text.splitlines() if "The Gull is heard" in one)
+        path.write_text(text.replace(line + "\n", ""), encoding="utf-8")
+        tid, _, err = self.call(ticket.new_ticket, self.game, "The gull", request_ref=rid, kind="sim-test", acceptance=[line], out_of_scope=["- The rest."])
+        self.assertEqual(self.call(ticket.move_ticket, self.game, tid, "blocked", give_up=True)[0], 0, err)
+        self.assertEqual(self.call(ticket.move_ticket, self.game, all_, "ready")[0], 0)
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game))[:2], (0, "requests ok\n"))
+
     def test_nothing_names_a_ticket_that_was_given_up_in_an_answer_though_its_copy_stays(self):
         self.ticket("T-0001", "blocked", given_up=True)
         (self.copy("T-0001") / "tickets").mkdir(parents=True)
@@ -434,6 +458,25 @@ class TicketTests(NextBase):
         self.emit("ticket.moved", ticket="T-0003", data={"from": "qa", "to": "done"})
         self.assertIn("play demo T-0002", self.now())
 
+    def test_a_playing_that_names_no_part_waits_only_for_what_came_after_the_answer(self):
+        """All work without a part counted as one part: a wish about something else held it back for as long as it was open."""
+        self.slice()
+        self.ticket("T-0001", "done")
+        self.ticket("T-0002", "backlog", kind="playtest")
+        other = self.new("a red ball")  # it is there already when they answer
+        self.settle("demo T-0002")
+        mend = self.new("jump higher")
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.assertNotIn("play demo T-0002", self.now())
+        self.put(mend, dict(self.read(mend), status="approved"))
+        for stage, named in (("ready", False), ("done", True)):
+            self.ticket("T-0003", stage, request=mend)
+            self.assertEqual("play demo T-0002" in self.now(), named, stage)
+        self.assertEqual(self.read(other)["status"], "draft")
+        self.ticket("T-0004", "ready")
+        self.emit("ticket.created", ticket="T-0004")  # for a fault that they have found
+        self.assertNotIn("play demo T-0002", self.now())
+
     def test_a_part_is_asked_about_in_the_same_form_as_its_last_ticket_to_play(self):
         self.mark("slice", done=False, only=["controls", "one-round"])
         self.ticket("T-0001", "done", part="controls")
@@ -457,6 +500,44 @@ class TicketTests(NextBase):
         self.assertNotIn("request", [i["kind"] for i in got["now"]])
         self.assertEqual([(i["key"], i["title"], i["how"]) for i in got["waits"]], [("request demo " + rid, "Demo Game", "")])
 
+    def test_a_draft_that_they_leave_for_now_is_named_again_when_something_new_is_in_the_game(self):
+        """It was on the list again at once, and they were asked the same once more. An answer that says more is worked in at once, though."""
+        self.slice()
+        self.mark("slice", needed="later")
+        self.settle("demo slice")
+        rid = self.new()
+        self.experiment("E-0001", "draft", variants=[])
+        both = ["request demo " + rid, "experiment demo E-0001"]
+        self.settle("demo " + rid, "demo E-0001")
+        self.assertEqual(self.now(), both)
+        qid = question.ask("demo", {"title": "And this?", "about": ["demo " + rid, "demo E-0001"], "then": "do it", "fields": [
+            {"id": "go", "label": "Well?", "choices": [{"id": "now", "label": "Now"}, {"id": "later", "label": "Leave it for now"}]}]})
+        question.answer(qid, {"go": {"choice": "later", "words": ""}})
+        question.close(qid, "it stays as it is")
+        self.assertEqual(self.now(), ["next demo next"])
+        self.assertIn("They have left %s and E-0001 for now" % rid, self.one("next")["how"])
+        self.assertIn("such as %s" % rid.lower(), self.one("next")["how"])
+        self.assertIn('"demo %s", "demo E-0001"' % rid, self.one("next")["how"])
+        self.ticket("T-0001", "done")
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.assertEqual(self.now(), both)
+
+    def test_what_is_left_for_now_in_a_form_about_more_does_not_leave_the_rest(self):
+        """They said "go on" about their wish and "later" about something else in the same form: the wish was left too, and the game stood still."""
+        self.slice()
+        self.mark("slice", needed="later")
+        self.settle("demo slice")
+        rid = self.new()
+        self.ticket("T-0009", "blocked")
+        choices = [{"id": "now", "label": "Go on with it"}, {"id": "later", "label": "Leave it for now"}]
+        for field, wish_, other, named in (("wish", "now", "later", True), (rid.lower(), "now", "later", True),
+                                           (rid.lower(), "later", "now", False), ("wish", "later", "later", False)):
+            qid = question.ask("demo", {"title": "And now?", "about": ["demo next", "demo T-0009", "demo " + rid], "then": "do it", "fields": [
+                {"id": field, "label": "Your wish?", "choices": choices}, {"id": "piece", "label": "The piece?", "choices": choices}]})
+            question.answer(qid, {field: {"choice": wish_, "words": ""}, "piece": {"choice": other, "words": ""}})
+            question.close(qid, "done")
+            self.assertEqual("request demo " + rid in self.now(), named, (field, wish_, other))
+
     def test_a_wish_that_has_to_wait_comes_back_by_itself(self):
         """It was named all the time, and rang the bell again and again although nothing could be done about it."""
         self.slice()
@@ -477,6 +558,20 @@ class TicketTests(NextBase):
         self.experiment("E-0001", "decided", shortlist=["a"], decision={"choice": "none", "reason": "r"}, request_ref=rid)
         self.assertIn(item, self.now())
 
+    def test_a_wish_that_waits_for_what_another_request_builds_now_waits_for_that(self):
+        """It came back at once, for a ticket that was put aside when its request was replaced. What replaced it was not built yet."""
+        self.slice()
+        old, new, waits = self.approved(), self.new(), self.new()
+        self.put(waits, dict(self.read(waits), waits_for=["T-0001"]))
+        self.assertNotIn("request demo " + waits, self.now())
+        self.fill(new, supersedes=old)
+        self.assertEqual(self.cli("approve", "--project-dir", str(self.game), new)[0], 0)
+        listed = lambda: next(r for r in self.view()["game"]["demo"]["requests"]["list"] if r["id"] == waits)
+        self.assertEqual((listed()["waits_for"], listed()["waited_for"]), (["T-0003"], ["T-0001"]))
+        self.assertNotIn("request demo " + waits, self.now())
+        self.ticket("T-0003", "done", request=new)
+        self.assertIn("request demo " + waits, self.now())
+
     def test_a_wish_that_waits_for_something_put_off_is_named_when_nothing_else_is(self):
         """The game had nothing open then, as the list said, and the wish was forgotten."""
         self.slice()
@@ -496,6 +591,22 @@ class TicketTests(NextBase):
         how = self.one("next")["how"]
         self.assertIn("%s waits for E-0001" % rid, how)
         self.assertNotIn("nothing waits", how)
+
+    def test_with_a_no_to_a_wish_goes_the_plan_of_an_experiment_that_was_opened_for_it(self):
+        """The page went on asking "Shall this be tried?" about something that they did not want."""
+        for more in ([], ["--reason", "not now"], None):
+            rid = self.new()
+            self.fill(rid)
+            for eid, status in (("E-0001", "draft"), ("E-0002", "approved")):
+                self.experiment(eid, status, request_ref=rid)
+            self.experiment("E-0003", "draft")
+            self.assertIn("trial demo E-0001", [i["key"] for i in self.items()["waits"]])
+            with a_run() if more is None else contextlib.nullcontext():
+                more = ["--answer", answered("demo", "demo " + rid)] if more is None else more
+                self.assertEqual(self.cli("reject", "--project-dir", str(self.game), rid, *more)[0], 0)
+            got = [i["key"] for i in self.items()["waits"]]
+            self.assertEqual([k for k in got if "E-" in k], ["trial demo E-0003"])
+            self.assertEqual([x["status"] for x in self.view()["game"]["demo"]["experiments"]["list"]], ["draft", "approved", "abandoned"])
 
     def test_a_wish_whose_ticket_was_given_up_says_so_when_it_comes_back(self):
         """Else a proposal comes for "only when there are cars", in a game that gets no cars."""
@@ -585,6 +696,25 @@ class TicketTests(NextBase):
         self.settle("demo E-0001", "demo E-0002", "demo E-0003")
         self.assertEqual(named(), [])
 
+    def test_an_experiment_that_fits_no_more_and_the_wish_it_was_opened_for_are_one_question(self):
+        rid = self.new()
+        exp = self.experiment("E-0001", "draft", request_ref=rid)
+        self.tuning(exp, paddle_speed=800)
+        how = self.one("experiment")["how"]
+        self.assertIn('"about": ["demo E-0001", "demo %s"]' % rid, how)
+        self.assertIn("what becomes of %s then" % rid, how)
+        self.assertIn("in the field %s" % rid.lower(), how)
+        self.put(rid, dict(self.read(rid), status="rejected"))
+        self.assertNotIn(rid, self.one("experiment")["how"])
+
+    def test_a_pick_that_did_not_count_does_not_hide_that_the_game_refused_the_plan(self):
+        """Both stand in the log as experiment.refused, and the page offered the plan again that the game had not taken."""
+        self.slice()
+        exp = self.experiment("E-0001", "draft")
+        self.emit("experiment.refused", data={"experiment": "E-0001", "plan": experiment._fingerprint(exp), "reason": "too fast", "changed": False})
+        self.assertEqual(self.call(experiment.decide, self.game, "E-0001", "a", "I like it", "0" * 12)[0], 1)
+        self.assertIn("Mend the plan", self.one("experiment")["text"])
+
     def test_a_run_that_was_cut_off_before_its_versions_were_chosen_goes_on(self):
         """The page can offer nothing to play or to pick then, and says that the studio has still to choose."""
         self.experiment("E-0001", "ran", shortlist=[])
@@ -619,6 +749,24 @@ class StageTests(NextBase):
         self.answer(again)
         question.close(again, "it is built")
         self.assertEqual(self.now()[:2], ["build demo T-0002", "sort demo T-0001"])
+
+    def test_with_the_plan_they_read_which_numbers_were_chosen_for_them(self):
+        """How fast and how hard it is stood in the rules alone, and nobody told them that it can be tried out."""
+        self.slice(planned=False)
+        for _ in range(2):  # before it is written, and when it is there
+            self.assertRegex(self.one("plan")["how"], r"which numbers in it they will feel, .* tried out later\n")
+            self.ticket("T-0001", "backlog")
+
+    def test_a_yes_that_was_typed_in_an_ordinary_conversation_is_not_asked_for_again(self):
+        """It was written nowhere, and a run that began in the evening waited all night for a yes that it had."""
+        self.slice(planned=False)
+        self.ticket("T-0001", "backlog")
+        self.assertIn("plan demo plan", self.now())
+        with mock.patch.dict(os.environ, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="s-1"):  # as step 8 of /gate says
+            fc.note_guards("s-1")
+            self.settle("demo plan")
+        with a_run():
+            self.assertEqual(self.now()[0], "sort demo T-0001")
 
     def test_an_answer_that_was_no_yes_is_none_when_its_question_is_closed(self):
         """Else a conversation that forgets to ask anew would have everything built that the person wanted to be different."""
@@ -734,6 +882,21 @@ class StageTests(NextBase):
         self.assertIn("Only one river", self.one("start")["how"])
         self.gate("slice", "approve")
         self.assertNotIn("before they said", self.one("parts")["how"])
+
+    def test_a_note_beside_each_of_the_four_yeses_is_named_afterwards(self):
+        """A stage without anything to decide or to begin went to its gate, and nobody read the note. After the last one nobody ever did."""
+        self.settle("demo plan")
+        for n, stage in enumerate(map_schema.STAGES):
+            self.mark(stage)
+            if n:
+                self.assertIn('"Note %d"' % (n - 1), self.one("gate")["how"])
+            self.gate(stage, "approve", note="Note %d" % n)
+        self.assertEqual(self.now(), ["next demo next"])
+        self.assertIn('With their yes to the last stage they said: "Note 3"', self.one("next")["how"])
+        self.settle("demo next")
+        self.ticket("T-0001", "done")
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.assertNotIn("Note", self.one("next")["how"])
 
     def test_what_the_game_has_already_is_asked_about_in_the_same_form_as_what_is_to_be_begun(self):
         """That each river is faster was in the first version. It took a card of its own, in front of six requests that waited."""
