@@ -5,18 +5,23 @@ import io
 import json
 import os
 import shlex
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 import demo_studio  # noqa: E402
+import question  # noqa: E402
+import running  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
+import wish  # noqa: E402
 
 
 class TestDemoStudio(unittest.TestCase):
@@ -41,24 +46,23 @@ class TestDemoStudio(unittest.TestCase):
         self.assertFalse(self.real.exists(), "the real log was written")
         return out.getvalue()
 
-    def look(self):
+    def look(self, what=studio_view.build):
         root = self.tmp / "demo"
         with mock.patch.dict(os.environ, STUDIO_ROOT=str(root), STUDIO_EVENTS=str(root / "log" / "events.jsonl"),
                              STUDIO_TRACE=str(root / ".studio" / "trace.jsonl")):
-            return studio_view.build()
+            return what()
 
     def test_the_full_studio_shows_every_state(self):
         self.assertIn(str(self.tmp / "demo" / ".studio" / "trace.jsonl"), self.make())
         got = self.look()
         self.assertEqual(got["studio"]["problems"], [])
-        self.assertEqual([(g["slug"], g["stage_now"], g["waiting"]) for g in got["games"]],
-                         [("block-drop", "slice", 3), ("rally", "concept", 0), ("lantern-maze", "slice", 0)])
-        self.assertEqual([w["kind"] for w in got["waiting"]], ["gate", "request", "experiment"])
+        self.assertEqual([(g["slug"], g["stage_now"]) for g in got["games"]],
+                         [("block-drop", "slice"), ("rally", "concept"), ("lantern-maze", "slice")])
         game = got["game"]["block-drop"]
         self.assertEqual({r["status"] for r in game["requests"]["list"]}, {"draft", "approved", "rejected", "superseded"})
         self.assertTrue(all(game["tickets"]["by_stage"].values()), game["tickets"]["by_stage"])
         self.assertEqual([(e["status"], e["problem"]) for e in game["experiments"]["list"]],
-                         [("ran", ""), ("abandoned", ""), ("decided", "")])
+                         [("draft", ""), ("ran", ""), ("abandoned", ""), ("decided", "")])
         self.assertEqual([r["verdict"] for r in game["checks"]["runs"]], ["INCOMPLETE", "FAIL", "PASS"])
         self.assertIn("One round.", game["gates"]["stages"]["slice"]["brief"])
         self.assertEqual({role: agent["status"] for role, agent in got["agents"].items()},
@@ -70,6 +74,55 @@ class TestDemoStudio(unittest.TestCase):
                          ["building", "building", "qa"])
         self.assertEqual(game["checks"]["bugs"], 1)
         self.assertTrue(got["game"]["lantern-maze"]["map"]["problems"])
+
+    def test_there_is_a_question_and_a_wish_in_every_state(self):
+        self.make()
+        asked, wishes = (list(self.look(tool.everything).values()) for tool in (question, wish))
+        self.assertEqual([(q["project"], q["state"]) for q in asked],
+                         [("block-drop", "closed"), ("block-drop", "answered"), ("block-drop", "open"), ("rally", "open")])
+        self.assertTrue(asked[0]["outcome"])
+        for q in asked[2:]:
+            self.assertGreater(len(q["fields"]), 3)
+        game = self.tmp / "demo" / "games" / "block-drop"
+        self.assertEqual(asked[2]["show"], ["docs/concept.md", "tickets/T-0011.md"])
+        self.assertTrue(all(question.shown_file(game, name) for name in asked[2]["show"]))
+        self.assertEqual([(w["project"], w["kind"], w["state"]) for w in wishes],
+                         [("block-drop", "wish", "taken"), ("block-drop", "played", "taken"), ("block-drop", "wish", "waits"),
+                          ("studio", "new-game", "waits")])
+        self.assertTrue(all(w["answer"] for w in wishes[:2]))
+
+    def test_the_page_gets_all_that_the_contract_brings(self):
+        """docs/plans/2026-12-31-the-studio-works-by-itself.md, what tools/studio_view.py gives in addition."""
+        self.make()
+        got = self.look()
+        self.assertEqual([(w["kind"], w["game"]) for w in got["waiting"]],
+                         [("gate", "block-drop"), ("question", "block-drop"), ("question", "rally"), ("request", "block-drop"),
+                          ("trial", "block-drop"), ("experiment", "block-drop")])
+        self.assertEqual([len(q["shown"]) for q in got["questions"]], [0, 0, 2, 0])
+        self.assertEqual([w["state"] for w in got["wishes"]], ["waits", "waits", "taken", "taken"])
+        self.assertEqual([bool(g["picture"]) for g in got["games"]], [True, False, False])
+        draft = got["game"]["block-drop"]["experiments"]["list"][0]
+        self.assertEqual((draft["id"], draft["ready"], len(draft["versions"])), ("E-0004", True, 2))
+        self.assertEqual(got["run"]["state"], "resting")
+
+    def test_the_run_stands_as_it_was_asked_for(self):
+        """And it still rests a quarter of an hour later: nobody is there who could renew the sign of its bell."""
+        real = running.age
+        for kind in demo_studio.RUNS:
+            with self.subTest(kind), mock.patch.object(running, "age", lambda ts: real(ts) + 1000):
+                demo_studio.make(self.tmp / kind, empty=True, run=kind)
+                with mock.patch.object(running, "home", lambda: self.tmp / kind / ".studio"):
+                    got = running.status()
+                self.assertEqual((got["state"], bool(got["paused"]), bool(got["why"])),
+                                 ("resting" if kind == "held" else kind, kind == "held", kind in ("asking", "failed")))
+
+    def test_the_picture_of_the_game_can_be_opened(self):
+        self.make()
+        raw = (self.tmp / "demo" / "games" / "block-drop" / ".studio" / "look.png").read_bytes()
+        self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n")
+        wide, high = struct.unpack(">II", raw[16:24])
+        size = struct.unpack(">I", raw[33:37])[0]
+        self.assertEqual(len(zlib.decompress(raw[41:41 + size])), high * (1 + 3 * wide))
 
     def test_what_it_prints_starts_the_page_on_it(self):
         """Without these three settings the server would show the real studio, and decide there. PowerShell takes them on a line of their
@@ -141,7 +194,10 @@ class TestDemoStudio(unittest.TestCase):
         self.make("--hostile")
         got = self.look()
         self.assertEqual(got["games"][-1]["title"], demo_studio.HOSTILE)
-        self.assertEqual(sum(w["game"] == "awkward" for w in got["waiting"]), 3)
+        self.assertLessEqual({"gate", "request", "experiment"}, {w["kind"] for w in got["waiting"] if w["game"] == "awkward"})
+        said = lambda things: [(one["state"], one["title"]) for one in things.values() if one["project"] == "awkward"]  # noqa: E731
+        self.assertEqual(said(self.look(question.everything)), [("open", demo_studio.HOSTILE), ("closed", demo_studio.LONG[:200])])
+        self.assertEqual([state for state, _ in said(self.look(wish.everything))], ["taken", "waits"])
 
     def test_a_folder_with_something_in_it_is_refused(self):
         (self.tmp / "demo").mkdir()
