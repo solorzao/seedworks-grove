@@ -65,6 +65,13 @@ jobs:
       - name: This machine's part of the tests
         timeout-minutes: 42  # the steps below still get their turn
         run: python tests/side_by_side.py --part ${{ matrix.part }}
+      - name: The real Claude Code with a pretended model  # no account and no key: it talks to a program of the test on this machine
+        if: ${{ !cancelled() && startsWith(matrix.part, '1/') }}
+        timeout-minutes: 8
+        run: |
+          npm install -g @anthropic-ai/claude-code@2.1.358
+          claude --version
+          python tests/test_r_real_claude.py
       - name: The template through every check
         if: ${{ !cancelled() && startsWith(matrix.part, '1/') }}
         run: python tools/checks.py templates/godot-game --godot
