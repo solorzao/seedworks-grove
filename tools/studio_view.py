@@ -655,7 +655,7 @@ def _requests(dir_, requests, problems, stage_of, events):
             "supersedes": _text(req.get("supersedes"), 60), "superseded_by": replaced.get(rid, ""),
             "ready": status == "draft" and not not_ready, "not_ready": [_text(p, 600) for p in not_ready],
             "seen": _seen(req), "asked": asked.get(rid, ""), "decided": said.get(rid, ""), "by": _text(who.get(rid), 60),
-            "reason": _text(req.get("reject_reason"), MAX_NOTE)})
+            "reason": _text(req.get("reject_reason"), MAX_NOTE) if status == "rejected" else ""})
     # with the folder gone, each ticket that names a request of it would be called damaged, and the folder never
     return {"problems": _lost(dir_, "requests") or [_text(p, 600) for p in problems], "list": out}
 

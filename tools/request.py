@@ -796,6 +796,7 @@ def reject(project_dir, rid, expect=None, answer=None, reason=None):
     if wrong:
         _stop("%s was not rejected: %s" % (rid, "; ".join(wrong)))
         return 1
+    req.pop("reject_reason", None)  # whoever wrote the draft may have put one there, and only the person says why
     try:
         _replace(path, records.request_bytes(dict(req, status="rejected", **({"reject_reason": reason} if reason else {}))))
     except (OSError, ValueError, RecursionError) as e:

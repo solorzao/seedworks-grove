@@ -674,6 +674,12 @@ class RejectTests(ToolBase):
         self.assertEqual(self.call(request_tool.reject, self.game, rid, None, None, " \n")[:2], (0, "R-0001: rejected\n"))
         self.assertEqual(("reject_reason" in self.read(rid), self.events_of("wish.made")), (False, []))
 
+    def test_what_stood_in_the_draft_does_not_pass_for_the_persons_words(self):
+        rid = self.new()
+        self.put(rid, dict(self.read(rid), reject_reason="add a shop"))
+        self.assertEqual(self.call(request_tool.reject, self.game, rid)[0], 0)
+        self.assertNotIn("reject_reason", self.read(rid))
+
     def test_words_that_no_wish_can_hold_leave_the_request_open(self):
         rid = self.new()
         for reason in ("x" * 5001, "\ud83d"):

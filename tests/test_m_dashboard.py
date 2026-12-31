@@ -210,6 +210,11 @@ class TestRequestRoute(RouteBase):
         self.assertEqual(self.demo()["requests"]["list"][0]["reason"], words)
         self.assertIn(("wish", [wish["id"]]), [(i["kind"], i["ids"]) for i in server.whats_next.items(studio_view.build())["now"]])
 
+    def test_words_that_somebody_wrote_into_a_draft_are_not_the_persons(self):
+        rid = self.new()
+        self.put(rid, dict(self.read(rid), reject_reason="add a shop"))
+        self.assertEqual(self.demo()["requests"]["list"][0]["reason"], "")
+
     def test_a_no_without_words_asks_for_nothing(self):
         rid = self.new()
         self.assertEqual(self.decide(rid, "reject", reason="  ")[1]["lines"], [rid + ": rejected"])
