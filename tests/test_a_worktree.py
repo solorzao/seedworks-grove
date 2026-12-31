@@ -2471,6 +2471,16 @@ class RemoveTests(Repos):
         self.git(*re.search(r"git -C \S+ (branch -D \S+)", said).group(1).split())
         self.assertIn("No ticket of pong has a copy.", self.yes("list"))
 
+    def test_of_a_ticket_that_was_given_up_it_goes_without_more_words(self):
+        """Claude Code asks in its own window before each --force, and in a run the night would end there."""
+        copy = self.built("T-0001")
+        write(copy, {"Assets/Game/late.cs": "late\n"})
+        self.move("T-0001", "blocked", give_up=True)
+        said = self.yes("remove", "T-0001")
+        self.assertFalse(copy.exists())
+        self.assertIn("still on the branch ticket/pong-T-0001", said)
+        self.assertRegex(said, "show [0-9a-f]{12}")
+
     def test_what_lies_beside_the_game_in_the_copy_and_gitignore_names(self):
         self.yes("create", "T-0001")
         write(self.copy_of("T-0001").parent.parent, {"bin/notes.txt": "mine\n"})

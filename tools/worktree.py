@@ -40,9 +40,9 @@ verify  records the yes of qa, the reviewer or the person, for what is saved at 
         such as a test, has to be on its branch still.
 land    brings the ticket into the game, one ticket at a time; see `land` below. The builder may not (C12).
 list    shows each copy: the ticket's stage, whether all is saved, how far it is ahead of the main branch and behind it.
-remove  takes the copy away. Refused while it holds something that is not saved or has not landed. With --force the branch
-        stays when it has commits of its own, and what was not saved is kept for some weeks in a commit without a name. While
-        a program has a file of the copy open, all of it stays, and the same command does it later.
+remove  takes the copy away. Refused while it holds something that is not saved or has not landed. With --force, or when the
+        person has given the ticket up, the branch stays when it has commits of its own, and what was not saved is kept for some
+        weeks in a commit without a name. While a program has a file of the copy open, all of it stays, and the same command does it later.
 
 All that a ticket's branch has and the main branch has not lands with the ticket. So `verify` and `land` work out what would
 land, and what ought to: in every file that is not the builder's, such as a test, what the main branch has, together with what
@@ -2477,6 +2477,8 @@ def remove(place, tid, force=False):
         raise Blocked("C12", "C12 worktree isolation (P4): the builder does not take away the copy of %s that it works in. "
                       "When the work cannot go on, save what is good, move the ticket to blocked and say why." % tid)
     copy, busy = copy_for(place, tid), "the copy of %s is still there: another command is making or removing one." % tid
+    with contextlib.suppress(Stop):  # the person has decided already, and Claude Code asks in its window before each --force
+        force = force or ticket_tool.given_up(read_ticket(place, tid)[0])
     with one_at_a_time(place, "studio-copies", 60, busy):
         if not (copy.folder.is_dir() or copy.folder in known_folders(place) or commit_of(place.top, "refs/heads/" + copy.branch)):
             raise Stop("%s has no copy." % tid)

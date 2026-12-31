@@ -39,7 +39,7 @@ An item is over when its work is committed, when agents are at work on it, or wh
 - A question of theirs: look it up and answer.
 - How it was to play a ticket: step 5 of `/playtest`. Playing a version decides nothing. What bothered them is a wish too.
 
-Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and commit.
+Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and commit. What the studio cannot do, it says there, and what it can do instead.
 
 **bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last: from then on the list does not name it any more. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, and step 2 after the answer. The ticket is an item `build` then, and its agents get the path of the bundle out of its title.
 
@@ -53,7 +53,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **sort**: the `tech-lead` agent goes through all of them, moves them to `ready`, and you commit ("What you commit"). When the spec has to change for one: a question that shows the old and the new sentence, about that ticket. It is written in after the yes.
 
-**blocked**: `git log -1 --grep "^<slug>: T-0001 is blocked"` says what is in the way. When it is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as one choice. After the answer: "A ticket in `blocked` goes on" in `/build`, or `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up --answer <Q-id>` and what `/build` says there about its copy.
+**blocked**: `git log -1 --grep "^<slug>: T-0001 is blocked"` says what is in the way. When it is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as one choice. A ticket to play that nothing else is left of is given up in the same way. After the answer: "A ticket in `blocked` goes on" in `/build`, or `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up --answer <Q-id>` and what `/build` says there about its copy.
 
 **request**: the `refine-request` skill, on from where the draft stands. Its interview is one question, and only what their words, their pages and the facts leave open. When `python tools/request.py check --project-dir <game> R-0001` says that it is ready, commit the draft: the page shows it and takes the yes. When it cannot be done as they want it: a question about it, with giving it up as one choice.
 
@@ -67,7 +67,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **parts**: a question with a field for each undecided part of this stage: needed, or decide later, and your suggestion, as "Asking which parts the game needs" in the `walk-the-map` skill has it. Not needed takes a reason of theirs. About `<slug> <gate>` and each part.
 
-**start**: when their pages say how the part shall be, those words are the words of the request. Else one question with a field for each of these parts: the opening question, its starter questions as help, choices out of what they have said. Then for each `python tools/request.py new --project-dir <game> --ask ' <their exact words>' --part <part>`, and the item `request`.
+**start**: when their pages say how the part shall be, those words are the words of the request. Not when its line names what they said no to: the same would come back to them. Then, and when the pages say nothing, one question with a field for each of these parts: the opening question, its starter questions as help, choices out of what they have said. Then for each `python tools/request.py new --project-dir <game> --ask ' <their exact words>' --part <part>`, and the item `request`.
 
 **finished**: a question with `play` "game" and a field for each part: its title, its `enough` as help, good enough or not yet, their words. Good enough: `python tools/game_map.py done --project-dir <game> <part> --answer <Q-id>`. Not yet: a draft with their words and that part.
 

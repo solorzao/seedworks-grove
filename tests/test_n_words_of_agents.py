@@ -452,10 +452,7 @@ class WayTests(Words):
         self.went("builder", self.SAVE, "python tools/ticket.py move --project-dir <game> T-#### review")
         self.went("/build", "python tools/ticket.py move --project-dir <game> T-0001 blocked",
                   "python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up")
-        code, said = self.did("/build", "python tools/worktree.py remove --project-dir <game> T-0001")
-        last = said.strip().split("\n")[-1].split(":  ")[-1]
-        self.assertEqual((code != 0, last.split()[-1]), (True, "--force"), said)  # the settings let nobody run that one unasked
-        subprocess.run([sys.executable, *shlex.split(last)[1:]], cwd=self.root, env=self.env, capture_output=True, check=True)
+        self.went("/build", "python tools/worktree.py remove --project-dir <game> T-0001")  # no --force: before that one Claude Code asks
         self.assertFalse(self.copy.exists())
         self.assertIn("a better test", self.git("show", "ticket/pong-T-0001:games/pong/tests/new.txt"), "/build says that what was saved stays on the branch")
         self.assertIn("and one marked as given up is left out", TEXTS["/build"])

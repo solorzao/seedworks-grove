@@ -79,17 +79,17 @@ Kinds in `now`, in this order:
 | `try` | E-... | an experiment has its yes and has not run |
 | `build` | T-... | tickets in ready |
 | `sort` | T-... | tickets in the backlog, for the tech lead |
-| `blocked` | T-... | blocked tickets that nobody gave up or put aside: the person has to be asked |
+| `blocked` | T-... | blocked tickets that nobody gave up or put aside, and tickets to play of whose request everything else was given up: the person has to be asked |
 | `request` | R-... | drafts of requests that are not ready to be shown |
 | `experiment` | E-... | drafts of experiments whose plan is not ready to be shown |
 | `concept` | `concept` | the first stage is not approved, and one of its parts is not settled |
 | `plan` | `plan` | the first gate is approved, and the person has not said yes to a plan: no question about `<game> plan` was ever answered, and no ticket ever left the backlog (or there is none) |
 | `sent-back` | the stage | its gate was sent back, and nothing came of it yet |
 | `parts` | the stage | a part of the current stage nobody has decided about (not in the first stage: `concept` asks for it) |
-| `start` | part ids | needed parts of the current stage with nothing begun |
+| `start` | part ids | needed parts of the current stage, or of an earlier one, with nothing begun. Its `how` names what the person has said no to there |
 | `finished` | part ids | parts of the current stage whose work is finished: the person says whether they are done |
 | `play` | T-... | tickets of kind playtest whose other tickets are finished |
-| `gate` | the stage | everything the current stage needs is settled, and nothing of it is open: write the brief and ask for the gate |
+| `gate` | the stage | everything the current stage needs is settled, and nothing of it is open (in the first stage what came of a wish does not count, for nothing is built there): write the brief and ask for the gate |
 | `next` | `next` | none of the kinds above names the game, no card of it waits and nobody is at work on it: ask the person how it goes on, or mend the files that hold it back. Once after each answer or decision of theirs about the game, and after each thing that is new in it |
 
 Not in `now`: anything of a stopped game but a wish and an answer; an id that an open question is about (`"<project> <id>"` in its `about`); `sort` and `build` of a game whose plan has no yes yet (then `plan`

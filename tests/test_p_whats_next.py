@@ -70,6 +70,14 @@ class NextBase(ViewBase):
         if planned:
             self.settle("demo plan")
 
+    def approved(self, **more):
+        """A request with its yes and the tickets that the tool makes: T-0001 to build, T-0002 to play."""
+        rid = self.new(**more)
+        self.fill(rid)
+        code, _, err = self.cli("approve", "--project-dir", str(self.game), rid)
+        self.assertEqual(code, 0, err)
+        return rid
+
     # ---- the list
     def view(self):
         view = studio_view.build()
@@ -239,6 +247,25 @@ class TicketTests(NextBase):
         path.write_text(path.read_text(encoding="utf-8").replace("stage: ready", "<<<<<<< HEAD\nstage: ready\n=======\nstage: done\n>>>>>>> x"), encoding="utf-8")
         self.assertEqual(self.now(), ["next demo next"])
 
+    def test_a_ticket_to_play_of_which_everything_was_given_up_is_no_dead_end(self):
+        """Nobody can play it, and it held its part of the map open for ever."""
+        rid = self.approved()
+        self.ticket("T-0001", "ready", request=rid)
+        self.assertNotIn("blocked demo T-0002", self.now())
+        self.ticket("T-0001", "blocked", request=rid, given_up=True)
+        self.assertIn("blocked demo T-0002", self.now())
+        self.ticket("T-0002", "blocked", request=rid, given_up=True, kind="playtest")
+        self.assertNotIn("blocked demo T-0002", self.now())
+
+    def test_to_have_played_one_ticket_is_nothing_new_to_play_for_another(self):
+        for tid, kind in (("T-0001", "code"), ("T-0002", "playtest"), ("T-0003", "playtest")):
+            self.ticket(tid, "done" if kind == "code" else "ready", kind=kind)
+        self.assertIn("play demo T-0002 T-0003", self.now())
+        self.settle("demo T-0002", "demo T-0003")
+        self.ticket("T-0002", "done", kind="playtest")  # of the other they have said "not yet"
+        self.emit("ticket.moved", ticket="T-0002", data={"from": "ready", "to": "done"})
+        self.assertNotIn("play demo T-0003", self.now())
+
     def test_what_is_built_is_played_once_and_again_only_when_something_new_is_there(self):
         self.ticket("T-0001", "ready")
         self.ticket("T-0002", "ready", title="Is it fun", kind="playtest")
@@ -370,6 +397,42 @@ class StageTests(NextBase):
         self.gate("concept")
         got = self.items()
         self.assertEqual(([i["key"] for i in got["now"]], [i["key"] for i in got["waits"]]), ([], ["gate demo concept"]))
+
+    def test_a_wish_that_got_its_yes_in_the_first_stage_does_not_hold_the_stage_up(self):
+        """Nothing is built before the plan, and there is no plan before the gate. So its tickets waited for the gate, and the gate for them."""
+        self.mark("concept")
+        self.approved()
+        self.assertEqual(self.now(), ["gate demo concept"])
+        self.gate("concept", "approve")
+        self.assertEqual((self.now(), self.one("plan")["text"]), (["plan demo plan"], "Write the plan from your concept"))
+        self.settle("demo plan")
+        self.assertIn("sort demo T-0001", self.now())
+
+    def test_after_a_no_to_a_part_the_same_is_not_put_before_them_again(self):
+        self.slice()
+        self.mark("slice")
+        self.mark("slice", done=False, only=["controls"])
+        self.assertNotIn("They said no", self.one("start")["how"])
+        rid = self.new()
+        self.put(rid, dict(self.fill(rid), part="controls"))
+        self.assertEqual(self.now(), [])
+        self.cli("reject", "--project-dir", str(self.game), rid)
+        self.assertIn("They said no to %s: first ask what they want of controls instead" % rid, self.one("start")["how"])
+        self.settle("demo controls")
+        self.assertNotIn("They said no", self.one("start")["how"])
+        self.ticket("T-0001", "blocked", part="controls", given_up=True)
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "blocked", "given_up": True})
+        self.assertIn("They said no to T-0001", self.one("start")["how"])
+
+    def test_a_part_of_an_earlier_stage_that_they_want_after_all_is_begun(self):
+        self.slice()
+        self.mark("slice")
+        self.mark("slice", needed="later", only=["controls"])
+        self.gate("slice", "approve")
+        self.mark("milestone")
+        self.assertEqual(self.now(), ["gate demo milestone"])
+        self.mark("slice", done=False, only=["controls"])
+        self.assertEqual(self.now(), ["start demo controls"])
 
     def test_a_stage_goes_from_its_parts_to_its_gate(self):
         self.slice()

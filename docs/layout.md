@@ -337,7 +337,7 @@ A yes holds for what was saved when it was given. Whatever is saved later needs 
 ticket that was sent back.
 
 `list` shows the copies there are. `remove` takes one away, and refuses while something in it is not saved
-or has not landed. `create` goes on from the branch `ticket/<slug>-T-0001` where it is still there. When the log knows
+or has not landed, unless the person has given the ticket up. `create` goes on from the branch `ticket/<slug>-T-0001` where it is still there. When the log knows
 of work that was saved on another computer and is not here, it makes nothing and gives the line that brings it.
 `create --from-main` does without that work, also when the copy is there already, when the person says that it is
 gone or not wanted any more.
