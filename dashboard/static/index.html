@@ -2583,11 +2583,11 @@ function form(key, fields, waiting) {
   show();
   return { node: [taking, node], said, foot: (sent) => foot(el("div", "decide", go = writer("btn go", "answer/send", "Send", () => {
     if (performance.now() - jumped < 1000) return;  // a second press of Enter was meant for the button before, and nobody has read what it chose
-    const lack = [...node.children].map((row) => row.lack()).filter(Boolean);
-    if (!lack.length) return sent();
-    took.textContent = "Not sent yet: " + plural(lack.length, "question") + (lack.length === 1 ? " still needs" : " still need") + " an answer. All of them go out together.";
-    count.textContent = " What you have so far is kept here.";
-    goThere(lack[0]);
+    const rows = [...node.children].filter((row) => row.lack());
+    if (!rows.length) return sent();
+    counted = el("span", "", fields.length < 3 ? "" : " Nothing is sent yet: " + plural(rows.length, "question") + (rows.length === 1 ? " still needs" : " still need") + " an answer, and all go out together. What you have so far is kept here.");
+    rows[0].querySelector(".lack").querySelector("span").append(counted);  // there, for the same reason
+    goThere(rows[0].place);
   })), el("p", "small num", took, count), " slim") };
 }
 const questionOf = (id) => (studio.questions || []).find((q) => q.id === id);

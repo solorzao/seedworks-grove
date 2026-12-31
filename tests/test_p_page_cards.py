@@ -139,14 +139,15 @@ class TestCards(unittest.TestCase):
     def test_what_is_missing_is_said_beside_its_field_and_nothing_is_sent(self):
         lack, sent, focus, after = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])); type(c, " ", "loop"); press(c, "answer/send");
             say(lack(c)); say(sent); say(focus.dataset.key); press(c, "answer/idea/pond"); say(lack(c));""")
-        self.assertEqual(lack, ["Choose one of these, or say it in your own words.", "Write something here.", ""])
+        self.assertEqual([one.split(" Nothing is sent")[0] for one in lack], ["Choose one of these, or say it in your own words.", "Write something here.", ""])
         self.assertEqual((sent, focus, after), ([], "answer/idea/pond", ["", "Write something here.", ""]))
 
     def test_who_sends_half_of_the_answers_is_told_that_nothing_went_out_and_what_is_kept(self):
-        said, later, sent = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])), end = () => c.querySelectorAll("p").at(-1).textContent;
-            type(c, " ", "loop"); press(c, "answer/send"); say(end()); press(c, "answer/idea/pond"); say(end()); say(sent);""")
-        self.assertEqual(said, "Not sent yet: 2 questions still need an answer. All of them go out together. What you have so far is kept here.")
-        self.assertEqual((later, sent), ("1 of 3 answered. What you choose and type is kept here until you send it.", []))
+        first, other, later, sent = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])); type(c, " ", "loop"); press(c, "answer/send"); say(lack(c)[0]); say(lack(c)[1]);
+            press(c, "answer/look/flat"); say(lack(c)); say(sent);""")
+        self.assertEqual(first, "Choose one of these, or say it in your own words. Nothing is sent yet: 2 questions still need an answer, and all go out together. What you have so far is kept here.")
+        self.assertEqual(other, "Write something here.")
+        self.assertEqual((later, sent), (["Choose one of these, or say it in your own words.", "Write something here.", ""], []))  # the number was true until something changed
 
     def test_the_words_that_stand_there_now_are_in_the_box_and_are_not_called_unsent(self):
         box, before, after = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])), note = c.querySelectorAll("textarea")[1];
