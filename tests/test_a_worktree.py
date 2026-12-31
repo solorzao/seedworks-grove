@@ -375,6 +375,13 @@ class CreateTests(Repos):
         self.change(self.game, "tickets/T-0001.md", "it does what", "it does more than")
         self.no("create", "T-0002", says="games/pong/tickets/T-0001.md")
 
+    def test_the_pictures_that_the_designer_draws_meanwhile_hold_up_no_ticket(self):
+        """They take minutes, and nothing waits for them."""
+        write(self.game, {"docs/drafts/a.svg": "<svg/>"})
+        self.yes("create", "T-0001")
+        write(self.game, {"docs/draft.svg": "<svg/>"})
+        self.no("create", "T-0002", says="games/pong/docs/draft.svg")
+
     def test_that_a_ticket_was_given_up_does_not_count_either(self):
         """The same move writes it into the main folder, and it is no other ticket for that."""
         self.move("T-0002", "blocked", give_up=True)
