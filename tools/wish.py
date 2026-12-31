@@ -13,7 +13,7 @@ becomes of it: a request to say yes to, a question back, a new game, a ticket fo
 `say` is for what the person has said in a conversation and wants to be done later; nobody else writes in their name.
 
 A wish lives in the event log and nowhere else. Its kind:
-  wish       anything they want, notice or ask
+  wish       anything they want, notice or ask. `about` is a request such as R-0001 when they said it with their no to it (tools/request.py)
   new-game   an idea for a new game; `title` is its name when they gave one
   played     how it was to play. `about` says what was played: "", a ticket such as T-0007, or a version such as E-0001/a
 
@@ -30,7 +30,7 @@ from question import HALF, NotThePerson, Refused, _project, _turn, _written, is_
 
 WISH_ID = re.compile(r"W-[0-9a-f]{6}")
 KINDS = ("wish", "new-game", "played")
-ABOUT = re.compile(r"T-[0-9]{4,}|E-[0-9]{4}/[a-z]")
+ABOUT = re.compile(r"T-[0-9]{4,}|E-[0-9]{4}/[a-z]|R-[0-9]{4}")
 WAITS, TAKEN = "waits", "taken"
 MOST_TEXT, MOST_TITLE, MOST_ANSWER = 5000, 80, 1000
 
@@ -49,7 +49,7 @@ def problems_of(text, kind="wish", title="", about=""):
     if not isinstance(title, str) or len(title) > MOST_TITLE or len(title.splitlines()) > 1:
         out.append("the name of a game is one line of at most %d characters" % MOST_TITLE)
     if not isinstance(about, str) or about and not ABOUT.fullmatch(about):
-        out.append("what was played is a ticket or a version of an experiment")
+        out.append("what was played is a ticket or a version of an experiment, and what was said no to is a request")
     if not is_whole(str(text) + str(title)):
         out.append(HALF)
     return out
@@ -129,7 +129,9 @@ def tell(wish):
     """A wish as the conversation reads it."""
     lines = ["%s  %s  (%s, %s)" % (wish["id"], {"wish": "a wish", "new-game": "a new game", "played": "after playing"}[wish["kind"]], wish["project"], wish["state"])]
     lines += ["name of the game: " + wish["title"]] if wish["title"] else []
-    lines += ["played: " + wish["about"]] if wish["about"] else []
+    lines += ["said with their no to %s, which is closed for good. If it says what they want instead, that is a new draft for the same part of the map. "
+              "If it only says why, or not now, your answer is enough" % wish["about"] if wish["about"].startswith("R-")
+              else "played: " + wish["about"]] if wish["about"] else []
     lines += ["| " + line for line in wish["text"].splitlines()]
     return "\n".join(lines + (["What became of it: " + wish["answer"]] if wish["answer"] else []))
 
@@ -151,6 +153,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         if args.cmd == "say":
+            if args.about.startswith("R-"):
+                raise Refused("what they say with their no to a request goes with it: python tools/request.py reject --reason")
             wid = make(_project(args.project_dir) if args.project_dir else "studio", args.text.strip(), args.kind, args.title.strip(), args.about)
             print(tell(everything()[wid]))
         elif args.cmd == "take":

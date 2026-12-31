@@ -28,7 +28,7 @@ Routes:
                       and whether this computer can show one (screen)
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png
   POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided
-  POST /api/request   {project, request, decision, seen} -> runs `tools/request.py approve`
+  POST /api/request   {project, request, decision, reason, seen} -> runs `tools/request.py approve`
                       or `reject` and passes on what the tool says
   POST /api/experiment {project, experiment, decision, choice, reason, seen} -> the same with
                       `tools/experiment.py approve`, `decide` or `abandon`
@@ -215,9 +215,10 @@ STILL_ASKED = ("This takes longer than usual, most often because the game is bei
                "It goes on by itself. If this still waits for you in a few minutes, send the same once more, and you hear what became of it.")
 
 
-def decide_request(game_dir, rid, decision, seen):
+def decide_request(game_dir, rid, decision, reason, seen):
     """Run `request.py approve|reject` as the person. `seen` is the version of the request that they read; the tool refuses any other."""
-    return _decide("request.py", decision, "--project-dir", str(game_dir), rid, "--expect", seen)
+    said = ["--reason=" + reason] if decision == "reject" and reason.strip() else []
+    return _decide("request.py", decision, "--project-dir", str(game_dir), rid, *said, "--expect", seen)
 
 
 def decide_experiment(game_dir, eid, decision, choice, reason, seen):
@@ -520,13 +521,15 @@ class Handler(BaseHTTPRequestHandler):
             return 400, {"error": "invalid request"}
         if decision not in REQUEST_DECISIONS:
             return 400, {"error": "invalid decision"}
-        seen = body.get("seen")
+        reason, seen = body.get("reason", ""), body.get("seen")
+        if not _is_text(reason) or len(reason) > studio_view.MAX_NOTE:
+            return 400, {"error": "invalid reason"}
         if not records.is_fingerprint(seen):
             return 400, {"error": "invalid seen"}
         game_dir = studio_view.game_dir(project)
         if game_dir is None:
             return 404, {"error": "no such game"}
-        return decide_request(game_dir, rid, decision, seen)
+        return decide_request(game_dir, rid, decision, reason, seen)
 
     def _gate(self, body):
         project = body.get("project")

@@ -47,7 +47,7 @@ const experimentOf = (slug, id) => studio.experiments[id], keepNote = (key, word
 const syncWrites = () => {}, byKey = () => null, byId = () => null, focusOn = (e) => { focus = e; return true; }, onCard = "card", poll = () => {}, damaged = () => ({ said: [] });
 const mendStop = () => ({ kind: "Mend" }), onPath = () => studio.waiting, MOVES = { build: () => [{ kind: "Move" }] }, stateOf = () => ({}), gateStop = (w) => w, requestStop = (w) => w;
 let drafts = {}, focus = null, just = null, past = [], since = "2026-12-30T00:00:00Z", sent = [], posted = [], reply = { ok: true };
-const send = (path, body, done) => { sent.push([path, body]); told = done.title + ". " + done.text(); }, fetch = async (path, ask) => { posted.push([path, JSON.parse(ask.body)]); return { ok: reply.ok, json: async () => reply }; };
+const send = (path, body, done) => { sent.push([path, body]); told = done.title + ". " + done.text(reply); }, fetch = async (path, ask) => { posted.push([path, JSON.parse(ask.body)]); return { ok: reply.ok, json: async () => reply }; };
 let told = "", studio = { screen: true, playing: null, run: { state: "none", paused: "" }, games: [{ slug: "frog", title: "Frog Pond" }], waiting: [], questions: [], experiments: {} };
 const FIELDS = [
   { id: "idea", label: "What is it about?", help: "One sentence.", must: true, words: "may", now: "", suggest: "pond", choices: [{ id: "pond", label: "A pond", means: "Calm" }, { id: "cook", label: "A cook", means: "" }] },
@@ -74,6 +74,10 @@ def taken(name):
 PARTS = "\n".join([taken(n) for n in ("keyOf", "waits", "byItself", "goesOn", "spaced", "briefLines", "movesOf", "moves", "stops", "became", "unsent", "onTime", "byRun", "damage", "longText")]
                   + [SCRIPT.split("\n// ==== questions ====\n")[1].split("\n// ====")[0]]
                   + [taken(n) for n in ("experimentStop", "differs", "experimentCard", "trialStop", "trialCard", "STOPS")])
+
+REQUEST = taken("AFTER_YES") + "\n];\n" + "\n".join(taken(n) for n in ("SAY", "plainly", "madeOf", "decideRequest")) + """
+    reply.lines = ["R-0001: rejected", "R-0001: what was said with it is the wish W-0a1b2c: smaller"]; const r = { id: "R-0001", ready: true, seen: "r1", done_when: [] };
+    const no = (where = onCard) => { const c = new El("section"); c.append(decideRequest("frog", r, () => r, JSON.stringify(r), () => {}, where)); return c; };"""
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -241,6 +245,24 @@ class TestCards(unittest.TestCase):
             studio.run.state = "resting"; onTime(c); say([c.textContent, c.querySelectorAll("code").length]);""")
         self.assertEqual((before, after[1]), (1, 0))
         self.assertIn("Tell the studio", after[0])
+
+    def test_a_no_to_a_request_takes_a_few_words_along_and_never_needs_them(self):
+        first, bare, words, kept, name = self.run_page(REQUEST + """let c = no(); press(c, "request/reject"); say(sent); press(c, "request/sure"); say(sent.pop());
+            c = no(); press(c, "request/reject"); type(c, "Not so, but <b>smaller</b>"); press(c, "request/sure"); say([sent.pop(), told]); press(c, "request/back"); press(c, "request/reject");
+            say(c.querySelectorAll("textarea")[0].value); say(c.querySelectorAll("textarea")[0].id);""")
+        self.assertEqual(first, [])
+        self.assertEqual((bare[1]["decision"], bare[1]["reason"]), ("reject", ""))
+        self.assertIn("What you said with it, and what becomes of that, stands under \u201cTell the studio\u201d.", words[1])
+        self.assertEqual(words[0], ["/api/request", {"project": "frog", "request": "R-0001", "decision": "reject", "reason": "Not so, but <b>smaller</b>", "seen": "r1"}])
+        self.assertEqual((kept, name), ("Not so, but <b>smaller</b>", "note"))
+
+    def test_the_words_with_a_no_in_the_panel_leave_the_note_of_an_open_gate_alone(self):
+        """written() goes by the id "note", and the first one on the page counts."""
+        self.assertEqual(self.run_page(REQUEST + """const c = no("panel"); press(c, "request/reject"); say(c.querySelectorAll("textarea")[0].id || "");"""), [""])
+
+    def test_a_yes_to_a_request_takes_no_words_along(self):
+        sent, = self.run_page(REQUEST + """const c = no(); press(c, "request/approve"); say(sent[0][1]);""")
+        self.assertEqual((sent["decision"], sent["reason"]), ("approve", ""))
 
     def test_a_request_says_what_was_chosen_in_plain_words_first_and_names_the_engine_last(self):
         chosen = self.run_page(taken("requestParts") + """

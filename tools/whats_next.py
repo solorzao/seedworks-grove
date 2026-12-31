@@ -440,10 +440,10 @@ def _noes(slug, part, tickets, requests, since):
     """What the person has said no to in this part, and nothing after it: the same must not be put before them once more."""
     of = {r["id"]: r["part"] for r in requests}
     of.update({t["id"]: t["part"] or of.get(t["request_ref"], "") for t in tickets})
-    said = [((e.get("data") or {}).get("request") if e["type"] == "request.rejected" else e.get("ticket"), e.get("ts") or "")
+    said = [((e.get("data") or {}).get("request") if e["type"] == "request.rejected" else e.get("ticket"), e.get("ts") or "", (e.get("data") or {}).get("reason"))
             for e in studio_view.sound_events() if e.get("project") == slug
             and (e["type"] == "request.rejected" or e["type"] == "ticket.moved" and (e.get("data") or {}).get("given_up"))]
-    return sorted({one for one, ts in said if of.get(one) == part and ts > since})
+    return sorted({one + (' with the words "%s"' % _short(why, 200) if why and one.startswith("R-") else "") for one, ts, why in said if of.get(one) == part and ts > since})
 
 
 def _nothing_to_play(ticket, tickets, aside):

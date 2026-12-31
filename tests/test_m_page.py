@@ -282,7 +282,7 @@ class TestPageFile(unittest.TestCase):
     def test_a_decision_goes_through_its_guards(self):
         # No test here can run the page, so this one holds the lines a decision goes through (D8). Whoever
         # changes them looks at the page again, on a pretend studio.
-        buttons = re.findall(r'(\w+)\("[^"]*"(?: \+ \(clear \? " yes" : ""\))?, "([\w/]+)", "([^"]+)", \(\) => decide\("(\w+)"\)\)', self.page)
+        buttons = re.findall(r'(\w+)\("[^"]*"(?: \+ \(clear \? " yes" : ""\))?, "([\w/]+)", "([^"]+)", \(\) => decide\("(\w+)"(?:, note\.value)?\)\)', self.page)
         self.assertEqual(buttons, [
             ("writer", "gate/approve", "Approve", "approve"), ("writer", "gate/reject", "Reject", "reject"),
             ("writer", "gate/sure", "Yes, stop the game", "kill"),
@@ -291,7 +291,7 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('b.disabled = sending || (!live && "write" in b.dataset);', self.page)  # not while the server does not answer
         self.assertIn("const good = status === 200 && answer.ok, ", self.page)  # and only a yes of the server is a yes
         # Nothing that changed meanwhile: the page looks first, and the server again, by the `seen` it sent with what was read.
-        for about in ('"/api/gate", { project: slug, gate, decision, seen: w.seen,', '"/api/request", { project: slug, request: id, decision, seen: r.seen }'):
+        for about in ('"/api/gate", { project: slug, gate, decision, seen: w.seen,', '"/api/request", { project: slug, request: id, decision, reason, seen: r.seen }'):
             self.assertRegex(self.page, r"=> unchanged\(find, shown, .*\) && send\(" + re.escape(about))
         self.assertIn('const now = waits("gate", slug, gate); return now && gateStop(now).shows; }, shown = JSON.stringify(shows);', self.made("gateCard"))
         self.assertIn("shows: [w, known, ", self.made("gateStop"))  # w has its `seen`, which covers the brief and the parts too
@@ -1284,7 +1284,8 @@ class TestPageFile(unittest.TestCase):
         known = [re.compile(one) for one in re.findall(r"^  \[/(.+)/, \"", self.page.split("\nconst AFTER_YES = [\n")[1].split("\n];")[0], re.M)]
         tool = (PAGE.parents[2] / "tools" / "request.py").read_text(encoding="utf-8")
         for form, line in (('"%s: superseded by %s" %', "R-0001: superseded by R-0002"), ('"%s: blocked %s" %', "R-0001: blocked T-0007, T-0008"),
-                           ('"%s: %s was already %s" %', "R-0001: T-0006 was already done"), ('"%s: %s not blocked: %s" %', "R-0001: T-0006 not blocked: ticket.py refused the move")):
+                           ('"%s: %s was already %s" %', "R-0001: T-0006 was already done"), ('"%s: %s not blocked: %s" %', "R-0001: T-0006 not blocked: ticket.py refused the move"),
+                           ('"%s: what was said with it is the wish %s: %s" %', "R-0001: what was said with it is the wish W-0a1b2c: a smaller parrot")):
             self.assertIn(form, tool)
             self.assertTrue(any(one.search(line) for one in known), line)
 

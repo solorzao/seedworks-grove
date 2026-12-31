@@ -12,7 +12,7 @@ Principles: P1 Spec before code, P3 enforce don't ask, P6 humans decide.
   python tools/request.py check         --project-dir <game> [R-0001 [--fingerprint]]
   python tools/request.py refresh-facts --project-dir <game> R-0001
   python tools/request.py approve       --project-dir <game> R-0001 [--expect <fingerprint>]
-  python tools/request.py reject        --project-dir <game> R-0001 [--expect <fingerprint>]
+  python tools/request.py reject        --project-dir <game> R-0001 [--expect <fingerprint>] [--reason ' <why, or what instead>']
   python tools/request.py list          --project-dir <game>
   python tools/request.py tickets       --project-dir <game> R-0001   (run by approve; safe to repeat)
 
@@ -27,6 +27,9 @@ reach the log is said in one line; what was done counts all the same.
 Only the person says yes or no (P6). `approve` and `reject` refuse every agent that asks
 (`--as`, STUDIO_ROLE), and everybody inside Claude Code where the studio's guards do not run,
 because nobody can tell an agent from the person there (factory_common.not_the_person).
+
+`--reason` holds the person's own words with their no, and is never needed. They stand in the record (`reject_reason`) and in
+request.rejected, and they become a wish (tools/wish.py), so that the studio hears what they want instead.
 
 `approve` keeps what the person said yes to in the record, as `approved_content`. A request
 that says something else by now, or whose status was written by hand, is reported by C25, and
@@ -115,6 +118,7 @@ import project_facts  # noqa: E402
 import records  # noqa: E402
 import request_schema  # noqa: E402
 import ticket  # noqa: E402
+import wish  # noqa: E402
 
 LAST_NUMBER = 9999
 # Outcomes that one builder gets at once. In the trials a ticket took about 20 minutes, with 4 criteria as with 10: most of
@@ -788,9 +792,9 @@ def refresh_facts(project_dir, rid):
     return 0
 
 
-def reject(project_dir, rid, expect=None, answer=None):
+def reject(project_dir, rid, expect=None, answer=None, reason=None):
     """Return 0 when rejected, 1 when refused. Only a draft can be rejected. `expect`: the --expect above. answer: the question on
-    the dashboard in whose answer the person has given it up."""
+    the dashboard in whose answer the person has given it up. reason: what the person said with their no."""
     if _builder(project_dir, "reject %s" % (rid,)):
         return 1
     if _not_the_person(project_dir, rid, "The rejection", answer) or not _is_game(project_dir, writes=True):
@@ -804,13 +808,25 @@ def reject(project_dir, rid, expect=None, answer=None):
         refused = _not_as_read(project_dir, rid, req, expect, "rejected")
     if refused is not None:
         return refused
+    slug, reason = ticket.slug_of(project_dir), (reason or "").strip()
+    wrong = wish.problems_of(reason, about=rid) if reason else []
+    if wrong:
+        _stop("%s was not rejected: %s" % (rid, "; ".join(wrong)))
+        return 1
+    req.pop("reject_reason", None)  # whoever wrote the draft may have put one there, and only the person says why
     try:
-        _replace(path, records.request_bytes(dict(req, status="rejected")))
+        _replace(path, records.request_bytes(dict(req, status="rejected", **({"reject_reason": reason} if reason else {}))))
     except (OSError, ValueError, RecursionError) as e:
         _stop("%s was not rejected: cannot write the request: %s" % (rid, e))
         return 1
-    unlogged = _log("request.rejected", "%s rejected" % rid, project_dir, {"request": rid, **({"answer": answer} if answer else {})})
+    unlogged = _log("request.rejected", "%s rejected%s" % (rid, ": " + records.one_line(reason) if reason else ""), project_dir, {
+        "request": rid, **({"reason": reason} if reason else {}), **({"answer": answer} if answer else {})})
     sys.stdout.write("%s: rejected\n%s" % (rid, unlogged))
+    if reason:
+        try:
+            print("%s: what was said with it is the wish %s: %s" % (rid, wish.make(slug, reason, about=rid), _shown(reason)))
+        except (wish.Refused, records.Busy, OSError) as e:  # the no stands
+            print("%s: what was said with it stands in the request, but it did not become a wish: %s" % (rid, _shown(str(e))))
     return 0
 
 
@@ -940,7 +956,9 @@ def main(argv=None):
         if name in ("approve", "reject"):
             p.add_argument("--expect", metavar="FINGERPRINT", help="decide only when the record still says what was read")
         if name == "reject":
-            p.add_argument("--answer", metavar="Q-ID", help="the question on the dashboard in whose answer the person has given it up")
+            own = p.add_mutually_exclusive_group()  # what they said in an answer stands there
+            own.add_argument("--answer", metavar="Q-ID", help="the question on the dashboard in whose answer the person has given it up")
+            own.add_argument("--reason", help="the person's own words: why not, or what they want instead")
     a = ap.parse_args(argv)
     if a.cmd == "facts":
         return facts(a.project_dir)
@@ -957,7 +975,7 @@ def main(argv=None):
     if a.cmd == "list":
         return list_requests(a.project_dir)
     change = {"approve": approve, "reject": reject, "refresh-facts": refresh_facts, "tickets": make_tickets}[a.cmd]
-    more = {"approve": [getattr(a, "expect", None)], "reject": [getattr(a, "expect", None), getattr(a, "answer", None)]}.get(a.cmd, [])
+    more = {"approve": [getattr(a, "expect", None)], "reject": [getattr(a, k, None) for k in ("expect", "answer", "reason")]}.get(a.cmd, [])
     try:
         with ticket.request_held(a.project_dir, a.request):
             return change(a.project_dir, a.request, *more)
