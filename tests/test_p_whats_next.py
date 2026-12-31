@@ -106,7 +106,7 @@ class ListTests(NextBase):
         got = self.one("build")
         self.assertEqual({k: got[k] for k in ("key", "kind", "project", "title", "ids", "text")}, {
             "key": "build demo T-0001", "kind": "build", "project": "demo", "title": "Demo Game", "ids": ["T-0001"], "text": "Build the ticket Jump"})
-        self.assertRegex(got["how"], r"\AThe skill build with \S+ T-0001\nThe rest: run-studio, build\Z")
+        self.assertRegex(got["how"], r"\AThe skill build with (\S+|\"[^\"]+\") T-0001\nThe rest: run-studio, build\Z")
 
     def test_no_text_for_the_person_names_a_number_and_every_how_names_its_paragraph(self):
         self.slice()

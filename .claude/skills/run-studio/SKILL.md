@@ -22,7 +22,7 @@ An item is over when its work is committed, when agents are at work on it, or wh
 **Several at once.** Start agents in the background and take the next item meanwhile; never wait idly for one. Tickets that do not touch the same files are built side by side, as `/build` says ("Which tickets"). When an agent ends, go on with its ticket before you take anything new.
 
 ## The items
-**save**: a click has decided something, and no commit holds it. `git status --short` shows what changed. Commit it: `git add log/events.jsonl <the files it is about>`, then `git commit -m "What the person decided on the dashboard"`. Leave out what you cannot explain.
+**save**: a click has decided something, and no commit holds it. `git status --short` shows what changed. Commit it: `git add log/events.jsonl <the files it is about>`, then `git commit -m "What the person decided on the dashboard"`.
 
 **answered**: `python tools/question.py show <Q-id>` gives the answer and what to do with it. In this order:
 1. Fields that belong into the person's pages: `python tools/question.py write <Q-id>`. Never write there by hand, a hook stops it.
@@ -53,7 +53,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **sort**: the `tech-lead` agent goes through all of them, moves them to `ready`, and you commit ("What you commit"). When the spec has to change for one: a question that shows the old and the new sentence, about that ticket. It is written in after the yes.
 
-**blocked**: `git log -1 --grep "^<slug>: T-0001 is blocked"` says what is in the way. When it is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as one choice. After the answer: "A ticket in `blocked` goes on" in `/build`, or `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up --answer <Q-id>`. The copy of a ticket that was given up stays where it is, whatever `/build` says. Never `python tools/worktree.py remove --project-dir <game> T-0001 --force`: Claude Code asks for that in this window, and the run stands still. After "not now" only close the question: the list is quiet about the ticket until something is new.
+**blocked**: `git log -1 --grep "^<slug>: T-0001 is blocked"` says what is in the way. When it is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as one choice. After the answer: "A ticket in `blocked` goes on" in `/build`, or `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up --answer <Q-id>`. The copy of a ticket that was given up stays where it is, whatever `/build` says: for `worktree.py remove` with `--force` Claude Code asks in this window, and the run stands still. After "not now" only close the question: the list is quiet about the ticket until something is new.
 
 **request**: the `refine-request` skill, on from where the draft stands. Its interview is one question, and only what their words, their pages and the facts leave open. When `python tools/request.py check --project-dir <game> R-0001` says that it is ready, commit the draft: the page shows it and takes the yes. When it cannot be done as they want it: a question about it, with giving it up as one choice.
 
@@ -81,8 +81,8 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 Nobody reads this conversation. Write the question into `drafts/<name>.json` and run `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. The beginning of `tools/question.py` says what may stand in it, and `.claude/skills/run-studio/examples.md` holds three whole ones: read both before your first question.
 - As few as possible. What is not theirs ("What stays theirs") you decide, and say it in one sentence where they read it.
 - No question beside a card that is there: a request, the plan and the pick of an experiment and a gate have their own, with yes and no.
-- It stands on its own, for they have forgotten everything: which game, how far it is, what this is about and what hangs on it. Plain words; what an id stands for, and not the id.
-- One thing at a time, but all that belongs to it in one form. "One question per message" in the other skills does not hold here.
+- It stands on its own, for they have forgotten everything: which game, how far it is, what this is about, what hangs on it. Plain words, and no ids.
+- All that belongs to one thing in one form. "One question per message" in the other skills does not hold here.
 - Choices, each with what it means for the game (`means`), a suggestion wherever there is one (`suggest`, and why in the text), and room for their own words (`words`: "may").
 - `into` for what belongs into the person's pages, one field for a heading. The label of the choice and their words go there as they stand, so such a label is a sentence for that page, made of what they have said.
 - `then` is for a conversation that knows nothing: what to do for each answer, with the commands, and what is committed.

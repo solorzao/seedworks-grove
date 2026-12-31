@@ -13,6 +13,7 @@ import unittest
 import unittest.mock
 from unittest import mock
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -594,7 +595,7 @@ class TestWhatThePageGets(TellBase):
         look.write_bytes(b"\x89PNG picture")
         status, headers, raw = self.ask("GET", "/api/picture?project=demo")
         self.assertEqual((status, headers["Content-Type"], raw), (200, "image/png", b"\x89PNG picture"))
-        for query in ("", "?project=", "?project=other", "?project=../demo", "?project=%s" % self.game, "?project=demo%00",
+        for query in ("", "?project=", "?project=other", "?project=../demo", "?project=%s" % quote(str(self.game)), "?project=demo%00",
                       "?project=demo/../demo"):
             self.assertEqual(self.ask("GET", "/api/picture" + query)[0], 404, query)
         self.assertEqual(self.ask("GET", "/api/picture?project=demo", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)

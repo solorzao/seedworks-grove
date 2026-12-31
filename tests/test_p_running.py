@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import unittest
 from unittest import mock
@@ -120,6 +121,41 @@ class RunTests(Case):
         with mock.patch.object(running.records, "locked", late):
             self.assertIn("another conversation", running.begin())
         self.assertEqual(running.read()["session"], OTHER)
+
+    def test_a_program_that_holds_the_file_for_a_while_loses_no_note(self):
+        """On Windows one that looks for viruses can hold it longer than records waits. A rest that nobody noted would never hear its bell."""
+        def held(where, name, times):
+            """The system refuses it so many times, as it does while another program has the file open."""
+            real, left = getattr(where, name), iter(range(times))
+
+            def action(*args, **kw):
+                if next(left, None) is not None:
+                    raise PermissionError(13, "The process cannot access the file because it is being used by another process")
+                return real(*args, **kw)
+            return mock.patch.object(where, name, action)
+        self.begin()
+        path = type(self.file)
+        with mock.patch.object(time, "sleep"), mock.patch.object(running, "HELD", 60):
+            for where, name in ((running.records.os, "replace"), (path, "read_bytes")):
+                with self.subTest(name), held(where, name, 10):  # records gives up after seven
+                    self.assertTrue(running.note(only=RUN, state=running.RESTING, why=name))
+                self.assertEqual((running.read()["state"], running.read()["why"]), ("resting", name))
+        with mock.patch.object(time, "sleep"), mock.patch.object(running, "HELD", 0), held(path, "read_bytes", 99), \
+                self.assertRaises(PermissionError):
+            running._change(lambda run: dict(run, before=[]))  # it is no file with nothing in it, that could be written over
+        self.assertEqual(running.read()["session"], RUN)
+
+    @unittest.skipUnless(os.name == "nt", "only Windows keeps others from a file that is open")
+    def test_a_file_that_is_open_elsewhere_is_waited_for(self):
+        self.begin()
+        for call, want in ((lambda: running.note(only=RUN, state=running.RESTING), "resting"),
+                           (lambda: running.note(only=RUN, state=running.FAILED), "failed")):
+            fh = open(self.file, "rb")
+            timer = threading.Timer(0.8, fh.close)
+            timer.start()
+            self.assertTrue(call())
+            timer.join()
+            self.assertEqual(running.read()["state"], want)
 
     def test_another_one_may_begin_when_the_first_is_gone_or_the_person_ends_it_in_a_terminal(self):
         self.begin()
