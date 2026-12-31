@@ -36,6 +36,7 @@ import datetime
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -45,6 +46,7 @@ import records  # noqa: E402
 WORKING, RESTING, ASKING, FAILED, ENDED = "working", "resting", "asking", "failed", "ended"
 SIGN = 60           # seconds without a sign after which a bell that waited is gone
 SILENT = 30 * 60    # seconds without a sign after which a conversation at work counts as gone
+HELD = 2.0 if os.name == "nt" else 0.0  # seconds that another program, such as one that looks for viruses, may hold run.json there
 MOST_RINGS = 4      # times in a row that the bell rings for the same things. After that they have to change first
 
 
@@ -62,12 +64,15 @@ def session():
     return os.environ.get("CLAUDE_CODE_SESSION_ID") or ""
 
 
-def read():
-    """What run.json says, {} when there is none that can be read. Never raises. A computer that lost its power can leave an empty one."""
+def read(to_change=False):
+    """What run.json says, {} when there is none that can be read. Never raises. A computer that lost its power can leave an empty one.
+    to_change: raises OSError when it is there and is held by another program, for then nobody knows what would be written over."""
     try:
-        value = records.read_json(run_file())[0]
+        value, _, wrong = records.read_json(run_file())
     except Exception:  # noqa: BLE001  (a hook asks too, and must not end over it)
-        value = None
+        value = wrong = None
+    if to_change and isinstance(wrong, OSError) and not isinstance(wrong, FileNotFoundError):
+        raise wrong
     return value if isinstance(value, dict) and isinstance(value.get("session"), str) and value["session"] else {}
 
 
@@ -81,14 +86,21 @@ def age(ts):
 
 
 def _change(how):
-    """Write what how(what run.json says) gives, and return it; {} when it gives nothing, and then nothing is written. Raises OSError."""
-    file = run_file()
-    file.parent.mkdir(parents=True, exist_ok=True)
-    with records.locked(file):
-        now = how(read())
-        if now:
-            records.write_atomic(file, (json.dumps(now, indent=1, ensure_ascii=False) + "\n").encode("utf-8", "backslashreplace"), own_temp=True)
-        return now or {}
+    """Write what how(what run.json says) gives, and return it; {} when it gives nothing, and then nothing is written. Raises OSError.
+    What a hook cannot note is lost: a run whose rest nobody noted would never hear its bell. So this is patient (HELD)."""
+    file, ends = run_file(), time.monotonic() + HELD
+    while True:
+        try:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            with records.locked(file):
+                now = how(read(to_change=True))
+                if now:
+                    records.write_atomic(file, (json.dumps(now, indent=1, ensure_ascii=False) + "\n").encode("utf-8", "backslashreplace"), own_temp=True)
+                return now or {}
+        except OSError:
+            if time.monotonic() >= ends:
+                raise
+            time.sleep(0.1)
 
 
 def note(only=None, **changes):
@@ -178,7 +190,7 @@ def status():
 def paused():
     """Since when the person wants nothing new begun, "" when they do not."""
     try:
-        return (home() / "paused").read_text(encoding="utf-8").strip() or fc._now()
+        return records.read_text(home() / "paused").strip() or fc._now()
     except (OSError, ValueError):
         return ""
 

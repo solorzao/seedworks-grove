@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -236,6 +237,14 @@ class PagesTests(TalkBase):
                 self.assertIn("only the conversation", self.refused(question.write, qid))
         self.assertEqual(self.concept.read_bytes(), before)
 
+    def test_the_page_is_named_as_a_command_takes_it(self):
+        """The conversation commits it next, and a path with \\ in it is none in a Bash of Windows'."""
+        game = self.root / "games" / "J\u00f6rgs frog"
+        shutil.copytree(self.game, game)
+        (self.root / "studio.json").write_text(json.dumps({"projects": [{"slug": "demo", "path": "games/J\u00f6rgs frog"}]}), encoding="utf-8")
+        qid = self.told(("hook", "docs/concept.md#Hook", "A frog."))
+        self.assertEqual(self.cli(question, "write", qid), (0, '"games/J\u00f6rgs frog/docs/concept.md": written\n'))
+
     def test_a_write_that_fails_leaves_the_page_whole(self):
         qid, before = self.told(("hook", "docs/concept.md#Hook", "A frog.")), self.concept.read_bytes()
         with mock.patch.object(records.os, "replace", side_effect=OSError("the disk is full")):
@@ -258,8 +267,8 @@ class AskAndAnswerTests(TalkBase):
         self.assertEqual((code, file.exists()), (0, False), said)
         self.assertIn("question.py write " + qid, said)
         self.assertIn("On yes: build.", said)
-        self.assertEqual(self.cli(question, "write", qid), (0, "%s: written\n" % self.concept))
-        self.assertEqual(self.cli(question, "write", qid), (0, "%s: holds it already\n" % self.concept))
+        self.assertEqual(self.cli(question, "write", qid), (0, "%s: written\n" % fc.typed(self.concept)))
+        self.assertEqual(self.cli(question, "write", qid), (0, "%s: holds it already\n" % fc.typed(self.concept)))
         self.assertEqual(self.cli(question, "close", qid, "--outcome", "It is built.")[0], 0)
         self.assertEqual(self.cli(question, "list"), (0, "No question is open.\n"))
         self.assertIn("It is built.", self.cli(question, "show", qid)[1])

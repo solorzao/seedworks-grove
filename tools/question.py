@@ -686,7 +686,7 @@ def main(argv=None):
             _take_away(args.file)
             print(tell(everything()[args.question]))
         elif args.cmd == "write":
-            print("\n".join("%s: %s" % (file, "written" if new else "holds it already") for file, new in write(args.question))
+            print("\n".join("%s: %s" % (fc.typed(file, fc.studio_root()), "written" if new else "holds it already") for file, new in write(args.question))
                   or "The person left all of these fields empty, so nothing was written.")
         elif args.cmd == "close":
             close(args.question, args.outcome)
