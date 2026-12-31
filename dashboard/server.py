@@ -50,6 +50,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -78,6 +79,7 @@ REQUEST_DECISIONS = ("approve", "reject")
 EXPERIMENT_DECISIONS = ("approve", "decide", "abandon")
 VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/" + experiment_schema.VARIANT_ID.pattern)
 TOOL_WAIT = 60  # seconds an answer waits for a tool. The page waits 75
+MAX_ANSWER = question.MOST_FIELDS * MAX_BODY  # the same for each field of a question
 _deciding = threading.Lock()  # one request or experiment is decided at a time
 _at_work = None  # what the tool was started with that `_deciding` is held for
 _refused_late = {}  # the same of a tool that refused after its answer was given -> what it said, for the next click
@@ -170,6 +172,7 @@ def _decide(*args):
     that, the same click once more brings what it said.
     """
     global _at_work
+    ends = time.monotonic() + TOOL_WAIT  # for its turn and for the tool together: the page waits no longer than that
     if not _deciding.acquire(timeout=TOOL_WAIT):
         if _at_work == args:
             return 504, {"error": NOT_FINISHED}
@@ -177,14 +180,15 @@ def _decide(*args):
     proc = None
     try:
         if args in _refused_late:
-            return _refused_late.pop(args)
+            code, answer = _refused_late.pop(args)  # the studio may have put it right since
+            return code, {k: v + LATE if k in ("reason", "error") else v for k, v in answer.items()}
         _at_work = args
         try:
             proc = _start(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         except OSError as e:
             return 500, {"error": "tools/%s could not be started: %s" % (args[0], e)}
         try:
-            said = proc.communicate(timeout=TOOL_WAIT)
+            said = proc.communicate(timeout=max(0, ends - time.monotonic()))
         except subprocess.TimeoutExpired:
             return 504, {"error": NOT_FINISHED}
         return _what_it_said(proc, args[0], *said)
@@ -196,8 +200,9 @@ def _decide(*args):
 
 
 NOT_FINISHED = "the tool has not finished, so it is not known whether anything changed"
-STILL_ASKED = ("The game is being asked about its values first, and that takes longer than usual. Your click counts as soon as it is done. "
-               "If this still waits for you in a few minutes, send the same once more, and you hear what became of it.")
+LATE = " That is what became of your click before this one. To try it again, send it once more."
+STILL_ASKED = ("This takes longer than usual, most often because the game is being asked about its values first. "
+               "It goes on by itself. If this still waits for you in a few minutes, send the same once more, and you hear what became of it.")
 
 
 def decide_request(game_dir, rid, decision, seen):
@@ -221,6 +226,7 @@ def decide_experiment(game_dir, eid, decision, choice, reason, seen):
 NO_SCREEN = "This computer has no screen that could show the game. Play it on a computer of your own."
 ONE_WINDOW = "The game is open already, or is just being opened. Close its window first, then open the next one."
 OPENED = "Opening the window."  # godot_run.play says this when the game is ready, and the next one when it is over
+NOT_PLAYING = re.compile(r"tuning: .*?\(not playing\): ")  # a game that cannot use its values shows a dark window with the reason
 WAS_OPEN = re.compile(r"The game was open for ([0-9.]+) seconds\.")
 
 
@@ -271,7 +277,7 @@ def play(project, game_dir, variant):
 
 def playing():
     """How the window stands that was opened last, for the page, or None. It has "failed" when nobody can have played: the game
-    never came as far as its window, or was gone again at once."""
+    never came as far as its window, was gone again at once, or did not play the values that it was opened for."""
     window = _window
     if window is None:
         return None
@@ -281,9 +287,11 @@ def playing():
     except OSError:
         lines = []
     opened = any(line.startswith(OPENED) for line in lines)
+    dark = ["PROBLEM: " + line[len("tuning: "):] for line in lines if NOT_PLAYING.match(line)]
     if until:
-        opened = opened and not any(float(was[1]) < godot_run.SHORT for was in map(WAS_OPEN.fullmatch, lines) if was)
-    said = [line[:600] for line in lines if line.startswith("PROBLEM")][:20]
+        opened = opened and not dark and not any(float(was[1]) < godot_run.SHORT for was in map(WAS_OPEN.fullmatch, lines) if was)
+        opened = opened and (not window["variant"] or any(line.startswith("tuning: %s " % window["variant"]) for line in lines))
+    said = [line[:600] for line in dark[:1] + lines if line.startswith("PROBLEM")][:20]
     if until and not opened and not said:
         said = ["PROBLEM: the game could not be started: %s" % (lines or ["no message"])[-1][:600]]
     return {"project": window["project"], "variant": window["variant"],
@@ -464,7 +472,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self._drain_body()
             return self._json(400, {"error": "bad content-length"})
-        if length <= 0 or length > MAX_BODY:
+        if length <= 0 or length > (MAX_ANSWER if route == self._answer else MAX_BODY):
             self._drain_body()
             return self._json(400, {"error": "bad body size"})
         raw = self.rfile.read(length)
