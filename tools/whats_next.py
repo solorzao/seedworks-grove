@@ -531,7 +531,7 @@ def _times_in(slug, tid, stage):
 
 def _tried(slug, tid):
     """When the stand-ins played the rules of this sketch last, "" when they never did. After a change of the rules they play again."""
-    return max((e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug and e.get("ticket") == tid and e.get("type") == "sketch.tried"), default="")
+    return max((e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug and e.get("ticket") == tid and e.get("type") == "ticket.tried"), default="")
 
 
 def _sketch(slug, place, t):

@@ -400,7 +400,7 @@ class SketchTests(PagesBase):
     def test_the_plan_is_written_while_the_sketch_is_drawn_and_shown_when_it_can_be_played(self):
         self.told()
         self.moved("building")
-        self.emit("sketch.tried", ticket="T-0001", actor="builder")
+        self.emit("ticket.tried", ticket="T-0001", actor="builder")
         self.assertNotIn("plan demo plan", self.now(), "they have not said yet whether the game goes on")
         self.mark("concept")
         self.gate("concept", "approve")
@@ -421,7 +421,7 @@ class SketchTests(PagesBase):
             how = self.one("plan")["how"]
             self.assertIn('and "play": "sketch"', how)
             self.assertNotIn("newer than the plan", how, "the tech lead has read the rules as they are")
-            self.emit("sketch.tried", ticket="T-0001", actor="builder")
+            self.emit("ticket.tried", ticket="T-0001", actor="builder")
             self.assertIn("newer than the plan", self.one("plan")["how"], "its rules were changed after that")
 
     def test_one_that_was_cut_off_goes_on_and_is_no_work_on_the_game(self):

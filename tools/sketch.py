@@ -17,7 +17,7 @@ was begun: then the game itself is there to be played.
 changed it builds nothing. The stand-ins are the game's own, Assets/Sim/StandIn.cs, one class with three hands: 0 clumsy, 1 fair, 2 good. More
 points are better. Each plays 20 rounds, and a round that goes on for five minutes of the game has no end. The first round of the fair one that
 ended lies in .studio/round.json of the copy afterwards, with the moments after it and what begins the next, for `godot_run.py picture --tape`.
-When all went well it says so in the log (sketch.tried): the rules stand then, and the plan can be begun from them while the sketch is drawn.
+When all went well it says so in the log (ticket.tried): the rules stand then, and the plan can be begun from them while the sketch is drawn.
 Exit 1 when the rules do not build, stop with an error or give no such round. What is odd about the numbers is said, and stops nothing.
 
 `of(game_dir)` is the sketch of a game, the newest ticket of this kind in stage `done` whose copy is there:
@@ -228,7 +228,7 @@ def try_out(game_dir):
     if "again no" in ran.out.splitlines():
         print("LOOK AT THIS: after the end no new round begins, neither by the key of the stand-in nor by the command `again`.")
     if tid:  # the plan can be begun now, while the sketch is still being drawn: whats_next.py goes by this
-        fc.emit("sketch.tried", "%s: its rules stand, and three stand-ins have played them" % tid, project=slug, actor=fc.current_role(), ticket=tid, control="C16")
+        fc.emit("ticket.tried", "%s: its rules stand, and three stand-ins have played them" % tid, project=slug, actor=fc.current_role(), ticket=tid, control="C16")
     print("A round of the fair one is recorded: %s\nNext, look at it:  python tools/godot_run.py picture %s --tape %s" % tuple(map(fc.typed, (tape, game, tape))))
     return 0
 

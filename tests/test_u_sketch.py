@@ -278,7 +278,7 @@ class NumberTests(unittest.TestCase):
 @unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")
 class TryTests(Base):
     def tried(self):
-        return [(e["project"], e["ticket"]) for e in studio_events.read_events() if e["type"] == "sketch.tried"]
+        return [(e["project"], e["ticket"]) for e in studio_events.read_events() if e["type"] == "ticket.tried"]
 
     def test_the_stand_ins_play_a_round_is_recorded_and_what_is_wrong_is_said(self):
         """One test, for the build takes seconds."""
