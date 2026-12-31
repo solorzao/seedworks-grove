@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from studio_case import GODOT  # noqa: E402
 from test_t_drafts import DraftsBase, svg  # noqa: E402
 import drafts  # noqa: E402
+import factory_common  # noqa: E402
 import godot_run  # noqa: E402
 
 
@@ -60,7 +61,7 @@ class ShowTests(DraftsBase):
 
     def test_a_game_from_before_is_told_what_it_lacks_to_draw_them(self):
         self.draw("a")
-        self.assertIn("python tools/new_game.py art %s" % self.game, self.show()[1])
+        self.assertIn("python tools/new_game.py art %s" % factory_common.typed(self.game), self.show()[1])
         with mock.patch.dict(os.environ, {"STUDIO_ROLE": "designer"}):  # not its to do
             self.assertNotIn("new_game.py", self.show()[1])
         (self.game / "Assets" / "Game").mkdir(parents=True)
