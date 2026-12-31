@@ -50,6 +50,9 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(set(re.findall(r"https?://[^\s\"'<>)]+", self.page)), {"http://www.w3.org/2000/svg"})
         for word in ("@import", "url(", "<iframe", "<script src", "<img"):
             self.assertNotIn(word, self.page)
+        # One picture: how a game looks, from this server. What the server says stands in the address only as a value
+        self.assertEqual(self.page.count('"img"'), 1)
+        self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture)'])
 
     def test_it_speaks_of_godot(self):
         self.assertNotIn("unity", self.page.lower())
@@ -272,8 +275,9 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('if ((first || e.relatedTarget) && !note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); first = false; });', card)
         self.assertEqual(card.count("let first = true;"), 1)
 
-    def test_it_asks_only_the_three_routes(self):
-        self.assertEqual(set(re.findall(r"/api/\w+", self.page)), {"/api/studio", "/api/gate", "/api/request"})
+    def test_it_asks_only_these_routes(self):
+        self.assertEqual(set(re.findall(r"/api/\w+", self.page)), {"/api/studio", "/api/gate", "/api/request",
+                                                                   "/api/wish", "/api/run", "/api/play", "/api/picture"})
 
     def test_a_decision_goes_through_its_guards(self):
         # No test here can run the page, so this one holds the lines a decision goes through (D8). Whoever
@@ -406,9 +410,9 @@ class TestPageFile(unittest.TestCase):
 
     def test_it_says_whether_a_click_counted(self):
         send = self.page.split("\nasync function send(")[1].split("\n}\n")[0]
-        self.assertIn('status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (where === onCard ? '
+        self.assertIn('status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (lost || (where === onCard ? '
                       '"If it still waits for you when the page is connected again, it did not: decide once more." : '
-                      '"Close this, and look at the request again when the page is connected.")', send)  # a panel stays as it is, and would wait for ever
+                      '"Close this, and look at the request again when the page is connected."))', send)  # a panel stays as it is, and would wait for ever
         self.assertIn('status >= 500 ? "That did not work. " + (where === onCard ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. '
                       'If it says the same again, show this to Claude Code: " : "This was refused: "', send)
         self.assertIn("const unsure = where === onCard && (status === 0 || status === 200 || status >= 500);", send)  # only the card goes when the record has the decision after all
@@ -1343,7 +1347,7 @@ class TestPageFile(unittest.TestCase):
 
     def test_every_section_has_its_place_and_is_drawn(self):
         drawn = re.findall(r'^section\("(\w+)"', self.page, re.M)
-        self.assertEqual(sorted(drawn), sorted(["hello", "games", "title", "next", "waiting", "news", "stages", "map", "work",
+        self.assertEqual(sorted(drawn), sorted(["hello", "playing", "ahead", "tell", "games", "title", "next", "waiting", "news", "stages", "map", "work",
                                                 "requests", "experiments", "health", "activity"]))
         for place in drawn:
             self.assertEqual(len(re.findall(r'<(?:section|div|nav)[^>]* id="%s"' % place, self.page)), 1, place)

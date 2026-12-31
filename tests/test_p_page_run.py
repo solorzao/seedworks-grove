@@ -1,0 +1,230 @@
+"""The page while the studio works by itself: what it says of the run, and what it sends (C16, C19).
+The page's own script runs here in node, with a stand-in for the browser, on what tools/studio_view.py says of a pretend studio.
+"""
+import json
+import re
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+PAGE = REPO / "dashboard" / "static" / "index.html"
+sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(REPO / "tests"))
+
+from test_m_studio_view import ViewBase  # noqa: E402
+import studio_view  # noqa: E402
+import wish  # noqa: E402
+
+BROWSER = """
+const any = new Proxy(function () {}, { get: (_, k) => k === Symbol.toPrimitive ? () => "" : k === Symbol.iterator ? [][Symbol.iterator] : any, set: () => true, apply: () => any, construct: () => any });
+for (const name of ["document", "window", "history", "location", "ResizeObserver", "addEventListener", "matchMedia", "CSS", "XMLSerializer", "scrollBy"]) globalThis[name] = any;
+globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } };
+globalThis.fetch = () => new Promise(() => {});
+"""
+PRETEND = """
+el = (tag, cls, ...kids) => {
+  const node = { tag, cls, kids: kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== ""), dataset: {}, on: {}, childNodes: [], classList: any, value: "",
+    addEventListener(kind, does) { this.on[kind] = does; }, setAttribute() {}, append(...more) { this.kids.push(...more); }, replaceChildren(...now) { this.kids = now; },
+    querySelector() { return this; }, get textContent() { return this.kids.map((k) => k.textContent ?? k).join(""); } };
+  return node;
+};
+shape = () => ({ textContent: "" });
+const said = (s) => asText([s].flat(Infinity)), sent = [], drawn = (id) => { const s = sections.find((x) => x.id === id), d = s.pick(); return d && s.draw(d).flat(Infinity).filter(Boolean); };
+const find = (nodes, key) => { for (const n of nodes) { if (n.dataset && n.dataset.key === key) return n; const deep = n.kids && find(n.kids, key); if (deep) return deep; } return null; };
+send = (route, body, how) => { sent.push([route, body]); if (how.done) how.done({ ok: true }); };
+render = redraw = focusOn = intoView = () => false;
+clearTimeout(timer);
+"""
+RUN = {"state": "working", "since": "2026-12-31T08:00:00.000Z", "at": "2026-12-31T09:00:00.000Z", "why": "", "paused": "", "stuck": False}
+NEXT = [{"key": "build demo T-0001", "kind": "build", "project": "demo", "title": "Demo", "ids": ["T-0001"], "text": "The ticket T-0001 (Jump) is ready to be built."}]
+AGENT = {"role": "builder", "project": "demo", "ticket": "", "agent_type": "", "since": "2026-12-31T08:00:00.000Z", "last": "2026-12-31T08:59:00.000Z", "quiet": False}
+GATE = {"kind": "gate", "game": "demo", "title": "Demo", "id": "slice", "text": "", "ts": "", "seen": "x"}
+
+
+class PageCase(ViewBase):
+    def setUp(self):
+        super().setUp()
+        self.page = PAGE.read_text(encoding="utf-8")
+        self.script = self.page.split("\n<script>\n")[1].split("\n</script>\n")[0]
+        self.mine = self.script.split("/* ==== the studio by itself ==== */")[1].split("\nfunction standing()")[0]
+
+    def studio(self, run=None, **more):
+        view = json.loads(json.dumps(studio_view.build()))
+        view.update(next=NEXT, wishes=[], playing=None, screen=True, working=[], waiting=[], **{} if run is None else {"run": dict(RUN, **run)})
+        view.update(more)
+        for g in view["games"]:
+            g["going_on"], g["unsure"] = more.get("going_on", ""), more.get("unsure", False)
+        return view
+
+    def ask(self, studios, code):
+        """What the code gives back for each studio."""
+        if not shutil.which("node"):
+            self.skipTest("node is not installed")
+        script = "\n".join([BROWSER, self.script, "{", PRETEND, "const out = [];", "for (const s of %s) { studio = s; live = true; choose(); selected = s.games.length ? s.games[0].slug : null; out.push((() => { %s })()); }"
+                            % (json.dumps(studios), code), "console.log(JSON.stringify(out)); process.exit(0); }"])
+        done = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+        return json.loads(done.stdout)
+
+
+class TestTheSky(PageCase):
+    SKY = "const { head, line } = standing(); return [said([head]), said([line]), said([skyDo()])];"
+
+    def test_it_says_how_the_studio_stands_in_every_state(self):
+        cases = [
+            (dict(state="working"), dict(working=[AGENT]), "The studio is at work", "A builder is at work on "),
+            (dict(state="working"), {}, "The studio is at work", "First on its list: The ticket T-0001 (Jump) is ready to be built."),
+            (dict(state="resting"), dict(waiting=[GATE], next=[]), "1 thing waits for you", "The studio rests until you have answered."),
+            (dict(state="resting"), dict(next=[]), "Nothing to do for now", "The studio has done all that it can, and rests."),
+            (dict(state="working", paused="2026-12-31T08:30:00.000Z"), dict(next=[]), "You hold the studio", "nothing new begins until you let it go on."),
+            (dict(state="asking", why="May it use the shell?"), {}, "Claude Code asks you something", "May it use the shell?"),
+            (dict(state="failed", why="the limit is reached"), {}, "The studio has stopped", "the limit is reached. Look into Claude Code."),
+            (dict(state="silent"), {}, "Nothing is heard of the studio", "Look into Claude Code."),
+            (dict(state="resting", stuck=True), {}, "The studio does not get on", "The ticket T-0001 (Jump) is ready to be built."),
+        ]
+        got = self.ask([self.studio(run, **more) for run, more, _, _ in cases], self.SKY)
+        for (run, _, head, line), (is_head, is_line, below) in zip(cases, got):
+            with self.subTest(run=run):
+                self.assertEqual(is_head, head)
+                self.assertIn(line, is_line)
+                self.assertEqual("/run-studio" in below, run["state"] in ("failed", "silent"))
+
+    def test_what_stands_still_is_said_before_what_waits_and_both_are_said(self):
+        runs = [dict(state="asking"), dict(state="failed"), dict(state="silent"), dict(state="resting", stuck=True), dict(state="resting", paused="2026-12-31T08:30:00.000Z")]
+        for head, line, _ in self.ask([self.studio(run, waiting=[GATE, GATE]) for run in runs], self.SKY):
+            self.assertNotIn("wait for you", head)
+            self.assertIn("2 things wait for you below.", line)
+
+    def test_a_damaged_file_does_not_hide_how_the_studio_stands(self):
+        for more in ({"unsure": True}, {}):
+            self.assertIn("A builder is at work on ", self.ask([self.studio(dict(state="working"), working=[AGENT], **more)], self.SKY)[0][1])
+
+    def test_nobody_is_said_to_work_when_nobody_does(self):
+        """The log still knew a last step of the game's tickets, and the studio had stopped long ago."""
+        for state in ("resting", "asking", "failed", "silent"):
+            for words in self.ask([self.studio(dict(state=state), going_on=RUN["at"])], self.SKY)[0] + self.ask([self.studio(dict(state=state), going_on=RUN["at"])], "return hint(studio.games[0]).more;"):
+                self.assertNotIn("at work", words, state)
+
+    def test_without_a_run_all_is_as_it_was_and_the_way_to_begin_is_said_once(self):
+        plain, none, ended = self.ask([self.studio(), self.studio(dict(state="none")), self.studio(dict(state="ended"))], self.SKY)
+        self.assertEqual((plain[:2], plain[2]), (none[:2], ""))  # a server from before this page knows of no run
+        self.assertEqual(none, ended)
+        self.assertIn("/run-studio", none[2])
+        self.assertEqual(self.page.count("/run-studio"), 1)
+        self.assertEqual(self.ask([self.studio(dict(state="none"))], "return drawn('ahead');"), [None])
+
+
+class TestWhatItSends(PageCase):
+    def test_the_first_few_of_what_comes_next_and_a_button_to_hold_it(self):
+        many = [dict(NEXT[0], text="Step %d." % n) for n in range(5)]
+        code = "const all = drawn('ahead'), b = find(all, 'run/hold'); b.on.click({ detail: 0 }); return [said(all), sent.pop()];"
+        going, held, over = self.ask([self.studio(dict(state="working"), next=many), self.studio(dict(state="resting", paused=RUN["at"]), next=[]),
+                                      self.studio(dict(state="ended", paused=RUN["at"]), next=[])], code)
+        self.assertIn("Step 2.", going[0])
+        self.assertNotIn("Step 3.", going[0])
+        self.assertIn("And 2 more.", going[0])
+        self.assertIn("Then it finishes what it has begun, and begins nothing new.", going[0])
+        self.assertEqual(going[1], ["/api/run", {"do": "pause"}])
+        for words, sent in (held, over):  # also when no run is on: else nobody could let it go on
+            self.assertIn("Let it go on", words)
+            self.assertEqual(sent, ["/api/run", {"do": "go-on"}])
+
+    def test_a_wish_is_for_the_game_or_for_the_studio_and_only_with_words(self):
+        code = """const go = () => find(drawn('tell'), 'tell/send').on.click({ detail: 0 }), of = [];
+          go(); of.push(sent.length); tellBox.area.value = " Louder. "; go(); of.push(sent.pop(), tellBox.area.value);
+          toStudio = true; tellBox.area.value = "Hello"; go(); return [...of, sent.pop()];"""
+        empty, game, box, studio = self.ask([self.studio(dict(state="working"))], code)[0]
+        self.assertEqual((empty, box), (0, ""))
+        self.assertEqual(game, ["/api/wish", {"project": studio_view.build()["games"][0]["slug"], "kind": "wish", "title": "", "about": "", "text": "Louder."}])
+        self.assertEqual(studio[1]["project"], "studio")
+        for body in (game[1], studio[1]):
+            self.assertEqual(wish.problems_of(body["text"], body["kind"], body["title"], body["about"]), [])
+
+    def test_what_was_sent_stands_there_with_what_became_of_it(self):
+        one = {"id": "W-000001", "project": "studio", "kind": "wish", "text": "Louder <b>x</b>", "title": "", "about": "", "state": "waits", "made": RUN["at"], "answer": "", "taken": ""}
+        taken = dict(one, id="W-000002", state="taken", answer="It is louder now.")
+        runs = [dict(state="working"), dict(state="working", paused=RUN["at"]), dict(state="none")]
+        got = [words for words, in self.ask([self.studio(run, wishes=[one, taken]) for run in runs], "return [said(drawn('tell'))];")]
+        for words in got:
+            self.assertIn("Louder <b>x</b>", words)
+            self.assertIn("It is louder now.", words)
+        self.assertEqual(["comes to it by itself" in words for words in got], [True, False, False])
+
+    def test_words_that_were_typed_are_kept_until_they_are_sent(self):
+        code = """tellBox = typing("tell", "x"); tellBox.area.value = "Half a thought"; tellBox.area.on.input();
+          drafts = {}; readNotes(); const again = typing("tell", "x").area.value; tellBox.sent(); drafts = {}; readNotes(); return [again, typing("tell", "x").area.value];"""
+        self.assertEqual(self.ask([self.studio(dict(state="working"))], code), [["Half a thought", ""]])
+
+    def test_a_new_game_is_told_on_the_page_while_the_studio_works_by_itself(self):
+        code = """let body; openPanel = (from, title, under, ...rest) => { body = rest; }; commandPanel("new-game", null);
+          const key = "wish/new-game/Start a new game", named = find(body, key + "/name"), box = find(body, key);
+          if (box) { box.value = "A snail climbs."; find(body, "wish/send").on.click({ detail: 0 }); named.value = "Snail"; find(body, "wish/send").on.click({ detail: 0 }); }
+          return [said(body), sent.splice(0)];"""
+        on, off = self.ask([self.studio(dict(state="resting")), self.studio(dict(state="none"))], code)
+        self.assertEqual([body["title"] for _, body in on[1]], ["", "Snail"])  # its name may stay empty
+        for route, body in on[1]:
+            self.assertEqual((route, body["kind"], body["project"], body["text"]), ("/api/wish", "new-game", "studio", "A snail climbs."))
+        self.assertIn("/new-game", off[0])  # as it was
+        self.assertEqual(off[1], [])
+
+    def test_nothing_is_copied_into_claude_code_while_the_studio_works_by_itself(self):
+        code = """const of = []; openPanel = (from, title, under, ...rest) => { of.push(said(rest)); }; playGame = () => { of.push("plays"); };
+          for (const name of Object.keys(COMMANDS)) commandPanel(name, null, "demo", ["T-0001"]);
+          mendPanel = () => { of.push("Copy"); }; find([mendBox("Hurt", ["x"], "demo")], "paste/demo/x").on.click({ detail: 0 }); return of;"""
+        on, off = self.ask([self.studio(dict(state="working")), self.studio(dict(state="none"), screen=False)], code)
+        self.assertEqual(len(on), len(off))
+        for words in on:
+            self.assertNotIn("Paste it", words)
+            self.assertNotIn("Copy", words)
+        self.assertTrue(all("Copy" in words for words in off))
+
+    def test_what_is_told_here_decides_nothing(self):
+        self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/picture"})
+        self.assertNotIn("fetch(", self.mine)  # all goes through send()
+        self.assertEqual(self.page.count("done(answer);"), 1)
+
+
+class TestPlaying(PageCase):
+    def playing(self, **more):
+        return dict({"project": "demo", "variant": "", "state": "open", "since": "2026-12-31T08:00:00.000Z", "until": "", "said": [], "bundles": 0}, **more)
+
+    def test_the_button_opens_the_window_where_there_is_a_screen(self):
+        code = "let told = ''; openPanel = (from, title, under, ...rest) => { told = said(rest); }; commandPanel('play', null, 'demo'); return [sent.splice(0), told];"
+        here, idle, cloud, before = self.ask([self.studio(dict(state="working")), self.studio(dict(state="none")), self.studio(dict(state="working"), screen=False),
+                                              self.studio(dict(state="none"), screen=False)], code)
+        for sent, _ in (here, idle):
+            self.assertEqual(sent, [["/api/play", {"project": "demo", "variant": ""}]])
+        self.assertEqual(cloud[0] + before[0], [])
+        self.assertIn("without a screen", cloud[1])
+        self.assertIn("/playtest", before[1])
+
+    def test_it_says_that_the_window_is_open_and_asks_afterwards_how_it_was(self):
+        shut = self.playing(state="closed", until="2026-12-31T08:20:00.000Z", variant="E-0001/a", said=["PROBLEM: a sound is missing"], bundles=2)
+        code = """const all = drawn('playing'), words = said(all), b = find(all, 'played/send');
+          if (b) { howBox.area.value = "Good, but slow"; b.on.click({ detail: 0 }); } return [words, sent.splice(0), drawn('playing') === null];"""
+        opened, closed, failed = self.ask([self.studio(dict(state="working"), playing=p) for p in (self.playing(), shut, self.playing(state="failed", since="b", said=["PROBLEM: no Godot"]))], code)
+        self.assertIn("The game is open", opened[0])
+        self.assertEqual(opened[1:], [[], False])
+        self.assertIn("How was it?", closed[0])
+        self.assertIn("a sound is missing", closed[0])
+        self.assertIn("You marked 2 moments with F9.", closed[0])
+        self.assertNotIn("PROBLEM", closed[0] + failed[0])
+        self.assertIn("The game did not open", failed[0])
+        (route, body), = closed[1]
+        self.assertEqual((route, body), ("/api/wish", {"project": "demo", "kind": "played", "title": "", "about": "E-0001/a", "text": "Good, but slow"}))
+        self.assertEqual(wish.problems_of(body["text"], body["kind"], body["title"], body["about"]), [])
+        self.assertTrue(closed[2])  # it is asked once
+
+    def test_the_picture_of_the_game_stands_in_its_panel(self):
+        code = "globalThis.encoded = lookOf({ slug: 'a&b', picture: '2026-12-31T08:00:00Z' }); return [encoded.kids[0].src, encoded.kids[0] === lookOf({ slug: 'a&b', picture: '2026-12-31T08:00:00Z' }).kids[0], lookOf({ slug: 'a', picture: '' })];"
+        src, same, none = self.ask([self.studio(dict(state="working"))], code)[0]
+        self.assertEqual(src, "/api/picture?project=a%26b&at=2026-12-31T08%3A00%3A00Z")
+        self.assertTrue(same)  # drawn anew it would flicker
+        self.assertIsNone(none)
+
+
+if __name__ == "__main__":
+    unittest.main()
