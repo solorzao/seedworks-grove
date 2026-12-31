@@ -1171,7 +1171,8 @@ class TestPageFile(unittest.TestCase):
         """The last lines of the log hold more: that a ticket was blocked, which is done by now, and that a test failed in a ticket's own
         copy, where it has to fail at first."""
         news, kinds = self.section("news"), self.page.split("\nconst NEWS = {\n")[1].split("\n};")[0]
-        self.assertEqual(re.findall(r'^  "([a-z.]+)": ', kinds, re.M), ["ticket.done", "ticket.blocked", "bug", "experiment.ran", "experiment.applied"])  # no check among them
+        self.assertEqual(re.findall(r'^  "([a-z.]+)": ', kinds, re.M), ["ticket.done", "ticket.blocked", "bug", "experiment.ran", "experiment.applied",
+                                                                          "question.closed", "wish.taken"])  # no check among them
         self.assertIn('for (const n of studio.news) if (has(NEWS, n.kind) && n.ts > since) { const key = n.project + "/" + n.kind; ', news)  # two games never share a line
         self.assertIn("s.checks.controls.filter((c) => c.ts > since && !outOfDate(s, c));\n    if (last.length) line(slug, last, checkNews(last));\n", news)  # what Health has, and nothing that a damaged file overtook
         self.assertEqual(re.findall(r"studio\.recent\b[^;]*;", news), [  # the last lines are only counted
@@ -1200,7 +1201,7 @@ class TestPageFile(unittest.TestCase):
             self.assertIn(words, kinds)
         for words in ('bad = last.filter((c) => c.status === "fail"), not = last.filter((c) => c.status !== "pass"), ', 'return bad.length ? ["bad", ', ' : not.length ? ["", ', 'bad.length + " of " + all + " failed", names(bad)', '(last.length - not.length) + " of " + all + " passed", "Not checked: " + names(not)', 'all + " passed", ""'):
             self.assertIn(words, checks)
-        self.assertIn("[...x.told, (gameOf(x.slug) || { title: x.slug }).title, when(x.ts)]", news)
+        self.assertIn('[...x.told, (gameOf(x.slug) || { title: x.slug === "studio" ? "The studio" : x.slug }).title, when(x.ts)]', news)
         self.assertIn("kinds.set(key, [...(kinds.get(key) || []), n]);", news)
         self.assertIn("ts: some.map((x) => x.ts).sort().pop() });", news)  # a line has the time of the newest thing in it
         self.assertIn('d.first ? "Since yesterday" : "While you were away"', news)  # on a first visit nobody was away
