@@ -23,12 +23,13 @@ background that ends as soon as there is something new to do.
   over       they have written into it after its end: from then on it is a conversation as every other
   before     the conversations that ran the studio earlier, and into which the person has not written since
   later      the fingerprints of messages that Claude Code sends by itself at a set time (hooks/keep_going.py): they look typed
-  why        what it asks, or why it failed or ended
+  why        why it failed or ended
   helpers    how many agents and programs it had left at work when it rested last (hooks/keep_going.py)
   seen       what whats_next.py has named to it last (the keys)
   left       what of that it could have gone on with when it rested last
-  asks       which agent Claude Code asks for in its window, "" for the conversation itself; was: how the run stood before; until: when
-             the answer is no if nobody has given one (hooks/keep_going.py), "" when it stands there until the person comes
+  asked      what Claude Code asks in its window, the oldest first: {"agent": for whom, "" for the conversation itself, "call": the fingerprint
+             of the call, "why": what it wants to do, "until": when the answer is no if nobody has given one (hooks/keep_going.py), "" when
+             it stands there until the person comes}; was: how the run stood before
   noes       {"times": how many such answers there were since the person was last there, "at": when the last one was given}
   bell       {"at": the last sign of the bell that waits, "pid": its process}
   claude     {"pid": the process of its Claude Code, "on": the system that the number holds on}: once that is gone, so is the run
@@ -160,9 +161,9 @@ def prompted(who, typed):
         if who and run.get("session") == who:
             on, known = {"over": True} if typed else {}, run.get("claude") or {}
             there = window(known)()
-            if run.get("state") != ENDED:  # what an agent of it asks for in the window is still asked when Claude Code sends something by itself
-                asks = not typed and run.get("state") == ASKING and run.get("asks") and there
-                on = dict({"was": WORKING} if asks else {"state": WORKING, "why": ""}, at=fc._now(), nudged=0)
+            if run.get("state") != ENDED:  # what its agents ask for in the window is still asked, whatever comes into the conversation
+                still = [q for q in asked(run) if q["agent"]] if there else []
+                on = dict({"was": WORKING} if run.get("state") == ASKING and still else {"state": WORKING, "why": ""}, asked=still, at=fc._now(), nudged=0)
             if typed:
                 on["noes"] = {}
             return dict(run, here=typed, cut=cut_off(run), claude=_claude() or (known if there else {}), **on)  # one that is gone is not what this came into
@@ -261,19 +262,47 @@ def heard(run=None):
             signs.append(datetime.datetime.fromtimestamp(mark, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
         except (OSError, AttributeError, ValueError, OverflowError):
             pass
-    rests = run.get("state") != WORKING and (run.get("state") != ASKING or run.get("asks") and run.get("was") == RESTING)
-    if rests and isinstance(run.get("bell"), dict):
+    if (rests(run) or run.get("state") not in (WORKING, ASKING)) and isinstance(run.get("bell"), dict):
         signs.append(run["bell"].get("at"))
     return min((sign for sign in signs if -SIGN < age(sign) < float("inf")), key=age, default="")
 
 
-def went_on(who, agent):
-    """A call of this agent, or of the conversation (""), is over, and so is what Claude Code asked for it in the window: the run stands
-    as it did before, at rest when only an agent had asked. What the others do meanwhile answers nothing. Raises OSError."""
+def asked(run):
+    """What Claude Code asks in its window, the oldest first. The number of the agent is "" for the conversation itself."""
+    return [q for q in run["asked"] if isinstance(q, dict) and isinstance(q.get("agent"), str)] if isinstance(run.get("asked"), list) else []
+
+
+def rests(run):
+    """It waits for its bell, also while one of its agents asks for something in the window."""
+    asking = [q["agent"] for q in asked(run)]
+    return run.get("state") == RESTING or run.get("state") == ASKING and run.get("was") == RESTING and bool(asking) and "" not in asking
+
+
+def name_of(call):
+    """By this a call is known again: Claude Code gives its question no number."""
+    return records.fingerprint([call.get("tool_name"), call.get("tool_input")])
+
+
+def asks(who, agent, call, why, until):
+    """Claude Code asks for this agent of the conversation `who` in its window. Raises OSError."""
+    one = {"agent": agent, "call": call, "why": why, "until": until}
+    _change(lambda run: dict(run, asked=[*asked(run), one][-20:]) if mine(run, who) else None)
+
+
+def went_on(who, agent, call=None, yes=False):
+    """This call of the agent, or of the conversation (""), is over, or without one everything that it had begun at the same time. So is what
+    Claude Code asked for it in the window, and when nothing else is asked there, the run stands as it did before. What the others do
+    meanwhile answers nothing. yes: it ran, so the person has said yes to what was asked. Raises OSError."""
+    def left(run):
+        return [q for q in asked(run) if q["agent"] != agent or call and q.get("call") != call]
+
     def over(run):
-        return mine(run, who) and run.get("state") == ASKING and run.get("asks", "") == agent
+        return mine(run, who) and (len(left(run)) < len(asked(run)) or run.get("state") == ASKING and not asked(run))
+
+    def how(run):
+        return dict(run, asked=left(run), noes={} if yes else run.get("noes") or {}, **({"state": run.get("was") or WORKING} if run.get("state") == ASKING and not left(run) else {}))
     if over(read()):
-        _change(lambda run: dict(run, state=run.get("was") or WORKING, why="") if over(run) else None)
+        _change(lambda run: how(run) if over(run) else None)
 
 
 def status():
@@ -288,13 +317,14 @@ def status():
     """
     run = read()
     state, at = run.get("state") if run else "none", heard(run)
-    why, gone = run.get("why") if state in (ASKING, FAILED, ENDED) else "", _gone(run)
+    one = next((q for q in asked(run) if not q.get("until")), (asked(run) or [{}])[-1]) if state == ASKING else {}  # first what does not end by itself
+    why, gone = run.get("why") if state in (FAILED, ENDED) else one.get("why"), _gone(run)
     if gone or state == RESTING and age(at) > SIGN or state == WORKING and age(at) > SILENT:
         state = "silent"
     rung = run.get("rung") if isinstance(run.get("rung"), dict) else {}
     known = state in (WORKING, RESTING, ASKING, FAILED, ENDED, "silent")
     return {"state": state if known else "none", "since": str(run.get("since") or ""), "at": at,
-            "why": str(why or ""), "until": run["until"] if state == ASKING and age(run.get("until")) < SIGN else "",
+            "why": str(why or ""), "until": one.get("until") or "" if state == ASKING else "",
             "paused": paused(), "gone": gone,
             "stuck": isinstance(rung.get("times"), int) and rung["times"] >= MOST_RINGS}
 

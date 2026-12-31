@@ -978,11 +978,11 @@ class BellTests(RunBase):
 
     def test_a_question_in_the_window_that_was_put_away_does_not_hold_it_for_ever(self):
         """With Esc: no hook hears of that, and the turn is over."""
-        self.run_is(state="asking", asks="", was="working", at=ago(minutes=31))
+        self.run_is(state="asking", asked=[{"agent": ""}], was="working", at=ago(minutes=31))
         self.assertEqual(self.bell()[0].splitlines()[0], "Your last turn was cut off. Go on where you were.")
-        self.run_is(state="asking", asks="a1", was="working", at=ago(minutes=31))  # Esc at an agent's, and the conversation's turn went with it
+        self.run_is(state="asking", asked=[{"agent": "a1"}], was="working", at=ago(minutes=31))  # Esc at an agent's, and the conversation's turn went with it
         self.assertEqual(self.bell()[0].splitlines()[0], "Your last turn was cut off. Go on where you were.")
-        self.run_is(state="asking", asks="a1", was="resting", at=ago(minutes=31))
+        self.run_is(state="asking", asked=[{"agent": "a1"}], was="resting", at=ago(minutes=31))
         self.assertEqual(self.bell(minutes=1)[1], 60)
         self.a_wish()  # only that agent stands still, and not what the person clicks
         self.assertEqual(self.bell()[0].splitlines()[0], "There is something to go on with.")
@@ -1084,7 +1084,7 @@ class BellTests(RunBase):
         self.a_wish()
         self.assertEqual(sorted(later().values()), [False, True])
         self.assertTrue(later()["build demo T-0002 T-0003"])
-        self.run_is(helpers=1, left=["build demo T-0002 T-0003"], state="asking", until="2099-01-01T00:00:00.000000Z", was="resting")
+        self.run_is(helpers=1, left=["build demo T-0002 T-0003"], state="asking", asked=[{"agent": "a1", "until": "2099-01-01T00:00:00.000000Z"}], was="resting")
         self.assertTrue(later()["build demo T-0002 T-0003"], "a question that gets its no by itself does not make them begin now")
         self.run_is(helpers=1, left=["build demo T-0002 T-0003"], state="ended")
         self.assertNotIn(True, later().values())

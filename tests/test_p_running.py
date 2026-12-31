@@ -284,7 +284,7 @@ class RunTests(Case):
                 ("resting", -3000, -5, "resting"), ("resting", -3000, -running.SIGN - 5, "silent"), ("resting", -3000, None, "silent"),
                 ("asking", -3000, -1, "asking"), ("failed", -3000, None, "failed"), ("nonsense", 0, None, "none")):
             with self.subTest(state=state, seconds=seconds, bell=bell):
-                running.note(state=state, at=at(seconds), why="because", bell={"at": at(bell)} if bell else {})
+                running.note(state=state, at=at(seconds), why="because", asked=[{"agent": "", "why": "because"}], bell={"at": at(bell)} if bell else {})
                 said = running.status()
                 self.assertEqual((said["state"], said["why"]), (shown, "because" if shown in ("asking", "failed") else ""))
         running.note(rung={"times": running.MOST_RINGS})
@@ -300,7 +300,7 @@ class RunTests(Case):
             for agent in (*others, asks):
                 self.assertEqual([running.status()[k] for k in ("state", "why")], ["asking", "git push"])
                 fc.note_guards(RUN)
-                self.hook("emit_event.py", {"hook_event_name": "PostToolUse", "session_id": RUN, "tool_name": "Bash", "tool_input": {},
+                self.hook("emit_event.py", {"hook_event_name": "PostToolUse", "session_id": RUN, "tool_name": "Bash", "tool_input": {"command": "git push"},
                                             "cwd": str(self.root), **({"agent_id": agent, "agent_type": "builder"} if agent else {})})
             self.assertEqual([running.read()[k] for k in ("state", "why")], ["resting", ""])
 
@@ -322,7 +322,7 @@ class RunTests(Case):
         """The conversation rests beside that agent, and after half an hour another one could begin: two at once."""
         self.begin()
         self.quiet_mark()
-        running.note(state=running.ASKING, asks="a1", was=running.RESTING, at=at(3600), bell={"at": at(5), "pid": 7})
+        running.note(state=running.ASKING, asked=[{"agent": "a1"}], was=running.RESTING, at=at(3600), bell={"at": at(5), "pid": 7})
         self.into(OTHER)
         self.assertIn("another conversation", running.begin() or "")
         running.note(was=running.WORKING)  # the bell of a turn that was cut off is no sign
@@ -826,10 +826,10 @@ class KeepGoingTests(Case):
         said, seconds = self.wakes(sleep, "PermissionRequest", permission_mode=mode, tool_name="Bash", tool_input={"command": command}, cwd=str(self.root), **more)
         return said and said["hookSpecificOutput"]["decision"], seconds
 
-    def call_ends(self, event="PostToolUse", **more):
+    def call_ends(self, event="PostToolUse", command="git push", said=None, **more):
         fc.note_guards(RUN)
-        call = {"tool_name": "Bash", "tool_input": {}, "tool_use_id": "t%d" % time.monotonic_ns()}
-        call = {"tool_calls": [dict(call, tool_response="BLOCKED [C19]")]} if event == "PostToolBatch" else call
+        call = {"tool_name": "Bash", "tool_input": {"command": command}, "tool_use_id": "t%d" % time.monotonic_ns()}
+        call = {"tool_calls": [dict(call, tool_response=said and said["message"])]} if event == "PostToolBatch" else call
         self.hook("emit_event.py", {"hook_event_name": event, "session_id": RUN, "cwd": str(self.root), **call, **more})
 
     def undone(self):
@@ -851,62 +851,86 @@ class KeepGoingTests(Case):
             self.assertIn(then, said["message"])
             self.assertTrue(keep_going.WAIT <= seconds < keep_going.WAIT + 20, seconds)
             self.assertLess(keep_going.WAIT, 120)  # Claude Code ends some by itself then, and the log would not have it
+            self.call_ends("PostToolBatch", "git push --token abc123", said, **agent)
             self.assertEqual(self.undone()[-1], ("C19", agent.get("agent_id"), "git push --token ***"))
-            self.call_ends("PostToolBatch", **agent)
             self.assertEqual([running.status()[k] for k in ("state", "until")], ["working", ""])
         self.assertEqual([e["actor"] for e in self.log() if e["type"] == "control.blocked"], ["system", "builder"])  # this no is not the person's
         self.assertEqual([(n["kind"], n["text"]) for n in studio_view.build()["news"]], [("left-undone", "git push --token ***")] * 2)
 
-    def test_whoever_is_there_is_asked_as_always(self):
+    def test_who_has_just_typed_is_waited_for_as_long_and_no_longer(self):
+        """"Good night", and the question that came a moment later stood there until the morning."""
         self.assertEqual(self.no(), (None, 0))  # no run
         self.begin()
-        self.say("I am here")
-        self.assertEqual(self.no(), (None, 0))
-        self.keep("Notification", notification_type="permission_prompt")
-        self.assertEqual([running.status()[k] for k in ("state", "until")], ["asking", ""])
-        self.tool(whats_next.main)
-        self.assertEqual(self.no(lambda seconds: self.say("I have come"))[0], None)
-        self.assertEqual((self.undone(), running.read()["until"]), ([], ""))
+        self.say("Good night")
+        said, seconds = self.no(lambda seconds: seconds == 20 and self.keep("Notification", notification_type="permission_prompt"))
+        self.assertEqual((said["behavior"], seconds >= keep_going.WAIT), ("deny", True))
+        self.assertEqual(running.status()["state"], "working")
+        self.call_ends("PostToolBatch", said=said)
+        self.assertEqual(len(self.undone()), 1)
+        self.say("I am here again")
+        self.assertGreaterEqual(self.no()[1], keep_going.WAIT)  # not at once, as after a no that nobody has seen
+        self.assertEqual(self.no(lambda seconds: running.end())[0], None)
 
     def test_a_yes_of_the_person_in_the_window_is_not_called_undone(self):
+        """Claude Code does not end the hook then, and the command can run for longer than it waits. The log said that nobody had answered."""
         self.begin()
         agent = {"agent_id": "a1", "agent_type": "builder"}
-        running.note(noes={"times": 2, "at": at(-600)})
-        self.no(lambda seconds: seconds == 20 and self.call_ends(agent_id="a2", agent_type="qa"), **agent)
-        self.assertEqual((len(self.undone()), running.read()["noes"]["times"]), (1, 3))  # another one's call answers nothing
-        running.note(noes={"times": 2, "at": at(-600)})
+        noes = {"times": 2, "at": at(-600)}
+        running.note(noes=noes)
+        self.no(**agent)  # the yes came, and the command is still at work
+        self.assertEqual((self.undone(), running.read()["noes"], running.read()["asked"]), ([], noes, []))
+        self.call_ends(**agent)
+        self.call_ends("PostToolBatch", **agent)
+        self.assertEqual(self.undone(), [])
         self.no(lambda seconds: seconds == 20 and self.call_ends(**agent), **agent)
-        self.assertEqual((len(self.undone()), running.read()["noes"]), (1, {}))
+        self.assertEqual((self.undone(), running.read()["noes"]), ([], {}))
 
-    def test_another_call_of_the_same_answer_is_no_yes(self):
-        """A file that was read beside the question took what was left undone out of the log, and set the count of the answers back."""
+    def test_of_two_calls_of_one_answer_each_is_known_by_itself(self):
+        """Both are Bash, and one got its yes: that took what the other was refused out of the log, and its question off the page."""
         self.begin()
+
+        def meanwhile(seconds):
+            if seconds == 20:
+                self.keep("Notification", notification_type="permission_prompt")
+                self.call_ends(command="git fetch")
+                self.assertEqual([running.status()[k] for k in ("state", "why")], ["asking", "git push"])
         running.note(noes={"times": 2, "at": at(-600)})
-        said, _ = self.no(lambda seconds: seconds == 20 and self.call_ends(tool_name="Read", tool_input={"file_path": str(self.root / "README.md")}))
+        said, _ = self.no(meanwhile)
+        self.call_ends("PostToolBatch", said=said)
         self.assertEqual((said["behavior"], len(self.undone()), running.read()["noes"]["times"]), ("deny", 1, 3))
 
-    def test_a_question_that_stands_until_the_person_comes_stays_on_the_page(self):
-        """Another agent got its no meanwhile, and the page said that the studio was at work, while the first one stood still all night."""
+    def test_every_question_that_stands_until_the_person_comes_stays_on_the_page(self):
+        """Of two only the last one was known. After its answer the page said that the studio was at work, and the first agent stood still all night."""
         self.begin()
-        self.say("I am here")
-        self.assertEqual(self.no(agent_id="a1", command="git push"), (None, 0))
+        running.note(noes={"times": keep_going.MOST, "at": at(-600)})
+        for agent in ("a1", "a2"):
+            self.assertEqual(self.no(agent_id=agent, command="git push " + agent, mode="default"), (None, 0))
         self.keep("Notification", notification_type="permission_prompt")
-        self.keep("Stop", background_tasks=[BELL, {"id": "a1", "type": "subagent", "status": "running", "description": "Build"}])
+        self.keep("Stop", background_tasks=[BELL, *({"id": a, "type": "subagent", "status": "running", "description": "Build"} for a in ("a1", "a2", "a3"))])
         self.tool(whats_next.main)
-        self.assertEqual(self.no(agent_id="a2", command="git fetch")[0]["behavior"], "deny")
-        self.call_ends("PostToolBatch", agent_id="a2")
-        self.assertEqual([running.status()[k] for k in ("state", "why", "until")], ["asking", "git push", ""])
-        self.call_ends(agent_id="a1")
-        self.assertEqual(running.status()["state"], "resting")
+        self.assertEqual(self.no(agent_id="a3", command="git fetch")[0]["behavior"], "deny")
+        self.call_ends("PostToolBatch", agent_id="a3")
+        for typed in ("<task-notification>", "Good night"):
+            self.say(typed)
+            self.assertEqual([running.status()[k] for k in ("state", "why", "until")], ["asking", "git push a1", ""])
+        self.call_ends(agent_id="a1", command="git push a1")
+        self.assertEqual([running.status()[k] for k in ("state", "why", "until")], ["asking", "git push a2", ""])
+        self.call_ends("SubagentStop", agent_id="a2")
+        self.assertEqual([running.status()[k] for k in ("state", "why")], ["working", ""])
 
     def test_a_window_that_asks_before_every_command_burns_no_night(self):
         """A no after two minutes, again and again. The studio's own tools go through in every mode, so that one went through says nothing."""
+        def no(mode):
+            said, seconds = self.no(mode=mode)
+            if said:
+                self.call_ends("PostToolBatch", said=said)
+            return bool(said), seconds > 0
         self.begin()
         for mode, answers in (("auto", 5), ("default", 0), ("acceptEdits", 0)):
-            self.assertEqual([bool(self.no(mode=mode)[0]) for _ in range(5)], [True] * answers + [False] * (5 - answers), mode)
+            self.assertEqual([no(mode)[0] for _ in range(5)], [True] * answers + [False] * (5 - answers), mode)
         self.say("Go on")
         self.tool(whats_next.main)
-        self.assertEqual([(bool(said), seconds > 0) for said, seconds in (self.no(mode="default") for _ in range(4))],
+        self.assertEqual([no("default") for _ in range(4)],
                          [(True, True), (True, False), (True, False), (False, False)])  # who was not there a moment ago is not waited for
         self.keep("Notification", notification_type="permission_prompt")
         self.assertEqual([running.status()[k] for k in ("state", "until")], ["asking", ""])

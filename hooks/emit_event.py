@@ -23,7 +23,8 @@ crashes: exit 0 always.
 The actor, the ticket and the project are those of whoever made the call (tools/factory_common.py
 `asker`). data.agent_id and data.agent_type tell the agents apart; the conversation has neither.
 What a command said is not kept: it can hold a password.
-After a call and at the end of an agent the run is told that it went on there (tools/running.py `went_on`).
+After a call and at the end of an agent the run is told that it went on there (tools/running.py `went_on`), and a call that got a no
+because nobody answered in the window is noted as left undone (hooks/keep_going.py `left_undone`).
 """
 import json
 import sys
@@ -113,6 +114,9 @@ def main():
             said = call.get("tool_response")
             if not (isinstance(said, str) and said.startswith("PreToolUse:") and "BLOCKED [C14]" in said):
                 tool_used(dict(payload, **call), True)
+                import keep_going
+                import running
+                keep_going.left_undone(running, fc, dict(payload, **call))
     elif event_name == "SubagentStart":
         tell("agent.started", event_name, payload, hook_event=event_name)
     elif event_name in ("SubagentStop", "Stop", "SessionEnd"):
@@ -125,7 +129,8 @@ def main():
     # other events: ignore
     if event_name in ("PostToolUse", "PostToolUseFailure", "PostToolBatch", "SubagentStop"):
         import running
-        running.went_on(session, str(payload.get("agent_id") or ""))
+        one = event_name.startswith("PostToolUse")
+        running.went_on(session, str(payload.get("agent_id") or ""), running.name_of(payload) if one else None, yes=one)
 
 
 if __name__ == "__main__":

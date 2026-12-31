@@ -600,7 +600,7 @@ def bell(minutes, sleep=time.sleep, clock=time.monotonic):
             if run and (signed is None or clock() - signed >= SIGN or not waits):
                 running.note(only=me, bell={"at": fc._now(), "pid": pid})
                 signed = clock()
-            if run.get("state") == running.RESTING or run.get("asks") and (run.get("state"), run.get("was")) == (running.ASKING, running.RESTING):
+            if running.rests(run):
                 marks = _marks(run)
                 if marks != before or clock() - looked >= AGAIN:
                     before, looked, found = marks, clock(), None
