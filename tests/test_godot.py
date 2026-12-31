@@ -1298,13 +1298,16 @@ class PictureTests(TempFolder):
         self.assertEqual((self.file.exists(), self.said), (False, []))
 
     def test_one_that_takes_too_long_says_how_far_it_came_and_what_would_fit(self):
-        slow = ran(None, HEADER + "@ tick 0\n@ tick 1100\n@ tick 2150\n", seconds=390)
-        self.assertEqual(self.picture(takes=False, ended=slow, ticks=5400), "the game did not end by itself within 390 seconds; "
-                         "it had come to tick 2150 of 5400. Ask for fewer ticks: --ticks 1610 would fit")
-        self.assertEqual((self.limit, self.problem.said), (390, ""))  # more time for more ticks
-        self.assertEqual(self.picture(takes=False, ended=ran(None, seconds=123)), "the game did not end by itself within 123 seconds; it had come "
+        slow = ran(None, HEADER + "@ tick 0\n@ tick 1100\n@ tick 2150\n", seconds=480)
+        self.assertEqual(self.picture(takes=False, ended=slow, ticks=5400), "the game did not end by itself within 480 seconds; "
+                         "it had come to tick 2150 of 5400. Ask for fewer ticks: --ticks 600 should fit")
+        self.assertEqual((self.limit, self.problem.said), (480, ""), "an agent's shell ends every command after ten minutes")
+        self.picture(ticks=600)
+        self.assertEqual(self.limit, 180, "more time for more ticks")
+        self.assertLess(600 / 2150 * 480, 180, "what is proposed has to fit into the shorter time that it gets")
+        self.assertEqual(self.picture(takes=False, ended=ran(None, seconds=126)), "the game did not end by itself within 126 seconds; it had come "
                          "to tick 0 of 60. So fewer ticks would not help: it hangs, or this computer is very busy")
-        self.assertEqual(self.limit, 123)
+        self.assertEqual(self.limit, 126)
 
     def test_the_next_one_of_an_unchanged_game_takes_what_was_made_for_the_last(self):
         asked = []

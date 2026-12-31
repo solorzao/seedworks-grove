@@ -109,7 +109,8 @@ EDIT_LIMIT = 60  # seconds for such a script, which takes about 1
 ERROR_LIMIT = 5  # seconds it still has after its first error: that ends the function it is in, so quit() may never come
 TURN_LIMIT = 60  # seconds to wait for another setup, edit or sync of the same game
 PICTURE_LIMIT = 120  # seconds for a picture, which takes about 5, and one more for every
-SLOWEST = 20  # ticks: so few come in a second when each is drawn without a graphics card on a busy computer
+SLOWEST = 10  # ticks: so few come in a second when each is drawn without a graphics card on a busy computer
+PICTURE_MOST = 480  # seconds: an agent's shell ends a command after 600, with the import and the build in it, and then nobody reads why
 AFRESH = {"MESA_SHADER_CACHE_DISABLE": "true"}  # Mesa draws without what it kept, which may be for another processor (docs/engine-seams.md)
 SHORT = 3  # seconds: nobody has played a game whose window was open for less
 GODOT_NAMES = ("project.godot", "export_presets.cfg", "override.cfg")  # with GODOT_ENDINGS: what only Godot writes (C24).
@@ -1192,12 +1193,18 @@ def _made_before(godot, game, to):
     return problem
 
 
+def _time_for(ticks):
+    """How many seconds a picture after so many ticks may take."""
+    return min(PICTURE_LIMIT + ticks // SLOWEST, PICTURE_MOST)
+
+
 def _too_long(ran, ticks):
-    """What to say of a picture that did not come in time: how far the game was, and what would fit."""
+    """What to say of a picture that did not come in time: how far the game was, and what would fit. Fewer ticks get less time,
+    and a quarter of that is left over."""
     came = max(map(int, _CAME_TO.findall(ran.out)), default=0)
-    fits = came * 3 // 4 // 10 * 10
+    fits = max((n for n in range(10, came, 10) if n * ran.seconds / came <= _time_for(n) * 3 / 4), default=0)
     return (f"it had come to tick {came} of {ticks}. "
-            + (f"Ask for fewer ticks: --ticks {fits} would fit" if fits else "So fewer ticks would not help: it hangs, or this computer is very busy"))
+            + (f"Ask for fewer ticks: --ticks {fits} should fit" if fits else "So fewer ticks would not help: it hangs, or this computer is very busy"))
 
 
 def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
@@ -1215,7 +1222,7 @@ def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
     _its_own_copy(file.parent)
     if ticks < 1:
         raise Problem("--ticks must be at least 1")
-    values, screen, limit = _Values(tuning, variant, report), _screen(), PICTURE_LIMIT + ticks // SLOWEST
+    values, screen, limit = _Values(tuning, variant, report), _screen(), _time_for(ticks)
     with _Work() as work:
         _must(_made_before(godot, game, work / "game"))
         cmd = [*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
