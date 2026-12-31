@@ -1306,6 +1306,36 @@ class PictureTests(TempFolder):
                          "to tick 0 of 60. So fewer ticks would not help: it hangs, or this computer is very busy")
         self.assertEqual(self.limit, 123)
 
+    def test_the_next_one_of_an_unchanged_game_takes_what_was_made_for_the_last(self):
+        asked = []
+
+        def prepare(godot, game, to):
+            asked.append(to)
+            shutil.copytree(game, to, ignore=godot_run.LEFT_OUT)
+            (to / ".godot").mkdir()
+
+        def take():
+            to = self.tmp / f"to {next(count)}"
+            with mock.patch.object(godot_run, "prepare", prepare):
+                self.assertIsNone(godot_run._made_before(self.engine, self.game, to))
+            self.assertTrue((to / ".godot").is_dir())
+            self.assertEqual((to / "game.json").read_bytes(), (self.game / "game.json").read_bytes())
+            return len(asked)
+        count = iter(range(9))
+        self.assertEqual((take(), take()), (1, 1))
+        (self.game / "tickets/T-0001").mkdir(parents=True)
+        (self.game / "tickets/T-0001/a.png").write_bytes(b"a picture")
+        self.assertEqual(take(), 1)
+        (self.game / "game.json").write_text("{}", encoding="utf-8")
+        self.assertEqual((take(), take()), (2, 2))
+        os.utime(self.engine, (1, 1))  # another Godot
+        self.assertEqual(take(), 3)
+        self.assertEqual(len(list((self.game / ".studio/prepared").iterdir())), 1)
+        with mock.patch.object(godot_run, "prepare", return_value="the game does not build"):
+            (self.game / "game.json").write_text("[]", encoding="utf-8")
+            self.assertEqual(godot_run._made_before(self.engine, self.game, self.tmp / "broken"), "the game does not build")
+        self.assertEqual(take(), 4)
+
     def test_a_crash_while_drawing_without_a_graphics_card_gets_a_second_try_without_what_mesa_has_kept(self):
         """Mesa had kept machine code from a computer with another processor, and an instruction in it was unknown here."""
         without = HEADER + "Vulkan 1.4.318 - Forward+ - Using Device #0: Unknown - llvmpipe (LLVM 20.1.2, 256 bits)\n"

@@ -21,7 +21,7 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  and looks at more.
   python tools/godot_run.py picture <game_dir> <file.png> [--ticks 60] [--tuning <file> --variant E-0001/a]
                                                  What the game looks like after so many ticks, 60 to a second, with
-                                                 nobody at the keys.
+                                                 nobody at the keys. The next one of an unchanged game takes seconds.
 
 All of them work on a fresh copy of the game in a temporary folder. `setup`, `edit` and `sync` put the files that
 Godot wrote back into the game, all of them or none, and only when every step went well. One of them at a time works
@@ -1167,6 +1167,31 @@ def _screen():
     raise Problem("there is no screen here, and without one Godot draws nothing. xvfb-run makes one (on Debian and Ubuntu in the package xvfb)")
 
 
+def _made_before(godot, game, to):
+    """`prepare` for a picture. What it made is kept in the game's .studio/, and the next picture of the very same game takes that.
+    Only for looking: every check makes its own."""
+    def print_of():
+        names = [name for name in _names(game) if not name.startswith("tickets/")]  # pictures lie there, too
+        of_all = [str(godot), os.path.getmtime(godot), _prints(game, names)]
+        return hashlib.sha256(json.dumps(of_all).encode()).hexdigest()[:16]
+    shelf, name = game / ".studio" / "prepared", print_of()
+    try:
+        shelf.mkdir(parents=True, exist_ok=True)
+        with records.locked(shelf, TURN_LIMIT):
+            if (shelf / name).is_dir():
+                shutil.copytree(shelf / name, to)
+                return None
+    except OSError:
+        shutil.rmtree(to, ignore_errors=True)
+    problem = prepare(godot, game, to)
+    if not problem and print_of() == name:  # nobody has changed the game meanwhile
+        with contextlib.suppress(OSError), records.locked(shelf, TURN_LIMIT):
+            shutil.rmtree(shelf, ignore_errors=True)
+            shutil.copytree(to, shelf / "half")
+            (shelf / "half").rename(shelf / name)
+    return problem
+
+
 def _too_long(ran, ticks):
     """What to say of a picture that did not come in time: how far the game was, and what would fit."""
     came = max(map(int, _CAME_TO.findall(ran.out)), default=0)
@@ -1192,7 +1217,7 @@ def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
         raise Problem("--ticks must be at least 1")
     values, screen, limit = _Values(tuning, variant, report), _screen(), PICTURE_LIMIT + ticks // SLOWEST
     with _Work() as work:
-        _must(prepare(godot, game, work / "game"))
+        _must(_made_before(godot, game, work / "game"))
         cmd = [*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
                "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={ticks}", *values.given]
         ran = run(cmd, work / "game", limit, values.listen)
