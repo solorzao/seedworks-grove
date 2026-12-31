@@ -1,4 +1,4 @@
-# Three whole questions
+# Four whole questions
 
 For `python tools/question.py ask --project-dir games/frog drafts/<name>.json`. The game is a pretended one: take over the shape, and find the words anew for each game. In `then`, `<Q-id>` is the question itself: its number is not known before it is asked.
 
@@ -45,6 +45,24 @@ What the person wrote with their wish: "a frog that crosses a road, my kid shoul
  "about": ["frog concept", "frog idea", "frog core-loop", "frog win-lose-score", "frog size-and-platform", "frog kill-criteria",
            "frog controls", "frog core-loop-playable", "frog one-round", "frog on-screen-info", "frog placeholder-look-and-sound"],
  "then": "The game is games/frog. 1. `python tools/question.py write <Q-id>`, with `--leave-out <field>` for each field whose words answer nothing, such as \"I don't know\". 2. On parts=yes: `python tools/game_map.py mark --project-dir games/frog <part> needed --answer <Q-id>` for idea, core-loop, win-lose-score, size-and-platform, kill-criteria, controls, core-loop-playable, one-round, on-screen-info and placeholder-look-and-sound. On change: the same for all but those that their words take out; not-needed only with the reason that they give. 3. On enough=yes: hold each of the first five against its `enough` in catalog/game-map.json, and for each that has every piece `python tools/game_map.py done --project-dir games/frog <part> --answer <Q-id>`. What is missing, or named with enough=no: a new question with only that. 4. Close this one, and commit games/frog/docs, games/frog/game-map.json and log/events.jsonl. The gate comes by itself then."
+}
+```
+
+## Which picture is it?
+Three pictures of the designer, in the order in which they lie beside each other. The label is the name of the look and `means` one sentence of what one sees: both stand below the picture, and the label comes onto their page with the choice. Only the last choice, `none`, has no picture.
+```json
+{
+ "title": "The Frog: which of these is your game?",
+ "text": "This is how your frog game could look. It is not built yet: the studio has drawn three pictures of the same moment, and only the look differs. Click the one that is your game. It is then built to look like it, as far as a small game can.\n\nThe studio suggests the night: the frog is the one bright thing in it, so nobody loses sight of it between the cars.\n\nNothing waits for your answer. Until it is there, the studio goes by the picture that it suggests.",
+ "fields": [
+  {"id": "look", "label": "Which one is it?", "help": "Below you can say what should be different in it.", "into": "docs/direction.md#Look", "suggest": "b", "words": "may",
+   "choices": [{"id": "a", "label": "Toy cars", "means": "A sunny road with round, shiny cars, and a green frog that looks up at you", "picture": "docs/drafts/a.svg"},
+               {"id": "b", "label": "Warm night", "means": "A dark blue road, headlights that glow, and a frog as yellow as a lamp", "picture": "docs/drafts/b.svg"},
+               {"id": "c", "label": "Paper cut-outs", "means": "Everything is cut out of coloured paper, with soft shadows below it", "picture": "docs/drafts/c.svg"},
+               {"id": "none", "label": "None of these", "means": "Say below what is missing. You get three others"}]}
+ ],
+ "about": ["frog look"],
+ "then": "The game is games/frog. 1. `python tools/question.py write <Q-id>`: the choice and their words come under Look of docs/direction.md. 2. Close this one, and commit games/frog/docs/direction.md and log/events.jsonl. On none, whats_next.py names the pictures again: the designer draws the next three after their words. When they have chosen another one than b, and a ticket that draws something is being built or in the game: the tech-lead agent makes a ticket that gives the game the chosen look."
 }
 ```
 

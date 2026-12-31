@@ -96,6 +96,7 @@ ELSEWHERE = {
     "<temp>/studio",  # /verify-template makes it, and throws it away
     "extends SceneTree", "static readonly", "StringName", "NodePath", 'GetNode("Score")', 'Input.IsActionPressed("jump")',  # Godot and C#
     "System.Random",
+    'viewBox="0 0 960 540"', 'width="960" height="540"', '<g id="frog">', "system-ui, sans-serif", "foreignObject",  # SVG
     "AGENTS.md", ".mcp.json",  # other files that agents read as their instructions. No game has one
 }
 EXPERIMENT, RECORDS = "tools/experiment.py", "tools/experiment_schema.py"
@@ -120,6 +121,7 @@ MESSAGES = {
     ", 0 programs of tests failed": ("tests/side_by_side.py", " programs of tests failed"),
     "STILL TO DO": ("tools/new_game.py", "STILL TO DO"),
     "## Hook": ("templates/docs/concept.md", "## Hook"),
+    "The picture: docs/drafts/b.svg": ("tools/drafts.py", "The picture: docs/drafts/b.svg"),
     "done for this stage": ("tools/map_schema.py", "done for this stage"),
     "tuning:  (defaults)": (LAYER, "tuning: ", " (defaults)"),
     "tuning:  {...}": (LAYER, "tuning: "),
@@ -147,6 +149,7 @@ MADE = {
     **{name: (LAYER, f'"{name}"') for name in ("tape.json", "meta.json", "state.json", "log.txt", "screenshot.png")},
     "docs/gates": ("tools/studio_view.py", '"gates"'),
     "drafts": ("tools/question.py", "drafts/ in the studio's folder"),
+    "docs/drafts": ("tools/drafts.py", 'FOLDER = "docs/drafts"'),
     "docs/critique-x.md": (".claude/agents/designer.md", "docs/critique-<topic>.md"),  # only people read it
     "tests/tapes/x.json": (".claude/agents/qa.md", "as `tests/tapes/<id>.json`"),
     "games/pong": ("tools/new_game.py", '"games"'),
@@ -168,6 +171,7 @@ SECTIONS = {
     "Faults of Godot 4.8.0 and how we stay clear of them": "docs/engine-seams.md",
     "How to turn a control on": "CONTROLS.md",
     "Asking which parts the game needs": ".claude/skills/walk-the-map/SKILL.md",
+    "Three pictures of the look": ".claude/skills/walk-the-map/SKILL.md",
     "Marking a part done": ".claude/skills/walk-the-map/SKILL.md",
 }
 # Options that these texts name without their tool.
@@ -1113,6 +1117,11 @@ class GuardTests(Words):
             with self.subTest(name):
                 self.text_with(name, "not_the_person(")
 
+    def test_the_designer_draws_and_writes_no_page_of_the_person(self):
+        self.assertIsNone(self.protected("docs/drafts/a.svg", "designer"))
+        for name, role in (("docs/concept.md", "designer"), ("docs/direction.md", "designer"), ("docs/drafts/a.svg", "builder")):
+            self.assertEqual(self.protected(name, role), "C3", (name, role))
+
     def test_qa_may_write_its_tests_and_the_builder_may_not(self):
         for name in ("tests/tapes/bug.json", "tests/expected.json", "SimTests/Tests.cs", "Assets/Tests/BootTest.cs"):
             self.assertEqual((self.protected(name, "qa"), self.protected(name)), (None, "C5"), name)
@@ -1130,7 +1139,7 @@ class RunTests(Words):
     def setUp(self):
         super().setUp()
         text = read(".claude/skills/run-studio/examples.md")
-        self.first, self.plan, self.stuck = self.examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
+        self.first, self.look, self.plan, self.stuck = self.examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
         self.frog = self.root / "games" / "frog"
         (self.frog / "tickets").mkdir(parents=True)
         (self.frog / "game.json").write_text('{"slug": "frog"}', encoding="utf-8")
@@ -1138,6 +1147,9 @@ class RunTests(Words):
         shutil.copytree(REPO / "templates" / "docs", self.frog / "docs")
         for name in self.plan["show"]:
             (self.frog / name).write_text("x\n", encoding="utf-8")
+        (self.frog / "docs" / "drafts").mkdir()
+        for name in "abc":
+            (self.frog / "docs" / "drafts" / (name + ".svg")).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"/>', encoding="utf-8")
 
     def test_every_kind_of_item_has_its_paragraph(self):
         """`whats_next.py` sends the conversation there by the name of the kind."""
@@ -1233,6 +1245,22 @@ class RunTests(Words):
         said = " ".join(read(".claude/skills/refine-request/SKILL.md").split("- Reject: ")[1].split("\n5. ")[0].split())
         for piece in ("`--reason ' <their exact words>'`", "names the wish", "`python tools/wish.py take <W-id> --answer"):
             self.assertIn(piece, said)
+
+    def test_the_pictures_are_drawn_asked_about_and_built_after(self):
+        """The person saw their game after half an hour for the first time, and then it was rectangles on a dark window."""
+        designer = TEXTS["designer"]
+        self.assertIn("You never write or rewrite them, not even a draft", designer, "the pictures change nothing about that")
+        self.assertIn("## Three pictures of how the game may look", designer)
+        self.assertIn("`python tools/drafts.py show <game> a b c`", designer)
+        self.assertIn("seen from the same side", designer, "one plan has to hold for all three")
+        self.assertEqual([c["id"] for c in self.look["fields"][0]["choices"]], ["a", "b", "c", "none"])
+        self.assertIn("goes by the picture that you suggest", self.item("drafts"))
+        self.assertIn("as `drafts` has it", self.item("start"))
+        self.assertIn("the id `later`", self.item("request"), "whats_next.py knows this choice by its id alone")
+        for piece in ("The first ticket that puts something on the screen gives it that look at once", "what the picture shows that the game does not have",
+                      "When there is none at all, go by the words under Look"):
+            self.assertIn(piece, TEXTS["tech-lead"])
+        self.assertIn('"Three pictures of the look" in the `walk-the-map` skill', TEXTS["/new-game"])
 
     def test_the_example_questions_can_be_asked_as_they_stand(self):
         import question

@@ -109,6 +109,7 @@ BESIDE = (".uid", ".import")  # what Godot writes beside a script and beside a p
 # What judges a ticket and what every agent and every new game begins with; and of a game what it is tested by and made of.
 STUDIO_OWN = ("hooks", "tools", "catalog", "templates", "dashboard", "tests", ".claude", "CLAUDE.md", "studio.json")
 GAME_OWN = ("tests", "SimTests", "Assets")
+DRAFTS = "docs/drafts/"  # how the game may look (tools/drafts.py): nothing waits for these pictures
 # In .claude, and never committed: what this person allowed for good, and a whole studio that Claude Code made to work in.
 NOT_KEPT = (".claude/settings.local.json", ".claude/worktrees/")
 LISTS = ("Assets/Tests/BootTest.cs", "SimTests/Tests.cs")  # things that stand side by side: what two tickets add at one place can both stay
@@ -1450,8 +1451,9 @@ def _only_its_stage(place, path):
 
 def not_committed(place):
     """{path: two letters} of the files of the game that a copy would lack, or have as they were. What `ticket.py move` writes into a
-    ticket on its way in the main folder does not count."""
-    return {path: state for path, state in changes(place.top, place.prefix).items() if not _only_its_stage(place, path)}
+    ticket on its way in the main folder does not count, and neither do the pictures that the designer draws meanwhile."""
+    return {path: state for path, state in changes(place.top, place.prefix).items()
+            if not _only_its_stage(place, path) and not in_game(place, path).startswith(DRAFTS)}
 
 
 def last_kept(place, copy):

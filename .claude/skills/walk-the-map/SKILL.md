@@ -232,7 +232,8 @@ sentence, then carry on with "Any other part".
 3. **Ask one opening question.** Give the part's `what` in one sentence. Then ask one
    question in plain words about that part, for example: "In your own words, what should
    the controls be like in your game?" Add: "If you are not sure, say so and I will ask
-   easier questions." Then wait.
+   easier questions." Then wait. For `real-look` begin with three pictures instead: see "Three
+   pictures of the look".
 4. **Their answer is the request's words.** "Start that", "ok" and "yes" are never the
    request's words. If they answer "I don't know" or "not sure", ask the part's first
    starter question instead; their answer to that is the request's words.
@@ -241,6 +242,26 @@ sentence, then carry on with "Any other part".
    `<their answer, unedited>`, with one addition: this request belongs to the part
    `<part id>` (see "The part of the game map" in the `refine-request` skill). From here that
    skill leads, and its rules about approval hold unchanged.
+
+### Three pictures of the look
+
+For the part `real-look`, and for a new game once its concept is written. Say in one sentence how
+the game looks now, then ask: "Shall the studio draw three pictures of how your game may look? You
+choose one, and the game is built to look like it." On their yes:
+
+1. The `designer` agent draws them, with `<game>` and the names of the files: `a.svg`, `b.svg` and
+   `c.svg` in `<game>/docs/drafts/`, or the next three letters when these are there.
+2. `python tools/drafts.py show <game>` puts them beside each other into one picture and says where
+   it lies. Open it for them, or show it here where their screen cannot be reached. Words are
+   missing in it: say so. Commit the three files.
+3. Give the name of each with its sentence, from the left, and which one the designer suggests.
+   Ask: "Which one is your game: <the three names>, or none of these?"
+4. Write what they chose under `## Look` in `docs/direction.md`: its name, their words, unedited,
+   and in a line of its own `The picture: docs/drafts/b.svg`. Show them the lines and commit them.
+   On "none of these" write only their words, and draw three others after them, if they want.
+
+For `real-look` their choice and what they said with it are the request's words: go on with step 5
+above. In a run (`/run-studio`) all of this is on the page: its item `drafts` says how.
 
 ## Asking which parts the game needs
 

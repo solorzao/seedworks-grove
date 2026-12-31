@@ -9,18 +9,27 @@ person has clicked under "Look" of docs/direction.md, in a line of its own:
 
   The picture: docs/drafts/b.svg
 
+  python tools/drafts.py show <game> [a b c]
+
+lets Godot draw them beside each other into <game>/.studio/drafts.png, so that whoever has drawn them sees them, and says what is
+wrong with them. Without names it takes the newest set. Godot draws no words, and the game is built out of the same shapes: what it
+leaves out otherwise is said too.
+
 `problems(path)` says what is wrong with such a file, in sentences, [] when it is sound. It needs no Godot. The file is shown in the
 person's browser, so everything in it is drawn by itself: no program, nothing from elsewhere, no page inside the picture.
 `chosen(game_dir)` is the picture that the game is to look like, or None.
 
 Python stdlib only.
 """
+import argparse
 import re
 import sys
+import tempfile
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory_common  # noqa: E402,F401  (it takes the `--as <role>` that a hook puts into an agent's command)
 
 FOLDER = "docs/drafts"
 NAME = re.compile(r"[a-z]{1,2}")
@@ -30,6 +39,9 @@ MOST_DRAWN = 20000  # shapes, each <use> counted as what it draws again: a few l
 VIEW = "0 0 960 540"
 SVG = "{http://www.w3.org/2000/svg}"
 LINK = "{http://www.w3.org/1999/xlink}href"
+OF_A_SET = 3
+PICTURE = ".studio/drafts.png"
+DRAW_LIMIT = 60  # seconds for Godot, which takes about two
 NOT_DRAWN = ("script", "foreignobject", "image", "feimage", "iframe", "audio", "video")
 
 
@@ -142,3 +154,101 @@ def chosen(game_dir):
         return None
     lines = [m for m in map(LINE.fullmatch, map(str.strip, text[begins:ends].splitlines())) if m]
     return file_of(game_dir, lines[-1][2]) if lines else None
+
+
+# ---------------------------------------------------------------- the sets, and how Godot draws them
+
+def _number(name):
+    """a: 0, b: 1, ... z: 25, aa: 26, ..."""
+    return ord(name) - 97 if len(name) == 1 else 26 * (ord(name[0]) - 96) + ord(name[1]) - 97
+
+
+def set_of(number):
+    """The names of a set, the first one is 0: ["a", "b", "c"], then ["d", "e", "f"]."""
+    letters = "abcdefghijklmnopqrstuvwxyz"
+    names = [*letters, *(one + two for one in letters for two in letters)]
+    return names[OF_A_SET * number:OF_A_SET * (number + 1)]
+
+
+def newest(game_dir):
+    """(the number of the newest set, the names in it that are there); (-1, []) when nothing was drawn yet."""
+    there = [p.stem for p in (Path(game_dir) / FOLDER).glob("*.svg") if file_of(game_dir, p.stem)]
+    last = max((_number(name) // OF_A_SET for name in there), default=-1)
+    return last, sorted((name for name in there if _number(name) // OF_A_SET == last), key=_number)
+
+
+def left_out(data):
+    """What a browser draws and Godot 4.8 leaves out or paints black without a word, in sentences. Each was tried by itself. The game is
+    built out of the same shapes, so the picture would promise what it cannot keep. Words are missing too, and the game writes those."""
+    root, out = ElementTree.fromstring(data.decode("utf-8-sig").strip()), []
+    for part in root.iter():
+        name = part.tag.rpartition("}")[2]
+        if part is not root and name in ("svg", "marker", "textPath"):
+            out.append("<%s>" % name)
+        elif name.startswith("fe") and name not in ("feGaussianBlur", "feMerge", "feMergeNode"):
+            out.append("<%s> (of the filters it knows the blur alone: a shadow is a shape of its own)" % name)
+        styles = "".join(part.itertext()) if name == "style" else ""
+        for rule in re.findall(r"([^{}]*)\{", styles):
+            if any(not re.fullmatch(r"[\w-]+|[\w-]*\.[\w-]+", one.strip()) for one in rule.split(",")):
+                out.append('the style "%s" (it knows .name and the name of a shape, and no comment before it)' % " ".join(rule.split())[:60])
+        if re.search(r"\btransform\s*:", styles + part.get("style", "")):
+            out.append("a transform in a style (it knows the attribute)")
+        for value in (styles, *(v for k, v in part.attrib.items() if k in ("fill", "stroke", "stop-color", "color", "style"))):
+            out += ["the colour %s (it knows #rrggbb, and how clear it is as opacity)" % one for one in re.findall(
+                r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{4})\b|\b(?:var|oklch|oklab|lab|lch|color|color-mix)\([^)]*\)|\brgba?\([^,)]*\)", value)]
+    return list(dict.fromkeys(out))
+
+
+def show(game_dir, names=()):
+    """Let Godot draw these pictures beside each other, the newest set when none is named. Returns (the file it made or None, what is wrong)."""
+    import godot_run
+    game = Path(game_dir).resolve()
+    names, wrong, files = list(names) or newest(game)[1], [], []
+    if not names:
+        return None, ["there is no picture in %s yet: a.svg, b.svg and c.svg are the first set" % FOLDER]
+    for name in names:
+        file = file_of(game, name)
+        data, said = sound(file) if file else (b"", ["it is not there"])
+        wrong += ["%s.svg: %s" % (name, one) for one in said or ["Godot leaves out " + one for one in left_out(data)]]
+        files += [] if said else [file]
+    godot = godot_run.binary()
+    if godot is None:
+        return None, wrong + [godot_run.NO_GODOT]
+    if not files:
+        return None, wrong
+    with tempfile.TemporaryDirectory(prefix="studio-drafts-", ignore_cleanup_errors=True) as work:
+        made = Path(work) / "drafts.png"
+        ran = godot_run.run([godot, "--headless", "--path", work, "--script", Path(__file__).resolve().parent / "godot_drafts.gd", "--", made, *files],
+                            work, DRAW_LIMIT)
+        wrong += ["%s: Godot cannot draw it" % Path(line[9:]).name for line in ran.out.splitlines() if line.startswith("@ cannot ")]
+        if not made.is_file():
+            return None, wrong + ["Godot has drawn nothing: " + ((ran.err or ran.out).strip()[-300:] or "it said nothing")]
+        (game / PICTURE).parent.mkdir(exist_ok=True)
+        (game / PICTURE).write_bytes(made.read_bytes())
+    return game / PICTURE, wrong
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="The pictures of how a game may look")
+    sub = ap.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("show", help="let Godot draw them beside each other, and say what is wrong with them")
+    p.add_argument("game_dir")
+    p.add_argument("names", nargs="*", help="such as a b c (without: the newest set)")
+    args = ap.parse_args(argv)
+    if not (Path(args.game_dir) / "game.json").is_file():
+        print("PROBLEM: %s is not a game of this studio (no game.json)" % args.game_dir, file=sys.stderr)
+        return 1
+    import godot_run
+    try:
+        made, wrong = show(args.game_dir, args.names)
+    except (godot_run.Problem, OSError) as e:
+        made, wrong = None, [str(e)]
+    if made:
+        print("Saved: %s (%s)" % (made, "from the left; Godot draws no words, and a browser does"))
+    for one in wrong:
+        print("PROBLEM: %s" % one, file=sys.stderr)
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

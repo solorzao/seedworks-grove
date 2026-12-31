@@ -30,6 +30,7 @@ import wish
 TICKET = "---\nid: %s\ntitle: %s\nstage: %s\nspec_ref: \nrequest_ref: %s\nexperiment_ref: %s\nkind: %s\npart: %s\n---\n\n# it\n"
 YES = [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]
 ME = "me-1"
+REPO = Path(__file__).resolve().parent.parent
 
 
 def ago(**span):
@@ -217,6 +218,118 @@ class ListTests(NextBase):
             self.ticket("T-%04d" % n, "ready")
         self.assertEqual(self.now(), self.now())
         self.assertEqual(self.one("build")["text"], "Build 5 tickets, one after the other or side by side, as they allow it")
+
+
+class DraftsTests(NextBase):
+    """The person sees three pictures of their game a few minutes after the idea, and clicks the one that it is to look like."""
+    PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><rect width="960" height="540" fill="#%s"/></svg>'
+
+    def setUp(self):
+        super().setUp()
+        shutil.copytree(REPO / "templates" / "docs", self.game / "docs", dirs_exist_ok=True)
+        self.write("concept.md", "Hook", "A frog on a road.")
+
+    def write(self, page, heading, words):
+        path = self.game / "docs" / page
+        before, head, after = path.read_text(encoding="utf-8").partition("\n## %s\n" % heading)
+        path.write_text(before + head + words + "\n" + after, encoding="utf-8")
+
+    def told(self):
+        """The first form is answered and written."""
+        self.write("concept.md", "Core loop", "Hop, wait, hop.")
+
+    def draw(self, *names):
+        (self.game / "docs" / "drafts").mkdir(exist_ok=True)
+        for n, name in enumerate(names):
+            (self.game / "docs" / "drafts" / (name + ".svg")).write_text(self.PICTURE % ("%03d" % n), encoding="utf-8")
+
+    def show(self, *names):
+        choices = [{"id": name, "label": "Look " + name, "picture": "docs/drafts/%s.svg" % name} for name in names]
+        return question.ask("demo", {"title": "Which one is it?", "about": ["demo look"], "then": "write it down", "fields": [
+            {"id": "look", "label": "Which one?", "choices": choices + [{"id": "none", "label": "None of these"}], "suggest": names[1], "words": "may",
+             "into": "docs/direction.md#Look"}]}, self.game)
+
+    def say(self, qid, choice, words=""):
+        question.answer(qid, {"look": {"choice": choice, "words": words}})
+        question.write(qid)
+        question.close(qid, "done")
+
+    def look(self):
+        return [(i["key"], i["text"]) for i in self.items()["now"] if i["kind"] == "drafts"]
+
+    DRAW = [("drafts demo look", "Draw three pictures of how your game may look")]
+    ASK = [("drafts demo look", "Ask you which of three pictures your game is to look like")]
+    AGAIN = [("drafts demo look", "Draw three other pictures of how your game may look")]
+
+    def test_the_pictures_come_and_go_through_a_whole_course(self):
+        self.assertEqual(self.look(), [], "the idea alone does not say what one sees")
+        self.told()
+        self.assertEqual(self.look(), self.DRAW)
+        self.assertIn("a.svg, b.svg and c.svg in docs/drafts", self.one("drafts")["how"])
+        self.emit("agent.started", actor="designer", data={"agent_id": "a1", "session_id": "s"})
+        self.assertEqual(self.look(), [], "the designer is at work on it")
+        self.emit("agent.stopped", actor="designer", data={"agent_id": "a1", "session_id": "s"})
+        self.draw("a", "b")
+        self.assertIn(": c.svg in docs/drafts", self.one("drafts")["how"])
+        self.draw("a", "b", "c")
+        self.assertEqual(self.look(), self.ASK)
+        self.assertIn('"about": ["demo look"]', self.one("drafts")["how"])
+        qid = self.show("a", "b", "c")
+        self.assertEqual(self.look(), [])
+        self.say(qid, "none", "More like a night by the sea.")
+        self.assertEqual(self.look(), self.AGAIN)
+        self.assertIn("d.svg, e.svg and f.svg in docs/drafts", self.one("drafts")["how"])
+        self.assertIn("python tools/question.py show " + qid, self.one("drafts")["how"])
+        self.draw("d", "e", "f")
+        self.assertEqual(self.look(), self.ASK)
+        self.say(self.show("d", "e", "f"), "e")
+        self.assertEqual(self.look(), [])
+
+    def test_a_question_that_was_taken_back_is_asked_anew_with_the_same_pictures(self):
+        self.told()
+        self.draw("a", "b", "c")
+        question.close(self.show("a", "b", "c"), "one was mended", take_back=True)
+        self.assertEqual(self.look(), self.ASK)
+
+    def test_a_question_without_pictures_in_between_brings_none_back_that_they_have_refused(self):
+        self.told()
+        self.draw("a", "b", "c")
+        self.say(self.show("a", "b", "c"), "none")
+        qid = question.ask("demo", {"title": "What is missing?", "about": ["demo look"], "then": "draw", "fields": [
+            {"id": "what", "label": "What?", "words": "must"}]}, self.game)
+        question.answer(qid, {"what": {"words": "The sea."}})
+        question.close(qid, "it goes to the designer")
+        self.assertEqual(self.look(), self.AGAIN)
+        self.assertIn("d.svg, e.svg and f.svg in docs/drafts", self.one("drafts")["how"])
+        self.assertIn("python tools/question.py show " + qid, self.one("drafts")["how"])
+
+    def test_it_stands_beside_the_first_gate_and_the_plan(self):
+        self.told()
+        self.mark("concept")
+        self.assertEqual(self.now(), ["drafts demo look", "gate demo concept"])
+        self.gate("concept", "approve")
+        self.assertEqual(self.now(), ["drafts demo look", "plan demo plan"])
+
+    def test_a_game_that_is_further_along_is_not_asked_by_itself(self):
+        self.told()
+        self.slice()
+        self.ticket("T-0001", "building")
+        self.assertEqual(self.look(), [], "it was begun before there were such pictures")
+        self.draw("a", "b", "c")
+        self.assertEqual(self.look(), self.ASK)
+        self.ticket("T-0001", "done")
+        self.assertEqual(self.look(), [])
+
+    def test_what_is_built_before_the_click_goes_by_the_picture_that_was_suggested(self):
+        self.told()
+        self.slice()
+        self.ticket("T-0001", "ready")
+        self.assertNotIn("docs/drafts", self.one("build")["how"])
+        self.draw("a", "b", "c")
+        qid = self.show("a", "b", "c")
+        self.assertIn("the picture that you have suggested, docs/drafts/b.svg", self.one("build")["how"])
+        self.say(qid, "c")
+        self.assertNotIn("docs/drafts", self.one("build")["how"])
 
 
 class TicketTests(NextBase):

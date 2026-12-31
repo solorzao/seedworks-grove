@@ -84,7 +84,7 @@ tools/
   factory_common.py          what the hooks and tools share: who is asking, where the logs are
   studio_events.py           the event log: write, read, work out the state (C16)
   records.py                 reading and writing tickets and records safely
-  new_game.py                makes a game from the template
+  new_game.py                makes a game from the template; `art` lets one that began before draw pictures
   ticket.py                  makes, moves and lists tickets (C1)
   worktree.py                a copy for a ticket, and the one way back into the game (C12)
   carry.py                   carries the work to GitHub and brings it from there, tickets in work too (C12)
@@ -108,7 +108,8 @@ tools/
   game_map.py                shows and marks the game map (C28)
   map_schema.py              the shape of both maps, and what check C28 reports
   question.py                asks the person on the dashboard, and puts the answers into their own pages (C19)
-  drafts.py                  the pictures of how a game may look: what may stand in one, and which one the person has chosen (C3, C7)
+  drafts.py                  the three pictures of how a game may look: what may stand in one, which one was chosen, and all beside each other (C3, C7)
+  godot_drafts.gd            draws them for it, as Godot does
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
   running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended (C19)
   whats_next.py              what can go on now and what waits for the person, and the bell that wakes the run (C16)
@@ -147,7 +148,9 @@ README.md                    how the game is built up, for whoever works on it
 .gitignore
 Assets/
   Sim/                       the rules of the game: plain C#, no Godot, whole numbers only (C7, C9)
-  Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9
+  Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/
+  Art/                       the pictures, as SVG. They go into the program itself, and Godot imports none (`.gdignore`)
+  ORIGINS.txt                where each picture, sound and font comes from
   Scenes/                    Boot.tscn, the only scene. Only Godot writes it (C24)
   Editor/                    scripts that let Godot change its own files (godot_run.py edit)
   Tests/                     BootTest.cs, the test that starts the game in Godot (C8)
@@ -166,18 +169,20 @@ A tool adds these when they are needed:
 |-------|------------|------------|
 | `<game>/game-map.json` | `tools/new_game.py`, `tools/game_map.py` | which parts of `catalog/game-map.json` this game needs, why not, and what is done |
 | `<game>/Assets/tuning.json` | `tools/experiment.py` (`apply`) | the numbers the game plays with. Without it: the defaults in the rules |
-| `<game>/Assets/ORIGINS.txt` | the agent `builder` | where each picture, sound and font comes from, who made it and its licence. `tools/program.py` puts it into the finished program and names the files that are missing in it |
+| `<game>/Assets/ORIGINS.txt` | the template, the agent `builder` | where each picture, sound and font comes from, who made it and its licence. `tools/program.py` puts it into the finished program and names the files that are missing in it |
 | `<game>/docs/drafts/<name>.svg` | the agent `designer` | pictures of how the game may look, three at a time: a, b, c, then d, e, f. The dashboard shows them in a question, and the line `The picture: ...` under "Look" of `docs/direction.md` names the one that the person has clicked (`tools/question.py write`) |
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
 | `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`), `tools/worktree.py` (`land`: the one of the ticket's copy) | the picture of the game as it is now, which the dashboard shows. Not in git |
 | `<game>/.studio/film.png` | the same two | the last ten seconds of the recorded game that ends in `look.png`, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are. Never older than the picture beside it. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
+| `<game>/docs/drafts/<a>.svg` | the agent `designer` | how the game may look, three pictures at a time. The one that the person has chosen stands under Look in `docs/direction.md` |
+| `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`picture`) | the game as it was imported and built for its last picture, for the next one of the same game. Not in git |
 | `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json`. Not in git |
 | `<game>/.godot/` | Godot | its cache and the built game. Not in git |
 
-The folders that are not the game hold an empty `.gdignore`, so that Godot leaves them alone.
+The folders that are not the game, and `Assets/Art`, hold an empty `.gdignore`, so that Godot leaves them alone.
 A file whose name ends in `.lock` is there while a tool is at work. One that was left behind does no harm.
 
 A game may also lie outside the studio (`tools/new_game.py --dest`). Then it needs a git repository of its own, and
