@@ -1693,7 +1693,7 @@ section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().
     })] : el("p", "", stands === "asking" ? "It goes on when you have answered in Claude Code." : ["failed", "silent"].includes(stands) ? "Nothing until it is at work again." : what ? [atWhat(), " What comes after that shows when it is finished."]
       : stands === "working" ? "It looks at what there is to do." : "Nothing just now. It goes on as soon as you " + (waits ? "answer or " : "") + "tell it something."),
   !paused && list.length > MOST_AHEAD ? el("p", "soft", "And " + (list.length - MOST_AHEAD) + " more.") : null,
-  builds ? el("p", "soft small", "A piece of a game usually takes 10 to 30 minutes. You can close this page meanwhile. Only Claude Code has to stay open.") : null,
+  builds ? el("p", "soft small", "A piece of a game usually takes 10 to 30 minutes. You can close this page meanwhile. Leave Claude Code open and the computer awake.") : null,
   el("div", "acts", holdButton(!!paused), paused ? null : el("small", "", stands === "working" ? "Then it finishes what it has begun, and begins nothing new." : "Then it begins nothing new until you let it go on.")),
   holdSaid,
 ]);
