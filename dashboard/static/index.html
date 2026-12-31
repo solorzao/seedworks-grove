@@ -1761,7 +1761,7 @@ function programRow(slug, p) {
   const its = p && p.project === slug ? p : null;
   if (programSaid.of !== slug + (its ? its.since : "")) { programSaid.replaceChildren(); programSaid.of = slug + (its ? its.since : ""); }
   const say = !its ? [] : its.state === "making" ? ["It is being made, and started once to see whether it runs. That takes a minute or two, and longer the first time."]
-    : its.state === "failed" ? ["There is no program yet."].concat(its.said.map((line) => capital(line.replace(/^PROBLEM:?\s*/, "")))) : [...its.said, "It lies here: " + its.file];
+    : its.state === "failed" ? ["No program was made this time."].concat(its.said.map((line) => capital(line.replace(/^PROBLEM:?\s*/, "")))) : [...its.said, "It lies here: " + its.file];
   const lines = el("div", "", say.map((line) => el("p", "f", line)));
   lines.setAttribute("role", "status");
   return el("div", "program", writer("link small", "program", "Make a program to give away", () =>
