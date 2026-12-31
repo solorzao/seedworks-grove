@@ -757,7 +757,7 @@ class GodotWritesTests(TempFolder):
         """The .import file that the import writes for a picture."""
         return f'[remap]\n\nimporter="texture"\nuid="{uid or self.uid(name)}"\n\n[deps]\n\nsource_file="res://{name}"\n\n[params]\n\n{more}'
 
-    def godot(self, godot, made, *args, timeout, log=None, watch=None, quiet=None):
+    def godot(self, godot, made, *args, timeout, log=None, watch=None, quiet=None, also=None):
         self.assertFalse(made.is_relative_to(self.game), "Godot works in the game itself")
         self.watch = watch
         what = Path(args[1]).name if args[0] == "--script" else args[0].strip("-")
