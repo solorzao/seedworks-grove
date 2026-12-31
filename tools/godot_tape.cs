@@ -34,6 +34,7 @@ namespace Game.Sim
             }
             seed = _tape.Seed;
             tuning = _tape.Tuning;
+            Godot.Engine.Singleton.SetMeta(Shown, 0); // a new round, also when it begins in the very frame that ends the last one
         }
 
         /// <summary>What a world gets for its next step: what the recording has for that tick, and not <paramref name="commands"/>.</summary>

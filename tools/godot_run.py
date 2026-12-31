@@ -1478,6 +1478,17 @@ def _moments(text):
         raise argparse.ArgumentTypeError(f"whole numbers with commas and no spaces between them, such as 120,300,480, and not {text!r}")
 
 
+def _joined(words):
+    """The words of a command, with the numbers of --ticks as one: PowerShell makes three words of 120,300,480."""
+    whole = []
+    for word in words:
+        if whole[-2:-1] == ["--ticks"] and word.isdigit():
+            whole[-1] += "," + word
+        else:
+            whole.append(word)
+    return whole
+
+
 def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, report=_say):
     """Play a copy of the game for so many ticks, with nobody at the keys or as it was recorded in `tape`, and save what its window
     shows then. `ticks` is one number or a list of them. On Windows and on a Mac the window opens for a moment. Returns a Problem
@@ -1547,7 +1558,7 @@ def _tell(written, gone, nothing=""):
 
 @_stoppable()
 def main(argv=None):
-    argv = list(sys.argv[1:] if argv is None else argv)
+    argv = _joined(sys.argv[1:] if argv is None else argv)
     cut = argv.index("--") if "--" in argv else len(argv)  # by hand: argparse does it differently from one Python to the next
     ap = argparse.ArgumentParser(description="Start Godot for a game of this studio.")
     sub = ap.add_subparsers(dest="command", required=True)

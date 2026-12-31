@@ -76,6 +76,8 @@ func _process(_delta: float) -> bool:
 			amiss = "the game began anew by itself after tick %d, and the recorded game goes on there" % _played
 		elif _waited > PATIENCE:
 			amiss = "the recorded game stands still after tick %d. The game waits for something that no recording holds, such as a key in a menu" % now
+		elif now > _played + DRAWN or _ticks.any(func(tick: int) -> bool: return _played < tick and tick < now):
+			amiss = "the game went from tick %d to tick %d in one frame, so no picture shows the ticks between them" % [_played, now]
 		if amiss:
 			printerr("ERROR: ", amiss)
 			quit(1)
