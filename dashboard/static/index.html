@@ -2482,6 +2482,7 @@ const missingIn = (f, { choice, words }) => choice || words.trim() ? (f.words ==
 function form(key, fields, waiting) {
   let kept = {};
   try { kept = JSON.parse(drafts[key]) || {}; } catch (e) { /* nothing was typed yet */ }
+  const isHinted = (f) => f.choices.some((c) => c.id === f.suggest), untouched = (f) => !said[f.id].choice && said[f.id].words === (f.now || "");
   const said = {}, took = el("span"), count = el("span"), changed = [];
   const node = el("div", "asks", fields.map((f, i) => {
     const was = (has(kept, f.id) && kept[f.id]) || {}, one = said[f.id] = { choice: f.choices.some((c) => c.id === was.choice) ? was.choice : "", words: typeof was.words === "string" ? was.words : f.now || "" };
@@ -2511,13 +2512,17 @@ function form(key, fields, waiting) {
       if (!missingIn(f, one)) lack.replaceChildren();
       full.hidden = one.words.length < 5000;
     });
-    row.open = () => missingIn(f, one) && (note && f.words === "must" ? note : press.length ? press[0][1] : note);
-    row.lack = () => { const words = missingIn(f, one); lack.replaceChildren(...(words ? lacking(words) : [])); return row.open(); };
+    row.place = note && f.words === "must" ? note : press.length ? press[0][1] : note;
+    row.open = () => missingIn(f, one) || (isHinted(f) && f.now && untouched(f));
+    row.lack = () => { const words = missingIn(f, one); lack.replaceChildren(...(words ? lacking(words) : [])); return words && row.place; };
     return row;
   }));
-  /* Where the person has said nothing yet and something is suggested. What stood there before is no answer to this. */
-  const hinted = fields.filter((f) => f.choices.some((c) => c.id === f.suggest)), free = () => hinted.filter((f) => !said[f.id].choice && said[f.id].words === (f.now || ""));
+  /* Where the person has said nothing yet and something is suggested. Where older words of theirs stand, they look for themselves: the two may not go together. */
+  const hinted = fields.filter((f) => isHinted(f) && !f.now), free = () => hinted.filter(untouched);
+  let counted = null;  // where it stands how many are open: true only until something changes
   const show = (words = "") => {
+    if (counted) counted.replaceChildren();
+    counted = null;
     for (const f of changed) f();
     take.hidden = !free().length;
     took.textContent = words;
@@ -2533,8 +2538,9 @@ function form(key, fields, waiting) {
     const open = [...node.children].filter((row) => row.open()), chosen = them.length + " chosen, ";
     if (!open.length) { edited(chosen + "none left open."); focusOn(go, true); jumped = performance.now(); return; }
     edited();
-    open[0].querySelector(".lack").replaceChildren(...lacking(chosen + open.length + (open.length === 1 ? " still needs you." : " still need you.")));  // there, for the foot is out of sight on a phone
-    goThere(open[0].open());
+    counted = open[0].querySelector(".lack");
+    counted.replaceChildren(...lacking(chosen + open.length + (open.length === 1 ? " still needs you." : " still need you.")));  // there, for the foot is out of sight on a phone
+    goThere(open[0].place);
   }, "Take what is suggested");
   const taking = hinted.length > 1 ? el("div", "take", take, el("small", "", "You can still change each one.")) : null;
   if (taking) taking.addEventListener("mousedown", (e) => { if (e.detail > 1) e.preventDefault(); });  // as in the foot: the button is gone by the second press

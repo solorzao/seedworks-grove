@@ -99,14 +99,22 @@ class TestCards(unittest.TestCase):
             ask({ fields: [hint("one"), hint("two"), hint("three"), hint("four", { now: "Not sure yet." }), hint("five", { words: "must" }), FIELDS[1], FIELDS[2], { ...FIELDS[1], id: "six", now: "" }] });
             const c = draw(questionStop(studio.waiting[0])), there = () => !find(c, "answer/take").hidden, status = () => c.all((k) => k.at.role === "status").map((k) => k.textContent); """
         before, chosen, boxes, said, focus, there, sent = self.run_page(more + """press(c, "answer/two/cook"); type(c, "Late.", "three"); say([there(), pressed(c)]); press(c, "answer/take"); say(pressed(c));
-            say(c.querySelectorAll("textarea").map((k) => k.value)); say(lack(c)); say(focus.name); say(there()); say(sent);""")
-        self.assertEqual((before, chosen), ([True, ["answer/two/cook"]], ["answer/one/pond", "answer/two/cook", "answer/four/pond", "answer/five/pond"]))
+            say(c.querySelectorAll("textarea").map((k) => k.value)); say(lack(c)); say(focus.dataset.key); say(there()); say(sent);""")
+        self.assertEqual((before, chosen), ([True, ["answer/two/cook"]], ["answer/one/pond", "answer/two/cook", "answer/five/pond"]))
         self.assertEqual(boxes, ["", "", "Late.", "Not sure yet.", "", "You hop.", ""])
-        self.assertEqual((said, focus, there, sent), (["", "", "", "", "3 chosen, 2 still need you.", "", "", ""], "five", False, []))
-        kept, said, focus, sent, changed, again = self.run_page(more + """type(c, "x", "five"); type(c, "y", "six"); press(c, "answer/take"); say(pressed(draw(questionStop(studio.waiting[0]))).length); say(status()); say(focus.dataset.key); say(sent);
+        self.assertEqual((said, focus, there, sent), (["", "", "", "2 chosen, 3 still need you.", "", "", "", ""], "answer/four/pond", False, []))  # four has older words of theirs
+        kept, said, focus, sent, changed, again = self.run_page(more + """type(c, "x", "five"); type(c, "y", "six"); press(c, "answer/four/pond"); press(c, "answer/take"); say(pressed(draw(questionStop(studio.waiting[0]))).length); say(status()); say(focus.dataset.key); say(sent);
             press(c, "answer/one/cook"); say([pressed(c)[0], status()]); press(c, "answer/one/cook"); say(there());""")
-        self.assertEqual((kept, said, focus, sent), (4, ["4 chosen, none left open."], "answer/send", []))
+        self.assertEqual((kept, said, focus, sent), (4, ["3 chosen, none left open."], "answer/send", []))
         self.assertEqual((changed, again), (["answer/one/cook", [""]], True))
+
+    def test_older_words_of_the_person_wait_for_their_own_look_and_can_be_sent_as_they_are(self):
+        self.assertEqual(self.run_page("""ask({ fields: [FIELDS[0], { ...FIELDS[0], id: "two" }, { ...FIELDS[0], id: "old", now: "A tune." }] }); const c = draw(questionStop(studio.waiting[0]));
+            press(c, "answer/take"); say(lack(c)[2]); press(c, "answer/send"); say(sent[0][1].answers.old);"""), ["2 chosen, 1 still needs you.", {"choice": "", "words": "A tune."}])
+
+    def test_how_many_are_open_is_said_only_until_something_changes(self):
+        self.assertEqual(self.run_page("""ask({ fields: [FIELDS[0], { ...FIELDS[0], id: "two" }, { ...FIELDS[1], now: "" }, { ...FIELDS[1], id: "last", now: "" }] }); const c = draw(questionStop(studio.waiting[0]));
+            press(c, "answer/take"); say(lack(c)); type(c, "Hop.", "last"); say(lack(c));"""), [["", "", "2 chosen, 2 still need you.", ""], ["", "", "", ""]])
 
     def test_a_second_press_of_enter_right_after_it_sends_nothing(self):
         self.assertEqual(self.run_page("""ask({ fields: [FIELDS[0], { ...FIELDS[0], id: "two" }] }); const c = draw(questionStop(studio.waiting[0])); press(c, "answer/take"); focus.press(); say(sent.length);
