@@ -611,6 +611,19 @@ class AfterTests(Repos):
         self.yes("update", "T-0002")
         self.assertNotIn("begun on", self.yes("list"))
 
+    def test_the_list_lets_nobody_wait_for_a_ticket_that_has_landed_with_other_saves(self):
+        one, _ = self.handed_over()
+        self.git("reset", "-q", "--soft", "main", at=one)  # the way out that `verify` names, for work that is not its own
+        self.move("T-0001", "building")
+        self.yes("save", "T-0001", "-m", "T-0001: saved anew", role="qa")
+        self.assertIn("begun on T-0001, which has not landed", self.yes("list"))
+        self.move("T-0001", "qa")
+        self.yes("verify", "T-0001", role="reviewer")
+        self.yes("land", "T-0001")
+        said = self.yes("list")
+        self.assertIn("begun on T-0001, which has landed without some of what is here\n", said)
+        self.assertNotIn("has not landed", said)
+
     def test_it_never_lands_before_the_one_it_was_made_from(self):
         self.handed_over()
         self.move("T-0002", "building")

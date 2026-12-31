@@ -43,7 +43,7 @@ verify  records the yes of qa, the reviewer or the person, for what is saved at 
 land    brings the ticket into the game, one ticket at a time; see `land` below. The builder may not (C12). What the checks of the yes
         have passed on is not built, played and started in Godot a second time (`passed_before`).
 list    shows each copy: the ticket's stage, whether all is saved, how far it is ahead of the main branch and behind it.
-        Under one that was begun with --after it says so, as long as that other ticket has not landed.
+        Under one that was begun with --after it says so, as long as the main branch does not have all that it was begun on.
 remove  takes the copy away. Refused while it holds something that is not saved or has not landed. With --force, or when the
         person has given the ticket up, the branch stays when it has commits of its own, and what was not saved is kept for some
         weeks in a commit without a name. While a program has a file of the copy open, all of it stays, and the same command does it later.
@@ -1140,8 +1140,7 @@ def all_allowed(place, copy, own, main, otherwise):
     wrong, since = ([], {}) if any(odd.values()) else not_allowed(place, copy, own, main, saved)
     odd.update({one: "it brings %s back, and since then something else was saved in the place of that" % save[:7]
                 for one, save in _brought_back(own, saved).items()})
-    last = {event.get("ticket"): event["type"] for event in kept_events(place) if event.get("type") in ("ticket.copied", "ticket.landed")}
-    landed = {tid for tid, kind in last.items() if kind == "ticket.landed"}  # one with a copy since then is at work once more
+    landed = _landed(place)
     unknown = any(change.path not in since for _, change, _ in wrong)
     carried = [commit for path, commit in since.items() if unknown and _kind(place, path) != "the builder's"]  # git took it into a file from another one
     for commit in own:
@@ -1473,6 +1472,12 @@ def gone_apart(place, tip, saved, soon):
     here with `carry.py fetch`, and `carry.py settle`, which puts the two together, needs everything saved. No agent goes on here before.
     soon: also when there will be, for something that nobody has saved can be in the way of what comes."""
     return place.role == "human" and _here(place, saved) and (soon or not holds(place.top, data_of(saved)["commit"], tip))
+
+
+def _landed(place):
+    """The tickets that have landed. One with a copy since then is at work once more."""
+    last = {event.get("ticket"): event["type"] for event in kept_events(place) if event.get("type") in ("ticket.copied", "ticket.landed")}
+    return {tid for tid, kind in last.items() if kind == "ticket.landed"}
 
 
 def _never_lands(place, tid):
@@ -2672,7 +2677,8 @@ def list_copies(place):
                 state = "not in order"  # `save` says what is wrong
         print("%s  %-9s  %-20s  %s ahead, %s behind  %s" % (tid, stage, state, ahead, behind, where))
         for other in _begun_on(place, copy, tip, main) if tip else ():
-            print("        begun on %s, which %s" % (other, "was given up" if _never_lands(place, other) else "has not landed. It lands after that one"))
+            print("        begun on %s, which %s" % (other, "has landed without some of what is here" if other in _landed(place) else
+                                                    "was given up" if _never_lands(place, other) else "has not landed. It lands after that one"))
         saved = copy.folder.is_dir() and tip and never_here(place, copy, tip)
         if saved:
             print("        " + told_behind(place, saved).replace("\n", "\n        "))
