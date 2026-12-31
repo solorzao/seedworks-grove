@@ -2314,7 +2314,7 @@ class WhoseWorkTests(Repos):
         self.yes("verify", "T-0001")
         self.yes("land", "T-0001")
         landed = [e["data"] for e in self.kept("ticket.landed")]
-        self.assertEqual(([data["by"] for data in landed], len({data["commit"] for data in landed}), len(self.seen())), (["qa", "human"], 2, 2))
+        self.assertEqual(([data["by"] for data in landed], len({data["commit"] for data in landed}), len(self.seen())), (["qa", "human"], 2, 3), "two landings and one more yes")
 
 
 class YesTests(Repos):
