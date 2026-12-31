@@ -2589,7 +2589,7 @@ class ChecksOfTheYesTests(Repos):
         """No builder can mend a computer without .NET, and the ticket would go in a circle."""
         self.saved()
         with mock.patch.dict(os.environ, FAKE_SAYS="RESULT: INCOMPLETE (skipped: C8)", FAKE_CODE="1"):
-            said = self.no("verify", "T-0001", role="qa", says=("T-0001 cannot have a yes: not every check ran", "Leave the ticket in its stage"))
+            said = self.no("verify", "T-0001", role="qa", says=("T-0001 cannot have a yes: not all checks pass, for some did not run", "Leave the ticket in its stage"))
         self.assertNotIn("back to the builder", said)
 
     def test_a_copy_is_not_taken_away_under_its_checks(self):
