@@ -84,8 +84,9 @@ that by itself. That is new, and nobody has made a game with it yet.
 
 **Tried:** a frog that crosses a river on logs, from the idea to the second gate, with a wish, an experiment and a
 bug on the way. Then two nights of building with nobody there, on a computer set up like the one in the cloud, and
-the morning after at home. Claude took the person's place in all that, so nobody knows yet whether it is any fun, and
-it was thrown away.
+the morning after at home. That was done with the commands, one by one. With `/run-studio` another frog was begun: three quarters of
+an hour after the idea it hopped over its river, and the rest was still being built. Claude took the person's place in all that, so
+nobody knows yet whether it is any fun. Nobody has come to the second gate with `/run-studio` yet, or left it on for a whole night.
 
 **Not here yet:** a finished program to give to somebody else: today you play a game from this folder. The studio was
 built on Linux. After a change GitHub runs its tests and the checks of Pong on Windows, on a Mac and on Linux, and has
