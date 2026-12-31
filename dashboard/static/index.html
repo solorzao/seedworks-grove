@@ -1499,6 +1499,7 @@ let sending = false;
 
 // ==== asking the server ====
 let timer = null, asking = false, askAgain = false, asOf = null;
+const OPEN_NEW = "Close it, and open the new one";  // beside the old server, which can go on running (--open)
 let loaded = "";       // the page's file as the server first told of it: this page
 async function poll() {
   if (asking) { askAgain = true; return; }
@@ -1512,7 +1513,7 @@ async function poll() {
     clearTimeout(late);
     loaded = loaded || body.page || "";
     const older = answer.status === 404 || (answer.ok && !body.current);  // it was started before the studio was updated. One from before this page says nothing of it
-    [trouble, again] = older ? ["The studio was updated, but its old server is still running.", "Stop it, and start it again"]
+    [trouble, again] = older ? ["The studio was updated, and this page still comes from the old one.", location.port === "8788" ? OPEN_NEW : "Stop its server, and start it again"]
       : !answer.ok ? ["The server had a problem: " + (body.error || "it gave no reason") + ".", ""]
       : loaded !== body.page ? ["The studio was updated, but this is still the old page. Load it again.", ""] : ["", ""];
     if (!answer.ok) throw new Error(trouble);
@@ -1541,7 +1542,7 @@ function showConnection(trouble, again) {
   box.classList.toggle("lost", !well);
   // The command stands last: words after it would be typed along with it. On another port it would start a server that this page never asks.
   const words = well ? el("span", "", "Live", el("span", "clock", ", ", el("span", "more", "updated "), asOf.toLocaleTimeString(HERE))) : el("span", "f", trouble, asOf && !live ? " This page is as of " + when(asOf) + "." : "",
-    !again ? "" : location.port === "8788" ? [" " + again + " in PowerShell, in the studio folder: ", el("code", "", "python dashboard/server.py")]
+    !again ? "" : location.port === "8788" ? [" " + again + " in PowerShell, in the studio folder: ", el("code", "", "python dashboard/server.py" + (again === OPEN_NEW ? " --open" : ""))]
       : " " + again + ", the way it was started before.");
   if (lost && !well && box.lastChild.textContent === words.textContent) return;  // drawn again, the command would not stay selected
   if (lost || !well) byId("live").textContent = well ? "Connected again." : live ? trouble : "Not connected.";

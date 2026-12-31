@@ -14,7 +14,8 @@ calls them; for what it does not see, this is a written rule (CONTROLS.md C19 an
 
 Usage: python dashboard/server.py [--port 8788] [--host 127.0.0.1] [--open]
   --open  opens the page in the browser. When this studio's dashboard runs on that port already, it
-          opens that one, waits until it ends, and then takes its place.
+          opens that one, waits until it ends, and then takes its place. One from before an update of the
+          studio stays where it is: the new one runs on the next free port then.
 
 Routes:
   GET  /              dashboard/static/index.html
@@ -80,6 +81,7 @@ MAX_BODY = 64 * 1024  # bytes: the longest note fits, also when JSON writes each
 REQUEST_DECISIONS = ("approve", "reject")
 EXPERIMENT_DECISIONS = ("approve", "decide", "abandon")
 VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/" + experiment_schema.VARIANT_ID.pattern)
+PORTS = 10  # so many ports are tried when an old dashboard of this studio is in the way
 TOOL_WAIT = 60  # seconds an answer waits for a tool. The page waits 75
 MAX_ANSWER = question.MOST_FIELDS * MAX_BODY  # the same for each field of a question
 _deciding = threading.Lock()  # one request or experiment is decided at a time
@@ -651,16 +653,17 @@ def make_server(host="127.0.0.1", port=8788):
     return Server((host, port), Handler)
 
 
-def _answers_there(at, port):
-    """Is it the dashboard of this same studio that runs there? The folder of its tools and of its log say so."""
+def _runs_there(at, port):
+    """The dashboard of this same studio on that port: True, or False when it was started before the studio was updated. None when it is
+    something else. The folder of its tools and of its log say so."""
     mine = [studio_view._text(str(factory_common.TOOLS_DIR.parent), 600), studio_view._text(str(studio_events.trace_path()), 400)]
     conn = http.client.HTTPConnection(at, port, timeout=20)
     try:
         conn.request("GET", "/api/studio")
-        studio = json.loads(conn.getresponse().read())["studio"]
-        return [studio["folder"], studio["trace"]] == mine
-    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, RecursionError):
-        return False
+        told = json.loads(conn.getresponse().read())
+        return bool(told.get("current")) if [told["studio"]["folder"], told["studio"]["trace"]] == mine else None
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return None
     finally:
         conn.close()
 
@@ -692,18 +695,28 @@ def main(argv=None):
     # One root for the log and for the games: the two modules fall back differently without it.
     os.environ.setdefault("STUDIO_ROOT", str(factory_common.studio_root()))
     at = "127.0.0.1" if args.host == "0.0.0.0" else args.host  # 0.0.0.0 is an address to listen on, not one to open
-    try:
-        srv = make_server(args.host, args.port)
-    except OSError as e:
-        if args.open and _answers_there(at, args.port):
-            page = "http://%s:%d/" % (at, args.port)
+    old = ""  # the page of a server from before an update. Nobody here can stop it, so the new one goes onto the next free port
+    for port in range(args.port, min(args.port + PORTS, 65536)):
+        page = "http://%s:%d/" % (at, port)
+        try:
+            srv = make_server(args.host, port)
+            break
+        except OSError as e:
+            why, there = e, _runs_there(at, port) if args.open else None
+        if there:
             shown = screen() and webbrowser.open(page)
             print("The dashboard of this studio is running already, on %s%s" % (page, "  It opens in your browser now." if shown else ""), flush=True)
-            args.open = False
-            srv = _when_it_ends(args.host, args.port)  # it may belong to a conversation that is closed before this one
-        else:
+            args.open, old = False, ""
+            srv = _when_it_ends(args.host, port)  # it may belong to a conversation that is closed before this one
+            break
+        if there is None and not old:
             raise SystemExit("Port %d cannot be used (%s). Perhaps a dashboard is already running there: look at "
-                             "http://%s:%d/, stop it, or give --port another number." % (args.port, e, at, args.port))
+                             "%s, stop it, or give --port another number." % (port, why, page))
+        old = old or page
+    else:
+        raise SystemExit("The studio was updated, but its old dashboard is still running on %s and no port behind it is free. Stop it." % old)
+    if old:
+        print("The studio was updated, and its old dashboard is still running on %s  Close that page: this is the new one." % old, flush=True)
     print("Dashboard on http://%s:%d/  (log: %s)\nLeave this window open while you use the page. Ctrl-C stops it." % (
         at, srv.server_address[1], studio_events.log_path()), flush=True)
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
