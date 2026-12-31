@@ -221,13 +221,33 @@ class TestWhatItSends(PageCase):
     def test_a_wish_is_for_the_game_or_for_the_studio_and_only_with_words(self):
         code = """const go = () => find(drawn('tell'), 'tell/send').on.click({ detail: 0 }), of = [];
           go(); of.push(sent.length); tellBox.area.value = " Louder. "; go(); of.push(sent.pop(), tellBox.area.value);
-          toStudio = true; tellBox.area.value = "Hello"; go(); return [...of, sent.pop()];"""
+          find(drawn('tell'), 'tell/studio').on.click({ detail: 0 }); tellBox.area.value = "Hello"; go(); return [...of, sent.pop()];"""
         empty, game, box, studio = self.ask([self.studio(dict(state="working"))], code)[0]
         self.assertEqual((empty, box), (0, ""))
         self.assertEqual(game, ["/api/wish", {"project": studio_view.build()["games"][0]["slug"], "kind": "wish", "title": "", "about": "", "text": "Louder."}])
         self.assertEqual(studio[1]["project"], "studio")
         for body in (game[1], studio[1]):
             self.assertEqual(wish.problems_of(body["text"], body["kind"], body["title"], body["about"]), [])
+
+    def test_the_box_is_about_the_game_whose_card_is_open_and_stays_so_while_words_stand_in_it(self):
+        code = """const first = studio.games[0], card = (slug) => { held = slug ? { stop: { slug, w: {} } } : null; drawn('tell'); return tellSend.about; }, got = [];
+          studio.games.push({ ...first, slug: "rally", title: "Rally" }, { ...first, slug: "torn", title: "Torn", problem: "gone" });
+          got.push(card("rally") === "rally", card("") === "rally", card(first.slug) === first.slug);
+          selected = "rally"; got.push(card(first.slug) === "rally");
+          tellBox.area.value = "The ball is too fast"; got.push(card("studio") === "rally", said(drawn('tell')).includes("Torn"));
+          find(drawn('tell'), 'tell/' + first.slug).on.click({ detail: 0 }); got.push(card("studio") === first.slug); return got;"""
+        self.assertEqual(self.ask([self.studio(dict(state="working"))], code), [[True, True, True, True, True, False, True]])
+
+    def test_a_plan_that_waits_for_a_yes_leads_from_the_list_of_experiments_to_its_card(self):
+        code = """const plan = { id: "E-0001", status: "draft", question: "Slower?", variants: ["a"], shortlist: [], tests: {}, decision: {}, changed: false, problem: "", table: null }, got = [];
+          stateOf(selected).experiments = { problems: [], list: [plan] };
+          for (const waits of [[], [{ kind: "trial", game: selected, id: "E-0001" }]]) { studio.waiting = waits; got.push(find(drawn("experiments"), "exp/E-0001").textContent); }
+          return got;"""
+        self.assertEqual(self.ask([self.studio(dict(state="working"))], code), [["Continue it", "Read and decide"]])
+
+    def test_a_moment_marked_with_f9_needs_no_command_while_the_studio_works_by_itself(self):
+        got = self.ask([self.studio(dict(state=state)) for state in ("none", "working")], "return said(drawn('health')).includes('/bug');")
+        self.assertEqual(got, [True, False])
 
     def test_what_was_sent_stands_there_with_what_became_of_it(self):
         one = {"id": "W-000001", "project": "studio", "kind": "wish", "text": "Louder <b>x</b>", "title": "", "about": "", "state": "waits", "made": RUN["at"], "answer": "", "taken": ""}

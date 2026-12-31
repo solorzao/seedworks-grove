@@ -1292,6 +1292,10 @@ class TestPageFile(unittest.TestCase):
             self.assertNotIn(" yet", text)
         self.assertIn('r.done_when.length ? part("It is done when", ', parts)
 
+    def test_a_long_word_in_the_title_of_a_card_goes_on_in_the_next_line(self):
+        self.assertIn('h.className = "title f";', self.made("band"))
+        self.assertRegex(PAGE.read_text(encoding="utf-8"), r"\n\.f \{ overflow-wrap: anywhere;")
+
     def test_a_request_ticks_only_what_a_tool_has_compared(self):
         """A choice that is not out of the catalog is held to nothing (request_schema.catalog_problems). So nobody can say that it fits."""
         card = self.made("requestCard")

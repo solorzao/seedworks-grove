@@ -866,7 +866,8 @@ dd { overflow-wrap: anywhere; }
 .desk .acts small { flex: 1 1 9em; font-size: var(--t-xs); color: var(--ink-soft); }
 .desk label b { font-size: var(--t-sm); }
 .desk textarea { min-height: 64px; font-size: var(--t-sm); }
-.desk .switch button { max-width: 12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk .switch { flex-wrap: wrap; gap: 6px; }
+.desk .switch button { border: 1.5px solid var(--ink); border-radius: 999px; max-width: 12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .desk ul li { padding: 8px 0; border-top: 1.5px solid var(--hair); }
 .desk ul li:first-child { border-top: 0; padding-top: 2px; }
 .desk ul li:last-child { padding-bottom: 0; }
@@ -1682,15 +1683,27 @@ section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().
   holdSaid,
 ]);
 
-let tellBox = null, tellSend = null, toStudio = false;
+/* What the box is about: the game of the card that is open, or the one that was chosen last in the grove, or what the person pressed.
+   While words stand in it only the person changes that. */
+let tellBox = null, tellSend = null, toWhom = "", aimed = [];
+function aim() {
+  const card = held && held.stop.w ? held.stop.slug : "", [lastCard, lastGame] = aimed, to = card !== lastCard && card || selected !== lastGame && selected;
+  aimed = [card, selected];
+  if (to && !(toWhom && tellBox && tellBox.area.value.trim())) toWhom = to;
+  if (!studio.games.some((g) => g.slug === toWhom && !g.problem)) toWhom = "studio";
+  return toWhom;
+}
 const MOST_WISHES = 2;
-section("tell", () => ({ game: game() && !game().problem && [selected, game().title], toStudio, soon: comesToIt(), wishes: (studio.wishes || []).map((w) => ({ ...w, of: (gameOf(w.project) || { title: "" }).title })) }), (d) => {
+section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem).map((g) => [g.slug, g.title]), soon: comesToIt(), wishes: (studio.wishes || []).map((w) => ({ ...w, of: (gameOf(w.project) || { title: "" }).title })) }), (d) => {
   const where = () => byId("tell");
   tellBox = tellBox || typing("tell", "A wish, a question, anything you notice");
   tellSend = tellSend || writer("btn small first", "tell/send", "Send", () => tellIt(tellBox, { project: tellSend.about }, { where, done: () => { tellBox.sent(); sayIn(where, " good", "It is sent."); } }));
-  tellSend.about = d.game && !d.toStudio ? d.game[0] : "studio";
-  const pick = (key, label, on) => { const b = button("", "tell/" + key, () => { toStudio = on; render(); }, label); b.setAttribute("aria-pressed", String(d.toStudio === on)); return b; };
-  const whom = d.game ? el("div", "switch", pick("game", short(d.game[1]), false), pick("studio", "The studio", true)) : null;
+  tellSend.about = d.to;
+  const whom = d.games.length ? el("div", "switch", [...d.games.map(([slug, title]) => [slug, short(title)]), ["studio", "The studio"]].map(([slug, label]) => {
+    const b = button("", "tell/" + slug, () => { toWhom = slug; render(); }, label);
+    b.setAttribute("aria-pressed", String(d.to === slug));
+    return b;
+  })) : null;
   if (whom) { whom.setAttribute("role", "group"); whom.setAttribute("aria-label", "What it is about"); }
   const [shown, more] = upTo(MOST_WISHES, d.wishes, "wishes", "tell", (w) => el("li", "",
     el("p", "f clamp", w.kind === "new-game" ? ["A new game", w.title ? [": ", own(w.title)] : "", ". "] : w.kind === "played" ? "After playing: " : "", own(w.text)),
@@ -2023,7 +2036,7 @@ function byRun(say) {
    how to try it, and at its foot what to press. */
 function band(s, since, ...sub) {
   const h = heading("now", s.title);
-  h.className = "title";
+  h.className = "title f";
   return el("header", "band with-tree", el("div", "kind", icon(s.icon, 18), s.kind, s.game ? own(short(s.game, 44)) : null, since ? timed("since num", since) : null), h, sub, s.plant || treeOf(s.slug));
 }
 /* The foot of the card stays in sight while the card is read. When a question comes in place of a button, the second
@@ -2244,7 +2257,7 @@ function decideRequest(slug, r, find, shown, again, where) {
   return row;
 }
 const replaces = (r, draft) => r.supersedes && r.status !== "rejected" && (draft || r.status !== "draft") ? el("p", draft ? "undecided" : "", (draft ? "If you approve it, it replaces " + r.supersedes + ", and the" : "It replaces " + r.supersedes + ". The") + " unfinished tickets of that one are put aside.") : null;
-const change = (slug, id) => byItself() ? el("p", "", "Say it in your own words under \u201cTell the studio\u201d, and leave this open meanwhile.") : command("/request " + id, pasteIt() + " " + nameIt(slug));
+const change = (slug, id) => byRun(() => byItself() ? el("p", "", "Say it in your own words under \u201cTell the studio\u201d, and leave this open meanwhile.") : command("/request " + id, pasteIt() + " " + nameIt(slug)));
 function requestStop(w) {
   const r = requestOf(w.game, w.id);
   return { key: keyOf(w), w, icon: "i-note", kind: "Request " + w.id, id: w.id, game: w.title, slug: w.game, title: "Shall this be built?", text: "\u201c" + w.text + "\u201d", go: "Read it", shows: [w, r, whatGame(w.game)], card: requestCard };
@@ -3376,9 +3389,10 @@ function experimentWords(x, stopped) {
 const oldExperiment = (x, stopped) => x.status === "abandoned" ? "abandoned: " + (x.abandon_reason || "no reason was written") :
   x.status === "decided" ? (x.applied ? "applied, version " + x.decision.choice : (x.by === "human" ? "you " : "") + (x.decision.choice === "none" ? "kept the game as it was" : "picked version " + x.decision.choice)
     + (tooLate(x) ? ", but the game's numbers changed since, so it cannot go in any more" : "")) : asText(experimentWords(x, stopped)).replace(/^./, (c) => c.toLowerCase());
-section("experiments", () => { const s = state(); return s && { slug: selected, stopped: s.stopped, experiments: s.experiments }; }, (d) => {
+section("experiments", () => { const s = state(); return s && { slug: selected, stopped: s.stopped, experiments: s.experiments, plans: studio.waiting.filter((w) => w.kind === "trial" && w.game === selected).map((w) => w.id) }; }, (d) => {
   const list = d.experiments.list, x = list.find((e) => e.status !== "abandoned"), rest = list.filter((e) => e !== x);
-  const go = !x || d.stopped ? null : tooLate(x) ? commandButton("btn small", "exp/" + x.id, "Give it up", "giveup", d.slug, x.id)
+  const go = !x || d.stopped ? null : d.plans.includes(x.id) ? button("btn small", "exp/" + x.id, () => toCard("trial", x.id), "Read and decide")
+    : tooLate(x) ? commandButton("btn small", "exp/" + x.id, "Give it up", "giveup", d.slug, x.id)
     : x.status === "ran" ? button("btn small", "exp/" + x.id, () => toCard("experiment", x.id), "Play and pick")
     : x.status === "draft" || x.status === "approved" ? commandButton("btn small", "exp/" + x.id, "Continue it", "experiment", d.slug, x.id) : null;
   const [older, more] = upTo(3, rest, "older/" + d.slug, "experiments", (e) => el("li", "f", el("b", "num", e.id), ", ", longText("span", "", oldExperiment(e, d.stopped), "older/" + d.slug + "/" + e.id)));
@@ -3401,7 +3415,7 @@ const VERDICT = {
 /* The last run passed, but since then a record that it looked at was damaged. Then that yes counts for nothing. */
 const OLD_PASS = ["i-skip", "All checks passed in the last run, but files were damaged after it. Have them mended, then run the checks again."];
 const CHECK_CHIP = { pass: ["done", "i-check", "Passed"], fail: ["bad", "i-cross", "Failed"], skipped: ["later", "i-skip", "Skipped"], never: ["later", "i-dots", "Not run"] };
-section("health", () => { const s = state(); return s && { slug: selected, checks: s.checks, old: s.checks.controls.filter((c) => outOfDate(s, c)).map((c) => c.id), lost: studio.studio.trace_lost, file: studio.studio.trace }; }, ({ slug, checks, old, lost, file }) => {
+section("health", () => { const s = state(); return s && { slug: selected, checks: s.checks, old: s.checks.controls.filter((c) => outOfDate(s, c)).map((c) => c.id), runs: byItself(), lost: studio.studio.trace_lost, file: studio.studio.trace }; }, ({ slug, checks, old, lost, file, runs }) => {
   const v = checks.verdict === "PASS" && old.length ? OLD_PASS : VERDICT[checks.verdict], last = checks.controls.map((c) => c.ts).sort().pop();
   const run = checks.runs[checks.runs.length - 1];  // it may have been for one check alone: the others then say when they ran
   return [
@@ -3417,7 +3431,7 @@ section("health", () => { const s = state(); return s && { slug: selected, check
       li.title = r.line;
       return li;
     }))] : null,
-    el("div", "foot", el("span", "small", (checks.bugs ? plural(checks.bugs, "open bug") + "." : "No open bugs.") + " A report you make with F9 counts once you have run /bug on it."), commandButton("btn small", "checks", "Run the checks", "checks", slug)),
+    el("div", "foot", el("span", "small", (checks.bugs ? plural(checks.bugs, "open bug") + "." : "No open bugs.") + (runs ? " When you press F9 in the game, the studio looks at that moment by itself." : " A report you make with F9 counts once you have run /bug on it.")), commandButton("btn small", "checks", "Run the checks", "checks", slug)),
   ];
 });
 
