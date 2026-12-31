@@ -1114,7 +1114,7 @@ def _another_way(ran, report):
 def _in_front():
     """While this lasts, the window that Godot opens lies above all others until the person clicks into it, and from then on it is one
     like the others. Only on Windows: it opens the window of a program that was started from the background behind the browser, and then
-    nothing seems to happen. On a Mac Godot itself comes to the front."""
+    nothing seems to happen. Where a Mac opens it, nobody has seen yet."""
     if os.name != "nt":
         yield
         return

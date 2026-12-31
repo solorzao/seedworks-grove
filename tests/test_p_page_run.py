@@ -391,6 +391,7 @@ class TestPlaying(PageCase):
         opened, closed, failed = self.ask([self.studio(dict(state="working"), playing=p) for p in (self.playing(), shut, self.playing(state="failed", since="b", said=["PROBLEM: no Godot"]))], code)
         self.assertIn("The game is open", opened[0])
         self.assertIn("Click into its window", opened[0])  # on Windows it is seen, and the keys still go to this page
+        self.assertIn("When you close the game, you can say here how it was", opened[0])  # not this page
         self.assertEqual(opened[1:], [[], False])
         self.assertIn("How was it?", closed[0])
         self.assertIn("a sound is missing", closed[0])
