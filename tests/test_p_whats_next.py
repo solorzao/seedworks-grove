@@ -491,6 +491,17 @@ class TicketTests(NextBase):
         self.assertIn("%s waits for E-0001" % rid, how)
         self.assertNotIn("nothing waits", how)
 
+    def test_a_wish_whose_ticket_was_given_up_says_so_when_it_comes_back(self):
+        """Else a proposal comes for "only when there are cars", in a game that gets no cars."""
+        self.slice()
+        self.ticket("T-0001", "done")
+        self.ticket("T-0002", "blocked", given_up=True)
+        rid = self.new()
+        self.put(rid, dict(self.read(rid), waits_for=["T-0001", "T-0002"]))
+        self.assertIn("It waited for T-0002, which was given up", self.one("request")["how"])
+        self.put(rid, dict(self.read(rid), waits_for=["T-0001"]))
+        self.assertNotIn("It waited for", self.one("request")["how"])
+
     def test_a_wish_that_waits_for_a_playing_does_not_hold_it_back(self):
         """Each waited for the other after a first \"not yet\"."""
         self.slice()

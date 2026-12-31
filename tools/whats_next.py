@@ -287,7 +287,9 @@ def _of_game(view, asked, slug, title, state, folder):
     for r in requests["list"]:
         if r["status"] == "draft" and not r["ready"] and not r["waits_for"] and free(r["id"]):
             add("request", [r["id"]], 'Write out your wish "%s", so that you can say yes or no to it' % _short(r["ask"]),
-                "The skill refine-request with %s %s" % (place, r["id"]))
+                "The skill refine-request with %s %s" % (place, r["id"]) + (
+                    ". It waited for %s, which was given up or replaced: when it means nothing without that, ask them instead: %s" % (
+                        _listed(r["waited_for"]), _ask(slug, [r["id"]])) if r.get("waited_for") else ""))
 
     # ---- what the person plays
     def new_since(i):
