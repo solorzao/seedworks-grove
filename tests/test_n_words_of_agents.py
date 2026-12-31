@@ -167,7 +167,7 @@ SECTIONS = {
 }
 # Options that these texts name without their tool.
 OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_common", "--part": "ticket",
-           "--request-ref": "ticket", "--without-godot": "worktree", "--dest": "new_game",
+           "--request-ref": "ticket", "--without-godot": "worktree", "--force": "worktree", "--dest": "new_game",
            "--answer": "wish", "--outcome": "question", "--reason": "game_map"}
 # Words that come with a file of another part.
 COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",

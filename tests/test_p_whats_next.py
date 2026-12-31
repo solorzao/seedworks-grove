@@ -259,7 +259,7 @@ class TicketTests(NextBase):
         self.assertEqual(self.now(), ["next demo next"])
         self.assertNotIn("T-0001", self.one("next")["how"])
         page = (Path(whats_next.__file__).parent.parent / ".claude" / "skills" / "run-studio" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertRegex(page, r"\n\*\*blocked\*\*: .*The copy of a ticket that was given up stays where it is")
+        self.assertRegex(page, r"\n\*\*blocked\*\*: .*its copy goes, as `/build` says, and never with `--force`")
 
     def test_a_plan_that_the_game_refused_is_mended_and_one_that_fits_no_more_is_asked_about(self):
         exp = self.experiment("E-0001", "draft")
@@ -702,6 +702,24 @@ class BellTests(RunBase):
             self.assertEqual((said.splitlines()[0], after), ("The bell has waited as long as it may.", 600))
             self.assertEqual(self.built.call_count, 1)  # for the list at the end
             self.built.reset_mock()
+
+    def test_a_turn_that_was_cut_off_is_woken_after_half_an_hour(self):
+        """Esc, or a disk that was full when a hook wanted to note the end of the turn: it counted as at work for ever."""
+        self.run_is(state="working", at=ago(minutes=29))
+        self.assertEqual(self.bell(minutes=0.5)[1], 30)
+        self.run_is(at=ago(minutes=31))
+        said, after = self.bell()
+        self.assertEqual((said.splitlines()[0], after), ("Your last turn was cut off. Go on where you were.", 0))
+        self.assertIsNone(on_the_page(running.pause))
+        self.assertEqual(self.bell(minutes=1)[1], 60)
+
+    def test_an_agent_that_never_ends_holds_nothing_back_after_an_hour(self):
+        self.a_wish()
+        keys = [i["key"] for i in whats_next.items(studio_view.build())["now"]]
+        self.run_is(helpers=1, left=keys, at=ago(minutes=50))
+        self.assertEqual(self.bell(minutes=1)[1], 60)
+        self.run_is(at=ago(minutes=61))
+        self.assertEqual(self.bell()[1], 0)
 
     def test_it_gives_a_sign_every_ten_seconds(self):
         signs = []

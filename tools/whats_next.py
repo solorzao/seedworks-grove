@@ -53,6 +53,7 @@ STRAY = "file name must look like"  # such a file is no record, so nothing hangs
 
 LOOK, SIGN, AGAIN = 2, 10, 60    # seconds: between two looks at the files, two signs of the bell, two lists when no file changed
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...
+HANGS = 3600  # seconds after which an agent that is still at work holds nothing back any more: it may never end
 BELL = "python tools/whats_next.py --bell"
 SET_IT = "%s   (in the background: run_in_background, timeout 7200000)" % BELL
 
@@ -477,7 +478,8 @@ def _view():
 
 def _rings(me, run, found):
     """Is there something to ring for, and is it time? Then it is written down that it rang."""
-    left = [k for k in run.get("left") or [] if isinstance(k, str)] if run.get("helpers") else []
+    helped = run.get("helpers") and 0 <= running.age(run.get("at")) < HANGS
+    left = [k for k in run.get("left") or [] if isinstance(k, str)] if helped else []
     known = {(*k.split(" ")[:2], i) for k in left for i in k.split(" ")[2:]}
     new = [i for i in found["now"] if i["key"] not in left and not (i["ids"] and {(i["kind"], i["project"], one) for one in i["ids"]} <= known)]
     rung = run.get("rung") if isinstance(run.get("rung"), dict) else {}
@@ -523,6 +525,8 @@ def bell(minutes, sleep=time.sleep, clock=time.monotonic):
                     found = items(_view())
                 if found and _rings(me, run, found):
                     why = "There is something to go on with."
+            elif run.get("state") == running.WORKING and running.age(running.heard(run)) > running.SILENT and not running.paused():
+                why = "Your last turn was cut off. Go on where you were."  # with Esc, or before a hook could note that it ended
         except Exception:  # noqa: BLE001  (a file that is half written, or held by another program: the next look finds it whole)
             pass
         if not why and clock() - began >= minutes * 60:

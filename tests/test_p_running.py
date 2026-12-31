@@ -378,6 +378,15 @@ class AnswerTests(Case):
             "map.marked", "ticket.moved", "map.done", "map.reopened")],
             [(kind, "human", qid) for kind in ("map.marked", "ticket.moved", "map.done", "map.reopened")])
 
+    def test_only_the_person_has_played(self):
+        tid = ticket.new_ticket(self.game, "Play it", kind="playtest", acceptance=["You see why you fell in"], out_of_scope=["Sound"])
+        moved = lambda *more: self.tool(ticket.main, "move", "--project-dir", self.game, tid, "done", *more)  # noqa: E731
+        self.assertIn("BLOCKED [C19]", moved()[2])
+        self.assertIn("is not about", moved("--answer", self.asked("demo T-0099"))[2])
+        right = self.asked("demo %s" % tid)
+        self.assertEqual(moved("--answer", right)[0], 0)
+        self.assertEqual(self.log()[-1]["data"]["answer"], right)
+
     def test_what_no_answer_stands_for(self):
         """A question about another game or another thing, one that is open or closed, one that nobody asked."""
         both = ("demo " + self.part, "demo " + self.tid)

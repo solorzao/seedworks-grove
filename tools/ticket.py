@@ -591,9 +591,6 @@ def move_ticket(project_dir, tid, stage, reason=None, give_up=False, answer=None
                          "python tools/ticket.py move --project-dir %s %s blocked --given-up\n" % (
                              tid, fc.typed(Path(project_dir).resolve()), tid))
         return 1
-    if answer is not None and not give_up:
-        sys.stderr.write("%s was not moved: --answer goes with --given-up and with nothing else.\n" % tid)
-        return 1
     path = Path(project_dir) / "tickets" / (tid + ".md")
     if not path.is_file():
         sys.stderr.write("No such ticket: %s\nThis shows the tickets there are:  python tools/ticket.py list --project-dir "
@@ -629,6 +626,16 @@ def _move(project_dir, path, tid, stage, reason, give_up, answer):
     wrong = _no_plan_yet(project_dir, slug, meta) if stage == "building" else None
     if wrong:
         fc.emit("control.blocked", wrong, project=slug, actor=fc.current_role(), ticket=tid, control="C19", status="blocked", data={"to": stage})
+        sys.stderr.write("BLOCKED [C19] %s\n" % wrong)
+        return 1
+    played = stage == "done" and meta.get("kind") == "playtest"
+    if answer is not None and not give_up and not played:
+        sys.stderr.write("%s was not moved: --answer goes with --given-up, and with the stage done of a ticket to play.\n" % tid)
+        return 1
+    wrong = fc.not_the_person("To say that %s was played, and is as it should be," % tid, answer, slug, tid) if played else None
+    if wrong:
+        fc.emit("control.blocked", "C19 human gates (P6): " + wrong, project=slug, actor=fc.current_role(), ticket=tid, control="C19",
+                status="blocked", data={"to": stage})
         sys.stderr.write("BLOCKED [C19] %s\n" % wrong)
         return 1
     wrong = _give_up_problem(project_dir, meta) if give_up else None
@@ -726,7 +733,7 @@ def main(argv=None):
     m.add_argument("ticket")
     m.add_argument("stage")
     m.add_argument("--given-up", action="store_true", help="the person does not want it any more; only with the stage blocked")
-    m.add_argument("--answer", metavar="Q-ID", help="with --given-up: the question on the dashboard in whose answer the person has said so")
+    m.add_argument("--answer", metavar="Q-ID", help="with --given-up, or with done for a ticket to play: the question on the dashboard in whose answer the person has said so")
     ls = sub.add_parser("list")
     ls.add_argument("--project-dir", default=".")
     a = ap.parse_args(argv)

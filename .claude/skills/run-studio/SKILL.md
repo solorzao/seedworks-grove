@@ -53,7 +53,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **sort**: the `tech-lead` agent goes through all of them, moves them to `ready`, and you commit ("What you commit"). When the spec has to change for one: a question that shows the old and the new sentence, about that ticket. It is written in after the yes.
 
-**blocked**: `git log -1 --grep "^<slug>: T-0001 is blocked"` says what is in the way. When it is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as one choice. After the answer: "A ticket in `blocked` goes on" in `/build`, or `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up --answer <Q-id>`. The copy of a ticket that was given up stays where it is, whatever `/build` says: for `python tools/worktree.py remove --project-dir <game> T-0001 --force` Claude Code asks in this window, and the run stands still. After "not now" only close the question: the list is quiet about the ticket until something is new.
+**blocked**: `git log -1 --grep "^<slug>: T-0001 is blocked"` says what is in the way. When it is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as one choice. After the answer: "A ticket in `blocked` goes on" in `/build`, or `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up --answer <Q-id>`. Then its copy goes, as `/build` says, and never with `--force`: for that Claude Code asks in this window, and the run stands still. After "not now" only close the question: the list is quiet about the ticket until something is new.
 
 **request**: the `refine-request` skill, on from where the draft stands. Its interview is one question, and only what their words, their pages and the facts leave open. When `python tools/request.py check --project-dir <game> R-0001` says that it is ready, commit the draft: the page shows it and takes the yes. When it cannot be done as they want it: a question about it, with giving it up as one choice.
 
@@ -71,7 +71,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **finished**: a question with `play` "game" and a field for each part: its title, its `enough` as help, good enough or not yet, their words. Good enough: `python tools/game_map.py done --project-dir <game> <part> --answer <Q-id>`. Not yet: a draft with their words and that part.
 
-**play**: the same, with a field for each of the ticket's Acceptance criteria. A part and its ticket go into one form. Then step 5 of `/playtest`; what is not met becomes a draft with their words.
+**play**: the same, with a field for each of the ticket's Acceptance criteria. A part and its ticket go into one form. Then step 5 of `/playtest`, with `--answer <Q-id>` behind `done`; what is not met becomes a draft with their words.
 
 **gate**: steps 2 and 3 of `/gate <gate>`, no more. The brief says what the person should try. Commit both: `git add <game>/docs log/events.jsonl`, then `git commit -m "<slug>, <gate> gate: asked"`. The page takes the decision, and the item `save` comes after it.
 
