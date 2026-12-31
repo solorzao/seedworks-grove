@@ -33,7 +33,7 @@ studio.json                  the versions of the studio and of Godot, the budget
     qa.md
     reviewer.md
     tech-lead.md
-  skills/                    one folder each, with a SKILL.md. The first nine are typed with a slash: /build, /gate, ...
+  skills/                    one folder each, with a SKILL.md. The first ten are typed with a slash: /build, /gate, ...
     bug/
     build/
     experiment/
@@ -42,6 +42,7 @@ studio.json                  the versions of the studio and of Godot, the budget
     new-game/
     playtest/
     request/
+    run-studio/              works by itself, and asks the person on the dashboard (C19)
     verify-template/
     refine-request/          turns a wish in plain words into a request record (C25)
     run-experiment/          takes a question about the game's numbers to a decided experiment (C27)
@@ -60,10 +61,13 @@ games/                       the games, one folder each
 hooks/                       started by Claude Code at every tool call (.claude/settings.json)
   session_facts.py           when a session begins: tells Claude whether this is the cloud, whether .NET and Godot are there, and
                              whether it works in a second folder, where no game belongs;
-                             with each message of the person's: which of their decisions no commit holds yet
+                             with each message of the person's: which of their decisions no commit holds yet, and that they
+                             are there; tells a conversation that runs the studio so when it begins anew
   protect_tests.py           before an edit: which files this role may not write (C3, C5, C12, C14, C16, C24, C25, C27, C28)
   shell_guard.py             before a shell command: the same rules for the files it would write, what only the
                              person records, and who may do what with git (C3, C5, C12, C16, C19, C24, C25, C27, C28)
+  keep_going.py              when the conversation that runs the studio ends a turn: sends it back until a bell is set that wakes it,
+                             and notes how the run stands; keeps it from asking in its own window
   shell_words.py             reads a shell command for it: which files it writes, which tools it starts
   budget_guard.py            before both: the limit of tool calls for a ticket (C14)
   emit_event.py              after every call, and when an agent starts or ends: a line in the trace (C16)
@@ -97,6 +101,10 @@ tools/
   experiment_schema.py       the shape of an experiment record, and what check C27 reports
   game_map.py                shows and marks the game map (C28)
   map_schema.py              the shape of both maps, and what check C28 reports
+  question.py                asks the person on the dashboard, and puts the answers into their own pages (C19)
+  wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
+  running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended (C19)
+  whats_next.py              what can go on now and what waits for the person, and the bell that wakes the run (C16)
   studio_view.py             everything the dashboard shows, read from the games and the log; writes nothing
   demo_studio.py             makes a pretend studio, to look at the dashboard
   setup_computer.py          says what the studio lacks on this computer and how to get it, and fetches Godot
@@ -113,6 +121,10 @@ These are made while the studio runs and are not in git:
 | `.studio/sessions/<session id>` | an empty file, renewed at every shell command: the hooks run in this session of Claude Code (C12) |
 | `.studio/godot/`, `.studio/godot.txt` | the Godot that `tools/setup_computer.py` has fetched, and the path of the one that every tool starts |
 | `.studio/pong.png` | in the cloud, where there is no screen: the picture of the small Pong that `tools/setup_computer.py` has an agent draw |
+| `.studio/run.json` | the conversation that runs the studio by itself, and how it stands (`tools/running.py`) |
+| `.studio/paused` | there while the person holds the studio: nothing new is begun |
+| `.studio/play.log` | what the game printed that the dashboard opened last |
+| `drafts/` | where the conversation writes a question before it asks it (`tools/question.py ask`) |
 | `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. It is on this computer only; what is saved in it lies on the branch `ticket/<slug>-T-0001`, which can be pushed. What could not be deleted of one that was taken away, because a program had a file open, is called `.gone-` and a number. It goes when the next one is made or taken away |
 | `games/.worktrees/<slug>-T-0001/.studio/landing/` | what the ticket is about to bring in, while `land` runs the checks on it (C12) |
 
@@ -147,6 +159,7 @@ A tool adds these when they are needed:
 | `<game>/Assets/tuning.json` | `tools/experiment.py` (`apply`) | the numbers the game plays with. Without it: the defaults in the rules |
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
+| `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`) | the picture of the game as it is now, which the dashboard shows. Not in git |
 | `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json`. Not in git |
 | `<game>/.godot/` | Godot | its cache and the built game. Not in git |
 
@@ -207,11 +220,11 @@ One JSON object per line:
 |------|------------|------|--------|
 | `project.created` | `tools/new_game.py` | a game is made, before its first file. What the log says of that slug before this line belongs to an older game | `title`, `path` |
 | `map.created` | `tools/game_map.py` | a game gets its map | `map_version`, `parts` |
-| `map.marked` | `tools/game_map.py` | the person said whether a part is needed | `part`, `needed` (`yes`, `no`, `later`), `reason` |
-| `map.done` | `tools/game_map.py` | the person called a part done for a stage | `part`, `stage` |
-| `map.reopened` | `tools/game_map.py` | the person took that back | `part` |
+| `map.marked` | `tools/game_map.py` | the person said whether a part is needed | `part`, `needed` (`yes`, `no`, `later`), `reason`, in a run `answer` (the question that the person answered) |
+| `map.done` | `tools/game_map.py` | the person called a part done for a stage | `part`, `stage`, in a run `answer` |
+| `map.reopened` | `tools/game_map.py` | the person took that back | `part`, in a run `answer` |
 | `ticket.created` | `tools/ticket.py` | also for the tickets of a request or an experiment | `title`, `spec_ref`, `request_ref`, `kind`; when there is one `experiment_ref`, `part` |
-| `ticket.moved` | `tools/ticket.py` | a ticket changes its stage, or the person gives it up | `title`, `from`, `to`; sometimes `reason`, `given_up` |
+| `ticket.moved` | `tools/ticket.py` | a ticket changes its stage, or the person gives it up | `title`, `from`, `to`; sometimes `reason`, `given_up`, in a run `answer` |
 | `ticket.copied` | `tools/worktree.py` | `create` made the ticket's copy | `commit`, `branch`, `onto`, `path`, `goes_on` (true when work that was there already goes on in it) |
 | `ticket.saved` | `tools/worktree.py` | `save` committed work in the copy. `land` goes by this to know whose a commit is | `commit`, `role`, `files`, `count`, `message`; when QA, the reviewer or the person saved it, `lost`: the older saves that are not on the ticket's branch any more. Whoever saved was told what of them is missing |
 | `ticket.verified` | `tools/worktree.py` | `verify`: the yes of QA, the reviewer or the person, for this one commit | `commit`, `role` |
@@ -232,6 +245,11 @@ One JSON object per line:
 | `experiment.ticket_failed` | `tools/experiment.py` | the ticket could not be kept and was taken back | `experiment`, `error`, `removed`, `not_undone` |
 | `gate.requested` | `.claude/skills/gate/SKILL.md` | a brief waits for the person | `gate` |
 | `gate.decided` | `.claude/skills/gate/SKILL.md`, `dashboard/server.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note` |
+| `question.asked` | `tools/question.py` | `ask`: a question stands on the dashboard | `question`, `title`, `text`, `fields`, `show`, `play`, `about`, `then` |
+| `question.answered` | `tools/question.py` | the person's answer, on the dashboard (C19) | `question`, `answers` (for each field `choice` and `words`) |
+| `question.closed` | `tools/question.py` | `close`: the studio has acted on it, or does not need it any more | `question`, `outcome` |
+| `wish.made` | `tools/wish.py` | the person told the studio something unasked (C19) | `wish`, `kind` (`wish`, `new-game`, `played`), `text`, `title`, `about` |
+| `wish.taken` | `tools/wish.py` | `take`: what becomes of it | `wish`, `answer` |
 | `bug.reported` | `.claude/skills/bug/SKILL.md` | a bug bundle came in | `bundle` |
 | `bug.reproduced` | `.claude/agents/qa.md` | a test fails because of it | `bundle` |
 | `bug.fixed` | `.claude/skills/build/SKILL.md` | the fix is in the game | |
@@ -253,7 +271,7 @@ that is not the person's (C19). An agent is the actor of what it writes, whateve
 | `agent.started` | `hooks/emit_event.py` | an agent begins | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `agent.stopped` | `hooks/emit_event.py` | an agent ends or is stopped, or the conversation ends its turn | `session_id`, `hook_event`, `agent_id`, `agent_type` |
 | `check.run` | `tools/checks.py`, `.claude/skills/verify-template/SKILL.md` | one line for each check of a run | `game_dir`, `run` (the same for every line of one run), `controls` (what that run was asked for) |
-| `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `tools/studio_events.py`, `tools/new_game.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/godot_run.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id` |
+| `control.blocked` | `hooks/protect_tests.py`, `hooks/shell_guard.py`, `hooks/budget_guard.py`, `tools/studio_events.py`, `tools/new_game.py`, `tools/ticket.py`, `tools/worktree.py`, `tools/godot_run.py`, `tools/request.py`, `tools/experiment.py`, `tools/game_map.py`, `tools/question.py`, `tools/wish.py` | a control said no | what was refused, for example `tool_name`, `file_path`, `command`, `agent_id` |
 
 A `blocked` event also carries `data.studio_role` when `STUDIO_ROLE` was set to something that is no role.
 
@@ -267,14 +285,21 @@ both: the log says when something happened, and the files whether it still is so
 
 | Route of `dashboard/server.py` | What it does |
 |------|------|
-| `GET /api/studio` | everything the page shows, and whether an update of the studio has written this server or its page anew since it was started (`current`, `page`) |
+| `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); whether there is a screen to open one on (`screen`) |
 | `GET /api/state` | the state from the log, without tool calls older than six hours |
 | `GET /api/events` | the last lines of the log, without the same calls |
+| `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png` |
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters |
 | `POST /api/request` | the person's own yes or no to a request (C25) |
+| `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen` |
+| `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id |
+| `POST /api/experiment` | their yes to the plan of an experiment, their pick, or that it is given up (C27): `project`, `experiment`, `decision` (`approve`, `decide`, `abandon`), `choice`, `reason`, `seen` |
+| `POST /api/run` | holds the studio or lets it go on: `do` (`pause`, `go-on`) |
+| `POST /api/play` | opens the game's window on this computer: `project`, `variant` (empty, or such as `E-0001/a`) |
 
-Both `POST` routes want `seen`, the fingerprint of what the person read. When the gate or the request says something else
-by now, nothing is decided. A page from anywhere else gets no answer from `/api/`.
+The routes for a gate, a request, a question and an experiment want `seen`, the fingerprint of what the person read. When it says
+something else by now, nothing is decided. A `POST` that goes well is answered with `ok` true, one that a tool refuses with 409
+and the `reason`, one with a wrong body with 400 and the `error`. A page from anywhere else gets no answer from `/api/`.
 
 ## The life of a ticket
 
@@ -327,6 +352,8 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `T-0001` | a ticket |
 | `R-0001` | a request |
 | `E-0001`, `E-0001/a` | an experiment, and one of its variants |
+| `Q-` and six signs | a question on the dashboard |
+| `W-` and six signs | what the person told the studio unasked |
 | `ticket/<slug>-T-0001` | the git branch of a ticket's copy |
 
 ## The environment variables

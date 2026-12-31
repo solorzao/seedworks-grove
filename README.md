@@ -1,8 +1,9 @@
 # Seedworks Grove
 
 A studio of Claude Code agents that builds small games for the desktop, with Godot and C#. You bring
-the idea and you decide. The agents write the rules, the code and the tests, and programs that nobody
-can talk round check their work. It is the sibling of Seedworks Studio, which does the same with Unity.
+the idea and you decide. The studio works by itself, and you look in on a page when you want to. The agents write the
+rules, the code and the tests, and programs that nobody can talk round check their work. It is the sibling of Seedworks
+Studio, which does the same with Unity.
 
 You do not have to know how to program. When a word is new to you, ask Claude.
 
@@ -31,12 +32,13 @@ stand. When only Godot is missing, all this takes a few minutes.
 - In a terminal: type `/cd` into Claude Code and behind it the whole path of the folder, as Claude names it to you. The
   conversation goes on there. When Claude Code is not open: `cd` and the path, then `claude`.
 
-Say yes when it asks whether you trust the folder. Then look at the mode. In the app it stands under the box you type in:
-choose "Auto" or "Accept edits". In a terminal it stands in the line at the bottom, `auto mode on` or `accept edits on`, and
-Shift and Tab together go on to the next one. In the mode "Manual" Claude Code asks you before every file that an agent writes,
-and `/build` cannot run through by itself.
+Say yes when it asks whether you trust the folder. Then choose the mode "Auto". In the app it stands under the box you type
+in. In a terminal it stands in the line at the bottom, `auto mode on`, and Shift and Tab together go on to the next one. In
+another mode Claude Code stops again and again to ask you in its own window. "Accept edits", `accept edits on`, will do when you
+sit beside it. In "Manual" it asks before every file that an agent writes, and `/build` cannot run through by itself.
 
-Now type `/new-game Frog Hop`, or another name, and behind it what your game is.
+Now type `/run-studio`. A page opens, and there you say what your first game is. "A day with the studio", further down, tells
+you the rest.
 
 ### The same, line by line
 
@@ -114,13 +116,48 @@ cloud begin a new session instead.
 ! git checkout -- hooks tools
 ```
 
+## A day with the studio
+
+You type `/run-studio` into Claude Code once, in the mode "Auto". A page opens in your browser, the dashboard. From then on the
+studio works by itself, and you look in when you want to. On the page you
+
+- tell it your idea for a new game, or a wish, or what you have noticed, in your own words
+- see what it is doing, what it does next and how your games stand
+- answer its questions, and say yes or no
+- open the game, play it, and say how it was
+- hold the studio, and let it go on
+
+**What is yours stays yours.** What the game is, the plan, whether it goes on, what is done about a wish, which numbers feel right,
+which parts it needs, what costs money: the studio never decides that. It asks you on the page, waits with this one thing and
+goes on with the rest. Your silence is no yes. When nothing is left that can go on without you, it rests, and your next click wakes it.
+
+**What it needs from you:** the computer on and awake, so do not let it go to sleep by itself, and the window of Claude Code
+open. You can close the page. It is there again when you ask Claude: "show me the dashboard". When Claude Code has to ask you
+something in its own window, the page says so. When the window was closed, open it in the same folder and type
+`/run-studio` again: the studio takes up what is there.
+
+**While you sleep** nothing is different. Leave both open in the evening, and look at the page in the morning.
+
+**To hold it**, press the button on the page. It finishes what it has begun, and begins nothing new until you let it go on.
+**To end it**, say so in the window of Claude Code, or close that window. What was done is kept.
+
+**What it costs:** it uses up the allowance of your plan, for as many hours as it finds something to do. At the limit it waits
+until there is a new one, and goes on by itself. With usage credits switched on it does not wait, and that costs extra: at
+[claude.ai/settings/usage](https://claude.ai/settings/usage) you see whether they are on, and can set a limit.
+
+**From your phone:** type `/remote-control` into Claude Code, and you can look into the same conversation in the Claude app on
+the phone, and answer in it. The page itself opens only on this computer.
+
+In the cloud there is no page. There you type the commands, and Claude asks you in the conversation: see "In the cloud".
+
 ## Where it stands
 
 Everything that was planned is built. The first person has begun a game with it on Windows. Nobody has finished one yet.
 
 **Here:** a small Pong that runs in Godot 4.8.0 and is the start of every new game; the checks; the guards
 that keep the agents to the rules; tickets, six agents and the four gates, at which you decide whether a
-game goes on; requests, experiments and the map of what a game needs; the dashboard.
+game goes on; requests, experiments and the map of what a game needs; the dashboard; and `/run-studio`, which goes through all of
+that by itself. That is new, and nobody has made a game with it yet.
 
 **Tried:** a frog that crosses a river on logs, from the idea to the second gate, with a wish, an experiment and a
 bug on the way. Then two nights of building with nobody there, on a computer set up like the one in the cloud, and
@@ -174,7 +211,8 @@ studio, without my games." It shows you first what would be seen by all.
 
 At [claude.ai/code](https://claude.ai/code) Claude Code works on a computer that is not yours, and that is thrown away
 afterwards. A game can be built there, but not played, for there is no screen: Claude shows you pictures of it. To play you
-need a computer of your own. When you got the studio there some time ago, first get what is new in it ("A place of your own"):
+need a computer of your own. Nor can you open the page: you type the commands ("How a game comes to be"), and Claude asks you in
+the conversation. When you got the studio there some time ago, first get what is new in it ("A place of your own"):
 an older one lacks files that are named here.
 
 **1. A place of your own.** What you make there is only kept when it is sent to GitHub, and that takes a repository that is
@@ -210,30 +248,27 @@ running as at the top of this page, but with the address of your own repository.
 To play what was made there, say "I want to play": Claude gives you the lines that fetch it to your own computer and open the
 game.
 
-### While you sleep
+### A night in the cloud
 
-The cloud goes on when you close the page or switch your computer off. So it can work through a night: one ticket after the
-other, from the plan that you have said yes to. Nothing gets past a gate without you, and no wish is added.
+The cloud goes on when your computer is off. So it can build through a night, from the plan that you have said yes to. Nothing
+gets past a gate without you, and no wish is added.
 
 In the evening say to Claude at home: "Push everything, I go on in the cloud tonight." Then begin a session as in steps 1
-to 3, with `tools/cloud_setup.sh` in the settings of its environment. For the mode choose "Auto" (in the browser it is behind
-the + in the box you type in, under Permission mode): in "Accept edits" Claude Code can stop in the middle of the night and wait
-for a yes. Then say, with the name of your game:
+to 3, with `tools/cloud_setup.sh` in the settings of its environment and in the mode "Auto" (in the browser it is behind
+the + in the box you type in, under Permission mode). Say there, with the name of your game:
 
 > /build games/my-game I am asleep, so ask me nothing. Install what is missing, push to main after every ticket, and leave for the
 > morning what only I can decide.
 
-In the morning read Claude's last message in that session first: it says what was not built, and why. Then open Claude Code at
-home in the studio's folder and say: "Fetch what was built last night. What is new, and what waits for me?" Then play.
-
-Such a night counts towards the limits of your plan like any other work. When one is reached, it ends, and what was pushed
-until then is kept. With usage credits switched on it goes on instead, and that costs extra: at
-[claude.ai/settings/usage](https://claude.ai/settings/usage) you see whether they are on, and can set a limit.
+In the morning read Claude's last message there first: it says what was not built, and why. Then say at home, in the studio's
+folder: "Fetch what was built last night. What is new, and what waits for me?" Such a night counts towards the limits of your
+plan too. When one is reached, it ends, and what was pushed until then is kept.
 
 ## How a game comes to be
 
-You talk to Claude in plain words, or type one of the commands. **Bold** is where you decide. Nobody else may:
-a guard stops an agent that tries.
+This is the way from the idea to the end. **Bold** is where you decide. Nobody else may: a guard stops an agent that tries.
+After `/run-studio` the studio goes this way by itself, and what is bold comes to you on the page. The commands are for you when
+you want to do one step yourself, and for the cloud. You can also say it to Claude in plain words.
 
 | Step | What happens |
 |------|--------------|
@@ -242,7 +277,7 @@ a guard stops an agent that tries.
 | `/gate concept` | shows you a short brief of what the game is to be. **You say: approve, reject (not done yet) or kill (the game stops, and nothing is deleted)** |
 | The plan | Claude offers it once you have approved the concept. The tech lead turns the design into numbered rules, and those into tickets: small pieces of work. **You read them and say yes, or what to change** |
 | `/build games/<name>` | takes every ticket that is ready from beginning to end, or one, with `T-0001` behind it. QA, the agent for the tests, writes tests that fail, the builder makes them pass, a reviewer reads the change, QA looks again, every check runs, and only then the game changes. You are not asked in between |
-| `/playtest games/<name>` | **you play** and say what felt good, bad or confusing |
+| `/playtest games/<name>` | opens the game. **You play** and say what felt good, bad or confusing |
 | `/gate slice` | the first piece that can be played from start to end. **You decide** as before |
 | `/request the ball looks like a sticker` | asks a few plain questions, says what could be done and what it costs. **You say yes or no** |
 | `/experiment rallies end too fast` | suggests a few sets of numbers to try. **You say yes to that.** A program plays the game with each of them, and you play the few that are left. **You pick one, or none** |
@@ -252,11 +287,13 @@ a guard stops an agent that tries.
 
 ## Play
 
+On the page a button opens the game. Or type this, with the name of your game in the place of `my-game`:
+
 ```powershell
 python tools/godot_run.py play games/my-game
 ```
 
-Put the name of your game in the place of `my-game`. It builds the newest state and opens the window. In the small Pong
+It builds the newest state and opens the window. In the small Pong
 W and S or the arrow keys move the left paddle. F3 shows and hides the small line at the top left, which is for us.
 F4 is slow motion, F9 reports a bug: write one line, press Enter, and the game keeps what it takes to play the bug
 again. On a Mac, and on some other laptops, hold the key fn with them. When you close the game, the line `New bug report:`
@@ -264,25 +301,18 @@ names the folder.
 
 ## Look at the state
 
-Ask Claude: "show me the dashboard", or "where does the game stand?". Or type these in a window of your own, in the
-studio's folder:
+`/run-studio` opens the page. Without it, ask Claude: "show me the dashboard". You can say yes or no there too. Or type these
+in a window of your own, in the studio's folder:
 
 ```powershell
 python tools/demo_studio.py --out ../demo-studio                    # a pretend studio, to look around first
 python tools/game_map.py show --project-dir games/my-game           # what the game has and what it lacks
 python tools/checks.py games/my-game --godot                        # is the game sound? (C7, C8, C9, C25, C27, C28)
+python dashboard/server.py                                          # the page: prints its address and runs until you press Ctrl and C
 ```
 
-The dashboard is a page that shows what waits for you, one thing at a time, and beside it how your games stand. You can
-say yes or no there too:
-
-```powershell
-python dashboard/server.py
-```
-
-It prints the address of the page and goes on running, so this window takes no more lines until you press Ctrl and C. When
-git has fetched a newer studio, do that and start it again. The page reminds you. One that Claude has started ends with Claude's
-session. In the cloud only that computer can open the page, so there Claude shows you a picture of it.
+When git has fetched a newer studio, the page has to be started again, and reminds you. One that Claude has started ends with
+Claude's session. In the cloud only that computer can open it, so there Claude shows you a picture of it.
 
 ## Where things are
 

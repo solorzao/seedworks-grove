@@ -77,7 +77,7 @@ STUDIO_FOLDERS = ("tools/", "hooks/", "dashboard/", "catalog/", "templates/", "t
 A_FILE = re.compile(r"(?:[\w.<>*-]+/)+[\w.<>*-]*|[\w-]+\.(?:py|md|json|jsonl|cs|gd|html|csproj|godot|tscn|png|txt)")
 UNITY = re.compile(r"unity|\.prefab|\.meta\b|playmode|editmode|scriptableobject|monobehaviour|\.asmdef|library/studioplay"
                    r"|streamingassets|batchmode|render pipeline", re.I)
-EVENT_TYPE = re.compile(r"(?:project|map|ticket|request|experiment|gate|bug|tool|agent|check|control|budget)"
+EVENT_TYPE = re.compile(r"(?:project|map|ticket|request|experiment|gate|question|wish|bug|tool|agent|check|control|budget)"
                         r"\.(?!(?:godot|binary|md|py|json)\b)[a-z]+(?:_[a-z]+)*|note")
 
 
@@ -481,14 +481,14 @@ class CommandTests(Case):
     def test_every_slash_command_and_agent_is_there(self):
         found = []
         for doc in DOCUMENTS:
-            for name in sorted(set(re.findall(r"`/([a-z][a-z-]+)(?: [^`]*)?`", read(doc))) - {"cd"}):  # /cd is Claude Code's own
+            for name in sorted(set(re.findall(r"`/([a-z][a-z-]+)(?: [^`]*)?`", read(doc))) - {"cd", "remote-control"}):  # Claude Code's own
                 path = ".claude/skills/%s/SKILL.md" % name
                 if not (ROOT / path).is_file():
                     found.append("%s names /%s, which is not there" % (doc, name))
-        typed = {p.parent.name for p in (ROOT / ".claude" / "skills").glob("*/SKILL.md") if "\nargument-hint: " in p.read_text(encoding="utf-8")}
+        typed = {p.parent.name for p in (ROOT / ".claude" / "skills").glob("*/SKILL.md") if "\nargument-hint: " in p.read_text(encoding="utf-8")} - {"run-studio"}
         self.assertEqual(len(typed), 8, "the others are read by these, or are for work on the studio, as /verify-template is")
         told = set(re.findall(r"`/([a-z][a-z-]+)", section(read(README), "## How a game comes to be")))
-        self.assertEqual(sorted(typed - told), [], "a command that nobody hears of")
+        self.assertEqual(sorted((typed | {"run-studio"}) - told), [], "a command that nobody hears of")
         agents = {p.stem for p in (ROOT / ".claude" / "agents").glob("*.md")}
         for name in set(factory_common.ACTORS) - {"human", "system"} ^ agents:
             found.append("%s is a role without an agent, or an agent without a role" % name)
@@ -714,11 +714,23 @@ class ReadmeTests(Case):
         blocks = ["\n".join(lines) for kind, lines in fenced(read(README)) if kind == "powershell"]
         self.assertEqual([b for b in blocks if "<" in b or ">" in b], [], "PowerShell takes these for signs of its own")
 
+    def test_a_day_begins_with_one_command(self):
+        """/run-studio stands behind the setting up and before every other command, with what the studio needs while it works by itself."""
+        page = read(README)
+        first = section(page, "## Get it running").split("### ")[0]
+        self.assertEqual(re.findall(r"type `(/[a-z-]+)", first), ["/cd", "/run-studio"])
+        day = section(page, "## A day with the studio")
+        self.assertLess(page.index(day), page.index("## How a game comes to be"))
+        for said in ('in the mode "Auto"', "the computer on and awake", "the window of Claude Code open", "Your silence is no yes", "goes on with the rest",
+                     "**While you sleep**", "**To hold it**", "**To end it**", "the allowance of your plan", "`/remote-control`", "In the cloud there is no page"):
+            self.assertIn(said, " ".join(day.split()))
+
     def test_who_is_asked_before_a_file_is_written(self):
         """The studio's settings choose no permission mode, so README.md says how a person does it. The app has other words for them
         than the line at the bottom of a terminal: these are the ones of its documentation, and of the screen of Claude Code 2.1.358."""
-        self.assertIn('choose "Auto" or "Accept edits". In a terminal it stands in the line at the bottom, `auto mode on` or `accept edits on`',
-                      flat(README))
+        self.assertIn('choose the mode "Auto". In the app it stands under the box you type in. In a terminal it stands in the line at the bottom, '
+                      '`auto mode on`,', flat(README))
+        self.assertIn('"Accept edits", `accept edits on`,', flat(README))
         self.assertNotIn("defaultMode", read(".claude/settings.json"))
 
     def test_what_only_the_cloud_asks_for(self):
@@ -793,6 +805,8 @@ class LayoutTests(Case):
         self.assertEqual({r.split()[1] for r in routes}, set(re.findall(r'"(/api/\w+)"', server)))
         for route in routes:
             self.assertRegex(server, r"(?m)^  %s\s+%s\b" % tuple(route.split()))
+        words = {word for row in rows(section(read(LAYOUT), "### What is worked out from it")) for word in spans(row[1]) if re.fullmatch(r"[a-z-]+", word)}
+        self.assertEqual(sorted(word for word in words if not re.search(r"['\"]%s['\"]" % word, server)), [], "a field that the server does not know")
 
 
 class WordTests(Case):
