@@ -557,6 +557,15 @@ class StageTests(NextBase):
         self.fill(self.new())
         self.assertNotIn("sent-back demo slice", self.now())
 
+    def test_a_note_at_the_gate_is_not_forgotten_when_much_else_has_happened(self):
+        """After fifty lines of other work the note was off the list, and the same gate was asked for again."""
+        self.slice()
+        self.mark("slice")
+        self.gate("slice", "reject", note="too fast")
+        for n in range(studio_view.RECENT + 5):
+            self.emit("ticket.moved", ticket="T-0001", data={"to": "ready"})
+        self.assertEqual(self.now(), ["sent-back demo slice"])
+
     def test_a_stopped_game_has_only_the_persons_words(self):
         self.slice()
         self.ticket("T-0001", "building")

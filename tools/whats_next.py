@@ -400,15 +400,14 @@ def _nothing_to_play(ticket, tickets, aside):
 def _came_of_it(view, asked, slug, stage, since):
     """Has anything been made of the gate that was sent back? The page looks at it in the same way (nextStep). But a wish, an answer and a
     bug are taken up before it, and what was made of them says nothing about the person's note at the gate."""
-    state = view["game"][slug]
-    recent, bugs = state["recent"], {str(e["summary"]).split(":")[0] for e in state["recent"] if e["type"] == "bug.reported"}
+    state, all_ = view["game"][slug], [e for e in studio_view.sound_events() if e.get("project") == slug]
+    all_ = all_[max((i for i, e in enumerate(all_) if e["type"] == "project.created"), default=0):]  # an older game can have had this name
+    bugs = {str(e.get("summary")).split(":")[0] for e in all_ if e["type"] == "bug.reported"}
     others = [(w["made"], w["taken"]) for w in view.get("wishes", [])]
     others += [(q["answered"], q["closed"]) for q in asked if q["answered"] and "%s %s" % (slug, stage) not in map(records.one_line, q["about"])]
     own = {t["id"] for t in state["tickets"]["list"] if t["request_ref"] or t["experiment_ref"] or any(b and b in t["title"] for b in bugs)}
-    later = [e for e in recent if e["ts"] > since]
-    return len(later) == len(recent) or any(
-        (e["type"] in ("request.created", "experiment.created") or e["type"] == "ticket.created" and e["ticket"] not in own)
-        and not any(begun < e["ts"] < (over or "~") for begun, over in others) for e in later)
+    return any((e["type"] in ("request.created", "experiment.created") or e["type"] == "ticket.created" and e.get("ticket") not in own)
+               and not any(begun < e["ts"] < (over or "~") for begun, over in others) for e in all_ if (e.get("ts") or "") > since)
 
 
 def _loose(tickets, requests, experiments, aside):
