@@ -69,7 +69,7 @@ Kinds in `now`, in this order:
 | kind | ids | when |
 |---|---|---|
 | `save` | none | the person decided something, and no commit holds it (`studio.unsaved`) |
-| `answered` | Q-... | a question is answered and not closed |
+| `answered` | Q-... | a question is answered and not closed, or it is open and a text that it shows has changed: it takes no answer any more, and has to be asked anew |
 | `wish` | W-... | a wish was not taken up yet |
 | `bug` | the bundle's folder name | `<game>/bugs/<name>/meta.json` is there, and no `bug.reported` names it |
 | `carry-on` | T-... | tickets in building, review or qa, and no agent at work on them |
@@ -88,6 +88,7 @@ Kinds in `now`, in this order:
 | `finished` | part ids | parts of the current stage whose work is finished: the person says whether they are done |
 | `play` | T-... | tickets of kind playtest whose other tickets are finished |
 | `gate` | the stage | everything the current stage needs is settled, and nothing of it is open: write the brief and ask for the gate |
+| `next` | `next` | none of the kinds above names the game, no card of it waits and nobody is at work on it: ask the person how it goes on, or mend the files that hold it back. Once after each answer or decision of theirs about the game, and after each thing that is new in it |
 
 Not in `now`: anything of a stopped game but a wish and an answer; an id that an open question is about (`"<project> <id>"` in its `about`); `sort` and `build` of a game whose plan has no yes yet (then `plan`
 stands there, also with tickets in the backlog: its `how` says that they are shown to the person first); a ticket that an agent of any conversation is at work on; with `paused` nothing but `save`. `tuning` and `playtest` tickets are never in `build` or `sort`. `waits` holds what `view["waiting"]` holds, one item each.

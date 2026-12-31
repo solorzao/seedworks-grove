@@ -134,6 +134,21 @@ class ListTests(NextBase):
         question.close(qid, "written down")
         self.assertEqual(self.now(), ["concept demo concept"])
 
+    def test_an_open_question_whose_texts_have_changed_is_asked_again(self):
+        """It takes no answer any more, and what it is about is on no list while it is open. So nobody would ever ask anew."""
+        page = self.game / "docs" / "spec.md"
+        page.parent.mkdir(exist_ok=True)
+        page.write_text("Three rivers.\n", encoding="utf-8")
+        spec = {"title": "Is this the plan?", "fields": [{"id": "plan", "label": "Well?", "choices": YES}], "about": ["demo concept"], "then": "do it", "show": ["docs/spec.md"]}
+        qid = question.ask("demo", spec, self.game)
+        self.assertEqual(self.now(), [])
+        page.write_text("Four rivers.\n", encoding="utf-8")
+        self.assertEqual((self.now(), self.one("answered")["text"]), (["answered demo " + qid], 'Ask you again: "Is this the plan?"'))
+        self.assertIn("python tools/question.py show " + qid, self.one("answered")["how"])
+        question.close(qid, "asked anew")
+        question.ask("demo", spec, self.game)
+        self.assertEqual(self.now(), [])
+
     def test_a_wish_is_named_until_it_is_taken_up_and_the_oldest_comes_first(self):
         first, second = wish.make("demo", "a red ball"), wish.make("studio", "a frog that eats", "new-game", "Frog")
         self.assertEqual(self.now()[:2], ["wish demo " + first, "wish studio " + second])
@@ -222,7 +237,7 @@ class TicketTests(NextBase):
         self.ticket("T-0001", "ready")
         path = self.game / "tickets" / "T-0001.md"
         path.write_text(path.read_text(encoding="utf-8").replace("stage: ready", "<<<<<<< HEAD\nstage: ready\n=======\nstage: done\n>>>>>>> x"), encoding="utf-8")
-        self.assertEqual(self.now(), [])
+        self.assertEqual(self.now(), ["next demo next"])
 
     def test_what_is_built_is_played_once_and_again_only_when_something_new_is_there(self):
         self.ticket("T-0001", "ready")
@@ -276,6 +291,7 @@ class TicketTests(NextBase):
         self.assertEqual([i["key"] for i in named()], ["pick demo E-0002", "try demo E-0001", "experiment demo E-0003"])
         for i in named():
             self.assertTrue(i["text"].startswith("Ask you what becomes of the experiment") and "question.py ask" in i["how"], i)
+            self.assertRegex(i["how"], r"python tools/experiment\.py abandon --project-dir \S+ %s --reason ' <their words>' --answer <Q-id>" % i["ids"][0])
         self.assertIn('"about": ["demo E-0002", "demo T-0001"]', named()[0]["how"])
         self.settle("demo E-0001", "demo E-0002", "demo E-0003")
         self.assertEqual(named(), [])
@@ -359,7 +375,7 @@ class StageTests(NextBase):
         self.slice()
         self.assertEqual(self.now(), ["parts demo slice"])
         self.settle("demo slice")
-        self.assertEqual(self.now(), [])  # they may leave a part undecided, and are not asked again at once
+        self.assertEqual(self.now(), ["next demo next"])  # they may leave a part undecided, and are not asked the same again at once
         self.mark("slice", done=False, only=["controls", "one-round"])
         self.assertEqual(self.now(), ["start demo controls one-round"])
         self.ticket("T-0001", "building", part="controls")
@@ -368,7 +384,7 @@ class StageTests(NextBase):
         self.mark("slice", only=["one-round"])
         self.assertEqual(self.now(), ["finished demo controls"])
         self.settle("demo controls")
-        self.assertEqual(self.now(), [])  # "not yet": the same question does not come back before something new is there
+        self.assertEqual(self.now(), ["next demo next"])  # "not yet": the same question does not come back before something new is there
         self.mark("slice", only=["controls"])
         self.assertEqual(self.now(), ["gate demo slice"])
 
@@ -434,7 +450,61 @@ class StageTests(NextBase):
     def test_a_game_whose_history_or_files_cannot_be_read_gets_no_stage(self):
         self.mark("concept")
         (self.game / "requests" / "R-0001.json").write_text("{", encoding="utf-8")
+        self.assertEqual((self.now(), self.one("next")["text"]), (["next demo next"], "Find out what holds your game back"))
+        self.assertRegex(self.one("next")["how"], r"\AThis holds it back: R-0001.* Mend it\.")
+
+    def test_a_game_with_nothing_to_go_on_with_is_asked_about_once_after_each_word_of_the_persons(self):
+        """Else a game in which every part was put off, or found not good enough without a reason, is never named again."""
+        self.slice()
+        self.mark("slice", needed="later")
+        self.settle("demo slice")
+        got = self.one("next")
+        self.assertEqual((self.now(), got["text"], got["ids"]), (["next demo next"], "Ask you how your game goes on", ["next"]))
+        self.assertIn('"about": ["demo next", "demo controls", ', got["how"])
+        qid = self.ask("demo next")
         self.assertEqual(self.now(), [])
+        self.answer(qid)
+        self.assertEqual(self.now(), ["answered demo " + qid])
+        self.emit("map.marked", "controls: later", actor="human", data={"part": "controls", "needed": "later", "answer": qid})
+        question.close(qid, "it rests")
+        self.assertEqual(self.now(), [])  # what was written down out of that answer is no word of its own
+        self.settle("demo core-loop-playable")
+        self.assertEqual(self.now(), ["next demo next"])
+        self.settle("demo next")
+        self.emit("map.marked", "controls: later", actor="human", data={"part": "controls", "needed": "later"})
+        self.assertEqual(self.now(), ["next demo next"])
+        self.settle("demo next")
+        self.ticket("T-0001", "done")
+        self.emit("ticket.moved", ticket="T-0001", data={"from": "qa", "to": "done"})
+        self.assertEqual(self.now(), ["next demo next"])
+
+    def test_nobody_is_asked_how_it_goes_on_while_a_card_waits_or_an_agent_is_at_work(self):
+        self.slice()
+        self.mark("slice", needed="later")
+        self.settle("demo slice")
+        view = self.view()
+        view["working"] = [{"role": "producer", "project": "demo", "ticket": "", "quiet": False}]
+        self.assertEqual(whats_next.items(view)["now"], [])
+        view["working"][0]["quiet"] = True
+        self.assertEqual([i["kind"] for i in whats_next.items(view)["now"]], ["next"])
+        self.fill(self.new())
+        self.assertEqual(self.now(), [])
+
+    def test_a_game_that_is_through_all_its_stages_is_asked_about_once(self):
+        for stage in map_schema.STAGES:
+            self.mark(stage)
+            self.gate(stage, "approve")
+        self.settle("demo plan")
+        self.assertEqual(self.now(), ["next demo next"])
+        self.settle("demo next")
+        self.assertEqual(self.now(), [])
+
+    def test_an_experiment_that_is_broken_is_named_where_nothing_else_is(self):
+        self.slice()
+        self.mark("slice", needed="later")
+        self.settle("demo slice")
+        self.experiment("E-0001", "approved", variants=[])
+        self.assertIn("This holds it back: E-0001: ", self.one("next")["how"])
 
     def test_one_broken_game_leaves_the_others_alone(self):
         view = self.view()

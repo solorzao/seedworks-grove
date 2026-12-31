@@ -26,10 +26,12 @@ An item is over when its work is committed, when agents are at work on it, or wh
 
 **answered**: `python tools/question.py show <Q-id>` gives the answer and what to do with it. In this order:
 1. Fields that belong into the person's pages: `python tools/question.py write <Q-id>`. Never write there by hand, a hook stops it.
-2. Marks on the map and tickets given up, only those that the answer names: `python tools/game_map.py mark --project-dir <game> <part> needed --answer <Q-id>`, and so with `not-needed` and its `--reason`, `later`, `done` and `reopen`.
+2. Marks on the map and what is given up, only what the answer names: `python tools/game_map.py mark --project-dir <game> <part> needed --answer <Q-id>`, and so with `not-needed` and its `--reason`, `later`, `done` and `reopen`; `python tools/request.py reject --project-dir <game> R-0001 --answer <Q-id>`; `python tools/experiment.py abandon --project-dir <game> E-0001 --reason ' <their words>' --answer <Q-id>`.
 3. The rest of what it says to do, as far as it writes the answer down. The work that follows is an item of its own.
 4. What is still unclear, or missing: a new question with only that.
 5. Last `python tools/question.py close <Q-id> --outcome "<what became of it>"`, for a closed answer opens nothing any more. Commit all of it.
+
+"Ask you again": a text that the question shows has changed, so no answer to it counts. Close it, then ask it anew at once, as things are now and with what they had sent already (`show` has it).
 
 **wish**: `python tools/wish.py show <W-id>`. One wish can be several things. It is no yes to anything that waits.
 - A new game: steps 1 to 4 of `/new-game`, with their title or a short one out of their words. Then the item `concept`.
@@ -55,7 +57,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **request**: the `refine-request` skill, on from where the draft stands. Its interview is one question, and only what their words, their pages and the facts leave open. When `python tools/request.py check --project-dir <game> R-0001` says that it is ready, commit the draft: the page shows it and takes the yes.
 
-**experiment**: the `run-experiment` skill, up to "The plan". When `python tools/experiment.py check --project-dir <game> E-0001` says that it is ready, commit the draft: the page shows it and takes the yes.
+**experiment**: the `run-experiment` skill, up to "The plan". When `python tools/experiment.py check --project-dir <game> E-0001` says that it is ready, commit the draft: the page shows it and takes the yes. When an item, also a `pick` or a `try`, asks what becomes of one: a question, whether it is opened anew with the values of today or given up. The old one is given up in both cases, as `answered` says.
 
 **concept**: the first questions about a new game, all in one form: the first of `.claude/skills/run-studio/examples.md` shows how. The parts of the first stage in `catalog/game-map.json` say what is needed (`starter_questions`, `enough`) and where it belongs (`answered_in`). Leave out what is written already. After the answer: `write`, hold each part against its `enough`, mark it needed and then done when they have said so. Something is missing: a question with only that.
 
@@ -72,6 +74,8 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 **play**: the same, with a field for each of the ticket's Acceptance criteria. A part and its ticket go into one form. Then step 5 of `/playtest`; what is not met becomes a draft with their words.
 
 **gate**: steps 2 and 3 of `/gate <gate>`, no more. The brief says what the person should try. Commit both: `git add <game>/docs log/events.jsonl`, then `git commit -m "<slug>, <gate> gate: asked"`. The page takes the decision, and the item `save` comes after it.
+
+**next**: nothing is open in the game, and only they can say how it goes on. One question with what there is to choose: a part that was put off, one that was not good enough yet (what is missing, in their words), the decision about this stage, where they can also stop the game, or to let it rest. Then the marks, a draft as `request` says, or `gate`; to let it rest takes nothing. When its line says what holds the game back, mend that first.
 
 ## Instead of asking
 In a run nothing is asked in the conversation, for nobody reads it. Write the question into `drafts/<name>.json` and run `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. The beginning of `tools/question.py` says what may stand in it, and `.claude/skills/run-studio/examples.md` holds three whole ones: read both before your first question.

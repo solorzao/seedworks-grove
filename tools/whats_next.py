@@ -16,6 +16,8 @@ What a question on the dashboard is about (tools/question.py, `about`) is not na
 work is finished and a ticket to be played are not named again after the person's answer until something new is in the game, and the
 parts that nobody has decided about only once in a stage: else the same question would come back the moment it is answered.
 The yes to the plan of a game is the choice "yes" of the field "plan" in the last answer about "<game> plan", and nothing else.
+A game of which nothing is named, nothing waits and nobody is at work gets the item `next`, so that no game is forgotten: once after
+each answer or decision of the person's about it, and after each thing that is new in it.
 
 The bell is a program in the background of the conversation that runs the studio (tools/running.py). It ends when that conversation
 rests and there is something to go on with, and Claude Code wakes a conversation when such a program ends. For the same
@@ -42,7 +44,7 @@ import studio_view  # noqa: E402
 import wish  # noqa: E402
 
 KINDS = ("save", "answered", "wish", "bug", "carry-on", "pick", "try", "build", "sort", "blocked", "request", "experiment", "concept", "plan",
-         "sent-back", "parts", "start", "finished", "play", "gate")  # in this order they are done
+         "sent-back", "parts", "start", "finished", "play", "gate", "next")  # in this order they are done
 BEGUN = ("building", "review", "qa")
 UNSETTLED = (map_schema.NOT_STARTED, map_schema.IN_PROGRESS, map_schema.WORK_FINISHED)
 STRAY = "file name must look like"  # such a file is no record, so nothing hangs on it
@@ -108,6 +110,8 @@ def items(view):
         for slug, state in view.get("game", {}).items():
             if not state.get("stopped"):
                 now += _guarded(lambda: _of_game(view, asked, slug, titles.get(slug, slug), state, dirs.get(slug)))
+                if not any(i["project"] == slug for i in now):
+                    now += _guarded(lambda: _next(view, asked, slug, titles.get(slug, slug), state, dirs.get(slug)))
         now.sort(key=lambda i: KINDS.index(i["kind"]))
     return {"now": now, "waits": [dict(_item(w["kind"], w["game"], w["title"], [w["id"]], w["text"], ""), how="") for w in view.get("waiting", [])]}
 
@@ -120,9 +124,13 @@ def _guarded(build):
 
 
 def _answered(view, titles):
-    return [_item("answered", q["project"], titles.get(q["project"], ""), [q["id"]], 'Go on with your answer to "%s"' % _short(q["title"]),
+    """The questions that the person has answered, and the open ones that take no answer any more, for a text that they show has changed."""
+    whole = question.read(studio_view.sound_events())
+    return [_item("answered", q["project"], titles.get(q["project"], ""), [q["id"]],
+                  ('Go on with your answer to "%s"' if q["state"] == question.ANSWERED else 'Ask you again: "%s"') % _short(q["title"]),
                   "python tools/question.py show %s" % q["id"])
-            for q in view.get("questions", []) if q["state"] == question.ANSWERED]
+            for q in view.get("questions", []) if q["state"] == question.ANSWERED
+            or q["state"] == question.OPEN and q["id"] in whole and question.changed(whole[q["id"]])]
 
 
 def _wishes(view, titles):
@@ -210,8 +218,9 @@ def _of_game(view, asked, slug, title, state, folder):
             if (draft or picked and not (on and aside(on)) or status in ("approved", "ran")) and said(x["id"]) <= other_values:
                 add("experiment" if draft else "pick" if picked else "try", [x["id"]],
                     'Ask you what becomes of the experiment "%s", which does not fit your game any more' % asks,
-                    "The game's values have changed since it was opened, so it can go on no more: only a new one can. Say so, and %s"
-                    % _ask(slug, [i for i in (x["id"], x["ticket"]) if i]))
+                    "The game's values have changed since it was opened, so it can go on no more: only a new one can. Say so, and %s. "
+                    "When they give it up: python tools/experiment.py abandon --project-dir %s %s --reason ' <their words>' --answer <Q-id>"
+                    % (_ask(slug, [i for i in (x["id"], x["ticket"]) if i]), place, x["id"]))
         elif draft:
             add("experiment", [x["id"]], 'Finish the plan of the experiment "%s"' % asks, "The skill run-experiment with %s %s" % (place, x["id"]))
         elif status == "approved":
@@ -289,6 +298,36 @@ def _of_game(view, asked, slug, title, state, folder):
     return out
 
 
+def _next(view, asked, slug, title, state, folder):
+    """The item of a game that has none: nothing waits for the person, nobody is at work, and they have not said since how it goes on."""
+    if any(one.split(" ")[0] == slug for one in _in_hand(view)) or any(w["game"] == slug for w in view.get("waiting", [])) \
+            or any(q["project"] == slug and q["state"] != question.CLOSED for q in view.get("questions", [])) \
+            or any(a["project"] == slug and not a["quiet"] for a in view.get("working", [])):
+        return []
+    told = {q["id"]: q["answered"] for q in asked if q["answered"] and "%s next" % slug in map(records.one_line, q["about"])}
+    since = [n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] in ("ticket." + "done", "experiment.applied")]
+    for e in studio_view.sound_events():
+        data = e.get("data") if isinstance(e.get("data"), dict) else {}
+        if e.get("project") == slug and studio_view._decided(e) and e["type"] != "wish.made" and not data.get("answer") \
+                and data.get("question") not in told:  # what was written down out of an answer is as old as that answer
+            since.append(e.get("ts") or "")
+    if told and max(told.values()) > max(since, default=""):
+        return []
+    wrong, rows = _wrong(state), [r for r in state["map"]["rows"] if r["stage"] == state["stage_now"]]
+    left = [r["id"] for r in rows if r["state"] in (map_schema.DECIDE_LATER, *UNSETTLED)]
+    how = "This holds it back: %s. Mend it. What only the person can say:" % "; ".join(_short(p, 300) for p in wrong[:3]) if wrong else \
+        "Nothing is open in it, and nothing waits. python tools/game_map.py show --project-dir %s says how far it is. Then" % (
+            fc.typed(folder, fc.TOOLS_DIR.parent) if folder else slug)
+    return [_item("next", slug, title, ["next"], "Find out what holds your game back" if wrong else "Ask you how your game goes on",
+                  "%s %s" % (how, _ask(slug, ["next", *left])))]
+
+
+def _wrong(state):
+    """What cannot be read or does not fit in the files of a game, in sentences: it holds a stage back, or a ticket, or an experiment."""
+    return [p for part in (state, *(state[k] for k in ("map", "tickets", "requests"))) for p in part["problems"]] + [
+        "%s: %s" % (x["id"], x["problem"]) for x in state["experiments"]["list"] if x["problem"] and x["status"] not in ("draft", "abandoned")]
+
+
 def _bundles(folder, slug):
     """The bundles of F9 that nobody has taken up. Git leaves them out, so only this computer has them."""
     told = [e for e in studio_view.sound_events() if e.get("type") == "bug.reported" and e.get("project") == slug]
@@ -342,7 +381,7 @@ def tell(found, view=None, most=10):
     lines += ["And %d more." % (len(now) - most)] if len(now) > most else []
     lines += ["Nothing can go on without the person."] if not now else []
     for slug, state in (view or {}).get("game", {}).items():  # it holds back a stage, or a ticket, and nobody else says so
-        wrong = [] if state.get("stopped") else [p for part in (state, *(state[k] for k in ("map", "tickets", "requests"))) for p in part["problems"]]
+        wrong = [] if state.get("stopped") else _wrong(state)
         lines += ["This holds the game back, so mend it first (%s): %s" % (slug, _short(p, 300)) for p in wrong[:3]]
     busy = ["%s (%s)" % (a["role"], " ".join(filter(None, (a["project"], a["ticket"])))) for a in (view or {}).get("working", []) if not a["quiet"]]
     lines += ["At work now: %s" % "; ".join(busy)] if busy else []
