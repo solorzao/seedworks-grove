@@ -1616,9 +1616,10 @@ function atWhat() {
 /* How the studio stands while it works by itself. first: that comes before anything that waits. type: it has to be begun again. */
 function runStands() {
   if (!byItself()) return null;
-  const { state, at, why, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = studio.next || [], what = atWhat(), since = atTime(at), ended = (text) => own(text.replace(/[.\s]*$/, "."));
+  const { state, at, why, until, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = studio.next || [], what = atWhat(), since = atTime(at), ended = (text) => own(text.replace(/[.\s]*$/, "."));
   const more = n ? [" ", plural(n, "thing"), n === 1 ? " waits" : " wait", " for you below."] : "", open = " open Claude Code in the studio folder, if it is closed, and type this:";
-  if (state === "asking") return { first: true, head: "Claude Code asks you something", line: ["It asks in its own window. Until you answer there, that part stands still, and perhaps the whole studio.", why ? [" It is about: \u201c", own(cut(why, 200)), "\u201d."] : "", more] };
+  if (state === "asking") return { first: true, head: "Claude Code asks you something", line: [until ? ["It asks in its own window. You can answer there until ", when(until), ". After that the studio does without it, and goes on."]
+    : "It asks in its own window. Until you answer there, that part stands still, and perhaps the whole studio. When it asks there again and again, choose the mode \u201cAuto\u201d in that window, and type there that it goes on.", why ? [" It is about: \u201c", own(cut(why, 200)), "\u201d."] : "", more] };
   if (state === "failed") return { first: true, type: !paused, head: "The studio has stopped", line: ["Something went wrong", since ? " " + since : "", why ? [": ", ended(cut(why, 200))] : ".", more,
     paused ? " You hold the studio, so it tries again only when you let it go on." : " Usually it tries again by itself within an hour. If it does not," + open] };
   if (gone) return { first: true, type: true, head: "The studio has stopped", line: ["Claude Code was closed", since ? ", or this computer went off. The last sign came " + since : "", ".", more, paused ? " You hold it too. When you want it to go on, press \u201cLet it go on\u201d, then" + open : " To let the studio go on, open Claude Code in its folder and type this:"] };
@@ -1680,7 +1681,7 @@ function holdButton(paused) {
 }
 const holdSaid = el("div", "answer"), tellSaid = el("div", "answer"), playSaid = el("div", "answer");  // these and the boxes stay the nodes they are when what is around them is drawn anew
 const MOST_AHEAD = 3;
-section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, list: (studio.next || []).map((x) => [x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ paused, stands, what, waits, list }) => [
+section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, list: (studio.next || []).map((x) => [x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ paused, stands, what, waits, list }) => [
   heading("ahead", "What the studio does next"),
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
     : list.length ? [stands === "asking" ? el("p", "", "When you have answered in Claude Code:") : ["failed", "silent"].includes(stands) ? el("p", "", "When it is at work again:") : null, [false, true].map((later) => {
@@ -3122,6 +3123,7 @@ const NEWS = {
   "experiment.ran": (n) => ["i-play", (n === 1 ? "An experiment has" : n + " experiments have") + " run"],
   "experiment.applied": () => ["good", "New numbers in the game"],
   "question.closed": (n) => ["good", "What became of " + (n === 1 ? "your answer" : n + " of your answers")],
+  "left-undone": (n) => ["bad", plural(n, "thing") + " left undone: nobody answered in Claude Code"],
   "wish.taken": (n) => ["good", "The studio answered you" + (n === 1 ? "" : " " + n + " times")],
 };
 /* The newest answer of each check counts, as in Health. A check of a ticket's own copy is not among them: it says nothing about the game. */

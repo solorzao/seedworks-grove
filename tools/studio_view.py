@@ -989,6 +989,7 @@ def _news(events, states, asked, told):
     has reported is open, and no news to them. The name of the bundle, which /bug writes in front, is for the tools.
 
     What became of a question and of a wish is news, also of one that is about no game. That one was asked is none: it waits.
+    So is what was left undone because nobody answered in Claude Code's own window (hooks/keep_going.py).
     """
     still = {}  # (game, type of the line in the log that says since when, id) -> (kind, text)
     for slug, state in states.items():
@@ -1021,6 +1022,8 @@ def _news(events, states, asked, told):
             if e.get("actor") != "human":
                 said, name = e.get("summary"), "%s: " % data.get("bundle")
                 rid, one = "", ("bug", said.removeprefix(name) if isinstance(said, str) else said)
+        elif kind == "control.blocked" and data.get("left_undone"):
+            rid, one = "", ("left-undone", data["left_undone"])
         elif not data.get("dropped"):  # with this word no new version goes into the game (experiment.py, _apply_again)
             one = still.pop((slug, kind, rid), None)  # the last line about it counts, and no older one
         if one and (kind != "ticket.moved" or one[0] == "ticket.%s" % data.get("to")):

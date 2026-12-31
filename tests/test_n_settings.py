@@ -73,6 +73,7 @@ from test_j_hook_failclosed import hooks_there_are
 sys.path.insert(0, str(REPO / "hooks"))
 import factory_common  # noqa: E402
 import protect_tests  # noqa: E402
+from keep_going import WAIT  # noqa: E402
 
 SHELLS = ("Bash", "PowerShell")
 ASKED = hook_tests.OtherToolsBrokenTests.ASKED  # hook -> (the call it is told of, what a sound one answers)
@@ -174,7 +175,10 @@ class HookSettingsTests(unittest.TestCase):
                     with self.subTest(event=event):
                         self.assertEqual(set(hook), {"type", "command", "timeout"})
                         self.assertTrue(hook["command"].endswith("; exit 0"))
-                        self.assertTrue(10 <= hook["timeout"] <= 60)
+                        if event == "PermissionRequest":  # it waits for the person's answer in the window. Ended before its no, it would leave the run standing still
+                            self.assertTrue(60 <= hook["timeout"] - WAIT <= 120)
+                        else:
+                            self.assertTrue(10 <= hook["timeout"] <= 60)
 
     def test_nothing_else_is_set(self):
         """Such as disableAllHooks, env with a STUDIO_ROLE, or a mode in which nobody is asked."""

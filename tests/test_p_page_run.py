@@ -84,6 +84,7 @@ class TestTheSky(PageCase):
             (dict(state="resting"), dict(next=[]), "Nothing to do for now", "The studio has done all that it can, and rests."),
             (dict(state="working", paused="2026-12-31T08:30:00.000Z"), dict(next=[]), "You hold the studio", "nothing new begins until you let it go on."),
             (dict(state="asking", why="May it use the shell?"), {}, "Claude Code asks you something", "May it use the shell?"),
+            (dict(state="asking", why="Push it", until="2026-12-31T08:30:00.000Z"), {}, "Claude Code asks you something", "After that the studio does without it, and goes on."),
             (dict(state="failed", why="the limit is reached"), {}, "The studio has stopped", "the limit is reached. Usually it tries again by itself within an hour."),
             (dict(state="silent"), {}, "Nothing is heard of the studio", "open Claude Code in the studio folder"),
             (dict(state="silent", gone=True), {}, "The studio has stopped", "Claude Code was closed, or this computer went off. The last sign came "),
@@ -184,6 +185,8 @@ class TestWhatItSends(PageCase):
             self.assertIn(lead, full)
             self.assertNotIn("It goes on as soon as", none)
             self.assertNotIn("finishes what it has begun", full + none)
+        soon = self.ask([self.studio(dict(state="asking", until="2026-12-31T08:30:00.000Z"))], "return said(drawn('ahead'));")[0]
+        self.assertNotIn("When you have answered", soon)  # it goes on without an answer
         for waiting, words in (([], "It goes on as soon as you tell it something."), ([GATE], "It goes on as soon as you answer or tell it something.")):
             self.assertIn(words, self.ask([self.studio(dict(state="resting"), next=[], waiting=waiting)], "return said(drawn('ahead'));")[0])
 
