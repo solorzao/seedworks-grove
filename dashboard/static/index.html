@@ -2036,7 +2036,7 @@ function byRun(say) {
    how to try it, and at its foot what to press. */
 function band(s, since, ...sub) {
   const h = heading("now", s.title);
-  h.className = "title";
+  h.className = "title f";
   return el("header", "band with-tree", el("div", "kind", icon(s.icon, 18), s.kind, s.game ? own(short(s.game, 44)) : null, since ? timed("since num", since) : null), h, sub, s.plant || treeOf(s.slug));
 }
 /* The foot of the card stays in sight while the card is read. When a question comes in place of a button, the second
