@@ -197,7 +197,7 @@ class TestCards(unittest.TestCase):
 
     def test_why_a_game_did_not_start_is_said_in_sentences(self):
         self.assertEqual(self.run_page("""studio.playing = { project: "frog", variant: "", state: "failed", said: ["PROBLEM: the game crashed (exit code -4)", "PROBLEM: no window."] }; say(howPlayed("frog", ""));"""),
-                         ["It did not start. The game crashed (exit code -4). No window."])
+                         ["It could not be played. The game crashed (exit code -4). No window."])
 
     def test_an_answered_question_stays_as_a_line_with_what_became_of_it(self):
         lines = self.run_page("""const done = { state: "answered", answered: "11:00", said: [["What is it about?", "A pond"], ["The name", "Hop"]] }, show = () => { remember(); say(past.map(settledLine)); };
