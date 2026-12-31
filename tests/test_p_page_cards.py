@@ -42,7 +42,7 @@ const part = (title, ...kids) => el("div", "", el("h3", "", title), ...kids), me
 const opened = new Set(), backInView = () => {}, fromItsTop = (x) => x, timed = (cls, say) => { const e = el("small", cls, say()); e.say = say; return e; };
 const command = (words) => el("code", "", words), withFolder = (...words) => words, toPaste = command, pasteIt = () => "Paste it into Claude Code.", nameIt = () => "", COMMANDS = { "try-out": () => ["", "", ""] };
 const askTwice = (row, question, yes, no) => row.replaceChildren(el("p", "", question), yes, no), results = () => el("table", ""), seenBox = () => null, tick = () => null, wordsFor = (t, v) => t[v] || "", unstarted = () => [], goOn = () => null;
-const atTime = (t) => t, number = String, capital = (t) => t[0].toUpperCase() + t.slice(1), has = (o, k) => Object.hasOwn(o, k), whatGame = () => null, gameOf = (slug) => studio.games.find((g) => g.slug === slug);
+const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s"), atTime = (t) => t, number = String, capital = (t) => t[0].toUpperCase() + t.slice(1), has = (o, k) => Object.hasOwn(o, k), whatGame = () => null, gameOf = (slug) => studio.games.find((g) => g.slug === slug);
 const experimentOf = (slug, id) => studio.experiments[id], keepNote = (key, words) => { drafts[key] = words; }, unchanged = (find, shown) => JSON.stringify(find()) === shown, drawAnew = () => {}, listed = () => true;
 const syncWrites = () => {}, byKey = () => null, byId = () => null, focusOn = (e) => { focus = e; return true; }, onCard = "card", poll = () => {}, damaged = () => ({ said: [] });
 const mendStop = () => ({ kind: "Mend" }), onPath = () => studio.waiting, MOVES = { build: () => [{ kind: "Move" }] }, stateOf = () => ({}), gateStop = (w) => w, requestStop = (w) => w;
@@ -141,6 +141,12 @@ class TestCards(unittest.TestCase):
             say(lack(c)); say(sent); say(focus.dataset.key); press(c, "answer/idea/pond"); say(lack(c));""")
         self.assertEqual(lack, ["Choose one of these, or say it in your own words.", "Write something here.", ""])
         self.assertEqual((sent, focus, after), ([], "answer/idea/pond", ["", "Write something here.", ""]))
+
+    def test_who_sends_half_of_the_answers_is_told_that_nothing_went_out_and_what_is_kept(self):
+        said, later, sent = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])), end = () => c.querySelectorAll("p").at(-1).textContent;
+            type(c, " ", "loop"); press(c, "answer/send"); say(end()); press(c, "answer/idea/pond"); say(end()); say(sent);""")
+        self.assertEqual(said, "Not sent yet: 2 questions still need an answer. All of them go out together. What you have so far is kept here.")
+        self.assertEqual((later, sent), ("1 of 3 answered. What you choose and type is kept here until you send it.", []))
 
     def test_the_words_that_stand_there_now_are_in_the_box_and_are_not_called_unsent(self):
         box, before, after = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])), note = c.querySelectorAll("textarea")[1];
