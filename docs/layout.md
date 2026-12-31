@@ -108,6 +108,8 @@ tools/
   game_map.py                shows and marks the game map (C28)
   map_schema.py              the shape of both maps, and what check C28 reports
   question.py                asks the person on the dashboard, and puts the answers into their own pages (C19)
+  drafts.py                  the three pictures of how a game may look: what may stand in one, which one was chosen, and all beside each other (C3, C7)
+  godot_drafts.gd            draws them for it, as Godot does
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
   running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended (C19)
   whats_next.py              what can go on now and what waits for the person, and the bell that wakes the run (C16)
@@ -171,6 +173,8 @@ A tool adds these when they are needed:
 | `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`), `tools/worktree.py` (`land`: the one of the ticket's copy) | the picture of the game as it is now, which the dashboard shows. Not in git |
 | `<game>/.studio/film.png` | the same two | the last ten seconds of the recorded game that ends in `look.png`, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are. Never older than the picture beside it. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
+| `<game>/docs/drafts/<a>.svg` | the agent `designer` | how the game may look, three pictures at a time. The one that the person has chosen stands under Look in `docs/direction.md` |
+| `<game>/.studio/drafts.png` | `tools/drafts.py` (`show`) | the last ones beside each other as Godot draws them, for the agent who drew them. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`picture`) | the game as it was imported and built for its last picture, for the next one of the same game. Not in git |
 | `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json`. Not in git |
 | `<game>/.godot/` | Godot | its cache and the built game. Not in git |

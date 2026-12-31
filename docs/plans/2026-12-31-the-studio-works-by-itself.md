@@ -46,6 +46,11 @@ anywhere but on the dashboard, so the tool takes them from there, sign by sign, 
 - What still needs the yes to a request has no `into`: its words go into the request, and onto the page after the yes.
 - In a run (`running.alone()`) `hooks/protect_tests.py` stops every edit of the four pages by hand, also by the conversation, and names that command (C3).
 
+### `tools/drafts.py` (`<game>/docs/drafts/a.svg`, `b.svg`, `c.svg`, then `d.svg`, ...)
+
+How a new game may look, three pictures at a time, drawn by the `designer` agent. `python tools/drafts.py show <game> [a b c]` lets Godot draw them beside each other into `<game>/.studio/drafts.png` (without
+names the newest set), and says what is wrong with a file and what Godot leaves out of it. `newest(game_dir)` gives the number of the newest set and the names in it.
+
 ### `tools/running.py` (`.studio/run.json`, `.studio/paused`)
 
 Its docstring says what is in the file. `status()` is what the page shows, `alone()` is true in the conversation of the run (and for its agents) unless the
@@ -91,6 +96,7 @@ Kinds in `now`, in this order:
 | `answered` | Q-... | a question is answered and not closed, or it is open and a text that it shows has changed: it takes no answer any more, and has to be asked anew |
 | `wish` | W-... | a wish was not taken up yet |
 | `bug` | the bundle's folder name | `<game>/bugs/<name>/meta.json` is there, and no `bug.reported` names it |
+| `drafts` | `look` | the person's pages say what the game is (Hook and Core loop), no picture of how it is to look is chosen, none was asked about, and nothing of the game is built: the designer draws three into `docs/drafts/`, or, when they are there, the person is asked which one it is. After "none of these" three others. It goes on beside the first gate and the plan, and nothing waits for the click: `build` names the picture that was suggested |
 | `carry-on` | T-... | tickets in building, review or qa, and no agent at work on them |
 | `pick` | E-... | a version was picked and is not in the game yet |
 | `try` | E-... | an experiment has its yes and has not run |
