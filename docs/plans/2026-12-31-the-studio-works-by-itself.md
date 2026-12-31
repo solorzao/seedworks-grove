@@ -96,7 +96,7 @@ Kinds in `now`, in this order:
 | `build` | T-... | tickets in ready, but for those that a tech lead still at work has just moved there. Which of them waits for which only their own words say, so all are named and `text` says that they are built as they allow it |
 | `sort` | T-... | tickets in the backlog, for the tech lead. When none is ready or begun yet, one goes first alone and is begun, and the rest is made ready meanwhile |
 | `blocked` | T-... | blocked tickets that nobody gave up or put aside: the person has to be asked. Not again after their answer, until that ticket was blocked once more or something new is in the game |
-| `request` | R-... | drafts of requests that are not ready to be shown |
+| `request` | R-... | drafts of requests that are not ready to be shown. One that has to wait comes when it can be done: when the tickets that it names (`request.py new --waits-for`) are in the game or given up, and when the experiment that was opened for it has its pick |
 | `experiment` | E-... | drafts of experiments whose plan is not ready to be shown, also because the game refused it at the person's yes; and those whose game has other values by now, once |
 | `concept` | `concept` | the first stage is not approved, and one of its parts is not settled |
 | `plan` | `plan` | the first gate is approved, and the person has not said yes to a plan: no question about `<game> plan` was ever answered, and no ticket ever left the backlog, a pick or a round to play apart (or there is none) |
@@ -128,6 +128,7 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
 - `wishes`: those that wait and those taken up in the last 7 days, the newest first: `{id, project, kind, text, title, about, state, made, answer, taken}`.
 - `waiting` has two more kinds. `question`: `{kind, game, title, id, text, ts, seen}`, `game` is `studio` for one about no game. `trial`: a draft of an experiment whose plan is ready, id `E-...`.
   Order: gate, question, request, trial, experiment.
+- Each request gets `waits_for`: the ids of what its draft still waits for.
 - Each experiment gets `ready`, `not_ready` (of a draft, as `requests` have them), `refused` (`{why, ts}` while the draft is the one that the game refused at the person's yes, else null; it is not ready then), `seen`, `measures` (`[{name, kind, of}]`) and `versions`: `[{"id", "tests", "values": [[name, now, then], ...]}]`.
 - Each entry of `games` gets `picture`: the time of `<game>/.studio/look.png`, or "".
 - `DECISIONS` holds `question.answered` and `wish.made` too, so that the hook names them to the conversation and the page counts them as not saved.
