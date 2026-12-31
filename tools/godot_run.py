@@ -1173,10 +1173,11 @@ def _made_before(godot, game, to):
     Only for looking: every check makes its own."""
     def print_of():
         names = [name for name in _names(game) if not name.startswith("tickets/")]  # pictures lie there, too
-        of_all = [str(godot), os.path.getmtime(godot), _prints(game, names)]
+        of_all = [str(godot), os.path.getmtime(godot), _hidden(game), _prints(game, names)]
         return hashlib.sha256(json.dumps(of_all).encode()).hexdigest()[:16]
-    shelf, name = game / ".studio" / "prepared", print_of()
+    shelf, name = game / ".studio" / "prepared", None
     try:
+        name = print_of()
         shelf.mkdir(parents=True, exist_ok=True)
         with records.locked(shelf, TURN_LIMIT):
             if (shelf / name).is_dir():
@@ -1185,11 +1186,12 @@ def _made_before(godot, game, to):
     except OSError:
         shutil.rmtree(to, ignore_errors=True)
     problem = prepare(godot, game, to)
-    if not problem and print_of() == name:  # nobody has changed the game meanwhile
-        with contextlib.suppress(OSError), records.locked(shelf, TURN_LIMIT):
-            shutil.rmtree(shelf, ignore_errors=True)
-            shutil.copytree(to, shelf / "half")
-            (shelf / "half").rename(shelf / name)
+    with contextlib.suppress(OSError):  # then nothing is kept, and the picture comes all the same
+        if not problem and print_of() == name:  # nobody has changed the game meanwhile
+            with records.locked(shelf, TURN_LIMIT):
+                shutil.rmtree(shelf, ignore_errors=True)
+                shutil.copytree(to, shelf / "half")
+                (shelf / "half").rename(shelf / name)
     return problem
 
 

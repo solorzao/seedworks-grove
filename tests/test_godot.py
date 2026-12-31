@@ -1333,11 +1333,21 @@ class PictureTests(TempFolder):
         self.assertEqual((take(), take()), (2, 2))
         os.utime(self.engine, (1, 1))  # another Godot
         self.assertEqual(take(), 3)
+        (self.game / "Assets/bin").mkdir()
+        (self.game / "Assets/bin/a.png").write_bytes(b"a picture")
+        self.assertEqual(take(), 4, "no copy takes this along, and only `prepare` says so")
+        shutil.rmtree(self.game / "Assets/bin")
         self.assertEqual(len(list((self.game / ".studio/prepared").iterdir())), 1)
         with mock.patch.object(godot_run, "prepare", return_value="the game does not build"):
             (self.game / "game.json").write_text("[]", encoding="utf-8")
             self.assertEqual(godot_run._made_before(self.engine, self.game, self.tmp / "broken"), "the game does not build")
-        self.assertEqual(take(), 4)
+        self.assertEqual(take(), 5)
+
+    def test_a_file_that_is_gone_again_costs_no_picture(self):
+        """The lock of a ticket or an experiment is there for a moment only."""
+        with mock.patch.object(godot_run, "prepare", return_value=None), \
+                mock.patch.object(godot_run, "_prints", side_effect=FileNotFoundError("E-0001.md.lock")):
+            self.assertIsNone(godot_run._made_before(self.engine, self.game, self.tmp / "to"))
 
     def test_a_crash_while_drawing_without_a_graphics_card_gets_a_second_try_without_what_mesa_has_kept(self):
         """Mesa had kept machine code from a computer with another processor, and an instruction in it was unknown here."""
