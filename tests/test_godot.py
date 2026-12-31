@@ -1496,12 +1496,15 @@ class PictureTests(TempFolder):
 
         def run(cmd, cwd, timeout, watch, also=None):
             self.tries.append(also)
+            self.shipped = [path.read_text(encoding="utf-8") for path in (cwd / "Assets/tuning.json",) if path.is_file()]
             self.cmd, given = cmd, dict(word[2:].split("=", 1) for word in cmd[cmd.index("--") + 1:])
             self.limit = timeout
             for line in says:
                 watch(line)
             if takes and ends[0].code not in (5, 132, 134, 139, -4):
                 Path(given["picture"]).write_bytes(b"picture at " + given["ticks"].encode())
+                if "last" in given:
+                    Path(given["last"]).write_bytes(b"picture at " + given["ticks"].split(",")[-1].encode())
             return ends.pop(0)
         self.said = []
         with mock.patch.object(godot_run, "binary", return_value=self.engine), mock.patch.object(godot_run, "prepare", return_value=None), \
@@ -1567,13 +1570,13 @@ class PictureTests(TempFolder):
         self.assertEqual(take(), 3)
         (self.game / "Assets/bin").mkdir()
         (self.game / "Assets/bin/a.png").write_bytes(b"a picture")
-        self.assertEqual(take(), 4, "no copy takes this along, and only `prepare` says so")
+        self.assertIn("what lies in a folder called bin or obj is not part of the game", godot_run._made_before(self.engine, self.game, self.tmp / "hidden"))
         shutil.rmtree(self.game / "Assets/bin")
         self.assertEqual(len(list((self.game / ".studio/prepared").iterdir())), 1)
         with mock.patch.object(godot_run, "prepare", return_value="the game does not build"):
             (self.game / "game.json").write_text("[]", encoding="utf-8")
             self.assertEqual(godot_run._made_before(self.engine, self.game, self.tmp / "broken"), "the game does not build")
-        self.assertEqual(take(), 5)
+        self.assertEqual(take(), 4)
 
     def test_a_file_that_is_gone_again_costs_no_picture(self):
         """The lock of a ticket or an experiment is there for a moment only."""
@@ -1646,6 +1649,100 @@ class PictureTests(TempFolder):
         for file, ticks, said in ((self.game / "game.json", 60, "game.json does not end in .png"), (self.file, 0, "--ticks must be at least 1")):
             with self.assertRaisesRegex(godot_run.Problem, said):
                 self.picture(file, ticks=ticks)
+
+    def test_several_moments_come_into_one_picture_and_the_last_alone_is_the_one_for_the_dashboard(self):
+        look, looks = (self.game / ".studio" / name for name in ("look.png", "looks.png"))
+        with mock.patch.object(self, "file", None):
+            self.assertIsNone(self.picture(ticks=[120, 480, 300], ended=ran(out=HEADER + "@ across 2\n")))
+        self.assertEqual((looks.read_bytes(), look.read_bytes()), (b"picture at 120,480,300", b"picture at 300"))
+        self.assertEqual(self.said, [f"Saved: {looks.resolve()} (row by row, from the left, after tick 120, 480 / 300)",
+                                     f"Saved: {look.resolve()} (after tick 300 alone)"])
+        self.assertEqual(self.limit, 168, "as long as the latest of them takes")
+        shutil.rmtree(look.parent)
+        self.assertIsNone(self.picture(ticks=[120, 480]))
+        self.assertEqual((self.file.read_bytes(), len(self.said), look.parent.is_dir() and look.exists()), (b"picture at 120,480", 1, False))
+        with self.assertRaisesRegex(godot_run.Problem, "--ticks must be at least 1"):
+            self.picture(ticks=[120, 0])
+
+    def tape(self, **changed):
+        path = self.tmp / "tape.json"
+        path.write_text(json.dumps({"seed": 7, "ticks": 200, "commands": [[40, 1, "move", 1]], **changed}), encoding="utf-8")
+        return path
+
+    def test_a_recorded_game_counts_only_when_the_game_says_that_it_plays_it(self):
+        tape = self.tape()
+        self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=tape, ticks=200))
+        self.assertEqual(self.tries[0]["STUDIO_TAPE"], str(tape.resolve()))
+        self.assertNotIn(self.tries[0]["APPDATA"], (None, os.environ.get("APPDATA")), "a best score of the recording would become the person's")
+        for says in ([], ["tape: seed 8, 200 ticks"]):
+            self.assertEqual(self.picture(says=says, tape=tape, ended=ran(err="ERROR: x\n")),
+                             "the game never said that it plays the recorded game, so this is no picture of it; the game printed errors: ERROR: x")
+        crashed = ran(132, HEADER + "llvmpipe\n")
+        self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=tape, ended=[crashed, ran()]))
+        self.assertEqual(self.tries[1], {**self.tries[0], **godot_run.AFRESH})
+
+    def test_a_recorded_game_is_seen_from_the_beginning_to_the_end_when_nobody_says_which_moments(self):
+        says = ["tape: seed 7, 200 ticks"]
+        self.assertIsNone(self.picture(says=says, tape=self.tape()))
+        self.assertEqual(self.file.read_bytes(), b"picture at 22,44,66,88,111,133,155,177,200")
+        self.assertIsNone(self.picture(says=["tape: seed 7, 3 ticks"], tape=self.tape(ticks=3)))
+        self.assertEqual(self.file.read_bytes(), b"picture at 1,2,3")
+
+    def test_a_recorded_game_is_played_with_its_own_values_and_not_with_those_of_the_game(self):
+        (self.game / "Assets/tuning.json").write_text('{"paddle_speed": 5}', encoding="utf-8")
+
+        def prepare(godot, game, to):
+            shutil.copytree(game, to, ignore=godot_run.LEFT_OUT)
+        for its, shipped in (({}, []), ({"tuning": {"paddle_speed": 900}}, ['{"paddle_speed": 900}'])):
+            to_run = self.tape(**its)
+            with mock.patch.object(godot_run, "prepare", return_value=None), mock.patch.object(godot_run, "_made_before", prepare):
+                self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=to_run))
+            self.assertEqual(self.shipped, shipped)
+        self.assertEqual((self.game / "Assets/tuning.json").read_text(encoding="utf-8"), '{"paddle_speed": 5}')
+
+    def test_a_recorded_game_that_cannot_be_shown_is_refused(self):
+        def refused(said, **more):
+            with self.assertRaisesRegex(godot_run.Problem, said):
+                self.picture(**more)
+            self.assertFalse(self.file.exists())
+        refused("^the recorded game ends with tick 200, and --ticks asks for 201$", tape=self.tape(), ticks=[100, 201])
+        refused("^--tape and --variant do not go together", tape=self.tape(), tuning="a.json", variant="E-0001/a")
+        refused("cannot be read: ", tape=self.tmp / "gone.json")
+        for changed in ({"ticks": 0}, {"ticks": "9"}, {"seed": 1.5}, {"commands": [[1, 1, "move"]]}, {"commands": [[1, 1, 1, 1]]}, {"commands": 3},
+                        {"tuning": {"a": True}}, {"tuning": 3}):
+            refused(r'is no recorded game .*One looks like {"seed": 1, "ticks": 200', tape=self.tape(**changed))
+        (self.tmp / "tape.json").write_text("[", encoding="utf-8")
+        refused("is no recorded game", tape=self.tmp / "tape.json")
+        for name, (line, _) in godot_run.TAPE_PLACES.items():
+            path = self.game / name
+            text = path.read_text(encoding="utf-8")
+            for other in (text.replace(line, "x"), text + line):
+                path.write_text(other, encoding="utf-8")
+                refused(f"stand in {name} exactly once, as in templates/godot-game, and stands there [02] times. Without --tape", tape=self.tape())
+                self.assertIsNone(self.picture(), "without a recording it does not matter")
+                self.file.unlink()
+            path.write_text(text, encoding="utf-8")
+
+    def test_only_the_copy_learns_to_play_a_recorded_game(self):
+        before = godot_run._prints(self.game, godot_run._names(self.game))
+        given = []
+
+        def prepare(godot, game, to):
+            given.append(godot_run._prints(game, godot_run._names(game)))
+            shutil.copytree(game, to)
+        with mock.patch.object(godot_run, "prepare", prepare):
+            self.assertIsNone(godot_run._made_before(self.engine, self.game, self.tmp / "to"))
+            self.assertEqual({name for name in given[0] if given[0][name] != before.get(name)}, {*godot_run.TAPE_PLACES, "Assets/Sim/StudioTape.cs"})
+            for name in godot_run.TAPE_PLACES:
+                was, now = ((folder / name).read_text(encoding="utf-8").count("\n") for folder in (self.game, self.tmp / "to"))
+                self.assertEqual(was, now, "an error of the build names the line of the file that the builder has")
+            self.assertEqual(godot_run._prints(self.game, godot_run._names(self.game)), before)
+            (self.game / "Assets/Sim/World.cs").write_text("other", encoding="utf-8")
+            self.assertIsNone(godot_run._made_before(self.engine, self.game, self.tmp / "other"))
+        self.assertFalse((self.tmp / "other/Assets/Sim/StudioTape.cs").exists())
+        with mock.patch.object(godot_run, "import_assets", return_value=None), mock.patch.object(godot_run, "build", return_value=None):
+            self.assertIsNone(godot_run.prepare("godot", self.game, self.tmp / "checked"))
+        self.assertFalse((self.tmp / "checked/Assets/Sim/StudioTape.cs").exists(), "a check, a game to play and a finished program are made of this")
 
     def test_the_screen(self):
         def screen(platform, *programs, **env):
@@ -1771,8 +1868,12 @@ class CommandTests(TempFolder):
         self.assertEqual(self.main("play", "g", play=lambda *args: None), (0, "", ""))
         self.assertEqual(self.main("play", "g", play=lambda *args: godot_run.Problem("the game exited 1", "ERROR: x\n   at: y")), (1, "", "ERROR: x\n   at: y\nPROBLEM: the game exited 1\n"))
         self.assertEqual(self.main("boot", "g", boot=lambda game: "15/15"), (0, "The boot test: 15/15 passed\n", ""))
-        self.assertEqual(self.main("picture", "g", "a.png", picture=lambda *args: godot_run.Problem(repr(args))), (1, "", "PROBLEM: ('g', 'a.png', 60, None, None)\n"))
-        self.assertEqual(self.main("picture", "g", "--ticks", "9", picture=lambda *args: godot_run.Problem(repr(args))), (1, "", "PROBLEM: ('g', None, 9, None, None)\n"))
+        self.assertEqual(self.main("picture", "g", "a.png", picture=lambda *args: godot_run.Problem(repr(args))), (1, "", "PROBLEM: ('g', 'a.png', None, None, None, None)\n"))
+        self.assertEqual(self.main("picture", "g", "--ticks", "9,5", "--tape", "t.json", picture=lambda *args: godot_run.Problem(repr(args))),
+                         (1, "", "PROBLEM: ('g', None, [9, 5], None, None, 't.json')\n"))
+        with self.assertRaises(SystemExit), mock.patch("sys.stderr", new_callable=io.StringIO) as said:
+            godot_run.main(["picture", "g", "--ticks", "9,x"])
+        self.assertIn("such as 120,300,480", said.getvalue())
 
     def test_the_problem_is_the_last_line_behind_what_godot_said(self):
         def edit(*args):
@@ -2313,6 +2414,46 @@ func _initialize() -> void:
         self.assertEqual(pictures[0][:24], b"\x89PNG\r\n\x1a\n" + struct.pack(">I4s2I", 13, b"IHDR", 1152, 648))  # as big as the window
         self.assertEqual(pictures[0], pictures[1])
         self.assertNotEqual(pictures[0], pictures[2])
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
+    def test_a_picture_of_a_recorded_game_shows_that_game_and_nothing_else(self):
+        tape, sheet, said, lines = self.game / "tests/tapes/sample.json", self.tmp / "sheet.png", [], []
+        # This game picks its seed by the clock and adds a command of its own, as games of the studio do.
+        self.change("Assets/Game/SimRunner.cs", "            Restart(Seed);", "            Restart(System.Environment.TickCount);")
+        self.change("Assets/Game/SimRunner.cs", "InputSource.Poll(_commands);", 'InputSource.Poll(_commands); _commands.Add(new Command(2, "move", 1));')
+        real = godot_run.run
+
+        def run(cmd, *more, **others):
+            ended = real(cmd, *more, **others)
+            lines.extend(line for line in ended.out.split("\n") if line.startswith("tape: "))
+            return ended
+        with mock.patch.object(godot_run, "run", run):
+            self.assertIsNone(godot_run.picture(self.game, sheet, tape=tape, ticks=[600, 90, 300], report=said.append))
+            self.assertIsNone(godot_run.picture(self.game, None, tape=tape, ticks=[90, 300], report=said.append))
+            self.assertIsNone(godot_run.picture(self.game, self.tmp / "alone.png", tape=tape, ticks=300, report=said.append))
+            self.assertIsNone(godot_run.picture(self.game, self.tmp / "nobody.png", ticks=300, report=said.append))
+        its = json.loads((self.game / "tests/expected.json").read_text(encoding="utf-8"))["sample.json"]
+        self.assertEqual(lines[:2], ["tape: seed 12345, 600 ticks", f"tape: ended with STATE_HASH={its}"], "as SimTests -- --replay says")
+        self.assertEqual(len(lines), 4, "and nothing of it without a recording")
+        self.assertIn(f"Saved: {sheet.resolve()} (row by row, from the left, after tick 600, 90 / 300)", said)
+        wide, high = struct.unpack(">2I", sheet.read_bytes()[16:24])
+        self.assertTrue(1800 < wide <= 1920 and 900 < high <= 1080, (wide, high))
+        alone = (self.tmp / "alone.png").read_bytes()
+        self.assertEqual((self.game / ".studio/look.png").read_bytes(), alone, "the same moment, whatever was asked for beside it")
+        self.assertNotEqual((self.tmp / "nobody.png").read_bytes(), alone)
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
+    def test_a_recorded_game_that_stands_still_or_begins_anew_is_no_picture_of_it(self):
+        tape = self.game / "tests/tapes/sample.json"
+        runner = "Assets/Game/SimRunner.cs"
+        self.change(runner, "if (Paused) return;", "if (Paused || World.Tick == 50) return;")
+        problem = godot_run.picture(self.game, self.tmp / "a.png", tape=tape, ticks=100, report=lambda line: None)
+        self.assertIn("the recorded game stands still after tick 50. The game waits for something", str(problem))
+        self.assertFalse((self.tmp / "a.png").exists())
+        self.change(runner, "if (Paused || World.Tick == 50) return;", "if (Paused) return; if (World.Tick == 50) Restart(1);")
+        problem = godot_run.picture(self.game, self.tmp / "a.png", tape=tape, ticks=100, report=lambda line: None)
+        self.assertIn("the game began anew by itself after tick 50, and the recorded game goes on there", str(problem))
+        self.assertFalse((self.tmp / "a.png").exists())
 
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
     def test_a_picture_is_the_one_that_a_player_sees_although_not_every_frame_is_drawn(self):

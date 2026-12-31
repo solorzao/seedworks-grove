@@ -1,17 +1,27 @@
-# Plays a game for a while with nobody at the keys, and saves a picture of its window.
+# Plays a game for a while, with nobody at the keys or as it was recorded, and saves pictures of its window.
 #
 # Controls: C8 (boot smoke). Principle: P5.
 # Run by `tools/godot_run.py picture`, only ever in a copy of a game. With --fixed-fps 60 each frame is one tick of the game,
 # however long it takes. It says once a second how far it has come.
 #
-#   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>
+#   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--last=<file.png>]
+#
+# Several moments come into one picture, in the order asked, and --last names a file for the last one alone. When STUDIO_TAPE
+# names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may wait before it begins.
 extends SceneTree
 
-const DRAWN := 5  # so many frames are drawn, the last ones. Without a graphics card it is the drawing that takes the time
+const DRAWN := 5  # so many frames are drawn before each moment. Without a graphics card it is the drawing that takes the time
+const SHEET := Vector2i(1920, 1080)  # as large several moments may be together
+const GAP := 4  # between two of them
+const PATIENCE := 600  # frames without a step of a recorded game
 
 var _file := ""
-var _ticks := 0
+var _last := ""
+var _ticks: Array[int] = []
+var _taken := {}  # tick: Image
+var _recorded := OS.get_environment("STUDIO_TAPE") != ""
 var _played := 0
+var _waited := 0
 var _said := 0
 var _all := false  # does something in the game live off being drawn? Then every frame is
 var _draws := true  # as Godot begins
@@ -21,8 +31,11 @@ func _initialize() -> void:
 	for word in OS.get_cmdline_user_args():
 		if word.begins_with("--picture="):
 			_file = word.trim_prefix("--picture=")
+		elif word.begins_with("--last="):
+			_last = word.trim_prefix("--last=")
 		elif word.begins_with("--ticks="):
-			_ticks = word.trim_prefix("--ticks=").to_int()
+			for tick in word.trim_prefix("--ticks=").split(","):
+				_ticks.append(tick.to_int())
 	var first := load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene
 	if first == null:
 		quit(1)  # Godot has said why
@@ -55,14 +68,62 @@ func _draw(on: bool) -> void:
 # Comes before the nodes of the game have their turn, and the frame is drawn after them. So when it is
 # called for the first time after n frames, the window shows tick n.
 func _process(_delta: float) -> bool:
-	_draw(_all or _played + DRAWN >= _ticks)
+	if _recorded:
+		var now: int = Engine.get_meta(&"studio_tick", 0)
+		_waited = 0 if now != _played else _waited + 1
+		var amiss := ""
+		if now < _played:
+			amiss = "the game began anew by itself after tick %d, and the recorded game goes on there" % _played
+		elif _waited > PATIENCE:
+			amiss = "the recorded game stands still after tick %d. The game waits for something that no recording holds, such as a key in a menu" % now
+		if amiss:
+			printerr("ERROR: ", amiss)
+			quit(1)
+			return true
+		_played = now
+	var soon := false
+	for tick in _ticks:
+		if tick <= _played and not _taken.has(tick):
+			_taken[tick] = root.get_texture().get_image()
+		soon = soon or tick > _played and tick - _played <= DRAWN
+	_draw(_all or soon)
 	if Time.get_ticks_msec() >= _said + 1000:
 		_said = Time.get_ticks_msec()
 		print("@ tick ", _played)
-	if _played < _ticks:
-		_played += 1
+	if not _taken.has_all(_ticks):
+		if not _recorded:
+			_played += 1
 		return false
-	var error := root.get_texture().get_image().save_png(_file)
+	var error := _save()
 	if error != OK:
 		printerr("ERROR: the picture cannot be saved: ", error_string(error))
 	return true
+
+
+func _save() -> Error:
+	if _last != "":
+		var error: Error = _taken[_ticks[-1]].save_png(_last)
+		if error != OK:
+			return error
+	if _ticks.size() == 1:
+		return _taken[_ticks[0]].save_png(_file)
+	var size: Vector2i = _taken[_ticks[0]].get_size()
+	var across := 1
+	var scale := 0.0
+	for columns in range(_ticks.size(), 0, -1):  # as many beside each other as make them largest
+		var room := SHEET - GAP * Vector2i(columns - 1, ceili(float(_ticks.size()) / columns) - 1)
+		var fits := minf(1.0, minf(float(room.x) / columns / size.x, float(room.y) / ceili(float(_ticks.size()) / columns) / size.y))
+		if fits > scale:
+			across = columns
+			scale = fits
+	var cell := Vector2i(Vector2(size) * scale).max(Vector2i.ONE)
+	var down := ceili(float(_ticks.size()) / across)
+	var sheet := Image.create_empty(across * (cell.x + GAP) - GAP, down * (cell.y + GAP) - GAP, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color.MAGENTA)  # hardly a game has it, so nobody takes the gap for a part of the game
+	for n in _ticks.size():
+		var picture: Image = _taken[_ticks[n]]
+		picture.convert(Image.FORMAT_RGBA8)
+		picture.resize(cell.x, cell.y, Image.INTERPOLATE_LANCZOS)
+		sheet.blit_rect(picture, Rect2i(Vector2i.ZERO, cell), Vector2i(n % across, n / across) * (cell + Vector2i(GAP, GAP)))
+	print("@ across ", across)
+	return sheet.save_png(_file)
