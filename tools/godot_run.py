@@ -27,8 +27,8 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  The same while the game plays a recorded game, such as one of tests/tapes/
                                                  or the tape.json of a bug report. Without --ticks: nine moments, from
                                                  the beginning to the end. Several moments, also without a tape, come into
-                                                 one picture. Without a file that is .studio/looks.png, and the last moment
-                                                 alone .studio/look.png.
+                                                 one picture. Without a file that is .studio/looks.png in the game, and
+                                                 .studio/look.png shows the last of them alone.
 
 All of them work on a fresh copy of the game in a temporary folder. `setup`, `edit` and `sync` put the files that
 Godot wrote back into the game, all of them or none, and only when every step went well. One of them at a time works
