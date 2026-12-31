@@ -53,7 +53,8 @@ each change, and says so when the recorded choice no longer fits. Nothing else m
 facts, and only a draft can be refreshed. The facts are what the project says. Where
 game.json says something else, check C7 fails; no request waits for that.
 
-Approving creates the request's tickets: one per `sim-test` or `godot-test` outcome, and one
+Approving creates the request's tickets: one for all `sim-test` and `godot-test` outcomes, more
+than one only when there are more than three of them (IN_ONE_TICKET), and one
 `playtest` ticket holding every `human` and `measure` outcome. That one is the person's own to
 play, and nobody builds anything for it. So a draft without a test outcome cannot be approved.
 Each ticket is born in backlog with its acceptance criteria and out of scope written, so it
@@ -116,6 +117,9 @@ import request_schema  # noqa: E402
 import ticket  # noqa: E402
 
 LAST_NUMBER = 9999
+# Outcomes that one builder gets at once. In the trials a ticket took about 20 minutes, with 4 criteria as with 12: most of
+# it is the same for each. With what the tech lead adds, three outcomes are already more criteria than any ticket had there.
+IN_ONE_TICKET = 3
 STOPPED = "stopped with Ctrl-C"
 
 
@@ -525,8 +529,17 @@ def _ticket_plan(rid, req):
         return records.criterion_line(o["outcome"], o["check"], o["evidence"])
 
     # ticket.new_ticket makes a title one line; the list lines are made one line here.
-    plan = [dict(title=o["outcome"], kind=o["check"], acceptance=[line(o)])
-            for o in req["done_when"] if o["check"] in catalog_schema.TESTS]
+    tests = [o for o in req["done_when"] if o["check"] in catalog_schema.TESTS]
+    count = -(-len(tests) // IN_ONE_TICKET)
+    size = -(-len(tests) // count) if count else 1  # four are two and two, not three and one
+    plan = []
+    for n, at in enumerate(range(0, len(tests), size), 1):
+        some = tests[at:at + size]
+        # What the person gets, in their terms. One outcome says that itself.
+        title = req["goal"] + (" (%d of %d)" % (n, count) if count > 1 else "") if len(tests) > 1 else some[0]["outcome"]
+        # One outcome that needs Godot makes it a ticket that needs Godot. Which test each outcome gets stands in its line.
+        plan.append(dict(title=title, kind=max((o["check"] for o in some), key=catalog_schema.TESTS.index),
+                         acceptance=[line(o) for o in some]))
     playtest = [o for o in req["done_when"] if o["check"] not in catalog_schema.TESTS]
     if playtest:
         plan.append(dict(title="Playtest: %s" % req["goal"], kind="playtest",
@@ -578,12 +591,13 @@ def make_tickets(project_dir, rid):
     """Make sure an approved request has a ticket for every outcome. Returns 0, or 1 when
     refused or failed.
 
-    One ticket per sim-test or godot-test outcome, and one playtest ticket for all human
-    and measure outcomes. Run on a request whose tickets are in order it creates none, so it
+    One ticket for the sim-test and godot-test outcomes together, up to IN_ONE_TICKET of them, and one
+    playtest ticket for all human and measure outcomes. Run on a request whose tickets are in order it creates none, so it
     is safe to repeat. Otherwise it repairs: a listed ticket whose file is gone, or that no
     longer names the request, is dropped from the request's list; a ticket that names the
-    request but is not listed is added to the list; and a ticket is created for each outcome
-    that none of those tickets carries, and only for those. A failure part-way puts the
+    request but is not listed is added to the list; and tickets are created for the outcomes
+    that none of those tickets carries, and only for those. So a request whose tickets were made when each
+    outcome got one of its own keeps them. A failure part-way puts the
     request and the tickets back as they were.
 
     An approval may have been cut off before the request that it supersedes was retired. Then

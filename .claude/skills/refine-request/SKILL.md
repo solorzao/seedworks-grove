@@ -141,7 +141,7 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
    | `answers` | `[{"question": "<the question as asked>", "answer": "<what they said>"}]`, asked questions only |
    | `choice` | `{"technique": "<catalog id>", "engine_name": "<catalog engine_name>", "reason": "...", "cost": "<catalog cost.level>"}`. Copy the technique's level exactly. Put whatever settled a question without asking (a fact, a direction note, their ask) in `reason`. It begins with what the person will see and what it brings with it, in plain words. Then it names each rule of `docs/spec.md` that it changes or adds, by what the rule says: the yes to the request is then the yes to that as well, and nobody asks them twice. Sources and what you could not confirm come last. |
    | `ruled_out` | `[{"technique": "<catalog id>", "reason": "<one plain sentence>"}]`, every other technique in the topic. Each becomes a "Do not use ..." line in every ticket, so the reason must make sense on its own. |
-   | `done_when` | `[{"outcome": "...", "check": "<kind>", "evidence": "..."}]`. Each `sim-test` or `godot-test` outcome becomes the title of its own ticket, so write it as one short statement. Each outcome is one line, worded differently from the others. |
+   | `done_when` | `[{"outcome": "...", "check": "<kind>", "evidence": "..."}]`. The `sim-test` and `godot-test` outcomes are built together as one ticket, up to three of them; more are shared out over two or more. Its title is the `goal`, or the outcome when there is only one, so write both as one short statement of what the person gets. Each outcome is one line, worded differently from the others, and gets a test of its own. |
    | `supersedes` | only when this replaces an approved request: that request's id; otherwise leave the field out |
    | `part` | written by `new --part`; leave it as the tool wrote it. Change it in a draft only after the person has said which part is right, and use the part's id from `catalog/game-map.json`. A request that fits no part has no `part` field. |
 
@@ -174,9 +174,9 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
    then `git commit -m "<slug>: R-0001 approved"` (or `rejected`). A draft that has to wait
    (they want to think about it, or an experiment comes first) is saved the same way: its file
    and the log.
-6. Approval creates the work items (tickets) by itself: one for each outcome that is
-   checked automatically, and one shared playtest ticket for everything a person judges or
-   measures. Tell the person which were created and, in one line each, what will happen:
+6. Approval creates the work items (tickets) by itself: one for what is checked
+   automatically (two or more when that is over three outcomes), and one playtest ticket for
+   everything a person judges or measures. Tell the person which were created and, in one line each, what will happen:
    an automatic check gets written first and then the feature is built to pass it; the
    playtest ticket is theirs to play and judge. The tech lead reviews the tickets before
    any work starts, and decides what is kept of an older request's tickets that were set

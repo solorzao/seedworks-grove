@@ -1490,15 +1490,33 @@ class TicketsFromApprovalTests(ToolBase):
         self.assertIn("- [ ] Frame time stays under 16 ms. (measure: Recorded at playtest.)\n"
                       "- [ ] It looks right. (human: Playtest note.)\n", text)
 
-    def test_each_machine_outcome_gets_its_own_ticket_and_no_playtest_ticket(self):
-        done = [{"outcome": "Score never goes below zero.", "check": "sim-test", "evidence": "ScoreTests.Floor"},
-                {"outcome": "At most two realtime lights exist.", "check": "godot-test", "evidence": "LightTests.Two"}]
-        rid = self.approved(done_when=done)
-        tickets = self.read(rid)["tickets"]
-        self.assertEqual([self.meta(t)["kind"] for t in tickets], ["sim-test", "godot-test"])
-        self.assertIn("Score never goes below zero.", self.ticket_text(tickets[0]))
-        self.assertNotIn("Score never goes below zero.", self.ticket_text(tickets[1]))
-        self.assertEqual(self.ticket_files(), ["T-0001.md", "T-0002.md"])
+    @staticmethod
+    def outcomes(*kinds):
+        return [{"outcome": "Outcome %d holds." % n, "check": kind, "evidence": "Tests.N%d" % n} for n, kind in enumerate(kinds, 1)]
+
+    def test_what_a_machine_can_test_is_one_ticket_with_a_line_for_each_outcome(self):
+        """Each ticket pays for its own tests, review and landing: six wishes were twelve tickets, one built after the other."""
+        rid = self.approved(done_when=self.outcomes("godot-test", "human", "sim-test"))
+        built, played = self.read(rid)["tickets"]
+        self.assertEqual([(self.meta(t)["title"], self.meta(t)["kind"]) for t in (built, played)],
+                         [("The play area is easy to read and has some depth.", "godot-test"),
+                          ("Playtest: The play area is easy to read and has some depth.", "playtest")])
+        self.assertIn("- [ ] Outcome 1 holds. (godot-test: Tests.N1)\n- [ ] Outcome 3 holds. (sim-test: Tests.N3)\n", self.ticket_text(built))
+        self.assertNotIn("Outcome 2", self.ticket_text(built))
+        self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_tests_of_the_rules_alone_make_a_ticket_of_the_rules_and_no_playtest_ticket(self):
+        rid = self.approved(done_when=self.outcomes("sim-test", "sim-test"))
+        self.assertEqual([self.meta(t)["kind"] for t in self.read(rid)["tickets"]], ["sim-test"])
+
+    def test_more_than_three_outcomes_are_shared_out(self):
+        for count, wanted in ((3, [[1, 2, 3]]), (4, [[1, 2], [3, 4]]), (5, [[1, 2, 3], [4, 5]]), (7, [[1, 2, 3], [4, 5, 6], [7]])):
+            self.start_over()
+            tickets = self.read(self.approved(done_when=self.outcomes(*["sim-test"] * count)))["tickets"]
+            self.assertEqual([[int(n) for n in re.findall(r"- \[ \] Outcome (\d)", self.ticket_text(t))] for t in tickets], wanted)
+            titles = [self.meta(t)["title"] for t in tickets]
+            self.assertEqual(titles, ["The play area is easy to read and has some depth." + (
+                " (%d of %d)" % (n, len(wanted)) if len(wanted) > 1 else "") for n in range(1, len(wanted) + 1)])
 
     def test_text_with_line_breaks_stays_on_one_line(self):
         # an outcome is one line by the schema; its spacing, and every other text, is made one line here
@@ -1968,7 +1986,8 @@ class TicketRepairTests(ToolBase):
         done = [{"outcome": "The lamp lights", "check": "sim-test", "evidence": "e"},
                 {"outcome": "The lamp lights the room at night", "check": "godot-test", "evidence": "e"},
                 {"outcome": "e", "check": "human", "evidence": "x"}]
-        rid = self.approved("lamp", done_when=done)
+        with mock.patch.object(request_tool, "IN_ONE_TICKET", 1):
+            rid = self.approved("lamp", done_when=done)
         self.assertEqual(self.read(rid)["tickets"], ["T-0003", "T-0004", "T-0005"])
         self.ticket_path("T-0003").unlink()
         self.ticket_path("T-0005").unlink()
@@ -1982,6 +2001,33 @@ class TicketRepairTests(ToolBase):
         self.assertIn("- [ ] The lamp lights (sim-test: e)\n", self.ticket_text("T-0006"))
         self.assertIn("- [ ] e (human: x)\n", self.ticket_text("T-0007"))
         self.assertEqual(request_schema.validate_game(self.game), [])
+
+    def test_tickets_from_before_the_update_stay_as_they_are(self):
+        """A game takes the update in the middle of a stage: each outcome of its requests had a ticket of its own, and some are at work."""
+        with mock.patch.object(request_tool, "IN_ONE_TICKET", 1):
+            rid = self.approved("lamp", done_when=TicketsFromApprovalTests.outcomes("sim-test", "godot-test", "godot-test", "human"))
+        self.assertEqual(self.read(rid)["tickets"], ["T-0003", "T-0004", "T-0005", "T-0006"])
+        self.assertEqual(self.call(ticket.move_ticket, self.game, "T-0003", "ready")[0], 0)
+        before, events = self.snapshot(), self.log()
+        self.assertEqual(self.call(request_tool.make_tickets, self.game, rid),
+                         (0, "R-0002 already has tickets: T-0003, T-0004, T-0005, T-0006\n", ""))
+        self.assertEqual((self.snapshot(), self.log()), (before, events))
+        self.assertEqual(self.c25()[0], "pass")
+        self.ticket_path("T-0004").unlink()  # and what is lost comes back alone
+        self.assertEqual(self.call(request_tool.make_tickets, self.game, rid)[0], 0)
+        self.assertEqual(self.read(rid)["tickets"], ["T-0003", "T-0005", "T-0006", "T-0007"])
+        self.assertEqual((self.meta("T-0007")["title"], self.meta("T-0007")["kind"]), ("Outcome 2 holds.", "godot-test"))
+        self.assertEqual(self.c25()[0], "pass")
+
+    def test_the_tech_lead_can_split_a_ticket_and_nothing_is_made_twice(self):
+        rid = self.approved("lamp", done_when=TicketsFromApprovalTests.outcomes("sim-test", "godot-test"))
+        first, = self.read(rid)["tickets"]
+        line = "- [ ] Outcome 2 holds. (godot-test: Tests.N2)\n"
+        path = self.ticket_path(first)
+        path.write_text(self.ticket_text(first).replace(line, ""), encoding="utf-8")
+        second = ticket.new_ticket(self.game, "The other half", request_ref=rid, kind="godot-test", acceptance=[line.strip()], out_of_scope=["- x"])
+        self.assertEqual(self.call(request_tool.make_tickets, self.game, rid), (0, "%s already has tickets: %s, %s\n" % (rid, first, second), ""))
+        self.assertEqual(self.c25()[0], "pass")
 
     def test_a_struck_through_outcome_is_no_longer_carried(self):
         path = self.ticket_path("T-0001")
