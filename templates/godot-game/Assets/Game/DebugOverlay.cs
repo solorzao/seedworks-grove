@@ -1,7 +1,7 @@
 // Controls: C21 (bug-to-regression), C8 (boot smoke).
-// Rule: always show the tick, seed and state-hash prefix. When a tester says "it broke around tick
-// 812", the agent can replay to exactly that tick and compare hashes. F3 toggles this overlay, F4
-// toggles slow motion.
+// Rule: F3 shows the tick, seed and state-hash prefix, and hides them again. When a tester says "it broke
+// around tick 812", the agent can replay to exactly that tick and compare hashes. Until F3 is pressed the
+// line is not there, for it would lie over every picture of the game. F4 toggles slow motion.
 // Two things F3 never hides. During an experiment playtest a small tag in the top-right corner
 // names the variant on screen. And when the values asked for cannot be used (TuningSource.Blocked)
 // the whole window is filled with a message saying so, in large text, and nothing else is drawn
@@ -46,7 +46,7 @@ namespace Game.Runtime
             get { return 1f / Mathf.Max(0.0001f, _smoothedDelta); }
         }
 
-        private bool _visible = true;
+        private bool _visible; // tools/godot_picture.gd sets it by this name
         private float _smoothedDelta = 1f / 60f;
         private ulong _lastFrame = Time.GetTicksUsec();
         private Node2D _canvas;

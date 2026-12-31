@@ -7,6 +7,10 @@ game-map.json with every part "decide later").
 Principles: P1 spec before code, P5 evidence.
 
   python tools/new_game.py <slug> --title "My Game" [--dest <dir>]
+  python tools/new_game.py art <game_dir>
+
+`art` gives a game that began before what it lacks to draw pictures (Assets/Game/Art.cs): that class, the line in Game.csproj that
+puts Assets/Art/*.svg into the program, the folder and the line in Assets/ORIGINS.txt. What is there already stays as it is.
 
 Emits project.created, copies templates/godot-game -> games/<slug> in the studio's own folder, writes game.json
 (the identity file whose required shape is tools/game_schema.py, checked by C7), copies
@@ -62,6 +66,7 @@ import project_facts  # noqa: E402
 import records  # noqa: E402
 
 SKELETON = ("Assets/Sim", "Assets/Game", "Assets/Editor", "SimTests", "tests/tapes")
+ART, ORIGINS = "Assets/Game/Art.cs", "Assets/ORIGINS.txt"
 NOT_THE_GAME = ("bugs", "docs", "experiments", "requests", "SimTests", "tests", "tickets")  # each holds an empty .gdignore
 IGNORE = shutil.ignore_patterns("bin", "obj", ".godot", ".studio", "__pycache__")
 GODOT_VERSION = "4.8.0"  # for a studio of which neither the template nor studio.json names one
@@ -401,6 +406,73 @@ def _make(target, game, root, studio_map, map_problems):
         (target / ".gitattributes").write_text(GITATTRIBUTES, encoding="utf-8", newline="\n")
 
 
+def give_art(game, template):
+    """Put into a game what it lacks to draw the pictures of Assets/Art. Returns what that was, as lines for the person."""
+    game, template, said, new = Path(game), Path(template), [], {}
+
+    def read(name):
+        return (game / name).read_bytes().decode("utf-8", "surrogateescape") if (game / name).is_file() else ""
+
+    def ended(text):
+        end = "\r\n" if "\r\n" in text else "\n"
+        return text + ("" if not text or text.endswith("\n") else end), end
+    if not (game / ART).exists():
+        for name in (ART, ART + ".uid"):
+            new[name] = (template / name).read_bytes()
+        said.append("%s, which draws them" % ART)
+    project, line = read(godot_run.PROJECT), re.search(r"<EmbeddedResource [^\n]*Assets/Art/[^\n]*/>", (template / godot_run.PROJECT).read_text(encoding="utf-8"))[0]
+    if not re.search(r"<EmbeddedResource\s[^>]*Assets[/\\]Art[/\\]", project):
+        if project.count("</Project>") != 1:
+            raise SystemExit("STOP nothing was changed: %s does not end as a project of .NET does" % (game / godot_run.PROJECT))
+        end = ended(project)[1]
+        new[godot_run.PROJECT] = project.replace("</Project>", end.join(["  <ItemGroup>", "    " + line, "  </ItemGroup>", "", "</Project>"])).encode(
+            "utf-8", "surrogateescape")
+        said.append("the line in %s that puts Assets/Art/*.svg into the program" % godot_run.PROJECT)
+    if not (game / "Assets/Art/.gdignore").exists():
+        if list((game / "Assets/Art").glob("**/*.import")):  # Godot would lose the pictures that it has there
+            said.append("nothing that keeps Godot out of Assets/Art, for it has imported pictures there. So `godot_run.py sync` after each new one")
+        else:
+            new["Assets/Art/.gdignore"] = b""
+            said.append("the folder Assets/Art")
+    origins, whose = read(ORIGINS), "Assets/Art:"
+    if not re.search(r"(?m)^\s*Assets/Art/?\s*:", origins):
+        text, end = ended(origins)
+        its = next(row for row in (template / ORIGINS).read_text(encoding="utf-8").splitlines() if row.startswith(whose))
+        new[ORIGINS] = (text + its + end).encode("utf-8", "surrogateescape")
+        said.append("the line in %s that says who drew them" % ORIGINS)
+    for name, data in new.items():
+        (game / name).parent.mkdir(parents=True, exist_ok=True)
+        records.write_atomic(game / name, data)
+    return said if new else []
+
+
+def _art(words):
+    """The command `art`."""
+    ap = argparse.ArgumentParser(prog="new_game.py art", description="Give a game that began before what it lacks to draw pictures.")
+    ap.add_argument("game_dir")
+    given = ap.parse_args(words).game_dir
+    if fc.current_role() != "human":  # Game.csproj belongs to the build, and it is the game's own folder that changes
+        msg = "C5 test protection (P2): only the conversation changes how a game is built, and here the role %r asks (new_game.py art)" % fc.current_role()
+        fc.emit("control.blocked", msg, project=Path(given).name, actor=fc.current_role(), control="C5", status="blocked", data={"command": "new_game.py art"})
+        sys.stderr.write("BLOCKED [C5] %s%s\n" % (msg, fc.role_note()))
+        return 1
+    game, root = Path(given).resolve(), fc.studio_root()
+    if not (game / "game.json").is_file() or not (game / godot_run.PROJECT).is_file():
+        sys.stderr.write("STOP this is no game of the studio: %s\n" % game)
+        return 1
+    said = give_art(game, root / "templates" / "godot-game")
+    if not said:
+        print("Nothing to do: the game can draw pictures already.")
+        return 0
+    print("The game can draw pictures now. Put in: %s." % "; ".join(said))
+    listed = _listed(game, root)
+    at = "git -C %s" % fc.typed(listed) if Path(listed).is_absolute() else "git"
+    print("These two lines save it:\n  %s add %s\n  %s commit -m \"%s can draw pictures\"" % (
+        at, "-A" if at != "git" else " ".join(fc.typed("%s/%s" % (listed, name)) for name in (ART, ART + ".uid", "Assets/Art", ORIGINS, godot_run.PROJECT)),
+        at, game.name))
+    return 0
+
+
 def _title_undone(target):
     """Have Godot write the title into project.godot. Returns None when it has, else why it has not.
 
@@ -429,11 +501,14 @@ def _as_one(argv):
 
 
 def main(argv=None):
+    words = list(sys.argv[1:] if argv is None else argv)
+    if words[:1] == ["art"] and not any(word.partition("=")[0] == "--title" for word in words):  # with a title it is a game called art
+        return _art(words[1:])
     ap = argparse.ArgumentParser(description="Create a new game from the template.")
     ap.add_argument("slug")
     ap.add_argument("--title", required=True)
     ap.add_argument("--dest", help="parent directory of a game outside the studio; without it the game goes in games/<slug>")
-    a = ap.parse_args(_as_one(sys.argv[1:] if argv is None else argv))
+    a = ap.parse_args(_as_one(words))
     if fc.current_role() == "builder":
         msg = ("C3 spec change control (P1): role 'builder' may not begin a game: studio.json, game.json and docs/ are not the "
                "builder's to write (new_game.py). The person begins one with /new-game.")

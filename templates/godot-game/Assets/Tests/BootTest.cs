@@ -28,9 +28,10 @@ namespace Game.Tests
         {
             Test("the game starts and ticks at its own pace", t => t.StartsAndTicks()),
             Test("the picture is drawn", t => t.IsDrawn()),
+            Test("every picture in Assets/Art can be drawn", t => t.PicturesCanBeDrawn()),
             Test("held keys move the paddle", t => t.KeysMoveThePaddle()),
             Test("the recorded tape ends in the same state", t => t.TapeReplays()),
-            Test("F3 hides the debug line and shows it again", t => t.F3HidesTheLine()),
+            Test("F3 shows the debug line and hides it again", t => t.F3ShowsTheLine()),
             Test("F4 is slow motion", t => t.F4IsSlowMotion()),
             Test("the game plays its own numbers when it is told nothing", t => t.PlaysItsOwnNumbers()),
             Test("a variant is played under its name", t => t.PlaysAVariant()),
@@ -141,6 +142,38 @@ namespace Game.Tests
             Check(0 < _overlay.Layer && _overlay.Layer < _reporter.Layer, "the debug line does not lie over the game, or the question of a bug report not over both");
         }
 
+        /// <summary>Those that the game shows later or seldom, too. Drawn small and then larger at once, turned, and drawn out.</summary>
+        private async Task PicturesCanBeDrawn()
+        {
+            string[] names = typeof(Art).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("Art/", StringComparison.Ordinal)).Select(name => name.Substring(4)).ToArray();
+            double objects = Performance.GetMonitor(Performance.Monitor.ObjectCount);
+            foreach (string name in names.Append("not there"))
+            {
+                Node2D canvas = new Node2D();
+                Art art = new Art(canvas);
+                string problem = "it was not drawn";
+                canvas.Draw += () =>
+                {
+                    try
+                    {
+                        art.Begin(new Vector2(960f, 540f));
+                        art.Draw(name, new Vector2(480f, 270f), 1f, new Vector2(0.1f, -0.1f));
+                        art.Draw(name, new Vector2(480f, 270f));
+                        art.DrawLong(name, new Vector2(480f, 270f), 0f, 0f, 20f);
+                        problem = "";
+                    }
+                    catch (Exception e) { problem = e.Message; }
+                };
+                CurrentScene.AddChild(canvas);
+                await Frames(3);
+                Rect2 drawn = DrawnBy(canvas);
+                canvas.Free();
+                if (name == "not there") Check(problem == "there is no Assets/Art/not there.svg in the program", "of a file that is not there it says: " + problem);
+                else Check(problem == "" && drawn.HasArea(), name + ": " + problem);
+            }
+            Check(Performance.GetMonitor(Performance.Monitor.ObjectCount) <= objects, "pictures that are not drawn any more leave objects of Godot's behind");
+        }
+
         private async Task KeysMoveThePaddle()
         {
             PongGame pong = (PongGame)_runner.World.Sim;
@@ -213,13 +246,13 @@ namespace Game.Tests
             public string Validate() { return null; }
         }
 
-        private async Task F3HidesTheLine()
+        private async Task F3ShowsTheLine()
         {
-            Shows(OverlayDraw.LineOnly, "at the start");
+            Shows(OverlayDraw.Nothing, "at the start");
             await Tap(Key.F3);
-            Shows(OverlayDraw.Nothing, "after F3");
+            Shows(OverlayDraw.LineOnly, "after F3");
             await Tap(Key.F3);
-            Shows(OverlayDraw.LineOnly, "after F3 twice");
+            Shows(OverlayDraw.Nothing, "after F3 twice");
 
             for (int frame = 0; frame < 3; frame++)
             {
@@ -292,9 +325,9 @@ namespace Game.Tests
             Plays(Tuning.FromJson(Good), "E-0001/a");
             Printed("tuning: E-0001/a " + Good);
             await Ticks(5, "the game does not tick");
-            Shows(OverlayDraw.TagAndLine, "with a variant");
+            Shows(OverlayDraw.TagOnly, "with a variant");
             await Tap(Key.F3);
-            Shows(OverlayDraw.TagOnly, "with a variant and after F3");
+            Shows(OverlayDraw.TagAndLine, "with a variant and after F3");
 
             await Restart("--tuning=" + NewFile("good.json", Good));
             Plays(Tuning.FromJson(Good), "variant");
@@ -434,7 +467,8 @@ namespace Game.Tests
                 {
                     Check(picture.GetSize() == size, "the picture is of " + picture.GetSize() + " and the window was " + size);
                     Vector2I paddle = (Vector2I)(new Vector2(PongGame.Paddle1X, pong.Paddle1Y) * size.Y / PongGame.FieldH);
-                    Check(picture.GetPixelv(paddle).V > 0.5f, "there is no paddle in the picture at " + paddle + " but " + picture.GetPixelv(paddle));
+                    Vector2I beside = paddle - new Vector2I(paddle.X / 2, 0);
+                    Check(!picture.GetPixelv(paddle).IsEqualApprox(picture.GetPixelv(beside)), "there is no paddle in the picture at " + paddle);
                 }
             }
             string log = File.ReadAllText(Path.Combine(dir, "log.txt"));

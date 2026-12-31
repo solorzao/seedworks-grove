@@ -1159,16 +1159,16 @@ class GodotWritesTests(TempFolder):
 
     def test_a_picture_that_was_moved_with_its_import_file_or_copied_with_it(self):
         more = "mipmaps/generate=true\n"
-        self.write("Assets/Art/ball.png", "picture")
-        self.write("Assets/Art/ball.png.import", self.settings("Assets/Old/ball.png", more=more))
+        self.write("Assets/Look/ball.png", "picture")
+        self.write("Assets/Look/ball.png.import", self.settings("Assets/Old/ball.png", more=more))
         self.write("Assets/copy.png", "picture")
         self.write("Assets/copy.png.import", self.settings("Assets/Old/ball.png", more=more))
         for name in ("Assets/Game/Copy.cs", "Assets/Game/Boot.cs"):
             self.write(name + ".uid", "uid://boot\n")
         self.write("Assets/Game/Copy.cs", "x")
-        self.assertEqual(self.sync(), (["Assets/Art/ball.png.import", "Assets/Game/Copy.cs.uid", "Assets/copy.png.import"], []))
+        self.assertEqual(self.sync(), (["Assets/Game/Copy.cs.uid", "Assets/Look/ball.png.import", "Assets/copy.png.import"], []))
         # The settings stay in both, and the uid with one of them.
-        self.assertEqual(self.beside("Assets/Art/ball.png.import"), self.settings("Assets/Art/ball.png", self.uid("Assets/Old/ball.png"), more))
+        self.assertEqual(self.beside("Assets/Look/ball.png.import"), self.settings("Assets/Look/ball.png", self.uid("Assets/Old/ball.png"), more))
         self.assertEqual(self.beside("Assets/copy.png.import"), self.settings("Assets/copy.png", None, more))
         self.assertEqual((self.beside("Assets/Game/Boot.cs.uid"), self.beside("Assets/Game/Copy.cs.uid")), ("uid://boot\n", self.uid("Assets/Game/Copy.cs") + "\n"))
         self.assertEqual(self.sync(), ([], []))
@@ -1414,6 +1414,10 @@ class PlayTests(TempFolder):
             self.play(tuning=os.path.relpath(self.values), variant="E-0001/a")
         self.assertEqual(self.told, always + [f"--tuning={self.values.resolve()}", "--variant=E-0001/a"])
 
+    def test_the_person_learns_of_f9_for_nothing_in_the_window_tells_of_it(self):
+        self.play()
+        self.assertRegex(self.said[1], r"^Opening the window\. .*\bF9\b")
+
     def test_what_the_game_says_about_its_values_is_shown_while_the_window_is_open(self):
         def window(say):
             for line, shown in (("Vulkan 1.3", 2), ("tuning: E-0001/a {\"paddle_speed\": 900}", 3), ("ERROR: tuning: twice", 4), ("no tuning: here", 4)):
@@ -1635,7 +1639,7 @@ class PictureTests(TempFolder):
         for name in (".studio/a.png", "tickets/T-0001/a.png"):
             self.assertIsNone(self.picture(self.game / name))
             self.assertTrue((self.game / name).is_file())
-        for name in ("a.png", "Assets/Art/a.png"):
+        for name in ("a.png", "Assets/Look/a.png"):
             with self.assertRaisesRegex(godot_run.Problem, f"^Godot would take {name} for a part of the game"):
                 self.picture(self.game / name)
             self.assertFalse((self.game / name).exists())
@@ -1648,9 +1652,9 @@ class PictureTests(TempFolder):
         for folder in (main, mine, other):
             shutil.copytree(self.game, folder)
         for role, ticket in (("builder", "T-0001"), ("qa", ""), ("", "")):
-            with self.assertRaisesRegex(godot_run.Problem, "^Godot would take Assets/Art/a.png for a part of the game"), \
+            with self.assertRaisesRegex(godot_run.Problem, "^Godot would take Assets/Look/a.png for a part of the game"), \
                     mock.patch.dict(os.environ, {"STUDIO_ROOT": str(studio), "STUDIO_ROLE": role, "STUDIO_TICKET": ticket}):
-                self.picture(mine / "Assets/Art/a.png")
+                self.picture(mine / "Assets/Look/a.png")
         for role, ticket, refused in (("builder", "T-0001", (main, other)), ("builder", "", (main,)), ("qa", "", ()), ("", "", ())):
             with mock.patch.dict(os.environ, {"STUDIO_ROOT": str(studio), "STUDIO_ROLE": role, "STUDIO_TICKET": ticket}):
                 for folder in (main, mine, other, self.tmp):
@@ -2103,6 +2107,12 @@ class GodotRunTests(TempFolder):
         self.change("Assets/Game/PongView.cs", "QueueRedraw();", "")
         self.caught("the picture is drawn (the view was drawn")
 
+    def test_a_picture_that_godot_cannot_draw(self):
+        """The game may show it only at its end, and nobody would know before."""
+        shutil.copyfile(self.game / "Assets/Art/ball.svg", self.game / "Assets/Art/won.svg")
+        self.change("Assets/Art/won.svg", 'viewBox="-2 -2 4 4"', "")
+        self.caught("every picture in Assets/Art can be drawn (won: Assets/Art/won.svg has no viewBox with four numbers)")
+
     def test_the_game_ends_by_itself_with_exit_code_0(self):
         self.change("Assets/Game/Boot.cs", "public override void _Ready()\n        {\n",
                     "public override void _Ready()\n        {\n            GetTree().Quit(0);\n")
@@ -2371,19 +2381,19 @@ func _initialize() -> void:
         for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "x"]):
             subprocess.run(["git", *args], cwd=self.game, check=True, capture_output=True)
         uid = re.search(r"uid://\w+", (assets / "ball.svg.import").read_text(encoding="utf-8"))[0]
-        (assets / "Art").mkdir()
-        (assets / "Art/hero.svg").write_text(picture, encoding="utf-8")
+        (assets / "Look").mkdir()
+        (assets / "Look/hero.svg").write_text(picture, encoding="utf-8")
         (assets / "ball.svg").unlink()
         (assets / "Game/New.cs").write_text(code % "New", encoding="utf-8")
         (assets / "Game/Old.cs").unlink()
         (assets / "words.csv").write_text("keys,en,de,fr\nHELLO,Hello,Hallo,Salut\n", encoding="utf-8")
         with self.assertRaisesRegex(godot_run.Problem, r"res://Assets/Game/Old\.cs.* mend that first, with an edit$"):
             godot_run.sync(self.game)
-        done, _ = self.edit(script, "res://Assets/Game/New.cs", "res://Assets/Art/hero.svg")
-        self.assertEqual(done, {"Assets/Art/hero.svg.import": "new", "Assets/Game/New.cs.uid": "new", "Assets/Scenes/Boot.tscn": "changed",
+        done, _ = self.edit(script, "res://Assets/Game/New.cs", "res://Assets/Look/hero.svg")
+        self.assertEqual(done, {"Assets/Look/hero.svg.import": "new", "Assets/Game/New.cs.uid": "new", "Assets/Scenes/Boot.tscn": "changed",
                                 "Assets/ball.svg.import": "gone", "Assets/words.csv.import": "changed"})
-        settings = (assets / "Art/hero.svg.import").read_text(encoding="utf-8")
-        for line in (f'uid="{uid}"', 'source_file="res://Assets/Art/hero.svg"', "svg/scale=2.0"):
+        settings = (assets / "Look/hero.svg.import").read_text(encoding="utf-8")
+        for line in (f'uid="{uid}"', 'source_file="res://Assets/Look/hero.svg"', "svg/scale=2.0"):
             self.assertIn("\n" + line + "\n", settings)
         self.assertIn("words.fr.translation", (assets / "words.csv.import").read_text(encoding="utf-8"))
         self.assertEqual(godot_run.sync(self.game), ([], ["Assets/Game/Old.cs.uid"]))  # its class has another name, too, so it is another file
@@ -2411,7 +2421,7 @@ func _initialize() -> void:
         self.caught("godot: Assets/Game/View.cs.uid, Assets/model.glb.import are missing and Assets/dot.svg.import is not what Godot makes of the file beside it now "
                     f"and {', '.join(gone)} are left over from a file that is gone, or not made by Godot: run `python tools/godot_run.py sync ")
         self.assertEqual(godot_run.sync(self.game), (["Assets/Game/View.cs.uid", "Assets/dot.svg.import", "Assets/model.glb.import"], gone))
-        self.assertEqual(sorted(p.name for p in (self.game / "Assets").iterdir() if p.is_file()), ["dot.svg", "dot.svg.import", "model.glb", "model.glb.import"])
+        self.assertEqual(sorted(p.name for p in (self.game / "Assets").iterdir() if p.is_file()), ["ORIGINS.txt", "dot.svg", "dot.svg.import", "model.glb", "model.glb.import"])
         self.assertEqual(godot_run.sync(self.game), ([], []))
 
     @staticmethod
@@ -2472,6 +2482,19 @@ func _initialize() -> void:
         self.assertEqual(pictures[0][:24], b"\x89PNG\r\n\x1a\n" + struct.pack(">I4s2I", 13, b"IHDR", 1152, 648))  # as big as the window
         self.assertEqual(pictures[0], pictures[1])
         self.assertNotEqual(pictures[0], pictures[2])
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
+    def test_a_picture_of_an_older_game_has_no_technical_line_and_that_of_a_variant_has_its_tag(self):
+        """Older games show that line from the start, over their own lives and points. The dashboard shows these pictures to the person."""
+        pictures, values = [], self.tmp / "a.json"
+        values.write_text('{"paddle_speed": 1200}', encoding="utf-8")  # as the game has it
+        for name, more in (("new", {}), ("older", {}), ("tagged", {"tuning": values, "variant": "E-0001/a"})):
+            if name == "older":
+                self.change("Assets/Game/DebugOverlay.cs", "private bool _visible;", "private bool _visible = true;")
+            self.assertIsNone(godot_run.picture(self.game, self.tmp / "a.png", 30, report=lambda line: None, **more))
+            pictures.append((self.tmp / "a.png").read_bytes())
+        self.assertEqual(pictures[0], pictures[1])
+        self.assertNotEqual(pictures[1], pictures[2])
 
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
     def test_a_picture_of_a_recorded_game_shows_that_game_and_nothing_else(self):

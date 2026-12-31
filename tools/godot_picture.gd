@@ -68,6 +68,11 @@ func _initialize() -> void:
 # These stand still while the window is not drawn: particles do not fly, nothing is seen to come into view, and a picture
 # inside the picture stays as it was.
 func _look(node: Node) -> void:
+	# The technical line would lie over the lives and points of a game that shows it from the start, as games of the studio once did.
+	# Never the tag of a variant and never the page about values that cannot be used: those do not go by this.
+	var script := node.get_script() as Script
+	if script != null and script.resource_path.ends_with("/DebugOverlay.cs"):
+		node.set(&"_visible", false)
 	if (node is GPUParticles2D or node is GPUParticles3D or node is VisibleOnScreenNotifier2D or node is VisibleOnScreenNotifier3D
 			or node is SubViewport):
 		_all = true

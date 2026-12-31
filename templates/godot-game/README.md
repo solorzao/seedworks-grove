@@ -10,7 +10,7 @@ A Godot 4.8 game in C#, made in Seedworks Grove. Studio version `__STUDIO_VERSIO
 > but sees no colour, no word and no picture of a bug report. The studio's own tests run it once more in a window on
 > Linux, where a bug report's picture is looked at too. A program has also played the template in a window on
 > Linux, and its pictures were looked at: large, small and very wide, with the debug line, a bug report, a variant
-> and values that cannot be used. On Windows a machine of GitHub's has drawn one picture of it, which looks the same. It
+> and values that cannot be used. Since then its ball and paddles have become pictures, seen in a window on Linux. On Windows a machine of GitHub's has drawn one picture of it, which looks the same. It
 > has **not yet been played by a person**.
 
 ## How the Sim / Game split works
@@ -18,6 +18,7 @@ A Godot 4.8 game in C#, made in Seedworks Grove. Studio version `__STUDIO_VERSIO
 ```
 Assets/Sim/      pure C#, nothing of Godot. The whole game: rules, state, RNG, replay tapes.
 Assets/Game/     thin Godot layer: input -> Commands, a 60 Hz loop, views that draw state.
+Assets/Art/      the pictures, as SVG. They become a part of the program, and Art.cs draws them. Godot imports none.
 Assets/Scenes/   the boot scene: one node with Boot.cs on it, which builds everything else.
 Assets/Editor/   scripts that let Godot change its own files (see "Written by Godot").
 Assets/Tests/    the boot test, run only in the Godot tier of the checks.
@@ -27,8 +28,8 @@ experiments/     one record per experiment on the game's numbers (see "Finding t
 bugs/            bug reports from F9 (see "Replaying a bug bundle").
 ```
 
-Folders that are not the game hold an empty file `.gdignore`. Leave it there: without it Godot takes the pictures in
-them for a part of the game.
+Folders that are not the game hold an empty file `.gdignore`, and so does `Assets/Art`. Leave it there: without it Godot
+imports the pictures in them.
 
 Data only flows one way:
 
@@ -42,7 +43,8 @@ keyboard / voice / network  ->  Command  ->  World.Step(commands)  ->  state  ->
 * `World.Step` is the *only* way state changes. Same seed + same commands on the same ticks gives the
   same state hash on any machine. That makes every bug replayable.
 * `ISimulation` is the seam. `Pong/` is a sample game; to make your own, add a folder beside it, implement
-  `ISimulation`, and change the one line in `GameFactory.cs`. `World`, `Rng`, `Tape` and `StateWriter` stay.
+  `ISimulation`, and change the one line in `GameFactory.cs`. `World`, `Rng`, `Tape` and `StateWriter` stay. Pong's pictures in
+  `Assets/Art/` go with it.
 
 ## Rules for code in `Assets/Sim` (check C7 enforces all but 4 and 5)
 
@@ -95,7 +97,7 @@ dotnet run --project SimTests -- --replay=tests/tapes/sample.json
 
 The tools find Godot by themselves; `python tools/setup_computer.py` in the studio's folder says how to get it. The Godot tier
 passes only if the results file of the boot test shows that tests ran and every one passed, and Godot printed no error
-(`godot 4.8.0: 15/15 boot tests`). Before that it looks whether the files that only Godot writes are all there and were
+(`godot 4.8.0: 16/16 boot tests`). Before that it looks whether the files that only Godot writes are all there and were
 written by it (see "Written by Godot"). `SimTests` with an empty test list exits non-zero, and a run that ends without
 saying how many tests passed is a fail. The checks build `SimTests` anew each time and from
 `SimTests/SimTests.csproj` alone: a `Directory.Build.props`, an `.editorconfig` or the like beside it is not read. A
@@ -109,8 +111,8 @@ an incomplete run; the line still says INCOMPLETE.
 python tools/godot_run.py play <this game dir>
 ```
 
-`W`/`S` or arrow keys move paddle 1. `F3` debug overlay (fps, tick, seed, hash prefix, and the experiment
-variant when one is being played; the yellow variant tag in the corner stays when F3 hides the rest). `F4` slow motion.
+`W`/`S` or arrow keys move paddle 1. `F3` shows the debug line (fps, tick, seed, hash prefix, the experiment
+variant when one is being played, and the keys) and hides it again; the yellow variant tag in the corner is always there. `F4` slow motion.
 `F9` **report a bug** (see next section).
 
 ## Replaying a bug bundle (C21)
@@ -155,7 +157,7 @@ them it is the folder `bugs` of the project and `"gitCommit": "unknown"`.
    `Assets/tuning.json`, add `--tuning=Assets/tuning.json` to that command, so the sample is recorded with the
    game's own values.
 5. **Input**: map a key (or voice phrase) to the new Command in `InputSource.cs`.
-6. **View**: draw the new state in the view; read only.
+6. **View**: draw the new state in the view; read only. A new picture is an SVG in `Assets/Art/`; the head of `Assets/Game/Art.cs` says what it needs.
 7. Run `python tools/checks.py <this game dir> --godot` from the studio folder.
 
 ## Asking for a change: `requests/`
@@ -292,7 +294,7 @@ game's tracked files change.
 
 What you see on screen tells you what is being played:
 
-- A small yellow tag in the top-right corner reads `variant E-0001/a`. It stays when F3 hides the debug line.
+- A small yellow tag in the top-right corner reads `variant E-0001/a`. It is there whether or not F3 shows the debug line.
 - No tag: the game is playing its usual values.
 - The whole window dark red with large text: the game is not playing at all. Close it and say so.
 

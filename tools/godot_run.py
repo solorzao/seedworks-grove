@@ -1389,7 +1389,8 @@ def play(game_dir, tuning=None, variant=None, report=_say):
     with _Work() as work:
         report("Preparing the game. This takes a few seconds.")
         _must(prepare(godot, game, work / "game"))
-        report("Opening the window. Close it when you are done.")
+        report("Opening the window. Close it when you are done. When something in the game is wrong, press F9 in it: that keeps the moment and your "
+               "words about it.")
         before, opened = bundles(), time.monotonic()
         with _in_front():
             ran = run([godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--", *given], work / "game", None, values.listen)

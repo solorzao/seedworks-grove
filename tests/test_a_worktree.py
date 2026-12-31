@@ -3534,13 +3534,13 @@ class RealCheckTests(Repos):
             said = self.no("verify", "T-0001", role="qa", says=("RESULT: FAIL", "not all checks pass"))
             self.assertRegex(said, r"C7 .* FAIL ")
             (copy / "Assets" / "Sim" / "Wrong.cs").unlink()
-            self.rebuilt("T-0001", {"Assets/Game/PongView.cs": view.replace("BallColor = new Color(1f, 0.8f, 0.2f)", "BallColor = new Color(1f, 0.1f, 0.1f)")})
+            self.rebuilt("T-0001", {"Assets/Game/PongView.cs": view.replace('WordColor = new Color("f4ead6")', 'WordColor = new Color("ff1a1a")')})
             self.yes("verify", "T-0001", role="qa")
             said = self.yes("land", "T-0001", *without)
         (self.assertNotRegex if GODOT else self.assertRegex)(said, r"(?m)^C[789] ")  # with Godot they have passed at the yes already
         import checks  # here: no other test of this file needs it
         self.assertEqual(set(self.kept()[-1]["data"]["checks"]), set(checks.DEFAULT))
-        self.assertIn("1f, 0.1f, 0.1f", (self.game / "Assets" / "Game" / "PongView.cs").read_text(encoding="utf-8"))
+        self.assertIn("ff1a1a", (self.game / "Assets" / "Game" / "PongView.cs").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
