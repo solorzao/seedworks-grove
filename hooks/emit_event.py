@@ -23,6 +23,7 @@ crashes: exit 0 always.
 The actor, the ticket and the project are those of whoever made the call (tools/factory_common.py
 `asker`). data.agent_id and data.agent_type tell the agents apart; the conversation has neither.
 What a command said is not kept: it can hold a password.
+After a call and at the end of an agent the run is told that it went on there (tools/running.py `went_on`).
 """
 import json
 import sys
@@ -122,6 +123,9 @@ def main():
             still = [task["id"] for task in payload["background_tasks"]]
             stopped(event_name, lambda agent_id: agent_id not in still)
     # other events: ignore
+    if event_name in ("PostToolUse", "PostToolUseFailure", "PostToolBatch", "SubagentStop"):
+        import running
+        running.went_on(session, str(payload.get("agent_id") or ""))
 
 
 if __name__ == "__main__":

@@ -50,14 +50,14 @@ person has just typed something there.
 - `python tools/whats_next.py` without `--bell` sets `here` to false: from then on the conversation works by itself again.
 - `hooks/keep_going.py`, Stop, in the conversation of the run only (no `agent_id`): when a bell is among `background_tasks` (a running shell whose command holds
   `whats_next.py` and `--bell`), it notes `state` resting, `helpers` (how many other tasks run; the dashboard's server and the game's window do not count) and
-  `left` (the keys of the items there are), and lets the turn end. Without a bell it sends the conversation back with the line that sets one, three times in a row
+  `left` (the keys of the items there are, as far as `whats_next.py` had named them to it: `seen`), and lets the turn end. Without a bell it sends the conversation back with the line that sets one, three times in a row
   at most (`nudged`); after that it notes `state` failed with the reason and lets it end. An ended run is left alone.
 - The same file, StopFailure: `state` failed, `why` what the input says of the error, `failing` since when the turns fail one after the other ("" after one that ended well).
   It waits in the background then (`asyncRewake`) and wakes the conversation by ending with 2: after 10 minutes, then after as long again as it has been failing, an hour at most, for as long as
   every turn fails. Not while the person holds the studio, and not when the run ended or went on before. SessionEnd: `state` ended.
 - The same file, PreToolUse of `AskUserQuestion`, `EnterPlanMode` and `ExitPlanMode`: while `running.alone()` they are stopped, for they wait in a window that nobody looks at. The answer names `tools/question.py ask`.
 - The same file, when Claude Code shows a permission question in its own window (PermissionRequest or Notification, whichever is there): `state` asking, `why` what it asks. The run stands still until the person
-  answers there, so the page must say it. It is over with the next sign of life. A run whose window is not in the mode `auto` would stand still at once: `hooks/session_facts.py` says so when `/run-studio` is typed.
+  answers there, so the page must say it. It is over when a call of the one that it was asked for ends (`hooks/emit_event.py`), and the run stands as it did before (`was`). A run whose window is not in the mode `auto` would stand still at once: `hooks/session_facts.py` says so when `/run-studio` is typed.
 - SessionStart in the conversation of a run that is not ended (after a compaction, for instance): `hooks/session_facts.py` says that it runs the studio, that `.claude/skills/run-studio/SKILL.md` is to be read again, and that a bell has to be set.
 - `factory_common.not_the_person(what, answer=None, project=None)` refuses in a run. A mark on the map and the giving up of a ticket take `--answer Q-xxxxxx`: the
   question that the person has answered on the page and that is not closed yet.
