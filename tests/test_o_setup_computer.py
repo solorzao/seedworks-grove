@@ -307,6 +307,61 @@ class GodotTests(Computer):
         self.assertFalse(sc.godot()[0])
 
 
+class PartTests(Computer):
+    """Godot's own part of a finished program: one file out of an archive forty times as big."""
+
+    def setUp(self):
+        super().setUp()
+        self.whole = self.tmp / "templates.tpz"
+        with zipfile.ZipFile(self.whole, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("templates/other", "o" * 500)
+            z.writestr("templates/linux", "l" * 500)
+        with zipfile.ZipFile(self.whole) as z:
+            entry = z.getinfo("templates/linux")
+        first = entry.header_offset + 30 + len(entry.filename)
+        self.piece = self.whole.read_bytes()[first:first + entry.compress_size]
+        self.asked = []
+        patch = mock.patch.dict(sc.PARTS, linux=("linux", first, entry.compress_size, hashlib.sha512(b"l" * 500).hexdigest(), 53))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def answers(self, data, status=206):
+        def urlopen(asked, timeout):
+            self.asked.append(asked.get_header("Range"))
+            answer = io.BytesIO(data)
+            answer.status = status
+            return answer
+        return mock.patch.object(sc.urllib.request, "urlopen", urlopen)
+
+    def test_only_the_piece_that_is_needed_is_fetched_and_only_once(self):
+        with self.answers(self.piece):
+            for _ in range(2):
+                code, _, err = self.told("--program", "linux")
+                self.assertEqual((code, err), (0, ""))
+        first = sc.PARTS["linux"][1]
+        self.assertEqual(self.asked, ["bytes=%d-%d" % (first, first + len(self.piece) - 1)])
+        self.assertEqual(sc.part("linux").read_bytes(), b"l" * 500)
+        self.assertEqual([path.name for path in self.note.parent.iterdir()], ["godot"], "the download is taken away again")
+
+    def test_a_browser_can_have_fetched_the_whole(self):
+        with mock.patch.object(sc, "fetch", side_effect=AssertionError("it is here already")):
+            self.assertEqual(self.told("--program", "linux", str(self.whole))[::2], (0, ""))
+        self.assertEqual(sc.part("linux").read_bytes(), b"l" * 500)
+
+    def test_what_is_not_the_file_of_godots_makers_is_not_kept(self):
+        with mock.patch.object(shutil, "which", return_value=None):
+            for data, status, env, says in ((self.piece[:-3], 206, {}, "is not the whole linux"), (b"<html>", 206, {}, "is not the whole linux"),
+                                            (self.piece, 200, {}, "the whole file came"), (self.piece, 206, {"STUDIO_ROLE": "builder"}, "not for an agent")):
+                with self.subTest(says), self.answers(data, status), mock.patch.dict(os.environ, env):
+                    code, _, err = self.told("--program", "linux")
+                    self.assertEqual((code, sc.part("linux").exists()), (1, False))
+                    self.assertIn(says, err)
+
+    def test_the_parts_are_those_of_the_studios_godot(self):
+        self.assertEqual(sc.PARTS_FILE, "Godot_v%s_mono_export_templates.tpz" % sc.PAGE.rstrip("/").rpartition("/")[2])
+        self.assertEqual(set(sc.PARTS), {"windows", "mac", "linux"})
+
+
 class ProgramTests(Base):
     """Nothing is replaced here: these are the programs of this computer, or stand-ins that are really started."""
 

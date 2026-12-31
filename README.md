@@ -88,10 +88,10 @@ the morning after at home. That was done with the commands, one by one. With `/r
 second gate in an hour and three quarters. The page was the only place to answer, and it asked eight times, the two gates among
 them. Claude took the person's place in all that, so nobody knows yet whether it is any fun. Nobody has left it on for a whole night yet.
 
-**Not here yet:** a finished program to give to somebody else: today you play a game from this folder. The studio was
-built on Linux. After a change GitHub runs its tests and the checks of Pong on Windows, on a Mac and on Linux, and has
-each draw a picture of the game. The tab Actions of the repository says how the last run went. No person has tried it on
-a Mac yet, and nobody at all on Windows with an ARM processor.
+**Not here yet:** a finished program that somebody has started on Windows or on a Mac. The studio makes them, and only the
+one for Linux was seen running. The studio was built on Linux. After a change GitHub runs its tests and the checks of Pong on
+Windows, on a Mac and on Linux, and has each draw a picture of the game. The tab Actions of the repository says how the last run
+went. No person has tried it on a Mac yet, and nobody at all on Windows with an ARM processor.
 
 ## How a game comes to be
 
@@ -127,6 +127,20 @@ W and S or the arrow keys move the left paddle. F3 shows and hides the small lin
 F4 is slow motion, F9 reports a bug: write one line, press Enter, and the game keeps what it takes to play the bug
 again. On a Mac, and on some other laptops, hold the key fn with them. When you close the game, the line `New bug report:`
 names the folder.
+
+**To give your game to a friend**, make a program out of it. It needs neither Godot nor .NET nor this studio:
+
+```powershell
+python tools/program.py make games/my-game
+```
+
+It is for the kind of computer that you sit at. For another one put `--for windows`, `--for mac` or `--for linux` behind it.
+The first time it names the line that fetches what is missing, about 90 MB, or 220 MB for a Mac. The `.zip` lies in the folder `programs` in here. It was
+started once before it is there; one for another kind of computer cannot be, so try it on such a computer first.
+
+Your friend unpacks it and opens the game in it. Windows may say that it has protected the PC, because nobody has signed the
+program, which costs money: press "More info", then "Run anyway". A Mac refuses it the first time: open System Settings, Privacy & Security, and
+press "Open Anyway". The file `LICENSES.txt` stays with the program.
 
 ## Look at the state
 

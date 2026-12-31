@@ -83,9 +83,9 @@ KEEPS = "keep_going.py"
 ASKED = dict(ASKED, **{KEEPS: (("Stop", "", {}), (0, ""))})
 COMMAND = re.compile(r'cd "\$\{CLAUDE_PROJECT_DIR\}"; python hooks/([a-z_]+\.py)(; exit 0)?')
 # These write wherever --out says, and are for somebody who looks around once.
-# The second one fetches a program, or says which one is started as Godot from then on. The third one gives GitHub the work, or mixes in
+# The second and the third one fetch a program, or say which one is started as Godot from then on. The last one gives GitHub the work, or mixes in
 # what lies there.
-ASKED_ABOUT = ("tools/demo_studio.py", "tools/setup_computer.py --godot", "tools/carry.py")
+ASKED_ABOUT = ("tools/demo_studio.py", "tools/setup_computer.py --godot", "tools/setup_computer.py --program", "tools/carry.py")
 
 
 def no_double_keys(pairs):
@@ -342,7 +342,8 @@ class AllowListTests(unittest.TestCase):
                         "python tools/ticket.py --as builder/T-0001 move --project-dir games/pong T-0001 review",  # as hooks/shell_guard.py writes it
                         "python tools/worktree.py save --project-dir games/pong T-0001 -m \"The ball is faster\n\nas asked\"",
                         "python tools/worktree.py remove --project-dir games/pong T-0001",  # it refuses while something would be lost
-                        "python tools/godot_run.py play games/pong", "python tools/running.py begin", "python tools/whats_next.py --bell",
+                        "python tools/godot_run.py play games/pong", "python tools/program.py make games/pong --for mac",
+                        "python tools/running.py begin", "python tools/whats_next.py --bell",
                         "python tools/question.py ask --project-dir games/pong drafts/q.json", "python tools/wish.py list", "python dashboard/server.py --port 8788",
                         "python -m unittest discover -s tests", "python tests/side_by_side.py --only test_a_tickets",
                         "dotnet build Game.csproj", "dotnet run --project SimTests -- --smoke --ticks=600", "git ls-tree HEAD games",

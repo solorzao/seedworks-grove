@@ -252,8 +252,8 @@ it; the same command records `tests/tapes/sample.json` again with the new values
 C27  experiment contract FAIL     tuning.json differs from E-0001's applied values (paddle_speed); only `experiment.py apply` writes this file, so restore it from version control
 ```
 
-The game asks Godot for that file (`res://Assets/tuning.json`), so that an exported game has it too. Nobody has exported a
-game of the studio yet. In a small trial without C#, Godot 4.8.0 took the `*.json` files along by itself.
+The game asks Godot for that file (`res://Assets/tuning.json`), so that a finished program has it too
+(`python tools/program.py make <game>`). It was seen there.
 
 **The game refuses values it cannot run with.** Every value has a lowest and a highest allowed number in
 `Assets/Sim/Pong/PongGame.cs`, and a name the game does not have is refused too. `approve` asks the game
