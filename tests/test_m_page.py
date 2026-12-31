@@ -444,7 +444,7 @@ class TestPageFile(unittest.TestCase):
                       's && !play && underWay(slug) ? { head: "Claude Code is at work on this game now" } : !s || tickets.some(hurt) || unread() ? { lost: true }',  # hurt: TestWhichTicketIsDamaged
                       'blocked ? "Nothing is blocked any more" : play ? "This does not wait to be played any more" : ',
                       'if (!w && ["approved", "ran"].includes(x.status)) return { by: x.by, did: "said yes to the plan of " + id };',  # and by whom
-                      'x.status === "abandoned" ? { head: x.id + " was given up" }'):
+                      'x.status === "abandoned" ? { head: x.id + " was given up", note: x.abandon_reason }'):
             self.assertIn(words, became)
 
     def test_the_path_has_what_waits_for_the_person_although_no_click_decides_it(self):
