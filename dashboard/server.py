@@ -146,7 +146,26 @@ def _one_gate_at_a_time():
     return records.locked(beside.with_name("gates"))
 
 
-def _start(args, **how):
+# What stands between this server and a tool that has to outlive it: it starts the tool and is gone. Claude Code ends a command in the
+# background with everything below it, on Windows from parent to child (taskkill /T), and below a program that is gone it finds nothing.
+# The tool gets the pipe to this server as its input. Nobody reads or writes there: it closes when the tool has ended.
+APART = ("import os, subprocess, sys; subprocess.Popen(sys.argv[1:], stdin=1, stdout=2, stderr=2, "
+         "creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), start_new_session=os.name != 'nt')")
+
+
+def _start_apart(args, said):
+    """Start a tool that goes on when this server ends, or is ended with everything that it started. What it says goes into the file
+    `said`. `_until_closed` knows when it is over."""
+    said.parent.mkdir(parents=True, exist_ok=True)
+    with open(said, "wb") as out:
+        how = {"before": ["-I", "-c", APART, sys.executable], "stdout": subprocess.PIPE, "stderr": out}
+        try:  # out of the job as well, which on Windows can end all that is in it
+            return _start(args, flags=getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0), **how)
+        except PermissionError:  # this job lets nobody out
+            return _start(args, **how)
+
+
+def _start(args, before=(), flags=0, **how):
     """Start a tool of the studio as the person: its name, then what it is given.
 
     It gets this server's studio, and its log files when they were named to this server too, so both write to the same
@@ -155,8 +174,8 @@ def _start(args, **how):
     env = dict(os.environ)
     env.update({k: str(Path(env[k]).resolve()) for k in ("STUDIO_EVENTS", "STUDIO_TRACE") if env.get(k)},
                STUDIO_ROOT=str(factory_common.studio_root()), PYTHONIOENCODING="utf-8")
-    return subprocess.Popen([sys.executable, str(TOOLS / args[0]), *args[1:]], env=env, stdin=subprocess.DEVNULL,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), start_new_session=os.name != "nt", **how)
+    return subprocess.Popen([sys.executable, *before, str(TOOLS / args[0]), *args[1:]], env=env, stdin=subprocess.DEVNULL,
+                            creationflags=flags | getattr(subprocess, "CREATE_NO_WINDOW", 0), start_new_session=os.name != "nt", **how)
 
 
 def _what_it_said(proc, tool, out, err):
@@ -256,13 +275,13 @@ def _bundles(game_dir):
 
 
 def _until_closed(proc, window):
-    proc.wait()
+    proc.communicate()  # until the tool lets go of the pipe: the program that started it ended long ago
     window["until"] = factory_common._now()
 
 
 def play(project, game_dir, variant):
     """Open the game's window, with the values of a version of an experiment when `variant` names one. The answer comes at once;
-    `playing` says how it goes on. The window stays open when the server ends."""
+    `playing` says how it goes on. The window stays open when the server ends, and the tool clears its copy of the game away."""
     global _window
     if not screen():
         return 409, {"ok": False, "reason": NO_SCREEN}
@@ -279,11 +298,9 @@ def play(project, game_dir, variant):
                 return code, answer
             given = ["--tuning", answer["lines"][0], "--variant", variant]
         said = running.home() / "play.log"
-        said.parent.mkdir(parents=True, exist_ok=True)
         window = {"project": project, "variant": variant, "since": factory_common._now(), "until": "", "said": said, "game": game_dir,
                   "before": _bundles(game_dir)}
-        with open(said, "wb") as out:
-            proc = _start(["godot_run.py", "play", str(game_dir), *given], stdout=out, stderr=subprocess.STDOUT)
+        proc = _start_apart(["godot_run.py", "play", str(game_dir), *given], said)
         _window = window
         threading.Thread(target=_until_closed, args=(proc, window), daemon=True).start()
     return 200, {"ok": True}
@@ -325,10 +342,8 @@ def make_program(project, game_dir):
         if _program and not _program["until"]:
             return 409, {"ok": False, "reason": ONE_PROGRAM}
         said = running.home() / "program.log"
-        said.parent.mkdir(parents=True, exist_ok=True)
         now = {"project": project, "since": factory_common._now(), "until": "", "said": said}
-        with open(said, "wb") as out:
-            proc = _start(["program.py", "make", str(game_dir)], stdout=out, stderr=subprocess.STDOUT)
+        proc = _start_apart(["program.py", "make", str(game_dir)], said)
         _program = now
         threading.Thread(target=_until_closed, args=(proc, now), daemon=True).start()
     return 200, {"ok": True}

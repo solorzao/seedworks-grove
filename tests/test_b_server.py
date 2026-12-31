@@ -6,6 +6,9 @@ import io
 import json
 import os
 import re
+import signal
+import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -575,6 +578,122 @@ sys.exit(1)"""
             self.assertEqual(self.play(), (409, {"ok": False, "reason": server.NO_SCREEN}))
             self.assertIs(self.studio()["screen"], False)
         self.assertIs(self.studio()["screen"], True)
+
+
+class TestItOutlivesTheServer(unittest.TestCase):
+    """The page's server is a command that Claude Code has started in the background, and with the conversation Claude Code ends it
+    together with everything below it."""
+    # in the place of the tool: it makes a copy, opens a "window" that lives until the file `close` is there, and clears the copy away
+    TOOL = """import pathlib, subprocess, sys
+here = pathlib.Path(__file__).parent
+(here / "copy").mkdir()
+subprocess.run([sys.executable, "-c", "import pathlib, sys, time\\nhere, ends = pathlib.Path(sys.argv[1]), time.time() + 60\\n"
+                "while not (here / 'close').exists() and time.time() < ends:\\n    (here / 'alive').write_text(str(time.time())); time.sleep(0.02)", str(here)])
+(here / "copy").rmdir()
+"""
+    # the server, at the click on "Play the game"
+    SERVER = """import pathlib, sys, time
+sys.path.insert(0, sys.argv[1])
+import server
+here = pathlib.Path(sys.argv[2])
+server.TOOLS, server.screen = here, lambda: True
+sys.stdin.readline()
+print(server.play("demo", here, ""), flush=True)
+time.sleep(60)
+"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.here = Path(tmp.name)
+        self.addCleanup(self.close)
+        (self.here / "godot_run.py").write_text(self.TOOL, encoding="utf-8")
+        self.server = subprocess.Popen([sys.executable, "-c", self.SERVER, str(ROOT / "dashboard"), str(self.here)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       text=True, env=dict(os.environ, STUDIO_ROOT=str(self.here)), start_new_session=os.name != "nt")
+        self.addCleanup(self.server.communicate)
+        self.addCleanup(self.server.kill)
+
+    def until(self, true, what):
+        ends = time.monotonic() + 30
+        while not true():
+            self.assertLess(time.monotonic(), ends, what)
+            time.sleep(0.02)
+
+    def close(self):
+        (self.here / "close").touch()
+        self.until(lambda: not (self.here / "copy").exists() or not self.lives(), "nothing is left running")
+
+    def lives(self):
+        """Does the window still write? Read twice, for on Windows a file can be locked, or empty, for a moment."""
+        def last():
+            try:
+                return (self.here / "alive").read_text()
+            except OSError:
+                return ""
+        before, ends = last(), time.monotonic() + 1
+        while time.monotonic() < ends:
+            if last() not in ("", before):
+                return True
+            time.sleep(0.05)
+        return False
+
+    def press(self):
+        self.server.stdin.write("\n")
+        self.server.stdin.flush()
+        self.assertEqual(self.server.stdout.readline().strip(), "(200, {'ok': True})")
+        self.until(self.lives, "the window opens")
+
+    def end_with_all_below(self):
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(self.server.pid), "/T", "/F"], capture_output=True, check=True)
+        else:
+            parents = [line.split() for line in subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=True).stdout.splitlines()]
+            below = [str(self.server.pid)]
+            for one in below:
+                below += [pid for pid, parent in parents if parent == one]
+            os.killpg(self.server.pid, signal.SIGKILL)
+            for pid in below[1:]:
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(int(pid), signal.SIGKILL)
+        self.server.wait(30)
+
+    def stays_and_is_tidied_up(self):
+        self.assertTrue(self.lives(), "the window closed with the server")
+        (self.here / "close").touch()
+        self.until(lambda: not (self.here / "copy").exists(), "the copy of the game is cleared away")
+        self.assertFalse(self.lives())
+
+    def test_the_window_stays_when_the_server_is_ended_with_everything_below_it(self):
+        self.press()
+        self.end_with_all_below()
+        self.stays_and_is_tidied_up()
+
+    def job(self, limits):
+        """Put the server into a job of Windows. Returns what closes it."""
+        import ctypes
+        windows = ctypes.WinDLL("kernel32", use_last_error=True)
+        windows.CreateJobObjectW.restype = ctypes.c_void_p
+        job, rules = ctypes.c_void_p(windows.CreateJobObjectW(None, None)), struct.pack("<qqI", 0, 0, limits).ljust(144, b"\0")
+        self.assertTrue(windows.SetInformationJobObject(job, 9, rules, len(rules)), ctypes.get_last_error())  # 9: JobObjectExtendedLimitInformation
+        self.assertTrue(windows.AssignProcessToJobObject(job, ctypes.c_void_p(int(self.server._handle))), ctypes.get_last_error())
+        return lambda: windows.CloseHandle(job)
+
+    KILL_ON_CLOSE, BREAKAWAY_OK = 0x2000, 0x800
+
+    @unittest.skipUnless(os.name == "nt", "only Windows has jobs")
+    def test_the_window_stays_when_the_job_of_the_server_is_closed(self):
+        close = self.job(self.KILL_ON_CLOSE | self.BREAKAWAY_OK)
+        self.press()
+        close()
+        self.server.wait(30)
+        self.stays_and_is_tidied_up()
+
+    @unittest.skipUnless(os.name == "nt", "only Windows has jobs")
+    def test_the_window_opens_also_where_the_job_lets_nobody_out(self):
+        self.addCleanup(self.job(self.KILL_ON_CLOSE))
+        self.press()
+        self.end_with_all_below()
+        self.stays_and_is_tidied_up()
 
 
 class TestTheProgram(TellBase):
