@@ -104,6 +104,9 @@ class RealClaudeTests(unittest.TestCase):
         except (OSError, ValueError):
             return None
 
+    def now(self):
+        return self.view() or self.red("an answer of the page")
+
     def stop_the_bell(self):
         """It ends by itself when Claude Code is gone. Nothing may stay behind when it does not."""
         pid, ends = (self.run_file().get("bell") or {}).get("pid"), time.monotonic() + 15
@@ -203,7 +206,7 @@ class RealClaudeTests(unittest.TestCase):
         self.check("no bell waits that would wake it" in sent_on.said, "the words of the hook Stop at a turn that ended without a bell")
         self.until(lambda: self.run_file().get("state") == "resting" and self.run_file().get("bell"), "a run that rests")
         self.open_the_page()
-        self.check(self.view()["run"]["state"] == "resting", "a run that rests, on the page")
+        self.check(self.now()["run"]["state"] == "resting", "a run that rests, on the page")
         so_far = len(self.model.asked)
         self.check(self.model.asked[-1] is rests, "that the hook Stop lets a turn end that has a bell")
 
@@ -214,16 +217,16 @@ class RealClaudeTests(unittest.TestCase):
         print("%.1f s from the click to the request that it woke the conversation with" % (woken.at - clicked), file=sys.stderr)
 
         self.asked(lambda one: one.answer == [say("I rest again.")], "an agent in the background, and the end of the turn")
-        self.until(lambda: [a for a in self.view()["working"] if a["agent_id"]], "the agent at work, on the page")
+        self.until(lambda: [a for a in self.now()["working"] if a["agent_id"]], "the agent at work, on the page")
         self.until(lambda: self.run_file().get("state") == "resting", "a run that rests beside an agent at work")
         self.check(self.run_file().get("helpers") == 1, "the agent among what the run left at work")
         seen.set()
         self.asked(lambda one: one.answer == [say("It is through.")], "the notice that the agent has ended")
-        self.until(lambda: not self.view()["working"], "nobody at work any more, on the page")
-        self.until(lambda: self.view()["run"]["state"] == "resting", "a run that rests once more, on the page")
+        self.until(lambda: not self.now()["working"], "nobody at work any more, on the page")
+        self.until(lambda: self.now()["run"]["state"] == "resting", "a run that rests once more, on the page")
 
         self.check(self.claude.end(), "the end of Claude Code when its window closes")
-        stands = self.view()["run"]
+        stands = self.now()["run"]
         self.check((stands["state"], stands["gone"]) == ("ended", False), "a run that has ended, on the page: " + json.dumps(stands))
 
     def test_a_question_in_the_window_gets_a_no_and_a_run_that_was_killed_is_gone(self):
@@ -235,7 +238,7 @@ class RealClaudeTests(unittest.TestCase):
         self.open_the_page()
         self.start("default")
         self.claude.say("/run-studio")
-        self.until(lambda: self.view()["run"]["state"] == "asking", "that Claude Code asks in its window, on the page")
+        self.until(lambda: self.now()["run"]["state"] == "asking", "that Claude Code asks in its window, on the page")
         self.until(lambda: len(self.claude.questions()) == 2, "both questions in the window itself, where the person could answer them")
         for step, who in ([BELL], "the conversation"), ([say("I did without it.")], "the agent"):
             no = self.asked(lambda one: one.answer == step, "that the question of %s gets a no when nobody answers" % who)
@@ -243,11 +246,11 @@ class RealClaudeTests(unittest.TestCase):
         undone = ["Ask for the agent", "Ask for the conversation"]
         self.until(lambda: sorted(event["data"].get("left_undone") or "" for event in self.trace() if event["type"] == "control.blocked") == undone,
                    "in the trace what was left undone")
-        self.check(sorted(news["text"] for news in self.view()["news"] if news["kind"] == "left-undone") == undone, "the same on the page")
-        self.until(lambda: self.view()["run"]["state"] == "resting", "a run that rests, on the page")
+        self.check(sorted(news["text"] for news in self.now()["news"] if news["kind"] == "left-undone") == undone, "the same on the page")
+        self.until(lambda: self.now()["run"]["state"] == "resting", "a run that rests, on the page")
         self.claude.kill()
-        self.until(lambda: self.view()["run"]["gone"], "on the page that the Claude Code of the run is gone")
-        self.check(self.view()["run"]["state"] == "silent", "a run of which nothing is heard, on the page")
+        self.until(lambda: self.now()["run"]["gone"], "on the page that the Claude Code of the run is gone")
+        self.check(self.now()["run"]["state"] == "silent", "a run of which nothing is heard, on the page")
 
 
 def running_window(pid):
