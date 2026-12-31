@@ -207,10 +207,15 @@ class TestRefusedPostReadsTheBody(unittest.TestCase):
     def test_an_unknown_route_is_answered_after_the_body_is_read(self):
         self.assertEqual(self.post("/api/other"), (404, len(self.BODY), True))
 
-    def test_a_body_too_large_is_not_read_and_the_connection_is_closed(self):
-        big = b"x" * (server.MAX_BODY + 1)
+    def test_a_body_much_too_large_is_not_read_and_the_connection_is_closed(self):
+        big = b"x" * (2 * server.MAX_ANSWER + 1)
         self.assertEqual(self.post("/api/gate", body=big), (400, 0, True))
         self.assertEqual(self.post("/api/other", body=big), (404, 0, True))
+
+    def test_one_that_is_a_little_too_large_is_read_first(self):
+        """Windows cuts a connection in which something is left unread, and the page would say that the server is gone."""
+        for route, most in (("/api/gate", server.MAX_BODY), ("/api/answer", server.MAX_ANSWER)):
+            self.assertEqual(self.post(route, body=b"x" * (most + 1)), (400, most + 1, True))
 
     def test_a_content_length_that_is_no_number_closes_the_connection(self):
         self.assertEqual(self.post("/api/gate", length="many"), (400, 0, True))

@@ -447,15 +447,15 @@ class Handler(BaseHTTPRequestHandler):
 
         Answering before the body is read makes Windows reset the connection
         while the client is still sending, so the client never sees the answer
-        (403, 404 or 400). A body larger than MAX_BODY, or of no stated length, is
-        not read: the connection is only closed.
+        (403, 404 or 400). A body larger than any that is meant for this page, or of
+        no stated length, is not read: the connection is only closed.
         """
         self.close_connection = True
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             return
-        if 0 < length <= MAX_BODY:
+        if 0 < length <= 2 * MAX_ANSWER:  # one that is a little too long gets its answer too
             self.rfile.read(length)
 
     # -- POST
