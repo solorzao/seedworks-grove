@@ -170,7 +170,7 @@ SECTIONS = {
 # Options that these texts name without their tool.
 OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_common", "--part": "ticket",
            "--request-ref": "ticket", "--without-godot": "worktree", "--force": "worktree", "--dest": "new_game",
-           "--answer": "wish", "--outcome": "question", "--reason": "game_map"}
+           "--answer": "wish", "--outcome": "question", "--leave-out": "question", "--reason": "game_map"}
 # Words that come with a file of another part.
 COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md", "tailor": ".claude/skills/map/SKILL.md"}
@@ -1136,6 +1136,23 @@ class RunTests(Words):
             then = example["then"].lower()
             for used in ("question.py write", "--answer <q-id>"):
                 self.assertTrue(used not in then or then.rindex(used) < then.rindex("close th"), example["title"])
+
+    def test_no_answer_is_lost_and_only_rules_of_theirs_go_onto_their_pages(self):
+        """An answer was closed unread as out of date, "I don't know" stood on a page as a rule, and a parrot before it had a yes."""
+        asks = self.RUN.split("\n## Instead of asking\n")[1].split("\n## ")[0]
+        self.assertIn('`python tools/question.py close <Q-id> --take-back --outcome "<why>"`', asks)
+        self.assertNotIn("--take-back", self.item("answered"))
+        self.assertIn("Take it back", self.item("answered"))
+        self.assertIn("`--leave-out <field>`", self.item("answered"))
+        self.assertIn("`--leave-out <field>`", self.first["then"])
+        for rule in ("What still needs the yes to a request gets no `into`", "Say nothing of other cards", "Look at the list once more right before `ask`"):
+            self.assertIn(rule, asks)
+
+    def test_a_wish_that_has_to_wait_is_taken_up_and_a_draft_remembers_it(self):
+        """One about a number lay for 24 minutes, and the page said all the time that it comes next."""
+        said = self.item("wish")
+        for rule in ("is taken up at once too", "The draft of a request remembers it", "why it waits and until when"):
+            self.assertIn(rule, said)
 
     def item(self, kind):
         return self.RUN.split("\n**%s**: " % kind)[1].split("\n**")[0].split("\n## ")[0]

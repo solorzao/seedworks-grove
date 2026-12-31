@@ -160,7 +160,7 @@ class ListTests(NextBase):
         page.write_text("Four rivers.\n", encoding="utf-8")
         self.assertEqual((self.now(), self.one("answered")["text"]), (["answered demo " + qid], 'Ask you again: "Is this the plan?"'))
         self.assertIn("python tools/question.py show " + qid, self.one("answered")["how"])
-        question.close(qid, "asked anew")
+        question.close(qid, "asked anew", take_back=True)
         question.ask("demo", spec, self.game)
         self.assertEqual(self.now(), [])
 

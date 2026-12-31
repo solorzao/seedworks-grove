@@ -27,8 +27,9 @@ the page. A **wish** is what the person says without having been asked.
 
 ### `tools/question.py`, `tools/wish.py` (records in the event log, no files)
 
-Their docstrings say everything. Events: `question.asked`, `question.answered`, `question.closed`, `wish.made`, `wish.taken`, all in the kept log with control
+Their docstrings say everything. Events: `question.asked`, `question.answered`, `question.left_out`, `question.closed`, `wish.made`, `wish.taken`, all in the kept log with control
 C19. `question.read(events)` and `wish.read(events)` give the state. `question.answer`, `wish.make` write as the person and refuse everybody else.
+`question.py close` closes only an answered question, and with `--take-back` only one without an answer: one that came meanwhile is shown instead, and acted on.
 
 **The person's own pages** (`docs/concept.md`, `design.md`, `direction.md`, `kill-criteria.md`) are in their words, and no agent writes there. In a run nobody types them
 anywhere but on the dashboard, so the tool takes them from there, sign by sign, and the conversation does not copy them by hand:
@@ -38,6 +39,8 @@ anywhere but on the dashboard, so the tool takes them from there, sign by sign, 
   a wish that is not there or is about another game. The page shows `text` below the label, `write` takes it in place of the label, and the answer in plain words says the label.
 - `python tools/question.py write <Q-id>` puts the answers of these fields under their headings (chosen label or its text, and the words, as they are; an empty answer changes nothing; a line of theirs that begins with
   `#` must not become a heading of the page) and prints which files it wrote. Only for an answered question that is not closed, and once more does no harm.
+  `--leave-out <field>` keeps words that answer nothing ("I don't know") off the page. Not where they chose something, and `close` adds these words to the outcome that the person reads.
+- What still needs the yes to a request has no `into`: its words go into the request, and onto the page after the yes.
 - In a run (`running.alone()`) `hooks/protect_tests.py` stops every edit of the four pages by hand, also by the conversation, and names that command (C3).
 
 ### `tools/running.py` (`.studio/run.json`, `.studio/paused`)
