@@ -26,8 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common as fc  # noqa: E402
-import records  # noqa: E402
-from question import Refused, _project, _written, new_id  # noqa: E402
+from question import HALF, Refused, _project, _turn, _written, is_whole, new_id, short, text_of  # noqa: E402
 
 WISH_ID = re.compile(r"W-[0-9a-f]{6}")
 KINDS = ("wish", "new-game", "played")
@@ -51,10 +50,8 @@ def problems_of(text, kind="wish", title="", about=""):
         out.append("the name of a game is one line of at most %d characters" % MOST_TITLE)
     if not isinstance(about, str) or about and not ABOUT.fullmatch(about):
         out.append("what was played is a ticket or a version of an experiment")
-    try:
-        (str(text) + str(title)).encode("utf-8")
-    except UnicodeEncodeError:
-        out.append("there is half a character in it, which no file can hold")
+    if not is_whole(str(text) + str(title)):
+        out.append(HALF)
     return out
 
 
@@ -62,10 +59,12 @@ def read(events):
     """{id: wish} out of the events of the log, the oldest first.
 
     A wish: id, project ("studio" when it is about no game), kind, text, title, about, state, made (its time), answer and taken
-    ("" while it waits).
+    ("" while it waits). When a game is made again under a name that was in use, what was said about the old one does not count.
     """
     found = {}
     for e in events:
+        if e.get("type") == "project.created":
+            found = {wid: w for wid, w in found.items() if w["project"] == "studio" or w["project"] != e.get("project")}
         if e.get("type") not in ("wish.made", "wish.taken"):
             continue
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
@@ -75,11 +74,10 @@ def read(events):
         if e["type"] == "wish.made":
             said = [data.get("text"), data.get("kind", "wish"), data.get("title", ""), data.get("about", "")]
             if wid not in found and e.get("actor") == "human" and not problems_of(*said):
-                found[wid] = {"id": wid, "project": e.get("project") or "studio", "kind": said[1], "text": said[0], "title": said[2], "about": said[3],
-                              "state": WAITS, "made": e.get("ts") or "", "answer": "", "taken": ""}
+                found[wid] = {"id": wid, "project": text_of(e.get("project")) or "studio", "kind": said[1], "text": said[0], "title": said[2], "about": said[3],
+                              "state": WAITS, "made": text_of(e.get("ts")), "answer": "", "taken": ""}
         elif wid in found and found[wid]["state"] == WAITS:
-            answer = data.get("answer")
-            found[wid].update(state=TAKEN, answer=answer if isinstance(answer, str) else "", taken=e.get("ts") or "")
+            found[wid].update(state=TAKEN, answer=text_of(data.get("answer")), taken=text_of(e.get("ts")))
     return found
 
 
@@ -87,10 +85,9 @@ def everything():
     return read(fc.read_log(tool_calls=False, quietly=True)[0])
 
 
-def _turn():
-    beside = fc.log_files()[1] or fc.events_path()
-    beside.parent.mkdir(parents=True, exist_ok=True)
-    return records.locked(beside.with_name("wishes"))
+def _known():
+    """The same for who is about to write: raises OSError when the log cannot be read, and does not take it for an empty one."""
+    return read(fc.read_log(tool_calls=False)[0])
 
 
 def make(project, text, kind="wish", title="", about=""):
@@ -102,18 +99,21 @@ def make(project, text, kind="wish", title="", about=""):
     wrong = problems_of(text, kind, title, about)
     if wrong:
         raise Refused("; ".join(wrong))
-    wid, shown = new_id("W", project, text), records.one_line(text)
-    _written(fc.emit("wish.made", shown if len(shown) <= 300 else shown[:297] + "...", project=project, actor="human", control="C19", status="waiting",
-                     data={"wish": wid, "kind": kind, "text": text, "title": title.strip(), "about": about}))
-    return wid
+    with _turn("wishes"):
+        known, wid = _known(), new_id("W", project, text)
+        while wid in known:
+            wid = new_id("W", project, text)
+        _written(fc.emit("wish.made", short(text), project=project, actor="human", control="C19", status="waiting",
+                         data={"wish": wid, "kind": kind, "text": text, "title": title.strip(), "about": about}))
+        return wid
 
 
 def take(wid, answer):
     """Say what becomes of a wish. Returns the event. Raises Refused."""
-    if not isinstance(answer, str) or not answer.strip() or len(answer) > MOST_ANSWER:
+    if not isinstance(answer, str) or not answer.strip() or len(answer) > MOST_ANSWER or not is_whole(answer):
         raise Refused("--answer must tell the person in a sentence or two what becomes of it")
-    with _turn():
-        wish = everything().get(wid)
+    with _turn("wishes"):
+        wish = _known().get(wid)
         if wish is None:
             raise Refused("there is no wish %s" % wid)
         if wish["state"] == TAKEN:
@@ -155,9 +155,10 @@ def main(argv=None):
             take(args.wish, args.answer)
             print("%s: taken up" % args.wish)
         elif args.cmd == "show":
-            if args.wish not in everything():
+            wish = everything().get(args.wish)
+            if wish is None:
                 raise Refused("there is no wish %s" % args.wish)
-            print(tell(everything()[args.wish]))
+            print(tell(wish))
         else:
             some = [w for w in everything().values() if args.all or w["state"] == WAITS]
             print("\n\n".join(map(tell, some)) or "No wish waits.")

@@ -1,0 +1,433 @@
+"""Tests for what the studio asks the person and what the person tells it: tools/question.py and tools/wish.py (C3, C16, C19)."""
+import concurrent.futures
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(REPO / "tests"))
+
+from studio_case import Base  # noqa: E402
+import factory_common as fc  # noqa: E402
+import question  # noqa: E402
+import records  # noqa: E402
+import running  # noqa: E402
+import wish  # noqa: E402
+
+YES = {"plan": {"choice": "yes", "words": ""}}
+HALF = "a frog \ud83d"
+
+
+def spec(**changes):
+    """A question with one field, as the conversation writes it."""
+    return dict({"title": "Shall it be built like this?", "text": "## The plan\n- a frog", "about": ["demo plan"], "then": "On yes: build.",
+                 "fields": [{"id": "plan", "label": "The plan", "choices": [{"id": "yes", "label": "Yes, build it"}, {"id": "no", "label": "No"}],
+                             "words": "may"}]}, **changes)
+
+
+def field(fid, into="", **more):
+    return dict({"id": fid, "label": fid.capitalize(), "words": "must", "into": into}, **more)
+
+
+class TalkBase(Base):
+    def setUp(self):
+        super().setUp()
+        for page in ("concept", "design", "direction", "kill-criteria"):
+            (self.game / "docs" / (page + ".md")).write_bytes((self.root / "templates" / "docs" / (page + ".md")).read_bytes())
+        (self.root / "studio.json").write_text(json.dumps({"projects": [{"slug": "demo", "path": str(self.game)}]}), encoding="utf-8")
+        self.concept = self.game / "docs" / "concept.md"
+
+    def ask(self, *fields, **changes):
+        return question.ask("demo", spec(**dict(changes, fields=list(fields)) if fields else changes), self.game)
+
+    def told(self, *fields_and_words):
+        """A question whose fields go onto pages, answered: (id of the field, into, words)."""
+        qid = self.ask(*(field(fid, into, must=False) for fid, into, _ in fields_and_words), title=str(fields_and_words)[:150])
+        question.answer(qid, {fid: {"words": words} for fid, _, words in fields_and_words})
+        return qid
+
+    def field_of(self, qid):
+        return question.everything()[qid]["fields"][0]
+
+    def refused(self, call, *args, **kw):
+        """Why the tool refuses it, and that it wrote nothing down but the refusal."""
+        before = [e for e in self.log() if e["type"] != "control.blocked"]
+        with self.assertRaises(question.Refused) as no:
+            call(*args, **kw)
+        self.assertEqual([e for e in self.log() if e["type"] != "control.blocked"], before)
+        return str(no.exception)
+
+    def cli(self, tool, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = tool.main(list(map(str, args)))
+        return code, out.getvalue() + err.getvalue()
+
+
+class PagesTests(TalkBase):
+    def test_a_field_shows_what_stands_under_its_heading_and_nothing_while_it_is_the_template(self):
+        qid = self.ask(field("loop", "docs/concept.md#Core loop"), title="First")
+        self.assertEqual(self.field_of(qid)["now"], "")
+        self.concept.write_text(self.concept.read_text(encoding="utf-8").replace("reason to go again. -->", "reason to go again. -->\nJump.\n\nEat."),
+                                encoding="utf-8")
+        asked = self.field_of(self.ask(field("loop", "docs/concept.md#Core loop", now="made up"), title="Second"))
+        self.assertEqual((asked["into"], asked["now"]), ("docs/concept.md#Core loop", "Jump.\n\nEat."))
+
+    def test_a_field_without_a_page_has_both_too_so_that_nobody_has_to_look(self):
+        got = self.field_of(self.ask())
+        self.assertEqual((got["into"], got["now"]), ("", ""))
+
+    def test_a_place_that_is_not_there_is_refused(self):
+        for into, why in (("docs/spec.md#Goal", "own pages"), ("docs/../docs/concept.md#Hook", "own pages"), ("docs/concept.md", "own pages"),
+                          (7, "own pages"), ("docs/concept.md#Hok", "There are: Hook, Player fantasy"),
+                          ("docs/concept.md#Concept: {{title}}", "0 times")):
+            with self.subTest(into):
+                self.assertIn(why, self.refused(self.ask, field("a", into)))
+        self.assertIn("same place", self.refused(self.ask, field("a", "docs/concept.md#Hook"), field("b", "docs/concept.md#Hook")))
+        self.assertIn("--project-dir", self.refused(question.ask, "studio", spec(fields=[field("a", "docs/concept.md#Hook")])))
+        self.concept.write_text("# C\n\n## Hook\nx\n\n## Hook\ny\n", encoding="utf-8")
+        self.assertIn("2 times", self.refused(self.ask, field("a", "docs/concept.md#Hook")))
+        self.concept.write_text("## A\n### B\nx\n## C", encoding="utf-8")
+        for one, two in ("AB", "BA", "CC"):
+            self.assertIn("same place", self.refused(self.ask, field("a", "docs/concept.md#" + one), field("b", "docs/concept.md#" + two)))
+        self.concept.write_text("## Hook\n" + "x" * 5001, encoding="utf-8")
+        self.assertIn("longer than the 5000", self.refused(self.ask, field("a", "docs/concept.md#Hook")))
+        self.concept.unlink()
+        self.assertIn("is not there", self.refused(self.ask, field("a", "docs/concept.md#Hook")))
+
+    def test_the_answer_takes_the_place_of_the_comment_and_everything_else_stays_sign_by_sign(self):
+        for eol, mark in (("\n", b""), ("\r\n", b"\xef\xbb\xbf")):
+            with self.subTest(eol):
+                raw = mark + (self.root / "templates/docs/concept.md").read_bytes().replace(b"\r\n", b"\n").replace(b"\n", eol.encode()) + b" \t"
+                self.concept.write_bytes(raw)
+                qid = self.told(("hook", "docs/concept.md#Hook", "A frog\r\nwants h\u00f6me. "), ("kill", "docs/concept.md#Kill criteria", "No fun."),
+                                ("scope", "docs/concept.md#Scope", " \n"))
+                self.assertEqual(question.write(qid), [(self.concept, True)])
+                said = raw.replace("<!-- One or two sentences. What is this game, to a stranger? -->".encode(),
+                                   ("A frog%swants h\u00f6me." % eol).encode())
+                said = said.replace(b"<!-- Fill in kill-criteria.md before approving the concept gate (C20). -->", b"No fun.")
+                self.assertEqual(self.concept.read_bytes(), said)
+                self.assertEqual(question.write(qid), [(self.concept, False)])
+                self.assertEqual(self.concept.read_bytes(), said)
+                self.assertEqual([p.name for p in self.concept.parent.iterdir() if "tmp" in p.name], [])
+
+    def test_the_chosen_label_stands_before_the_words(self):
+        qid = self.ask(dict(spec()["fields"][0], into="docs/direction.md#Sound"))
+        question.answer(qid, {"plan": {"choice": "yes", "words": "But soft."}})
+        question.write(qid)
+        self.assertIn("## Sound\nYes, build it\n\nBut soft.\n\n## Writing tone\n", (self.game / "docs/direction.md").read_text(encoding="utf-8"))
+
+    def test_a_heading_with_nothing_below_it_takes_words_too(self):
+        for page, want in (("## A\n## B\n", "## A\nx\n\n## B\n"), ("## B\n\n## A", "## B\n\n## A\nx\n"), ("## A\n\n\n## B", "## A\nx\n\n## B")):
+            with self.subTest(page):
+                self.concept.write_bytes(page.encode())
+                question.write(self.told(("a", "docs/concept.md#A", "x")))
+                self.assertEqual(self.concept.read_bytes().decode(), want)
+
+    def test_no_line_of_theirs_changes_what_the_page_is_made_of(self):
+        frame = question._headings(self.concept.read_bytes().decode())
+        words = "# Big\n## Scope\n  ### deep\n#frog\ntext\n---\nmore\n===\n<!-- hidden\n-\nend\u2028## Risks\n- a list\n--> <!-- all of it -->"
+        qid = self.told(("hook", "docs/concept.md#Hook", words))
+        question.write(qid)
+        page = self.concept.read_bytes().decode()
+        self.assertEqual([h[0] for h in question._headings(page)], [h[0] for h in frame])
+        self.assertIn("\\# Big\n\\## Scope\n  \\### deep\n\\#frog\ntext\n\\---\nmore\n\\===\n<\\!-- hidden\n\\-\nend\u2028\\## Risks\n- a list\n", page)
+        self.assertEqual(records.section_text(page, "Scope"), "")  # still the template's: theirs did not take its place
+        self.assertIn("all of it", records.section_text(page, "Hook"))
+        self.assertEqual(question.write(qid), [(self.concept, False)])
+        again = self.field_of(self.ask(field("hook", "docs/concept.md#Hook"), title="Once more"))
+        self.assertEqual(again["now"], words)  # the box shows it as they wrote it
+
+    def test_headings_of_a_lower_level_that_stand_there_come_and_go_with_what_stands_there(self):
+        design = self.game / "docs/design.md"
+        before = "# D\n\n## Mechanics\n<!-- rules -->\n### Jump\nHigh. <!-- why? -->\n\n<!--\n## not one\n-->\n### Eat\nFlies.\n\n## Progression\nNone.\n"
+        design.write_bytes(before.encode())
+        qid = self.ask(field("m", "docs/design.md#Mechanics"))
+        now = self.field_of(qid)["now"]
+        self.assertEqual(now, "### Jump\nHigh. <!-- why? -->\n\n<!--\n## not one\n-->\n### Eat\nFlies.")
+        question.answer(qid, {"m": {"words": now.replace("High.", "Higher.").replace("<!--\n", "").replace("\n-->", "") + "\n### Swim\nNo."}})
+        question.write(qid)
+        self.assertEqual(design.read_bytes().decode(), "# D\n\n## Mechanics\n### Jump\nHigher. <!-- why? -->\n\n\\## not one\n### Eat\nFlies.\n"
+                         "\\### Swim\nNo.\n\n## Progression\nNone.\n")
+
+    def test_what_they_changed_on_the_page_meanwhile_stays(self):
+        qid = self.told(("hook", "docs/concept.md#Hook", "Old words."), ("fun", "docs/kill-criteria.md#Fun test", "Ten minutes."))
+        text = self.concept.read_text(encoding="utf-8").replace("## Hook\n", "## Hook\nNewer words.\n")
+        self.concept.write_text(text, encoding="utf-8")
+        kill = (self.game / "docs/kill-criteria.md").read_bytes()
+        self.assertIn("changed after the question was asked", self.refused(question.write, qid))
+        self.assertEqual((self.concept.read_text(encoding="utf-8"), (self.game / "docs/kill-criteria.md").read_bytes()), (text, kill))
+
+    def test_only_an_answer_that_is_still_to_be_acted_on_is_written(self):
+        qid = self.ask(field("hook", "docs/concept.md#Hook"))
+        self.assertIn("is open", self.refused(question.write, qid))
+        question.answer(qid, {"hook": {"words": "A frog."}})
+        question.close(qid, "It stands there.")
+        before = self.concept.read_bytes()
+        self.assertIn("is closed", self.refused(question.write, qid))
+        self.assertIn("no question", self.refused(question.write, "Q-000000"))
+        plain = self.ask()
+        question.answer(plain, YES)
+        self.assertIn("no field", self.refused(question.write, plain))
+        self.assertEqual(self.concept.read_bytes(), before)
+
+    def test_no_agent_writes_on_the_persons_pages(self):
+        qid, before = self.told(("hook", "docs/concept.md#Hook", "A frog.")), self.concept.read_bytes()
+        for role in ("designer", "builder", "producer", "system"):
+            with self.subTest(role), mock.patch.dict(os.environ, STUDIO_ROLE=role):
+                self.assertIn("only the conversation", self.refused(question.write, qid))
+        self.assertEqual(self.concept.read_bytes(), before)
+
+    def test_a_write_that_fails_leaves_the_page_whole(self):
+        qid, before = self.told(("hook", "docs/concept.md#Hook", "A frog.")), self.concept.read_bytes()
+        with mock.patch.object(records.os, "replace", side_effect=OSError("the disk is full")):
+            self.assertIn("the disk is full", self.refused(question.write, qid))
+        self.assertEqual(self.concept.read_bytes(), before)
+        self.concept.write_bytes(before + b"\xff")
+        self.assertIn("UTF-8", self.refused(question.write, qid))
+        self.assertEqual(self.concept.read_bytes(), before + b"\xff")
+
+
+class AskAndAnswerTests(TalkBase):
+    def test_from_the_question_to_what_became_of_it(self):
+        file = self.tmp / "q.json"
+        file.write_text(json.dumps(spec(fields=[field("hook", "docs/concept.md#Hook")])), encoding="utf-8")
+        code, said = self.cli(question, "ask", "--project-dir", self.game, file)
+        self.assertEqual((code, file.exists()), (0, False), said)
+        qid = said.split(":")[0]
+        file.write_text(json.dumps({"hook": {"words": "A frog."}}), encoding="utf-8")
+        code, said = self.cli(question, "answer", qid, file)
+        self.assertEqual((code, file.exists()), (0, False), said)
+        self.assertIn("question.py write " + qid, said)
+        self.assertIn("On yes: build.", said)
+        self.assertEqual(self.cli(question, "write", qid), (0, "%s: written\n" % self.concept))
+        self.assertEqual(self.cli(question, "write", qid), (0, "%s: holds it already\n" % self.concept))
+        self.assertEqual(self.cli(question, "close", qid, "--outcome", "It is built.")[0], 0)
+        self.assertEqual(self.cli(question, "list"), (0, "No question is open.\n"))
+        self.assertIn("It is built.", self.cli(question, "show", qid)[1])
+        self.assertEqual([e["type"] for e in self.log()], ["question.asked", "question.answered", "question.closed"])
+        self.assertEqual([e["actor"] for e in self.log()], ["system", "human", "system"])
+
+    def test_what_is_refused_stays_in_its_file(self):
+        file = self.tmp / "q.json"
+        file.write_text("{", encoding="utf-8")
+        self.assertEqual(self.cli(question, "ask", "--project-dir", self.game, file)[0], 1)
+        self.assertTrue(file.exists())
+
+    def test_a_question_may_be_about_no_game(self):
+        file = self.tmp / "q.json"
+        file.write_text(json.dumps(spec(about=[])), encoding="utf-8")
+        self.assertEqual(self.cli(question, "ask", file)[0], 0)
+        self.assertEqual([q["project"] for q in question.everything().values()], ["studio"])
+        self.assertIn("--project-dir", self.refused(question.ask, "studio", spec(show=["docs/concept.md"])))
+
+    def test_the_same_question_is_not_asked_twice_and_the_builder_asks_nobody(self):
+        qid = self.ask()
+        self.assertIn("%s asks this already" % qid, self.refused(self.ask))
+        with mock.patch.dict(os.environ, STUDIO_ROLE="builder"):
+            self.assertIn("the builder asks nobody", self.refused(self.ask, title="Another"))
+
+    def test_an_id_that_is_taken_is_not_given_twice(self):
+        for tool, make in ((question, lambda n: self.ask(title=n)), (wish, lambda n: wish.make("demo", n))):
+            first = make("One")
+            with mock.patch.object(tool, "new_id", side_effect=[first, first, first[:2] + "00000a"]):
+                self.assertEqual(make("Two"), first[:2] + "00000a")
+            self.assertEqual(len(tool.everything()), 2)
+
+    def test_of_two_answers_at_the_same_instant_one_counts_and_the_other_hears_it(self):
+        qid, file = self.ask(), self.tmp / "a.py"
+        file.write_text("import sys\nsys.path.insert(0, sys.argv[1])\nimport question\ntry:\n    question.answer(sys.argv[2], {'plan': {'words': sys.argv[3]}})\n"
+                        "    print('counts')\nexcept question.Refused as e:\n    print(e)\n", encoding="utf-8")
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            said = list(pool.map(lambda n: subprocess.run([sys.executable, str(file), str(REPO / "tools"), qid, "words %d" % n], env=self.env,
+                                                          capture_output=True, text=True, timeout=30).stdout.strip(), range(2)))
+        self.assertEqual(sorted(s == "counts" for s in said), [False, True], said)
+        self.assertIn("answered already", said[1 - said.index("counts")])
+        self.assertEqual(question.everything()[qid]["answers"]["plan"]["words"], "words %d" % said.index("counts"))
+        self.assertEqual([e["type"] for e in self.log()], ["question.asked", "question.answered"])
+
+    def test_two_answers_in_the_log_from_two_computers_count_as_the_first(self):
+        qid = self.ask()
+        for words in ("first", "second"):
+            fc.emit("question.answered", "", project="demo", actor="human", data={"question": qid, "answers": {"plan": {"words": words}}})
+        self.assertEqual(question.everything()[qid]["answers"], {"plan": {"choice": "", "words": "first"}})
+
+    def test_an_answer_that_comes_too_late_is_told_what_to_do(self):
+        qid = self.ask()
+        seen = question.everything()[qid]["seen"]
+        self.assertIn("Read it again, then answer", self.refused(question.answer, qid, YES, "0" * 64))
+        self.assertIsNotNone(question.answer(qid, YES, seen))
+        self.assertIn("answered already, perhaps in another window", self.refused(question.answer, qid, YES, seen))
+        question.close(qid, "Done.")
+        self.assertIn("closed already, so it needs no answer any more", self.refused(question.answer, qid, YES, seen))
+        for odd in ("Q-000000", None, ["x"], {}):
+            self.assertIn("Load the page again", self.refused(question.answer, odd, YES))
+
+    def test_what_an_answer_lacks_is_said_in_words_for_the_person(self):
+        qid = self.ask({"id": "pick", "label": "Your pick", "choices": spec()["fields"][0]["choices"]}, field("why"))
+        good = {"pick": {"choice": "yes"}, "why": {"words": "It jumps."}}
+        for change, want in (({"pick": {}}, "Your pick: choose one"), ({"why": {"words": " \n"}}, "Why: write a few words"),
+                             ({"why": {"words": "x" * 5001}}, "Why: this is 5001 characters long, and there is room for 5000. Make it shorter"),
+                             ({"why": {"words": HALF}}, "Why: " + question.HALF), ({"pick": {"choice": "maybe"}}, "Your pick: " + question.NOT_OURS),
+                             ({"pick": {"choice": "yes", "words": "x"}}, "Your pick: only a choice is asked for here, no words"),
+                             ({"why": 3}, "Why: " + question.NOT_OURS), ({"other": {}}, question.NOT_OURS)):
+            with self.subTest(str(change)[:60]):
+                self.assertEqual(self.refused(question.answer, qid, dict(good, **change)), want)
+        for odd in (None, [], "yes", {}):
+            self.assertTrue(self.refused(question.answer, qid, odd))
+        question.answer(qid, good)
+
+    def test_a_log_that_cannot_be_read_is_not_taken_for_an_empty_one(self):
+        qid = self.ask()
+        with mock.patch.object(fc, "read_log", side_effect=OSError("in use")):
+            self.assertIn("in use", self.refused(question.answer, qid, YES))
+            self.assertIn("in use", self.refused(wish.make, "demo", "a frog"))
+
+    def test_the_interviews_of_the_skills_fit_into_one_question(self):
+        """Every question of a topic or of a part, "I don't know" with each, what they want to see, and a sentence before it."""
+        topics = [json.loads(f.read_text(encoding="utf-8")) for f in sorted((REPO / "catalog").glob("*/*.json"))]
+        parts = json.loads((REPO / "catalog/game-map.json").read_text(encoding="utf-8"))["parts"]
+        guided = max((t["questions"] for t in topics if t.get("questions")), key=len)
+        starter = max((p["starter_questions"] for p in parts), key=len)
+        for asked in [t["questions"] for t in topics if t.get("questions")] + [guided + [{"ask": q} if isinstance(q, str) else q for q in starter]]:
+            fields = [{"id": "q%d" % i, "label": q.get("ask") or q.get("question"), "help": q.get("why", ""), "words": "may" if q.get("choices") else "must",
+                       "choices": [{"id": "c%d" % n, "label": c["label"], "means": c.get("means", "")} for n, c in enumerate(q["choices"])]
+                       + [{"id": "unknown", "label": "I don't know"}] if q.get("choices") else []} for i, q in enumerate(asked)]
+            self.assertEqual(question.problems_of(spec(fields=fields + [{"id": "goal", "label": "What should the player see or feel?"}])), [])
+        listed = "\n".join("- %s: needed. %s" % (p["title"], p["often_not_needed_when"]) for p in parts)  # the one list of /map tailor
+        self.assertEqual(question.problems_of(spec(text=listed)), [])
+        for stage in {p["stage"] for p in parts}:  # a mark for each part of a stage: needed, not needed, later, done
+            marks = [{"id": p["id"], "label": p["title"], "help": p["enough"], "words": "may", "choices": [{"id": m, "label": m} for m in "abcd"]}
+                     for p in parts if p["stage"] == stage]
+            self.assertEqual(question.problems_of(spec(fields=marks)), [])
+        for pages in (("concept", "kill-criteria"), ("design",), ("direction",)):
+            into = ["docs/%s.md#%s" % (p, h[0]) for p in pages for h in question._headings((self.game / "docs" / (p + ".md")).read_text(encoding="utf-8"))
+                    if h[3] == 2 and h[0] != "Kill criteria"]
+            self.assertTrue(self.ask(*(field("f%d" % i, where) for i, where in enumerate(into)), title=str(pages)))
+
+
+class WhoTests(TalkBase):
+    def nobody_else(self, why):
+        for call in (lambda: question.answer(self.qid, YES), lambda: wish.make("demo", "a frog")):
+            self.assertIn(why, self.refused(call))
+        self.assertEqual({e["control"] for e in self.log() if e["type"] == "control.blocked"}, {"C19"})
+        self.assertEqual((question.everything()[self.qid]["state"], wish.everything()), ("open", {}))
+
+    def setUp(self):
+        super().setUp()
+        self.qid = self.ask()
+
+    def test_no_agent_answers_or_wishes(self):
+        for role in ("designer", "tech-lead", "builder", "qa", "producer", "reviewer", "system", "bulder"):
+            with self.subTest(role), mock.patch.dict(os.environ, STUDIO_ROLE=role):
+                self.nobody_else("is for the person alone")
+
+    def test_nobody_answers_in_a_session_without_the_guards(self):
+        with mock.patch.dict(os.environ, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="s1"):
+            self.nobody_else("nobody can tell here")
+
+    def test_in_a_run_only_what_the_person_has_just_typed_there_counts(self):
+        with mock.patch.dict(os.environ, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="s1"):
+            fc.note_guards("s1")
+            self.assertIsNone(running.begin())
+            self.nobody_else("here the studio works by itself")
+            running.note(here=True)
+            question.answer(self.qid, YES)
+            self.assertEqual(self.cli(wish, "say", " a frog")[0], 0)
+
+    def test_the_dashboard_may_while_a_run_is_on(self):
+        with mock.patch.dict(os.environ, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="s1"):
+            fc.note_guards("s1")
+            running.begin()
+        question.answer(self.qid, YES)
+        self.assertTrue(wish.make("demo", "a frog"))
+
+    def test_what_an_agent_wrote_into_the_log_as_an_answer_or_a_wish_does_not_count(self):
+        fc.emit("question.answered", "", project="demo", actor="producer", data={"question": self.qid, "answers": YES})
+        fc.emit("wish.made", "", project="demo", actor="system", data={"wish": "W-000001", "text": "a frog"})
+        self.assertEqual((question.everything()[self.qid]["state"], wish.everything()), ("open", {}))
+
+
+class ReadersTests(TalkBase):
+    def test_a_game_made_again_under_the_same_name_begins_without_the_old_questions_and_wishes(self):
+        old, other = self.ask(), question.ask("studio", spec())
+        said, about_none = wish.make("demo", "higher"), wish.make("studio", "a new game")
+        fc.emit("project.created", "", project="demo")
+        self.assertEqual((list(question.everything()), list(wish.everything())), ([other], [about_none]))
+        self.assertIn("not there any more", self.refused(question.answer, old, YES))
+        self.assertIn("no wish", self.refused(wish.take, said, "x"))
+        new = self.ask()  # the same words again are no question that is open already
+        self.assertEqual(list(question.everything()), [other, new])
+
+    def test_nothing_in_the_log_breaks_the_readers(self):
+        qid, wid = self.ask(), wish.make("demo", "higher")
+        asked, made = (next(e for e in self.log() if e["type"] == t) for t in ("question.asked", "wish.made"))
+        odd = (None, 7, True, "", "x", HALF, [], [[]], {}, {"a": []}, [None], [{"id": []}])
+        with self.events.open("a", encoding="utf-8", newline="\n") as f:
+            f.write("no json\n[]\n3\n" + "[" * 5000 + "\n")
+            for i, one in enumerate((asked, made)):
+                fresh = dict(one["data"], **{"question" if i == 0 else "wish": "QW"[i] + "-0000ff"})
+                for value in odd:
+                    for key in one:
+                        f.write(json.dumps(dict(one, data=fresh, **{key: value}) if key != "data" else dict(one, data=value)) + "\n")
+                    for key in fresh:
+                        f.write(json.dumps(dict(one, data=dict(fresh, **{key: value}))) + "\n")
+                    for key in ("id", "label", "help", "must", "suggest", "choices", "words", "into", "now") if i == 0 else ():
+                        f.write(json.dumps(dict(one, data=dict(fresh, fields=[dict(fresh["fields"][0], **{key: value})]))) + "\n")
+                    for kind, data in (("question.answered", {"question": qid, "answers": value}), ("question.answered", {"question": value, "answers": YES}),
+                                       ("question.answered", {"question": qid, "answers": {"plan": value}}),
+                                       ("question.answered", {"question": qid, "answers": {"plan": {"choice": value, "words": value}}}
+                                        if value not in ("", "x") else {}),
+                                       ("question.closed", {"question": value}), ("wish.taken", {"wish": value}), ("project.created", value)):
+                        f.write(json.dumps({"ts": value, "type": kind, "actor": "human", "project": value, "data": data}) + "\n")
+            f.write(json.dumps(dict(asked, data=dict(asked["data"], title="Another"))) + "\n")  # the same question twice: the first counts
+            f.write(json.dumps({"type": "question.closed", "data": {"question": "Q-0000ff", "outcome": HALF}, "ts": 5}) + "\n")
+            f.write(json.dumps({"type": "wish.taken", "data": {"wish": "W-0000ff", "answer": HALF}, "ts": []}) + "\n")
+        questions, wishes = question.everything(), wish.everything()
+        json.dumps([questions, wishes], ensure_ascii=False).encode("utf-8")  # as the server sends it
+        self.assertEqual((questions[qid]["title"], questions[qid]["state"]), (spec()["title"], "open"))
+        self.assertEqual(wishes[wid]["state"], "waits")
+        self.assertEqual((questions["Q-0000ff"]["outcome"], wishes["W-0000ff"]["answer"]), ("", ""))
+        for q in questions.values():
+            question.tell(q)
+            self.assertTrue(all(isinstance(q[k], str) for k in ("project", "asked", "answered", "closed", "outcome")))
+        for w in wishes.values():
+            wish.tell(w)
+        self.assertEqual((self.cli(question, "list", "--all")[0], self.cli(wish, "list", "--all")[0]), (0, 0))
+
+    def test_a_long_answer_is_whole_in_the_log_and_short_in_its_line(self):
+        qid = self.ask()
+        question.answer(qid, {"plan": {"words": "frog\n" * 900}})
+        event = self.log()[-1]
+        self.assertLessEqual(len(event["summary"]), 300)
+        self.assertEqual(event["data"]["answers"]["plan"]["words"], "frog\n" * 900)
+
+
+class WishTests(TalkBase):
+    def test_from_the_wish_to_what_becomes_of_it(self):
+        code, said = self.cli(wish, "say", "--project-dir", self.game, " The frog should jump higher.")
+        self.assertEqual(code, 0, said)
+        wid = said.split()[0]
+        self.assertIn("| The frog should jump higher.", self.cli(wish, "list")[1])
+        self.assertEqual(self.cli(wish, "take", wid, "--answer", "It becomes a request.")[0], 0)
+        self.assertEqual(self.cli(wish, "list"), (0, "No wish waits.\n"))
+        self.assertIn("What became of it: It becomes a request.", self.cli(wish, "show", wid)[1])
+        self.assertIn("taken up already", self.refused(wish.take, wid, "Again."))
+        self.assertEqual([e["actor"] for e in self.log()], ["human", "system"])
+
+    def test_what_cannot_be_written_down_is_refused_in_plain_words(self):
+        for args, why in ((("  ",), "write something"), (("x" * 5001,), "at most 5000"), ((None,), "write something"), ((HALF,), wish.HALF),
+                          (("a", "order"), "the kind"), (("a", "new-game", "two\nlines"), "one line"), (("a", "played", "", "T-1"), "what was played")):
+            with self.subTest(str(args)[:40]):
+                self.assertIn(why, self.refused(wish.make, "demo", *args))
+
+
+if __name__ == "__main__":
+    unittest.main()

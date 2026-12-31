@@ -1,12 +1,14 @@
 """What the studio asks the person on the dashboard: ask, show, answer and close a question.
 
-Controls: C19 (human gates: only the person answers), C16 (event log: question.asked, question.answered, question.closed).
+Controls: C19 (human gates: only the person answers), C16 (event log: question.asked, question.answered, question.closed), C3 (the
+person's own pages hold their words and nobody else's).
 Principles: P6 (the person decides), P5 (everything leaves evidence), P3 (enforce, don't ask).
 
-  python tools/question.py ask    --project-dir <game> <file.json>
+  python tools/question.py ask    [--project-dir <game>] <file.json>          (without a game: about the studio itself)
   python tools/question.py list   [--project-dir <game>] [--all]
   python tools/question.py show   <Q-id>
   python tools/question.py answer <Q-id> <file.json>       (only what the person has said themselves)
+  python tools/question.py write  <Q-id>                   (puts the answers of fields with `into` on the person's pages)
   python tools/question.py close  <Q-id> --outcome "<one sentence for the person: what became of it>"
 
 A studio that works by itself has nobody beside it whom it could ask. So it asks on the dashboard, goes on with what does not
@@ -34,11 +36,17 @@ The file for `ask` (it is taken away once the question is asked; drafts/ in the 
    "about": ["frog plan"], "then": "On yes: commit the plan, then build. On change: ..."}
 `words` of a field is "no", "may" or "must": whether there is room for their own words, and whether some are needed.
 
+What the person says about their game belongs on their own pages, sign by sign: docs/concept.md, design.md, direction.md and
+kill-criteria.md. A field for such words has "into": "docs/concept.md#Core loop", a page and a heading that is there. `ask` puts
+into `now` what stands under it, "" while that is only the template's comment, so the person changes their words and does not
+write them again. `write` puts the answer there: the chosen label and the words. An empty answer changes nothing.
+
 The file for `answer`: {"<field id>": {"choice": "<choice id>", "words": "<their words, unedited>"}}
 
 Every refusal is a line on stderr and exit 1, and writes nothing. Python stdlib only.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import re
@@ -54,9 +62,13 @@ FIELD_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 KINDS = ("question.asked", "question.answered", "question.closed")
 OPEN, ANSWERED, CLOSED = "open", "answered", "closed"
 WORDS = ("no", "may", "must")
-MOST = {"title": 200, "text": 8000, "then": 4000, "label": 300, "help": 1000, "means": 300, "words": 5000, "outcome": 1000}
-MOST_FIELDS, MOST_CHOICES, MOST_SHOWN, MOST_ABOUT = 12, 6, 20, 20
+FIELD = ("id", "label", "help", "must", "suggest", "choices", "words", "into", "now")
+NOT_OURS = "what was sent does not fit this question. Load the page again, then answer once more"
+HALF = "a character in it is broken, often a cut-off emoji. Take it out, then send it again"
+MOST = {"title": 200, "text": 8000, "then": 4000, "label": 300, "help": 2000, "means": 300, "words": 5000, "outcome": 1000}
+MOST_FIELDS, MOST_CHOICES, MOST_SHOWN, MOST_ABOUT = 12, 6, 40, 40  # the plan of a stage shows its tickets, and is about all of them
 SHOWN = (".md", ".txt")  # what `show` may name: texts
+INTO = re.compile(r"(docs/(?:concept|design|direction|kill-criteria)\.md)#(\S.*)")
 
 
 class Refused(Exception):
@@ -74,8 +86,22 @@ def new_id(letter, *said):
 
 # ---------------------------------------------------------------- what a question may be
 
+def is_whole(text):
+    """False for a text with half a character in it: no file can hold it, and no page can be sent with it."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def text_of(value):
+    """What a line of the log says, "" when it is no text that can be shown."""
+    return value if isinstance(value, str) and is_whole(value) else ""
+
+
 def _is_text(value, most, empty=False):
-    return isinstance(value, str) and len(value) <= most and (empty or bool(value.strip()))
+    return isinstance(value, str) and len(value) <= most and (empty or bool(value.strip())) and is_whole(value)
 
 
 def problems_of(spec, game_dir=None):
@@ -107,7 +133,7 @@ def problems_of(spec, game_dir=None):
             out.append("field %d must be an object" % (i + 1))
             continue
         name = "field %r" % field.get("id")
-        out += ["%s: unknown key %r" % (name, key) for key in sorted(field, key=str) if key not in ("id", "label", "help", "must", "suggest", "choices", "words")]
+        out += ["%s: unknown key %r" % (name, key) for key in sorted(field, key=str) if key not in FIELD]
         if not isinstance(field.get("id"), str) or not FIELD_ID.fullmatch(field["id"]):
             out.append("%s: 'id' must be a short name of small letters, digits and hyphens" % name)
         ids.append(field.get("id"))
@@ -117,6 +143,11 @@ def problems_of(spec, game_dir=None):
             out.append("%s: 'help' must be text of at most %d characters" % (name, MOST["help"]))
         if not isinstance(field.get("must", True), bool):
             out.append("%s: 'must' must be true or false" % name)
+        if field.get("into", "") != "" and not (isinstance(field["into"], str) and INTO.fullmatch(field["into"]) and is_whole(field["into"])):
+            out.append("%s: 'into' must name one of the person's own pages and a heading in it, such as \"docs/concept.md#Core loop\"" % name)
+        if not _is_text(field.get("now", ""), MOST["words"], empty=True):
+            out.append("%s: what stands under that heading now is longer than the %d characters that an answer may have. Ask for something "
+                       "to add, without 'into'" % (name, MOST["words"]))
         choices, words = field.get("choices", []), field.get("words", "no" if field.get("choices") else "must")
         if words not in WORDS:
             out.append("%s: 'words' must be one of: %s" % (name, ", ".join(WORDS)))
@@ -147,7 +178,7 @@ def _whole(spec):
     for f in spec["fields"]:
         choices = [{"id": c["id"], "label": c["label"], "means": c.get("means", "")} for c in f.get("choices", [])]
         fields.append({"id": f["id"], "label": f["label"], "help": f.get("help", ""), "must": f.get("must", True), "suggest": f.get("suggest", ""),
-                       "choices": choices, "words": f.get("words", "no" if choices else "must")})
+                       "choices": choices, "words": f.get("words", "no" if choices else "must"), "into": f.get("into", ""), "now": f.get("now", "")})
     return {"title": spec["title"].strip(), "text": spec.get("text", ""), "fields": fields, "show": list(spec.get("show", [])),
             "play": spec.get("play", ""), "about": list(spec.get("about", [])), "then": spec["then"]}
 
@@ -161,6 +192,99 @@ def shown_file(game_dir, name):
         return None
 
 
+# ---------------------------------------------------------------- the person's own pages
+
+_COMMENT = re.compile(r"<!--.*?-->", re.S)
+_HEADING = re.compile(r"(?:^|(?<=\r))\ufeff? {0,3}(#{1,6})(?:[ \t]+([^\r\n]*?))?[ \t]*(?=[\r\n]|\Z)", re.M)
+_FRAME = r"(?=#|(?:-+|=+)\s*\Z)"  # how a line begins that makes a heading, of itself or of the line above it
+
+
+def _without_comments(text):
+    """The text with blanks in the place of its comments, so that everything else stays where it is."""
+    return _COMMENT.sub(lambda c: re.sub(r"[^\r\n]", " ", c.group()), text)
+
+
+def _headings(text):
+    """[(its words, where the line begins, where it ends, its level)] of a page."""
+    return [((m[2] or "").strip(), m.start(), m.end(), len(m[1])) for m in _HEADING.finditer(_without_comments(text))]
+
+
+def _under(text, heading):
+    """(from, to) of what stands under a heading, up to the next one of the same or a higher level. Raises Refused."""
+    found = _headings(text)
+    here = [i for i, h in enumerate(found) if h[0] == heading and h[3] > 1]  # under the title stands the whole page
+    if len(here) != 1:
+        raise Refused("the heading %r is there %d times. There are: %s" % (heading, len(here), ", ".join(h[0] for h in found if h[3] > 1) or "none"))
+    _, _, begins, level = found[here[0]]
+    return begins, next((h[1] for h in found[here[0] + 1:] if h[3] <= level), len(text))
+
+
+def _stands(part):
+    """What the person has written under a heading, "" while there is only what the template says about it."""
+    return re.sub(r"\A(?:<!--.*?-->\s*)+", "", re.sub(r"\r\n?", "\n", part).strip(), flags=re.S)
+
+
+def _as_said(stands):
+    """What _as_written made of the person's words, turned back into them."""
+    lines = [re.sub(r"\A([ \t]*)\\" + _FRAME, r"\1", line) for line in stands.splitlines(keepends=True)]
+    return "".join(lines).replace("<\\!--", "<!--")
+
+
+def _as_written(words, stood):
+    """The person's words as they may stand on a page: a sign before what would begin a heading or a comment, and nobody who
+    reads the page sees it. What stood under the heading already stays as it was."""
+    there = {line.strip() for line in _without_comments(stood).splitlines()}
+    words = re.sub(r"<!--(?:.*?-->)?", lambda c: c.group() if c.group() != "<!--" and c.group() in stood else "<\\!--" + c.group()[4:],
+                   re.sub(r"\r\n?", "\n", words).strip(), flags=re.S)
+    return "".join(line if line.strip() in there else re.sub(r"\A([ \t]*)" + _FRAME, r"\1\\", line) for line in words.splitlines(keepends=True))
+
+
+def _put(text, heading, words):
+    """The page with the words under the heading, and every other sign as it was."""
+    begins, ends = _under(text, heading)
+    part, eol = text[begins:ends], "\r\n" if "\r\n" in text else "\n"
+    old, new = part.strip(), _as_written(words, _stands(part)).replace("\n", eol)
+    if old:
+        at = part.index(old)
+        part = part[:at] + new + part[at + len(old):]
+    else:
+        part = eol + new + eol + (eol if ends < len(text) else "")
+    return text[:begins] + part + text[ends:]
+
+
+def _page(game_dir, name):
+    """(the file, its text) of one of the person's own pages, its line ends as they are. Raises Refused."""
+    file = shown_file(game_dir, name)
+    if file is None:
+        raise Refused("%s is not there" % name)
+    try:
+        return file, file.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        raise Refused("%s is not saved as UTF-8, so nothing can be put into it without harm" % name) from None
+
+
+def _with_now(spec, game_dir):
+    """The whole spec with what stands under the heading of each field that has one. Raises Refused."""
+    taken = []
+    for f in spec["fields"]:
+        f["now"] = ""
+        if not f["into"]:
+            continue
+        name, heading = INTO.fullmatch(f["into"]).groups()
+        if game_dir is None:
+            raise Refused("field %r: 'into' needs the game whose page it is (--project-dir)" % f["id"])
+        try:
+            text = _page(game_dir, name)[1]
+            begins, ends = _under(text, heading)
+        except Refused as e:
+            raise Refused("field %r: 'into' names %s, and %s" % (f["id"], f["into"], e)) from None
+        if any(name == other and begins <= to and since <= ends for other, since, to in taken):
+            raise Refused("field %r: another field goes to the same place in %s" % (f["id"], name))
+        taken.append((name, begins, ends))
+        f["now"] = _as_said(_stands(text[begins:ends]))
+    return spec
+
+
 # ---------------------------------------------------------------- reading
 
 def read(events):
@@ -168,10 +292,13 @@ def read(events):
 
     A question: id, project, state, title, text, fields, show, play, about, then, asked (its time), answers ({} while it is open),
     answered, outcome, closed (times, "" while it is not), and seen: the fingerprint of what the person reads, which their answer
-    brings back. An event that is no question, or whose question nobody asked, is passed over.
+    brings back. An event that is no question, or whose question nobody asked, is passed over. When a game is made again
+    under a name that was in use, nothing that was asked about the old one counts.
     """
     found = {}
     for e in events:
+        if e.get("type") == "project.created":
+            found = {qid: q for qid, q in found.items() if q["project"] == "studio" or q["project"] != e.get("project")}
         if e.get("type") not in KINDS:
             continue
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
@@ -182,16 +309,15 @@ def read(events):
             spec = {k: data[k] for k in ("title", "text", "fields", "show", "play", "about", "then") if k in data}
             if qid not in found and not problems_of(spec):
                 spec = _whole(spec)
-                found[qid] = dict(spec, id=qid, project=e.get("project") or "studio", state=OPEN, asked=e.get("ts") or "", answers={}, answered="",
-                                  outcome="", closed="", seen=records.fingerprint([qid, spec]))
+                found[qid] = dict(spec, id=qid, project=text_of(e.get("project")) or "studio", state=OPEN, asked=text_of(e.get("ts")), answers={},
+                                  answered="", outcome="", closed="", seen=records.fingerprint([qid, spec]))
         elif qid not in found:
             continue
         elif e["type"] == "question.answered":
             if e.get("actor") == "human" and found[qid]["state"] == OPEN and not answer_problems(found[qid], data.get("answers")):
-                found[qid].update(state=ANSWERED, answers=data["answers"], answered=e.get("ts") or "")
+                found[qid].update(state=ANSWERED, answers=_whole_answers(found[qid], data["answers"]), answered=text_of(e.get("ts")))
         elif found[qid]["state"] != CLOSED:
-            said = data.get("outcome")
-            found[qid].update(state=CLOSED, outcome=said if isinstance(said, str) else "", closed=e.get("ts") or "")
+            found[qid].update(state=CLOSED, outcome=text_of(data.get("outcome")), closed=text_of(e.get("ts")))
     return found
 
 
@@ -200,36 +326,49 @@ def everything():
     return read(fc.read_log(tool_calls=False, quietly=True)[0])
 
 
+def _known():
+    """The same for who is about to write: raises OSError when the log cannot be read, and does not take it for an empty one."""
+    return read(fc.read_log(tool_calls=False)[0])
+
+
+def _whole_answers(question, answers):
+    """{field: {"choice", "words"}} for each field that was answered, both always there."""
+    return {f["id"]: {k: answers[f["id"]].get(k, "") for k in ("choice", "words")} for f in question["fields"] if f["id"] in answers}
+
+
 def answer_problems(question, answers):
     """What an answer lacks, in sentences for the person; [] when it answers the question."""
     if not isinstance(answers, dict):
-        return ["the answer must name what was said to each field"]
+        return [NOT_OURS]
     fields, out = {f["id"]: f for f in question["fields"]}, []
-    out += ["there is no field %r in this question" % key for key in answers if key not in fields]
+    out += [NOT_OURS] if set(answers) - set(fields) else []
     for fid, field in fields.items():
         one = answers.get(fid, {})
         if not isinstance(one, dict) or not all(isinstance(one.get(k, ""), str) for k in ("choice", "words")) or set(one) - {"choice", "words"}:
-            out.append("%s: an answer is a choice, words, or both" % field["label"])
+            out.append("%s: %s" % (field["label"], NOT_OURS))
             continue
         choice, words = one.get("choice", ""), one.get("words", "")
         if len(words) > MOST["words"]:
-            out.append("%s: the words are longer than %d characters" % (field["label"], MOST["words"]))
+            out.append("%s: this is %d characters long, and there is room for %d. Make it shorter" % (field["label"], len(words), MOST["words"]))
         if choice and choice not in [c["id"] for c in field["choices"]]:
-            out.append("%s: %r is none of its choices" % (field["label"], choice))
+            out.append("%s: %s" % (field["label"], NOT_OURS))
         if words.strip() and field["words"] == "no":
-            out.append("%s: it has no room for words" % field["label"])
-        try:
-            words.encode("utf-8")
-        except UnicodeEncodeError:
-            out.append("%s: there is half a character in the words, which no file can hold" % field["label"])
+            out.append("%s: only a choice is asked for here, no words" % field["label"])
+        if not is_whole(words):
+            out.append("%s: %s" % (field["label"], HALF))
         nothing = not choice and not words.strip()
         if nothing and not field["must"]:
             continue
         if field["choices"] and not choice and not (field["words"] != "no" and words.strip()):
-            out.append("%s: nothing was chosen" % field["label"])
+            out.append("%s: %s" % (field["label"], "choose one" if field["words"] == "no" else "choose one, or write something"))
         elif field["words"] == "must" and not words.strip():
-            out.append("%s: nothing was written" % field["label"])
+            out.append("%s: write a few words" % field["label"])
     return out
+
+
+def _chosen(field, one):
+    """The label of the choice in an answer to a field, "" when there is none."""
+    return next((c["label"] for c in field["choices"] if c["id"] == one.get("choice")), "")
 
 
 def in_words(question, answers=None):
@@ -237,7 +376,7 @@ def in_words(question, answers=None):
     answers, out = question["answers"] if answers is None else answers, []
     for f in question["fields"]:
         one = answers.get(f["id"], {})
-        chosen = next((c["label"] for c in f["choices"] if c["id"] == one.get("choice")), "")
+        chosen = _chosen(f, one)
         said = [t for t in (chosen, one.get("words", "").strip()) if t]
         if said:
             out.append((f["label"], ". ".join(said) if len(said) == 1 or chosen[-1:] not in ".!?" else " ".join(said)))
@@ -253,11 +392,29 @@ def _written(event):
     return event
 
 
-def _turn():
-    """Hold this while a question is looked at and something is written about it."""
+@contextlib.contextmanager
+def _turn(name="questions"):
+    """Hold this while the log is looked at and something is written about it. Raises Refused also when a file is not to be had."""
     beside = fc.log_files()[1] or fc.events_path()
-    beside.parent.mkdir(parents=True, exist_ok=True)
-    return records.locked(beside.with_name("questions"))
+    try:
+        beside.parent.mkdir(parents=True, exist_ok=True)
+        with records.locked(beside.with_name(name)):
+            yield
+    except OSError as e:
+        raise Refused("nothing was written down, for a file of the studio cannot be used right now (%s). Do the same once more" % e) from e
+
+
+def _asked(qid):
+    question = _known().get(qid) if is_question_id(qid) else None
+    if question is None:
+        raise Refused("there is no question %s" % qid)
+    return question
+
+
+def short(text):
+    """A text of any length as the summary of an event."""
+    text = records.one_line(text)
+    return text if len(text) <= 300 else text[:297] + "..."
 
 
 def ask(project, spec, game_dir=None):
@@ -268,15 +425,23 @@ def ask(project, spec, game_dir=None):
     wrong = problems_of(spec, game_dir)
     if wrong:
         raise Refused("; ".join(wrong))
-    spec = _whole(spec)
-    same = next((q["id"] for q in everything().values() if q["state"] == OPEN and q["project"] == project and q["title"] == spec["title"]
-                 and q["about"] == spec["about"]), None)
-    if same:
-        raise Refused("%s asks this already and is still open. Close it first when it is out of date" % same)
-    qid = new_id("Q", project, spec["title"])
-    _written(fc.emit("question.asked", spec["title"], project=project, actor="system" if role == "human" else role, control="C19", status="waiting",
-                     data=dict(spec, question=qid)))
-    return qid
+    if game_dir is None and spec.get("show"):
+        raise Refused("'show' needs the game whose texts they are (--project-dir)")
+    with _turn():
+        spec, known = _with_now(_whole(spec), game_dir), _known()
+        wrong = problems_of(spec)
+        if wrong:
+            raise Refused("; ".join(wrong))
+        same = next((q["id"] for q in known.values() if q["state"] == OPEN
+                     and (q["project"], q["title"], q["about"]) == (project, spec["title"], spec["about"])), None)
+        if same:
+            raise Refused("%s asks this already and is still open. Close it first when it is out of date" % same)
+        qid = new_id("Q", project, spec["title"])
+        while qid in known:
+            qid = new_id("Q", project, spec["title"])
+        _written(fc.emit("question.asked", spec["title"], project=project, actor="system" if role == "human" else role, control="C19",
+                         status="waiting", data=dict(spec, question=qid)))
+        return qid
 
 
 def answer(qid, answers, seen=None):
@@ -286,21 +451,21 @@ def answer(qid, answers, seen=None):
         fc.emit("control.blocked", "C19 human gates (P6): " + refused, actor=fc.current_role(), control="C19", status="blocked", data={"question": qid})
         raise Refused(refused)
     with _turn():
-        question = everything().get(qid)
+        question = _known().get(qid) if is_question_id(qid) else None
         if question is None:
-            raise Refused("there is no question %s" % qid)
+            raise Refused("this question is not there any more. Load the page again to see what the studio asks now")
         if question["state"] != OPEN:
-            raise Refused("this question is %s already" % question["state"])
+            why = "perhaps in another window, and that answer counts" if question["state"] == ANSWERED else "so it needs no answer any more"
+            raise Refused("this question is %s already, %s. If there is something you still want to say, tell the studio" % (question["state"], why))
         if seen is not None and seen != question["seen"]:
             raise Refused("this question says something else by now. Read it again, then answer")
         wrong = answer_problems(question, answers)
         if wrong:
             raise Refused("; ".join(wrong))
-        answers = {f["id"]: {"choice": answers[f["id"]].get("choice", ""), "words": answers[f["id"]].get("words", "")}
-                   for f in question["fields"] if f["id"] in answers}
+        answers = _whole_answers(question, answers)
         said = "; ".join("%s: %s" % one for one in in_words(question, answers)) or "nothing to say"
-        return _written(fc.emit("question.answered", "%s %s" % (question["title"], said), project=question["project"], actor="human", control="C19",
-                                data={"question": qid, "answers": answers}))
+        return _written(fc.emit("question.answered", short("%s %s" % (question["title"], said)), project=question["project"], actor="human",
+                                control="C19", data={"question": qid, "answers": answers}))
 
 
 def close(qid, outcome):
@@ -308,14 +473,60 @@ def close(qid, outcome):
     if not _is_text(outcome, MOST["outcome"]):
         raise Refused("--outcome must say in a sentence what became of it")
     with _turn():
-        question = everything().get(qid)
-        if question is None:
-            raise Refused("there is no question %s" % qid)
+        question = _asked(qid)
         if question["state"] == CLOSED:
             raise Refused("%s is closed already: %s" % (qid, question["outcome"]))
         role = fc.current_role()
         return _written(fc.emit("question.closed", outcome, project=question["project"], actor="system" if role == "human" else role, control="C19",
                                 data={"question": qid, "outcome": outcome}))
+
+
+def _home(slug):
+    """The folder of a game that studio.json lists. Raises Refused."""
+    listed = fc.load_studio_json().get("projects")
+    folder = next((p["path"] for p in (listed if isinstance(listed, list) else ())
+                   if isinstance(p, dict) and p.get("slug") == slug and isinstance(p.get("path"), str)), None)
+    if folder is None:
+        raise Refused("studio.json lists no game %r, so nobody knows where its pages are" % slug)
+    return fc.studio_root() / folder
+
+
+def write(qid):
+    """Put the answers of the fields with `into` under their headings. Returns [(the page's file, whether it changed)]. Raises Refused.
+
+    Either every page can be written, or none is touched. What the person has changed there since the question was asked stays.
+    """
+    if fc.current_role() != "human":
+        raise Refused("only the conversation puts the person's words on their own pages, and here the role %r asks" % fc.current_role())
+    with _turn():
+        question = _asked(qid)
+        if question["state"] != ANSWERED:
+            raise Refused("%s is %s. Only an answer that is still to be acted on goes onto a page" % (qid, question["state"]))
+        if not any(f["into"] for f in question["fields"]):
+            raise Refused("no field of %s goes onto one of the person's pages" % qid)
+        home, pages = _home(question["project"]), {}
+        for f in question["fields"]:
+            one = question["answers"].get(f["id"], {})
+            said = "\n\n".join(t for t in (_chosen(f, one), one.get("words", "")) if t.strip())
+            if not f["into"] or not said:
+                continue
+            name, heading = INTO.fullmatch(f["into"]).groups()
+            if name not in pages:
+                file, text = _page(home, name)
+                pages[name] = [file, text, text]
+            text = pages[name][2]
+            try:
+                begins, ends = _under(text, heading)
+            except Refused as e:
+                raise Refused("%s: %s" % (name, e)) from None
+            pages[name][2] = _put(text, heading, said)
+            if pages[name][2] != text and _as_said(_stands(text[begins:ends])) != f["now"]:
+                raise Refused("what stands in %s under %r was changed after the question was asked, and may be newer than the answer. Nothing was "
+                              "written. Close the question and ask anew: the new one shows what stands there now" % (name, heading))
+        for file, before, after in pages.values():
+            if after != before:
+                records.write_atomic(file, after.encode("utf-8"), own_temp=True)
+        return [(file, after != before) for file, before, after in pages.values()]
 
 
 # ---------------------------------------------------------------- the command
@@ -333,6 +544,8 @@ def tell(question):
             if one.get("words", "").strip():
                 lines += ["    in their own words:"] + ["    | " + line for line in one["words"].splitlines()]
     if question["state"] == ANSWERED:
+        if any(f["into"] for f in question["fields"]):
+            lines.append("First, their words onto their own pages: python tools/question.py write %s" % question["id"])
         lines.append("What to do with it: " + question["then"])
         lines.append('When that is done: python tools/question.py close %s --outcome "<what became of it, for the person>"' % question["id"])
     elif question["outcome"]:
@@ -347,6 +560,12 @@ def _json_in(path):
     return value
 
 
+def _take_away(path):
+    """The file has done its work. When it cannot be deleted now, what was written down stands all the same."""
+    with contextlib.suppress(OSError):
+        Path(path).unlink()
+
+
 def _project(game_dir):
     slug = fc.game_slug(game_dir)
     if not slug:
@@ -358,7 +577,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="What the studio asks the person on the dashboard (C19)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("ask")
-    a.add_argument("--project-dir", required=True)
+    a.add_argument("--project-dir", help="the game it is about; left out, it is about the studio")
     a.add_argument("file", help="the question as a JSON file; it is taken away once the question is asked")
     ls = sub.add_parser("list")
     ls.add_argument("--project-dir")
@@ -367,27 +586,28 @@ def main(argv=None):
     an = sub.add_parser("answer")
     an.add_argument("question")
     an.add_argument("file", help="what the person said, as a JSON file; it is taken away once it is written down")
+    sub.add_parser("write").add_argument("question")
     c = sub.add_parser("close")
     c.add_argument("question")
     c.add_argument("--outcome", required=True)
     args = ap.parse_args(argv)
     try:
         if args.cmd == "ask":
-            qid = ask(_project(args.project_dir), _json_in(args.file), args.project_dir)
-            Path(args.file).unlink(missing_ok=True)
+            qid = ask(_project(args.project_dir) if args.project_dir else "studio", _json_in(args.file), args.project_dir)
+            _take_away(args.file)
             print("%s: asked. It stands on the dashboard now." % qid)
         elif args.cmd == "answer":
             answer(args.question, _json_in(args.file))
-            Path(args.file).unlink(missing_ok=True)
+            _take_away(args.file)
             print(tell(everything()[args.question]))
+        elif args.cmd == "write":
+            print("\n".join("%s: %s" % (file, "written" if new else "holds it already") for file, new in write(args.question))
+                  or "The person left all of these fields empty, so nothing was written.")
         elif args.cmd == "close":
             close(args.question, args.outcome)
             print("%s: closed" % args.question)
         elif args.cmd == "show":
-            question = everything().get(args.question)
-            if question is None:
-                raise Refused("there is no question %s" % args.question)
-            print(tell(question))
+            print(tell(_asked(args.question)))
         else:
             only = _project(args.project_dir) if args.project_dir else None
             some = [q for q in everything().values() if (args.all or q["state"] != CLOSED) and only in (None, q["project"])]
