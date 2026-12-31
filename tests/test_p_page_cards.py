@@ -196,6 +196,13 @@ class TestCards(unittest.TestCase):
             studio.run.state = "resting"; onTime(c); say([c.textContent.includes("Claude Code"), c.querySelectorAll("code").length]); say(c.querySelectorAll("textarea")[0].value);""")
         self.assertEqual((before, after, kept), (True, [False, 0], "Nice."))
 
+    def test_the_card_of_a_request_too_has_no_line_to_copy_once_the_run_begins(self):
+        before, after = self.run_page(taken("change") + """
+            const c = new El("section"); c.append(change("frog", "R-0001")); say(c.querySelectorAll("code").length);
+            studio.run.state = "resting"; onTime(c); say([c.textContent, c.querySelectorAll("code").length]);""")
+        self.assertEqual((before, after[1]), (1, 0))
+        self.assertIn("Tell the studio", after[0])
+
     def test_without_a_run_the_card_says_who_takes_the_answer_up(self):
         self.assertEqual(self.run_page("""ask({ fields: [FIELDS[1]] }); press(draw(questionStop(studio.waiting[0])), "answer/send"); say(told);"""),
                          ["You answered. It is written down. Claude Code takes it up the next time you write something there."])
