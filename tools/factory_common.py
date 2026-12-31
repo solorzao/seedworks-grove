@@ -614,12 +614,12 @@ def guards_seen():
             "Claude run it. If Claude did run it, the studio's guards do not run in this session, %s" % start)
 
 
-def not_the_person(what, answer=None, project=None):
+def not_the_person(what, answer=None, project=None, about=None):
     """None when a decision may be recorded as the person's, else why not (P6; C12, C19, C25, C27, C28).
 
     what: the decision, as the sentence begins: "The approval of R-0001".
-    answer: the question on the dashboard in whose answer the person has said it (tools/question.py), and project the game
-    that the decision is about.
+    answer: the question on the dashboard in whose answer the person has said it (tools/question.py). It has to be answered and not
+    closed, and to be about this very thing: project is the game, and about the part of the map or the ticket.
 
     An agent never records one: `--as` or STUDIO_ROLE says that it is asking. And where Claude Code runs this program and
     the guards do not (guards_seen), nobody can tell an agent from the person, so there it is refused for everybody. In the
@@ -635,16 +635,18 @@ def not_the_person(what, answer=None, project=None):
     if unseen:
         return ("%s is for the person alone, and nobody can tell here whether the person asks or an agent: %s. Two ways are "
                 "always open to the person: the dashboard, and a terminal outside Claude Code." % (what, unseen))
-    import running  # here, and not above: it imports this file
+    if answer is not None:  # also with the person there: the log will name this question as where the word came from
+        import question  # here, and not above, as below: both import this file
+        asked, thing = question.everything().get(answer), "%s %s" % (project, about)
+        if asked and asked["state"] == question.ANSWERED and asked["project"] == project and thing in asked["about"]:
+            return None
+        return ("%s is for the person alone, and what they said on the dashboard about something else does not count for it: %s. Ask them "
+                "with tools/question.py, with \"%s\" in `about`" % (what, (
+                    "there is no question %s" % ascii(answer[:ROLE_SHOWN]) if not asked else "%s is %s" % (answer, asked["state"])
+                    if asked["state"] != question.ANSWERED else "%s is not about \"%s\"" % (answer, thing)), thing))
+    import running
     if not running.alone():
         return None
-    if answer is not None:
-        import question
-        asked = question.everything().get(answer)
-        if asked and asked["state"] == question.ANSWERED and asked["project"] == project:
-            return None
-        return ("%s is for the person alone, and %s is no question about this game that the person has answered and that is still to be "
-                "acted on" % (what, answer))
     return ("%s is for the person alone, and here the studio works by itself: nobody is there who could have said it. It waits on the "
             "dashboard. What stands on no card there goes into a question (tools/question.py). If the person has just written it into this "
             "conversation, ask them to write it once more, and record it before anything else" % what)

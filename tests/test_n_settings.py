@@ -78,6 +78,9 @@ SHELLS = ("Bash", "PowerShell")
 ASKED = hook_tests.OtherToolsBrokenTests.ASKED  # hook -> (the call it is told of, what a sound one answers)
 RECORD = "emit_event.py"  # writes down what happened, and never stops anything
 FACTS = "session_facts.py"  # tells Claude at the start where it is, later what the person has decided, and never stops anything either
+# Holds only the conversation that runs the studio, and says so on stdout, as JSON. One that cannot answer holds nobody: tests/test_p_running.py
+KEEPS = "keep_going.py"
+ASKED = dict(ASKED, **{KEEPS: (("Stop", "", {}), (0, ""))})
 COMMAND = re.compile(r'cd "\$\{CLAUDE_PROJECT_DIR\}"; python hooks/([a-z_]+\.py)(; exit 0)?')
 # These write wherever --out says, and are for somebody who looks around once.
 # The second one fetches a program, or says which one is started as Godot from then on. The third one gives GitHub the work, or mixes in
@@ -98,6 +101,11 @@ SETTINGS = json.loads((REPO / ".claude" / "settings.json").read_text(encoding="u
 def hooks_of(event):
     """[(matcher, hook), ...] for one event, in the order of the file."""
     return [(group.get("matcher"), hook) for group in SETTINGS["hooks"].get(event, []) for hook in group["hooks"]]
+
+
+def sent_to(name):
+    """The events of which this hook is told."""
+    return {event for event in SETTINGS["hooks"] if any(file_of(hook) == name for _, hook in hooks_of(event))}
 
 
 def file_of(hook):
@@ -128,14 +136,17 @@ class HookSettingsTests(unittest.TestCase):
         self.assertEqual({event: [(matcher, file_of(hook)) for matcher, hook in hooks_of(event)] for event in SETTINGS["hooks"]}, {
             "SessionStart": [(None, FACTS)], "UserPromptSubmit": [(None, FACTS)],
             "PreToolUse": [("Edit|Write|NotebookEdit", "protect_tests.py"), ("Edit|Write|NotebookEdit", "budget_guard.py"),
-                           ("Bash|PowerShell|Monitor", "shell_guard.py"), ("Bash|PowerShell|Monitor", "budget_guard.py")],
+                           ("Bash|PowerShell|Monitor", "shell_guard.py"), ("Bash|PowerShell|Monitor", "budget_guard.py"),
+                           ("AskUserQuestion|EnterPlanMode|ExitPlanMode|CronCreate|ScheduleWakeup", KEEPS)],
             "PostToolUse": [("*", RECORD)], "PostToolUseFailure": [("*", RECORD)], "PostToolBatch": [(None, RECORD)],
-            "SubagentStart": [(None, RECORD)], "SubagentStop": [(None, RECORD)], "Stop": [(None, RECORD)], "SessionEnd": [(None, RECORD)]})
+            "SubagentStart": [(None, RECORD)], "SubagentStop": [(None, RECORD)], "Stop": [(None, RECORD), (None, KEEPS)],
+            "StopFailure": [(None, KEEPS)], "PermissionRequest": [("*", KEEPS)], "Notification": [("permission_prompt", KEEPS)],
+            "SessionEnd": [(None, RECORD), (None, KEEPS)]})
 
     def test_the_record_is_told_of_every_event_that_it_knows(self):
         """Its own header names them. Of one that is missing here nobody would ever hear."""
         said = re.search(r"Registered in \.claude/settings\.json for ([\w,\s]+)\.", (REPO / "hooks" / RECORD).read_text(encoding="utf-8"))
-        self.assertEqual(set(re.findall(r"[A-Z]\w+", said.group(1))), set(SETTINGS["hooks"]) - {"PreToolUse", "SessionStart", "UserPromptSubmit"})
+        self.assertEqual(set(re.findall(r"[A-Z]\w+", said.group(1))), sent_to(RECORD))
 
     def test_every_command_names_a_hook_that_exists_and_every_hook_is_started(self):
         started = {file_of(hook) for event in SETTINGS["hooks"] for _, hook in hooks_of(event)}
@@ -144,6 +155,8 @@ class HookSettingsTests(unittest.TestCase):
 
     def test_a_guard_that_cannot_answer_is_a_no(self):
         for matcher, hook in hooks_of("PreToolUse"):
+            if file_of(hook) == KEEPS:
+                continue
             with self.subTest(matcher=matcher, hook=file_of(hook)):
                 self.assertEqual({key: value for key, value in hook.items() if key not in ("command", "timeout")},
                                  {"type": "command", "onFailure": "block"})
@@ -153,7 +166,7 @@ class HookSettingsTests(unittest.TestCase):
     def test_the_record_never_stops_anything(self):
         for event in SETTINGS["hooks"]:
             for _, hook in hooks_of(event):
-                if event != "PreToolUse":
+                if event != "PreToolUse" or file_of(hook) == KEEPS:
                     with self.subTest(event=event):
                         self.assertEqual(set(hook), {"type", "command", "timeout"})
                         self.assertTrue(hook["command"].endswith("; exit 0"))
@@ -325,7 +338,8 @@ class AllowListTests(unittest.TestCase):
                         "python tools/ticket.py --as builder/T-0001 move --project-dir games/pong T-0001 review",  # as hooks/shell_guard.py writes it
                         "python tools/worktree.py save --project-dir games/pong T-0001 -m \"The ball is faster\n\nas asked\"",
                         "python tools/worktree.py remove --project-dir games/pong T-0001",  # it refuses while something would be lost
-                        "python tools/godot_run.py play games/pong", "python dashboard/server.py --port 8788",
+                        "python tools/godot_run.py play games/pong", "python tools/running.py begin", "python tools/whats_next.py --bell",
+                        "python tools/question.py ask --project-dir games/pong drafts/q.json", "python tools/wish.py list", "python dashboard/server.py --port 8788",
                         "python -m unittest discover -s tests", "python tests/side_by_side.py --only test_a_tickets",
                         "dotnet build Game.csproj", "dotnet run --project SimTests -- --smoke --ticks=600", "git ls-tree HEAD games",
                         "git add log/events.jsonl games/pong/tickets", "git commit -m \"Pong: the concept is approved\" -- log/events.jsonl"):
@@ -434,19 +448,18 @@ class CommandTests(Base):
         for shell in shells():
             for name in self.commands:
                 with self.subTest(shell=shell[0], hook=name, missing="python"):
-                    self.assertEqual(self.run_command(shell, name, nothing)[0] == 0, name in (RECORD, FACTS))
+                    self.assertEqual(self.run_command(shell, name, nothing)[0] == 0, name in (RECORD, FACTS, KEEPS))
                 (self.homes[shell[0]] / "hooks" / name).unlink(missing_ok=True)
                 with self.subTest(shell=shell[0], hook=name, missing="the hook"):
-                    self.assertEqual(self.run_command(shell, name, self.python)[0], 0 if name in (RECORD, FACTS) else 2)
+                    self.assertEqual(self.run_command(shell, name, self.python)[0], 0 if name in (RECORD, FACTS, KEEPS) else 2)
 
     def test_every_event_that_is_sent_to_the_record_lands_there(self):
-        for event in SETTINGS["hooks"]:
-            if event not in ("PreToolUse", "SessionStart", "UserPromptSubmit"):
-                with self.subTest(event=event):
-                    before = len(self.log())
-                    call = {"tool_name": "Read", "tool_input": {}, "tool_use_id": "toolu_" + event}
-                    self.hook(RECORD, dict(call, hook_event_name=event, tool_calls=[call], cwd=str(self.game), session_id="s1"))
-                    self.assertEqual(len(self.log()), before + 1)
+        for event in sorted(sent_to(RECORD)):
+            with self.subTest(event=event):
+                before = len(self.log())
+                call = {"tool_name": "Read", "tool_input": {}, "tool_use_id": "toolu_" + event}
+                self.hook(RECORD, dict(call, hook_event_name=event, tool_calls=[call], cwd=str(self.game), session_id="s1"))
+                self.assertEqual(len(self.log()), before + 1)
 
 
 if __name__ == "__main__":

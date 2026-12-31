@@ -12,7 +12,7 @@ P6 humans decide.
                             [--request-ref R-0001] [--kind code|sim-test|godot-test|playtest]
                             [--part core-loop]
   python tools/ticket.py move --project-dir <game> T-0001 <stage>
-  python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up
+  python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up [--answer <Q-id>]
   python tools/ticket.py list [--project-dir <game>]
 
 <game> is the folder of the game itself, the one that holds game.json. Anything else is refused, also
@@ -30,7 +30,8 @@ without the studio's guards nobody can tell who asks, so there nobody moves one 
 `--given-up` is for a ticket that the person does not want any more. It goes to `blocked`, and its front
 matter says `given_up: yes`: nobody takes it up, and it does not hold its part of the map open (C28). The
 file stays, for the request that it was made for needs it (C25). Only the person gives a ticket up (P6;
-factory_common.not_the_person). Whoever moves it on later, or to `blocked` without that word, takes that
+factory_common.not_the_person). A studio that works by itself names with `--answer` the question on the dashboard in whose
+answer they said so, and the event names it too. Whoever moves it on later, or to `blocked` without that word, takes that
 back, and the line says `no`. The ticket of an experiment is given up with the experiment
 (tools/experiment.py abandon).
 
@@ -545,11 +546,12 @@ def _c12_problem(tid, stage):
                 UNGUARDED % unguarded.rstrip(".") if unguarded else ""))
 
 
-def move_ticket(project_dir, tid, stage, reason=None, give_up=False):
+def move_ticket(project_dir, tid, stage, reason=None, give_up=False, answer=None):
     """Return 0 on success, 1 on refusal/error. A refusal changes nothing.
 
     reason, when given, is recorded in the ticket.moved event: tools/request.py gives one
-    when it blocks the tickets of a superseded request. give_up: the person does not want the ticket any more.
+    when it blocks the tickets of a superseded request. give_up: the person does not want the ticket any more. answer: the
+    question on the dashboard in whose answer they said so.
     """
     if not records.is_ticket_id(tid):  # the id names a file: nothing else may reach the file system
         sys.stderr.write("%r is not a ticket id. Use the form T-0001.\n" % (tid,))
@@ -561,9 +563,9 @@ def move_ticket(project_dir, tid, stage, reason=None, give_up=False):
     if wrong:
         sys.stderr.write("STOP %s was not moved: %s\n" % (tid, wrong))
         return 1
-    kept = fc.not_the_person("Giving up %s" % tid) if give_up else None
-    wrong = ("C12 worktree isolation (P6): %s A ticket is given up in the conversation or in such a terminal; the dashboard only "
-             "shows it." % kept if kept else _c12_problem(tid, stage))
+    kept = fc.not_the_person("Giving up %s" % tid, answer, slug_of(project_dir), tid) if give_up else None
+    wrong = ("C12 worktree isolation (P6): %s A ticket is given up in the conversation, in a terminal of the person's own, or with "
+             "--answer Q-... when they have answered a question about it on the dashboard." % kept if kept else _c12_problem(tid, stage))
     if wrong:
         fc.emit("control.blocked", wrong, project=slug_of(project_dir), actor=fc.current_role(), ticket=tid,
                 control="C12", status="blocked", data={"to": stage})
@@ -574,6 +576,9 @@ def move_ticket(project_dir, tid, stage, reason=None, give_up=False):
                          "python tools/ticket.py move --project-dir %s %s blocked --given-up\n" % (
                              tid, fc.typed(Path(project_dir).resolve()), tid))
         return 1
+    if answer is not None and not give_up:
+        sys.stderr.write("%s was not moved: --answer goes with --given-up and with nothing else.\n" % tid)
+        return 1
     path = Path(project_dir) / "tickets" / (tid + ".md")
     if not path.is_file():
         sys.stderr.write("No such ticket: %s\nThis shows the tickets there are:  python tools/ticket.py list --project-dir "
@@ -581,13 +586,13 @@ def move_ticket(project_dir, tid, stage, reason=None, give_up=False):
         return 1
     try:
         with records.locked(path):  # another command may be moving it too: then one of the two sees what the other did
-            return _move(project_dir, path, tid, stage, reason, give_up)
+            return _move(project_dir, path, tid, stage, reason, give_up, answer)
     except records.Busy as e:
         sys.stderr.write("%s was not moved: %s\n" % (tid, e))
         return 1
 
 
-def _move(project_dir, path, tid, stage, reason, give_up):
+def _move(project_dir, path, tid, stage, reason, give_up, answer):
     """The move itself, for move_ticket, which holds the ticket's lock."""
     try:
         text = records._past_a_meeting(path.read_bytes).decode("utf-8-sig")  # with its own line ends: nothing else changes
@@ -635,6 +640,8 @@ def _move(project_dir, path, tid, stage, reason, give_up):
         data["reason"] = reason
     if give_up:
         data["given_up"] = True
+    if answer:
+        data["answer"] = answer
     said = "%s: %s -> %s%s" % (tid, old, stage, " (given up)" if give_up else " (not given up any more)" if was_given_up else "")
     _say_when_unlogged(fc.emit("ticket.moved", said, project=slug, actor=fc.current_role(), ticket=tid, data=data), tid, "moved")
     print(said)
@@ -699,6 +706,7 @@ def main(argv=None):
     m.add_argument("ticket")
     m.add_argument("stage")
     m.add_argument("--given-up", action="store_true", help="the person does not want it any more; only with the stage blocked")
+    m.add_argument("--answer", metavar="Q-ID", help="with --given-up: the question on the dashboard in whose answer the person has said so")
     ls = sub.add_parser("list")
     ls.add_argument("--project-dir", default=".")
     a = ap.parse_args(argv)
@@ -715,7 +723,7 @@ def main(argv=None):
             raise SystemExit("STOP the ticket was not created: %s" % e)
         return 0
     if a.cmd == "move":
-        return move_ticket(a.project_dir, a.ticket, a.stage, give_up=a.given_up)
+        return move_ticket(a.project_dir, a.ticket, a.stage, give_up=a.given_up, answer=a.answer)
     list_tickets(a.project_dir)
     return 0
 

@@ -5,7 +5,7 @@ Principles: P6 (the person decides), P3 (enforce, don't ask).
 
   python tools/running.py begin                 this conversation runs the studio from now on
   python tools/running.py state                 how it stands
-  python tools/running.py end [--why "..."]     it does not any more
+  python tools/running.py end [--why "..."]     it does not any more. In a terminal of the person's own it ends the run of any conversation
   python tools/running.py pause | go-on         begin nothing new / go on: the person's, and on the dashboard a button
 
 One conversation of Claude Code runs the studio (the skill run-studio). It does what tools/whats_next.py names, puts every
@@ -18,7 +18,9 @@ background that ends as soon as there is something new to do.
   state      working, resting, asking (Claude Code shows a question in its own window), failed (its last turn ended with an
              error), ended
   at         when that was so last. A bell that waits renews it every few seconds
-  here       the person has just written into this conversation themselves (hooks/session_facts.py)
+  here       the person has just written into this conversation themselves (hooks/session_facts.py). This counts after the end
+             of the run as well: until they write there, nobody is there who could decide anything
+  before     the conversations that ran the studio earlier, and into which the person has not written since
   why        what it asks, or why it failed or ended
   helpers    how many agents and programs it had left at work when it rested last (hooks/keep_going.py)
   left       what it could have gone on with when it rested last (the keys of whats_next.py)
@@ -61,16 +63,16 @@ def session():
 
 
 def read():
-    """What run.json says, {} when there is none that can be read. Never raises."""
+    """What run.json says, {} when there is none that can be read. Never raises. A computer that lost its power can leave an empty one."""
     try:
         value = records.read_json(run_file())[0]
     except Exception:  # noqa: BLE001  (a hook asks too, and must not end over it)
         value = None
-    return value if isinstance(value, dict) and isinstance(value.get("session"), str) else {}
+    return value if isinstance(value, dict) and isinstance(value.get("session"), str) and value["session"] else {}
 
 
 def age(ts):
-    """Seconds since a time of the log's form; endless when it is none."""
+    """Seconds since a time of the log's form; endless when it is none, and below 0 when the clock was set back since."""
     try:
         then = datetime.datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=datetime.timezone.utc)
     except (TypeError, ValueError):
@@ -78,20 +80,42 @@ def age(ts):
     return (datetime.datetime.now(datetime.timezone.utc) - then).total_seconds()
 
 
+def _change(how):
+    """Write what how(what run.json says) gives, and return it; {} when it gives nothing, and then nothing is written. Raises OSError."""
+    file = run_file()
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with records.locked(file):
+        now = how(read())
+        if now:
+            records.write_atomic(file, (json.dumps(now, indent=1, ensure_ascii=False) + "\n").encode("utf-8", "backslashreplace"), own_temp=True)
+        return now or {}
+
+
 def note(only=None, **changes):
     """Change what run.json says. only: the conversation whose run it has to be; for another one nothing is written.
 
     Returns what it says then, {} when nothing was written. Raises OSError when it cannot be written.
     """
-    file = run_file()
-    file.parent.mkdir(parents=True, exist_ok=True)
-    with records.locked(file):
-        now = read()
-        if only is not None and now.get("session") != only:
-            return {}
-        now.update(changes)
-        records.write_atomic(file, (json.dumps(now, indent=1, ensure_ascii=False) + "\n").encode("utf-8"), own_temp=True)
-        return now
+    return _change(lambda run: None if only is not None and run.get("session") != only else dict(run, **changes))
+
+
+def _before(run):
+    return [s for s in run["before"] if isinstance(s, str)] if isinstance(run.get("before"), list) else []
+
+
+def prompted(who, typed):
+    """A message has come into the conversation `who`. typed: the person wrote it themselves. Raises OSError."""
+    run = read()
+    if not run and typed and who:  # one that nobody can read holds every conversation (alone), until the person is there
+        run_file().unlink(missing_ok=True)
+
+    def how(run):
+        if who and run.get("session") == who:
+            on = {} if run.get("state") == ENDED else {"state": WORKING, "at": fc._now(), "nudged": 0, "why": ""}
+            return dict(run, here=typed, **on)
+        return dict(run, before=[s for s in _before(run) if s != who])
+    if who and run and (run["session"] == who or typed and who in _before(run)):
+        _change(how)
 
 
 def mine(run=None, who=None):
@@ -100,23 +124,33 @@ def mine(run=None, who=None):
     return bool(who) and run.get("session") == who and run.get("state") != ENDED
 
 
-def alone():
+def alone(who=None):
     """True where a command comes from a studio that works by itself: from the conversation that runs it, or from one of its agents,
-    and the person has not just written into it. Nobody is there then who could have decided anything."""
-    run = read()
-    return mine(run) and not run.get("here")
+    and the person has not just written into it. Nobody is there then who could have decided anything. The end of the run
+    changes nothing about that, nor does another conversation that runs the studio now: else either would open the door."""
+    run, who = read(), who or session()
+    if not who:
+        return False
+    if not run:
+        return os.path.lexists(run_file())  # it is there, and nobody can tell whose run it is
+    return who in _before(run) or run["session"] == who and run.get("here") is not True
 
 
 def heard(run=None):
-    """The last sign of the conversation that runs the studio: its own note, its bell's, or the mark that the guards leave
-    before every shell command of it and of its agents (factory_common.note_guards)."""
+    """The last sign of the conversation that runs the studio: its own note, and at work the mark that the guards leave before
+    every shell command of it and of its agents (factory_common.note_guards), else its bell's. At work the bell's is none: it goes on
+    waiting beside a turn that was cut off. One from the future is none either: the clock was wrong then, and it would hold for hours."""
     run = read() if run is None else run
-    bell = run.get("bell") if isinstance(run.get("bell"), dict) else {}
-    try:
-        mark = datetime.datetime.fromtimestamp(fc._mark(run.get("session")).stat().st_mtime, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    except (OSError, AttributeError, ValueError, OverflowError):
-        mark = ""
-    return max(str(run.get("at") or ""), str(bell.get("at") or ""), mark if run.get("state") in (WORKING, ASKING) else "")
+    signs = [run.get("at")]
+    if run.get("state") in (WORKING, ASKING):
+        try:
+            mark = fc._mark(run.get("session")).stat().st_mtime
+            signs.append(datetime.datetime.fromtimestamp(mark, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
+        except (OSError, AttributeError, ValueError, OverflowError):
+            pass
+    elif isinstance(run.get("bell"), dict):
+        signs.append(run["bell"].get("at"))
+    return min((sign for sign in signs if -SIGN < age(sign) < float("inf")), key=age, default="")
 
 
 def status():
@@ -131,11 +165,14 @@ def status():
     state, at = run.get("state") if run else "none", heard(run)
     if state == ASKING and at > str(run.get("at") or ""):  # the guards have seen a command since: it was answered
         state = WORKING
+    why = run.get("why") if state in (ASKING, FAILED, ENDED) else ""
     if state == RESTING and age(at) > SIGN or state == WORKING and age(at) > SILENT:
         state = "silent"
     rung = run.get("rung") if isinstance(run.get("rung"), dict) else {}
-    return {"state": state if state in ("none", WORKING, RESTING, ASKING, FAILED, ENDED, "silent") else "none", "since": str(run.get("since") or ""), "at": at,
-            "why": str(run.get("why") or ""), "paused": paused(), "stuck": rung.get("times", 0) >= MOST_RINGS if isinstance(rung.get("times", 0), int) else False}
+    known = state in (WORKING, RESTING, ASKING, FAILED, ENDED, "silent")
+    return {"state": state if known else "none", "since": str(run.get("since") or ""), "at": at,
+            "why": str(why or ""), "paused": paused(),
+            "stuck": isinstance(rung.get("times"), int) and rung["times"] >= MOST_RINGS}
 
 
 def paused():
@@ -153,7 +190,7 @@ def pause():
 
 
 def go_on():
-    (home() / "paused").unlink(missing_ok=True)
+    records._past_a_meeting(lambda: (home() / "paused").unlink(missing_ok=True))  # Windows refuses it while the page reads it
 
 
 def begin():
@@ -165,13 +202,41 @@ def begin():
     unseen = fc.guards_seen()
     if unseen:
         return "the studio can work by itself only where its guards run: %s" % unseen
-    run = read()
-    if run and not mine(run) and run.get("state") != ENDED and age(heard()) < (SIGN if run.get("state") == RESTING else SILENT):
-        return ("another conversation of Claude Code runs the studio already; its last sign was at %s UTC. Two at once are in each other's way. "
-                "End that one, or wait until it has given no sign for half an hour" % heard()[11:16])
-    now = fc._now()
-    note(session=session(), since=now, at=now, state=WORKING, here=False, why="", helpers=0, left=[], bell={}, rung={}, nudged=0)
-    return None
+    who, busy = session(), []
+
+    def how(run):
+        if run and not mine(run) and run.get("state") != ENDED and age(heard(run)) < (SIGN if run.get("state") == RESTING else SILENT):
+            busy.append(heard(run))
+            return None
+        now, before = fc._now(), _before(run)
+        if run and run["session"] != who and run.get("here") is not True:
+            before.append(run["session"])
+        again = mine(run)  # typed once more: its bell goes on waiting
+        return {"session": who, "since": run["since"] if again and run.get("since") else now, "at": now, "state": WORKING, "here": False,
+                "before": [s for s in dict.fromkeys(before) if s != who][-20:], "why": "", "helpers": 0, "left": [],
+                "bell": run.get("bell") or {} if again else {}, "rung": {}, "nudged": 0}
+    try:
+        _change(how)  # looked at and written in one: of two that begin at once, one hears of the other
+    except OSError as e:
+        return "nothing was written down: %s" % e
+    return busy and ("another conversation of Claude Code runs the studio already; its last sign was at %s UTC. Two at once are in each other's way. "
+                     "End that one, or type this in a terminal of your own when it is gone: python tools/running.py end"
+                     % busy[0][11:16]) or None
+
+
+def end(why=""):
+    """The studio does not work by itself any more. Returns why not, or None."""
+    if fc.current_role() != "human":
+        return "the conversation ends the run, and none of its agents does"
+    unseen = None if session() else fc.guards_seen()
+    if unseen:
+        return "nobody can tell here whether the person asks: %s" % unseen
+    try:
+        if _change(lambda run: dict(run, state=ENDED, at=fc._now(), why=why) if run and session() in ("", run["session"]) else None):
+            return None
+    except OSError as e:
+        return "nothing was written down: %s" % e
+    return "%s, so there is nothing to end" % ("this conversation does not run the studio" if session() else "nothing runs the studio")
 
 
 def main(argv=None):
@@ -181,17 +246,13 @@ def main(argv=None):
         sub.add_parser(name)
     sub.add_parser("end").add_argument("--why", default="")
     args = ap.parse_args(argv)
-    if args.cmd == "begin":
-        why = begin()
+    if args.cmd in ("begin", "end"):
+        why = begin() if args.cmd == "begin" else end(args.why)
         if why:
             print("STOP %s." % why.rstrip("."), file=sys.stderr)
             return 1
-        print("This conversation runs the studio now. What there is to do: python tools/whats_next.py")
-    elif args.cmd == "end":
-        if not note(only=session(), state=ENDED, at=fc._now(), why=args.why):
-            print("STOP this conversation does not run the studio, so there is nothing to end.", file=sys.stderr)
-            return 1
-        print("The studio does not work by itself any more.")
+        print("This conversation runs the studio now. What there is to do: python tools/whats_next.py" if args.cmd == "begin"
+              else "The studio does not work by itself any more.")
     elif args.cmd in ("pause", "go-on"):
         refused = fc.not_the_person("To hold the studio" if args.cmd == "pause" else "To let the studio go on")
         if refused:
@@ -201,7 +262,8 @@ def main(argv=None):
         print("The studio begins nothing new until you let it go on." if args.cmd == "pause" else "The studio goes on.")
     else:
         run = read()
-        print(json.dumps(dict(run, paused=paused(), mine=mine(run)), indent=1, ensure_ascii=False) if run else "The studio does not work by itself on this computer.")
+        print(json.dumps(dict(run, paused=paused(), mine=mine(run)), indent=1, ensure_ascii=False) if run
+              else "The studio does not work by itself on this computer.")
     return 0
 
 
