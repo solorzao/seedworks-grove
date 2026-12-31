@@ -1,4 +1,5 @@
-"""Tests for dashboard/server.py (C16, C19). Temp dirs only."""
+"""Tests for dashboard/server.py (C16, C19, C27): what it answers, and every way in which the person tells the studio something.
+Temp dirs only, no Godot and no browser: both are played by a few lines of Python."""
 import contextlib
 import http.client
 import io
@@ -7,16 +8,27 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import unittest.mock
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "dashboard"))
+sys.path.insert(0, str(ROOT / "tests"))
+from test_m_dashboard import RouteBase  # noqa: E402
 import factory_common  # noqa: E402
+import godot_run  # noqa: E402
+import question  # noqa: E402
+import records  # noqa: E402
+import running  # noqa: E402
 import studio_events as se  # noqa: E402
 import server  # noqa: E402
+import studio_view  # noqa: E402
+import whats_next  # noqa: E402
+import wish  # noqa: E402
 
 
 class ServerCase(unittest.TestCase):
@@ -226,6 +238,358 @@ class TestStartedByAnAgent(unittest.TestCase):
                 server.main([])
                 self.assertIsNone(factory_common.not_the_person("The approval"))
             self.assertEqual("Only this computer in the cloud can open that address: show the person a picture" in said.getvalue(), bool(cloud))
+
+
+class TellBase(RouteBase):
+    NOTHING = "0" * 64
+
+    def tell(self, route, body, **headers):
+        status, _, raw = self.ask("POST", "/api/" + route, body, headers)
+        return status, json.loads(raw)
+
+    def studio(self):
+        return json.loads(self.ask("GET", "/api/studio")[2])
+
+    def until(self, true, what):
+        ends = time.monotonic() + 10
+        while not true():
+            self.assertLess(time.monotonic(), ends, what)
+            time.sleep(0.01)
+
+    def tools(self, **scripts):
+        """Other tools in the place of the studio's: a name, and what the program does."""
+        folder = self.tmp / "tools"
+        folder.mkdir(exist_ok=True)
+        for name, text in scripts.items():
+            (folder / (name + ".py")).write_text("import sys, time, pathlib\nhere = pathlib.Path(__file__).parent\n" + text, encoding="utf-8")
+        patched = mock.patch.object(server, "TOOLS", folder)
+        patched.start()
+        self.addCleanup(patched.stop)
+        return folder
+
+
+class TestEveryRoute(TellBase):
+    GOOD = {"answer": {"question": "Q-000000", "answers": {}, "seen": TellBase.NOTHING}, "wish": {"project": "demo", "text": "Faster frogs"},
+            "experiment": {"project": "demo", "experiment": "E-0001", "decision": "decide", "choice": "a", "reason": "r",
+                           "seen": TellBase.NOTHING},
+            "run": {"do": "pause"}, "play": {"project": "demo", "variant": ""}}
+
+    def test_no_other_page_and_no_other_name_of_this_computer_gets_in(self):
+        with mock.patch.object(server, "_start", side_effect=AssertionError("a tool was started")):
+            for route, body in self.GOOD.items():
+                for headers in ({"Origin": "http://evil.example"}, {"Origin": "http://localhost:3000"}, {"Origin": "null"}, {"Host": "evil.example"}):
+                    self.assertEqual(self.tell(route, body, **headers)[0], 403, (route, headers))
+                for raw in (b"{", b"[]", b"", b" " * (server.MAX_BODY + 1)):
+                    self.assertEqual(self.tell(route, raw)[0], 400, route)
+        self.assertEqual((self.log(), running.paused()), ([], ""))
+
+    def test_a_body_that_does_not_fit_is_named_and_does_nothing(self):
+        wrong = {"answer": {"question": (None, 5, "Q-1", "--help"), "answers": (None, [], "yes"), "seen": (None, "", "--help", 5)},
+                 "wish": {"project": (5, None, "../x", ["demo"]), "text": (None, 5, ["a"]), "kind": (5, None, {}),
+                          "title": (5, None), "about": (5, None)},
+                 "experiment": {"project": (None, 5, "../x", "studio", "--help"), "experiment": (None, 5, "E-1", "--help", "E-0001/.."),
+                                "decision": (None, "apply", "run", ["decide"]), "choice": (None, 5, "ab", "", "--help", ["a"]),
+                                "reason": (None, 5, "", "  ", "a\0b", "\ud83d", "x" * (studio_view.MAX_NOTE + 1)), "seen": (None, "", "--help", 5)},
+                 "run": {"do": (None, "begin", "end", ["pause"])},
+                 "play": {"project": (None, 5, "../x", "studio"),
+                          "variant": (None, 5, "a", "E-0001", "E-0001/a b", "--help", "E-0001/..", ["E-0001/a"])}}
+        with mock.patch.object(server, "_start", side_effect=AssertionError("a tool was started")):
+            for route, fields in wrong.items():
+                for name, values in fields.items():
+                    for value in values:
+                        got = self.tell(route, dict(self.GOOD[route], **{name: value}))
+                        self.assertEqual(got, (400, {"error": "invalid " + name}), (route, value))
+            for route in ("wish", "experiment", "play"):
+                self.assertEqual(self.tell(route, dict(self.GOOD[route], project="other")), (404, {"error": "no such game"}))
+        self.assertEqual((self.log(), running.paused()), ([], ""))
+
+
+class TestAnswerAndWish(TellBase):
+    def asked(self):
+        qid = question.ask("demo", {"title": "Shall it be built?", "then": "Build it.", "fields": [
+            {"id": "ok", "label": "Is it right?", "choices": [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}], "words": "may"}]})
+        return qid, question.everything()[qid]["seen"]
+
+    def test_an_answer_is_the_persons_and_counts_once(self):
+        qid, seen = self.asked()
+        body = {"question": qid, "answers": {"ok": {"choice": "yes", "words": "<b>Go</b>"}}, "seen": seen}
+        self.assertEqual(self.tell("answer", body), (200, {"ok": True}))
+        self.assertEqual(question.everything()[qid]["answers"], body["answers"])
+        self.assertEqual(self.log()[-1]["actor"], "human")
+        self.assertEqual(self.tell("answer", body), (409, {"ok": False, "reason": "This question is answered already."}))
+        self.assertEqual(len(self.events_of("question.answered")), 1)
+
+    def test_an_answer_counts_only_for_the_question_as_it_was_read(self):
+        qid, seen = self.asked()
+        for body, why in (({"seen": self.NOTHING, "answers": {"ok": {"choice": "yes"}}}, "says something else by now"),
+                          ({"seen": seen, "answers": {}}, "Is it right?: nothing was chosen."),
+                          ({"seen": seen, "answers": {"ok": {"choice": "maybe"}}}, "none of its choices"),
+                          ({"seen": seen, "answers": {"ok": ["yes"]}}, "a choice, words, or both")):
+            status, got = self.tell("answer", dict(body, question=qid))
+            self.assertEqual((status, got["ok"]), (409, False))
+            self.assertIn(why, got["reason"])
+        self.assertEqual(question.everything()[qid]["state"], question.OPEN)
+        self.assertEqual(self.tell("answer", {"question": "Q-000000", "answers": {}, "seen": seen})[0], 409)
+
+    def test_an_answer_waits_for_its_turn_and_says_so_when_it_does_not_come(self):
+        qid, seen = self.asked()
+        with question._turn(), mock.patch.object(records, "LOCK_WAIT", 0.05):
+            self.assertEqual(self.tell("answer", {"question": qid, "answers": {"ok": {"choice": "yes"}}, "seen": seen})[0], 503)
+
+    def test_a_wish_is_written_down_in_the_persons_own_words(self):
+        for project, more, whose in (("", {}, "studio"), ("studio", {"kind": "new-game", "title": "Frog"}, "studio"),
+                                     ("demo", {"kind": "played", "about": "E-0001/a"}, "demo")):
+            status, got = self.tell("wish", dict(more, project=project, text="Mehr Frösche!\n<b>"))
+            self.assertEqual((status, got["ok"]), (200, True))
+            one = wish.everything()[got["wish"]]
+            self.assertEqual((one["project"], one["text"]), (whose, "Mehr Frösche!\n<b>"))
+            self.assertEqual({k: one[k] for k in more}, more)
+            self.assertEqual(self.log()[-1]["actor"], "human")
+        for wrong in ({"text": " "}, {"text": "x" * 5001}, {"kind": "order"}, {"about": "../x"}, {"title": "a\nb"}, {"text": "\ud83d"}):
+            status, got = self.tell("wish", dict({"project": "", "text": "x"}, **wrong))
+            self.assertEqual((status, got["ok"]), (409, False), wrong)
+        self.assertEqual(len(self.log()), 3)
+
+
+class TestHoldTheStudio(TellBase):
+    def test_the_person_holds_the_studio_and_lets_it_go_on(self):
+        status, got = self.tell("run", {"do": "pause"})
+        self.assertEqual((status, got), (200, {"ok": True, "paused": running.paused()}))
+        self.assertTrue(got["paused"])
+        self.assertEqual((self.tell("run", {"do": "go-on"}), running.paused()), ((200, {"ok": True, "paused": ""}), ""))
+
+
+class TestExperimentRoute(TellBase):
+    def click(self, decision, eid="E-0001", seen=None, **more):
+        if seen is None:
+            seen = records.fingerprint(json.loads((self.game / "experiments" / (eid + ".json")).read_text(encoding="utf-8")))
+        return self.tell("experiment", dict(more, project="demo", experiment=eid, decision=decision, seen=seen))
+
+    def status(self):
+        return json.loads((self.game / "experiments" / "E-0001.json").read_text(encoding="utf-8"))["status"]
+
+    def test_the_person_picks_and_gives_up_and_the_log_has_it_as_theirs(self):
+        self.experiment("E-0001", "ran", shortlist=["a"])
+        self.assertEqual(self.click("decide", choice="none", reason="--as qa; $(rm) \"as it was\"")[0], 200)
+        self.assertEqual(self.status(), "decided")
+        event = self.events_of("experiment.decided")[-1]
+        self.assertEqual((event["actor"], event["data"]["choice"], event["data"]["reason"]), ("human", "none", "--as qa; $(rm) \"as it was\""))
+        self.assertEqual(self.click("abandon", reason="No longer needed")[0], 200)
+        self.assertEqual((self.status(), self.events_of("experiment.abandoned")[-1]["actor"]), ("abandoned", "human"))
+        status, got = self.click("abandon", reason="Once more")
+        self.assertEqual((status, got["ok"]), (409, False))
+        self.assertIn("already abandoned", got["reason"])
+
+    def test_a_click_counts_only_for_the_experiment_as_it_was_shown(self):
+        self.experiment("E-0001", "draft")
+        for decision, more in (("approve", {}), ("decide", {"choice": "none", "reason": "r"}), ("abandon", {"reason": "r"})):
+            status, got = self.click(decision, seen=self.NOTHING, **more)
+            self.assertEqual((status, got["ok"]), (409, False))
+            self.assertIn("it says something else since it was read", got["reason"])
+        self.assertEqual(self.status(), "draft")
+
+    def test_each_decision_hands_the_tool_what_it_needs_and_nothing_else(self):
+        self.tools(experiment="print('|'.join(sys.argv[1:]))")
+        for decision, given in (("approve", ""), ("decide", "a|--reason=why|"), ("abandon", "--reason=why|")):
+            self.assertEqual(self.click(decision, seen=self.NOTHING, choice="a", reason="why" if given else ""), (200, {
+                "ok": True, "lines": ["%s|--project-dir|%s|E-0001|%s--expect|%s" % (decision, self.game, given, self.NOTHING)]}))
+
+    def test_a_version_that_the_game_refuses_is_a_no_and_no_breakdown(self):
+        self.tools(experiment="sys.exit('PROBLEM E-0001: variant b: too fast')")
+        self.assertEqual(self.click("approve", seen=self.NOTHING), (409, {"ok": False, "reason": (
+            "Nothing was decided. The game does not take what this experiment wants to try: variant b: too fast")}))
+
+    def test_a_tool_that_takes_long_is_never_stopped_and_the_same_click_once_more_brings_what_it_said(self):
+        folder = self.tools(experiment="""
+with open(here / "starts", "a") as f: f.write("x")
+while not (here / "go").exists(): time.sleep(0.01)
+sys.exit("STOP the game does not build")""")
+        with mock.patch.object(server, "TOOL_WAIT", 0.05):
+            for _ in range(2):  # the second one finds the first at work, and starts nothing
+                status, got = self.click("approve", seen=self.NOTHING)
+                self.assertEqual((status, got["ok"], got["reason"]), (504, False, server.STILL_ASKED))
+            self.assertEqual(self.click("abandon", seen=self.NOTHING, reason="r")[0], 503)
+        (folder / "go").touch()
+        self.assertEqual(self.click("approve", seen=self.NOTHING), (409, {"ok": False, "reason": "STOP the game does not build"}))
+        self.assertEqual((folder / "starts").read_text(), "x")
+        self.assertEqual(self.click("approve", seen=self.NOTHING)[0], 409)  # told once; after that the tool is asked again
+        self.assertEqual((folder / "starts").read_text(), "xx")
+
+
+class TestTheGamesWindow(TellBase):
+    GAME = """
+(here / "given").write_text("|".join(sys.argv[1:]))
+def until(name):
+    while not (here / name).exists(): time.sleep(0.01)
+print("Preparing the game.", flush=True)
+until("ready")
+print("Opening the window. Close it when you are done.", flush=True)
+until("close")
+print("PROBLEM: the game printed errors: <b>", file=sys.stderr)
+sys.exit(1)"""
+
+    def setUp(self):
+        super().setUp()
+        for patched in (mock.patch.object(server, "_window", None), mock.patch.object(server, "screen", return_value=True)):
+            patched.start()
+            self.addCleanup(patched.stop)
+
+    def play(self, variant=""):
+        return self.tell("play", {"project": "demo", "variant": variant})
+
+    def stands(self, state):
+        self.until(lambda: self.studio()["playing"]["state"] == state, state)
+        return self.studio()["playing"]
+
+    def bundle(self, name):
+        (self.game / "bugs" / name).mkdir(parents=True)
+        (self.game / "bugs" / name / "meta.json").write_text("{}")
+
+    def test_the_page_follows_the_window_from_the_click_to_the_end(self):
+        folder = self.tools(godot_run=self.GAME)
+        try:
+            self.follow(folder)
+        finally:
+            for name in ("ready", "close"):  # the program ends, whatever came of it
+                (folder / name).touch()
+            self.stands("closed")
+
+    def follow(self, folder):
+        self.bundle("old")
+        self.assertIsNone(self.studio()["playing"])
+        self.assertEqual(self.play(), (200, {"ok": True}))
+        now = self.stands("starting")
+        self.assertEqual({k: now[k] for k in ("project", "variant", "until", "said", "bundles")},
+                         {"project": "demo", "variant": "", "until": "", "said": [], "bundles": 0})
+        self.assertEqual(self.play(), (409, {"ok": False, "reason": server.ONE_WINDOW}))
+        (folder / "ready").touch()
+        self.stands("open")
+        self.assertEqual(self.play(), (409, {"ok": False, "reason": server.ONE_WINDOW}))
+        self.bundle("new")
+        self.assertEqual(self.studio()["playing"]["bundles"], 1)
+        (folder / "close").touch()
+        now = self.stands("closed")
+        self.assertEqual((now["said"], now["bundles"], now["since"] <= now["until"]), (["PROBLEM: the game printed errors: <b>"], 1, True))
+        self.assertEqual((folder / "given").read_text(), "play|%s" % self.game)
+        self.assertEqual(self.play()[0], 200)  # the next one may open now
+
+    def test_the_tool_still_says_the_words_that_tell_an_open_window(self):
+        tool = Path(godot_run.__file__).read_text(encoding="utf-8")
+        self.assertIn('report("%s' % server.OPENED, tool)
+        self.assertIn('report(f"The game was open for {seconds:.{0 if seconds >= 10 else 1}f} seconds.")', tool)
+
+    def test_a_game_that_does_not_start_says_why(self):
+        for script, said in (("sys.exit('PROBLEM: there is no Godot')", "PROBLEM: there is no Godot"),
+                             ("print('Opening the window.\\nThe game was open for 0.2 seconds.')\nsys.exit('PROBLEM: the game crashed')",
+                              "PROBLEM: the game crashed"),  # nobody is asked how it was
+                             ("raise ValueError('boom')", "PROBLEM: the game could not be started: ValueError: boom")):
+            self.tools(godot_run=script)
+            self.assertEqual(self.play()[0], 200)
+            self.assertEqual(self.stands("failed")["said"], [said])
+
+    def test_a_version_is_played_with_its_own_values(self):
+        asked = ["play-file", "--project-dir", str(self.game), "E-0001", "a"]
+        folder = self.tools(godot_run="(here / 'given').write_text('|'.join(sys.argv[1:]))\nprint('Opening the window.')",
+                            experiment="print(here / 'E-0001-a.json')\nassert sys.argv[1:] == %r" % asked)
+        self.assertEqual(self.play("E-0001/a")[0], 200)
+        self.assertEqual(self.stands("closed")["variant"], "E-0001/a")
+        self.assertEqual((folder / "given").read_text(), "play|%s|--tuning|%s|--variant|E-0001/a" % (self.game, folder / "E-0001-a.json"))
+
+    def test_a_version_that_nobody_may_play_yet_opens_no_window(self):
+        self.experiment("E-0001", "ran")
+        status, got = self.play("E-0001/a")
+        self.assertEqual((status, got["ok"], self.studio()["playing"]), (409, False, None))
+        self.assertIn("not on the shortlist", got["reason"])
+
+    def test_the_window_stays_when_the_server_ends(self):
+        with mock.patch.object(server.subprocess, "Popen", side_effect=OSError("no room")) as started:
+            self.assertEqual(self.play()[0], 500)
+        how = started.call_args.kwargs
+        self.assertTrue(how["creationflags"] if os.name == "nt" else how["start_new_session"])
+        self.assertIsNone(self.studio()["playing"])
+
+    def test_without_a_screen_nothing_is_opened(self):
+        with mock.patch.object(server, "screen", return_value=False), mock.patch.object(server, "_start", side_effect=AssertionError):
+            self.assertEqual(self.play(), (409, {"ok": False, "reason": server.NO_SCREEN}))
+            self.assertIs(self.studio()["screen"], False)
+        self.assertIs(self.studio()["screen"], True)
+
+
+class TestScreen(unittest.TestCase):
+    def test_the_cloud_has_no_screen_and_a_linux_only_with_a_display(self):
+        for platform, env, want in (("win32", {}, True), ("darwin", {}, True), ("linux", {}, False), ("linux", {"DISPLAY": ":0"}, True),
+                                    ("linux", {"WAYLAND_DISPLAY": "w"}, True), ("linux", {"DISPLAY": ":0", "CLAUDE_CODE_REMOTE": "true"}, False),
+                                    ("win32", {"CLAUDE_CODE_REMOTE": "true"}, False)):
+            with mock.patch.object(server.sys, "platform", platform), mock.patch.dict(os.environ, env):
+                for name in {"DISPLAY", "WAYLAND_DISPLAY", "CLAUDE_CODE_REMOTE"} - set(env):
+                    os.environ.pop(name, None)
+                self.assertIs(server.screen(), want, (platform, env))
+
+
+class TestWhatThePageGets(TellBase):
+    def test_what_comes_next_is_told_without_what_is_for_the_conversation(self):
+        item = {"key": "build demo T-0001", "kind": "build", "project": "demo", "title": "Demo", "ids": ["T-0001"], "text": "It is ready."}
+        with mock.patch.object(whats_next, "items", return_value={"now": [dict(item, how="secret")], "waits": []}):
+            self.assertEqual(self.studio()["next"], [item])
+
+    def test_a_list_that_cannot_be_made_leaves_the_page_everything_else(self):
+        with mock.patch.object(whats_next, "items", side_effect=RuntimeError("boom")):
+            got = self.studio()
+        self.assertEqual((got["next"], got["games"][0]["slug"]), ([], "demo"))
+
+    def test_the_page_can_say_that_the_server_is_older_than_the_new_tools(self):
+        self.assertLessEqual({"question.py", "wish.py", "running.py", "whats_next.py"}, {f.name for f in server.RUNS_ON})
+
+    def test_the_picture_is_that_of_a_listed_game_and_no_other_file(self):
+        look = self.game / ".studio" / "look.png"
+        self.assertEqual(self.ask("GET", "/api/picture?project=demo")[0], 404)
+        look.parent.mkdir(exist_ok=True)
+        look.write_bytes(b"\x89PNG picture")
+        status, headers, raw = self.ask("GET", "/api/picture?project=demo")
+        self.assertEqual((status, headers["Content-Type"], raw), (200, "image/png", b"\x89PNG picture"))
+        for query in ("", "?project=", "?project=other", "?project=../demo", "?project=%s" % self.game, "?project=demo%00",
+                      "?project=demo/../demo"):
+            self.assertEqual(self.ask("GET", "/api/picture" + query)[0], 404, query)
+        self.assertEqual(self.ask("GET", "/api/picture?project=demo", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+        look.unlink()
+        secret = self.tmp / "secret.png"
+        secret.write_bytes(b"secret")
+        try:
+            look.symlink_to(secret)
+        except OSError:
+            return  # Windows lets not everybody make a link
+        self.assertEqual(self.ask("GET", "/api/picture?project=demo")[0], 404)
+
+
+class TestOpen(TellBase):
+    def setUp(self):
+        super().setUp()
+        self.port = self.srv.server_address[1]
+        for patched in (mock.patch.object(server, "screen", return_value=True), mock.patch.object(server.webbrowser, "open", return_value=True)):
+            self.opened = patched.start()  # the browser is the last
+            self.addCleanup(patched.stop)
+
+    def test_the_page_opens_once_the_server_listens(self):
+        with mock.patch.object(server, "make_server") as made:
+            made.return_value.server_address = ("127.0.0.1", 8788)
+            self.call(server.main, [])
+            self.assertEqual(self.opened.call_count, 0)
+            self.call(server.main, ["--open"])
+            self.until(lambda: self.opened.called, "the browser")
+            self.opened.assert_called_once_with("http://127.0.0.1:8788/")
+
+    def test_a_dashboard_of_this_studio_that_runs_already_is_opened(self):
+        _, said, _ = self.call(server.main, ["--open", "--port", str(self.port)])
+        self.assertIn("running already, on http://127.0.0.1:%d/  It opens in your browser now." % self.port, said)
+        self.opened.assert_called_once_with("http://127.0.0.1:%d/" % self.port)
+
+    def test_another_studio_or_another_program_on_the_port_is_not_opened(self):
+        real = studio_view.build()
+        for there in (*({"studio": dict(real["studio"], **{name: "elsewhere"})} for name in ("trace", "folder")), {}, {"studio": 5}):
+            with mock.patch.object(studio_view, "build", return_value=there), self.assertRaises(SystemExit) as stop:
+                server.main(["--open", "--port", str(self.port)])
+            self.assertIn("Port %d cannot be used" % self.port, str(stop.exception))
+        self.assertFalse(self.opened.called)
 
 
 if __name__ == "__main__":

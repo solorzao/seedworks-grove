@@ -9,14 +9,14 @@ P6 humans decide (the human approves the plan and picks the winner).
 
   python tools/experiment.py new       --project-dir <game> --ask "rallies end too fast" [--request-ref R-0001]
   python tools/experiment.py check     --project-dir <game> [E-0001]
-  python tools/experiment.py approve   --project-dir <game> E-0001
+  python tools/experiment.py approve   --project-dir <game> E-0001 [--expect <fingerprint>]
   python tools/experiment.py run       --project-dir <game> E-0001
   python tools/experiment.py shortlist --project-dir <game> E-0001 a c
   python tools/experiment.py play-file --project-dir <game> E-0001 a
-  python tools/experiment.py decide    --project-dir <game> E-0001 a --reason "..."
+  python tools/experiment.py decide    --project-dir <game> E-0001 a --reason "..." [--expect <fingerprint>]
   python tools/experiment.py decide    --project-dir <game> E-0001 none --reason "..."
   python tools/experiment.py apply     --project-dir <game> E-0001
-  python tools/experiment.py abandon   --project-dir <game> E-0001 --reason "..."
+  python tools/experiment.py abandon   --project-dir <game> E-0001 --reason "..." [--expect <fingerprint>]
   python tools/experiment.py list      --project-dir <game>
 
 An experiment answers "which values are right?". Its record is experiments/E-0001.json; the
@@ -48,7 +48,9 @@ variant's (one seed, 60 steps): a set of values the game refuses is a
 `approve`, `decide` and `abandon` record what the person decided, and the tool holds to that
 before any file is touched (factory_common.not_the_person): under C27 it refuses every agent,
 and everybody in a session of Claude Code where the studio's guards do not run, because
-nobody can tell an agent from the person there.
+nobody can tell an agent from the person there. `--expect` says which version of the
+record was read (records.fingerprint): when it says something else by now, nothing is decided.
+The dashboard always sends it.
 
 `run` plays the current values and every variant over the record's fixed seeds and game
 steps (`dotnet run --project SimTests -- --measure`), averages each measure over the seeds,
@@ -412,11 +414,11 @@ def _id_problems(exp, eid):
     return [] if exp.get("id") == eid else ["'id' must match the file name %s.json" % eid]
 
 
-def _begin(project_dir, eid, what):
-    """What every command on one record starts with: the folder, who asks, the file.
+def _begin(project_dir, eid, what, expect=None):
+    """What every command on one record starts with: the folder, who asks, the file, and whether it is still what was read.
 
     Returns (path, experiment, bytes on disk), or None after saying why on stderr. what is the
-    command as the C3 refusal names it ("approve E-0001"); None for a command that only reads.
+    command as the C3 refusal names it ("approve E-0001"); None for a command that only reads. expect: the --expect above.
     """
     if not _is_game_dir(project_dir):  # first: a folder that is no game has no roles and no records
         return None
@@ -433,7 +435,17 @@ def _begin(project_dir, eid, what):
     if problem:
         _stop(problem)
         return None
+    if expect is not None and expect != _fingerprint(exp):
+        _refuse(project_dir, eid, "%s was not changed: it says something else since it was read. Read it again, then decide." % eid)
+        return None
     return path, exp, raw
+
+
+def _fingerprint(exp):
+    try:
+        return records.fingerprint(exp)
+    except (TypeError, ValueError, RecursionError):
+        return None
 
 
 def _write(path, exp, eid, not_done):
@@ -841,9 +853,9 @@ def _game_refusals(call, exp):
     return refused, None
 
 
-def approve(project_dir, eid):
+def approve(project_dir, eid, expect=None):
     """Return 0 when approved, 1 when refused. A refusal writes nothing."""
-    found = _begin(project_dir, eid, "approve %s" % (eid,))
+    found = _begin(project_dir, eid, "approve %s" % (eid,), expect)
     if found is None:
         return 1
     path, exp, _ = found
@@ -1301,13 +1313,13 @@ def _done_part_note(project_dir, tid):
         return None
 
 
-def decide(project_dir, eid, choice, reason):
+def decide(project_dir, eid, choice, reason, expect=None):
     """Record the human's pick: a shortlisted variant, or `none`. Returns 0, or 1 and nothing changed.
 
     A variant gets its apply ticket first; the decision and the ticket are written together
     or not at all.
     """
-    found = _begin(project_dir, eid, "decide %s" % (eid,))
+    found = _begin(project_dir, eid, "decide %s" % (eid,), expect)
     if found is None:
         return 1
     path, exp, raw = found
@@ -1692,7 +1704,7 @@ def _take_out(project_dir, eid, path, raw, after):
     return _change_game(project_dir, eid, path, raw, "was not abandoned", steps) is not None
 
 
-def abandon(project_dir, eid, reason):
+def abandon(project_dir, eid, reason, expect=None):
     """Give an experiment up: before it is decided, or decided and never applied. Returns 0, or 1 when refused.
 
     What was decided is kept as `abandoned_decision`, `decision` and `ticket` become null,
@@ -1700,7 +1712,7 @@ def abandon(project_dir, eid, reason):
     killed left the pick in the game, the game gets its values back first (`_take_out`). If
     the record cannot be written nothing has changed.
     """
-    found = _begin(project_dir, eid, "abandon %s" % (eid,))
+    found = _begin(project_dir, eid, "abandon %s" % (eid,), expect)
     if found is None:
         return 1
     path, exp, raw = found
@@ -1860,6 +1872,8 @@ def main(argv=None):
     b.add_argument("--project-dir", required=True)
     b.add_argument("experiment")
     b.add_argument("--reason", required=True)
+    for name in DECISIONS:
+        sub.choices[name].add_argument("--expect", help="which version of the record was read; for any other one nothing is decided")
     a = ap.parse_args(argv)
     if a.cmd == "new":
         return _open(a.project_dir, a.ask, a.request_ref)
@@ -1871,7 +1885,8 @@ def main(argv=None):
             return 1
     change = {"approve": approve, "run": run, "shortlist": shortlist, "play-file": play_file, "decide": decide, "apply": apply,
               "abandon": abandon}[a.cmd]
-    more = {"shortlist": ["variants"], "play-file": ["variant"], "decide": ["choice", "reason"], "abandon": ["reason"]}.get(a.cmd, [])
+    more = {"shortlist": ["variants"], "play-file": ["variant"], "approve": ["expect"], "decide": ["choice", "reason", "expect"],
+            "abandon": ["reason", "expect"]}.get(a.cmd, [])
     raw = None
     try:
         with _held(a.project_dir, a.experiment, a.cmd):

@@ -947,6 +947,19 @@ class OnlyThePersonTests(ToolBase):
                 self.assertIsNone(fc.note_guards("s-1"))  # as the guard does before every command
                 self.ok(cmd, "E-0001", *more)
 
+    def test_a_decision_with_expect_counts_only_for_the_record_as_it_was_read(self):
+        """The dashboard sends the version that the person had before them: an agent may have written in the record since."""
+        for cmd, more, _ in self.DECIDING:
+            self.ready_for(cmd)
+            read = records.fingerprint(self.read())
+            self.edit(question="something else")
+            for old in (read, "--", "0" * 64):
+                calls = len(self.fake.calls)
+                self.assertIn("E-0001 was not changed: it says something else since it was read. Read it again, then decide.",
+                              self.refused("C27", cmd, "E-0001", *more, "--expect=" + old))
+                self.assertEqual(len(self.fake.calls), calls)
+            self.ok(cmd, "E-0001", *more, "--expect", records.fingerprint(self.read()))
+
     def test_every_other_command_is_open_to_the_agents_and_the_log_says_whose_it_was(self):
         def as_role(role, cmd, *argv):
             with mock.patch.dict(os.environ, STUDIO_ROLE=role):
