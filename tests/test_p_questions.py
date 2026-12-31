@@ -171,7 +171,7 @@ class PagesTests(TalkBase):
 
     def test_a_question_that_was_asked_when_such_a_comment_still_was_in_the_box_takes_its_answer(self):
         self.concept.write_text("# C\n\n## Hook\nA frog.\n\n<!-- how long? -->\n", encoding="utf-8")
-        with mock.patch.object(question, "_stands", lambda part: part.strip()):  # as it was before
+        with mock.patch.object(question, "_stands", lambda part: part.replace("\r\n", "\n").strip()):  # as it was before
             qid = self.told(("hook", "docs/concept.md#Hook", "A toad.\n\n<!-- how long? -->"))
         self.assertEqual(self.field_of(qid)["now"], "A frog.\n\n<!-- how long? -->")
         self.assertEqual(question.write(qid), [(self.concept, True)])

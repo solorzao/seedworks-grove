@@ -1187,7 +1187,7 @@ class InFrontTests(unittest.TestCase):
         def window():
             made = user32.CreateWindowExW(0, "Engine", "A game", 0x10CF0000, 50, 50, 300, 200, None, None, None, None)  # a usual one that can be seen
             self.assertTrue(made)
-            self.addCleanup(user32.DestroyWindow, made)
+            self.addCleanup(lambda: (user32.DestroyWindow(made), answers))  # Windows still asks `answers` then, so it has to be there
             return made
 
         def on_top(which, want):
