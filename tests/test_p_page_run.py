@@ -73,6 +73,16 @@ class PageCase(ViewBase):
         return json.loads(done.stdout)
 
 
+class TestTheLists(PageCase):
+    def test_a_question_is_named_without_the_name_of_its_game_where_that_stands_beside_it(self):
+        told = {"type": "question.answered", "project": "demo", "actor": "human", "summary": "Demo: how fast? Slow.", "facts": {}, "ts": RUN["at"]}
+        view = self.studio({}, next=[dict(NEXT[0], text='Go on with your answer to "Demo: how fast?"')])
+        view["games"][0]["title"] = "Demo"
+        (ahead, asked, said_), = self.ask([view], "return [said(drawn('ahead')), inWords(%s), inWords(%s)];" % (json.dumps(dict(told, type="question.asked", summary="Demo: how fast?")), json.dumps(told)))
+        self.assertIn('Go on with your answer to "How fast?"', ahead)
+        self.assertEqual((asked, said_), ("How fast?", "How fast? Slow."))
+
+
 class TestTheSky(PageCase):
     SKY = "const { head, line } = standing(); return [said([head]), said([line]), said([skyDo()])];"
 

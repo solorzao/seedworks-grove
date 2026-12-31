@@ -1683,7 +1683,7 @@ function holdButton(paused) {
 }
 const holdSaid = el("div", "answer"), tellSaid = el("div", "answer"), playSaid = el("div", "answer");  // these and the boxes stay the nodes they are when what is around them is drawn anew
 const MOST_AHEAD = 3;
-section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, list: (studio.next || []).map((x) => [x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ paused, stands, what, waits, list }) => [
+section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, list: (studio.next || []).map((x) => [x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"'), studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ paused, stands, what, waits, list }) => [
   heading("ahead", "What the studio does next"),
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
     : list.length ? [stands === "asking" ? el("p", "", "When you have answered in Claude Code:") : ["failed", "silent"].includes(stands) ? el("p", "", "When it is at work again:") : null, [false, true].map((later) => {
@@ -2589,7 +2589,8 @@ function form(key, fields, waiting) {
 }
 const questionOf = (id) => (studio.questions || []).find((q) => q.id === id);
 /* The name of the game stands beside the title wherever a question is shown. So a title that begins with it says it once. */
-const titleOf = (q) => { const name = (gameOf(q.project) || { title: "" }).title + ": "; return capital(name.length > 2 && q.title.startsWith(name) ? q.title.slice(name.length) : q.title); };
+const nameless = (slug, title) => { const name = (gameOf(slug) || { title: "" }).title + ": "; return capital(name.length > 2 && title.startsWith(name) ? title.slice(name.length) : title); };
+const titleOf = (q) => nameless(q.project, q.title);
 /* What the studio wants to know. It goes on with something else meanwhile. */
 function questionStop(w) {
   const q = questionOf(w.id), text = briefLines(q.text).find((l) => l.trim() && !l.startsWith("#")) || "";
@@ -3527,6 +3528,8 @@ const TELL = {
   "experiment.ran": (e, f) => f.experiment && f.experiment + ": it has run",
   "experiment.decided": (e, f) => f.experiment && f.choice && f.experiment + (f.choice === "none" ? ": kept the game as it was" : ": picked version " + f.choice),
   "experiment.applied": (e, f) => f.experiment && f.variant && f.experiment + ": version " + f.variant + " is in the game now",
+  "question.asked": (e) => nameless(e.project, e.summary),
+  "question.answered": (e) => nameless(e.project, e.summary),
   "check.run": (e, f) => has(ASKS, e.control) && has(CHECK_CHIP, e.status) && asks({ ...e, id: e.control, name: e.control }) + " (" + e.control + ")" + inCopy(f) + ": " + CHECK_CHIP[e.status][2].toLowerCase() + ". " + capital(e.summary.replace(/^[^:]*: /, "")),
 };
 /* A builder checks its ticket's own copy of the game (tools/worktree.py). Health does not count that, so it is said here. */
