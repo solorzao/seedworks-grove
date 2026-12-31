@@ -2794,6 +2794,23 @@ class CutOffTests(Repos):
             self.no("land", "T-0001", says="as long as this file is there:\n  %s\n" % lock.as_posix())
             self.assertEqual(self.seen(), [], "that is said before the checks, for they take minutes")
 
+    def test_two_gits_that_write_the_same_object_in_one_moment(self):
+        """Windows refuses it to one of them. A moment later it goes, and nothing was changed: seen when two tickets were looked at side by side."""
+        tip = self.git("rev-parse", "HEAD", at=self.built("T-0001", {"Assets/Game/New.cs": "x\n"}))
+        real, said = worktree._ran, "error: unable to write file .git/objects/f8/1a53: Permission denied\nfatal: failure to merge"
+
+        def look(times):
+            left = iter(range(times))
+
+            def ran(cmd, *more):
+                met = "merge-tree" in cmd and next(left, None) is not None
+                return subprocess.CompletedProcess(cmd, 128, b"", said.encode()) if met else real(cmd, *more)
+            with mock.patch.object(worktree, "_PAUSES", (0.01, 0.01)), mock.patch.object(worktree, "_ran", ran):
+                return worktree._by_git(str(self.root), tip, "main")
+        self.assertEqual(look(2), look(0))
+        with self.assertRaisesRegex(worktree.Stop, "Another program may have the file open"):
+            look(3)
+
     def test_the_studio_was_moved(self):
         for game in (self.game, self.own):
             self.built("T-0001", game=game)

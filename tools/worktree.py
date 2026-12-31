@@ -111,6 +111,8 @@ GIT_LIMIT = 600  # seconds for one git command
 _NOT_OURS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
              "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX")
 _LOCK = re.compile(r"(?:create '(.+)\.lock'|could not lock config file (.+)): File exists")  # another git has this, .lock
+# Two gits write the same object in one moment, or another program reads the new file: Windows refuses that, and nothing has changed yet
+_MET = re.compile(r"unable to write (?:loose object )?file|insufficient permission for adding an object", re.I)
 _PAUSES = (0.05, 0.1, 0.2, 0.4, 0.8, 1.6)  # seconds
 _HELD = re.compile(r"Permission denied|Access is denied|used by another process|unable to unlink", re.I)
 _MARKS = re.compile(r"^(?:<{7,8}|>{7,8}) |^(?:<{7}|>{7})$", re.M)  # what git puts around a place that both sides changed. 8: each renamed the file too
@@ -224,7 +226,7 @@ def git(folder, *words, given="", index=None, fine=(0,), hooks=False):
     starts the programs that somebody has set up for that, such as git-lfs for a push. One could change what was judged before.
 
     Raises Stop with git's own words when it ends with a code that is not in `fine` (None: any is fine). Another git that is
-    at work in the same repository holds a lock file for a moment: then this one waits and asks again.
+    at work in the same repository holds a lock file or an object for a moment: then this one waits and asks again.
     """
     program = shutil.which("git")
     if program is None:
@@ -256,9 +258,10 @@ def git(folder, *words, given="", index=None, fine=(0,), hooks=False):
         said = Said(ran.returncode, ran.stdout.decode("utf-8", "surrogateescape"),
                     ran.stderr.decode("utf-8", "replace").strip())
         lock = _LOCK.search(said.err) if said.code else None  # another git is at work there
-        if not lock and (fine is None or said.code in fine):
+        met = bool(said.code and _MET.search(said.err))
+        if not lock and not met and (fine is None or said.code in fine):
             return said
-        if not lock or pause is None:
+        if not lock and not met or pause is None:
             break
         time.sleep(pause)
     if fine is None:
