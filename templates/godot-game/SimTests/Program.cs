@@ -10,10 +10,10 @@
 //   dotnet run --project SimTests -- --tuning-defaults     one line of JSON: the game's tunable names with
 //                                                          their defaults, and its counter names
 //   dotnet run --project SimTests -- --measure --seeds=1,2,3 --ticks=3600
-//                                                          one "MEASURE seed=1 points=.. ..." line per seed (C27)
+//                                                          one "MEASURE seed=1 <counter>=.. ..." line per seed (C27)
 //
 //   --tuning=<file> gives --smoke, --record-sample and --measure a set of tuning values
-//   ({"paddle_speed": 900}); absent means the game's defaults. A replayed tape carries its own.
+//   ({"<name>": 900}); absent means the game's defaults. A replayed tape carries its own.
 //
 // At most one mode per run: --replay, --record-sample, --smoke, --measure or
 // --tuning-defaults; none runs the unit tests. Options: --ticks=N, --seed=N (--smoke),
@@ -74,7 +74,7 @@ namespace SimTests
                 {
                     return Smoke(IntArg(args, "--ticks", 600), IntArg(args, "--seed", 1), tuning);
                 }
-                return Tests.RunAll();
+                return EveryGame.RunAll();
             }
             catch (Exception ex)
             {
@@ -147,28 +147,34 @@ namespace SimTests
             return 0;
         }
 
-        /// <summary>
-        /// A scripted "player": holds a direction for a few dozen ticks, then picks another,
-        /// all driven by its own seeded Rng. Same inputs => same tape, every time.
-        /// </summary>
+        /// <summary>A tape of the scripted player (Measure.Script), driven by its own seeded Rng. Same inputs => same tape, every time.</summary>
         public static Tape ScriptedTape(int seed, int ticks)
         {
             Tape tape = new Tape();
             tape.Seed = seed;
             tape.Ticks = ticks;
-            Rng script = new Rng(seed ^ 0x5EED);
-            int dir = 0;
-            int holdUntil = 0;
+            Measure.Script(tape, new Rng(seed ^ 0x5EED));
+            return tape;
+        }
+
+        /// <summary>Let the stand-in (Measure.StandIn) play <paramref name="ticks"/> ticks on <paramref name="seed"/> and return the counters, sorted by name.</summary>
+        public static SortedDictionary<string, long> Measured(int seed, int ticks, Tuning tuning)
+        {
+            World world = GameFactory.CreateWorld(seed, tuning);
+            Rng chance = new Rng(seed ^ 0x57A4D); // the stand-in's own choices, apart from the world's
+            List<Command> batch = new List<Command>();
             for (int t = 0; t < ticks; t++)
             {
-                if (t >= holdUntil)
-                {
-                    dir = script.NextRange(-1, 1);
-                    holdUntil = t + script.NextRange(10, 50);
-                }
-                if (dir != 0) tape.Add(t, new Command(1, "move", dir));
+                batch.Clear();
+                Measure.StandIn(world.Sim, t, chance, batch);
+                world.Step(batch);
+                string problem = world.Sim.Validate();
+                if (problem != null) throw new InvalidOperationException("tick " + t + ": " + problem);
             }
-            return tape;
+            SortedDictionary<string, long> result = new SortedDictionary<string, long>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, long> kv in Measure.Counters(world.Sim)) result[kv.Key] = kv.Value;
+            result["ticks"] = ticks;
+            return result;
         }
 
         // ------------------------------------------------------------ experiments (C27)
@@ -179,7 +185,7 @@ namespace SimTests
             {
                 defaults.Add(MiniJson.Quote(kv.Key) + ": " + kv.Value.ToString(CultureInfo.InvariantCulture));
             }
-            // "ticks" is the runner's own counter (see Measure.Run); the rest are the game's.
+            // "ticks" is the runner's own counter (see Measured); the rest are the game's.
             List<string> names = new List<string>(GameFactory.CounterNames());
             names.Add("ticks");
             names.Sort(StringComparer.Ordinal);
@@ -202,7 +208,7 @@ namespace SimTests
             {
                 System.Text.StringBuilder line = new System.Text.StringBuilder();
                 line.Append("MEASURE seed=").Append(seed.ToString(CultureInfo.InvariantCulture));
-                foreach (KeyValuePair<string, long> kv in Measure.Run(seed, ticks, tuning))
+                foreach (KeyValuePair<string, long> kv in Measured(seed, ticks, tuning))
                 {
                     line.Append(' ').Append(kv.Key).Append('=').Append(kv.Value.ToString(CultureInfo.InvariantCulture));
                 }

@@ -1,19 +1,10 @@
 // Controls: C27 (experiment contract), C9 (determinism).
-// Rule: this file is specific to the game, like Tests.cs: it plays one whole
-// match headless and reports the game's counters, so an experiment can compare
-// sets of tuning values on the same seeds.
-//
-// Player 1 is a fixed scripted stand-in for the human. It reads only the ball
-// and its own paddle and uses its own constant, never the tuning, so it makes
-// the same decisions against every variant. Its paddle is still moved by the
-// game at the variant's paddle_speed, so a paddle_speed variant changes how
-// well the stand-in plays too, not only the computer opponent. Player 2 is
-// the game's own computer opponent, which does use the variant's values.
+// Rule: this file is the game's own, like Tests.cs. It says who plays the game when nobody is at the keys. Program.cs lets the
+// stand-in play one match for each seed and reports the game's counters, so an experiment can compare sets of values.
 // Same seed + same ticks + same tuning => same counters, every time.
 //
 // Protected by control C5: the builder role may not edit this file.
 
-using System;
 using System.Collections.Generic;
 using Game.Sim;
 using Game.Sim.Pong;
@@ -24,33 +15,42 @@ namespace SimTests
     {
         private const int StandInDeadZone = 1500;   // fixed: the stand-in never uses the variant's values
 
-        /// <summary>The stand-in's move for the coming tick: -1 (up), 0 or +1 (down).</summary>
-        public static int StandInMove(PongGame game)
+        /// <summary>The game's run counters, in the order of GameFactory.CounterNames.</summary>
+        public static IEnumerable<KeyValuePair<string, long>> Counters(ISimulation game)
         {
-            int target = game.BallVx < 0 ? game.BallY : PongGame.FieldH / 2;
-            int diff = target - game.Paddle1Y;
-            return diff > StandInDeadZone ? 1 : diff < -StandInDeadZone ? -1 : 0;
+            return ((PongGame)game).Counters();
         }
 
-        /// <summary>Play <paramref name="ticks"/> ticks on <paramref name="seed"/> and return the counters, sorted by name.</summary>
-        public static SortedDictionary<string, long> Run(int seed, int ticks, Tuning tuning)
+        /// <summary>
+        /// What the stand-in for a person does in the coming tick. It looks at the game, here at the ball and its own paddle, and never at
+        /// the numbers that can be changed, so it decides alike against every variant. Its paddle is still moved at the variant's
+        /// paddle_speed. Player 2 is the game's own computer opponent, which does use the variant's values.
+        /// </summary>
+        public static void StandIn(ISimulation game, int tick, Rng chance, List<Command> doing)
         {
-            World world = GameFactory.CreateWorld(seed, tuning);
-            PongGame game = (PongGame)world.Sim;
-            List<Command> batch = new List<Command>();
-            for (int t = 0; t < ticks; t++)
+            PongGame pong = (PongGame)game;
+            int off = (pong.BallVx < 0 ? pong.BallY : PongGame.FieldH / 2) - pong.Paddle1Y;
+            if (off > StandInDeadZone) doing.Add(new Command(1, "move", 1));
+            if (off < -StandInDeadZone) doing.Add(new Command(1, "move", -1));
+        }
+
+        /// <summary>
+        /// Fill the tape with a player who looks at nothing: here one that holds a direction for a few dozen ticks, then
+        /// picks another. tests/tapes/sample.json is made of it, and it presses everything that the rules know.
+        /// </summary>
+        public static void Script(Tape tape, Rng chance)
+        {
+            int dir = 0;
+            int holdUntil = 0;
+            for (int t = 0; t < tape.Ticks; t++)
             {
-                batch.Clear();
-                int dir = StandInMove(game);
-                if (dir != 0) batch.Add(new Command(1, "move", dir));
-                world.Step(batch);
-                string problem = world.Sim.Validate();
-                if (problem != null) throw new InvalidOperationException("tick " + t + ": " + problem);
+                if (t >= holdUntil)
+                {
+                    dir = chance.NextRange(-1, 1);
+                    holdUntil = t + chance.NextRange(10, 50);
+                }
+                if (dir != 0) tape.Add(t, new Command(1, "move", dir));
             }
-            SortedDictionary<string, long> result = new SortedDictionary<string, long>(StringComparer.Ordinal);
-            foreach (KeyValuePair<string, long> kv in game.Counters()) result[kv.Key] = kv.Value;
-            result["ticks"] = ticks;
-            return result;
         }
     }
 }

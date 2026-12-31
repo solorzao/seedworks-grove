@@ -112,6 +112,7 @@ import records  # noqa: E402
 PROJECT = "Game.csproj"  # the same in every game; project.godot names it as its assembly
 SCENE = "Assets/Scenes/Boot.tscn"  # what a new game starts with
 BOOT_TEST = "res://Assets/Tests/BootTest.cs"
+EVERY_GAME = "Assets/Tests/EveryGame.cs"  # what BootTest.cs begins with: the tests that hold for every game, and what goes through them all
 BOOT_LIMIT = 120  # seconds for the boot test, or for each part of it. That of a new game takes about 12
 AT_ONCE = 8  # Godots at most, each with a part of the boot test, and two for each processor: they mostly wait (docs/engine-seams.md)
 IMPORT_LIMIT = 600  # seconds for an import, which takes 5 to 30 for a small game
@@ -174,19 +175,22 @@ _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
 _CAME_TO = re.compile(r"^@ tick (\d+)\n", re.M)  # godot_picture.gd says it once a second
 _ACROSS = re.compile(r"^@ across (\d+)\n", re.M)  # godot_picture.gd says how many moments lie beside each other
 _TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one of its tests
-# The list of the tests in BootTest.cs, and the one place that goes through it. In a copy `prepare` gives the list another name, and its
-# own name to a part of it, all in the one line, so that .NET names the right lines of the file. No game has to know of it.
+# The list of the tests, and the one place that goes through it: in EveryGame.cs, or in BootTest.cs in a game from before there was one. In a
+# copy `prepare` gives the list another name, and its own name to a part of it, all in the one line, so that .NET names the right lines of
+# the file. No game has to know of it.
+_BOTH = re.compile(r"^([ \t]*private static )(KeyValuePair<string, Func<BootTest, Task>>\[\]) All => (.+);[ \t]*$", re.M)  # in EveryGame.cs: its own and the game's
 _LIST = re.compile(r"^([ \t]*private static )readonly (KeyValuePair<string, Func<BootTest, Task>>\[\]) All =[ \t]*$", re.M)
 _ALL_OF_IT = re.compile(r"\bforeach \(.* in All\)")
 # The loop, and twice the length for the results. One more, and a test looks at the list itself: then it has to see all of it.
 _USES = re.compile(r"\bin All\b|(?<![\w.])(?:BootTest\.)?All\s*[.\[]|[(,=]\s*(?:BootTest\.)?All\s*[,;)]")
 _ITS_LIST = "StudioListOfTests"
-_A_PART = (r"\1\2 All => StudioPart(" + _ITS_LIST + r"); \1\2 StudioPart(\2 all) { "
-           r'string told = global::System.Environment.GetEnvironmentVariable("STUDIO_BOOT_PART"); if (string.IsNullOrEmpty(told)) return all; '
-           r"string[] part = told.Split(' ', 3); int at = int.Parse(part[0]), of = int.Parse(part[1]); "
-           r"global::System.IO.File.WriteAllText(part[2], string.Join('\\0', global::System.Linq.Enumerable.Select(all, test => test.Key))); "
-           r"return global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Where(all, (test, n) => n % of == at)); } "
-           r"\1readonly \2 " + _ITS_LIST + " =")
+_STUDIO_PART = (r"\1\2 StudioPart(\2 all) { "
+                r'string told = global::System.Environment.GetEnvironmentVariable("STUDIO_BOOT_PART"); if (string.IsNullOrEmpty(told)) return all; '
+                r"string[] part = told.Split(' ', 3); int at = int.Parse(part[0]), of = int.Parse(part[1]); "
+                r"global::System.IO.File.WriteAllText(part[2], string.Join('\\0', global::System.Linq.Enumerable.Select(all, test => test.Key))); "
+                r"return global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Where(all, (test, n) => n % of == at)); }")
+_A_PART = r"\1\2 All => StudioPart(" + _ITS_LIST + "); " + _STUDIO_PART + r" \1readonly \2 " + _ITS_LIST + " ="
+_A_PART_OF_BOTH = r"\1\2 All => StudioPart(" + _ITS_LIST + "); " + _STUDIO_PART + r" \1\2 " + _ITS_LIST + r" => \3;"
 # Where a program looks for the folders of the person: with others it neither reads nor changes anything there, such as the best score
 PERSONS = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME")
 
@@ -584,13 +588,23 @@ def prepare(godot, game, to):
     return import_assets(godot, to) or build(to)
 
 
+def _lists(made):
+    """The file with the list of the boot test and what goes through it."""
+    every = Path(made) / EVERY_GAME
+    return every if every.is_file() else Path(made) / BOOT_TEST.removeprefix("res://")
+
+
 def _divisible(made):
-    """Change BootTest.cs in a copy, so that a Godot can be told to play only a part of its tests. A test file that is not
+    """Change that file in a copy, so that a Godot can be told to play only a part of its tests. One that is not
     written as in the template stays as it is, and its tests run in one go."""
-    path = Path(made) / BOOT_TEST.removeprefix("res://")
+    path = _lists(made)
     if path.is_file():
         text = path.read_bytes().decode("utf-8", "surrogateescape").replace("\r\n", "\n")
-        if len(_LIST.findall(text)) == len(_ALL_OF_IT.findall(text)) == 1 and len(_USES.findall(text)) <= 3 and _ITS_LIST not in text \
+        if _ITS_LIST in text or len(_ALL_OF_IT.findall(text)) != 1:
+            return
+        if len(_BOTH.findall(text)) == 1:
+            path.write_bytes(_BOTH.sub(_A_PART_OF_BOTH, text).encode("utf-8", "surrogateescape"))
+        elif len(_LIST.findall(text)) == 1 and len(_USES.findall(text)) <= 3 \
                 and not re.search(r"/\*|^[ \t]*#", _LIST.split(text)[-1].partition("};")[0], re.M):  # then not each line of it is a test
             path.write_bytes(_LIST.sub(_A_PART, text).encode("utf-8", "surrogateescape"))
 
@@ -598,10 +612,11 @@ def _divisible(made):
 def _at_once(made):
     """How many Godots share the boot test of a prepared copy, no more than it has tests. 0 when it cannot be shared."""
     try:
-        text = (Path(made) / BOOT_TEST.removeprefix("res://")).read_text(encoding="utf-8", errors="replace")
+        text = _lists(made).read_text(encoding="utf-8", errors="replace")
     except FileNotFoundError:
         return 0
-    its = re.search(_ITS_LIST + r" =\s*\{\n(.*?)^[ \t]*\};", text, re.M | re.S)
+    # Of EveryGame.cs only its own are counted: they are more than AT_ONCE.
+    its = _ITS_LIST in text and re.search(r" (?:General|" + _ITS_LIST + r") =\s*\{\n(.*?)^[ \t]*\};", text, re.M | re.S)
     return min(len(re.findall(r"^[ \t]*Test\(", its[1], re.M)), 2 * (os.cpu_count() or 1), AT_ONCE) if its else 0
 
 
