@@ -11,6 +11,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
+from studio_case import on_the_page
 from test_m_studio_view import ViewBase
 import map_schema
 import question

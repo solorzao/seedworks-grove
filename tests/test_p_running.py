@@ -12,7 +12,7 @@ import time
 import unittest
 from unittest import mock
 
-from studio_case import REPO, Base
+from studio_case import REPO, Base, on_the_page
 
 sys.path.insert(0, str(REPO / "hooks"))
 import factory_common as fc
