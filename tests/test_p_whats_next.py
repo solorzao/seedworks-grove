@@ -334,6 +334,29 @@ class TicketTests(NextBase):
         view["working"][0]["quiet"] = False
         self.assertNotIn("carry-on", [i["kind"] for i in whats_next.items(view)["now"]])
 
+    def test_what_was_at_work_in_a_window_that_was_closed_hard_is_taken_up_at_once(self):
+        """No hook says of its agents that they ended, and for a quarter of an hour they counted as at work: the new run left their tickets lying."""
+        self.ticket("T-0001", "building")
+        self.ticket("T-0002", "building")
+        busy = lambda: [a["ticket"] for a in self.view()["working"] if not a["quiet"]]  # noqa: E731
+        with subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE) as claude:
+            with mock.patch.dict(os.environ, CLAUDE_PID=str(claude.pid)), a_run("s"):
+                self.at_work()
+            studio_events.emit("tool.used", "Bash", project="demo", ticket="T-0002", actor="qa", data={"agent_id": "b1", "session_id": "by-hand"})
+            self.assertEqual(sorted(busy()), ["T-0001", "T-0002"])
+            claude.kill()
+            claude.wait()
+        self.assertEqual(busy(), ["T-0002"])
+        running.note(state=running.ENDED)
+        self.assertEqual(busy(), ["T-0002"])
+        self.assertEqual(self.now()[0], "carry-on demo T-0001")
+        with a_run("s2"):
+            self.assertEqual(busy(), ["T-0002"])
+            self.assertFalse(fc._mark("s").exists())
+            self.assertEqual(self.now()[0], "carry-on demo T-0001")
+            self.at_work()  # opened again, that one is at work like any other
+            self.assertEqual(sorted(busy()), ["T-0001", "T-0002"])
+
     def test_the_backlog_is_not_sorted_twice_at_once(self):
         self.ticket("T-0001", "backlog")
         self.ticket("T-0002", "backlog")

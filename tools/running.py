@@ -30,6 +30,7 @@ background that ends as soon as there is something new to do.
   asks       which agent Claude Code asks for in its window, "" for the conversation itself; was: how the run stood before
   bell       {"at": the last sign of the bell that waits, "pid": its process}
   claude     {"pid": the process of its Claude Code, "on": the system that the number holds on}: once that is gone, so is the run
+  cut        {conversation: until when} of those whose Claude Code went away without a word, and their agents with it (cut_off)
   rung       {"what": the fingerprint of what it rang for last, "times": how often in a row, "at": when}
   failing    since when its turns end with an error, one after the other, "" since one ended well
   nudged     how often in a row the hook has sent it back to set a bell
@@ -149,17 +150,15 @@ def prompted(who, typed):
         if not run:
             return None
         if who and run.get("session") == who:
-            on = {"over": True} if typed else {}
+            on, known = {"over": True} if typed else {}, run.get("claude") or {}
+            there = window(known)()
             if run.get("state") != ENDED:  # what an agent of it asks for in the window is still asked when Claude Code sends something by itself
-                asks = not typed and run.get("state") == ASKING and run.get("asks") and not gone
+                asks = not typed and run.get("state") == ASKING and run.get("asks") and there
                 on = dict({"was": WORKING} if asks else {"state": WORKING, "why": ""}, at=fc._now(), nudged=0)
-            return dict(run, here=typed, claude=_claude() or run.get("claude"), **on)
+            return dict(run, here=typed, cut=cut_off(run), claude=_claude() or (known if there else {}), **on)  # one that is gone is not what this came into
         return dict(run, before=[s for s in _names(run, "before") if s != who])
     if who and run and (run["session"] == who or typed and who in _names(run, "before")):
-        gone = _gone(run)
         _change(how)
-        if gone and run["session"] == who:
-            _left_behind(who)
 
 
 def _on():
@@ -213,19 +212,12 @@ def _gone(run):
     return bool(run) and run.get("state") != ENDED and not window(run.get("claude") or {})()
 
 
-def _left_behind(who):
-    """The Claude Code of the conversation `who` is gone, and its agents with it. No hook could say so, and for a quarter of an hour their
-    tickets would count as being worked on."""
-    left = {None: {}}  # the conversation itself too
-    for e in fc.read_log(fc.trace_path(), tool_calls=False, quietly=True)[0]:
-        data = e.get("data") if isinstance(e.get("data"), dict) else {}
-        if data.get("session_id") == who and isinstance(data.get("agent_id"), str):
-            if e.get("type") == "agent.started":
-                left[data["agent_id"]] = {"agent_id": data["agent_id"], "agent_type": data.get("agent_type"), "actor": e.get("actor")}
-            elif e.get("type") == "agent.stopped":
-                left.pop(data["agent_id"], None)
-    for agent in left.values():
-        fc.emit("agent.stopped", "Its Claude Code is gone", actor=agent.pop("actor", "human"), data=dict(agent, session_id=who))
+def cut_off(run=None):
+    """{conversation: until when} of those whose Claude Code is gone. Nothing that was at work in them until then is at work any more, and
+    no hook ever says so of their agents, or it had no time to: SessionEnd has a second and a half."""
+    run = read() if run is None else run
+    cut = {who: at for who, at in run["cut"].items() if isinstance(at, str)} if isinstance(run.get("cut"), dict) else {}
+    return cut if not run or window(run.get("claude") or {})() else dict(cut, **{run["session"]: fc._now()})
 
 
 def mine(run=None, who=None):
@@ -332,7 +324,7 @@ def begin():
     unseen = fc.guards_seen()
     if unseen:
         return "the studio can work by itself only where its guards run: %s" % unseen
-    who, busy, gone = session(), [], []
+    who, busy, last = session(), [], []
 
     def how(run):
         if run and not mine(run) and run.get("state") != ENDED and age(heard(run)) < (SIGN if run.get("state") in (RESTING, FAILED) else SILENT) \
@@ -340,19 +332,25 @@ def begin():
             busy.append(heard(run))
             return None
         now, before = fc._now(), _names(run, "before")
+        claude = run.get("claude") or {}
+        over = not window(claude)() or claude and claude == _claude()  # the same window has begun another conversation since (/clear)
+        last[:] = [run["session"]] if run and run["session"] != who and over else []
         if run and run["session"] != who and True not in (run.get("here"), run.get("over")):
             before.append(run["session"])
         again = mine(run)  # typed once more: its bell goes on waiting
-        gone[:] = [run["session"]] if _gone(run) else []
+        cut = dict(list(cut_off(run).items())[-5:])
         return {"session": who, "since": run["since"] if again and run.get("since") else now, "at": now, "state": WORKING, "here": False,
                 "before": [s for s in dict.fromkeys(before) if s != who][-20:], "later": _names(run, "later"), "why": "", "helpers": 0, "left": [],
-                "bell": run.get("bell") or {} if again else {}, "claude": _claude(), "rung": {}, "nudged": 0}
+                "bell": run.get("bell") or {} if again else {}, "claude": _claude(), "cut": cut, "rung": {}, "nudged": 0}
     try:
         _change(how)  # looked at and written in one: of two that begin at once, one hears of the other
     except OSError as e:
         return "nothing was written down: %s" % e
-    for one in gone:
-        _left_behind(one)
+    for mark in filter(None, map(fc._mark, last)):  # /build leaves the tickets of a session alone that has a fresh one
+        try:
+            mark.unlink()
+        except OSError:
+            pass
     return busy and ("another conversation of Claude Code runs the studio already; its last sign was at %s UTC. Two at once are in each other's way. "
                      "End that one, or type this in a terminal of your own when it is gone: python tools/running.py end"
                      % busy[0][11:16]) or None

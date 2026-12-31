@@ -250,7 +250,7 @@ def _ids(event):
     return tuple(v if isinstance(v, str) else "" for v in (data.get("agent_id"), data.get("session_id")))
 
 
-def _working(events):
+def _working(events, cut=()):
     """Every agent that is at work, the one that began first in front:
     [{role, agent_type, project, ticket, agent_id, since, last, quiet, summary}].
 
@@ -265,7 +265,8 @@ def _working(events):
     by the builder's rules as soon as it works in a ticket's copy (factory_common.asker), and is no builder for that.
 
     One that was cut off never says that it stopped. last is when it was heard of last, quiet that this is longer
-    ago than QUIET, and after LONGEST_WORK it is not listed any more.
+    ago than QUIET, and after LONGEST_WORK it is not listed any more. cut: {conversation: until when} of those whose Claude Code
+    is known to be gone (running.cut_off): what was at work in them until then is not listed.
     """
     found, named = {}, {}  # by the agent's id, or the session's; the game that each session named last
     for e in events:
@@ -285,11 +286,12 @@ def _working(events):
                 "role": e["actor"], "agent_type": called.rsplit(":", 1)[-1].strip().lower(),  # of a plugin: plugin:name
                 "project": project, "agent_id": aid, "since": ts if kind == "agent.started" else was["since"],
                 "ticket": e.get("ticket") or (was["ticket"] if project == was["project"] else ""),  # a number says nothing without its game
-                "summary": "" if "hook_event" in data else e.get("summary"), "last": ts}  # at the start it is only the hook's name
+                "summary": "" if "hook_event" in data else e.get("summary"), "last": ts,  # at the start it is only the hook's name
+                "session": session}
     longest_ago, quiet, out = _ago(LONGEST_WORK), _ago(QUIET), []
     for a in sorted(found.values(), key=lambda a: a["since"]):
         last = _by_now(a["last"])
-        if last >= longest_ago:
+        if last >= longest_ago and not (a["session"] in cut and last <= cut[a["session"]]):
             out.append({"role": _text(a["role"], 60), "agent_type": _text(a["agent_type"], 60),
                         "project": _text(a["project"], 600) or "studio", "ticket": _text(a["ticket"], 600),
                         "agent_id": _text(a["agent_id"], 600), "since": _text(min(a["since"], last), 60),
@@ -297,7 +299,7 @@ def _working(events):
     return out
 
 
-def _going_on(events, rests=None):
+def _going_on(events, rests=None, cut=()):
     """{game: time of the last step} of each game on whose tickets Claude Code is at work, also between two agents.
 
     The conversation that runs /build is no agent, and it does much by itself: it moves a ticket, or lands one, and that
@@ -306,13 +308,15 @@ def _going_on(events, rests=None):
     hook says that it is over. One that was cut off never says so: after QUIET without a sign of its own it counts no more,
     also when somebody else does something in that game. What a tool writes down is no such sign: it names no conversation.
     rests: the conversation that runs the studio while it is not at work itself (_rests). It may have ended with an error, and no hook says then
-    that its turn is over. Its agents may be at work all the same, and they are in `_working`.
+    that its turn is over. Its agents may be at work all the same, and they are in `_working`. cut: as in `_working`.
     """
     turns, own, steps = {}, {}, {}  # session -> the games it had to do with in this turn, and its own last sign; game -> its last step
     for e in events:
         (aid, session), kind, game, ts = _ids(e), e.get("type"), e.get("project"), e.get("ts") or ""
         if kind == "agent.stopped" and session and not aid:
             turns.pop(session, None)
+            continue
+        if session in cut and ts <= cut[session]:
             continue
         own[session] = ts
         about = game not in ("studio", "", None) and bool(e.get("ticket") or kind == "check.run")
@@ -1024,8 +1028,8 @@ def build():
         problems.append("%d line%s of the event log cannot be read, so what was written there is missing on this page (%s)"
                         % (log["lost"], "" if log["lost"] == 1 else "s", _text(str(studio_events.log_path()), 400)))
     problems += ["catalog " + _text(p, 600) for p in catalog_schema.validate_all()[1]]  # no request can be judged by it then
-    run = running.status()
-    working, going_on = _working(log["events"]), _going_on(log["events"], _rests(run))
+    run, cut = running.status(), running.cut_off()
+    working, going_on = _working(log["events"], cut), _going_on(log["events"], _rests(run), cut)
     events = [e for e in log["events"] if e.get("type") != "tool.used"]  # nothing else here tells a single tool call
     board = _board(events, "gate.requested", "gate.decided")
     studio_map, map_problems = map_schema.read_map()

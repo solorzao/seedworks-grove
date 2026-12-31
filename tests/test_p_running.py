@@ -206,8 +206,8 @@ class RunTests(Case):
         who = {"session_id": RUN, "cwd": str(self.root), "agent_id": "a1", "agent_type": "builder"}
 
         def at_work():
-            events = studio_view.sound_events()
-            return [a["agent_id"] for a in studio_view._working(events)], list(studio_view._going_on(events))
+            events, cut = studio_view.sound_events(), running.cut_off()
+            return [a["agent_id"] for a in studio_view._working(events, cut)], list(studio_view._going_on(events, None, cut))
         for again in (lambda: self.say("Go on"), lambda: self.begin(OTHER)):
             self.begin()
             self.hook("emit_event.py", dict(who, hook_event_name="SubagentStart"))
@@ -234,6 +234,32 @@ class RunTests(Case):
         del claude, known
         self.assertFalse(there(pid))  # and now by nobody
         self.assertTrue(there(4))  # the system itself, which lets nobody look
+
+    def test_only_a_conversation_that_is_over_loses_its_mark_to_the_next_run(self):
+        """/build leaves the tickets of a session with a fresh mark alone. One whose run the person ended can still be at work, by hand."""
+        with subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE) as claude:
+            for pid, stays in ((os.getpid(), True), (claude.pid, False)):  # in a window of its own, and after /clear in the same one
+                with mock.patch.dict(os.environ, CLAUDE_PID=str(claude.pid)):
+                    self.begin()
+                    self.assertIsNone(running.end())
+                with mock.patch.dict(os.environ, CLAUDE_PID=str(pid)):
+                    self.begin(OTHER)
+                    self.assertEqual(fc._mark(RUN).exists(), stays)
+                    self.assertIsNone(running.end())
+            claude.kill()
+
+    def test_a_conversation_that_is_opened_again_is_there_also_where_nobody_knows_its_process(self):
+        """Its agents would count as gone, and their tickets would be begun a second time."""
+        with subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE) as claude:
+            with mock.patch.dict(os.environ, CLAUDE_PID=str(claude.pid)):
+                self.begin()
+            claude.kill()
+            claude.wait()
+        self.env.pop("CLAUDE_PID", None)
+        self.say("Go on")
+        self.assertFalse(running.status()["gone"])
+        until = running.cut_off()
+        self.assertEqual((list(until), running.cut_off()), ([RUN], until))  # over is what was before, and not what it does now
 
     def test_typed_once_more_it_keeps_the_bell_that_waits(self):
         self.begin()
@@ -826,6 +852,15 @@ class FactsTests(Case):
         self.assertNotIn("run-studio", self.start(OTHER))
         running.end()
         self.assertNotIn("run-studio", self.start())
+
+    def test_after_its_own_compaction_an_agent_of_the_run_is_not_told_to_run_the_studio(self):
+        """Seen with 2.1.358: the hook runs for it too, with the conversation's session_id. It would set a second bell and do what others do."""
+        self.begin()
+        told = self.hook("session_facts.py", {"hook_event_name": "SessionStart", "source": "compact", "session_id": RUN, "agent_id": "a1",
+                                              "agent_type": "tech-lead"}).stdout
+        self.assertNotIn("run-studio", told)
+        self.assertNotIn("--bell", told)
+        self.assertIn("Godot is", told)
 
     def test_a_message_wakes_the_run_and_what_the_person_typed_is_known(self):
         self.begin()
