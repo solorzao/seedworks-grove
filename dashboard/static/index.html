@@ -889,11 +889,13 @@ dd { overflow-wrap: anywhere; }
 .typed > b { display: flex; justify-content: space-between; gap: 10px; font-family: var(--display); font-weight: 800; }
 .typed small { font-weight: 400; font-size: var(--t-xs); }
 input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--ink); border-radius: var(--r-sm); padding: 10px 12px; background: #fff; }
-.look { margin: 0; border-top: var(--line-calm); background: var(--ink); }
-.look img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
+.look { display: grid; margin: 0; border-top: var(--line-calm); background: var(--ink); }
+.look img, .look canvas { grid-area: 1 / 1; display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
 .look figcaption { padding: 3px 14px 5px; font-size: var(--t-xs); color: #fff; }
-.now-body .look img { max-height: 280px; }
-.look:has(> [hidden]) { display: none; }
+.look .link { margin-left: 12px; color: inherit; }
+.now-body .look :is(img, canvas) { max-height: 280px; }
+.look canvas { cursor: pointer; background: var(--ink); }
+.look canvas[hidden], .look:has(> img[hidden]) { display: none; }
 @media (forced-colors: active) { .desk, .became, input { border-color: CanvasText; } }
 </style>
 </head>
@@ -1820,15 +1822,67 @@ function programRow(slug, p) {
 const shots = {};
 function lookOf(g, place = "grove") {
   if (!g || !g.picture) return null;
-  const key = place + "/" + g.slug + "/" + g.picture;
+  const its = place + "/" + g.slug + "/", key = its + g.picture + (g.film ? "/film" : "");
   if (!has(shots, key)) {
-    const img = shots[key] = el("img");
+    for (const old of Object.keys(shots)) if (old.startsWith(its)) delete shots[old];
+    const img = el("img");
     img.alt = "The window of " + g.title + ", as the game looked " + atTime(g.picture);
     img.loading = "lazy";
     img.addEventListener("error", () => { img.hidden = true; });
     img.src = "/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture);
+    shots[key] = [img, g.film ? filmOf(g, img, its) : null];
   }
-  return el("figure", "look", shots[key], el("figcaption", "num", "As it looked " + atTime(g.picture)));
+  const [img, film] = shots[key];
+  if (film) film.say();
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", "As it looked " + atTime(g.picture), film && film.again));
+}
+
+/* The film of a game: many small moments in one PNG (FILM in tools/godot_run.py), drawn one after the other on top of the picture, which
+   is the last of them. It plays once by itself as soon as it can be seen, one film at a time, and never for somebody who has asked
+   their computer for less movement. While it rests nothing runs, and requestAnimationFrame waits while the page is hidden. */
+const inView = new Set(), shown = new Set();
+let running = null;
+function nextFilm() {
+  if (running || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const film of inView) if (!shown.has(film.id)) return void film.play();
+}
+function filmOf(g, img, its) {
+  const { moments, across, rate } = g.film, canvas = el("canvas"), film = { id: g.slug + "/" + g.picture, canvas };
+  let reel = null;
+  canvas.hidden = true;
+  const stop = () => { if (running && running.film === film) { running = null; film.say(); } };
+  film.again = button("link small", "film/" + its, () => running && running.film === film ? stop() : film.play());
+  film.say = () => { film.again.textContent = running && running.film === film ? "Stop" : shown.has(film.id) ? "Watch again" : "Watch it moving"; };
+  film.play = async () => {
+    const before = running, mine = running = { film };
+    if (before) before.film.say();
+    shown.add(film.id);
+    film.say();
+    if (!reel) { reel = new Image(); reel.src = img.src + "&film=1"; }
+    try { await reel.decode(); } catch {
+      reel = null;
+      film.again.hidden = true;  // then there is the picture, as without a film
+      if (running === mine) { running = null; nextFilm(); }
+      return;
+    }
+    const wide = canvas.width = reel.naturalWidth / across, high = canvas.height = reel.naturalHeight / Math.ceil(moments / across);
+    const on = canvas.getContext("2d");
+    let n = 0, due = 0;
+    const step = (now) => {
+      if (running !== mine) return;
+      if (n === moments || !canvas.isConnected) { canvas.hidden = true; stop(); nextFilm(); return; }
+      on.drawImage(reel, n % across * wide, Math.floor(n / across) * high, wide, high, 0, 0, wide, high);
+      canvas.hidden = false;
+      due = (n++ && now - due < 500 ? due : now) + 1000 / rate;  // after a pause it goes on where it was
+      setTimeout(() => requestAnimationFrame(step), due - now);
+    };
+    requestAnimationFrame(step);
+  };
+  canvas.addEventListener("click", stop);
+  new IntersectionObserver((seen) => {
+    if (seen.at(-1).isIntersecting) { inView.add(film); nextFilm(); } else inView.delete(film);
+  }, { threshold: .5 }).observe(img);
+  return film;
 }
 
 /* The biggest words on the page. Nothing to decide is not the same as nothing to do: no agent starts by itself. So they

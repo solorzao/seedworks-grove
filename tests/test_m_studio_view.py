@@ -25,6 +25,7 @@ import experiment  # noqa: E402
 import experiment_schema  # noqa: E402
 import factory_common  # noqa: E402
 import game_map  # noqa: E402
+import godot_run  # noqa: E402
 import map_schema  # noqa: E402
 import new_game  # noqa: E402
 import question  # noqa: E402
@@ -204,7 +205,7 @@ class TestGames(ViewBase):
         got = self.build()
         self.assertEqual(got["games"], [{"slug": "demo", "title": "Demo Game", "folder": str(self.game), "terminal": str(self.game),
                                          "going_on": "", "problem": "",
-                                         "stage_now": "concept", "stopped": False, "unsure": False, "picture": "", "waiting": 0}])
+                                         "stage_now": "concept", "stopped": False, "unsure": False, "picture": "", "film": None, "waiting": 0}])
         game = got["game"]["demo"]
         self.assertEqual({k: game[k]["problems"] for k in ("gates", "map", "tickets", "requests", "experiments", "checks")},
                          dict.fromkeys(("gates", "map", "tickets", "requests", "experiments", "checks"), []))
@@ -217,6 +218,17 @@ class TestGames(ViewBase):
         look.write_bytes(b"a picture")
         os.utime(look, (1767225600, 1767225600))
         self.assertEqual(self.build()["games"][0]["picture"], "2026-01-01T00:00:00.000000Z")
+
+    def test_the_film_of_a_game_says_itself_how_it_is_shown(self):
+        """Only as much of the file is read as that takes, and nothing but three small numbers comes out of it."""
+        film, png = self.game / ".studio" / "film.png", b"\x89PNG\r\n\x1a\n" + b"x" * 25
+        film.parent.mkdir(exist_ok=True)
+        good = godot_run.as_film(png + b"the rest", 73)
+        its = {"moments": 73, "across": godot_run.FILM_ACROSS, "rate": godot_run.FILM_RATE}
+        for raw, said in ((good, its), (png + b"the rest", None), (good[8:], None), (b"", None),
+                          (good.replace(b"73 ", b"0 "), None), (good.replace(b"73 ", b"73000 "), None), (good.replace(b"73 ", b"<b> "), None)):
+            film.write_bytes(raw)
+            self.assertEqual(self.build()["games"][0]["film"], said, raw)
 
     def test_a_relative_path_is_read_from_the_studio_folder(self):
         shutil.copytree(self.game, self.root / "games" / "demo")

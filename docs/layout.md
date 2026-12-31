@@ -92,7 +92,7 @@ tools/
   godot_run.py               every start of Godot, and the boot test in several of them side by side (C8, C24)
   godot_setup.gd             lets Godot write a new game's own files
   godot_files.gd             lets Godot load a game's files, to find those that are broken
-  godot_picture.gd           plays the game for a while with nobody at the keys, or a recorded game, and saves a picture of it
+  godot_picture.gd           plays the game for a while with nobody at the keys, or a recorded game, and saves a picture or a film of it
   godot_tape.cs              plays the recorded game there, in a copy of the game
   program.py                 makes a finished program out of a game, to give to somebody else, and starts it once (C8, C24)
   godot_program.gd           lets Godot write how that program is made, and Godot's own licences
@@ -169,6 +169,7 @@ A tool adds these when they are needed:
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
 | `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`), `tools/worktree.py` (`land`: the one of the ticket's copy) | the picture of the game as it is now, which the dashboard shows. Not in git |
+| `<game>/.studio/film.png` | the same two | the last ten seconds of the recorded game that ends in `look.png`, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are. Never older than the picture beside it. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`picture`) | the game as it was imported and built for its last picture, for the next one of the same game. Not in git |
 | `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json`. Not in git |
@@ -302,7 +303,7 @@ both: the log says when something happened, and the files whether it still is so
 | `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); the finished program that was asked for last (`program`); whether there is a screen to open one on (`screen`) |
 | `GET /api/state` | the state from the log, without tool calls older than six hours |
 | `GET /api/events` | the last lines of the log, without the same calls |
-| `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png` |
+| `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.png` |
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters |
 | `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |
 | `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen` |

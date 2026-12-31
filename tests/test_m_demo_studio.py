@@ -17,6 +17,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 import demo_studio  # noqa: E402
+import godot_run  # noqa: E402
 import question  # noqa: E402
 import running  # noqa: E402
 import studio_events  # noqa: E402
@@ -137,6 +138,9 @@ class TestDemoStudio(unittest.TestCase):
         wide, high = struct.unpack(">II", raw[16:24])
         size = struct.unpack(">I", raw[33:37])[0]
         self.assertEqual(len(zlib.decompress(raw[41:41 + size])), high * (1 + 3 * wide))
+        film = self.tmp / "demo" / "games" / "block-drop" / godot_run.FILM
+        its, sheet = godot_run.film_in(film), struct.unpack(">II", film.read_bytes()[16:24])
+        self.assertEqual(sheet, (wide * its["across"], high * -(-its["moments"] // its["across"])), "each moment is as large as the picture")
 
     def test_what_it_prints_starts_the_page_on_it(self):
         """Without these three settings the server would show the real studio, and decide there. PowerShell takes them on a line of their
