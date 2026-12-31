@@ -11,6 +11,7 @@ An item: {"key", "kind", "project", "title", "ids", "text", "how"}
   key      names it: the kind, the game, and what it is about, such as "build frog T-0003" ("save" alone has no game)
   text     one plain sentence for the person: "Build the ticket Jump"
   how      what the conversation does about it, for the reader of this tool's output
+  later    true, and only there then: the run knew of it when it rested last and left it for later, and an agent is still at work
 
 What a question on the dashboard is about (tools/question.py, `about`) is not named until that question is closed. A part whose
 work is finished, a ticket to be played and a blocked one are not named again after the person's answer until something new is in the
@@ -115,7 +116,18 @@ def items(view):
                 if not any(i["project"] == slug for i in now):
                     now += _guarded(lambda: _next(view, asked, slug, titles.get(slug, slug), state, dirs.get(slug)))
         now.sort(key=lambda i: KINDS.index(i["kind"]))
+        _guarded(lambda: _put_off(view, now))
     return {"now": now, "waits": [dict(_item(w["kind"], w["game"], w["title"], [w["id"]], w["text"], ""), how="") for w in view.get("waiting", [])]}
+
+
+def _put_off(view, now):
+    """Mark what the run has left lying on purpose, so that the page does not say that it is about to begin."""
+    run = running.read()
+    if (view.get("run") or running.status())["state"] in (running.WORKING, running.RESTING) and any(not a["quiet"] for a in view.get("working", [])):
+        new = [i["key"] for i in new_among(now, run.get("left") or [])]
+        for i in now:
+            if i["key"] not in new:
+                i["later"] = True
 
 
 def _guarded(build):
@@ -216,7 +228,9 @@ def _of_game(view, asked, slug, title, state, folder):
     leads = min((a["since"] for a in here if a["role"] == "tech-lead"), default="")
     moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
     if planned:
-        add_tickets("build", [t for t in work if t["stage"] == "ready" and t["id"] not in moved], "Build %s", "The skill build with %(place)s %(ids)s")
+        ready = [t for t in work if t["stage"] == "ready" and t["id"] not in moved]  # which of them waits for which, only their own words say
+        add_tickets("build", ready, "Build %s" + (", one after the other or side by side, as they allow it" if len(ready) > 1 else ""),
+                    "The skill build with %(place)s %(ids)s")
         if "tech-lead" not in roles:
             rest = [t for t in work if t["stage"] == "backlog"]
             first = len(rest) > 1 and not any(t["stage"] in ("ready", *BEGUN) and t["kind"] not in ("tuning", "playtest") for t in sound)

@@ -208,7 +208,7 @@ class ListTests(NextBase):
         for n in range(1, 6):
             self.ticket("T-%04d" % n, "ready")
         self.assertEqual(self.now(), self.now())
-        self.assertEqual(self.one("build")["text"], "Build 5 tickets")
+        self.assertEqual(self.one("build")["text"], "Build 5 tickets, one after the other or side by side, as they allow it")
 
 
 class TicketTests(NextBase):
@@ -955,6 +955,45 @@ class BellTests(RunBase):
         self.assertEqual(self.bell()[1], 0)
         self.run_is(helpers=0, rung={})
         self.assertEqual(self.bell()[1], 0)
+
+    def test_what_was_left_lying_while_an_agent_is_at_work_is_marked_as_later(self):
+        """The page said for an hour that six tickets were about to be built, while each of them waited for the one before it."""
+        self.gate("concept", "approve")
+        self.settle_plan()
+        self.mark("slice", needed="no")
+        self.ticket("T-0001", "building")
+        for n in (2, 3):
+            self.ticket("T-%04d" % n, "ready")
+        os.environ.pop("CLAUDE_CODE_SESSION_ID")
+        self.emit("agent.started", actor="builder", ticket="T-0001", data={"agent_id": "a1", "session_id": ME})
+        os.environ["CLAUDE_CODE_SESSION_ID"] = ME
+
+        def later():
+            return {i["key"]: i.get("later", False) for i in self.items()["now"] if i["kind"] != "save"}
+        self.run_is(helpers=1, left=[])
+        self.assertEqual(later(), {"build demo T-0002 T-0003": False}, "it was not named to the conversation yet, so the bell rings")
+        self.run_is(helpers=1, left=["build demo T-0002 T-0003"])
+        self.a_wish()
+        self.assertEqual(sorted(later().values()), [False, True])
+        self.assertTrue(later()["build demo T-0002 T-0003"])
+        self.run_is(helpers=1, left=["build demo T-0002 T-0003"], state="ended")
+        self.assertNotIn(True, later().values())
+        self.run_is(helpers=1, left=["build demo T-0002 T-0003"])
+        os.environ.pop("CLAUDE_CODE_SESSION_ID")
+        self.emit("agent.stopped", actor="builder", ticket="T-0001", data={"agent_id": "a1", "session_id": ME})
+        os.environ["CLAUDE_CODE_SESSION_ID"] = ME
+        self.assertNotIn(True, later().values(), "nobody is at work, so all of it can begin")
+
+    def test_a_ticket_that_is_ready_rings_when_the_studio_goes_on_though_an_agent_is_at_work(self):
+        self.gate("concept", "approve")
+        self.settle_plan()
+        self.mark("slice", needed="no")
+        self.ticket("T-0001", "ready")
+        self.assertIsNone(on_the_page(running.pause))
+        self.run_is(helpers=1, left=[])  # what hooks/keep_going.py notes at the end of a turn while the studio is held
+        self.at[20] = lambda: on_the_page(running.go_on)
+        said, after = self.bell()
+        self.assertTrue(20 <= after <= 24 and "build (demo)" in said, (after, said))
 
     def test_a_ticket_that_the_tech_lead_is_making_ready_does_not_ring(self):
         """One conversation was woken five times in 34 seconds, for tickets that its own agent was going through. But one that lies ready when

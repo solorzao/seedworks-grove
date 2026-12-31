@@ -600,6 +600,17 @@ class AfterTests(Repos):
         for name in ("Assets/Game/One.cs", "Assets/Game/Two.cs", "SimTests/Next.cs"):
             self.assertTrue((self.game / name).exists(), name)
 
+    def test_the_list_says_that_the_one_before_it_has_not_landed_yet(self):
+        """A conversation that begins anew has only the list, and would send the builder of T-0002 off too early."""
+        self.handed_over()
+        first, second = self.yes("list").split("\nT-0002")
+        self.assertNotIn("begun on", first)
+        self.assertIn("\n        begun on T-0001, which has not landed", second)
+        self.land_first()
+        self.assertNotIn("begun on", self.yes("list"))
+        self.yes("update", "T-0002")
+        self.assertNotIn("begun on", self.yes("list"))
+
     def test_it_never_lands_before_the_one_it_was_made_from(self):
         self.handed_over()
         self.move("T-0002", "building")
@@ -622,6 +633,7 @@ class AfterTests(Repos):
         self.yes("remove", "T-0001")
         self.move("T-0002", "building")
         self.move("T-0002", "qa")
+        self.assertIn("begun on T-0001, which was given up\n", self.yes("list"))
         said = self.no("verify", "T-0002", role="qa", says="work of T-0001, and that one was given up")
         self.assertNotIn("lands with that one first", said, "it never will")
         self.no("land", "T-0002", says="work of T-0001, and that one was given up")

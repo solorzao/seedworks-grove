@@ -75,6 +75,7 @@ person has just typed something there.
 `items(view)` takes what `studio_view.build()` gives (and looks for itself at what is not in there: bundles of F9, the headings of the documents) and gives
 `{"now": [...], "waits": [...]}`. An item: `key`, `kind`, `project`, `title` (of the game), `ids`, `text` (one plain sentence for the person), `how` (one or two lines for the
 conversation: which command or which section of which skill). The key is `<kind> <project> <id> <id> ...`; `save` has no project.
+`later` is true, and only there then, for what the run knew of when it rested last and left for later (`left`), while an agent is still at work.
 
 Kinds in `now`, in this order:
 
@@ -87,7 +88,7 @@ Kinds in `now`, in this order:
 | `carry-on` | T-... | tickets in building, review or qa, and no agent at work on them |
 | `pick` | E-... | a version was picked and is not in the game yet |
 | `try` | E-... | an experiment has its yes and has not run |
-| `build` | T-... | tickets in ready, but for those that a tech lead still at work has just moved there |
+| `build` | T-... | tickets in ready, but for those that a tech lead still at work has just moved there. Which of them waits for which only their own words say, so all are named and `text` says that they are built as they allow it |
 | `sort` | T-... | tickets in the backlog, for the tech lead. When none is ready or begun yet, one goes first alone and is begun, and the rest is made ready meanwhile |
 | `blocked` | T-... | blocked tickets that nobody gave up or put aside: the person has to be asked. Not again after their answer, until that ticket was blocked once more or something new is in the game |
 | `request` | R-... | drafts of requests that are not ready to be shown |
@@ -111,7 +112,7 @@ The output without `--json` is for the conversation: the items with their `how`,
 step when `now` is empty. A conversation that does not run the studio is told instead to set no bell and to ask the person there.
 
 `--bell` waits until: the run is resting and there is an item to ring for; or the time is up (`--minutes`, 110 in the cloud and 720 elsewhere; where nobody sits at the computer, Claude Code ends it after two hours and wakes the conversation as well). Then it
-prints the list and that a new bell has to be set first. With helpers at work it rings only for keys that are not in `left`, and not for `build`: a ticket becomes ready through one of them, and Claude Code wakes the conversation when it ends. For the same keys as last time it waits
+prints the list and that a new bell has to be set first. With helpers at work it rings only for keys that are not in `left`. For the same keys as last time it waits
 longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RINGS`: then `status()["stuck"]` is true until the list changes. It ends quietly when the run ended or belongs to another conversation, and when the Claude Code that started it is gone (`running.window()`).
 
 ### `tools/studio_view.py`: what `build()` gives in addition
@@ -157,7 +158,7 @@ When a run is on (`run.state` is working, resting, asking, failed or silent, or 
 and one card in front says how to let the studio work by itself: `/run-studio`.
 
 - The sky says how it stands: at work (on what), resting and waiting for them, held by them, asking in Claude Code's own window, failed or silent (and what to do: look into Claude Code), stuck.
-- "What the studio does next": the texts of `next`, a few of them.
+- "What the studio does next": the texts of `next`, a few of them. What is `later` stands behind the rest, under a line that says so.
 - "Tell the studio": a box that is always there. What was sent stands below it with what became of it.
 - A new game: its name and what it is, in their own words.
 - "Play the game" opens the window (`screen`), and afterwards asks how it was.

@@ -1680,10 +1680,13 @@ function holdButton(paused) {
 }
 const holdSaid = el("div", "answer"), tellSaid = el("div", "answer"), playSaid = el("div", "answer");  // these and the boxes stay the nodes they are when what is around them is drawn anew
 const MOST_AHEAD = 3;
-section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, list: (studio.next || []).map((x) => [x.text, studio.games.length > 1 && x.title ? short(x.title) : ""]) } : null, ({ paused, stands, what, waits, list }) => [
+section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, list: (studio.next || []).map((x) => [x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ paused, stands, what, waits, list }) => [
   heading("ahead", "What the studio does next"),
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
-    : list.length ? [stands === "asking" ? el("p", "", "When you have answered in Claude Code:") : ["failed", "silent"].includes(stands) ? el("p", "", "When it is at work again:") : null, el("ul", "", list.slice(0, MOST_AHEAD).map(([text, title]) => el("li", "", el("p", "f clamp", text), title ? el("small", "f", title) : null)))] : el("p", "", stands === "asking" ? "It goes on when you have answered in Claude Code." : ["failed", "silent"].includes(stands) ? "Nothing until it is at work again." : what ? [atWhat(), " What comes after that shows when it is finished."]
+    : list.length ? [stands === "asking" ? el("p", "", "When you have answered in Claude Code:") : ["failed", "silent"].includes(stands) ? el("p", "", "When it is at work again:") : null, [false, true].map((later) => {
+      const some = list.slice(0, MOST_AHEAD).filter((x) => x[2] === later);
+      return some.length ? [later ? el("p", "", "Once what is at work now has come further:") : null, el("ul", "", some.map(([text, title]) => el("li", "", el("p", "f clamp", text), title ? el("small", "f", title) : null)))] : null;
+    })] : el("p", "", stands === "asking" ? "It goes on when you have answered in Claude Code." : ["failed", "silent"].includes(stands) ? "Nothing until it is at work again." : what ? [atWhat(), " What comes after that shows when it is finished."]
       : stands === "working" ? "It looks at what there is to do." : "Nothing just now. It goes on as soon as you " + (waits ? "answer or " : "") + "tell it something."),
   !paused && list.length > MOST_AHEAD ? el("p", "soft", "And " + (list.length - MOST_AHEAD) + " more.") : null,
   el("div", "acts", holdButton(!!paused), paused ? null : el("small", "", stands === "working" ? "Then it finishes what it has begun, and begins nothing new." : "Then it begins nothing new until you let it go on.")),
@@ -1701,7 +1704,7 @@ function aim() {
   return toWhom;
 }
 const MOST_WISHES = 2;
-section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem).map((g) => [g.slug, g.title]), soon: comesToIt(), wishes: (studio.wishes || []).map((w) => ({ ...w, of: (gameOf(w.project) || { title: "" }).title })) }), (d) => {
+section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem).map((g) => [g.slug, g.title]), soon: comesToIt(), wishes: (studio.wishes || []).map((w) => ({ ...w, of: (gameOf(w.project) || { title: "" }).title, asks: (studio.questions || []).some((q) => q.state === "open" && q.about.includes(w.project + " " + w.id)) })) }), (d) => {
   const where = () => byId("tell");
   tellBox = tellBox || typing("tell", "A wish, a question, anything you notice");
   tellSend = tellSend || writer("btn small first", "tell/send", "Send", () => tellIt(tellBox, { project: tellSend.about }, { where, done: () => { tellBox.sent(); sayIn(where, " good", "It is sent."); } }));
@@ -1715,7 +1718,7 @@ section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem
   const [shown, more] = upTo(MOST_WISHES, d.wishes, "wishes", "tell", (w) => el("li", "",
     el("p", "f clamp", w.kind === "new-game" ? ["A new game", w.title ? [": ", own(w.title)] : "", ". "] : w.kind === "played" ? "After playing: " : "", own(w.text)),
     el("small", "f", w.of ? [own(short(w.of)), ", "] : "", when(w.made)),
-    w.state === "waits" ? el("small", "", d.soon) : el("p", "became f", w.answer || "The studio has taken it up.")));
+    w.state === "waits" ? el("small", "", w.asks ? "The studio asks you about it on this page." : d.soon) : el("p", "became f", w.answer || "The studio has taken it up.")));
   return [heading("tell", "Tell the studio"), whom, tellBox,
     el("div", "acts", tellSend),
     tellSaid, shown.length ? el("ul", "", shown) : null, more];

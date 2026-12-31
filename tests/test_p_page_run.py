@@ -171,6 +171,12 @@ class TestWhatItSends(PageCase):
             self.assertIn("Let it go on", words)
             self.assertEqual(sent, ["/api/run", {"do": "go-on"}])
 
+    def test_what_was_put_off_stands_behind_what_begins_now(self):
+        some = [dict(NEXT[0], text="Build 6 tickets", later=True), dict(NEXT[0], text="Take up what you said")]
+        both, one = self.ask([self.studio(dict(state="resting"), working=[AGENT], next=many) for many in (some, some[1:])], "return said(drawn('ahead'));")
+        self.assertRegex(both, r"(?s)Take up what you said.*Once what is at work now has come further:.*Build 6 tickets")
+        self.assertNotIn("Once what", one)
+
     def test_the_list_of_a_studio_that_stands_still_does_not_say_that_it_goes_on(self):
         again = "When it is at work again:"
         for state, lead in (("asking", "When you have answered in Claude Code:"), ("failed", again), ("silent", again)):
@@ -264,6 +270,14 @@ class TestWhatItSends(PageCase):
             self.assertIn("Louder <b>x</b>", words)
             self.assertIn("It is louder now.", words)
         self.assertEqual(["comes to it by itself" in words for words in got], [True, False, False])
+
+    def test_a_wish_that_the_studio_asks_about_does_not_say_that_it_comes_to_it(self):
+        one = {"id": "W-000001", "project": "demo", "kind": "wish", "text": "Louder", "title": "", "about": "", "state": "waits", "made": RUN["at"], "answer": "", "taken": ""}
+        asks = [dict(id="Q-000001", project="demo", state=state, about=["demo W-000001"]) for state in ("open", "answered")]
+        opened, answered = (words for words, in self.ask([self.studio(dict(state="resting"), wishes=[one], questions=[q]) for q in asks], "return [said(drawn('tell'))];"))
+        self.assertIn("The studio asks you about it on this page.", opened)
+        self.assertNotIn("comes to it by itself", opened)
+        self.assertIn("comes to it by itself", answered)
 
     def test_words_that_were_typed_are_kept_until_they_are_sent(self):
         code = """tellBox = typing("tell", "x"); tellBox.area.value = "Half a thought"; tellBox.area.on.input();
