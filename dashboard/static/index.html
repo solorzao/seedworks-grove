@@ -2660,7 +2660,7 @@ function textFold({ name, text }) {
 function howPlayed(slug, variant) {
   const p = studio.playing;
   if (!p || p.project !== slug || playedAs(p) !== variant) return "";
-  return { starting: "It is starting. That can take a moment.", open: "It is open in a window of its own.", closed: "You played it " + atTime(p.until) + ".", failed: ["It could not be played", ...p.said].map((l) => capital(l.replace(/^PROBLEM:? */, "")).replace(/\.?$/, ".")).join(" ") }[p.state] || "";
+  return { starting: "It is starting. That can take a moment.", open: "It is open in a window of its own." + (p.sketch ? "" : " When something goes wrong in it, press F9 there (on some keyboards with Fn): the game keeps that moment."), closed: "You played it " + atTime(p.until) + ".", failed: ["It could not be played", ...p.said].map((l) => capital(l.replace(/^PROBLEM:? */, "")).replace(/\.?$/, ".")).join(" ") }[p.state] || "";
 }
 /* It decides nothing, so the card stays as it is: not through send(). */
 function playRow(slug, variant, label = "Play it") {

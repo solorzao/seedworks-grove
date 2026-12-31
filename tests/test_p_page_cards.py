@@ -227,7 +227,8 @@ class TestCards(unittest.TestCase):
             reply = { ok: false, reason: "STOP: Close the other window first." }; await press(c, "play-it/frog/E-1/a"); say(c.querySelectorAll(".said").map((k) => k.textContent));
             studio.screen = false; studio.run.state = "working"; c = draw(experimentStop(studio.waiting[0])); say(c.all((k) => (k.dataset.key || "").startsWith("play-it")).length);""")
         self.assertEqual((posted, sent), ([["/api/play", {"project": "frog", "variant": "E-1/b"}]], []))
-        self.assertEqual((said, refused, none), (["", "It is open in a window of its own."], ["Close the other window first.", ""], 0))
+        self.assertEqual((said, refused, none), (["", "It is open in a window of its own. When something goes wrong in it, press F9 there (on some keyboards with Fn): the game keeps that moment."],
+                                                 ["Close the other window first.", ""], 0))
 
     def test_while_the_studio_works_by_itself_only_what_waits_for_the_person_is_on_the_path(self):
         kinds = self.run_page("""ask(); for (const run of [undefined, { state: "none" }, ...["working", "resting", "asking", "failed", "silent"].map((state) => ({ state })), { state: "none", paused: "10:00" }]) { studio.run = run; say(stops().map((s) => s.kind)); }""")
