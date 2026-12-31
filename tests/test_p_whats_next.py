@@ -317,6 +317,15 @@ class TicketTests(NextBase):
         self.emit("agent.stopped", actor="tech-lead", data={"agent_id": "a1", "session_id": "s"})
         self.assertIn("build demo T-0001 T-0002", self.now())
 
+    def test_what_the_tech_lead_has_blocked_is_asked_about_when_it_is_through(self):
+        """What is in the way stands in a commit, and that is made when the tech lead has ended."""
+        self.at_work("tech-lead", tid="T-0003")
+        self.ticket("T-0001", "blocked")
+        self.emit("ticket.moved", ticket="T-0001", data={"from": "backlog", "to": "blocked"})
+        self.assertNotIn("blocked demo T-0001", self.now())
+        self.emit("agent.stopped", actor="tech-lead", data={"agent_id": "a1", "session_id": "s"})
+        self.assertIn("blocked demo T-0001", self.now())
+
     def test_an_agent_that_was_cut_off_holds_no_ticket(self):
         self.ticket("T-0001", "building")
         view = self.view()
@@ -402,6 +411,13 @@ class TicketTests(NextBase):
         self.ticket("T-0002", "ready", title="Is it fun", kind="playtest", part="controls")
         self.assertIn('"about": ["demo T-0002", "demo controls"]', self.one("play")["how"])
         self.ticket("T-0003", "ready", part="controls", request="R-0009")
+        self.assertIn('"about": ["demo T-0002"]', self.one("play")["how"])
+
+    def test_a_part_of_a_later_stage_is_not_called_done_beside_its_ticket_to_play(self):
+        later = next(p for p, stage in self.parts.items() if stage == "milestone")
+        self.mark("milestone", done=False, only=[later])
+        self.ticket("T-0001", "done", part=later)
+        self.ticket("T-0002", "ready", title="Is it fun", kind="playtest", part=later)
         self.assertIn('"about": ["demo T-0002"]', self.one("play")["how"])
 
     def test_a_draft_of_a_request_is_finished_and_one_that_is_ready_waits_for_the_person(self):
@@ -578,6 +594,7 @@ class StageTests(NextBase):
         self.mark("concept")
         self.gate("concept", "approve", note="Only one river, please.")
         self.assertIn('"Only one river, please."', self.one("plan")["how"])
+        self.assertRegex(self.one("plan")["how"], r"[^.]\. With their yes .* about that one\. Nothing is built before the yes")
         self.settle("demo plan")
         self.mark("slice", needed="later")
         self.mark("slice", done=False, only=["controls"])

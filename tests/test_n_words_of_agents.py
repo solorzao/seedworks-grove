@@ -1161,6 +1161,11 @@ class RunTests(Words):
         self.assertIn("The yes to a request is that sign-off for all that its record says", read(".claude/agents/tech-lead.md"))
         self.assertIn("each rule of `docs/spec.md` that it changes or adds", read(".claude/skills/refine-request/SKILL.md"))
 
+    def test_what_was_not_good_enough_becomes_a_draft_of_the_same_part(self):
+        """tools/whats_next.py holds the second playing back by the part alone. Without it the same thing was to be played again, unchanged."""
+        for kind in ("play", "finished"):
+            self.assertRegex(self.item(kind), r"a draft with their words and that part\b", kind)
+
     def test_the_example_questions_can_be_asked_as_they_stand(self):
         import question
         import wish

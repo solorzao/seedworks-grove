@@ -212,10 +212,10 @@ def _of_game(view, asked, slug, title, state, folder):
     # The tech lead moves the tickets of a plan to `ready` before the person has read it.
     told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [(t["kind"], t["stage"]) for t in tickets["list"]])
     add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN], "Go on with %s", "The skill build with %(place)s %(ids)s")
+    # What the tech lead has moved is not saved yet, and it goes on to the next: each one would wake the conversation for nothing
+    leads = min((a["since"] for a in here if a["role"] == "tech-lead"), default="")
+    moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
     if planned:
-        # What the tech lead has moved is not saved yet, and it goes on to the next: each one would wake the conversation for nothing
-        leads = min((a["since"] for a in here if a["role"] == "tech-lead"), default="")
-        moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
         add_tickets("build", [t for t in work if t["stage"] == "ready" and t["id"] not in moved], "Build %s", "The skill build with %(place)s %(ids)s")
         if "tech-lead" not in roles:
             rest = [t for t in work if t["stage"] == "backlog"]
@@ -225,7 +225,7 @@ def _of_game(view, asked, slug, title, state, folder):
                 if first else "") + "The tech-lead agent goes through %(ids)s of %(place)s. "
                 "None stays in the backlog: ready, or blocked with what is in the way")
     for t in can:
-        if t["stage"] == "blocked" and not aside(t) and not unread(t["request_ref"], requests) and not unread(t["experiment_ref"], experiments) \
+        if t["stage"] == "blocked" and t["id"] not in moved and not aside(t) and not unread(t["request_ref"], requests) and not unread(t["experiment_ref"], experiments) \
                 and said(t["id"]) <= max(fresh, newest("ticket." + "blocked", of=t["id"])):  # "not now" holds until something is new
             add("blocked", [t["id"]], "Ask you about %s, which cannot go on" % _named([t]),
                 'git log -1 --grep "^%s: %s is blocked" says why. Then %s' % (slug, t["id"], _ask(slug, [t["id"]])))
@@ -288,7 +288,8 @@ def _of_game(view, asked, slug, title, state, folder):
     to_play = [t for t in can if planned and t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and new_since(t["id"])
                and _built(t, tickets["list"], requests["list"], torn, aside) and mended(t)]
     ids = {t["id"] for t in to_play}
-    whole = [r["id"] for r in state["map"]["rows"] if r["state"] == map_schema.IN_PROGRESS and r["open"] and ids.issuperset(r["open"]) and free(r["id"])]
+    whole = [r["id"] for r in state["map"]["rows"] if r["state"] == map_schema.IN_PROGRESS and r["open"] and ids.issuperset(r["open"]) and free(r["id"])
+             and state["stage_now"] in map_schema.STAGES[map_schema.STAGES.index(r["stage"]):]]  # one of a later stage is asked about there
     add_tickets("play", to_play, "Ask you to play %s", _ask(slug, [t["id"] for t in to_play] + whole) + ' and "play": "game"' + (
         ". The same form asks whether these parts are done: %s" % ", ".join(whole) if whole else ""))
 
@@ -322,7 +323,7 @@ def _of_game(view, asked, slug, title, state, folder):
             text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s. When git status --short names one "
                          "of them, its writing was cut off: the tech-lead agent finishes it first.") if there else \
                 ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
-            how += wishes.replace("%", "%%")
+            how += "%s." % wishes[1:].replace("%", "%%") if wishes else ""
             how += " Their last answer was no yes: python tools/question.py show %s." % told["id"] if told else ""
             add("plan", ["plan"], text, "%s Nothing is built before the yes: %s" % (how % place, _ask(slug, ["plan"])))
         return out
