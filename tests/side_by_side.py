@@ -53,7 +53,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Run every test, several at the same time.")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 2, help="how many programs at once")
     ap.add_argument("--only", default="", help="only tests whose name contains this")
-    ap.add_argument("--part", default="1/1", help="1/2: every second program of tests, and 2/2 the others, for two computers that share the work")
+    ap.add_argument("--part", default="1/1", help="2/5: the second of five computers that share the work, each with every fifth program of tests")
     args = ap.parse_args(argv)
     for name in [name for name in os.environ if name.startswith("STUDIO_")]:
         del os.environ[name]

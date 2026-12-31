@@ -33,9 +33,18 @@ jobs:
     timeout-minutes: 50
     strategy:
       fail-fast: false
-      matrix:
-        system: [windows-latest, macos-latest, ubuntu-latest]
-        part: ["1/2", "2/2"]  # two machines share the tests: one with Windows had not done them all after 42 minutes
+      matrix:  # ten machines share the tests, so that all are done after about ten minutes: one with Windows alone would need fifty
+        include:
+          - {system: windows-latest, part: 1/5}
+          - {system: windows-latest, part: 2/5}
+          - {system: windows-latest, part: 3/5}
+          - {system: windows-latest, part: 4/5}
+          - {system: windows-latest, part: 5/5}
+          - {system: macos-latest, part: 1/3}
+          - {system: macos-latest, part: 2/3}
+          - {system: macos-latest, part: 3/3}
+          - {system: ubuntu-latest, part: 1/2}
+          - {system: ubuntu-latest, part: 2/2}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -53,20 +62,20 @@ jobs:
         run: |
           python --version; git --version; dotnet --list-sdks
           python -c "import locale, sys, os, platform; print(platform.platform(), locale.getpreferredencoding(False), sys.stdout.encoding, os.cpu_count(), 'processors')"
-      - name: Half of the tests
+      - name: This machine's part of the tests
         timeout-minutes: 42  # the steps below still get their turn
         run: python tests/side_by_side.py --part ${{ matrix.part }}
       - name: The template through every check
-        if: ${{ !cancelled() && matrix.part == '1/2' }}
+        if: ${{ !cancelled() && startsWith(matrix.part, '1/') }}
         run: python tools/checks.py templates/godot-game --godot
       - name: A picture of the game's window
-        if: ${{ !cancelled() && matrix.part == '1/2' }}
+        if: ${{ !cancelled() && startsWith(matrix.part, '1/') }}
         run: python tools/godot_run.py picture templates/godot-game picture.png
       - name: The same picture as text  # a session in the cloud can read this log, but may not fetch the file from GitHub's store
-        if: ${{ !cancelled() && matrix.part == '1/2' && hashFiles('picture.png') != '' }}
+        if: ${{ !cancelled() && startsWith(matrix.part, '1/') && hashFiles('picture.png') != '' }}
         run: python -c "import base64; print(base64.encodebytes(open('picture.png', 'rb').read()).decode())"
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && matrix.part == '1/2' }}
+        if: ${{ !cancelled() && startsWith(matrix.part, '1/') }}
         with:
           name: picture-${{ runner.os }}
           path: picture.png
