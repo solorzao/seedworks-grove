@@ -383,8 +383,8 @@ class PartsTests(TempFolder):
         self.assertTrue((Path(made) / "Assets/Tests/BootTest.cs").is_file())
         self.assertEqual({also[name] for name in godot_run.PERSONS}, {also["HOME"]})
         self.assertTrue(Path(also["HOME"]).is_dir())
-        self.part = also["STUDIO_BOOT_PART"]
-        at, of, path = (self.part or "0 1 " + str(self.tmp / "unasked")).split(" ", 2)
+        part = self.part = also["STUDIO_BOOT_PART"]  # the others may be here at the same time
+        at, of, path = (part or "0 1 " + str(self.tmp / "unasked")).split(" ", 2)
         Path(path).write_bytes("\0".join(self.NAMES).encode("utf-8"))
         tests, err, code = [], "", 0
         for name in self.NAMES[int(at)::int(of)]:
@@ -438,8 +438,10 @@ class PartsTests(TempFolder):
 
     def test_no_path_in_a_copy_is_longer_than_in_the_game_that_was_built(self):
         self.boot()  # Windows takes 260 signs, and a build that just fitted has to run, too
-        for made, *_ in self.told[1:]:
-            self.assertLessEqual(len(str(Path(made).relative_to(self.work))), len("game"))
+        copies = [Path(made) for made, *_ in self.told if Path(made) != self.made]
+        self.assertEqual(len(copies), len(self.told) - 1, "one of them, and no other one, plays the game itself, whichever comes first")
+        for copy in copies:
+            self.assertLessEqual(len(str(copy.relative_to(self.work))), len("game"))
 
     def test_there_are_no_more_of_them_than_tests(self):
         self.write('            Test("a", t => t.X()),\n            // Test("b", t => t.X()),\n')
