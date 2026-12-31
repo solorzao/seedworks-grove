@@ -1552,7 +1552,7 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         if there:
             file.parent.mkdir(parents=True, exist_ok=True)
             if alone or file == game / LOOK:
-                (game / FILM).unlink(missing_ok=True)  # it showed an older game
+                records._past_a_meeting(lambda: (game / FILM).unlink(missing_ok=True))  # it showed an older game, and the page may be reading it
             shutil.copyfile(work / "picture.png", file)
             across = int((_ACROSS.findall(ran.out) or [len(ticks)])[0])
             rows = " / ".join(", ".join(map(str, ticks[n:n + across])) for n in range(0, len(ticks), across))
@@ -1561,7 +1561,9 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
                 shutil.copyfile(work / "last.png", alone)
                 report(f"Saved: {alone} (after tick {ticks[-1]} alone)")
             if film and (work / "film.png").is_file():
-                (game / FILM).write_bytes(as_film((work / "film.png").read_bytes(), len(film)))
+                new = (game / FILM).with_suffix(".new")  # the page would show also the half of it, and never ask again
+                new.write_bytes(as_film((work / "film.png").read_bytes(), len(film)))
+                records._past_a_meeting(lambda: new.replace(game / FILM))
                 report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
     _another_way(ran, report)
     late = _too_long(ran, max(ticks)) if ran.code is None else None

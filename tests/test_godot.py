@@ -1709,6 +1709,25 @@ class PictureTests(TempFolder):
                 self.assertIsNone(self.picture(**more))
             self.assertFalse(film.exists(), "an old film does not belong to a new picture")
 
+    def test_the_page_may_be_reading_the_old_film_and_never_gets_half_of_the_new_one(self):
+        """Windows takes no file away that somebody reads, and a browser shows also the half of a PNG."""
+        film, refused, written = self.game / godot_run.FILM, [], []
+        film.parent.mkdir(exist_ok=True)
+        film.write_bytes(b"old")
+        unlink, write_bytes = Path.unlink, Path.write_bytes
+
+        def held(path, *more, **words):
+            if path.name == film.name and not refused:
+                refused.append(path)
+                raise PermissionError(13, "it is being read")
+            return unlink(path, *more, **words)
+        with mock.patch.object(self, "file", None), mock.patch.object(Path, "unlink", held), \
+                mock.patch.object(Path, "write_bytes", lambda path, raw: (written.append(path), write_bytes(path, raw))[1]):
+            self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape()))
+        self.assertEqual((len(refused), godot_run.film_in(film)["moments"]), (1, 34))
+        self.assertNotIn(film.resolve(), [path.resolve() for path in written])
+        self.assertEqual([path.name for path in film.parent.glob("film*")], ["film.png"])
+
     def test_a_recorded_game_is_played_with_its_own_values_and_not_with_those_of_the_game(self):
         (self.game / "Assets/tuning.json").write_text('{"paddle_speed": 5}', encoding="utf-8")
 

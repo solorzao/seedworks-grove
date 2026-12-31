@@ -2648,7 +2648,7 @@ def keep_look(place, copy):
         records._past_a_meeting(lambda: os.replace(its.with_name("look.new"), its))
         if film.is_file() and not film.is_symlink():
             shutil.copy2(film, its.with_name("film.new"))
-            os.replace(its.with_name("film.new"), old)
+            records._past_a_meeting(lambda: os.replace(its.with_name("film.new"), old))
 
 
 def _commit_the_end(place, tid, news):
