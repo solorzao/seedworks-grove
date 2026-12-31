@@ -41,7 +41,7 @@ An item is over when its work is committed, when agents are at work on it, or wh
 
 Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`. What cannot be done, it says too.
 
-A wish that has to wait, such as a number to try before there is anything to try it on, is taken up at once too. The draft of a request remembers it, also for a number: its item `request` stays. The answer says why it waits and until when (`wish.py list --all`). Leave the draft alone until then.
+A wish that has to wait, such as a number to try before there is anything to try it on, is taken up at once too: a draft of a request, also for a number, made with `--waits-for T-0004`. Its item `request` comes when these tickets are done. The answer says why it waits and until when.
 
 **bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last, for it takes the bundle off the list. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, and step 2 after the answer. The ticket is an item `build` then, and its agents get the path of the bundle out of its title.
 

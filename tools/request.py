@@ -8,7 +8,7 @@ Principles: P1 Spec before code, P3 enforce don't ask, P6 humans decide.
 
   python tools/request.py facts         --project-dir <game>
   python tools/request.py topics        --project-dir <game>
-  python tools/request.py new           --project-dir <game> --ask "better lighting" [--part core-loop]
+  python tools/request.py new           --project-dir <game> --ask "better lighting" [--part core-loop] [--waits-for T-0004 ...]
   python tools/request.py check         --project-dir <game> [R-0001 [--fingerprint]]
   python tools/request.py refresh-facts --project-dir <game> R-0001
   python tools/request.py approve       --project-dir <game> R-0001 [--expect <fingerprint>]
@@ -230,7 +230,7 @@ def next_id(project_dir):
     return "R-%04d" % number if number <= LAST_NUMBER else None
 
 
-def new_request(project_dir, ask, part=None):
+def new_request(project_dir, ask, part=None, waits_for=()):
     """Write a draft and return its id, or None when it cannot be written.
 
     Refused when the ask is empty or a project fact cannot be read: a draft never holds a
@@ -252,6 +252,10 @@ def new_request(project_dir, ask, part=None):
         if problem:
             _stop("--part: %s" % problem)
             return None
+    unknown = [t for t in waits_for if not (records.is_ticket_id(t) and (Path(project_dir) / "tickets" / (t + ".md")).is_file())]
+    if unknown:
+        _stop("--waits-for: this game has no ticket %s" % ", ".join(unknown))
+        return None
     facts, problems = _facts(project_dir)
     if problems:
         for p in problems:
@@ -271,6 +275,8 @@ def new_request(project_dir, ask, part=None):
         data = {"request": rid, "ask": ask}
         if part is not None:  # an unlabelled draft has no 'part' key at all
             draft["part"] = data["part"] = part
+        if waits_for:
+            draft["waits_for"] = list(waits_for)
         try:
             if not rdir.is_dir():
                 rdir.mkdir(parents=True, exist_ok=True)
@@ -949,6 +955,7 @@ def main(argv=None):
     n.add_argument("--project-dir", required=True)
     n.add_argument("--ask", required=True)
     n.add_argument("--part", default=None, help="the game map part this request works on, for example core-loop")
+    n.add_argument("--waits-for", nargs="+", default=[], metavar="T-0004", help="tickets that have to be in the game before it is written out")
     for name in ("approve", "reject", "tickets", "refresh-facts"):
         p = sub.add_parser(name)
         p.add_argument("--project-dir", required=True)
@@ -965,7 +972,7 @@ def main(argv=None):
     if a.cmd == "topics":
         return topics(a.project_dir)
     if a.cmd == "new":
-        rid = new_request(a.project_dir, a.ask, a.part)
+        rid = new_request(a.project_dir, a.ask, a.part, a.waits_for)
         if rid is None:
             return 1
         print(rid)

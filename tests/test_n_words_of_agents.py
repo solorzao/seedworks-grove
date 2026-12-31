@@ -170,7 +170,7 @@ SECTIONS = {
 # Options that these texts name without their tool.
 OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_common", "--part": "ticket",
            "--request-ref": "ticket", "--without-godot": "worktree", "--force": "worktree", "--dest": "new_game",
-           "--answer": "wish", "--outcome": "question", "--leave-out": "question", "--reason": "game_map"}
+           "--answer": "wish", "--outcome": "question", "--leave-out": "question", "--waits-for": "request", "--reason": "game_map"}
 # Words that come with a file of another part.
 COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md", "tailor": ".claude/skills/map/SKILL.md"}
@@ -1151,7 +1151,7 @@ class RunTests(Words):
     def test_a_wish_that_has_to_wait_is_taken_up_and_a_draft_remembers_it(self):
         """One about a number lay for 24 minutes, and the page said all the time that it comes next."""
         said = self.item("wish")
-        for rule in ("is taken up at once too", "The draft of a request remembers it", "why it waits and until when"):
+        for rule in ("is taken up at once too", "made with `--waits-for T-0004`", "why it waits and until when"):
             self.assertIn(rule, said)
 
     def item(self, kind):

@@ -653,6 +653,7 @@ def _requests(dir_, requests, problems, stage_of, events):
             "answers": _pairs(req.get("answers"), "question", "answer"),
             "tickets": own, "tickets_done": sum(1 for t in own if stage_of.get(t) in ticket.FINISHED_STAGES),
             "supersedes": _text(req.get("supersedes"), 60), "superseded_by": replaced.get(rid, ""),
+            "waits_for": [t for t in _list(req.get("waits_for")) if records.is_ticket_id(t)] if status == "draft" else [],
             "ready": status == "draft" and not not_ready, "not_ready": [_text(p, 600) for p in not_ready],
             "seen": _seen(req), "asked": asked.get(rid, ""), "decided": said.get(rid, ""), "by": _text(who.get(rid), 60),
             "reason": _text(req.get("reject_reason"), MAX_NOTE) if status == "rejected" else ""})
@@ -863,7 +864,7 @@ def _game(game, board, events, studio_map, map_problems, limits):
     stage_of = {t["id"]: t["stage"] for t in held["list"]}
     gates = _piece(NO_GATES, lambda: _gates(slug, dir_, board, mine))
     stage_now, stopped = current_stage(gates)
-    return {
+    return _still_waiting({
         "problems": _piece(NO_REQUESTS, lambda: {"problems": _facts_of_game(dir_, slug)})["problems"] + _history(mine),
         "stage_now": stage_now, "stopped": stopped, "gates": gates,
         "map": _piece(NO_MAP, lambda: _map(dir_, studio_map, map_problems, requests, tickets)),
@@ -871,7 +872,27 @@ def _game(game, board, events, studio_map, map_problems, limits):
         "requests": _piece(NO_REQUESTS, lambda: _requests(dir_, requests, request_problems, stage_of, mine)),
         "experiments": _piece(NO_EXPERIMENTS, lambda: _experiments(dir_, limits, mine)),
         "checks": _piece(NO_CHECKS, lambda: _checks(slug, dir_, mine)),
-        "agents": _crew(mine), "recent": _recent(mine)}
+        "agents": _crew(mine), "recent": _recent(mine)})
+
+
+def over(state):
+    """The requests and experiments that nobody wants any more. A blocked ticket of theirs waits for nobody."""
+    requests, experiments = state["requests"]["list"], state["experiments"]["list"]
+    return {r["id"] for r in requests + experiments if r["status"] in ("superseded", "rejected", "abandoned")} | {
+        r["supersedes"] for r in requests if r["supersedes"] and r["status"] in ("approved", "superseded")}  # the file of the old one may be damaged
+
+
+def _still_waiting(state):
+    """What each draft of a request waits for, only as long as it does: the tickets that it names (`request.py new --waits-for`) until they
+    are in the game or put aside, and an experiment that was opened for it until the person has picked. Nothing can be done about it before."""
+    nobodys = over(state)
+    to_come = {t["id"] for t in state["tickets"]["list"] if t["stage"] not in ticket.FINISHED_STAGES
+               and not (t["stage"] == "blocked" and (t["given_up"] or {t["request_ref"], t["experiment_ref"]} & nobodys))}
+    trials = [x for x in state["experiments"]["list"] if x["status"] in ("draft", "approved", "ran") and not (x["problem"] and x["status"] != "draft")]
+    for r in state["requests"]["list"]:
+        if r["status"] == "draft":
+            r["waits_for"] = [t for t in r["waits_for"] if t in to_come] + [x["id"] for x in trials if x["request_ref"] == r["id"]]
+    return state
 
 
 # --------------------------------------------------------------------------- what is asked and told
@@ -971,11 +992,9 @@ def _news(events, states, asked, told):
     """
     still = {}  # (game, type of the line in the log that says since when, id) -> (kind, text)
     for slug, state in states.items():
-        tried = state["experiments"]["list"]
-        over = {r["id"] for r in state["requests"]["list"] + tried if r["status"] in ("superseded", "rejected", "abandoned")}
-        over |= {r["supersedes"] for r in state["requests"]["list"] if r["supersedes"] and r["status"] in ("approved", "superseded")}  # the file of the old one may be damaged
+        tried, nobodys = state["experiments"]["list"], over(state)
         for t in state["tickets"]["list"]:
-            aside = t["given_up"] or {t["request_ref"], t["experiment_ref"]} & over
+            aside = t["given_up"] or {t["request_ref"], t["experiment_ref"]} & nobodys
             if t["stage"] == "done" or t["stage"] == "blocked" and not aside:
                 still[slug, "ticket.moved", t["id"]] = "ticket." + t["stage"], t["title"]
         for x in tried:

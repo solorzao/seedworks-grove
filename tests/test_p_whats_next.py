@@ -451,6 +451,26 @@ class TicketTests(NextBase):
         self.assertNotIn("request", [i["kind"] for i in got["now"]])
         self.assertEqual([(i["key"], i["title"], i["how"]) for i in got["waits"]], [("request demo " + rid, "Demo Game", "")])
 
+    def test_a_wish_that_has_to_wait_comes_back_by_itself(self):
+        """It was named all the time, and rang the bell again and again although nothing could be done about it."""
+        self.slice()
+        self.ticket("T-0001", "ready")
+        self.ticket("T-0002", "ready")
+        rid = self.new()
+        self.put(rid, dict(self.read(rid), waits_for=["T-0001", "T-0002"]))
+        item = "request demo " + rid
+        self.assertNotIn(item, self.now())
+        self.ticket("T-0001", "done")
+        self.assertNotIn(item, self.now())
+        self.ticket("T-0002", "blocked")
+        self.assertNotIn(item, self.now())
+        self.ticket("T-0002", "blocked", given_up=True)
+        self.assertIn(item, self.now())
+        self.experiment("E-0001", "ran", shortlist=["a"], request_ref=rid)
+        self.assertNotIn(item, self.now())
+        self.experiment("E-0001", "decided", shortlist=["a"], decision={"choice": "none", "reason": "r"}, request_ref=rid)
+        self.assertIn(item, self.now())
+
     def test_an_experiment_is_finished_run_and_put_into_the_game(self):
         self.ticket("T-0001", "ready", kind="tuning", experiment="E-0003")
         self.experiment("E-0001", "draft")

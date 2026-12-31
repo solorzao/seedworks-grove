@@ -28,7 +28,9 @@ that nobody wants any more: both are reported.
 A request may carry `part`, the id of the part of the game map it works on (see
 catalog/game-map.json). It is optional and is left out when there is none. Only its form is
 checked here; that the part is on the map is checked by tools/request.py before approval and
-by check C28.
+by check C28. A draft may carry `waits_for`, the tickets that have to be in the game before it
+is written out: until then the studio leaves it alone (tools/studio_view.py). It says nothing
+about what was approved, and no check goes by it.
 
 Request records are written by a person or an agent, so nothing here raises on a wrong
 shape: the validators return problems and the loaders return a safe value. A file that is
@@ -87,6 +89,9 @@ def validate(req, approving=False):
     part = req.get("part")
     if part is not None and not catalog_schema._slug(part):
         problems.append("'part' must be a part id like core-loop")
+    waits_for = req.get("waits_for", [])
+    if not isinstance(waits_for, list) or not all(records.is_ticket_id(t) for t in waits_for):
+        problems.append("'waits_for' must be a list of ticket ids like T-0001")
     approved = req.get("status") == "approved"
     tickets = req.get("tickets")
     if ("tickets" in req or approved) and (
