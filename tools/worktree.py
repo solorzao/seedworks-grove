@@ -70,6 +70,7 @@ are then as they were before. After a closed console or a computer that went off
 import argparse
 import collections
 import contextlib
+import errno
 import functools
 import hashlib
 import json
@@ -488,7 +489,9 @@ def read_ticket(place, tid):
     path = place.game / "tickets" / (tid + ".md")
     try:
         return records.split_front_matter(records.read_text(path))
-    except FileNotFoundError:
+    except OSError as e:
+        if e.errno not in (errno.ENOENT, errno.EINVAL):  # EINVAL: a name out of a commit can hold a sign that no file on Windows may have
+            raise
         raise Stop("there is no ticket %s: %s is missing." % (tid, path))
 
 
