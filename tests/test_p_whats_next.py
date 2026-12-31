@@ -458,6 +458,27 @@ class TicketTests(NextBase):
         self.assertNotIn("request", [i["kind"] for i in got["now"]])
         self.assertEqual([(i["key"], i["title"], i["how"]) for i in got["waits"]], [("request demo " + rid, "Demo Game", "")])
 
+    def test_a_draft_that_they_leave_for_now_is_named_again_when_something_new_is_in_the_game(self):
+        """It was on the list again at once, and they were asked the same once more. An answer that says more is worked in at once, though."""
+        self.slice()
+        self.mark("slice", needed="later")
+        self.settle("demo slice")
+        rid = self.new()
+        self.experiment("E-0001", "draft", variants=[])
+        both = ["request demo " + rid, "experiment demo E-0001"]
+        self.settle("demo " + rid, "demo E-0001")
+        self.assertEqual(self.now(), both)
+        qid = question.ask("demo", {"title": "And this?", "about": ["demo " + rid, "demo E-0001"], "then": "do it", "fields": [
+            {"id": "go", "label": "Well?", "choices": [{"id": "now", "label": "Now"}, {"id": "later", "label": "Leave it for now"}]}]})
+        question.answer(qid, {"go": {"choice": "later", "words": ""}})
+        question.close(qid, "it stays as it is")
+        self.assertEqual(self.now(), ["next demo next"])
+        self.assertIn("They have left %s and E-0001 for now" % rid, self.one("next")["how"])
+        self.assertIn('"demo %s", "demo E-0001"' % rid, self.one("next")["how"])
+        self.ticket("T-0001", "done")
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.assertEqual(self.now(), both)
+
     def test_a_wish_that_has_to_wait_comes_back_by_itself(self):
         """It was named all the time, and rang the bell again and again although nothing could be done about it."""
         self.slice()
