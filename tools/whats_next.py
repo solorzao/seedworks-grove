@@ -547,15 +547,17 @@ def bell(minutes, sleep=time.sleep, clock=time.monotonic):
             if run and (signed is None or clock() - signed >= SIGN or not waits):
                 running.note(only=me, bell={"at": fc._now(), "pid": pid})
                 signed = clock()
-            if run.get("state") == running.RESTING:
+            if run.get("state") == running.RESTING or run.get("asks") and (run.get("state"), run.get("was")) == (running.ASKING, running.RESTING):
                 marks = _marks(run)
                 if marks != before or clock() - looked >= AGAIN:
                     before, looked, found = marks, clock(), None
                     found = items(_view())
                 if found and _rings(me, run, found):
                     why = "There is something to go on with."
-            elif run.get("state") == running.WORKING and running.age(running.heard(run)) > running.SILENT and not running.paused():
-                why = "Your last turn was cut off. Go on where you were."  # with Esc, or before a hook could note that it ended
+            elif (run.get("state") == running.WORKING or run.get("state") == running.ASKING and not run.get("asks")) \
+                    and running.age(running.heard(run)) > running.SILENT and not running.paused():
+                # with Esc, also at a question in the window, or before a hook could note that it ended
+                why = "Your last turn was cut off. Go on where you were."
         except Exception:  # noqa: BLE001  (a file that is half written, or held by another program: the next look finds it whole)
             pass
         if not why and clock() - began >= minutes * 60:

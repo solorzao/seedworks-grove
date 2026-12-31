@@ -749,6 +749,15 @@ class BellTests(RunBase):
         self.assertIsNone(on_the_page(running.pause))
         self.assertEqual(self.bell(minutes=1)[1], 60)
 
+    def test_a_question_in_the_window_that_was_put_away_does_not_hold_it_for_ever(self):
+        """With Esc: no hook hears of that, and the turn is over."""
+        self.run_is(state="asking", asks="", was="working", at=ago(minutes=31))
+        self.assertEqual(self.bell()[0].splitlines()[0], "Your last turn was cut off. Go on where you were.")
+        self.run_is(state="asking", asks="a1", was="resting", at=ago(minutes=31))
+        self.assertEqual(self.bell(minutes=1)[1], 60)
+        self.a_wish()  # only that agent stands still, and not what the person clicks
+        self.assertEqual(self.bell()[0].splitlines()[0], "There is something to go on with.")
+
     def test_after_a_question_in_the_window_it_goes_on_as_before(self):
         """Once it was answered the note of it stayed: a click woke nobody, and nor did half an hour without a sign."""
         for was, seconds, first in (("resting", 5, "There is something to go on with."), ("working", 1860, "Your last turn was cut off. Go on where you were.")):

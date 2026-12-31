@@ -104,6 +104,10 @@ def _written(file):
 RUNS_ON = {file: _written(file) for file in [HERE / "server.py", *(f for f in TOOLS.glob("*.py") if f.stem in sys.modules)]}
 
 
+def _current():
+    return all(_written(file) == at for file, at in RUNS_ON.items())
+
+
 def _host_of(value):
     """Hostname part of a Host header, lowercased."""
     if not value:
@@ -404,7 +408,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts.path == "/api/studio":
             view = studio_view.build()
             return 200, _as_json({**view, "next": _next(view), "playing": playing(), "screen": screen(),
-                                  "current": all(_written(file) == at for file, at in RUNS_ON.items()),
+                                  "current": _current(),
                                   "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
         if parts.path == "/api/state":
             return 200, _as_json(studio_events.state(studio_view.sound_events()))
@@ -669,13 +673,18 @@ def _runs_there(at, port):
 
 
 def _when_it_ends(host, port):
-    """A server on this port as soon as the one that is there has ended."""
+    """A server on this port as soon as the one that is there has ended. None when the studio was updated meanwhile: this program is an old one
+    then."""
     while True:
         time.sleep(2)
         try:
-            return make_server(host, port)
+            srv = make_server(host, port)
         except OSError:
-            pass
+            continue
+        if _current():
+            return srv
+        srv.server_close()
+        return None
 
 
 def main(argv=None):
@@ -705,9 +714,15 @@ def main(argv=None):
             why, there = e, _runs_there(at, port) if args.open else None
         if there:
             shown = screen() and webbrowser.open(page)
-            print("The dashboard of this studio is running already, on %s%s" % (page, "  It opens in your browser now." if shown else ""), flush=True)
+            print("The dashboard of this studio is running already, on %s%s\nThis one waits, and takes its place when it ends. Ctrl-C stops it." % (
+                page, "  It opens in your browser now." if shown else ""), flush=True)
             args.open, old = False, ""
-            srv = _when_it_ends(args.host, port)  # it may belong to a conversation that is closed before this one
+            try:
+                srv = _when_it_ends(args.host, port)  # it may belong to a conversation that is closed before this one
+            except KeyboardInterrupt:
+                return
+            if not srv:
+                raise SystemExit("The studio was updated meanwhile, so this one does not take its place. Start it anew: python dashboard/server.py")
             break
         if there is None and not old:
             raise SystemExit("Port %d cannot be used (%s). Perhaps a dashboard is already running there: look at "

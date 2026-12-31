@@ -57,10 +57,10 @@ person has just typed something there.
 - The same file, StopFailure: `state` failed, `why` what the input says of the error, `failing` since when the turns fail one after the other ("" after one that ended well).
   It waits in the background then (`asyncRewake`) and wakes the conversation by ending with 2: after 10 minutes, then after as long again as it has been failing, an hour at most, for as long as
   every turn fails. Not while the person holds the studio, and not when the run ended or went on before. SessionEnd: `state` ended. Where no hook could note that (closed with its terminal, killed, the computer went off), run.json knows
-  the process of its Claude Code (`claude`): once that is not there any more, the page says so (`gone`), and another conversation can begin.
+  the process of its Claude Code (`claude`): once that is not there any more, the page says so (`gone`), and another conversation can begin. Its agents count as ended as soon as a run goes on there or elsewhere.
 - The same file, PreToolUse of `AskUserQuestion`, `EnterPlanMode` and `ExitPlanMode`: while `running.alone()` they are stopped, for they wait in a window that nobody looks at. The answer names `tools/question.py ask`.
 - The same file, when Claude Code shows a permission question in its own window (PermissionRequest or Notification, whichever is there): `state` asking, `why` what it asks. The run stands still until the person
-  answers there, so the page must say it. It is over when a call of the one that it was asked for ends (`hooks/emit_event.py`), and the run stands as it did before (`was`). A run whose window is not in the mode `auto` would stand still at once: `hooks/session_facts.py` says so when `/run-studio` is typed.
+  answers there, so the page must say it. It is over when a call of the one that it was asked for ends (`hooks/emit_event.py`), and the run stands as it did before (`was`). What an agent asks for stays on the page also when the conversation rests or is woken meanwhile. A run whose window is not in the mode `auto` would stand still at once: `hooks/session_facts.py` says so when `/run-studio` is typed.
 - SessionStart in the conversation of a run that is not ended (after a compaction, for instance): `hooks/session_facts.py` says that it runs the studio, that `.claude/skills/run-studio/SKILL.md` is to be read again, and that a bell has to be set.
 - `factory_common.not_the_person(what, answer=None, project=None)` refuses in a run. A mark on the map and the giving up of a ticket take `--answer Q-xxxxxx`: the
   question that the person has answered on the page and that is not closed yet.
@@ -135,7 +135,8 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 
 `playing`: `null`, or `{"project", "variant", "state": "starting"|"open"|"closed"|"failed", "since", "until", "said": [lines that begin with PROBLEM], "bundles": n}`. One window at a time. It stays after the window
 closed, until another one opens, so that the page can ask how it was. `--open` opens the page in the browser. A dashboard
-of this studio from before an update stays where it is, and the new one runs on the next free port.
+of this studio from before an update stays where it is, and the new one runs on the next free port. When one of the same age runs already, a second one waits and takes its place when it ends,
+but not when the studio was updated meanwhile.
 
 ### The guards
 

@@ -201,6 +201,40 @@ class RunTests(Case):
         running.note(claude=known, state=running.ENDED)
         self.assertEqual(stands(), ["ended", False])
 
+    def test_the_agents_of_a_window_that_was_closed_hard_are_at_work_no_more(self):
+        """For a quarter of an hour nobody took up their tickets, and the page said that a builder is at work."""
+        who = {"session_id": RUN, "cwd": str(self.root), "agent_id": "a1", "agent_type": "builder"}
+
+        def at_work():
+            events = studio_view.sound_events()
+            return [a["agent_id"] for a in studio_view._working(events)], list(studio_view._going_on(events))
+        for again in (lambda: self.say("Go on"), lambda: self.begin(OTHER)):
+            self.begin()
+            self.hook("emit_event.py", dict(who, hook_event_name="SubagentStart"))
+            for actor, agent in (("human", {}), ("builder", {"agent_id": "a1", "agent_type": "builder"})):
+                fc.emit("tool.used", "Bash", project="demo", actor=actor, ticket="T-0001", data=dict(agent, session_id=RUN, tool_name="Bash"))
+            self.assertEqual(at_work(), (["a1"], ["demo"]))
+            with subprocess.Popen([sys.executable, "-c", ""]) as claude:
+                claude.wait()
+                running.note(claude={"pid": claude.pid, "on": running._on()}, here=False)
+                again()
+            self.assertEqual(at_work(), ([], []))
+            self.file.unlink()
+
+    @unittest.skipUnless(os.name == "nt", "how Windows tells of a process")
+    def test_windows_says_which_process_is_there(self):
+        there = lambda pid: running.window({"pid": pid, "on": running._on()})()  # noqa: E731
+        claude = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+        pid, known = claude.pid, running.window({"pid": claude.pid, "on": running._on()})
+        self.assertEqual((there(pid), known()), (True, True))
+        claude.kill()
+        claude.wait()
+        self.assertEqual((there(pid), known()), (False, False))  # its number is still held here
+        claude.stdin.close()
+        del claude, known
+        self.assertFalse(there(pid))  # and now by nobody
+        self.assertTrue(there(4))  # the system itself, which lets nobody look
+
     def test_typed_once_more_it_keeps_the_bell_that_waits(self):
         self.begin()
         since = running.note(bell={"at": at(0), "pid": 7}, nudged=2, rung={"times": 4})["since"]
@@ -236,6 +270,20 @@ class RunTests(Case):
                 self.hook("emit_event.py", {"hook_event_name": "PostToolUse", "session_id": RUN, "tool_name": "Bash", "tool_input": {},
                                             "cwd": str(self.root), **({"agent_id": agent, "agent_type": "builder"} if agent else {})})
             self.assertEqual([running.read()[k] for k in ("state", "why")], ["resting", ""])
+
+    def test_what_an_agent_asks_for_in_the_window_stays_on_the_page_when_the_conversation_rests(self):
+        """It goes on beside its agents. The end of its turn, or the end of another agent, took the question off the page, and nobody looked there."""
+        builder = {"id": "a1", "type": "subagent", "status": "running", "description": "Build"}
+        self.begin()
+        self.keep("PermissionRequest", agent_id="a1", tool_name="Bash", tool_input={"command": "git push"})
+        self.keep("Notification", notification_type="permission_prompt")
+        for meanwhile, then in ((lambda: self.keep("Stop", background_tasks=[BELL, builder]), "resting"), (lambda: self.say("<task-notification>"), "working"),
+                                (lambda: self.keep("Stop", background_tasks=[BELL, builder]), "resting")):
+            meanwhile()
+            self.assertEqual([running.status()[k] for k in ("state", "why")], ["asking", "git push"])
+            self.assertEqual(running.read()["was"], then)
+        self.keep("Stop", background_tasks=[BELL])  # that agent is gone
+        self.assertEqual([running.read()[k] for k in ("state", "why")], ["resting", ""])
 
     def test_a_clock_that_was_set_back_makes_nothing_last_for_hours(self):
         self.begin()

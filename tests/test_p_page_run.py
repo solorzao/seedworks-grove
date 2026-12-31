@@ -130,6 +130,9 @@ class TestTheSky(PageCase):
         failed = self.ask([self.studio(dict(state="failed", paused=RUN["at"]))], self.SKY)[0]
         self.assertIn("it tries again only when you let it go on", failed[1])
         self.assertEqual(failed[2], "Tell the studio")
+        gone, silent = self.ask([self.studio(dict(state="silent", gone=gone, paused=RUN["at"])) for gone in (True, False)], self.SKY)
+        self.assertIn("When you want it to go on, press \u201cLet it go on\u201d, then open Claude Code", gone[1])
+        self.assertIn("nothing new begins until you let it go on", silent[1])
 
     def test_a_damaged_file_does_not_hide_how_the_studio_stands(self):
         for more in ({"unsure": True}, {}):
