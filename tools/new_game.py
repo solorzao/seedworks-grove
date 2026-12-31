@@ -420,13 +420,15 @@ def give_art(game, template):
         for name in (ART, ART + ".uid"):
             new[name] = (template / name).read_bytes()
         said.append("%s, which draws them" % ART)
-    project, line = read(godot_run.PROJECT), re.search(r"<EmbeddedResource [^\n]*Assets/Art/[^\n]*/>", (template / godot_run.PROJECT).read_text(encoding="utf-8"))[0]
-    if not re.search(r"<EmbeddedResource\s[^>]*Assets[/\\]Art[/\\]", project):
-        if project.count("</Project>") != 1:
+    project = read(godot_run.PROJECT)
+    counts = re.sub(r"(?s)<!--.*?-->", "", project)  # what stands in a comment does nothing
+    line = re.search(r"<EmbeddedResource [^\n]*Assets/Art/[^\n]*/>", (template / godot_run.PROJECT).read_text(encoding="utf-8"))[0]
+    if not re.search(r"<EmbeddedResource\s[^>]*Assets[/\\]Art[/\\]", counts):
+        before, last, behind = project.rpartition("</Project>")
+        if counts.count("</Project>") != 1 or re.search(r"\S", behind):
             raise SystemExit("STOP nothing was changed: %s does not end as a project of .NET does" % (game / godot_run.PROJECT))
         end = ended(project)[1]
-        new[godot_run.PROJECT] = project.replace("</Project>", end.join(["  <ItemGroup>", "    " + line, "  </ItemGroup>", "", "</Project>"])).encode(
-            "utf-8", "surrogateescape")
+        new[godot_run.PROJECT] = (before + end.join(["  <ItemGroup>", "    " + line, "  </ItemGroup>", "", last]) + behind).encode("utf-8", "surrogateescape")
         said.append("the line in %s that puts Assets/Art/*.svg into the program" % godot_run.PROJECT)
     if not (game / "Assets/Art/.gdignore").exists():
         if list((game / "Assets/Art").glob("**/*.import")):  # Godot would lose the pictures that it has there

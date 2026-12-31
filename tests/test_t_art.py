@@ -122,6 +122,13 @@ class OlderGameTests(Base):
         self.assertEqual(self.files(), before)
         self.assertEqual([(e["type"], e["actor"], e["project"]) for e in self.log()], [("control.blocked", role, "frog") for role in ("builder", "qa")])
 
+    def test_what_stands_in_a_comment_of_the_project_does_nothing(self):
+        project = (self.old / "Game.csproj").read_text(encoding="utf-8")
+        self.put("Game.csproj", project.replace("  <PropertyGroup>", "  <!-- %s before </Project> -->\n  <PropertyGroup>" % LINE, 1))
+        self.assertIn("the line in Game.csproj", self.art())
+        self.assertEqual(len(list(ET.fromstring((self.old / "Game.csproj").read_bytes()).iter("EmbeddedResource"))), 1)
+        self.assertIn("Nothing to do", self.art())
+
     def test_what_is_no_game_is_left_alone(self):
         self.assertIn("STOP this is no game", self.art(str(self.tmp), code=1))
         self.put("Game.csproj", "<Project />")
