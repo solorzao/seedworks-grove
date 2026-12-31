@@ -2240,8 +2240,8 @@ function gateCard({ w, shows }) {
       el("div", "col",
         listed(slug) ? null : el("p", "said bad", "The studio has no game with the short name \u201c", own(slug), "\u201d, so a decision here reaches no game."),
         w.text && w.text !== gate + " gate requested" ? el("p", "f", w.text) : null,  // that is what /gate always writes
-        lookOf(g, "gate"),
         play ? part("Play it before you decide", byRun(() => byItself() ? playRow(slug, "", "Play the game") : command(play[0], pasteIt() + (play[1] ? " " + play[1] : "")))) : null,
+        lookOf(g, "gate"),  // below the button: on a low screen it would hide it
         listed(slug) ? part("The brief", brief ? paper : el("p", "soft", s ? "There is no brief at docs/gates/" + gate + "-brief.md in the game's folder." :
           "The files of this game cannot be read, so its brief and the parts of this stage cannot be shown.")) : null),
       s ? el("div", "col",
@@ -2665,8 +2665,8 @@ function questionCard({ w, shows }) {
     el("div", "now-body",
       q.text.trim() ? el("div", "wide prose", prose(q.text)) : null,
       q.shown.length ? el("div", "wide texts", part("To read", q.shown.map(textFold))) : null,
-      q.play === "game" ? el("div", "wide", lookOf(gameOf(w.game), "question")) : null,
       q.play ? el("div", "wide", q.play === "game" ? playRow(w.game, "", "Play the game") : playRow(w.game, q.play, "Play version " + q.play.split("/")[1])) : null,
+      q.play === "game" ? el("div", "wide", lookOf(gameOf(w.game), "question")) : null,
       el("div", "wide", asked.node)),
     asked.foot(() => unchanged(find, shown, () => drawAnew(w)) && send("/api/answer", { question: w.id, answers: asked.said, seen: q.seen },
       { title: "You answered", text: () => "It is written down. " + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];

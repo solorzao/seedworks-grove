@@ -584,6 +584,11 @@ class TestPlaying(PageCase):
         with_, without = self.ask([self.studio(dict(state="resting"), questions=[ask], gate=GATE, look=look) for look in ("2026-12-31T08:00:00Z", "")], code)
         self.assertEqual(with_, [4, [["lazy", True]] * 4])
         self.assertEqual(without, [1, [None] * 4])
+        order = """studio.games[0].picture = s.look; const seen = [];
+          const walk = (n) => { if (Array.isArray(n)) return n.forEach(walk); if (n === "Play the game" || n && n.tag === "img") seen.push(n.tag || n); if (n && n.kids) walk(n.kids); };
+          walk(gateCard({ w: s.gate, shows: [] })); walk(questionCard({ w: { game: "demo", id: "Q-000001", kind: "question", title: "Demo" }, shows: [] })); return seen;"""
+        shown = self.ask([self.studio(dict(state="resting"), questions=[ask], gate=GATE, look="2026-12-31T08:00:00Z")], order)[0]
+        self.assertEqual(shown, ["Play the game", "img"] * 2)  # a picture above it would hide the button on a low screen
 
 
 if __name__ == "__main__":
