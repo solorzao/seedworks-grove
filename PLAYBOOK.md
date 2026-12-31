@@ -18,6 +18,18 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 
 ## Entries
 
+### 2026-12-31 the first thing to play came after half an hour, and then it was one corner
+- Project / ticket: studio, none
+- What happened: from the idea of a game to the first bit that could be played it took 27 to 36 minutes, and the person said yes to a
+  plan that they could only read. Two trials showed that one agent makes a small game of an idea in twelve minutes, whole from its
+  beginning to its end. What cost them most were pictures of it: a run of the game takes a minute or two, and twice they waited for
+  one that never came. What helped most was a stand-in that played the rules without Godot, right at the beginning.
+- Why it got through: every step was right in itself, plan, tests, code, review. Nobody had asked when somebody plays for the first time.
+- Change made: right after the first answers the studio makes a sketch: a ticket of its own kind, in a copy of its own, without tests,
+  which never lands (`tools/sketch.py`, `.claude/skills/build/sketch.md`). The plan is written from it and from what the person says
+  about it, and the real game is built with tests as always. What was not seen yet: whether that makes the plan better.
+- Control(s) affected: C12, C19
+
 ### 2026-12-27 every step looked right, and what came of them did not
 - Project / ticket: studio, none
 - What happened: after the two entries below, readers set out once more to change the tests past QA with nothing but git's

@@ -12,7 +12,7 @@ A studio of agents that makes small desktop games with Godot 4.8.0 and C#. The a
 
 ## The way of a game
 - `/run-studio` makes this conversation run the studio by itself. `python tools/whats_next.py` names what to do next. What you would ask here goes onto the page with `python tools/question.py ask`, and you go on with something else. What they tell the studio unasked stands in `python tools/wish.py list`. Their click wakes the run by itself.
-- `/new-game` begins a game. `/map` shows the parts it needs and suggests the next. `/gate concept`, `slice`, `milestone` and `release` are the four big decisions.
+- `/new-game` begins a game, and a quick sketch of it can be played before there is a plan. `/map` shows the parts it needs and suggests the next. `/gate concept`, `slice`, `milestone` and `release` are the four big decisions.
 - `/request <their words>` turns a wish into tickets. `/experiment <their question>` finds the right numbers. `/playtest <game>` opens the game. `/bug <bundle>` takes up what F9 in the game wrote, on the computer where it was pressed.
 - `/build <game> T-0001` brings a ticket from `ready` to `done`: a copy of the game for this ticket, tests that fail (`qa`), code (`builder`), a review (`reviewer`) and at the same time QA's yes, the landing. A game's code and tests change in no other way, but for the numbers of an experiment, which `qa` applies with the tool.
 - The other agents: `tech-lead` (spec and tickets), `designer` (questions about the design, never the design, and three pictures of how a game may look), `producer` (where a game stands, briefs for the gates). An agent knows only its own file and what you hand it, and cannot ask back.
@@ -27,7 +27,7 @@ A studio of agents that makes small desktop games with Godot 4.8.0 and C#. The a
 Only Godot writes `project.godot`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.lmbake`, `*.import`, `*.uid`, `export_presets.cfg` and `override.cfg`; a hook stops everybody else.
 - To change one: a script in the game's `Assets/Editor/`, then `python tools/godot_run.py edit <game> <script.gd>`.
 - After new C# files, pictures or sounds: `python tools/godot_run.py sync <game>`.
-- Godot is started through `tools/`, which work on a fresh copy and read what was printed. So is `dotnet`, but for the tests of the rules, where a command or an agent's file says so (`dotnet run --project <game>/SimTests`).
+- Godot is started through `tools/`, which work on a fresh copy and read what was printed. So is `dotnet`, but where a command or an agent's file says so, as for the tests of the rules (`dotnet run --project <game>/SimTests`).
 
 ## Checks and tests
 - A game: `python tools/checks.py <game> --godot`. Only the last line `RESULT: PASS` is a pass. What starts Godot takes minutes: give it ten (`timeout: 600000`).

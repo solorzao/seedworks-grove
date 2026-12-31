@@ -95,11 +95,12 @@ Kinds in `now`, in this order:
 
 | kind | ids | when |
 |---|---|---|
-| `save` | none | the person decided something, and no commit holds it (`studio.unsaved`) |
+| `save` | none | the person decided something, and no commit holds it (`studio.unsaved`). Its `how` names the copy of a sketch too that goes with the yes to the second gate |
 | `answered` | Q-... | a question is answered and not closed, or it is open and a text that it shows has changed: it takes no answer any more, and has to be asked anew |
 | `wish` | W-... | a wish was not taken up yet |
 | `bug` | the bundle's folder name | `<game>/bugs/<name>/meta.json` is there, and no `bug.reported` names it |
 | `drafts` | `look` | the person's pages say what the game is (Hook and Core loop), no picture of how it is to look is chosen, none was asked about, and nothing of the game is built: the designer draws three into `docs/drafts/`, or, when they are there, the person is asked which one it is. After "none of these" three others. It goes on beside the first gate and the plan, and nothing waits for the click: `build` names the picture that was suggested |
+| `sketch` | `sketch` | the same pages say what the game is, there is no plan yet, no ticket of another kind was begun, and there never was a sketch: its ticket, its copy, and the builder in the background. The same item again when it was cut off, and in `review`, for the look that says `done`, or sends it back once. It waits for no gate and no picture. One in `blocked` stands in `blocked`, and holds nothing up |
 | `carry-on` | T-... | tickets in building, review or qa, and no agent at work on them |
 | `pick` | E-... | a version was picked and is not in the game yet |
 | `try` | E-... | an experiment has its yes and has not run |
@@ -109,7 +110,7 @@ Kinds in `now`, in this order:
 | `request` | R-... | drafts of requests that are not ready to be shown. One that has to wait comes when it can be done: when the tickets that it names (`request.py new --waits-for`), or those of the request that replaced theirs, are in the game or given up, and when the experiment that was opened for it has its pick. One that they leave as it is (the choice `later`, in a form about several things in the field with its id in small letters) comes when something new is in the game, and so does an `experiment` |
 | `experiment` | E-... | drafts of experiments whose plan is not ready to be shown, also because the game refused it at the person's yes; and those whose game has other values by now, once |
 | `concept` | `concept` | the first stage is not approved, and one of its parts is not settled |
-| `plan` | `plan` | the first gate is approved, and the person has not said yes to a plan: no question about `<game> plan` was ever answered, and no ticket ever left the backlog, a pick or a round to play apart (or there is none) |
+| `plan` | `plan` | the first gate is approved, and the person has not said yes to a plan: no question about `<game> plan` was ever answered, and no ticket ever left the backlog, a pick, a round to play or a sketch apart (or there is none). Not while `sketch` is named or one is being made: the plan is written from it, and does not wait for what the person says of it. Without one when it was given up or is blocked |
 | `sent-back` | the stage | its gate was sent back, and nothing came of it yet |
 | `parts` | the stage | a part of the current stage nobody has decided about (not in the first stage: `concept` asks for it) |
 | `start` | part ids | needed parts of the current stage, or of an earlier one, with nothing begun. Its `how` names what the person has said no to there |
@@ -121,7 +122,7 @@ Kinds in `now`, in this order:
 A note of the person's beside the yes to a stage stands in the `how` of `plan`, `parts`, `start` or `gate` of the next one, and after the last one in that of `next`. A ticket that a tech lead still at work has just blocked is named when it is through.
 
 Not in `now`: anything of a stopped game but a wish and an answer; an id that an open question is about (`"<project> <id>"` in its `about`); `sort` and `build` of a game whose plan has no yes yet (then `plan`
-stands there, also with tickets in the backlog: its `how` says that they are shown to the person first); a ticket that an agent of any conversation is at work on; with `paused` nothing but `save`. `tuning` and `playtest` tickets are never in `build` or `sort`. `waits` holds what `view["waiting"]` holds, one item each.
+stands there, also with tickets in the backlog: its `how` says that they are shown to the person first); a ticket that an agent of any conversation is at work on; with `paused` nothing but `save`. `tuning` and `playtest` tickets are never in `build` or `sort`. Those of the kind `sketch` count nowhere but in `sketch` and `blocked`: they are no work on the game, no yes to its plan and nothing new in it. `waits` holds what `view["waiting"]` holds, one item each.
 
 The output without `--json` is for the conversation: the items with their `how`, then what waits for the person in one line each, then `python tools/whats_next.py --bell` as the next
 step when `now` is empty. A conversation that does not run the studio is told instead to set no bell and to ask the person there.

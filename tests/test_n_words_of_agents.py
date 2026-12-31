@@ -52,6 +52,7 @@ def read(name):
 TEXTS = {name: read(f".claude/agents/{name}.md") for name in AGENTS}
 TEXTS.update({"/" + name: read(f".claude/skills/{name}/SKILL.md") for name in COMMANDS})
 TEXTS["CLAUDE.md"] = read("CLAUDE.md")
+TEXTS["a sketch"] = read(".claude/skills/build/sketch.md")  # what the builder goes by for a ticket of this kind
 
 # ------------------------------------------------------------ what stands in code font
 SAMPLE = {"game": "games/pong", "game-dir": "games/pong", "copy": "games/.worktrees/pong-T-0001/games/pong",
@@ -94,6 +95,7 @@ ELSEWHERE = {
     "CLAUDE_CODE_REMOTE",  # Claude Code sets it in a session in the cloud
     "run_in_background", "timeout: 600000", "timeout: 7200000",  # what its Bash tool is given; the numbers are its own upper limits
     "<temp>/studio",  # /verify-template makes it, and throws it away
+    "date", "timeout: 300000",
     "extends SceneTree", "static readonly", "StringName", "NodePath", 'GetNode("Score")', 'Input.IsActionPressed("jump")',  # Godot and C#
     "System.Random",
     'viewBox="0 0 960 540"', 'width="960" height="540"', '<g id="frog">', "system-ui, sans-serif", "foreignObject",  # SVG
@@ -141,6 +143,9 @@ MADE = {
     **{name: ("tools/experiment.py", '"tuning.json"') for name in ("tuning.json", "Assets/tuning.json")},
     "Assets/ORIGINS.txt": ("tools/program.py", 'ORIGINS = "Assets/ORIGINS.txt"'),
     ".studio": ("tools/factory_common.py", '".studio"'),
+    "Assets/Sim/Sketch.cs": ("templates/sketch/Assets/Sim/Sketch.cs", "class Sketch"),
+    "Assets/Sim/StandIn.cs": ("templates/sketch/Assets/Sim/StandIn.cs", "class StandIn"),
+    "Assets/Game/SketchView.cs": ("templates/sketch/Assets/Game/SketchView.cs", "class SketchView"),
     ".studio/play": ("tools/experiment.py", '".studio" / "play"'),
     ".studio/sessions": ("tools/factory_common.py", '"sessions"'),
     "log": ("tools/factory_common.py", '"events.jsonl"'),
@@ -161,6 +166,9 @@ SECTIONS = {
     "Before the builder": ".claude/agents/qa.md",
     "After the builder": ".claude/agents/qa.md",
     "Which tickets": ".claude/skills/build/SKILL.md",
+    "A sketch": ".claude/skills/build/SKILL.md",
+    "Where you work": ".claude/agents/builder.md",
+    "May touch": ".claude/agents/builder.md",
     "At a no": ".claude/skills/build/SKILL.md",
     "In the cloud": ".claude/skills/playtest/SKILL.md",
     "When the person is away": ".claude/skills/build/SKILL.md",
@@ -201,8 +209,8 @@ class Words(Base):
         """(exit code, the command as it is run then) of the shell guard, for an agent of this name or for the conversation."""
         import shell_guard
         payload = {"hook_event_name": "PreToolUse", "tool_name": shell, "tool_input": {"command": command}, "cwd": str(REPO), "session_id": "s-1"}
-        if name in AGENTS:
-            payload.update(agent_id="a-1", agent_type=name)
+        if name in AGENTS or name == "a sketch":
+            payload.update(agent_id="a-1", agent_type=name if name in AGENTS else "builder")
         given, said = io.TextIOWrapper(io.BytesIO(json.dumps(payload).encode("utf-8"))), io.StringIO()
         with mock.patch.object(sys, "stdin", given), contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()):
             code = shell_guard.main()
@@ -840,7 +848,7 @@ class TruthTests(Words):
             return "elsewhere"
         if span in MESSAGES:
             return "message"
-        if TOOL.fullmatch(span) or span.startswith(("python ", "dotnet run ", "--", "-p ")) or COMMIT.match(span):
+        if TOOL.fullmatch(span) or span.startswith(("python ", "dotnet run ", "dotnet build ", "--", "-p ")) or COMMIT.match(span):
             return "command"
         if re.fullmatch(r"/[a-z-]+( .*)?|<game-dir> experiment E-0001 a|\"playtest notes .*", span) or re.fullmatch(r"<[a-z-]+>|<slug> (<[a-z]+>|plan)", span):
             return "ours"  # how a command of this studio is called, and the names that the texts give to folders
@@ -1063,8 +1071,8 @@ class GuardTests(Words):
                     code, run = self.through_the_shell_guard(filled(line), name, shell)
                     if code:
                         stopped.add((name, line.split(" --actor ")[0]))
-                    elif name in AGENTS and line.startswith("python tools/"):
-                        self.assertRegex(run, rf"^python tools/[a-z_]+\.py --as {name}(/T-\d{{4}})?( |$)")
+                    elif (name in AGENTS or name == "a sketch") and line.startswith("python tools/"):
+                        self.assertRegex(run, rf"^python tools/[a-z_]+\.py --as {name if name in AGENTS else 'builder'}(/T-\d{{4}})?( |$)")
                     else:
                         self.assertEqual(run, filled(line))
         self.assertEqual(stopped, {  # as their files say: /gate runs that line after the person's answer, and the conversation commits
@@ -1262,6 +1270,31 @@ class RunTests(Words):
             self.assertIn(piece, TEXTS["tech-lead"])
         self.assertIn('"Three pictures of the look" in the `walk-the-map` skill', TEXTS["/new-game"])
 
+    def test_a_sketch_is_made_quickly_played_and_thrown_away(self):
+        """Its builder has a quarter of an hour, so its order is short and says first what tells whether the game can be played."""
+        order = TEXTS["a sketch"]
+        self.assertLess(len(order), 6000, "it is read against the clock")
+        at = [order.index(piece) for piece in ("Assets/Sim/StandIn.cs`. Only the rules", "tools/sketch.py try <copy>", "tools/drafts.py chosen <game> --wait 240",
+                                               "Assets/Art/", "**View, words and sounds", "dotnet build", "godot_run.py picture <copy> --tape", "worktree.py save", "T-#### review")]
+        self.assertEqual(at, sorted(at))
+        self.assertIn("goes by `.claude/skills/build/sketch.md`", TEXTS["builder"])
+        way = TEXTS["/build"].split("\n## A sketch\n")[1].split("\n## ")[0]
+        for piece in ("no `qa`, no `reviewer` and no landing", "and not a second time", "T-0001 done`"):
+            self.assertIn(piece, way)
+        self.assertIn('"A sketch" in `/build`', self.item("sketch"))
+        self.assertIn("a second sketch", self.item("wish"))
+        self.assertIn('"A sketch" in `/build`', TEXTS["/new-game"])
+        self.assertIn("`python tools/worktree.py remove --project-dir <game> T-0001` takes its copy away", TEXTS["/gate"])
+
+    def test_the_plan_is_written_from_the_sketch_and_the_words_about_it(self):
+        lead = TEXTS["tech-lead"]
+        for piece in ("Their pages and their words go before what the sketch does", "What it has only because it was quick, you leave out",
+                      "The first ticket is the whole loop", "as few as without a sketch, or fewer"):
+            self.assertIn(piece, lead)
+        self.assertIn("Its rules have no tests: write them anew from the spec", TEXTS["builder"])
+        self.assertEqual(self.plan["play"], "sketch")
+        self.assertIn("`play` when there is a sketch", self.item("plan"))
+
     def test_the_example_questions_can_be_asked_as_they_stand(self):
         import question
         import wish
@@ -1339,7 +1372,8 @@ class SaidTests(Words):
         page = TEXTS["CLAUDE.md"]
         self.assertIn("but for the numbers of an experiment, which `qa` applies with the tool", page)
         self.assertIn("`dotnet run --project <game>/SimTests`", page)
-        self.assertEqual([line for line in SPANS if line.startswith("dotnet ") and not re.match(r"dotnet run --project <(game|copy)>/SimTests\b", line)], [])
+        self.assertEqual([line for line in SPANS if line.startswith("dotnet ") and not re.match(r"dotnet run --project <(game|copy)>/SimTests\b", line)],
+                         ["dotnet build <copy>/Game.csproj -v q"], "a sketch has no checks, and Godot takes minutes to say what does not build")
         for name in ("concept.md", "design.md", "direction.md", "kill-criteria.md"):
             for text in ("CLAUDE.md", "tech-lead"):
                 self.assertIn(f"`docs/{name}`", TEXTS[text], text)
@@ -1358,7 +1392,7 @@ class SaidTests(Words):
             self.assertEqual(pattern.findall(said), [], text)
 
     def test_the_files_are_written_as_the_others_are(self):
-        names = [f".claude/agents/{name}.md" for name in AGENTS] + [f".claude/skills/{name}/SKILL.md" for name in COMMANDS] + ["CLAUDE.md"]
+        names = [f".claude/agents/{name}.md" for name in AGENTS] + [f".claude/skills/{name}/SKILL.md" for name in COMMANDS] + ["CLAUDE.md", ".claude/skills/build/sketch.md"]
         for name in names:
             raw = (REPO / name).read_bytes()
             self.assertEqual((raw[:3] == b"\xef\xbb\xbf", b"\r" in raw, raw[-1:], b"\xe2\x80\x94" in raw), (False, False, b"\n", False), name)

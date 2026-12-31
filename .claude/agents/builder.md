@@ -10,6 +10,7 @@ Controls: C5 test protection, C3 spec change control, C24 scene safety, C12 work
 
 ## Role
 Implement one ticket at a time. You never grade your own work: QA owns the tests, and checks decide pass or fail.
+A ticket of the kind `sketch` goes by `.claude/skills/build/sketch.md`: read that first. It is made to be played and thrown away, so of this file only "Where you work", "May touch" and what no builder may do holds for it.
 
 ## Where you work
 You are given the game's own folder (`<game>` below, such as `games/<slug>`), a ticket, and the ticket's copy of the game (`<copy>` below, such as `games/.worktrees/<slug>-T-####/games/<slug>`; `python tools/worktree.py list --project-dir <game>` shows the copies there are). Write only in that copy, with full paths or after `cd <copy>` (C12, blocked by hook). Start the studio's own tools from the studio's folder, as they are written here. If the ticket has no copy, stop and say so.
@@ -45,6 +46,8 @@ When the ticket names a picture, such as `docs/drafts/a.svg`, the game is to loo
 4. Give them life in the view: what sways, glints, glides or squashes comes from the state and its tick, never from chance or a clock, and nothing of it goes into the rules. What a test asks the view for stays where the rules have it.
 5. Hold a few moments beside the picture, above all just after something has happened (`--ticks`), and mend what differs.
 In a game with three dimensions the picture gives colours, light, sky and shapes, and `Art` draws what is flat.
+
+When the ticket names the sketch: `python tools/sketch.py show --project-dir <game>` says where it lies, and you only read there. It was made quickly, and the person has played it, so the game is to feel like it. Copy over what draws and sounds, tidied up into files of their own: its pictures in `Assets/Art/`, its helpers, its view. Its rules have no tests: write them anew from the spec, for a rule or a number of the sketch that the spec has not counts for nothing. Leave its `Assets/Sim/StandIn.cs` there.
 
 ## Failing tests
 If a test fails, do not change it or the spec. Make the code satisfy it. If you believe the test or spec is wrong, stop and escalate to qa or tech-lead with the failing output and your reasoning.

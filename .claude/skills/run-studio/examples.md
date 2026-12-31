@@ -67,17 +67,19 @@ Three pictures of the designer, in the order in which they lie beside each other
 ```
 
 ## The yes to the plan
+Here the sketch was T-0001. What the person has said about it stands in the text as done: "You said that the cars come too fast. They are slower now." Without a sketch the line `play` and the sentence about it stay away.
 ```json
 {
  "title": "The Frog: shall it be built like this?",
- "text": "You said yes to the idea of your frog game. The studio has now written down how the game works, rule by rule, and cut the work into three pieces. Nothing is built yet.\n\n## What you can play afterwards\n- A frog that hops one lane for each press of an arrow key\n- Cars that cross in four lanes, and three lives\n- The number of roads crossed, and a new round at a key\n\n## What was decided for you\n- The frog cannot leave the screen at the sides\n- The cars of one lane all have the same speed\n\n## First numbers, chosen for you\n- How fast it feels: a hop takes a quarter of a second, and a car needs four seconds from side to side\n- How hard it is: three lives, and gaps of two frogs between the cars\n\nNobody can know yet whether they feel right. When you have played it, tell the studio what feels wrong: it can try out several numbers, and you pick.\n\nThe rules and the three pieces stand below in full. You need not read them to answer. The studio suggests yes, for this is the smallest version that shows whether the hopping is fun.",
+ "text": "You said yes to the idea of your frog game. The studio has now written down how the game works, rule by rule, and cut the work into three pieces. It went by the quick sketch that you can play below: the game is to feel like it, only better made. Nothing of the real game is built yet.\n\n## What you can play afterwards\n- A frog that hops one lane for each press of an arrow key\n- Cars that cross in four lanes, and three lives\n- The number of roads crossed, and a new round at a key\n\n## What was decided for you\n- The frog cannot leave the screen at the sides\n- The cars of one lane all have the same speed\n\n## First numbers, chosen for you\n- How fast it feels: a hop takes a quarter of a second, and a car needs four seconds from side to side\n- How hard it is: three lives, and gaps of two frogs between the cars\n\nNobody can know yet whether they feel right. When you have played it, tell the studio what feels wrong: it can try out several numbers, and you pick.\n\nThe rules and the three pieces stand below in full. You need not read them to answer. The studio suggests yes, for this is the smallest version that shows whether the hopping is fun.",
  "fields": [
   {"id": "plan", "label": "The plan", "suggest": "yes", "words": "may",
    "choices": [{"id": "yes", "label": "Yes, build it", "means": "The studio begins at once. You hear from it when there is something to play"},
                {"id": "change", "label": "Change something first", "means": "Say below what. You see the plan again before anything is built"}]}
  ],
- "show": ["docs/spec.md", "tickets/T-0001.md", "tickets/T-0002.md", "tickets/T-0003.md"],
- "about": ["frog plan", "frog T-0001", "frog T-0002", "frog T-0003"],
+ "play": "sketch",
+ "show": ["docs/spec.md", "tickets/T-0002.md", "tickets/T-0003.md", "tickets/T-0004.md"],
+ "about": ["frog plan", "frog T-0002", "frog T-0003", "frog T-0004"],
  "then": "The game is games/frog. On plan=yes: close this one and commit log/events.jsonl. The three tickets go through the tech-lead agent to ready then, and are built. Words beside a yes: the tech-lead agent puts them into the spec and the tickets first, when they change nothing else. On plan=change: the tech-lead agent changes docs/spec.md and the tickets by their words. Commit that and close this one. whats_next.py names the plan again then: ask anew, with what is new in the text. Nothing is built before a yes."
 }
 ```

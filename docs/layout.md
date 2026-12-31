@@ -35,14 +35,14 @@ studio.json                  the versions of the studio and of Godot, the budget
     tech-lead.md
   skills/                    one folder each, with a SKILL.md. The first ten are typed with a slash: /build, /gate, ...
     bug/
-    build/
+    build/                   sketch.md is the builder's order for a sketch, which is played before there is a plan
     experiment/
     gate/
     map/
     new-game/
     playtest/
     request/
-    run-studio/              works by itself, and asks the person on the dashboard (C19); examples.md holds three whole questions
+    run-studio/              works by itself, and asks the person on the dashboard (C19); examples.md holds four whole questions
     verify-template/
     refine-request/          turns a wish in plain words into a request record (C25)
     run-experiment/          takes a question about the game's numbers to a decided experiment (C27)
@@ -112,7 +112,7 @@ tools/
   godot_drafts.gd            draws them for it, as Godot does
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
   running.py                 which conversation runs the studio, and how that stands: at work, resting, held, ended (C19)
-  whats_next.py              what can go on now and what waits for the person, and the bell that wakes the run (C16)
+  whats_next.py              what can go on now, from the pictures and the sketch of a new game to its last gate, what waits for the person, and the bell that wakes the run (C16)
   studio_view.py             everything the dashboard shows, read from the games and the log; writes nothing
   demo_studio.py             makes a pretend studio, to look at the dashboard
   setup_computer.py          says what the studio lacks on this computer and how to get it, and fetches Godot
