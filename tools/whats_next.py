@@ -38,6 +38,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import catalog_schema  # noqa: E402
 import factory_common as fc  # noqa: E402
 import map_schema  # noqa: E402
 import question  # noqa: E402
@@ -249,11 +250,15 @@ def _of_game(view, asked, slug, title, state, folder):
                 "First one of them alone, the one that the others build on: commit it, and begin to build it. Then this list names the rest. "
                 if first else "") + "The tech-lead agent goes through %(ids)s of %(place)s. "
                 "None stays in the backlog: ready, or blocked with what is in the way")
+    several = {r["id"] for r in requests["list"] if sum(o["check"] in catalog_schema.TESTS for o in r["done_when"]) > 1}
     for t in can:
         if t["stage"] == "blocked" and t["id"] not in moved and not aside(t) and not unread(t["request_ref"], requests) and not unread(t["experiment_ref"], experiments) \
                 and said(t["id"]) <= max(fresh, newest("ticket." + "blocked", of=t["id"])):  # "not now" holds until something is new
             add("blocked", [t["id"]], "Ask you about %s, which cannot go on" % _named([t]),
-                'git log -1 --grep "^%s: %s is blocked" says why. Then %s' % (slug, t["id"], _ask(slug, [t["id"]])))
+                'git log -1 --grep "^%s: %s is blocked" says why. %sThen %s' % (slug, t["id"], (
+                    "When it carries more than one outcome of %s and only one is in the way, the tech-lead agent first gives that one a ticket of its own, "
+                    "in blocked, which the question is about, and the rest goes on (/build). " % t["request_ref"]) if t["request_ref"] in several else "",
+                    _ask(slug, [t["id"]])))
         elif t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and not aside(t) and said(t["id"]) <= fresh \
                 and _nothing_to_play(t, sound, aside):
             add("blocked", [t["id"]], "Ask you about %s, for what was to be played was given up" % _named([t]),

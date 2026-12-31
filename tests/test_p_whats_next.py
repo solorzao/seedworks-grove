@@ -270,6 +270,28 @@ class TicketTests(NextBase):
         self.emit("ticket.moved", ticket="T-0002", data={"from": "qa", "to": "done"})
         self.assertIn("blocked demo T-0001", self.now())
 
+    def test_one_outcome_that_has_to_wait_does_not_take_the_others_with_it(self):
+        """A ticket carries up to three of a wish. All of them waited for the one, and went when it was given up."""
+        self.ticket("T-0001", "blocked")
+        self.assertNotIn("a ticket of its own", self.one("blocked")["how"])
+        (self.game / "tickets" / "T-0001.md").unlink()
+        three = [{"outcome": "The %s is heard." % what, "check": "sim-test", "evidence": "SoundTests.%s" % what} for what in ("Horn", "Bell", "Gull")]
+        rid = self.new()
+        self.fill(rid, done_when=three)
+        self.assertEqual(self.cli("approve", "--project-dir", str(self.game), rid)[0], 0)
+        (all_,) = self.read(rid)["tickets"]
+        self.call(ticket.move_ticket, self.game, all_, "blocked")
+        self.assertIn("more than one outcome of %s and only one is in the way" % rid, self.one("blocked")["how"])
+        # and what it says can be done: the outcome that waits leaves the ticket, is given up, and every check is content
+        path = self.game / "tickets" / (all_ + ".md")
+        text = path.read_text(encoding="utf-8")
+        line = next(one for one in text.splitlines() if "The Gull is heard" in one)
+        path.write_text(text.replace(line + "\n", ""), encoding="utf-8")
+        tid, _, err = self.call(ticket.new_ticket, self.game, "The gull", request_ref=rid, kind="sim-test", acceptance=[line], out_of_scope=["- The rest."])
+        self.assertEqual(self.call(ticket.move_ticket, self.game, tid, "blocked", give_up=True)[0], 0, err)
+        self.assertEqual(self.call(ticket.move_ticket, self.game, all_, "ready")[0], 0)
+        self.assertEqual(self.cli("check", "--project-dir", str(self.game))[:2], (0, "requests ok\n"))
+
     def test_nothing_names_a_ticket_that_was_given_up_in_an_answer_though_its_copy_stays(self):
         self.ticket("T-0001", "blocked", given_up=True)
         (self.copy("T-0001") / "tickets").mkdir(parents=True)
