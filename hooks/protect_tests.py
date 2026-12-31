@@ -31,7 +31,9 @@ person, and "an agent" is every other role. An agent that is none of the studio'
   is kept from these names in any folder, every other agent inside a game. The template of a game
   and the map in the studio's catalog hold no decision of a game: there the next rule counts.
 - C3: for every agent, deny writes to the person's own pages in a game's docs/: concept.md, design.md,
-  direction.md and kill-criteria.md. The conversation with the person writes there what they say.
+  direction.md and kill-criteria.md. The conversation with the person writes there what they say. While
+  it runs the studio by itself (tools/running.py) nobody is there who says anything, and it is denied
+  too: `tools/question.py write` puts there what the person has answered on the dashboard.
 - C3: for every agent that is one of the studio's roles, deny writes to the studio's own hooks/,
   tools/, tests/, catalog/, templates/ and dashboard/ folders, to any .claude/ folder, and to the
   CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json in the studio's folder: no agent edits its guards,
@@ -468,13 +470,25 @@ def game_roots(p, ask_helper):
     return sorted(set(depths), reverse=True) or None
 
 
-def decide(path_str, role, cwd, of_a_ticket=False):
+def alone(session):
+    """True if this conversation runs the studio by itself, and the person has not just written into it (tools/running.py `alone`,
+    which knows the conversation of a program; a hook is told its own). Never raises: when nobody can say, the person is there."""
+    try:
+        import running
+        run = running.read()
+        return bool(session) and running.mine(run, session) and not run.get("here")
+    except (Exception, SystemExit):
+        return False
+
+
+def decide(path_str, role, cwd, of_a_ticket=False, session=None):
     """Return (control, reason) if the write must be blocked, else None.
 
     The path is judged as the system resolves it and, where that differs, where it leads as it is written: the write tools
     take .. out of a path first and follow its links then. If its last name is a link, that link is judged too, because rm
     and mv take it and not what it leads to. And the path is judged as it is written, though not for C12: where the
-    builder's own copy is reached through a link, the way there lies elsewhere. of_a_ticket: see who_asks.
+    builder's own copy is reached through a link, the way there lies elsewhere. of_a_ticket: see who_asks. session: the
+    conversation that asks, for what it may not do while it works by itself.
     """
     cwd = cwd if isinstance(cwd, str) and cwd else None
     for text in readings(path_str):
@@ -485,13 +499,13 @@ def decide(path_str, role, cwd, of_a_ticket=False):
             if p is None or (p.anchor.lower(), names(p)) in judged:
                 continue
             judged.append((p.anchor.lower(), names(p)))
-            result = judge(p, text, role, p is not written, of_a_ticket)
+            result = judge(p, text, role, p is not written, of_a_ticket, session)
             if result is not None:
                 return result
     return None
 
 
-def judge(p, path_str, role, real, of_a_ticket=False):
+def judge(p, path_str, role, real, of_a_ticket=False, session=None):
     """Return (control, reason) if a write to the absolute path p must be blocked, else None.
 
     real: p is a place that the system has resolved. False for the path as it is written, where a link may lie on the way.
@@ -522,11 +536,18 @@ def judge(p, path_str, role, real, of_a_ticket=False):
         return ("C16", "C16 event log (P5, P3): nobody edits the event log or anything under .studio/ (%s). It holds what "
                 "was decided and what was seen, and the factory's tools write it (tools/studio_events.py emit)." % p.name)
 
-    if role == "human":
+    page = name in PERSONS_PAGES and any(parts[depth:-1] == list(SPEC_DIRS) for depth in games) and not any(
+        parts[depth] in PATTERN_DIRS for depth in guarded)
+    if role == "human" and not (page and alone(session)):
         return None
     scratch = not studios and not copies and not lost and is_scratch(p, games)
     if scratch and games:  # a copy of the game that is thrown away: nothing in it is a test or a decision
         return None
+
+    if role == "human":
+        return ("C3", "C3 spec change control (P1, P6): nobody writes docs/%s by hand while the studio works by itself. This page holds the "
+                "person's own words, and they come from their answer on the dashboard: ask there (`python tools/question.py ask`, with a "
+                "field that has `into`), and once it is answered, `python tools/question.py write <Q-id>` puts their words here." % p.name)
 
     if lost:
         return ("C5", "C5/C3 test and spec protection (P2, P1): role %r may not write through a "
@@ -557,7 +578,7 @@ def judge(p, path_str, role, real, of_a_ticket=False):
                     "decides which values win, and then qa or tech-lead runs `python tools/experiment.py apply --project-dir "
                     "<game> E-0001`. If something in them looks wrong, say so in your answer: the person decides."
                     % (role, p.name))
-        if name in PERSONS_PAGES and any(parts[depth:-1] == list(SPEC_DIRS) for depth in games):
+        if page:
             return ("C3", "C3 spec change control (P1, P6): role %r may not write docs/%s. This page holds the person's own words. Write what "
                     "you propose into your report: the conversation with the person writes down here what they say." % (role, p.name))
 
@@ -668,7 +689,7 @@ def main():
     result = None
     for path_str in paths:  # every path the tool was given: one block blocks
         try:
-            result = decide(path_str, role, payload.get("cwd"), of_a_ticket)
+            result = decide(path_str, role, payload.get("cwd"), of_a_ticket, payload.get("session_id"))
         except Exception as e:
             # A path that cannot be judged is not known to be allowed. For every agent that is a
             # block; for the person there is no decision on this one, and the rest are judged.

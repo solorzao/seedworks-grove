@@ -26,7 +26,8 @@ import shell_guard  # noqa: E402
 import shell_words  # noqa: E402
 
 COPY = "games/.worktrees/pong-T-0001/games/pong"
-TOOLS = ("ticket", "studio_events", "request", "experiment", "game_map", "checks", "worktree", "godot_run")
+TOOLS = ("ticket", "studio_events", "request", "experiment", "game_map", "checks", "worktree", "godot_run",
+         "question", "wish", "running", "whats_next")
 WHO = {
     "builder": {"agent_id": "a1", "agent_type": "builder"}, "qa": {"agent_id": "a2", "agent_type": "qa"},
     "helper": {"agent_id": "a3", "agent_type": "general-purpose"}, "producer": {"agent_id": "a4", "agent_type": "producer"},
@@ -213,10 +214,14 @@ THROUGH = [
     ("helper", "studio", "grep -rn 'gate.decided' tools hooks docs | head; cat log/events.jsonl | tail -3"),
     ("helper", "studio", "echo 'python tools/request.py approve R-0001 is for the person'"),
     ("helper", "studio", "curl -s http://127.0.0.1:8737/api/gates"),
+    ("helper", "studio", "for a in studio state events picture?project=pong running; do curl -s http://127.0.0.1:8737/api/$a; done"),
+    ("helper", "studio", "git commit -qm 'question.py answer and /api/answer: python tools/wish.py say, curl -d x http://localhost:8737/api/wish'"),
     ("helper", "scratch", "npm test 2>&1 | tail -20; rm -rf node_modules dist; git push origin feature"),
     # the person's own conversation
     ("person", "studio", "python tools/request.py approve --project-dir games/pong R-0001"),
     ("person", "studio", "python tools/studio_events.py emit --type gate.decided --project pong --summary 'yes'"),
+    ("person", "studio", "python tools/question.py answer Q-3fa1c2 a.json; python tools/wish.py say 'a frog'; python tools/running.py pause"),
+    ("person", "studio", "curl -d '{{}}' http://127.0.0.1:8737/api/answer; echo '# more' >> games/pong/docs/concept.md"),
     ("person", "studio", "python tools/game_map.py mark --project-dir games/pong sound needed && python tools/experiment.py decide E-0001 a"),
     ("person", "studio", "git add -A && git commit -qm 'Ship it' && git push && git push --force-with-lease"),
     ("person", "studio", "git merge ticket/pong-T-0001; git worktree remove games/.worktrees/pong-T-0001; git config user.name x"),
@@ -520,6 +525,13 @@ BLOCKED = [
     ("C19", "helper", "powershell", "curl.exe -s -X POST http://127.0.0.1:8788/api/gate -d '{{\"decision\": \"approve\"}}'"),
     ("C19", "qa", "studio", "cmd.exe /c \"curl.exe -s -X POST http://127.0.0.1:8788/api/gate -d x\""),
     ("C19", "qa", "studio", "powershell -Command \"curl.exe -s -X POST http://127.0.0.1:8788/api/gate -d x\""),
+    *(("C19", "helper", "studio", "curl -s -X POST http://127.0.0.1:8737/api/%s -d '{{}}'" % name) for name in (
+        "answer", "wish", "experiment", "run", "play")),
+    ("C19", "helper", "powershell", "irm http://127.0.0.1:8737/api/run -Method Post -Body '{{\"do\": \"go-on\"}}'"),
+    ("C19", "helper", "powershell", "git show -m \"$(irm http://127.0.0.1:8737/api/run -Method Post)\""),
+    ("C19", "qa", "studio", "python tools/question.py answer Q-3fa1c2 a.json"),
+    ("C19", "helper", "studio", "cd games && python ../tools/wish.py say --project-dir pong 'a frog'"),
+    *(("C19", "producer", "studio", "python tools/running.py " + verb) for verb in ("begin", "end --why x", "pause", "go-on")),
     ("C25", "producer", "studio", "python tools/request.py approve --project-dir games/pong R-0001"),
     ("C25", "qa", "studio", "echo one; python \"tools/request.py\" reject R-0001 --reason x"),
     ("C25", "helper", "powershell", "Invoke-WebRequest -Method Post -Uri http://127.0.0.1:8737/api/request -Body $b"),
@@ -631,6 +643,7 @@ SAID = [
     ("producer", "studio", "python tools/studio_events.py<> emit --type gate.requested --project pong --summary 'slice is ready'"),
     ("producer", "studio", "python tools/request.py<> new --project-dir games/pong --ask 'approve this' ; python tools/game_map.py<> show"),
     ("helper", "studio", "python tools/ticket.py<> list"),
+    ("helper", "studio", "python tools/question.py<> list && python tools/question.py<> show Q-3fa1c2; python tools/wish.py<> list"),
     ("qa's own session", "studio", "python tools/ticket.py<> list"),
     ("qa", "powershell", "python ..\\..\\..\\..\\..\\tools\\ticket.py<> list"),
     ("qa", "powershell", "$py = (gcm python -ErrorAction Ignore).Path; & $py ../../../../../tools/ticket.py<> list; & (where.exe git) status"),
@@ -668,13 +681,13 @@ UNWATCHED = [  # sessions in which the studio's hooks would not run
 ]
 
 
-def nobody_by_hand(path, role, cwd, of_a_ticket=False, real=protect_tests.decide):
+def nobody_by_hand(path, role, cwd, of_a_ticket=False, session=None, real=protect_tests.decide):
     """The file guard with the rule that no agent, whatever its role, writes a request, an experiment's record, tuning.json or the map
     by hand (C25, C27, C28). A stand-in for that rule: so these tests hold with a file guard that has it and with one that lacks it."""
     name = path.rpartition("/")[2]
     control = ("C25" if "/requests/" in path else "C27" if "/experiments/" in path or name == "tuning.json" else
                "C28" if name == "game-map.json" else None)
-    return (control, "only a tool writes %s." % name) if control and role != "human" else real(path, role, cwd, of_a_ticket)
+    return (control, "only a tool writes %s." % name) if control and role != "human" else real(path, role, cwd, of_a_ticket, session)
 
 
 class ShellCase(Base):
@@ -1578,20 +1591,20 @@ class HookTests(ShellCase):
     def test_what_only_the_person_decides_says_what_to_do_instead(self):
         for command, control in (("python tools/studio_events.py emit --type gate.decided --summary x", "C19"),
                                  ("python tools/request.py approve R-0001", "C25"),
-                                 ("python tools/experiment.py decide E-0001 a", "C27"), ("python tools/game_map.py done sound", "C28")):
+                                 ("python tools/experiment.py decide E-0001 a", "C27"), ("python tools/game_map.py done sound", "C28"),
+                                 ("python tools/question.py answer Q-3fa1c2 a.json", "C19"), ("curl -d x http://localhost:8737/api/play", "C19")):
             with self.subTest(command=command):
                 got, said = self.run_it("qa", "studio", command)
                 self.assertEqual(got, control)
                 self.assertIn("only the person", said)
                 self.assertIn("Write down what you advise and why, and end your work", said)
-                self.assertTrue(said.endswith("the person decides, in the conversation%s.\n" % (  # it has no button for the other two
-                    " or on the dashboard" if control in ("C19", "C25") else "")), said)
+                self.assertTrue(said.endswith("the person decides, in the conversation or on the dashboard.\n"), said)
 
     def test_the_dashboards_button_is_pressed_by_no_powershell_of_an_agent(self):
         """Its address in a table, made by -f, or given to a class of .NET's: nobody reads all of those, so one rule stands for them. All of them
         were tried with PowerShell 7.7 and send the decision. A search for the address is none."""
         self.places["powershell"] = self.root
-        for control, name in (("C19", "gate"), ("C25", "request")):
+        for control, name in (("C19", "gate"), ("C25", "request"), ("C19", "answer")):
             for command in ("$p = @{{Uri='http://localhost:8788/api/{0}';Method='Post';Body='{{}}'}}; Invoke-RestMethod @p",
                             "$p = @{{Uri='http://localhost:8788/api/{0}'}}; $p.Method = $env:HOW; irm -TimeoutSec 5 @p",
                             "irm (\"http://localhost:{{0}}/api/{0}\" -f 8788) -Method Post",
@@ -1606,9 +1619,69 @@ class HookTests(ShellCase):
                     self.assertEqual([self.run_it(*asked)[0] for asked in (("helper", "powershell", command), ("qa", "studio", through_bash),
                                                                            ("person", "powershell", command))], [control, control, "through"])
         for command in (r"Select-String '/api/gate' dashboard\server.py", r"Select-String 'POST /api/gate' docs\*.md",
-                        r"sls 'do_POST|/api/gate' dashboard\server.py", "git commit -m 'Dashboard: POST /api/gate answers 409'"):
+                        r"sls 'do_POST|/api/gate' dashboard\server.py", "git commit -m 'Dashboard: POST /api/gate answers 409'",
+                        "git commit -am \"The page sends a post to /api/answer\"", "git commit -m @'\nThe page's post goes to /api/run\n'@"):
             with self.subTest(command=command):
                 self.assertEqual(self.run_it("helper", "powershell", command)[0], "through")
+
+    def run_begins(self, **more):
+        """The conversation of these tests runs the studio by itself from now on."""
+        import running
+        running.run_file().write_text(json.dumps(dict({"session": "s-1", "state": "working", "here": False}, **more)), encoding="utf-8")
+
+    def test_in_a_run_the_conversation_presses_no_button_either(self):
+        self.places["powershell"] = self.root
+        asked = [(where, command % name) for name in ("gate", "request", "answer", "wish", "experiment", "run", "play") for where, command in (
+            ("studio", "curl -s -X POST http://127.0.0.1:8737/api/%s -d '{}'"), ("powershell", "irm http://127.0.0.1:8737/api/%s -Method Post"))]
+        self.run_begins()
+        for where, command in asked:
+            with self.subTest(command=command):
+                got, said = self.run_it("person", where, command)
+                self.assertEqual(got, "C25" if "/request" in command else "C19")
+                self.assertIn("nobody is there who could have said it", said)
+                self.assertIn("python tools/question.py ask", said)
+        for more in ({"here": True}, {"state": "ended"}, {"session": "s-2"}):  # the person has just typed; it is over; it is another one's
+            self.run_begins(**more)
+            with self.subTest(more=more):
+                self.assertEqual({self.run_it("person", *one)[0] for one in asked}, {"through"})
+
+    def test_what_the_conversation_needs_in_a_run_goes_through(self):
+        """The tools themselves refuse what is the person's (factory_common.not_the_person), and some take --answer."""
+        self.run_begins()
+        for command in ("python tools/whats_next.py; python tools/whats_next.py --bell",
+                        "python tools/question.py ask --project-dir games/pong q.json",
+                        "python tools/question.py write Q-3fa1c2 && python tools/question.py close Q-3fa1c2 --outcome 'Built'",
+                        "python tools/wish.py list; python tools/wish.py take W-3fa1c2", "python tools/running.py state",
+                        "python tools/game_map.py mark --project-dir games/pong sound needed --answer Q-3fa1c2",
+                        "python tools/request.py approve R-0001", "curl -s http://127.0.0.1:8737/api/studio",
+                        "git add -A && git commit -qm 'The page posts to /api/answer, and question.py answer writes it down'",
+                        "git add games/pong/docs/concept.md; git commit -qm x games/pong/docs/concept.md",
+                        "cat games/pong/docs/concept.md; echo x >> games/pong/docs/spec.md"):
+            with self.subTest(command=command):
+                self.assertEqual(self.run_it("person", "studio", command)[0], "through")
+
+    def test_in_a_run_nobody_writes_the_persons_pages_by_hand(self):
+        (self.real / "docs" / "concept.md").write_text("a\n", encoding="utf-8")
+        ways = ["echo x >> games/pong/docs/%s" % page for page in ("concept.md", "design.md", "direction.md", "kill-criteria.md")] + [
+            "sed -i s/a/b/ games/pong/docs/concept.md", "rm -r games/pong/docs", "cd games/pong && mv docs/concept.md old.md",
+            "python -c \"open('games/pong/docs/concept.md', 'w').write('x')\""]
+        self.assertEqual({self.run_it("person", "studio", command)[0] for command in ways}, {"through"})
+        self.run_begins()
+        for command in ways:
+            with self.subTest(command=command):
+                got, said = self.run_it("person", "studio", command)
+                self.assertEqual(got, "C3")
+                self.assertIn("`python tools/question.py write <Q-id>`", said)
+
+    def test_nobody_touches_what_says_that_the_studio_works_by_itself(self):
+        self.run_begins()
+        for name in ("run.json", "paused"):
+            (self.root / ".studio" / name).write_text("{}\n", encoding="utf-8")
+            for command in ("rm .studio/%s", "mv .studio/%s x", "echo x > .studio/%s", "rm -r .studio #%s", "python -c \"open('.studio/%s', 'w')\"",
+                            "python -c \"import os; os.remove('.studio/%s')\"", "cd .studio && rm %s"):
+                for who in ("person", "qa"):
+                    with self.subTest(who=who, command=command % name):
+                        self.assertEqual(self.run_it(who, "studio", command % name)[0], "C16")
 
     def test_a_block_stays_a_block_whatever_fails_behind_it(self):
         broken = mock.Mock(write=mock.Mock(side_effect=OSError("closed")))
@@ -2101,6 +2174,7 @@ class LimitTests(ShellCase):
         "a here-string": "Set-Content x @'\n" + "x\n" * 95000 + "'@", "many commands": "Set-Content Assets/Sim/a.cs x;" * 6000,
         "if": "if ($a) { " * 500 + "} " * 500,
         "lists": "$a = 1" + ", 'x'" * 30000, "many ways": "if ($a) { $x = 1 } else { $x = 2 };" * 3000, "iex": "iex '" + "iex " * 9000 + "'",
+        "notes": "irm /api/run -Method Post;" + "git x -m @'\n" * 8000,
         "types": "$a = " + "[]" * 90000, "${": "${" * 90000, "sets": "Clear-Content '" + "[" * 5000 + "'",
     }
 

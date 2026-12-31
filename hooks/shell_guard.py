@@ -34,9 +34,11 @@ In this order:
      was committed, so C24 does not count. The other rules do: the builder brings no test back, nobody throws away lines of
      log/events.jsonl that are not committed yet (after a `git stash` the next tool writes a line there, and then git refuses
      the `stash pop`), and no agent a decision of the person's. git itself is asked which files it would touch.
-3. What only the person records: gates (C19), requests (C25), experiments (C27), the game map (C28), with the studio's
-   tools or through the dashboard. Every agent is stopped, and every session whose STUDIO_ROLE is not the human. The
-   conversation with the person is not: it writes down the person's own words.
+3. What only the person records: gates, answers, wishes, and whether the studio works by itself (C19), requests (C25),
+   experiments (C27), the game map (C28), with the studio's tools or through the dashboard. Every agent is stopped, and every
+   session whose STUDIO_ROLE is not the human. The conversation with the person is not: it writes down the person's own words.
+   While it runs the studio by itself (tools/running.py) nobody is there who could have said them. Then the dashboard's
+   addresses are closed to it too, and the tools themselves refuse it (factory_common.not_the_person).
 4. Who asks. A studio tool that an agent starts gets `--as <role>` or `--as <role>/T-0001` behind its name, and one that was
    typed there is taken out. Nothing else in the command changes. Where that cannot be written into the command (python -m, a
    name that comes out of a variable, bash -c, a Python program), the start is blocked (C16) and the message says how to write
@@ -101,10 +103,19 @@ PERSONS = {
                    "C27 experiment contract (P6): only the person approves, decides or abandons an experiment"),
     "game_map": (("mark", "done", "reopen"), "C28",
                  "C28 map contract (P6): only the person says which parts a game needs and which of them are done"),
+    "question": (("answer",), "C19", "C19 human gates (P6): only the person answers what the studio asks them"),
+    "wish": (("say",), "C19", "C19 human gates (P6): only the person says what they wish"),
+    "running": (("begin", "end", "pause", "go-on"), "C19",
+                "C19 human gates (P6): only the person says whether the studio works by itself, is held or goes on"),
 }
 GATE = ("C19", "C19 human gates (P6): only the person decides at a gate")
-INSTEAD = (". This command would record it as decided. Write down what you advise and why, and end your work with that: "
+# The same for what the dashboard is asked for (shell_words.API).
+CALLS = {"gate": GATE, "request": PERSONS["request"][1:], **dict.fromkeys(
+    ("answer", "wish", "experiment", "run", "play"), ("C19", "C19 human gates (P6): only the person presses the dashboard's buttons"))}
+INSTEAD = (". This command would do it in their place. Write down what you advise and why, and end your work with that: "
            "the person decides, in the conversation or on the dashboard.")
+ALONE = (". The studio works by itself here, and nobody is there who could have said it. What waits for the person stands on the dashboard. What "
+         "stands on no card there goes into a question: `python tools/question.py ask`. Go on with something else until they have answered.")
 # What git does here is the work of tools/worktree.py: it commits, puts aside what is not committed, or hides that it has changed.
 GIT_BY_HAND = ("add", "stage", "commit", "stash", "reset", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "update-index")
 SAVE = "`python tools/worktree.py save --project-dir <game> %s -m \"...\"%s`"
@@ -156,8 +167,8 @@ def with_files(payload, found):
 class Files:
     """Judges the files that a command would write. `first` gives (control, reason, path) for the first that is blocked."""
 
-    def __init__(self, found, role, ticket, of_a_ticket, words, guard):
-        self.role, self.ticket, self.of_a_ticket, self.words, self.guard = role, ticket, of_a_ticket, words, guard
+    def __init__(self, found, role, ticket, of_a_ticket, words, guard, session=None):
+        self.session, self.role, self.ticket, self.of_a_ticket, self.words, self.guard = session, role, ticket, of_a_ticket, words, guard
         self.end, self.count, self.answers, self.writes, self.top = time.process_time() + SECONDS, 0, {}, found.writes, found.top
         self.gone, self.made, self.asks = set(), set(), found.ask
         # the names and endings that the file guard has a rule for: every text in its constants
@@ -187,7 +198,7 @@ class Files:
         if key not in self.answers:
             self.count += 1
             try:
-                result = self.guard.decide(path, self.role, None, self.of_a_ticket)
+                result = self.guard.decide(path, self.role, None, self.of_a_ticket, self.session)
             except Exception as e:  # as in protect_tests.main: a path nobody can judge is not known to be allowed
                 result = None if self.role == "human" else (
                     "C5", "C5/C3 test and spec protection (P2, P1): role %r may not write %s: the path could not be judged (%s), "
@@ -364,8 +375,21 @@ class Files:
 def for_the_person(found):
     """(control, reason, None) when the command would record what only the person decides."""
     control, says = record_of(found)
-    instead = INSTEAD if control in ("C19", "C25") else INSTEAD.replace(" or on the dashboard", "")  # it has no button for the other two
-    return (control, says + instead, None) if control else None
+    return (control, says + INSTEAD, None) if control else None
+
+
+def for_nobody(found, session):
+    """(control, reason, None) when the conversation would press a button of the dashboard while it runs the studio by itself."""
+    if not found.calls:
+        return None
+    import protect_tests
+    control, says = called(found)
+    return (control, says + ALONE, None) if protect_tests.alone(session) else None
+
+
+def called(found):
+    """What a request to the dashboard would record: the first of CALLS that is asked for."""
+    return next((CALLS[name] for name in CALLS if name in found.calls), (None, ""))
 
 
 def record_of(found):
@@ -385,11 +409,7 @@ def record_of(found):
             verbs, control, says = PERSONS[start.tool]
             if first in verbs or found.marks.search(first):
                 return control, says
-    if "gate" in found.calls:
-        return GATE
-    if "request" in found.calls:
-        return PERSONS["request"][1:]
-    return None, ""
+    return called(found)
 
 
 # ---------------------------------------------------------------- 4. who asks
@@ -494,20 +514,20 @@ def forbidden(git, flags, letters, words):
 
 # ---------------------------------------------------------------- the hook
 
-def judge(found, command, role, ticket, of_a_ticket, agent):
+def judge(found, command, role, ticket, of_a_ticket, agent, session=None):
     """(control, reason, path) when the command is blocked, else None."""
     result = by_hand(found, role, ticket) if agent else None
     if result is None and found.writes:
         try:
             import protect_tests
             import shell_words
-            result = Files(found, role, ticket, of_a_ticket, shell_words, protect_tests).first()
+            result = Files(found, role, ticket, of_a_ticket, shell_words, protect_tests, session).first()
         except BaseException as e:  # also SystemExit, from a file that ends the program that loads it
             result = None if not agent else (
                 "C5", "C5/C3 test and spec protection (P2, P1): this command writes files that could not be judged, for hooks/protect_tests.py, "
                 "which knows the protected ones, does not work (%s). So no agent may run it. Stop and say so." % e.__class__.__name__, None)
-    if result is None and agent:
-        result = for_the_person(found)
+    if result is None:
+        result = for_the_person(found) if agent else for_nobody(found, session)
     if result is None and agent:
         result = next(filter(None, (not_said(start, role, ticket) for start in found.starts)), None)
     if result is None and agent:
@@ -600,7 +620,7 @@ def main():
         return 0
     command = payload["tool_input"]["command"]
     role, ticket, of_a_ticket, agent = who(with_files(payload, found))
-    result = judge(found, command, role, ticket, of_a_ticket, agent)
+    result = judge(found, command, role, ticket, of_a_ticket, agent, payload.get("session_id"))
     if result is not None:
         try:
             report(result, role, ticket, payload, command)
