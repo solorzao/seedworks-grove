@@ -151,7 +151,8 @@ def prompted(who, typed):
             return None
         if who and run.get("session") == who:
             on = ({"over": True} if typed else {}) if run.get("state") == ENDED else {"state": WORKING, "at": fc._now(), "nudged": 0, "why": ""}
-            return dict(run, here=typed, cut=cut_off(run), claude=_claude() or run.get("claude"), **on)
+            known = run.get("claude") or {}  # one that is gone is not what this message came into
+            return dict(run, here=typed, cut=cut_off(run), claude=_claude() or (known if window(known)() else {}), **on)
         return dict(run, before=[s for s in _names(run, "before") if s != who])
     if who and run and (run["session"] == who or typed and who in _names(run, "before")):
         _change(how)

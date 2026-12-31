@@ -214,6 +214,19 @@ class RunTests(Case):
                     self.assertIsNone(running.end())
             claude.kill()
 
+    def test_a_conversation_that_is_opened_again_is_there_also_where_nobody_knows_its_process(self):
+        """Its agents would count as gone, and their tickets would be begun a second time."""
+        with subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE) as claude:
+            with mock.patch.dict(os.environ, CLAUDE_PID=str(claude.pid)):
+                self.begin()
+            claude.kill()
+            claude.wait()
+        self.env.pop("CLAUDE_PID", None)
+        self.say("Go on")
+        self.assertFalse(running.status()["gone"])
+        until = running.cut_off()
+        self.assertEqual((list(until), running.cut_off()), ([RUN], until))  # over is what was before, and not what it does now
+
     def test_typed_once_more_it_keeps_the_bell_that_waits(self):
         self.begin()
         since = running.note(bell={"at": at(0), "pid": 7}, nudged=2, rung={"times": 4})["since"]
