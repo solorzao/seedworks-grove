@@ -205,6 +205,37 @@ class PagesTests(TalkBase):
         self.concept.write_text("# C\n\n## Hook\nNewer.\n", encoding="utf-8")
         question.close(qid, "They have written it themselves.")  # what cannot be written any more holds nobody up
 
+    def test_words_that_answer_nothing_stay_off_the_page_and_the_person_hears_it(self):
+        """ "I don't know, what do you think?" stood on their page as a rule of the game, and in the box of the next question."""
+        hook, scope, unsure = field("hook", "docs/concept.md#Hook"), field("scope", "docs/concept.md#Scope"), "I don't know, what do you think?"
+        qid = self.told(("hook", hook["into"], "A frog."), ("scope", scope["into"], unsure))
+        self.assertIn("--leave-out <field>", self.cli(question, "show", qid)[1])
+        code, said = self.cli(question, "write", qid, "--leave-out", "scope")
+        self.assertEqual((code, said), (0, '%s: written\nleft out, for it is no answer: Scope (scope): "%s". Ask about it anew.\n'
+                                       % (fc.typed(self.concept), unsure)))
+        self.assertEqual(self.cli(question, "write", qid)[1], said.replace("written", "holds it already"))  # after a cut nobody has to know it
+        self.assertIn("Left out, for it is no answer: Scope (scope)", self.cli(question, "show", qid)[1])
+        page = self.concept.read_text(encoding="utf-8")
+        self.assertIn("## Hook\nA frog.\n", page)
+        self.assertNotIn("I don't know", page)
+        again = self.ask(scope, title="How big?")  # before the first one is closed, as the skill has it
+        self.assertEqual(self.field_of(again)["now"], "")
+        question.close(qid, "The frog stands on your page.")
+        self.assertEqual(question.everything()[qid]["outcome"], "The frog stands on your page. The studio took this for no answer, and left it "
+                         'off the page of your game: "%s"' % unsure)
+        self.assertEqual(question.everything()[qid]["answers"]["scope"]["words"], unsure)
+
+    def test_an_answer_cannot_be_left_out(self):
+        chosen = dict(spec()["fields"][0], into="docs/concept.md#Scope")
+        qid = self.ask(chosen, field("hook", "docs/concept.md#Hook"), field("fun", "docs/kill-criteria.md#Fun test", must=False), field("plain"))
+        question.answer(qid, {"plan": {"choice": "yes", "words": "Or not?"}, "hook": {"words": "A frog."}, "plain": {"words": "x"}})
+        for fid, why in (("plan", "they chose something there"), ("fun", "left it empty"), ("plain", "no field 'plain' that goes onto a page"),
+                         ("x", "There are: plan, hook, fun")):
+            self.assertIn(why, self.refused(question.write, qid, [fid]), fid)
+        self.assertNotIn("A frog.", self.concept.read_text(encoding="utf-8"))
+        question.write(qid)
+        self.assertIn("stand on their page already", self.refused(question.write, qid, ["hook"]))
+
     def test_a_question_that_a_copy_of_the_game_asks_is_about_the_pages_of_the_game(self):
         copy = self.tmp / "copy"
         (copy / "docs").mkdir(parents=True)

@@ -230,7 +230,7 @@ class TestEmitRead(EnvCase):
 
     def test_nobody_makes_up_what_the_person_said(self):
         """A question, its answer and a wish are nowhere but in the log. A line that `emit` had written would count as the person's."""
-        for kind in ("question.asked", "question.answered", "question.closed", "wish.made", "wish.taken"):
+        for kind in ("question.asked", "question.answered", "question.left_out", "question.closed", "wish.made", "wish.taken"):
             with self.subTest(kind), contextlib.redirect_stderr(io.StringIO()) as said:
                 self.assertEqual(se._cli(["emit", "--type", kind, "--actor", "human", "--summary", "s", "--project", "p"]), 2)
                 self.assertIn("Only tools/%s.py writes" % kind.split(".")[0], said.getvalue())
