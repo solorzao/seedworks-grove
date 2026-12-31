@@ -2136,6 +2136,34 @@ class GodotRunTests(TempFolder):
         self.change("Assets/Art/won.svg", 'viewBox="-2 -2 4 4"', "")
         self.caught("every picture in Assets/Art can be drawn (won: Assets/Art/won.svg has no viewBox with four numbers)")
 
+    def test_a_picture_is_made_anew_seldom_and_never_huge(self):
+        """Each time costs up to a fifth of a second. A node that shook was never of quite the same size, so all were made anew every few frames."""
+        self.change("Assets/Art/ball.svg", '<svg ', '<!-- once it was viewBox="0 0 9 9" --><svg ')
+        self.change("Assets/Game/Art.cs", "picture.Texture = ImageTexture.CreateFromImage(image);",
+                    "picture.Texture = ImageTexture.CreateFromImage(image);\n            Count++; Wide = Mathf.Max(Wide, picture.Texture.GetWidth()); Seen = picture.Box;")
+        self.change("Assets/Game/Art.cs", "        private int _still;\n", "        private int _still;\n        public static int Count, Wide; public static Rect2 Seen;\n")
+        self.change("Assets/Tests/BootTest.cs", "private async Task PicturesCanBeDrawn()\n        {\n", """private async Task PicturesCanBeDrawn()
+        {
+            Node2D shaken = new Node2D();
+            Art seen = new Art(shaken);
+            float large = 1f;
+            shaken.Draw += () => { seen.Begin(new Vector2(960f, 540f)); seen.Draw("ball", Vector2.Zero, 0f, new Vector2(large, large)); };
+            CurrentScene.AddChild(shaken);
+            async Task<int> Made(Action<int> change)
+            {
+                int before = Art.Count;
+                for (int i = 0; i < 60; i++) { change(i); shaken.QueueRedraw(); await Frames(1); }
+                return Art.Count - before;
+            }
+            int shook = await Made(i => shaken.Rotation = 0.02f * Mathf.Sin(i * 0.7f)), grew = await Made(i => shaken.Scale = Vector2.One * (1f + i / 2 / 30f));
+            int rested = await Made(i => { });
+            large = 1e6f;
+            await Made(i => { });
+            shaken.Free();
+            Check(false, "shook " + shook + ", grew " + grew + ", rested " + rested + ", wide " + Art.Wide + ", box " + Art.Seen);
+""")
+        self.caught("shook 1, grew 3, rested 1, wide 4096, box (-2, -2), (4, 4)")
+
     def test_the_game_ends_by_itself_with_exit_code_0(self):
         self.change("Assets/Game/Boot.cs", "public override void _Ready()\n        {\n",
                     "public override void _Ready()\n        {\n            GetTree().Quit(0);\n")

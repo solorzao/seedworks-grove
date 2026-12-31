@@ -2,12 +2,12 @@
 // becomes a texture just as sharp as it is shown. Everything here is in units of the draft: the picture that the game is to look like.
 //
 // Who makes such a file has to know:
-// - Its 0,0 is where it is put, and what it turns and stretches around: the middle of a ball, the foot of a flower.
+// - Its 0,0 is where it is put, and what it turns and stretches around: the middle of a wheel, the foot of a flower.
 // - So the viewBox reaches to both sides of it, as in viewBox="-20 -20 40 40", with a little room around it.
 //   No width and no height beside it. One unit is one of the draft, so what is cut out of the draft keeps its numbers.
 // - The gradients and clips that a thing uses come along into its file, under <defs>.
-// - Godot leaves out words and filters. Write() draws the words. A shadow is a shape of its own, dark, half seen and a little
-//   lower, and a glow a radialGradient that ends in stop-opacity="0".
+// - Godot leaves out words, and all filters but feGaussianBlur. Write() draws the words. A shadow that was a feDropShadow is a shape of
+//   its own, dark, half seen and a little lower, and a glow a radialGradient that ends in stop-opacity="0".
 // - What moves by itself is a file of its own: the wing beside the bee, the light beside the lamp.
 
 using System;
@@ -25,6 +25,8 @@ namespace Game.Runtime
         public static readonly Font Heavy = new FontVariation { BaseFont = ThemeDB.FallbackFont, VariationEmbolden = 0.8f };
 
         private const float Spare = 1.25f; // what grows is made anew this much larger than it is now, so not in every frame
+        private const float Most = 4096f; // pixels of a texture's longer side: what is shown larger gets soft, and not slow
+        private const int Rest = 10; // so many frames of the same size, and the window is no longer being pulled larger
 
         private sealed class Picture { public string Svg; public Rect2 Box; public ImageTexture Texture; public float Made; } // Made: pixels for a unit
 
@@ -33,6 +35,7 @@ namespace Game.Runtime
         private readonly CanvasItem _on;
         private float _pixels; // for one unit of the draft
         private float _settled; // the same, when the textures were made
+        private int _still;
 
         /// <summary>From units of the draft to places in the window. The AffineInverse() of it says where in the draft the mouse is.</summary>
         public Transform2D Stage { get; private set; } = Transform2D.Identity;
@@ -61,8 +64,13 @@ namespace Game.Runtime
         {
             Free();
             float pixels = scale * (_on.GetViewportTransform() * _on.GetGlobalTransform()).Scale.X;
-            if (pixels == _pixels && pixels != _settled) Forget(); // the window has its new size: all of them as sharp as they can be
-            if (pixels == _pixels || _pixels == 0f) _settled = pixels;
+            _still = Mathf.IsEqualApprox(pixels, _pixels) ? _still + 1 : 0; // about: a node that turns has never quite the same
+            if (_pixels == 0f) _settled = pixels;
+            if (_still == Rest && !Mathf.IsEqualApprox(pixels, _settled))
+            {
+                Forget(); // the window has its new size: all of them as sharp as they can be
+                _settled = pixels;
+            }
             _pixels = pixels;
             Stage = new Transform2D(0f, new Vector2(scale, scale), 0f, origin);
             Place(Vector2.Zero);
@@ -81,7 +89,7 @@ namespace Game.Runtime
             if (by.X == 0f || by.Y == 0f) return;
             Picture picture = Sharp(name, Mathf.Max(by.X, by.Y));
             Place(at, turn, stretch);
-            _on.DrawTextureRect(picture.Texture, picture.Box, false, tint ?? Colors.White);
+            _on.DrawTextureRect(picture.Texture, picture.Box, false, tint);
             Place(Vector2.Zero);
         }
 
@@ -96,7 +104,7 @@ namespace Game.Runtime
             Place(at);
             for (int i = 0; i < 3; i++)
                 _on.DrawTextureRectRegion(picture.Texture, new Rect2(to[i], box.Position.Y, to[i + 1] - to[i], box.Size.Y),
-                    new Rect2((from[i] - box.Position.X) * pixels.X, 0f, (from[i + 1] - from[i]) * pixels.X, box.Size.Y * pixels.Y), tint ?? Colors.White);
+                    new Rect2((from[i] - box.Position.X) * pixels.X, 0f, (from[i + 1] - from[i]) * pixels.X, box.Size.Y * pixels.Y), tint);
             Place(Vector2.Zero);
         }
 
@@ -115,16 +123,19 @@ namespace Game.Runtime
             font ??= ThemeDB.FallbackFont;
             Vector2 room = font.GetStringSize(words, HorizontalAlignment.Left, -1f, size);
             if (lies != HorizontalAlignment.Left) at.X -= lies == HorizontalAlignment.Center ? room.X * 0.5f : room.X;
-            _on.DrawString(font, at, words, HorizontalAlignment.Left, -1f, size, color, oversampling: _pixels);
+            // Godot keeps every letter in every sharpness that it was asked for, so while a camera comes nearer it is asked for few
+            float sharp = Mathf.IsEqualApprox(_pixels, _settled) ? _settled : Mathf.Ceil(_pixels * 4f) / 4f;
+            _on.DrawString(font, at, words, HorizontalAlignment.Left, -1f, size, color, oversampling: sharp);
             return new Rect2(at.X, at.Y - font.GetAscent(size), room);
         }
 
         private Picture Sharp(string name, float size)
         {
             Picture picture = Find(name);
-            float wanted = Mathf.Max(size * _pixels, 1.01f / Mathf.Min(picture.Box.Size.X, picture.Box.Size.Y)); // one pixel at least
+            float most = Most / Mathf.Max(picture.Box.Size.X, picture.Box.Size.Y);
+            float wanted = Mathf.Min(most, Mathf.Max(size * _pixels, 1.01f / Mathf.Min(picture.Box.Size.X, picture.Box.Size.Y))); // one pixel at least
             if (picture.Texture != null && picture.Made >= wanted * 0.99f) return picture;
-            picture.Made = picture.Texture == null ? wanted : wanted * Spare;
+            picture.Made = picture.Texture == null ? wanted : Mathf.Min(most, wanted * Spare);
             if (picture.Texture != null) _old.Add(picture.Texture);
             using Image image = new Image();
             Error error = image.LoadSvgFromString(picture.Svg, picture.Made);
@@ -142,9 +153,9 @@ namespace Game.Runtime
                 ?? throw new FileNotFoundException("there is no Assets/Art/" + name + ".svg in the program");
             using StreamReader reader = new StreamReader(file);
             picture = new Picture { Svg = reader.ReadToEnd() };
-            MatchCollection box = Regex.Matches(Regex.Match(picture.Svg, "viewBox=[\"']([^\"']+)").Groups[1].Value, "[^\\s,]+");
-            float Number(int i) { return float.Parse(box[i].Value, CultureInfo.InvariantCulture); }
-            if (box.Count != 4) throw new InvalidDataException("Assets/Art/" + name + ".svg has no viewBox with four numbers");
+            MatchCollection box = Regex.Matches(Regex.Match(picture.Svg, "<svg\\b[^>]*\\sviewBox\\s*=\\s*[\"']([^\"']+)").Groups[1].Value, "[^\\s,]+");
+            float Number(int i) { return i < box.Count && float.TryParse(box[i].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float n) ? n : float.NaN; }
+            if (box.Count != 4 || !float.IsFinite(Number(0) + Number(1)) || !(Number(2) > 0f) || !(Number(3) > 0f)) throw new InvalidDataException("Assets/Art/" + name + ".svg has no viewBox with four numbers");
             picture.Box = new Rect2(Number(0), Number(1), Number(2), Number(3));
             return _pictures[name] = picture;
         }

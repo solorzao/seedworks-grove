@@ -228,6 +228,7 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 
 - `Image.LoadSvgFromString(text, scale)` draws one at any size, in the game and without Godot's import. Without `width` and `height` it takes
   the size of the `viewBox`. Words and filters are left out, and nobody says so: of a draft with `feDropShadow` everything came but the shadows.
+  Only `feGaussianBlur` is drawn.
 - So the pictures of a game are `EmbeddedResource`s of `Game.csproj` and lie in `Game.dll`. `Assets/Art/.gdignore` keeps Godot's import away,
   and `tools/program.py`, which takes every other folder with a `.gdignore` out of a program, leaves that one in for .NET. A finished program
   was seen to draw them, on Linux.
