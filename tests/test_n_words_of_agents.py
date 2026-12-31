@@ -735,12 +735,14 @@ class NameTests(Words):
         self.assertNotIn("out of the studio and change it there", TEXTS["qa"])
         self.assertIn("A test that ends early for that counts as passed although nobody has looked, so never write one", TEXTS["qa"])
         self.assertRegex(TEXTS["qa"], r"What only an eye can judge, [^.]*, you look at in your verdict, in a picture")
+        self.assertIn("When no picture can be made, say that nobody has looked at it", TEXTS["qa"])
 
     def test_the_checks_run_once_for_the_verdict(self):
         """`verify` runs them itself, so its file names no other run of them behind the builder's work, and gives it the time for that."""
         verdict = TEXTS["qa"].split("\n## After the builder")[1].split("\n## ")[0]
         self.assertNotIn("checks.py", verdict)
         self.assertIn("`python tools/worktree.py verify --project-dir <game> T-####` (`timeout: 600000`)", verdict)
+        self.assertRegex(verdict, r"`RESULT: INCOMPLETE` means a check was skipped, which no builder can mend")
 
     def test_the_agents_of_a_ticket_answer_shortly(self):
         """Every answer comes into the one conversation that runs the studio, and stays there."""
