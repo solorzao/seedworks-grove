@@ -5,7 +5,7 @@ checks of tools/checks.py (C7 to C9) for exactly what lands. C1 (no copy for a t
 one that has lost what C1 asks for).
 Principles: P2 (who builds does not grade), P3 (enforce, don't ask), P4 (small reversible steps), P5 (evidence).
 
-  python tools/worktree.py create --project-dir <game> T-0001 [--from-main]
+  python tools/worktree.py create --project-dir <game> T-0001 [--from-main] [--after T-0002]
   python tools/worktree.py save   --project-dir <game> T-0001 -m "what changed" [--put-back]
   python tools/worktree.py update --project-dir <game> T-0001 [--put-back]
   python tools/worktree.py verify --project-dir <game> T-0001
@@ -24,7 +24,8 @@ create  makes the copy from the last commit. Refused when the studio's guards do
         that is still there with work that has not landed is taken up again. A copy whose making was cut off is made anew.
         Where the event log knows of work that no branch here has, it was saved on another computer: then nothing is made, and
         the line that brings it is given. --from-main does without that work, also when the copy is there, and only the person
-        says so.
+        says so. --after makes the copy from another ticket's newest save in place of the main branch, while that one is in review or
+        qa, so that the tests can be written meanwhile. It lands after that one and never with it.
 save    commits everything in the copy, for whoever asks (factory_common.current_role). Each file that changed is judged
         first, by hooks/protect_tests.py and for that role, however it was written: what a builder's own program wrote went
         past the hooks and ends here. In tickets/ the builder may fill in the Evidence of its own ticket and nothing else. In
@@ -1134,8 +1135,9 @@ def all_allowed(place, copy, own, main, otherwise):
         controls = {control for control, change, _ in wrong if since.get(change.path) == commit}
         found = commit in carried or controls
         if tid not in ("", copy.ticket):
-            whose = "work of %s, %s" % (tid, "and that one has landed without it" if tid in landed else "and %s does not have it" % place.branch)
-            waits = waits or tid not in landed
+            whose = "work of %s, %s" % (tid, "and that one has landed without it" if tid in landed else
+                                               "and that one was given up" if _never_lands(place, tid) else "and %s does not have it" % place.branch)
+            waits = waits or tid not in landed and not _never_lands(place, tid)
         elif odd[commit.id]:
             whose = odd[commit.id]
         elif not found and (tid or commit.id not in came or is_plain_merge(place, commit, main)):
@@ -1459,7 +1461,28 @@ def gone_apart(place, tip, saved, soon):
     return place.role == "human" and _here(place, saved) and (soon or not holds(place.top, data_of(saved)["commit"], tip))
 
 
-def create(place, tid, from_main=False):
+def _never_lands(place, tid):
+    """Whether the person has given a ticket up."""
+    with contextlib.suppress(Stop):  # there is no such ticket any more
+        return ticket_tool.given_up(read_ticket(place, tid)[0])
+    return False
+
+
+def _handed_over(place, tid, after, head):
+    """The newest save of the ticket `after`, for the copy of `tid` to begin at. Else Stop: only what somebody looks at just now stays as it is."""
+    stage, otherwise = stage_of(place, after), "%s gets no copy from %s" % (tid, after)
+    if stage not in MAY_LAND:
+        raise Stop("%s: that one is in stage %s, and not in review or qa. %s" % (
+            otherwise, stage, "It is in the game, so this will do:  " + command(place, "create", tid) if stage == "done" else
+            "Wait until its code is saved and handed over."))
+    first = commit_of(settled_copy(place, after, otherwise).folder, "HEAD")
+    if merged_or_stop(place, first, head, otherwise)[1]:
+        raise Stop("%s: that one and %s changed the same lines, and that is solved there first:  %s" % (
+            otherwise, place.branch, command(place, "update", after)))
+    return first
+
+
+def create(place, tid, from_main=False, after=None):
     refused = fc.guards_seen()
     if refused:
         raise Blocked("C12", "%s gets no copy: %s." % (tid, refused.rstrip(".")))
@@ -1518,15 +1541,20 @@ def create(place, tid, from_main=False):
                        "the person can say that this work is gone, or not wanted any more. Then:  %s" % (
                            tid, "" if here else " on another computer", str(saved.get("ts"))[:16].replace("T", " "), saved.get("actor"),
                            data_of(saved).get("message", ""), last[:7], way, command(place, "create", tid, " --from-main")))
-        _make(place, copy, head, old, bool(own))
+        start = _handed_over(place, tid, after, head) if after and not own else head
+        _make(place, copy, start, old, bool(own))
     if saved:
         _given_up(place, copy, saved)
-    event = note(place, tid, "ticket.copied", "its copy is made", commit=begun_at(place, old, head) if own else head,
+    event = note(place, tid, "ticket.copied", "its copy is made", commit=begun_at(place, old, head) if own else start,
                  branch=copy.branch, onto=place.branch, path=seen_from_studio(copy.game), goes_on=bool(own))
     ticket_tool._say_when_unlogged(event, "The copy of " + tid, "made")
     if own:
         print("%s has a copy again. Its branch was still there with work that has not landed, and it goes on from that:\n%s"
               % (tid, named(own)))
+    elif start != head:
+        bring_in(place, copy, head, start)  # its own ticket may be newer there
+        print("%s has a copy of the game now, made from %s at %s, which has not landed. It lands after that one. When that has landed, and "
+              "before the code is written:  %s" % (tid, after, start[:7], command(place, "update", tid)))
     else:
         print("%s has a copy of the game now, made from %s at %s." % (tid, place.branch, head[:7]))
     print("The game in the copy:  %s" % as_typed(copy.game))
@@ -2550,6 +2578,7 @@ def main(argv=None):
             s.add_argument("ticket")
         if name == "create":
             s.add_argument("--from-main", action="store_true", help="what was saved on another computer is gone, or not wanted any more")
+            s.add_argument("--after", metavar="T-0001", help="begin at the newest save of this ticket, which is in review or qa")
         if name == "save":
             s.add_argument("-m", "--message", action="append", required=True, help="what changed; may be given again")
             s.add_argument("--put-back", action="store_true", help="take back what this role may not change, save the rest")
@@ -2562,15 +2591,16 @@ def main(argv=None):
     a = ap.parse_args(argv)
     tid, place = getattr(a, "ticket", None), None
     try:
-        if tid is not None and not records.is_ticket_id(tid):
-            raise Stop("%r is not a ticket id. Use the form T-0001." % (tid,))
+        for one in (tid, getattr(a, "after", None)):
+            if one is not None and not records.is_ticket_id(one):
+                raise Stop("%r is not a ticket id. Use the form T-0001." % (one,))
         place = find_place(a.project_dir)
         mine = os.environ.get("STUDIO_TICKET")
         if place.role in ONE_TICKET and None not in (tid, mine) and records.is_ticket_id(mine) and mine != tid:
             raise Blocked("C12", "C12 worktree isolation (P4): this %s is at work on %s, so it leaves %s alone."
                           % (place.role, mine, tid))
         mend(place, place.top)
-        return {"create": lambda *it: create(*it, a.from_main), "verify": verify, "list": lambda place, _: list_copies(place),
+        return {"create": lambda *it: create(*it, a.from_main, a.after), "verify": verify, "list": lambda place, _: list_copies(place),
                 "save": lambda *it: save(*it, a.message, a.put_back), "update": lambda *it: update(*it, a.put_back),
                 "land": lambda *it: land(*it, a.without_godot), "remove": lambda *it: remove(*it, a.force)}[a.cmd](place, tid)
     except (Stop, OSError) as e:  # OSError: a full disk, a file that stays closed. To run the command again does no harm

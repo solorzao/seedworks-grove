@@ -560,6 +560,116 @@ class CreateTests(Repos):
         self.assertNotIn("is kept", self.yes("create", "T-0001"))
 
 
+class AfterTests(Repos):
+    """The next ticket begins while the one before it is looked at: `create T-0002 --after T-0001`."""
+    CODE, NEXT = {"Assets/Game/One.cs": "class One { }\n"}, {"SimTests/Next.cs": "class Next { }\n"}
+
+    def handed_over(self):
+        """T-0001 is built and in review, and qa has saved the tests of T-0002 in a copy made from it. Returns both copies."""
+        self.yes("create", "T-0001")
+        write(self.copy_of("T-0001"), self.CODE)
+        self.yes("save", "T-0001", "-m", "T-0001: built", role="builder")
+        self.move("T-0001", "review")
+        said = self.yes("create", "T-0002", "--after", "T-0001")
+        self.assertIn("It lands after that one", said)
+        self.assertIn("worktree.py update --project-dir games/pong T-0002", said)
+        write(self.copy_of("T-0002"), self.NEXT)
+        self.yes("save", "T-0002", "-m", "T-0002: tests that fail", role="qa")
+        return self.copy_of("T-0001"), self.copy_of("T-0002")
+
+    def land_first(self):
+        self.move("T-0001", "qa")
+        self.yes("verify", "T-0001", role="qa")
+        self.yes("land", "T-0001")
+
+    def land_next(self):
+        """T-0002 takes in the game as it is now, gets its code and its yes, and lands."""
+        self.yes("update", "T-0002")
+        self.built("T-0002", {"Assets/Game/Two.cs": "class Two { }\n"})
+        self.yes("land", "T-0002")
+
+    def test_the_next_one_begins_at_what_was_handed_over_and_lands_after_it(self):
+        one, two = self.handed_over()
+        self.assertTrue((two / "Assets/Game/One.cs").exists(), "its tests are written on top of that code")
+        self.assertEqual(self.kept("ticket.copied")[-1]["data"]["commit"], self.git("rev-parse", "HEAD", at=one))
+        self.land_first()
+        self.assertFalse((self.game / "SimTests/Next.cs").exists(), "nothing of the next one lands with it")
+        self.land_next()
+        for name in ("Assets/Game/One.cs", "Assets/Game/Two.cs", "SimTests/Next.cs"):
+            self.assertTrue((self.game / name).exists(), name)
+
+    def test_it_never_lands_before_the_one_it_was_made_from(self):
+        self.handed_over()
+        self.move("T-0002", "building")
+        self.move("T-0002", "qa")
+        for role in ("qa", "human"):
+            self.no("verify", "T-0002", role=role, says=("work of T-0001, and main does not have it", "lands with that one first"))
+        self.no("land", "T-0002", says="work of T-0001, and main does not have it")
+
+    def test_the_first_one_may_go_back_and_the_tests_of_the_next_one_stay(self):
+        self.handed_over()
+        self.rebuilt("T-0001", {"Assets/Game/One.cs": "class One { int mended; }\n"})
+        self.land_first()
+        self.land_next()
+        self.assertIn("mended", (self.game / "Assets/Game/One.cs").read_text(encoding="utf-8"))
+        self.assertTrue((self.game / "SimTests/Next.cs").exists())
+
+    def test_nothing_of_a_ticket_that_was_given_up_lands_with_the_next_one(self):
+        _, two = self.handed_over()
+        self.move("T-0001", "blocked", give_up=True)
+        self.yes("remove", "T-0001")
+        self.move("T-0002", "building")
+        self.move("T-0002", "qa")
+        said = self.no("verify", "T-0002", role="qa", says="work of T-0001, and that one was given up")
+        self.assertNotIn("lands with that one first", said, "it never will")
+        self.no("land", "T-0002", says="work of T-0001, and that one was given up")
+        self.typed(re.search(r"git -C \S+ reset --soft \w+", said)[0])  # the way out that it gives
+        (two / "Assets/Game/One.cs").unlink()
+        self.move("T-0002", "building")
+        self.yes("save", "T-0002", "-m", "T-0002: its own tests alone", role="qa")
+        self.land_next()
+        self.assertFalse((self.game / "Assets/Game/One.cs").exists())
+        self.assertTrue((self.game / "SimTests/Next.cs").exists())
+
+    def test_only_what_was_handed_over_and_is_saved_can_be_gone_on_from(self):
+        self.no("create", "T-0002", "--after", "T-0001", says="is in stage ready")
+        self.no("create", "T-0002", "--after", "T-0009", says="there is no ticket T-0009")
+        self.no("create", "T-0002", "--after", "one", says="is not a ticket id")
+        self.move("T-0001", "building")
+        self.move("T-0001", "review")
+        self.no("create", "T-0002", "--after", "T-0001", says="T-0001 has no copy")
+        self.yes("create", "T-0001")
+        write(self.copy_of("T-0001"), self.CODE)
+        self.no("create", "T-0002", "--after", "T-0001", says=("not everything in the copy of T-0001 is saved", "Assets/Game/One.cs"))
+        self.move("T-0001", "building")
+        self.no("create", "T-0002", "--after", "T-0001", says="is in stage building")
+        self.assertFalse(self.copy_of("T-0002").exists())
+        self.built("T-0001")
+        self.yes("land", "T-0001")
+        said = self.no("create", "T-0002", "--after", "T-0001", says="It is in the game")
+        self.printed(said, "create")
+
+    def test_its_ticket_is_in_the_copy_as_it_is_now(self):
+        self.yes("create", "T-0001")
+        self.change(self.game, "tickets/T-0002.md", "does what the title says", "is twice as big")
+        self.commit_in_game({"tickets/T-0002.md": (self.game / "tickets/T-0002.md").read_text(encoding="utf-8")})
+        write(self.copy_of("T-0001"), self.CODE)
+        self.yes("save", "T-0001", "-m", "T-0001: built", role="builder")
+        self.move("T-0001", "review")
+        self.yes("create", "T-0002", "--after", "T-0001")
+        self.assertIn("is twice as big", (self.copy_of("T-0002") / "tickets/T-0002.md").read_text(encoding="utf-8"))
+
+    def test_what_the_first_one_and_the_game_have_both_changed_is_solved_there(self):
+        self.yes("create", "T-0001")
+        self.change(self.copy_of("T-0001"), "Assets/Sim/World.cs", "two = 2", "two = 3")
+        self.yes("save", "T-0001", "-m", "T-0001: built", role="builder")
+        self.move("T-0001", "review")
+        self.change(self.game, "Assets/Sim/World.cs", "two = 2", "two = 4")
+        self.git("commit", "-q", "-am", "Somebody's own work")
+        self.no("create", "T-0002", "--after", "T-0001", says=("changed the same lines", "update --project-dir games/pong T-0001"))
+        self.assertFalse(self.copy_of("T-0002").exists())
+
+
 class NextComputerTests(Repos):
     """The event log comes along with the main branch. What was saved for a ticket lies on a branch of its own, and may not be there."""
 
