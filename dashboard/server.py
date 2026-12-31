@@ -2,15 +2,18 @@
 """Seedworks Grove dashboard server (stdlib only).
 
 Implements control C16 (event log, read side), C19 (gates: the human decision
-button emits gate.decided) and C25 (requests: the human's yes or no runs
-tools/request.py). Principles P5: Everything leaves evidence, P6: humans decide.
+button emits gate.decided; answers and wishes are the person's words), C25 (requests: the
+human's yes or no runs tools/request.py) and C27 (experiments: the same with
+tools/experiment.py). Principles P5: Everything leaves evidence, P6: humans decide.
 
-The two POST routes are the person's own clicks. No agent may call them: an
+The POST routes are the person's own clicks. No agent may call them: an
 agent's call would be logged as the person's decision. The server cannot tell the
 two apart. hooks/shell_guard.py stops an agent's command that calls them; for what
 it does not see, this is a written rule (CONTROLS.md C19 and C25, .claude/agents/).
 
-Usage: python dashboard/server.py [--port 8788] [--host 127.0.0.1]
+Usage: python dashboard/server.py [--port 8788] [--host 127.0.0.1] [--open]
+  --open  opens the page in the browser. When this studio's dashboard runs on that port already, it
+          opens that one, and does not start a second.
 
 Routes:
   GET  /              dashboard/static/index.html
@@ -18,24 +21,36 @@ Routes:
   GET  /api/state     derived board state (no-cache)
   GET  /api/events?limit=N
   GET  /api/studio    everything the page shows (tools/studio_view.py; read only), whether this server is
-                      still the one that lies on the disk (current), and which page lies there (page)
+                      still the one that lies on the disk (current), and which page lies there (page);
+                      what the studio does next (next, tools/whats_next.py), the game's window (playing),
+                      and whether this computer can show one (screen)
+  GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png
   POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided
   POST /api/request   {project, request, decision, seen} -> runs `tools/request.py approve`
                       or `reject` and passes on what the tool says
+  POST /api/experiment {project, experiment, decision, choice, reason, seen} -> the same with
+                      `tools/experiment.py approve`, `decide` or `abandon`
+  POST /api/answer    {question, answers, seen} -> tools/question.py `answer`
+  POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`
+  POST /api/run       {do: "pause" or "go-on"} -> tools/running.py
+  POST /api/play      {project, variant} -> opens the game's window here (tools/godot_run.py play)
 `seen` is the fingerprint that came with the item the person read, and nothing is decided without
-it. Both answer 409, and decide nothing, when the gate or the request says something else by now.
+it. The answer is 409, and nothing is decided, when the item says something else by now.
 /api/state and /api/events leave out the tool calls from more than six hours ago, as the page does:
 in time they are nearly the whole log. What /api/ answers to a GET goes to this server's own page and
 to programs on this computer, not to a page from anywhere else.
 """
 import argparse
+import http.client
 import json
 import mimetypes
 import os
+import re
 import socket
 import subprocess
 import sys
 import threading
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -44,18 +59,30 @@ HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
 TOOLS = HERE.parent / "tools"
 sys.path.insert(0, str(TOOLS))
+import experiment_schema  # noqa: E402
 import factory_common  # noqa: E402
+import godot_run  # noqa: E402
+import question  # noqa: E402
 import records  # noqa: E402
+import running  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
+import whats_next  # noqa: E402
+import wish  # noqa: E402
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
 LISTENS_ON = ("127.0.0.1", "localhost", "0.0.0.0")  # what --host may say
 SLUG_RE = studio_view.SLUG_RE
 MAX_BODY = 64 * 1024  # bytes: the longest note fits, also when JSON writes each of its characters as twelve (\ud83d\udc38)
 REQUEST_DECISIONS = ("approve", "reject")
-TOOL_WAIT = 60  # seconds an answer waits for tools/request.py
-_deciding = threading.Lock()  # one request decision at a time
+EXPERIMENT_DECISIONS = ("approve", "decide", "abandon")
+VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/" + experiment_schema.VARIANT_ID.pattern)
+TOOL_WAIT = 60  # seconds an answer waits for a tool. The page waits 75
+_deciding = threading.Lock()  # one request or experiment is decided at a time
+_at_work = None  # what the tool was started with that `_deciding` is held for
+_refused_late = {}  # the same of a tool that refused after its answer was given -> what it said, for the next click
+_opening = threading.Lock()  # one window at a time
+_window = None  # the game's window that was opened last: see `play`
 
 
 def _written(file):
@@ -82,10 +109,12 @@ def _host_of(value):
     return value.rsplit(":", 1)[0] if ":" in value else value
 
 
-def _finish(proc):
+def _finish(proc, args):
     """Wait for a tool nobody waits for any more, then let the next decision in."""
     try:
-        proc.communicate()
+        code, answer = _what_it_said(proc, args[0], *proc.communicate())
+        if code != 200:
+            _refused_late[args] = code, answer
     finally:
         _deciding.release()
 
@@ -106,47 +135,182 @@ def _one_gate_at_a_time():
     return records.locked(beside.with_name("gates"))
 
 
-def decide_request(game_dir, rid, decision, seen):
-    """Run `request.py approve|reject` as the person. Returns (HTTP status, the answer).
+def _start(args, **how):
+    """Start a tool of the studio as the person: its name, then what it is given.
 
-    `seen` is the version of the request that the person read; the tool refuses any other.
-
-    A child process, so every rule stays the tool's own and its words come back unchanged.
-    It gets this server's studio, and its log files when they were named to this server too, so
-    both write to the same two. A tool that is too slow is left to finish, never stopped:
-    stopping it half way could leave a request without its tickets. That is also why it runs
-    apart from the server's window: Ctrl-C there, or closing the window, would otherwise reach
-    the tool too.
+    It gets this server's studio, and its log files when they were named to this server too, so both write to the same
+    two. It runs apart from the server's window: Ctrl-C there, or closing the window, would otherwise reach the tool too.
     """
-    if not _deciding.acquire(timeout=TOOL_WAIT):
-        return 503, {"error": "another decision was still running after %d seconds, so this one was not started" % TOOL_WAIT}
     env = dict(os.environ)
     env.update({k: str(Path(env[k]).resolve()) for k in ("STUDIO_EVENTS", "STUDIO_TRACE") if env.get(k)},
                STUDIO_ROOT=str(factory_common.studio_root()), PYTHONIOENCODING="utf-8")
-    try:
-        proc = subprocess.Popen(
-            [sys.executable, str(TOOLS / "request.py"), decision, "--project-dir", str(game_dir), rid, "--expect", seen],
-            env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), start_new_session=os.name != "nt")
-    except OSError as e:
-        _deciding.release()
-        return 500, {"error": "tools/request.py could not be started: %s" % e}
-    try:
-        out, err = proc.communicate(timeout=TOOL_WAIT)
-    except subprocess.TimeoutExpired:
-        threading.Thread(target=_finish, args=(proc,), daemon=True).start()
-        return 504, {"error": "the tool has not finished, so it is not known whether anything changed"}
-    except BaseException:
-        threading.Thread(target=_finish, args=(proc,), daemon=True).start()
-        raise
-    _deciding.release()
+    return subprocess.Popen([sys.executable, str(TOOLS / args[0]), *args[1:]], env=env, stdin=subprocess.DEVNULL,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), start_new_session=os.name != "nt", **how)
+
+
+def _what_it_said(proc, tool, out, err):
+    """(HTTP status, the answer) for a tool that has ended."""
     out, err = (raw.decode("utf-8", "replace").strip() for raw in (out, err))
     if proc.returncode == 0:
         return 200, {"ok": True, "lines": out.splitlines()}
     if err.startswith(("BLOCKED", "STOP")):
         return 409, {"ok": False, "reason": err}
+    if err.startswith("PROBLEM "):  # the game itself refuses the values of a version: "PROBLEM E-0001: variant b: ..."
+        said = " ".join(re.sub(r"^PROBLEM [^ ]+: ", "", line) for line in err.splitlines())
+        return 409, {"ok": False, "reason": "Nothing was decided. The game does not take what this experiment wants to try: " + said}
     last = (err or out or "no message").splitlines()[-1]
-    return 500, {"error": "tools/request.py stopped with an error: %s" % last}
+    return 500, {"error": "tools/%s stopped with an error: %s" % (tool, last)}
+
+
+def _decide(*args):
+    """Run a tool that writes down a decision of the person's. Returns (HTTP status, the answer).
+
+    A child process, so every rule stays the tool's own and its words come back unchanged. A tool that is too slow is
+    left to finish, never stopped: stopping it half way could leave a request without its tickets. When it refuses after
+    that, the same click once more brings what it said.
+    """
+    global _at_work
+    if not _deciding.acquire(timeout=TOOL_WAIT):
+        if _at_work == args:
+            return 504, {"error": NOT_FINISHED}
+        return 503, {"error": "another decision was still running after %d seconds, so this one was not started" % TOOL_WAIT}
+    proc = None
+    try:
+        if args in _refused_late:
+            return _refused_late.pop(args)
+        _at_work = args
+        try:
+            proc = _start(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except OSError as e:
+            return 500, {"error": "tools/%s could not be started: %s" % (args[0], e)}
+        try:
+            said = proc.communicate(timeout=TOOL_WAIT)
+        except subprocess.TimeoutExpired:
+            return 504, {"error": NOT_FINISHED}
+        return _what_it_said(proc, args[0], *said)
+    finally:
+        if proc is None or proc.returncode is not None:
+            _deciding.release()
+        else:
+            threading.Thread(target=_finish, args=(proc, args), daemon=True).start()
+
+
+NOT_FINISHED = "the tool has not finished, so it is not known whether anything changed"
+STILL_ASKED = ("The game is being asked about its values first, and that takes longer than usual. Your click counts as soon as it is done. "
+               "If this still waits for you in a few minutes, send the same once more, and you hear what became of it.")
+
+
+def decide_request(game_dir, rid, decision, seen):
+    """Run `request.py approve|reject` as the person. `seen` is the version of the request that they read; the tool refuses any other."""
+    return _decide("request.py", decision, "--project-dir", str(game_dir), rid, "--expect", seen)
+
+
+def decide_experiment(game_dir, eid, decision, choice, reason, seen):
+    """Run `experiment.py approve|decide|abandon` as the person.
+
+    For a yes and for the pick of a version it builds the game's rules and asks them for their values: some seconds as a rule,
+    and at most ten minutes for each time that it asks.
+    """
+    given = {"approve": [], "decide": [choice, "--reason=" + reason], "abandon": ["--reason=" + reason]}[decision]
+    code, answer = _decide("experiment.py", decision, "--project-dir", str(game_dir), eid, *given, "--expect", seen)
+    return code, dict(answer, ok=False, reason=STILL_ASKED) if code == 504 else answer
+
+
+# ---------------------------------------------------------------- the game's window
+
+NO_SCREEN = "This computer has no screen that could show the game. Play it on a computer of your own."
+ONE_WINDOW = "The game is open already, or is just being opened. Close its window first, then open the next one."
+OPENED = "Opening the window."  # godot_run.play says this when the game is ready, and the next one when it is over
+WAS_OPEN = re.compile(r"The game was open for ([0-9.]+) seconds\.")
+
+
+def screen():
+    """Can a game open a window here? Not in the cloud, and not on a Linux without a display."""
+    return os.environ.get("CLAUDE_CODE_REMOTE") != "true" and (
+        not sys.platform.startswith("linux") or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")))
+
+
+def _bundles(game_dir):
+    """The bug reports that F9 has written in a game."""
+    return {file.parent.name for file in (game_dir / "bugs").glob("*/meta.json")}
+
+
+def _until_closed(proc, window):
+    proc.wait()
+    window["until"] = factory_common._now()
+
+
+def play(project, game_dir, variant):
+    """Open the game's window, with the values of a version of an experiment when `variant` names one. The answer comes at once;
+    `playing` says how it goes on. The window stays open when the server ends."""
+    global _window
+    if not screen():
+        return 409, {"ok": False, "reason": NO_SCREEN}
+    with _opening:
+        if _window and not _window["until"]:
+            return 409, {"ok": False, "reason": ONE_WINDOW}
+        given = []
+        if variant:
+            eid, version = variant.split("/")
+            tool = "experiment.py"
+            proc = _start([tool, "play-file", "--project-dir", str(game_dir), eid, version], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            code, answer = _what_it_said(proc, tool, *proc.communicate())
+            if code != 200:
+                return code, answer
+            given = ["--tuning", answer["lines"][0], "--variant", variant]
+        said = running.home() / "play.log"
+        said.parent.mkdir(parents=True, exist_ok=True)
+        window = {"project": project, "variant": variant, "since": factory_common._now(), "until": "", "said": said, "game": game_dir,
+                  "before": _bundles(game_dir)}
+        with open(said, "wb") as out:
+            proc = _start(["godot_run.py", "play", str(game_dir), *given], stdout=out, stderr=subprocess.STDOUT)
+        _window = window
+        threading.Thread(target=_until_closed, args=(proc, window), daemon=True).start()
+    return 200, {"ok": True}
+
+
+def playing():
+    """How the window stands that was opened last, for the page, or None. It has "failed" when nobody can have played: the game
+    never came as far as its window, or was gone again at once."""
+    window = _window
+    if window is None:
+        return None
+    until = window["until"]  # before the file is read: what it says then is all there is
+    try:
+        lines = window["said"].read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        lines = []
+    opened = any(line.startswith(OPENED) for line in lines)
+    if until:
+        opened = opened and not any(float(was[1]) < godot_run.SHORT for was in map(WAS_OPEN.fullmatch, lines) if was)
+    said = [line[:600] for line in lines if line.startswith("PROBLEM")][:20]
+    if until and not opened and not said:
+        said = ["PROBLEM: the game could not be started: %s" % (lines or ["no message"])[-1][:600]]
+    return {"project": window["project"], "variant": window["variant"],
+            "state": ("closed" if opened else "failed") if until else "open" if opened else "starting", "since": window["since"], "until": until,
+            "said": said, "bundles": len(_bundles(window["game"]) - window["before"])}
+
+
+def _next(view):
+    """What the studio does next, for the page."""
+    try:
+        return [{k: v for k, v in item.items() if k != "how"} for item in whats_next.items(view)["now"]]
+    except Exception:  # noqa: BLE001  (the page still gets everything else)
+        return []
+
+
+def _sentence(refused):
+    """Why the tool said no, as a sentence for the page."""
+    text = str(refused)
+    return text[:1].upper() + text[1:] + ("" if text.endswith((".", "!", "?")) else ".")
+
+
+def _is_text(value):
+    """Text that a file and a program can be given: a NUL ends an argument, and half a character is none."""
+    try:
+        return isinstance(value, str) and "\0" not in value and value.encode("utf-8") is not None
+    except UnicodeEncodeError:
+        return False
 
 
 def _as_json(obj, **how):
@@ -222,7 +386,9 @@ class Handler(BaseHTTPRequestHandler):
     def _read(self, parts):
         """The answer to a GET: what _send takes."""
         if parts.path == "/api/studio":
-            return 200, _as_json({**studio_view.build(), "current": all(_written(file) == at for file, at in RUNS_ON.items()),
+            view = studio_view.build()
+            return 200, _as_json({**view, "next": _next(view), "playing": playing(), "screen": screen(),
+                                  "current": all(_written(file) == at for file, at in RUNS_ON.items()),
                                   "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
         if parts.path == "/api/state":
             return 200, _as_json(studio_events.state(studio_view.sound_events()))
@@ -233,7 +399,20 @@ class Handler(BaseHTTPRequestHandler):
                 return 400, _as_json({"error": "bad limit"})
             limit = max(1, min(limit, 1000))
             return 200, _as_json({"events": studio_view.sound_events()[:-limit - 1:-1]})
+        if parts.path == "/api/picture":
+            return self._picture(parse_qs(parts.query).get("project", [""])[0])
         return self._static(parts.path)
+
+    def _picture(self, project):
+        """The one picture of a listed game, and no other file: a link that lies in its place is not followed."""
+        game_dir = studio_view.game_dir(project)
+        try:
+            file = (game_dir / ".studio" / "look.png").resolve() if game_dir else None
+            if file and file == game_dir.resolve() / ".studio" / "look.png":
+                return 200, file.read_bytes(), "image/png"
+        except (OSError, RuntimeError):  # RuntimeError: links in a circle, in an older Python
+            pass
+        return 404, _as_json({"error": "no picture"})
 
     def _static(self, path):
         missing = 404, _as_json({"error": "not found"})
@@ -275,7 +454,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_ok():
             self._drain_body()
             return self._json(403, {"error": "forbidden origin"})
-        route = {"/api/gate": self._gate, "/api/request": self._request}.get(self._address().path)
+        route = {"/api/gate": self._gate, "/api/request": self._request, "/api/experiment": self._experiment, "/api/answer": self._answer,
+                 "/api/wish": self._wish, "/api/run": self._run, "/api/play": self._play}.get(self._address().path)
         if route is None:
             self._drain_body()
             return self._json(404, {"error": "not found"})
@@ -299,6 +479,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "body must be an object"})
         try:
             code, answer = route(body)
+        except question.Refused as e:
+            code, answer = 409, {"ok": False, "reason": _sentence(e)}
+        except records.Busy as e:
+            code, answer = 503, {"error": "another decision was being written the whole time, so this one was not (%s)" % e}
         except Exception as e:  # noqa: BLE001  (the person is told; a dropped connection tells them nothing)
             code, answer = 500, {"error": "the server had a problem: %s: %s" % (type(e).__name__, e)}
         return self._json(code, answer)
@@ -347,17 +531,78 @@ class Handler(BaseHTTPRequestHandler):
             {"approve": "approved", "reject": "rejected", "kill": "killed"}[decision], gate)
         if note.strip():
             summary += " (%s)" % note.strip()
-        try:
-            with _one_gate_at_a_time():
-                now = [w["seen"] for w in studio_view.build()["waiting"] if (w["kind"], w["game"], w["id"]) == ("gate", project, gate)]
-                if now != [seen]:
-                    return 409, {"ok": False, "reason": GATE_CHANGED if now else GATE_GONE}
-                ev = studio_events.emit(
-                    "gate.decided", summary, project=project, actor="human", control="C19",
-                    status="info", data={"gate": gate, "decision": decision, "note": note})
-        except records.Busy as e:
-            return 503, {"error": "another decision was being written the whole time, so this one was not (%s)" % e}
+        with _one_gate_at_a_time():
+            now = [w["seen"] for w in studio_view.build()["waiting"] if (w["kind"], w["game"], w["id"]) == ("gate", project, gate)]
+            if now != [seen]:
+                return 409, {"ok": False, "reason": GATE_CHANGED if now else GATE_GONE}
+            ev = studio_events.emit(
+                "gate.decided", summary, project=project, actor="human", control="C19",
+                status="info", data={"gate": gate, "decision": decision, "note": note})
         return 200, {"ok": True, "event": ev}
+
+    def _experiment(self, body):
+        project, eid, decision, seen = (body.get(k) for k in ("project", "experiment", "decision", "seen"))
+        choice, reason = body.get("choice", ""), body.get("reason", "")
+        if not isinstance(project, str) or not SLUG_RE.match(project) or project == "studio":
+            return 400, {"error": "invalid project"}
+        if not records.is_experiment_id(eid):
+            return 400, {"error": "invalid experiment"}
+        if not isinstance(decision, str) or decision not in EXPERIMENT_DECISIONS:
+            return 400, {"error": "invalid decision"}
+        if decision == "decide" and not (isinstance(choice, str) and (
+                choice == experiment_schema.NO_CHOICE or experiment_schema.VARIANT_ID.fullmatch(choice))):
+            return 400, {"error": "invalid choice"}
+        if decision != "approve" and not (_is_text(reason) and reason.strip() and len(reason) <= studio_view.MAX_NOTE):
+            return 400, {"error": "invalid reason"}
+        if not records.is_fingerprint(seen):
+            return 400, {"error": "invalid seen"}
+        game_dir = studio_view.game_dir(project)
+        if game_dir is None:
+            return 404, {"error": "no such game"}
+        return decide_experiment(game_dir, eid, decision, choice, reason, seen)
+
+    def _answer(self, body):
+        qid, answers, seen = body.get("question"), body.get("answers"), body.get("seen")
+        if not question.is_question_id(qid):
+            return 400, {"error": "invalid question"}
+        if not isinstance(answers, dict):
+            return 400, {"error": "invalid answers"}
+        if not records.is_fingerprint(seen):
+            return 400, {"error": "invalid seen"}
+        question.answer(qid, answers, seen)
+        return 200, {"ok": True}
+
+    def _wish(self, body):
+        project, text, kind = body.get("project", ""), body.get("text"), body.get("kind", "wish")
+        title, about = body.get("title", ""), body.get("about", "")
+        if not isinstance(project, str) or project not in ("", "studio") and not SLUG_RE.match(project):
+            return 400, {"error": "invalid project"}
+        for name, value in (("text", text), ("kind", kind), ("title", title), ("about", about)):
+            if not isinstance(value, str):
+                return 400, {"error": "invalid " + name}
+        if project in ("", "studio"):
+            project = "studio"
+        elif studio_view.game_dir(project) is None:
+            return 404, {"error": "no such game"}
+        return 200, {"ok": True, "wish": wish.make(project, text, kind, title, about)}
+
+    def _run(self, body):
+        do = body.get("do")
+        if do not in ("pause", "go-on"):
+            return 400, {"error": "invalid do"}
+        (running.pause if do == "pause" else running.go_on)()
+        return 200, {"ok": True, "paused": running.paused()}
+
+    def _play(self, body):
+        project, variant = body.get("project"), body.get("variant", "")
+        if not isinstance(project, str) or not SLUG_RE.match(project) or project == "studio":
+            return 400, {"error": "invalid project"}
+        if not isinstance(variant, str) or variant and not VARIANT.fullmatch(variant):
+            return 400, {"error": "invalid variant"}
+        game_dir = studio_view.game_dir(project)
+        if game_dir is None:
+            return 404, {"error": "no such game"}
+        return play(project, game_dir, variant)
 
 
 class Server(ThreadingHTTPServer):
@@ -389,10 +634,25 @@ def make_server(host="127.0.0.1", port=8788):
     return Server((host, port), Handler)
 
 
+def _answers_there(at, port):
+    """Is it the dashboard of this same studio that runs there? The folder of its tools and of its log say so."""
+    mine = [studio_view._text(str(factory_common.TOOLS_DIR.parent), 600), studio_view._text(str(studio_events.trace_path()), 400)]
+    conn = http.client.HTTPConnection(at, port, timeout=20)
+    try:
+        conn.request("GET", "/api/studio")
+        studio = json.loads(conn.getresponse().read())["studio"]
+        return [studio["folder"], studio["trace"]] == mine
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, RecursionError):
+        return False
+    finally:
+        conn.close()
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Seedworks Grove dashboard")
     ap.add_argument("--port", type=int, default=8788)
     ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--open", action="store_true", help="open the page in the browser")
     args = ap.parse_args(argv)
     if not 0 <= args.port <= 65535:
         raise SystemExit("Port %d cannot be used: a port is a number up to 65535. Give --port another one, or leave it out." % args.port)
@@ -408,12 +668,19 @@ def main(argv=None):
     try:
         srv = make_server(args.host, args.port)
     except OSError as e:
+        if args.open and _answers_there(at, args.port):
+            page = "http://%s:%d/" % (at, args.port)
+            shown = screen() and webbrowser.open(page)
+            print("The dashboard of this studio is running already, on %s%s" % (page, "  It opens in your browser now." if shown else ""), flush=True)
+            return
         raise SystemExit("Port %d cannot be used (%s). Perhaps a dashboard is already running there: look at "
                          "http://%s:%d/, stop it, or give --port another number." % (args.port, e, at, args.port))
     print("Dashboard on http://%s:%d/  (log: %s)\nLeave this window open while you use the page. Ctrl-C stops it." % (
         at, srv.server_address[1], studio_events.log_path()), flush=True)
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         print("Only this computer in the cloud can open that address: show the person a picture of the page.", flush=True)
+    if args.open and screen():  # beside the server: some browsers hold up whoever opens them, and wait for the page themselves
+        threading.Thread(target=webbrowser.open, args=("http://%s:%d/" % (at, srv.server_address[1]),), daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
