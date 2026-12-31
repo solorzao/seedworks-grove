@@ -76,7 +76,7 @@ class PagesTests(TalkBase):
     def test_a_field_shows_what_stands_under_its_heading_and_nothing_while_it_is_the_template(self):
         qid = self.ask(field("loop", "docs/concept.md#Core loop"), title="First")
         self.assertEqual(self.field_of(qid)["now"], "")
-        question.close(qid, "Not needed.")
+        question.close(qid, "Not needed.", take_back=True)
         self.concept.write_text(self.concept.read_text(encoding="utf-8").replace("reason to go again. -->", "reason to go again. -->\nJump.\n\nEat."),
                                 encoding="utf-8")
         asked = self.field_of(self.ask(field("loop", "docs/concept.md#Core loop", now="made up"), title="Second"))
@@ -177,7 +177,7 @@ class PagesTests(TalkBase):
     def test_a_choice_never_takes_the_place_of_words_that_they_did_not_see(self):
         look, where = self.game / "docs/direction.md", "docs/direction.md#Look"
         only = dict(spec()["fields"][0], words="no", into=where)
-        question.close(self.ask(only, title="Nothing stands there yet"), "Not needed.")
+        question.close(self.ask(only, title="Nothing stands there yet"), "Not needed.", take_back=True)
         look.write_text(look.read_text(encoding="utf-8").replace("## Look\n", "## Look\nLike an old map.\n"), encoding="utf-8")
         self.assertIn("they would not see it", self.refused(self.ask, only))
         qid = self.ask(dict(only, words="may"))
@@ -342,12 +342,30 @@ class AskAndAnswerTests(TalkBase):
         self.assertEqual([e["type"] for e in self.log()], ["question.asked", "question.answered", "question.closed"])
         self.assertEqual([e["actor"] for e in self.log()], ["system", "human", "system"])
 
-    def test_who_takes_a_question_back_hears_that_it_was_answered_meanwhile(self):
-        qid, open_one = self.ask(field("loop", label="The loop")), self.ask(title="Another")
+    def test_a_question_that_was_answered_meanwhile_is_not_taken_back(self):
+        """An answer came half a second before its question was closed as out of date. Nobody ever read it."""
+        qid = self.ask(field("loop", label="The loop"))
         question.answer(qid, {"loop": {"words": "Jump, land, jump."}})
-        said = self.cli(question, "close", qid, "--outcome", "It is out of date.")[1]
-        self.assertIn("The loop: Jump, land, jump.", said)
-        self.assertEqual(self.cli(question, "close", open_one, "--outcome", "It is out of date.")[1], "%s: closed\n" % open_one)
+        said = self.refused(question.close, qid, "It is out of date.", take_back=True)
+        for part in ("has answered %s meanwhile" % qid, "| Jump, land, jump.", "What to do with it: On yes: build.", "close %s --outcome" % qid):
+            self.assertIn(part, said)
+        self.assertEqual(self.cli(question, "close", qid, "--take-back", "--outcome", "It is out of date.")[0], 1)
+        self.assertIn("The loop: Jump, land, jump.", self.cli(question, "close", qid, "--outcome", "It is built.")[1])
+
+    def test_whoever_closes_a_question_without_an_answer_says_so(self):
+        qid = self.ask()
+        self.assertIn("close %s --take-back --outcome" % qid, self.refused(question.close, qid, "It is built."))
+        self.assertIn("close %s --take-back --outcome" % qid, self.refused(self.ask))
+        self.assertEqual(self.cli(question, "close", qid, "--take-back", "--outcome", "It is out of date."), (0, "%s: closed\n" % qid))
+
+    def test_who_takes_a_question_back_hears_what_was_sent_when_its_texts_had_changed(self):
+        plan = self.game / "docs/spec.md"
+        plan.write_bytes(b"One frog.\n")
+        qid = self.ask(show=["docs/spec.md"])
+        plan.write_bytes(b"Two frogs.\n")
+        self.refused(question.answer, qid, {"plan": {"choice": "no", "words": "Three frogs!"}})
+        self.assertIn("goes into the new question: The plan: No. Three frogs!",
+                      self.cli(question, "close", qid, "--take-back", "--outcome", "Asked anew.")[1])
 
     def test_what_is_refused_stays_in_its_file(self):
         file = self.tmp / "q.json"
@@ -421,12 +439,12 @@ class AskAndAnswerTests(TalkBase):
         self.assertNotIn("is kept", self.refused(question.answer, qid, YES))
         self.assertIn("is kept", self.refused(question.answer, qid, {"plan": {"choice": "no", "words": "Three frogs!"}}))
         self.assertEqual((question.everything()[qid]["state"], question.everything()[qid]["answers"]), ("open", {}))
-        self.assertIn("close it, then ask anew", self.cli(question, "list")[1])
+        self.assertIn("take it back, then ask anew", self.cli(question, "list")[1])
         said = self.cli(question, "show", qid)[1]
-        self.assertIn("docs/spec.md, tickets/T-0001.md. Close it, then ask anew.", said)
+        self.assertIn("docs/spec.md, tickets/T-0001.md. Take it back, then ask anew: python tools/question.py close %s --take-back" % qid, said)
         self.assertIn("It is no answer", said)
         self.assertIn("| Three frogs!", said)
-        question.close(qid, "The plan has changed.")
+        question.close(qid, "The plan has changed.", take_back=True)
         self.assertIn("| Three frogs!", self.cli(question, "show", qid)[1])
         plan.write_bytes(b"# Plan\nThree frogs.\n")
         question.answer(self.ask(show=["docs/spec.md", "tickets/T-0001.md"]), YES)

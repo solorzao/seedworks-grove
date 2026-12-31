@@ -1567,7 +1567,7 @@ class TestQuestionsAndWishes(ViewBase):
     def test_the_oldest_question_and_the_newest_wish_come_first_and_old_ones_go(self):
         questions = [self.asks(title) for title in ("One?", "Two?", "Three?")]
         wishes = [wish.make("demo", text) for text in ("One.", "Two.", "Three.")]
-        question.close(questions[0], "Not needed.")
+        question.close(questions[0], "Not needed.", take_back=True)
         wish.take(wishes[0], "It is done.")
         got = self.build()
         self.assertEqual(([q["id"] for q in got["questions"]], [w["id"] for w in got["wishes"]]), (questions, wishes[::-1]))
@@ -1588,7 +1588,7 @@ class TestQuestionsAndWishes(ViewBase):
         self.assertEqual(long["text"], "x" * studio_view.MAX_BRIEF + " ... (cut here; the whole text is 30000 characters)")
         self.assertEqual(gone["text"], "This text is not there any more.")
         self.assertTrue(one["text"].startswith("# T-0001: Move the piece\n"), one["text"][:80])
-        question.close(qid, "Not needed.")
+        question.close(qid, "Not needed.", take_back=True)
         self.assertEqual(self.build()["questions"][0]["shown"], [])
 
     def test_a_text_of_a_game_that_cannot_be_read_is_not_called_gone(self):
@@ -1604,7 +1604,7 @@ class TestQuestionsAndWishes(ViewBase):
         self.assertIs(self.build()["questions"][0]["changed"], False)
         page.write_text("Four rivers.\n", encoding="utf-8")
         self.assertIs(self.build()["questions"][0]["changed"], True)
-        question.close(qid, "asked anew")
+        question.close(qid, "asked anew", take_back=True)
         self.assertIs(self.build()["questions"][0]["changed"], False)
 
     def test_a_question_shows_nothing_from_outside_of_its_game(self):
@@ -1707,7 +1707,7 @@ class TestNews(ViewBase):
         self.assertEqual(self.news("id"), [])
         question.close(qid, "It is being built.")
         wish.take(wid, "The game is made.")
-        question.close(other, "Not needed any more.")
+        question.close(other, "Not needed any more.", take_back=True)
         self.assertEqual(self.news("project", "kind", "id", "text"), [
             ("demo", "question.closed", other, "Not needed any more."), ("studio", "wish.taken", wid, "The game is made."),
             ("demo", "question.closed", qid, "It is being built.")])

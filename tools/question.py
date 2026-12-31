@@ -9,7 +9,8 @@ Principles: P6 (the person decides), P5 (everything leaves evidence), P3 (enforc
   python tools/question.py show   <Q-id>
   python tools/question.py answer <Q-id> <file.json>       (only what the person has said themselves)
   python tools/question.py write  <Q-id>                   (puts the answers of fields with `into` on the person's pages)
-  python tools/question.py close  <Q-id> --outcome "<one sentence for the person: what became of it>"
+  python tools/question.py close  <Q-id> --outcome "<one sentence for the person: what became of their answer>"
+  python tools/question.py close  <Q-id> --take-back --outcome "<why it needs no answer any more>"
 
 A studio that works by itself has nobody beside it whom it could ask. So it asks on the dashboard, goes on with what does not
 hang on the answer, and comes back when the answer is there. A question is a small form: a title, a text in plain words, and one
@@ -19,6 +20,8 @@ A question lives in the event log and nowhere else, so nobody can change it, or 
   open       asked, and the person has not answered yet
   answered   the person has answered, and the studio has not acted on it yet
   closed     the studio has acted on it, or does not need the answer any more; `outcome` says what became of it
+Whoever closes a question says which of the two it is: `--take-back` closes only one without an answer, and else only an answered
+one is closed. So an answer that comes at the last moment is read before anything else happens.
 
 The conversation that acts on an answer may know nothing of the one that asked. So a question says in `then` what has to be done
 with the answer, and in `about` what waits for it: the game and an id of tools/whats_next.py, such as "frog plan" or "frog T-0004".
@@ -36,7 +39,7 @@ The file for `ask` (it is taken away once the question is asked; drafts/ in the 
    "about": ["frog plan"], "then": "On yes: commit the plan, then build. On change: ..."}
 `words` of a field is "no", "may" or "must": whether there is room for their own words, and whether some are needed.
 An answer counts for the texts in `show` as they were when it was asked. When one has changed, no answer counts any more: `list` and
-`show` say so, and the question has to be closed and asked anew.
+`show` say so, and the question has to be taken back and asked anew.
 
 What the person says about their game belongs on their own pages, sign by sign: docs/concept.md, design.md, direction.md and
 kill-criteria.md. A field for such words has "into": "docs/concept.md#Core loop", a page and a heading that is there. `ask` puts
@@ -70,6 +73,7 @@ KINDS = ("question.asked", "question.answered", "question.closed")
 OPEN, ANSWERED, CLOSED = "open", "answered", "closed"
 WORDS = ("no", "may", "must")
 FIELD = ("id", "label", "help", "must", "suggest", "choices", "words", "into", "now")
+TAKE_BACK = 'python tools/question.py close %s --take-back --outcome "<why it needs no answer any more>"'
 NOT_OURS = "what was sent does not fit this question. Load the page again, then answer once more"
 HALF = "a character in it is broken, often a cut-off emoji. Take it out, then send it again"
 MOST = {"title": 200, "text": 8000, "then": 4000, "label": 300, "help": 2000, "means": 300, "words": 5000, "outcome": 1000}
@@ -503,7 +507,7 @@ def ask(project, spec, game_dir=None):
         same = next((q["id"] for q in known.values() if q["state"] == OPEN
                      and (q["project"], q["title"], q["about"]) == (project, spec["title"], spec["about"])), None)
         if same:
-            raise Refused("%s asks this already and is still open. Close it first when it is out of date" % same)
+            raise Refused("%s asks this already and is still open. When it is out of date, first: %s" % (same, TAKE_BACK % same))
         places = {f["into"] for f in spec["fields"] if f["into"]}
         other = next((q for q in known.values() if q["project"] == project and places & {f["into"] for f in q["fields"]}
                       and (q["state"] == OPEN or q["state"] == ANSWERED and _still_to_write(q))), None)
@@ -549,14 +553,19 @@ def answer(qid, answers, seen=None):
                                 control="C19", data={"question": qid, "answers": answers}))
 
 
-def close(qid, outcome):
-    """Say what became of a question. An open one is taken back with it. Returns the event. Raises Refused."""
+def close(qid, outcome, take_back=False):
+    """Say what became of an answer. take_back: say why a question needs none any more. Returns the event. Raises Refused."""
     if not _is_text(outcome, MOST["outcome"]):
         raise Refused("--outcome must say in a sentence what became of it")
     with _turn():
         question = _asked(qid)
         if question["state"] == CLOSED:
             raise Refused("%s is closed already: %s" % (qid, question["outcome"]))
+        if question["state"] == OPEN and not take_back:
+            raise Refused("the person has not answered %s yet. When the studio does not need the answer any more: %s" % (qid, TAKE_BACK % qid))
+        if question["state"] == ANSWERED and take_back:
+            raise Refused("the person has answered %s meanwhile, so it is not taken back. Act on their answer. When the question is out of "
+                          "date, a new one takes up what they said.\n%s" % (qid, tell(question)))
         role = fc.current_role()
         if question["state"] == ANSWERED and role != "human":
             raise Refused("the person has answered %s, and only the conversation closes it, when it has done what the answer says" % qid)
@@ -664,7 +673,8 @@ def tell(question):
             lines += [line for c in f["choices"] for line in _in_full("the text of '%s'" % c["label"], c["text"])]
         other = changed(question)
         if other:
-            lines.append("No answer to it counts any more, for this has changed since it was asked: %s. Close it, then ask anew." % ", ".join(other))
+            lines.append("No answer to it counts any more, for this has changed since it was asked: %s. Take it back, then ask anew: %s"
+                         % (", ".join(other), TAKE_BACK % question["id"]))
     else:
         lines += _said(question, question["answers"])
     if question["unheard"]:
@@ -716,6 +726,7 @@ def main(argv=None):
     sub.add_parser("write").add_argument("question")
     c = sub.add_parser("close")
     c.add_argument("question")
+    c.add_argument("--take-back", action="store_true", help="it has no answer, and needs none any more")
     c.add_argument("--outcome", required=True)
     args = ap.parse_args(argv)
     try:
@@ -731,15 +742,18 @@ def main(argv=None):
             print("\n".join("%s: %s" % (fc.typed(file, fc.studio_root()), "written" if new else "holds it already") for file, new in write(args.question))
                   or "The person left all of these fields empty, so nothing was written.")
         elif args.cmd == "close":
-            close(args.question, args.outcome)
-            said = "; ".join("%s: %s" % one for one in in_words(everything()[args.question]))  # whoever took it for an open one hears it here
-            print("%s: closed%s" % (args.question, ". The person had answered it. If that is new to you, it is still to be done: " + short(said) if said else ""))
+            close(args.question, args.outcome, args.take_back)
+            done = everything()[args.question]
+            said = short("; ".join("%s: %s" % one for one in in_words(done, done["unheard"] or done["answers"])))
+            why = ". The person had answered it. If that is new to you, it is still to be done: " if done["answered"] else \
+                ". What they had sent when its texts had changed already goes into the new question: "
+            print("%s: closed%s" % (args.question, why + said if said else ""))  # whoever did not know of it hears it here
         elif args.cmd == "show":
             print(tell(_asked(args.question)))
         else:
             only = _project(args.project_dir) if args.project_dir else None
             some = [q for q in everything().values() if (args.all or q["state"] != CLOSED) and only in (None, q["project"])]
-            old = "  (what it shows has changed: close it, then ask anew)"
+            old = "  (what it shows has changed: take it back, then ask anew)"
             print("\n".join("%s  %-8s  %s  %s%s" % (q["id"], q["state"], q["project"], q["title"], old if q["state"] == OPEN and changed(q) else "")
                             for q in some) or "No question is open.")
     except (Refused, OSError) as e:

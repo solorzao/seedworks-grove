@@ -29,6 +29,7 @@ the page. A **wish** is what the person says without having been asked.
 
 Their docstrings say everything. Events: `question.asked`, `question.answered`, `question.closed`, `wish.made`, `wish.taken`, all in the kept log with control
 C19. `question.read(events)` and `wish.read(events)` give the state. `question.answer`, `wish.make` write as the person and refuse everybody else.
+`question.py close` closes only an answered question, and with `--take-back` only one without an answer: one that came meanwhile is shown instead, and acted on.
 
 **The person's own pages** (`docs/concept.md`, `design.md`, `direction.md`, `kill-criteria.md`) are in their words, and no agent writes there. In a run nobody types them
 anywhere but on the dashboard, so the tool takes them from there, sign by sign, and the conversation does not copy them by hand:
