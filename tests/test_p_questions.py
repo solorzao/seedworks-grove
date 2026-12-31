@@ -220,10 +220,11 @@ class PagesTests(TalkBase):
         self.assertNotIn("I don't know", page)
         again = self.ask(scope, title="How big?")  # before the first one is closed, as the skill has it
         self.assertEqual(self.field_of(again)["now"], "")
-        question.close(qid, "The frog stands on your page.")
+        question.close(qid, "The frog stands on your page")  # without its full stop, two sentences would run into one
         self.assertEqual(question.everything()[qid]["outcome"], "The frog stands on your page. The studio took this for no answer, and left it "
                          'off the page of your game: "%s"' % unsure)
         self.assertEqual(question.everything()[qid]["answers"]["scope"]["words"], unsure)
+        self.assertIn('Left off the page, for it is no answer: "%s"' % unsure, [e["summary"] for e in self.log()])
 
     def test_an_answer_cannot_be_left_out(self):
         chosen = dict(spec()["fields"][0], into="docs/concept.md#Scope")

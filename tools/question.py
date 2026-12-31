@@ -583,8 +583,9 @@ def close(qid, outcome, take_back=False):
         if question["state"] == ANSWERED and _still_to_write(question):
             raise Refused("their words do not stand on their pages yet. First: python tools/question.py write %s" % qid)
         if question["left_out"]:
-            outcome = "%s The studio took this for no answer, and left it off the page of your game: %s" % (
-                outcome.strip(), "; ".join('"%s"' % short(words) for _, words in _left_out(question)))
+            stop = "" if re.search(r"[.!?][\"')]*$", outcome.strip()) else "."
+            outcome = "%s%s The studio took this for no answer, and left it off the page of your game: %s" % (
+                outcome.strip(), stop, "; ".join('"%s"' % short(words) for _, words in _left_out(question)))
         return _written(fc.emit("question.closed", outcome, project=question["project"], actor="system" if role == "human" else role, control="C19",
                                 data={"question": qid, "outcome": outcome}))
 
@@ -680,7 +681,8 @@ def write(qid, leave_out=()):
         question["left_out"] = question["left_out"] + more
         pages = _pages_with(question)
         if more:
-            _written(fc.emit("question.left_out", short("; ".join(words for f, words in _left_out(question) if f["id"] in more)),
+            said = "; ".join('"%s"' % words for f, words in _left_out(question) if f["id"] in more)
+            _written(fc.emit("question.left_out", short("Left off the page, for it is no answer: " + said),
                              project=question["project"], actor="system", control="C19", data={"question": qid, "fields": more}))
         for file, before, after in pages:
             if after != before:
