@@ -40,13 +40,18 @@ def a_run(session="run-1"):
         yield
 
 
+def on_the_page(do):
+    """What do() gives when the dashboard calls it, which runs outside of every conversation."""
+    with mock.patch.dict(os.environ, {"CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": ""}):
+        return do()
+
+
 def answered(project, *about):
     """The number of a question about these things, which the person has answered on the dashboard."""
     import question
     qid = question.ask(project, {"title": "Shall it stay? %s" % (about,), "about": list(about), "then": "Do it.", "fields": [
         {"id": "x", "label": "Say it", "choices": [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]}]})
-    with mock.patch.dict(os.environ, {"CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": ""}):  # the dashboard runs outside of every conversation
-        question.answer(qid, {"x": {"choice": "yes"}})
+    on_the_page(lambda: question.answer(qid, {"x": {"choice": "yes"}}))
     return qid
 
 

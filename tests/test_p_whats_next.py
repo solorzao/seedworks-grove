@@ -666,11 +666,8 @@ class BellTests(RunBase):
         self.assertEqual(self.bell()[1], 0)
 
     def test_a_held_studio_rings_only_for_what_is_to_be_saved(self):
-        def on_the_page(do):
-            with mock.patch.dict(os.environ, {"CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": ""}):
-                self.assertIsNone(do())
         self.a_wish()
-        on_the_page(running.pause)
+        self.assertIsNone(on_the_page(running.pause))
         self.assertEqual(self.bell(minutes=1)[1], 60)
         with mock.patch.object(studio_view, "_committed", return_value=set()):
             self.gate("concept", "approve")

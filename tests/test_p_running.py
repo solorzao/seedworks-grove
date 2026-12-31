@@ -467,8 +467,8 @@ class KeepGoingTests(Case):
             self.assertEqual(self.fail(lambda clock: change() if clock == 20 else None), (None, 20))
             self.file.unlink()
         self.begin()
-        running.pause()
-        said, after = self.fail(lambda clock: running.go_on() if clock == 5000 else None)
+        self.assertIsNone(on_the_page(running.pause))
+        said, after = self.fail(lambda clock: on_the_page(running.go_on) if clock == 5000 else None)
         self.assertTrue(said and after == 5000, after)
 
     def test_nobody_waits_for_a_claude_code_that_was_killed(self):
