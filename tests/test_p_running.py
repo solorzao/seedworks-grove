@@ -878,6 +878,27 @@ class KeepGoingTests(Case):
         self.no(lambda seconds: seconds == 20 and self.call_ends(**agent), **agent)
         self.assertEqual((len(self.undone()), running.read()["noes"]), (1, {}))
 
+    def test_another_call_of_the_same_answer_is_no_yes(self):
+        """A file that was read beside the question took what was left undone out of the log, and set the count of the answers back."""
+        self.begin()
+        running.note(noes={"times": 2, "at": at(-600)})
+        said, _ = self.no(lambda seconds: seconds == 20 and self.call_ends(tool_name="Read", tool_input={"file_path": str(self.root / "README.md")}))
+        self.assertEqual((said["behavior"], len(self.undone()), running.read()["noes"]["times"]), ("deny", 1, 3))
+
+    def test_a_question_that_stands_until_the_person_comes_stays_on_the_page(self):
+        """Another agent got its no meanwhile, and the page said that the studio was at work, while the first one stood still all night."""
+        self.begin()
+        self.say("I am here")
+        self.assertEqual(self.no(agent_id="a1", command="git push"), (None, 0))
+        self.keep("Notification", notification_type="permission_prompt")
+        self.keep("Stop", background_tasks=[BELL, {"id": "a1", "type": "subagent", "status": "running", "description": "Build"}])
+        self.tool(whats_next.main)
+        self.assertEqual(self.no(agent_id="a2", command="git fetch")[0]["behavior"], "deny")
+        self.call_ends("PostToolBatch", agent_id="a2")
+        self.assertEqual([running.status()[k] for k in ("state", "why", "until")], ["asking", "git push", ""])
+        self.call_ends(agent_id="a1")
+        self.assertEqual(running.status()["state"], "resting")
+
     def test_a_window_that_asks_before_every_command_burns_no_night(self):
         """A no after two minutes, again and again. The studio's own tools go through in every mode, so that one went through says nothing."""
         self.begin()

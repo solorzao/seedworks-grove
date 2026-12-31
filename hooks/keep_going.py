@@ -92,10 +92,13 @@ def wait(running, who, at, failing):
 
 
 def answered(fc, call, since):
-    """Has a call of the one that asked ended since? Then the person has answered in the window."""
+    """Has the call that was asked about ended since? Then the person has answered in the window. Others of the same response run beside it."""
+    given = call.get("tool_input") if isinstance(call.get("tool_input"), dict) else {}
+    asked = {"file_path": given.get("file_path") or given.get("notebook_path"), **{key: call.get(key) for key in ("session_id", "agent_id", "tool_name")}}
+
     def its(e):
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
-        return e.get("type") == "tool.used" and all(data.get(key) == (call.get(key) or None) for key in ("session_id", "agent_id"))
+        return e.get("type") == "tool.used" and all(data.get(key) == (value or None) for key, value in asked.items())
     return any(its(e) for e in fc.read_log(fc.trace_path(), tool_calls=since, quietly=True)[0] if str(e.get("ts")) >= since)
 
 
@@ -107,11 +110,14 @@ def asks(running, fc, call, who, now):
     from session_facts import DO_NOT_WAIT
     given, agent = call.get("tool_input") if isinstance(call.get("tool_input"), dict) else {}, str(call.get("agent_id") or "")
     what = next(filter(None, (text(given.get(key)) for key in ("description", "command", "url", "file_path"))), "") or text(call.get("tool_name"))
-    noes = running.read().get("noes") or {}
+    run = running.read()
+    noes = run.get("noes") or {}
     stands = not running.alone(who) or noes.get("times", 0) >= MOST and call.get("permission_mode") not in DO_NOT_WAIT
     pause = 0 if 0 <= running.age(noes.get("at")) < WAIT else WAIT  # nobody was there a moment ago
-    with contextlib.suppress(OSError):
-        running.note(only=who, why=what, asks=agent, until="" if stands else running.later(pause))
+    # The question of another one that stands there until the person comes stays on the page: this one is soon over, and that one is not
+    if stands or run.get("state") != running.ASKING or run.get("until") or run.get("asks") == agent:
+        with contextlib.suppress(OSError):
+            running.note(only=who, why=what, asks=agent, until="" if stands else running.later(pause))
     if stands:
         return None
     there = running.window()
