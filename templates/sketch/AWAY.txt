@@ -1,0 +1,6 @@
+Assets/Sim/Pong
+Assets/Game/PongView.cs
+Assets/Game/PongView.cs.uid
+Assets/Art/ball.svg
+Assets/Art/paddle.svg
+Assets/Tests

@@ -1,0 +1,91 @@
+// Words and numbers on the screen, in units of the picture (960 x 540), with a soft shadow, so that they can be read over anything.
+
+using Godot;
+
+namespace Game.Runtime
+{
+    public sealed class Words
+    {
+        /// <summary>Colours, to be taken from the chosen picture: words over the picture, their shadow, a board, words on it, the number that counts.</summary>
+        public Color Open = Colors.White, Shade = new Color("0c2238"), Board = new Color(0.07f, 0.15f, 0.27f, 0.86f), Ink = Colors.White, Gold = new Color("ffd45c");
+
+        /// <summary>Draws on the screen, where no camera moves it: Words.Screen.Draw("heart", new Vector2(40, 90)).</summary>
+        public readonly Art Screen;
+        public int Tick;
+
+        private readonly CanvasItem _on;
+        private readonly StyleBoxFlat _board = new StyleBoxFlat { AntiAliasing = true, ShadowSize = 7, ShadowOffset = new Vector2(0f, 3f), CornerDetail = 12 };
+
+        public Words(CanvasItem on) { _on = on; Screen = new Art(on); }
+
+        /// <summary>Words whose line begins at x (lies 0), has its middle there (0.5) or ends there (1). The size may change in every frame.</summary>
+        public void Say(string words, float x, float y, float size = 22f, Color? color = null, float lies = 0f, bool shadow = true) { Say(Screen, words, x, y, size, color ?? Open, lies, shadow); }
+
+        /// <summary>A number as pictures have it: a small label, and the number large below it. pop (0 to 1) makes it jump. Gives where it ends.</summary>
+        public float Number(string label, string number, float x, float y, float lies = 0f, float pop = 0f, Color? color = null)
+        {
+            Say(label, x, y, 19f, new Color(Open, 0.9f), lies);
+            Say(number, x, y + 41f, 42f * (1f + 0.2f * pop), color ?? Open, lies);
+            return x + Wide(number, 42f) * (1f - lies);
+        }
+
+        /// <summary>One line on a rounded board: the keys, a hint. show (0 to 1) lets it come and go.</summary>
+        public void Line(string words, float y = 492f, float show = 1f, float x = 480f, float size = 21f)
+        {
+            if (show <= 0.01f) return;
+            size = Mathf.Min(size, size * 880f / Wide(words, size));
+            float wide = Wide(words, size) + size * 2f, high = size * 1.9f;
+            y += 14f * (1f - show);
+            Rounded(new Rect2(x - wide * 0.5f, y - high * 0.5f, wide, high), high * 0.5f, show);
+            Say(words, x, y + size * 0.35f, size, new Color(Ink, show), 0.5f, false);
+        }
+
+        /// <summary>The panel at the end. ticks: since the round is over. Ease.Count lets the number count up. key: what begins the next round, "Space: once more".</summary>
+        public void End(string title, string number, string under, string best, string key, int ticks, float x = 480f, float y = 262f)
+        {
+            float show = Mathf.Min(1f, ticks / 14f);
+            y += (1f - Ease.Back(ticks / 26f)) * 70f;
+            float wide = Mathf.Max(400f, Mathf.Max(Wide(title, 32f), Wide(best, 19f)) + 80f);
+            Rounded(new Rect2(x - wide * 0.5f, y - 138f, wide, 276f), 28f, show);
+            Say(title, x, y - 82f, 32f, new Color(Ink, show), 0.5f, false);
+            Say(number, x, y + 6f, 80f, new Color(Gold, show), 0.5f, false);
+            Say(under, x, y + 36f, 20f, new Color(Ink, show * 0.85f), 0.5f, false);
+            Say(best, x, y + 68f, 19f, new Color(Ink, show * 0.7f), 0.5f, false);
+            if (ticks > 40) Say(key, x, y + 112f, 25f * (1f + 0.035f * Mathf.Sin(Tick * 0.09f)), Ink, 0.5f, false);
+        }
+
+        /// <summary>A rounded board of its own, for what the others do not have.</summary>
+        public void Rounded(Rect2 box, float round, float show = 1f)
+        {
+            _board.BgColor = new Color(Board, Board.A * show);
+            _board.ShadowColor = new Color(Shade, 0.2f * show);
+            _board.SetCornerRadiusAll((int)round);
+            Screen.Place(Vector2.Zero);
+            _on.DrawStyleBox(_board, box);
+        }
+
+        /// <summary>How many units these words take.</summary>
+        public static float Wide(string words, float size) { return Art.Heavy.GetStringSize(words, HorizontalAlignment.Left, -1f, 40).X * size / 40f; }
+
+        /// <summary>Ticks as minutes and seconds: 1:05.</summary>
+        public static string Clock(int ticks) { int s = (Mathf.Max(0, ticks) + 59) / 60; return s / 60 + ":" + (s % 60).ToString("00"); }
+
+        /// <summary>The same as the first Say, with any Art: with that of the world the words go along with the camera.</summary>
+        public void Say(Art art, string words, float x, float y, float size, Color color, float lies, bool shadow)
+        {
+            int made = Mathf.Max(8, 4 * Mathf.CeilToInt(size / 4f)); // few sizes, and drawn smaller: a size of its own in every frame would be slow
+            float by = size / made, sharp = art.Stage.Scale.X;
+            Vector2 at = new Vector2(-Wide(words, made) * lies, 0f);
+            art.Place(new Vector2(x, y), 0f, new Vector2(by, by));
+            if (shadow)
+            {
+                Vector2 low = at + new Vector2(0f, made * 0.07f);
+                for (int soft = 3; soft > 0; soft--)
+                    _on.DrawStringOutline(Art.Heavy, low, words, HorizontalAlignment.Left, -1f, made, made * soft / 9, new Color(Shade, 0.13f * color.A), oversampling: sharp);
+                _on.DrawString(Art.Heavy, low, words, HorizontalAlignment.Left, -1f, made, new Color(Shade, 0.4f * color.A), oversampling: sharp);
+            }
+            _on.DrawString(Art.Heavy, at, words, HorizontalAlignment.Left, -1f, made, color, oversampling: sharp);
+            art.Place(Vector2.Zero);
+        }
+    }
+}

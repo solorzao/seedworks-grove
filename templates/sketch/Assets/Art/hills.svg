@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-400 300 1760 560">
+  <defs>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9a72a8"/><stop offset="0.5" stop-color="#6d5a9a"/></linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f5796"/><stop offset="0.4" stop-color="#353f78"/></linearGradient>
+  </defs>
+  <path d="M-400 420 Q-240 340 -60 400 T260 390 T560 410 T860 370 T1130 400 T1360 380 V860 H-400 Z" fill="url(#far)"/>
+  <path d="M-400 480 Q-200 440 20 470 T420 462 T780 478 T1100 456 T1360 474 V860 H-400 Z" fill="url(#near)"/>
+</svg>

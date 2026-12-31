@@ -1,0 +1,163 @@
+// The world in three dimensions, behind everything that Paint and Write draw. Made in Begin of SketchView: _space = new Space(); AddChild(_space);
+// One unit is about a metre, y is up, and the camera looks towards -z. The rules stay flat: height is only for the eye.
+
+using System.Collections.Generic;
+using System.IO;
+using Godot;
+
+namespace Game.Runtime
+{
+    public sealed partial class Space : Node3D
+    {
+        /// <summary>Light from the sun's side and shade on the other, whatever the lamp does: that is what makes a scene look painted.</summary>
+        private static readonly Shader SoftShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
+uniform vec3 dark : source_color; uniform vec3 mid : source_color; uniform vec3 light : source_color; uniform float glow = 0.0;
+varying vec3 n;
+void vertex() { n = normalize(mat3(MODEL_MATRIX) * NORMAL); }
+void fragment() {
+  float t = 0.5 + 0.5 * dot(normalize(n), normalize(vec3(0.45, 1.0, 0.25)));
+  ALBEDO = t < 0.6 ? mix(dark, mid, t / 0.6) : mix(mid, light, (t - 0.6) / 0.4);
+  EMISSION = ALBEDO * glow; ROUGHNESS = 1.0; }" };
+        private static readonly StringName DarkName = "dark", MidName = "mid", LightName = "light", GlowName = "glow";
+
+        public readonly Camera3D Camera = new Camera3D { Fov = 50f, Near = 0.2f, Far = 300f };
+        /// <summary>To change its colour, its strength and where it stands: Sun.LookAtFromPosition(from, Vector3.Zero, Vector3.Up).</summary>
+        public readonly DirectionalLight3D Sun = new DirectionalLight3D
+        {
+            LightColor = new Color("fff3dc"), LightEnergy = 0.8f, ShadowEnabled = true, ShadowBlur = 1.6f, ShadowOpacity = 0.75f,
+            DirectionalShadowMaxDistance = 60f, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
+        };
+        /// <summary>The light from everywhere, and the mist: Air.FogLightColor in the colour of the sky at its edge makes what is far away lie in it.</summary>
+        public readonly Environment Air = new Environment
+        {
+            BackgroundMode = Environment.BGMode.Canvas, BackgroundCanvasMaxLayer = -5,
+            AmbientLightSource = Environment.AmbientSource.Color, AmbientLightColor = new Color("e2ecff"), AmbientLightEnergy = 0.7f,
+            FogEnabled = true, FogMode = Environment.FogModeEnum.Depth, FogLightColor = new Color("dcebef"), FogDepthBegin = 25f, FogDepthEnd = 110f, FogDensity = 0.75f, FogSkyAffect = 0f,
+        };
+
+        private readonly Backdrop _backdrop = new Backdrop();
+        private readonly Dictionary<(Color, float), Material> _soft = new Dictionary<(Color, float), Material>();
+        private Vector3 _look, _from = new Vector3(0f, 6f, 10f);
+        private Vector2 _lean;
+        private bool _placed;
+
+        public override void _Ready()
+        {
+            GetViewport().Msaa3D = Viewport.Msaa.Msaa4X;
+            CanvasLayer behind = new CanvasLayer { Layer = -10 };
+            behind.AddChild(_backdrop);
+            AddChild(behind);
+            AddChild(new WorldEnvironment { Environment = Air });
+            AddChild(Sun);
+            Sun.LookAtFromPosition(new Vector3(6f, 12f, 5f), Vector3.Zero, Vector3.Up);
+            AddChild(Camera);
+        }
+
+        /// <summary>The sky: pictures of Assets/Art as large as the draft, the farthest first, such as Sky("sky", "clouds"). The nearer ones move more with the camera.</summary>
+        public void Sky(params string[] pictures) { _backdrop.Pictures = pictures; }
+
+        /// <summary>In Live: the camera glides, so that it sees this place from there. lean (-1 to 1) tilts it a little with the keys.</summary>
+        public void Glide(Vector3 look, Vector3 from, float by = 0.08f, Vector2 lean = default)
+        {
+            if (!_placed) by = 1f; // it begins there
+            _placed = true;
+            _look = _look.Lerp(look, by);
+            _from = _from.Lerp(from, by);
+            _lean = _lean.Lerp(lean, 0.1f);
+            Camera.LookAtFromPosition(_look + _from, _look, Vector3.Up);
+            Camera.RotateObjectLocal(Vector3.Back, _lean.X * 0.06f);
+            Camera.RotateObjectLocal(Vector3.Right, -_lean.Y * 0.03f);
+            _backdrop.Shift = new Vector2(-_look.X * 3f, _lean.Y * 14f);
+            _backdrop.Turn = _lean.X * 0.06f;
+        }
+
+        /// <summary>Where on the picture (960 x 540) a place of the scene is seen: for Dots.Arrow, Dots.Rise and Words.Say.</summary>
+        public Vector2 On(Vector3 place)
+        {
+            Vector2 window = GetViewport().GetVisibleRect().Size, picture = new Vector2(Stage.W, Stage.H);
+            float scale = Mathf.Max(0.001f, Mathf.Min(window.X / picture.X, window.Y / picture.Y));
+            return (Camera.UnprojectPosition(place) - (window - picture * scale) * 0.5f) / scale;
+        }
+
+        /// <summary>A soft material in this colour, lighter towards the sun and darker below. glow (0 to 1) makes it shine by itself.</summary>
+        public Material Soft(Color color, float glow = 0f)
+        {
+            if (_soft.TryGetValue((color, glow), out Material there)) return there;
+            ShaderMaterial made = new ShaderMaterial { Shader = SoftShader };
+            made.SetShaderParameter(DarkName, color.Darkened(0.3f).Lerp(new Color("3a5a8c"), 0.18f));
+            made.SetShaderParameter(MidName, color);
+            made.SetShaderParameter(LightName, color.Lightened(0.28f).Lerp(new Color("fff0b8"), 0.16f));
+            made.SetShaderParameter(GlowName, glow);
+            return _soft[(color, glow)] = made;
+        }
+
+        /// <summary>Puts a thing there. under: what it moves with, such as a Node3D that Group has made; without it the scene.</summary>
+        public MeshInstance3D Put(Mesh mesh, Material material, Vector3 at, Node3D under = null, bool shadow = true)
+        {
+            MeshInstance3D made = new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = at };
+            if (!shadow) made.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            (under ?? this).AddChild(made);
+            return made;
+        }
+
+        /// <summary>For things that move together: what is put under it moves with it.</summary>
+        public Node3D Group(Vector3 at, Node3D under = null) { Node3D made = new Node3D { Position = at }; (under ?? this).AddChild(made); return made; }
+
+        public MeshInstance3D Ball(float radius, Color color, Vector3 at, Node3D under = null) { return Put(new SphereMesh { Radius = radius, Height = 2f * radius, RadialSegments = 40, Rings = 20 }, Soft(color), at, under); }
+
+        public MeshInstance3D Box(Vector3 size, Color color, Vector3 at, Node3D under = null) { return Put(new BoxMesh { Size = size }, Soft(color), at, under); }
+
+        /// <summary>A post, a disc, a cone: its middle is at this place.</summary>
+        public MeshInstance3D Drum(float top, float bottom, float high, Color color, Vector3 at, Node3D under = null) { return Put(new CylinderMesh { TopRadius = top, BottomRadius = bottom, Height = high, RadialSegments = 48, Rings = 1 }, Soft(color), at, under); }
+
+        /// <summary>A picture of Assets/Art that always looks at the camera, so many units wide: a cloud, a sign.</summary>
+        public Sprite3D Card(string picture, float wide, Vector3 at, Node3D under = null)
+        {
+            Texture2D texture = Picture(picture, 512);
+            Sprite3D made = new Sprite3D { Texture = texture, PixelSize = wide / texture.GetWidth(), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Shaded = false, Position = at };
+            (under ?? this).AddChild(made);
+            return made;
+        }
+
+        /// <summary>A picture of Assets/Art as a texture so many pixels wide.</summary>
+        public static Texture2D Picture(string name, int wide)
+        {
+            using Stream file = typeof(Space).Assembly.GetManifestResourceStream("Art/" + name) ?? throw new FileNotFoundException("there is no Assets/Art/" + name + ".svg in the program");
+            using StreamReader reader = new StreamReader(file);
+            string svg = reader.ReadToEnd();
+            using Image image = new Image();
+            Error error = image.LoadSvgFromString(svg, 1f);
+            if (error == Error.Ok) error = image.LoadSvgFromString(svg, wide / (float)Mathf.Max(1, image.GetWidth()));
+            if (error != Error.Ok) throw new InvalidDataException("Godot cannot draw Assets/Art/" + name + ".svg: " + error);
+            image.FixAlphaEdges();
+            image.GenerateMipmaps();
+            return ImageTexture.CreateFromImage(image);
+        }
+    }
+
+    /// <summary>The pictures behind the scene. Each is a little larger than the window, so that it can move.</summary>
+    public sealed partial class Backdrop : Node2D
+    {
+        public string[] Pictures = new string[0];
+        public Vector2 Shift;
+        public float Turn;
+
+        private Art _art;
+
+        public override void _Ready() { _art = new Art(this); }
+
+        public override void _Process(double delta) { QueueRedraw(); }
+
+        public override void _Draw()
+        {
+            Vector2 window = GetViewportRect().Size, half = new Vector2(Stage.W, Stage.H) * 0.5f;
+            _art.Begin(window * 0.5f, Mathf.Max(window.X / Stage.W, window.Y / Stage.H));
+            for (int i = 0; i < Pictures.Length; i++)
+            {
+                float size = 1.12f + 0.08f * i, near = i / (float)Mathf.Max(1, Pictures.Length), room = half.X * (size - 1f) * 0.6f;
+                Vector2 at = new Vector2(Mathf.Clamp(Shift.X * near, -room, room), Shift.Y * near) - half * size;
+                _art.Draw(Pictures[i], at.Rotated(Turn), Turn, new Vector2(size, size));
+            }
+        }
+    }
+}
