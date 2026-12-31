@@ -2631,6 +2631,13 @@ const answered = () => (studio.questions || []).filter((q) => q.answered && (q.s
 function remember() {
   for (const q of answered()) if (!(just && just.stop.w.id === q.id) && !past.some((p) => p.question === q.id)) past.push({ question: q.id });
 }
+/* What was typed for a thing that is decided by now goes too, once its card is put away. Not what stands with a question that was taken back: see carryOver. */
+function forget() {
+  for (const key of Object.keys(drafts)) {
+    const [wait, kind, slug, ...id] = key.split("/"), b = wait === "wait" && key !== open && became({ key, slug, w: { kind, id: id.join("/") } });
+    if (b && (b.did || b.over)) keepNote(key, "");
+  }
+}
 /* A line of what was settled. What became of an answer comes later, so it is looked up each time. */
 function settledLine(p) {
   if (!p.question) return p;
@@ -2776,6 +2783,7 @@ const handy = () => document.hasFocus() && lastLook && Date.now() - Date.parse(l
 function followPath() {
   remember();
   if (just) return;
+  forget();
   const list = stops(), at = (key) => list.findIndex((s) => s.key === key), card = drawnLine(open);
   if (at(open) < 0 && held && held.stop.key === open) {
     const late = doubt, b = late && late.key === open && !sending ? became(held.stop) : null;
@@ -2823,14 +2831,14 @@ function became({ key, slug, w, id = w && w.id, tickets }) {
     const r = requestOf(slug, w.id);
     if (!r || (r.status === "draft" && (r.ready || s.problems.length))) return away(w.id, (x) => [...x.requests.problems, ...x.problems]);  // without game.json no draft can be judged
     return r.status === "approved" ? { did: "approved " + r.id, head: r.id + " was approved", ts: r.decided } : r.status === "rejected" ? { by: r.by, did: "rejected " + r.id, ts: r.decided, note: r.reason }
-      : r.status === "superseded" ? { head: r.id + " was replaced by a newer request" } : { head: r.id + " is not ready for your yes any more", text: "Still missing: " + missing(r).join(", ") + "." };
+      : r.status === "superseded" ? { head: r.id + " was replaced by a newer request", over: true } : { head: r.id + " is not ready for your yes any more", text: "Still missing: " + missing(r).join(", ") + "." };
   }
   const x = experimentOf(slug, id);  // its plan, or its versions
   if (!x || x.problem) return away(id, (y) => y.experiments.problems.concat(x ? [x.problem] : []));
   if (!w && key.startsWith("run/") && (x.status === "ran" || underWay(slug))) return { head: x.status === "ran" ? id + " has run" : "Claude Code is at work on this game now" };
   if (!w && ["approved", "ran"].includes(x.status)) return { by: x.by, did: "said yes to the plan of " + id };
   if (w && w.kind === "trial" && ["approved", "ran", "decided"].includes(x.status)) return { by: x.by, did: "said yes to this plan" };
-  return x.status === "decided" ? { by: x.by, note: x.decision.reason, did: x.decision.choice === "none" ? "kept the game as it was" : "picked version " + x.decision.choice } : x.status === "abandoned" ? { head: x.id + " was given up", note: x.abandon_reason }
+  return x.status === "decided" ? { by: x.by, note: x.decision.reason, did: x.decision.choice === "none" ? "kept the game as it was" : "picked version " + x.decision.choice } : x.status === "abandoned" ? { head: x.id + " was given up", over: true, note: x.abandon_reason }
     : { head: x.id + " does not wait for you any more", text: asText(experimentWords(x, s.stopped)) };
 }
 /* The open card stands there, and its item is not on the path any more. While an answer is on its way nothing is said about it: that answer tells. */

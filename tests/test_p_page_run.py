@@ -73,6 +73,19 @@ class PageCase(ViewBase):
         return json.loads(done.stdout)
 
 
+class TestWhatIsKept(PageCase):
+    def test_what_was_typed_beside_a_no_goes_once_the_request_is_decided_and_its_card_is_put_away(self):
+        view = self.studio({"state": "resting"})
+        view["game"]["demo"]["requests"]["list"] = [{"id": "R-000%d" % i, "status": status, "ready": True, "by": "human", "decided": RUN["at"], "reason": "", "tickets": []}
+                                                    for i, status in enumerate(("rejected", "approved", "superseded", "draft", "rejected"))]
+        view["questions"] = [dict(id="Q-%d" % i, state="closed", answered=answered, answers={}, outcome="", closed=RUN["at"]) for i, answered in enumerate((RUN["at"], ""))]
+        code = """for (const k of ["request/demo/R-0000", "request/demo/R-0001", "request/demo/R-0002", "request/demo/R-0003", "request/demo/R-0004", "request/gone/R-0001", "question/demo/Q-0", "question/demo/Q-1"]) keepNote("wait/" + k, "Not so");
+            keepNote("tell", "A wish"); open = "wait/request/demo/R-0004"; forget(); const left = Object.keys(drafts); open = null; forget(); return [left, Object.keys(JSON.parse(localStorage.getItem(NOTES)))];"""
+        (while_open, after), = self.ask([view], code)
+        kept = ["wait/request/demo/R-0003", "wait/request/demo/R-0004", "wait/request/gone/R-0001", "wait/question/demo/Q-1", "tell"]
+        self.assertEqual((while_open, after), (kept, [k for k in kept if k != "wait/request/demo/R-0004"]))
+
+
 class TestTheLists(PageCase):
     def test_a_question_is_named_without_the_name_of_its_game_where_that_stands_beside_it(self):
         told = {"type": "question.answered", "project": "demo", "actor": "human", "summary": "Demo: how fast? Slow.", "facts": {}, "ts": RUN["at"]}
