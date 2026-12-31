@@ -209,11 +209,11 @@ def _gone(run):
 
 
 def cut_off(run=None):
-    """{conversation: until when} of those whose Claude Code is gone, and nobody noted an end. Nothing that was at work in them until then is
-    at work any more, and no hook ever says so of their agents."""
+    """{conversation: until when} of those whose Claude Code is gone. Nothing that was at work in them until then is at work any more, and
+    no hook ever says so of their agents, or it had no time to: SessionEnd has a second and a half."""
     run = read() if run is None else run
     cut = {who: at for who, at in run["cut"].items() if isinstance(at, str)} if isinstance(run.get("cut"), dict) else {}
-    return dict(cut, **{run["session"]: fc._now()}) if _gone(run) else cut
+    return cut if not run or window(run.get("claude") or {})() else dict(cut, **{run["session"]: fc._now()})
 
 
 def mine(run=None, who=None):

@@ -310,6 +310,8 @@ class TicketTests(NextBase):
             claude.kill()
             claude.wait()
         self.assertEqual(busy(), ["T-0002"])
+        running.note(state=running.ENDED)
+        self.assertEqual(busy(), ["T-0002"])
         self.assertEqual(self.now()[0], "carry-on demo T-0001")
         with a_run("s2"):
             self.assertEqual(busy(), ["T-0002"])
