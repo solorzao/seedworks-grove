@@ -28,7 +28,8 @@ C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
     its tape. That passes only if Godot is the version game.json names, ends by
     itself within its time limit with exit code 0, prints no error, and leaves a
     results file that carries this run's own id and says that at least one test
-    ran and every test passed: "godot 4.8.0: 4/4 boot tests". Before it is
+    ran and every test passed: "godot 4.8.0: 4/4 boot tests". Several Godots share
+    the tests, and each of them has to end so. Before it is
     started, its built code is read (tools/godot_names.py): it fails when a
     place in it makes one of Godot's names while the game runs, which in Godot
     4.8.0 can crash the game at random. Without --godot a pass ends in "not started in Godot".

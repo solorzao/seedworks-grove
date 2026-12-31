@@ -191,7 +191,7 @@ def start(zipped, kind, work):
     if len(found) != 1:
         raise godot_run.Problem("the .zip does not hold one program to start")
     bare = {name: "" for name in os.environ if name.upper().startswith(("PATH", "DOTNET", "NUGET", "GODOT", "STUDIO", "MSBUILD"))}
-    bare |= dict.fromkeys(("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"), str(home))
+    bare |= dict.fromkeys(godot_run.PERSONS, str(home))
     log = work / "program.log"
     ran = godot_run.run([found[0], "--headless", "--log-file", log, "--quit-after", str(FRAMES)], found[0].parent, START_LIMIT, also=bare)
     if not godot_run.HEADER.search(ran.out) and log.is_file():  # on Windows a finished program may print nowhere else

@@ -111,6 +111,10 @@ was written and tested for C# 9.
 - Without a window Godot sleeps about 7 ms in each frame. The boot test sets `OS.LowProcessorUsageModeSleepUsec` to 1000
   while it runs, for most of its tests wait for frames. A few frames can then pass without a step of the rules, so a
   test that waits for the rules waits for `Ticks`.
+- So nearly all the time of a boot test is waiting, and several Godots share it (`boot_test` in `tools/godot_run.py`), each with its
+  own copy of what was imported and built once, and with folders of its own in place of the person's: a check never writes over a best
+  score. In the copy, and only there, the list `All` of the boot test becomes every n-th of its tests. So a test may not count on one
+  that stands before it in the list. A file in which the list or the loop over it is written in another way than in the template runs in one go.
 - The first frame can be long: up to 8 steps of the simulation run in it.
 - Without a graphics card nearly all the time of a picture went into frames that nobody sees. `render_loop_enabled` does
   not keep Godot from drawing them when a game makes a polygon in each frame, and it stops the clock of the shaders. So
