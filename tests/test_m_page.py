@@ -50,9 +50,10 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(set(re.findall(r"https?://[^\s\"'<>)]+", self.page)), {"http://www.w3.org/2000/svg"})
         for word in ("@import", "url(", "<iframe", "<script src", "<img"):
             self.assertNotIn(word, self.page)
-        # One picture: how a game looks, from this server. What the server says stands in the address only as a value
+        # One picture and its film: how a game looks, from this server. What the server says stands in the address only as a value
         self.assertEqual(self.page.count('"img"'), 1)
-        self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture)'])
+        self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture)',
+                                                                   'img.src + "&film=1"'])
 
     def test_it_speaks_of_godot(self):
         self.assertNotIn("unity", self.page.lower())

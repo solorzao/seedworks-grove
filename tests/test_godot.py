@@ -1505,6 +1505,8 @@ class PictureTests(TempFolder):
                 watch(line)
             if takes and ends[0].code not in (5, 132, 134, 139, -4):
                 Path(given["picture"]).write_bytes(b"picture at " + given["ticks"].encode())
+                if "film" in given:
+                    Path(given["film"]).write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 25 + b"moments " + given["film-ticks"].encode())
                 if "last" in given:
                     Path(given["last"]).write_bytes(b"picture at " + given["ticks"].split(",")[-1].encode())
             return ends.pop(0)
@@ -1689,6 +1691,25 @@ class PictureTests(TempFolder):
         self.assertEqual(self.file.read_bytes(), b"picture at 22,44,66,88,111,133,155,177,200")
         self.assertIsNone(self.picture(says=["tape: seed 7, 3 ticks"], tape=self.tape(ticks=3)))
         self.assertEqual(self.file.read_bytes(), b"picture at 1,2,3")
+
+    def test_a_recorded_game_becomes_a_film_for_the_dashboard_as_well(self):
+        film, look = self.game / godot_run.FILM, self.game / godot_run.LOOK
+        with mock.patch.object(self, "file", None):
+            for ticks, first, moments in ((200, 2, 34), (3, 3, 1), (4000, 3406, 100)):
+                self.assertIsNone(self.picture(says=[f"tape: seed 7, {ticks} ticks"], tape=self.tape(ticks=ticks)))
+                self.assertEqual(godot_run.film_in(film), {"moments": moments, "across": 10, "rate": 10})
+                taken = film.read_bytes().split(b"moments ")[1].split(b",")
+                self.assertEqual((taken[0], taken[-1]), (b"%d" % first, b"%d" % ticks), "it ends in the moment of the picture")
+        self.assertIn("(from tick 3406 on, for the dashboard)", self.said[-1])
+        kept = film.read_bytes()
+        self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape()))
+        self.assertEqual(film.read_bytes(), kept, "somebody asked for another file")
+        self.assertFalse([word for word in map(str, self.cmd) if word.startswith("--film")])
+        for more in (dict(says=["tape: seed 7, 200 ticks"], tape=self.tape(), ticks=[5, 9]), dict(ticks=60), dict(file=look)):
+            film.write_bytes(kept)
+            with mock.patch.object(self, "file", None):
+                self.assertIsNone(self.picture(**more))
+            self.assertFalse(film.exists(), "an old film does not belong to a new picture")
 
     def test_a_recorded_game_is_played_with_its_own_values_and_not_with_those_of_the_game(self):
         (self.game / "Assets/tuning.json").write_text('{"paddle_speed": 5}', encoding="utf-8")
@@ -2446,6 +2467,10 @@ func _initialize() -> void:
         alone = (self.tmp / "alone.png").read_bytes()
         self.assertEqual((self.game / ".studio/look.png").read_bytes(), alone, "the same moment, whatever was asked for beside it")
         self.assertNotEqual((self.tmp / "nobody.png").read_bytes(), alone)
+        self.assertIsNone(godot_run.picture(self.game, None, tape=tape, report=said.append))
+        film = self.game / godot_run.FILM
+        self.assertEqual(godot_run.film_in(film), {"moments": 100, "across": 10, "rate": 10})
+        self.assertEqual(struct.unpack(">2I", film.read_bytes()[16:24]), (3200, 1800), "ten rows of ten, each 320 wide")
 
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
     def test_a_recorded_game_that_stands_still_or_begins_anew_is_no_picture_of_it(self):

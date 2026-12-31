@@ -792,12 +792,18 @@ class TestWhatThePageGets(TellBase):
         self.assertLessEqual({"question.py", "wish.py", "running.py", "whats_next.py"}, {f.name for f in server.RUNS_ON})
 
     def test_the_picture_is_that_of_a_listed_game_and_no_other_file(self):
-        look = self.game / ".studio" / "look.png"
+        look, film = (self.game / ".studio" / name for name in ("look.png", "film.png"))
         self.assertEqual(self.ask("GET", "/api/picture?project=demo")[0], 404)
         look.parent.mkdir(exist_ok=True)
         look.write_bytes(b"\x89PNG\r\n\x1a\npicture")
         status, headers, raw = self.ask("GET", "/api/picture?project=demo")
         self.assertEqual((status, headers["Content-Type"], raw), (200, "image/png", b"\x89PNG\r\n\x1a\npicture"))
+        self.assertEqual(self.ask("GET", "/api/picture?project=demo&film=1")[0], 404)
+        film.write_bytes(b"\x89PNG\r\n\x1a\nfilm")
+        self.assertEqual(self.ask("GET", "/api/picture?project=demo&film=1")[2], b"\x89PNG\r\n\x1a\nfilm")
+        self.assertEqual(self.ask("GET", "/api/picture?project=demo&film=../../game.json")[2], b"\x89PNG\r\n\x1a\npicture")
+        film.write_bytes(b"<svg>no film of ours</svg>")
+        self.assertEqual(self.ask("GET", "/api/picture?project=demo&film=1")[0], 404)
         for query in ("", "?project=", "?project=other", "?project=../demo", "?project=%s" % quote(str(self.game)), "?project=demo%00",
                       "?project=demo/../demo"):
             self.assertEqual(self.ask("GET", "/api/picture" + query)[0], 404, query)

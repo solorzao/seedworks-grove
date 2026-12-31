@@ -47,6 +47,7 @@ import experiment as experiment_tool  # noqa: E402
 import experiment_schema  # noqa: E402
 import factory_common as fc  # noqa: E402
 import game_schema  # noqa: E402
+import godot_run  # noqa: E402
 import map_schema  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
@@ -1141,6 +1142,7 @@ def build():
                    "stopped": _dict(states.get(g["slug"])).get("stopped", False),
                    "unsure": g["slug"] not in states or _unsure(states[g["slug"]]),
                    "picture": _picture(g["dir"]) if g["dir"] and not g["problem"] else "",
+                   "film": godot_run.film_in(g["dir"] / godot_run.FILM) if g["dir"] and not g["problem"] else None,
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
         "questions": _questions(asked, {g["slug"]: g["dir"] for g in games if not g["problem"]}),
