@@ -99,7 +99,8 @@ if __name__ == "__main__":
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         asked = json.loads(sys.stdin.buffer.read().decode("utf-8-sig", "replace"))  # as text, Windows would read it in its own code page
         told = (prompted(asked), decided()) if asked.get("hook_event_name") == "UserPromptSubmit" else (
-            runs_the_studio(asked.get("session_id")), facts(asked.get("cwd")))
+            # An agent whose own window was compacted comes here too, with the conversation's id
+            () if asked.get("agent_id") else runs_the_studio(asked.get("session_id")), facts(asked.get("cwd")))
     except Exception:
         told = ()
     for lines in told:  # when one of them fails, the other still speaks

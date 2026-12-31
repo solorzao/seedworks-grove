@@ -769,6 +769,15 @@ class FactsTests(Case):
         running.end()
         self.assertNotIn("run-studio", self.start())
 
+    def test_after_its_own_compaction_an_agent_of_the_run_is_not_told_to_run_the_studio(self):
+        """Seen with 2.1.358: the hook runs for it too, with the conversation's session_id. It would set a second bell and do what others do."""
+        self.begin()
+        told = self.hook("session_facts.py", {"hook_event_name": "SessionStart", "source": "compact", "session_id": RUN, "agent_id": "a1",
+                                              "agent_type": "tech-lead"}).stdout
+        self.assertNotIn("run-studio", told)
+        self.assertNotIn("--bell", told)
+        self.assertIn("Godot is", told)
+
     def test_a_message_wakes_the_run_and_what_the_person_typed_is_known(self):
         self.begin()
         running.note(state=running.FAILED, why="limit", nudged=2, at=at(-500))
