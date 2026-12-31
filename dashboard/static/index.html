@@ -1599,7 +1599,7 @@ const untouched = (s) => s.map.rows.length > 0 && s.map.rows.every((r) => r.stat
 const namesOf = (slugs) => and([...new Set(slugs)].filter((slug) => gameOf(slug)).map((slug) => own(gameOf(slug).title)));
 /* ==== the studio by itself ==== */
 /* One conversation of Claude Code may run the studio (tools/running.py). "none" and "ended": nobody does. */
-const theRun = () => studio.run || { state: "none", at: "", why: "", paused: "", stuck: false };
+const theRun = () => studio.run || { state: "none", at: "", why: "", paused: "", stuck: false, gone: false };
 const comesToIt = () => byItself() && !theRun().paused && ["working", "resting"].includes(theRun().state) ? "The studio comes to it by itself." : "It is kept until the studio goes on.";
 /* Who is at work, in one sentence, or "" when nobody is known to be. While the conversation rests only its agents can be. */
 function atWhat() {
@@ -1611,11 +1611,12 @@ function atWhat() {
 /* How the studio stands while it works by itself. first: that comes before anything that waits. type: it has to be begun again. */
 function runStands() {
   if (!byItself()) return null;
-  const { state, at, why, paused, stuck } = theRun(), n = studio.waiting.length, next = studio.next || [], what = atWhat(), since = atTime(at), ended = (text) => own(text.replace(/[.\s]*$/, "."));
+  const { state, at, why, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = studio.next || [], what = atWhat(), since = atTime(at), ended = (text) => own(text.replace(/[.\s]*$/, "."));
   const more = n ? [" ", plural(n, "thing"), n === 1 ? " waits" : " wait", " for you below."] : "", open = " open Claude Code in the studio folder, if it is closed, and type this:";
   if (state === "asking") return { first: true, head: "Claude Code asks you something", line: ["It asks in its own window, and the studio stands still until you answer there.", why ? [" It is about: \u201c", own(cut(why, 200)), "\u201d."] : "", more] };
   if (state === "failed") return { first: true, type: !paused, head: "The studio has stopped", line: ["Something went wrong", since ? " " + since : "", why ? [": ", ended(cut(why, 200))] : ".", more,
     paused ? " You hold the studio, so it tries again only when you let it go on." : " Usually it tries again by itself within an hour. If it does not," + open] };
+  if (gone) return { first: true, type: true, head: "The studio has stopped", line: ["Claude Code was closed", since ? ", or this computer went off. The last sign came " + since : "", ".", more, " To let the studio go on, open Claude Code in its folder and type this:"] };
   if (state === "silent") return { first: true, type: true, head: "Nothing is heard of the studio", line: [since ? "Its last sign came " + since + ". " : "", "Perhaps Claude Code was closed, or this computer slept.", more, " If it stays like this," + open] };
   if (paused && ["none", "ended"].includes(state)) return { first: true, type: true, head: "You hold the studio", line: ["It does not work by itself at the moment either.", more, " When you want it to, let it go on, then" + open] };
   if (paused) return { first: true, head: "You hold the studio", line: [what ? [what, " When that is finished, nothing"] : state === "working" ? "It finishes what it has begun. After that nothing" : "The studio rests, and nothing", " new begins until you let it go on.", more] };

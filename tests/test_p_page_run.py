@@ -39,7 +39,7 @@ send = (route, body, how) => { sent.push([route, body]); if (how.done) how.done(
 render = redraw = focusOn = intoView = () => false;
 clearTimeout(timer);
 """
-RUN = {"state": "working", "since": "2026-12-31T08:00:00.000Z", "at": "2026-12-31T09:00:00.000Z", "why": "", "paused": "", "stuck": False}
+RUN = {"state": "working", "since": "2026-12-31T08:00:00.000Z", "at": "2026-12-31T09:00:00.000Z", "why": "", "paused": "", "stuck": False, "gone": False}
 NEXT = [{"key": "build demo T-0001", "kind": "build", "project": "demo", "title": "Demo", "ids": ["T-0001"], "text": "The ticket T-0001 (Jump) is ready to be built."}]
 AGENT = {"role": "builder", "project": "demo", "ticket": "", "agent_type": "", "since": "2026-12-31T08:00:00.000Z", "last": "2026-12-31T08:59:00.000Z", "quiet": False}
 GATE = {"kind": "gate", "game": "demo", "title": "Demo", "id": "slice", "text": "", "ts": "", "seen": "x"}
@@ -86,6 +86,7 @@ class TestTheSky(PageCase):
             (dict(state="asking", why="May it use the shell?"), {}, "Claude Code asks you something", "May it use the shell?"),
             (dict(state="failed", why="the limit is reached"), {}, "The studio has stopped", "the limit is reached. Usually it tries again by itself within an hour."),
             (dict(state="silent"), {}, "Nothing is heard of the studio", "open Claude Code in the studio folder"),
+            (dict(state="silent", gone=True), {}, "The studio has stopped", "Claude Code was closed, or this computer went off. The last sign came "),
             (dict(state="resting", stuck=True), {}, "The studio does not get on", "The ticket T-0001 (Jump) is ready to be built."),
             (dict(state="resting", stuck=True), dict(next=[]), "Nothing to do for now", "and rests."),
             (dict(state="working", stuck=True), {}, "The studio is at work", "First on its list: The ticket T-0001 (Jump)"),

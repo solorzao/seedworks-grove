@@ -173,6 +173,34 @@ class RunTests(Case):
         running.note(state=running.FAILED, at=at(-running.SIGN - 5))
         self.begin()
 
+    def test_a_run_whose_window_was_closed_hard_is_over_at_once(self):
+        """With its terminal, by the task manager, or the computer went off: no hook noted it, and /run-studio was refused for half an hour."""
+        stands = lambda: [running.status()[k] for k in ("state", "gone")]  # noqa: E731
+        with subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE) as claude:
+            with mock.patch.dict(os.environ, CLAUDE_PID=str(claude.pid)):
+                self.begin()
+            self.assertEqual(stands(), ["working", False])
+            self.into(OTHER)
+            self.assertIn("another conversation", running.begin())
+            claude.kill()
+            claude.wait()
+        for state in (running.WORKING, running.ASKING, running.FAILED, running.RESTING):
+            running.note(state=state, bell={"at": at(0)})
+            self.assertEqual(stands(), ["silent", True])
+        known = running.read()["claude"]
+        running.note(state=running.WORKING, claude=dict(known, on="another system"))  # its numbers say nothing here
+        self.assertEqual(stands(), ["working", False])
+        self.assertIn("another conversation", running.begin())
+        running.note(claude=known)
+        self.env["CLAUDE_PID"] = str(os.getpid())
+        self.say("Go on")  # opened again, it is another process
+        self.assertEqual(stands(), ["working", False])
+        running.note(claude=known, here=False)
+        self.begin(OTHER)
+        self.assertEqual((running.read()["session"], running.read()["before"]), (OTHER, [RUN]))
+        running.note(claude=known, state=running.ENDED)
+        self.assertEqual(stands(), ["ended", False])
+
     def test_typed_once_more_it_keeps_the_bell_that_waits(self):
         self.begin()
         since = running.note(bell={"at": at(0), "pid": 7}, nudged=2, rung={"times": 4})["since"]
@@ -221,7 +249,7 @@ class RunTests(Case):
 
     def test_a_file_that_is_damaged_ends_nothing_with_an_error_and_opens_no_door(self):
         for text in ("", "{", "[]", '{"session": 3}', '{"session": ""}',
-                     '{"session": "run-1", "at": 5, "bell": 1, "rung": {"times": "x"}, "before": 7, "later": 7}'):
+                     '{"session": "run-1", "at": 5, "bell": 1, "rung": {"times": "x"}, "before": 7, "later": 7, "claude": 7}'):
             with self.subTest(text):
                 self.file.write_text(text, encoding="utf-8")
                 self.assertIn(running.status()["state"], ("none", "silent"))

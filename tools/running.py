@@ -29,6 +29,7 @@ background that ends as soon as there is something new to do.
   left       what of that it could have gone on with when it rested last
   asks       which agent Claude Code asks for in its window, "" for the conversation itself; was: how the run stood before
   bell       {"at": the last sign of the bell that waits, "pid": its process}
+  claude     {"pid": the process of its Claude Code, "on": the system that the number holds on}: once that is gone, so is the run
   rung       {"what": the fingerprint of what it rang for last, "times": how often in a row, "at": when}
   failing    since when its turns end with an error, one after the other, "" since one ended well
   nudged     how often in a row the hook has sent it back to set a bell
@@ -40,6 +41,7 @@ import argparse
 import datetime
 import json
 import os
+import platform
 import sys
 import time
 from pathlib import Path
@@ -148,35 +150,61 @@ def prompted(who, typed):
             return None
         if who and run.get("session") == who:
             on = ({"over": True} if typed else {}) if run.get("state") == ENDED else {"state": WORKING, "at": fc._now(), "nudged": 0, "why": ""}
-            return dict(run, here=typed, **on)
+            return dict(run, here=typed, claude=_claude() or run.get("claude"), **on)
         return dict(run, before=[s for s in _names(run, "before") if s != who])
     if who and run and (run["session"] == who or typed and who in _names(run, "before")):
         _change(how)
 
 
-def window():
-    """A function that says whether the Claude Code that started this program is still there; yes where nobody can tell. Killed hard,
-    it leaves its programs behind. Its number stands in CLAUDE_PID, and the shell between the two says nothing."""
+def _on():
+    """The system that the numbers of its processes hold on: Linux inside of Windows (WSL) has its own, and both can see this folder."""
+    return "%s %s" % (os.name, platform.node())
+
+
+def _claude():
+    """The Claude Code that started this program, for run.json. {} when nobody can tell. The shell between the two says nothing."""
     try:
-        pid = int(os.environ["CLAUDE_PID"])
+        return {"pid": int(os.environ["CLAUDE_PID"]), "on": _on()}
     except (KeyError, ValueError):
+        return {}
+
+
+def window(claude=None):
+    """A function that says whether the Claude Code that started this program, or the one of run.json, is still there; yes where nobody
+    can tell. Killed hard, or closed with its terminal, it notes no end, and leaves programs behind."""
+    claude = _claude() if claude is None else claude
+    pid = claude.get("pid") if isinstance(claude, dict) and claude.get("on") == _on() else None
+    if type(pid) is not int or pid <= 0:
         return lambda: True
     if os.name == "nt":  # os.kill would end it there. While its handle is held, Windows gives the number to no other program
         import ctypes
-        kernel32 = ctypes.WinDLL("kernel32")
+        import weakref
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.OpenProcess.restype = ctypes.c_void_p
-        handle = ctypes.c_void_p(kernel32.OpenProcess(0x00100000, False, pid))  # SYNCHRONIZE
-        return lambda: not handle or kernel32.WaitForSingleObject(handle, 0) != 0
+        handle = ctypes.c_void_p(kernel32.OpenProcess(0x00100000, False, min(pid, 0xFFFFFFFF)))  # SYNCHRONIZE
+        if not handle:
+            gone = ctypes.get_last_error() == 87  # ERROR_INVALID_PARAMETER: there is no such process
+            return lambda: not gone
+
+        def there():
+            return kernel32.WaitForSingleObject(handle, 0) != 0
+        weakref.finalize(there, kernel32.CloseHandle, handle)
+        return there
 
     def there():
         try:
             os.kill(pid, 0)
-        except ProcessLookupError:
+        except (ProcessLookupError, OverflowError):
             return False
         except OSError:
             pass
         return True
     return there
+
+
+def _gone(run):
+    """Its Claude Code has ended, and nobody noted the end of the run."""
+    return bool(run) and run.get("state") != ENDED and not window(run.get("claude") or {})()
 
 
 def mine(run=None, who=None):
@@ -224,22 +252,23 @@ def went_on(who, agent):
 
 
 def status():
-    """How the studio stands, for the page: {"state", "since", "at", "why", "paused", "stuck"}. Never raises.
+    """How the studio stands, for the page: {"state", "since", "at", "why", "paused", "stuck", "gone"}. Never raises.
 
     state: "none" (it has never worked by itself here), "ended", "failed", "working", "asking" (Claude Code shows a question in its
     own window), "resting" (its bell wakes it), or "silent": it should be at work or have a bell
     that waits, and nothing is heard of it any more. at: its last sign. paused: since when the
     person wants nothing new begun, or "". stuck: it was woken again and again for the same things and does not get on with them.
+    gone: it is silent, for its Claude Code is not there any more.
     """
     run = read()
     state, at = run.get("state") if run else "none", heard(run)
-    why = run.get("why") if state in (ASKING, FAILED, ENDED) else ""
-    if state == RESTING and age(at) > SIGN or state == WORKING and age(at) > SILENT:
+    why, gone = run.get("why") if state in (ASKING, FAILED, ENDED) else "", _gone(run)
+    if gone or state == RESTING and age(at) > SIGN or state == WORKING and age(at) > SILENT:
         state = "silent"
     rung = run.get("rung") if isinstance(run.get("rung"), dict) else {}
     known = state in (WORKING, RESTING, ASKING, FAILED, ENDED, "silent")
     return {"state": state if known else "none", "since": str(run.get("since") or ""), "at": at,
-            "why": str(why or ""), "paused": paused(),
+            "why": str(why or ""), "paused": paused(), "gone": gone,
             "stuck": isinstance(rung.get("times"), int) and rung["times"] >= MOST_RINGS}
 
 
@@ -283,7 +312,8 @@ def begin():
     who, busy = session(), []
 
     def how(run):
-        if run and not mine(run) and run.get("state") != ENDED and age(heard(run)) < (SIGN if run.get("state") in (RESTING, FAILED) else SILENT):
+        if run and not mine(run) and run.get("state") != ENDED and age(heard(run)) < (SIGN if run.get("state") in (RESTING, FAILED) else SILENT) \
+                and not _gone(run):
             busy.append(heard(run))
             return None
         now, before = fc._now(), _names(run, "before")
@@ -292,7 +322,7 @@ def begin():
         again = mine(run)  # typed once more: its bell goes on waiting
         return {"session": who, "since": run["since"] if again and run.get("since") else now, "at": now, "state": WORKING, "here": False,
                 "before": [s for s in dict.fromkeys(before) if s != who][-20:], "later": _names(run, "later"), "why": "", "helpers": 0, "left": [],
-                "bell": run.get("bell") or {} if again else {}, "rung": {}, "nudged": 0}
+                "bell": run.get("bell") or {} if again else {}, "claude": _claude(), "rung": {}, "nudged": 0}
     try:
         _change(how)  # looked at and written in one: of two that begin at once, one hears of the other
     except OSError as e:
