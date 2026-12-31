@@ -785,6 +785,41 @@ dd { overflow-wrap: anywhere; }
   .panel-all, .paper, .scroll { forced-color-adjust: none; --under: Canvas; --card: Canvas; --edge: CanvasText; --shade: color-mix(in srgb, CanvasText 60%, Canvas); color: CanvasText; border-color: CanvasText; }
   :is(.panel-all, .paper, .scroll) > * { forced-color-adjust: auto; }
 }
+/* ==== the studio by itself ==== */
+.words > p:has(+ .sky-do) { margin-top: 8px; max-width: 46em; }
+.sky-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
+.sky-do p { max-width: 24rem; font-size: var(--t-sm); }
+.sky-do .command { grid-template-columns: auto auto; }
+.sky-do .command code { padding: 8px 14px; }
+@media (min-width: 941px) { .sky-do:has(> .to-tell) { display: none; } }  /* there the box itself is in sight */
+.desk { background: var(--card); border: var(--line-calm); border-radius: var(--r-lg); padding: 14px 16px 16px; margin-bottom: 14px; min-width: 0; }
+.desk h2 { margin-bottom: 6px; overflow-wrap: anywhere; }
+.desk > * + * { margin-top: 10px; }
+.desk > h2 + * { margin-top: 0; }
+.desk > :is(p, ul) { font-size: var(--t-sm); }
+.desk .said { font-size: var(--t-sm); padding: 9px 12px; }
+.desk .acts { gap: 8px 14px; }
+.desk .acts small { flex: 1 1 9em; font-size: var(--t-xs); color: var(--ink-soft); }
+.desk label b { font-size: var(--t-sm); }
+.desk textarea { min-height: 64px; font-size: var(--t-sm); }
+.desk .switch button { max-width: 12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk ul li { padding: 8px 0; border-top: 1.5px solid var(--hair); }
+.desk ul li:first-child { border-top: 0; padding-top: 2px; }
+.desk ul li:last-child { padding-bottom: 0; }
+.desk ul small { display: block; font-size: var(--t-xs); color: var(--ink-soft); }
+.desk ul p.clamp { -webkit-line-clamp: 2; }
+.became { margin-top: 5px; padding: 6px 10px; border-left: 5px solid var(--grow); background: var(--grow-pale); }
+#playing { border: var(--line-bold); background: var(--yours-pale); }
+#news { margin-top: 34px; }
+.typed { display: grid; gap: 6px; }
+.typed > b { display: flex; justify-content: space-between; gap: 10px; font-family: var(--display); font-weight: 800; }
+.typed small { font-weight: 400; font-size: var(--t-xs); }
+input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--ink); border-radius: var(--r-sm); padding: 10px 12px; background: #fff; }
+.look { margin: 0; border-top: var(--line-calm); background: var(--ink); }
+.look img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
+.look figcaption { padding: 3px 14px 5px; font-size: var(--t-xs); color: #fff; }
+.look:has(> [hidden]) { display: none; }
+@media (forced-colors: active) { .desk, .became, input { border-color: CanvasText; } }
 </style>
 </head>
 <body>
@@ -867,6 +902,9 @@ dd { overflow-wrap: anywhere; }
 </main>
 
 <div class="grove">
+  <section id="playing" class="desk" aria-labelledby="playing-h" hidden></section>
+  <section id="ahead" class="desk" aria-labelledby="ahead-h" hidden></section>
+  <section id="tell" class="desk" aria-labelledby="tell-h" hidden></section>
   <nav id="games" aria-labelledby="games-h" hidden></nav>
   <section id="news" class="news" aria-labelledby="news-h" hidden></section>
 </div>
@@ -892,7 +930,7 @@ dd { overflow-wrap: anywhere; }
 "use strict";
 /* The page builds itself with createElement and textContent only. Titles, asks and reasons are written
    by people and agents: nothing from the server ever becomes markup, an address or a style. The only
-   styles set from data are sizes this script worked out as numbers. */
+   styles set from data are sizes this script worked out as numbers, and the only address is that of a game's picture on this server. */
 
 // ==== small helpers ====
 const SVG = "http://www.w3.org/2000/svg";
@@ -947,7 +985,7 @@ const ids = (list, most) => list.length > most + 1 ? [list.slice(0, most).flatMa
 /* What is damaged is said in a person's words. The tools' own words stand small under them: they are for whoever mends it. */
 const MEND = "Claude Code, opened in the studio folder, can mend it.";
 const mendBox = (title, list, slug) => el("div", "faults", el("b", "", title), el("p", "", MEND, " ",
-  slug === undefined ? null : button("link small", "paste/" + slug + "/" + list[0], (e) => mendPanel(e.currentTarget, slug), "What to paste")), el("ul", "small", list.map((p) => el("li", "f", p))));
+  slug === undefined ? null : button("link small", "paste/" + slug + "/" + list[0], (e) => runsItself() ? wishPanel(e.currentTarget, "hurt", "Mend what is damaged" + (slug ? ": " + damaged(slug).title : "")) : mendPanel(e.currentTarget, slug), runsItself() ? "Have it mended" : "What to paste")), el("ul", "small", list.map((p) => el("li", "f", p))));
 const faults = (list, slug) => mendBox("This part cannot be shown.", list, slug);
 const warnings = (list, slug) => list.length ? mendBox("Something here is damaged.", list, slug) : null;
 
@@ -1103,8 +1141,9 @@ const agentsOn = (slug) => agents().filter((a) => a.project === slug);
 const working = () => agents().filter((a) => !a.quiet);
 const atWork = (slug) => agentsOn(slug).some((a) => !a.quiet);
 /* When Claude Code did its last step for the game's tickets, or "" once it has said that it is finished. Between two
-   agents nobody is at work, and before a ticket goes into the game it is checked for minutes. */
-const goingOn = (slug) => (gameOf(slug) || {}).going_on || "";
+   agents nobody is at work, and before a ticket goes into the game it is checked for minutes. A studio that rests or has
+   stopped takes no step, whatever it did last. */
+const goingOn = (slug) => ["resting", "asking", "failed", "silent"].includes(theRun().state) ? "" : (gameOf(slug) || {}).going_on || "";
 const underWay = (slug) => atWork(slug) || goingOn(slug) !== "";
 /* For its first moments nobody knows which game an agent is at, and it may be this one. */
 const mayBeOn = (slug) => underWay(slug) || working().some((a) => !gameOf(a.project));
@@ -1300,7 +1339,7 @@ function intoView(node) {
 
 /* Two things scroll: the page, and the sheet in the drawer. In a small window the title goes along, and what scrolls is the drawer. */
 const rolls = () => getComputedStyle(sheet).overflowY === "auto" ? sheet : drawer;
-const PAGE = { boxes: "#waiting, #next, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
+const PAGE = { boxes: "#waiting, #next, #playing, #ahead, #tell, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
 const SHEET = { boxes: "#sheet > section", at: () => rolls().scrollTop, top: () => rolls().getBoundingClientRect().top, high: () => rolls().clientHeight, end: () => rolls().scrollHeight, by: (y) => rolls().scrollBy({ top: y, behavior: "instant" }), foot: sheet };
 const sight = () => drawer.open ? SHEET : PAGE;
 /* The section being read, and where its top is: the one under the pointer, else the one an open panel came from,
@@ -1491,13 +1530,167 @@ const mayNot = (slug, what) => (working().filter((a) => a.project === slug).leng
 /* Nothing was said, asked for or decided in it yet. */
 const untouched = (s) => s.map.rows.length > 0 && s.map.rows.every((r) => r.state === "decide later") && !s.tickets.list.length && !s.requests.list.length && Object.values(s.gates.stages).every((g) => !g.ts);
 const namesOf = (slugs) => and([...new Set(slugs)].filter((slug) => gameOf(slug)).map((slug) => own(gameOf(slug).title)));
+/* ==== the studio by itself ==== */
+/* One conversation of Claude Code may run the studio (tools/running.py). "none" and "ended": nobody does. */
+const theRun = () => studio.run || { state: "none", at: "", why: "", paused: "", stuck: false };
+const runsItself = () => ["working", "resting", "asking", "failed", "silent"].includes(theRun().state);
+const comesToIt = () => runsItself() && !theRun().paused && ["working", "resting"].includes(theRun().state) ? "The studio comes to it by itself." : "It is kept until the studio goes on.";
+/* Who is at work, in one sentence, or "" when nobody is known to be. While the conversation rests only its agents can be. */
+function atWhat() {
+  const crew = working(), on = crew.map((a) => a.project), s = crew.length === 1 && stateOf(on[0]), t = s && s.tickets.list.find((x) => x.id === crew[0].ticket);
+  if (crew.length) return [crewWords(crew), " at work", t ? [" on \u201c", own(cut(t.title, 70)), "\u201d in ", namesOf(on)] : on.some(gameOf) ? [" on ", namesOf(on)] : "", "."];
+  const going = studio.games.filter((g) => goingOn(g.slug)).map((g) => g.slug);
+  return going.length ? ["Claude Code is at work on ", namesOf(going), "."] : "";
+}
+/* How the studio stands while it works by itself. first: that comes before anything that waits. type: it has to be begun again. */
+function runStands() {
+  if (!runsItself()) return null;
+  const { state, at, why, paused, stuck } = theRun(), n = studio.waiting.length, next = studio.next || [], what = atWhat();
+  const more = n ? [" ", plural(n, "thing"), n === 1 ? " waits" : " wait", " for you below."] : "", again = " Look into Claude Code. If it was closed, open it in the studio folder and type this:";
+  if (state === "asking") return { first: true, head: "Claude Code asks you something", line: ["It asks in its own window, and the studio stands still until you answer there.", why ? [" It says: \u201c", own(cut(why, 200)), "\u201d."] : "", more] };
+  if (state === "failed") return { first: true, type: true, head: "The studio has stopped", line: ["Something went wrong ", atTime(at), why ? [": ", own(cut(why, 200).replace(/[.\s]*$/, "."))] : ".", more, again] };
+  if (state === "silent") return { first: true, type: true, head: "Nothing is heard of the studio", line: ["Its last sign came ", atTime(at), ". Perhaps Claude Code was closed, or this computer slept.", more, again] };
+  if (paused) return { first: true, head: "You hold the studio", line: [what ? [what, " When that is finished, nothing"] : state === "working" ? "It finishes what it has begun. After that nothing" : "The studio rests, and nothing", " new begins until you let it go on.", more] };
+  if (stuck && !what) return { first: true, head: "The studio does not get on", line: ["It has tried the same thing again and again", next.length ? [": ", own(next[0].text)] : ".", " Tell it what to do, or look into Claude Code.", more] };
+  if (what || state === "working") return { rest: true, busy: true, head: "The studio is at work", line: what || (next.length ? ["First on its list: ", own(next[0].text)] : "It looks at what there is to do.") };
+  return { rest: true, head: "Nothing to do for now", line: next.length ? "The studio rests for a moment, and goes on by itself." : n ? "The studio rests until you have answered." : "The studio has done all that it can, and rests. Tell it something, and it goes on." };
+}
+/* Under the biggest words: how to begin, or the short way to the box where that is not in sight. */
+function skyDo() {
+  const run = runStands(), type = () => command("/run-studio");
+  return !studio.run ? null : run ? el("div", "sky-do", run.type ? type() : button("btn small to-tell", "sky/tell", () => focusOn(byKey("tell"), true), "Tell the studio"))
+    : el("div", "sky-do", el("p", "", "The studio can work by itself. Type this in Claude Code, " + inFolder() + ":"), type());
+}
+
+/* A box for the person's own words. What is typed in it is kept until it is sent, as the notes of the cards are. */
+function typing(key, label, start = "", most = 5000, tag = "textarea") {
+  const area = el(tag), full = el("small", "", "It is full."), filled = () => { full.hidden = area.value.length < most; };
+  area.dataset.key = key;
+  area.maxLength = most;
+  area.value = drafts[key] || start;
+  area.addEventListener("input", () => { keepNote(key, area.value); filled(); });
+  filled();
+  const node = el("label", "typed", el("b", "", label, full), area);
+  node.area = area;
+  node.sent = () => { area.value = ""; keepNote(key, ""); filled(); };
+  return node;
+}
+function sayIn(place, cls, text) {
+  const note = el("p", "said f" + cls, text);
+  note.setAttribute("role", "status");
+  place().querySelector(".answer").replaceChildren(note);
+}
+/* What the person tells the studio. It decides nothing: a gate or a request has its own buttons. */
+function tellIt(box, body, how) {
+  const text = box.area.value.trim();
+  if (!text) { sayIn(how.where, " bad", "Write something first."); return focusOn(box.area, true); }
+  return send("/api/wish", { project: "studio", kind: "wish", title: "", about: "", ...body, text }, { lost: "When the page is connected again, look under \u201cTell the studio\u201d. If it does not stand there, send it once more.", ...how });
+}
+/* While the studio works by itself nothing is copied into Claude Code: what a button would have given to copy is told to the studio. */
+function wishPanel(from, name, title, slug) {
+  const fresh = name === "new-game", key = "wish/" + name + "/" + title + (slug ? "/" + slug : "");
+  const called = fresh ? typing(key + "/name", "Its name. It may stay empty", "", 80, "input") : null;
+  const box = typing(key, fresh ? "What is it? Say it in your own words" : "Say it in your own words", fresh || name === "ask" ? "" : title + "\n");
+  openPanel(from, title, null, el("div", "answer"), el("p", "undecided", fresh ? "Tell the studio what one does in it, and what it feels like. A sentence is enough: it asks you on this page what else it has to know." : "The studio takes it up by itself, and asks you on this page what it has to know."),
+    called && el("div", "undecided", called), el("div", "undecided", box),
+    el("div", "decide", writer("btn go", "wish/send", "Send", () => tellIt(box, fresh ? { kind: "new-game", title: called.area.value.trim() } : { project: slug || "studio" },
+      { where: onPanel, title: "It is sent", text: () => comesToIt() + " What becomes of it stands under \u201cTell the studio\u201d.", next: () => { box.sent(); if (called) called.sent(); } }))));
+}
+
+/* A button that decides takes no press in its first second. So one beside what the studio changes all the time stays the node it is. */
+let hold = null;
+function holdButton(paused) {
+  if (!hold || hold.paused !== paused) hold = Object.assign(writer("btn small" + (paused ? " first" : ""), "run/hold", paused ? "Let it go on" : "Hold the studio", () => send("/api/run", { do: paused ? "go-on" : "pause" },
+    { where: () => byId("ahead"), lost: "Look here again when the page is connected.", done: () => holdSaid.replaceChildren() })), { paused });
+  return hold;
+}
+const holdSaid = el("div", "answer"), tellSaid = el("div", "answer"), playSaid = el("div", "answer");  // these and the boxes stay the nodes they are when what is around them is drawn anew
+const MOST_AHEAD = 3;
+section("ahead", () => runsItself() || theRun().paused ? { paused: theRun().paused, list: (studio.next || []).map((x) => [x.text, studio.games.length > 1 && x.title ? short(x.title) : ""]) } : null, ({ paused, list }) => [
+  heading("ahead", "What the studio does next"),
+  paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". It finishes what it has begun, and begins nothing new.")
+    : list.length ? el("ul", "", list.slice(0, MOST_AHEAD).map(([text, title]) => el("li", "", el("p", "f clamp", text), title ? el("small", "f", title) : null))) : el("p", "", "Nothing just now. It goes on as soon as you answer or tell it something."),
+  !paused && list.length > MOST_AHEAD ? el("p", "soft", "And " + (list.length - MOST_AHEAD) + " more.") : null,
+  el("div", "acts", holdButton(!!paused), paused ? null : el("small", "", "Then it finishes what it has begun, and begins nothing new.")),
+  holdSaid,
+]);
+
+let tellBox = null, tellSend = null, toStudio = false;
+const MOST_WISHES = 2;
+section("tell", () => ({ game: game() && !game().problem && [selected, game().title], toStudio, soon: comesToIt(), wishes: (studio.wishes || []).map((w) => ({ ...w, of: (gameOf(w.project) || { title: "" }).title })) }), (d) => {
+  const where = () => byId("tell");
+  tellBox = tellBox || typing("tell", "A wish, a question, anything you notice");
+  tellSend = tellSend || writer("btn small first", "tell/send", "Send", () => tellIt(tellBox, { project: tellSend.about }, { where, done: () => { tellBox.sent(); sayIn(where, " good", "It is sent. " + comesToIt()); } }));
+  tellSend.about = d.game && !d.toStudio ? d.game[0] : "studio";
+  const pick = (key, label, on) => { const b = button("", "tell/" + key, () => { toStudio = on; render(); }, label); b.setAttribute("aria-pressed", String(d.toStudio === on)); return b; };
+  const whom = d.game ? el("div", "switch", pick("game", short(d.game[1]), false), pick("studio", "The studio", true)) : null;
+  if (whom) { whom.setAttribute("role", "group"); whom.setAttribute("aria-label", "What it is about"); }
+  const [shown, more] = upTo(MOST_WISHES, d.wishes, "wishes", "tell", (w) => el("li", "",
+    el("p", "f clamp", w.kind === "new-game" ? ["A new game", w.title ? [": ", own(w.title)] : "", ". "] : w.kind === "played" ? "After playing: " : "", own(w.text)),
+    el("small", "f", w.of ? [own(short(w.of)), ", "] : "", when(w.made)),
+    w.state === "waits" ? el("small", "", d.soon) : el("p", "became f", w.answer || "The studio has taken it up.")));
+  return [heading("tell", "Tell the studio"), whom, tellBox,
+    el("div", "acts", tellSend),
+    tellSaid, shown.length ? el("ul", "", shown) : null, more];
+});
+
+/* The game's window on this computer. The page says how it stands, and asks afterwards how it was. */
+let asked = "", howBox = null;  // the game whose window was asked for, until the server tells of it
+const PLAYED = "played/away";
+const problemWords = (said) => said.length ? [el("p", "", said.length === 1 ? "The game reported a problem:" : "The game reported problems:"), el("ul", "", said.slice(0, 5).map((line) => el("li", "f", line.replace(/^PROBLEM:?\s*/, ""))))] : null;
+function playGame(from, slug, variant = "") {
+  if (!studio.screen) return openPanel(from, "Play the game", null, el("p", "", "The studio works on a computer without a screen, so no window can open there. Play it on your own computer."));
+  if (drawer.open) goTo(slug);  // what becomes of it stands beside the path
+  asked = slug;
+  playSaid.replaceChildren();
+  render();
+  focusOn(byId("playing-h"), true);
+  return send("/api/play", { project: slug, variant }, { where: () => byId("playing"), lost: "Look whether the window opens.", done: () => { asked = ""; } });
+}
+section("playing", () => {
+  const p = asked ? { project: asked, state: "asked", since: "", said: [] } : studio.playing;
+  return !p || (!asked && ["closed", "failed"].includes(p.state) && drafts[PLAYED] === p.since) ? null : { ...p, title: (gameOf(p.project) || { title: p.project }).title, runs: runsItself() };
+}, (p) => {
+  const name = own(short(p.title)), version = p.variant ? [", version ", p.variant.split("/")[1], " of ", idBox(p.variant.split("/")[0])] : "", key = "played/" + p.since;
+  const away = (label) => button("link small", "played/away", () => { asked = ""; playSaid.replaceChildren(); putBy(); }, label);
+  const putBy = () => { if (p.since) keepNote(PLAYED, p.since); render(); focusOn(byId("tell-h")); };
+  if (p.state === "closed" && (!howBox || howBox.area.dataset.key !== key)) {
+    howBox = typing(key, "In your own words");
+    howBox.send = writer("btn small first", "played/send", "Send", () => tellIt(howBox, { project: p.project, kind: "played", about: p.variant || "" },
+      { where: () => byId("playing"), done: () => { howBox.sent(); putBy(); byId("live").textContent = "It is sent."; } }));
+  }
+  const h = heading("playing", { asked: "Play the game", starting: "The game opens", open: "The game is open", failed: "The game did not open" }[p.state] || "How was it?");
+  return [h, el("p", "", { asked: [name, "."], starting: [name, version, ". It is made ready first, and that can take a minute."], open: [name, version, ". Play as long as you like. When you close its window, you can say here how it was."], failed: [name, version, "."] }[p.state]
+      || ["You played ", name, version, dateOf(p.until) ? " until " + clock(dateOf(p.until)) : "", "."]),
+    problemWords(p.said || []),
+    p.bundles ? el("p", "", "You marked " + plural(p.bundles, "moment") + " with F9. " + (p.runs ? "The studio looks at " + (p.bundles === 1 ? "it." : "them.") : (p.bundles === 1 ? "It is" : "They are") + " kept with the game.")) : null,
+    p.state === "closed" ? [howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
+    playSaid];
+});
+
+/* How the chosen game looks now. The picture is kept as the node it is, or it would flicker each time the grove is drawn. */
+const shots = {};
+function lookOf(g) {
+  if (!g.picture) return null;
+  const key = g.slug + "/" + g.picture;
+  if (!has(shots, key)) {
+    const img = shots[key] = el("img");
+    img.alt = "The game as it looks now";
+    img.addEventListener("error", () => { img.hidden = true; });
+    img.src = "/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture);
+  }
+  return el("figure", "look", shots[key], el("figcaption", "num", "As it looked " + atTime(g.picture)));
+}
+
 /* The biggest words on the page. Nothing to decide is not the same as nothing to do: no agent starts by itself. So they
    say which of the two it is. rest: whoever reads this may lean back. */
 function standing() {
-  const n = studio.waiting.length, unsure = unsureOf(), broken = listBroken(), hurt = allDamaged();
-  if (n) return { rest: true, head: [plural(n, "thing"), n === 1 ? " waits for you" : " wait for you"], line: [whatWaits(), broken ? " There may be more: the list of your games cannot be read." : unsure.length ? [" There may be more: ", asText(damageWords(hurt)).replace(/^./, (c) => c.toLowerCase()), "."] : ""] };
+  const n = studio.waiting.length, unsure = unsureOf(), broken = listBroken(), hurt = allDamaged(), run = runStands();
+  if (run && run.first) return run;
+  if (n) return { rest: true, head: [plural(n, "thing"), n === 1 ? " waits for you" : " wait for you"], line: [whatWaits(), run ? [" ", run.line] : "", broken ? " There may be more: the list of your games cannot be read." : unsure.length ? [" There may be more: ", asText(damageWords(hurt)).replace(/^./, (c) => c.toLowerCase()), "."] : ""] };
   if (broken) return { head: "Your games cannot be shown", line: "What waits for you comes back when the list of your games can be read." };
-  if (unsure.length) return { head: "Something may be waiting for you", line: [damageWords(hurt), ", and something for you may be in there."] };
+  if (unsure.length) return { head: "Something may be waiting for you", line: [damageWords(hurt), ", and something for you may be in there.", run ? [" ", run.line] : ""] };
+  if (run && (run.busy || studio.games.length)) return { ...run, line: [run.line, hurt.length ? [" ", damageWords(hurt), "."] : ""] };
   if (!studio.games.length) return { head: "Plant your first game", line: "The clearing is still empty." };
   const busy = working(), going = studio.games.filter((x) => goingOn(x.slug)), g = game(), s = state(), name = own(g.title);
   /* One sentence for each kind of thing that is the person's move without a number, in the order of the path. An agent
@@ -1521,7 +1714,7 @@ function standing() {
   if (untouched(s)) return { head: "Your first step", line: [name, " is planted. Nothing happens in it until you begin."] };
   return { head: "It is your move", line: ["Nothing needs a yes or no, and no agent on this computer is at work. ", name, " goes on when you take the next step."] };
 }
-section("hello", () => { const { head, line } = standing(); return { words: asText([head, line]), hour: new Date().getHours(), games: studio.games.map((g) => [g.slug, g.title, sizeOf(g)]) }; }, ({ hour, games }) => {
+section("hello", () => { const { head, line } = standing(); return { words: asText([head, line, skyDo()]), hour: new Date().getHours(), games: studio.games.map((g) => [g.slug, g.title, sizeOf(g)]) }; }, ({ hour, games }) => {
   const part = partOfDay(), { head, line } = standing();
   document.documentElement.dataset.sky = part;
   const h1 = heading("hello", "", "h1");
@@ -1541,7 +1734,7 @@ section("hello", () => { const { head, line } = standing(); return { words: asTe
   /* On a wide screen the hills go on to both sides as in a mirror. */
   const hills = shape("svg", { class: "hills", viewBox: "-3200 0 8000 130", "aria-hidden": "true" },
     ["translate(-3198)", "translate(1) scale(-1 1)", "translate(3198)", "translate(3199) scale(-1 1)", ""].map((transform) => shape("use", { href: "#hills", width: 1600, height: 130, transform })));
-  return [hills, el("div", "scene", el("div", "words", el("p", "greet", (hour < 5 ? "Hello." : GREET[part]) + " It is " + new Date().toLocaleDateString(ENGLISH, { weekday: "long", day: "numeric", month: "long" }) + "."), h1, el("p", "f", line)), air, trees)];
+  return [hills, el("div", "scene", el("div", "words", el("p", "greet", (hour < 5 ? "Hello." : GREET[part]) + " It is " + new Date().toLocaleDateString(ENGLISH, { weekday: "long", day: "numeric", month: "long" }) + "."), h1, el("p", "f", line), skyDo()), air, trees)];
 });
 // ==== the panel: a command to copy, or a request to read ====
 let openedBy = null, openedIn = "waiting", openedAt = 0;  // the key of the button that opened it, which may be redrawn meanwhile, its section and its place there
@@ -1637,6 +1830,8 @@ const COMMANDS = {
 };
 function commandPanel(name, from, ...about) {
   const [title, happens, [text, note]] = COMMANDS[name](...about);
+  if (["play", "judge"].includes(name) && (studio.screen || runsItself())) return playGame(from, about[0]);
+  if (runsItself()) return wishPanel(from, name, title, about[0]);
   openPanel(from, title, null, el("p", "", happens), command(text, note),
     name === "checks" ? null : el("p", "soft small f", pasteIt() + " Nothing happens until you do."));
 }
@@ -1664,8 +1859,9 @@ function keepNote(key, text) {
 }
 /* A decision is made on the open card of the path, or in the panel. Each holds .decide, .answer and what goes once it is decided. */
 const onCard = () => document.querySelector("#waiting .now"), onPanel = () => panel;
+/* done(answer), for what stands beside the path: it is called in place of all that. lost: what to do when no answer came. */
 /* title and text say what was decided, once it is; text(answer) may use the server's words. next(answer), if any, is how to go on. */
-async function send(route, body, { title, text, next, where }) {
+async function send(route, body, { title, text, next, where, done, lost }) {
   const pressed = document.activeElement.dataset.key, began = Date.now();
   sending = true;
   syncWrites();
@@ -1684,11 +1880,12 @@ async function send(route, body, { title, text, next, where }) {
   clearTimeout(slow);
   sending = false;
   syncWrites();
-  const good = status === 200 && answer.ok, bad = status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (where === onCard ? "If it still waits for you when the page is connected again, it did not: decide once more." : "Close this, and look at the request again when the page is connected.")
-    : answer.reason ? answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "") : status === 504 ? "It is not known whether anything changed. Look at the request."
+  const good = status === 200 && answer.ok, bad = status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (lost || (where === onCard ? "If it still waits for you when the page is connected again, it did not: decide once more." : "Close this, and look at the request again when the page is connected."))
+    : answer.reason ? capital(answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "")) : status === 504 ? "It is not known whether anything changed. Look at the request."
     : (status >= 500 ? "That did not work. " + (where === onCard ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. If it says the same again, show this to Claude Code: " : "This was refused: ") + (answer.error || "no reason was given").replace(/\.?$/, ".");  // the card goes when the record has the decision after all, and a panel stays
   const after = good && next ? () => next(answer) : null;  // made anew each time it is drawn: what stands on a card can stand there only once
   if (good && where === onCard) { settle(title, text(answer), after); poll(); return; }  // before the next look at the server, which finds the item gone
+  if (good && done) { focusOn(byKey(pressed)); done(answer); poll(); return; }
   const unsure = where === onCard && (status === 0 || status === 200 || status >= 500);  // it may be written down all the same: the next look at the server tells
   if (unsure) doubt = { key: open, title, next, at: began };
   poll();
@@ -2520,7 +2717,7 @@ section("games", () => ({ games: studio.games.map((g) => ({ ...g, hint: hint(g) 
     d.games.map((g) => {
       const at = g.slug === d.selected, b = button("game", "game/" + g.slug, () => goTo(g.slug), treeOf(g.slug, true), el("span", "game-name f clamp", g.title), pips(g), el("span", "game-hint", [g.hint.stage, g.hint.more].filter(Boolean).join(". "), g.hint.hurt ? el("span", "hurts", icon("i-warn", 14), g.hint.hurt) : null));
       b.setAttribute("aria-pressed", String(at));
-      const line = el("li", "plot" + (at ? " at" : ""), b, at ? [el("ul", "fronts", d.fronts.map(([id, cls, text]) => {
+      const line = el("li", "plot" + (at ? " at" : ""), b, at ? [lookOf(g), el("ul", "fronts", d.fronts.map(([id, cls, text]) => {
         const f = button("front", "front/" + id, (e) => openDrawer(e.currentTarget, g.slug, id), el("b", "", TABS[id]), el("span", cls, cls === "on" ? el("i", "dot") : cls === "bad" ? icon("i-warn", 14) : null, text), icon("i-chev", 14));
         f.setAttribute("aria-haspopup", "dialog");
         return el("li", "", f);
