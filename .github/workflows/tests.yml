@@ -69,7 +69,7 @@ jobs:
         if: ${{ !cancelled() && startsWith(matrix.part, '1/') }}
         timeout-minutes: 8
         run: |
-          npm install -g @anthropic-ai/claude-code@2.1.358
+          npm install -g '@anthropic-ai/claude-code@2.1.358'  # in quotes: an @ means something to PowerShell
           claude --version
           python tests/test_r_real_claude.py
       - name: The template through every check

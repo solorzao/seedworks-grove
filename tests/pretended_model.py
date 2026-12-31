@@ -73,7 +73,7 @@ class Model:
     or a function that gives such a list, and takes as long as it wants."""
 
     def __init__(self):
-        self.asked, self.steps, self.lock = [], {}, threading.Condition()
+        self.asked, self.others, self.steps, self.lock = [], [], {}, threading.Lock()  # others: what is no turn. The tests count the turns
         model = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -114,16 +114,6 @@ class Model:
         with self.lock:
             self.steps.setdefault(word, []).extend(steps)
 
-    def wait(self, which, limit, since=0):
-        """The first request, counted from `since`, that `which` is true for, or None when there is none within the limit."""
-        ends = time.monotonic() + limit
-        with self.lock:
-            while True:
-                found = next((one for one in self.asked[since:] if which(one)), None)
-                if found or time.monotonic() >= ends:
-                    return found
-                self.lock.wait(min(1, max(0.01, ends - time.monotonic())))
-
     def reply(self, handler, body):
         asked = Asked(handler.command + " " + handler.path, body)
         messages = handler.command == "POST" and handler.path.split("?")[0].endswith("/v1/messages")
@@ -135,9 +125,8 @@ class Model:
                 asked.answer = self.steps[word].pop(0) if word and self.steps[word] else [say("Done.")]
             else:
                 asked.answer = [say("ok")]
-            self.asked.append(asked)
+            (self.asked if messages and asked.tools else self.others).append(asked)
             number = len(self.asked)
-            self.lock.notify_all()
         if not messages:
             counts = "count_tokens" in handler.path
             said = {"input_tokens": 100} if counts else {"type": "error", "error": {"type": "not_found_error", "message": "not here"}}
@@ -176,7 +165,7 @@ class Model:
     def story(self):
         """What came, for a test that is red."""
         with self.lock:
-            asked = list(self.asked)
+            asked = sorted(self.asked + self.others, key=lambda one: one.at)
         lines = []
         for i, one in enumerate(asked, 1):
             at = time.strftime("%H:%M:%S", time.gmtime(one.at))
@@ -226,7 +215,8 @@ class Claude:
         self.process = subprocess.Popen(
             [claude, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", mode,
              "--permission-prompt-tool", "stdio", "--strict-mcp-config", "--model", NAME],
-            cwd=str(studio), env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errors, start_new_session=os.name != "nt")
+            cwd=str(studio), env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errors)
+        # No group of its own: whoever ends the test by force, as side_by_side.py does it, ends Claude Code too, and its bell follows it
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
 
@@ -237,8 +227,11 @@ class Claude:
                 self.came.notify_all()
 
     def send(self, line):
-        self.process.stdin.write(json.dumps(line).encode() + b"\n")
-        self.process.stdin.flush()
+        try:
+            self.process.stdin.write(json.dumps(line).encode() + b"\n")
+            self.process.stdin.flush()
+        except OSError:  # it has ended. The test sees that when it waits for what comes of this, and tells what was printed
+            pass
 
     def say(self, text):
         self.send({"type": "user", "message": {"role": "user", "content": [say(text)]}})
@@ -280,7 +273,7 @@ class Claude:
     def close(self):
         """Whatever happened: nothing of it goes on."""
         if self.process.poll() is None:
-            godot_run._end(self.process)
+            godot_run._end(self.process) if os.name == "nt" else self.kill()
         self.reader.join(5)
         for pipe in (self.process.stdin, self.process.stdout):
             try:

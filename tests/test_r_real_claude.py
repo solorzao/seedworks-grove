@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -60,6 +61,13 @@ class RealClaudeTests(unittest.TestCase):
         self.claude = self.page = None
         self.addCleanup(self.stop_the_bell)
 
+    def run(self, result=None):
+        try:
+            return super().run(result)
+        except BaseException:  # after Ctrl+C unittest leaves the cleanups out, and Claude Code would go on with its bell for hours
+            self.doCleanups()
+            raise
+
     def game(self, slug):
         folder = self.studio / "games" / slug
         folder.mkdir(parents=True)
@@ -85,8 +93,9 @@ class RealClaudeTests(unittest.TestCase):
             free.bind(("127.0.0.1", 0))
             port = free.getsockname()[1]
         self.page = "http://127.0.0.1:%d" % port
-        server = subprocess.Popen([sys.executable, "dashboard/server.py", "--port", str(port)], cwd=self.studio, stdin=subprocess.DEVNULL,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=pretended_model.environment(PYTHONDONTWRITEBYTECODE="1"))
+        with open(self.tmp / "page.txt", "wb") as said:
+            server = subprocess.Popen([sys.executable, "dashboard/server.py", "--port", str(port)], cwd=self.studio, stdin=subprocess.DEVNULL,
+                                      stdout=said, stderr=said, env=pretended_model.environment(PYTHONDONTWRITEBYTECODE="1"))
         self.addCleanup(server.wait, 20)
         self.addCleanup(server.kill)
         self.until(self.view, "the page answers")
@@ -132,9 +141,19 @@ class RealClaudeTests(unittest.TestCase):
             return []
         return [json.loads(line) for line in lines if line.endswith("}")]
 
+    def behind(self):
+        """What the bell said, and the page: Claude Code names the file of the one, and the other writes into one of the test."""
+        named = re.findall(r"Output is being written to: (.+?\.output)", "\n".join(one.said for one in list(self.model.asked)))
+        said = []
+        for path in [*map(Path, dict.fromkeys(named)), self.tmp / "page.txt"]:
+            if path.is_file():
+                said.append("%s: %s" % (path.name, pretended_model.cut(path.read_text(encoding="utf-8", errors="replace"), 3000)))
+        return "\n".join(said)
+
     def red(self, what):
         """All that is known: whoever reads this cannot look at the computer that it happened on."""
         seen = ["NOT SEEN: " + what, "=== what came to the pretended model", self.model.story(),
+                "=== what the programs in the background printed", self.behind(),
                 "=== .studio/run.json", json.dumps(self.run_file(), indent=1),
                 "=== the trace", *(pretended_model.cut(event, 900) for event in self.trace())]
         if self.claude:
@@ -211,6 +230,7 @@ class RealClaudeTests(unittest.TestCase):
         self.check(self.model.asked[-1] is rests, "that the hook Stop lets a turn end that has a bell")
 
         self.claude.mode("default")  # before an agent begins, the mode auto has it checked where the real models are, and asks when nobody does that
+        self.check(len(self.model.asked) == so_far, "a bell that waits until there is a click")
         clicked = time.time()
         self.ask_the_page("/api/wish", {"project": "", "text": "A game about a frog", "kind": "new-game", "title": "Frog", "about": ""})
         woken = self.asked(lambda one: "<task-notification>" in one.said, "the notice that the bell has ended", so_far)
@@ -257,6 +277,44 @@ def running_window(pid):
     """A function that says whether this process is still there."""
     import running
     return running.window({"pid": pid, "on": running._on()}) if pid else lambda: False
+
+
+class ItselfTests(unittest.TestCase):
+    """What these tests promise to whoever starts them. No Claude Code is needed here."""
+
+    def test_what_a_test_has_started_ends_also_with_ctrl_c(self):
+        ended = []
+
+        class Stopped(RealClaudeTests):
+            def setUp(self):
+                self.addCleanup(ended.append, "Claude Code")
+
+            def runTest(self):
+                raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            Stopped().run(unittest.TestResult())
+        self.assertEqual(ended, ["Claude Code"])
+
+    def test_a_request_that_is_no_turn_is_told_but_not_counted(self):
+        model = pretended_model.Model()
+        self.addCleanup(model.close)
+        with self.assertRaises(urllib.error.HTTPError) as no:
+            urllib.request.build_opener(urllib.request.ProxyHandler({})).open(model.url + "/news", timeout=30)
+        no.exception.close()
+        self.assertEqual(model.asked, [])
+        self.assertIn("GET /news", model.story())
+
+    def test_a_claude_code_that_ends_at_once_is_told_with_what_it_printed(self):
+        with tempfile.TemporaryDirectory(prefix="studio-test-") as tmp:
+            model = pretended_model.Model()
+            self.addCleanup(model.close)
+            claude = Claude(sys.executable, Path(tmp), Path(tmp) / "claude", model)  # python knows no such options, and says so
+            self.addCleanup(claude.close)
+            self.assertTrue(claude.ended(30))
+            claude.say("Good morning")
+            self.assertIn("option", claude.story())
+            claude.close()  # Windows removes no file that is still open
 
 
 if __name__ == "__main__":
