@@ -215,6 +215,13 @@ class RunTests(Case):
         self.assertEqual(running.status()["paused"], "")
 
 
+    def test_it_stays_held_while_the_note_of_it_cannot_be_read(self):
+        """Windows refuses it while a virus scanner has it, for instance."""
+        running.pause()
+        with mock.patch.object(running.records, "read_text", side_effect=PermissionError(13, "held")):
+            self.assertTrue(running.paused())
+
+
 class AloneTests(Case):
     """Nobody but the person decides, and in a run they are there only when they have just typed something."""
 
