@@ -380,6 +380,7 @@ p + .made { margin-top: 18px; }
 .texts details[open] summary { border-bottom: var(--line-calm); border-radius: 12px 12px 0 0; }
 .texts details[open] summary svg { transform: rotate(90deg); }
 .texts .paper { border: 0; border-radius: 0 0 12px 12px; max-height: min(60vh, 420px); }
+.take { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 46px; margin-bottom: 22px; }
 .asks { display: grid; grid-template-columns: minmax(0, 1fr); }
 .ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 22px 0; border-top: 1.5px solid var(--hair); }
 .ask:first-child { border-top: 0; padding-top: 0; }
@@ -406,6 +407,10 @@ p + .made { margin-top: 18px; }
 .ask label { display: grid; gap: 5px; font-size: var(--t-sm); font-weight: 600; }
 .ask textarea, .why textarea { field-sizing: content; min-height: 76px; max-height: 340px; font-size: var(--t-base); font-weight: 400; }
 .choices + label textarea { min-height: 46px; }
+@container (min-width: 561px) {  /* the box beside its name: a form has up to twelve of them */
+  .choices + label:has(textarea) { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 14px; }
+  .choices + label > small { grid-column: 2; }
+}
 .lack { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; font-weight: 700; font-size: var(--t-sm); }
 .lack svg { margin-top: 1px; }
 .now-foot.slim { grid-template-columns: auto minmax(0, 1fr); }  /* one line, so that the questions get the room */
@@ -2477,7 +2482,8 @@ const missingIn = (f, { choice, words }) => choice || words.trim() ? (f.words ==
 function form(key, fields, waiting) {
   let kept = {};
   try { kept = JSON.parse(drafts[key]) || {}; } catch (e) { /* nothing was typed yet */ }
-  const said = {}, count = el("p", "small num"), changed = [];
+  const isHinted = (f) => f.choices.some((c) => c.id === f.suggest), untouched = (f) => !said[f.id].choice && said[f.id].words === (f.now || "");
+  const said = {}, took = el("span"), count = el("span"), changed = [];
   const node = el("div", "asks", fields.map((f, i) => {
     const was = (has(kept, f.id) && kept[f.id]) || {}, one = said[f.id] = { choice: f.choices.some((c) => c.id === was.choice) ? was.choice : "", words: typeof was.words === "string" ? was.words : f.now || "" };
     const name = "field-" + f.id, lack = lacks(name + "-lack"), full = el("small", "", "It is full."), title = el("span", "f", f.label);
@@ -2506,29 +2512,55 @@ function form(key, fields, waiting) {
       if (!missingIn(f, one)) lack.replaceChildren();
       full.hidden = one.words.length < 5000;
     });
-    row.lack = () => { const words = missingIn(f, one); lack.replaceChildren(...(words ? lacking(words) : [])); return words && (note && f.words === "must" ? note : press.length ? press[0][1] : note); };
+    row.place = note && f.words === "must" ? note : press.length ? press[0][1] : note;
+    row.open = () => missingIn(f, one) || (isHinted(f) && f.now && untouched(f));
+    row.lack = () => { const words = missingIn(f, one); lack.replaceChildren(...(words ? lacking(words) : [])); return words && row.place; };
     return row;
   }));
-  const show = () => {
+  /* Where the person has said nothing yet and something is suggested. Where older words of theirs stand, they look for themselves: the two may not go together. */
+  const hinted = fields.filter((f) => isHinted(f) && !f.now), free = () => hinted.filter(untouched);
+  let counted = null;  // where it stands how many are open: true only until something changes
+  const show = (words = "") => {
+    if (counted) counted.replaceChildren();
+    counted = null;
     for (const f of changed) f();
-    count.textContent = (fields.length > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it.";
+    take.hidden = !free().length;
+    took.textContent = words;
+    count.textContent = (words ? " " : fields.length > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it.";
   };
-  const edited = () => { show(); if (waiting()) keepNote(key, JSON.stringify(said)); };  // between two cards the words are none for the next one
+  const edited = (words) => { show(words); if (waiting()) keepNote(key, JSON.stringify(said)); };  // between two cards the words are none for the next one
+  const goThere = (field) => { focusOn(field); field.closest(".ask").scrollIntoView({ block: "center", behavior: "instant" }); };
+  /* It only chooses, by the person's own click. Sending is another one. */
+  let go, jumped = -Infinity;
+  const take = button("btn", "answer/take", () => {
+    const them = free();
+    for (const f of them) said[f.id].choice = f.suggest;
+    const open = [...node.children].filter((row) => row.open()), chosen = them.length + " chosen, ";
+    if (!open.length) { edited(chosen + "none left open."); focusOn(go, true); jumped = performance.now(); return; }
+    edited();
+    counted = open[0].querySelector(".lack");
+    counted.replaceChildren(...lacking(chosen + open.length + (open.length === 1 ? " still needs you." : " still need you.")));  // there, for the foot is out of sight on a phone
+    goThere(open[0].place);
+  }, "Take what is suggested");
+  const taking = hinted.length > 1 ? el("div", "take", take, el("small", "", "You can still change each one.")) : null;
+  if (taking) taking.addEventListener("mousedown", (e) => { if (e.detail > 1) e.preventDefault(); });  // as in the foot: the button is gone by the second press
+  took.setAttribute("role", "status");
   node.id = "note";
   node.key = key;
   show();
-  return { node, said, foot: (sent) => foot(el("div", "decide", writer("btn go", "answer/send", "Send", () => {
+  return { node: [taking, node], said, foot: (sent) => foot(el("div", "decide", go = writer("btn go", "answer/send", "Send", () => {
+    if (performance.now() - jumped < 1000) return;  // a second press of Enter was meant for the button before, and nobody has read what it chose
     const [first] = [...node.children].map((row) => row.lack()).filter(Boolean);
-    if (!first) return sent();
-    focusOn(first);
-    first.closest(".ask").scrollIntoView({ block: "center", behavior: "instant" });
-  })), count, " slim") };
+    if (first) goThere(first); else sent();
+  })), el("p", "small num", took, count), " slim") };
 }
 const questionOf = (id) => (studio.questions || []).find((q) => q.id === id);
+/* The name of the game stands beside the title wherever a question is shown. So a title that begins with it says it once. */
+const titleOf = (q) => { const name = (gameOf(q.project) || { title: "" }).title + ": "; return capital(name.length > 2 && q.title.startsWith(name) ? q.title.slice(name.length) : q.title); };
 /* What the studio wants to know. It goes on with something else meanwhile. */
 function questionStop(w) {
   const q = questionOf(w.id), text = briefLines(q.text).find((l) => l.trim() && !l.startsWith("#")) || "";
-  return { key: keyOf(w), w, icon: "i-ask", kind: "Question", game: w.game === "studio" ? "" : w.title, slug: w.game, title: q.title, text, go: q.changed ? "Look" : "Answer", shows: [w, q, whatGame(w.game)], card: questionCard };
+  return { key: keyOf(w), w, icon: "i-ask", kind: "Question", game: w.game === "studio" ? "" : w.title, slug: w.game, title: titleOf(q), text, go: q.changed ? "Look" : "Answer", shows: [w, q, whatGame(w.game)], card: questionCard };
 }
 /* Words that were typed for a question which had to be asked anew stand in the new one. A choice does not: it was made after other texts. */
 function carryOver(q, key) {
@@ -2569,7 +2601,7 @@ function remember() {
 function settledLine(p) {
   if (!p.question) return p;
   const q = answered().find((x) => x.id === p.question);
-  return q && { head: "You answered: " + q.title, game: q.project === "studio" ? "The studio" : (gameOf(q.project) || { title: q.project }).title, ts: q.answered,
+  return q && { head: "You answered: " + titleOf(q), game: q.project === "studio" ? "The studio" : (gameOf(q.project) || { title: q.project }).title, ts: q.answered,
     about: q.said.map(([label, words]) => q.said.length > 1 ? label.replace(/([^?:])$/, "$1:") + " " + words : words).join("; ").replace(/([.?!]);/g, "$1"), outcome: q.outcome };
 }
 // ==== the path: what waits for the person, from every game, always in the same order ====

@@ -30,6 +30,7 @@ class El {
   scrollIntoView() {}
   get classList() { return { toggle: (name, yes) => { this.className = this.className.split(" ").filter((c) => c !== name).concat(yes ? name : []).join(" "); } }; }
   all(test) { return this.children.flatMap((k) => [...(test(k) ? [k] : []), ...k.all(test)]); }
+  querySelector(what) { return this.querySelectorAll(what)[0]; }
   querySelectorAll(what) { return this.all((k) => what[0] === "." ? k.className.split(" ").includes(what.slice(1)) : k.tag === what); }
 }
 const document = { createElement: (tag) => new El(tag) };
@@ -92,6 +93,44 @@ class TestCards(unittest.TestCase):
         words, before, one, none = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])); say(find(c, "answer/idea/pond").textContent); say(pressed(c));
             press(c, "answer/idea/cook"); press(c, "answer/idea/pond"); say(pressed(c)); press(c, "answer/idea/pond"); say(pressed(c));""")
         self.assertEqual((words, before, one, none), ("A pondsuggestedCalm", [], ["answer/idea/pond"], []))
+
+    def test_one_click_takes_what_is_suggested_only_where_the_person_said_nothing_and_sends_nothing(self):
+        more = """const hint = (id, more = {}) => ({ ...FIELDS[0], id, words: "may", suggest: "pond", ...more });
+            ask({ fields: [hint("one"), hint("two"), hint("three"), hint("four", { now: "Not sure yet." }), hint("five", { words: "must" }), FIELDS[1], FIELDS[2], { ...FIELDS[1], id: "six", now: "" }] });
+            const c = draw(questionStop(studio.waiting[0])), there = () => !find(c, "answer/take").hidden, status = () => c.all((k) => k.at.role === "status").map((k) => k.textContent); """
+        before, chosen, boxes, said, focus, there, sent = self.run_page(more + """press(c, "answer/two/cook"); type(c, "Late.", "three"); say([there(), pressed(c)]); press(c, "answer/take"); say(pressed(c));
+            say(c.querySelectorAll("textarea").map((k) => k.value)); say(lack(c)); say(focus.dataset.key); say(there()); say(sent);""")
+        self.assertEqual((before, chosen), ([True, ["answer/two/cook"]], ["answer/one/pond", "answer/two/cook", "answer/five/pond"]))
+        self.assertEqual(boxes, ["", "", "Late.", "Not sure yet.", "", "You hop.", ""])
+        self.assertEqual((said, focus, there, sent), (["", "", "", "2 chosen, 3 still need you.", "", "", "", ""], "answer/four/pond", False, []))  # four has older words of theirs
+        kept, said, focus, sent, changed, again = self.run_page(more + """type(c, "x", "five"); type(c, "y", "six"); press(c, "answer/four/pond"); press(c, "answer/take"); say(pressed(draw(questionStop(studio.waiting[0]))).length); say(status()); say(focus.dataset.key); say(sent);
+            press(c, "answer/one/cook"); say([pressed(c)[0], status()]); press(c, "answer/one/cook"); say(there());""")
+        self.assertEqual((kept, said, focus, sent), (4, ["3 chosen, none left open."], "answer/send", []))
+        self.assertEqual((changed, again), (["answer/one/cook", [""]], True))
+
+    def test_older_words_of_the_person_wait_for_their_own_look_and_can_be_sent_as_they_are(self):
+        self.assertEqual(self.run_page("""ask({ fields: [FIELDS[0], { ...FIELDS[0], id: "two" }, { ...FIELDS[0], id: "old", now: "A tune." }] }); const c = draw(questionStop(studio.waiting[0]));
+            press(c, "answer/take"); say(lack(c)[2]); press(c, "answer/send"); say(sent[0][1].answers.old);"""), ["2 chosen, 1 still needs you.", {"choice": "", "words": "A tune."}])
+
+    def test_how_many_are_open_is_said_only_until_something_changes(self):
+        self.assertEqual(self.run_page("""ask({ fields: [FIELDS[0], { ...FIELDS[0], id: "two" }, { ...FIELDS[1], now: "" }, { ...FIELDS[1], id: "last", now: "" }] }); const c = draw(questionStop(studio.waiting[0]));
+            press(c, "answer/take"); say(lack(c)); type(c, "Hop.", "last"); say(lack(c));"""), [["", "", "2 chosen, 2 still need you.", ""], ["", "", "", ""]])
+
+    def test_a_second_press_of_enter_right_after_it_sends_nothing(self):
+        self.assertEqual(self.run_page("""ask({ fields: [FIELDS[0], { ...FIELDS[0], id: "two" }] }); const c = draw(questionStop(studio.waiting[0])); press(c, "answer/take"); focus.press(); say(sent.length);
+            const later = performance.now() + 1001; performance.now = () => later; focus.press(); say(sent.length);"""), [0, 1])
+
+    def test_the_second_press_of_a_double_click_on_it_takes_the_focus_from_nobody(self):
+        self.assertEqual(self.run_page("""ask({ fields: [FIELDS[0], { ...FIELDS[0], id: "two" }] }); const row = find(draw(questionStop(studio.waiting[0])), "answer/take").up;
+            for (const detail of [1, 2]) { let kept = false; row.on.mousedown({ detail, preventDefault: () => { kept = true; } }); say(kept); }"""), [False, True])
+
+    def test_the_button_for_all_suggestions_is_there_only_where_there_are_two(self):
+        self.assertEqual(self.run_page("""for (const some of [FIELDS, [FIELDS[0], { ...FIELDS[0], id: "two" }]]) { ask({ fields: some }); say(!!find(draw(questionStop(studio.waiting[0])), "answer/take")); }"""), [False, True])
+
+    def test_a_title_that_begins_with_the_name_of_the_game_does_not_say_it_a_second_time(self):
+        self.assertEqual(self.run_page("""for (const title of ["Frog Pond: what is it about?", "Frog Pond", "Your pond: how deep?"]) { ask({ title }); say(questionStop(studio.waiting[0]).title); }
+            ask({ title: "Frog Pond: what is it about?", state: "answered", answered: "11:00" }); remember(); say(settledLine(past[0]).head);"""),
+                         ["What is it about?", "Frog Pond", "Your pond: how deep?", "You answered: What is it about?"])
 
     def test_what_is_missing_is_said_beside_its_field_and_nothing_is_sent(self):
         lack, sent, focus, after = self.run_page("""ask(); const c = draw(questionStop(studio.waiting[0])); type(c, " ", "loop"); press(c, "answer/send");
@@ -249,6 +288,9 @@ class TestTheRest(unittest.TestCase):
     def test_no_step_is_offered_while_the_studio_works_by_itself(self):
         for name in ("nextStep", "goOn"):
             self.assertRegex(taken(name).split("\n\n")[0], r"\n  if \(byItself\(\)(?: && \(studio\.games\.length .*)?\) return null;", name)  # but for the first game
+
+    def test_on_a_wide_card_the_box_for_own_words_stands_beside_its_name(self):
+        self.assertRegex(PAGE, r"@container \(min-width: 561px\) \{[^\n]*\n  \.choices \+ label:has\(textarea\) \{ grid-template-columns: auto ")
 
     def test_the_cards_of_the_questions_have_one_block_of_style_behind_the_other_cards(self):
         style = PAGE.split("</style>")[0]
