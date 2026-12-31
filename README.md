@@ -118,7 +118,8 @@ a game; and `/run-studio`, which goes through all of that by itself. The last tw
 are any fun:
 
 - A frog that crosses a river came from one sentence through the second gate in an hour and three quarters. After the studio had been
-  made faster, another one took an hour and twenty minutes. The person was asked eight times, the two gates among them.
+  made faster, another one took an hour and twenty minutes, and a quite different game, a puzzle with pipes for the mouse, an hour and
+  a quarter. The person was asked eight or nine times, the two gates among them, and nearly all of that time an agent was at work.
 - A person who sent things back, changed the plan, wrote wishes in between and said no. Nothing was decided in their place.
 - After the second gate, six wishes that got their yes at the same moment, and three pieces of work that were built side by side.
 - A run that went on after its window had become full nine times, and after it was ended by force three times.
