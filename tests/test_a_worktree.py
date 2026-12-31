@@ -66,17 +66,18 @@ GAME = {
 FAKE = r'''
 import json, os, sys
 from pathlib import Path
-game = Path([a for a in sys.argv[1:] if not a.startswith("--")][0])
+game = Path(sys.argv[1])
+wanted = sys.argv[sys.argv.index("--controls") + 1].split(",") if "--controls" in sys.argv else ["C7", "C8", "C9", "C25", "C27", "C28"]
 files = {p.relative_to(game).as_posix(): p.read_bytes().decode("utf-8", "replace") for p in sorted(game.rglob("*")) if p.is_file()}
 with open(os.environ["FAKE_SEEN"], "a", encoding="utf-8") as f:
     f.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "files": files}) + "\n")
 exec(os.environ.get("FAKE_DO", ""))
 said = os.environ.get("FAKE_SAYS")
 everything = "".join(files.values())
-bad = "LEFT" in everything and "RIGHT" in everything
+bad = "C9" in wanted and "LEFT" in everything and "RIGHT" in everything
 print("ID   CHECK               STATUS   DETAIL")
-print("C7   static gate         PASS     build clean")
-print("C9   determinism         %-8s %s" % (("FAIL", "sample.json: LEFT and RIGHT together") if bad else ("PASS", "the same twice")))
+for one in wanted:
+    print("%-4s a check             %-8s %s" % ((one, "FAIL", "sample.json: LEFT and RIGHT together") if bad and one == "C9" else (one, "PASS", "found by " + one)))
 print(said or ("RESULT: FAIL (C9)" if bad else "RESULT: PASS"))
 sys.exit(int(os.environ.get("FAKE_CODE", bad)))
 '''
@@ -214,7 +215,7 @@ class Repos(Base):
 
     def built(self, tid, files=None, game=None, role="builder"):
         """A ticket with a copy in which `role` has saved these files, and with a yes: of the reviewer for what qa has saved, else of qa.
-        Returns the game in the copy."""
+        Returns the game in the copy. What `seen` gives begins after it."""
         copy = self.copy_of(tid, game)
         if not copy.exists():
             self.yes("create", tid, game=game)
@@ -222,6 +223,7 @@ class Repos(Base):
         self.yes("save", tid, "-m", "%s: built" % tid, role=role, game=game)
         self.move(tid, "qa", game)
         self.yes("verify", tid, role="reviewer" if role == "qa" else "qa", game=game)
+        Path(os.environ["FAKE_SEEN"]).unlink(missing_ok=True)
         return copy
 
     def rebuilt(self, tid, files=None, message="more"):
@@ -1117,10 +1119,11 @@ class LandTests(Repos):
                                                             "ticket.moved", "ticket.verified", "ticket.moved", "ticket.landed"])
         landed = self.kept()[-1]
         self.assertEqual((landed["project"], landed["ticket"], landed["actor"], landed["control"]), ("pong", "T-0001", "human", "C12"))
-        self.assertEqual(landed["data"], {"commit": tip, "onto": "main", "verified": tip, "by": "qa", "godot": True,
-                                          "checks": {"C7": "build clean", "C9": "the same twice"}})
+        self.assertEqual({k: v for k, v in landed["data"].items() if k != "checks"},
+                         {"commit": tip, "onto": "main", "verified": tip, "by": "qa", "godot": True})
+        self.assertEqual(sorted(landed["data"]["checks"]), ["C25", "C27", "C28", "C7", "C8", "C9"])
         self.assertIn("has landed already", self.yes("land", "T-0001"))
-        self.assertEqual(len(self.seen()), 1)
+        self.assertEqual(len(self.seen()), 2, "one run for the yes, one for the landing")
 
     def test_a_game_with_a_repository_of_its_own(self):
         copy = self.built("T-0001", game=self.own)
@@ -1136,7 +1139,7 @@ class LandTests(Repos):
         """Also each ticket's stage, which is changed in the game's own folder and mostly not committed. C25, C27 and C28 go by it: no
         part of the map is done while a ticket for it is open."""
         copy = self.built("T-0001")
-        self.commit_in_game({"docs/more.md": "x\n"})
+        self.commit_in_game({"docs/more.md": "x\n", "Assets/Game/More.cs": "x\n"})
         self.move("T-0002", "done")
         write(copy, {"Assets/Game/key.local": "only here", ".godot/x": "x", "SimTests/obj/x.json": "x"})
         self.yes("land", "T-0001")
@@ -1169,7 +1172,7 @@ class LandTests(Repos):
         text = (self.game / "tickets" / "T-0001.md").read_text(encoding="utf-8")
         self.assertIn("\nstage: done\n", text)
         self.assertIn("\ngiven_up: no\n", text)
-        self.assertEqual(self.seen()[0]["files"]["tickets/T-0001.md"], text)
+        self.assertEqual(self.seen()[-1]["files"]["tickets/T-0001.md"], text)
 
     def test_who_may_not_land_or_say_yes(self):
         self.yes("create", "T-0001")
@@ -1225,7 +1228,7 @@ class LandTests(Repos):
         write(copy, {"tests/new.json": "other\n"})
         self.yes("save", "T-0001", "-m", "x", role="qa")
         self.no("land", "T-0001", says="is not on the branch any more")
-        self.assertEqual(self.seen(), [], "nothing is checked before everything else is right")
+        self.assertEqual(len(self.seen()), 2, "one run for each yes: nothing is checked before everything else is right")
 
     def test_a_ticket_that_has_lost_its_criteria(self):
         self.built("T-0001")
@@ -2445,6 +2448,219 @@ class YesTests(Repos):
         self.assertIn("- [x] it does something\n", self.git("show", "HEAD:games/pong/tickets/T-0001.md"))
 
 
+class ChecksOfTheYesTests(Repos):
+    """The checks run before the yes is written, and the landing does not repeat them on the same files."""
+    REST = ["--controls", "C25,C27,C28"]
+
+    def saved(self, tid="T-0001", files=None):
+        self.yes("create", tid)
+        write(self.copy_of(tid), files or {"Assets/Game/New.cs": "class New { }\n"})
+        self.yes("save", tid, "-m", "x", role="builder")
+        self.move(tid, "qa")
+        return self.copy_of(tid)
+
+    def ran(self):
+        """What each run of the checks was asked for."""
+        return [run["argv"][1:] for run in self.seen()]
+
+    def test_the_yes_names_the_checks_that_ran_on_its_commit(self):
+        copy = self.saved()
+        write(copy, {"Assets/Game/key.local": "only here"})
+        said = self.yes("verify", "T-0001", role="qa")
+        self.assertRegex(said, r"(?s)^Checking T-0001 .*\nRESULT: PASS\n.*\nThe yes of qa to T-0001 is recorded")
+        event, tip = self.kept("ticket.verified")[0]["data"], self.git("rev-parse", "HEAD", at=copy)
+        self.assertEqual((event["commit"], event["role"], event["godot"]), (tip, "qa", True))
+        self.assertEqual(event["checks"], {one: "found by " + one for one in ("C7", "C8", "C9", "C25", "C27", "C28")})
+        self.assertEqual(self.ran(), [["--godot"]])
+        self.assertIn("Assets/Game/New.cs", self.seen()[0]["files"])
+        self.assertNotIn("Assets/Game/key.local", self.seen()[0]["files"])
+
+    def test_no_yes_when_a_check_is_red(self):
+        self.saved(files={"Assets/Game/Both.cs": "LEFT RIGHT\n"})
+        for role in ("qa", "reviewer", None):  # the person's own yes too
+            said = self.no("verify", "T-0001", role=role, says=("LEFT and RIGHT together", "RESULT: FAIL (C9)", "T-0001 cannot have a yes: not all checks pass",
+                                                                "qa mends it", "the ticket goes back to the builder"))
+            self.assertNotIn("has not landed", said)
+        with mock.patch.dict(os.environ, FAKE_SAYS="RESULT: INCOMPLETE (skipped: C8)", FAKE_CODE="0"):
+            self.no("verify", "T-0001", role="qa", says="cannot have a yes")
+        self.assertEqual(self.kept("ticket.verified"), [])
+
+    def test_without_godot_the_yes_says_so_and_the_landing_checks_everything(self):
+        self.saved()
+        with mock.patch.dict(os.environ, GODOT_BIN=str(self.tmp / "no godot")):
+            self.assertNotIn("has not landed", self.no("verify", "T-0001", role="qa", says="T-0001 cannot have a yes: Godot is not where it should be"))
+        with mock.patch.dict(os.environ, GODOT_BIN="none"):
+            self.assertIn("The game was not started in Godot, for there is none on this computer.", self.yes("verify", "T-0001", role="qa"))
+            self.assertIs(self.kept("ticket.verified")[0]["data"]["godot"], False)
+            self.no("land", "T-0001", says="--without-godot")
+        self.yes("land", "T-0001")
+        self.assertEqual(self.ran(), [[], ["--godot"]])
+
+    def test_the_landing_does_not_repeat_them_on_the_same_files(self):
+        """What has come into the game since is a text that none of the three reads."""
+        self.saved()
+        self.yes("verify", "T-0001", role="qa")
+        self.commit_in_game({"docs/more.md": "x\n", "requests/R-0001.json": "{}\n", "experiments/E-0001.json": "{}\n", "game-map.json": "{}\n"})
+        said, at = self.yes("land", "T-0001"), self.kept("ticket.verified")[0]["ts"][:16].replace("T", " ")
+        self.assertIn("The game would be, file for file, what the checks of the yes passed on at %s UTC." % at, said)
+        self.assertEqual(self.ran(), [["--godot"], self.REST])
+        landed = self.kept("ticket.landed")[0]["data"]
+        self.assertEqual(landed["checks"], dict({one: "found by %s (at the yes of qa, %s UTC, on the same files)" % (one, at) for one in worktree.TWICE},
+                                                **{one: "found by " + one for one in ("C25", "C27", "C28")}))
+
+    def test_what_always_runs_can_stop_the_landing_all_the_same(self):
+        self.saved()
+        self.yes("verify", "T-0001", role="qa")
+        with mock.patch.dict(os.environ, FAKE_SAYS="RESULT: FAIL (C25)", FAKE_CODE="1"):
+            self.no("land", "T-0001", says=("RESULT: FAIL (C25)", "T-0001 has not landed, and nothing in the game was changed"))
+        self.assertEqual(self.ran()[1:], [self.REST])
+
+    def test_they_all_run_when_the_game_is_another_one(self):
+        """Also for a file in docs/ that is no text: Godot's build takes every .cs that it finds."""
+        for files in ({"Assets/Sim/More.cs": "x\n"}, {"tests/more.json": "{}\n"}, {"docs/More.cs": "x\n"}, {"docs/con.md": "x\n"},
+                      {"game.json": '{"slug": "pong", "title": "x"}'}):
+            with self.subTest(files):
+                self.saved()
+                self.yes("verify", "T-0001", role="qa")
+                self.commit_in_game(files)
+                self.assertIn("Checking T-0001 together with main", self.yes("land", "T-0001"))
+                self.assertEqual(self.ran()[-1], ["--godot"])
+                self.move("T-0001", "ready")
+                self.git("rm", "-q", *(["games/pong/Assets/Game/New.cs"] + ["games/pong/" + one for one in files if one != "game.json"]))
+                self.git("commit", "-q", "-a", "-m", "As it was")
+        self.saved()
+        self.yes("verify", "T-0001", role="qa")
+        write(self.root, {".gitattributes": "* text eol=crlf\n"})
+        self.git("commit", "-q", "-a", "-m", "Other line ends")
+        self.yes("land", "T-0001")
+        self.assertEqual(self.ran()[-1], ["--godot"])
+
+    def test_they_all_run_when_what_they_go_by_is_another_one(self):
+        self.saved()
+        self.yes("verify", "T-0001", role="qa")
+        yes = self.kept("ticket.verified")[0]["data"]
+        copy = worktree.copy_for(worktree.find_place(self.game), "T-0001")
+
+        def left_out(**other):
+            self.forget()
+            event = {"actor": "qa", "ts": "2026-12-31T18:20:00Z", "data": {k: v for k, v in dict(yes, **other).items() if v is not None}}
+            return bool(worktree.passed_before(worktree.find_place(self.game), copy, yes["commit"], event))
+        self.assertTrue(left_out())
+        for other in ({"checks": None}, {"checks": {"C7": "x", "C9": "x"}}, {"godot": False}, {"godot": None}, {"checked_with": None}):
+            with self.subTest(other):
+                self.assertFalse(left_out(**other))
+        for name in ("tools/checks.py", "catalog/godot/new.json", "studio.json"):
+            with self.subTest(name):
+                file = self.root / name
+                before = file.read_bytes() if file.exists() else None
+                write(self.root, {name: "other\n"})
+                self.assertFalse(left_out())
+                file.write_bytes(before) if before is not None else file.unlink()
+                self.assertTrue(left_out())
+        godot = self.tmp / "godot"
+        godot.write_bytes(b"4.8.0")
+        with mock.patch.dict(os.environ, GODOT_BIN=str(godot)):
+            self.assertFalse(left_out(), "another Godot")
+            yes["checked_with"] = worktree.checked_with(copy)
+            self.assertTrue(left_out())
+            godot.write_bytes(b"4.8.1 in the same place")
+            self.assertFalse(left_out(), "a newer one in its place")
+        with mock.patch.object(shutil, "which", lambda name, which=shutil.which: None if name == "dotnet" else which(name)):
+            yes["checked_with"] = worktree.checked_with(copy)
+        if shutil.which("dotnet"):
+            self.assertFalse(left_out(), "another .NET")
+
+    def test_a_yes_from_before_this_counts_and_everything_runs(self):
+        copy = self.saved()
+        fc.emit("ticket.verified", "x", project="pong", actor="qa", ticket="T-0001", data={"commit": self.git("rev-parse", "HEAD", at=copy), "role": "qa"})
+        self.yes("land", "T-0001")
+        self.assertEqual(self.ran(), [["--godot"]])
+
+    def test_other_tickets_go_on_while_the_checks_run(self):
+        """T-0002 is saved, gets its yes and lands. The yes to T-0001 is for its own commit, so it is written all the same."""
+        self.saved()
+        self.saved("T-0002", {"Assets/Game/Two.cs": "x\n"})
+        real, done = worktree.check, []
+
+        def meanwhile(place, copy, *given):
+            if not done:
+                done.append(copy.ticket)
+                write(self.copy_of("T-0002"), {"tests/two.json": "{}\n"})
+                with mock.patch.object(records, "LOCK_WAIT", 0.1):
+                    self.yes("save", "T-0002", "-m", "a test", role="qa")
+                    self.yes("verify", "T-0002", role="qa")
+                    self.yes("land", "T-0002")
+            return real(place, copy, *given)
+        with mock.patch.object(worktree, "check", meanwhile):
+            self.yes("verify", "T-0001", role="qa")
+        self.assertEqual([e["ticket"] for e in self.kept("ticket.verified")], ["T-0002", "T-0001"])
+        self.yes("land", "T-0001")
+        self.assertEqual(self.ran()[-1], ["--godot"], "the game is another one now")
+
+    def test_what_changes_while_the_checks_run_is_seen(self):
+        copy = self.saved()
+        real = worktree.check
+
+        def refused(meanwhile, *says):
+            def check(*given):
+                found = real(*given)
+                meanwhile()
+                return found
+            with mock.patch.object(worktree, "check", check):
+                code, said = self.tool("verify", "T-0001", role="qa")
+            self.assertEqual((code, self.kept("ticket.verified")), (1, []), said)
+            for text in says:
+                self.assertIn(text, said)
+
+        def save():
+            write(copy, {"tests/new.json": "{}\n"})
+            self.yes("save", "T-0001", "-m", "a test", role="qa")
+        refused(save, "T-0001 cannot have a yes: something was saved in its copy while the checks ran")
+        refused(lambda: self.move("T-0001", "building"), "T-0001 is in stage building")
+        self.move("T-0001", "qa")
+        refused(lambda: write(copy, {"Assets/late.cs": "x\n"}), "not everything in the copy of T-0001 is saved", "Assets/late.cs")
+        (copy / "Assets" / "late.cs").unlink()
+        refused(lambda: write(self.root, {"tools/checks.py": "x\n"}), "BLOCKED [C3]", "tools/checks.py")
+        self.git("checkout", "-q", "--", "tools/checks.py")
+        self.yes("verify", "T-0001", role="qa")
+
+    def test_two_that_check_the_same_ticket_wait_for_each_other(self):
+        self.saved()
+        self.yes("verify", "T-0001", role="qa")
+        with mock.patch.object(worktree, "CHECKS_WAIT", 0.1), records.locked(self.root / ".git" / "studio-checks-pong-T-0001"):
+            self.no("verify", "T-0001", role="reviewer", says="T-0001 cannot have a yes: another command is checking this ticket")
+            self.no("land", "T-0001", says="T-0001 has not landed: another command is checking this ticket")
+        env = dict(os.environ, STUDIO_ROLE="qa", FAKE_DO="import time; assert not (game / 'mine').exists(); (game / 'mine').touch(); time.sleep(0.3); "
+                   "assert (game / 'mine').exists()")
+        line = "import sys; sys.path[:0] = [%r]; import worktree; from pathlib import Path; worktree.CHECKS = Path(%r); sys.exit(worktree.main(%r))" % (
+            str(REPO / "tools"), str(worktree.CHECKS), ["verify", "--project-dir", str(self.game), "T-0001"])
+        both = [subprocess.Popen([sys.executable, "-c", line], cwd=str(self.root), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for _ in range(2)]
+        said = [one.communicate(timeout=60)[0].decode("utf-8", "replace") for one in both]
+        self.assertEqual([one.returncode for one in both], [0, 0], "\n".join(said))
+        self.assertEqual(len(self.kept("ticket.verified")), 3)
+
+    def test_a_pick_that_went_into_the_game_since_does_not_make_an_older_copy_red(self):
+        """Its record there says that it is not in yet. So the stage of its ticket stays there what it was, until the main branch comes in."""
+        pick = TICKET.replace("kind: code", "kind: tuning\nexperiment_ref: E-0001") % ("T-0003", "x", "ready", "x")
+        self.commit_in_game({"tickets/T-0003.md": pick})
+        self.saved()
+        self.move("T-0003", "done")
+        self.move("T-0002", "blocked")
+        self.git("commit", "-q", "-a", "-m", "The pick is in")
+        self.yes("verify", "T-0001", role="qa")
+        self.yes("land", "T-0001")
+        stages = [[records.split_front_matter(run["files"]["tickets/T-000%d.md" % n])[0]["stage"] for n in (1, 2, 3)] for run in self.seen()]
+        self.assertEqual(stages, [["done", "blocked", "ready"], ["done", "blocked", "done"]])
+
+    def test_no_agent_writes_a_yes_past_the_tool(self):
+        import studio_events
+        for role in ("builder", "qa", "human"):
+            with mock.patch.dict(os.environ, {"STUDIO_ROLE": role}), contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(studio_events._cli(["emit", "--type", "ticket.verified", "--actor", "qa", "--summary", "s", "--project", "pong"]), 2)
+            self.assertIn("worktree.py verify", said.getvalue())
+        self.assertEqual(self.kept("ticket.verified"), [])
+
+
 class RemoveTests(Repos):
     def test_a_copy_with_nothing_in_it(self):
         self.yes("create", "T-0001")
@@ -2939,13 +3155,16 @@ class RealCheckTests(Repos):
         view = (copy / "Assets" / "Game" / "PongView.cs").read_text(encoding="utf-8")
         without = [] if GODOT else ["--without-godot"]
         with mock.patch.object(worktree, "CHECKS", REPO / "tools" / "checks.py"):
-            self.built("T-0001", {"Assets/Sim/Wrong.cs": "namespace Game.Sim { public static class Wrong { public static float Half = 0.5f; } }\n"})
-            said = self.no("land", "T-0001", *without, says=("RESULT: FAIL", "not all checks pass"))
+            write(copy, {"Assets/Sim/Wrong.cs": "namespace Game.Sim { public static class Wrong { public static float Half = 0.5f; } }\n"})
+            self.yes("save", "T-0001", "-m", "x", role="builder")
+            self.move("T-0001", "qa")
+            said = self.no("verify", "T-0001", role="qa", says=("RESULT: FAIL", "not all checks pass"))
             self.assertRegex(said, r"C7 .* FAIL ")
             (copy / "Assets" / "Sim" / "Wrong.cs").unlink()
             self.rebuilt("T-0001", {"Assets/Game/PongView.cs": view.replace("BallColor = new Color(1f, 0.8f, 0.2f)", "BallColor = new Color(1f, 0.1f, 0.1f)")})
             self.yes("verify", "T-0001", role="qa")
-            self.yes("land", "T-0001", *without)
+            said = self.yes("land", "T-0001", *without)
+        (self.assertNotRegex if GODOT else self.assertRegex)(said, r"(?m)^C[789] ")  # with Godot they have passed at the yes already
         import checks  # here: no other test of this file needs it
         self.assertEqual(set(self.kept()[-1]["data"]["checks"]), set(checks.DEFAULT))
         self.assertIn("1f, 0.1f, 0.1f", (self.game / "Assets" / "Game" / "PongView.cs").read_text(encoding="utf-8"))

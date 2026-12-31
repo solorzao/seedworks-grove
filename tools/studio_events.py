@@ -293,6 +293,9 @@ def _cli(argv=None):
         if args.type.startswith(("question.", "wish.")):  # they are records here, and no notes: one that was made up would count
             print("Only tools/%s.py writes %s, and `emit` never does" % (args.type.partition(".")[0], args.type), file=sys.stderr)
             return 2
+        if args.type == "ticket.verified":  # a landing goes by it, and leaves out the checks that it names
+            print("Only `python tools/worktree.py verify` writes it, when the checks have passed", file=sys.stderr)
+            return 2
         no_game = args.project in ("", "studio")
         if (args.type == "gate.requested" and (no_game or not SLUG_RE.match(args.project))
                 or args.type == "gate.decided" and no_game):
