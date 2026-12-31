@@ -714,6 +714,18 @@ class FactsTests(Case):
         self.say("Make it blue")
         self.assertIs(running.read()["here"], True)
 
+    def test_another_conversation_is_told_that_the_studio_is_at_work_already(self):
+        """Told to write the plan there, it would write over what the run writes at that moment."""
+        self.assertEqual(self.say("Have the plan written", OTHER), "")
+        self.begin()
+        self.assertEqual(self.say("Have the plan written"), "")
+        self.into(OTHER)
+        self.assertRegex(self.say("Have the plan written", OTHER), "Another conversation runs the studio by itself.*python tools/whats_next.py")
+        self.assertEqual(self.say("<task-notification>", OTHER), "")
+        self.into(RUN)
+        running.end()
+        self.assertEqual(self.say("Have the plan written", OTHER), "")
+
     def test_a_window_that_would_ask_is_named_at_once(self):
         for mode in ("default", "acceptEdits", "plan"):
             self.assertIn("this window is in the mode `%s`" % mode, self.say("/run-studio", permission_mode=mode))
