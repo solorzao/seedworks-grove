@@ -29,7 +29,7 @@ One short path through the game that you can really play, start to finish
      decide later         The thing the player does over and over, working on screen (core-loop-playable)
      decide later         One complete round: a start, an end, and a way to play again (one-round)
      decide later         What the player must be able to read while playing (on-screen-info)
-     decide later         Plain shapes and beeps for now, chosen with care (placeholder-look-and-sound)
+     decide later         A first look and a few sounds, chosen with care (placeholder-look-and-sound)
 
 A whole game, rough
      decide later         Enough different things to do (more-to-play)

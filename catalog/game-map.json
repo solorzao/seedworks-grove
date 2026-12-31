@@ -204,7 +204,7 @@
       "id": "on-screen-info",
       "stage": "slice",
       "title": "What the player must be able to read while playing",
-      "what": "The few facts the player needs on screen during a round: numbers and words such as the score or lives left, and a visible sign when something important happens, such as a flash or a short word. In a falling-blocks game: the score, the next piece, and a flash when a row disappears. This part covers what is seen. Sounds for the same moments belong to the part \"Plain shapes and beeps for now, chosen with care\", which reuses the list of important moments you make here.",
+      "what": "The few facts the player needs on screen during a round: numbers and words such as the score or lives left, and a visible sign when something important happens, such as a flash or a short word. In a falling-blocks game: the score, the next piece, and a flash when a row disappears. This part covers what is seen. Sounds for the same moments belong to the part \"A first look and a few sounds, chosen with care\", which reuses the list of important moments you make here.",
       "why": "Without it the player cannot tell whether they are doing well or why they lost. The game feels random even when it is fair.",
       "enough": "Play a round and stop three times. Each time, look only at the screen and answer: what is the score, or how far along am I? If the game can be lost, how close am I to losing? Right after a point, a lost life or a cleared row, the screen shows that it happened. You can read every word without leaning in, with the game at the size it opens in. It does not need to look good yet. If you have someone else, ask them the same questions while they watch. The studio shows you, in the conversation, the list of important moments built from your answers, and you agree nothing is missing. It belongs in docs/design.md under Feel notes. That file is yours: paste the list in yourself, or say \"write it in\" and the studio puts in exactly what it showed you.",
       "starter_questions": [
@@ -219,17 +219,17 @@
     {
       "id": "placeholder-look-and-sound",
       "stage": "slice",
-      "title": "Plain shapes and beeps for now, chosen with care",
-      "what": "Simple stand-in shapes, colours and sounds (placeholders), chosen so the game can be played and judged before any real art exists. In a two-paddle ball game: plain rectangles for the paddles, a square for the ball, and one short beep when the ball is hit. This part stops at telling things apart and hearing the key moments. The real art, animation and music come in the stage \"A whole game, rough\".",
-      "why": "If you wait for real art, you spend weeks on pictures for a game that may not be fun. If the plain shapes are confusing, you end up judging the mess and not the game.",
-      "enough": "Start a round, take your hands off the keys and look at the screen for five seconds. If the game will not wait, take a screenshot and look at that. You can point to each kind of thing: what you control, what hurts you and what you collect if your game has these, and the background. Two or three chosen moments each make one sound. The studio shows you a list of every shape and sound that is temporary, and you agree the list is complete. If you have someone else, show them the screen or the screenshot and ask them to point.",
+      "title": "A first look and a few sounds, chosen with care",
+      "what": "How the game looks and sounds from its first version on. A few minutes after your first answers the studio draws three pictures of how your game may look, and you click the one you like. What is built then looks like that picture, as far as the game goes by now. Two or three sounds come with it, for the moments that matter most. In a two-paddle ball game: the paddles, the ball and the table as in the picture, and one short sound when the ball is hit. This part stops at telling things apart and hearing the key moments. Things that change their shape as they move, and music, come in the stage \"A whole game, rough\".",
+      "why": "You judge a game more easily when it already looks the way you mean it. If its things are hard to tell apart, you end up judging the mess and not the game.",
+      "enough": "Start a round, take your hands off the keys and look at the screen for five seconds. If the game will not wait, take a screenshot and look at that. You can point to each kind of thing: what you control, what hurts you and what you collect if your game has these, and the background. It looks like the picture that you chose, as far as the game goes by now. Two or three chosen moments each make one sound. The studio shows you a list of every shape and sound that is still temporary, and you agree the list is complete. If you have someone else, show them the screen or the screenshot and ask them to point.",
       "starter_questions": [
         "What are the different kinds of things on screen that the player must tell apart?",
         "From the moments the player must never miss, which two or three should also make a sound, even a plain beep?",
-        "For now we use plain shapes and flat colours. The real look comes in a later stage. Would that spoil the idea? If so, which one thing must look right already, and why?"
+        "Is there one thing that must look or sound right from the very beginning? Which one, and why?"
       ],
       "guides": [],
-      "often_not_needed_when": "If your game is mainly about how it looks or sounds, make that one thing for real now, such as one finished song or one finished picture, and keep everything else plain."
+      "often_not_needed_when": "If your game is mainly about how it sounds, make one song for real now, and keep every other sound plain."
     },
     {
       "id": "more-to-play",

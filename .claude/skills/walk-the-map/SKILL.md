@@ -430,7 +430,7 @@ saving", "the controls are done"), do three things and then wait:
 
 Run the command only on their plain yes. If their words fit two parts, ask which, as one
 question with the two titles, and run nothing until they name one: "We don't need sound" fits
-"Plain shapes and beeps for now, chosen with care" and "Music and sound effects".
+"A first look and a few sounds, chosen with care" and "Music and sound effects".
 
 There is one case with no say-back: your own last message asked about exactly one part, by its
 title, and they answer that question.
