@@ -207,7 +207,7 @@ def _of_game(view, asked, slug, title, state, folder):
 
     # ---- tickets
     torn = {p.split(":")[0].split("/")[-1].split(".")[0] for p in tickets["problems"] + requests["problems"]}  # nobody knows where such a one stands
-    over = _over(state)
+    over = studio_view.over(state)
 
     def aside(t):
         return t["stage"] == "blocked" and bool(t["given_up"] or {t["request_ref"], t["experiment_ref"]} & over)
@@ -285,7 +285,7 @@ def _of_game(view, asked, slug, title, state, folder):
             add("pick", [x["id"]], "Put the version that you picked into the game",
                 "The skill build with %s %s: the qa agent applies %s" % (place, x["ticket"], x["id"]))
     for r in requests["list"]:
-        if r["status"] == "draft" and not r["ready"] and free(r["id"]):
+        if r["status"] == "draft" and not r["ready"] and not r["waits_for"] and free(r["id"]):
             add("request", [r["id"]], 'Write out your wish "%s", so that you can say yes or no to it' % _short(r["ask"]),
                 "The skill refine-request with %s %s" % (place, r["id"]))
 
@@ -375,13 +375,6 @@ def _of_game(view, asked, slug, title, state, folder):
     return out
 
 
-def _over(state):
-    """The requests and experiments that nobody wants any more. A blocked ticket of theirs waits for nobody."""
-    requests, experiments = state["requests"]["list"], state["experiments"]["list"]
-    return {r["id"] for r in requests + experiments if r["status"] in ("superseded", "rejected", "abandoned")} | {
-        r["supersedes"] for r in requests if r["supersedes"] and r["status"] in ("approved", "superseded")}
-
-
 def _next(view, asked, slug, title, state, folder):
     """The item of a game that has none: nothing waits for the person, nobody is at work, and they have not said since how it goes on."""
     if any(one.split(" ")[0] == slug for one in _in_hand(view)) or any(w["game"] == slug for w in view.get("waiting", [])) \
@@ -398,7 +391,7 @@ def _next(view, asked, slug, title, state, folder):
     if told and max(told.values()) > max(since, default=""):
         return []
     wrong, rows = _wrong(state), [r for r in state["map"]["rows"] if r["stage"] == state["stage_now"]]
-    blocked, over = [t for t in state["tickets"]["list"] if t["stage"] == "blocked"], _over(state)
+    blocked, over = [t for t in state["tickets"]["list"] if t["stage"] == "blocked"], studio_view.over(state)
     blocked = [t["id"] for t in blocked if not t["given_up"] and not {t["request_ref"], t["experiment_ref"]} & over]
     left = blocked + [r["id"] for r in rows if r["state"] in (map_schema.DECIDE_LATER, *UNSETTLED)]
     how = "This holds it back: %s. Mend it. What only the person can say:" % "; ".join(_short(p, 300) for p in wrong[:3]) if wrong else \

@@ -279,6 +279,10 @@ class TestWhatItSends(PageCase):
         self.assertNotIn("comes to it by itself", opened)
         self.assertIn("comes to it by itself", answered)
 
+    def test_a_draft_that_has_to_wait_says_for_what(self):
+        code = "return [['T-0004', 'T-0005'], []].map((waits_for) => requestWords({ status: 'draft', ready: false, waits_for }, false)[2]);"
+        self.assertEqual(self.ask([self.studio(dict(state="resting"))], code), [["Draft, waits for T-0004, T-0005", "Draft, not finished"]])
+
     def test_only_what_was_said_with_a_no_is_called_so(self):
         one = {"id": "W-000001", "project": "studio", "kind": "wish", "text": "Louder", "title": "", "state": "waits", "made": RUN["at"], "answer": "", "taken": ""}
         got = self.ask([self.studio(dict(state="working"), wishes=[dict(one, about=about)]) for about in ("R-0005", "T-0007", "")], "return said(drawn('tell')).includes('With your no');")

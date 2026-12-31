@@ -300,6 +300,22 @@ class NewTests(ToolBase):
         self.assertEqual(self.new(), "R-0001")
         self.assertEqual((self.rdir / ".gdignore").read_bytes(), b"")  # so that Godot leaves the folder alone
 
+    def test_new_says_which_tickets_it_waits_for(self):
+        """Such a draft lay on the list of what comes next all the time, although nothing could be done about it yet."""
+        args = ("new", "--project-dir", str(self.game), "--ask", "a faster beam")
+        code, _, err = self.cli(*args, "--waits-for", "T-0001", "../T-0002")
+        self.assertEqual(code, 1)
+        self.assertIn("--waits-for: this game has no ticket T-0001, ../T-0002", err)
+        self.assertFalse(list(self.rdir.glob("*.json")))
+        for tid in ("T-0001", "T-0002"):
+            (self.game / "tickets").mkdir(exist_ok=True)
+            (self.game / "tickets" / (tid + ".md")).write_text("---\nid: %s\nstage: ready\n---\n" % tid, encoding="utf-8")
+        self.assertEqual(self.cli(*args, "--waits-for", "T-0001", "T-0002")[0], 0)
+        self.assertEqual(self.read("R-0001")["waits_for"], ["T-0001", "T-0002"])
+        self.assertEqual(self.cli(*args)[0], 0)
+        self.assertNotIn("waits_for", self.read("R-0002"))
+        self.assertIn("'waits_for' must be a list of ticket ids like T-0001", request_schema.validate(dict(self.read("R-0002"), waits_for="T-0001")))
+
     def test_new_cli_prints_only_the_id(self):
         rc, out, err = self.cli("new", "--project-dir", str(self.game), "--ask", "better lighting")
         self.assertEqual((rc, out, err), (0, "R-0001\n", ""))

@@ -2305,13 +2305,14 @@ function requestPanel(from, slug, id) {
     unstarted(slug).some((t) => r.tickets.includes(t)) ? goOn(slug, unstarted(slug).filter((t) => r.tickets.includes(t))) : null,
     play.length ? goOn(slug, play, "judge") : null,
     draft && !r.ready ? el("div", "undecided", part("Still missing", el("ul", "plain", missing(r).map((x) => el("li", "f", capital(x)))))) : null,
-    draft ? el("div", "undecided", byRun(() => r.ready || !byItself() ? part(r.ready ? "If something in it should change" : "Go on with it", change(slug, id)) : el("p", "", goesOn()))) : null,
+    draft ? el("div", "undecided", byRun(() => r.ready || !byItself() ? part(r.ready ? "If something in it should change" : "Go on with it", change(slug, id))
+      : el("p", "", r.waits_for.length ? "The studio goes on with it once " + r.waits_for.join(" and ") + (r.waits_for.length === 1 ? " is" : " are") + " finished." : goesOn()))) : null,
     draft ? decideRequest(slug, r, find, shown, () => { requestPanel(null, slug, id); return panel.querySelector(".panel-body"); }, onPanel) : null,
     el("div", "answer"));
 }
 /* [chip class, icon, words] for a request's status. A stopped game asks for no yes to one. */
 function requestWords(r, stopped) {
-  if (r.status === "draft") return stopped ? ["skip", "i-dots", "Not decided before the game was stopped"] : r.ready ? ["yours", "i-ring", "Draft, ready for your yes"] : ["later", "i-dots", "Draft, not finished"];
+  if (r.status === "draft") return stopped ? ["skip", "i-dots", "Not decided before the game was stopped"] : r.ready ? ["yours", "i-ring", "Draft, ready for your yes"] : ["later", "i-dots", r.waits_for.length ? "Draft, waits for " + r.waits_for.join(", ") : "Draft, not finished"];
   if (r.status === "approved") return ["done", "i-check", "Approved, became " + plural(r.tickets.length, "ticket") + ", " + r.tickets_done + " done"];
   if (r.status === "rejected") return ["skip", "i-cross", "Rejected"];
   if (r.status === "superseded") return ["skip", "i-chev", r.superseded_by ? "Replaced by " + r.superseded_by : "Replaced"];
