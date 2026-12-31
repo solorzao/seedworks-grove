@@ -1,0 +1,108 @@
+"""Hook: keeps the studio going while a conversation runs it by itself, and notes how it stands (tools/running.py).
+
+Controls: C19 (nobody decides for the person while the studio works by itself). Principles: P3 enforce, don't ask, P6 the person decides.
+Registered in .claude/settings.json for what stands below. In every conversation that does not run the studio it does nothing. It
+never breaks anything: exit 0 always. What it wants to stop it says on stdout, as JSON.
+
+- Stop: the conversation wants to rest. With a bell that waits (`python tools/whats_next.py --bell`, in the background) it may, and what it
+  leaves behind is noted for the bell. Without one nothing would ever wake it, so it is sent back to set one, MOST times in a row;
+  then the run counts as failed. When that cannot be counted, it may rest at once.
+- StopFailure: its turn ended with an error. SessionEnd: it was closed.
+- PermissionRequest: Claude Code is about to ask in its own window. Notification (permission_prompt), some seconds later: nobody
+  has answered, so the run stands still until the person looks there.
+- PreToolUse of the tools that wait for the person in the window: nobody looks there in a run, and the page is the place to ask. And of
+  those that send this conversation a message later: it would look like one that the person has typed.
+"""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+MOST = 3
+BELL = ("whats_next.py", "--bell")
+NO_WORK = (BELL, ("dashboard", "server.py"), ("godot_run.py", "play"))  # programs in the background that the studio does not wait for
+LATER = ("CronCreate", "ScheduleWakeup")
+NO_BELL = ("This conversation runs the studio, and no bell waits that would wake it. Start this in the background (run_in_background), and then "
+           "end the turn: python tools/whats_next.py --bell")
+
+
+def text(value, most=300):
+    """A value of the input as one line, "" when it is no text."""
+    value = " ".join(value.split()) if isinstance(value, str) else ""
+    return value if len(value) <= most else value[:most - 4] + " ..."
+
+
+def runs(task, words):
+    return all(word in str(task.get("command")) for word in words)
+
+
+def left():
+    """The keys of what could go on now. The bell rings for everything when nobody can say."""
+    try:
+        import studio_view
+        import whats_next
+        return [item["key"] for item in whats_next.items(studio_view.build())["now"]]
+    except Exception:
+        return []
+
+
+def stop(running, now, call, who):
+    tasks = call.get("background_tasks")
+    tasks = [t for t in tasks if isinstance(t, dict) and t.get("status") == "running"] if isinstance(tasks, list) else []
+    if any(runs(task, BELL) for task in tasks):
+        helpers = sum(not any(runs(task, words) for words in NO_WORK) for task in tasks)
+        running.note(only=who, state=running.RESTING, at=now, helpers=helpers, left=left(), nudged=0, here=False, why="")
+        return None
+    nudged = running.read().get("nudged")
+    nudged = nudged if isinstance(nudged, int) else MOST
+    if nudged >= MOST:
+        running.note(only=who, state=running.FAILED, at=now, why="It came to rest without a bell that would wake it.", nudged=0)
+        return None
+    running.note(only=who, nudged=nudged + 1)
+    return {"decision": "block", "reason": NO_BELL}
+
+
+def main():
+    import factory_common as fc
+    import running
+    call = json.loads(sys.stdin.buffer.read().decode("utf-8-sig", "replace"))  # as text, Windows would read it in its own code page
+    event, who, now = call.get("hook_event_name"), call.get("session_id"), fc._now()
+    if not isinstance(who, str) or not who:
+        return None
+    if event == "PreToolUse":
+        if not running.alone(who):
+            return None
+        why = ("BLOCKED [C19] The studio works by itself here, and nobody looks into this window. " + (
+            "A message that this conversation sends itself would look like the person's. What wakes it is the bell: python tools/whats_next.py --bell"
+            if call.get("tool_name") in LATER else
+            "What the person has to say goes onto the dashboard: python tools/question.py ask. What is not theirs to decide, decide yourself. "
+            "Go on with something else meanwhile."))
+        return {"hookSpecificOutput": {"hookEventName": event, "permissionDecision": "deny", "permissionDecisionReason": why}}
+    if not running.mine(who=who):
+        return None
+    if event == "PermissionRequest":  # also one of its agents
+        given = call.get("tool_input") if isinstance(call.get("tool_input"), dict) else {}
+        what = next(filter(None, (text(given.get(key)) for key in ("description", "command", "url", "file_path"))), "")
+        running.note(only=who, why=what or text(call.get("tool_name")))
+    elif event == "Notification" and call.get("notification_type") == "permission_prompt":
+        running.note(only=who, state=running.ASKING, at=now)
+    elif call.get("agent_id"):
+        return None
+    elif event == "Stop":
+        return stop(running, now, call, who)
+    elif event == "StopFailure":
+        said = next(filter(None, (text(call.get(key)) for key in ("last_assistant_message", "error_details", "error"))), "")
+        running.note(only=who, state=running.FAILED, at=now, why=said)
+    elif event == "SessionEnd":
+        running.note(only=who, state=running.ENDED, at=now, why="The conversation was closed.")
+    return None
+
+
+if __name__ == "__main__":
+    try:
+        said = main()
+        if said:
+            print(json.dumps(said))
+    except Exception:
+        pass
+    sys.exit(0)

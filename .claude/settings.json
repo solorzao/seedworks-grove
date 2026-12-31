@@ -28,6 +28,12 @@
           { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/shell_guard.py", "timeout": 60, "onFailure": "block" },
           { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/budget_guard.py", "timeout": 60, "onFailure": "block" }
         ]
+      },
+      {
+        "matcher": "AskUserQuestion|EnterPlanMode|ExitPlanMode|CronCreate|ScheduleWakeup",
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/keep_going.py; exit 0", "timeout": 30 }
+        ]
       }
     ],
     "PostToolUse": [
@@ -70,14 +76,39 @@
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 },
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/keep_going.py; exit 0", "timeout": 30 }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/keep_going.py; exit 0", "timeout": 30 }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/keep_going.py; exit 0", "timeout": 30 }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/keep_going.py; exit 0", "timeout": 30 }
         ]
       }
     ],
     "SessionEnd": [
       {
         "hooks": [
-          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 }
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/emit_event.py; exit 0", "timeout": 30 },
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/keep_going.py; exit 0", "timeout": 30 }
         ]
       }
     ]
@@ -112,10 +143,14 @@
       "Bash(python tools/godot_run.py *)",
       "Bash(python tools/new_game.py *)",
       "Bash(python tools/project_facts.py *)",
+      "Bash(python tools/question.py *)",
       "Bash(python tools/request.py *)",
+      "Bash(python tools/running.py *)",
       "Bash(python tools/setup_computer.py)",
       "Bash(python tools/studio_events.py *)",
       "Bash(python tools/ticket.py *)",
+      "Bash(python tools/whats_next.py *)",
+      "Bash(python tools/wish.py *)",
       "Bash(python tools/worktree.py *)",
       "Bash(python dashboard/server.py *)",
       "Bash(python -m unittest discover -s tests)",
@@ -132,10 +167,14 @@
       "PowerShell(python tools/godot_run.py *)",
       "PowerShell(python tools/new_game.py *)",
       "PowerShell(python tools/project_facts.py *)",
+      "PowerShell(python tools/question.py *)",
       "PowerShell(python tools/request.py *)",
+      "PowerShell(python tools/running.py *)",
       "PowerShell(python tools/setup_computer.py)",
       "PowerShell(python tools/studio_events.py *)",
       "PowerShell(python tools/ticket.py *)",
+      "PowerShell(python tools/whats_next.py *)",
+      "PowerShell(python tools/wish.py *)",
       "PowerShell(python tools/worktree.py *)",
       "PowerShell(python dashboard/server.py *)",
       "PowerShell(python -m unittest discover -s tests)",

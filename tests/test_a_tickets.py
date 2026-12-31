@@ -312,7 +312,8 @@ class MoveTests(ToolCase):
 
     def test_only_the_person_gives_a_ticket_up(self):
         said = "BLOCKED [C12] C12 worktree isolation (P6): Giving up T-0001 is for the person alone, and "
-        where = " A ticket is given up in the conversation or in such a terminal; the dashboard only shows it."
+        where = (" A ticket is given up in the conversation, in a terminal of the person's own, or with --answer Q-... when they have answered a "
+                 "question about it on the dashboard.")
         self.move("building")
         before = self.path.read_bytes()
         for role in fc.ACTORS:

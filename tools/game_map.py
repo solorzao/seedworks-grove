@@ -16,6 +16,9 @@ Principles: P6 humans judge what machines can't (only the person marks a part), 
   python tools/game_map.py check  --project-dir <game>
   python tools/game_map.py affected
 
+`mark`, `done` and `reopen` take --answer <Q-id>: the question about this part that the person has answered on the dashboard. A studio
+that works by itself needs it (tools/running.py), and the event names the question.
+
 The parts are the studio's, catalog/game-map.json. What this game decided about each part is
 <game>/game-map.json. A part's state is worked out each time from that file and from the
 requests and tickets labelled with the part (map_schema.rows); it is never stored.
@@ -140,12 +143,12 @@ def _builder(project_dir, what):
     return True
 
 
-def _not_the_person(project_dir, part):
+def _not_the_person(project_dir, part, answer=None):
     """True, after a C28 refusal, when this mark cannot be recorded as the person's own (P6)."""
-    why = fc.not_the_person("The mark on %s" % part)
+    why = fc.not_the_person("The mark on %s" % part, answer, ticket.slug_of(project_dir), part)
     if why:
-        _refuse(project_dir, part, "%s A part of the map is marked in the conversation or in such a terminal; the "
-                "dashboard only shows the map." % why)
+        _refuse(project_dir, part, "%s A part of the map is marked in the conversation, in a terminal of the person's "
+                "own, or with --answer Q-... when they have answered a question about it on the dashboard." % why)
     return why is not None
 
 
@@ -351,7 +354,7 @@ def brief(project_dir, gate):
 
 
 # --------------------------------------------------------------------------- mark, done, reopen
-def _change(project_dir, part, what, change):
+def _change(project_dir, part, what, change, answer=None):
     """Run one of mark, done and reopen: what the three share. Returns the exit code.
 
     In this order: the folder is a game (a folder that is no game has no roles); the builder
@@ -359,9 +362,9 @@ def _change(project_dir, part, what, change):
     and no ticket's copy, all before any file is touched; then, holding the file's lock from the
     read to the write, both maps are read, the part is found, and change(studio map, game file
     or None, the part's row, the files nobody can read) does the rest. what names the command for
-    the C3 refusal.
+    the C3 refusal, and answer the question on the dashboard in whose answer the person has said it.
     """
-    if (not _is_game_dir(project_dir) or _builder(project_dir, what) or _not_the_person(project_dir, part)
+    if (not _is_game_dir(project_dir) or _builder(project_dir, what) or _not_the_person(project_dir, part, answer)
             or _in_a_copy(project_dir)):
         return 1
     try:
@@ -430,15 +433,16 @@ def _save(project_dir, studio, game, part, entry):
     return True
 
 
-def _emit(project_dir, kind, summary, data):
+def _emit(project_dir, kind, summary, data, answer=None):
     """Log what the file now says. The file is what counts: a log that cannot be written is said and stops nothing."""
+    data = dict(data, answer=answer) if answer else data
     event = fc.emit(kind, summary, project=ticket.slug_of(project_dir), actor=fc.current_role(), data=data)
     why = fc.not_written(event)
     if why:
         sys.stderr.write("NOTE %s: this counts, but it is not in the event log: %s\n" % (data["part"], why))
 
 
-def mark(project_dir, part, choice, reason=None):
+def mark(project_dir, part, choice, reason=None, answer=None):
     """Record whether the game needs a part. Returns 0, or 1 when refused."""
     def change(studio, game, row, _unread):
         needed = CHOICES[choice]
@@ -460,13 +464,13 @@ def mark(project_dir, part, choice, reason=None):
             return 1
         word = SAID[needed]
         _emit(project_dir, "map.marked", "%s: %s%s" % (part, word, ": " + records.one_line(said) if said else ""),
-              {"part": part, "needed": needed, "reason": said})
+              {"part": part, "needed": needed, "reason": said}, answer)
         print("%s: %s" % (part, word))
         if said:  # what the shell left of the person's words
             print("reason: %s" % records.one_line(said))
         return 0
 
-    return _change(project_dir, part, "mark %s %s" % (part, choice), change)
+    return _change(project_dir, part, "mark %s %s" % (part, choice), change, answer)
 
 
 def _next_seq(game):
@@ -475,7 +479,7 @@ def _next_seq(game):
     return max(seqs + [0]) + 1
 
 
-def done(project_dir, part, stage=None):
+def done(project_dir, part, stage=None, answer=None):
     """Record the person's word that a part is done for a stage. Returns 0, or 1 when refused."""
     def change(studio, game, row, unread):
         order, own = list(map_schema.STAGES), row["stage"]
@@ -505,27 +509,27 @@ def done(project_dir, part, stage=None):
                      _entry(row, done={"stage": for_stage, "seq": _next_seq(game)})):
             return 1
         _emit(project_dir, "map.done", "%s: done for the %s stage" % (part, for_stage),
-              {"part": part, "stage": for_stage})
+              {"part": part, "stage": for_stage}, answer)
         print("%s: done for the %s stage" % (part, for_stage))
         if not row["finished"] and own != order[0]:  # first-stage parts are answered by documents
             print("note: no finished work is labelled with this part")
         return 0
 
-    return _change(project_dir, part, "done %s" % part, change)
+    return _change(project_dir, part, "done %s" % part, change, answer)
 
 
-def reopen(project_dir, part):
+def reopen(project_dir, part, answer=None):
     """Clear a part's done mark, on the person's word. Returns 0, or 1 when refused."""
     def change(studio, game, row, _unread):
         if not row["done"]:
             return _stop("%s is not marked done, so there is nothing to reopen" % part)
         if not _save(project_dir, studio, game, part, _entry(row, done=None)):
             return 1
-        _emit(project_dir, "map.reopened", "%s: reopened" % part, {"part": part})
+        _emit(project_dir, "map.reopened", "%s: reopened" % part, {"part": part}, answer)
         print("%s: reopened" % part)
         return 0
 
-    return _change(project_dir, part, "reopen %s" % part, change)
+    return _change(project_dir, part, "reopen %s" % part, change, answer)
 
 
 # --------------------------------------------------------------------------- check
@@ -641,6 +645,8 @@ def main(argv=None):
     r = sub.add_parser("reopen")
     r.add_argument("--project-dir", required=True)
     r.add_argument("part")
+    for one in (m, d, r):
+        one.add_argument("--answer", metavar="Q-ID", help="the question on the dashboard in whose answer the person has said it")
     sub.add_parser("affected")  # takes no game: it reads every game of studio.json
     a = ap.parse_args(argv)
     if a.cmd == "affected":
@@ -652,11 +658,11 @@ def main(argv=None):
     if a.cmd == "brief":
         return brief(a.project_dir, a.gate)
     if a.cmd == "mark":
-        return mark(a.project_dir, a.part, a.choice, a.reason)
+        return mark(a.project_dir, a.part, a.choice, a.reason, a.answer)
     if a.cmd == "done":
-        return done(a.project_dir, a.part, a.stage)
+        return done(a.project_dir, a.part, a.stage, a.answer)
     if a.cmd == "reopen":
-        return reopen(a.project_dir, a.part)
+        return reopen(a.project_dir, a.part, a.answer)
     return check(a.project_dir)
 
 

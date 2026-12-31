@@ -5,12 +5,15 @@
   works in a second folder of Claude Code's: no game that is made there arrives in the studio (C12).
 - With each message of the person's: what they have decided and no commit holds yet. A click on the dashboard writes a
   decision down, but it commits nothing and tells no conversation.
+- In a conversation that runs the studio by itself (tools/running.py) the first one says so: after a compaction it knows nothing of
+  that. The second one notes whether the person has typed the message themselves. And it says what a run needs from its window.
 
 Principle: P3 Enforce, don't ask. What a hook of these two events prints, Claude reads.
 Never stops a session or a message: exit 0 always.
 """
 import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -19,7 +22,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 # Decisions; characters of one that is cut; characters of all. A note at a gate can have 5,000 (dashboard/server.py), and
 # Claude Code keeps 10,000 of what such a hook prints. So the newest one comes whole, and every other one while there is room.
 SHOWN, SHORT, ROOM = 8, 400, 8600
+DO_NOT_WAIT = ("auto", "bypassPermissions", "dontAsk")  # the modes of Claude Code that ask nothing in the window
 CUT = " ... (cut here; the whole of it stands in log/events.jsonl)"
+
+
+def runs_the_studio(session):
+    import running
+    if running.mine(who=session):
+        yield ("This conversation runs the studio by itself. Before anything else read .claude/skills/run-studio/SKILL.md again. Then start "
+               "`python tools/whats_next.py --bell` in the background (run_in_background) unless one waits already, and go on with "
+               "what `python tools/whats_next.py` names.")
+
+
+def prompted(asked):
+    """What Claude Code sends by itself, such as <task-notification>, and the messages of other sessions begin with <. An empty message
+    is no word of the person's either."""
+    import running
+    prompt = asked.get("prompt") if isinstance(asked.get("prompt"), str) else ""
+    running.prompted(asked.get("session_id"), bool(prompt.strip()) and not prompt.lstrip().startswith("<"))
+    mode = asked.get("permission_mode")
+    if re.match(r"\s*/run-studio(?![\w-])", prompt) and isinstance(mode, str) and mode not in DO_NOT_WAIT:
+        yield ("Say this to the person before anything else: this window is in the mode `%s`, in which Claude Code asks here before many "
+               "commands and waits for the answer, so the studio would soon stand still. Switch it to the mode `auto` first: in a terminal with "
+               "Shift+Tab, in the app beside the box for the message." % mode)
 
 
 def facts(cwd):
@@ -67,8 +92,14 @@ if __name__ == "__main__":
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         asked = json.loads(sys.stdin.buffer.read().decode("utf-8-sig", "replace"))  # as text, Windows would read it in its own code page
-        for line in decided() if asked.get("hook_event_name") == "UserPromptSubmit" else facts(asked.get("cwd")):
-            print(line)
+        told = (prompted(asked), decided()) if asked.get("hook_event_name") == "UserPromptSubmit" else (
+            runs_the_studio(asked.get("session_id")), facts(asked.get("cwd")))
     except Exception:
-        pass
+        told = ()
+    for lines in told:  # when one of them fails, the other still speaks
+        try:
+            for line in lines:
+                print(line)
+        except Exception:
+            pass
     sys.exit(0)

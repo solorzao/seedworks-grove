@@ -31,7 +31,8 @@ import ticket  # noqa: E402
 BLOCKED_C28 = "BLOCKED [C28] C28 map contract (P6): "
 WRITERS = (("mark", "controls", "needed"), ("done", "controls"), ("reopen", "controls"))
 READERS = (("show",), ("show", "controls"), ("next",), ("brief", "--gate", "slice"))
-DASHBOARD = (" A part of the map is marked in the conversation or in such a terminal; the dashboard only shows the map.\n")
+DASHBOARD = (" A part of the map is marked in the conversation, in a terminal of the person's own, or with --answer Q-... when they have "
+             "answered a question about it on the dashboard.\n")
 UNREAD = """\
 Work may be missing here, because this cannot be read:
 - requests/R-0002.json: request must be a JSON object

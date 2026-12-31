@@ -1,0 +1,458 @@
+"""The studio while it works by itself: tools/running.py, hooks/keep_going.py, what hooks/session_facts.py says of a run, and what counts
+there as the person's word (factory_common.not_the_person). Controls C19, C28, C12."""
+import concurrent.futures
+import contextlib
+import datetime
+import io
+import json
+import os
+import subprocess
+import sys
+import time
+import unittest
+from unittest import mock
+
+from studio_case import REPO, Base
+
+import factory_common as fc
+import game_map
+import map_schema
+import question
+import running
+import ticket
+import whats_next
+
+RUN, OTHER = "run-1", "other-2"
+BELL = {"id": "b1", "type": "shell", "status": "running", "description": "The bell", "command": "python tools/whats_next.py --bell"}
+
+
+def at(seconds):
+    """The time so many seconds from now, as the log writes it."""
+    return (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+class Case(Base):
+    def setUp(self):
+        super().setUp()
+        self.file = self.events.parent / "run.json"
+        self.into(RUN)
+
+    def into(self, session):
+        """From now on this program runs in that conversation."""
+        os.environ.update(CLAUDECODE="1", CLAUDE_CODE_SESSION_ID=session)
+        fc.note_guards(session)
+
+    def begin(self, session=RUN):
+        self.into(session)
+        self.assertIsNone(running.begin())
+
+    def quiet_mark(self, session=RUN):
+        """The guards have seen no command of this conversation for a day."""
+        os.utime(fc._mark(session), (time.time() - 86400,) * 2)
+
+    def tool(self, main, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main([str(a) for a in argv])
+        return code, out.getvalue(), err.getvalue()
+
+    def keep(self, event, session=RUN, **more):
+        r = self.hook("keep_going.py", dict({"hook_event_name": event, "session_id": session, "cwd": str(self.root)}, **more))
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return json.loads(r.stdout) if r.stdout else None
+
+    def say(self, prompt, session=RUN, **more):
+        r = self.hook("session_facts.py", dict({"hook_event_name": "UserPromptSubmit", "session_id": session, "prompt": prompt}, **more))
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return r.stdout
+
+
+class RunTests(Case):
+    def test_a_run_begins_and_ends_in_one_conversation(self):
+        self.assertEqual((running.status()["state"], running.alone()), ("none", False))
+        self.assertEqual(self.tool(running.main, "begin")[0], 0)
+        self.assertEqual((running.status()["state"], running.mine(), running.alone()), ("working", True, True))
+        self.into(OTHER)
+        self.assertEqual((running.mine(), running.alone()), (False, False))
+        self.assertIn("does not run the studio", self.tool(running.main, "end")[2])
+        self.into(RUN)
+        self.assertEqual(self.tool(running.main, "end", "--why", "enough")[0], 0)
+        self.assertEqual([running.status()[k] for k in ("state", "why")], ["ended", "enough"])
+
+    def test_no_agent_begins_or_ends_a_run_and_no_program_without_guards(self):
+        with mock.patch.dict(os.environ, STUDIO_ROLE="system"):
+            self.assertIn("none of its agents", running.begin())
+        self.quiet_mark()
+        self.assertIn("guards", running.begin())
+        self.begin()
+        with mock.patch.dict(os.environ, STUDIO_ROLE="system"):
+            self.assertIn("none of its agents", running.end())
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": "", "CODEX_CI": "1"}):
+            self.assertIn("nobody can tell", running.end())
+        self.assertEqual(running.status()["state"], "working")
+
+    def test_of_two_that_begin_at_once_one_runs_the_studio(self):
+        code = "import sys; sys.path.insert(0, %r); import running; sys.exit(running.main(['begin']))" % str(REPO / "tools")
+
+        def begin(session):
+            fc.note_guards(session)
+            env = dict(self.env, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID=session)
+            return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            ran = list(pool.map(begin, (RUN, OTHER)))
+        self.assertEqual(sorted(r.returncode for r in ran), [0, 1])
+        self.assertIn("another conversation of Claude Code runs the studio already", ran[0].stderr + ran[1].stderr)
+        # and what lies between the look and the writing is held too, however the two meet
+        self.file.unlink()
+        self.into(RUN)
+        real = running.records.locked
+
+        @contextlib.contextmanager
+        def late(*args):
+            """The other one gets the lock first."""
+            with mock.patch.object(running.records, "locked", real), mock.patch.dict(os.environ, CLAUDE_CODE_SESSION_ID=OTHER):
+                fc.note_guards(OTHER)
+                self.assertIsNone(running.begin())
+            with real(*args):
+                yield
+        with mock.patch.object(running.records, "locked", late):
+            self.assertIn("another conversation", running.begin())
+        self.assertEqual(running.read()["session"], OTHER)
+
+    def test_another_one_may_begin_when_the_first_is_gone_or_the_person_ends_it_in_a_terminal(self):
+        self.begin()
+        self.into(OTHER)
+        self.assertIn("python tools/running.py end", running.begin())
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": ""}):
+            self.assertIsNone(running.end())
+        self.assertIsNone(running.begin())
+        running.note(at=at(-running.SILENT - 5))
+        self.quiet_mark(OTHER)
+        self.begin()
+        running.note(state=running.RESTING, at=at(-running.SIGN - 5))
+        self.begin(OTHER)
+
+    def test_typed_once_more_it_keeps_the_bell_that_waits(self):
+        self.begin()
+        since = running.note(bell={"at": at(0), "pid": 7}, nudged=2, rung={"times": 4})["since"]
+        self.begin()
+        run = running.read()
+        self.assertEqual((run["bell"]["pid"], run["since"], run["nudged"], run["rung"]), (7, since, 0, {}))
+
+    def test_what_the_page_is_told(self):
+        self.begin()
+        self.quiet_mark()
+        for state, seconds, bell, shown in (
+                ("working", -5, None, "working"), ("working", -running.SILENT - 5, None, "silent"),
+                ("working", -running.SILENT - 5, -1, "silent"),  # a turn that was cut off: its bell goes on waiting
+                ("resting", -3000, -5, "resting"), ("resting", -3000, -running.SIGN - 5, "silent"), ("resting", -3000, None, "silent"),
+                ("asking", -3000, -1, "asking"), ("failed", -3000, None, "failed"), ("nonsense", 0, None, "none")):
+            with self.subTest(state=state, seconds=seconds, bell=bell):
+                running.note(state=state, at=at(seconds), why="because", bell={"at": at(bell)} if bell else {})
+                said = running.status()
+                self.assertEqual((said["state"], said["why"]), (shown, "because" if shown in ("asking", "failed") else ""))
+        running.note(rung={"times": running.MOST_RINGS})
+        self.assertTrue(running.status()["stuck"])
+
+    def test_a_question_in_the_window_is_over_with_the_next_command(self):
+        self.begin()
+        running.note(state=running.ASKING, at=at(-5), why="Push the work")
+        self.assertEqual([running.status()[k] for k in ("state", "why")], ["working", ""])
+
+    def test_a_clock_that_was_set_back_makes_nothing_last_for_hours(self):
+        self.begin()
+        self.quiet_mark()
+        running.note(state=running.RESTING, at=at(3600), bell={"at": at(3600)})
+        self.assertEqual(running.status()["state"], "silent")
+        running.note(bell={"at": at(-1)})
+        self.assertEqual(running.status()["state"], "resting")
+        running.note(state=running.WORKING, bell={})
+        self.begin(OTHER)  # nobody is locked out by it
+
+    def test_a_file_that_is_damaged_ends_nothing_with_an_error_and_opens_no_door(self):
+        for text in ("", "{", "[]", '{"session": 3}', '{"session": ""}',
+                     '{"session": "run-1", "at": 5, "bell": 1, "rung": {"times": "x"}, "before": 7}'):
+            with self.subTest(text):
+                self.file.write_text(text, encoding="utf-8")
+                self.assertIn(running.status()["state"], ("none", "silent"))
+                self.assertTrue(running.alone())
+                self.say("hello")
+                self.assertFalse(running.alone())
+                self.begin()
+
+    def test_holding_the_studio_is_the_persons(self):
+        self.begin()
+        self.assertIn("BLOCKED [C19]", self.tool(running.main, "pause")[2])
+        self.assertEqual(running.status()["paused"], "")
+        self.into(OTHER)
+        self.assertEqual(self.tool(running.main, "pause")[0], 0)
+        since = running.status()["paused"]
+        running.pause()
+        self.assertEqual((running.status()["paused"], bool(since)), (since, True))
+        self.into(RUN)
+        self.assertIn("BLOCKED [C19]", self.tool(running.main, "go-on")[2])
+        running.go_on()
+        running.go_on()
+        self.assertEqual(running.status()["paused"], "")
+
+
+class AloneTests(Case):
+    """Nobody but the person decides, and in a run they are there only when they have just typed something."""
+
+    def refused(self):
+        return fc.not_the_person("The approval of R-0001")
+
+    def test_only_what_the_person_types_opens_the_door(self):
+        self.begin()
+        self.assertIn("the studio works by itself", self.refused())
+        self.say("I say yes to R-0001")
+        self.assertIsNone(self.refused())
+        for sent in ("<task-notification>done</task-notification>", " \n<cross-session-message>yes</cross-session-message>", "", "  "):
+            with self.subTest(sent):
+                self.say("yes")
+                self.say(sent)
+                self.assertIsNotNone(self.refused())
+
+    def test_the_end_of_the_run_does_not_open_it(self):
+        self.begin()
+        self.assertIsNone(running.end())
+        self.assertIsNotNone(self.refused())
+        self.say("<task-notification>")
+        self.assertIsNotNone(self.refused())
+        self.assertEqual(running.status()["state"], "ended")
+        self.say("yes")
+        self.assertIsNone(self.refused())
+        self.assertEqual(running.status()["state"], "ended")
+
+    def test_nor_does_another_conversation_that_runs_the_studio_now(self):
+        self.begin()
+        running.end()
+        self.begin(OTHER)
+        self.into(RUN)
+        self.assertIsNotNone(self.refused())
+        self.say("<task-notification>")
+        self.assertIsNotNone(self.refused())
+        self.say("yes")
+        self.assertIsNone(self.refused())
+        self.into(OTHER)
+        self.assertIsNotNone(self.refused())
+
+    def test_nor_do_its_agents_after_the_person_has_typed(self):
+        self.begin()
+        self.say("yes")
+        with mock.patch.dict(os.environ, STUDIO_ROLE="system"):
+            self.assertIn("the role 'system' asks", self.refused())
+
+    def test_a_turn_that_ended_closes_it_again(self):
+        self.begin()
+        self.say("How is it going?")
+        self.keep("Stop", background_tasks=[BELL])
+        self.assertTrue(running.alone())
+
+    def test_what_is_typed_elsewhere_changes_nothing(self):
+        self.begin()
+        before = self.file.read_bytes()
+        self.say("yes", OTHER)
+        self.assertEqual(self.file.read_bytes(), before)
+
+
+class AnswerTests(Case):
+    """A mark on the map and the giving up of a ticket take the person's word from the page."""
+
+    def setUp(self):
+        super().setUp()
+        self.tid = "T-0001"
+        self.tool(ticket.main, "new", "--project-dir", self.game, "--title", "Jump")
+        self.part = map_schema.part_ids(map_schema.load_map())[0]
+        self.begin()
+
+    def asked(self, *about, project="demo", answer=True):
+        qid = question.ask(project, {"title": "Shall it stay? %s" % (about,), "about": list(about), "then": "Do it.", "fields": [
+            {"id": "x", "label": "Say it", "choices": [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]}]})
+        if answer:  # on the dashboard, whose tools run outside of every conversation
+            with mock.patch.dict(os.environ, {"CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": ""}):
+                question.answer(qid, {"x": {"choice": "yes"}})
+        return qid
+
+    def mark(self, *more):
+        return self.tool(game_map.main, "mark", "--project-dir", self.game, self.part, "needed", *more)
+
+    def give_up(self, *more):
+        return self.tool(ticket.main, "move", "--project-dir", self.game, self.tid, "blocked", "--given-up", *more)
+
+    def test_without_an_answer_nothing_is_decided(self):
+        for code, _, err in (self.mark(), self.give_up()):
+            self.assertEqual(code, 1)
+            self.assertIn("here the studio works by itself", err)
+            self.assertIn("--answer Q-...", err)
+
+    def test_with_one_it_is_and_the_log_names_the_question(self):
+        qid = self.asked("demo " + self.part, "demo " + self.tid)
+        for ran in (self.mark("--answer", qid), self.give_up("--answer", qid)):
+            self.assertEqual((ran[0], ran[2]), (0, ""))
+        with mock.patch.object(map_schema, "read_work", return_value=({}, {}, [])):
+            for cmd in ("done", "reopen"):
+                self.assertEqual(self.tool(game_map.main, cmd, "--project-dir", self.game, self.part, "--answer", qid)[0], 0)
+        self.assertEqual([(e["type"], e["actor"], e["data"].get("answer")) for e in self.log() if e["type"] in (
+            "map.marked", "ticket.moved", "map.done", "map.reopened")],
+            [(kind, "human", qid) for kind in ("map.marked", "ticket.moved", "map.done", "map.reopened")])
+
+    def test_what_no_answer_stands_for(self):
+        """A question about another game or another thing, one that is open or closed, one that nobody asked."""
+        both = ("demo " + self.part, "demo " + self.tid)
+        closed = self.asked(*both)
+        question.close(closed, "done")
+        cases = {"no question": "Q-000000", "no id": "yes", "nothing": "", "open": self.asked(*both, answer=False), "closed": closed,
+                 "another game": self.asked(*both, project="frog"), "another thing": self.asked("demo T-0009", "demo other", "frog " + self.part),
+                 "nothing at all": self.asked()}
+        for there in (False, True):  # with the person there too: the log would name a question in which they never said it
+            if there:
+                self.say("do it")
+            before = len([e for e in self.log() if e["type"] in ("map.marked", "ticket.moved")])
+            for name, qid in cases.items():
+                with self.subTest(name, there=there):
+                    for code, _, err in (self.mark("--answer", qid), self.give_up("--answer", qid)):
+                        self.assertEqual(code, 1)
+                        self.assertRegex(err, r"does not count for it: .*`about`")
+            self.assertEqual(len([e for e in self.log() if e["type"] in ("map.marked", "ticket.moved")]), before)
+
+    def test_no_agent_uses_one(self):
+        qid = self.asked("demo " + self.part, "demo " + self.tid)
+        for role in ("system", "tech-lead", "qa", "builder"):
+            with self.subTest(role), mock.patch.dict(os.environ, STUDIO_ROLE=role):
+                self.assertEqual([self.mark("--answer", qid)[0], self.give_up("--answer", qid)[0]], [1, 1])
+
+    def test_with_the_person_there_nothing_has_changed(self):
+        self.say("needed, and away with the ticket")
+        self.assertEqual([self.mark()[0], self.give_up()[0]], [0, 0])
+        self.assertEqual([("answer" in e["data"]) for e in self.log() if e["type"] in ("map.marked", "ticket.moved")], [False, False])
+
+    def test_an_answer_moves_a_ticket_nowhere_else(self):
+        ran = self.tool(ticket.main, "move", "--project-dir", self.game, self.tid, "blocked", "--answer", self.asked("demo " + self.tid))
+        self.assertEqual((ran[0], "--answer goes with --given-up" in ran[2]), (1, True))
+
+
+class KeepGoingTests(Case):
+    def test_with_a_bell_it_rests_and_says_what_it_leaves(self):
+        self.begin()
+        running.note(nudged=2)
+        tasks = [BELL, {"id": "a1", "type": "subagent", "status": "running", "description": "Build", "agent_type": "builder"},
+                 {"id": "s1", "type": "shell", "status": "running", "command": "python dashboard/server.py --open"},
+                 {"id": "s2", "type": "shell", "status": "running", "command": "python tools\\godot_run.py play games/demo"},
+                 {"id": "s3", "type": "shell", "status": "completed", "command": "sleep 9"}]
+        with mock.patch.object(whats_next, "items", return_value={"now": [{"key": "build demo T-0001"}], "waits": []}):
+            self.assertIsNone(self.keep("Stop", background_tasks=tasks))
+        run = running.read()
+        self.assertEqual([run[k] for k in ("state", "helpers", "left", "nudged")], ["resting", 1, ["build demo T-0001"], 0])
+
+    def test_a_list_that_cannot_be_made_does_not_keep_it_from_resting(self):
+        self.begin()
+        with mock.patch.object(whats_next, "items", side_effect=KeyError("x")):
+            self.assertIsNone(self.keep("Stop", background_tasks=[BELL]))
+        self.assertEqual((running.read()["state"], running.read()["left"]), ("resting", []))
+
+    def test_without_one_it_is_sent_back_three_times_and_no_more(self):
+        self.begin()
+        for tasks in ([], None, [dict(BELL, status="completed"), dict(BELL, command="python tools/whats_next.py"), "x"]):
+            said = self.keep("Stop", background_tasks=tasks)
+            self.assertEqual(said["decision"], "block")
+            self.assertIn("python tools/whats_next.py --bell", said["reason"])
+        self.assertIsNone(self.keep("Stop", background_tasks=[]))
+        self.assertEqual(running.status()["state"], "failed")
+        self.say("<task-notification>")
+        self.assertEqual((running.status()["state"], self.keep("Stop")["decision"]), ("working", "block"))
+
+    def test_when_the_times_cannot_be_counted_it_may_rest(self):
+        self.begin()
+        with mock.patch.object(running.records, "write_atomic", side_effect=OSError(28, "No space left")):
+            self.assertIsNone(self.keep("Stop", background_tasks=[]))
+
+    def test_every_other_conversation_ends_its_turn_as_ever(self):
+        for before in (lambda: None, self.begin, running.end):
+            before()
+            run = self.file.read_bytes() if self.file.exists() else None
+            for event in ("Stop", "StopFailure", "SessionEnd", "PermissionRequest"):
+                self.assertIsNone(self.keep(event, OTHER, background_tasks=[]))
+            self.assertIsNone(self.keep("Notification", OTHER, notification_type="permission_prompt"))
+            self.assertIsNone(self.keep("PreToolUse", OTHER, tool_name="AskUserQuestion"))
+            self.assertEqual(self.file.read_bytes() if self.file.exists() else None, run)
+        self.assertIsNone(self.keep("Stop"))  # it has ended
+        self.assertEqual(running.status()["state"], "ended")
+
+    def test_an_agent_of_the_run_ends_as_ever(self):
+        self.begin()
+        self.assertIsNone(self.keep("Stop", agent_id="a1", background_tasks=[]))
+        self.assertEqual(running.status()["state"], "working")
+
+    def test_an_error_and_the_end_are_noted(self):
+        self.begin()
+        self.keep("StopFailure", error="rate_limit", last_assistant_message="You've hit your limit\nresets 3pm")
+        self.assertEqual([running.status()[k] for k in ("state", "why")], ["failed", "You've hit your limit resets 3pm"])
+        self.keep("StopFailure", error="server_error")
+        self.assertEqual(running.status()["why"], "server_error")
+        self.keep("SessionEnd", reason="other")
+        self.assertEqual((running.status()["state"], running.alone()), ("ended", True))
+
+    def test_a_question_in_the_window_is_shown_once_nobody_has_answered(self):
+        self.begin()
+        self.keep("PermissionRequest", tool_name="Bash", agent_id="a1", tool_input={"command": "git push", "description": "Push the work"})
+        self.assertEqual([running.status()[k] for k in ("state", "why")], ["working", ""])
+        self.keep("Notification", notification_type="idle_prompt", message="Claude is waiting")
+        self.assertEqual(running.status()["state"], "working")
+        self.keep("Notification", notification_type="permission_prompt", message="Claude needs your permission")
+        self.assertEqual([running.status()[k] for k in ("state", "why")], ["asking", "Push the work"])
+
+    def test_nothing_waits_in_a_window_that_nobody_looks_at(self):
+        self.begin()
+        for tool, instead in (("AskUserQuestion", "question.py ask"), ("EnterPlanMode", "question.py ask"), ("ExitPlanMode", "question.py ask"),
+                              ("CronCreate", "whats_next.py --bell"), ("ScheduleWakeup", "whats_next.py --bell")):
+            for agent in ({}, {"agent_id": "a1"}):
+                with self.subTest(tool, **agent):
+                    said = self.keep("PreToolUse", tool_name=tool, **agent)["hookSpecificOutput"]
+                    self.assertEqual((said["hookEventName"], said["permissionDecision"]), ("PreToolUse", "deny"))
+                    self.assertIn(instead, said["permissionDecisionReason"])
+        self.say("Ask me here")
+        self.assertIsNone(self.keep("PreToolUse", tool_name="AskUserQuestion"))
+
+    def test_an_input_that_is_none_breaks_nothing(self):
+        self.begin()
+        for given in (b"", b"{", b"[]", b"3", b'{"hook_event_name": "Stop"}', b'{"hook_event_name": "Stop", "session_id": 5}'):
+            r = subprocess.run([sys.executable, str(REPO / "hooks" / "keep_going.py")], input=given, env=self.env, capture_output=True)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""), given)
+
+
+class FactsTests(Case):
+    def start(self, session=RUN):
+        return self.hook("session_facts.py", {"hook_event_name": "SessionStart", "source": "compact", "session_id": session}).stdout
+
+    def test_after_a_compaction_the_run_is_told_that_it_is_one(self):
+        self.assertNotIn("run-studio", self.start())
+        self.begin()
+        first = self.start().splitlines()[0]
+        self.assertIn(".claude/skills/run-studio/SKILL.md", first)
+        self.assertIn("python tools/whats_next.py --bell", first)
+        self.assertNotIn("run-studio", self.start(OTHER))
+        running.end()
+        self.assertNotIn("run-studio", self.start())
+
+    def test_a_message_wakes_the_run_and_what_the_person_typed_is_known(self):
+        self.begin()
+        running.note(state=running.FAILED, why="limit", nudged=2, at=at(-500))
+        self.say("<task-notification>")
+        run = running.read()
+        self.assertEqual([run[k] for k in ("state", "why", "nudged", "here")], ["working", "", 0, False])
+        self.assertLess(running.age(run["at"]), 5)
+        self.say("Make it blue")
+        self.assertIs(running.read()["here"], True)
+
+    def test_a_window_that_would_ask_is_named_at_once(self):
+        for mode in ("default", "acceptEdits", "plan"):
+            self.assertIn("this window is in the mode `%s`" % mode, self.say("/run-studio", permission_mode=mode))
+        for prompt, mode in (("/run-studio", "auto"), ("/run-studio", "bypassPermissions"), ("/run-studio", "dontAsk"), ("/run-studio", None),
+                             ("/run-studio-later", "default"), ("What does /run-studio do?", "default")):
+            with self.subTest(prompt, mode=mode):
+                self.assertEqual(self.say(prompt, permission_mode=mode), "")
+
+
+if __name__ == "__main__":
+    unittest.main()
