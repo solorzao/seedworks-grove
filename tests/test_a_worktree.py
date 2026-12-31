@@ -2662,6 +2662,8 @@ class ChecksOfTheYesTests(Repos):
         """Also for a file in docs/ that is no text: Godot's build takes every .cs that it finds."""
         for files in ({"Assets/Sim/More.cs": "x\n"}, {"tests/more.json": "{}\n"}, {"docs/More.cs": "x\n"}, {"docs/con.md": "x\n"},
                       {"game.json": '{"slug": "pong", "title": "x"}'}):
+            if os.name == "nt" and "docs/con.md" in files:
+                continue  # nobody can make such a file there, and git cannot take one
             with self.subTest(files):
                 self.saved()
                 self.yes("verify", "T-0001", role="qa")
