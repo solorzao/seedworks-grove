@@ -80,13 +80,13 @@ Everything that was planned is built. The first person has begun a game with it 
 **Here:** a small Pong that runs in Godot 4.8.0 and is the start of every new game; the checks; the guards
 that keep the agents to the rules; tickets, six agents and the four gates, at which you decide whether a
 game goes on; requests, experiments and the map of what a game needs; the dashboard; and `/run-studio`, which goes through all of
-that by itself. That is new, and nobody has made a game with it yet.
+that by itself. That is new.
 
 **Tried:** a frog that crosses a river on logs, from the idea to the second gate, with a wish, an experiment and a
 bug on the way. Then two nights of building with nobody there, on a computer set up like the one in the cloud, and
-the morning after at home. That was done with the commands, one by one. With `/run-studio` another frog was begun: three quarters of
-an hour after the idea it hopped over its river, and the rest was still being built. Claude took the person's place in all that, so
-nobody knows yet whether it is any fun. Nobody has come to the second gate with `/run-studio` yet, or left it on for a whole night.
+the morning after at home. That was done with the commands, one by one. With `/run-studio` another frog came from the idea through the
+second gate in an hour and three quarters. The page was the only place to answer, and it asked eight times, the two gates among
+them. Claude took the person's place in all that, so nobody knows yet whether it is any fun. Nobody has left it on for a whole night yet.
 
 **Not here yet:** a finished program to give to somebody else: today you play a game from this folder. The studio was
 built on Linux. After a change GitHub runs its tests and the checks of Pong on Windows, on a Mac and on Linux, and has
