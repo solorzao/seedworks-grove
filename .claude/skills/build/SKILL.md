@@ -20,7 +20,7 @@ When an agent could write no file at all, and no line with `BLOCKED` says why: t
 
 ## When the person is away
 They have said so, for instance that they sleep. Until the report nobody answers you, so ask nothing and wait for nothing.
-- In a run (`/run-studio`) this holds always. What only they can decide goes onto the page at once: see "Instead of asking" there. No report: the page shows it.
+- In a run (`/run-studio`) this holds always. What only they can decide goes onto the page at once: see "Instead of asking" there. There is no report: the page shows what was built, and what it cannot show, such as a change that you have put aside, goes into a question.
 - In the cloud begin with `python tools/carry.py fetch`, for they may have decided something at home since this session was opened, and end every ticket, landed or blocked, with `python tools/carry.py push`. For that, and to install what is missing, their word beforehand is the yes. Without it push nothing, and say so in the report. When something could not go to its place on GitHub, it lies there beside it: go on, and put it into the report.
 - Go on until no ticket is left that can go on without them: when `ready` is empty, with those in `backlog`.
 - What only they can decide costs one ticket and not the night, and so does a tool that refuses a second time. Move the ticket to `blocked` and commit it as after the third no ("At a no"), with the question and what you suggest, in words that they understand in the morning without this conversation. Then take the next one that does not need this one.

@@ -60,7 +60,7 @@ What the person wrote with their wish: "a frog that crosses a road, my kid shoul
  ],
  "show": ["docs/spec.md", "tickets/T-0001.md", "tickets/T-0002.md", "tickets/T-0003.md"],
  "about": ["frog plan", "frog T-0001", "frog T-0002", "frog T-0003"],
- "then": "The game is games/frog. On plan=yes: close this one and commit log/events.jsonl. The three tickets go through the tech-lead agent to ready then, and are built. Words beside a yes: the tech-lead agent puts them into the spec and the tickets first, when they change nothing else. On plan=change: the tech-lead agent changes docs/spec.md and the tickets by their words. Commit that, ask this question again with what is new in the text, and only then close this one, for a closed answer counts as the yes."
+ "then": "The game is games/frog. On plan=yes: close this one and commit log/events.jsonl. The three tickets go through the tech-lead agent to ready then, and are built. Words beside a yes: the tech-lead agent puts them into the spec and the tickets first, when they change nothing else. On plan=change: the tech-lead agent changes docs/spec.md and the tickets by their words. Commit that and close this one. whats_next.py names the plan again then: ask anew, with what is new in the text. Nothing is built before a yes."
 }
 ```
 

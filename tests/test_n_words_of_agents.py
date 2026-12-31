@@ -1046,14 +1046,37 @@ class RunTests(Words):
 
     def test_an_answer_is_used_before_its_question_is_closed(self):
         """`--answer` and `write` take only a question that is not closed yet."""
-        said = self.RUN.split("**answered**: ")[1].split("\n**")[0]
+        said = self.item("answered")
         at = [said.index(piece) for piece in ("question.py show", "question.py write", "--answer <Q-id>", "question.py close")]
         self.assertEqual(at, sorted(at))
         for example in self.examples:
             then = example["then"].lower()
             for used in ("question.py write", "--answer <q-id>"):
                 self.assertTrue(used not in then or then.rindex(used) < then.rindex("close th"), example["title"])
-        self.assertIn("only then close this one", self.plan["then"], "a closed answer counts as the yes to the plan")
+
+    def item(self, kind):
+        return self.RUN.split("\n**%s**: " % kind)[1].split("\n**")[0].split("\n## ")[0]
+
+    def test_only_one_choice_is_the_yes_to_a_plan(self):
+        """The tools tell the yes by it (tools/whats_next.py). Any other answer, closed or not, lets nobody build."""
+        self.assertEqual([(f["id"], [c["id"] for c in f["choices"]]) for f in self.plan["fields"]], [("plan", ["yes", "change"])])
+        self.assertIn("only the choice `yes` of its field `plan`", self.item("plan"))
+        self.assertNotIn("counts as the yes", self.RUN + self.plan["then"])
+
+    def test_what_the_person_gives_up_in_an_answer_names_that_answer(self):
+        """In a run the tools refuse it without: the draft would stay, and the list would name it again after every answer."""
+        for command in ("request.py reject", "experiment.py abandon"):
+            line = next(span for span in code(self.item("answered")) if command in span)
+            self.assertTrue(line.endswith("--answer <Q-id>"), line)
+        for kind in ("request", "experiment"):
+            self.assertRegex(self.item(kind), r"a question about it, .*giv(e|ing) it up")
+
+    def test_nothing_that_the_person_has_said_is_dropped_on_the_way(self):
+        """What takes an item off the list comes last, for after a compaction the list is all that is left of it."""
+        for kind, said in (("bug", "step 2 last"), ("sent-back", "Open all of them before you write one out"), ("concept", "`python tools/wish.py list --all`"),
+                           ("answered", "What they say beyond the question is lost unless you put it somewhere now")):
+            self.assertIn(said, self.item(kind), kind)
+        self.assertIn("such as a change that you have put aside, goes into a question", TEXTS["/build"], "there is no report in a run")
 
     def test_the_example_questions_can_be_asked_as_they_stand(self):
         import question
