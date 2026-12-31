@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from test_m_studio_view import ViewBase
+import factory_common as fc
 import map_schema
 import question
 import running
@@ -196,6 +197,22 @@ class TicketTests(NextBase):
         self.assertEqual(self.now()[:2], ["blocked demo T-0001", "blocked demo T-0002"])
         self.ask("demo T-0001")
         self.assertEqual(self.now()[:1], ["blocked demo T-0002"])
+
+    def test_a_blocked_ticket_that_the_person_leaves_as_it_is_is_not_asked_about_again_at_once(self):
+        def move(tid, stage):
+            self.ticket(tid, stage)
+            self.emit("ticket.moved", ticket=tid, data={"to": stage})
+        named = lambda: "blocked demo T-0001" in self.now()
+        move("T-0001", "blocked")
+        self.assertTrue(named())
+        self.settle("demo T-0001")
+        self.assertFalse(named())
+        move("T-0002", "done")  # something new is in the game
+        self.assertTrue(named())
+        self.settle("demo T-0001")
+        move("T-0001", "building")
+        move("T-0001", "blocked")  # for another reason, it may be
+        self.assertTrue(named())
 
     def test_a_ticket_that_the_person_gave_up_or_that_went_with_its_request_is_not_asked_about(self):
         self.ticket("T-0001", "blocked", given_up=True)
@@ -737,6 +754,13 @@ class OutputTests(RunBase):
     def test_a_damaged_file_that_holds_a_game_back_is_told(self):
         (self.game / "requests" / "R-0001.json").write_text("{", encoding="utf-8")
         self.assertRegex(self.main(), r"mend it first \(demo\): R-0001")
+
+    def test_a_game_whose_folder_is_gone_and_a_broken_studio_json_are_told(self):
+        """Neither is on the list, and without a word the studio would rest for good."""
+        shutil.rmtree(self.game)
+        self.assertIn("mend it first: demo: ", self.main())
+        (fc.studio_root() / "studio.json").write_text("{ half", encoding="utf-8")
+        self.assertIn("mend it first: studio.json is missing or cannot be read", self.main())
 
     def test_a_question_about_no_game_waits_too(self):
         os.environ.pop("CLAUDE_CODE_SESSION_ID")

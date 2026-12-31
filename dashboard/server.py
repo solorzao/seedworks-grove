@@ -459,7 +459,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- POST
     def do_POST(self):
-        if not self._local_ok():
+        if not self._local_ok() or not self._for_us():  # a browser can be set to leave its Origin out
             self._drain_body()
             return self._json(403, {"error": "forbidden origin"})
         route = {"/api/gate": self._gate, "/api/request": self._request, "/api/experiment": self._experiment, "/api/answer": self._answer,

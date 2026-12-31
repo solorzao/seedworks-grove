@@ -79,7 +79,7 @@ Kinds in `now`, in this order:
 | `try` | E-... | an experiment has its yes and has not run |
 | `build` | T-... | tickets in ready |
 | `sort` | T-... | tickets in the backlog, for the tech lead |
-| `blocked` | T-... | blocked tickets that nobody gave up or put aside: the person has to be asked |
+| `blocked` | T-... | blocked tickets that nobody gave up or put aside: the person has to be asked. After an answer that leaves one as it is, again only when something new is in the game |
 | `request` | R-... | drafts of requests that are not ready to be shown |
 | `experiment` | E-... | drafts of experiments whose plan is not ready to be shown |
 | `concept` | `concept` | the first stage is not approved, and one of its parts is not settled |

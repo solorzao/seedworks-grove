@@ -13,8 +13,9 @@ An item: {"key", "kind", "project", "title", "ids", "text", "how"}
   how      what the conversation does about it, for the reader of this tool's output
 
 What a question on the dashboard is about (tools/question.py, `about`) is not named until that question is closed. A part whose
-work is finished and a ticket to be played are not named again after the person's answer until something new is in the game, and the
-parts that nobody has decided about only once in a stage: else the same question would come back the moment it is answered.
+work is finished, a ticket to be played and a blocked one are not named again after the person's answer until something new is in the
+game (a blocked one also when it is blocked anew), and the parts that nobody has decided about only once in a stage: else the same
+question would come back the moment it is answered.
 The yes to the plan of a game is the choice "yes" of the field "plan" in the last answer about "<game> plan", and nothing else.
 A game of which nothing is named, nothing waits and nobody is at work gets the item `next`, so that no game is forgotten: once after
 each answer or decision of the person's about it, and after each thing that is new in it.
@@ -202,7 +203,16 @@ def _of_game(view, asked, slug, title, state, folder):
         if "tech-lead" not in roles:
             add_tickets("sort", [t for t in work if t["stage"] == "backlog"], "Get %s ready to be built",
                         "The tech-lead agent goes through %(ids)s of %(place)s. None stays in the backlog: ready, or blocked with what is in the way")
+    fresh = newest("ticket." + "done", "experiment.applied")
+
+    def new_since(i):
+        """Is there something new in the game since the person has answered about this?"""
+        return said(i) <= fresh
+
+    blocked = {n["id"]: n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] == "ticket." + "blocked"}
     for t in can:
+        if said(t["id"]) > blocked.get(t["id"], "~") and not new_since(t["id"]):  # they were asked, and it is to stay as it is
+            continue
         if t["stage"] == "blocked" and not aside(t) and not unread(t["request_ref"], requests) and not unread(t["experiment_ref"], experiments):
             add("blocked", [t["id"]], "Ask you about %s, which cannot go on" % _named([t]),
                 'git log -1 --grep "^%s: %s is blocked" says why. Then %s' % (slug, t["id"], _ask(slug, [t["id"]])))
@@ -239,12 +249,6 @@ def _of_game(view, asked, slug, title, state, folder):
                 "The skill refine-request with %s %s" % (place, r["id"]))
 
     # ---- what the person plays
-    fresh = newest("ticket." + "done", "experiment.applied")
-
-    def new_since(i):
-        """Is there something new in the game since the person has answered about this?"""
-        return said(i) <= fresh
-
     to_play = [t for t in can if planned and t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and new_since(t["id"])
                and _built(t, tickets["list"], requests["list"], torn, aside)]
     add_tickets("play", to_play, "Ask you to play %s", _ask(slug, [t["id"] for t in to_play]) + ' and "play": "game"')
@@ -383,6 +387,9 @@ def tell(found, view=None, most=10):
     for slug, state in (view or {}).get("game", {}).items():  # it holds back a stage, or a ticket, and nobody else says so
         wrong = [] if state.get("stopped") else _wrong(state)
         lines += ["This holds the game back, so mend it first (%s): %s" % (slug, _short(p, 300)) for p in wrong[:3]]
+    lost = [p for p in (view or {}).get("studio", {}).get("problems", []) if p.startswith("studio.json")]
+    lost += ["%s: %s" % (g["slug"], g["problem"]) for g in (view or {}).get("games", []) if g["problem"]]
+    lines += ["Nothing of this is on the list, so mend it first: %s" % _short(p, 300) for p in lost[:3]]
     busy = ["%s (%s)" % (a["role"], " ".join(filter(None, (a["project"], a["ticket"])))) for a in (view or {}).get("working", []) if not a["quiet"]]
     lines += ["At work now: %s" % "; ".join(busy)] if busy else []
     lines += ["Waits for the person:"] if found["waits"] else []
