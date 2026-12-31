@@ -100,6 +100,7 @@ ONE_TICKET = ("builder", "qa", "reviewer")  # an agent in such a role keeps one 
 TWICE = ("C7", "C8", "C9")  # what a landing leaves out when it has passed on the same files at the yes
 READ_BY_THEM = ("tools", "catalog", "studio.json")  # of the studio's own files
 CHECKS_WAIT = 300  # seconds for another command that runs the checks of the same ticket
+REMOVE_WAIT = 60  # and so many when the copy is to be taken away
 ROUNDS = 3  # how often a landing begins again because the main branch has moved
 BESIDE = (".uid", ".import")  # what Godot writes beside a script and beside a picture, whoever made that
 # What judges a ticket and what every agent and every new game begins with; and of a game what it is tested by and made of.
@@ -2083,9 +2084,9 @@ def _saving(place, tid):
     return one_at_a_time(place, "studio-saving", 60, "the yes to %s was not recorded: another command is saving." % tid)
 
 
-def checks_of(place, tid, otherwise):
-    """Only one command at a time runs the checks of this ticket, for they lie in its copy, and a landing takes that away."""
-    return one_at_a_time(place, "studio-checks-" + copy_for(place, tid).folder.name, CHECKS_WAIT,
+def checks_of(place, tid, otherwise, wait=None):
+    """Only one command at a time runs the checks of this ticket, for they lie in its copy, and a landing or `remove` takes that away."""
+    return one_at_a_time(place, "studio-checks-" + copy_for(place, tid).folder.name, wait or CHECKS_WAIT,
                          "%s: another command is checking this ticket. Run this again when it has ended." % otherwise)
 
 
@@ -2297,8 +2298,12 @@ def passed_before(place, copy, commit, yes):
     found = data.get("checks") if data.get("godot") is True else None
     if not isinstance(found, dict) or not all(isinstance(found.get(one), str) for one in TWICE) or data.get("checked_with") != checked_with(copy):
         return {}
-    for change in between(place.top, data["commit"], commit):  # .gitattributes: with which line ends git writes the files
-        if change.path == ".gitattributes" or change.path.startswith(place.prefix) and not _NOT_READ.fullmatch(in_game(place, change.path)):
+    for change in between(place.top, data["commit"], commit):
+        if change.path.startswith(place.prefix):
+            if not _NOT_READ.fullmatch(in_game(place, change.path)):
+                return {}
+        # Right in a folder above the game: there git takes .gitattributes, for the line ends, and dotnet NuGet.config and global.json
+        elif place.prefix.startswith(change.path[:change.path.rfind("/") + 1]) and not change.path.endswith(".md"):
             return {}
     if checks.names_not_for_windows(copy.game):  # C7 looks at the name of each file, in docs/ too
         return {}
@@ -2351,6 +2356,9 @@ def check(place, copy, commit, godot, otherwise, red, before=None):
             index.unlink()
     text = ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n").strip()
     print(text, flush=True)
+    if text.split("\n")[-1].startswith("RESULT: INCOMPLETE"):  # nothing is red, so to send the ticket back would lead in a circle
+        raise Stop("%s: not every check ran, and the lines above say what this computer lacks. No builder can mend that. Leave the ticket in its "
+                   "stage, and put these lines into your answer." % otherwise)
     if ran.returncode != 0 or text.split("\n")[-1] != "RESULT: PASS":
         raise Stop(otherwise + red)
     return dict(before or {}, **{m[1]: m[2].strip() for m in re.finditer(r"^(C\d+)\s.*?\sPASS\s+(.*)$", text, re.M)})
@@ -2604,7 +2612,7 @@ def remove(place, tid, force=False):
     copy, busy = copy_for(place, tid), "the copy of %s is still there: another command is making or removing one." % tid
     with contextlib.suppress(Stop):  # the person has decided already, and Claude Code asks in its window before each --force
         force = force or ticket_tool.given_up(read_ticket(place, tid)[0])
-    with one_at_a_time(place, "studio-copies", 60, busy):
+    with checks_of(place, tid, "the copy of %s is still there" % tid, REMOVE_WAIT), one_at_a_time(place, "studio-copies", 60, busy):
         if not (copy.folder.is_dir() or copy.folder in known_folders(place) or commit_of(place.top, "refs/heads/" + copy.branch)):
             raise Stop("%s has no copy." % tid)
         own = _take_away(place, copy, force)
