@@ -17,9 +17,9 @@ import godot_run  # noqa: E402
 
 NAME = "claude-opus-4-6"
 # What a program needs of its computer. Nothing else gets to Claude Code: a session that starts these tests has an account in its environment
-FROM_HERE = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "TMPDIR", "TEMP", "TMP", "USERPROFILE", "USERNAME", "HOMEDRIVE", "HOMEPATH", "APPDATA",
-             "LOCALAPPDATA", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
-             "PROGRAMDATA", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "OS",
+FROM_HERE = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "TMPDIR", "TEMP", "TMP", "USERPROFILE", "USERNAME", "HOMEDRIVE", "HOMEPATH",
+             "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "PROGRAMFILES", "PROGRAMFILES(X86)",
+             "PROGRAMW6432", "PROGRAMDATA", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "OS",
              "LD_LIBRARY_PATH")
 QUIET = {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
          "DISABLE_BUG_COMMAND": "1", "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL": "1", "CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL": "1"}
@@ -140,8 +140,8 @@ class Model:
             self.lock.notify_all()
         if not messages:
             counts = "count_tokens" in handler.path
-            said = json.dumps({"input_tokens": 100} if counts else {"type": "error", "error": {"type": "not_found_error", "message": "not here"}}).encode()
-            return self.send(handler, 200 if counts else 404, "application/json", said)
+            said = {"input_tokens": 100} if counts else {"type": "error", "error": {"type": "not_found_error", "message": "not here"}}
+            return self.send(handler, 200 if counts else 404, "application/json", json.dumps(said).encode())
         asked.answer = asked.answer() if callable(asked.answer) else asked.answer
         blocks = [dict(block, id="toolu_%04d%04d" % (number, i), name=next((n for n in block["name"].split("|") if n in asked.tools), block["name"]))
                   if block["type"] == "tool_use" else block for i, block in enumerate(asked.answer)]
@@ -153,11 +153,12 @@ class Model:
         lines = [{"type": "message_start", "message": message}]
         for i, block in enumerate(blocks):
             tool = block["type"] == "tool_use"
+            whole = {"type": "input_json_delta", "partial_json": json.dumps(block["input"])} if tool else dict(block, type="text_delta")
             lines += [{"type": "content_block_start", "index": i, "content_block": dict(block, input={}) if tool else say("")},
-                      {"type": "content_block_delta", "index": i, "delta": {"type": "input_json_delta", "partial_json": json.dumps(block["input"])} if tool
-                       else {"type": "text_delta", "text": block["text"]}},
+                      {"type": "content_block_delta", "index": i, "delta": whole},
                       {"type": "content_block_stop", "index": i}]
-        lines += [{"type": "message_delta", "delta": {"stop_reason": why, "stop_sequence": None}, "usage": {"output_tokens": 10}}, {"type": "message_stop"}]
+        lines += [{"type": "message_delta", "delta": {"stop_reason": why, "stop_sequence": None}, "usage": {"output_tokens": 10}},
+                  {"type": "message_stop"}]
         self.send(handler, 200, "text/event-stream", "".join("event: %s\ndata: %s\n\n" % (line["type"], json.dumps(line)) for line in lines).encode())
 
     @staticmethod
@@ -178,7 +179,8 @@ class Model:
             asked = list(self.asked)
         lines = []
         for i, one in enumerate(asked, 1):
-            lines.append("%d. %s %s, model %s, %d tools" % (i, time.strftime("%H:%M:%S", time.gmtime(one.at)), one.path, one.body.get("model"), len(one.tools)))
+            at = time.strftime("%H:%M:%S", time.gmtime(one.at))
+            lines.append("%d. %s %s, model %s, %d tools" % (i, at, one.path, one.body.get("model"), len(one.tools)))
             for part in one.new:  # of what it tells every conversation, only what our hooks have said is of interest
                 text = words(part)
                 own = part.get("type") != "tool_result" and text.startswith("<system-reminder>") and "hook" not in text[:80]
@@ -216,8 +218,8 @@ class Claude:
         (settings / ".claude.json").write_text(json.dumps({"hasCompletedOnboarding": True, "projects": {
             name: {"hasTrustDialogAccepted": True} for name in (str(studio), studio.as_posix())}}), encoding="utf-8")
         # Whatever wants to leave this computer all the same comes to the pretended model too, and gets a no
-        self.env = environment(CLAUDE_CONFIG_DIR=str(settings), ANTHROPIC_BASE_URL=model.url, ANTHROPIC_API_KEY="sk-ant-made-up", HTTPS_PROXY=model.url,
-                               HTTP_PROXY=model.url, NO_PROXY="127.0.0.1,localhost", CLAUDE_CODE_ENTRYPOINT="claude-desktop",
+        self.env = environment(CLAUDE_CONFIG_DIR=str(settings), ANTHROPIC_BASE_URL=model.url, ANTHROPIC_API_KEY="sk-ant-made-up",
+                               HTTPS_PROXY=model.url, HTTP_PROXY=model.url, NO_PROXY="127.0.0.1,localhost", CLAUDE_CODE_ENTRYPOINT="claude-desktop",
                                CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS="0", BROWSER="true", PYTHONDONTWRITEBYTECODE="1", **QUIET)
         self.lines, self.came = [], threading.Condition()
         self.errors = open(folder / "claude-errors.txt", "w+b")
@@ -292,4 +294,5 @@ class Claude:
         self.errors.seek(0)
         with self.came:
             lines = list(self.lines)
-        return "%s\n--- on its other output:\n%s" % ("\n".join(cut(line, 900) for line in lines), cut(self.errors.read().decode("utf-8", "replace"), 6000))
+        errors = cut(self.errors.read().decode("utf-8", "replace"), 6000)
+        return "\n".join([*(cut(line, 900) for line in lines), "--- on its other output:", errors])

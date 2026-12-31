@@ -1,4 +1,4 @@
-"""What the studio that works by itself expects of Claude Code, tried with the real program on this computer and a pretended model (pretended_model.py).
+"""What the studio that works by itself expects of Claude Code, tried with the real program and a pretended model (pretended_model.py).
 
 Controls: C16, C19. Everything else about the hooks is tested by starting them the way we believe that Claude Code does it. Here it does it itself.
 Without a `claude` on this computer that is new enough these tests are left out. Started by hand they are red then: python tests/test_r_real_claude.py
@@ -104,6 +104,9 @@ class RealClaudeTests(unittest.TestCase):
         except (OSError, ValueError):
             return None
 
+    def now(self):
+        return self.view() or self.red("an answer of the page")
+
     def stop_the_bell(self):
         """It ends by itself when Claude Code is gone. Nothing may stay behind when it does not."""
         pid, ends = (self.run_file().get("bell") or {}).get("pid"), time.monotonic() + 15
@@ -131,11 +134,12 @@ class RealClaudeTests(unittest.TestCase):
 
     def red(self, what):
         """All that is known: whoever reads this cannot look at the computer that it happened on."""
-        seen = ["NOT SEEN: " + what, "=== what came to the pretended model", self.model.story(), "=== .studio/run.json", json.dumps(self.run_file(), indent=1),
+        seen = ["NOT SEEN: " + what, "=== what came to the pretended model", self.model.story(),
+                "=== .studio/run.json", json.dumps(self.run_file(), indent=1),
                 "=== the trace", *(pretended_model.cut(event, 900) for event in self.trace())]
         if self.claude:
-            seen += ["=== what Claude Code printed (it has %s)" % ("ended with %s" % self.claude.process.returncode if self.claude.ended(0) else "not ended"),
-                     self.claude.story()]
+            ended = "ended with %s" % self.claude.process.returncode if self.claude.ended(0) else "not ended"
+            seen += ["=== what Claude Code printed (it has %s)" % ended, self.claude.story()]
         self.fail("\n".join(seen))
 
     def until(self, which, what, limit=LIMIT):
@@ -188,8 +192,8 @@ class RealClaudeTests(unittest.TestCase):
     def test_a_run_rests_and_a_click_on_the_page_wakes_it_and_it_ends_with_its_window(self):
         page, seen = self.game("frog") / "docs" / "concept.md", threading.Event()
         self.addCleanup(seen.set)
-        self.model.will(RUN, [shell("python tools/running.py begin")], [call("Write", file_path=str(page), content="# A frog\n")], [say("Nothing left.")],
-                        [BELL], [say("Now I rest.")],
+        self.model.will(RUN, [shell("python tools/running.py begin")], [call("Write", file_path=str(page), content="# A frog\n")],
+                        [say("Nothing left.")], [BELL], [say("Now I rest.")],
                         [shell("git add log/events.jsonl")], [shell("git commit -q -m 'What the person has said'")],
                         [BELL, LOOK_AROUND],
                         [say("I rest again.")], [say("It is through.")])
@@ -202,7 +206,7 @@ class RealClaudeTests(unittest.TestCase):
         self.check("no bell waits that would wake it" in sent_on.said, "the words of the hook Stop at a turn that ended without a bell")
         self.until(lambda: self.run_file().get("state") == "resting" and self.run_file().get("bell"), "a run that rests")
         self.open_the_page()
-        self.check(self.view()["run"]["state"] == "resting", "a run that rests, on the page")
+        self.check(self.now()["run"]["state"] == "resting", "a run that rests, on the page")
         so_far = len(self.model.asked)
         self.check(self.model.asked[-1] is rests, "that the hook Stop lets a turn end that has a bell")
 
@@ -213,15 +217,16 @@ class RealClaudeTests(unittest.TestCase):
         print("%.1f s from the click to the request that it woke the conversation with" % (woken.at - clicked), file=sys.stderr)
 
         self.asked(lambda one: one.answer == [say("I rest again.")], "an agent in the background, and the end of the turn")
-        self.until(lambda: [a for a in self.view()["working"] if a["agent_id"]], "the agent at work, on the page")
-        self.until(lambda: self.run_file().get("state") == "resting" and self.run_file().get("helpers") == 1, "a run that rests with one agent at work")
+        self.until(lambda: [a for a in self.now()["working"] if a["agent_id"]], "the agent at work, on the page")
+        self.until(lambda: self.run_file().get("state") == "resting", "a run that rests beside an agent at work")
+        self.check(self.run_file().get("helpers") == 1, "the agent among what the run left at work")
         seen.set()
         self.asked(lambda one: one.answer == [say("It is through.")], "the notice that the agent has ended")
-        self.until(lambda: not self.view()["working"], "nobody at work any more, on the page")
-        self.until(lambda: self.view()["run"]["state"] == "resting", "a run that rests once more, on the page")
+        self.until(lambda: not self.now()["working"], "nobody at work any more, on the page")
+        self.until(lambda: self.now()["run"]["state"] == "resting", "a run that rests once more, on the page")
 
         self.check(self.claude.end(), "the end of Claude Code when its window closes")
-        stands = self.view()["run"]
+        stands = self.now()["run"]
         self.check((stands["state"], stands["gone"]) == ("ended", False), "a run that has ended, on the page: " + json.dumps(stands))
 
     def test_a_question_in_the_window_gets_a_no_and_a_run_that_was_killed_is_gone(self):
@@ -233,7 +238,7 @@ class RealClaudeTests(unittest.TestCase):
         self.open_the_page()
         self.start("default")
         self.claude.say("/run-studio")
-        self.until(lambda: self.view()["run"]["state"] == "asking", "that Claude Code asks in its window, on the page")
+        self.until(lambda: self.now()["run"]["state"] == "asking", "that Claude Code asks in its window, on the page")
         self.until(lambda: len(self.claude.questions()) == 2, "both questions in the window itself, where the person could answer them")
         for step, who in ([BELL], "the conversation"), ([say("I did without it.")], "the agent"):
             no = self.asked(lambda one: one.answer == step, "that the question of %s gets a no when nobody answers" % who)
@@ -241,11 +246,11 @@ class RealClaudeTests(unittest.TestCase):
         undone = ["Ask for the agent", "Ask for the conversation"]
         self.until(lambda: sorted(event["data"].get("left_undone") or "" for event in self.trace() if event["type"] == "control.blocked") == undone,
                    "in the trace what was left undone")
-        self.check(sorted(news["text"] for news in self.view()["news"] if news["kind"] == "left-undone") == undone, "the same on the page")
-        self.until(lambda: self.view()["run"]["state"] == "resting", "a run that rests, on the page")
+        self.check(sorted(news["text"] for news in self.now()["news"] if news["kind"] == "left-undone") == undone, "the same on the page")
+        self.until(lambda: self.now()["run"]["state"] == "resting", "a run that rests, on the page")
         self.claude.kill()
-        self.until(lambda: self.view()["run"]["gone"], "on the page that the Claude Code of the run is gone")
-        self.check(self.view()["run"]["state"] == "silent", "a run of which nothing is heard, on the page")
+        self.until(lambda: self.now()["run"]["gone"], "on the page that the Claude Code of the run is gone")
+        self.check(self.now()["run"]["state"] == "silent", "a run of which nothing is heard, on the page")
 
 
 def running_window(pid):
