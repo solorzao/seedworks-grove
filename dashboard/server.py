@@ -61,6 +61,7 @@ HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
 TOOLS = HERE.parent / "tools"
 sys.path.insert(0, str(TOOLS))
+import experiment  # noqa: E402
 import experiment_schema  # noqa: E402
 import factory_common  # noqa: E402
 import godot_run  # noqa: E402
@@ -200,6 +201,8 @@ def _decide(*args):
             threading.Thread(target=_finish, args=(proc, args), daemon=True).start()
 
 
+OLD_NUMBERS = ("Nothing was decided. The numbers in the game have changed since these versions were tried, so none of them fits it any more. "
+               "Pick \u201cKeep it as it is\u201d here. If you still want to know which is best, tell the studio, and it tries new ones.")
 NOT_FINISHED = "the tool has not finished, so it is not known whether anything changed"
 LATE = " That is what became of your click before this one. To try it again, send it once more."
 STILL_ASKED = ("This takes longer than usual, most often because the game is being asked about its values first. "
@@ -219,6 +222,8 @@ def decide_experiment(game_dir, eid, decision, choice, reason, seen):
     """
     given = {"approve": [], "decide": [choice, "--reason=" + reason], "abandon": ["--reason=" + reason]}[decision]
     code, answer = _decide("experiment.py", decision, "--project-dir", str(game_dir), eid, *given, "--expect", seen)
+    if decision == "decide" and "the game's values changed after it was opened" in answer.get("reason", "") and experiment._ABANDON in answer["reason"]:
+        answer["reason"] = OLD_NUMBERS  # the numbers in the game's rules: the page knows only those of the tuning file, so the card still waits
     return code, dict(answer, ok=False, reason=STILL_ASKED) if code == 504 else answer
 
 

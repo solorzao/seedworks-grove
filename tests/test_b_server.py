@@ -420,6 +420,14 @@ class TestExperimentRoute(TellBase):
         self.assertEqual(self.click("approve", seen=self.NOTHING), (409, {"ok": False, "reason": (
             "Nothing was decided. The game does not take what this experiment wants to try: variant b: too fast")}))
 
+    def test_a_pick_that_does_not_fit_the_game_any_more_is_refused_with_a_way_out(self):
+        """The tool tells the person to abandon it, and the card of a pick has no button for that."""
+        self.tools(experiment="sys.exit('BLOCKED [C27] E-0001 cannot be decided: the game\\'s values changed after it was opened: speed is 3 now. %s')"
+                   % server.experiment._ABANDON)
+        status, got = self.click("decide", seen=self.NOTHING, choice="a", reason="It is calm")
+        self.assertEqual((status, got["reason"]), (409, server.OLD_NUMBERS))
+        self.assertIn("Keep it as it is", got["reason"])
+
     def test_a_tool_that_takes_long_is_never_stopped_and_the_same_click_once_more_brings_what_it_said(self):
         folder = self.tools(experiment="""
 with open(here / "starts", "a") as f: f.write("x")
