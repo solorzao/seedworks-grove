@@ -53,6 +53,13 @@ A label is short. When a choice stands for a longer text that the person has tol
 {"id": "yours", "label": "Your own words, as you sent them", "wish": "W-1a2b3c"}. `ask` puts the words of the wish into `text`, sign
 by sign, the page shows them below the label, and `write` puts them on the page in place of the label.
 
+A choice may be a picture of how the game may look: {"id": "b", "label": "Night river", "means": "...", "picture": "docs/drafts/b.svg"},
+one of the game's own in docs/drafts/ in which tools/drafts.py finds nothing wrong. Then every choice of the field has one, but for a
+last one that may stand beside them, {"id": "none", "label": "None of these"}, and the field has "into": "docs/direction.md#Look". An
+answer counts for the pictures as they were, as it does for the texts in `show`. `write` puts the label, the words, and in a line of
+its own "The picture: docs/drafts/b.svg" there, in place of what an earlier click has put there. Without a picture chosen only the
+words stand there then. That line is the studio's: `now` leaves it out, and an answer to another question about "Look" keeps it.
+
 The file for `answer`: {"<field id>": {"choice": "<choice id>", "words": "<their words, unedited>"}}
 
 Every refusal is a line on stderr and exit 1, and writes nothing. Python stdlib only.
@@ -66,6 +73,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 
@@ -82,6 +90,7 @@ MOST = {"title": 200, "text": 8000, "then": 4000, "label": 300, "help": 2000, "m
 MOST_FIELDS, MOST_CHOICES, MOST_SHOWN, MOST_ABOUT = 12, 6, 40, 40  # the plan of a stage shows its tickets, and is about all of them
 SHOWN = (".md", ".txt")  # what `show` may name: texts
 INTO = re.compile(r"(docs/(?:concept|design|direction|kill-criteria)\.md)#(\S.*)")
+LOOK, NONE = "docs/direction.md#Look", "none"  # where the choice between pictures goes, and the one choice that has none
 
 
 class Refused(Exception):
@@ -187,6 +196,7 @@ def problems_of(spec, game_dir=None):
                 out.append("%s: 'wish' of the choice %r must be the id of a wish, such as \"W-1a2b3c\"" % (name, c["id"]))
             if not _is_text(c.get("text", ""), MOST["words"], empty=True) or c.get("text") and not c.get("wish"):
                 out.append("%s: 'text' of the choice %r is only ever taken from the wish that it names" % (name, c["id"]))
+        out += ["%s: %s" % (name, said) for said in _wrong_pictures(field, choices, game_dir)]
         if len(set(known)) != len(known):
             out.append("%s: two of its choices have the same id" % name)
         if field.get("suggest", "") not in ("", *known):
@@ -198,11 +208,42 @@ def problems_of(spec, game_dir=None):
     return out
 
 
+def _wrong_pictures(field, choices, game_dir):
+    """What is wrong with the pictures of a field, in sentences."""
+    choices, out = [c for c in choices if isinstance(c, dict)], []
+    named = [c["picture"] for c in choices if c.get("picture", "") != ""]
+    if not named:
+        return []
+    if any(c.get("picture", "") == "" and (c is not choices[-1] or c.get("id") != NONE) for c in choices):
+        out.append("every choice has a picture, or none has. Only a last choice with the id %r may stand beside them without one" % NONE)
+    if field.get("into") != LOOK:
+        out.append("the choice between pictures goes onto the person's page: \"into\": \"%s\"" % LOOK)
+    for name in named:
+        about = re.fullmatch(drafts.FOLDER + r"/([a-z]{1,2})\.svg", name) if isinstance(name, str) else None
+        if about is None:
+            out.append("'picture' must name one of the game's own in %s/, such as \"%s/a.svg\"" % (drafts.FOLDER, drafts.FOLDER))
+        elif named.count(name) > 1:
+            out.append("two of its choices have the same picture")
+        elif game_dir is not None:
+            file = drafts.file_of(game_dir, about[1])
+            out += ["%s: %s" % (name, said) for said in (["it is not there"] if file is None else drafts.problems(file))]
+    return list(dict.fromkeys(out))
+
+
+def _has_pictures(field):
+    return any(c["picture"] for c in field["choices"])
+
+
+def pictures(question):
+    """The names of the pictures that a question shows, in their order."""
+    return [c["picture"] for f in question["fields"] for c in f["choices"] if c["picture"]]
+
+
 def _whole(spec):
     """A spec that has no problems, with everything that was left out put in, so that nobody who reads it has to ask what is missing."""
     fields = []
     for f in spec["fields"]:
-        choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text")}, id=c["id"], label=c["label"]) for c in f.get("choices", [])]
+        choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text", "picture")}, id=c["id"], label=c["label"]) for c in f.get("choices", [])]
         fields.append({"id": f["id"], "label": f["label"], "help": f.get("help", ""), "must": f.get("must", True), "suggest": f.get("suggest", ""),
                        "choices": choices, "words": f.get("words", "no" if choices else "must"), "into": f.get("into", ""), "now": f.get("now", "")})
     return {"title": spec["title"].strip(), "text": spec.get("text", ""), "fields": fields, "show": list(spec.get("show", [])),
@@ -219,7 +260,11 @@ def shown_file(game_dir, name):
 
 
 def _print_of(game_dir, name):
-    """The fingerprint of a text as the page shows it, "" when it is not there. What stands in front of a ticket is for the tools."""
+    """The fingerprint of a text as the page shows it, or of a picture, "" when it is not there. What stands in front of a ticket is
+    for the tools."""
+    if name.startswith(drafts.FOLDER) and name.endswith(".svg"):
+        file = drafts.file_of(game_dir, Path(name).stem)
+        return hashlib.sha256(file.read_bytes()).hexdigest() if file else ""
     file = shown_file(game_dir, name)
     if file is None:
         return ""
@@ -228,12 +273,13 @@ def _print_of(game_dir, name):
 
 
 def changed(question):
-    """The names of the texts of a question that are not what they were when it was asked."""
+    """The names of the texts and pictures of a question that are not what they were when it was asked."""
+    shown = question["show"] + pictures(question)
     try:
-        home = _home(question["project"]) if question["show"] else None
-        return [name for name in question["show"] if question["texts"].get(name) != _print_of(home, name)]
+        home = _home(question["project"]) if shown else None
+        return [name for name in shown if question["texts"].get(name) != _print_of(home, name)]
     except (Refused, OSError):  # nobody can read them now
-        return list(question["show"])
+        return shown
 
 
 # ---------------------------------------------------------------- the person's own pages
@@ -284,6 +330,12 @@ def _as_written(words, stood):
     return "".join(line if line.strip() in there else re.sub(r"\A(\ufeff?[ \t]*)" + _FRAME, r"\1\\", line) for line in words.splitlines(keepends=True))
 
 
+def _look_of(text):
+    """All that stands under "Look" on this page, the line about the picture too."""
+    begins, ends = _under(text, LOOK.partition("#")[2])
+    return _as_said(_stands(text[begins:ends]))
+
+
 def _put(text, heading, words):
     """The page with the words under the heading, and every other sign as it was."""
     begins, ends = _under(text, heading)
@@ -309,7 +361,26 @@ def _page(game_dir, name):
         raise Refused("%s is not saved as UTF-8, so nothing can be put into it without harm" % name) from None
 
 
-def _with_now(spec, game_dir):
+def _apart(stands):
+    """(what the person has said about the look, the line that names the picture they chose, "" while there is none)."""
+    lines = stands.splitlines(keepends=True)
+    named = [line.strip() for line in lines if drafts.LINE.fullmatch(line.strip())]
+    return ("".join(line for line in lines if line.strip() not in named).strip(), named[-1]) if named else (stands, "")
+
+
+def _without_old_choice(stands, project, known):
+    """Their words about the look without the name of the picture that they chose the last time: a new choice takes its place."""
+    said, line = _apart(stands)
+    for q in reversed(list(known.values())):
+        for f in q["fields"] if line and q["project"] == project else ():
+            one = q["answers"].get(f["id"], {})
+            if _chosen(f, one, "picture") and line.endswith(" " + _chosen(f, one, "picture")):
+                label = _lines(_chosen(f, one))
+                return said[len(label):].strip() if (said + "\n").startswith(label + "\n") else said
+    return said
+
+
+def _with_now(spec, game_dir, project, known):
     """The whole spec with what stands under the heading of each field that has one. Raises Refused."""
     taken = []
     for f in spec["fields"]:
@@ -328,6 +399,8 @@ def _with_now(spec, game_dir):
             raise Refused("field %r: another field goes to the same place in %s" % (f["id"], name))
         taken.append((name, begins, ends))
         f["now"] = _as_said(_stands(text[begins:ends]))
+        if f["into"] == LOOK:
+            f["now"] = _without_old_choice(f["now"], project, known) if _has_pictures(f) else _apart(f["now"])[0]
         if f["now"] and f["words"] == "no":
             raise Refused("field %r: the choice would take the place of what the person has written under %s, and they would not see it. "
                           "Give them room for words: \"words\": \"may\"" % (f["id"], f["into"]))
@@ -508,7 +581,8 @@ def ask(project, spec, game_dir=None):
         if wrong:
             raise Refused("; ".join(wrong))
     with _turn():
-        spec, known = _with_wishes(_with_now(_whole(spec), game_dir), project), _known()
+        known = _known()
+        spec = _with_wishes(_with_now(_whole(spec), game_dir, project, known), project)
         wrong = problems_of(spec)
         if wrong:
             raise Refused("; ".join(wrong))
@@ -522,7 +596,9 @@ def ask(project, spec, game_dir=None):
         if other:
             raise Refused("%s asks for the same place on their page, and %s" % (other["id"], "is still open" if other["state"] == OPEN else
                           "its answer does not stand there yet: python tools/question.py write %s" % other["id"]))
-        texts = {name: _print_of(game_dir, name) for name in spec["show"]}
+        texts = {name: _print_of(game_dir, name) for name in spec["show"] + pictures(spec)}
+        if any(map(_has_pictures, spec["fields"])):  # `now` is not all that stands there, so its fingerprint says whether that is still the same
+            texts[LOOK] = records.fingerprint(_look_of(_page(game_dir, LOOK.partition("#")[0])[1]))
         qid = new_id("Q", project, spec["title"])
         while qid in known:
             qid = new_id("Q", project, spec["title"])
@@ -616,8 +692,7 @@ def _pages_with(question):
         last = max((t for t in there if (words + "\n").startswith(t + "\n") and (now + "\n").startswith(t + "\n")), key=len, default="")
         if chosen:
             words = words[len(last):].strip()  # what they chose the last time gives way to what they choose now
-        said = "\n\n".join(t for t in (chosen, words) if t)
-        if not f["into"] or not said or f["id"] in question["left_out"]:
+        if not f["into"] or not (chosen or words) or f["id"] in question["left_out"]:
             continue
         name, heading = INTO.fullmatch(f["into"]).groups()
         if name not in pages:
@@ -628,9 +703,18 @@ def _pages_with(question):
             begins, ends = _under(text, heading)
         except Refused as e:
             raise Refused("%s: %s" % (name, e)) from None
-        pages[name][2] = _put(text, heading, said)
-        here, asked = _as_said(_stands(text[begins:ends])), f["now"]
-        if pages[name][2] != text and _stands(here) != _stands(asked):  # an older question has the comment below them in it too
+        here, asked, line = _as_said(_stands(text[begins:ends])), f["now"], ""
+        same = _stands(here) == _stands(asked)  # an older question has the comment below them in it too
+        if _has_pictures(f):
+            picture, same = _chosen(f, one, "picture"), records.fingerprint(here) == question["texts"].get(LOOK)
+            chosen, line = (chosen, "The picture: " + picture) if picture else ("", "")  # "None of these" is no look
+        elif f["into"] == LOOK:
+            before, line = _apart(here)
+            same = _stands(before) == _stands(asked)
+        said = "\n\n".join(t for t in (chosen, words, line) if t)
+        if said or here:
+            pages[name][2] = _put(text, heading, said)
+        if pages[name][2] != text and not same:
             raise Refused("what stands in %s under %r was changed after the question was asked, and may be newer than the answer. Nothing was "
                           "written. Close the question and ask anew: the new one shows what stands there now. Put the words of this answer "
                           "into its text, so that they are not lost" % (name, heading))
@@ -705,6 +789,7 @@ def _said(question, answers):
         one = answers.get(f["id"], {})
         out.append("- %s (%s): %s" % (f["label"], f["id"], "choice=%s, %s" % (one["choice"], _chosen(f, one)) if one.get("choice") else
                                       "no choice" if f["choices"] else ""))
+        out += ["    the picture that they chose: " + _chosen(f, one, "picture")] if _chosen(f, one, "picture") else []
         out += _in_full("the text of this choice", _chosen(f, one, "text")) + _in_full("in their own words", one.get("words", ""))
     return out
 
@@ -717,6 +802,7 @@ def tell(question):
         for f in question["fields"]:
             lines.append("- %s%s" % (f["label"], " [%s]" % " | ".join(c["label"] for c in f["choices"]) if f["choices"] else ""))
             lines += [line for c in f["choices"] for line in _in_full("the text of '%s'" % c["label"], c["text"])]
+            lines += ["    the picture of '%s': %s" % (c["label"], c["picture"]) for c in f["choices"] if c["picture"]]
         other = changed(question)
         if other:
             lines.append("No answer to it counts any more, for this has changed since it was asked: %s. Take it back, then ask anew: %s"
