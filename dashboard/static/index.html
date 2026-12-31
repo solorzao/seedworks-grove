@@ -2908,13 +2908,16 @@ function ending(list) {
 }
 section("waiting", () => {
   const list = stops(), b = gone(), stays = away(), unsaved = onPath().length || just || stays || byItself() ? 0 : studio.studio.unsaved, out = unsaved && studio.studio.taken_out, end = ending(list);
-  return list.length || just || stays || past.length || unsaved || end ? { list, open, stays, gone: b && [b, headOf(b), unsent(drawnLine(open), b)], just: just && [just.title, sizeOf(gameOf(just.stop.slug))], all: opened.has("waiting"), past: past.map(settledLine), playing: studio.playing, run: byItself(), unsaved, out, end } : null;
+  return list.length || just || stays || past.length || unsaved || end ? { list, open, stays, gone: b && [b, headOf(b), unsent(drawnLine(open), b)], just: just && [just.title, sizeOf(gameOf(just.stop.slug))], all: opened.has("waiting"), past: past.map(settledLine), told: opened.has("past"), playing: studio.playing, run: byItself(), unsaved, out, end } : null;
 }, (d) => {
   const list = stops(), b = gone(), items = onPath().length, some = list.filter((s, i) => s.w ? i < 6 : s.key === "mend" || list.slice(items, i).length < 3), hidden = list.filter((s) => !some.includes(s) && (just || s.key !== open));
   const lines = list.map((s, i) => s.key === open && !just ? openLine(s, i + 1) : d.all || some.includes(s) ? foldLine(s, i + 1) : null), unsaved = unsavedWords(d.unsaved, d.out, "path");
   if (just) lines.splice(just.at, 0, doneLine(items > 0));
   else if (d.stays) { const card = onTime(drawnLine(open)); lines.splice(held.at, 0, b ? aside(card, b, items > 0) : card); }
-  put(trail, [...d.past.map((p, i) => p && line("past/" + i, "past", p.head + when(p.ts) + (p.outcome || ""), icon("i-check", 24), longText("p", "", p.about, "past/" + i, [el("b", "", p.head.replace(/([^.!?])$/, "$1.")), " ", own(short(p.game)), when(p.ts) ? ", " + when(p.ts) : "", p.about ? ". " : ""]),
+  const older = items ? d.past.filter(Boolean).length - 1 : 0, last = d.past.findLastIndex(Boolean);  // what waits must be seen without scrolling, so of what was settled only the newest stands above it
+  put(trail, [older > 0 ? line("past", "more", String(d.told) + older, icon("i-dots", 24), button("link", "all/past", () => { d.told ? opened.delete("past") : opened.add("past"); redraw("waiting"); },
+      d.told ? "Show only the last thing that you decided" : "Show " + (older > 1 ? older + " earlier decisions" : "an earlier decision"))) : null,
+    ...d.past.map((p, i) => p && (older < 1 || d.told || i === last) && line("past/" + i, "past", p.head + when(p.ts) + (p.outcome || ""), icon("i-check", 24), longText("p", "", p.about, "past/" + i, [el("b", "", p.head.replace(/([^.!?])$/, "$1.")), " ", own(short(p.game)), when(p.ts) ? ", " + when(p.ts) : "", p.about ? ". " : ""]),
     p.outcome ? el("p", "f", el("b", "", "What became of it:"), " ", own(p.outcome)) : null)), ...lines,
     hidden.length ? line("more", "more", String(d.all) + list.length, icon("i-dots", 24), button("link", "all/waiting", (e) => {
       d.all ? opened.delete("waiting") : opened.add("waiting");
