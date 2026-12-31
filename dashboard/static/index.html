@@ -1618,7 +1618,7 @@ function runStands() {
   if (paused && ["none", "ended"].includes(state)) return { first: true, type: true, head: "You hold the studio", line: ["It does not work by itself at the moment either.", more, " When you want it to, let it go on, then" + open] };
   if (paused) return { first: true, head: "You hold the studio", line: [what ? [what, " When that is finished, nothing"] : state === "working" ? "It finishes what it has begun. After that nothing" : "The studio rests, and nothing", " new begins until you let it go on.", more] };
   if (stuck && state === "resting" && next.length && !what) return { first: true, head: "The studio does not get on", line: ["It has tried the same thing again and again: ", ended(next[0].text), " Tell it what to do, or look into Claude Code.", more] };
-  if (what || state === "working") return { rest: true, busy: true, head: "The studio is at work", line: what || (next.length ? ["First on its list: ", ended(next[0].text)] : "It looks at what there is to do.") };
+  if (what || state === "working") return { rest: true, busy: true, head: "The studio is at work", line: what || (next.length ? ["First on its list: ", ended(next[0].text)] : "The studio looks at what there is to do.") };
   return { rest: true, head: "Nothing to do for now", line: next.length ? "The studio rests for a moment, and goes on by itself." : n ? "The studio rests until you have answered." : "The studio has done all that it can, and rests. Tell it something, and it goes on." };
 }
 /* Under the biggest words: how to begin, or the short way to the box where that is not in sight. */
