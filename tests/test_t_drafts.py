@@ -1,0 +1,85 @@
+"""Tests for the pictures of how a game may look: what may stand in one, and which one was chosen (tools/drafts.py; C3, C7)."""
+import os
+import sys
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(REPO / "tests"))
+
+from studio_case import Base  # noqa: E402
+import drafts  # noqa: E402
+
+HEAD = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 540">'
+
+
+def svg(inside='<rect width="960" height="540" fill="#123"/>', head=HEAD):
+    return head + inside + "</svg>"
+
+
+class DraftsBase(Base):
+    def draw(self, name="a", text=None):
+        file = self.game / "docs" / "drafts" / (name + ".svg")
+        file.parent.mkdir(exist_ok=True)
+        file.write_bytes((svg() if text is None else text).encode("utf-8"))
+        return file
+
+    def look(self, under):
+        (self.game / "docs" / "direction.md").write_text(
+            "# Creative direction\n\n## Look\n%s\n\n## Sound\nThe picture: docs/drafts/c.svg\n" % under, encoding="utf-8")
+
+
+class SoundTests(DraftsBase):
+    def test_a_drawing_that_holds_everything_itself_is_sound(self):
+        for inside in ("", '<defs><linearGradient id="g"/></defs><rect fill="url(#g)"/><use href="#g"/><use xlink:href="#g"/>',
+                       '<style>.a { fill: url("#g") }</style><text font-family="system-ui">4 of 9</text>', "<title>A frog</title>"):
+            self.assertEqual([], drafts.problems(self.draw(text=svg(inside))), inside)
+        self.assertEqual([], drafts.problems(self.draw(text='<?xml version="1.0" encoding="UTF-8"?>\n' + svg())))
+
+    def test_what_runs_or_comes_from_elsewhere_is_named(self):
+        for inside in ("<script>1</script>", "<foreignObject/>", '<image href="#a"/>', '<filter><feImage href="#a"/></filter>',
+                       '<rect onclick="x()"/>', '<rect ONLOAD="x()"/>', '<a href="https://example.com"><rect/></a>', '<use xlink:href="b.svg#x"/>',
+                       '<use href="data:image/svg+xml,x"/>', '<rect fill="url(b.svg#g)"/>', "<rect fill=\"URL( 'http://example.com' )\"/>",
+                       '<rect style="fill: url(//example.com/x)"/>', '<style>@import "x.css";</style>', "<style>@IMPORT url(#a);</style>",
+                       '<style>.a { fill: u\\72l(x.svg) }</style>', "<style>.a { fill: url(/* # */x.svg) }</style>",
+                       '<a><set attributeName="href" to="x.svg"/></a>', '<body xmlns="http://www.w3.org/1999/xhtml"/>'):
+            self.assertEqual(1, len(drafts.problems(self.draw(text=svg(inside)))), inside)
+
+    def test_what_is_no_such_drawing_at_all_is_named(self):
+        for text in ("", "a frog", svg()[:-3], "<!DOCTYPE svg>" + svg(), '<!DOCTYPE svg [<!ENTITY a "b">]>' + svg("&a;"),
+                     '<?xml-stylesheet href="x.css"?>' + svg(), '<?xml version="1.0" encoding="utf-16"?>' + svg(),
+                     svg(head='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'), svg(head='<svg xmlns="http://www.w3.org/2000/svg">'),
+                     svg("<!-- %s -->" % ("x" * drafts.MOST_BYTES))):
+            self.assertEqual(1, len(drafts.problems(self.draw(text=text))), text[:80])
+        self.assertEqual(3, len(drafts.problems(self.draw(text="<html/>"))))
+        self.assertEqual(1, len(drafts.problems(self.game / "docs" / "drafts" / "z.svg")))
+        latin = self.draw()
+        latin.write_bytes(svg("<title>é</title>").encode("latin-1"))
+        self.assertEqual(["it is not saved as UTF-8"], drafts.problems(latin))
+
+
+class ChosenTests(DraftsBase):
+    def test_the_last_line_under_look_says_which_one_was_chosen(self):
+        a, b = self.draw("a"), self.draw("b")
+        self.draw("c")
+        self.assertIsNone(drafts.chosen(self.game))  # there is no such page yet
+        for under, there in (("Paper cut-outs\n\nThe picture: docs/drafts/a.svg", a), ("The picture: docs/drafts/a.svg\nThe picture: docs/drafts/b.svg", b),
+                             ("Bright.", None), ("I like The picture: docs/drafts/a.svg", None), ("<!-- The picture: docs/drafts/a.svg -->", None),
+                             ("The picture: docs/drafts/d.svg", None), ("The picture: docs/drafts/../a.svg", None)):
+            self.look(under)
+            self.assertEqual(there, drafts.chosen(self.game), under)
+
+    def test_only_a_file_of_the_folder_for_them_has_a_name(self):
+        a = self.draw("a")
+        self.assertEqual(a, drafts.file_of(self.game, "a"))
+        for name in ("b", "A", "abc", "../a", "a.svg", "", None):
+            self.assertIsNone(drafts.file_of(self.game, name), name)
+        if os.name != "nt":
+            (self.game / "secret.svg").write_text(svg(), encoding="utf-8")
+            (a.parent / "e.svg").symlink_to(self.game / "secret.svg")
+            self.assertIsNone(drafts.file_of(self.game, "e"))
+
+
+if __name__ == "__main__":
+    unittest.main()
