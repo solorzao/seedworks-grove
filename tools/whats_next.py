@@ -400,7 +400,8 @@ def _of_game(view, asked, slug, title, state, folder):
     if free(stage) and "producer" not in roles and not undecided and not parts(*UNSETTLED) and len(parts(map_schema.DECIDE_LATER)) < len(mine) \
             and not any(r["open"] for r in mine) and not loose:
         name = next((s["title"] for s in view.get("stages", []) if s["id"] == stage), stage)
-        add("gate", [stage], "Get everything together for your decision about the stage %s" % name, "The skill gate with %s %s" % (stage, slug))
+        add("gate", [stage], "Get everything together for your decision about the stage %s" % name, "The skill gate with %s %s" % (stage, slug) + (
+            wishes + ". Look into that first: after this gate nothing names it any more" if wishes else ""))
     return out
 
 
@@ -419,6 +420,8 @@ def _next(view, asked, slug, title, state, folder):
             since.append(e.get("ts") or "")
     if told and max(told.values()) > max(since, default=""):
         return []
+    gates = state["gates"]["stages"].values()
+    last = max(gates, key=lambda g: g["ts"], default={}) if all(g["state"] == "approved" for g in gates) else {}
     wrong, rows = _wrong(state), [r for r in state["map"]["rows"] if r["stage"] == state["stage_now"]]
     blocked, over = [t for t in state["tickets"]["list"] if t["stage"] == "blocked"], studio_view.over(state)
     blocked = [t["id"] for t in blocked if not t["given_up"] and not {t["request_ref"], t["experiment_ref"]} & over]
@@ -431,6 +434,8 @@ def _next(view, asked, slug, title, state, folder):
     lie += ["They have left %s for now: ask about it too." % _listed(drafts)] if drafts else []
     lie += ["They were not content with %s, and nothing is under way for it: ask whether it is good enough now." % _listed(played)] if played else []
     lie += ["Their wish %s waits for %s and comes no sooner: ask about it too." % (i, _listed(of)) for i, of in waits.items()]
+    if last.get("note") and last["ts"] > max(told.values(), default=""):  # no stage comes after this one that would name it
+        lie.append('With their yes to the last stage they said: "%s". What nobody has taken up of it belongs into the same form.' % _short(last["note"], 1000))
     how = "This holds it back: %s. Mend it. What only the person can say:" % "; ".join(_short(p, 300) for p in wrong[:3]) if wrong else \
         (" ".join(lie) or "Nothing is open in it, and nothing waits.") + " python tools/game_map.py show --project-dir %s says how far it is. Then" % (
             fc.typed(folder, fc.TOOLS_DIR.parent) if folder else slug)

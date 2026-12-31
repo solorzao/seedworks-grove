@@ -838,6 +838,21 @@ class StageTests(NextBase):
         self.gate("slice", "approve")
         self.assertNotIn("before they said", self.one("parts")["how"])
 
+    def test_a_note_beside_each_of_the_four_yeses_is_named_afterwards(self):
+        """A stage without anything to decide or to begin went to its gate, and nobody read the note. After the last one nobody ever did."""
+        self.settle("demo plan")
+        for n, stage in enumerate(map_schema.STAGES):
+            self.mark(stage)
+            if n:
+                self.assertIn('"Note %d"' % (n - 1), self.one("gate")["how"])
+            self.gate(stage, "approve", note="Note %d" % n)
+        self.assertEqual(self.now(), ["next demo next"])
+        self.assertIn('With their yes to the last stage they said: "Note 3"', self.one("next")["how"])
+        self.settle("demo next")
+        self.ticket("T-0001", "done")
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.assertNotIn("Note", self.one("next")["how"])
+
     def test_what_the_game_has_already_is_asked_about_in_the_same_form_as_what_is_to_be_begun(self):
         """That each river is faster was in the first version. It took a card of its own, in front of six requests that waited."""
         self.slice()
