@@ -1680,6 +1680,21 @@ class HookTests(ShellCase):
         self.run_begins(here=True)
         self.assertEqual({self.run_it("person", "studio", command)[0] for _, command in asked}, {"through"})
 
+    def test_the_help_of_a_command_that_decides_is_free(self):
+        """An argument more, and it is a command that decides something, or could: `--help` may be the reason that somebody gives."""
+        self.run_begins()
+        for help_ in ("--help", "-h"):
+            for tool, verb in (("request", "reject"), ("experiment", "abandon"), ("game_map", "done"), ("question", "answer"), ("running", "pause")):
+                command = "python tools/%s.py %s %s" % (tool, verb, help_)
+                with self.subTest(command=command):
+                    self.assertEqual(self.run_it("person", "studio", command + " | head -40")[0], "through")
+                    self.assertIn(" --as qa %s %s" % (verb, help_), self.run_it("qa", "studio", command)[0])
+        for command in ("python tools/request.py reject R-0001 --reason=--help", "python tools/request.py reject -- --help",
+                        "python tools/request.py reject --help; python tools/request.py approve R-0001", "python tools/request.py reject $X --help",
+                        "python tools/request.py reject $X"):
+            with self.subTest(command=command):
+                self.assertEqual((self.run_it("person", "studio", command)[0], self.run_it("qa", "studio", command)[0]), ("C25", "C25"))
+
     def test_what_the_conversation_starts_in_a_run_is_not_the_person(self):
         """A program of its own could write a line of the person's into the log, and a new `claude` has a conversation of its own."""
         commands = ("python -c \"import sys; sys.path.insert(0, 'tools'); import factory_common as f; "

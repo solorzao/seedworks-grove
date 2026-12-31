@@ -40,7 +40,8 @@ In this order:
    session whose STUDIO_ROLE is not the human. The conversation with the person is not: it writes down the person's own words.
    While it runs the studio by itself (tools/running.py) nobody is there who could have said them, and it is stopped too: the
    tools refuse it as well (factory_common.not_the_person), but not in a command that hides from them who asks. It may begin
-   and end a run, and with `--answer` mark the map and give up a request or an experiment. A program or a `claude` that it starts then gets STUDIO_ROLE=system.
+   and end a run, and with `--answer` mark the map and give up a request or an experiment. `reject --help`, with nothing more, only
+   prints and is free for everybody. A program or a `claude` that it starts then gets STUDIO_ROLE=system.
 4. Who asks. A studio tool that an agent starts gets `--as <role>` or `--as <role>/T-0001` behind its name, and one that was
    typed there is taken out. Nothing else in the command changes. Where that cannot be written into the command (python -m, a
    name that comes out of a variable, bash -c, a Python program), the start is blocked (C16) and the message says how to write
@@ -421,6 +422,8 @@ def record_of(found, alone):
                 return GATE
         elif start.tool in PERSONS:
             verbs, control, says = PERSONS[start.tool]
+            if first in verbs and list(start.args) in ([first, "-h"], [first, "--help"]):  # it prints how it is called, and decides nothing
+                continue
             if alone and (start.tool == "running" and first in ("begin", "end") or (start.tool, first) in ANSWERED and any(
                     a.startswith("--answer") for a in start.args)):
                 continue
