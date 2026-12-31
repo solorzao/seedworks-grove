@@ -162,6 +162,7 @@ A tool adds these when they are needed:
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
 | `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`) | the picture of the game as it is now, which the dashboard shows. Not in git |
+| `<game>/.studio/prepared/` | `tools/godot_run.py` (`picture`) | the game as it was imported and built for its last picture, for the next one of the same game. Not in git |
 | `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json`. Not in git |
 | `<game>/.godot/` | Godot | its cache and the built game. Not in git |
 

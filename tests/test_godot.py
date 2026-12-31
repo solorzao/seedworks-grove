@@ -1261,6 +1261,8 @@ class PictureTests(TempFolder):
         self.game = self.tmp / "my game"
         shutil.copytree(TEMPLATE, self.game, ignore=godot_run.LEFT_OUT)
         self.file = self.tmp / "new folder" / "a.png"
+        self.engine = self.tmp / "godot"
+        self.engine.write_text("", encoding="utf-8")
 
     def picture(self, file=None, says=(), ended=ran(), takes=True, **more):
         ends = list(ended) if isinstance(ended, list) else [ended]
@@ -1269,21 +1271,21 @@ class PictureTests(TempFolder):
         def run(cmd, cwd, timeout, watch, also=None):
             self.tries.append(also)
             self.cmd, given = cmd, dict(word[2:].split("=", 1) for word in cmd[cmd.index("--") + 1:])
-            self.assertLessEqual(timeout, 120)
+            self.limit = timeout
             for line in says:
                 watch(line)
             if takes and ends[0].code not in (5, 132, 134, 139, -4):
                 Path(given["picture"]).write_bytes(b"picture at " + given["ticks"].encode())
             return ends.pop(0)
         self.said = []
-        with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "prepare", return_value=None), \
+        with mock.patch.object(godot_run, "binary", return_value=self.engine), mock.patch.object(godot_run, "prepare", return_value=None), \
                 mock.patch.object(godot_run, "_screen", return_value=["a", "screen"]), mock.patch.object(godot_run, "run", run):
             self.problem = godot_run.picture(self.game, file or self.file, report=self.said.append, **more)
             return self.problem and str(self.problem)
 
     def test_it_is_saved_where_it_was_asked_for(self):
         self.assertIsNone(self.picture(ticks=90))
-        self.assertEqual(self.cmd[:3], ["a", "screen", "godot"])
+        self.assertEqual(self.cmd[:3], ["a", "screen", self.engine])
         self.assertEqual((self.file.read_bytes(), self.said), (b"picture at 90", [f"Saved: {self.file.resolve()}"]))
 
     def test_it_is_saved_also_when_the_game_printed_an_error(self):
@@ -1293,8 +1295,59 @@ class PictureTests(TempFolder):
 
     def test_a_game_that_ends_early_leaves_none(self):
         self.assertEqual(self.picture(takes=False), "the game ended before the picture was taken")
-        self.assertEqual(self.picture(takes=False, ended=ran(None, seconds=120)), "the game did not end by itself within 120 seconds")
         self.assertEqual((self.file.exists(), self.said), (False, []))
+
+    def test_one_that_takes_too_long_says_how_far_it_came_and_what_would_fit(self):
+        slow = ran(None, HEADER + "@ tick 0\n@ tick 1100\n@ tick 2150\n", seconds=480)
+        self.assertEqual(self.picture(takes=False, ended=slow, ticks=5400), "the game did not end by itself within 480 seconds; "
+                         "it had come to tick 2150 of 5400. Ask for fewer ticks: --ticks 600 should fit")
+        self.assertEqual((self.limit, self.problem.said), (480, ""), "an agent's shell ends every command after ten minutes")
+        self.picture(ticks=600)
+        self.assertEqual(self.limit, 180, "more time for more ticks")
+        self.assertLess(600 / 2150 * 480, 180, "what is proposed has to fit into the shorter time that it gets")
+        self.assertEqual(self.picture(takes=False, ended=ran(None, seconds=126)), "the game did not end by itself within 126 seconds; it had come "
+                         "to tick 0 of 60. So fewer ticks would not help: it hangs, or this computer is very busy")
+        self.assertEqual(self.limit, 126)
+
+    def test_the_next_one_of_an_unchanged_game_takes_what_was_made_for_the_last(self):
+        asked = []
+
+        def prepare(godot, game, to):
+            asked.append(to)
+            shutil.copytree(game, to, ignore=godot_run.LEFT_OUT)
+            (to / ".godot").mkdir()
+
+        def take():
+            to = self.tmp / f"to {next(count)}"
+            with mock.patch.object(godot_run, "prepare", prepare):
+                self.assertIsNone(godot_run._made_before(self.engine, self.game, to))
+            self.assertTrue((to / ".godot").is_dir())
+            self.assertEqual((to / "game.json").read_bytes(), (self.game / "game.json").read_bytes())
+            return len(asked)
+        count = iter(range(9))
+        self.assertEqual((take(), take()), (1, 1))
+        (self.game / "tickets/T-0001").mkdir(parents=True)
+        (self.game / "tickets/T-0001/a.png").write_bytes(b"a picture")
+        self.assertEqual(take(), 1)
+        (self.game / "game.json").write_text("{}", encoding="utf-8")
+        self.assertEqual((take(), take()), (2, 2))
+        os.utime(self.engine, (1, 1))  # another Godot
+        self.assertEqual(take(), 3)
+        (self.game / "Assets/bin").mkdir()
+        (self.game / "Assets/bin/a.png").write_bytes(b"a picture")
+        self.assertEqual(take(), 4, "no copy takes this along, and only `prepare` says so")
+        shutil.rmtree(self.game / "Assets/bin")
+        self.assertEqual(len(list((self.game / ".studio/prepared").iterdir())), 1)
+        with mock.patch.object(godot_run, "prepare", return_value="the game does not build"):
+            (self.game / "game.json").write_text("[]", encoding="utf-8")
+            self.assertEqual(godot_run._made_before(self.engine, self.game, self.tmp / "broken"), "the game does not build")
+        self.assertEqual(take(), 5)
+
+    def test_a_file_that_is_gone_again_costs_no_picture(self):
+        """The lock of a ticket or an experiment is there for a moment only."""
+        with mock.patch.object(godot_run, "prepare", return_value=None), \
+                mock.patch.object(godot_run, "_prints", side_effect=FileNotFoundError("E-0001.md.lock")):
+            self.assertIsNone(godot_run._made_before(self.engine, self.game, self.tmp / "to"))
 
     def test_a_crash_while_drawing_without_a_graphics_card_gets_a_second_try_without_what_mesa_has_kept(self):
         """Mesa had kept machine code from a computer with another processor, and an instruction in it was unknown here."""
@@ -2027,6 +2080,39 @@ func _initialize() -> void:
         self.assertEqual(pictures[0][:24], b"\x89PNG\r\n\x1a\n" + struct.pack(">I4s2I", 13, b"IHDR", 1152, 648))  # as big as the window
         self.assertEqual(pictures[0], pictures[1])
         self.assertNotEqual(pictures[0], pictures[2])
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
+    def test_a_picture_is_the_one_that_a_player_sees_although_not_every_frame_is_drawn(self):
+        """Particles stood still while nothing was drawn, and nothing was seen to come into view."""
+        made, script = self.tmp / "made", godot_run.PICTURE.read_text(encoding="utf-8")
+        self.assertIsNone(godot_run.prepare(GODOT, self.game, made))
+        there = "\tcurrent_scene = scene"
+        self.assertEqual((script.count(there), script.count("const DRAWN := 5")), (1, 1))
+        self.assertNotIn("render_loop_enabled =", script, "it stops the clock of the shaders, and not the drawing of a game "
+                         "that makes a polygon in every frame: 155 seconds for 2400 ticks, and 6 without")
+        things = """
+	var thing := GPUParticles2D.new()
+	thing.process_material = ParticleProcessMaterial.new()
+	thing.position = Vector2(700, 200)
+	thing.lifetime = 3.0
+	thing.use_fixed_seed = true
+	var bar := ColorRect.new()
+	root.add_child(bar)
+	var view := VisibleOnScreenNotifier2D.new()
+	view.position = Vector2(400, 400)
+	view.screen_entered.connect(func() -> void: bar.size = Vector2(3 * _played, 40))
+	root.add_child(thing)
+	root.add_child(view)
+"""
+        pictures = []
+        with mock.patch.object(godot_run, "prepare", lambda godot, game, to: shutil.copytree(made, to) and None):
+            for drawn in (5, 100000):
+                file = self.tmp / "picture.gd"
+                file.write_text(script.replace(there, things + there).replace("DRAWN := 5", f"DRAWN := {drawn}"), encoding="utf-8", newline="\n")
+                with mock.patch.object(godot_run, "PICTURE", file):
+                    self.assertIsNone(godot_run.picture(self.game, self.tmp / "a.png", 100, report=lambda line: None))
+                pictures.append((self.tmp / "a.png").read_bytes())
+        self.assertEqual(*pictures)
 
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
     def test_the_template_passes_in_a_window_too(self):

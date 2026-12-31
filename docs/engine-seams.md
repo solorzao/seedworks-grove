@@ -111,6 +111,13 @@ was written and tested for C# 9.
   while it runs, for most of its tests wait for frames. A few frames can then pass without a step of the rules, so a
   test that waits for the rules waits for `Ticks`.
 - The first frame can be long: up to 8 steps of the simulation run in it.
+- Without a graphics card nearly all the time of a picture went into frames that nobody sees. `render_loop_enabled` does
+  not keep Godot from drawing them when a game makes a polygon in each frame, and it stops the clock of the shaders. So
+  `picture` puts only the window's viewport to sleep, until the last 5 frames: 2400 ticks of such a game took 6 seconds and
+  not 155, and the picture was the same to the byte. GPU particles, a `VisibleOnScreenNotifier` and a `SubViewport` live off
+  the drawing. Where there is one, every frame is drawn.
+- An import and a build take longer than the picture itself. So `picture` keeps what they made in the game's
+  `.studio/prepared/` and takes it again while no file of the game has changed, but for those in `tickets/`. No check does.
 - Godot names the folder for a player's data after the game's title, so every run of a game leaves such a
   folder on that computer. On Linux a title of more than 255 bytes cannot be started.
 - Without a graphics card, as in the cloud, Mesa draws with the processor (`llvmpipe`) and keeps the machine code that it

@@ -755,6 +755,13 @@ class NameTests(Words):
         self.assertIn("`python tools/worktree.py verify --project-dir <game> T-####` (`timeout: 600000`)", verdict)
         self.assertRegex(verdict, r"`RESULT: INCOMPLETE` means a check was skipped, which no builder can mend")
 
+    def test_qa_looks_before_its_yes_and_hands_over_after_it(self):
+        """A yes stood there for seven minutes, while QA made pictures of a game that it had approved."""
+        looks, yes = TEXTS["qa"].split("\n## After the builder")[1].split("\n5. Yes: ")
+        self.assertRegex(looks, r"godot_run\.py picture .*behind your yes comes only your answer")
+        self.assertIn("it records your yes, and you answer at once", yes)
+        self.assertNotIn("godot_run.py picture", yes)
+
     def test_the_agents_of_a_ticket_answer_shortly(self):
         """Every answer comes into the one conversation that runs the studio, and stays there."""
         for name in ("qa", "builder", "reviewer"):
