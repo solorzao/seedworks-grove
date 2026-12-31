@@ -239,6 +239,7 @@ def tool_lines():
         m = TOOL.fullmatch(span)
         if m:
             words = shlex.split(filled(m[3] or ""))
+            words = words[2:] if words[:1] == ["--as"] else words  # every tool takes these two out by importing factory_common
             whole = bool(m[1]) and (len(words) > 1 or "<" in span)  # else a tool and one of its commands, by name
             found.setdefault(m[2], []).append((words, whole, span))
     return found
@@ -711,12 +712,16 @@ class NameTests(Words):
                 self.assertEqual(head[1].count(": "), 1, "a second colon in the line is not YAML: Claude Code would not find the agent")
                 self.assertIn(name, protect_tests.KNOWN_ROLES)
 
-    def test_every_agent_sends_a_studio_tool_last(self):
-        """hooks/shell_guard.py writes `--as` into the call. Claude Code then has no verdict any more for the calls behind it in the same answer,
-        refuses some of them, also such as only read, and after too many refusals the run stands still."""
-        for name in sorted(p.name for p in (REPO / ".claude" / "agents").glob("*.md")):
+    def test_every_agent_says_itself_who_asks_and_sends_a_studio_tool_last(self):
+        """hooks/shell_guard.py writes `--as` into a call where it is missing. Claude Code then has no verdict any more for the calls behind it in
+        the same answer, and refuses some of them, also such as only read. After three such answers in a row it asks the person, and the run
+        stands still until they come."""
+        for name in AGENTS:
             with self.subTest(name):
-                self.assertRegex(read(".claude/agents/" + name), r"last when you send several calls at once: Claude Code refuses now and then what [^.]*comes behind it")
+                self.assertRegex(TEXTS[name], r"last when you send several calls at once: Claude Code refuses now and then what [^.]*comes behind it")
+                line = re.search(r"as in `(python tools/ticket\.py --as %s list) --project-dir <game>`" % name, TEXTS[name])[1]
+                for command in (line, line.replace("--as " + name, "--as %s/T-0001" % name) + " T-0001") if name in ("qa", "builder", "reviewer") else (line,):
+                    self.assertEqual(self.through_the_shell_guard(command, name, "Bash"), (0, command))
 
     def test_the_reviewer_reads_while_qa_judges(self):
         """One after the other they cost a minute and a half in every ticket. Both work in one copy, so the reviewer builds nothing there."""
