@@ -346,9 +346,10 @@ def _decided(event):
 
 def _in_full(event):
     """The summary of a decision, for a conversation that knows nothing of it. An answer and a wish are the person's bare words, so what
-    they belong to stands in front."""
+    they belong to stands in front. All in one line: a list in an answer would look like more decisions."""
     said, data = _text(event.get("summary"), MAX_NOTE + 200), _dict(event.get("data"))
     if event.get("type") == "question.answered":
+        said = records.one_line(said)
         return "answered the question %s (python tools/question.py show %s): %s" % ((_text(data.get("question"), 60),) * 2 + (said,))
     if event.get("type") == "wish.made":
         return "told the studio something, %s (python tools/wish.py show %s): %s" % ((_text(data.get("wish"), 60),) * 2 + (said,))
@@ -675,11 +676,10 @@ def _plain(name):
     return _text(name, 200).replace("_", " ")
 
 
-def _versions(exp):
-    """What each version of an experiment tries, and what it changes: [name, the game's value, the version's value]."""
+def _versions(exp, now):
+    """What each version of an experiment tries, and what it changes: [name, the game's value, the version's value]. now: the game's values."""
     def number(value):
         return value if isinstance(value, int) and not isinstance(value, bool) else _text(value, 60)
-    now = _dict(exp.get("baseline"))
     return [{"id": _text(v.get("id"), 10), "tests": _text(v.get("tests"), 600),
              "values": [[_plain(name), number(now.get(name)), number(then)] for name, then in sorted(_dict(v.get("values")).items())
                         if then != now.get(name)]} for v in _list(exp.get("variants")) if isinstance(v, dict)]
@@ -698,7 +698,7 @@ def _experiments(dir_, limits, events):
     game yet cannot go in any more. `lost` says that a version went into the game, and that the
     file it went into is gone or broken. `stalled` says that it had its yes QUIET ago and did not
     run: the same conversation runs it at once, and in some minutes. `ready` is what `experiment.py check
-    <id>` would say of a draft, and False too when `changed`: `approve` would refuse it.
+    <id>` would say of a draft. One that is `changed` can be `ready`: `approve` would refuse it, and only the person can give it up.
     """
     ran, approved, quiet = _times(events, "experiment.ran", "experiment"), _times(events, "experiment.approved", "experiment"), _ago(QUIET)
     opened = _times(events, "experiment.created", "experiment")
@@ -717,8 +717,7 @@ def _experiments(dir_, limits, events):
         # an abandoned record is sound whatever its baseline is
         changed = not faults and status != "abandoned" and experiment_schema.values_changed(exp, tuning)
         not_ready = experiment_tool._approval_problems(dir_, eid, exp, limits) if status == "draft" else []
-        if status == "draft" and changed:
-            not_ready.append("the game's values have changed since it was opened. " + experiment_tool._ABANDON)
+        now = dict(_dict(exp.get("baseline")), **(tuning if status == "draft" and changed else {}))
         out.append({
             "id": eid, "status": _text(status, 60), "question": _text(exp.get("question")),
             "request_ref": _text(exp.get("request_ref"), 60),
@@ -733,7 +732,7 @@ def _experiments(dir_, limits, events):
             "abandon_reason": _text(exp.get("abandon_reason")), "ran": ran.get(eid, ""),
             "by": _text(who.get(eid, "human"), 60),  # the pick is the person's, unless the log has it under another name
             "changed": changed, "ready": status == "draft" and not not_ready, "not_ready": [_text(p, 600) for p in not_ready],
-            "seen": _seen(exp), "asked": opened.get(eid, ""), "versions": _versions(exp),
+            "seen": _seen(exp), "asked": opened.get(eid, ""), "versions": _versions(exp, now),
             "measures": [{"name": _plain(m.get("name")), "kind": _text(m.get("kind"), 60), "of": [_plain(c) for c in _list(m.get("of"))]}
                          for m in _list(exp.get("measures")) if isinstance(m, dict)],
             "problem": _text("; ".join(faults), 1200)})
@@ -872,7 +871,9 @@ def _of_these_games(found, events, begun):
 
 def _shown(dir_, name):
     """A text of the game that a question shows. The front matter of a ticket is for the tools."""
-    file = question.shown_file(dir_, name) if dir_ else None
+    if dir_ is None:
+        return "This text cannot be read, because its game cannot be read."
+    file = question.shown_file(dir_, name)
     if file is None:
         return "This text is not there any more."
     try:
@@ -903,6 +904,7 @@ def _waiting(games, states, board, asked):
     game that was stopped asks for nothing but a gate that was asked for again, and a
     question: the studio may have one about what the person said to it since. An
     experiment does not wait once the game's values changed: experiment.py would refuse the pick.
+    A plan does wait then. No yes to it counts any more, but only the person can give it up.
     `seen` of a gate stands for all that its panel shows: how it was asked, its brief and the
     parts of its stage. The click brings it back, and dashboard/server.py compares it again.
     """
