@@ -1528,7 +1528,7 @@ class LandTests(Repos):
         self.assertIn("red = 78", (self.game / "Assets" / "Game" / "View.cs").read_text(encoding="utf-8"))
 
     def test_a_conflict_in_the_tests_is_qas(self):
-        copy = self.conflict("SimTests/Tests.cs", ("// three", "// three\n    // left"), ("// three", "// three\n    // right"), role="qa")
+        copy = self.conflict("SimTests/Tests.cs", ("// three", "// left"), ("// three", "// right"), role="qa")
         self.no("land", "T-0002", says="  SimTests/Tests.cs  (qa)\n")
         self.assertIn("\nqa saves, after everything is solved", self.yes("update", "T-0002"))
         text = (copy / "SimTests" / "Tests.cs").read_text(encoding="utf-8")
@@ -1541,7 +1541,111 @@ class LandTests(Repos):
         self.yes("verify", "T-0002", role="qa")
         self.yes("land", "T-0002")
         text = (self.game / "SimTests" / "Tests.cs").read_text(encoding="utf-8")
-        self.assertIn("// three\n    // right\n    // left\n", text)
+        self.assertIn("// two\n    // right\n    // left\n", text)
+
+    LIST = "class Tests\n{\n    All =\n    {\n%s    };\n\n%s}\n"
+
+    def listed(self, *names, more=""):
+        """A list of tests as qa keeps one: a line for each in the list, and a method for each further down."""
+        return self.LIST % ("".join('        Test("%s", t => t.%s()),\n' % (name, name.title()) for name in names),
+                            "".join("    private void %s()\n    {\n        Check(true);\n    }\n\n" % name.title() for name in names) + more)
+
+    def again(self):
+        """Everything is as in the beginning, for another try in the same test."""
+        self.doCleanups()
+        self.setUp()
+
+    def both_add(self, name, begun, theirs, mine, **more):
+        """T-0001 and T-0002 begin with the same list of tests, and qa saves another one for each. T-0001 lands. Returns the copy of T-0002."""
+        self.commit_in_game({name: begun})
+        for tid, text in (("T-0001", theirs), ("T-0002", mine)):
+            self.yes("create", tid)
+            write(self.copy_of(tid), {name: text})
+            self.yes("save", tid, "-m", "%s: tests that fail" % tid, role="qa")
+        self.built("T-0001", more.get("first"))
+        self.yes("land", "T-0001")
+        return self.built("T-0002", more.get("second", {"Assets/Game/Two.cs": "x\n"}))
+
+    def test_what_two_tickets_add_at_one_place_in_a_list_of_tests_both_stays(self):
+        for name in ("Assets/Tests/BootTest.cs", "SimTests/Tests.cs"):
+            with self.subTest(name):
+                copy = self.both_add(name, self.listed("one"), self.listed("one", "blue"), self.listed("one", "red"))
+                tip, yes = self.git("rev-parse", "HEAD", at=copy), self.kept("ticket.verified")[-1]["data"]["commit"]
+                said = self.yes("land", "T-0002")  # with the yes that it had, as after any merge in which nothing was to solve
+                line = "Both had added something at the same place in %s. Both stay, one after the other." % name
+                self.assertEqual((yes, said.count(line + "\n")), (tip, 1))
+                self.assertEqual((self.game / name).read_bytes().decode("utf-8"), self.listed("one", "blue", "red"))
+                self.assertEqual(self.seen()[-1]["files"][name], self.listed("one", "blue", "red"), "the checks saw what landed")
+                merge = self.git("log", "--merges", "-1", "--format=%B")
+                self.assertRegex(merge, r"\ABring main into ticket/pong-T-0002\n\n%s\n\nStudio-Ticket: T-0002\Z" % re.escape(line))
+                self.again()
+
+    def test_two_that_do_not_work_together_do_not_land_because_both_stayed(self):
+        """Each has passed alone. The checks run on what both are together, and that is red."""
+        self.both_add("SimTests/Tests.cs", self.listed("one"), self.listed("one", "blue"), self.listed("one", "red"),
+                      first={"Assets/Game/New.cs": "LEFT\n"}, second={"Assets/Game/Two.cs": "RIGHT\n"})
+        self.no("land", "T-0002", says=("Both stay, one after the other.", "not all checks pass", "LEFT and RIGHT together"))
+
+    def test_update_keeps_both_too_and_the_builder_goes_on(self):
+        name = "SimTests/Tests.cs"
+        copy = self.both_add(name, self.listed("one"), self.listed("one", "blue"), self.listed("one", "red"))
+        self.assertIn("Both stay, one after the other.\n", self.yes("update", "T-0002", role="builder"))
+        self.assertEqual((copy / name).read_bytes().decode("utf-8"), self.listed("one", "blue", "red"))
+        self.rebuilt("T-0002", {"Assets/Game/Two.cs": "y\n"})
+        self.yes("verify", "T-0002", role="qa")
+        self.yes("land", "T-0002")
+
+    def test_another_file_can_still_be_to_solve_when_both_stay_in_the_tests(self):
+        """Then its marks are the builder's, and the tests have none."""
+        name = "SimTests/Tests.cs"
+        copy = self.both_add(name, self.listed("one"), self.listed("one", "blue"), self.listed("one", "red"),
+                             first={"Assets/Game/View.cs": "class Left { }\n"}, second={"Assets/Game/View.cs": "class Right { }\n"})
+        self.assertNotIn(name, self.no("land", "T-0002", says="  Assets/Game/View.cs  (builder)\n"))
+        said = self.yes("update", "T-0002", role="builder")
+        self.assertIn("Both had added something at the same place in %s. Both stay" % name, said)
+        self.assertNotIn("qa saves", said)
+        self.assertEqual((copy / name).read_bytes().decode("utf-8"), self.listed("one", "blue", "red"))
+        self.rebuilt("T-0002", {"Assets/Game/View.cs": "class Both { }\n"})
+        self.yes("verify", "T-0002", role="qa")
+        self.yes("land", "T-0002")
+
+    def test_what_stays_to_solve_though_it_is_in_a_list_of_tests(self):
+        name, begun = "SimTests/Tests.cs", self.listed("one", "two")
+        for why, theirs, mine in (
+                ("the one has changed a line, and the other has added some before it",
+                 begun.replace('Test("two"', 'Test("three"'), begun.replace('        Test("two"', '        Test("red", t => t.One()),\n        Test("two"')),
+                ("in the list both have only added, and further down both have changed a line",
+                 self.listed("one", "two", "blue").replace("Check(true)", "Check(1)", 1), self.listed("one", "two", "red").replace("Check(true)", "Check(2)", 1)),
+                ("both have added a test of the same name", self.listed("one", "two", "red"), self.listed("one", "two", "blue", "red")),
+                ("both have added a method of the same name", self.listed("one", "two", more="    private int Red() => 1;\n"),
+                 self.listed("one", "two", more="    private int Red() => 2;\n")),
+                ("both have added a line inside the same test, and only the second would count",
+                 *(begun.replace("        Check(true)", "        wanted = %d;\n        Check(true)" % one, 1) for one in (3, 4))),
+                ("the one has written a comment about the test before which the other has put a new one",
+                 *(begun.replace("    private void Two", one + "    private void Two")
+                   for one in ("    // About two\n", "    private void Red() { }\n\n"))),
+                ("both have added the same line beside another one", "using B;\nusing C;\n" + begun, "using B;\nusing D;\n" + begun)):
+            with self.subTest(why):
+                copy = self.both_add(name, begun, theirs, mine)
+                self.no("land", "T-0002", says="  SimTests/Tests.cs  (qa)\n")
+                self.assertIn("\nqa saves, after everything is solved", self.yes("update", "T-0002"))
+                self.assertIn("\n<<<<<<< ", (copy / name).read_text(encoding="utf-8"))
+                self.again()
+
+    def test_both_stay_with_the_line_ends_of_windows_and_without_one_at_the_end(self):
+        name = "SimTests/Tests.cs"
+        begun, theirs, mine, both = (self.listed("one", *more).replace("\n", "\r\n")[:-2] for more in ((), ("blue",), ("red",), ("blue", "red")))
+        self.git("config", "core.autocrlf", "false")
+        write(self.root, {".gitattributes": "* -text\n"})
+        self.git("commit", "-q", "-am", "Line ends stay as they are")
+        self.both_add(name, begun, theirs, mine)
+        self.yes("land", "T-0002")
+        self.assertEqual((self.game / name).read_bytes().decode("utf-8"), both)
+
+    def test_in_the_code_of_the_game_somebody_decides(self):
+        """There two lines at one place can be two answers to the same question."""
+        self.conflict("Assets/Sim/World.cs", ("three = 3;", "three = 3;\n    int four = 4;"), ("three = 3;", "three = 3;\n    int five = 5;"))
+        self.no("land", "T-0002", says="  Assets/Sim/World.cs  (builder)\n")
 
     def test_a_conflict_in_what_the_person_has_decided_is_the_persons(self):
         """The game map (C28): the file guard keeps every agent from it, so to send qa there would lead nowhere."""
