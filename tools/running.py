@@ -151,12 +151,15 @@ def prompted(who, typed):
         if who and run.get("session") == who:
             on = {"over": True} if typed else {}
             if run.get("state") != ENDED:  # what an agent of it asks for in the window is still asked when Claude Code sends something by itself
-                asks = not typed and run.get("state") == ASKING and run.get("asks")
+                asks = not typed and run.get("state") == ASKING and run.get("asks") and not gone
                 on = dict({"was": WORKING} if asks else {"state": WORKING, "why": ""}, at=fc._now(), nudged=0)
             return dict(run, here=typed, claude=_claude() or run.get("claude"), **on)
         return dict(run, before=[s for s in _names(run, "before") if s != who])
     if who and run and (run["session"] == who or typed and who in _names(run, "before")):
+        gone = _gone(run)
         _change(how)
+        if gone and run["session"] == who:
+            _left_behind(who)
 
 
 def _on():
@@ -208,6 +211,21 @@ def window(claude=None):
 def _gone(run):
     """Its Claude Code has ended, and nobody noted the end of the run."""
     return bool(run) and run.get("state") != ENDED and not window(run.get("claude") or {})()
+
+
+def _left_behind(who):
+    """The Claude Code of the conversation `who` is gone, and its agents with it. No hook could say so, and for a quarter of an hour their
+    tickets would count as being worked on."""
+    left = {None: {}}  # the conversation itself too
+    for e in fc.read_log(fc.trace_path(), tool_calls=False, quietly=True)[0]:
+        data = e.get("data") if isinstance(e.get("data"), dict) else {}
+        if data.get("session_id") == who and isinstance(data.get("agent_id"), str):
+            if e.get("type") == "agent.started":
+                left[data["agent_id"]] = {"agent_id": data["agent_id"], "agent_type": data.get("agent_type"), "actor": e.get("actor")}
+            elif e.get("type") == "agent.stopped":
+                left.pop(data["agent_id"], None)
+    for agent in left.values():
+        fc.emit("agent.stopped", "Its Claude Code is gone", actor=agent.pop("actor", "human"), data=dict(agent, session_id=who))
 
 
 def mine(run=None, who=None):
@@ -312,7 +330,7 @@ def begin():
     unseen = fc.guards_seen()
     if unseen:
         return "the studio can work by itself only where its guards run: %s" % unseen
-    who, busy = session(), []
+    who, busy, gone = session(), [], []
 
     def how(run):
         if run and not mine(run) and run.get("state") != ENDED and age(heard(run)) < (SIGN if run.get("state") in (RESTING, FAILED) else SILENT) \
@@ -323,6 +341,7 @@ def begin():
         if run and run["session"] != who and True not in (run.get("here"), run.get("over")):
             before.append(run["session"])
         again = mine(run)  # typed once more: its bell goes on waiting
+        gone[:] = [run["session"]] if _gone(run) else []
         return {"session": who, "since": run["since"] if again and run.get("since") else now, "at": now, "state": WORKING, "here": False,
                 "before": [s for s in dict.fromkeys(before) if s != who][-20:], "later": _names(run, "later"), "why": "", "helpers": 0, "left": [],
                 "bell": run.get("bell") or {} if again else {}, "claude": _claude(), "rung": {}, "nudged": 0}
@@ -330,6 +349,8 @@ def begin():
         _change(how)  # looked at and written in one: of two that begin at once, one hears of the other
     except OSError as e:
         return "nothing was written down: %s" % e
+    for one in gone:
+        _left_behind(one)
     return busy and ("another conversation of Claude Code runs the studio already; its last sign was at %s UTC. Two at once are in each other's way. "
                      "End that one, or type this in a terminal of your own when it is gone: python tools/running.py end"
                      % busy[0][11:16]) or None
