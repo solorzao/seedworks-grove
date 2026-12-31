@@ -630,7 +630,7 @@ def answer(qid, answers, seen=None):
             fc.emit("control.blocked", "C19 human gates (P6): the answer to %s came when a text that it shows had changed" % qid,
                     project=question["project"], actor="human", control="C19", status="blocked", data={"question": qid, "answers": answers})
             kept = ". What you wrote is kept for it" if any(one["words"].strip() for one in answers.values()) else ""
-            raise Refused("what you were given to read with this question has changed since you were asked, so an answer to it does not count. "
+            raise Refused("what you were shown with this question has changed since you were asked, so an answer to it does not count. "
                           "The studio will ask again" + kept)
         said = "; ".join("%s: %s" % one for one in in_words(question, answers)) or "nothing to say"
         return _written(fc.emit("question.answered", short("%s %s" % (question["title"], said)), project=question["project"], actor="human",

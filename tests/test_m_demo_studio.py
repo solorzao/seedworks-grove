@@ -80,9 +80,10 @@ class TestDemoStudio(unittest.TestCase):
         self.make()
         asked, wishes = (list(self.look(tool.everything).values()) for tool in (question, wish))
         self.assertEqual([(q["project"], q["state"]) for q in asked],
-                         [("block-drop", "closed"), ("block-drop", "answered"), ("block-drop", "open"), ("rally", "open")])
+                         [("block-drop", "closed"), ("block-drop", "answered"), ("block-drop", "open"), ("rally", "open"), ("rally", "open")])
         self.assertTrue(asked[0]["outcome"])
-        for q in asked[2:]:
+        self.assertEqual(question.pictures(asked[4]), ["docs/drafts/a.svg", "docs/drafts/b.svg", "docs/drafts/c.svg"])
+        for q in asked[2:4]:
             self.assertGreater(len(q["fields"]), 3)
         game = self.tmp / "demo" / "games" / "block-drop"
         self.assertEqual(asked[2]["show"], ["docs/concept.md", "tickets/T-0011.md"])
@@ -110,9 +111,9 @@ class TestDemoStudio(unittest.TestCase):
         self.make()
         got = self.look()
         self.assertEqual([(w["kind"], w["game"]) for w in got["waiting"]],
-                         [("gate", "block-drop"), ("question", "block-drop"), ("question", "rally"), ("request", "block-drop"),
+                         [("gate", "block-drop"), ("question", "block-drop"), ("question", "rally"), ("question", "rally"), ("request", "block-drop"),
                           ("trial", "block-drop"), ("experiment", "block-drop")])
-        self.assertEqual([len(q["shown"]) for q in got["questions"]], [0, 0, 2, 0])
+        self.assertEqual([len(q["shown"]) for q in got["questions"]], [0, 0, 2, 0, 0])
         self.assertEqual([w["state"] for w in got["wishes"]], ["waits", "waits", "taken", "taken", "taken"])
         self.assertEqual([bool(g["picture"]) for g in got["games"]], [True, False, False])
         draft = got["game"]["block-drop"]["experiments"]["list"][0]

@@ -50,10 +50,11 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(set(re.findall(r"https?://[^\s\"'<>)]+", self.page)), {"http://www.w3.org/2000/svg"})
         for word in ("@import", "url(", "<iframe", "<script src", "<img"):
             self.assertNotIn(word, self.page)
-        # One picture and its film: how a game looks, from this server. What the server says stands in the address only as a value
-        self.assertEqual(self.page.count('"img"'), 1)
+        # The pictures of a game, from this server: how it looks, its film, and how it may look. What the server says stands in the address only as a value
+        self.assertEqual(self.page.count('el("img")'), 3)
         self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture)',
-                                                                   'img.src + "&film=1"'])
+                                                                   '"/api/draft?project=" + encodeURIComponent(slug) + "&name=" + encodeURIComponent(name) + "&at=" + encodeURIComponent(at)',
+                                                                   'img.src + "&film=1"', 'byKey(keyFor("answer")).querySelector("img").src'])
 
     def test_it_speaks_of_godot(self):
         self.assertNotIn("unity", self.page.lower())
@@ -278,7 +279,7 @@ class TestPageFile(unittest.TestCase):
 
     def test_it_asks_only_the_routes_that_the_server_has(self):
         self.assertEqual(set(re.findall(r"/api/\w+", self.page)), {"/api/studio", "/api/gate", "/api/request", "/api/answer", "/api/experiment",
-                                                                   "/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture"})
+                                                                   "/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft"})
 
     def test_a_decision_goes_through_its_guards(self):
         # No test here can run the page, so this one holds the lines a decision goes through (D8). Whoever

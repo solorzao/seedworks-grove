@@ -40,6 +40,9 @@ anywhere but on the dashboard, so the tool takes them from there, sign by sign, 
   stands under that heading at the moment, "" while it is only the template's comment (one below their words is not in it either, and stays on the page). The page puts it into the box, so the person changes their own words instead of writing them again.
 - A choice may name a wish of theirs (`"wish": "W-..."`), for a text that is too long for a label, such as the idea of a new game. `ask` keeps its words in the choice as `text`, sign by sign, and refuses
   a wish that is not there or is about another game. The page shows `text` below the label, `write` takes it in place of the label, and the answer in plain words says the label.
+- A choice may be a picture of how the game may look (`"picture": "docs/drafts/a.svg"`), of that game and one in which `drafts.problems` finds nothing. All choices of the field have one then, but for a last one with the id
+  `none`, and the field has `"into": "docs/direction.md#Look"`. An answer counts for the pictures as they were, as for the texts in `show`. `write` puts the label, the words and a line `The picture: docs/drafts/a.svg` there, in place
+  of what an earlier click has put there; without a picture chosen, only the words. That line is never in `now`, and an answer to another question about "Look" leaves it there. `drafts.chosen(game_dir)` finds the picture by it.
 - `python tools/question.py write <Q-id>` puts the answers of these fields under their headings (chosen label or its text, and the words, as they are; an empty answer changes nothing; a line of theirs that begins with
   `#` must not become a heading of the page) and prints which files it wrote. Only for an answered question that is not closed, and once more does no harm.
   `--leave-out <field>` keeps words that answer nothing ("I don't know") off the page. Not where they chose something, and `close` adds these words to the outcome that the person reads.
@@ -134,6 +137,7 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
 - `worked`: `[[from, until], ...]`, when somebody was at work in the studio in the last 36 hours, the oldest first.
 - Each entry of `games` gets `picture`: the time of `<game>/.studio/look.png`, or "". And `film`: `{"moments", "across", "rate"}`, as `<game>/.studio/film.png` says it of itself
   (`tools/godot_run.py film_in`), or null. The film ends in the picture, and is taken away with it.
+  And `chosen`: `{"name": "b", "at": its time}`, the picture that the person has chosen for how it is to look, or null.
 - `DECISIONS` holds `question.answered` and `wish.made` too, so that the hook names them to the conversation and the page counts them as not saved.
 
 ### `dashboard/server.py`
@@ -150,6 +154,7 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 | `POST /api/play` | `{project, variant}`, variant "" or `E-0001/a` | opens the game's window on this computer (`tools/godot_run.py play`) |
 | `POST /api/program` | `{project}` | makes a finished program out of the game, for this kind of computer (`tools/program.py make`) |
 | `GET /api/picture?project=<slug>` | | `<game>/.studio/look.png`, and with `&film=1` `<game>/.studio/film.png`, only when it is a PNG |
+| `GET /api/draft?project=<slug>&name=a` | | `<game>/docs/drafts/a.svg`, only when `drafts.problems` finds nothing, with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` |
 
 `playing`: `null`, or `{"project", "variant", "state": "starting"|"open"|"closed"|"failed", "since", "until", "said": [lines that begin with PROBLEM], "bundles": n}`. One window at a time. It stays after the window
 closed, until another one opens, so that the page can ask how it was. The window lives on when the server ends, also when Claude Code ends it with everything below it; the next server knows nothing of it.
@@ -178,9 +183,10 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
 - A new game: its name and what it is, in their own words.
 - "Play the game" opens the window (`screen`), and afterwards asks how it was.
 - A question is a card on the path like the others: title, text, what is `shown` behind a fold, the fields, one button "Send". A suggested choice is marked, and never chosen beforehand. Where two fields or more have one, a button takes them all, but only where the person has said nothing yet; it chooses and sends nothing.
+- Choices with pictures are large, and a click on the picture chooses it. "Larger" shows one as large as the window; from there one goes on to the next and back, and chooses.
 - An experiment: the plan with yes and no; the pick with "Play it" beside each version, one to choose and why.
 - The picture of the game as it is now, on its card in the grove, on the card of its gate and where the person is asked how it was to play. It is the one that qa made of the last ticket
-  that landed (`tools/worktree.py land` keeps it), with its time. Without one nothing is said of it. Where a film belongs to it, that plays once as soon as it can be seen, one at a
+  that landed (`tools/worktree.py land` keeps it), with its time. Without one the picture that they have chosen stands there, "This is how it is to look", and without that nothing is said of it. Where a film belongs to it, that plays once as soon as it can be seen, one at a
   time, and rests on the picture; "Watch again" and "Stop" stand beside the time. Who has asked their computer for less movement starts it themselves.
 
 ### The skill `run-studio`

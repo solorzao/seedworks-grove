@@ -481,7 +481,7 @@ class TestWhatItSends(PageCase):
         self.assertTrue(all("Copy" in words for words in off))
 
     def test_what_is_told_here_decides_nothing(self):
-        self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture"})
+        self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft"})
         self.assertNotIn("fetch(", self.mine)  # all goes through send()
         self.assertEqual(self.page.count("done(answer);"), 1)
 
@@ -579,6 +579,12 @@ class TestPlaying(PageCase):
         self.assertEqual(src, "/api/picture?project=a%26b&at=2026-12-31T08%3A00%3A00Z")
         self.assertTrue(same)  # drawn anew it would flicker
         self.assertIsNone(none)
+
+    def test_until_there_is_a_picture_of_the_game_the_one_that_they_chose_stands_there(self):
+        code = """const g = { slug: "a&b", title: "Pond", picture: "", chosen: { name: "b", at: "2026" } }, one = lookOf(g), same = lookOf(g).kids[0] === one.kids[0];
+          return [one.kids[0].src, one.kids[0].alt, one.kids[1].kids.join(""), same, lookOf({ ...g, picture: "2026-12-31T08:00:00Z" }).kids[0].src.split("?")[0]];"""
+        self.assertEqual(self.ask([self.studio(dict(state="working"))], code), [
+            ["/api/draft?project=a%26b&name=b&at=2026", "The picture that you chose for Pond", "This is how it is to look", True, "/api/picture"]])
 
     def test_the_picture_stands_where_the_person_judges_the_game(self):
         """At its gate, where they are asked how it was to play, and in the grove: each place has a picture of its own, with its time and words."""
