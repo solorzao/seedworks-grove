@@ -457,10 +457,11 @@ sys.exit("STOP the game does not build")""")
     def test_the_wait_for_ones_turn_and_for_the_tool_is_one_wait(self):
         """The page gives up after 75 seconds, and says then that nobody answered."""
         folder = self.tools(experiment="while not (here / 'go').exists(): time.sleep(0.01)")
-        server._deciding.acquire()
-        threading.Timer(0.4, server._deciding.release).start()
-        with mock.patch.object(server, "TOOL_WAIT", 0.5), mock.patch.object(server.subprocess.Popen, "communicate", autospec=True,
-                                                                           side_effect=server.subprocess.Popen.communicate) as waited:
+        lock = server._deciding
+        after = mock.Mock(wraps=lock)
+        after.acquire.side_effect = lambda timeout: (time.sleep(0.4), lock.acquire())[1]  # so long another decision was at work
+        with mock.patch.object(server, "TOOL_WAIT", 0.5), mock.patch.object(server, "_deciding", after), mock.patch.object(
+                server.subprocess.Popen, "communicate", autospec=True, side_effect=server.subprocess.Popen.communicate) as waited:
             self.assertEqual(self.click("approve", seen=self.NOTHING)[0], 504)
         (folder / "go").touch()
         self.until(lambda: not server._deciding.locked(), "the tool's end")

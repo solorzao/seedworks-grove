@@ -636,6 +636,7 @@ namespace Game.Tests
         {
             ulong end = Time.GetTicksUsec() + (ulong)(seconds * 1000000.0);
             for (int frame = 0; frame < 3 || Time.GetTicksUsec() < end; frame++) await Frames(1);
+            await Frames(1); // the game hears only in the next frame how long the last one took, and on a busy computer that can be all of it
         }
 
         /// <summary>Only for what is drawn. A few frames can pass without a step of the rules: who waits for those takes Ticks.</summary>
