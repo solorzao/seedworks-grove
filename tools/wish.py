@@ -112,14 +112,16 @@ def take(wid, answer):
     """Say what becomes of a wish. Returns the event. Raises Refused."""
     if not isinstance(answer, str) or not answer.strip() or len(answer) > MOST_ANSWER or not is_whole(answer):
         raise Refused("--answer must tell the person in a sentence or two what becomes of it")
+    role = fc.current_role()
+    if role != "human":
+        raise Refused("only the conversation takes up what the person has said, and here the role %r asks" % role)
     with _turn("wishes"):
         wish = _known().get(wid)
         if wish is None:
             raise Refused("there is no wish %s" % wid)
         if wish["state"] == TAKEN:
             raise Refused("%s was taken up already: %s" % (wid, wish["answer"]))
-        role = fc.current_role()
-        return _written(fc.emit("wish.taken", answer, project=wish["project"], actor="system" if role == "human" else role, control="C19",
+        return _written(fc.emit("wish.taken", answer, project=wish["project"], actor="system", control="C19",
                                 data={"wish": wid, "answer": answer}))
 
 
