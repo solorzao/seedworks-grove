@@ -40,7 +40,7 @@ class Program(Base):
         runtime.mkdir(parents=True)
         (runtime / "LICENSE.TXT").write_text("DOTNET'S OWN", encoding="utf-8")
         (runtime / "THIRD-PARTY-NOTICES.TXT").write_text("OF OTHERS", encoding="utf-8")
-        self.seen, self.exported, self.said, self.deps = {}, HEADER, HEADER + PLAYS, DEPS
+        self.seen, self.exported, self.said, self.deps, self.ran = {}, HEADER, HEADER + PLAYS, DEPS, 5.0
         for patch in (mock.patch.multiple(godot_run, windowless=self.windowless, run=self.run_, import_assets=lambda *_: None, build=lambda *_: None,
                                           _its_godot=lambda game: "godot", _commit=lambda game: "0a1b2c3"),
                       mock.patch.object(setup_computer, "part", lambda kind: self.parts / setup_computer.PARTS[kind][0]),
@@ -75,7 +75,7 @@ class Program(Base):
         self.seen["started"] = cmd
         self.seen["env"] = dict(os.environ, **also)
         self.seen["beside"] = sorted(path.name for path in Path(cwd).iterdir())
-        return godot_run.Ran(0, self.said, "", 5.0)
+        return godot_run.Ran(0, self.said, "", self.ran)
 
     def make(self, *more):
         out, err = io.StringIO(), io.StringIO()
@@ -126,6 +126,13 @@ class Program(Base):
                 code, _, err = self.make()
                 self.assertEqual((code, self.made()), (1, []))
                 self.assertIn(words, err)
+
+    def test_one_that_closes_itself_at_once_is_not_kept(self):
+        """It prints no error and says with which values it plays, and nobody could ever play it."""
+        self.ran = 1.2
+        code, _, err = self.make()
+        self.assertEqual((code, self.made()), (1, []))
+        self.assertIn("the finished program closed itself after 1.2 seconds", err)
 
     def test_what_godot_says_is_read_for_its_exit_code_is_0_all_the_same(self):
         for said, words in ((HEADER + "ERROR: Failed to export project\n", "making the program printed errors: ERROR: Failed to export"),

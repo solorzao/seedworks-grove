@@ -51,7 +51,7 @@ PRESS = {  # nobody has signed the program, and that costs money each year
     "linux": "Unpack the .zip and open the program in it. When nothing happens, allow in its properties that it is run as a program.",
 }
 EXPORT_LIMIT = 1800  # seconds: .NET may have to fetch its parts first. Without that it takes half a minute, for a Mac longer
-FRAMES = 600  # so many the program plays by itself, some seconds
+FRAMES = 600  # so many the program plays by itself. Without a window Godot rests after each, so they take more than 4 seconds
 START_LIMIT = 90
 SIGN = re.compile(r"^tuning: (?!.*\(not playing\))", re.M)  # Assets/Game/SimRunner.cs prints it when the game begins to play
 RUNTIME = re.compile(r'"runtimepack\.(Microsoft\.NETCore\.App\.Runtime\.[\w-]+)/([\w.-]+)"')  # which .NET is in it, in Game.deps.json
@@ -168,7 +168,8 @@ def start(zipped, kind, work):
     if not godot_run.HEADER.search(ran.out) and log.is_file():  # on Windows a finished program may print nowhere else
         ran.out = log.read_text(encoding="utf-8", errors="replace")
     problem = godot_run.verdict(ran, "the finished program") or (
-        None if SIGN.search(ran.out) else "the finished program started, but nothing shows that the game's own code ran")
+        None if SIGN.search(ran.out) else "the finished program started, but nothing shows that the game's own code ran") or (
+        None if ran.seconds >= godot_run.SHORT else f"the finished program closed itself after {ran.seconds:.1f} seconds, so nobody could play it")
     if problem:
         raise godot_run.Problem(problem, godot_run._said(ran))
     return ran.seconds
