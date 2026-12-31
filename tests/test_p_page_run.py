@@ -641,6 +641,25 @@ class TestPlaying(PageCase):
         self.assertIn("There is no button to play it, because there is no screen here", cloud["words"])
         self.assertIn("You can see your game for the first time.", sky)
 
+    def test_what_somebody_writes_about_the_sketch_stays_and_can_be_sent_when_the_sketch_goes(self):
+        code = self.SKETCH + """g.sketch = there; const room = () => find(drawn("games"), "sketch/demo/words"), box = room(), same = []; box.value = "Less rain"; box.on.input();
+          g.sketch = { ...there, ticket: "T-0002" }; same.push(room() === box); g.picture = at; same.push(room() === box); g.picture = ""; g.sketch = { ...there, state: "making" }; same.push(room() === box); g.sketch = null; same.push(room() === box); const gone = see().words;
+          sketchTalk = null; const reloaded = room().value; find(drawn("games"), "sketch/demo/send").on.click({ detail: 0 });
+          return [same, gone, reloaded, sent, see().room];"""
+        same, gone, reloaded, sent, after = self.ask([self.studio(dict(state="working"))], code)[0]
+        self.assertEqual((same, reloaded, after), ([True] * 4, "Less rain", False))
+        self.assertIn("The sketch cannot be played any more. You can still send what you wrote.", gone)
+        self.assertEqual([body["text"] for _, body in sent], ["Less rain"])
+
+    def test_a_click_on_play_the_sketch_counts_also_right_after_the_card_was_drawn(self):
+        code = self.SKETCH + """g.sketch = there; find(drawn("games"), "sketch/demo").on.click({ detail: 1, timeStamp: performance.now() }); return sent;"""
+        self.assertEqual(self.ask([self.studio(dict(state="working"))], code)[0], [["/api/play", {"project": "demo", "sketch": True}]])
+
+    def test_the_sky_speaks_of_the_first_time_until_the_window_of_the_sketch_was_open_wherever_it_was_opened(self):
+        code = self.SKETCH + """g.sketch = there; const sky = (state, since = now) => { studio.playing = state && { project: "demo", variant: "", sketch: true, state, since, until: "", said: [], bundles: 0 }; drawn("playing"); return !!sketchWords(); };
+          return [sky(null), sky("open", "2026-12-30T08:00:00Z"), sky("starting"), sky("failed"), sky("open"), sky(null)];"""
+        self.assertEqual(self.ask([self.studio(dict(state="working"))], code)[0], [True, True, True, True, False, False])  # the second is the window of an older sketch
+
     def test_the_picture_of_the_game_stands_in_its_panel(self):
         code = "globalThis.encoded = lookOf({ slug: 'a&b', picture: '2026-12-31T08:00:00Z' }); return [encoded.kids[0].src, encoded.kids[0] === lookOf({ slug: 'a&b', picture: '2026-12-31T08:00:00Z' }).kids[0], lookOf({ slug: 'a', picture: '' })];"
         src, same, none = self.ask([self.studio(dict(state="working"))], code)[0]
