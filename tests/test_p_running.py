@@ -305,6 +305,25 @@ class AloneTests(Case):
         self.assertIsNone(self.refused())
         self.assertEqual(running.status()["state"], "ended")
 
+    def test_what_the_person_types_after_the_end_makes_it_a_conversation_as_before(self):
+        """They go on in the same window without a run, with /build for instance. The end of an agent there must not begin the run's rules anew:
+        no question in the window, no page of theirs written down, no change of the studio."""
+        self.begin()
+        self.say("How is it going?")
+        running.end()
+        self.say("<task-notification>")
+        self.assertIsNotNone(self.refused())  # that was typed before the end
+        self.say("/build demo")
+        self.say("<task-notification>")
+        self.assertIsNone(self.refused())
+        self.begin(OTHER)
+        self.into(RUN)
+        self.assertIsNone(self.refused())
+        self.into(OTHER)
+        running.end()
+        self.begin()
+        self.assertIsNotNone(self.refused())  # typed /run-studio once more
+
     def test_nor_does_another_conversation_that_runs_the_studio_now(self):
         self.begin()
         running.end()

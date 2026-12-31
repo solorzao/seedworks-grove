@@ -47,6 +47,7 @@ person has just typed something there.
 
 - `hooks/session_facts.py`, UserPromptSubmit, in the conversation of the run: `state` working, `at` now, `nudged` 0, and `here` true when the person typed it
   themselves. What Claude Code sends by itself begins with `<` (`<task-notification>`); that sets `here` to false and is no word of the person's.
+  What they type after the end of the run sets `over`: from then on it is a conversation as every other.
 - `python tools/whats_next.py` without `--bell` sets `here` to false: from then on the conversation works by itself again.
 - `hooks/keep_going.py`, Stop, in the conversation of the run only (no `agent_id`): when a bell is among `background_tasks` (a running shell whose command holds
   `whats_next.py` and `--bell`), it notes `state` resting, `helpers` (how many other tasks run; the dashboard's server and the game's window do not count) and
