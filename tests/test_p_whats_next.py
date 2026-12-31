@@ -723,6 +723,24 @@ class StageTests(NextBase):
         question.close(again, "it is built")
         self.assertEqual(self.now()[:2], ["build demo T-0002", "sort demo T-0001"])
 
+    def test_with_the_plan_they_read_which_numbers_were_chosen_for_them(self):
+        """How fast and how hard it is stood in the rules alone, and nobody told them that it can be tried out."""
+        self.slice(planned=False)
+        for _ in range(2):  # before it is written, and when it is there
+            self.assertRegex(self.one("plan")["how"], r"which numbers in it they will feel, .* tried out later\n")
+            self.ticket("T-0001", "backlog")
+
+    def test_a_yes_that_was_typed_in_an_ordinary_conversation_is_not_asked_for_again(self):
+        """It was written nowhere, and a run that began in the evening waited all night for a yes that it had."""
+        self.slice(planned=False)
+        self.ticket("T-0001", "backlog")
+        self.assertIn("plan demo plan", self.now())
+        with mock.patch.dict(os.environ, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="s-1"):  # as step 8 of /gate says
+            fc.note_guards("s-1")
+            self.settle("demo plan")
+        with a_run():
+            self.assertEqual(self.now()[0], "sort demo T-0001")
+
     def test_an_answer_that_was_no_yes_is_none_when_its_question_is_closed(self):
         """Else a conversation that forgets to ask anew would have everything built that the person wanted to be different."""
         self.slice(planned=False)
