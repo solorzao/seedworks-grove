@@ -34,7 +34,8 @@ rocks and do not hit them."
 had more wishes. It is still in the second stage: a round can be played, and three pieces of work were open when we ended the trial.
 
 **What you do meanwhile** happens on one page. This one shows a pretend studio, as it looks to somebody who comes back after a night: two
-pieces went into the game, six things wait for the person, and two builders are at work.
+pieces went into the game, six things wait for the person, and two builders are at work. Further down, a short film shows how the game
+moves by now.
 
 ![The page. A card asks whether stage 2 of a game is done: Play the game, Approve, Reject. Beside it stands what happened while the person was away](docs/pictures/dashboard.png)
 

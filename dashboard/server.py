@@ -26,7 +26,7 @@ Routes:
                       still the one that lies on the disk (current), and which page lies there (page);
                       what the studio does next (next, tools/whats_next.py), the game's window (playing), the finished program (program),
                       and whether this computer can show one (screen)
-  GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png
+  GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.png
   POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided
   POST /api/request   {project, request, decision, reason, seen} -> runs `tools/request.py approve`
                       or `reject` and passes on what the tool says
@@ -483,15 +483,17 @@ class Handler(BaseHTTPRequestHandler):
             limit = max(1, min(limit, 1000))
             return 200, _as_json({"events": studio_view.sound_events()[:-limit - 1:-1]})
         if parts.path == "/api/picture":
-            return self._picture(parse_qs(parts.query).get("project", [""])[0])
+            asked = parse_qs(parts.query)
+            return self._picture(asked.get("project", [""])[0], godot_run.FILM if asked.get("film") == ["1"] else godot_run.LOOK)
         return self._static(parts.path)
 
-    def _picture(self, project):
-        """The one picture of a listed game, and no other file: a link that lies in its place is not followed, and what is no PNG stays here."""
+    def _picture(self, project, name):
+        """The one picture of a listed game or its film, and no other file: a link that lies in its place is not followed, and what is no PNG
+        stays here."""
         game_dir = studio_view.game_dir(project)
         try:
-            file = (game_dir / ".studio" / "look.png").resolve() if game_dir else None
-            if file and file == game_dir.resolve() / ".studio" / "look.png":
+            file = (game_dir / name).resolve() if game_dir else None
+            if file and file == game_dir.resolve() / name:
                 raw = file.read_bytes()
                 if raw.startswith(b"\x89PNG\r\n\x1a\n"):
                     return 200, raw, "image/png"

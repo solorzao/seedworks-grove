@@ -2609,6 +2609,19 @@ class WhoseWorkTests(Repos):
             worktree.keep_look(*place)
         self.assertEqual((its.read_bytes(), [p.name for p in its.parent.glob("look*")]), (b"newest", ["look.png"]))
 
+    def test_the_film_of_a_ticket_goes_with_its_picture(self):
+        """The film ends in the picture. An old one beside a new picture would show another game."""
+        place = [SimpleNamespace(game=self.tmp / name) for name in ("its", "copy")]
+        its, copy = (one.game / ".studio" for one in place)
+        its.parent.mkdir()
+        for at, picture, film, there in ((1000, "one", "film one", [b"film one", b"one"]), (500, "old", "film old", [b"film one", b"one"]),
+                                         (2000, "two", None, [b"two"]), (3000, "three", "film three", [b"film three", b"three"])):
+            shutil.rmtree(copy, ignore_errors=True)
+            write(place[1].game, {".studio/look.png": picture, **({".studio/film.png": film} if film else {})})
+            os.utime(copy / "look.png", (at, at))
+            worktree.keep_look(*place)
+            self.assertEqual([p.read_bytes() for p in sorted(its.iterdir())], there, picture)
+
     def test_a_ticket_that_lands_twice_is_in_the_log_twice(self):
         self.built("T-0001")
         self.yes("land", "T-0001")

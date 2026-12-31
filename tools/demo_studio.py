@@ -14,7 +14,7 @@ dashboard that is open on 8788 is never taken for the pretend one. The games:
   block-drop    half way: marks on the map, a request in every status, tickets in every
                 stage, two builders at work, a night of work, one agent that was cut off, experiments,
                 a gate waiting for you, checks with one failure, a question in every state,
-                wishes that wait and that were taken up, a picture of the game
+                wishes that wait and that were taken up, a picture and a film of the game
   rally         just made: nothing decided yet, and the first questions about it wait for you
   lantern-maze  its game-map.json is broken on purpose
 
@@ -50,6 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import experiment_schema  # noqa: E402
 import game_map  # noqa: E402
+import godot_run  # noqa: E402
 import new_game  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
@@ -257,18 +258,36 @@ def _wishes():
 
 
 def _picture(game):
-    """A small picture of the game as tools/godot_run.py would take it: a well, a pile and a piece that falls."""
-    cells = ("..........", "....tt....", "...tt.....", "..........", "..........", "l.......b.", "lyy.g...bb", "lyyggrrrrb")
+    """A small picture and a film of the game as tools/godot_run.py would take them: a well, a pile and a piece that falls. The film
+    ends in the picture."""
+    def moment(piece, down, pile):
+        """What is seen when the piece has come so far down: one text for each row."""
+        rows = [list(row) for row in pile]
+        for y, x in piece:
+            rows[y + down][x] = "b" if piece is first else "t"
+        return ["".join(row) for row in rows]
+    first, second = ((0, 8), (1, 8), (1, 9)), ((0, 4), (0, 5), (1, 3), (1, 4))
+    pile = [".........."] * 5 + ["l.........", "lyy.g.....", "lyyggrrrrb"]
+    moments = [moment(first, down, pile) for down in range(6) for _ in range(6)]
+    moments += [moment(second, down, moments[-1]) for down in (0, 1) for _ in range(7)]
+    across = godot_run.FILM_ACROSS
+    film = ["".join(row) for n in range(0, len(moments), across) for row in zip(*moments[n:n + across])]
+    path = game / godot_run.LOOK
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(_png(moments[-1]))
+    (game / godot_run.FILM).write_bytes(godot_run.as_film(_png(film), len(moments)))
+
+
+def _png(cells):
+    """Rows of letters as a PNG, a small square for each letter."""
     colour = {".": (24, 28, 44), "t": (120, 220, 232), "l": (232, 150, 80), "y": (240, 208, 90), "g": (120, 200, 120),
               "r": (220, 96, 96), "b": (110, 140, 230)}
     big = 24
     lines = b"".join((b"\0" + b"".join(bytes(colour[c]) * (big - 2) + b"\x0c\x0e\x18" * 2 for c in row)) * (big - 2)
                      + (b"\0" + b"\x0c\x0e\x18" * big * len(row)) * 2 for row in cells)
     chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))  # noqa: E731
-    path = game / ".studio" / "look.png"
-    path.parent.mkdir(exist_ok=True)
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", big * len(cells[0]), big * len(cells), 8, 2, 0, 0, 0))
-                     + chunk(b"IDAT", zlib.compress(lines)) + chunk(b"IEND", b""))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", big * len(cells[0]), big * len(cells), 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(lines)) + chunk(b"IEND", b""))
 
 
 def _run(kind, now):

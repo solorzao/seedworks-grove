@@ -5,20 +5,27 @@
 # however long it takes. It says once a second how far it has come.
 #
 #   godot --path <copy> --fixed-fps 60 --script <this file> -- --picture=<file.png> --ticks=<number>[,<number>...] [--last=<file.png>]
+#         [--film=<file.png> --film-ticks=<number>,<number>... --film-across=<number>]
 #
 # Several moments come into one picture, in the order asked, and --last names a file for the last one alone. When STUDIO_TAPE
 # names a recorded game, tools/godot_tape.cs in the copy plays it and says how far it is, for a game may wait before it begins.
+# --film names a file for many small moments, so many beside each other, which the dashboard shows one after the other.
 extends SceneTree
 
 const DRAWN := 5  # so many frames are drawn before each moment. Without a graphics card it is the drawing that takes the time
 const SHEET := Vector2i(1920, 1080)  # as large several moments may be together
 const GAP := 4  # between two of them
+const SMALL := 320  # as wide or as high a moment of the film may be
 const PATIENCE := 600  # frames without a step of a recorded game
 
 var _file := ""
 var _last := ""
 var _ticks: Array[int] = []
 var _taken := {}  # tick: Image
+var _film := ""
+var _film_ticks: Array[int] = []
+var _film_across := 1
+var _shot: Array[Image] = []  # for the film, already small
 var _recorded := OS.get_environment("STUDIO_TAPE") != ""
 var _played := 0
 var _waited := 0
@@ -33,6 +40,13 @@ func _initialize() -> void:
 			_file = word.trim_prefix("--picture=")
 		elif word.begins_with("--last="):
 			_last = word.trim_prefix("--last=")
+		elif word.begins_with("--film="):
+			_film = word.trim_prefix("--film=")
+		elif word.begins_with("--film-across="):
+			_film_across = word.trim_prefix("--film-across=").to_int()
+		elif word.begins_with("--film-ticks="):
+			for tick in word.trim_prefix("--film-ticks=").split(","):
+				_film_ticks.append(tick.to_int())
 		elif word.begins_with("--ticks="):
 			for tick in word.trim_prefix("--ticks=").split(","):
 				_ticks.append(tick.to_int())
@@ -86,11 +100,15 @@ func _process(_delta: float) -> bool:
 		if tick <= _played and not _taken.has(tick):
 			_taken[tick] = root.get_texture().get_image()
 		soon = soon or tick > _played and tick - _played <= DRAWN
+	while _shot.size() < _film_ticks.size() and _film_ticks[_shot.size()] <= _played:
+		_shot.append(_small(root.get_texture().get_image()))
+	# One is enough here: the film came out the same as with DRAWN of them.
+	soon = soon or _shot.size() < _film_ticks.size() and _film_ticks[_shot.size()] - _played <= 1
 	_draw(_all or soon)
 	if Time.get_ticks_msec() >= _said + 1000:
 		_said = Time.get_ticks_msec()
 		print("@ tick ", _played)
-	if not _taken.has_all(_ticks):
+	if not _taken.has_all(_ticks) or _shot.size() < _film_ticks.size():
 		if not _recorded:
 			_played += 1
 		return false
@@ -100,7 +118,29 @@ func _process(_delta: float) -> bool:
 	return true
 
 
+func _small(picture: Image) -> Image:
+	picture.convert(Image.FORMAT_RGB8)
+	var size := Vector2(picture.get_size())
+	var cell := Vector2i(size * minf(1.0, SMALL / maxf(size.x, size.y))).max(Vector2i.ONE)
+	while picture.get_width() >= 2 * cell.x and picture.get_height() >= 2 * cell.y:
+		picture.shrink_x2()  # much faster than one step, and as smooth
+	picture.resize(cell.x, cell.y, Image.INTERPOLATE_BILINEAR)
+	return picture
+
+
+func _save_film() -> Error:
+	var cell := _shot[0].get_size()
+	var sheet := Image.create_empty(_film_across * cell.x, ceili(float(_shot.size()) / _film_across) * cell.y, false, Image.FORMAT_RGB8)
+	for n in _shot.size():
+		sheet.blit_rect(_shot[n], Rect2i(Vector2i.ZERO, cell), Vector2i(n % _film_across, n / _film_across) * cell)
+	return sheet.save_png(_film)
+
+
 func _save() -> Error:
+	if _film != "":
+		var error := _save_film()
+		if error != OK:
+			return error
 	if _last != "":
 		var error: Error = _taken[_ticks[-1]].save_png(_last)
 		if error != OK:

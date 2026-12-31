@@ -28,7 +28,8 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  or the tape.json of a bug report. Without --ticks: nine moments, from
                                                  the beginning to the end. Several moments, also without a tape, come into
                                                  one picture. Without a file that is .studio/looks.png, and the last moment
-                                                 alone .studio/look.png.
+                                                 alone .studio/look.png, and when --ticks is not given either, the last ten
+                                                 seconds of it .studio/film.png, which the page shows as a film.
 
 All of them work on a fresh copy of the game in a temporary folder. `setup`, `edit` and `sync` put the files that
 Godot wrote back into the game, all of them or none, and only when every step went well. One of them at a time works
@@ -94,12 +95,14 @@ import os
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import uuid
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -137,6 +140,10 @@ LOST = "ERROR: Godot cannot load it"  # what godot_files.gd says of such a file
 PICTURE = Path(__file__).resolve().parent / "godot_picture.gd"
 LOOK = ".studio/look.png"  # where the picture of a game lies that the dashboard shows
 LOOKS = ".studio/looks.png"  # and where several moments lie together
+FILM = ".studio/film.png"  # and the moments that the dashboard shows one after the other: it belongs to the look.png beside it, or is not there
+FILM_RATE = 10  # moments of it in a second
+FILM_MOST = 100  # moments: of a longer recording the last ones, for they end in the moment that look.png shows, and tests lead up to what is new
+FILM_ACROSS = 10  # so many of them beside each other
 TAPE = Path(__file__).resolve().parent / "godot_tape.cs"
 # Where a recorded game comes into the copy of a game that `picture` makes, all in the one line: so .NET names the right lines of the file
 TAPE_PLACES = {
@@ -1479,6 +1486,23 @@ def _moments(text):
         raise argparse.ArgumentTypeError(f"whole numbers with commas and no spaces between them, such as 120,300,480, and not {text!r}")
 
 
+def as_film(raw, moments, across=FILM_ACROSS, rate=FILM_RATE):
+    """A PNG that also says how many moments lie in it, how many beside each other, and how many go by in a second. So this cannot be out of
+    step with the picture. `film_in` reads it."""
+    said = b"tEXtstudio-film\0%d %d %d" % (moments, across, rate)
+    return raw[:33] + struct.pack(">I", len(said) - 4) + said + struct.pack(">I", zlib.crc32(said)) + raw[33:]
+
+
+def film_in(path):
+    """What `as_film` has written into the file: {"moments", "across", "rate"}. None when this is no film."""
+    try:
+        with open(path, "rb") as f:
+            found = re.match(rb"\x89PNG\r\n\x1a\n.{25}.{4}tEXtstudio-film\0([1-9]\d{0,3}) ([1-9]\d?) ([1-9]\d?)(?!\d)", f.read(100), re.S)
+    except OSError:
+        return None
+    return dict(zip(("moments", "across", "rate"), map(int, found.groups()))) if found else None
+
+
 def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, report=_say):
     """Play a copy of the game for so many ticks, with nobody at the keys or as it was recorded in `tape`, and save what its window
     shows then. `ticks` is one number or a list of them. On Windows and on a Mac the window opens for a moment. Returns a Problem
@@ -1488,8 +1512,11 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
     if tape and (tuning or variant):
         raise Problem("--tape and --variant do not go together: a recorded game is played with the values that it was recorded with")
     values = _Recorded(tape, report) if tape else _Values(tuning, variant, report)
+    film = []
     if tape:
         _with_tape(game)
+        if not ticks and not file:
+            film = list(range(values.ticks, 0, -60 // FILM_RATE))[FILM_MOST - 1::-1]
         ticks = ticks or sorted({max(1, values.ticks * n // MOMENTS) for n in range(1, MOMENTS + 1)})
     ticks = ticks if isinstance(ticks, list) else [60 if ticks is None else ticks]
     alone = game / LOOK if len(ticks) > 1 and not file else None  # the last moment, for the dashboard
@@ -1511,7 +1538,9 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         _must(_made_before(godot, game, work / "game"))
         cmd = [*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
                "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={','.join(map(str, ticks))}",
-               *([f"--last={work / 'last.png'}"] if alone else []), *values.given]
+               *([f"--last={work / 'last.png'}"] if alone else []),
+               *([f"--film={work / 'film.png'}", f"--film-ticks={','.join(map(str, film))}", f"--film-across={FILM_ACROSS}"] if film else []),
+               *values.given]
         also = values.put_into(work / "game", work / "home") if tape else None
         ran = run(cmd, work / "game", limit, values.listen, also=also)
         # Mesa calls the processor llvmpipe when it draws in place of a graphics card
@@ -1522,6 +1551,8 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         there = (work / "picture.png").is_file()
         if there:
             file.parent.mkdir(parents=True, exist_ok=True)
+            if alone or file == game / LOOK:
+                (game / FILM).unlink(missing_ok=True)  # it showed an older game
             shutil.copyfile(work / "picture.png", file)
             across = int((_ACROSS.findall(ran.out) or [len(ticks)])[0])
             rows = " / ".join(", ".join(map(str, ticks[n:n + across])) for n in range(0, len(ticks), across))
@@ -1529,6 +1560,9 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             if alone:
                 shutil.copyfile(work / "last.png", alone)
                 report(f"Saved: {alone} (after tick {ticks[-1]} alone)")
+            if film and (work / "film.png").is_file():
+                (game / FILM).write_bytes(as_film((work / "film.png").read_bytes(), len(film)))
+                report(f"Saved: {game / FILM} (from tick {film[0]} on, for the dashboard)")
     _another_way(ran, report)
     late = _too_long(ran, max(ticks)) if ran.code is None else None
     ran.out = _ACROSS.sub("", _CAME_TO.sub("", ran.out))
