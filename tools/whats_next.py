@@ -510,7 +510,8 @@ def _shown(me, found):
 def _rings(me, run, found):
     """Is there something to ring for, and is it time? Then it is written down that it rang."""
     helped = run.get("helpers") and 0 <= running.age(run.get("at")) < HANGS
-    new = new_among(found["now"], (run.get("left") or []) if helped else [])
+    # What an agent is making ready is no news: Claude Code wakes the conversation when it ends
+    new = new_among([i for i in found["now"] if not (helped and i["kind"] == "build")], (run.get("left") or []) if helped else [])
     rung = run.get("rung") if isinstance(run.get("rung"), dict) else {}
     if not new:
         if rung and not run.get("helpers"):  # with an agent at work a thing is off the list only for as long as that takes

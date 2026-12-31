@@ -835,6 +835,25 @@ class BellTests(RunBase):
         self.run_is(helpers=0, rung={})
         self.assertEqual(self.bell()[1], 0)
 
+    def test_a_ticket_that_an_agent_is_making_ready_does_not_ring(self):
+        """One conversation was woken five times in 34 seconds, for tickets that its own agent was going through. But one that lies ready when
+        that agent is gone, also without a word, must not be forgotten."""
+        self.gate("concept", "approve")
+        self.settle_plan()
+        self.mark("slice", needed="no")
+        self.ticket("T-0001", "ready")
+        self.run_is(helpers=1, left=[], at=ago(minutes=50))
+        self.assertEqual(self.bell(minutes=1)[1], 60)
+        self.assertFalse(running.read().get("rung"), "it would ring later then")
+        self.run_is(at=ago(minutes=61))
+        self.assertEqual(self.bell()[1], 0)
+        self.run_is(helpers=0, at=ago(), rung={})
+        self.assertEqual(self.bell()[1], 0)
+        self.run_is(helpers=1, rung={})
+        self.ticket("T-0002", "building")
+        said, after = self.bell()
+        self.assertEqual((after, "carry-on (demo)" in said, "build (demo)" in said), (0, True, True))
+
     def settle_plan(self):
         os.environ.pop("CLAUDE_CODE_SESSION_ID")
         self.settle("demo plan")
