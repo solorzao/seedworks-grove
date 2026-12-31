@@ -228,6 +228,14 @@ class TestEmitRead(EnvCase):
         self.assertIn("with a time (ts) before that of the game's other lines, in %s" % se.log_path(), said.getvalue())
         self.assertEqual(se.read_events(), [])
 
+    def test_nobody_makes_up_what_the_person_said(self):
+        """A question, its answer and a wish are nowhere but in the log. A line that `emit` had written would count as the person's."""
+        for kind in ("question.asked", "question.answered", "question.closed", "wish.made", "wish.taken"):
+            with self.subTest(kind), contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(se._cli(["emit", "--type", kind, "--actor", "human", "--summary", "s", "--project", "p"]), 2)
+                self.assertIn("Only tools/%s.py writes" % kind.split(".")[0], said.getvalue())
+        self.assertEqual(se.read_events(), [])
+
     def test_what_can_be_measured_again_goes_to_the_trace(self):
         """In the cloud the machine is thrown away: what a person decided is kept in git, and a list of tool calls is not."""
         traced = ("tool.used", "agent.started", "agent.stopped", "check.run", "control.blocked")

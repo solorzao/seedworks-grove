@@ -48,7 +48,8 @@ the double quotes out of an argument.
 When STUDIO_ROLE says who is asking, or the `--as` that a hook puts into an agent's command,
 that is the actor, whatever --actor says: an agent cannot write in another's name. And only the
 person decides at a gate (C19): `emit --type gate.decided` is refused when an agent asks, and
-where nobody can tell an agent from the person.
+where nobody can tell an agent from the person. A question to the person, their answer and their
+wishes stand nowhere but in this log, so only tools/question.py and tools/wish.py write them.
 """
 import argparse
 import json
@@ -288,6 +289,9 @@ def _cli(argv=None):
                   "checked under the name %r before it counts any more. If the log lacks the line of a game, it can only be "
                   "put in by hand, with a time (ts) before that of the game's other lines, in %s"
                   % (args.project, log_path()), file=sys.stderr)
+            return 2
+        if args.type.startswith(("question.", "wish.")):  # they are records here, and no notes: one that was made up would count
+            print("Only tools/%s.py writes %s, and `emit` never does" % (args.type.partition(".")[0], args.type), file=sys.stderr)
             return 2
         no_game = args.project in ("", "studio")
         if (args.type == "gate.requested" and (no_game or not SLUG_RE.match(args.project))
