@@ -15,7 +15,7 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second: set it at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute (the times are UTC).
 2. `python tools/whats_next.py` names what can go on, in order. Do the first item: its own line says where to begin, and "The items" the rest. What `git status --short` shows at the beginning is of an item that was cut off: make nothing of it twice.
 3. Commit what the item wrote, always with `log/events.jsonl`. Then look again, from 2.
-4. Nothing left: end the turn with one sentence. The bell wakes this conversation. A hook refuses to end a turn without a bell.
+4. Nothing left: end the turn with one sentence. A hook refuses to end a turn without a bell.
 
 An item is over when its work is committed, when agents are at work on it, or when an open question names it in `about`.
 
@@ -37,7 +37,7 @@ An item is over when its work is committed, when agents are at work on it, or wh
 - A new game: steps 1 to 4 of `/new-game`, with their title or a short one out of their words. Then the item `concept`.
 - Something else in a game: a draft with their words (`request`). A number that nobody knows: `experiment`. Something that is broken: the `tech-lead` agent makes a ticket with their words. What the game is to be: a question with `into`.
 - A question of theirs: look it up and answer.
-- How it was to play a ticket: step 5 of `/playtest`. Playing a version decides nothing. What bothered them is a wish too.
+- How it was to play a ticket: their words go into its Evidence section. Whether it is done, the item `play` asks. Playing a version decides nothing. What bothered them is a wish too.
 
 Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`. What cannot be done, it says too.
 

@@ -132,7 +132,7 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
 ## Recording it
 
 1. Edit the draft `<game>/requests/<id>.json`. Leave `id`, `status`, `ask`, `engine`,
-   `facts` and `tickets` exactly as the tool wrote them. Fill in:
+   `facts`, `tickets` and `waits_for` exactly as the tool wrote them. Fill in:
 
    | Field | Content |
    |---|---|
@@ -167,7 +167,10 @@ approves: it ends with "approve, change or reject?" and nothing else is asked in
      dashboard: leave that file alone and start a new request with `supersedes`. Otherwise
      adjust the draft and go back to step 2.
    - Reject: `python tools/request.py reject --project-dir <game> <id>` prints
-     `R-0001: rejected`. Only a draft can be rejected.
+     `R-0001: rejected`. Only a draft can be rejected. When they said why, or what they want
+     instead, put `--reason ' <their exact words>'` behind it. A second line then names the
+     wish that these words became. Take it up at once: what they want instead is a request
+     of its own, and `python tools/wish.py take <W-id> --answer "<what becomes of it>"` says so.
 5. Commit at once exactly what belongs to the decision: the file of every request and every
    ticket that these lines name, and `log/events.jsonl`, where the decision is written.
    `git add <game>/requests/R-0001.json <game>/tickets/T-0001.md <game>/tickets/T-0002.md log/events.jsonl`,

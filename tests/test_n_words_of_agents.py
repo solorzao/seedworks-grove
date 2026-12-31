@@ -1189,6 +1189,18 @@ class RunTests(Words):
         for kind in ("play", "finished"):
             self.assertRegex(self.item(kind), r"a draft with their words and that part\b", kind)
 
+    def test_only_an_answer_ends_a_ticket_to_play(self):
+        """What the person says unasked after playing names no question, and tools/ticket.py takes no `done` without one in a run."""
+        self.assertNotIn("step 5", self.item("wish"))
+        self.assertIn("Whether it is done, the item `play` asks", self.item("wish"))
+        self.assertIn("`--answer <Q-id>` behind `done`", self.item("play"))
+        self.assertIn("`done` takes `--answer <Q-id>` there", TEXTS["/playtest"])
+
+    def test_the_words_with_a_no_in_the_conversation_become_a_wish_too(self):
+        said = " ".join(read(".claude/skills/refine-request/SKILL.md").split("- Reject: ")[1].split("\n5. ")[0].split())
+        for piece in ("`--reason ' <their exact words>'`", "names the wish", "`python tools/wish.py take <W-id> --answer"):
+            self.assertIn(piece, said)
+
     def test_the_example_questions_can_be_asked_as_they_stand(self):
         import question
         import wish
