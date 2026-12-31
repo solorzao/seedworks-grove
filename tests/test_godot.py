@@ -2144,7 +2144,7 @@ class GodotRunTests(TempFolder):
         self.change("Assets/Game/Art.cs", "picture.Texture = ImageTexture.CreateFromImage(image);",
                     "picture.Texture = ImageTexture.CreateFromImage(image);\n            Count++; Wide = Mathf.Max(Wide, picture.Texture.GetWidth()); Seen = picture.Box;")
         self.change("Assets/Game/Art.cs", "        private int _still;\n", "        private int _still;\n        public static int Count, Wide; public static Rect2 Seen;\n")
-        self.change("Assets/Tests/BootTest.cs", "private async Task PicturesCanBeDrawn()\n        {\n", """private async Task PicturesCanBeDrawn()
+        self.change("Assets/Tests/EveryGame.cs", "private async Task PicturesCanBeDrawn()\n        {\n", """private async Task PicturesCanBeDrawn()
         {
             Node2D shaken = new Node2D();
             Art seen = new Art(shaken);
