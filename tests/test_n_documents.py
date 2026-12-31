@@ -738,6 +738,14 @@ class ReadmeTests(Case):
         self.assertIn('"Accept edits", `accept edits on`,', flat(README))
         self.assertNotIn("defaultMode", read(".claude/settings.json"))
 
+    def test_the_head_of_a_tool_names_every_option_that_it_takes(self):
+        """An agent reads the head and not the code. `--answer` was missing in three of them, and a run gets nothing given up without it."""
+        for tool in sorted((ROOT / "tools").glob("*.py")):
+            text = tool.read_text(encoding="utf-8")
+            head = ast.get_docstring(ast.parse(text)) or ""
+            for short, option in re.findall(r'add_argument\((?:"(-\w)", )?"(--[a-z-]+)"', text):
+                self.assertRegex(head, r"(?<![\w-])(%s)(?![\w-])" % "|".join(filter(None, (short, option))), "%s %s" % (tool.name, option))
+
     def test_what_only_the_cloud_asks_for(self):
         """The conversation is told to ask whether to push, and the person what happens without it."""
         cloud = " ".join(section(read(README), "## In the cloud").split())

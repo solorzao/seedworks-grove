@@ -3,7 +3,7 @@
 Controls: C16 (event log, read side), and the read side of C19, C25, C27 and C28. Principles: P6 (it decides nothing), P5.
 
   python tools/whats_next.py [--json]
-  python tools/whats_next.py --bell [--minutes 110]
+  python tools/whats_next.py --bell [--minutes 110]      (without it 720, and 110 in the cloud)
 
     items(view) -> {"now": [item], "waits": [item]}      view: what tools/studio_view.build() gives
 
@@ -614,9 +614,10 @@ def bell(minutes, sleep=time.sleep, clock=time.monotonic):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="What the studio can go on with now")
-    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--json", action="store_true", help="the list as JSON")
     ap.add_argument("--bell", action="store_true", help="wait until there is something to go on with")
-    ap.add_argument("--minutes", type=int, default=110 if os.environ.get("CLAUDE_CODE_REMOTE") == "true" else 720)
+    ap.add_argument("--minutes", type=int, default=110 if os.environ.get("CLAUDE_CODE_REMOTE") == "true" else 720,
+                    help="how long the bell waits at most (%(default)s here)")
     args = ap.parse_args(argv)
     if args.bell:
         print(bell(args.minutes))

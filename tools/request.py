@@ -12,7 +12,7 @@ Principles: P1 Spec before code, P3 enforce don't ask, P6 humans decide.
   python tools/request.py check         --project-dir <game> [R-0001 [--fingerprint]]
   python tools/request.py refresh-facts --project-dir <game> R-0001
   python tools/request.py approve       --project-dir <game> R-0001 [--expect <fingerprint>]
-  python tools/request.py reject        --project-dir <game> R-0001 [--expect <fingerprint>] [--reason ' <why, or what instead>']
+  python tools/request.py reject        --project-dir <game> R-0001 [--expect <fingerprint>] [--reason ' <why, or what instead>' | --answer <Q-id>]
   python tools/request.py list          --project-dir <game>
   python tools/request.py tickets       --project-dir <game> R-0001   (run by approve; safe to repeat)
 
@@ -30,6 +30,10 @@ because nobody can tell an agent from the person there (factory_common.not_the_p
 
 `--reason` holds the person's own words with their no, and is never needed. They stand in the record (`reject_reason`) and in
 request.rejected, and they become a wish (tools/wish.py), so that the studio hears what they want instead.
+`--answer` takes its place in a studio that works by itself: the question on the dashboard in whose answer they gave it up.
+
+`--waits-for` names tickets that have to be in the game first. The draft remembers them (`waits_for`), and until they are done or given
+up tools/whats_next.py does not name it.
 
 `approve` keeps what the person said yes to in the record, as `approved_content`. A request
 that says something else by now, or whose status was written by hand, is reported by C25, and

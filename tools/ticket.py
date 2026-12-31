@@ -13,6 +13,7 @@ P6 humans decide.
                             [--part core-loop]
   python tools/ticket.py move --project-dir <game> T-0001 <stage>
   python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up [--answer <Q-id>]
+  python tools/ticket.py move --project-dir <game> T-0001 done [--answer <Q-id>]      (a ticket to play)
   python tools/ticket.py list [--project-dir <game>]
 
 <game> is the folder of the game itself, the one that holds game.json. Anything else is refused, also
@@ -31,7 +32,7 @@ without the studio's guards nobody can tell who asks, so there nobody moves one 
 matter says `given_up: yes`: nobody takes it up, and it does not hold its part of the map open (C28). The
 file stays, for the request that it was made for needs it (C25). Only the person gives a ticket up (P6;
 factory_common.not_the_person). A studio that works by itself names with `--answer` the question on the dashboard in whose
-answer they said so, and the event names it too. Whoever moves it on later, or to `blocked` without that word, takes that
+answer they said so, and the event names it too. The same holds for `done` of a ticket of kind `playtest`. Whoever moves it on later, or to `blocked` without that word, takes that
 back, and the line says `no`. The ticket of an experiment is given up with the experiment
 (tools/experiment.py abandon).
 

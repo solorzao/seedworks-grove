@@ -16,7 +16,7 @@ P6 humans decide (the human approves the plan and picks the winner).
   python tools/experiment.py decide    --project-dir <game> E-0001 a --reason "..." [--expect <fingerprint>]
   python tools/experiment.py decide    --project-dir <game> E-0001 none --reason "..."
   python tools/experiment.py apply     --project-dir <game> E-0001
-  python tools/experiment.py abandon   --project-dir <game> E-0001 --reason "..." [--expect <fingerprint>]
+  python tools/experiment.py abandon   --project-dir <game> E-0001 --reason "..." [--expect <fingerprint>] [--answer <Q-id>]
   python tools/experiment.py list      --project-dir <game>
 
 An experiment answers "which values are right?". Its record is experiments/E-0001.json; the
@@ -123,7 +123,8 @@ applying would quietly undo the other experiment's winner. `shortlist` and `play
 the same in the tuning file, without starting the game. When C27 finds that file itself
 wrong, the line says to put it right first: then the values may be the old ones again.
 
-`abandon` gives an experiment up, with a reason. It works on a draft, an approved or a ran
+`abandon` gives an experiment up, with a reason. A studio that works by itself names with
+`--answer` the question on the dashboard in whose answer the person said so. It works on a draft, an approved or a ran
 experiment, and on a decided one that was never applied (one whose values went out of date,
 say). An applied experiment cannot be abandoned: what is in the game stands. For a decided
 experiment it keeps what was decided as `abandoned_decision` ({choice, reason, ticket}),
