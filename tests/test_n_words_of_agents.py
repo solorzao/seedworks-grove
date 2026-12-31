@@ -29,6 +29,7 @@ sys.path.insert(0, str(REPO / "hooks"))
 import factory_common  # noqa: E402
 import protect_tests  # noqa: E402
 import studio_events  # noqa: E402
+import request_schema  # noqa: E402
 import ticket  # noqa: E402
 
 AGENTS = {  # the tools and the model of each, as in Seedworks Studio
@@ -437,6 +438,24 @@ class WayTests(Words):
         for piece in ("\nstage: done\n", "RESULT: PASS", "Only the paddle of the player"):
             self.assertIn(piece, landed)
         self.assertTrue((self.pong / "tests" / "new.txt").is_file() and (self.pong / "Assets" / "Sim" / "new.txt").is_file())
+
+    def test_what_a_split_writes_is_named_to_whoever_commits_it(self):
+        """The tool lists the new ticket in the request too. Not committed, it kept every ticket of the game from its copy."""
+        record = self.pong / "requests" / "R-0001.json"
+        said_yes_to = {"id": "R-0001", "status": "approved", "tickets": ["T-0001"]}
+        self.put(record, json.dumps(dict(said_yes_to, approved_content=request_schema.content_digest(said_yes_to))))
+        self.went("tech-lead", self.READY)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "x")
+        self.went("tech-lead", 'python tools/ticket.py new --project-dir <game> --title "..." --request-ref R-0001 --kind <kind>')
+        self.assertIn("T-0003", record.read_text(encoding="utf-8"))
+        self.git("add", "--", "games/pong/tickets", "log/events.jsonl")
+        self.git("commit", "-q", "-m", "x")
+        code, said = self.did("/build", self.CREATE)
+        self.assertEqual((code != 0, "requests/R-0001.json" in said), (True, True), said)
+        its = next(line for line in TEXTS["/build"].splitlines() if line.startswith("- The tech lead's: "))
+        self.assertIn("`<game>/requests/R-0001.json`", its)
+        self.assertIn("lists it in `requests/R-0001.json`: name that file in your answer too", TEXTS["tech-lead"])
 
     def test_the_log_says_which_reviews_and_yeses_there_are(self):
         """A conversation that was compacted knows nothing, and no tool refuses a ticket without a review (C6): so /build has a line that shows it."""
