@@ -53,10 +53,10 @@ class NextBase(ViewBase):
             {p: {"needed": "later", "reason": "", "done": None} for p in self.parts}, **self.marks)}), encoding="utf-8")
 
     def ask(self, *about, project="demo", title="Shall it be so?"):
-        return question.ask(project, {"title": title, "fields": [{"id": "a", "label": "Well?", "choices": YES}], "about": list(about), "then": "do it"})
+        return question.ask(project, {"title": title, "fields": [{"id": "plan", "label": "Well?", "choices": YES}], "about": list(about), "then": "do it"})
 
     def answer(self, qid, say="yes"):
-        question.answer(qid, {"a": {"choice": say, "words": ""}})
+        question.answer(qid, {"plan": {"choice": say, "words": ""}})
 
     def settle(self, *about):
         qid = self.ask(*about)
@@ -252,15 +252,40 @@ class TicketTests(NextBase):
         self.experiment("E-0002", "approved")
         exp = self.experiment("E-0003", "decided", shortlist=["a"], decision={"choice": "a", "reason": "r"}, ticket="T-0001")
         self.experiment("E-0004", "decided", shortlist=["a"], decision={"choice": "none", "reason": "r"})
+        self.experiment("E-0005", "ran", shortlist=["a"])
         view = self.view()
         for x in view["game"]["demo"]["experiments"]["list"]:
             self.assertEqual(x["problem"], "")
             x["ready"] = False
         self.assertEqual([i["key"] for i in whats_next.items(view)["now"]][-4:], ["pick demo E-0003", "try demo E-0002", "experiment demo E-0001", "parts demo slice"])
+        self.assertIn("The skill run-experiment", next(i for i in whats_next.items(view)["now"] if i["kind"] == "experiment")["how"])
         view["game"]["demo"]["experiments"]["list"][-1]["ready"] = True
         self.assertNotIn("experiment demo E-0001", [i["key"] for i in whats_next.items(view)["now"]])
-        self.tuning(exp, paddle_speed=800)  # other numbers went in: neither can go on any more
-        self.assertFalse([k for k in self.now() if k.split()[0] in ("pick", "try")])
+
+    def test_a_yes_and_a_pick_that_count_no_more_are_told_to_the_person_once(self):
+        self.ticket("T-0001", "ready", kind="tuning", experiment="E-0002")
+        self.experiment("E-0001", "approved")
+        exp = self.experiment("E-0002", "decided", shortlist=["a"], decision={"choice": "a", "reason": "r"}, ticket="T-0001")
+        self.experiment("E-0003", "draft")
+        self.tuning(exp, paddle_speed=800)  # other numbers went into the game
+
+        def named():
+            view = self.view()
+            next(x for x in view["game"]["demo"]["experiments"]["list"] if x["id"] == "E-0003")["ready"] = False
+            return [i for i in whats_next.items(view)["now"] if i["kind"] in ("pick", "try", "experiment")]
+        self.assertEqual([i["key"] for i in named()], ["pick demo E-0002", "try demo E-0001", "experiment demo E-0003"])
+        for i in named():
+            self.assertTrue(i["text"].startswith("Ask you what becomes of the experiment") and "question.py ask" in i["how"], i)
+        self.assertIn('"about": ["demo E-0002", "demo T-0001"]', named()[0]["how"])
+        self.settle("demo E-0001", "demo E-0002", "demo E-0003")
+        self.assertEqual(named(), [])
+
+    def test_a_run_that_was_cut_off_before_its_versions_were_chosen_goes_on(self):
+        """The page can offer nothing to play or to pick then, and says that the studio has still to choose."""
+        self.experiment("E-0001", "ran", shortlist=[])
+        self.assertIn("experiment.py shortlist", self.one("try")["how"])
+        self.experiment("E-0001", "ran", shortlist=["a"])
+        self.assertNotIn("try demo E-0001", self.now())
 
     def test_a_pick_that_was_put_in_and_not_checked_yet_is_carried_to_its_end(self):
         self.ticket("T-0001", "building", kind="tuning", experiment="E-0001")
@@ -285,10 +310,37 @@ class StageTests(NextBase):
         self.assertEqual(self.now(), ["answered demo " + qid])  # what they said may be no yes
         again = self.ask("demo plan", title="And now?")
         question.close(qid, "changed")
-        self.assertEqual(self.now(), [])  # an older answer is no yes to a plan that is asked about anew
+        self.assertEqual(self.now(), [])
         self.answer(again)
         question.close(again, "it is built")
         self.assertEqual(self.now()[:2], ["build demo T-0002", "sort demo T-0001"])
+
+    def test_an_answer_that_was_no_yes_is_none_when_its_question_is_closed(self):
+        """Else a conversation that forgets to ask anew would have everything built that the person wanted to be different."""
+        self.slice(planned=False)
+        self.ticket("T-0001", "ready")
+        qid = self.ask("demo plan")
+        self.answer(qid, "no")
+        question.close(qid, "changed")
+        self.assertEqual(self.now(), ["plan demo plan"])
+        self.assertIn("python tools/question.py show " + qid, self.one("plan")["how"])
+        self.ticket("T-0002", "done")  # nor does work that was begun make a yes of it
+        self.assertEqual(self.now(), ["plan demo plan"])
+        self.settle("demo plan")
+        self.assertIn("build demo T-0001", self.now())
+
+    def test_a_yes_holds_longer_than_the_page_lists_its_question(self):
+        self.slice()
+        self.ticket("T-0001", "ready")
+
+        def named():
+            return [i["key"] for i in whats_next.items(dict(self.view(), questions=[]))["now"]]  # closed more than a week ago
+        self.assertIn("build demo T-0001", named())
+        self.emit("project.created")  # a new game with the old name has no yes yet
+        self.mark("concept")
+        self.gate("concept", "approve")
+        self.assertIn("plan demo plan", named())
+        self.assertNotIn("build demo T-0001", named())
 
     def test_a_game_that_is_being_built_already_has_its_plan(self):
         self.slice(planned=False)
@@ -344,6 +396,23 @@ class StageTests(NextBase):
         rid = self.new()
         question.close(qid, "a request")
         self.assertEqual(self.now(), ["request demo " + rid])
+
+    def test_what_was_made_of_a_wish_does_not_answer_the_note_at_the_gate(self):
+        """A wish and a bug are taken up first. The note would be forgotten if what comes of them counted."""
+        self.slice()
+        self.mark("slice")
+        wid = wish.make("demo", "a red ball")
+        self.gate("slice", "reject", note="too fast")
+        self.fill(self.new())
+        self.assertIn("sent-back demo slice", self.now())
+        wish.take(wid, "you get a request")
+        self.assertIn("sent-back demo slice", self.now())
+        self.emit("bug.reported", "20261231-101010: it stuck", actor="human", data={"bundle": "20261231-101010"})
+        self.ticket("T-0001", "done", title="Fix 20261231-101010: it stuck")
+        self.emit("ticket.created", ticket="T-0001")
+        self.assertIn("sent-back demo slice", self.now())
+        self.fill(self.new())
+        self.assertNotIn("sent-back demo slice", self.now())
 
     def test_a_stopped_game_has_only_the_persons_words(self):
         self.slice()
@@ -504,6 +573,18 @@ class BellTests(RunBase):
         said, after = self.bell()
         self.assertEqual((said.splitlines()[0], after), ("Your last turn ended with an error. Go on.", 0))
 
+    def test_at_the_usage_limit_it_waits_as_long_as_it_may(self):
+        """Woken before the limit is over the conversation fails again, and no bell is left that would wake it."""
+        self.run_is(state="failed", at=ago(hours=1), why="You've hit your session limit \u00b7 resets 3am (UTC)")
+        said, after = self.bell(minutes=30)
+        self.assertEqual((said.splitlines()[0], after), ("The bell has waited as long as it may.", 1800))
+
+    def test_a_clock_that_was_set_back_does_not_silence_it(self):
+        self.a_wish()
+        self.bell()
+        running.note(rung=dict(running.read()["rung"], at=ago(days=-30)))
+        self.assertEqual(self.bell()[1], 0)
+
     def test_a_held_studio_rings_only_for_what_is_to_be_saved(self):
         self.a_wish()
         running.pause()
@@ -579,6 +660,17 @@ class OutputTests(RunBase):
         wid = self.a_wish()
         self.assertTrue(self.main().startswith('1. wish (demo): Take up what you said: "a red ball"\n   python tools/wish.py show %s\n   The rest: run-studio, wish\n' % wid))
         self.assertEqual([i["key"] for i in json.loads(self.main("--json"))["now"]], ["wish demo " + wid])
+
+    def test_a_damaged_file_that_holds_a_game_back_is_told(self):
+        (self.game / "requests" / "R-0001.json").write_text("{", encoding="utf-8")
+        self.assertRegex(self.main(), r"mend it first \(demo\): R-0001")
+
+    def test_a_question_about_no_game_waits_too(self):
+        os.environ.pop("CLAUDE_CODE_SESSION_ID")
+        self.ask(project="studio")
+        view = self.view()
+        view["waiting"] = [{"kind": "question", "game": "studio", "title": "The studio", "id": "Q-1a2b3c", "text": "Shall it be so?", "ts": "", "seen": ""}]
+        self.assertIn("- question (studio) Q-1a2b3c: Shall it be so?", whats_next.tell(whats_next.items(view), view))
 
     def test_the_conversation_of_the_run_works_by_itself_again_once_it_has_looked(self):
         self.run_is(here=True)
