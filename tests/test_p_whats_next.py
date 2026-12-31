@@ -220,8 +220,8 @@ class ListTests(NextBase):
         self.assertEqual(self.one("build")["text"], "Build 5 tickets, one after the other or side by side, as they allow it")
 
 
-class DraftsTests(NextBase):
-    """The person sees three pictures of their game a few minutes after the idea, and clicks the one that it is to look like."""
+class PagesBase(NextBase):
+    """A new game whose pages say what it is, and pictures of it."""
     PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><rect width="960" height="540" fill="#%s"/></svg>'
 
     def setUp(self):
@@ -253,6 +253,13 @@ class DraftsTests(NextBase):
         question.answer(qid, {"look": {"choice": choice, "words": words}})
         question.write(qid)
         question.close(qid, "done")
+
+    def sketch(self, stage, tid="T-0001", **more):
+        self.ticket(tid, stage, title="A first sketch to play", kind="sketch", **more)
+
+
+class DraftsTests(PagesBase):
+    """The person sees three pictures of their game a few minutes after the idea, and clicks the one that it is to look like."""
 
     def look(self):
         return [(i["key"], i["text"]) for i in self.items()["now"] if i["kind"] == "drafts"]
@@ -306,6 +313,8 @@ class DraftsTests(NextBase):
     def test_it_stands_beside_the_first_gate_and_the_plan(self):
         self.told()
         self.mark("concept")
+        self.assertEqual(self.now(), ["drafts demo look", "sketch demo sketch", "gate demo concept"])
+        self.sketch("done")
         self.assertEqual(self.now(), ["drafts demo look", "gate demo concept"])
         self.gate("concept", "approve")
         self.assertEqual(self.now(), ["drafts demo look", "plan demo plan"])
@@ -330,6 +339,149 @@ class DraftsTests(NextBase):
         self.assertIn("the picture that you have suggested, docs/drafts/b.svg", self.one("build")["how"])
         self.say(qid, "c")
         self.assertNotIn("docs/drafts", self.one("build")["how"])
+
+
+class SketchTests(PagesBase):
+    """Something to play a quarter of an hour after the idea, and the plan is written from it. `sketch.py` itself has test_u_sketch."""
+
+    def moved(self, to, tid="T-0001"):
+        self.emit("ticket.moved", ticket=tid, actor="builder" if to != "done" else "human", data={"from": "ready", "to": to})
+        self.sketch(to, tid)
+
+    def copied(self, tid="T-0001"):
+        copy = self.game.parent / ".worktrees" / ("demo-" + tid)
+        inside = next(copy.joinpath(*self.game.parts[n:]) for n in range(len(self.game.parts)) if self.game.parts[n - 1] == self.game.parent.parent.name)
+        inside.mkdir(parents=True)
+        (inside / "game.json").write_text('{"slug": "demo"}', encoding="utf-8")
+        return inside
+
+    def made(self):
+        return [(i["key"], i["text"]) for i in self.items()["now"] if i["kind"] == "sketch"]
+
+    MAKE = [("sketch demo sketch", "Make a quick sketch of your game that you can play")]
+    GO_ON = [("sketch demo sketch", "Go on with the sketch of your game")]
+    SEE = [("sketch demo sketch", "Look at the sketch of your game, so that you can play it")]
+
+    def test_from_the_first_form_to_the_yes_to_the_plan(self):
+        self.assertEqual(self.made(), [], "the idea alone does not say what one does in it")
+        self.told()
+        self.assertEqual(self.now(), ["drafts demo look", "sketch demo sketch", "concept demo concept"], "it waits for no gate")
+        how = self.one("sketch")["how"]
+        for piece in ("python tools/sketch.py new --project-dir", "Commit that", "python tools/worktree.py create", "in the background",
+                      ".claude/skills/build/sketch.md", "Go on with the next item meanwhile"):
+            self.assertIn(piece, how)
+        self.assertEqual(self.made(), self.MAKE)
+        self.sketch("ready")
+        self.assertEqual(self.made(), self.MAKE, "cut off between its ticket and its copy")
+        self.assertNotIn("sketch.py new", self.one("sketch")["how"])
+        self.emit("agent.started", actor="builder", data={"agent_id": "a1", "session_id": "s"})
+        self.assertEqual(self.made(), [], "a builder has just begun, and has not named the ticket yet")
+        self.moved("building")
+        self.emit("tool.used", actor="builder", ticket="T-0001", data={"agent_id": "a1", "session_id": "s"})
+        self.mark("concept")
+        self.gate("concept", "approve")
+        self.assertEqual(self.now(), ["drafts demo look"], "the plan waits for the sketch, and nobody asks how it goes on")
+        self.moved("review")
+        self.emit("agent.stopped", actor="builder", ticket="T-0001", data={"agent_id": "a1", "session_id": "s"})
+        self.assertEqual((self.made(), "plan demo plan" in self.now()), (self.SEE, False))
+        for piece in ("looks.png", "T-0001 done", "once more the builder agent"):
+            self.assertIn(piece, self.one("sketch")["how"])
+        self.copied()
+        self.moved("done")
+        self.assertEqual(self.now(), ["drafts demo look", "plan demo plan"], "it does not wait for what the person says of it")
+        how = self.one("plan")["how"]
+        self.assertIn("demo-T-0001", how)
+        self.assertIn('"about": ["demo plan"] and "play": "sketch"', how)
+        self.ticket("T-0002", "backlog")
+        self.assertEqual(self.now(), ["drafts demo look", "plan demo plan"])
+        self.settle("demo plan")
+        self.assertEqual(self.now(), ["drafts demo look", "sort demo T-0002", "parts demo slice"])
+
+    def test_one_that_was_cut_off_goes_on_and_is_no_work_on_the_game(self):
+        self.told()
+        self.mark("concept")
+        self.gate("concept", "approve")
+        self.sketch("building")
+        self.assertEqual(self.now(), ["drafts demo look", "sketch demo sketch"], "no carry-on, and no yes to a plan")
+        self.assertEqual(self.made(), self.GO_ON)
+        self.assertIn("T-0001 was cut off", self.one("sketch")["how"])
+
+    def test_it_is_sent_back_once_and_no_more(self):
+        self.told()
+        self.moved("review")
+        self.assertIn("When something is missing", self.one("sketch")["how"])
+        self.moved("building")
+        self.moved("review")
+        self.assertIn("sent back once already", self.one("sketch")["how"])
+
+    def test_a_blocked_one_holds_no_plan_up_and_one_that_was_given_up_is_not_made_again(self):
+        self.told()
+        self.mark("concept")
+        self.gate("concept", "approve")
+        self.moved("blocked")
+        self.assertEqual(self.now(), ["drafts demo look", "blocked demo T-0001", "plan demo plan"])
+        self.assertIn("When a fresh builder agent can", self.one("blocked")["how"])
+        self.assertNotIn('"play": "sketch"', self.one("plan")["how"])
+        self.moved("building")
+        self.assertNotIn("plan demo plan", self.now())
+        self.moved("blocked")
+        self.assertNotIn("When a fresh builder agent can", self.one("blocked")["how"])
+        self.settle("demo T-0001")
+        self.assertEqual(self.now(), ["drafts demo look", "plan demo plan"], "they have said something about it")
+        self.sketch("blocked", given_up=True)
+        self.assertEqual(self.now(), ["drafts demo look", "plan demo plan"])
+
+    def test_a_second_one_changes_the_plan_that_is_there(self):
+        """They have played the first and said that it is not their game at all."""
+        self.told()
+        self.mark("concept")
+        self.gate("concept", "approve")
+        self.sketch("done")
+        self.ticket("T-0002", "backlog")
+        self.emit("ticket.created", ticket="T-0002")
+        self.assertIn("plan demo plan", self.now())
+        self.sketch("ready", "T-0003")
+        self.assertEqual(self.made(), self.MAKE)
+        self.assertNotIn("plan demo plan", self.now())
+        self.copied("T-0003")
+        self.moved("done", "T-0003")
+        with mock.patch.object(whats_next, "_spec_begun", lambda folder: True):
+            self.assertIn("newer than the plan", self.one("plan")["how"])
+
+    def test_a_game_that_was_begun_before_there_were_sketches_gets_none(self):
+        self.told()
+        self.mark("concept")
+        self.gate("concept", "approve")
+        with mock.patch.object(whats_next, "_spec_begun", lambda folder: True):
+            self.ticket("T-0001", "backlog")
+            self.assertEqual((self.made(), "plan demo plan" in self.now()), ([], True), "its plan is written")
+            self.settle("demo plan")
+            for stage in ("ready", "building", "done", "blocked"):
+                self.ticket("T-0001", stage)
+                self.assertEqual(self.made(), [], stage)
+
+    def test_a_sketch_is_nothing_new_in_the_game(self):
+        """"Not now" holds until something is new in the game, and a sketch is no part of it."""
+        self.told()
+        self.slice()
+        self.ticket("T-0002", "blocked")
+        self.settle("demo T-0002")
+        self.assertNotIn("blocked demo T-0002", self.now())
+        self.moved("done")
+        self.assertNotIn("blocked demo T-0002", self.now())
+
+    def test_with_the_yes_to_the_second_gate_its_copy_goes(self):
+        self.told()
+        self.slice()
+        self.copied()
+        self.moved("done")
+        view = self.view()
+        view["studio"].update(unsaved=1, taken_out=0)
+        self.assertNotIn("worktree.py remove", whats_next.items(view)["now"][0]["how"])
+        self.gate("slice", "approve")
+        view = self.view()
+        view["studio"].update(unsaved=1, taken_out=0)
+        self.assertRegex(whats_next.items(view)["now"][0]["how"], r"python tools/worktree\.py remove --project-dir \S+ T-0001")
 
 
 class TicketTests(NextBase):

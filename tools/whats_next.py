@@ -18,6 +18,8 @@ work is finished, a ticket to be played and a blocked one are not named again af
 game (a blocked one also when it is blocked anew), and the parts that nobody has decided about only once in a stage: else the same
 question would come back the moment it is answered. So it is with a draft of a request or an experiment, when the choice "later" was taken.
 The yes to the plan of a game is the choice "yes" of the field "plan" in the last answer about "<game> plan", and nothing else.
+The sketch (tools/sketch.py) is one item from its ticket to its last look, and the plan waits for it as long as it is made, not for what the
+person says of it.
 A game of which nothing is named, nothing waits and nobody is at work gets the item `next`, so that no game is forgotten: once after
 each answer or decision of the person's about it, and after each thing that is new in it.
 
@@ -45,12 +47,15 @@ import map_schema  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
 import running  # noqa: E402
+import sketch  # noqa: E402
 import studio_view  # noqa: E402
 import wish  # noqa: E402
 
-KINDS = ("save", "answered", "wish", "bug", "drafts", "carry-on", "pick", "try", "build", "sort", "blocked", "request", "experiment", "concept",
-         "plan", "sent-back", "parts", "start", "finished", "play", "gate", "next")  # in this order they are done
+KINDS = ("save", "answered", "wish", "bug", "drafts", "sketch", "carry-on", "pick", "try", "build", "sort", "blocked", "request", "experiment",
+         "concept", "plan", "sent-back", "parts", "start", "finished", "play", "gate", "next")  # in this order they are done
 BEGUN = ("building", "review", "qa")
+SKETCH = "sketch"  # the kind of a ticket that is thrown away: it counts nowhere as work on the game
+NO_WORK = ("tuning", "playtest", SKETCH)  # tickets that build nothing of the plan
 UNSETTLED = (map_schema.NOT_STARTED, map_schema.IN_PROGRESS, map_schema.WORK_FINISHED)
 STRAY = "file name must look like"  # such a file is no record, so nothing hangs on it
 
@@ -104,14 +109,14 @@ def items(view):
     """{"now": what can go on without the person, in the order to do it in, "waits": what the person has to say something to}."""
     titles = {g["slug"]: g["title"] for g in view.get("games", [])}
     studio, now = view.get("studio", {}), []
+    dirs = {g["slug"]: g["dir"] for g in _guarded(lambda: studio_view.list_games(fc.load_studio_json())[0])}
     if (studio.get("unsaved") or 0) > (studio.get("taken_out") or 0):  # what the log itself lacks, no commit can hold
         now.append(_item("save", "", "", [], "Save what you have decided",
-                         "git status --short, then commit log/events.jsonl and what the decision has changed"))
+                         "git status --short, then commit log/events.jsonl and what the decision has changed" + "".join(_guarded(lambda: _outlived(view, dirs)))))
     if not (view.get("run") or running.status()).get("paused"):
         for build in (_answered, _wishes):
             now += _guarded(lambda: build(view, titles))
         asked = _guarded(lambda: _asked(view)) or view.get("questions", [])
-        dirs = {g["slug"]: g["dir"] for g in _guarded(lambda: studio_view.list_games(fc.load_studio_json())[0])}
         for slug, state in view.get("game", {}).items():
             if not state.get("stopped"):
                 now += _guarded(lambda: _of_game(view, asked, slug, titles.get(slug, slug), state, dirs.get(slug)))
@@ -168,10 +173,10 @@ def _wishes(view, titles):
 def has_yes(asked, slug, tickets):
     """Has the person said yes to the plan of a game? asked: the questions, tickets: (kind, stage) of each. tools/ticket.py asks too, before
     the first one is begun. A game that is older than these questions has its yes when work was begun. A pick that was put into the
-    game, or a round that was played, is no such work: both can be done before there is a plan."""
+    game, a round that was played or a sketch is no such work: all of them can be done before there is a plan."""
     told = [q for q in asked if q["answered"] and "%s plan" % slug in map(records.one_line, q["about"])]
     if not told:
-        return any(stage in (*BEGUN, "done") for kind, stage in tickets if kind not in ("tuning", "playtest"))
+        return any(stage in (*BEGUN, "done") for kind, stage in tickets if kind not in NO_WORK)
     return max(told, key=lambda q: q["answered"])["answers"].get("plan", {}).get("choice") == "yes"
 
 
@@ -182,6 +187,7 @@ def _of_game(view, asked, slug, title, state, folder):
     here = [a for a in view.get("working", []) if a["project"] == slug and not a["quiet"]]
     roles, held = {a["role"] for a in here}, {a["ticket"] for a in here}
     tickets, requests, experiments = state["tickets"], state["requests"], state["experiments"]
+    sketches, tickets = _apart(tickets["list"], tickets)
 
     def add(kind, ids, text, how):
         out.append(_item(kind, slug, title, ids, text, how))
@@ -202,9 +208,8 @@ def _of_game(view, asked, slug, title, state, folder):
 
     def newest(*kinds, of=""):
         return max((n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] in kinds and of in ("", n["id"])), default="")
-    fresh = newest("ticket." + "done", "experiment.applied")
 
-    played = {t["id"] for t in tickets["list"] if t["kind"] == "playtest"}  # to have played is nothing new to play
+    played = {t["id"] for t in [*sketches, *tickets["list"]] if t["kind"] in ("playtest", SKETCH)}  # to have played is nothing new to play
     fresh = max(newest("experiment.applied"), max((n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] == "ticket." + "done"
                                                    and n["id"] not in played), default=""))
 
@@ -222,6 +227,31 @@ def _of_game(view, asked, slug, title, state, folder):
     if look:
         add("drafts", ["look"], look[0], look[1] or "The three are there: python tools/drafts.py show %s. Commit them. Then %s" % (place, _ask(slug, ["look"])))
 
+    # ---- the sketch, and whether the plan has its yes
+    told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [(t["kind"], t["stage"]) for t in tickets["list"]])
+    written = any(not t["request_ref"] and not t["experiment_ref"] for t in tickets["list"]) and _spec_begun(folder)  # what came of a wish or an experiment is no plan
+    begun = any(t["stage"] in (*BEGUN, "done") for t in tickets["list"])
+    drawn = max(sketches, key=lambda t: t["id"], default=None)
+    if begun or not free(SKETCH):
+        making = False
+    elif drawn is None:
+        making = not planned and not written and "tech-lead" not in roles and _says_what(folder)
+        if making:
+            add(SKETCH, [SKETCH], "Make a quick sketch of your game that you can play", (
+                "python tools/sketch.py new --project-dir %(place)s writes its ticket, such as T-0001. Commit that with log/events.jsonl. Then python tools/worktree.py "
+                "create --project-dir %(place)s T-0001, and the builder agent in the background, with the ticket, its copy and .claude/skills/build/sketch.md. "
+                "Go on with the next item meanwhile") % {"place": place})
+    else:
+        making = drawn["stage"] in ("backlog", "ready", *BEGUN)
+        hands = drawn["id"] in held or any(a["role"] == "builder" and not a["ticket"] and 0 <= running.age(a["since"]) < BEGINS for a in here)
+        if making and not hands:
+            add(SKETCH, [SKETCH], *_sketch(slug, place, drawn))
+        elif drawn["stage"] == "blocked" and not drawn["given_up"] and free(drawn["id"]) and said(drawn["id"]) <= newest("ticket." + "blocked", of=drawn["id"]):
+            add("blocked", [drawn["id"]], "See what stands in the way of the sketch of your game", (
+                "The plan does not wait for it. %sAsk whether you leave it out: %s") % (
+                    "" if _times_in(slug, drawn["id"], "blocked") > 1 else
+                    "When a fresh builder agent can get past what is in the way, it goes on (/build, \"A sketch\"), once. Else: ", _ask(slug, [drawn["id"]])))
+
     # ---- tickets
     torn = {p.split(":")[0].split("/")[-1].split(".")[0] for p in tickets["problems"] + requests["problems"]}  # nobody knows where such a one stands
     over = studio_view.over(state)
@@ -236,15 +266,13 @@ def _of_game(view, asked, slug, title, state, folder):
     can = [t for t in sound if t["id"] not in held and free(t["id"])]
     # An agent names its ticket with its first calls. Until then the ticket that it was started for looks left alone
     begins = any(not a["ticket"] and 0 <= running.age(a["since"]) < BEGINS for a in here)
-    work = [t for t in can if t["kind"] not in ("tuning", "playtest") and not (begins and t["stage"] in BEGUN)]  # a pick has a kind of its own, and to play is the person's
+    work = [t for t in can if t["kind"] not in NO_WORK and not (begins and t["stage"] in BEGUN)]  # a pick has a kind of its own, and to play is the person's
 
     def add_tickets(kind, some, text, how):
         if some:
             ids = [t["id"] for t in some]
             add(kind, ids, text % _named(some), how % {"place": place, "ids": " ".join(ids)})
 
-    # The tech lead moves the tickets of a plan to `ready` before the person has read it.
-    told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [(t["kind"], t["stage"]) for t in tickets["list"]])
     add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN], "Go on with %s", "The skill build with %(place)s %(ids)s")
     # What the tech lead has moved is not saved yet, and it goes on to the next: each one would wake the conversation for nothing
     leads = min((a["since"] for a in here if a["role"] == "tech-lead"), default="")
@@ -257,7 +285,7 @@ def _of_game(view, asked, slug, title, state, folder):
                                                                 "you have suggested, " + unsaid if unsaid else ""))
         if "tech-lead" not in roles:
             rest = [t for t in work if t["stage"] == "backlog"]
-            first = len(rest) > 1 and not any(t["stage"] in ("ready", *BEGUN) and t["kind"] not in ("tuning", "playtest") for t in sound)
+            first = len(rest) > 1 and not any(t["stage"] in ("ready", *BEGUN) and t["kind"] not in NO_WORK for t in sound)
             add_tickets("sort", rest, "Get %s ready to be built", (
                 "First one of them alone, the one that the others build on: commit it, and begin to build it. Then this list names the rest. "
                 if first else "") + "The tech-lead agent goes through %(ids)s of %(place)s. "
@@ -380,15 +408,20 @@ def _of_game(view, asked, slug, title, state, folder):
                     show, ", ".join(r["id"] for r in mine if r["state"] in map_schema.OPEN_STATES), _ask(slug, ["concept"])))
             return out
     elif not planned:  # it decides what of the map is begun, and how
-        if free("plan") and "tech-lead" not in roles:  # what came of a wish or an experiment is no plan yet
-            there = any(not t["request_ref"] and not t["experiment_ref"] for t in tickets["list"]) and _spec_begun(folder)
+        if free("plan") and "tech-lead" not in roles and not making:
             text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s. When git status --short names one "
-                         "of them, its writing was cut off: the tech-lead agent finishes it first.") if there else \
+                         "of them, its writing was cut off: the tech-lead agent finishes it first.") if written else \
                 ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
             how += "%s." % wishes[1:].replace("%", "%%") if wishes else ""
             how += " Their last answer was no yes: python tools/question.py show %s." % told["id"] if told else ""
+            shown = sketch.of(folder) if folder else None
+            if shown:
+                how += " The tech-lead agent goes by their sketch, %s, and by what they have said about it (python tools/wish.py list --all)." % (
+                    fc.typed(shown["copy"], fc.TOOLS_DIR.parent).replace("%", "%%"))
+                if written and shown["done"] > max((asked_at.get(t["id"], "") for t in tickets["list"]), default=""):
+                    how += " This sketch is newer than the plan: unless that was done since, the plan is changed by it first."
             add("plan", ["plan"], text, "%s Nothing is built before the yes: %s. The text says which numbers in it they will feel, such as a speed, a gap or "
-                "the lives, that the studio chose them, and that they can have others tried out later" % (how % place, _ask(slug, ["plan"])))
+                "the lives, that the studio chose them, and that they can have others tried out later" % (how % place, _ask(slug, ["plan"]) + (' and "play": "sketch"' if shown else "")))
         return out
 
     def parts(*states):
@@ -427,7 +460,9 @@ def _next(view, asked, slug, title, state, folder):
             or any(a["project"] == slug and not a["quiet"] for a in view.get("working", [])):
         return []
     told = {q["id"]: q["answered"] for q in asked if q["answered"] and "%s next" % slug in map(records.one_line, q["about"])}
-    since = [n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] in ("ticket." + "done", "experiment.applied")]
+    sketches, tickets = _apart(state["tickets"]["list"])
+    thrown = {t["id"] for t in sketches}
+    since = [n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] in ("ticket." + "done", "experiment.applied") and n["id"] not in thrown]
     for e in studio_view.sound_events():
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
         if e.get("project") == slug and studio_view._decided(e) and e["type"] != "wish.made" and not data.get("answer") \
@@ -438,12 +473,12 @@ def _next(view, asked, slug, title, state, folder):
     gates = state["gates"]["stages"].values()
     last = max(gates, key=lambda g: g["ts"], default={}) if all(g["state"] == "approved" for g in gates) else {}
     wrong, rows = _wrong(state), [r for r in state["map"]["rows"] if r["stage"] == state["stage_now"]]
-    blocked, over = [t for t in state["tickets"]["list"] if t["stage"] == "blocked"], studio_view.over(state)
+    blocked, over = [t for t in tickets if t["stage"] == "blocked"], studio_view.over(state)
     blocked = [t["id"] for t in blocked if not t["given_up"] and not {t["request_ref"], t["experiment_ref"]} & over]
     waits = {r["id"]: r["waits_for"] for r in state["requests"]["list"] if r["waits_for"]}  # nothing on the list brings about what they wait for
     drafts = [x["id"] for x in state["requests"]["list"] + state["experiments"]["list"]
               if x["status"] == "draft" and not x["ready"] and not x.get("waits_for") and not x.get("changed")]
-    played = [t["id"] for t in state["tickets"]["list"] if t["kind"] == "playtest" and t["stage"] not in ("done", "blocked")]
+    played = [t["id"] for t in tickets if t["kind"] == "playtest" and t["stage"] not in ("done", "blocked")]
     left = blocked + drafts + played + [*waits] + [r["id"] for r in rows if r["state"] in (map_schema.DECIDE_LATER, *UNSETTLED)]
     lie = ["They have put off %s, which cannot go on: ask about it too." % _listed(blocked)] if blocked else []
     lie += ["They have left %s for now: ask about it too, about each in a field whose id is its own in small letters, such as %s." % (
@@ -465,19 +500,66 @@ def _wrong(state):
         "%s: %s" % (x["id"], x["problem"]) for x in state["experiments"]["list"] if x["problem"] and x["status"] not in ("draft", "abandoned")]
 
 
+def _apart(tickets, state=None):
+    """(the tickets of sketches, the others), or in place of the others this state with only them."""
+    others = [t for t in tickets if t["kind"] != SKETCH]
+    return [t for t in tickets if t["kind"] == SKETCH], dict(state, list=others) if state else others
+
+
+def _says_what(folder):
+    """Do the person's pages say what the game is? The first form asks for both."""
+    try:
+        page = records.read_text(folder / "docs" / "concept.md")
+    except (AttributeError, OSError, ValueError):
+        return False
+    return all(records.section_text(page, heading) for heading in ("Hook", "Core loop"))
+
+
+def _times_in(slug, tid, stage):
+    """How many times this ticket has come into this stage."""
+    return sum(e.get("project") == slug and e.get("ticket") == tid and e.get("type") == "ticket.moved" and (e.get("data") or {}).get("to") == stage
+               for e in studio_view.sound_events())
+
+
+def _sketch(slug, place, t):
+    """(text, how) of a sketch that has its ticket already, and nobody is at work on it."""
+    it, agent = {"place": place, "id": t["id"]}, "the builder agent in the background, with the ticket, its copy and .claude/skills/build/sketch.md"
+    if t["stage"] == "review":
+        no = "It was sent back once already: a second time only when it cannot be played, and then to blocked" if _times_in(slug, t["id"], "review") > 1 else \
+            "When something is missing without which nobody can play it, or it does not look like the picture: once more " + agent + ", and what is missing"
+        return "Look at the sketch of your game, so that you can play it", (
+            "python tools/sketch.py show --project-dir %(place)s says where its copy lies. Open .studio/looks.png in there. Can it be played, read and liked: python "
+            "tools/ticket.py move --project-dir %(place)s %(id)s done, and commit <game>/tickets/%(id)s.md and log/events.jsonl. " % it + no)
+    if t["stage"] in ("backlog", "ready"):
+        return "Make a quick sketch of your game that you can play", (
+            "Its ticket %(id)s is there. When git status --short names it, commit it with log/events.jsonl. When python tools/worktree.py list --project-dir %(place)s "
+            "shows no copy of it: python tools/worktree.py create --project-dir %(place)s %(id)s. Then " % it + agent + ". Go on with the next item meanwhile")
+    return "Go on with the sketch of your game", (
+        "%(id)s was cut off. What is in its copy counts (python tools/worktree.py list --project-dir %(place)s). Now " % it + agent +
+        ", to finish what is there and not to begin anew. Go on with the next item meanwhile")
+
+
+def _outlived(view, dirs):
+    """What to do with the sketches of games whose second gate has its yes: the game itself shows more by now."""
+    out = []
+    for slug, state in view.get("game", {}).items():
+        gate = state["gates"]["stages"].get(map_schema.STAGES[1]) or {}
+        there = sketch.of(dirs[slug]) if gate.get("state") == "approved" and dirs.get(slug) else None
+        if there:
+            out.append(". The sketch of %s has done its work: python tools/worktree.py remove --project-dir %s %s" % (
+                slug, fc.typed(dirs[slug], fc.TOOLS_DIR.parent), there["ticket"]))
+    return out
+
+
 def _drafts(folder, place, told, tickets):
     """(text, how) of what is to be done about the three pictures of how the game may look, None when there is nothing. `how` is "" when they
     have only to be shown. told: the questions about the look that the person has answered. A game that is further along is not asked by
     itself: something of it is seen already. Neither is one that was being built before there were such pictures."""
-    stages = {t["stage"] for t in tickets if t["kind"] not in ("tuning", "playtest")}
+    stages = {t["stage"] for t in tickets if t["kind"] not in NO_WORK}
     if folder is None or "done" in stages or drafts.chosen(folder):
         return None
     number, there = drafts.newest(folder)
-    try:
-        page = records.read_text(folder / "docs" / "concept.md")
-    except (OSError, ValueError):
-        return None
-    if not there and stages & set(BEGUN) or not all(records.section_text(page, heading) for heading in ("Hook", "Core loop")):
+    if not there and stages & set(BEGUN) or not _says_what(folder):
         return None
     seen = {c.get("picture") for q in told for f in q["fields"] for c in f["choices"]} - {None, ""}
     fresh = [name for name in there if "%s/%s.svg" % (drafts.FOLDER, name) not in seen]
@@ -549,7 +631,7 @@ def _came_of_it(view, asked, slug, stage, since):
     bugs = {str(e.get("summary")).split(":")[0] for e in all_ if e["type"] == "bug.reported"}
     others = [(w["made"], w["taken"]) for w in view.get("wishes", [])]
     others += [(q["answered"], q["closed"]) for q in asked if q["answered"] and "%s %s" % (slug, stage) not in map(records.one_line, q["about"])]
-    own = {t["id"] for t in state["tickets"]["list"] if t["request_ref"] or t["experiment_ref"] or any(b and b in t["title"] for b in bugs)}
+    own = {t["id"] for t in state["tickets"]["list"] if t["request_ref"] or t["experiment_ref"] or t["kind"] == SKETCH or any(b and b in t["title"] for b in bugs)}
     return any((e["type"] in ("request.created", "experiment.created") or e["type"] == "ticket.created" and e.get("ticket") not in own)
                and not any(begun < e["ts"] < (over or "~") for begun, over in others) for e in all_ if (e.get("ts") or "") > since)
 
@@ -557,7 +639,7 @@ def _came_of_it(view, asked, slug, stage, since):
 def _loose(tickets, requests, experiments, aside):
     """Is there open work that belongs to no part of the map? The gate waits for it too. What carries a part stands in the map's rows."""
     part_of = {r["id"]: r["part"] for r in requests}
-    return any(t["stage"] != "done" and t["kind"] not in ("tuning", "playtest") and not aside(t) and not (t["part"] or part_of.get(t["request_ref"]))
+    return any(t["stage"] != "done" and t["kind"] not in NO_WORK and not aside(t) and not (t["part"] or part_of.get(t["request_ref"]))
                for t in tickets) \
         or any(r["status"] == "draft" and not r["part"] for r in requests) \
         or any(x["status"] in ("draft", "approved", "ran") and not x["problem"] and not x["changed"] for x in experiments)
