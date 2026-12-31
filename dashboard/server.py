@@ -160,10 +160,10 @@ def _start_apart(args, name):
     holds what it says: a new one each time, for a tool that an earlier server has started may still write into its own.
     `_until_closed` knows when it is over."""
     running.home().mkdir(parents=True, exist_ok=True)
-    for old in running.home().glob(name + "-*.log"):
+    for old in running.home().glob(name + "*.log"):
         with contextlib.suppress(OSError):  # on Windows one that is still written to stays
             old.unlink()
-    out, said = tempfile.mkstemp(prefix=name + "-", suffix=".log", dir=running.home())
+    out, said = tempfile.mkstemp(prefix=name, suffix=".log", dir=running.home())
     with open(out, "wb"):
         how = {"before": ["-I", "-c", APART, sys.executable], "stdout": subprocess.PIPE, "stderr": out}
         try:  # out of the job as well, which on Windows can end all that is in it
@@ -305,7 +305,7 @@ def play(project, game_dir, variant):
                 return code, answer
             given = ["--tuning", answer["lines"][0], "--variant", variant]
         since, before = factory_common._now(), _bundles(game_dir)
-        proc, said = _start_apart(["godot_run.py", "play", str(game_dir), *given], "play")
+        proc, said = _start_apart(["godot_run.py", "play", str(game_dir), *given], "play-")
         _window = window = {"project": project, "variant": variant, "since": since, "until": "", "said": said, "game": game_dir, "before": before}
         threading.Thread(target=_until_closed, args=(proc, window), daemon=True).start()
     return 200, {"ok": True}
@@ -347,7 +347,7 @@ def make_program(project, game_dir):
         if _program and not _program["until"]:
             return 409, {"ok": False, "reason": ONE_PROGRAM}
         since = factory_common._now()
-        proc, said = _start_apart(["program.py", "make", str(game_dir)], "program")
+        proc, said = _start_apart(["program.py", "make", str(game_dir)], "program-")
         _program = now = {"project": project, "since": since, "until": "", "said": said}
         threading.Thread(target=_until_closed, args=(proc, now), daemon=True).start()
     return 200, {"ok": True}
