@@ -6,7 +6,8 @@ never breaks anything: exit 0 always. What it wants to stop it says on stdout, a
 
 - Stop: the conversation wants to rest. With a bell that waits (`python tools/whats_next.py --bell`, in the background) it may, and what it
   leaves behind is noted for the bell. Without one nothing would ever wake it, so it is sent back to set one, MOST times in a row;
-  then the run counts as failed. When that cannot be counted, it may rest at once.
+  then the run counts as failed. When that cannot be counted, it may rest at once. What Claude Code will send at a set time is noted
+  too, for it comes as if the person had typed it.
 - StopFailure: its turn ended with an error. SessionEnd: it was closed.
 - PermissionRequest: Claude Code is about to ask in its own window. Notification (permission_prompt), some seconds later: nobody
   has answered, so the run stands still until the person looks there.
@@ -47,6 +48,8 @@ def left():
 
 
 def stop(running, now, call, who):
+    crons = call.get("session_crons")
+    running.comes_later(who, [c.get("prompt") for c in crons if isinstance(c, dict)] if isinstance(crons, list) else [])
     tasks = call.get("background_tasks")
     tasks = [t for t in tasks if isinstance(t, dict) and t.get("status") == "running"] if isinstance(tasks, list) else []
     if any(runs(task, BELL) for task in tasks):

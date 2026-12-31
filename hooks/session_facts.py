@@ -36,10 +36,11 @@ def runs_the_studio(session):
 
 def prompted(asked):
     """What Claude Code sends by itself, such as <task-notification>, and the messages of other sessions begin with <. An empty message
-    is no word of the person's either."""
+    is no word of the person's either. What it sends at a set time looks typed, so that is noted (running.came_by_itself)."""
     import running
     prompt = asked.get("prompt") if isinstance(asked.get("prompt"), str) else ""
-    running.prompted(asked.get("session_id"), bool(prompt.strip()) and not prompt.lstrip().startswith("<"))
+    typed = bool(prompt.strip()) and not prompt.lstrip().startswith("<") and not running.came_by_itself(prompt)
+    running.prompted(asked.get("session_id"), typed)
     mode = asked.get("permission_mode")
     if re.match(r"\s*/run-studio(?![\w-])", prompt) and isinstance(mode, str) and mode not in DO_NOT_WAIT:
         yield ("Say this to the person before anything else: this window is in the mode `%s`, in which Claude Code asks here before many "
@@ -74,7 +75,7 @@ def decided():
     import studio_view
     new = studio_view.not_committed(factory_common.log_files()[0])
     if new:
-        yield "The person has decided this, on the dashboard or in a conversation, and no commit holds it yet:"
+        yield "The person has decided or said this, on the dashboard or in a conversation, and no commit holds it yet:"
         room, lines = ROOM, []
         for left, (when, game, _, what) in reversed(list(enumerate(new[-SHOWN:]))):  # the newest first; left: so many are to come
             most = room - SHORT * left
