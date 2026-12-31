@@ -25,7 +25,7 @@ TEMPLATE = REPO / "templates" / "godot-game"
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
-from studio_case import Base  # noqa: E402
+from studio_case import Base, a_run, answered  # noqa: E402
 import checks  # noqa: E402
 import experiment  # noqa: E402
 import experiment_schema  # noqa: E402
@@ -1904,6 +1904,17 @@ class AbandonTests(ToolBase):
                 self.assertEqual((event["actor"], event["summary"]), ("human", "E-0001 abandoned: the question changed"))
                 self.assertEqual(event["data"], {"experiment": "E-0001", "reason": "the question changed",
                                                  "was": status})
+
+    def test_in_a_run_it_is_given_up_with_the_persons_answer_about_it(self):
+        """Else the studio asks about a plan that nobody can mend for ever."""
+        slug = ticket.slug_of(self.game)
+        self.draft()
+        with a_run():
+            other, right = answered(slug, "%s E-0009" % slug), answered(slug, "%s E-0001" % slug)
+            for more, code in ([], 1), (["--answer", other], 1), (["--answer", right], 0):
+                self.assertEqual(self.cli("abandon", "E-0001", "--reason", "r", *more)[0], code, more)
+        event = self.events_of("experiment.abandoned")[-1]
+        self.assertEqual((event["actor"], event["data"]["answer"]), ("human", right))
 
     def test_abandon_works_on_a_draft_that_is_not_valid(self):
         self.ok("new", "--ask", "q")

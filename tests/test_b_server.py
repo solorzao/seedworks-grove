@@ -325,8 +325,8 @@ class TestAnswerAndWish(TellBase):
         qid, seen = self.asked()
         for body, why in (({"seen": self.NOTHING, "answers": {"ok": {"choice": "yes"}}}, "says something else by now"),
                           ({"seen": seen, "answers": {}}, "Is it right?: choose one"),
-                          ({"seen": seen, "answers": {"ok": {"choice": "maybe"}}}, "none of its choices"),
-                          ({"seen": seen, "answers": {"ok": ["yes"]}}, "a choice, words, or both")):
+                          ({"seen": seen, "answers": {"ok": {"choice": "maybe"}}}, "does not fit this question"),
+                          ({"seen": seen, "answers": {"ok": ["yes"]}}, "does not fit this question")):
             status, got = self.tell("answer", dict(body, question=qid))
             self.assertEqual((status, got["ok"]), (409, False))
             self.assertIn(why, got["reason"])

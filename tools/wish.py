@@ -26,7 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common as fc  # noqa: E402
-from question import HALF, Refused, _project, _turn, _written, is_whole, new_id, short, text_of  # noqa: E402
+from question import HALF, NotThePerson, Refused, _project, _turn, _written, is_whole, new_id, short, text_of  # noqa: E402
 
 WISH_ID = re.compile(r"W-[0-9a-f]{6}")
 KINDS = ("wish", "new-game", "played")
@@ -95,7 +95,7 @@ def make(project, text, kind="wish", title="", about=""):
     refused = fc.not_the_person("A wish")
     if refused:
         fc.emit("control.blocked", "C19 human gates (P6): " + refused, project=project, actor=fc.current_role(), control="C19", status="blocked")
-        raise Refused(refused)
+        raise NotThePerson(refused)
     wrong = problems_of(text, kind, title, about)
     if wrong:
         raise Refused("; ".join(wrong))
@@ -165,7 +165,7 @@ def main(argv=None):
             some = [w for w in everything().values() if args.all or w["state"] == WAITS]
             print("\n\n".join(map(tell, some)) or "No wish waits.")
     except (Refused, OSError) as e:
-        print("STOP %s" % e, file=sys.stderr)
+        print("%s %s" % ("BLOCKED [C19]" if isinstance(e, NotThePerson) else "STOP", e), file=sys.stderr)
         return 1
     return 0
 

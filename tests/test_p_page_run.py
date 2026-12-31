@@ -54,6 +54,7 @@ class PageCase(ViewBase):
 
     def studio(self, run=None, **more):
         view = json.loads(json.dumps(studio_view.build()))
+        del view["run"]
         view.update(next=NEXT, wishes=[], playing=None, screen=True, working=[], waiting=[], **{} if run is None else {"run": dict(RUN, **run)})
         view.update(more)
         for g in view["games"]:

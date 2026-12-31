@@ -231,7 +231,7 @@ One JSON object per line:
 | `ticket.landed` | `tools/worktree.py` | `land` brought the work into the game | `commit`, `onto`, `verified`, `by`, `checks`, `godot` |
 | `request.created` | `tools/request.py` | `new` | `request`, `ask`, sometimes `part` |
 | `request.approved` | `tools/request.py` | the person's yes | `request`, `topic`, `technique`, `tickets`, `supersedes`, sometimes `part` |
-| `request.rejected` | `tools/request.py` | the person's no | `request` |
+| `request.rejected` | `tools/request.py` | the person's no | `request`, in a run `answer` |
 | `request.superseded` | `tools/request.py` | another request took its place | `request`, `superseded_by`, `tickets`, `blocked`, `not_blocked`, `reason` |
 | `request.facts_refreshed` | `tools/request.py` | the project changed after the draft | `request`, `changed`, sometimes `engine`, `misfit` |
 | `request.tickets_failed` | `tools/request.py` | the tickets could not be made and were taken back | `request`, `error`, `removed`, `not_undone` |
@@ -241,7 +241,7 @@ One JSON object per line:
 | `experiment.ran` | `tools/experiment.py` | the table of results is there | `experiment`, `variants`, `seeds`, `ticks` |
 | `experiment.decided` | `tools/experiment.py` | the person picked a variant, or none | `experiment`, `choice`, `reason`, `ticket` |
 | `experiment.applied` | `tools/experiment.py` | the pick is in the game; once more, when a ticket took one of its numbers out of the game | `experiment`, `variant`, `ticket`, `values`, `sample_hash`, sometimes `dropped` (the numbers that are gone) |
-| `experiment.abandoned` | `tools/experiment.py` | given up | `experiment`, `reason`, `was`, sometimes `decision`, `ticket` |
+| `experiment.abandoned` | `tools/experiment.py` | given up | `experiment`, `reason`, `was`, sometimes `decision`, `ticket`, in a run `answer` |
 | `experiment.ticket_failed` | `tools/experiment.py` | the ticket could not be kept and was taken back | `experiment`, `error`, `removed`, `not_undone` |
 | `gate.requested` | `.claude/skills/gate/SKILL.md` | a brief waits for the person | `gate` |
 | `gate.decided` | `.claude/skills/gate/SKILL.md`, `dashboard/server.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note` |

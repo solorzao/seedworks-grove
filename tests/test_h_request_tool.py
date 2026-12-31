@@ -23,7 +23,7 @@ SKILL = REPO / ".claude" / "skills" / "refine-request" / "SKILL.md"
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
-from studio_case import Base  # noqa: E402
+from studio_case import Base, a_run, answered  # noqa: E402
 import catalog_schema  # noqa: E402
 import checks  # noqa: E402
 import factory_common  # noqa: E402
@@ -699,6 +699,19 @@ class RejectTests(ToolBase):
             self.assertIn("disk full", err)
             self.assertEqual(self.snapshot(), before)  # the old bytes, and no temp file left behind
         self.assertEqual(self.events_of("request.rejected") + self.events_of("request.approved"), [])
+
+
+class GivenUpOnTheDashboardTests(ToolBase):
+    def test_in_a_run_a_draft_is_rejected_with_the_persons_answer_about_it(self):
+        """Else the studio asks about a draft that nobody wants any more for ever."""
+        slug, rid = ticket.slug_of(self.game), self.new("more juice")
+        with a_run():
+            other, right = answered(slug, "%s R-0099" % slug), answered(slug, "%s %s" % (slug, rid))
+            for more, code in ([], 1), (["--answer", other], 1), (["--answer", right], 0):
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(request_tool.main(["reject", "--project-dir", str(self.game), rid, *more]), code, more)
+        event = [e for e in self.log() if e["type"] == "request.rejected"][-1]
+        self.assertEqual((event["actor"], event["data"]), ("human", {"request": rid, "answer": right}))
 
 
 class WhatWasReadTests(ToolBase):

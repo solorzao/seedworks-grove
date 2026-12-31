@@ -78,6 +78,10 @@ class Refused(Exception):
     """The question was not asked, answered or closed; str() says why, in a sentence."""
 
 
+class NotThePerson(Refused):
+    """The same, because nobody can say that it is the person who asks (C19)."""
+
+
 def is_question_id(value):
     return isinstance(value, str) and QUESTION_ID.fullmatch(value) is not None
 
@@ -493,7 +497,7 @@ def answer(qid, answers, seen=None):
     refused = fc.not_the_person("The answer to %s" % qid)
     if refused:
         fc.emit("control.blocked", "C19 human gates (P6): " + refused, actor=fc.current_role(), control="C19", status="blocked", data={"question": qid})
-        raise Refused(refused)
+        raise NotThePerson(refused)
     with _turn():
         question = _known().get(qid) if is_question_id(qid) else None
         if question is None:
@@ -700,7 +704,7 @@ def main(argv=None):
             print("\n".join("%s  %-8s  %s  %s%s" % (q["id"], q["state"], q["project"], q["title"], old if q["state"] == OPEN and changed(q) else "")
                             for q in some) or "No question is open.")
     except (Refused, OSError) as e:
-        print("STOP %s" % e, file=sys.stderr)
+        print("%s %s" % ("BLOCKED [C19]" if isinstance(e, NotThePerson) else "STOP", e), file=sys.stderr)
         return 1
     return 0
 

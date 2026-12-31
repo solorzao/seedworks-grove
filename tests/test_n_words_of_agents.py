@@ -1024,6 +1024,7 @@ class RunTests(Words):
         self.frog = self.root / "games" / "frog"
         (self.frog / "tickets").mkdir(parents=True)
         (self.frog / "game.json").write_text('{"slug": "frog"}', encoding="utf-8")
+        (self.root / "studio.json").write_text(json.dumps({"projects": [{"slug": "frog", "path": "games/frog"}]}), encoding="utf-8")
         shutil.copytree(REPO / "templates" / "docs", self.frog / "docs")
         for name in self.plan["show"]:
             (self.frog / name).write_text("x\n", encoding="utf-8")

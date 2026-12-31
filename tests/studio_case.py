@@ -2,6 +2,7 @@
 
 STUDIO_ROOT and STUDIO_EVENTS point there, so the real studio and its real log are never touched.
 """
+import contextlib
 import io
 import json
 import os
@@ -27,6 +28,26 @@ def of_a_session(name):
     """True for a variable that tells a program which session started it. The tests ask as the person does, in a terminal of
     their own, also when an agent runs them."""
     return name.startswith("STUDIO_") or name in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", *factory_common.OTHER_AGENTS)
+
+
+@contextlib.contextmanager
+def a_run(session="run-1"):
+    """In here a conversation runs the studio by itself, and nobody types into it."""
+    import running
+    with mock.patch.dict(os.environ, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID=session):
+        factory_common.note_guards(session)
+        assert running.begin() is None
+        yield
+
+
+def answered(project, *about):
+    """The number of a question about these things, which the person has answered on the dashboard."""
+    import question
+    qid = question.ask(project, {"title": "Shall it stay? %s" % (about,), "about": list(about), "then": "Do it.", "fields": [
+        {"id": "x", "label": "Say it", "choices": [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]}]})
+    with mock.patch.dict(os.environ, {"CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": ""}):  # the dashboard runs outside of every conversation
+        question.answer(qid, {"x": {"choice": "yes"}})
+    return qid
 
 
 class Base(unittest.TestCase):
