@@ -22,9 +22,12 @@ call that was refused or that failed.
 """
 import collections
 import datetime
+import errno
+import io
 import json
 import os
 import re
+import stat
 import sys
 import time
 from pathlib import Path
@@ -64,11 +67,30 @@ _MARK_HOLDS = 10 * 60  # seconds that a mark of the guards is believed (guards_s
 # GitHub's Copilot, OpenCode, Augment. The last one several set, Claude Code too, but that is known by CLAUDECODE.
 OTHER_AGENTS = ("CODEX_THREAD_ID", "CODEX_CI", "CURSOR_AGENT", "GEMINI_CLI", "ANTIGRAVITY_AGENT", "COPILOT_CLI", "COPILOT_AGENT_SESSION_ID",
                 "OPENCODE", "AUGMENT_AGENT", "AI_AGENT")
+
+
+class _Pipe(io.FileIO):
+    """A pipe whose reader may stop reading, as `head` does: the tool ends its work all the same, and nobody hears the rest."""
+
+    def write(self, data):
+        try:
+            return super().write(data)
+        except OSError as e:
+            if e.errno not in (errno.EPIPE, errno.EINVAL):  # the second is what Windows says
+                raise
+            return memoryview(data).nbytes
+
+
 # What a tool of the studio prints is read as UTF-8, by Claude Code and by the dashboard. Windows' Python writes the code page
 # of the computer into a pipe, and ended a tool with an error over a sign that it lacks, after its work was done. Each line goes
 # out at once: a tool says where it keeps what it is about to delete, and that has to be read also when it is killed then.
-for _stream in (sys.stdout, sys.stderr):
+for _name in ("stdout", "stderr"):
+    _stream = getattr(sys, _name)
     try:
+        if stat.S_ISFIFO(os.fstat(_stream.fileno()).st_mode):
+            _stream.flush()
+            _stream = io.TextIOWrapper(io.BufferedWriter(_Pipe(_stream.fileno(), "w", closefd=False)))
+            setattr(sys, _name, _stream)
         _stream.reconfigure(encoding="utf-8", errors="backslashreplace", line_buffering=True)
     except (AttributeError, ValueError, OSError):  # a stream of another kind, as in a test, or none at all
         pass

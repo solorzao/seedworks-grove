@@ -1,5 +1,6 @@
 """Tests for hooks/emit_event.py, and for the writer it falls back on: C16."""
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -295,6 +296,20 @@ class FallbackTests(Base):
                 sys.modules["studio_events"] = saved
         self.assertEqual(self.log()[-1]["summary"], "fallback")
         self.assertEqual(ev["type"], "note")
+
+
+class PipeTests(Base):
+    def test_a_tool_whose_reader_has_stopped_ends_its_work_without_a_traceback(self):
+        """`python tools/... | head -5`: what factory_common does with the pipe holds for every tool, for each has to import it."""
+        for name in sorted(path.name for path in (REPO / "tools").glob("*.py") if '__name__ == "__main__"' in path.read_text(encoding="utf-8")):
+            self.assertRegex((REPO / "tools" / name).read_text(encoding="utf-8"), r"(?m)^(import|from) (factory_common|studio_events|godot_run)\b", name)
+        reads, writes = os.pipe()
+        os.close(reads)
+        try:
+            ran = subprocess.run([sys.executable, str(REPO / "tools" / "project_facts.py"), "--help"], stdout=writes, stderr=subprocess.PIPE, env=self.env)
+        finally:
+            os.close(writes)
+        self.assertEqual((ran.returncode, ran.stderr), (0, b""))
 
 
 if __name__ == "__main__":
