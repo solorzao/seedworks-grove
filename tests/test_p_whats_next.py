@@ -562,6 +562,7 @@ class StageTests(NextBase):
         self.mark("concept")
         self.gate("concept", "approve", note="Only one river, please.")
         self.assertIn('"Only one river, please."', self.one("plan")["how"])
+        self.assertRegex(self.one("plan")["how"], r"[^.]\. With their yes .* about that one\. Nothing is built before the yes")
         self.settle("demo plan")
         self.mark("slice", needed="later")
         self.mark("slice", done=False, only=["controls"])
