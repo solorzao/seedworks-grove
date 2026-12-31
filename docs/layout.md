@@ -331,8 +331,8 @@ landing, and stops when something else would come into the game (C3, C5), howeve
 commit that is not this ticket's. Then it brings the newest state of the game into the copy, runs the checks on exactly what
 will land, and only then moves the game forward, sets the ticket to `done` and takes the copy away. C7, C8 and C9 do not run
 a second time when they passed at the yes, with Godot, and nothing that they read has changed since: every file of the game is
-the same, but for the texts in `tickets/`, `docs/`, `requests/`, `experiments/` and `game-map.json`, and so are the files right in the folders above
-the game, the studio's own tools, Godot and .NET. The answer and the log say so. The checks see every other
+the same, but for the texts in `tickets/`, `docs/`, `requests/`, `experiments/` and `game-map.json`, and so are the files right
+in the folders above the game, the studio's own tools, Godot and .NET. The answer and the log say so. The checks see every other
 ticket in the stage that it has in the game itself, and this one already as `done`. `verify` and `land` stop while
 the studio itself, or the tests or the code of the game itself, hold a change that is not committed (C3). When that is
 the pick of an experiment, their answer holds the two lines that commit it. Where the ticket and the game changed the
