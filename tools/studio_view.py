@@ -43,6 +43,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalog_schema  # noqa: E402
 import checks  # noqa: E402
+import drafts  # noqa: E402
 import experiment as experiment_tool  # noqa: E402
 import experiment_schema  # noqa: E402
 import factory_common as fc  # noqa: E402
@@ -1102,6 +1103,16 @@ def _picture(dir_):
         return ""
 
 
+def _chosen(dir_):
+    """The picture that the person has chosen for a game: {"name": "b", "at": when it was drawn}, or None. The page shows it until
+    the game has a picture of its own."""
+    file = drafts.chosen(dir_)
+    try:
+        return {"name": file.stem, "at": _log_time(datetime.fromtimestamp(file.stat().st_mtime, timezone.utc))} if file and not drafts.problems(file) else None
+    except (OSError, ValueError, OverflowError):
+        return None
+
+
 def build():
     """The whole answer of GET /api/studio, as plain JSON values. Reads only."""
     studio = fc.load_studio_json()
@@ -1143,6 +1154,7 @@ def build():
                    "unsure": g["slug"] not in states or _unsure(states[g["slug"]]),
                    "picture": _picture(g["dir"]) if g["dir"] and not g["problem"] else "",
                    "film": godot_run.film_in(g["dir"] / godot_run.FILM) if g["dir"] and not g["problem"] else None,
+                   "chosen": _chosen(g["dir"]) if g["dir"] and not g["problem"] else None,
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
         "questions": _questions(asked, {g["slug"]: g["dir"] for g in games if not g["problem"]}),

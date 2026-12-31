@@ -27,6 +27,7 @@ Routes:
                       what the studio does next (next, tools/whats_next.py), the game's window (playing), the finished program (program),
                       and whether this computer can show one (screen)
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.png
+  GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
   POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided
   POST /api/request   {project, request, decision, reason, seen} -> runs `tools/request.py approve`
                       or `reject` and passes on what the tool says
@@ -63,8 +64,10 @@ from urllib.parse import urlsplit, parse_qs
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
+DRAWN = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"}  # an agent's file, opened by itself, runs nothing and asks for nothing
 TOOLS = HERE.parent / "tools"
 sys.path.insert(0, str(TOOLS))
+import drafts  # noqa: E402
 import experiment  # noqa: E402
 import experiment_schema  # noqa: E402
 import factory_common  # noqa: E402
@@ -408,12 +411,14 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     # -- helpers
-    def _send(self, code, body, ctype="application/json; charset=utf-8", nocache=True):
+    def _send(self, code, body, ctype="application/json; charset=utf-8", nocache=True, more=()):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         if nocache:
             self.send_header("Cache-Control", "no-cache, no-store")
+        for name, value in dict(more).items():
+            self.send_header(name, value)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -485,7 +490,17 @@ class Handler(BaseHTTPRequestHandler):
         if parts.path == "/api/picture":
             asked = parse_qs(parts.query)
             return self._picture(asked.get("project", [""])[0], godot_run.FILM if asked.get("film") == ["1"] else godot_run.LOOK)
+        if parts.path == "/api/draft":
+            asked = parse_qs(parts.query)
+            return self._draft(asked.get("project", [""])[0], asked.get("name", [""])[0])
         return self._static(parts.path)
+
+    def _draft(self, project, name):
+        """One of the pictures of how a listed game may look, and no other file."""
+        game_dir = studio_view.game_dir(project)
+        file = drafts.file_of(game_dir, name) if game_dir else None
+        raw, wrong = drafts.sound(file) if file else (b"", True)
+        return (404, _as_json({"error": "no picture"})) if wrong else (200, raw, "image/svg+xml; charset=utf-8", True, DRAWN)
 
     def _picture(self, project, name):
         """The one picture of a listed game or its film, and no other file: a link that lies in its place is not followed, and what is no PNG

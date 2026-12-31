@@ -792,6 +792,22 @@ class TestWhatThePageGets(TellBase):
     def test_the_page_can_say_that_the_server_is_older_than_the_new_tools(self):
         self.assertLessEqual({"question.py", "wish.py", "running.py", "whats_next.py"}, {f.name for f in server.RUNS_ON})
 
+    def test_a_picture_of_how_it_may_look_is_given_out_only_when_it_is_sound_and_can_do_nothing(self):
+        sound = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><rect width="9" height="9"/></svg>'
+        folder = self.game / "docs" / "drafts"
+        folder.mkdir(parents=True)
+        (folder / "a.svg").write_bytes(sound)
+        (folder / "b.svg").write_bytes(sound.replace(b"<rect", b"<script/><rect"))
+        (self.game / "docs" / "c.svg").write_bytes(sound)
+        status, headers, raw = self.ask("GET", "/api/draft?project=demo&name=a&at=1")
+        self.assertEqual((status, headers["Content-Type"], raw), (200, "image/svg+xml; charset=utf-8", sound))
+        self.assertEqual((headers["Content-Security-Policy"], headers["X-Content-Type-Options"]),
+                         ("default-src 'none'; style-src 'unsafe-inline'; sandbox", "nosniff"))
+        for query in ("", "?project=demo", "?project=demo&name=b", "?project=demo&name=c", "?project=demo&name=../c", "?project=demo&name=a.svg",
+                      "?project=demo&name=a%00", "?project=other&name=a", "?project=../demo&name=a"):
+            self.assertEqual(self.ask("GET", "/api/draft" + query)[0], 404, query)
+        self.assertEqual(self.ask("GET", "/api/draft?project=demo&name=a", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+
     def test_the_picture_is_that_of_a_listed_game_and_no_other_file(self):
         look, film = (self.game / ".studio" / name for name in ("look.png", "film.png"))
         self.assertEqual(self.ask("GET", "/api/picture?project=demo")[0], 404)

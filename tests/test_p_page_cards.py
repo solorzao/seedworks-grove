@@ -44,7 +44,7 @@ const command = (words) => el("code", "", words), withFolder = (...words) => wor
 const askTwice = (row, question, yes, no) => row.replaceChildren(el("p", "", question), yes, no), results = () => el("table", ""), seenBox = () => null, tick = () => null, wordsFor = (t, v) => t[v] || "", unstarted = () => [], goOn = () => null;
 const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s"), atTime = (t) => t, number = String, capital = (t) => t[0].toUpperCase() + t.slice(1), has = (o, k) => Object.hasOwn(o, k), whatGame = () => null, lookOf = () => null, gameOf = (slug) => studio.games.find((g) => g.slug === slug);
 const experimentOf = (slug, id) => studio.experiments[id], keepNote = (key, words) => { drafts[key] = words; }, unchanged = (find, shown) => JSON.stringify(find()) === shown, drawAnew = () => {}, listed = () => true;
-const syncWrites = () => {}, byKey = () => null, byId = () => null, focusOn = (e) => { focus = e; return true; }, onCard = "card", poll = () => {}, damaged = () => ({ said: [] });
+let larger = null; const showLarge = (...what) => { larger = what; }, syncWrites = () => {}, byKey = () => null, byId = () => null, focusOn = (e) => { focus = e; return true; }, onCard = "card", poll = () => {}, damaged = () => ({ said: [] });
 const mendStop = () => ({ kind: "Mend" }), onPath = () => studio.waiting, MOVES = { build: () => [{ kind: "Move" }] }, stateOf = () => ({}), gateStop = (w) => w, requestStop = (w) => w;
 let drafts = {}, focus = null, just = null, past = [], since = "2026-12-30T00:00:00Z", sent = [], posted = [], reply = { ok: true };
 const send = (path, body, done) => { sent.push([path, body]); told = done.title + ". " + done.text(reply); }, fetch = async (path, ask) => { posted.push([path, JSON.parse(ask.body)]); return { ok: reply.ok, json: async () => reply }; };
@@ -71,7 +71,7 @@ def taken(name):
     return found[0] if found else "throw Error('the page has no %s');" % name
 
 
-PARTS = "\n".join([taken(n) for n in ("keyOf", "waits", "byItself", "goesOn", "spaced", "briefLines", "movesOf", "moves", "stops", "became", "unsent", "onTime", "byRun", "damage", "longText")]
+PARTS = "\n".join([taken(n) for n in ("keyOf", "waits", "byItself", "goesOn", "spaced", "briefLines", "movesOf", "moves", "stops", "became", "unsent", "onTime", "byRun", "damage", "longText", "sketch")]
                   + [SCRIPT.split("\n// ==== questions ====\n")[1].split("\n// ====")[0]]
                   + [taken(n) for n in ("experimentStop", "differs", "experimentCard", "trialStop", "trialCard", "STOPS")])
 
@@ -302,6 +302,33 @@ class TestCards(unittest.TestCase):
     def test_why_a_game_did_not_start_is_said_in_sentences(self):
         self.assertEqual(self.run_page("""studio.playing = { project: "frog", variant: "", state: "failed", said: ["PROBLEM: the game crashed (exit code -4)", "PROBLEM: no window."] }; say(howPlayed("frog", ""));"""),
                          ["It could not be played. The game crashed (exit code -4). No window."])
+
+    def test_pictures_are_chosen_on_their_whole_card_and_seen_larger_without_being_chosen(self):
+        more = """const looks = [["a", "Paper"], ["b", "Lights"]].map(([id, label]) => ({ id, label, means: "", picture: "docs/drafts/" + id + ".svg" }));
+            const q = ask({ fields: [{ ...FIELDS[0], id: "look", suggest: "b", choices: [...looks, { id: "none", label: "None of these", means: "", picture: "" }] }] }), c = draw(questionStop(studio.waiting[0])), img = (d, id) => find(d, "answer/look/" + id).querySelector("img");
+            say(["a", "b", "none"].map((id) => (img(c, id) || { src: "" }).src)); press(c, "larger/look/b"); say([larger[0], larger[1].map((x) => x.id), larger[2], pressed(c)]); say(find(c, "larger/look/b").at["aria-label"]);
+            press(c, "answer/look/a"); say(pressed(c)); const again = draw(questionStop(studio.waiting[0])); say([img(again, "a") === img(c, "a"), pressed(again)]); press(again, "answer/send"); say(sent[0][1].answers);"""
+        addresses, larger, name, chosen, again, sent = self.run_page(more)
+        key = "&at=wait%2Fquestion%2Ffrog%2FQ-1"
+        self.assertEqual(addresses, ["/api/draft?project=frog&name=a" + key, "/api/draft?project=frog&name=b" + key, ""])
+        self.assertEqual((larger, name, chosen), (["look", ["a", "b"], 1, []], "Larger: Lights", ["answer/look/a"]))
+        self.assertEqual(again, [True, ["answer/look/a"]])  # drawn anew the picture would flicker
+        self.assertEqual(sent, {"look": {"choice": "a", "words": ""}})
+
+    def test_from_the_large_picture_one_goes_on_to_the_next_sees_which_is_suggested_and_chooses_on_the_card(self):
+        steps = """const looks = ["a", "b", "c"].map((id) => ({ id, label: "Look " + id, means: "", picture: "docs/drafts/" + id + ".svg" }));
+            ask({ fields: [{ ...FIELDS[0], id: "look", suggest: "b", choices: looks }] }); const c = draw(questionStop(studio.waiting[0]));
+            for (const b of c.querySelectorAll("button")) { b.click = b.press; b.getAttribute = (name) => b.at[name]; }
+            { const byKey = (key) => find(c, key), large = new El("dialog"), over = () => { large.open = true; }, heading = (id, words) => Object.assign(el("h2", "", words), { focus() {} });
+              large.close = () => { large.open = false; };
+              %s
+              const stands = () => say([large.open, large.querySelector("h2").textContent, large.querySelector("img").src.split("&")[1], find(large, "large/take").textContent, pressed(c)]), key = (key) => large.onkeydown({ key, preventDefault() {} });
+              showLarge("look", looks, 2); stands(); press(large, "large/Next"); stands(); find(large, "large/Next").on.dblclick(); key("ArrowLeft"); key("ArrowLeft"); key("x"); stands(); press(large, "large/Back"); press(large, "large/take"); stands();
+              showLarge("look", looks, 1); stands(); press(large, "large/take"); stands(); }""" % taken("showLarge")
+        self.assertEqual(self.run_page(steps), [
+            [True, "Look c", "name=c", "Choose this one", []], [True, "Look a", "name=a", "Choose this one", []], [True, "Look c", "name=c", "Choose this one", []],
+            [False, "Look b suggested", "name=b", "Choose this one", ["answer/look/b"]], [True, "Look b suggested", "name=b", "This one is chosen", ["answer/look/b"]],
+            [False, "Look b suggested", "name=b", "This one is chosen", ["answer/look/b"]]])
 
     def test_an_answered_question_stays_as_a_line_with_what_became_of_it(self):
         lines = self.run_page("""const done = { state: "answered", answered: "11:00", said: [["What is it about?", "A pond"], ["The name", "Hop"]] }, show = () => { remember(); say(past.map(settledLine)); };

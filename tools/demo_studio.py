@@ -15,7 +15,7 @@ dashboard that is open on 8788 is never taken for the pretend one. The games:
                 stage, two builders at work, a night of work, one agent that was cut off, experiments,
                 a gate waiting for you, checks with one failure, a question in every state,
                 wishes that wait and that were taken up, a picture and a film of the game
-  rally         just made: nothing decided yet, and the first questions about it wait for you
+  rally         just made: nothing decided yet, and the first questions about it wait for you, and three pictures of how it may look
   lantern-maze  its game-map.json is broken on purpose
 
 --out must be a new or empty folder. Everything is written inside it: its own studio.json,
@@ -47,6 +47,7 @@ import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import drafts  # noqa: E402
 import factory_common  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import experiment_schema  # noqa: E402
 import game_map  # noqa: E402
@@ -246,6 +247,37 @@ def _first_questions(game):
                    {"id": "stop", "label": "By what do you notice that it is no fun?", "help": "Then we stop, and nobody is angry.",
                     "into": "docs/kill-criteria.md#Fun test"}],
         "about": [slug + " concept"], "then": "python tools/question.py write puts them on the pages of the game. Then ask for the gate."}, game)
+
+
+def _look(game):
+    """Three small pictures of how it may look, and the question which one it is to be."""
+    def draw(name, ground, line, paddles, ball, light, more=""):
+        path = game / drafts.FOLDER / (name + ".svg")
+        path.parent.mkdir(exist_ok=True)
+        path.write_text('''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" font-family="system-ui, sans-serif">
+<rect width="960" height="540" fill="%s"/>%s
+<path d="M60 60H900M60 480H900" stroke="%s" stroke-width="10" stroke-linecap="round"/>
+<path d="M480 84V456" stroke="%s" stroke-width="6" stroke-dasharray="4 26" stroke-linecap="round"/>
+<rect x="92" y="150" width="30" height="132" rx="15" fill="%s"/><rect x="838" y="262" width="30" height="132" rx="15" fill="%s"/>
+<circle cx="640" cy="240" r="46" fill="%s" opacity=".3"/><circle cx="596" cy="262" r="20" fill="%s" opacity=".35"/><circle cx="640" cy="240" r="22" fill="%s"/>
+<text x="480" y="44" text-anchor="middle" font-size="30" font-weight="700" fill="%s">14 in a row</text>
+</svg>
+''' % (ground, more, line, line, *paddles, light, ball, ball, line), encoding="utf-8", newline="\n")
+    draw("a", "#fbf0d9", "#3b3a5a", ("#e4572e", "#2e86ab"), "#f3a712", "#f3a712",
+         '<circle cx="250" cy="420" r="150" fill="#f3dfb4"/><circle cx="760" cy="120" r="110" fill="#f3dfb4"/>')
+    draw("b", "#101433", "#8fa2ff", ("#ff5fa2", "#3df0d0"), "#ffffff", "#8fa2ff",
+         '<g fill="#8fa2ff" opacity=".6"><circle cx="210" cy="130" r="3"/><circle cx="330" cy="390" r="4"/><circle cx="720" cy="420" r="3"/><circle cx="800" cy="140" r="4"/></g>')
+    draw("c", "#2f7d4f", "#f4fff2", ("#f4fff2", "#ffd23f"), "#d9f04a", "#1d5a36",
+         '<path d="M0 0H160V540H0ZM320 0H480V540H320ZM640 0H800V540H640Z" fill="#358a58"/>')
+    looks = _choices(("a", "Cut out of paper", "Warm paper, plain shapes, and each of you has a colour"),
+                     ("b", "Lights in the dark", "A dark room in which only the ball and the two of you glow"),
+                     ("c", "On the lawn", "Seen from above: mown grass, white lines and a yellow ball"), ("none", "None of these", "Say below what should be different"))
+    for look in looks[:3]:
+        look["picture"] = "%s/%s.svg" % (drafts.FOLDER, look["id"])
+    question.ask(game.name, {
+        "title": "How shall your game look?", "text": "Three pictures of a game that is not there yet. The rules are the same in each.",
+        "fields": [{"id": "look", "label": "Which one is it?", "suggest": "b", "words": "may", "into": question.LOOK, "choices": looks}],
+        "about": [game.name + " look"], "then": "python tools/question.py write puts it on the page of the game. Then close it."}, game)
 
 
 def _wishes():
@@ -468,7 +500,9 @@ def make(out, empty=False, hostile=False, now=None, run="working"):
             (root / "catalog").mkdir()
             shutil.copyfile(REPO / "catalog" / "game-map.json", root / "catalog" / "game-map.json")
             _block_drop(root)
-            _first_questions(_game(root, "rally", "Rally"))
+            rally = _game(root, "rally", "Rally")
+            _first_questions(rally)
+            _look(rally)
             _lantern_maze(root)
             if hostile:
                 _hostile(root)

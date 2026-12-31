@@ -205,7 +205,7 @@ class TestGames(ViewBase):
         got = self.build()
         self.assertEqual(got["games"], [{"slug": "demo", "title": "Demo Game", "folder": str(self.game), "terminal": str(self.game),
                                          "going_on": "", "problem": "",
-                                         "stage_now": "concept", "stopped": False, "unsure": False, "picture": "", "film": None, "waiting": 0}])
+                                         "stage_now": "concept", "stopped": False, "unsure": False, "picture": "", "film": None, "chosen": None, "waiting": 0}])
         game = got["game"]["demo"]
         self.assertEqual({k: game[k]["problems"] for k in ("gates", "map", "tickets", "requests", "experiments", "checks")},
                          dict.fromkeys(("gates", "map", "tickets", "requests", "experiments", "checks"), []))
@@ -218,6 +218,16 @@ class TestGames(ViewBase):
         look.write_bytes(b"a picture")
         os.utime(look, (1767225600, 1767225600))
         self.assertEqual(self.build()["games"][0]["picture"], "2026-01-01T00:00:00.000000Z")
+
+    def test_the_picture_that_they_chose_comes_with_the_game_as_long_as_it_is_sound(self):
+        draft = self.game / "docs" / "drafts" / "b.svg"
+        draft.parent.mkdir(parents=True)
+        (self.game / "docs" / "direction.md").write_text("## Look\nPaper\n\nThe picture: docs/drafts/b.svg\n", encoding="utf-8")
+        self.assertIsNone(self.build()["games"][0]["chosen"])
+        for inside, there in (("", {"name": "b", "at": "2026-01-01T00:00:00.000000Z"}), ("<script/>", None)):
+            draft.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">%s</svg>' % inside, encoding="utf-8")
+            os.utime(draft, (1767225600, 1767225600))
+            self.assertEqual(self.build()["games"][0]["chosen"], there)
 
     def test_the_film_of_a_game_says_itself_how_it_is_shown(self):
         """Only as much of the file is read as that takes, and nothing but three small numbers comes out of it."""

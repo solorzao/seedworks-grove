@@ -398,6 +398,21 @@ p + .made { margin-top: 18px; }
 .own-text .choice { width: 100%; }
 .own-text p { margin: 8px 0 0 14px; padding-left: 14px; border-left: 4px solid var(--hair); white-space: pre-wrap; }
 .own-text .link { margin: 4px 0 0 30px; }
+/* A choice with a picture of how the game may look. The picture is as wide as the card, and its button lies on it, not in it. */
+.choices.shots { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; margin: 4px 0; }
+.shot { position: relative; display: grid; }
+.shot .choice { align-content: start; overflow: hidden; padding: 0 14px 13px 14px; font-size: var(--t-md); line-height: 1.3; }
+.shot .choice > img { grid-column: 1 / -1; display: block; width: calc(100% + 30px); margin: -1px -15px 2px; aspect-ratio: 16 / 9; background: var(--quiet); border-bottom: var(--line-calm); }
+.shot .choice > i { margin-top: 2px; }
+.shot .choice small { margin-top: 3px; line-height: 1.45; }
+.shot .choice[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--grow), 0 0 0 4.5px var(--ink); }
+.shot .corner { position: absolute; inset: 0 0 auto; aspect-ratio: 16 / 9; display: grid; place-items: end; padding: 10px; pointer-events: none; }  /* below: above, a game shows its points */
+.shot .corner > button { pointer-events: auto; }
+.shots > .choice { align-content: center; }
+@container (min-width: 780px) {  /* three beside each other as soon as they are still large, and "None of these" below them */
+  .choices.shots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-inline: -16px; }
+  .shots > .choice { grid-column: 1 / -1; }
+}
 .choice i { width: 20px; height: 20px; margin-top: 1px; border: 2px solid var(--ink); border-radius: 50%; display: grid; place-items: center; background: #fff; }
 .choice i svg { visibility: hidden; }
 .choice[aria-pressed="true"] { background: var(--grow-pale); box-shadow: inset 0 0 0 1.5px var(--ink); }
@@ -889,6 +904,16 @@ dd { overflow-wrap: anywhere; }
 .typed > b { display: flex; justify-content: space-between; gap: 10px; font-family: var(--display); font-weight: 800; }
 .typed small { font-weight: 400; font-size: var(--t-xs); }
 input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--ink); border-radius: var(--r-sm); padding: 10px 12px; background: #fff; }
+/* ==== a picture as large as the window ==== */
+#large { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; border: 0; background: var(--ink); color: #fff; }
+#large img { flex: 1; width: 100%; min-height: 0; object-fit: contain; cursor: zoom-out; }
+.large-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 14px 16px 20px; }
+.large-foot > div:first-child { flex: 1 1 18rem; }
+.large-foot h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.15; }
+.large-foot h2 .hint { vertical-align: middle; }
+.large-foot .acts { display: flex; flex-wrap: wrap; gap: 6px; }  /* all four in one row on a phone */
+.large-foot :focus-visible { outline-color: #fff; }
+.large-foot h2:focus-visible { outline: none; }  /* nothing to press: the ring would lie on the words below it */
 .look { display: grid; margin: 0; border-top: var(--line-calm); background: var(--ink); }
 .look img, .look canvas { grid-area: 1 / 1; display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
 .look figcaption { padding: 3px 14px 5px; font-size: var(--t-xs); color: #fff; }
@@ -1002,13 +1027,14 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 </dialog>
 
 <dialog id="panel" aria-labelledby="panel-h"></dialog>
+<dialog id="large" aria-labelledby="large-h"></dialog>
 <p class="sr" id="live" role="status"></p>
 
 <script>
 "use strict";
 /* The page builds itself with createElement and textContent only. Titles, asks and reasons are written
    by people and agents: nothing from the server ever becomes markup, an address or a style. The only
-   styles set from data are sizes this script worked out as numbers, and the only address is that of a game's picture on this server. */
+   styles set from data are sizes this script worked out as numbers, and the only addresses are those of the pictures of a game on this server. */
 
 // ==== small helpers ====
 const SVG = "http://www.w3.org/2000/svg";
@@ -1379,7 +1405,7 @@ const sections = [];
 function section(id, pick, draw) { sections.push({ id, pick, draw, last: null }); }
 function redraw(id) { sections.find((s) => s.id === id).last = null; render(); }
 const byKey = (key) => key ? document.querySelector('[data-key="' + CSS.escape(key) + '"]') : null;
-const drawer = byId("drawer"), sheet = byId("sheet"), panel = byId("panel");
+const drawer = byId("drawer"), sheet = byId("sheet"), panel = byId("panel"), large = byId("large");
 
 /* Puts lines into a list. One that says the same as before stays the node it was, with what is typed, scrolled and pressed in it. */
 function put(list, lines) {
@@ -1489,6 +1515,7 @@ function render() {
     if (had && (document.activeElement !== used || !used.getClientRects().length) && !focusOn(byKey(key)) && !(s.id === "waiting" && focusOn(byKey("now/on")))) focusNear(s.id, at);
   }
   views.forEach((view, i) => keep(view, read[i]));
+  if (large.open && !byKey(large.from())) large.close();  // its question is gone, or shows other pictures by now
   showDrawer();
   drawnFor = shownNow();
   fresh = false;  // it was for this drawing alone: left up, it would let the next news exchange the open card without a word
@@ -1821,6 +1848,11 @@ function programRow(slug, p) {
 /* How a game looks now. The picture is kept as the node it is, one for each place, or it would flicker each time that place is drawn. */
 const shots = {};
 function lookOf(g, place = "grove") {
+  if (g && !g.picture && g.chosen) {  // there is nothing to see of it yet but the picture that the person has chosen
+    const its = place + "/" + g.slug + "/", key = its + "draft/" + g.chosen.name + g.chosen.at;
+    if (!has(shots, key)) shots[key] = sketch(g.slug, g.chosen.name, "The picture that you chose for " + g.title, g.chosen.at);
+    return el("figure", "look", shots[key], el("figcaption", "", "This is how it is to look"));
+  }
   if (!g || !g.picture) return null;
   const its = place + "/" + g.slug + "/", key = its + g.picture + (g.film ? "/film" : "");
   if (!has(shots, key)) {
@@ -1835,6 +1867,15 @@ function lookOf(g, place = "grove") {
   const [img, film] = shots[key];
   if (film) film.say();
   return el("figure", "look", img, film && film.canvas, el("figcaption", "num", "As it looked " + atTime(g.picture), film && film.again));
+}
+
+/* One of the pictures of how a game may look, which an agent has drawn. It is a file of its own, and never a part of this page. */
+function sketch(slug, name, alt, at = "") {
+  const img = el("img");
+  img.alt = alt;
+  img.addEventListener("error", () => { img.hidden = true; });
+  img.src = "/api/draft?project=" + encodeURIComponent(slug) + "&name=" + encodeURIComponent(name) + "&at=" + encodeURIComponent(at);
+  return img;
 }
 
 /* The film of a game: many small moments in one PNG (FILM in tools/godot_run.py), drawn one after the other on top of the picture, which
@@ -1941,7 +1982,7 @@ section("hello", () => { const { head, line } = standing(); return { words: asTe
 });
 // ==== the panel: a command to copy, or a request to read ====
 let openedBy = null, openedIn = "waiting", openedAt = 0;  // the key of the button that opened it, which may be redrawn meanwhile, its section and its place there
-const speakFrom = () => (panel.open ? panel : drawer.open ? drawer : document.body).append(byId("live"));  // the spoken line comes along: outside an open dialog nobody hears it
+const speakFrom = () => (large.open ? large : panel.open ? panel : drawer.open ? drawer : document.body).append(byId("live"));  // the spoken line comes along: outside an open dialog nobody hears it
 /* Opens a dialog over the page. The page loses its scroll bar then: the bar's place stays, or everything would jump. */
 function over(dialog) {
   if (!document.querySelector("dialog[open]")) document.documentElement.classList.toggle("has-bar", innerWidth > document.documentElement.clientWidth);
@@ -2607,7 +2648,9 @@ const missingIn = (f, { choice, words }) => choice || words.trim() ? (f.words ==
   : f.words === "no" ? "Choose one of these." : "Choose one of these, or say it in your own words.";
 /* Fields with choices to press and room for words, on a card that waits. All that is chosen and typed is kept under `key`, as the
    note of a gate is: the id "note" is what written() looks for. said: {field: {choice, words}}. */
-function form(key, fields, waiting) {
+const sketches = {};  // each stays the node that it is, or it would flicker when its card is drawn anew
+const sketchName = (c) => c.picture.split("/").pop().replace(".svg", "");
+function form(key, fields, waiting, slug) {
   let kept = {};
   try { kept = JSON.parse(drafts[key]) || {}; } catch (e) { /* nothing was typed yet */ }
   const isHinted = (f) => f.choices.some((c) => c.id === f.suggest), untouched = (f) => !said[f.id].choice && said[f.id].words === (f.now || "");
@@ -2616,13 +2659,19 @@ function form(key, fields, waiting) {
     const was = (has(kept, f.id) && kept[f.id]) || {}, one = said[f.id] = { choice: f.choices.some((c) => c.id === was.choice) ? was.choice : "", words: typeof was.words === "string" ? was.words : f.now || "" };
     const name = "field-" + f.id, lack = lacks(name + "-lack"), full = el("small", "", "It is full."), title = el("span", "f", f.label);
     title.id = name;
-    const press = f.choices.map((c) => {
-      const b = button("choice", "answer/" + f.id + "/" + c.id, () => { one.choice = one.choice === c.id ? "" : c.id; edited(); }, el("i", "", icon("i-check", 12)),
+    const shots = f.choices.filter((c) => c.picture), press = f.choices.map((c) => {
+      const img = c.picture ? sketches[key + "/" + c.picture] = sketches[key + "/" + c.picture] || sketch(slug, sketchName(c), "", key) : null;  // its name and what one sees stand below it
+      const b = button("choice", "answer/" + f.id + "/" + c.id, () => { one.choice = one.choice === c.id ? "" : c.id; edited(); }, img, el("i", "", icon("i-check", 12)),
         el("span", "f", el("b", "", c.label), c.id === f.suggest ? el("span", "hint", "suggested") : null, c.means ? el("small", "", c.means) : null));
+      if (img) {
+        const more = button("btn small", "larger/" + f.id + "/" + c.id, () => showLarge(f.id, shots, shots.indexOf(c)), "Larger");
+        more.setAttribute("aria-label", "Larger: " + c.label);
+        return [c.id, b, el("div", "shot", b, el("div", "corner", more))];
+      }
       return [c.id, b, c.text ? el("div", "own-text", b, longText("p", "", c.text, name + "/" + key + "/" + c.id)) : b];  // beside the button and not in it, for "Show all" is a button too
     });
     const note = f.words === "no" ? null : noteBox(key, ""), row = el("section", "ask", el("h3", "", fields.length > 2 ? el("span", "n num", i + 1) : null, title, f.must ? null : el("small", "", "if you like")), f.help ? el("p", "soft f", f.help) : null,
-      press.length ? el("div", "choices", press.map(([, , shown]) => shown)) : null, note ? el("label", "", press.length ? "In your own words" : null, note, full) : null, lack);
+      press.length ? el("div", "choices" + (shots.length ? " shots" : ""), press.map(([, , shown]) => shown)) : null, note ? el("label", "", press.length ? "In your own words" : null, note, full) : null, lack);
     row.setAttribute("role", "group");
     row.setAttribute("aria-labelledby", name);
     row.setAttribute("aria-describedby", lack.id);
@@ -2708,12 +2757,12 @@ function questionCard({ w, shows }) {
   const q = questionOf(w.id);
   if (q.changed) return [
     band(questionStop(w), q.asked ? () => "asked " + atTime(q.asked) : ""),
-    el("div", "now-body", el("div", "wide prose", el("p", "", "Something that you were given to read with this question has changed, so it takes no answer any more. ",
+    el("div", "now-body", el("div", "wide prose", el("p", "", "What you were shown with this question has changed, so it takes no answer any more. ",
       byRun(() => byItself() ? "The studio is changing the question, and asks you anew." : "It is asked anew when the studio is at work again.")), drafts[keyOf(w)] ? el("p", "", "What you have typed is kept for it.") : null)),
     foot(el("div", "decide"), null, " still")];
   carryOver(q, keyOf(w));
   const find = () => { const now = waits("question", w.game, w.id); return now && questionStop(now).shows; }, shown = JSON.stringify(shows);
-  const asked = form(keyOf(w), q.fields, () => waits("question", w.game, w.id));
+  const asked = form(keyOf(w), q.fields, () => waits("question", w.game, w.id), w.game);
   return [
     band(questionStop(w), q.asked ? () => "asked " + atTime(q.asked) : ""),
     el("div", "now-body",
@@ -2744,6 +2793,33 @@ function settledLine(p) {
   return q && { head: "You answered: " + titleOf(q), game: q.project === "studio" ? "The studio" : (gameOf(q.project) || { title: q.project }).title, ts: q.answered,
     about: q.said.map(([label, words]) => q.said.length > 1 ? label.replace(/([^?:])$/, "$1:") + " " + words : words).join("; ").replace(/([.?!]);/g, "$1"), outcome: q.outcome };
 }
+// ==== a picture, as large as the window ====
+/* From here one goes on to the next and back, and chooses. A click beside the buttons closes it, and so does Escape. What is chosen is
+   pressed on the card itself, so there is one place that knows it. */
+function showLarge(field, choices, at) {
+  const keyFor = (what) => what + "/" + field + "/" + choices[at].id, opened = performance.now();
+  const img = el("img"), h = heading("large", ""), means = el("p", "f"), words = el("div", "", h, means);
+  const isChosen = () => byKey(keyFor("answer")).getAttribute("aria-pressed") === "true";
+  const turn = (by) => { at = (at + by + choices.length) % choices.length; tell(); };
+  const step = (label, by) => { const b = button("btn small", "large/" + label, () => turn(by), label); b.addEventListener("dblclick", () => turn(by)); return b; };  // here a second quick press is meant
+  const take = button("btn small first", "large/take", () => { if (!isChosen()) byKey(keyFor("answer")).click(); large.close(); });
+  const tell = () => {
+    img.src = byKey(keyFor("answer")).querySelector("img").src;
+    h.replaceChildren(choices[at].label, ...(byKey(keyFor("answer")).querySelector(".hint") ? [" ", el("span", "hint", "suggested")] : []));
+    means.textContent = choices[at].means;
+    take.replaceChildren(el("span", "w", isChosen() ? "This one is chosen" : "Choose this one"));
+  };
+  words.setAttribute("role", "status");
+  large.from = () => keyFor("larger");
+  large.onkeydown = (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); turn(by); } };
+  large.onclick = (e) => { if (!e.target.closest(".large-foot") && performance.now() - opened > 500) large.close(); };  // not the second half of a double click
+  large.replaceChildren(img, el("div", "large-foot", words, el("div", "acts", take, step("Back", -1), step("Next", 1), button("btn small", "large/close", () => large.close(), "Close"))));
+  tell();
+  over(large);
+  h.focus({ preventScroll: true });
+}
+large.addEventListener("close", () => { speakFrom(); large.replaceChildren(); if (!focusOn(byKey(large.from().replace("larger", "answer")), true)) focusNear("waiting", 0, true); });
+
 // ==== the path: what waits for the person, from every game, always in the same order ====
 const STOPS = { gate: gateStop, question: questionStop, request: requestStop, trial: trialStop, experiment: experimentStop };
 const keyOf = (w) => ["wait", w.kind, w.game, w.id].join("/");
