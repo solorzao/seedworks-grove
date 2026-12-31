@@ -727,7 +727,7 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('plural(list.length, "ticket") + (put ? ", " + put + " of them put aside" : "")', work)
         for why in ('" with a request you replaced or closed", ', '" with an experiment you gave up", ', 'aside.push([", because you gave " + (alone.length === 1 ? "it" : "them") + " up", alone'):
             self.assertEqual(work.count(why), 1, why)
-        self.assertIn("tickets = s.tickets.list.length - putAside(s).length, ", self.made("fronts"))
+        self.assertIn('real = s.tickets.list.filter((t) => t.kind !== "sketch"), aside = putAside(s), tickets = real.filter((t) => !aside.includes(t)).length, ', self.made("fronts"))
 
     def test_the_drawer_of_the_work_says_only_what_is_so(self):
         """It was called "Being worked on now" while nobody worked, and tickets were said to come from requests alone."""
@@ -787,7 +787,7 @@ class TestPageFile(unittest.TestCase):
 
     def test_a_game_whose_tickets_are_all_put_aside_had_some(self):
         """The row said "No tickets yet", and its drawer "1 ticket, 1 of them put aside"."""
-        self.assertIn(' : s.tickets.list.length ? "All put aside" : "No tickets yet", ', self.made("fronts"))
+        self.assertIn(' : real.length ? "All put aside" : playable(g) && !g.picture ? "A sketch to play" : "No tickets yet", ', self.made("fronts"))
 
     def test_the_button_of_the_next_step_is_drawn_anew_when_it_may_be_pressed(self):
         """It is white while somebody is at work. They were done, the words of the card stayed the same, and so it stayed white."""

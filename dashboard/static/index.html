@@ -3341,15 +3341,15 @@ function hint(g) {
 }
 /* The front of each drawer says in two or three words how it stands in there: [drawer, class, words]. */
 function fronts(slug) {
-  const s = stateOf(slug), all = s ? [] : null, broken = new Set(troubles(slug)), mine = (kind) => studio.waiting.filter((w) => w.game === slug && w.kind === kind).length;
+  const g = gameOf(slug), s = stateOf(slug), all = s ? [] : null, broken = new Set(troubles(slug)), mine = (kind) => studio.waiting.filter((w) => w.game === slug && w.kind === kind).length;
   const last = (s ? s.recent : studio.recent)[0], activity = ["activity", "", last ? when(last.ts) || "" : "Nothing yet"];
   if (!all) return [activity];
   const front = (id, yours, words, cls) => all.push(broken.has(id) ? [id, "bad", "Damaged"] : yours ? [id, "yours", yours] : [id, cls || "", words]);
   const needed = s.map.rows.filter((r) => r.needed === "yes"), busy = working().filter((a) => a.project === slug);
-  const tickets = s.tickets.list.length - putAside(s).length, blocked = blockedIn(slug).length, plans = plansIn(slug).length, left = leftIn(slug).length, v = s.checks.verdict === "PASS" && s.checks.controls.some((c) => outOfDate(s, c)) ? "OLD" : s.checks.verdict, bugs = s.checks.bugs ? plural(s.checks.bugs, "open bug").replaceAll(" ", "\u00a0") : "";  // stays in one piece at the end of a line
+  const real = s.tickets.list.filter((t) => t.kind !== "sketch"), aside = putAside(s), tickets = real.filter((t) => !aside.includes(t)).length, blocked = blockedIn(slug).length, plans = plansIn(slug).length, left = leftIn(slug).length, v = s.checks.verdict === "PASS" && s.checks.controls.some((c) => outOfDate(s, c)) ? "OLD" : s.checks.verdict, bugs = s.checks.bugs ? plural(s.checks.bugs, "open bug").replaceAll(" ", "\u00a0") : "";  // stays in one piece at the end of a line
   front("stages", mine("gate") ? "Gate for you" : "", s.stopped ? "Stopped" : s.stage_now ? stageNumber(s.stage_now) + " of 4" : "All approved");
   front("map", "", needed.length ? needed.filter(settled).length + " of " + plural(needed.length, "needed part") + " done" : "Nothing decided yet");
-  front("work", "", busy.length ? (busy.length > 1 ? busy.length + " " + callEach(busy) + "s" : roleOf(busy[0]) ? nameOf(busy[0].role) : "An agent") + " at work" : goingOn(slug) ? "Claude Code at work" : tickets ? (s.tickets.by_stage.done || 0) + " of " + tickets + " done" + (blocked ? ", " + blocked + " blocked" : "") : s.tickets.list.length ? "All put aside" : "No tickets yet", underWay(slug) ? "on" : "");
+  front("work", "", busy.length ? (busy.length > 1 ? busy.length + " " + callEach(busy) + "s" : roleOf(busy[0]) ? nameOf(busy[0].role) : "An agent") + " at work" : goingOn(slug) ? "Claude Code at work" : tickets ? real.filter((t) => t.stage === "done").length + " of " + tickets + " done" + (blocked ? ", " + blocked + " blocked" : "") : real.length ? "All put aside" : playable(g) && !g.picture ? "A sketch to play" : "No tickets yet", underWay(slug) ? "on" : "");
   front("requests", mine("request") ? mine("request") + " for you" : "", s.requests.list.length ? String(s.requests.list.length) : "None yet");
   front("experiments", mine("experiment") ? mine("experiment") + " for you" : plans ? (plans === 1 ? "A plan" : plans + " plans") + " for you" : left ? left + " did not run" : "", s.experiments.list.length ? String(s.experiments.list.length) : "None yet");
   front("health", "", (v === "FAIL" ? "Something failed" : { PASS: "All passed", OLD: "Out of date", INCOMPLETE: "Not all checked" }[v] || "Not checked on this computer") + (bugs ? ", " + bugs : ""), v === "FAIL" ? "bad" : "");

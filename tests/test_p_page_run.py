@@ -631,6 +631,11 @@ class TestPlaying(PageCase):
         self.assertEqual(away, [None, True, "A bigger"])
         self.assertEqual(writing, [None, None, True])  # nothing is taken from under the hands of somebody who writes beside the sketch
 
+    def test_a_sketch_that_is_done_is_no_piece_of_work_that_is_done(self):
+        code = self.SKETCH + """g.sketch = there; const s = studio.game.demo, t = (id, kind, stage) => ({ id, kind, stage, title: "x", request_ref: "", experiment_ref: "" }), work = () => fronts("demo").find((f) => f[0] === "work")[2];
+          s.tickets.list = [t("T-0001", "sketch", "done")]; const alone = work(); g.sketch = null; const gone = work(); s.tickets.list.push(t("T-0002", "code", "ready")); return [alone, gone, work()];"""
+        self.assertEqual(self.ask([self.studio(dict(state="asked"))], code)[0], ["A sketch to play", "No tickets yet", "0 of 1 done"])
+
     def test_once_the_game_has_a_picture_of_its_own_the_sketch_is_one_quiet_line(self):
         code = self.SKETCH + """g.sketch = there; g.picture = at; const quiet = see(), picture = img(drawn("games")); studio.screen = false; const cloud = see(); g.picture = ""; return [quiet, picture, cloud, see(), said([sketchWords()])];"""
         quiet, picture, gone, cloud, sky = self.ask([self.studio(dict(state="working"))], code)[0]
