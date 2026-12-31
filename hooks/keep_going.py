@@ -61,8 +61,10 @@ def stop(running, now, call, who):
     tasks = call.get("background_tasks")
     tasks = [t for t in tasks if isinstance(t, dict) and t.get("status") == "running"] if isinstance(tasks, list) else []
     if any(runs(task, BELL) for task in tasks):
-        helpers = sum(not any(runs(task, words) for words in NO_WORK) for task in tasks)
-        running.note(only=who, state=running.RESTING, at=now, helpers=helpers, left=left(running.read().get("seen")), nudged=0, here=False, why="", failing="")
+        helpers, run = sum(not any(runs(task, words) for words in NO_WORK) for task in tasks), running.read()
+        asks = run.get("state") == running.ASKING and run.get("asks")  # that agent still waits in the window for the person
+        how = {"was": running.RESTING} if asks and any(task.get("id") == asks for task in tasks) else {"state": running.RESTING, "why": ""}
+        running.note(only=who, at=now, helpers=helpers, left=left(run.get("seen")), nudged=0, here=False, failing="", **how)
         return None
     nudged = running.read().get("nudged")
     nudged = nudged if isinstance(nudged, int) else MOST

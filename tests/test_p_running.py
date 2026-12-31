@@ -237,6 +237,20 @@ class RunTests(Case):
                                             "cwd": str(self.root), **({"agent_id": agent, "agent_type": "builder"} if agent else {})})
             self.assertEqual([running.read()[k] for k in ("state", "why")], ["resting", ""])
 
+    def test_what_an_agent_asks_for_in_the_window_stays_on_the_page_when_the_conversation_rests(self):
+        """It goes on beside its agents. The end of its turn, or the end of another agent, took the question off the page, and nobody looked there."""
+        builder = {"id": "a1", "type": "subagent", "status": "running", "description": "Build"}
+        self.begin()
+        self.keep("PermissionRequest", agent_id="a1", tool_name="Bash", tool_input={"command": "git push"})
+        self.keep("Notification", notification_type="permission_prompt")
+        for meanwhile, then in ((lambda: self.keep("Stop", background_tasks=[BELL, builder]), "resting"), (lambda: self.say("<task-notification>"), "working"),
+                                (lambda: self.keep("Stop", background_tasks=[BELL, builder]), "resting")):
+            meanwhile()
+            self.assertEqual([running.status()[k] for k in ("state", "why")], ["asking", "git push"])
+            self.assertEqual(running.read()["was"], then)
+        self.keep("Stop", background_tasks=[BELL])  # that agent is gone
+        self.assertEqual([running.read()[k] for k in ("state", "why")], ["resting", ""])
+
     def test_a_clock_that_was_set_back_makes_nothing_last_for_hours(self):
         self.begin()
         self.quiet_mark()

@@ -149,7 +149,10 @@ def prompted(who, typed):
         if not run:
             return None
         if who and run.get("session") == who:
-            on = ({"over": True} if typed else {}) if run.get("state") == ENDED else {"state": WORKING, "at": fc._now(), "nudged": 0, "why": ""}
+            on = {"over": True} if typed else {}
+            if run.get("state") != ENDED:  # what an agent of it asks for in the window is still asked when Claude Code sends something by itself
+                asks = not typed and run.get("state") == ASKING and run.get("asks")
+                on = dict({"was": WORKING} if asks else {"state": WORKING, "why": ""}, at=fc._now(), nudged=0)
             return dict(run, here=typed, claude=_claude() or run.get("claude"), **on)
         return dict(run, before=[s for s in _names(run, "before") if s != who])
     if who and run and (run["session"] == who or typed and who in _names(run, "before")):
