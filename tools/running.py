@@ -27,7 +27,9 @@ background that ends as soon as there is something new to do.
   helpers    how many agents and programs it had left at work when it rested last (hooks/keep_going.py)
   seen       what whats_next.py has named to it last (the keys)
   left       what of that it could have gone on with when it rested last
-  asks       which agent Claude Code asks for in its window, "" for the conversation itself; was: how the run stood before
+  asks       which agent Claude Code asks for in its window, "" for the conversation itself; was: how the run stood before; until: when
+             the answer is no if nobody has given one (hooks/keep_going.py), "" when it stands there until the person comes
+  noes       {"times": how many such answers there were since the person was last there, "at": when the last one was given}
   bell       {"at": the last sign of the bell that waits, "pid": its process}
   claude     {"pid": the process of its Claude Code, "on": the system that the number holds on}: once that is gone, so is the run
   cut        {conversation: until when} of those whose Claude Code went away without a word, and their agents with it (cut_off)
@@ -93,6 +95,12 @@ def age(ts):
     return (datetime.datetime.now(datetime.timezone.utc) - then).total_seconds()
 
 
+def later(seconds):
+    """The time so many seconds from now, in the log's form."""
+    then = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=seconds)
+    return then.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
 def _change(how):
     """Write what how(what run.json says) gives, and return it; {} when it gives nothing, and then nothing is written. Raises OSError.
     What a hook cannot note is lost: a run whose rest nobody noted would never hear its bell. So this is patient (HELD)."""
@@ -155,6 +163,8 @@ def prompted(who, typed):
             if run.get("state") != ENDED:  # what an agent of it asks for in the window is still asked when Claude Code sends something by itself
                 asks = not typed and run.get("state") == ASKING and run.get("asks") and there
                 on = dict({"was": WORKING} if asks else {"state": WORKING, "why": ""}, at=fc._now(), nudged=0)
+            if typed:
+                on["noes"] = {}
             return dict(run, here=typed, cut=cut_off(run), claude=_claude() or (known if there else {}), **on)  # one that is gone is not what this came into
         return dict(run, before=[s for s in _names(run, "before") if s != who])
     if who and run and (run["session"] == who or typed and who in _names(run, "before")):
@@ -267,13 +277,14 @@ def went_on(who, agent):
 
 
 def status():
-    """How the studio stands, for the page: {"state", "since", "at", "why", "paused", "stuck", "gone"}. Never raises.
+    """How the studio stands, for the page: {"state", "since", "at", "why", "until", "paused", "stuck", "gone"}. Never raises.
 
     state: "none" (it has never worked by itself here), "ended", "failed", "working", "asking" (Claude Code shows a question in its
     own window), "resting" (its bell wakes it), or "silent": it should be at work or have a bell
     that waits, and nothing is heard of it any more. at: its last sign. paused: since when the
     person wants nothing new begun, or "". stuck: it was woken again and again for the same things and does not get on with them.
-    gone: it is silent, for its Claude Code is not there any more.
+    gone: it is silent, for its Claude Code is not there any more. until: when the question in the window gets a no if nobody
+    answers, "" when it stands there until the person comes.
     """
     run = read()
     state, at = run.get("state") if run else "none", heard(run)
@@ -283,7 +294,8 @@ def status():
     rung = run.get("rung") if isinstance(run.get("rung"), dict) else {}
     known = state in (WORKING, RESTING, ASKING, FAILED, ENDED, "silent")
     return {"state": state if known else "none", "since": str(run.get("since") or ""), "at": at,
-            "why": str(why or ""), "paused": paused(), "gone": gone,
+            "why": str(why or ""), "until": run["until"] if state == ASKING and age(run.get("until")) < SIGN else "",
+            "paused": paused(), "gone": gone,
             "stuck": isinstance(rung.get("times"), int) and rung["times"] >= MOST_RINGS}
 
 

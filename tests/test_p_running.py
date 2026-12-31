@@ -65,6 +65,13 @@ class Case(Base):
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         return json.loads(r.stdout) if r.stdout else None
 
+    def in_the_window(self, **more):
+        """Claude Code asks in its window, and the hook waits there for the person's answer."""
+        call = json.dumps(dict({"hook_event_name": "PermissionRequest", "session_id": RUN, "permission_mode": "auto", "tool_name": "Bash"}, **more)).encode()
+        with mock.patch.object(sys, "stdin", mock.Mock(buffer=io.BytesIO(call))), \
+                mock.patch.object(keep_going, "time", mock.Mock(sleep=mock.Mock(side_effect=InterruptedError))), self.assertRaises(InterruptedError):
+            keep_going.main()
+
     def say(self, prompt, session=RUN, **more):
         r = self.hook("session_facts.py", dict({"hook_event_name": "UserPromptSubmit", "session_id": session, "prompt": prompt}, **more))
         self.assertEqual((r.returncode, r.stderr), (0, ""))
@@ -288,7 +295,7 @@ class RunTests(Case):
         for asks, others in (("", ("a1", "a2")), ("a1", ("", "a2"))):
             self.begin()
             running.note(state=running.RESTING)
-            self.keep("PermissionRequest", tool_name="Bash", tool_input={"command": "git push"}, **{"agent_id": asks} if asks else {})
+            self.in_the_window(tool_input={"command": "git push"}, **{"agent_id": asks} if asks else {})
             self.keep("Notification", notification_type="permission_prompt")
             for agent in (*others, asks):
                 self.assertEqual([running.status()[k] for k in ("state", "why")], ["asking", "git push"])
@@ -301,7 +308,7 @@ class RunTests(Case):
         """It goes on beside its agents. The end of its turn, or the end of another agent, took the question off the page, and nobody looked there."""
         builder = {"id": "a1", "type": "subagent", "status": "running", "description": "Build"}
         self.begin()
-        self.keep("PermissionRequest", agent_id="a1", tool_name="Bash", tool_input={"command": "git push"})
+        self.in_the_window(agent_id="a1", tool_input={"command": "git push"})
         self.keep("Notification", notification_type="permission_prompt")
         for meanwhile, then in ((lambda: self.keep("Stop", background_tasks=[BELL, builder]), "resting"), (lambda: self.say("<task-notification>"), "working"),
                                 (lambda: self.keep("Stop", background_tasks=[BELL, builder]), "resting")):
@@ -736,9 +743,9 @@ class KeepGoingTests(Case):
         self.assertIsNone(self.keep("Stop", agent_id="a1", background_tasks=[]))
         self.assertEqual(running.status()["state"], "working")
 
-    def wakes(self, sleep=None, **more):
-        """A turn ends with an error. What wakes the conversation, and after how many seconds of a clock of its own."""
-        clock, call = [0], json.dumps(dict({"hook_event_name": "StopFailure", "session_id": RUN}, **more)).encode()
+    def wakes(self, sleep=None, event="StopFailure", **more):
+        """A turn ends with an error, or a question in the window waits. What the hook says then, and after how many seconds of a clock of its own."""
+        clock, call = [0], json.dumps(dict({"hook_event_name": event, "session_id": RUN}, **more)).encode()
 
         def slept(seconds):
             clock[0] += seconds
@@ -747,7 +754,8 @@ class KeepGoingTests(Case):
         real, began = running.age, time.monotonic()
 
         def age(ts):  # what this computer needs for its thousands of looks does not count
-            return round(real(ts) - (time.monotonic() - began)) + clock[0]
+            since = real(ts) - (time.monotonic() - began) + clock[0]
+            return round(since) if since < float("inf") else since
         with mock.patch.object(sys, "stdin", mock.Mock(buffer=io.BytesIO(call))), mock.patch.object(running, "age", age), \
                 mock.patch.object(keep_going, "time", mock.Mock(sleep=slept)), mock.patch.object(keep_going, "LOOK", 20):
             return keep_going.main(), clock[0]
@@ -806,12 +814,86 @@ class KeepGoingTests(Case):
 
     def test_a_question_in_the_window_is_shown_once_nobody_has_answered(self):
         self.begin()
-        self.keep("PermissionRequest", tool_name="Bash", agent_id="a1", tool_input={"command": "git push", "description": "Push the work"})
+        self.in_the_window(agent_id="a1", tool_input={"command": "git push", "description": "Push the work"})
         self.assertEqual([running.status()[k] for k in ("state", "why")], ["working", ""])
         self.keep("Notification", notification_type="idle_prompt", message="Claude is waiting")
         self.assertEqual(running.status()["state"], "working")
         self.keep("Notification", notification_type="permission_prompt", message="Claude needs your permission")
         self.assertEqual([running.status()[k] for k in ("state", "why")], ["asking", "Push the work"])
+
+    def no(self, sleep=None, mode="auto", command="git push", **more):
+        """Claude Code asks in its window. (what the hook answers, or None, and after how many seconds)"""
+        said, seconds = self.wakes(sleep, "PermissionRequest", permission_mode=mode, tool_name="Bash", tool_input={"command": command}, cwd=str(self.root), **more)
+        return said and said["hookSpecificOutput"]["decision"], seconds
+
+    def call_ends(self, event="PostToolUse", **more):
+        fc.note_guards(RUN)
+        call = {"tool_name": "Bash", "tool_input": {}, "tool_use_id": "t%d" % time.monotonic_ns()}
+        call = {"tool_calls": [dict(call, tool_response="BLOCKED [C19]")]} if event == "PostToolBatch" else call
+        self.hook("emit_event.py", {"hook_event_name": event, "session_id": RUN, "cwd": str(self.root), **call, **more})
+
+    def undone(self):
+        return [(e["control"], e["data"].get("agent_id"), e["data"]["command"]) for e in self.log() if e["type"] == "control.blocked"]
+
+    def test_a_question_in_the_window_that_nobody_answers_gets_a_no_and_never_a_yes(self):
+        """An agent stood still from ten in the evening until the person came, and every ticket that waited for it."""
+        for agent, then in (({}, "question.py ask"), ({"agent_id": "a1", "agent_type": "builder"}, "end your work and say what you need")):
+            self.begin()
+            shown = []
+
+            def look(seconds):
+                if not shown:
+                    self.keep("Notification", notification_type="permission_prompt")
+                    shown.append(running.status())
+            said, seconds = self.no(look, command="git push --token abc123", **agent)
+            self.assertEqual((shown[0]["state"], shown[0]["why"], bool(shown[0]["until"])), ("asking", "git push --token abc123", True))
+            self.assertEqual(said["behavior"], "deny")
+            self.assertIn(then, said["message"])
+            self.assertTrue(keep_going.WAIT <= seconds < keep_going.WAIT + 20, seconds)
+            self.assertLess(keep_going.WAIT, 120)  # Claude Code ends some by itself then, and the log would not have it
+            self.assertEqual(self.undone()[-1], ("C19", agent.get("agent_id"), "git push --token ***"))
+            self.call_ends("PostToolBatch", **agent)
+            self.assertEqual([running.status()[k] for k in ("state", "until")], ["working", ""])
+        self.assertEqual([e["actor"] for e in self.log() if e["type"] == "control.blocked"], ["system", "builder"])  # this no is not the person's
+        self.assertEqual([(n["kind"], n["text"]) for n in studio_view.build()["news"]], [("left-undone", "git push --token ***")] * 2)
+
+    def test_whoever_is_there_is_asked_as_always(self):
+        self.assertEqual(self.no(), (None, 0))  # no run
+        self.begin()
+        self.say("I am here")
+        self.assertEqual(self.no(), (None, 0))
+        self.keep("Notification", notification_type="permission_prompt")
+        self.assertEqual([running.status()[k] for k in ("state", "until")], ["asking", ""])
+        self.tool(whats_next.main)
+        self.assertEqual(self.no(lambda seconds: self.say("I have come"))[0], None)
+        self.assertEqual((self.undone(), running.read()["until"]), ([], ""))
+
+    def test_a_yes_of_the_person_in_the_window_is_not_called_undone(self):
+        self.begin()
+        agent = {"agent_id": "a1", "agent_type": "builder"}
+        running.note(noes={"times": 2, "at": at(-600)})
+        self.no(lambda seconds: seconds == 20 and self.call_ends(agent_id="a2", agent_type="qa"), **agent)
+        self.assertEqual((len(self.undone()), running.read()["noes"]["times"]), (1, 3))  # another one's call answers nothing
+        running.note(noes={"times": 2, "at": at(-600)})
+        self.no(lambda seconds: seconds == 20 and self.call_ends(**agent), **agent)
+        self.assertEqual((len(self.undone()), running.read()["noes"]), (1, {}))
+
+    def test_a_window_that_asks_before_every_command_burns_no_night(self):
+        """A no after two minutes, again and again. The studio's own tools go through in every mode, so that one went through says nothing."""
+        self.begin()
+        for mode, answers in (("auto", 5), ("default", 0), ("acceptEdits", 0)):
+            self.assertEqual([bool(self.no(mode=mode)[0]) for _ in range(5)], [True] * answers + [False] * (5 - answers), mode)
+        self.say("Go on")
+        self.tool(whats_next.main)
+        self.assertEqual([(bool(said), seconds > 0) for said, seconds in (self.no(mode="default") for _ in range(4))],
+                         [(True, True), (True, False), (True, False), (False, False)])  # who was not there a moment ago is not waited for
+        self.keep("Notification", notification_type="permission_prompt")
+        self.assertEqual([running.status()[k] for k in ("state", "until")], ["asking", ""])
+
+    def test_a_note_that_cannot_be_written_keeps_nobody_waiting(self):
+        self.begin()
+        with mock.patch.object(running, "note", side_effect=PermissionError), mock.patch.object(fc, "emit", side_effect=OSError):
+            self.assertEqual(self.no()[0]["behavior"], "deny")
 
     def test_nothing_waits_in_a_window_that_nobody_looks_at(self):
         self.begin()
