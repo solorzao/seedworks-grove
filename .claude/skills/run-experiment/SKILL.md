@@ -120,6 +120,10 @@ Work this out from the question alone, without asking the person anything first.
 
 ## Asking for approval
 
+In a run (`/run-studio`) the page shows the plan as soon as `check` calls it ready, and takes the yes;
+after the run and a shortlist it takes the pick too. So send none of the messages below, and
+ask nothing: see its items `experiment` and `try`.
+
 Send the plan as one message, short and plain, in this order:
 
 - the question, in their words;

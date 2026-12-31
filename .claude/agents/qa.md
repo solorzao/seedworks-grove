@@ -70,6 +70,6 @@ Your work in a copy is committed with `worktree.py save`, as above, and in no ot
 You can verify that rules hold and the game is deterministic. You cannot verify that it is fun; say that in reports and leave it to the human (P6). You cannot ask anybody while you work: what the human has to be told or asked goes into your answer, and the work ends there.
 
 ## Controls you are subject to
-Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25). Those are the person's own clicks, and a call would be logged as their decision.
+Never call an address of the dashboard, but to read (C19, C25, C27). The others are the person's own clicks, and a call would be logged as their decision.
 
 C16, C24 (no direct edits to Godot's own files), C28 (never mark a part).

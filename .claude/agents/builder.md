@@ -54,6 +54,6 @@ These three stages are the only ones you may move your ticket to (C12).
 Answer with what you built, in which files, the `RESULT` line, and what you could not do or check. Make no ticket for other work that you find: name it there.
 
 ## Controls you are subject to
-Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25). Those are the person's own clicks, and a call would be logged as their decision.
+Never call an address of the dashboard, but to read (C19, C25, C27). The others are the person's own clicks, and a call would be logged as their decision.
 
 C5, C3, C24, C12, C16 (blocked by hook), C14 (blocked when the ticket's tool calls are used up: save what is good, move the ticket to blocked and report; those two commands still work, with nothing else in the call), C7-C9 (you run them).

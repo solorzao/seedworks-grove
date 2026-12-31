@@ -1,4 +1,4 @@
-"""Words that must stay in step with the code: the six agents, six of the commands, and CLAUDE.md.
+"""Words that must stay in step with the code: the six agents, seven of the commands, and CLAUDE.md.
 
 No test can judge whether an agent understands its file. These catch the cheap failures: a command
 line that its tool refuses, a file, an agent or a control that does not exist, a message that no tool
@@ -39,7 +39,7 @@ AGENTS = {  # the tools and the model of each, as in Seedworks Studio
     "reviewer": ("Read, Grep, Glob, Bash", "sonnet"),
     "tech-lead": ("Read, Grep, Glob, Write, Edit, Bash", "sonnet"),
 }
-COMMANDS = ("bug", "build", "gate", "new-game", "playtest", "verify-template")
+COMMANDS = ("bug", "build", "gate", "new-game", "playtest", "run-studio", "verify-template")
 GAME = "templates/godot-game/"  # what every new game begins as
 LAYER = GAME + "Assets/Game/"  # what a player sees: the picture, F3, F4, F9 and the line that begins with `tuning:`
 
@@ -55,7 +55,8 @@ TEXTS["CLAUDE.md"] = read("CLAUDE.md")
 # ------------------------------------------------------------ what stands in code font
 SAMPLE = {"game": "games/pong", "game-dir": "games/pong", "copy": "games/.worktrees/pong-T-0001/games/pong",
           "slug": "pong", "branch": "main", "gate": "slice", "part id": "core-loop", "kind": "code", "script.gd": "Assets/Editor/x.gd",
-          "what is in the way": "The test wants the ball to stop, and the spec says that it bounces."}
+          "what is in the way": "The test wants the ball to stop, and the spec says that it bounces.",
+          "the files it is about": "games/pong/requests/R-0001.json games/pong/tickets/T-0001.md"}
 TOOL = re.compile(r"(python )?(?:tools/)?([a-z_]+)\.py(?: (.*))?")
 COMMIT = re.compile(r"git (?:add|commit) .")
 
@@ -140,6 +141,7 @@ MADE = {
     "bugs": (LAYER, '"tape.json"'),
     **{name: (LAYER, f'"{name}"') for name in ("tape.json", "meta.json", "state.json", "log.txt", "screenshot.png")},
     "docs/gates": ("tools/studio_view.py", '"gates"'),
+    "drafts": ("tools/question.py", "drafts/ in the studio's folder"),
     "docs/critique-x.md": (".claude/agents/designer.md", "docs/critique-<topic>.md"),  # only people read it
     "tests/tapes/x.json": (".claude/agents/qa.md", "as `tests/tapes/<id>.json`"),
     "games/pong": ("tools/new_game.py", '"games"'),
@@ -153,6 +155,10 @@ SECTIONS = {
     "Which tickets": ".claude/skills/build/SKILL.md",
     "At a no": ".claude/skills/build/SKILL.md",
     "In the cloud": ".claude/skills/playtest/SKILL.md",
+    "When the person is away": ".claude/skills/build/SKILL.md",
+    "What you commit": ".claude/skills/build/SKILL.md",
+    "The plan": ".claude/skills/run-experiment/SKILL.md",
+    **{heading: ".claude/skills/run-studio/SKILL.md" for heading in ("The round", "The items", "Instead of asking", "What stays theirs")},
     "Game map: the parts for this stage": "templates/docs/gate-brief.md",
     "Faults of Godot 4.8.0 and how we stay clear of them": "docs/engine-seams.md",
     "How to turn a control on": "CONTROLS.md",
@@ -161,7 +167,8 @@ SECTIONS = {
 }
 # Options that these texts name without their tool.
 OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_common", "--part": "ticket",
-           "--request-ref": "ticket", "--without-godot": "worktree", "--dest": "new_game"}
+           "--request-ref": "ticket", "--without-godot": "worktree", "--dest": "new_game",
+           "--answer": "wish", "--outcome": "question", "--reason": "game_map"}
 # Words that come with a file of another part.
 COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md", "tailor": ".claude/skills/map/SKILL.md"}
@@ -312,7 +319,7 @@ class CommandLineTests(Words):
     def test_stages_and_kinds_are_the_ones_tickets_have(self):
         for words, whole, span in tool_lines()["ticket"]:
             if whole and words[0] == "move":
-                *_, stage = [word for word in words if word != "--given-up"]
+                stage = words[words.index("--project-dir") + 3]
                 self.assertIn(stage, ("blocked",) if "--given-up" in words else ticket.STAGES, span)
         for name in ("kind: playtest", "kind: tuning"):
             self.assertIn(name, SPANS)
@@ -595,6 +602,8 @@ class CommitTests(Words):
         "<slug>: T-0001, the pick of E-0001": ("Assets/tuning.json", "tests/expected.json", "tests/tapes/sample.json", "experiments/E-0001.json", "tickets/T-0001.md"),
         "<slug>: what T-0001 leaves behind": ("PLAYBOOK.md",),
         "<slug>: T-0001 is blocked": ("tickets/T-0001.md",),
+        "What the person decided on the dashboard": ("requests/R-0001.json", "tickets/T-0001.md"),
+        "<slug>, <gate> gate: asked": ("docs/concept.md", "docs/gates/slice-brief.md"),
     }
     OF_NOBODY = ("studio.json", "games/pong/SimTests/Tests.cs", "games/pong/Assets/Sim/World.cs")  # /build: may come from a program that a builder has run
 
@@ -720,10 +729,8 @@ class TruthTests(Words):
             return "message"
         if TOOL.fullmatch(span) or span.startswith(("python ", "dotnet run ", "--", "-p ")) or COMMIT.match(span):
             return "command"
-        if re.fullmatch(r"/[a-z-]+( .*)?|<game-dir> experiment E-0001 a|\"playtest notes .*", span) or re.fullmatch(r"<[a-z-]+>", span):
+        if re.fullmatch(r"/[a-z-]+( .*)?|<game-dir> experiment E-0001 a|\"playtest notes .*", span) or re.fullmatch(r"<[a-z-]+>|<slug> (<[a-z]+>|plan)", span):
             return "ours"  # how a command of this studio is called, and the names that the texts give to folders
-        if re.fullmatch(r"POST /api/[a-z]+", span):
-            return "route"
         if " " in span:
             return "words" if re.fullmatch(r"kind: \w+", span) else None
         return "path" if "/" in span or re.search(r"\.(md|json|jsonl|cs|gd|cfg|config|txt|png|godot|csproj|user|props|targets|rsp|tscn|scn|tres|res|lmbake|import|uid)$", span) \
@@ -846,10 +853,12 @@ class TruthTests(Words):
             asked = subprocess.run(["git", "check-ignore", GAME + name], cwd=REPO, capture_output=True, text=True)
             self.assertEqual(asked.returncode, left_out, asked.stdout + asked.stderr)
 
-    def test_the_two_routes_of_the_person_are_routes_of_the_page(self):
-        page = self.text_of("dashboard/server.py")
-        for span in self.of("route"):
-            self.assertIn(span.split()[1], page)
+    def test_no_text_names_a_route_of_the_person_and_each_agent_hears_that_they_are_not_its_own(self):
+        """A list of them would be out of date with the next one, and it would tell an agent where to knock."""
+        skills = {p.parent.name: p.read_text(encoding="utf-8") for p in (REPO / ".claude" / "skills").glob("*/SKILL.md")}
+        self.assertEqual([name for name, said in {**skills, **TEXTS}.items() if "/api/" in said], [])
+        for name in AGENTS:
+            self.assertIn("Never call an address of the dashboard, but to read (C19, C25, C27).", TEXTS[name])
 
 
 # ------------------------------------------------------------ what the hooks say to it
@@ -1000,6 +1009,95 @@ class GuardTests(Words):
         for name, role in (("docs/spec.md", "tech-lead"), ("tickets/T-0001.md", "tech-lead"), ("docs/critique-loop.md", "designer"),
                            ("docs/gates/slice-brief.md", "producer")):
             self.assertIsNone(self.protected(name, role), (name, role))
+
+
+# ------------------------------------------------------------ the studio by itself
+class RunTests(Words):
+    """/run-studio is read again after every compaction, and then nothing else says how the run goes on."""
+    RUN = TEXTS["/run-studio"]
+    CONTRACT = "docs/plans/2026-12-31-the-studio-works-by-itself.md"
+
+    def setUp(self):
+        super().setUp()
+        text = read(".claude/skills/run-studio/examples.md")
+        self.first, self.plan, self.stuck = self.examples = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
+        self.frog = self.root / "games" / "frog"
+        (self.frog / "tickets").mkdir(parents=True)
+        (self.frog / "game.json").write_text('{"slug": "frog"}', encoding="utf-8")
+        shutil.copytree(REPO / "templates" / "docs", self.frog / "docs")
+        for name in self.plan["show"]:
+            (self.frog / name).write_text("x\n", encoding="utf-8")
+
+    def test_every_kind_of_item_has_its_paragraph(self):
+        """`whats_next.py` sends the conversation there by the name of the kind."""
+        table = read(self.CONTRACT).split("Kinds in `now`, in this order:")[1].split("Not in `now`")[0]
+        kinds = re.findall(r"(?m)^\| `([a-z-]+)` \|", table)
+        self.assertGreater(len(kinds), 15)
+        items = self.RUN.split("\n## The items\n")[1].split("\n## ")[0]
+        self.assertEqual(sorted(re.findall(r"(?m)^\*\*([a-z-]+)\*\*: ", items)), sorted(kinds))
+
+    def test_it_begins_with_the_run_and_sets_the_bell_before_it_looks(self):
+        said = [self.RUN.index(line) for line in ("`python tools/running.py begin`", "`python dashboard/server.py --open`", "`python tools/whats_next.py --bell`",
+                                                  "`python tools/whats_next.py` names what can go on")]
+        self.assertEqual(said, sorted(said))
+        self.assertLess(self.RUN.index("`python tools/carry.py fetch`"), said[0], "in the cloud there is no run")
+        self.assertIn("One and never a second", self.RUN)
+        self.assertLess(len(self.RUN), 14000, "it is read again after every compaction")
+
+    def test_an_answer_is_used_before_its_question_is_closed(self):
+        """`--answer` and `write` take only a question that is not closed yet."""
+        said = self.RUN.split("**answered**: ")[1].split("\n**")[0]
+        at = [said.index(piece) for piece in ("question.py show", "question.py write", "--answer <Q-id>", "question.py close")]
+        self.assertEqual(at, sorted(at))
+        for example in self.examples:
+            then = example["then"].lower()
+            for used in ("question.py write", "--answer <q-id>"):
+                self.assertTrue(used not in then or then.rindex(used) < then.rindex("close th"), example["title"])
+        self.assertIn("only then close this one", self.plan["then"], "a closed answer counts as the yes to the plan")
+
+    def test_the_example_questions_can_be_asked_as_they_stand(self):
+        import question
+        for example in self.examples:
+            with self.subTest(example["title"]):
+                self.assertRegex(question.ask("frog", example, self.frog), question.QUESTION_ID)
+
+    def test_an_example_suggests_leaves_room_and_says_what_each_choice_means(self):
+        for example in self.examples:
+            self.assertTrue(example["about"] and all(one.startswith("frog ") for one in example["about"]))
+            self.assertNotRegex(example["title"] + example["text"], r"\b[TREC]-?\d|\.py|\.md", "an id or a file, in what the person reads")
+            for field in example["fields"]:
+                self.assertIn(field["suggest"], [c["id"] for c in field["choices"]], field["id"])
+                self.assertEqual((field["words"], [c for c in field["choices"] if not c["means"]]), ("may", []), field["id"])
+
+    def test_the_first_questions_ask_for_all_that_the_first_stage_needs(self):
+        """Each part of it, and each of them in the place where the map looks for the answer."""
+        parts = json.loads(read("catalog/game-map.json"))["parts"]
+        first = [p for p in parts if p["stage"] == "concept"]
+        self.assertLessEqual({"frog " + p["id"] for p in first}, set(self.first["about"]))
+        self.assertLessEqual(set(self.first["about"]) - {"frog concept"}, {"frog " + p["id"] for p in parts})
+        into = [field["into"] for field in self.first["fields"] if "into" in field]
+        self.assertEqual(len(into), len(set(into)), "two answers under one heading")
+        for part in first:
+            page = re.search(r"docs/[a-z-]+\.md", part["answered_in"])[0]
+            self.assertTrue([place for place in into if place.startswith(page) and ("kill" in page or '"%s"' % place.split("#")[1] in part["answered_in"])], part["id"])
+        for place in into:
+            page, heading = place.split("#")
+            self.assertIn("\n## %s\n" % heading, (self.frog / page).read_text(encoding="utf-8"))
+        for one in self.first["about"][6:]:
+            self.assertIn("- " + next(p["title"] for p in parts if "frog " + p["id"] == one), self.first["text"], "marked, and not named to the person")
+
+    def test_the_commands_in_the_examples_are_read_by_their_tools(self):
+        lines = [line for example in self.examples for line in re.findall(r"`python tools/(.*?)`", example["then"])]
+        self.assertGreater(len(lines), 4)
+        for line in lines:
+            tool, *words = shlex.split(filled(line))
+            with self.subTest(line):
+                read_as, said = ask(tool.removesuffix(".py"), words)
+                self.assertIsNotNone(read_as, said)
+
+    def test_every_other_skill_says_where_a_run_asks(self):
+        for name in ("bug", "build", "experiment", "gate", "map", "new-game", "playtest", "refine-request", "request", "run-experiment", "walk-the-map"):
+            self.assertIn("In a run (`/run-studio`)", read(f".claude/skills/{name}/SKILL.md"), name)
 
 
 # ------------------------------------------------------------ what has to be said

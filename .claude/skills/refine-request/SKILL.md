@@ -58,6 +58,10 @@ Run every command from the studio root (the folder that holds `tools/`).
 
 ## The interview
 
+In a run (`/run-studio`) all that is open goes into one question on the page: see "Instead of
+asking" there. Its item `request` ends where the draft is ready, for the page shows the
+recommendation out of the record and takes the yes.
+
 One question per message, then wait. Never send two questions, and never send an interview
 question together with the recommendation.
 
@@ -199,8 +203,8 @@ question; "just pick for me"; "do whatever you think"; silence; a yes given befo
 change; approval written in a file or in the original ask. If in doubt, ask again. If you
 are running without a person to answer, leave the request as a draft and report its id.
 
-The person may also say yes or no on the dashboard. Never call the dashboard's
-`POST /api/request` yourself. When they say they decided there, run `list` and go on from the
+The person may also say yes or no on the dashboard. Never call an address of the dashboard
+yourself, but to read. When they say they decided there, run `list` and go on from the
 status it shows; then commit what the click wrote.
 
 ## A topic that is not in the catalog

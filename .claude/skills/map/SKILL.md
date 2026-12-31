@@ -12,7 +12,8 @@ words about one part: find the part they mean and say which one you took it to b
 Stop when the person has what they came for, or wherever they stop answering. Do not change
 code or tickets, and never write `game-map.json` by hand. Mark a part needed, not
 needed, decide later, done or reopened only from the human's own clear sentence about that
-part in this conversation, or their yes to a list that names it; never decide for them and never infer a mark. Never mark in the
+part in this conversation, or their yes to a list that names it; never decide for them and never infer a mark. In a run (`/run-studio`)
+that word is their answer to a question on the page: see "Instead of asking" there. Never mark in the
 turn in which you worked out which part they meant: say the part's title and what you will
 record, and wait for a plain yes. A bare yes to
 a question that offered more than one answer changes nothing: ask which they mean. A remark
