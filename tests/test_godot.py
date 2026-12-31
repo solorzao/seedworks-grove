@@ -2134,7 +2134,9 @@ class GodotRunTests(TempFolder):
         """The game may show it only at its end, and nobody would know before."""
         shutil.copyfile(self.game / "Assets/Art/ball.svg", self.game / "Assets/Art/won.svg")
         self.change("Assets/Art/won.svg", 'viewBox="-2 -2 4 4"', "")
-        self.caught("every picture in Assets/Art can be drawn (won: Assets/Art/won.svg has no viewBox with four numbers)")
+        shutil.copyfile(self.game / "Assets/Art/ball.svg", self.game / "Assets/Art/half.svg")
+        self.change("Assets/Art/half.svg", "</svg>", "")
+        self.caught("half: Assets/Art/half.svg is broken: ", "won: Assets/Art/won.svg has no viewBox with four numbers")
 
     def test_a_picture_is_made_anew_seldom_and_never_huge(self):
         """Each time costs up to a fifth of a second. A node that shook was never of quite the same size, so all were made anew every few frames."""

@@ -14,7 +14,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 using Godot;
 
 namespace Game.Runtime
@@ -153,9 +154,13 @@ namespace Game.Runtime
                 ?? throw new FileNotFoundException("there is no Assets/Art/" + name + ".svg in the program");
             using StreamReader reader = new StreamReader(file);
             picture = new Picture { Svg = reader.ReadToEnd() };
-            MatchCollection box = Regex.Matches(Regex.Match(picture.Svg, "<svg\\b[^>]*\\sviewBox\\s*=\\s*[\"']([^\"']+)").Groups[1].Value, "[^\\s,]+");
-            float Number(int i) { return i < box.Count && float.TryParse(box[i].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float n) ? n : float.NaN; }
-            if (box.Count != 4 || !float.IsFinite(Number(0) + Number(1)) || !(Number(2) > 0f) || !(Number(3) > 0f)) throw new InvalidDataException("Assets/Art/" + name + ".svg has no viewBox with four numbers");
+            string shown;
+            // Of a file that is cut off Godot draws nothing, and says nothing
+            try { shown = XDocument.Parse(picture.Svg).Root.Attribute("viewBox")?.Value ?? ""; }
+            catch (XmlException e) { throw new InvalidDataException("Assets/Art/" + name + ".svg is broken: " + e.Message); }
+            string[] box = shown.Split(new[] { ' ', ',', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            float Number(int i) { return i < box.Length && float.TryParse(box[i], NumberStyles.Float, CultureInfo.InvariantCulture, out float n) ? n : float.NaN; }
+            if (box.Length != 4 || !float.IsFinite(Number(0) + Number(1)) || !(Number(2) > 0f) || !(Number(3) > 0f)) throw new InvalidDataException("Assets/Art/" + name + ".svg has no viewBox with four numbers");
             picture.Box = new Rect2(Number(0), Number(1), Number(2), Number(3));
             return _pictures[name] = picture;
         }

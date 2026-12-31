@@ -165,6 +165,7 @@ namespace Game.Tests
         {
             string[] names = typeof(Art).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("Art/", StringComparison.Ordinal)).Select(name => name.Substring(4)).ToArray();
             double objects = Performance.GetMonitor(Performance.Monitor.ObjectCount);
+            List<string> problems = new List<string>();
             foreach (string name in names.Append("not there"))
             {
                 Node2D canvas = new Node2D();
@@ -187,8 +188,9 @@ namespace Game.Tests
                 Rect2 drawn = DrawnBy(canvas);
                 canvas.Free();
                 if (name == "not there") Check(problem == "there is no Assets/Art/not there.svg in the program", "of a file that is not there it says: " + problem);
-                else Check(problem == "" && drawn.HasArea(), name + ": " + problem);
+                else if (problem != "" || !drawn.HasArea()) problems.Add(name + ": " + problem);
             }
+            Check(problems.Count == 0, string.Join("; ", problems));
             Check(Performance.GetMonitor(Performance.Monitor.ObjectCount) <= objects, "pictures that are not drawn any more leave objects of Godot's behind");
         }
 
