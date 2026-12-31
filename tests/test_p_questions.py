@@ -169,6 +169,14 @@ class PagesTests(TalkBase):
         self.assertEqual([question.write(qid), question.write(qid)], [[(self.concept, True)], [(self.concept, False)]])
         self.assertEqual(self.concept.read_text(encoding="utf-8"), "# C\n\n## Hook\nA toad.\n\n<!-- see\nkill-criteria.md -->\n\n## Scope\nSmall.\n")
 
+    def test_a_question_that_was_asked_when_such_a_comment_still_was_in_the_box_takes_its_answer(self):
+        self.concept.write_text("# C\n\n## Hook\nA frog.\n\n<!-- how long? -->\n", encoding="utf-8")
+        with mock.patch.object(question, "_stands", lambda part: part.strip()):  # as it was before
+            qid = self.told(("hook", "docs/concept.md#Hook", "A toad.\n\n<!-- how long? -->"))
+        self.assertEqual(self.field_of(qid)["now"], "A frog.\n\n<!-- how long? -->")
+        self.assertEqual(question.write(qid), [(self.concept, True)])
+        self.assertEqual(self.concept.read_text(encoding="utf-8"), "# C\n\n## Hook\nA toad.\n\n<!-- how long? -->\n")
+
     def test_headings_of_a_lower_level_that_stand_there_come_and_go_with_what_stands_there(self):
         design = self.game / "docs/design.md"
         before = "# D\n\n## Mechanics\n<!-- rules -->\n### Jump\nHigh. <!-- why? -->\n\n<!--\n## not one\n-->\n### Eat\nFlies.\n\n## Progression\nNone.\n"

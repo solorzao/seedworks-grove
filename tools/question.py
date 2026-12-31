@@ -629,7 +629,8 @@ def _pages_with(question):
         except Refused as e:
             raise Refused("%s: %s" % (name, e)) from None
         pages[name][2] = _put(text, heading, said)
-        if pages[name][2] != text and _as_said(_stands(text[begins:ends])) != f["now"]:
+        here, asked = _as_said(_stands(text[begins:ends])), f["now"]
+        if pages[name][2] != text and _stands(here) != _stands(asked):  # an older question has the comment below them in it too
             raise Refused("what stands in %s under %r was changed after the question was asked, and may be newer than the answer. Nothing was "
                           "written. Close the question and ask anew: the new one shows what stands there now. Put the words of this answer "
                           "into its text, so that they are not lost" % (name, heading))
