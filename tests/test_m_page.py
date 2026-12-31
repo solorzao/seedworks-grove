@@ -1182,7 +1182,7 @@ class TestPageFile(unittest.TestCase):
         news, kinds = self.section("news"), self.page.split("\nconst NEWS = {\n")[1].split("\n};")[0]
         self.assertEqual(re.findall(r'^  "([a-z.]+)": ', kinds, re.M), ["ticket.done", "ticket.blocked", "bug", "experiment.ran", "experiment.applied",
                                                                           "question.closed", "wish.taken"])  # no check among them
-        self.assertIn('for (const n of studio.news) if (has(NEWS, n.kind) && n.ts > since) { const key = n.project + "/" + n.kind; ', news)  # two games never share a line
+        self.assertIn('for (const n of studio.news) if (has(NEWS, n.kind) && n.ts > since && (n.kind !== "ticket.done" || isPiece(n))) { const key = n.project + "/" + n.kind; ', news)  # two games never share a line
         self.assertIn("s.checks.controls.filter((c) => c.ts > since && !outOfDate(s, c));\n    if (last.length) line(slug, last, checkNews(last));\n", news)  # what Health has, and nothing that a damaged file overtook
         self.assertEqual(re.findall(r"studio\.recent\b[^;]*;", news), [  # the last lines are only counted
             "studio.recent.at(-1);", 'studio.recent.filter((e) => e.ts > since && who(e) !== "You" && !told.has(e.ts)).length : 0;'])
@@ -1206,7 +1206,7 @@ class TestPageFile(unittest.TestCase):
 
     def test_the_news_say_what_happened_where_and_when(self):
         news, kinds, checks = self.section("news"), self.page.split("\nconst NEWS = {\n")[1].split("\n};")[0], self.made("checkNews")
-        for words in ('plural(n, "ticket") + " done"', 'plural(n, "ticket") + " blocked"', 'plural(n, "bug") + " found"', '(n === 1 ? "An experiment has" : n + " experiments have") + " run"', '"New numbers in the game"'):
+        for words in ('plural(n, "piece") + " went into the game"', 'plural(n, "piece") + " got stuck"', 'plural(n, "bug") + " found"', '(n === 1 ? "An experiment has" : n + " experiments have") + " run"', '"New numbers in the game"'):
             self.assertIn(words, kinds)
         for words in ('bad = last.filter((c) => c.status === "fail"), not = last.filter((c) => c.status !== "pass"), ', 'return bad.length ? ["bad", ', ' : not.length ? ["", ', 'bad.length + " of " + all + " failed", names(bad)', '(last.length - not.length) + " of " + all + " passed", "Not checked: " + names(not)', 'all + " passed", ""'):
             self.assertIn(words, checks)
@@ -1225,7 +1225,8 @@ class TestPageFile(unittest.TestCase):
     def test_the_news_begin_with_what_went_wrong(self):
         """Only five have their place. A check that failed must not be the one that is left out, and the rest is counted."""
         news = self.section("news")
-        order = 'list.sort((a, b) => (b.told[0] === "bad") - (a.told[0] === "bad") || (a.ts < b.ts ? 1 : -1));'
+        order = 'list.sort((a, b) => rank(b) - rank(a) || (a.ts < b.ts ? 1 : -1));'
+        self.assertIn('const rank = (x) => x.told[0] === "bad" ? 2 : ["ticket.done", "experiment.applied"].includes(x.some[0].kind) ? 1 : 0;', news)
         self.assertIn(order, news)
         self.assertLess(news.index(order), news.index("list.slice(0, MOST_NEWS)"))
         self.assertIn("\nconst MOST_NEWS = 5;\n", self.page)

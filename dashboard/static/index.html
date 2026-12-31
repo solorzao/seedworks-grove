@@ -1640,6 +1640,7 @@ function runStands() {
 const NEWS_SEEN = "news/away";
 const wasAway = () => !!studio.news && studio.games.length > 0 && !firstLook && !!came && drafts[NEWS_SEEN] !== since;
 const whileAway = (ts) => ts > since && ts <= came;
+const isPiece = (n) => n.kind === "ticket.done" && !(stateOf(n.project) || { tickets: { list: [] } }).tickets.list.some((t) => t.id === n.id && t.kind === "playtest");  // that one is the person's own playing
 function spell(ms) {
   const all = Math.round(ms / 6e4), hours = Math.floor(all / 60), minutes = all % 60;
   return [hours ? plural(hours, "hour") : "", minutes ? plural(minutes, "minute") : ""].filter(Boolean).join(" ");
@@ -1654,12 +1655,11 @@ function hours() {
 function awayWords() {
   if (!wasAway()) return null;
   const news = studio.news.filter((n) => whileAway(n.ts)), of = (kind) => news.filter((n) => n.kind === kind).length, { worked, rested, still } = hours();
-  const isPiece = (n) => n.kind === "ticket.done" && !(stateOf(n.project) || { tickets: { list: [] } }).tickets.list.some((t) => t.id === n.id && t.kind === "playtest");
   const games = new Map(), asks = studio.waiting.filter((w) => whileAway(w.ts)), up = kindsIn(asks), run = theRun(), waits = studio.waiting.some((w) => w.ts <= came);
   for (const n of news.filter(isPiece)) games.set(n.project, (games.get(n.project) || 0) + 1);
   const pieces = [...games].map(([slug, n]) => [plural(n, "piece"), " of ", own(gameOf(slug).title)]), all = [...games.values()].reduce((a, b) => a + b, 0);
   const parts = [pieces.length > 3 ? plural(all, "piece") + " went into " + pieces.length + " games" : pieces.length ? [...and(pieces), " went into the game", pieces.length > 1 ? "s" : ""] : null,
-    of("ticket.blocked") ? plural(of("ticket.blocked"), "ticket") + " got stuck" : null, of("bug") ? plural(of("bug"), "bug") + (of("bug") === 1 ? " was" : " were") + " found" : null,
+    of("ticket.blocked") ? plural(of("ticket.blocked"), "piece") + " got stuck" : null, of("bug") ? plural(of("bug"), "bug") + (of("bug") === 1 ? " was" : " were") + " found" : null,
     up.length ? [up.length > 2 ? asks.length + " things for you" : and(up), " came up"] : null].filter(Boolean);
   const rests = run.state === "resting" && !run.paused, waited = rests && waits && still;
   /* What came after the return is no reason for the time before it, and an answer that was given since then may have been what it waited for. */
@@ -3193,8 +3193,8 @@ section("games", () => ({ program: studio.program || null, games: studio.games.m
    (_news in tools/studio_view.py). The files of the games say so, and one that is damaged says nothing. Of a kind that happened
    more than once in a game there is one line. The many small steps between are only counted; the drawer has them all. */
 const NEWS = {
-  "ticket.done": (n) => ["good", plural(n, "ticket") + " done"],
-  "ticket.blocked": (n) => ["bad", plural(n, "ticket") + " blocked"],
+  "ticket.done": (n) => ["good", plural(n, "piece") + " went into the game"],
+  "ticket.blocked": (n) => ["bad", plural(n, "piece") + " got stuck"],
   "bug": (n) => ["bad", plural(n, "bug") + " found"],
   "experiment.ran": (n) => ["i-play", (n === 1 ? "An experiment has" : n + " experiments have") + " run"],
   "experiment.applied": () => ["good", "New numbers in the game"],
@@ -3218,13 +3218,14 @@ function newsPlace(front) {
 section("news", () => {
   if (!studio.games.length || !studio.news) return null;  // a server from before this page tells of none, and there may be some
   const kinds = new Map(), list = [], line = (slug, some, told) => list.push({ slug, some, told, ts: some.map((x) => x.ts).sort().pop() });
-  for (const n of studio.news) if (has(NEWS, n.kind) && n.ts > since) { const key = n.project + "/" + n.kind; kinds.set(key, [...(kinds.get(key) || []), n]); }
+  for (const n of studio.news) if (has(NEWS, n.kind) && n.ts > since && (n.kind !== "ticket.done" || isPiece(n))) { const key = n.project + "/" + n.kind; kinds.set(key, [...(kinds.get(key) || []), n]); }
   for (const some of kinds.values()) line(some[0].project, some, [...NEWS[some[0].kind](some.length), some.map((n) => n.text || n.id).join("; ").replace(/([.?!]); /g, "$1 ")]);  // a title may hold commas, and a question ends by itself
   for (const [slug, s] of Object.entries(studio.game)) {
     const last = s.checks.controls.filter((c) => c.ts > since && !outOfDate(s, c));
     if (last.length) line(slug, last, checkNews(last));
   }
-  list.sort((a, b) => (b.told[0] === "bad") - (a.told[0] === "bad") || (a.ts < b.ts ? 1 : -1));  // what went wrong comes first, then the newest
+  const rank = (x) => x.told[0] === "bad" ? 2 : ["ticket.done", "experiment.applied"].includes(x.some[0].kind) ? 1 : 0;
+  list.sort((a, b) => rank(b) - rank(a) || (a.ts < b.ts ? 1 : -1));  // first what went wrong, then what came into a game, then the newest
   /* The server hands over the newest lines of the log alone. Where they do not reach back to the last visit, nobody can say here how many there were. */
   const told = new Set(list.flatMap((x) => x.some.map((one) => one.ts))), oldest = studio.recent.at(-1);
   const steps = oldest && oldest.ts <= since ? studio.recent.filter((e) => e.ts > since && who(e) !== "You" && !told.has(e.ts)).length : 0;

@@ -228,9 +228,16 @@ class TestSomebodyComesBack(PageCase):
           studio.worked = [[at(12), at(7)], [at(4), at(1)]];
           const first = words(); studio.news.push(done("T-0006", -0.01)); return [first, words(), drawn("news").length > 0];"""
         first, later, shown = self.back(code, gate=GATE)
-        self.assertEqual(first[0], "While you were away: 2 pieces of Demo Game went into the game, 1 ticket got stuck and 2 questions came up.")
+        self.assertEqual(first[0], "While you were away: 2 pieces of Demo Game went into the game, 1 piece got stuck and 2 questions came up.")
         self.assertRegex(first[1], r"^The studio worked for 4 hours in that time, and has waited for you since .*\d\d.*\.$")
         self.assertEqual((first[2], later, shown), ("See what is new", first, True))  # what the person sees happen is no news from their absence
+
+    def test_the_list_begins_with_what_went_wrong_and_then_what_was_built(self):
+        code = """here(at(9), at(8)); studio.game.demo.tickets.list = [{ id: "T-0009", kind: "playtest" }];
+          studio.news = [done("Q-1", 1, "question.closed"), done("T-0009", 1.5), done("T-0001", 7), done("T-0002", 6), done("T-0003", 6.5, "ticket.blocked")];
+          const said = (n) => n.map((one) => one && one.tag === "ul" ? one.kids.map((li) => li.textContent) : null).filter(Boolean)[0]; return said([drawn("news")].flat(Infinity));"""
+        got = self.back(code)
+        self.assertEqual([line.split("x")[0] for line in got], ["1 piece got stuck", "2 pieces went into the game", "What became of your answer"])  # what they played themselves is no news
 
     def test_an_hour_away_is_an_absence_and_loading_the_page_again_is_none(self):
         code = """const got = [];

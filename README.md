@@ -33,9 +33,10 @@ rocks and do not hit them."
 **What came out:** Lighthouse Keeper, after two hours and a quarter and nineteen answers, for this person changed their mind on the way and
 had more wishes. It is still in the second stage: a round can be played, and three pieces of work were open when we ended the trial.
 
-**What you do meanwhile** happens on one page. This one shows a pretend studio: six things wait for the person, and two builders are at work.
+**What you do meanwhile** happens on one page. This one shows a pretend studio, as it looks to somebody who comes back after a night: two
+pieces went into the game, six things wait for the person, and two builders are at work.
 
-![The page. A card asks whether stage 2 of a game is done: Play the game, Approve, Reject. Beside it: what the studio does next, and a box to tell it something](docs/pictures/dashboard.png)
+![The page. A card asks whether stage 2 of a game is done: Play the game, Approve, Reject. Beside it stands what happened while the person was away](docs/pictures/dashboard.png)
 
 ## Get it running
 
