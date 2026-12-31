@@ -704,6 +704,14 @@ class CheckRunTests(unittest.TestCase):
         self.assertEqual(status, "fail", detail)
         self.assertIn(f"FAIL  {name}: Exception: {reason}", detail)
 
+    def test_a_game_that_gives_its_test_program_another_name_passes_as_before(self):
+        project = self.game / "SimTests" / "SimTests.csproj"
+        text = project.read_text(encoding="utf-8")
+        self.assertEqual(text.count("<OutputType>Exe</OutputType>"), 1)
+        project.write_text(text.replace("<OutputType>Exe</OutputType>", "<OutputType>Exe</OutputType><AssemblyName>Frog</AssemblyName>"), encoding="utf-8")
+        p = self.run_checks("--controls", "C8,C9")
+        self.assertIn("RESULT: PASS", p.stdout, p.stdout + p.stderr)
+
     def test_a_simulation_that_ends_the_program_early_does_not_pass(self):
         (self.game / "Assets" / "Sim" / "Quick.cs").write_text(
             "using System;\nnamespace Game.Sim\n{\n    internal static class Quick\n    {\n"

@@ -421,7 +421,8 @@ class Runner:
         if self._built is None:
             self._folder = factory_common.build_folder()
             p = self.run([self.dotnet, "build", str(self.csproj), "-warnaserror", "-nologo", "-nodeReuse:false", "-v:q",
-                          "--artifacts-path", self._folder, *factory_common.DOTNET_BUILD_ALONE])
+                          "--artifacts-path", self._folder, "-p:AssemblyName=SimTests",  # simtests() starts it by this name, whatever the game calls it
+                          *factory_common.DOTNET_BUILD_ALONE])
             text = (p.stdout + p.stderr).strip()
             errs = [ln.strip() for ln in text.splitlines() if re.search(r"error|warning", ln, re.I)]
             self._built = (p.returncode == 0, "; ".join(dict.fromkeys(errs))[:400] or text[-300:])
