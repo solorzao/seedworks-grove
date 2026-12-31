@@ -1078,7 +1078,7 @@ class GuardTests(Words):
             rules = [rule[len(shell) + 1:-1] for rule in allowed if rule.startswith(shell + "(")]
             asked = [line for line in SPANS if re.match(r"python (tools/|tests/|-m unittest )|dotnet |git (add|commit) .", line)
                      and not any(re.fullmatch(re.escape(rule).replace(r"\ \*", "( .*)?"), filled(line)) for rule in rules)]
-            on_a_yes = "python tools/setup_computer.py --godot", "python tools/carry.py"  # to fetch a program, and to give GitHub the work
+            on_a_yes = "python tools/setup_computer.py --godot", "python tools/setup_computer.py --program", "python tools/carry.py"  # to fetch a program, and to give GitHub the work
             self.assertEqual([line for line in asked if not line.startswith(on_a_yes)], [], shell)
 
     def test_two_lines_of_the_builder_still_work_when_its_budget_is_used_up(self):

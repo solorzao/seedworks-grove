@@ -55,6 +55,7 @@ was written and tested for C# 9.
 | `tools/godot_run.py` | part of `checks.py` | Every start of Godot goes through here, with a time limit, and what it printed is read. |
 | `tools/godot_setup.gd` | `Assets/Editor/StudioSetup.cs` | Lets Godot write `project.godot` and the boot scene. GDScript, because C# has to be built first and the build needs `project.godot`. |
 | `tools/godot_names.py`, `tools/godot_names.cs` | none | Reads the built game and finds nearly every place that makes one of Godot's names while it runs (fault 2 below). |
+| `tools/program.py`, `tools/godot_program.gd` | none | Make a finished program out of a game, for somebody who has neither Godot nor .NET, and start it once. |
 | `tools/godot_picture.gd` | none | Plays the game for a while with nobody at the keys, and saves a picture of it. So an agent can look at what it has built. |
 | `hooks/shell_guard.py`, `hooks/shell_words.py` | none | Read a shell command before it runs: which files it writes and which of the studio's tools it starts. In Studio what an agent writes in the shell goes past the guards. |
 | `tests/side_by_side.py`, `.github/workflows/tests.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on Windows, on a Mac and on Linux, on ten machines that share the tests, after a push to `main` that changes more than words, with every check of the template. That costs nothing as long as the repository is public. |
@@ -144,7 +145,7 @@ every test (`python tests/side_by_side.py`).
 On 2026-12-25 Godot 4.8.0 was started 120 times on Linux and 40 times on a Windows machine of GitHub's (Windows
 Server 2025, of the same generation as Windows 11, which both open reports below name): the boot test, a long run
 while .NET cleans up its memory, an import as the checks do it, and one with the C# project in place, which the
-studio never does (fault 1). All were sound. The program that counted them (`godot_run.py crashes`) was taken
+studio does only to make a finished program (fault 1). All were sound. The program that counted them (`godot_run.py crashes`) was taken
 away after that; git has it. A start that crashes is named by the check that made it.
 
 **1. The editor mode can crash on Windows when it finds a C# project**
@@ -152,7 +153,8 @@ away after that; git has it. A start that crashes is named by the check that mad
 The checks put `Game.csproj` aside while they import, and build with `dotnet`. Nothing is lost by
 that: a test picture was imported and every script got its id. We never saw this crash, not in 30 imports
 with the C# project in place on Linux, nor in 10 on that Windows machine.
-What is left: opening the editor on Windows, which a person may do and the studio never does.
+What is left: opening the editor on Windows, which a person may do and the studio never does, and making a finished
+program there (`tools/program.py`), which needs that project.
 
 **2. A game that makes Godot names while it runs can crash or freeze**
 (fits [124016](https://github.com/godotengine/godot/issues/124016), open). "Names" are `StringName`
@@ -176,29 +178,44 @@ Pong makes no such names once it has started. Every game keeps its names in `sta
 name for each parameter of a class's methods when Godot loads the class, at the start and at every `new Enemy()` while
 no other Enemy is there. That is a handful now and then, not 60 in every frame.
 
-## What a finished program will need
+## A finished program
 
-Nothing here makes a program to give away yet, and nobody has made one by hand. This is what tries with a copy
-of the template showed on Linux, on 2026-12-25. There was no export template on that computer, so Godot's own
-program stood in for one:
+`python tools/program.py make <game>` makes it. On 2026-12-31 it was tried on Linux with the template and with a finished
+frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half each, once all parts were there.
 
+- **Only the one for Linux was started.** It ran in an empty folder, without Godot, .NET and the studio's folder in its
+  environment, first without a window, then in one, where it drew the frog game. Nobody has started one on Windows or a Mac.
+  Under Wine 9.0 it crashed before its first line, but so did Godot's own part when it was only asked for its version. So
+  that says nothing about Windows.
 - Godot 4.8.0 exports no C# game for the web. C# on phones and tablets it calls experimental.
-- Each kind of computer needs its own export template from Godot, in the folder `export_templates`.
+- Each kind of computer needs its own export template from Godot. Its makers publish all of them in one archive of 1185 MB. GitHub gives
+  out a piece of a file, so `tools/setup_computer.py --program` fetches the 30 to 119 MB of the one that is needed. A preset
+  names it with `custom_template/release`, wherever it lies, so nothing goes into Godot's own folders.
+- For each kind of computer .NET fetches two packages, `Microsoft.NETCore.App.Runtime` and
+  `Microsoft.AspNetCore.App.Runtime`, with the name of that computer behind them: 53 MB. A program for a Mac is for both of its
+  processors and needs four.
 - A C# game needs a solution file beside `project.godot`, `Game.sln` or `Game.slnx`. Without one, and also when
   .NET cannot build the game, the export prints an ERROR and still ends with exit code 0. The package then
-  lacks the game's code and crashes when it starts. So read what was printed, and start the package.
-- For each kind of computer .NET has to fetch two packages, `Microsoft.NETCore.App.Runtime` and
-  `Microsoft.AspNetCore.App.Runtime`, with the name of that computer behind them.
-- With `export_filter` at `all_resources` the boot test and `game.json` are in the package too.
-- A script can let Godot write `export_presets.cfg` (`ConfigFile.save`), so C24 can hold for it as well.
-- Godot's and .NET's licences ask that their text goes with every copy. `Engine.GetLicenseText`,
-  `Engine.GetLicenseInfo` and `Engine.GetCopyrightInfo` give Godot's. The studio's own licence (`LICENSE`) asks the
-  same, for every game has parts of the template in it.
+  lacks the game's code and crashes when it starts. So what was printed is read, and the package is started.
+- With `export_filter` at `all_resources` every `.json` goes along, `game.json` and the boot test too. So the tool takes out of the
+  copy what does not belong in it. A text file that the game reads goes along only with an `include_filter`.
+- With `dotnet/include_debug_symbols` on, as Godot has it by itself, `Game.dll` names the whole path of the folder that it was
+  built in. On Windows the person's name stands in that.
+- A program is a `.zip` of 68 MB for Linux, 75 MB for Windows and 130 MB for a Mac. Most of it is Godot and .NET.
+- Godot's and .NET's licences ask that their text goes with every copy, and so does the studio's own (`LICENSE`), for every
+  game has parts of the template in it. All three stand in `LICENSES.txt` beside the program. .NET's come out of the package.
+  Godot's own list (`Engine.get_copyright_info`) leaves out two that lie in its parts: MoltenVK on a Mac and a piece of Mesa on Windows.
+  `tools/program.py` names them. Another version of Godot has to be looked through anew.
+- `OS.HasFeature("template")` is true in a finished program and nowhere else. There F9 writes into the player's data of the game,
+  because `res://` is no folder any more. A game that was made before 2026-12-31 still writes into `bugs` in whatever folder
+  it was started from.
+- The export starts Godot's editor mode with the C# project in place, and on Windows that can crash (fault 1). The tool says so then,
+  and a second try may do.
 
 ## Not here yet
 
 - A whole game made on a person's computer. The first one has begun, on Windows. On GitHub's machines the template
   passes every check on Windows and on a Mac too, and a picture of its window looks there as it does on Linux; on
   Windows Godot drew it with Direct3D 12. Where nothing else is said, everything above was seen on Linux.
-- A finished program to give to other people (see above).
+- A finished program that was started on Windows or on a Mac (see above).
 - The approved one-page design. It is on the owner's computer and has to be added from there.

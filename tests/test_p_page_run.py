@@ -347,9 +347,27 @@ class TestWhatItSends(PageCase):
         self.assertTrue(all("Copy" in words for words in off))
 
     def test_what_is_told_here_decides_nothing(self):
-        self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/picture"})
+        self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture"})
         self.assertNotIn("fetch(", self.mine)  # all goes through send()
         self.assertEqual(self.page.count("done(answer);"), 1)
+
+
+class TestAProgramToGiveAway(PageCase):
+    def test_the_button_makes_one_and_the_page_says_only_what_is_known(self):
+        """One of an earlier day, or of an hour ago, can lie there when the next one fails. So nobody says that there is none."""
+        of = {"project": "demo", "since": "2026-12-31T08:00:00.000Z", "until": "", "said": [], "file": ""}
+        code = "const all = drawn('games'); find(all, 'program').on.click({ detail: 0 }); return [sent.splice(0), said(all)];"
+        making, failed, made, other = self.ask([self.studio(program=dict(of, **now)) for now in (
+            dict(state="making"), dict(state="failed", said=["PROBLEM: the game does not build"]),
+            dict(state="made", said=["Nobody has started it."], file="/x/demo.zip"), dict(state="making", project="another"))], code)
+        self.assertEqual(making[0], [["/api/program", {"project": "demo"}]])
+        self.assertIn("It is being made", making[1])
+        self.assertIn("No program was made this time.", failed[1])
+        self.assertIn("The game does not build", failed[1])
+        self.assertNotIn("no program yet", failed[1])
+        self.assertIn("Nobody has started it.", made[1])
+        self.assertIn("It lies here: /x/demo.zip", made[1])
+        self.assertNotIn("It is being made", other[1])
 
 
 class TestPlaying(PageCase):

@@ -145,6 +145,7 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 | `POST /api/experiment` | `{project, experiment, decision, choice, reason, seen}`, decision `approve`, `decide` or `abandon` | `tools/experiment.py` with `--expect`, as `/api/request` does it |
 | `POST /api/run` | `{do}`, `pause` or `go-on` | `running.pause`, `running.go_on` |
 | `POST /api/play` | `{project, variant}`, variant "" or `E-0001/a` | opens the game's window on this computer (`tools/godot_run.py play`) |
+| `POST /api/program` | `{project}` | makes a finished program out of the game, for this kind of computer (`tools/program.py make`) |
 | `GET /api/picture?project=<slug>` | | `<game>/.studio/look.png` |
 
 `playing`: `null`, or `{"project", "variant", "state": "starting"|"open"|"closed"|"failed", "since", "until", "said": [lines that begin with PROBLEM], "bundles": n}`. One window at a time. It stays after the window
@@ -152,9 +153,11 @@ closed, until another one opens, so that the page can ask how it was. `--open` o
 of this studio from before an update stays where it is, and the new one runs on the next free port. When one of the same age runs already, a second one waits and takes its place when it ends,
 but not when the studio was updated meanwhile.
 
+`program`: `null`, or `{"project", "state": "making"|"made"|"failed", "since", "until", "said": [lines], "file"}`. One at a time.
+
 ### The guards
 
-`/api/(gate|request|answer|wish|experiment|run|play)` in a command, `question.py answer`, `wish.py say`, `running.py pause|go-on` are the person's: C19 for the new ones, stopped for every agent as the old ones are. The conversation may run them outside of a run.
+`/api/(gate|request|answer|wish|experiment|run|play|program)` in a command, `question.py answer`, `wish.py say`, `running.py pause|go-on` are the person's: C19 for the new ones, stopped for every agent as the old ones are. The conversation may run them outside of a run.
 In a run the conversation also takes away no request, experiment, ticket or game, reverts no commit, changes nothing in `hooks/`, `tools/`, `dashboard/` and `.claude/`, and clicks in no
 browser (`hooks/keep_going.py`). No ticket goes to `building` before the yes to the plan (`tools/ticket.py`, `whats_next.has_yes`), and an answer without a choice and a word is no `--answer`.
 

@@ -11,6 +11,10 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                    it gets one of the studio's in this folder, which says nothing about anybody.
   python tools/setup_computer.py --godot <file>    Take the .zip that a browser has fetched, or a Godot that is on this computer
                                                    already: the path of the program (on Windows ..._console.exe).
+  python tools/setup_computer.py --program windows|mac|linux [<file>]
+                                                   Fetch what tools/program.py needs to make a program for that kind of computer:
+                                                   Godot's own part for it, into .studio/godot/. <file> is the whole archive of these
+                                                   parts, when a browser has fetched it.
 
 It speaks to an agent that a person has told to get this repository running as much as to the person: every missing thing
 comes with the line that brings it. The other programs belong to the whole computer, so this one only names the line.
@@ -41,6 +45,7 @@ import subprocess  # noqa: E402
 import tempfile  # noqa: E402
 import urllib.request  # noqa: E402
 import zipfile  # noqa: E402
+import zlib  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -70,6 +75,18 @@ FILES = {  # system and processor -> (the .zip, the program in it, megabytes, th
     ("darwin", "x86_64"): (
         "Godot_v4.8-stable_mono_macos.x86_64.zip", "Godot_mono.app/Contents/MacOS/Godot", 104,
         "8ccd66d914261b497b1c8d763cac8e622ff9acf8731c470d6160e2c56c8b960449df8b710374200084f2cfd4424c1f63d87183e7919709c2a4df825a7e48c496"),
+}
+PARTS_FILE = "Godot_v4.8-stable_mono_export_templates.tpz"
+# Godot's own part of a finished program, for each kind of computer. All of them come in one .zip of 1185 MB, and one lies in it at a
+# known place, so only that place is fetched. The sums were taken on 2026-12-31 from the whole file, after it had proved to be the one
+# whose sum stands in SHA512-SUMS.txt (50110c08...130992c).
+PARTS = {  # -> (its name in templates/, its first byte, how many bytes, the SHA-512 of the file, megabytes that .NET fetches besides)
+    "windows": ("windows_release_x86_64.exe", 1147064496, 37449959, "20b2031c79ef3a90661fdd60c5d3d3749b72cdec016ecbdb9614584befd0ae61"
+                "2ee009fea11d67ec32c28a55adb575f76c70a32f5bef96a36de2cbbbdba5ee54", 53),
+    "mac": ("macos.zip", 857163036, 118572901, "b6c0d0685e28692c49de9cac2f9d157e942770a6f6512d5727eec000589dfd43"
+            "037203f936ee631e6b8215dd175215f58b9bebca443c9d932bcee49b7134c397", 101),
+    "linux": ("linux_release.x86_64", 826805440, 30357519, "1117255096a806371227caefca1cd8659d424f92941a2c9a1e498f6239e606fb"
+              "f7528854a17ec1e9f23aa31017e01cfa412ca49e8dc08e21e6e8107b6d854c25", 53),
 }
 HERE = FILES.get((sys.platform, platform.machine().lower()))
 NET = 10  # the .NET that a game is made for: <TargetFramework> in its Game.csproj
@@ -231,7 +248,7 @@ def get_godot(given):
     else:
         program = note.parent / "godot" / GODOT / HERE[1]
         with tempfile.TemporaryDirectory(prefix="new-", dir=note.parent, ignore_cleanup_errors=True) as work:
-            unpack(Path(given) if given else fetch(Path(work)), note.parent / "godot" / GODOT)
+            unpack(Path(given) if given else fetch(Path(work) / "godot.zip", HERE[0], HERE[2], LINE), note.parent / "godot" / GODOT)
     if not program.is_file():
         raise Stop("there is no such file: %s" % program)
     found = godot_run.version(program)
@@ -244,11 +261,55 @@ def get_godot(given):
         shutil.rmtree(left, ignore_errors=True)
 
 
-def fetch(folder):
-    address, there = PAGE + HERE[0], folder / "godot.zip"
-    print("Fetching %s, %d MB. This can take some minutes." % (address, HERE[2]), flush=True)
+def part(kind):
+    """Where Godot's own part of a finished program lies, whether it is there or not."""
+    return fc.godot_note().parent / "godot" / ("parts-" + GODOT) / PARTS[kind][0]
+
+
+def to_get_part(kind):
+    _, _, size, _, dotnet = PARTS[kind]
+    return ("a part of Godot is still missing for a program for %s: %d MB from the page of its makers on GitHub. With the first such program .NET "
+            "fetches %d MB more from nuget.org. Nothing is installed. Say to Claude that it may fetch that, or type: %s" % (
+                {"windows": "Windows", "mac": "a Mac", "linux": "Linux"}[kind], round(size / 1e6), dotnet, LINE.replace("--godot", "--program " + kind)))
+
+
+def get_part(kind, given):
+    """Put Godot's own part for one kind of computer where tools/program.py finds it."""
+    if fc.current_role() != "human":
+        raise Stop("what is fetched from the internet is not for an agent of the studio to choose. The conversation with the person does it.")
+    to = part(kind)
+    if to.is_file():
+        return
+    name, first, size, digest, _ = PARTS[kind]
+    to.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="new-", dir=fc.godot_note().parent, ignore_cleanup_errors=True) as work:
+        try:
+            if given:
+                with zipfile.ZipFile(given) as z:
+                    data = z.read("templates/" + name)
+            else:
+                packed = fetch(Path(work) / "part", PARTS_FILE, round(size / 1e6), LINE.replace("--godot", "--program " + kind), (first, first + size - 1))
+                data = zlib.decompress(packed.read_bytes(), -15)
+        except (zlib.error, zipfile.BadZipFile, KeyError):
+            data = b""
+        if hashlib.sha512(data).hexdigest() != digest:
+            raise Stop("what came is not the whole %s that Godot's makers published, so it was not kept. Most often the download broke off: "
+                       "fetch it once more." % name)
+        (Path(work) / name).write_bytes(data)
+        (Path(work) / name).chmod(0o755)
+        os.replace(Path(work) / name, to)
+    print("It is the part that Godot's makers published: %s" % to, flush=True)
+
+
+def fetch(there, name, megabytes, line, piece=()):
+    """Bring a file from the page of Godot's makers, or a piece of it: (its first byte, its last)."""
+    address = PAGE + name
+    print("Fetching %s%s, %d MB. This can take some minutes." % ("a piece of " if piece else "", address, megabytes), flush=True)
     try:
-        with urllib.request.urlopen(address, timeout=60) as answer, open(there, "wb") as out:
+        asked = urllib.request.Request(address, headers={"Range": "bytes=%d-%d" % piece} if piece else {})
+        with urllib.request.urlopen(asked, timeout=60) as answer, open(there, "wb") as out:
+            if piece and answer.status != 206:
+                raise OSError("the whole file came, and not the piece")
             shutil.copyfileobj(answer, out, 1 << 20)
             if getattr(answer, "length", 0):  # what has not come: Python itself says nothing about it
                 raise OSError("it broke off half way")
@@ -256,9 +317,11 @@ def fetch(folder):
         # The Python from python.org knows no certificates on a Mac until a script beside it was run. curl does. The sum proves the
         # file, whoever has brought it.
         curl = shutil.which("curl")
-        if not curl or subprocess.run([curl, "-fsSL", "--connect-timeout", "60", "--max-time", "1800", "-o", there, address],
+        # A server may send the whole archive all the same. Then curl stops.
+        only = ["-r", "%d-%d" % piece, "--max-filesize", str(piece[1] - piece[0] + 1)] if piece else []
+        if not curl or subprocess.run([curl, "-fsSL", "--connect-timeout", "60", "--max-time", "1800", *only, "-o", there, address],
                                       stdin=subprocess.DEVNULL, capture_output=True).returncode:
-            raise Stop("it did not come (%s). A browser can fetch it too: %s . Then: %s <that file>" % (e, address, LINE))
+            raise Stop("it did not come (%s). A browser can fetch it too: %s . Then: %s <that file>" % (e, address, line))
     return there
 
 
@@ -327,7 +390,17 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="What does the studio need of this computer, and what is missing?")
     ap.add_argument("--godot", nargs="?", const="", metavar="FILE",
                     help="fetch Godot %s when it is missing, or take this .zip or this program" % GODOT)
+    ap.add_argument("--program", nargs="+", metavar=("KIND", "FILE"), help="fetch what a program for windows, mac or linux needs (tools/program.py)")
     a = ap.parse_args(argv)
+    if a.program:
+        if a.program[0] not in PARTS or len(a.program) > 2:
+            ap.error("--program takes one of %s, and behind it the file when it is here already" % ", ".join(PARTS))
+        try:
+            get_part(a.program[0], "".join(a.program[1:]))
+        except (Stop, OSError) as e:
+            print("PROBLEM: %s" % e, file=sys.stderr)
+            return 1
+        return 0
     if a.godot is not None:
         try:
             get_godot(a.godot)

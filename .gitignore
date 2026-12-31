@@ -7,6 +7,9 @@
 __pycache__/
 *.pyc
 
+# The finished programs that tools/program.py makes
+/programs/
+
 # Godot and .NET output
 .godot/
 bin/

@@ -193,10 +193,11 @@ namespace Game.Runtime
             File.WriteAllText(Path.Combine(dir, "meta.json"), meta.ToString(), utf8);
         }
 
-        /// <summary>Where the bundles go: --bugs=, else the folder `bugs` of the project.</summary>
+        /// <summary>Where the bundles go: --bugs=, else the folder `bugs` of the project. A finished program has no project, and its
+        /// own folder may be closed to it: there they go to the player's data of the game.</summary>
         public static string BugsFolder(string[] args)
         {
-            return ValueOf(args, BugsArg) ?? ProjectSettings.GlobalizePath("res://bugs");
+            return ValueOf(args, BugsArg) ?? ProjectSettings.GlobalizePath(OS.HasFeature("template") ? "user://bugs" : "res://bugs");
         }
 
         /// <summary>The commit that is played: --commit=, else "unknown".</summary>
