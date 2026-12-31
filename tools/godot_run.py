@@ -19,9 +19,10 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
                                                  experiment. Bug reports made meanwhile lie in the game's bugs/ folder.
   python tools/godot_run.py boot <game_dir>      The boot test alone, test by test. C8 (checks.py --godot) runs it, too,
                                                  and looks at more.
-  python tools/godot_run.py picture <game_dir> <file.png> [--ticks 60] [--tuning <file> --variant E-0001/a]
+  python tools/godot_run.py picture <game_dir> [<file.png>] [--ticks 60] [--tuning <file> --variant E-0001/a]
                                                  What the game looks like after so many ticks, 60 to a second, with
                                                  nobody at the keys. The next one of an unchanged game takes seconds.
+                                                 Without a file it is .studio/look.png in the game.
 
 All of them work on a fresh copy of the game in a temporary folder. `setup`, `edit` and `sync` put the files that
 Godot wrote back into the game, all of them or none, and only when every step went well. One of them at a time works
@@ -126,6 +127,7 @@ SETUP = Path(__file__).resolve().parent / "godot_setup.gd"
 FILES = Path(__file__).resolve().parent / "godot_files.gd"
 LOST = "ERROR: Godot cannot load it"  # what godot_files.gd says of such a file
 PICTURE = Path(__file__).resolve().parent / "godot_picture.gd"
+LOOK = ".studio/look.png"  # where the picture of a game lies that the dashboard shows
 # What no copy of a game takes along. A .user file can change what is built, the tests too, and git does not show it to anybody.
 LEFT_OUT = shutil.ignore_patterns(".godot", ".git", "bin", "obj", ".studio", ".worktrees", "__pycache__", "*.user")
 STOPS = [getattr(signal, name) for name in ("SIGTERM", "SIGHUP", "SIGBREAK") if hasattr(signal, name)]  # and Ctrl+C is SIGINT
@@ -1255,7 +1257,8 @@ def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
     """Play a copy of the game for so many ticks with nobody at the keys, and save what its window shows then. On Windows and
     on a Mac the window opens for a moment. Returns a Problem when something was wrong meanwhile, or None. The picture is
     saved all the same: it may show what was wrong. When the drawing crashes without a graphics card, it is tried once more."""
-    game, godot, file = _game(game_dir), _godot(), Path(file).resolve()
+    game, godot = _game(game_dir), _godot()
+    file = Path(file or game / LOOK).resolve()
     if file.suffix != ".png":
         raise Problem(f"{file.name} does not end in .png, and nothing else is written")
     its = game if file.is_relative_to(game) else factory_common.find_game_root(file)  # it may be another copy of the game
@@ -1317,7 +1320,7 @@ def main(argv=None):
         if name == "edit":
             p.add_argument("script", help=f"a .gd file in the game's {EDITS}/")
         if name == "picture":
-            p.add_argument("file", help="the .png file to write")
+            p.add_argument("file", nargs="?", help=f"the .png file to write (default: the game's own, {LOOK})")
             p.add_argument("--ticks", type=int, default=60, help="how long the game plays before that; 60 are a second (default 60)")
         if name in ("play", "picture"):
             p.add_argument("--tuning", help="a file with the values of one variant of an experiment")

@@ -1350,6 +1350,12 @@ class PictureTests(TempFolder):
         self.assertEqual(self.cmd[:3], ["a", "screen", self.engine])
         self.assertEqual((self.file.read_bytes(), self.said), (b"picture at 90", [f"Saved: {self.file.resolve()}"]))
 
+    def test_without_a_file_it_becomes_the_picture_that_the_dashboard_shows(self):
+        its = self.game / ".studio" / "look.png"
+        with mock.patch.object(self, "file", None):
+            self.assertIsNone(self.picture())
+        self.assertEqual((its.read_bytes(), self.said), (b"picture at 60", [f"Saved: {its.resolve()}"]))
+
     def test_it_is_saved_also_when_the_game_printed_an_error(self):
         self.assertEqual(self.picture(ended=ran(err="ERROR: x\n   at: y\n")), "the game printed errors: ERROR: x")
         self.assertEqual(self.problem.said, "ERROR: x\n   at: y")
@@ -1602,6 +1608,7 @@ class CommandTests(TempFolder):
         self.assertEqual(self.main("play", "g", play=lambda *args: godot_run.Problem("the game exited 1", "ERROR: x\n   at: y")), (1, "", "ERROR: x\n   at: y\nPROBLEM: the game exited 1\n"))
         self.assertEqual(self.main("boot", "g", boot=lambda game: "15/15"), (0, "The boot test: 15/15 passed\n", ""))
         self.assertEqual(self.main("picture", "g", "a.png", picture=lambda *args: godot_run.Problem(repr(args))), (1, "", "PROBLEM: ('g', 'a.png', 60, None, None)\n"))
+        self.assertEqual(self.main("picture", "g", "--ticks", "9", picture=lambda *args: godot_run.Problem(repr(args))), (1, "", "PROBLEM: ('g', None, 9, None, None)\n"))
 
     def test_the_problem_is_the_last_line_behind_what_godot_said(self):
         def edit(*args):
