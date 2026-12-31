@@ -1005,6 +1005,8 @@ class BellTests(RunBase):
         self.a_wish()
         self.assertEqual(sorted(later().values()), [False, True])
         self.assertTrue(later()["build demo T-0002 T-0003"])
+        self.run_is(helpers=1, left=["build demo T-0002 T-0003"], state="asking", until="2099-01-01T00:00:00.000000Z", was="resting")
+        self.assertTrue(later()["build demo T-0002 T-0003"], "a question that gets its no by itself does not make them begin now")
         self.run_is(helpers=1, left=["build demo T-0002 T-0003"], state="ended")
         self.assertNotIn(True, later().values())
         self.run_is(helpers=1, left=["build demo T-0002 T-0003"])

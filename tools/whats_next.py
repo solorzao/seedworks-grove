@@ -127,8 +127,9 @@ def _left(run):
 
 def _put_off(view, now):
     """Mark what the run has left lying on purpose, so that the page does not say that it is about to begin."""
-    run = running.read()
-    if (view.get("run") or running.status())["state"] in (running.WORKING, running.RESTING) and any(not a["quiet"] for a in view.get("working", [])):
+    run, stands = running.read(), view.get("run") or running.status()
+    goes_on = stands["state"] in (running.WORKING, running.RESTING) or stands["state"] == running.ASKING and stands["until"]  # that question answers itself soon
+    if goes_on and any(not a["quiet"] for a in view.get("working", [])):
         new = [i["key"] for i in new_among(now, _left(run))]
         for i in now:
             if i["key"] not in new:
