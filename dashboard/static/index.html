@@ -1756,7 +1756,7 @@ section("playing", () => {
       { where: () => byId("playing"), done: () => { howBox.sent(); putBy(); byId("live").textContent = "It is sent."; } }));
   }
   const h = heading("playing", { asked: "Play the game", starting: "The game opens", open: "The game is open", failed: "The game could not be played" }[p.state] || "How was it?");
-  return [h, el("p", "", { asked: [name, "."], starting: [name, version, ". It is made ready first, and that can take a minute."], open: [name, version, ". Play as long as you like. When you close its window, you can say here how it was."], failed: [name, version, ".", p.runs ? " Tell the studio that it could not be played." : ""] }[p.state]
+  return [h, el("p", "", { asked: [name, "."], starting: [name, version, ". It is made ready first, and that can take a minute. Then its window opens by itself."], open: [name, version, ". Click into its window, and play as long as you like. If you do not see it, look behind this one. When you close it, you can say here how it was."], failed: [name, version, ".", p.runs ? " Tell the studio that it could not be played." : ""] }[p.state]
       || ["You played ", name, version, dateOf(p.until) ? " until " + clock(dateOf(p.until)) : "", "."]),
     problemWords(p.said || [], p.state === "failed"),
     p.bundles ? el("p", "", "You marked " + plural(p.bundles, "moment") + " with F9. " + (p.runs ? "The studio looks at " + (p.bundles === 1 ? "it." : "them.") : (p.bundles === 1 ? "It is" : "They are") + " kept with the game.")) : null,

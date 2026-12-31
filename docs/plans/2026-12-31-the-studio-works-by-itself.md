@@ -149,7 +149,8 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 | `GET /api/picture?project=<slug>` | | `<game>/.studio/look.png` |
 
 `playing`: `null`, or `{"project", "variant", "state": "starting"|"open"|"closed"|"failed", "since", "until", "said": [lines that begin with PROBLEM], "bundles": n}`. One window at a time. It stays after the window
-closed, until another one opens, so that the page can ask how it was. `--open` opens the page in the browser. A dashboard
+closed, until another one opens, so that the page can ask how it was. The window lives on when the server ends, also when Claude Code ends it with everything below it; the next server knows nothing of it.
+`--open` opens the page in the browser. A dashboard
 of this studio from before an update stays where it is, and the new one runs on the next free port. When one of the same age runs already, a second one waits and takes its place when it ends,
 but not when the studio was updated meanwhile.
 

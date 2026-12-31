@@ -390,6 +390,7 @@ class TestPlaying(PageCase):
           if (b) { howBox.area.value = "Good, but slow"; b.on.click({ detail: 0 }); } return [words, sent.splice(0), drawn('playing') === null];"""
         opened, closed, failed = self.ask([self.studio(dict(state="working"), playing=p) for p in (self.playing(), shut, self.playing(state="failed", since="b", said=["PROBLEM: no Godot"]))], code)
         self.assertIn("The game is open", opened[0])
+        self.assertIn("Click into its window", opened[0])  # on Windows it is seen, and the keys still go to this page
         self.assertEqual(opened[1:], [[], False])
         self.assertIn("How was it?", closed[0])
         self.assertIn("a sound is missing", closed[0])
