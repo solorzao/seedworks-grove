@@ -33,7 +33,7 @@ Read first what the person has written: `docs/concept.md`, `docs/design.md`, `do
 ### What each picture is
 - A picture of the running game, as if somebody had pressed the shutter in its most typical second: the thing one does again and again is just happening, and one sees at a glance what one steers, what one wants and what is in the way. Not a title page, not a poster, no frame, no explanation.
 - What the player has to read stands in it as it will in the game, and nothing else: a few words or numbers, large.
-- The same moment with the same things in all three. They differ in how it looks: colours, light, shapes, mood. So much that one tells them apart from across the room, and each one is a look that somebody might love. One of the three stays close to the person's own words, one is what you would do, and one is what they did not think of.
+- The same moment with the same things in all three, and seen from the same side: whether one looks from above or from the side is part of how the game is played, and the plan is written for all three. They differ in how it looks: colours, light, shapes, mood. So much that one tells them apart from across the room, and each one is a look that somebody might love. One of the three stays close to the person's own words, one is what you would do, and one is what they did not think of.
 - Each has a name of two or three everyday words ("Paper cut-outs", "Warm evening").
 
 ### What the game can do

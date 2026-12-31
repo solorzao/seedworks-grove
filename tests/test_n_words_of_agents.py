@@ -1252,10 +1252,13 @@ class RunTests(Words):
         self.assertIn("You never write or rewrite them, not even a draft", designer, "the pictures change nothing about that")
         self.assertIn("## Three pictures of how the game may look", designer)
         self.assertIn("`python tools/drafts.py show <game> a b c`", designer)
+        self.assertIn("seen from the same side", designer, "one plan has to hold for all three")
         self.assertEqual([c["id"] for c in self.look["fields"][0]["choices"]], ["a", "b", "c", "none"])
         self.assertIn("goes by the picture that you suggest", self.item("drafts"))
         self.assertIn("as `drafts` has it", self.item("start"))
-        for piece in ("The first ticket that puts something on the screen gives it that look at once", "what the picture shows that the game does not have"):
+        self.assertIn("the id `later`", self.item("request"), "whats_next.py knows this choice by its id alone")
+        for piece in ("The first ticket that puts something on the screen gives it that look at once", "what the picture shows that the game does not have",
+                      "When there is none at all, go by the words under Look"):
             self.assertIn(piece, TEXTS["tech-lead"])
         self.assertIn('"Three pictures of the look" in the `walk-the-map` skill', TEXTS["/new-game"])
 
