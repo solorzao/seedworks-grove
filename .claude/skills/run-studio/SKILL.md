@@ -99,4 +99,4 @@ What they type does not begin with `<`. Answer them, do what they say, then go o
 - The same thing fails twice: a question with what was wanted, what you tried and what you suggest, about that item. Go on with something else. What a guard or Claude Code refuses stays refused: no way around it and no second try. After a few refusals Claude Code asks in this window, and the run stands still.
 - A program is missing, such as Godot: a question about every item that needs it (`python tools/setup_computer.py` says how to get it).
 - They hold the studio on the page: `whats_next.py` names only `save`. Begin nothing, and end the turn.
-- A window that was closed or a computer that sleeps stops the run. `/run-studio` begins again, and nothing that was committed is lost.
+- At the usage limit, or after another error of Claude Code's, a hook wakes the run again and again, an hour apart at most, as long as the window is open. A window that was closed or a computer that sleeps stops it; `/run-studio` begins again, and nothing that was committed is lost.

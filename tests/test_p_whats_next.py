@@ -5,6 +5,8 @@ The list is worked out from a pretend studio with one game, and the bell runs wi
 import json
 import os
 import shutil
+import subprocess
+import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
@@ -636,18 +638,26 @@ class BellTests(RunBase):
         self.settle("demo plan")
         os.environ["CLAUDE_CODE_SESSION_ID"] = ME
 
-    def test_a_conversation_that_failed_is_woken_after_ten_minutes(self):
-        self.run_is(state="failed", at=ago(minutes=9))
-        self.assertEqual(self.bell(minutes=1)[1], 60)
-        self.run_is(at=ago(minutes=10, seconds=1))
-        said, after = self.bell()
-        self.assertEqual((said.splitlines()[0], after), ("Your last turn ended with an error. Go on.", 0))
-
-    def test_at_the_usage_limit_it_waits_as_long_as_it_may(self):
-        """Woken before the limit is over the conversation fails again, and no bell is left that would wake it."""
-        self.run_is(state="failed", at=ago(hours=1), why="You've hit your session limit \u00b7 resets 3am (UTC)")
+    def test_after_an_error_it_stays_silent(self):
+        """hooks/keep_going.py wakes the conversation then. The bell rings once, and it would be gone when the next turn fails too."""
+        self.a_wish()
+        self.run_is(state="failed", at=ago(hours=9))
         said, after = self.bell(minutes=30)
         self.assertEqual((said.splitlines()[0], after), ("The bell has waited as long as it may.", 1800))
+
+    def test_it_ends_when_claude_code_was_killed(self):
+        """Else it would say for ever that the studio rests, and no other conversation could begin."""
+        with subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE) as claude, \
+                mock.patch.dict(os.environ, CLAUDE_PID=str(claude.pid)):
+            def kill():
+                claude.kill()
+                claude.wait()
+            self.at[20] = kill
+            said, after = self.bell()
+            self.assertTrue(20 <= after <= 24 and "is gone" in said, (after, said))
+            signs = running.read()["bell"]
+            self.bell()
+            self.assertEqual(running.read()["bell"], signs)
 
     def test_a_clock_that_was_set_back_does_not_silence_it(self):
         self.a_wish()
@@ -662,9 +672,6 @@ class BellTests(RunBase):
         self.a_wish()
         on_the_page(running.pause)
         self.assertEqual(self.bell(minutes=1)[1], 60)
-        self.run_is(state="failed", at=ago(hours=1))
-        self.assertEqual(self.bell(minutes=1)[1], 60)
-        self.run_is(state="resting")
         with mock.patch.object(studio_view, "_committed", return_value=set()):
             self.gate("concept", "approve")
             self.assertEqual(self.bell()[1], 0)

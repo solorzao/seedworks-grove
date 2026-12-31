@@ -14,8 +14,10 @@ from unittest import mock
 
 from studio_case import REPO, Base
 
+sys.path.insert(0, str(REPO / "hooks"))
 import factory_common as fc
 import game_map
+import keep_going  # noqa: E402
 import map_schema
 import question
 import running
@@ -131,6 +133,8 @@ class RunTests(Case):
         self.begin()
         running.note(state=running.RESTING, at=at(-running.SIGN - 5))
         self.begin(OTHER)
+        running.note(state=running.FAILED, at=at(-running.SIGN - 5))
+        self.begin()
 
     def test_typed_once_more_it_keeps_the_bell_that_waits(self):
         self.begin()
@@ -418,14 +422,70 @@ class KeepGoingTests(Case):
         self.assertIsNone(self.keep("Stop", agent_id="a1", background_tasks=[]))
         self.assertEqual(running.status()["state"], "working")
 
+    def fail(self, sleep=None, **more):
+        """A turn ends with an error. What wakes the conversation, and after how many seconds of a clock of its own."""
+        clock, call = [0], json.dumps(dict({"hook_event_name": "StopFailure", "session_id": RUN}, **more)).encode()
+
+        def slept(seconds):
+            clock[0] += seconds
+            if sleep:
+                sleep(clock[0])
+        real = running.age
+        with mock.patch.object(sys, "stdin", mock.Mock(buffer=io.BytesIO(call))), mock.patch.object(running, "age", lambda ts: real(ts) + clock[0]), \
+                mock.patch.object(keep_going, "time", mock.Mock(sleep=slept)):
+            return keep_going.main(), clock[0]
+
     def test_an_error_and_the_end_are_noted(self):
         self.begin()
-        self.keep("StopFailure", error="rate_limit", last_assistant_message="You've hit your limit\nresets 3pm")
+        self.fail(error="rate_limit", last_assistant_message="You've hit your limit\nresets 3pm")
         self.assertEqual([running.status()[k] for k in ("state", "why")], ["failed", "You've hit your limit resets 3pm"])
-        self.keep("StopFailure", error="server_error")
+        self.fail(error="server_error")
         self.assertEqual(running.status()["why"], "server_error")
         self.keep("SessionEnd", reason="other")
         self.assertEqual((running.status()["state"], running.alone()), ("ended", True))
+
+    def test_after_every_error_it_is_woken_and_later_each_time(self):
+        """One bell was all there was. When the woken turn failed too, as at the usage limit, the studio stood still for the night."""
+        self.begin()
+        waited, ago = [], 0
+        for _ in range(6):
+            said, after = self.fail(error="rate_limit")
+            self.assertIn("Go on", said)
+            waited.append(after // 60)
+            ago += after
+            self.say("<task-notification>")
+            running.note(failing=at(-ago))  # the clock of this test stood still meanwhile
+        self.assertEqual(waited, [10, 10, 20, 40, 60, 60])
+        running.note(at=at(-3600))  # this turn has worked for an hour
+        self.assertEqual(self.fail()[1], 600)
+        self.keep("Stop", background_tasks=[BELL])
+        self.assertEqual(running.read()["failing"], "")
+
+    def test_it_is_not_woken_when_it_goes_on_or_has_ended_or_is_held(self):
+        for change in (lambda: self.say("Go on"), lambda: running.note(at=at(1)), running.end, lambda: running.note(session=OTHER)):
+            self.begin()
+            self.assertEqual(self.fail(lambda clock: change() if clock == 20 else None), (None, 20))
+            self.file.unlink()
+        self.begin()
+        running.pause()
+        said, after = self.fail(lambda clock: running.go_on() if clock == 5000 else None)
+        self.assertTrue(said and after == 5000, after)
+
+    def test_nobody_waits_for_a_claude_code_that_was_killed(self):
+        self.begin()
+        with subprocess.Popen([sys.executable, "-c", ""]) as claude:
+            claude.wait()
+            with mock.patch.dict(os.environ, CLAUDE_PID=str(claude.pid)):
+                self.assertEqual(self.fail(), (None, 0))
+
+    def test_the_program_that_waits_ends_with_2_for_that_wakes_claude_code(self):
+        self.begin()
+        call = {"hook_event_name": "StopFailure", "session_id": RUN, "error": "rate_limit"}
+        short = "import runpy, sys, time; time.sleep = lambda s: None; sys.path.insert(0, %r); import running; running.age = lambda ts: 9999; " \
+                "sys.argv = [%r]; runpy.run_path(sys.argv[0], run_name='__main__')" % (str(REPO / "tools"), str(REPO / "hooks" / "keep_going.py"))
+        r = subprocess.run([sys.executable, "-c", short], input=json.dumps(call), env=self.env, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (2, ""))
+        self.assertIn("Go on", r.stderr)
 
     def test_a_question_in_the_window_is_shown_once_nobody_has_answered(self):
         self.begin()

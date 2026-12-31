@@ -67,7 +67,8 @@ hooks/                       started by Claude Code at every tool call (.claude/
   shell_guard.py             before a shell command: the same rules for the files it would write, what only the
                              person records, and who may do what with git (C3, C5, C12, C16, C19, C24, C25, C27, C28)
   keep_going.py              when the conversation that runs the studio ends a turn: sends it back until a bell is set that wakes it,
-                             and notes how the run stands; keeps it from asking in its own window
+                             and notes how the run stands; wakes it again after an error, such as the usage limit;
+                             keeps it from asking in its own window
   shell_words.py             reads a shell command for it: which files it writes, which tools it starts
   budget_guard.py            before both: the limit of tool calls for a ticket (C14)
   emit_event.py              after every call, and when an agent starts or ends: a line in the trace (C16)
@@ -369,6 +370,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `STUDIO_TRACE` | tests, and the pretend studio | the file of the trace |
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
 | `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19). `dashboard/server.py` forgets them at its start, and the first three above with them: a click is the person's |
+| `CLAUDE_PID` | Claude Code | its process: what waits in the background for a conversation ends when that is gone |
 | `CLAUDE_CODE_REMOTE` | Claude Code | `true` in the cloud: there is no screen, and what is not pushed is lost |
 | `AI_AGENT` | Claude Code | its version, which `tools/setup_computer.py` looks at |
 | what other makers' agents set | those agents | `OTHER_AGENTS` in `tools/factory_common.py`: the guards do not run for them, so the tools refuse them what they refuse a session without guards |

@@ -166,7 +166,10 @@ class HookSettingsTests(unittest.TestCase):
     def test_the_record_never_stops_anything(self):
         for event in SETTINGS["hooks"]:
             for _, hook in hooks_of(event):
-                if event != "PreToolUse" or file_of(hook) == KEEPS:
+                if event == "StopFailure":  # it waits in the background, and wakes the conversation with a 2 of its own. At most for a week
+                    self.assertEqual(hook, {"type": "command", "command": 'cd "${CLAUDE_PROJECT_DIR}"; python hooks/keep_going.py',
+                                            "timeout": 604800, "asyncRewake": True})
+                elif event != "PreToolUse" or file_of(hook) == KEEPS:
                     with self.subTest(event=event):
                         self.assertEqual(set(hook), {"type", "command", "timeout"})
                         self.assertTrue(hook["command"].endswith("; exit 0"))

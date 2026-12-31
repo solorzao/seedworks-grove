@@ -21,7 +21,9 @@ each answer or decision of the person's about it, and after each thing that is n
 
 The bell is a program in the background of the conversation that runs the studio (tools/running.py). It ends when that conversation
 rests and there is something to go on with, and Claude Code wakes a conversation when such a program ends. For the same
-things it rings later each time (LATER), and after running.MOST_RINGS times not again until they change. It reads whatever
+things it rings later each time (LATER), and after running.MOST_RINGS times not again until they change. A conversation whose turn
+ended with an error is woken by hooks/keep_going.py. The bell ends by itself when Claude Code is gone. Where nobody sits at
+the computer, Claude Code ends a program in the background after two hours, and wakes the conversation then as well. It reads whatever
 the list is made of, and writes only its sign and what it rang for down, with what is known about the run (tools/running.py).
 
 Python stdlib only.
@@ -29,7 +31,6 @@ Python stdlib only.
 import argparse
 import json
 import os
-import re
 import sys
 import time
 from pathlib import Path
@@ -51,8 +52,6 @@ STRAY = "file name must look like"  # such a file is no record, so nothing hangs
 
 LOOK, SIGN, AGAIN = 2, 10, 60    # seconds: between two looks at the files, two signs of the bell, two lists when no file changed
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...
-FAILED_FOR = 600                 # seconds after which a conversation that ended with an error is woken
-LIMIT = re.compile(r"limit.*\breset", re.I | re.S)  # "You've hit your limit, resets 3am": woken before that, it fails again, and then no bell is left
 BELL = "python tools/whats_next.py --bell"
 SET_IT = "%s   (in the background: run_in_background, timeout 7200000)" % BELL
 
@@ -443,11 +442,13 @@ def _rings(me, run, found):
 
 def bell(minutes, sleep=time.sleep, clock=time.monotonic):
     """Wait until the conversation has something to go on with. Returns what it is to read then."""
-    me, pid = _me(), os.getpid()
+    me, pid, there = _me(), os.getpid(), running.window()
     if not me or not running.mine(who=me):
         return "This conversation does not run the studio, so it needs no bell."
     began, signed, looked, before, found, unread = clock(), None, None, None, None, 0
     while True:
+        if not there():
+            return "The window of Claude Code that this bell was for is gone. Should somebody read this all the same, set the next one: " + SET_IT
         run = running.read()
         unread = 0 if run else unread + 1
         if unread >= 5 or run and not running.mine(run, me):
@@ -460,10 +461,7 @@ def bell(minutes, sleep=time.sleep, clock=time.monotonic):
             if run and (signed is None or clock() - signed >= SIGN or not waits):
                 running.note(only=me, bell={"at": fc._now(), "pid": pid})
                 signed = clock()
-            if run.get("state") == running.FAILED and not running.paused() and not LIMIT.search(str(run.get("why"))) \
-                    and not 0 <= running.age(run.get("at")) < FAILED_FOR:
-                why = "Your last turn ended with an error. Go on."
-            elif run.get("state") == running.RESTING:
+            if run.get("state") == running.RESTING:
                 marks = _marks(run)
                 if marks != before or clock() - looked >= AGAIN:
                     before, looked, found = marks, clock(), None
