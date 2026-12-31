@@ -25,7 +25,7 @@ An item is over when its work is committed, when agents are at work on it, or wh
 **save**: a click has decided something, and no commit holds it. `git status --short` shows what changed. Commit it: `git add log/events.jsonl <the files it is about>`, then `git commit -m "What the person decided on the dashboard"`.
 
 **answered**: `python tools/question.py show <Q-id>` gives the answer and what to do with it. In this order:
-1. Fields that belong into the person's pages: `python tools/question.py write <Q-id>`. Never write there by hand, a hook stops it.
+1. Fields that belong into the person's pages: `python tools/question.py write <Q-id>`. Never by hand: a hook stops it.
 2. Marks on the map and what is given up, only what the answer names: `python tools/game_map.py mark --project-dir <game> <part> needed --answer <Q-id>`, and so with `not-needed` and its `--reason`, `later`, `done` and `reopen`; `python tools/request.py reject --project-dir <game> R-0001 --answer <Q-id>`; `python tools/experiment.py abandon --project-dir <game> E-0001 --reason ' <their words>' --answer <Q-id>`; a ticket as `blocked` says.
 3. The rest of what it says to do, as far as it writes the answer down. The work that follows is an item of its own.
 4. What is still unclear, or missing: a new question with only that. What they say beyond the question is lost unless you put it somewhere now: how something shall look, sound or play into the request of that part, or onto their page by a question with `into`; the rest as `wish` says.
@@ -53,7 +53,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **sort**: the `tech-lead` agent goes through all of them, moves them to `ready`, and you commit ("What you commit"). When the spec has to change for one: a question that shows the old and the new sentence, about that ticket. It is written in after the yes.
 
-**blocked**: `git log -1 --grep "^<slug>: T-0001 is blocked"` says what is in the way. When it is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as one choice. After the answer: "A ticket in `blocked` goes on" in `/build`, or `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up --answer <Q-id>`. Then its copy goes, as `/build` says, and never with `--force`: for that Claude Code asks in this window, and the run stands still. After "not now" only close the question: the list is quiet about the ticket until something is new.
+**blocked**: `git log -1 --grep "^<slug>: T-0001 is blocked"` says what is in the way. When it is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as one choice. After the answer: "A ticket in `blocked` goes on" in `/build`, or `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up --answer <Q-id>`. Then its copy goes, as `/build` says, and never with `--force`: before that Claude Code asks in this window. After "not now" only close the question: the list is quiet about the ticket until something is new.
 
 **request**: the `refine-request` skill, on from where the draft stands. Its interview is one question, and only what their words, their pages and the facts leave open. When `python tools/request.py check --project-dir <game> R-0001` says that it is ready, commit the draft: the page shows it and takes the yes. When it cannot be done as they want it: a question about it, with giving it up as one choice.
 
@@ -63,7 +63,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **plan**: when there is none yet, the `tech-lead` agent writes `docs/spec.md` and the first tickets out of the person's pages and leaves the tickets in `backlog`. Commit them with the lines of step 8 in `/gate`. Then the question with `show`, about `<slug> plan` and every ticket, as the second example has it: only the choice `yes` of its field `plan` lets the studio build. After a yes close it, and `sort` comes by itself. After a `change` the `tech-lead` agent changes the plan, you commit and close, and `plan` comes back: ask anew, with what is new in the text.
 
-**sent-back**: their note is in `python tools/studio_events.py state`. Make of every point what `wish` says, a draft each; they say yes to each on the page. Open all of them before you write one out: with the first one this item is off the list. A question here, also when there is no note, is about `<slug> <gate>`.
+**sent-back**: their note is in `python tools/studio_events.py state`. Make of every point what `wish` says, a draft each, for their yes on the page. Open all of them before you write one out: with the first one this item is off the list. A question here, also when there is no note, is about `<slug> <gate>`.
 
 **parts**: a question with a field for each undecided part of this stage: needed, or decide later, and your suggestion, as "Asking which parts the game needs" in the `walk-the-map` skill has it. Not needed takes a reason of theirs. About `<slug> <gate>` and each part.
 
