@@ -73,7 +73,7 @@ class Model:
     or a function that gives such a list, and takes as long as it wants."""
 
     def __init__(self):
-        self.asked, self.steps, self.lock = [], {}, threading.Condition()
+        self.asked, self.others, self.steps, self.lock = [], [], {}, threading.Lock()  # others: what is no turn. The tests count the turns
         model = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -114,16 +114,6 @@ class Model:
         with self.lock:
             self.steps.setdefault(word, []).extend(steps)
 
-    def wait(self, which, limit, since=0):
-        """The first request, counted from `since`, that `which` is true for, or None when there is none within the limit."""
-        ends = time.monotonic() + limit
-        with self.lock:
-            while True:
-                found = next((one for one in self.asked[since:] if which(one)), None)
-                if found or time.monotonic() >= ends:
-                    return found
-                self.lock.wait(min(1, max(0.01, ends - time.monotonic())))
-
     def reply(self, handler, body):
         asked = Asked(handler.command + " " + handler.path, body)
         messages = handler.command == "POST" and handler.path.split("?")[0].endswith("/v1/messages")
@@ -135,9 +125,8 @@ class Model:
                 asked.answer = self.steps[word].pop(0) if word and self.steps[word] else [say("Done.")]
             else:
                 asked.answer = [say("ok")]
-            self.asked.append(asked)
+            (self.asked if messages and asked.tools else self.others).append(asked)
             number = len(self.asked)
-            self.lock.notify_all()
         if not messages:
             counts = "count_tokens" in handler.path
             said = {"input_tokens": 100} if counts else {"type": "error", "error": {"type": "not_found_error", "message": "not here"}}
@@ -176,7 +165,7 @@ class Model:
     def story(self):
         """What came, for a test that is red."""
         with self.lock:
-            asked = list(self.asked)
+            asked = sorted(self.asked + self.others, key=lambda one: one.at)
         lines = []
         for i, one in enumerate(asked, 1):
             at = time.strftime("%H:%M:%S", time.gmtime(one.at))

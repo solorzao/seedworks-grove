@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -294,6 +295,15 @@ class ItselfTests(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             Stopped().run(unittest.TestResult())
         self.assertEqual(ended, ["Claude Code"])
+
+    def test_a_request_that_is_no_turn_is_told_but_not_counted(self):
+        model = pretended_model.Model()
+        self.addCleanup(model.close)
+        with self.assertRaises(urllib.error.HTTPError) as no:
+            urllib.request.build_opener(urllib.request.ProxyHandler({})).open(model.url + "/news", timeout=30)
+        no.exception.close()
+        self.assertEqual(model.asked, [])
+        self.assertIn("GET /news", model.story())
 
     def test_a_claude_code_that_ends_at_once_is_told_with_what_it_printed(self):
         with tempfile.TemporaryDirectory(prefix="studio-test-") as tmp:
