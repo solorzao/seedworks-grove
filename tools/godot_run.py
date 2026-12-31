@@ -108,7 +108,8 @@ EDITS = "Assets/Editor"  # where the scripts of `edit` lie
 EDIT_LIMIT = 60  # seconds for such a script, which takes about 1
 ERROR_LIMIT = 5  # seconds it still has after its first error: that ends the function it is in, so quit() may never come
 TURN_LIMIT = 60  # seconds to wait for another setup, edit or sync of the same game
-PICTURE_LIMIT = 120  # seconds for a picture, which takes about 5
+PICTURE_LIMIT = 120  # seconds for a picture, which takes about 5, and one more for every
+SLOWEST = 20  # ticks: so few come in a second when each is drawn without a graphics card on a busy computer
 AFRESH = {"MESA_SHADER_CACHE_DISABLE": "true"}  # Mesa draws without what it kept, which may be for another processor (docs/engine-seams.md)
 SHORT = 3  # seconds: nobody has played a game whose window was open for less
 GODOT_NAMES = ("project.godot", "export_presets.cfg", "override.cfg")  # with GODOT_ENDINGS: what only Godot writes (C24).
@@ -142,6 +143,7 @@ _NOT_FETCHED = re.compile(r"Could not resolve SDK|\bNU1(?:101|301)\b")  # .NET c
 # What the shell of xvfb-run says of a crash. Its exit code alone is not enough: it is 5 when it could not tidy up after itself.
 _CRASH = re.compile(r"^(?:Illegal instruction|Aborted|Segmentation fault)\b", re.M)
 _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
+_CAME_TO = re.compile(r"^@ tick (\d+)\n", re.M)  # godot_picture.gd says it once a second
 _TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one of its tests
 
 
@@ -1165,6 +1167,14 @@ def _screen():
     raise Problem("there is no screen here, and without one Godot draws nothing. xvfb-run makes one (on Debian and Ubuntu in the package xvfb)")
 
 
+def _too_long(ran, ticks):
+    """What to say of a picture that did not come in time: how far the game was, and what would fit."""
+    came = max(map(int, _CAME_TO.findall(ran.out)), default=0)
+    fits = came * 3 // 4 // 10 * 10
+    return (f"it had come to tick {came} of {ticks}. "
+            + (f"Ask for fewer ticks: --ticks {fits} would fit" if fits else "So fewer ticks would not help: it hangs, or this computer is very busy"))
+
+
 def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
     """Play a copy of the game for so many ticks with nobody at the keys, and save what its window shows then. On Windows and
     on a Mac the window opens for a moment. Returns a Problem when something was wrong meanwhile, or None. The picture is
@@ -1180,15 +1190,15 @@ def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
     _its_own_copy(file.parent)
     if ticks < 1:
         raise Problem("--ticks must be at least 1")
-    values, screen = _Values(tuning, variant, report), _screen()
+    values, screen, limit = _Values(tuning, variant, report), _screen(), PICTURE_LIMIT + ticks // SLOWEST
     with _Work() as work:
         _must(prepare(godot, game, work / "game"))
-        cmd = [*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy",
+        cmd = [*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
                "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={ticks}", *values.given]
-        ran = run(cmd, work / "game", PICTURE_LIMIT, values.listen)
+        ran = run(cmd, work / "game", limit, values.listen)
         # Mesa calls the processor llvmpipe when it draws in place of a graphics card
         if "llvmpipe" in ran.out and (_crashed(ran.code) or ran.code and _CRASH.search(ran.out + "\n" + ran.err)):
-            ran = run(cmd, work / "game", PICTURE_LIMIT, values.listen, also=AFRESH)
+            ran = run(cmd, work / "game", limit, values.listen, also=AFRESH)
             if ran.code == 0:
                 report("This computer draws without a graphics card, and that crashed at first. A second try went well, and the game looks the same.")
         there = (work / "picture.png").is_file()
@@ -1197,7 +1207,10 @@ def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
             shutil.copyfile(work / "picture.png", file)
             report(f"Saved: {file}")
     _another_way(ran, report)
+    late = _too_long(ran, ticks) if ran.code is None else None
+    ran.out = _CAME_TO.sub("", ran.out)
     problem = values.verdict(ran) or (None if there else "the game ended before the picture was taken")
+    problem = f"{problem}; {late}" if late else problem
     return Problem(problem, _said(ran)) if problem else None
 
 
