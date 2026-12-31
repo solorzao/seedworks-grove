@@ -19,7 +19,7 @@ parts that nobody has decided about only once in a stage: else the same question
 The bell is a program in the background of the conversation that runs the studio (tools/running.py). It ends when that conversation
 rests and there is something to go on with, and Claude Code wakes a conversation when such a program ends. For the same
 things it rings later each time (LATER), and after running.MOST_RINGS times not again until they change. It reads whatever
-the list is made of, and writes only its sign and what it rang for into .studio/run.json.
+the list is made of, and writes only its sign and what it rang for down, with what is known about the run (tools/running.py).
 
 Python stdlib only.
 """
@@ -43,6 +43,7 @@ import wish  # noqa: E402
 KINDS = ("save", "answered", "wish", "bug", "carry-on", "pick", "try", "build", "sort", "blocked", "request", "experiment", "concept", "plan",
          "sent-back", "parts", "start", "finished", "play", "gate")  # in this order they are done
 BEGUN = ("building", "review", "qa")
+NEW_IN_GAME = ("ticket." + "done", "experiment.applied")  # of the page's news (tools/studio_view.py), what can be seen in the game
 UNSETTLED = (map_schema.NOT_STARTED, map_schema.IN_PROGRESS, map_schema.WORK_FINISHED)
 STRAY = "file name must look like"  # such a file is no record, so nothing hangs on it
 
@@ -203,7 +204,7 @@ def _of_game(view, slug, title, state, folder):
                 "The skill refine-request with %s %s" % (place, r["id"]))
 
     # ---- what the person plays
-    fresh = max((n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] in ("ticket.done", "experiment.applied")), default="")
+    fresh = max((n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] in NEW_IN_GAME), default="")
 
     def new_since(i):
         """Is there something new in the game since the person has answered about this?"""

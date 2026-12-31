@@ -1181,6 +1181,7 @@ class OtherToolsBrokenTests(MalformedBase):
     ASKED = {"protect_tests.py": (("PreToolUse", "Edit", {"file_path": "tests/x.py"}), (2, "BLOCKED [C5] ")),
              "shell_guard.py": (("PreToolUse", "Bash", {"command": "echo x > tests/x.py"}), (2, "BLOCKED [C5] ")),
              "session_facts.py": (("SessionStart", "", {}), (0, "")),
+             "keep_going.py": (("Stop", "", {}), (0, "")),
              "emit_event.py": (("PostToolUse", "Edit", {"file_path": "x.cs"}), (0, "")),
              "budget_guard.py": (("PreToolUse", "Edit", {"file_path": "x.cs"}), (2, "BLOCKED [C14]"))}  # after the call above, with a cap of 1
 

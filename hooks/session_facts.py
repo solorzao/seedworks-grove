@@ -74,7 +74,7 @@ def decided():
     import studio_view
     new = studio_view.not_committed(factory_common.log_files()[0])
     if new:
-        yield "The person has decided this, on the dashboard or in a conversation, and no commit holds it yet:"
+        yield "The person has decided or said this, on the dashboard or in a conversation, and no commit holds it yet:"
         room, lines = ROOM, []
         for left, (when, game, _, what) in reversed(list(enumerate(new[-SHOWN:]))):  # the newest first; left: so many are to come
             most = room - SHORT * left

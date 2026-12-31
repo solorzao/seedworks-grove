@@ -401,7 +401,7 @@ def written_all_the_time(place):
     now = wt.changes(place.top)
     decided = studio_view.not_committed(fc.log_files()[0]) if log in now else []
     if decided:
-        raise Stop("the person has decided this, and no commit holds it yet:\n%s\nCommit %s together with exactly the files that were decided "
+        raise Stop("the person has decided or said this, and no commit holds it yet:\n%s\nCommit %s together with exactly the files that were decided "
                    "on (`git status --short` shows them), and run this again." % (
                        some("%s: %s" % (game, what) for _, game, _, what in decided), log))
     return [path for path in now if path == log or _TICKET.fullmatch(path)

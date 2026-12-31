@@ -42,7 +42,7 @@ studio.json                  the versions of the studio and of Godot, the budget
     new-game/
     playtest/
     request/
-    run-studio/              works by itself, and asks the person on the dashboard (C19)
+    run-studio/              works by itself, and asks the person on the dashboard (C19); examples.md holds three whole questions
     verify-template/
     refine-request/          turns a wish in plain words into a request record (C25)
     run-experiment/          takes a question about the game's numbers to a decided experiment (C27)
