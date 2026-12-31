@@ -15,6 +15,7 @@ An item: {"key", "kind", "project", "title", "ids", "text", "how"}
 What a question on the dashboard is about (tools/question.py, `about`) is not named until that question is closed. A part whose
 work is finished and a ticket to be played are not named again after the person's answer until something new is in the game, and the
 parts that nobody has decided about only once in a stage: else the same question would come back the moment it is answered.
+The yes to the plan of a game is the choice "yes" of the field "plan" in the last answer about "<game> plan", and nothing else.
 
 The bell is a program in the background of the conversation that runs the studio (tools/running.py). It ends when that conversation
 rests and there is something to go on with, and Claude Code wakes a conversation when such a program ends. For the same
@@ -49,6 +50,7 @@ STRAY = "file name must look like"  # such a file is no record, so nothing hangs
 LOOK, SIGN, AGAIN = 2, 10, 60    # seconds: between two looks at the files, two signs of the bell, two lists when no file changed
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...
 FAILED_FOR = 600                 # seconds after which a conversation that ended with an error is woken
+LIMIT = re.compile(r"limit.*\breset", re.I | re.S)  # "You've hit your limit, resets 3am": woken before that, it fails again, and then no bell is left
 BELL = "python tools/whats_next.py --bell"
 SET_IT = "%s   (in the background: run_in_background, timeout 7200000)" % BELL
 
@@ -66,6 +68,14 @@ def _short(text, most=80):
 def _in_hand(view):
     """What a question is about, as "<game> <id>", as long as the person has the question, or the studio their answer (`answered` names it)."""
     return {records.one_line(a) for q in view.get("questions", []) if q["state"] != question.CLOSED for a in q["about"]}
+
+
+def _asked(view):
+    """Every question, the oldest first, also those that were closed long ago: the view leaves them out after a week, and a yes holds longer."""
+    events = studio_view.sound_events()
+    made = {e.get("project"): e.get("ts") or "" for e in events if e.get("type") == "project.created"}  # an older game can have had this name
+    old = {i: q for i, q in question.read(events).items() if q["asked"] >= made.get(q["project"], "")}
+    return list({**old, **{q["id"]: q for q in view.get("questions", [])}}.values())
 
 
 def _listed(names):
@@ -93,13 +103,13 @@ def items(view):
     if not (view.get("run") or running.status()).get("paused"):
         for build in (_answered, _wishes):
             now += _guarded(lambda: build(view, titles))
+        asked = _guarded(lambda: _asked(view)) or view.get("questions", [])
         dirs = {g["slug"]: g["dir"] for g in _guarded(lambda: studio_view.list_games(fc.load_studio_json())[0])}
         for slug, state in view.get("game", {}).items():
             if not state.get("stopped"):
-                now += _guarded(lambda: _of_game(view, slug, titles.get(slug, slug), state, dirs.get(slug)))
+                now += _guarded(lambda: _of_game(view, asked, slug, titles.get(slug, slug), state, dirs.get(slug)))
         now.sort(key=lambda i: KINDS.index(i["kind"]))
-    waits = [_item(w["kind"], w["game"], w["title"], [w["id"]], w["text"], "") for w in view.get("waiting", [])]
-    return {"now": now, "waits": [dict(w, how="") for w in waits]}
+    return {"now": now, "waits": [dict(_item(w["kind"], w["game"], w["title"], [w["id"]], w["text"], ""), how="") for w in view.get("waiting", [])]}
 
 
 def _guarded(build):
@@ -125,7 +135,7 @@ def _wishes(view, titles):
             if w["state"] == wish.WAITS and "%s %s" % (w["project"], w["id"]) not in in_hand]
 
 
-def _of_game(view, slug, title, state, folder):
+def _of_game(view, asked, slug, title, state, folder):
     """The items of one game. What the page suggests is worked out in the same way (dashboard/static/index.html, nextStep and moves)."""
     out, place = [], fc.typed(folder, fc.TOOLS_DIR.parent) if folder else slug
     in_hand = _in_hand(view)
@@ -139,10 +149,16 @@ def _of_game(view, slug, title, state, folder):
     def free(*ids):
         return [i for i in ids if "%s %s" % (slug, i) not in in_hand]
 
-    def said(i):
-        """When the person last answered a question about this, "" when they never did."""
+    def last(i):
+        """The question about this that the person answered last, {} when they never did."""
         about = "%s %s" % (slug, i)
-        return max((q["answered"] for q in view.get("questions", []) if about in map(records.one_line, q["about"])), default="")
+        return max((q for q in asked if q["answered"] and about in map(records.one_line, q["about"])), key=lambda q: q["answered"], default={})
+
+    def said(i):
+        return last(i).get("answered", "")
+
+    def newest(*kinds):
+        return max((n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] in kinds), default="")
 
     for name in free(*_bundles(folder, slug)):
         add("bug", [name], "Look into the fault that you reported while playing", "The skill bug with %s/bugs/%s" % (place, name))
@@ -167,8 +183,11 @@ def _of_game(view, slug, title, state, folder):
             ids = [t["id"] for t in some]
             add(kind, ids, text % _named(some), how % {"place": place, "ids": " ".join(ids)})
 
-    # An answer that is still in hand may be no yes, and the tech lead moves the tickets of a plan to `ready` before the person has read it.
-    planned = "%s plan" % slug not in in_hand and bool(said("plan") or any(t["stage"] in (*BEGUN, "done") for t in tickets["list"]))
+    # The tech lead moves the tickets of a plan to `ready` before the person has read it. A game that is older than these questions
+    # has its yes when work was begun.
+    told = last("plan")
+    planned = bool(free("plan")) and (told["answers"].get("plan", {}).get("choice") == "yes" if told else
+                                      any(t["stage"] in (*BEGUN, "done") for t in tickets["list"]))
     add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN], "Go on with %s", "The skill build with %(place)s %(ids)s")
     if planned:
         add_tickets("build", [t for t in work if t["stage"] == "ready"], "Build %s", "The skill build with %(place)s %(ids)s")
@@ -181,20 +200,28 @@ def _of_game(view, slug, title, state, folder):
                 'git log -1 --grep "^%s: %s is blocked" says why. Then %s' % (slug, t["id"], _ask(slug, [t["id"]])))
 
     # ---- experiments and requests
-    stage_of = {t["id"]: t["stage"] for t in tickets["list"]}
+    by_id, other_values = {t["id"]: t for t in tickets["list"]}, newest("experiment.applied")
     for x in experiments["list"]:
-        asks, stage = _short(x["question"]), stage_of.get(x["ticket"], "")
-        picked = x["status"] == "decided" and x["decision"]["choice"] not in ("", "none") and x["ticket"] not in held and free(x["ticket"])
-        if not free(x["id"]):
+        status, asks, on = x["status"], _short(x["question"]), by_id.get(x["ticket"])
+        draft, picked = status == "draft" and x.get("ready") is False, status == "decided" and x["decision"]["choice"] not in ("", "none")
+        if not free(x["id"]) or x["problem"] and not draft:
             continue
-        if x["status"] == "draft" and x.get("ready") is False:
+        if x["changed"] and not x["applied"]:  # no yes and no pick counts any more, and only the person can give it up
+            if (draft or picked and not (on and aside(on)) or status in ("approved", "ran")) and said(x["id"]) <= other_values:
+                add("experiment" if draft else "pick" if picked else "try", [x["id"]],
+                    'Ask you what becomes of the experiment "%s", which does not fit your game any more' % asks,
+                    "The game's values have changed since it was opened, so it can go on no more: only a new one can. Say so, and %s"
+                    % _ask(slug, [i for i in (x["id"], x["ticket"]) if i]))
+        elif draft:
             add("experiment", [x["id"]], 'Finish the plan of the experiment "%s"' % asks, "The skill run-experiment with %s %s" % (place, x["id"]))
-        elif x["problem"]:
-            continue
-        elif x["status"] == "approved" and not x["changed"]:
+        elif status == "approved":
             add("try", [x["id"]], 'Try out the versions of the experiment "%s"' % asks,
                 "python tools/experiment.py run --project-dir %s %s" % (place, x["id"]))
-        elif picked and stage != "blocked" and (stage != "done" if x["applied"] else not x["changed"]):  # one that is applied has still to be checked
+        elif status == "ran" and not x["shortlist"]:  # cut off in between: the person can neither play nor pick anything
+            add("try", [x["id"]], 'Choose which versions of the experiment "%s" are worth playing' % asks,
+                "It has run. python tools/experiment.py shortlist --project-dir %s %s <the versions, at most three>" % (place, x["id"]))
+        elif picked and x["ticket"] not in held and free(x["ticket"]) and not (
+                on and (on["stage"] == "blocked" or on["stage"] == "done" and x["applied"])):  # one that is applied has still to be checked
             add("pick", [x["id"]], "Put the version that you picked into the game",
                 "The skill build with %s %s: the qa agent applies %s" % (place, x["ticket"], x["id"]))
     for r in requests["list"]:
@@ -203,11 +230,11 @@ def _of_game(view, slug, title, state, folder):
                 "The skill refine-request with %s %s" % (place, r["id"]))
 
     # ---- what the person plays
-    fresh = max((n["ts"] for n in view.get("news", []) if n["project"] == slug and n["kind"] in ("ticket.done", "experiment.applied")), default="")
+    fresh = newest("ticket.done", "experiment.applied")
 
     def new_since(i):
         """Is there something new in the game since the person has answered about this?"""
-        return said(i) < fresh or not said(i)
+        return said(i) <= fresh
 
     to_play = [t for t in can if planned and t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and new_since(t["id"])
                and _built(t, tickets["list"], requests["list"], torn, aside)]
@@ -221,7 +248,7 @@ def _of_game(view, slug, title, state, folder):
     show = "python tools/game_map.py show --project-dir %s" % place
     if gate["state"] == "waiting":
         return out
-    if gate["state"] == "rejected" and (not free(stage) or said(stage) <= gate["ts"] and not _came_of_it(state, gate["ts"])):
+    if gate["state"] == "rejected" and (not free(stage) or said(stage) <= gate["ts"] and not _came_of_it(view, asked, slug, stage, gate["ts"])):
         if free(stage):
             add("sent-back", [stage], "Go through what you want to be different",
                 "The skill gate, step 8. Their note: %s. Then %s" % (_short(gate["note"], 200) or "none", _ask(slug, [stage])))
@@ -236,6 +263,7 @@ def _of_game(view, slug, title, state, folder):
         if free("plan") and "tech-lead" not in roles:
             text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s.") if tickets["list"] else \
                 ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
+            how += " Their last answer was no yes: python tools/question.py show %s." % told["id"] if told else ""
             add("plan", ["plan"], text, "%s Nothing is built before the yes: %s" % (how % place, _ask(slug, ["plan"])))
         return out
 
@@ -278,12 +306,18 @@ def _built(ticket, tickets, requests, torn, aside):
     return not lost and over and (not same or any(t["stage"] == "done" for t in same))
 
 
-def _came_of_it(state, since):
-    """Has anything been made since the gate was sent back? What a request got tickets for is older than that request's tickets."""
-    recent, own = state["recent"], {i for r in state["requests"]["list"] for i in r["tickets"]}
+def _came_of_it(view, asked, slug, stage, since):
+    """Has anything been made of the gate that was sent back? The page looks at it in the same way (nextStep). But a wish, an answer and a
+    bug are taken up before it, and what was made of them says nothing about the person's note at the gate."""
+    state = view["game"][slug]
+    recent, bugs = state["recent"], {str(e["summary"]).split(":")[0] for e in state["recent"] if e["type"] == "bug.reported"}
+    others = [(w["made"], w["taken"]) for w in view.get("wishes", [])]
+    others += [(q["answered"], q["closed"]) for q in asked if q["answered"] and "%s %s" % (slug, stage) not in map(records.one_line, q["about"])]
+    own = {t["id"] for t in state["tickets"]["list"] if t["request_ref"] or t["experiment_ref"] or any(b and b in t["title"] for b in bugs)}
     later = [e for e in recent if e["ts"] > since]
     return len(later) == len(recent) or any(
-        e["type"] in ("request.created", "experiment.created") or e["type"] == "ticket.created" and e["ticket"] not in own for e in later)
+        (e["type"] in ("request.created", "experiment.created") or e["type"] == "ticket.created" and e["ticket"] not in own)
+        and not any(begun < e["ts"] < (over or "~") for begun, over in others) for e in later)
 
 
 def _loose(tickets, requests, experiments, aside):
@@ -307,6 +341,9 @@ def tell(found, view=None, most=10):
         lines += ["   " + line for line in i["how"].splitlines()]
     lines += ["And %d more." % (len(now) - most)] if len(now) > most else []
     lines += ["Nothing can go on without the person."] if not now else []
+    for slug, state in (view or {}).get("game", {}).items():  # it holds back a stage, or a ticket, and nobody else says so
+        wrong = [] if state.get("stopped") else [p for part in (state, *(state[k] for k in ("map", "tickets", "requests"))) for p in part["problems"]]
+        lines += ["This holds the game back, so mend it first (%s): %s" % (slug, _short(p, 300)) for p in wrong[:3]]
     busy = ["%s (%s)" % (a["role"], " ".join(filter(None, (a["project"], a["ticket"])))) for a in (view or {}).get("working", []) if not a["quiet"]]
     lines += ["At work now: %s" % "; ".join(busy)] if busy else []
     lines += ["Waits for the person:"] if found["waits"] else []
@@ -360,7 +397,7 @@ def _rings(me, run, found):
         what.append(max((e["ts"] for e in studio_view.sound_events() if studio_view._decided(e)), default=""))
     what = records.fingerprint(what)
     times = rung.get("times") if rung.get("what") == what and isinstance(rung.get("times"), int) else 0
-    if times >= running.MOST_RINGS or times and running.age(rung.get("at")) < LATER[min(times, len(LATER) - 1)]:
+    if times >= running.MOST_RINGS or times and 0 <= running.age(rung.get("at")) < LATER[min(times, len(LATER) - 1)]:
         return False
     return bool(running.note(only=me, rung={"what": what, "times": times + 1, "at": fc._now()}))
 
@@ -384,7 +421,8 @@ def bell(minutes, sleep=time.sleep, clock=time.monotonic):
             if run and (signed is None or clock() - signed >= SIGN or not waits):
                 running.note(only=me, bell={"at": fc._now(), "pid": pid})
                 signed = clock()
-            if run.get("state") == running.FAILED and not running.paused() and running.age(run.get("at")) >= FAILED_FOR:
+            if run.get("state") == running.FAILED and not running.paused() and not LIMIT.search(str(run.get("why"))) \
+                    and not 0 <= running.age(run.get("at")) < FAILED_FOR:
                 why = "Your last turn ended with an error. Go on."
             elif run.get("state") == running.RESTING:
                 marks = _marks(run)
