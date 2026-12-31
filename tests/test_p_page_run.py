@@ -618,7 +618,7 @@ class TestPlaying(PageCase):
           const press = (f) => f.again.on.click({ detail: 0 });
           const a = look("a", "grove"), b = look("b", "grove"), other = look("a", "gate");
           tell(a); a.see(true); b.see(true); other.see(true); await run(2); tell(a); tell(b);
-          await run(); tell(a); tell(b); tell(other); out.push([a.canvas.drawn, now, look("a", "grove").canvas === a.canvas, next.length]);
+          await run(); tell(a); tell(b); tell(other); out.push([[...a.canvas.drawn], now, look("a", "grove").canvas === a.canvas, next.length]);
           press(a); await run(3); press(a); await run(); tell(a);
           press(a); await run(3); a.canvas.on.click(); await run(); tell(a);
           return out;"""

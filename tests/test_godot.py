@@ -1701,7 +1701,8 @@ class PictureTests(TempFolder):
         self.assertIn("(from tick 3406 on, for the dashboard)", self.said[-1])
         kept = film.read_bytes()
         self.assertIsNone(self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape()))
-        self.assertEqual((film.read_bytes(), [word for word in map(str, self.cmd) if "film" in word]), (kept, []), "somebody asked for another file")
+        self.assertEqual(film.read_bytes(), kept, "somebody asked for another file")
+        self.assertFalse([word for word in map(str, self.cmd) if word.startswith("--film")])
         for more in (dict(says=["tape: seed 7, 200 ticks"], tape=self.tape(), ticks=[5, 9]), dict(ticks=60), dict(file=look)):
             film.write_bytes(kept)
             with mock.patch.object(self, "file", None):

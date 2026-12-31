@@ -1873,8 +1873,7 @@ function filmOf(g, img, its) {
       if (n === moments || !canvas.isConnected) { canvas.hidden = true; stop(); nextFilm(); return; }
       on.drawImage(reel, n % across * wide, Math.floor(n / across) * high, wide, high, 0, 0, wide, high);
       canvas.hidden = false;
-      n++;
-      due = (now - due > 500 ? now : due) + 1000 / rate;  // after a pause it goes on where it was
+      due = (n++ && now - due < 500 ? due : now) + 1000 / rate;  // after a pause it goes on where it was
       setTimeout(() => requestAnimationFrame(step), due - now);
     };
     requestAnimationFrame(step);
