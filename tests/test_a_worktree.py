@@ -1587,6 +1587,19 @@ class LandTests(Repos):
                 self.assertRegex(merge, r"\ABring main into ticket/pong-T-0002\n\n%s\n\nStudio-Ticket: T-0002\Z" % re.escape(line))
                 self.again()
 
+    def test_it_is_so_in_the_files_that_a_new_game_begins_with(self):
+        for name, entry in (("Assets/Tests/BootTest.cs", '            Test("%s", t => t.%s()),\n'), ("SimTests/Tests.cs", '            T("%s", %s),\n')):
+            with self.subTest(name):
+                begun = (Path(__file__).resolve().parents[1] / "templates/godot-game" / name).read_bytes().decode("utf-8")
+
+                def with_tests(*names):
+                    text = begun.replace("        };\n", "".join(entry % (one, one.title()) for one in names) + "        };\n", 1)
+                    return text[:-len("    }\n}\n")] + "".join("\n        private void %s()\n        {\n        }\n" % one.title() for one in names) + "    }\n}\n"
+                self.both_add(name, begun, with_tests("blue"), with_tests("red"))
+                self.assertIn("Both stay, one after the other.\n", self.yes("land", "T-0002"))
+                self.assertEqual((self.game / name).read_bytes().decode("utf-8"), with_tests("blue", "red"))
+                self.again()
+
     def test_two_that_do_not_work_together_do_not_land_because_both_stayed(self):
         """Each has passed alone. The checks run on what both are together, and that is red."""
         self.both_add("SimTests/Tests.cs", self.listed("one"), self.listed("one", "blue"), self.listed("one", "red"),

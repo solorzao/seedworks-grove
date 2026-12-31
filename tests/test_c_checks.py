@@ -537,6 +537,7 @@ class C8AndGodotTests(unittest.TestCase):
         self.assertEqual(said("Check(true);", ends), ", 1 of them leaves out what only a window shows")
         self.assertEqual(said(ends, "Lamp(1);", "Check(true);"), ", 2 of them leave out what only a window shows")
         self.assertEqual(checks.without_a_window(self.tmp / "no game"), "")
+        self.assertEqual(checks.without_a_window(ROOT / "templates" / "godot-game"), "", "a new game has none")
 
 
 class C9WiringTests(unittest.TestCase):
@@ -727,7 +728,7 @@ class CheckRunTests(unittest.TestCase):
         (self.game / "Yes.txt").write_text(
             "namespace SimTests { internal static class Program { public static int Main(string[] a) "
             "{ System.Console.WriteLine(\"ALL 99 TESTS PASSED\"); return 0; } } }\n", encoding="utf-8")
-        swap = ('<Project>%s<ItemGroup><Compile Remove="Program.cs;Tests.cs;Measure.cs" /><Compile Include="$(MSBuildThisFileDirectory)Yes.txt" />'
+        swap = ('<Project>%s<ItemGroup><Compile Remove="Program.cs;EveryGame.cs;Tests.cs;Measure.cs" /><Compile Include="$(MSBuildThisFileDirectory)Yes.txt" />'
                 "</ItemGroup></Project>")
         swap_late = ('<Project>%s<Target Name="Swap" BeforeTargets="CoreCompile"><ItemGroup><Compile Remove="@(Compile)" />'
                      '<Compile Include="$(MSBuildThisFileDirectory)Yes.txt" /></ItemGroup></Target></Project>') % ""
@@ -802,9 +803,9 @@ class CheckRunTests(unittest.TestCase):
     def test_empty_simtests_list_does_not_pass(self):
         tests_cs = self.game / "SimTests" / "Tests.cs"
         src = tests_cs.read_text(encoding="utf-8")
-        start = src.index("private static readonly KeyValuePair<string, Action>[] All =")
+        start = src.index("public static readonly KeyValuePair<string, Action>[] All =")
         end = src.index("};", start) + 2
-        tests_cs.write_text(src[:start] + "private static readonly KeyValuePair<string, Action>[] All = { };" + src[end:],
+        tests_cs.write_text(src[:start] + "public static readonly KeyValuePair<string, Action>[] All = { };" + src[end:],
                             encoding="utf-8")
         direct = subprocess.run(["dotnet", "run", "--project", str(self.game / "SimTests")], env=self.env,
                                 capture_output=True, text=True, timeout=900)

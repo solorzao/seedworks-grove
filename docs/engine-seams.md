@@ -10,7 +10,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 - `PRINCIPLES.md`
 - `tools/records.py`
 - `templates/docs/`: the blank documents of a new game, of a ticket and of a gate brief
-- `templates/godot-game/`: `SimTests/Measure.cs`, the sample tape `tests/tapes/sample.json` with its result
+- `templates/godot-game/`: the sample tape `tests/tapes/sample.json` with its result
   `tests/expected.json`, and the rules in `Assets/Sim/`, but for a comment in `GameFactory.cs` and one in `Rng.cs` that
   named Unity. The same final state is the proof that the rules did not change.
 - `tests/`: `test_d_fallback_append.py`, `test_m_ready_and_runs.py`
@@ -19,7 +19,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 
 | File | What differs |
 |------|--------------|
-| `templates/godot-game/SimTests` | It targets .NET 10, not 8, and on Windows writes UTF-8. The Unity `.meta` and `.asmdef` files stayed behind. |
+| `templates/godot-game/SimTests` | It targets .NET 10, not 8, and on Windows writes UTF-8. The Unity `.meta` and `.asmdef` files stayed behind. What holds for every game lies in `EveryGame.cs`, apart from the game's own tests. |
 | `templates/godot-game/README.md`, `.gitignore` | Commands, folders and rules are Godot's. What F9 saves stays out of git: no ticket gets a copy while something in the game is not committed, and the log in it can name folders of the person's computer. |
 | `tools/checks.py` | C7 forbids `Godot` in the simulation instead of `UnityEngine`. `--godot` takes the place of `--unity` and does more, see `tools/godot_run.py` and `tools/godot_names.py` below. The lint for the names of Unity's test types is gone. |
 | `studio.json`, `tools/game_schema.py`, `tools/project_facts.py` | The engine is `godot`, and `godot_version` must be exact, such as `4.8.0`. The fact on which techniques depend is the renderer, not Unity's render pipeline. C7 compares title, version and renderer with what stands in Godot's own files. There is no list of packages: Godot has none. |
@@ -50,7 +50,7 @@ was written and tested for C# 9.
 | Here | In Seedworks Studio | What differs |
 |------|---------------------|--------------|
 | `Assets/Game/` | the same names, with `Boot` for `Bootstrap` | The same jobs in Godot's way. Pictures and texts are made in code. |
-| `Assets/Tests/BootTest.cs` | `BootPlayModeTests.cs`, `TuningSourceTests.cs` | Godot has no test runner of its own. This is a small program that Godot runs with `--script`. It starts the game from outside, so the game holds no switch for tests. |
+| `Assets/Tests/BootTest.cs`, `EveryGame.cs` | `BootPlayModeTests.cs`, `TuningSourceTests.cs` | Godot has no test runner of its own. This is a small program that Godot runs with `--script`. It starts the game from outside, so the game holds no switch for tests. |
 | `Game.csproj` | none; Unity makes its own | Written once by hand, treated as a .NET build file (decided by the owner on 2026-12-24). It leaves `SimTests/` out; without that line the test program is compiled into the game. |
 | `tools/godot_run.py` | part of `checks.py` | Every start of Godot goes through here, with a time limit, and what it printed is read. |
 | `tools/godot_setup.gd` | `Assets/Editor/StudioSetup.cs` | Lets Godot write `project.godot` and the boot scene. GDScript, because C# has to be built first and the build needs `project.godot`. |

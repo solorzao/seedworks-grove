@@ -97,7 +97,8 @@ class AgentTests(Base):
     def test_the_builder_is_known_without_a_session_of_its_own(self):
         self.assertEqual(self.write(self.copy / "tests" / "a.json", "builder"), "C5")
         self.assertEqual(self.write(self.copy / "docs" / "spec.md", "builder"), "C3")
-        self.assertEqual(self.write(self.copy / "Assets" / "Tests" / "BootTest.cs", "builder"), "C5")
+        for name in ("Assets/Tests/BootTest.cs", "Assets/Tests/EveryGame.cs", "SimTests/EveryGame.cs", "SimTests/Tests.cs", "SimTests/Measure.cs"):
+            self.assertEqual(self.write(self.copy / name, "builder"), "C5")
         self.assertEqual(self.write(self.copy / "Assets" / "Sim" / "World.cs", "builder"), 0)
         self.assertEqual(self.write(self.copy / "tests" / "a.json", "qa"), 0)
         self.assertEqual(self.write(self.copy / "tests" / "a.json"), 0)

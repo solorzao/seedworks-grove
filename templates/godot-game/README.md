@@ -21,8 +21,9 @@ Assets/Game/     thin Godot layer: input -> Commands, a 60 Hz loop, views that d
 Assets/Art/      the pictures, as SVG. They become a part of the program, and Art.cs draws them. Godot imports none.
 Assets/Scenes/   the boot scene: one node with Boot.cs on it, which builds everything else.
 Assets/Editor/   scripts that let Godot change its own files (see "Written by Godot").
-Assets/Tests/    the boot test, run only in the Godot tier of the checks.
-SimTests/        dotnet console project that compiles Assets/Sim directly and tests it.
+Assets/Tests/    the boot test, run only in the Godot tier of the checks: BootTest.cs is this game's own, EveryGame.cs holds for every game.
+SimTests/        dotnet console project that compiles Assets/Sim directly and tests it. This game's own are Tests.cs and Measure.cs
+                 (who plays when nobody is at the keys); EveryGame.cs and Program.cs hold for every game and never need a change.
 tests/           tapes/*.json (recorded command tapes) and expected.json (their state hashes).
 experiments/     one record per experiment on the game's numbers (see "Finding the right numbers").
 bugs/            bug reports from F9 (see "Replaying a bug bundle").

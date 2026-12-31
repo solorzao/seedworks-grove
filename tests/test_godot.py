@@ -487,8 +487,23 @@ class PartsTests(TempFolder):
         self.boot()
         self.assertGreater(len(self.told), 1, "another thing of that name")
 
+    def test_a_game_with_what_holds_for_every_game_in_a_file_of_its_own_is_shared_too(self):
+        own = '        public static readonly KeyValuePair<string, Func<BootTest, Task>>[] All =\n        {\n            Test("a", t => t.X()),\n        };\n'
+        every = ("        private static readonly KeyValuePair<string, Func<BootTest, Task>>[] General =\n        {\n%s        };\n"
+                 "        private static KeyValuePair<string, Func<BootTest, Task>>[] All => BootTest.All.Concat(General).ToArray();\n"
+                 "            if (BootTest.All.Length == 0) return;\n            foreach (KeyValuePair<string, Func<BootTest, Task>> test in All)\n"
+                 "            x = All.Length; y = All.Length;\n") % "".join(f'            Test("{name}", t => t.X()),\n' for name in self.NAMES[1:])
+        (self.made / "Assets/Tests/BootTest.cs").write_text(own, encoding="utf-8")
+        (self.made / "Assets/Tests/EveryGame.cs").write_text(every, encoding="utf-8")
+        self.assertEqual(self.boot(), (True, "7/7"))
+        self.assertEqual(len(self.told), 6)
+        self.assertEqual((self.made / "Assets/Tests/BootTest.cs").read_text(encoding="utf-8"), own)
+        made = (self.made / "Assets/Tests/EveryGame.cs").read_text(encoding="utf-8")
+        self.assertIn("StudioListOfTests => BootTest.All.Concat(General).ToArray();\n", made, "the game's own are played too")
+        self.assertEqual(made.count("\n"), every.count("\n"))
+
     def test_the_games_own_test_file_is_not_touched_and_the_lines_of_the_copy_stay_where_they_are(self):
-        path = "Assets/Tests/BootTest.cs"
+        path = "Assets/Tests/EveryGame.cs"
         before = (TEMPLATE / path).read_bytes()
         with mock.patch.object(godot_run, "import_assets", return_value=None), mock.patch.object(godot_run, "build", return_value=None):
             self.assertIsNone(godot_run.prepare("godot", TEMPLATE, self.tmp / "made"))
@@ -1977,6 +1992,14 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(scene.count("[node "), 1)
         self.assertEqual(re.findall(r'\[ext_resource [^\]]*path="([^"]*)"', scene), ["res://Assets/Game/Boot.cs"])
 
+    def test_what_holds_for_every_game_names_nothing_of_this_one(self):
+        """Else the first ticket of a new game would have to go through it."""
+        numbers = re.findall(r'\("(\w+)", \d+\)', self.read("Assets/Sim/Pong/PongGame.cs"))
+        self.assertIn("paddle_speed", numbers)
+        for name in ("Assets/Tests/EveryGame.cs", "SimTests/EveryGame.cs", "SimTests/Program.cs"):
+            for word in ["pong", "paddle", '"move"', *numbers]:
+                self.assertNotIn(word, self.read(name).lower(), name)
+
     def test_every_script_has_the_uid_that_godot_gave_it(self):
         scripts = {p.relative_to(TEMPLATE).as_posix() for p in (TEMPLATE / "Assets").rglob("*.cs")}
         uids = {p.relative_to(TEMPLATE).as_posix()[:-4] for p in (TEMPLATE / "Assets").rglob("*.uid")}
@@ -1991,7 +2014,7 @@ class TemplateTests(unittest.TestCase):
             self.assertTrue((TEMPLATE / folder / ".gdignore").is_file(), folder)
 
     def test_the_boot_test_does_not_sleep_between_its_frames(self):
-        self.assertRegex(self.read("Assets/Tests/BootTest.cs"),
+        self.assertRegex(self.read("Assets/Tests/EveryGame.cs"),
                          r"void _Initialize\(\)\s*\{\s*OS\.LowProcessorUsageModeSleepUsec = 1000;.*\s*RunAll\(\);")
 
     def test_the_test_program_is_not_compiled_into_the_game(self):
@@ -2068,7 +2091,7 @@ class GodotRunTests(TempFolder):
         # Godot itself exits 0 on this one: an empty node starts and does nothing. Written as Godot would write it.
         self.change("Assets/Scenes/Boot.tscn", '[ext_resource type="Script" path="res://Assets/Game/Boot.cs" id="1_fqlpf"]\n\n', "")
         self.change("Assets/Scenes/Boot.tscn", 'script = ExtResource("1_fqlpf")\n', "")
-        self.caught("the boot test: ", " failed: the game starts", "the game has 0 SimRunner and not one")
+        self.caught("the boot test: ", " failed: held keys", "the game has 0 SimRunner and not one")
 
     def test_the_project_names_no_scene_to_start_with(self):
         self.change("project.godot", 'run/main_scene="res://Assets/Scenes/Boot.tscn"\n', "")
@@ -2101,7 +2124,7 @@ class GodotRunTests(TempFolder):
 
     def test_the_keys_do_nothing(self):
         self.change("Assets/Game/InputSource.cs", "return Input.IsPhysicalKeyPressed(key);", "return false;")
-        self.caught("held keys move the paddle (W moved the paddle from 45000 to 45000)", "nothing was recorded although a key was held")
+        self.caught("held keys move the paddle (W moved the paddle from 45000 to 45000)", "the rules are told nothing of what the test does")
 
     def test_nothing_is_drawn(self):
         self.change("Assets/Game/PongView.cs", "QueueRedraw();", "")
@@ -2121,18 +2144,21 @@ class GodotRunTests(TempFolder):
     def test_no_boot_tests(self):
         path = self.game / "Assets/Tests/BootTest.cs"
         text = path.read_text(encoding="utf-8")
-        start = text.index("            Test(\"the game starts")
+        start = text.index("            Test(\"held keys")
         path.write_text(text[:start] + text[text.index("        };\n", start):], encoding="utf-8")
-        self.caught("0 tests ran")
+        self.caught("the game has no test of its own")
 
     def test_the_boot_test_is_missing(self):
         for name in ("BootTest.cs", "BootTest.cs.uid"):
+            (self.game / "Assets/Tests" / name).unlink()
+        self.caught("the game does not build")
+        for name in ("EveryGame.cs", "EveryGame.cs.uid"):
             (self.game / "Assets/Tests" / name).unlink()
         self.caught("it ended without writing its results")
 
     def test_an_old_results_file_is_left_in_place(self):
         # The test ends at once with exit code 0, and the file of an earlier, passing run lies where the new one belongs.
-        self.change("Assets/Tests/BootTest.cs", "            RunAll();\n", "            Quit(0);\n")
+        self.change("Assets/Tests/EveryGame.cs", "            RunAll();\n", "            Quit(0);\n")
         work, really = self.tmp / "work", checks.tempfile.mkdtemp
         (work / "1").mkdir(parents=True)
         (work / "1" / "results.json").write_text(

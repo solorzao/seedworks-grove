@@ -24,7 +24,7 @@ C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
     does not say exactly once that it ran its 600 ticks.
     With --godot the game is also started in Godot, without a window
     (tools/godot_run.py): a fresh copy of it is imported and built, and
-    Assets/Tests/BootTest.cs starts it, watches it tick, holds keys and replays
+    Assets/Tests/BootTest.cs (with EveryGame.cs) starts it, watches it tick, holds keys and replays
     its tape. That passes only if Godot is the version game.json names, ends by
     itself within its time limit with exit code 0, prints no error, and leaves a
     results file that carries this run's own id and says that at least one test
@@ -468,14 +468,16 @@ def without_a_window(game: Path) -> str:
     """How many tests of the boot test ask whether there is a window, themselves or in a method that they call, in words for
     the line of C8: they leave out what only a window shows, and still count as passed. The test of a bug report, which every
     game has from the template, asks for its picture alone and is not counted."""
-    code = "\n".join(_code(f) for f in sorted((game / "Assets" / "Tests").rglob("*.cs")))
-    _, *methods = re.split(r"(?m)^[ \t]*(?:public|private|protected|internal)\b[^\n;=]*?(\w+)\(", code)
-    bodies = list(zip(methods[::2], methods[1::2]))
+    files = [_code(f) for f in sorted((game / "Assets" / "Tests").rglob("*.cs"))]
+    bodies = []
+    for code in files:  # each for itself: else the last method of one would reach into the list of tests of the next
+        _, *methods = re.split(r"(?m)^[ \t]*(?:public|private|protected|internal)\b[^\n;=]*?(\w+)\(", code)
+        bodies += zip(methods[::2], methods[1::2])
     asks, more = set(), {name for name, body in bodies if re.search(r"\bDisplayServer\s*\.\s*GetName\b", body)}
     while more - asks:
         asks |= more
         more = {name for name, body in bodies if asks & set(re.findall(r"\b(\w+)\(", body))}
-    count = sum(name in asks for name in re.findall(r"\bTest\(\s*,\s*\w+\s*=>\s*\w+\s*\.\s*(\w+)", code) if name != "F9WritesABugReport")
+    count = sum(name in asks for name in re.findall(r"\bTest\(\s*,\s*\w+\s*=>\s*\w+\s*\.\s*(\w+)", "\n".join(files)) if name != "F9WritesABugReport")
     return f", {count} of them {'leaves' if count == 1 else 'leave'} out what only a window shows" if count else ""
 
 

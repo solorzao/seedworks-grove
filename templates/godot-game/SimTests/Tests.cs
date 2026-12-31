@@ -18,6 +18,7 @@ namespace SimTests
         public static readonly KeyValuePair<string, Action>[] All =
         {
             T("Pong: ball is eventually scored (game actually plays)", PongScores),
+            T("Pong: the serve follows the seed", ServeFollowsSeed),
             T("Tuning: values the rules cannot run with are refused", TuningUnusableValuesRefused),
             T("Tuning: the largest usable values play a sound game", TuningLargestValuesPlay),
             T("Tuning: ball_speed_per_hit changes the game", HitsMakeTheBallFaster),
@@ -31,6 +32,13 @@ namespace SimTests
             for (int t = 0; t < 6000; t++) w.Step(); // player 1 idle: should concede points
             Check(w.CanonicalState().Contains("pong.s2=") && !w.CanonicalState().Contains("pong.s1=0\npong.s2=0\n"),
                 "no point was scored in 6000 ticks:\n" + w.CanonicalState());
+        }
+
+        private static void ServeFollowsSeed()
+        {
+            HashSet<string> distinct = new HashSet<string>();
+            for (int seed = 1; seed <= 8; seed++) distinct.Add(GameOnlyHash(GameFactory.CreateWorld(seed)));
+            Check(distinct.Count > 1, "the ball starts alike with 8 different seeds");
         }
 
         private static void TuningUnusableValuesRefused()

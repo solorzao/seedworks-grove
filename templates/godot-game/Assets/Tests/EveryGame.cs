@@ -1,7 +1,7 @@
 // Controls: C8 (boot smoke, Godot tier).
 // What holds for every game, whatever it is: no ticket has to touch or read this file. A game's own tests lie in BootTest.cs,
 // which says in Play how the rules can be made to hear something, and may say in Look what has to be on a picture.
-// Behind "helpers" below stands what those tests use: Seconds, Ticks, Press, Tap, Click, Type, Restart, NewFile, Only, Under, DrawnBy, Check.
+// Behind "helpers" below stands what those tests use: Heard, Seconds, Ticks, Press, Tap, Click, Type, Restart, NewFile, Only, Under, DrawnBy, Check.
 //
 // Rule: "it compiles" is not "it boots". This loads the scene the project starts with, lets the
 // game build itself and run in real time, and looks at it from outside: the game does not know it
@@ -44,7 +44,7 @@ namespace Game.Tests
             Test("the last 500 messages that Godot printed are kept", t => t.KeepsTheLog()),
         };
 
-        private static KeyValuePair<string, Func<BootTest, Task>>[] All => General.Concat(BootTest.All).ToArray();
+        private static KeyValuePair<string, Func<BootTest, Task>>[] All => BootTest.All.Concat(General).ToArray();
 
         /// <summary>Do something that the rules are told of, such as holding a key, and with false let go of it.</summary>
         protected abstract void Play(bool on);
@@ -217,8 +217,8 @@ namespace Game.Tests
             Check(rules.Steps == 1, "the game went on after a step that failed");
         }
 
-        /// <summary>Play, and wait until the rules were told of it.</summary>
-        private async Task Heard()
+        /// <summary>Play(true), and wait until the rules were told of it.</summary>
+        protected async Task Heard()
         {
             int before = _runner.Tape.Entries.Count;
             ulong late = Time.GetTicksUsec() + 2000000;

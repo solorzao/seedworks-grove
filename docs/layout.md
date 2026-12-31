@@ -157,8 +157,10 @@ Assets/
   ORIGINS.txt                where each picture, sound and font comes from
   Scenes/                    Boot.tscn, the only scene. Only Godot writes it (C24)
   Editor/                    scripts that let Godot change its own files (godot_run.py edit)
-  Tests/                     BootTest.cs, the test that starts the game in Godot (C8)
-SimTests/                    the tests of the rules. They run with dotnet alone (C8, C9)
+  Tests/                     BootTest.cs, the test that starts the game in Godot (C8): what is this game's own. EveryGame.cs
+                             beside it holds what is true of every game, and no ticket has to touch it
+SimTests/                    the tests of the rules. They run with dotnet alone (C8, C9). The game's own: Tests.cs, and
+                             Measure.cs, who plays when nobody is at the keys. For every game: EveryGame.cs, Program.cs
 tests/                       recorded games (tapes) and the result each must give (C9)
 docs/                        concept, design, direction, kill criteria: the person's. spec: the tech lead's
 tickets/                     T-0001.md and so on (C1)

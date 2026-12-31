@@ -66,8 +66,8 @@ namespace SimTests
                 Console.WriteLine("NO TESTS RAN: the game has no test of its own");
                 return 1;
             }
-            List<KeyValuePair<string, Action>> all = new List<KeyValuePair<string, Action>>(General);
-            all.AddRange(Tests.All);
+            List<KeyValuePair<string, Action>> all = new List<KeyValuePair<string, Action>>(Tests.All);
+            all.AddRange(General);
             int failed = 0;
             foreach (KeyValuePair<string, Action> test in all)
             {
@@ -299,7 +299,10 @@ namespace SimTests
         {
             HashSet<string> distinct = new HashSet<string>();
             for (int seed = 1; seed <= 8; seed++) distinct.Add(SimOnlyHash(seed, 200));
-            Check(distinct.Count > 1, "8 different seeds all gave the same game state: RNG is not wired in");
+            World w = GameFactory.CreateWorld(1);
+            StepThrough(w, Scripted(1, 3600));
+            bool draws = !w.CanonicalState().Contains("rng=" + new Rng(1).State + "\n"); // some games leave nothing to chance
+            Check(distinct.Count > 1 || !draws, "8 different seeds all gave the same game state: RNG is not wired in");
             Check(HashOf(Scripted(1, 100)) != HashOf(Scripted(2, 100)), "full hash did not change with seed");
         }
 
@@ -686,7 +689,9 @@ namespace SimTests
         {
             string own = Measured(Tuning.Default, 1, 2, 3);
             Equal(own, Measured(Tuning.Default, 1, 2, 3), "the same three seeds twice");
-            Check(Measured(Tuning.Default, 1) != Measured(Tuning.Default, 2) || Measured(Tuning.Default, 1) != Measured(Tuning.Default, 3), "seeds 1, 2 and 3 measured the same");
+            HashSet<string> distinct = new HashSet<string>();
+            for (int seed = 1; seed <= 8; seed++) distinct.Add(Measured(Tuning.Default, seed));
+            Check(distinct.Count > 1, "seeds 1 to 8 all measured the same");
             if (GameFactory.TuningDefaults().Count == 0) return; // a game without numbers
             foreach (Tuning other in Others()) if (Measured(other, 1, 2, 3) != own) return;
             throw new CheckFailed("whatever number is changed, the stand-in measures the same");
