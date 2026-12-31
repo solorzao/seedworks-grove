@@ -268,9 +268,9 @@ def part(kind):
 
 def to_get_part(kind):
     _, _, size, _, dotnet = PARTS[kind]
-    return ("Godot's own part of a program for this kind of computer is not here yet. `%s` fetches it: %d MB from the page of Godot's makers on "
-            "GitHub, into the studio's folder. The first program of a kind also has .NET fetch %d MB from nuget.org. An agent asks the person "
-            "first" % (LINE.replace("--godot", "--program " + kind), round(size / 1e6), dotnet))
+    return ("a part of Godot is still missing for a program for %s: %d MB from the page of its makers on GitHub. With the first such program .NET "
+            "fetches %d MB more from nuget.org. Nothing is installed. Say to Claude that it may fetch that, or type: %s" % (
+                {"windows": "Windows", "mac": "a Mac", "linux": "Linux"}[kind], round(size / 1e6), dotnet, LINE.replace("--godot", "--program " + kind)))
 
 
 def get_part(kind, given):

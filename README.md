@@ -134,13 +134,14 @@ names the folder.
 python tools/program.py make games/my-game
 ```
 
-It is for the kind of computer that you sit at. For another one put `--for windows`, `--for mac` or `--for linux` behind it.
-The first time it names the line that fetches what is missing, about 90 MB, or 220 MB for a Mac. The `.zip` lies in the folder `programs` in here. It was
-started once before it is there; one for another kind of computer cannot be, so try it on such a computer first.
+The button "Make a program to give away" on the page does the same. It is for the kind of computer that you sit at. For another
+one put `--for windows`, `--for mac` or `--for linux` behind the line. The first time it says what has to be fetched, about 90 MB
+in all, or 220 MB for a Mac, and names the line that does it. The `.zip` lies in the folder `programs` in here. It is kept only
+when the program ran without an error. One for another kind of computer cannot be started here, so try it on such a computer first.
 
 Your friend unpacks it and opens the game in it. Windows may say that it has protected the PC, because nobody has signed the
-program, which costs money: press "More info", then "Run anyway". A Mac refuses it the first time: open System Settings, Privacy & Security, and
-press "Open Anyway". The file `LICENSES.txt` stays with the program.
+program, and that would cost money: press "More info", then "Run anyway". A Mac refuses it the first time: open System Settings,
+Privacy & Security, and press "Open Anyway". The file `LICENSES.txt` stays with the program.
 
 ## Look at the state
 

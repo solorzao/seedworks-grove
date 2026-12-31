@@ -24,7 +24,7 @@ Routes:
   GET  /api/events?limit=N
   GET  /api/studio    everything the page shows (tools/studio_view.py; read only), whether this server is
                       still the one that lies on the disk (current), and which page lies there (page);
-                      what the studio does next (next, tools/whats_next.py), the game's window (playing),
+                      what the studio does next (next, tools/whats_next.py), the game's window (playing), the finished program (program),
                       and whether this computer can show one (screen)
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png
   POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided
@@ -36,6 +36,7 @@ Routes:
   POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`
   POST /api/run       {do: "pause" or "go-on"} -> tools/running.py
   POST /api/play      {project, variant} -> opens the game's window here (tools/godot_run.py play)
+  POST /api/program   {project} -> makes a finished program out of the game, for this kind of computer (tools/program.py)
 `seen` is the fingerprint that came with the item the person read, and nothing is decided without
 it. The answer is 409, and nothing is decided, when the item says something else by now.
 /api/state and /api/events leave out the tool calls from more than six hours ago, as the page does:
@@ -311,6 +312,48 @@ def playing():
             "said": said, "bundles": len(_bundles(window["game"]) - window["before"])}
 
 
+ONE_PROGRAM = "A program is being made already. Wait until it is there, then make the next one."
+MADE = "The program: "  # tools/program.py says this last, and then where it lies
+_program = None  # the finished program that was asked for last: see `make_program`
+
+
+def make_program(project, game_dir):
+    """Begin to make a finished program out of a game, for this kind of computer. The answer comes at once; `program` says how it goes on."""
+    global _program
+    with _opening:
+        if _program and not _program["until"]:
+            return 409, {"ok": False, "reason": ONE_PROGRAM}
+        said = running.home() / "program.log"
+        said.parent.mkdir(parents=True, exist_ok=True)
+        now = {"project": project, "since": factory_common._now(), "until": "", "said": said}
+        with open(said, "wb") as out:
+            proc = _start(["program.py", "make", str(game_dir)], stdout=out, stderr=subprocess.STDOUT)
+        _program = now
+        threading.Thread(target=_until_closed, args=(proc, now), daemon=True).start()
+    return 200, {"ok": True}
+
+
+def program():
+    """How the finished program stands that was asked for last, for the page, or None."""
+    now = _program
+    if now is None:
+        return None
+    until = now["until"]  # before the file is read, as in `playing`
+    try:
+        lines = now["said"].read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        lines = []
+    file = next((line[len(MADE):] for line in lines if line.startswith(MADE)), "")
+    said = [line for line in lines if line.startswith("PROBLEM")]
+    if until and not file and not said:
+        said = ["PROBLEM: no program was made: %s" % (lines or ["no message"])[-1]]
+    beside = Path(file or "none").with_suffix(".txt")  # says whether it was started, and what whoever gets it has to press
+    if file and beside.is_file():
+        said = [line for line in beside.read_text(encoding="utf-8").splitlines() if not line.startswith("Made from")]
+    return {"project": now["project"], "state": "making" if not until else "made" if file else "failed", "since": now["since"], "until": until,
+            "said": [line[:600] for line in said][:20], "file": file}
+
+
 def _next(view):
     """What the studio does next, for the page."""
     try:
@@ -407,7 +450,7 @@ class Handler(BaseHTTPRequestHandler):
         """The answer to a GET: what _send takes."""
         if parts.path == "/api/studio":
             view = studio_view.build()
-            return 200, _as_json({**view, "next": _next(view), "playing": playing(), "screen": screen(),
+            return 200, _as_json({**view, "next": _next(view), "playing": playing(), "program": program(), "screen": screen(),
                                   "current": _current(),
                                   "page": str(_written(STATIC / "index.html"))}, allow_nan=False)
         if parts.path == "/api/state":
@@ -475,7 +518,8 @@ class Handler(BaseHTTPRequestHandler):
             self._drain_body()
             return self._json(403, {"error": "forbidden origin"})
         route = {"/api/gate": self._gate, "/api/request": self._request, "/api/experiment": self._experiment, "/api/answer": self._answer,
-                 "/api/wish": self._wish, "/api/run": self._run, "/api/play": self._play}.get(self._address().path)
+                 "/api/wish": self._wish, "/api/run": self._run, "/api/play": self._play,
+                 "/api/program": self._make_program}.get(self._address().path)
         if route is None:
             self._drain_body()
             return self._json(404, {"error": "not found"})
@@ -626,6 +670,16 @@ class Handler(BaseHTTPRequestHandler):
         if game_dir is None:
             return 404, {"error": "no such game"}
         return play(project, game_dir, variant)
+
+
+    def _make_program(self, body):
+        project = body.get("project")
+        if not isinstance(project, str) or not SLUG_RE.match(project) or project == "studio":
+            return 400, {"error": "invalid project"}
+        game_dir = studio_view.game_dir(project)
+        if game_dir is None:
+            return 404, {"error": "no such game"}
+        return make_program(project, game_dir)
 
 
 class Server(ThreadingHTTPServer):

@@ -577,6 +577,54 @@ sys.exit(1)"""
         self.assertIs(self.studio()["screen"], True)
 
 
+class TestTheProgram(TellBase):
+    """A finished program to give away, made with a click."""
+
+    def setUp(self):
+        super().setUp()
+        patched = mock.patch.object(server, "_program", None)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def make(self, project="demo"):
+        return self.tell("program", {"project": project})
+
+    def stands(self, state):
+        self.until(lambda: self.studio()["program"]["state"] == state, state)
+        return self.studio()["program"]
+
+    def test_the_page_follows_it_from_the_click_to_the_file(self):
+        folder = self.tools(program="""
+(here / "given").write_text("|".join(sys.argv[1:]))
+print("Preparing the game.", flush=True)
+while not (here / "go").exists(): time.sleep(0.01)
+(here / "demo.txt").write_text("Demo for Linux.\\nNobody has started it.\\nMade from: 0a1b2c3\\n")
+print("The program:", here / "demo.zip")""")
+        self.assertIsNone(self.studio()["program"])
+        try:
+            self.assertEqual(self.make(), (200, {"ok": True}))
+            self.assertEqual({k: v for k, v in self.stands("making").items() if k != "since"},
+                             {"project": "demo", "state": "making", "until": "", "said": [], "file": ""})
+            self.assertEqual(self.make(), (409, {"ok": False, "reason": server.ONE_PROGRAM}))
+        finally:
+            (folder / "go").touch()
+        now = self.stands("made")
+        self.assertEqual((now["said"], now["file"]), (["Demo for Linux.", "Nobody has started it."], str(folder / "demo.zip")))
+        self.assertEqual((folder / "given").read_text(), "make|%s" % self.game)
+        self.assertIn('print(f"{text}%s{to}"' % server.MADE, (Path(server.__file__).parents[1] / "tools" / "program.py").read_text(encoding="utf-8"))
+
+    def test_what_is_missing_is_said(self):
+        for script, said in (("sys.exit('PROBLEM: a part of Godot is still missing')", "PROBLEM: a part of Godot is still missing"),
+                             ("raise ValueError('boom')", "PROBLEM: no program was made: ValueError: boom")):
+            self.tools(program=script)
+            self.assertEqual(self.make()[0], 200)
+            self.assertEqual(self.stands("failed")["said"], [said])
+
+    def test_only_a_game_of_the_studio(self):
+        with mock.patch.object(server, "_start", side_effect=AssertionError):
+            self.assertEqual([self.make(name)[0] for name in ("other", "studio", "../demo", None)], [404, 400, 400, 400])
+
+
 class TestScreen(unittest.TestCase):
     def test_the_cloud_has_no_screen_and_a_linux_only_with_a_display(self):
         for platform, env, want in (("win32", {}, True), ("darwin", {}, True), ("linux", {}, False), ("linux", {"DISPLAY": ":0"}, True),

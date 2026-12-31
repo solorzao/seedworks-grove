@@ -128,6 +128,7 @@ These are made while the studio runs and are not in git:
 | `.studio/run.json` | the conversation that runs the studio by itself, and how it stands (`tools/running.py`) |
 | `.studio/paused` | there while the person holds the studio: nothing new is begun |
 | `.studio/play.log` | what the game printed that the dashboard opened last |
+| `.studio/program.log` | what `tools/program.py` printed when the dashboard started it last |
 | `drafts/` | where the conversation writes a question before it asks it (`tools/question.py ask`) |
 | `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. It is on this computer only; what is saved in it lies on the branch `ticket/<slug>-T-0001`, which can be pushed. What could not be deleted of one that was taken away, because a program had a file open, is called `.gone-` and a number. It goes when the next one is made or taken away |
 | `games/.worktrees/<slug>-T-0001/.studio/landing/` | what the ticket is about to bring in, while `verify` or `land` runs the checks on it (C12) |
@@ -291,7 +292,7 @@ both: the log says when something happened, and the files whether it still is so
 
 | Route of `dashboard/server.py` | What it does |
 |------|------|
-| `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); whether there is a screen to open one on (`screen`) |
+| `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); the finished program that was asked for last (`program`); whether there is a screen to open one on (`screen`) |
 | `GET /api/state` | the state from the log, without tool calls older than six hours |
 | `GET /api/events` | the last lines of the log, without the same calls |
 | `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png` |
@@ -301,6 +302,7 @@ both: the log says when something happened, and the files whether it still is so
 | `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id |
 | `POST /api/experiment` | their yes to the plan of an experiment, their pick, or that it is given up (C27): `project`, `experiment`, `decision` (`approve`, `decide`, `abandon`), `choice`, `reason`, `seen` |
 | `POST /api/run` | holds the studio or lets it go on: `do` (`pause`, `go-on`) |
+| `POST /api/program` | makes a finished program out of the game, for this kind of computer: `project` (`tools/program.py`) |
 | `POST /api/play` | opens the game's window on this computer: `project`, `variant` (empty, or such as `E-0001/a`) |
 
 The routes for a gate, a request, a question and an experiment want `seen`, the fingerprint of what the person read. When it says

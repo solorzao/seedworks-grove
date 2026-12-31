@@ -463,6 +463,8 @@ p + .made { margin-top: 18px; }
 .front .on { color: var(--ink); font-weight: 600; }
 .plot .play { padding: 12px 14px 14px; border-top: var(--line-calm); background: var(--quiet); }
 .plot .play .btn { width: 100%; }
+.program { margin-top: 10px; font-size: var(--t-sm); }
+.program p { margin-top: 6px; }
 .new-game { display: flex; align-items: center; gap: 8px; justify-content: center; width: 100%; background: var(--veil); border: 2px dashed var(--ink-soft); border-radius: var(--r-lg); padding: 11px 14px; font-weight: 600; font-size: var(--t-sm); }
 .new-game:hover:enabled { background: #fff; border-color: var(--ink); }
 .dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ink); background: var(--agent); flex: none; animation: pulse 1.6s ease-in-out infinite; }
@@ -1752,6 +1754,19 @@ section("playing", () => {
     p.state === "closed" ? [howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
     playSaid];
 });
+
+/* A finished program of the chosen game, for somebody who has neither Godot nor this studio (tools/program.py). */
+const programSaid = el("div", "answer");
+function programRow(slug, p) {
+  const its = p && p.project === slug ? p : null;
+  if (programSaid.of !== slug + (its ? its.since : "")) { programSaid.replaceChildren(); programSaid.of = slug + (its ? its.since : ""); }
+  const say = !its ? [] : its.state === "making" ? ["It is being made, and started once to see whether it runs. That takes a minute or two, and longer the first time."]
+    : its.state === "failed" ? ["There is no program yet."].concat(its.said.map((line) => capital(line.replace(/^PROBLEM:?\s*/, "")))) : [...its.said, "It lies here: " + its.file];
+  const lines = el("div", "", say.map((line) => el("p", "f", line)));
+  lines.setAttribute("role", "status");
+  return el("div", "program", writer("link small", "program", "Make a program to give away", () =>
+    send("/api/program", { project: slug }, { where: () => byKey("program").closest(".program"), lost: "Look whether it is being made.", done: () => {} })), programSaid, lines);
+}
 
 /* How the chosen game looks now. The picture is kept as the node it is, or it would flicker each time the grove is drawn. */
 const shots = {};
@@ -3051,7 +3066,7 @@ function pips(g) {
   for (let i = 1; i <= 4; i++) row.append(el("i", i < at ? "full" : i === at ? (g.stopped ? "stopped" : waits("gate", g.slug, g.stage_now) ? "at yours" : "at") : ""));
   return row;
 }
-section("games", () => ({ games: studio.games.map((g) => ({ ...g, hint: hint(g) })), selected, fronts: selected && listed(selected) && studio.games.length ? fronts(selected) : [], broken: listBroken(), problems: studio.studio.problems, plant: studio.games.length > 0 || byItself() }), (d) => [
+section("games", () => ({ program: studio.program || null, games: studio.games.map((g) => ({ ...g, hint: hint(g) })), selected, fronts: selected && listed(selected) && studio.games.length ? fronts(selected) : [], broken: listBroken(), problems: studio.studio.problems, plant: studio.games.length > 0 || byItself() }), (d) => [
   heading("games", d.games.length || d.broken ? "Your grove" : "No games yet"),
   warnings(d.problems, ""),
   el("ul", "games",
@@ -3062,7 +3077,7 @@ section("games", () => ({ games: studio.games.map((g) => ({ ...g, hint: hint(g) 
         const f = button("front", "front/" + id, (e) => openDrawer(e.currentTarget, g.slug, id), el("b", "", TABS[id]), el("span", cls, cls === "on" ? el("i", "dot") : cls === "bad" ? icon("i-warn", 14) : null, text), icon("i-chev", 14));
         f.setAttribute("aria-haspopup", "dialog");
         return el("li", "", f);
-      })), g.problem ? null : el("div", "play", commandButton("btn small", "play", "Play the game", "play", g.slug))] : null);
+      })), g.problem ? null : el("div", "play", commandButton("btn small", "play", "Play the game", "play", g.slug), programRow(g.slug, d.program))] : null);
       line.dataset.line = g.slug;  // it keeps its place under the hand while the rows of the game above it go: see reading()
       return line;
     }),

@@ -162,5 +162,5 @@ class Program(Base):
         (self.parts / setup_computer.PARTS["windows"][0]).unlink()
         code, _, err = self.make("--for", "windows")
         self.assertEqual((code, self.seen), (1, {}))
-        for words in ("`python tools/setup_computer.py --program windows`", "37 MB", "53 MB from nuget.org", "asks the person first"):
+        for words in ("type: python tools/setup_computer.py --program windows\n", "37 MB", "53 MB more from nuget.org", "Say to Claude that it may fetch that"):
             self.assertIn(words, err)

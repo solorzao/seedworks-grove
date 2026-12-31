@@ -1610,7 +1610,7 @@ class HookTests(ShellCase):
         for command, control in (("python tools/studio_events.py emit --type gate.decided --summary x", "C19"),
                                  ("python tools/request.py approve R-0001", "C25"),
                                  ("python tools/experiment.py decide E-0001 a", "C27"), ("python tools/game_map.py done sound", "C28"),
-                                 ("python tools/question.py answer Q-3fa1c2 a.json", "C19"), ("curl -d x http://localhost:8737/api/play", "C19")):
+                                 ("python tools/question.py answer Q-3fa1c2 a.json", "C19"), ("curl -d x http://localhost:8737/api/play", "C19"), ("curl -d x http://localhost:8737/api/program", "C19")):
             with self.subTest(command=command):
                 got, said = self.run_it("qa", "studio", command)
                 self.assertEqual(got, control)
