@@ -517,11 +517,21 @@ class TestWorking(LineBase):
         self.told("SubagentStart", "a2", kind="studio:Builder")  # out of a plugin
         self.assertEqual(self.working("role", "agent_type", "ticket"), [("builder", "explore", "T-0001"), ("builder", "builder", "")])
 
-    def test_the_last_ticket_that_is_named_counts(self):
-        self.starts("a1", role="reviewer")
+    def test_a_look_at_another_ticket_does_not_take_an_agent_off_its_own(self):
+        """QA read the ticket that was built beside its own, once. For a minute its own seemed left alone, and the conversation was woken for nothing."""
+        self.starts("a1", role="qa")
+        seen = []
+        for tid in ("T-0004", "T-0004", "T-0005", None, "T-0004"):
+            self.calls("a1", role="qa", ticket=tid)
+            seen += self.working("ticket")
+        self.assertEqual(seen, ["T-0004"] * 5)
+
+    def test_of_two_tickets_that_are_named_equally_often_the_last_one_counts(self):
+        """The tech lead goes from one to the next, and a new agent may look at another one first."""
+        self.starts("a1", role="tech-lead")
         for tid in ("T-0001", "T-0002"):
-            self.calls("a1", role="reviewer", ticket=tid)
-        self.assertEqual(self.working("role", "ticket"), [("reviewer", "T-0002")])
+            self.calls("a1", role="tech-lead", ticket=tid)
+        self.assertEqual(self.working("role", "ticket"), [("tech-lead", "T-0002")])
 
     def test_the_number_of_a_ticket_goes_with_its_game(self):
         """A session with a STUDIO_ROLE that looks at another game says no ticket there."""

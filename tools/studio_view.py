@@ -258,8 +258,10 @@ def _working(events, cut=()):
     writes down when an agent starts, each of its calls and when it stops, with its id. Only by that id can two agents of
     one session be told apart: without it they are one entry here, which ends with the session's turn. So it is with a
     session that has a STUDIO_ROLE: it has no agent_id, and it is one agent. At its start an agent names neither a game nor
-    a ticket. Its calls do, and the last one that does counts. Before that it is at the game that its conversation named last:
-    the turn of that is over by then, and nobody seemed to be at work on the game. The summary is its last call.
+    a ticket. Its calls do: the last game counts, and of its tickets the one that was named most often, and last. A single look
+    at the ticket next door made its own one seem left alone, and the bell woke the conversation for nothing. Before all that it is
+    at the game that its conversation named last: the turn of that is over by then, and nobody seemed to be at work on the game.
+    The summary is its last call.
 
     role says whose rules hold for it, and agent_type what Claude Code calls it. An agent that is none of the studio's goes
     by the builder's rules as soon as it works in a ticket's copy (factory_common.asker), and is no builder for that.
@@ -279,13 +281,16 @@ def _working(events, cut=()):
         elif kind == "agent.stopped" or data.get("tool_name") == "SubagentHandback":  # its last call: the line comes just after its end
             found.pop(aid or session, None)
         elif kind in ("agent.started", "tool.used") and (aid or session) and e.get("actor") in studio_events.ROLES:
-            was = found.get(aid or session, {"project": named.get(session, ""), "ticket": "", "since": ts})
+            was = found.get(aid or session, {"project": named.get(session, ""), "tickets": {}, "since": ts})
             project = was["project"] if e.get("project") in ("studio", "", None) else e["project"]
+            tickets = was["tickets"] if project == was["project"] else {}  # a number says nothing without its game
+            if e.get("ticket"):
+                tickets[e["ticket"]] = tickets.pop(e["ticket"], 0) + 1  # the last one that was named stands last
             called = data.get("agent_type") if isinstance(data.get("agent_type"), str) else ""
             found[aid or session] = {
                 "role": e["actor"], "agent_type": called.rsplit(":", 1)[-1].strip().lower(),  # of a plugin: plugin:name
                 "project": project, "agent_id": aid, "since": ts if kind == "agent.started" else was["since"],
-                "ticket": e.get("ticket") or (was["ticket"] if project == was["project"] else ""),  # a number says nothing without its game
+                "tickets": tickets, "ticket": max(reversed(tickets), key=tickets.get, default=""),
                 "summary": "" if "hook_event" in data else e.get("summary"), "last": ts,  # at the start it is only the hook's name
                 "session": session}
     longest_ago, quiet, out = _ago(LONGEST_WORK), _ago(QUIET), []
