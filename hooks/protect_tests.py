@@ -132,6 +132,8 @@ ROLE_SHOWN = 40  # characters of a STUDIO_ROLE that names no role repeated in a 
 REQUESTS_DIR = "requests"  # C25, and for every agent
 EXPERIMENTS_DIR = "experiments"  # C27, the same
 SPEC_DIRS = ("docs",)  # blocked under C3; the other protected folders are C5
+RECORD_DIRS = (REQUESTS_DIR, EXPERIMENTS_DIR, "tickets")
+DECIDED = re.compile(r'"status"\s*:\s*"(?!draft")\w+"|^given_up:[ \t]*yes\b', re.M)  # in a record: what only the person's word may bring about
 PERSONS_PAGES = ("concept.md", "design.md", "direction.md", "kill-criteria.md")  # in a game's docs/: C3 for every agent
 PATTERN_DIRS = ("templates", "catalog")  # in a studio's folder: what lies there is no game of its own
 PATH_FIELDS = ("file_path", "notebook_path")
@@ -538,6 +540,10 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
 
     page = name in PERSONS_PAGES and any(parts[depth:-1] == list(SPEC_DIRS) for depth in games)
     theirs = games and (page or name in (MAP_FILE, TUNING_FILE)) and not any(parts[depth] in PATTERN_DIRS for depth in guarded)
+    if role == "human" and guards_the_studio(parts, guarded, games, ("hooks", "tools", "dashboard")) and alone(session):
+        return ("C3", "C3 spec change control (P6, P3): while the studio works by itself nobody changes its own programs, hooks or .claude "
+                "settings (%s). They keep what is the person's to decide, and nobody is there who would see it. Go on without the change, and "
+                "ask for it: `python tools/question.py ask`." % p.name)
     if role == "human" and not (theirs and alone(session)):
         return None
     scratch = not studios and not copies and not lost and is_scratch(p, games)
@@ -647,6 +653,25 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
     return None
 
 
+def by_hand(path_str, role, cwd, session, tool_input):
+    """(control, reason) when an edit writes a decision of the person's into a record of a game: that a request or an experiment has its yes or
+    its no, or that a ticket is given up. For every agent, and for a studio that works by itself. The studio's tools write that."""
+    p = located(as_the_tool_reads(path_str), cwd if isinstance(cwd, str) and cwd else None)
+    if p.parent.name.lower() not in RECORD_DIRS or not (p.parent.parent / "game.json").is_file() or role == "human" and not alone(session):
+        return None
+    try:
+        there = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        there = ""
+    old, new = tool_input.get("old_string"), tool_input.get("new_string")
+    after = tool_input.get("content") if isinstance(tool_input.get("content"), str) else (
+        there.replace(old, new, -1 if tool_input.get("replace_all") is True else 1) if old and isinstance(old, str) and isinstance(new, str) else "")
+    if set(DECIDED.findall(after)) <= set(DECIDED.findall(there)):
+        return None
+    return ("C25", "C25 request contract (P1, P6): nobody writes into %s by hand that it was approved, turned down or given up. That is the person's: "
+            "their click on the dashboard, or their answer there, which `python tools/question.py ask` asks for." % p.name)
+
+
 def report(result, path_str, role, payload, ticket=None):
     """Tell the agent why, then record control.blocked.
 
@@ -694,7 +719,8 @@ def main():
     result = None
     for path_str in paths:  # every path the tool was given: one block blocks
         try:
-            result = decide(path_str, role, payload.get("cwd"), of_a_ticket, payload.get("session_id"))
+            result = decide(path_str, role, payload.get("cwd"), of_a_ticket, payload.get("session_id")) or by_hand(
+                path_str, role, payload.get("cwd"), payload.get("session_id"), tool_input)
         except Exception as e:
             # A path that cannot be judged is not known to be allowed. For every agent that is a
             # block; for the person there is no decision on this one, and the rest are judged.

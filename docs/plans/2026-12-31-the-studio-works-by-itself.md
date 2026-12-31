@@ -119,7 +119,7 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
 ### `dashboard/server.py`
 
 `GET /api/studio` gives in addition `next` (`whats_next.items(view)["now"]` without `how`), `playing` (below) and `screen` (false in the cloud). Every POST has the guards of the two that are there: only
-this computer, only this page, `MAX_BODY`, a JSON object. An answer is `200 {"ok": true, ...}`, `409 {"ok": false, "reason"}` when the tool refuses, `400 {"error"}` for a wrong body.
+this computer, only this page (a `POST` without an `Origin` is no click), `MAX_BODY`, a JSON object. An answer is `200 {"ok": true, ...}`, `409 {"ok": false, "reason"}` when the tool refuses, `400 {"error"}` for a wrong body.
 
 | route | body | does |
 |---|---|---|
@@ -136,6 +136,8 @@ closed, until another one opens, so that the page can ask how it was. `--open` o
 ### The guards
 
 `/api/(gate|request|answer|wish|experiment|run|play)` in a command, `question.py answer`, `wish.py say`, `running.py pause|go-on` are the person's: C19 for the new ones, stopped for every agent as the old ones are. The conversation may run them outside of a run.
+In a run the conversation also takes away no request, experiment, ticket or game, reverts no commit, changes nothing in `hooks/`, `tools/`, `dashboard/` and `.claude/`, and clicks in no
+browser (`hooks/keep_going.py`). No ticket goes to `building` before the yes to the plan (`tools/ticket.py`, `whats_next.has_yes`), and an answer without a choice and a word is no `--answer`.
 
 ### The page
 

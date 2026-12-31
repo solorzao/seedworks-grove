@@ -143,6 +143,15 @@ def _wishes(view, titles):
             if w["state"] == wish.WAITS and "%s %s" % (w["project"], w["id"]) not in in_hand]
 
 
+def has_yes(asked, slug, stages):
+    """Has the person said yes to the plan of a game? asked: the questions, stages: those of its tickets. tools/ticket.py asks too, before
+    the first one is begun. A game that is older than these questions has its yes when work was begun."""
+    told = [q for q in asked if q["answered"] and "%s plan" % slug in map(records.one_line, q["about"])]
+    if not told:
+        return any(stage in (*BEGUN, "done") for stage in stages)
+    return max(told, key=lambda q: q["answered"])["answers"].get("plan", {}).get("choice") == "yes"
+
+
 def _of_game(view, asked, slug, title, state, folder):
     """The items of one game. What the page suggests is worked out in the same way (dashboard/static/index.html, nextStep and moves)."""
     out, place = [], fc.typed(folder, fc.TOOLS_DIR.parent) if folder else slug
@@ -191,11 +200,8 @@ def _of_game(view, asked, slug, title, state, folder):
             ids = [t["id"] for t in some]
             add(kind, ids, text % _named(some), how % {"place": place, "ids": " ".join(ids)})
 
-    # The tech lead moves the tickets of a plan to `ready` before the person has read it. A game that is older than these questions
-    # has its yes when work was begun.
-    told = last("plan")
-    planned = bool(free("plan")) and (told["answers"].get("plan", {}).get("choice") == "yes" if told else
-                                      any(t["stage"] in (*BEGUN, "done") for t in tickets["list"]))
+    # The tech lead moves the tickets of a plan to `ready` before the person has read it.
+    told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [t["stage"] for t in tickets["list"]])
     add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN], "Go on with %s", "The skill build with %(place)s %(ids)s")
     if planned:
         add_tickets("build", [t for t in work if t["stage"] == "ready"], "Build %s", "The skill build with %(place)s %(ids)s")

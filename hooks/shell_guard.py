@@ -26,7 +26,8 @@ In this order:
      C27 and C28 do not mind) and the person's own pages, and `rm -rf .godot SimTests/bin SimTests/obj` is allowed: Godot and
      dotnet make those anew. A copy that somebody made to try something, outside of the studio, comes and goes as a whole.
    - No agent deletes or moves a whole game of this studio, or writes another one over it (C25), or takes away a ticket's copy
-     (C12). The conversation with the person may, unless git says that something in it is not committed.
+     (C12). The conversation with the person may, unless git says that something in it is not committed. While it works by itself it
+     takes away no game, and no request, experiment or ticket of one: giving something up is the person's.
    - A .uid or .import file may be deleted or moved with the file it belongs to, or when that file is gone.
    - A path with a part that nobody knows before the command runs: what is known of it is judged. The builder is stopped
      (C5) when the beginning is not known, or when the rest could lead into a protected place of the studio or a game.
@@ -55,7 +56,8 @@ In this order:
 5. git (C12). No agent of the studio, and none that keeps a ticket, runs `git add` or `git commit`, nor stash, reset, merge and
    what else commits or puts work aside: tools/worktree.py saves its work, and only the conversation with the person commits by
    hand. That is said before the files are judged, for what git would do to them does not matter then. The builder may also
-   not push, change branches, make and remove copies, or change git's settings. No agent at all may push with force, or run
+   not push, change branches, make and remove copies, or change git's settings. No agent at all, and no studio that works by
+   itself, may push with force, or run
    `git revert`, which can take back a decision of the person's, or write a line `Studio-Role:` into a message: that line says
    whose work a commit is, and only tools/worktree.py writes it.
 
@@ -93,6 +95,7 @@ COPY = re.compile(r"(?i)/[.]worktrees/[^/]+-T-[0-9]{4,}(?:/|\Z)")
 SECRET = re.compile(r"(?i)((?:token|passw(?:or)?d|secret|api[_-]?key|authorization)[\"']?(?:\s*[=:]\s*|\s+)[\"']?(?:(?:bearer|basic)\s+)?)[^\s\"'&]+"
                     r"|(?<=://)[^\s/@]+(?=@)")
 ROLES = ("designer", "tech-lead", "builder", "qa", "producer", "reviewer", "human", "system")  # keep in step with factory_common.ACTORS
+RECORD = re.compile(r"[RET]-[0-9]{4,}\.(?:json|md)")
 ORDINARY = re.compile(r"[\w() +-][\w.() +-]*(\.[A-Za-z0-9]{1,9})")  # a name with an ending, without any sign that Windows reads in its own way
 ROLE_LINE = re.compile(r"(?im)^[ \t]*Studio-Role[ \t]*:")
 IN_FRONT = ("claude", "program")  # what a command starts that takes who asks from the environment (shell_words.Start)
@@ -175,6 +178,7 @@ class Files:
         self.session, self.role, self.ticket, self.of_a_ticket, self.words, self.guard = session, role, ticket, of_a_ticket, words, guard
         self.end, self.count, self.answers, self.writes, self.top = time.process_time() + SECONDS, 0, {}, found.writes, found.top
         self.gone, self.made, self.asks = set(), set(), found.ask
+        self.alone, self.takes = role == "human" and guard.alone(session), False  # takes: this write takes away what was there
         # the names and endings that the file guard has a rule for: every text in its constants
         self.named = {text.lower() for name, value in vars(guard).items() if name.isupper() for text in (
             value if isinstance(value, tuple) else [value]) if isinstance(text, str)}
@@ -183,7 +187,7 @@ class Files:
         for write in self.writes:
             (self.gone if write.kind == "gone" else self.made).add(self.words.norm(self.meant(write.path)))
         for write in self.writes:
-            path, result = self.meant(write.path), None
+            path, result, self.takes = self.meant(write.path), None, write.kind in ("gone", "git")
             if self.role == "builder" and not self.words.exact(write.path):
                 result = self.unknown(write.path)
             if self.tired():
@@ -196,13 +200,13 @@ class Files:
     def ask(self, path):
         """What the file guard says about a path: (control, reason, path) or None."""
         folder, _, name = path.rpartition("/")
-        plain, key = ORDINARY.fullmatch(name.lower()), path
+        plain, key = ORDINARY.fullmatch(name.lower()), (path, self.takes)
         if plain and not {plain.group(), plain.group(1)} & self.named and not os.path.islink(path):
-            key = folder, plain.group(1)  # thousands of files in one folder: one answer
+            key = folder, plain.group(1), self.takes  # thousands of files in one folder: one answer
         if key not in self.answers:
             self.count += 1
             try:
-                result = self.guard.decide(path, self.role, None, self.of_a_ticket, self.session)
+                result = self.guard.decide(path, self.role, None, self.of_a_ticket, self.session) or self.a_record(folder, name)
             except Exception as e:  # as in protect_tests.main: a path nobody can judge is not known to be allowed
                 result = None if self.role == "human" else (
                     "C5", "C5/C3 test and spec protection (P2, P1): role %r may not write %s: the path could not be judged (%s), "
@@ -210,6 +214,15 @@ class Files:
                     % (self.role, path, e.__class__.__name__))
             self.answers[key] = result and (result[0], result[1], path)
         return self.answers[key]
+
+    def a_record(self, folder, name):
+        """What stops a studio that works by itself from taking away a request, an experiment or a ticket of a game: that would give it up, or
+        take back the person's yes. Not in a ticket's copy, where work comes and goes."""
+        if not (self.alone and self.takes and RECORD.fullmatch(name) and folder.rpartition("/")[2] in ("requests", "experiments", "tickets")
+                and os.path.isfile(folder + "/../game.json")) or COPY.search(folder):
+            return None
+        return ("C25", "C25 request contract (P1, P6): while the studio works by itself nobody takes away a request, an experiment or a ticket (%s), "
+                "or what was decided about it. Giving it up is the person's: `python tools/question.py ask`, and then `--answer <Q-id>`." % name)
 
     def tired(self):
         return self.count > FILES or time.process_time() > self.end
@@ -309,7 +322,8 @@ class Files:
             return None
         import factory_common as fc
         places = [fc.studio_root() / place for place in ["games", *(game["path"] for game in fc.load_studio_json().get("projects", []))]]
-        if not any(self.guard.depths_of(place.parent if copy else place, p) for place in places) or self.role == "human" and not self.asks(
+        theirs = self.role == "human" and not (self.alone and not copy)  # the person is there, or it is only a copy
+        if not any(self.guard.depths_of(place.parent if copy else place, p) for place in places) or theirs and not self.asks(
                 p.parent.as_posix(), "status", "--porcelain", paths=["."]):
             return None
         if copy:
@@ -317,7 +331,8 @@ class Files:
                     "what is not saved in it." % copy.group().strip("/"), path)
         return ("C25", "C25 request contract (P1, P6): this would take away a whole game, or write another one over it (%s). The person's own "
                 "words, requests and decisions lie in it, and %s" % (p.parent.name, (
-                    "something in it is not committed. Commit it first, for nothing else brings it back." if self.role == "human" else
+                    "something in it is not committed. Commit it first, for nothing else brings it back." if theirs else
+                    "nobody is there who could have said so: the studio works by itself." if self.alone else
                     "only the conversation with the person may take a game away. If it has to go, say so in your answer, and why.")), path)
 
     def too_many(self, path):
@@ -491,8 +506,10 @@ def of_git(found, role, ticket):
             return ("C12", "C12 worktree isolation (P4, P5): nobody writes `Studio-Role:` into a message. That line says whose work a "
                     "commit is, and only `python tools/worktree.py save` writes it, for whoever asks.", None)
         if git.sub == "revert":
-            return ("C12", "C12 worktree isolation (P4, P6): no agent may run `git revert`. It would take back whatever that commit brought, also "
-                    "a decision of the person's. The conversation with the person does it: say in your answer which commit, and why.", None)
+            return ("C12", "C12 worktree isolation (P4, P6): %s may run `git revert`. It would take back whatever that commit brought, also "
+                    "a decision of the person's. %s" % (
+                        ("while the studio works by itself, nobody", "Ask them: `python tools/question.py ask`.") if role == "human" else
+                        ("no agent", "The conversation with the person does it: say in your answer which commit, and why.")), None)
         if role == "builder" and forbidden(git, flags, letters, words):
             return refused(git, role, ticket)
     return None
@@ -531,7 +548,7 @@ def judge(found, command, role, ticket, of_a_ticket, agent, session=None, alone=
     if result is None and (agent or alone):
         result = for_the_person(found, alone) or next(filter(None, (
             not_said(start, role if agent else "system", ticket) for start in found.starts if agent or start.tool in IN_FRONT)), None)
-    if result is None and agent:
+    if result is None and (agent or alone):
         result = of_git(found, role, ticket)
     if result is None and found.trouble:
         why = found.trouble[0]
@@ -622,7 +639,7 @@ def main():
     command = payload["tool_input"]["command"]
     role, ticket, of_a_ticket, agent = who(with_files(payload, found))
     session = payload.get("session_id")
-    alone = not agent and bool(found.starts or found.calls) and works_alone(session)
+    alone = not agent and bool(found.starts or found.calls or found.gits) and works_alone(session)
     result = judge(found, command, role, ticket, of_a_ticket, agent, session, alone)
     if result is not None:
         try:

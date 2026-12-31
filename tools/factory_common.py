@@ -639,7 +639,9 @@ def not_the_person(what, answer=None, project=None, about=None):
         import question  # here, and not above, as below: both import this file
         asked, thing = question.everything().get(answer), "%s %s" % (project, about)
         if asked and asked["state"] == question.ANSWERED and asked["project"] == project and thing in asked["about"]:
-            return None
+            return None if question.in_words(asked) else (
+                "%s is for the person alone, and they have sent %s without a choice and without a word: that is no yes. Ask them again, "
+                "with a field that has to be answered" % (what, answer))
         return ("%s is for the person alone, and what they said on the dashboard about something else does not count for it: %s. Ask them "
                 "with tools/question.py, with \"%s\" in `about`" % (what, (
                     "there is no question %s" % ascii(answer[:ROLE_SHOWN]) if not asked else "%s is %s" % (answer, asked["state"])

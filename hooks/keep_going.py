@@ -14,7 +14,8 @@ never breaks anything: exit 0, but where it wakes the conversation. What it want
 - PermissionRequest: Claude Code is about to ask in its own window. Notification (permission_prompt), some seconds later: nobody
   has answered, so the run stands still until the person looks there.
 - PreToolUse of the tools that wait for the person in the window: nobody looks there in a run, and the page is the place to ask. And of
-  those that send this conversation a message later: it would look like one that the person has typed.
+  those that send this conversation a message later: it would look like one that the person has typed. And of those that work a
+  browser or the screen: a click on the dashboard is the person's.
 """
 import json
 import sys
@@ -96,6 +97,8 @@ def main():
         why = ("BLOCKED [C19] The studio works by itself here, and nobody looks into this window. " + (
             "A message that this conversation sends itself would look like the person's. What wakes it is the bell: python tools/whats_next.py --bell"
             if call.get("tool_name") in LATER else
+            "A click that it makes on the dashboard would count as the person's. What the page shows: python tools/whats_next.py"
+            if str(call.get("tool_name")).startswith("mcp__") else
             "What the person has to say goes onto the dashboard: python tools/question.py ask. What is not theirs to decide, decide yourself. "
             "Go on with something else meanwhile."))
         return {"hookSpecificOutput": {"hookEventName": event, "permissionDecision": "deny", "permissionDecisionReason": why}}

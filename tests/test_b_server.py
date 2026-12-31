@@ -57,7 +57,8 @@ class ServerCase(unittest.TestCase):
 
     def req(self, method, path, body=None, headers=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        h = dict(headers or {})
+        h = {"Origin": "http://127.0.0.1:%d" % self.port} if method == "POST" and "Host" not in (headers or {}) else {}
+        h.update(headers or {})
         data = None
         if body is not None:
             data = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
@@ -196,7 +197,7 @@ class TestRefusedPostReadsTheBody(unittest.TestCase):
         h = server.Handler.__new__(server.Handler)
         h.command, h.path, h.request_version, h.requestline = "POST", path, "HTTP/1.1", "POST %s HTTP/1.1" % path
         h.close_connection = False
-        h.headers = {"Host": "127.0.0.1:8788", "Content-Length": str(len(body)) if length is None else length}
+        h.headers = {"Host": "127.0.0.1:8788", "Origin": "http://127.0.0.1:8788", "Content-Length": str(len(body)) if length is None else length}
         h.rfile, h.wfile = io.BytesIO(body), io.BytesIO()
         h.do_POST()
         status = int(h.wfile.getvalue().split(b" ", 2)[1])
@@ -283,6 +284,14 @@ class TestEveryRoute(TellBase):
                 most = server.MAX_ANSWER if route == "answer" else server.MAX_BODY
                 for raw in (b"{", b"[]", b"", b" " * (most + 1)):
                     self.assertEqual(self.tell(route, raw)[0], 400, route)
+        self.assertEqual((self.log(), running.paused()), ([], ""))
+
+    def test_what_comes_from_no_page_is_no_click(self):
+        """curl, or a script that a conversation wrote for itself in a hurry."""
+        with mock.patch.object(server, "_start", side_effect=AssertionError("a tool was started")):
+            for route, body in dict(self.GOOD, gate={}, request={}).items():
+                self.assertEqual(self.tell(route, body, Origin=None), (403, {
+                    "error": "only the person decides, with a click on the page, and this came from no page"}), route)
         self.assertEqual((self.log(), running.paused()), ([], ""))
 
     def test_a_body_that_does_not_fit_is_named_and_does_nothing(self):

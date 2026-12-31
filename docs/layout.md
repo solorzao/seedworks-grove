@@ -302,7 +302,8 @@ both: the log says when something happened, and the files whether it still is so
 
 The routes for a gate, a request, a question and an experiment want `seen`, the fingerprint of what the person read. When it says
 something else by now, nothing is decided. A `POST` that goes well is answered with `ok` true, one that a tool refuses with 409
-and the `reason`, one with a wrong body with 400 and the `error`. A page from anywhere else gets no answer from `/api/`.
+and the `reason`, one with a wrong body with 400 and the `error`. A page from anywhere else gets no answer from `/api/`,
+and a `POST` that names no page (no `Origin`), as `curl` or a script sends it, gets 403: a click comes from the page.
 
 ## The life of a ticket
 
