@@ -603,7 +603,7 @@ class TestPageFile(unittest.TestCase):
         """C8 passes without --godot too, and /playtest asks for no more. Such a game may not even build."""
         tool = (PAGE.parents[2] / "tools" / "checks.py").read_text(encoding="utf-8")
         rule = re.search(r'\nconst notStarted = \(c\) => c\.id === "C8" && c\.status === "pass" && c\.summary\.endsWith\("([^"]+)"\);\n', self.page)
-        self.assertIn('    else:\n        parts.append("%s")\n    return "pass", "; ".join(parts)\n' % rule.group(1), tool)  # the last words of that pass
+        self.assertIn('    if not godot:\n        return ("pass", rules + "; %s") if sound else ' % rule.group(1), tool)  # the last words of that pass
         self.assertIn('\nconst asks = (c) => notStarted(c) ? "The game keeps its rules" : wordsFor(ASKS, c.id, capital(c.name));\n', self.page)
         self.assertEqual(len(re.findall(r"wordsFor\(ASKS|\bASKS\[", self.page)), 1)  # nobody takes a check's name past it
         card = self.made("gateCard")
