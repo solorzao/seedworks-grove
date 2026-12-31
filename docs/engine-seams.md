@@ -196,6 +196,8 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 - A program is a `.zip` of 68 MB for Linux, 75 MB for Windows and 130 MB for a Mac. Most of it is Godot and .NET.
 - Godot's and .NET's licences ask that their text goes with every copy, and so does the studio's own (`LICENSE`), for every
   game has parts of the template in it. All three stand in `LICENSES.txt` beside the program. .NET's come out of the package.
+  Godot's own list (`Engine.get_copyright_info`) leaves out two that lie in its parts: MoltenVK on a Mac and a piece of Mesa on Windows.
+  `tools/program.py` names them. Another version of Godot has to be looked through anew.
 - `OS.HasFeature("template")` is true in a finished program and nowhere else. There F9 writes into the player's data of the game,
   because `res://` is no folder any more. A game that was made before 2026-12-31 still writes into `bugs` in whatever folder
   it was started from.

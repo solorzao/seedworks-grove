@@ -102,6 +102,16 @@ class Program(Base):
         for words in ("GODOT'S OWN", "DOTNET'S OWN", "OF OTHERS", program.LICENCE.read_text(encoding="utf-8")):
             self.assertIn(words, texts)
 
+    def test_what_godots_own_list_leaves_out_is_named_too(self):
+        """Godot's part for a Mac holds MoltenVK and the one for Windows a piece of Mesa. Both were found in it, and in no list of Godot's."""
+        for kind, there, not_there in (("mac", "MoltenVK", "Mesa"), ("windows", "Mesa", "MoltenVK")):
+            with self.subTest(kind):
+                self.assertEqual(self.make("--for", kind)[0], 0)
+                with zipfile.ZipFile(next((self.root / "programs").glob("*-%s.zip" % kind))) as z:
+                    texts = z.read("Frog the Hop/LICENSES.txt").decode("utf-8")
+                self.assertRegex(texts, there + r"[^\n]*\n(  \(c\) [^\n]+\n)+  Licence: (Apache-2\.0|Expat)\n")
+                self.assertNotIn(not_there, texts)
+
     def test_it_names_no_folder_of_this_computer(self):
         """With .NET's names for a debugger in it the program held the whole path of the folder that it was built in: on Windows the
         person's own name stands in that."""

@@ -54,6 +54,11 @@ EXPORT_LIMIT = 1800  # seconds: .NET may have to fetch its parts first. Without 
 FRAMES = 600  # so many the program plays by itself. Without a window Godot rests after each, so they take more than 4 seconds
 START_LIMIT = 90
 SIGN = re.compile(r"^tuning: (?!.*\(not playing\))", re.M)  # Assets/Game/SimRunner.cs prints it when the game begins to play
+LEFT_OUT = {  # what is in Godot's part for this kind of computer and not in Godot's own list. The words of both licences stand in that list
+    "windows": "\n\nAlso in it:\n\nMesa 25.3.1, the part that translates shaders, https://mesa3d.org\n  (c) 2014, Connor Abbott\n"
+               "  (c) 2010, 2015, Intel Corporation\n  (c) Microsoft Corporation\n  Licence: Expat\n",
+    "mac": "\n\nAlso in it:\n\nMoltenVK, https://github.com/KhronosGroup/MoltenVK\n  (c) 2015-2026, The Brenwill Workshop Ltd.\n  Licence: Apache-2.0\n",
+}
 RUNTIME = re.compile(r'"runtimepack\.(Microsoft\.NETCore\.App\.Runtime\.[\w-]+)/([\w.-]+)"')  # which .NET is in it, in Game.deps.json
 
 
@@ -114,7 +119,7 @@ def _export(godot, made, game, name, kind, work, report):
     else:
         inside = [path.read_text(encoding="utf-8") for path in folder.glob("data_*/Game.deps.json")]
     texts = [f"{name} has free programs of others in it. Their makers ask that these texts go along with every copy.",
-             "Godot, https://godotengine.org\n\n" + (work / "godot.txt").read_text(encoding="utf-8"),
+             "Godot, https://godotengine.org\n\n" + (work / "godot.txt").read_text(encoding="utf-8") + LEFT_OUT.get(kind, ""),
              ".NET, https://dotnet.microsoft.com\n\n" + _dotnets_licences(RUNTIME.findall("\n".join(inside))),
              "Seedworks Grove, https://github.com/solorzao/seedworks-grove\n\n" + LICENCE.read_text(encoding="utf-8")]
     (folder / "LICENSES.txt").write_text(("\n\n" + "=" * 100 + "\n\n").join(texts), encoding="utf-8", newline="\n")
