@@ -109,6 +109,7 @@ EDIT_LIMIT = 60  # seconds for such a script, which takes about 1
 ERROR_LIMIT = 5  # seconds it still has after its first error: that ends the function it is in, so quit() may never come
 TURN_LIMIT = 60  # seconds to wait for another setup, edit or sync of the same game
 PICTURE_LIMIT = 120  # seconds for a picture, which takes about 5
+AFRESH = {"MESA_SHADER_CACHE_DISABLE": "true"}  # Mesa draws without what it kept, which may be for another processor (docs/engine-seams.md)
 SHORT = 3  # seconds: nobody has played a game whose window was open for less
 GODOT_NAMES = ("project.godot", "export_presets.cfg", "override.cfg")  # with GODOT_ENDINGS: what only Godot writes (C24).
 GODOT_ENDINGS = (".tscn", ".scn", ".tres", ".res", ".lmbake", ".import", ".uid")  # Keep in step with hooks/protect_tests.py.
@@ -138,6 +139,8 @@ _TUNING = re.compile(r"(?:ERROR: )?(tuning:.*)")  # what a game says about the v
 # macOS says these of every window that takes keys; nobody has seen them with Godot yet
 _THE_MACS = re.compile(r"\d{4}-\d\d-\d\d [\d:.]+ [^\[]+\[\w+:\w+\] (?:\+\[IMK\w+ subclass\]: chose|error messaging the mach port for) IMK\w+$")
 _NOT_FETCHED = re.compile(r"Could not resolve SDK|\bNU1(?:101|301)\b")  # .NET could not get a package: no internet, or an agent's sandbox
+# What the shell of xvfb-run says of a crash. Its exit code alone is not enough: it is 5 when it could not tidy up after itself.
+_CRASH = re.compile(r"^(?:Illegal instruction|Aborted|Segmentation fault)\b", re.M)
 _VARIANT = re.compile(records.EXPERIMENT_ID.pattern + "/[a-z]")
 _TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one of its tests
 
@@ -226,7 +229,7 @@ def _stoppable():
             signal.signal(number, signal.SIG_DFL)
 
 
-def run(cmd, cwd, timeout, watch=None, quiet=None):
+def run(cmd, cwd, timeout, watch=None, quiet=None, also=None):
     """Run a program with a time limit.
 
     What it prints goes to files and not to pipes. On Windows the program we start may start another, which would hold
@@ -234,10 +237,10 @@ def run(cmd, cwd, timeout, watch=None, quiet=None):
 
     `watch` gets each line that the program prints, as soon as it is there. When it answers with a number, the program has
     that many seconds left and no more. `quiet` is how many seconds it may go on without a new line: one that hangs can print
-    the same one again and again.
+    the same one again and again. `also` holds more environment variables for it.
     """
     env = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1", DOTNET_CLI_UI_LANGUAGE="en",
-               MSBUILDDISABLENODEREUSE="1")
+               MSBUILDDISABLENODEREUSE="1", **(also or {}))
     started = time.monotonic()
     with _stoppable(), contextlib.ExitStack() as stack:
         watched = []
@@ -307,10 +310,14 @@ def _shortened(text, most=60, longest=400):
     return "\n".join([*lines[:most // 2], f"... {len(lines) - most} more lines ...", *lines[-(most // 2):]])
 
 
+def _crashed(code):
+    """A crash is a signal on Linux and Mac, and a code from 0xC0000000 on Windows."""
+    return code is not None and (code < 0 or code in (132, 134, 139) or code >= 0xC0000000)
+
+
 def _ended(code):
-    """How it ended, in words. A crash is a signal on Linux and Mac, and a code from 0xC0000000 on Windows."""
-    crashed = code < 0 or code in (134, 139) or code >= 0xC0000000
-    return f"crashed (exit code {code})" if crashed else f"exited {code}"
+    """How it ended, in words."""
+    return f"crashed (exit code {code})" if _crashed(code) else f"exited {code}"
 
 
 def verdict(ran, what):
@@ -1161,7 +1168,7 @@ def _screen():
 def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
     """Play a copy of the game for so many ticks with nobody at the keys, and save what its window shows then. On Windows and
     on a Mac the window opens for a moment. Returns a Problem when something was wrong meanwhile, or None. The picture is
-    saved all the same: it may show what was wrong."""
+    saved all the same: it may show what was wrong. When the drawing crashes without a graphics card, it is tried once more."""
     game, godot, file = _game(game_dir), _godot(), Path(file).resolve()
     if file.suffix != ".png":
         raise Problem(f"{file.name} does not end in .png, and nothing else is written")
@@ -1176,9 +1183,14 @@ def picture(game_dir, file, ticks=60, tuning=None, variant=None, report=_say):
     values, screen = _Values(tuning, variant, report), _screen()
     with _Work() as work:
         _must(prepare(godot, game, work / "game"))
-        ran = run([*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy",
-                   "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={ticks}", *values.given],
-                  work / "game", PICTURE_LIMIT, values.listen)
+        cmd = [*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy",
+               "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={ticks}", *values.given]
+        ran = run(cmd, work / "game", PICTURE_LIMIT, values.listen)
+        # Mesa calls the processor llvmpipe when it draws in place of a graphics card
+        if "llvmpipe" in ran.out and (_crashed(ran.code) or ran.code and _CRASH.search(ran.out + "\n" + ran.err)):
+            ran = run(cmd, work / "game", PICTURE_LIMIT, values.listen, also=AFRESH)
+            if ran.code == 0:
+                report("This computer draws without a graphics card, and that crashed at first. A second try went well, and the game looks the same.")
         there = (work / "picture.png").is_file()
         if there:
             file.parent.mkdir(parents=True, exist_ok=True)
