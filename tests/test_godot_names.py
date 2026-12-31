@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -82,6 +83,37 @@ class FoundTests(TempFolder):
         with mock.patch.object(godot_names.shutil, "which", return_value="dotnet"), self.assertRaisesRegex(godot_run.Problem, "the game is not built"):
             godot_names.found(self.tmp / godot_names.BUILT)
 
+    def test_a_reader_that_is_built_ahead_is_waited_for_and_built_once(self):
+        go_on, started, built = threading.Event(), threading.Event(), []
+
+        def run(cmd, folder, limit):
+            if cmd[1] != "build":
+                return godot_run.Ran(0, answer(), "")
+            started.set()
+            go_on.wait(10)
+            built.append(cmd)
+            dll = folder / "out" / "bin" / "godot_names" / "debug" / "godot_names.dll"
+            dll.parent.mkdir(parents=True)
+            dll.touch()
+            return godot_run.Ran(0, "", "")
+        dll = self.tmp / "Game.dll"
+        dll.touch()
+        with mock.patch.object(godot_names, "_reader", None), mock.patch.object(godot_names.shutil, "which", return_value="dotnet"), \
+                mock.patch.object(godot_run, "run", run):
+            godot_names.build_ahead("dotnet")
+            self.assertTrue(started.wait(10))
+            threading.Timer(0.2, go_on.set).start()
+            self.assertEqual((godot_names.found(dll), len(built)), ([], 1))
+
+    def test_a_reader_that_does_not_build_ahead_is_named_when_it_is_needed(self):
+        dll = self.tmp / "Game.dll"
+        dll.touch()
+        with mock.patch.object(godot_names, "_reader", None), mock.patch.object(godot_names.shutil, "which", return_value="dotnet"), \
+                mock.patch.object(godot_run, "run", return_value=godot_run.Ran(1, "error CS1002: ; expected", "")):
+            godot_names.build_ahead("dotnet")
+            with self.assertRaisesRegex(godot_run.Problem, "does not build: error CS1002"):
+                godot_names.found(dll)
+
     def test_a_reader_that_does_not_build_is_a_problem(self):
         for ran, words in ((godot_run.Ran(1, "error CS1002: ; expected", ""), "does not build: error CS1002"),
                            (godot_run.Ran(0, "", ""), "said nothing, ended with exit code 0, and there is no out/bin/godot_names/debug/godot_names.dll"), (godot_run.Ran(None, "", ""), "did not end within")):
@@ -95,14 +127,16 @@ class TierTests(TempFolder):
 
     def tier(self, found):
         found = dict(side_effect=found) if isinstance(found, Exception) else dict(return_value=found)
-        with mock.patch.object(godot_run, "version", return_value="4.8.0"), mock.patch.object(godot_run, "prepare", return_value=None), \
+        with mock.patch.object(godot_run, "version", return_value="4.8.0"), mock.patch.object(godot_run, "prepare", return_value=None) as prepare, \
                 mock.patch.object(godot_run, "amiss", create=True, return_value=None), \
                 mock.patch.object(godot_run, "boot_test", return_value=(True, "4/4")) as self.boot, \
+                mock.patch.object(godot_names, "build_ahead", side_effect=lambda dotnet: prepare.assert_not_called()) as self.ahead, \
                 mock.patch.object(godot_names, "found", **found) as self.asked, mock.patch.object(tempfile, "tempdir", str(self.tmp)):
             return checks.godot_tier(checks.Runner(TEMPLATE), "godot")
 
     def test_a_game_that_makes_none_goes_on_to_the_boot_test(self):
         self.assertEqual(self.tier([]), (True, "godot 4.8.0: 4/4 boot tests"))
+        self.ahead.assert_called_once()  # while Godot imports, so that nobody waits for it
         (dll,), _ = self.asked.call_args
         self.assertEqual(dll.parts[-6:], (".godot", "mono", "temp", "bin", "Debug", "Game.dll"))
         self.assertEqual(dll.parents[6].parent, self.tmp, "it looked at another game than the copy that was built")

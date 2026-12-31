@@ -45,10 +45,12 @@ Python stdlib only.
 """
 import argparse
 import atexit
+import contextlib
 import json
 import shutil
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -80,6 +82,7 @@ PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
 </Project>
 """
 _reader = None  # the built reader, once there is one
+_building = threading.Lock()  # held while somebody builds it
 
 
 def _build_reader(dotnet):
@@ -108,6 +111,14 @@ def _build_reader(dotnet):
     return _reader
 
 
+def build_ahead(dotnet):
+    """Build the reader while something else is at work, such as Godot's import. `found` waits for it."""
+    def build():
+        with _building, contextlib.suppress(Problem, OSError):  # `found` tries again, and says what is wrong
+            _build_reader(dotnet)
+    threading.Thread(target=build).start()
+
+
 def _line(place):
     """One finding in words, with the file and the line in front."""
     where = place["file"] or "Game.dll"
@@ -128,7 +139,8 @@ def found(dll):
         raise Problem("dotnet not found")
     if not dll.is_file():
         raise Problem(f"the game is not built: there is no {dll}")
-    reader = _build_reader(dotnet)
+    with _building:
+        reader = _build_reader(dotnet)
     ran = godot_run.run([dotnet, reader, dll], reader.parent, LIMIT)
     if ran.code is None:
         raise Problem(f"reading {dll.name} did not end within {LIMIT} seconds")

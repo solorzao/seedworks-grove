@@ -427,6 +427,13 @@ class C8WiringTests(unittest.TestCase):
         self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok; not started in Godot"))
         self.assertEqual(r.calls, [(), ("--smoke", "--ticks=600")])
 
+    def test_what_was_built_is_started_itself_and_the_project_is_not_read_again(self):
+        r = checks.Runner(self.tmp)
+        r.dotnet, r._folder = "dotnet", str(self.tmp / "out")
+        with mock.patch.object(r, "run") as run:
+            r.simtests("--smoke")
+        self.assertEqual(run.call_args.args[0], ["dotnet", str(self.tmp / "out" / "bin" / "SimTests" / "debug" / "SimTests.dll"), "--smoke"])
+
     def test_zero_simtests_is_a_fail(self):
         (status, detail), _ = self.c8(tests_out="ALL 0 TESTS PASSED\n")
         self.assertEqual(status, "fail")
@@ -484,7 +491,8 @@ class C8AndGodotTests(unittest.TestCase):
     def c8(self, binary="godot", tier=(True, "godot 4.8.0: 4/4 boot tests"), built=True, **stub):
         r = stub_runner(self.tmp, **stub)
         r.build = lambda: (built, "error CS1002")
-        with mock.patch.object(checks.godot_run, "binary", **({"side_effect": binary} if isinstance(binary, Exception) else {"return_value": binary})), \
+        found = {"side_effect": binary} if isinstance(binary, Exception) else {"return_value": binary}
+        with mock.patch.object(checks.godot_run, "binary", **found), \
                 mock.patch.object(checks, "godot_tier", return_value=tier) as self.tier:
             return checks.check_c8(r, True)
 
@@ -520,11 +528,12 @@ class C8AndGodotTests(unittest.TestCase):
                 + "".join(f"        private async Task Test{i}()\n        {{\n            {body}\n        }}\n\n" for i, body in enumerate(bodies))
                 + "        private void Lamp(int ship)\n        {\n            Look(ship);\n        }\n\n"
                 + '        private static bool Look(int ship)\n        {\n            return DisplayServer.GetName() != "headless";\n        }\n\n'
-                + '        private async Task F9WritesABugReport()\n        {\n            bool window = DisplayServer.GetName() != "headless";\n        }\n',
+                + '        private async Task F9WritesABugReport()\n        {\n'
+                '            bool window = DisplayServer.GetName() != "headless";\n        }\n',
                 encoding="utf-8")
             return checks.without_a_window(self.tmp)
         ends = 'if (DisplayServer.GetName() == "headless") return; // nobody sees colours'
-        self.assertEqual(said("Check(true);", '// if (DisplayServer.GetName() == "headless") return;', 'Check(false, "DisplayServer.GetName()");'), "")
+        self.assertEqual(said("Check(true);", "// " + ends, 'Check(false, "DisplayServer.GetName()");'), "")
         self.assertEqual(said("Check(true);", ends), ", 1 of them leaves out what only a window shows")
         self.assertEqual(said(ends, "Lamp(1);", "Check(true);"), ", 2 of them leave out what only a window shows")
         self.assertEqual(checks.without_a_window(self.tmp / "no game"), "")
@@ -803,7 +812,7 @@ class CheckRunTests(unittest.TestCase):
         self.assertNotIn("RESULT", p.stdout)
 
     def test_rules_that_never_end_are_ended_with_all_that_was_started(self):
-        """`while (x > 0) { }` in a step is an ordinary slip. `dotnet run` starts the rules as a program of their own."""
+        """`while (x > 0) { }` in a step is an ordinary slip."""
         world = self.game / "Assets" / "Sim" / "World.cs"
         text = world.read_text(encoding="utf-8")
         self.assertEqual(text.count("Tick++;"), 1)

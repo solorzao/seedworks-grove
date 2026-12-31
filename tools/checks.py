@@ -428,8 +428,8 @@ class Runner:
         return self._built
 
     def simtests(self, *args: str) -> subprocess.CompletedProcess:
-        return self.run([self.dotnet, "run", "--no-build", "--artifacts-path", self._folder,
-                         *factory_common.DOTNET_RUN_ALONE, "--project", str(self.csproj), "--", *args], RULES_LIMIT)
+        """Start what build() has made. Not with `dotnet run`: that reads the whole project again each time, for up to a second."""
+        return self.run([self.dotnet, str(Path(self._folder, "bin", "SimTests", "debug", "SimTests.dll")), *args], RULES_LIMIT)
 
 
 # --------------------------------------------------------------------------- controls
@@ -486,6 +486,7 @@ def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
         return False, str(e)
     if found != wanted:
         return False, f"Godot {found} is here, and the game is made with {wanted}. {godot_run.HELP}"
+    godot_names.build_ahead(r.dotnet)  # it takes about as long as the import, and needs nothing of it
     work = Path(tempfile.mkdtemp(prefix="studio-godot-"))
     try:
         problem = godot_run.prepare(godot, r.game, work / "game") or godot_run.amiss(godot, r.game, work / "game")
@@ -770,7 +771,7 @@ def main(argv: list[str] | None = None) -> int:
             else:  # an id in NAMES with no branch here must not run some other check under its name
                 raise ValueError(f"no check is wired for {cid}")
         except subprocess.TimeoutExpired as e:
-            status, detail = "fail", f"timed out after {e.timeout:.0f} seconds" + ": a step of the rules may never end" * ("run" in e.cmd)
+            status, detail = "fail", f"timed out after {e.timeout:.0f} seconds" + ": a step of the rules may never end" * ("build" not in e.cmd)
         except Exception as e:  # a crashing check is a failing check
             status, detail = "fail", f"checker error: {type(e).__name__}: {e}"
         detail = printable(detail)  # the one place a detail passes on its way to the table and the log
