@@ -103,7 +103,7 @@ PROJECT = "Game.csproj"  # the same in every game; project.godot names it as its
 SCENE = "Assets/Scenes/Boot.tscn"  # what a new game starts with
 BOOT_TEST = "res://Assets/Tests/BootTest.cs"
 BOOT_LIMIT = 120  # seconds for the boot test, or for each part of it. That of a new game takes about 12
-AT_ONCE = 8  # Godots at most, each with a part of the boot test. How many it is on this computer: `_at_once`
+AT_ONCE = 8  # Godots at most, each with a part of the boot test, and two for each processor: they mostly wait (docs/engine-seams.md)
 IMPORT_LIMIT = 600  # seconds for an import, which takes 5 to 30 for a small game
 STANDSTILL = 60  # seconds without a new line, after which an import is thought to hang: it names each file that it takes up
 EDITS = "Assets/Editor"  # where the scripts of `edit` lie
@@ -560,13 +560,13 @@ def _divisible(made):
 
 
 def _at_once(made):
-    """How many Godots share the boot test of a prepared copy, or 0 when it cannot be shared: no more than it has tests."""
+    """How many Godots share the boot test of a prepared copy, no more than it has tests. 0 when it cannot be shared."""
     try:
         text = (Path(made) / BOOT_TEST.removeprefix("res://")).read_text(encoding="utf-8", errors="replace")
     except FileNotFoundError:
         return 0
     its = re.search(_ITS_LIST + r" =\s*\{\n(.*?)^[ \t]*\};", text, re.M | re.S)
-    return min(len(re.findall(r"^[ \t]*Test\(", its[1], re.M)), max(2, min(os.cpu_count() or 1, AT_ONCE))) if its else 0
+    return min(len(re.findall(r"^[ \t]*Test\(", its[1], re.M)), 2 * (os.cpu_count() or 1), AT_ONCE) if its else 0
 
 
 def _tests(path, run_id):
