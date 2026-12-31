@@ -34,11 +34,11 @@ save    commits everything in the copy, for whoever asks (factory_common.current
 update  brings the main branch into the copy. Where both changed the same lines, the places are marked in the files, and
         whoever solves them saves. land does the same by itself as long as there is nothing to solve. --put-back takes back
         what was brought in and is not saved.
-verify  runs the checks on what is saved at that moment, with Godot when it is here, and records the yes of qa, the reviewer or
-        the person for it when all pass (event ticket.verified). Meanwhile other tickets go on. What is saved later has no
-        yes, and to send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved a file that is no
-        test does not say yes to it, the person apart. And what qa or the person has saved for the ticket, such as a test, has
-        to be on its branch still.
+verify  records the yes of qa, the reviewer or the person, for what is saved at that moment (event ticket.verified), when all
+        checks pass on it, with Godot when it is here. Meanwhile other tickets go on. What is saved later has no yes, and to
+        send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved a file that is no test does
+        not say yes to it, the person apart. And what qa or the person has saved for the ticket, such as a test, has to be on
+        its branch still.
 land    brings the ticket into the game, one ticket at a time; see `land` below. The builder may not (C12). What the checks of the yes
         have passed on is not built, played and started in Godot a second time (`passed_before`).
 list    shows each copy: the ticket's stage, whether all is saved, how far it is ahead of the main branch and behind it.
