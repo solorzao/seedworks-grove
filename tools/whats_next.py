@@ -265,9 +265,22 @@ def _of_game(view, asked, slug, title, state, folder):
         """Is there something new in the game since the person has answered about this?"""
         return said(i) <= fresh
 
+    parted = {r["id"]: r["part"] for r in requests["list"]}
+
+    def part_of(t):
+        return t["part"] or parted.get(t["request_ref"], "")
+
+    def mended(t):
+        """What was not good enough at the first playing: is nothing of the same part open any more, so that a second one shows the difference?"""
+        return not said(t["id"]) or not any(part_of(o) == part_of(t) and o["stage"] != "done" and o["kind"] != "playtest" and not aside(o) for o in tickets["list"]) \
+            and not any(r["status"] == "draft" and r["part"] == part_of(t) for r in requests["list"])
+
     to_play = [t for t in can if planned and t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and new_since(t["id"])
-               and _built(t, tickets["list"], requests["list"], torn, aside)]
-    add_tickets("play", to_play, "Ask you to play %s", _ask(slug, [t["id"] for t in to_play]) + ' and "play": "game"')
+               and _built(t, tickets["list"], requests["list"], torn, aside) and mended(t)]
+    ids = {t["id"] for t in to_play}
+    whole = [r["id"] for r in state["map"]["rows"] if r["state"] == map_schema.IN_PROGRESS and r["open"] and ids.issuperset(r["open"]) and free(r["id"])]
+    add_tickets("play", to_play, "Ask you to play %s", _ask(slug, [t["id"] for t in to_play] + whole) + ' and "play": "game"' + (
+        ". The same form asks whether these parts are done: %s" % ", ".join(whole) if whole else ""))
 
     # ---- the stage and its map. Where a ticket, a request or the history cannot be read, a part may be further than it seems
     stage, map_ = state["stage_now"], state["map"]

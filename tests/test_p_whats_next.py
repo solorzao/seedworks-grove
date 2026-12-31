@@ -345,6 +345,26 @@ class TicketTests(NextBase):
         self.emit("ticket.moved", ticket="T-0003", data={"from": "qa", "to": "done"})
         self.assertIn("play demo T-0002", self.now())
 
+    def test_what_was_not_good_enough_is_played_again_when_it_was_mended_and_not_after_something_else(self):
+        self.ticket("T-0001", "done", part="controls")
+        self.ticket("T-0002", "ready", title="Is it fun", kind="playtest", part="controls")
+        self.settle("demo T-0002")  # "not yet"
+        self.ticket("T-0003", "ready", part="controls")  # what they want changed
+        self.ticket("T-0004", "done", part="one-round")
+        self.emit("ticket.moved", ticket="T-0004", data={"from": "qa", "to": "done"})
+        self.assertNotIn("play demo T-0002", self.now())
+        self.ticket("T-0003", "done", part="controls")
+        self.emit("ticket.moved", ticket="T-0003", data={"from": "qa", "to": "done"})
+        self.assertIn("play demo T-0002", self.now())
+
+    def test_a_part_is_asked_about_in_the_same_form_as_its_last_ticket_to_play(self):
+        self.mark("slice", done=False, only=["controls", "one-round"])
+        self.ticket("T-0001", "done", part="controls")
+        self.ticket("T-0002", "ready", title="Is it fun", kind="playtest", part="controls")
+        self.assertIn('"about": ["demo T-0002", "demo controls"]', self.one("play")["how"])
+        self.ticket("T-0003", "ready", part="controls", request="R-0009")
+        self.assertIn('"about": ["demo T-0002"]', self.one("play")["how"])
+
     def test_a_draft_of_a_request_is_finished_and_one_that_is_ready_waits_for_the_person(self):
         rid = self.new()
         self.assertIn("request demo " + rid, self.now())
