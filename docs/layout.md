@@ -310,7 +310,8 @@ and a `POST` that names no page (no `Origin`), as `curl` or a script sends it, g
 A ticket is a file, `<game>/tickets/T-0001.md`. Its first lines say `id`, `title`, `stage`, `spec_ref`,
 `request_ref`, `kind`, and when they apply `experiment_ref`, `part` and `given_up`. Below them stand Acceptance criteria,
 Out of scope and Evidence. The kind says how the work is proved: `code`, `sim-test`, `godot-test`, `playtest`, or `tuning`
-for the pick of an experiment.
+for the pick of an experiment. The ticket of a request holds up to three outcomes that a machine can test. Each has a line
+of its own that names its test, and the kind is `godot-test` as soon as one of them needs Godot.
 
 | Stage | What it means | How it goes on |
 |-------|---------------|----------------|

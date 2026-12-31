@@ -640,7 +640,7 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("- `kind: playtest` is the person's own work and does not count here", build)
         self.assertIn('s.tickets.list.filter((t) => t.kind !== "playtest" && (busy ? ', self.made("unstarted"))  # so none is offered to it
         # after the click, when the request is read again, and beside the tickets while they wait
-        for place in ('decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, toBegin(slug, id, a ? madeOf(a).slice(0, tests) : [])) : null', "unstarted(slug).some((t) => r.tickets.includes(t)) ? goOn(slug, ",
+        for place in ('decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, toBegin(slug, id, a ? built(madeOf(a)) : [])) : null', "unstarted(slug).some((t) => r.tickets.includes(t)) ? goOn(slug, ",
                       'd.begun.length || d.unstarted.length ? el("div", "foot", '):
             self.assertIn(place, self.page)
         self.assertIn("busy = underWay(slug), ", self.made("unstarted"))
@@ -658,10 +658,11 @@ class TestPageFile(unittest.TestCase):
     def test_after_a_yes_only_what_can_be_built_is_named_to_the_builder(self):
         """The command named the ticket to play too, which /build leaves out, and nobody said whose that one is."""
         decide = self.made("decideRequest")
-        self.assertIn('tests = r.done_when.filter((x) => x.check.endsWith("-test")).length;', decide)
-        self.assertIn('...madeOf(a).slice(tests).map((t) => t + " is yours: you play it once the rest is built."), ', decide)
-        tool = (PAGE.parents[2] / "tools" / "request.py").read_text(encoding="utf-8")  # these tickets come first, one for each, and then the one to play
-        self.assertIn('for o in req["done_when"] if o["check"] in catalog_schema.TESTS]\n    playtest = [', tool)
+        self.assertIn('play = r.done_when.some((x) => !x.check.endsWith("-test")),', decide)
+        self.assertIn('built = (made) => play ? made.slice(0, -1) : made;', decide)  # however many outcomes went into one ticket
+        self.assertIn('...madeOf(a).slice(built(madeOf(a)).length).map((t) => t + " is yours: you play it once the rest is built."), ', decide)
+        tool = (PAGE.parents[2] / "tools" / "request.py").read_text(encoding="utf-8")  # those to be built come first, and then the one to play
+        self.assertLess(tool.index('kind=max('), tool.index('plan.append(dict(title="Playtest: %s"'))
         self.assertEqual([c for c in catalog_schema.CHECKS if c.endswith("-test")], [c for c in catalog_schema.CHECKS if c in catalog_schema.TESTS])
         done = self.made("doneLine")
         self.assertIn("const way = next ? next() : null, ", done)  # once: it is made anew each time

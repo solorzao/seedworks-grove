@@ -2250,10 +2250,11 @@ const madeOf = (a) => (a.lines || []).flatMap((line) => (/^R-\d+: created (.+)$/
 const toBegin = (slug, id, made) => { const r = requestOf(slug, id); return !r ? [] : r.tickets.length ? unstarted(slug).filter((t) => r.tickets.includes(t)) : made; };
 /* The yes and the no to a request, wherever they stand. The no is asked once more: a request that is closed stays closed. */
 function decideRequest(slug, r, find, shown, again, where) {
-  const id = r.id, row = el("div", "decide"), tests = r.done_when.filter((x) => x.check.endsWith("-test")).length;  // each of these becomes a ticket to be built, and the rest one to play, which is made last (_ticket_plan in tools/request.py)
+  const id = r.id, row = el("div", "decide"), play = r.done_when.some((x) => !x.check.endsWith("-test")),  // what no test can see becomes one ticket to play, which is made last (_ticket_plan in tools/request.py)
+    built = (made) => play ? made.slice(0, -1) : made;
   const decide = (decision) => unchanged(find, shown, again) && send("/api/request", { project: slug, request: id, decision, seen: r.seen },
-    { title: "You " + SAY[decision] + " " + id, text: (a) => ["You " + SAY[decision] + " it. It is written down.", ...a.lines.filter((l) => l !== id + ": " + SAY[decision]).map(plainly), ...madeOf(a).slice(tests).map((t) => t + " is yours: you play it once the rest is built."), ...(decision === "reject" ? ["Nothing in the game changes. If you want it after all, " + (byItself() ? "tell the studio." : "ask for it again with /request.")] : [goesOn()].filter(Boolean))].join("\n"),
-      next: decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, toBegin(slug, id, a ? madeOf(a).slice(0, tests) : [])) : null, where });
+    { title: "You " + SAY[decision] + " " + id, text: (a) => ["You " + SAY[decision] + " it. It is written down.", ...a.lines.filter((l) => l !== id + ": " + SAY[decision]).map(plainly), ...madeOf(a).slice(built(madeOf(a)).length).map((t) => t + " is yours: you play it once the rest is built."), ...(decision === "reject" ? ["Nothing in the game changes. If you want it after all, " + (byItself() ? "tell the studio." : "ask for it again with /request.")] : [goesOn()].filter(Boolean))].join("\n"),
+      next: decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, toBegin(slug, id, a ? built(madeOf(a)) : [])) : null, where });
   const ask = () => row.replaceChildren(...[r.ready ? null : el("p", "soft small", "It can be approved once nothing is missing."),
     r.ready ? meaning(writer("btn yes", "request/approve", "Approve", () => decide("approve")), "It becomes tickets") : null,
     meaning(writer("btn", "request/reject", "Reject", () => {
