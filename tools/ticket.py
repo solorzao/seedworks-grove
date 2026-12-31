@@ -538,8 +538,8 @@ def _no_plan_yet(project_dir, slug, meta):
     import whats_next
     if meta.get("kind") in ("tuning", "playtest") or not running.alone():
         return None
-    stages = [split_front_matter(records.read_text(path))[0].get("stage") for path in (Path(project_dir) / "tickets").glob("T-*.md")]
-    if whats_next.has_yes(question.everything().values(), slug, stages):
+    metas = [split_front_matter(records.read_text(path))[0] for path in (Path(project_dir) / "tickets").glob("T-*.md")]
+    if whats_next.has_yes(question.everything().values(), slug, [(m.get("kind"), m.get("stage")) for m in metas]):
         return None
     return ("C19 human gates (P6): nothing of %s is built yet, for the person has not said yes to its plan, and here the studio works by itself. "
             "Show it to them first: run-studio, plan (.claude/skills/run-studio/SKILL.md)" % slug)

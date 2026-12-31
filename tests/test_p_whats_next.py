@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from studio_case import on_the_page
+from studio_case import a_run, on_the_page
 from test_m_studio_view import ViewBase
 import factory_common as fc
 import map_schema
@@ -21,6 +21,7 @@ import records
 import running
 import studio_events
 import studio_view
+import ticket
 import whats_next
 import wish
 
@@ -454,6 +455,18 @@ class StageTests(NextBase):
         self.ticket("T-0001", "done")
         self.ticket("T-0002", "ready")
         self.assertIn("build demo T-0002", self.now())
+
+    def test_a_version_that_was_picked_in_the_first_stage_is_no_yes_to_a_plan(self):
+        """Its ticket is done before there is any plan, and everything else would be built then without a word of the person's."""
+        self.slice(planned=False)
+        self.experiment("E-0001", "decided", ticket="T-0001", decision={"choice": "a", "reason": "it felt right"})
+        self.ticket("T-0001", "done", kind="tuning", experiment="E-0001")
+        self.ticket("T-0002", "ready")
+        self.assertIn("plan demo plan", self.now())
+        self.assertNotIn("build demo T-0002", self.now())
+        with a_run():
+            code, _, err = self.call(ticket.main, ["move", "--project-dir", str(self.game), "T-0002", "building"])
+        self.assertEqual((code, "has not said yes to its plan" in err), (1, True), err)
 
     def test_the_first_stage_ends_in_its_gate(self):
         self.mark("concept")

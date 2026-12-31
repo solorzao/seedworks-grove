@@ -144,12 +144,13 @@ def _wishes(view, titles):
             if w["state"] == wish.WAITS and "%s %s" % (w["project"], w["id"]) not in in_hand]
 
 
-def has_yes(asked, slug, stages):
-    """Has the person said yes to the plan of a game? asked: the questions, stages: those of its tickets. tools/ticket.py asks too, before
-    the first one is begun. A game that is older than these questions has its yes when work was begun."""
+def has_yes(asked, slug, tickets):
+    """Has the person said yes to the plan of a game? asked: the questions, tickets: (kind, stage) of each. tools/ticket.py asks too, before
+    the first one is begun. A game that is older than these questions has its yes when work was begun. A pick that was put into the
+    game, or a round that was played, is no such work: both can be done before there is a plan."""
     told = [q for q in asked if q["answered"] and "%s plan" % slug in map(records.one_line, q["about"])]
     if not told:
-        return any(stage in (*BEGUN, "done") for stage in stages)
+        return any(stage in (*BEGUN, "done") for kind, stage in tickets if kind not in ("tuning", "playtest"))
     return max(told, key=lambda q: q["answered"])["answers"].get("plan", {}).get("choice") == "yes"
 
 
@@ -206,7 +207,7 @@ def _of_game(view, asked, slug, title, state, folder):
             add(kind, ids, text % _named(some), how % {"place": place, "ids": " ".join(ids)})
 
     # The tech lead moves the tickets of a plan to `ready` before the person has read it.
-    told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [t["stage"] for t in tickets["list"]])
+    told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [(t["kind"], t["stage"]) for t in tickets["list"]])
     add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN], "Go on with %s", "The skill build with %(place)s %(ids)s")
     if planned:
         add_tickets("build", [t for t in work if t["stage"] == "ready"], "Build %s", "The skill build with %(place)s %(ids)s")
