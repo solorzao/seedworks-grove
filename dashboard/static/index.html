@@ -2307,7 +2307,7 @@ function requestPanel(from, slug, id) {
     play.length ? goOn(slug, play, "judge") : null,
     draft && !r.ready ? el("div", "undecided", part("Still missing", el("ul", "plain", missing(r).map((x) => el("li", "f", capital(x)))))) : null,
     draft ? el("div", "undecided", byRun(() => r.ready || !byItself() ? part(r.ready ? "If something in it should change" : "Go on with it", change(slug, id))
-      : el("p", "", r.waits_for.length ? "The studio goes on with it once " + r.waits_for.join(" and ") + (r.waits_for.length === 1 ? " is" : " are") + " finished." : goesOn()))) : null,
+      : el("p", "", r.waits_for.length ? ["The studio goes on with it once ", and(r.waits_for).join(""), (r.waits_for.length === 1 ? " is" : " are"), " finished."] : goesOn()))) : null,
     draft ? decideRequest(slug, r, find, shown, () => { requestPanel(null, slug, id); return panel.querySelector(".panel-body"); }, onPanel) : null,
     el("div", "answer"));
 }
@@ -3411,7 +3411,7 @@ section("requests", () => { const s = state(); return s && { slug: selected, sto
       el("span", "id num", r.id),
       el("div", "", longText("p", "ask-text", r.ask, "ask/" + d.slug + "/" + r.id, "\u201c", "\u201d"),
         el("div", "meta", chip(cls, sign, words), r.status === "rejected" && onDay(r.decided) ? el("span", "soft", whose(r.by, "said no", r.decided)) : null, read,
-          draft && !r.ready ? commandButton("link small", "continue/" + r.id, "Continue it", "request", d.slug, r.id) : null),
+          draft && !r.ready && !r.waits_for.length ? commandButton("link small", "continue/" + r.id, "Continue it", "request", d.slug, r.id) : null),
         draft && !r.ready ? longText("p", "lacks", missing(r).join(", ") + ".", "lacks/" + d.slug + "/" + r.id, "Still missing: ") : null));
   });
   shown.forEach((li, i) => { li.dataset.line = d.requests.list[i].id; });

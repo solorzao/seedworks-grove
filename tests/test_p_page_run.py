@@ -292,6 +292,16 @@ class TestWhatItSends(PageCase):
         code = "return [['T-0004', 'T-0005'], []].map((waits_for) => requestWords({ status: 'draft', ready: false, waits_for }, false)[2]);"
         self.assertEqual(self.ask([self.studio(dict(state="resting"))], code), [["Draft, waits for T-0004, T-0005", "Draft, not finished"]])
 
+    def test_a_draft_that_has_to_wait_is_not_offered_to_be_continued_and_names_all_that_it_waits_for(self):
+        code = """const draft = (id, waits_for) => ({ id, status: "draft", ask: "Louder", goal: "", topic: "", choice: {}, ruled_out: [], done_when: [], answers: [], tickets: [], tickets_done: 0,
+            supersedes: "", ready: false, not_ready: ["goal is empty"], part: "", waits_for });
+          stateOf(selected).requests = { problems: [], list: [draft("R-0001", ["T-0004", "T-0005", "E-0002"]), draft("R-0002", [])] };
+          let told; openPanel = (from, title, under, ...rest) => { told = said(rest); }; requestPanel(null, selected, "R-0001");
+          return [!!find(drawn("requests"), "continue/R-0001"), !!find(drawn("requests"), "continue/R-0002"), told];"""
+        waits, other, told = self.ask([self.studio(dict(state="resting"))], code)[0]
+        self.assertEqual((waits, other), (False, True))
+        self.assertIn("The studio goes on with it once T-0004, T-0005 and E-0002 are finished.", told)
+
     def test_only_what_was_said_with_a_no_is_called_so(self):
         one = {"id": "W-000001", "project": "studio", "kind": "wish", "text": "Louder", "title": "", "state": "waits", "made": RUN["at"], "answer": "", "taken": ""}
         got = self.ask([self.studio(dict(state="working"), wishes=[dict(one, about=about)]) for about in ("R-0005", "T-0007", "")], "return said(drawn('tell')).includes('With your no');")
