@@ -4,7 +4,7 @@ Controls: C3, C5, C12, C14, C16 and C24, whose hooks have to run; C16 and C24 a 
 Principles: P3 enforce don't ask, P5 everything leaves evidence.
 
 JSON has no room for reasons, so they stand here. All of this was seen in Claude Code 2.1.358 on Linux, in a
-throwaway studio. It is not tried again here: each run costs money.
+throwaway studio. It is not tried again here. What the studio that works by itself hangs on is, in test_r_real_claude.py.
 
 - A hook says no with exit code 2. One that cannot start (without python: 127, in PowerShell 1), that breaks, or that
   runs into its timeout lets the call through, unless it carries "onFailure": "block". An older Claude Code does not
