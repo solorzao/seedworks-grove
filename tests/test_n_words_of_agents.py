@@ -682,6 +682,13 @@ class NameTests(Words):
                 self.assertEqual(head[1].count(": "), 1, "a second colon in the line is not YAML: Claude Code would not find the agent")
                 self.assertIn(name, protect_tests.KNOWN_ROLES)
 
+    def test_every_agent_sends_a_studio_tool_last(self):
+        """hooks/shell_guard.py writes `--as` into the call. Claude Code then has no verdict any more for the calls behind it in the same answer,
+        refuses those that do more than read, and after too many refusals the run stands still."""
+        for name in sorted(p.name for p in (REPO / ".claude" / "agents").glob("*.md")):
+            with self.subTest(name):
+                self.assertRegex(read(".claude/agents/" + name), r"last when you send several calls at once: Claude Code refuses now and then what [^.]*comes behind it")
+
     def test_the_commands_say_what_they_are_for(self):
         for name in COMMANDS:
             with self.subTest(name):

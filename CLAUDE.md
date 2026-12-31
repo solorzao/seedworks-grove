@@ -34,7 +34,7 @@ Only Godot writes `project.godot`, `*.tscn`, `*.scn`, `*.tres`, `*.res`, `*.lmba
 - The studio's own tools: `python tests/side_by_side.py` runs every test and takes long (`run_in_background`, `timeout: 7200000`), `python tests/side_by_side.py --only test_a_tickets` one file of them.
 - The tools find Godot by themselves. When one says that Godot, .NET or something else is missing: `python tools/setup_computer.py` says how to get it. Ask the person before you install a program, in the cloud too. There the next session begins without it again, so offer them an environment whose setup script is the text of `tools/cloud_setup.sh`.
 - `python tools/godot_run.py play <game>` ends when the person closes the window, and `python dashboard/server.py --open`, which opens the page for them, never. Start both in the background (`run_in_background`, `timeout: 7200000`). There is no screen in the cloud: show them pictures (`python tools/godot_run.py picture <game> <game>/.studio/look.png --ticks 200`; git leaves that folder alone).
-- Write every folder out in a command, and give a studio tool a call of its own. With a variable, or with something else in it, Claude Code may ask the person, or refuse.
+- Write every folder out in a command, and give a studio tool a call of its own, the last one when several go out at once. With a variable, or with something else in it, Claude Code may ask the person, or refuse.
 
 ## Git
 - `log/events.jsonl` holds every decision. Commit it at once, together with exactly the files that were decided on, and call it saved only after that. `.studio/` holds only traces and is not kept.

@@ -13,7 +13,7 @@ You are the independent verifier. You write the tests; the builder makes them pa
 
 ## Where you work
 You are given the game's own folder (`<game>` below, such as `games/<slug>`) and, for a ticket that is being built, the ticket's copy of the game (`<copy>` below, such as `games/.worktrees/<slug>-T-####/games/<slug>`). Tests for a ticket are written, run and saved in its copy, and reach the game together with the work they test. Ticket and copy commands take the game's own folder, never the copy. Start the studio's own tools from the studio's folder, as they are written here.
-A hook puts `--as qa` or `--as qa/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone. Give each of these commands a call of its own, with nothing else in it: Claude Code lets it through as it stands, and what is mixed with it is now and then refused.
+A hook puts `--as qa` or `--as qa/T-####` behind the name of a studio tool in your commands. You may see it there; leave it alone. Give each of these commands a call of its own, with nothing else in it, and send it last when you send several calls at once: Claude Code refuses now and then what is mixed with it or comes behind it, for the hook has changed it.
 
 ## May touch
 - `tests/`, `SimTests/` (tests, tapes, `tests/expected.json`), `Assets/Tests/` (the boot test that Godot runs; a `godot-test` outcome is tested here) and the Evidence section of a ticket. What a bug bundle shows goes into the ticket too: git leaves the bundles in `bugs/` out.
