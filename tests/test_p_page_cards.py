@@ -109,7 +109,7 @@ class TestCards(unittest.TestCase):
         self.assertEqual((said, focus, there, sent), (["", "", "", "2 chosen, 3 still need you.", "", "", "", ""], "answer/four/pond", False, []))  # four has older words of theirs
         kept, said, focus, sent, changed, again = self.run_page(more + """type(c, "x", "five"); type(c, "y", "six"); press(c, "answer/four/pond"); press(c, "answer/take"); say(pressed(draw(questionStop(studio.waiting[0]))).length); say(status()); say(focus.dataset.key); say(sent);
             press(c, "answer/one/cook"); say([pressed(c)[0], status()]); press(c, "answer/one/cook"); say(there());""")
-        self.assertEqual((kept, said, focus, sent), (4, ["3 chosen, none left open."], "answer/send", []))
+        self.assertEqual((kept, said, focus, sent), (4, ["3 chosen, nothing else is needed."], "answer/send", []))
         self.assertEqual((changed, again), (["answer/one/cook", [""]], True))
 
     def test_older_words_of_the_person_wait_for_their_own_look_and_can_be_sent_as_they_are(self):

@@ -2569,7 +2569,7 @@ function form(key, fields, waiting) {
     const them = free();
     for (const f of them) said[f.id].choice = f.suggest;
     const open = [...node.children].filter((row) => row.open()), chosen = them.length + " chosen, ";
-    if (!open.length) { edited(chosen + "none left open."); focusOn(go, true); jumped = performance.now(); return; }
+    if (!open.length) { edited(chosen + "nothing else is needed."); focusOn(go, true); jumped = performance.now(); return; }
     edited();
     counted = open[0].querySelector(".lack");
     counted.replaceChildren(...lacking(chosen + open.length + (open.length === 1 ? " still needs you." : " still need you.")));  // there, for the foot is out of sight on a phone
