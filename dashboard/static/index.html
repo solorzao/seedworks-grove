@@ -3235,7 +3235,7 @@ section("news", () => {
     : d.hurt ? "Something is damaged, so there may be news that this page cannot show." : "Nothing that you need to know."),
   d.more > 0 ? el("p", "small", "And " + plural(d.more, "more thing") + ".") : null,
   button("link small", "news/all", (e) => { everyGame = true; openDrawer(e.currentTarget, selected, "activity"); }, d.steps ? "And " + plural(d.steps, "small step") : "See all that happened"),
-  d.front ? button("btn small", "news/away", () => { keepNote(NEWS_SEEN, since); render(); focusOn(byId("ahead-h")) || focusOn(byId("news-h")); }, "Put this away") : null,
+  d.front ? button("btn small", "news/away", () => { keepNote(NEWS_SEEN, since); render(); focusOn(byId("ahead-h"), true) || focusOn(byId("news-h"), true); }, "Put this away") : null,
 ]);
 
 /* When the person was last here: the browser keeps it. After half an hour without a hand on the page the next look is a
