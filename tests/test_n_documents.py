@@ -701,7 +701,7 @@ class ReadmeTests(Case):
                 os.environ.pop(name, None)
             self.assertEqual(setup_computer.tell(), 0)
         lines = re.findall(r"(?m)^  (python \S+\.py.*)$", said.getvalue())
-        self.assertEqual(len(lines), 3, said.getvalue())
+        self.assertEqual(len(lines), 2, said.getvalue())
         typed = [line for kind, block in fenced(steps) if kind == "powershell" for line in block]
         self.assertEqual(typed[2:], [setup_computer.LINE] + lines)
         address = "https://github.com/solorzao/seedworks-grove"

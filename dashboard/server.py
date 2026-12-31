@@ -14,7 +14,7 @@ calls them; for what it does not see, this is a written rule (CONTROLS.md C19 an
 
 Usage: python dashboard/server.py [--port 8788] [--host 127.0.0.1] [--open]
   --open  opens the page in the browser. When this studio's dashboard runs on that port already, it
-          opens that one, and does not start a second.
+          opens that one, waits until it ends, and then takes its place.
 
 Routes:
   GET  /              dashboard/static/index.html
@@ -665,6 +665,16 @@ def _answers_there(at, port):
         conn.close()
 
 
+def _when_it_ends(host, port):
+    """A server on this port as soon as the one that is there has ended."""
+    while True:
+        time.sleep(2)
+        try:
+            return make_server(host, port)
+        except OSError:
+            pass
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Seedworks Grove dashboard")
     ap.add_argument("--port", type=int, default=8788)
@@ -689,9 +699,11 @@ def main(argv=None):
             page = "http://%s:%d/" % (at, args.port)
             shown = screen() and webbrowser.open(page)
             print("The dashboard of this studio is running already, on %s%s" % (page, "  It opens in your browser now." if shown else ""), flush=True)
-            return
-        raise SystemExit("Port %d cannot be used (%s). Perhaps a dashboard is already running there: look at "
-                         "http://%s:%d/, stop it, or give --port another number." % (args.port, e, at, args.port))
+            args.open = False
+            srv = _when_it_ends(args.host, args.port)  # it may belong to a conversation that is closed before this one
+        else:
+            raise SystemExit("Port %d cannot be used (%s). Perhaps a dashboard is already running there: look at "
+                             "http://%s:%d/, stop it, or give --port another number." % (args.port, e, at, args.port))
     print("Dashboard on http://%s:%d/  (log: %s)\nLeave this window open while you use the page. Ctrl-C stops it." % (
         at, srv.server_address[1], studio_events.log_path()), flush=True)
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":

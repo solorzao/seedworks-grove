@@ -7,7 +7,8 @@ Principles: P3 (enforce, don't ask), P5 (evidence).
   python tools/setup_computer.py                   Look, and change nothing. Its last part begins with READY or NOT READY.
   python tools/setup_computer.py --godot           The same, and when Godot is missing fetch its .NET build from its makers' page
                                                    on GitHub into .studio/godot/, prove that it is the file we know, and unpack
-                                                   it there. Nothing is installed.
+                                                   it there. Nothing is installed. When git has no name for what it saves,
+                                                   it gets one of the studio's in this folder, which says nothing about anybody.
   python tools/setup_computer.py --godot <file>    Take the .zip that a browser has fetched, or a Godot that is on this computer
                                                    already: the path of the program (on Windows ..._console.exe).
 
@@ -74,6 +75,7 @@ HERE = FILES.get((sys.platform, platform.machine().lower()))
 NET = 10  # the .NET that a game is made for: <TargetFramework> in its Game.csproj
 CLAUDE = (2, 1, 358)  # an older Claude Code lets a call through when a guard cannot start (C3)
 LINE = "python tools/setup_computer.py --godot"
+NAME = "Seedworks Grove"  # what git writes into what it saves when nobody has chosen a name
 SUDO = "" if os.name == "nt" or os.geteuid() == 0 else "sudo "
 HOW = {  # what is missing -> (the line that brings it, for each system; the page for everybody)
     "git": ({"win32": "winget install --id Git.Git --exact", "linux": SUDO + "apt-get install -y git", "darwin": "xcode-select --install"},
@@ -161,11 +163,9 @@ def look():
         yield bool(text), "this folder is one of git's", [] if text else [  # all of it: git may name the line that helps
             *filter(None, map(str.strip, wrong.split("\n"))),
             "Without git nothing that is made here can be saved. A .zip from GitHub lacks it: get the folder with `git clone`."]
-        # Without the option git makes one up on a Mac, of the account and the computer. The e-mail address is nobody's business here.
-        name = said("git", "-c", "user.useConfigOnly=true", "var", "GIT_AUTHOR_IDENT")[0].partition(" <")[0]
+        name = saves_as()
         yield bool(name), "a name for what git saves" + (": " + name if name else ""), [] if name else [
-            'git config --global user.name "..."', 'git config --global user.email "..."',
-            "An agent asks the person for both. Whoever may see their games on GitHub sees them too, so they need not be real."]
+            LINE, "It writes one of the studio's into this folder's settings: \"%s\", and no real address." % NAME]
     python = number(said("python", "-c", "import platform; print(platform.python_version())")[0])
     fine = python[:2] >= OLDEST
     yield fine, "Python " + ("%d.%d" % python[:2] if fine else "%d.%d or newer that answers to the word python" % OLDEST), [] if fine else [
@@ -199,6 +199,19 @@ def to_get_godot():
         return [LINE, "It fetches %d MB from its makers' page on GitHub into this folder (.studio/godot). Nothing is installed." % HERE[2]]
     return ["Nobody has tried the studio on a computer of this kind (%s, %s). Look for its .NET build at" % (sys.platform, platform.machine()),
             PAGE.replace("/download/", "/tag/").rstrip("/") + " , unpack it, and name the program in it:", LINE + " <the program>"]
+
+
+def saves_as():
+    """The name under which git saves here, or "". Without the option git makes one up on a Mac, of the account and the computer. The e-mail
+    address is nobody's business here."""
+    return said("git", "-c", "user.useConfigOnly=true", "var", "GIT_AUTHOR_IDENT")[0].partition(" <")[0]
+
+
+def name_for_git():
+    """Without a name git saves nothing, and the first hour would begin with a question about git."""
+    if not saves_as():
+        said("git", "config", "--local", "user.name", NAME)
+        said("git", "config", "--local", "user.email", "studio@example.invalid")
 
 
 def get_godot(given):
@@ -291,9 +304,7 @@ def tell():
     else:
         print("  python tools/godot_run.py play templates/godot-game")
         print("      opens it in a window, until somebody closes that. W and S or the arrow keys move the left paddle.")
-        print("  python dashboard/server.py")
-        print("      is the page that shows what waits for the person: http://127.0.0.1:8788/ . It runs until it is stopped. An agent")
-        print("      starts this one and the game in the background, and opens the page for the person.")
+        print("      An agent starts it in the background.")
     begin = ("/new-game with a name, and what the game is" if os.environ.get("CLAUDE_CODE_REMOTE") == "true" else
              "/run-studio in the mode Auto: the page opens, and there the person says what the first game is")
     if os.environ.get("CLAUDECODE") and not fc.guards_seen():
@@ -320,6 +331,7 @@ def main(argv=None):
     if a.godot is not None:
         try:
             get_godot(a.godot)
+            name_for_git()
         except (Stop, godot_run.Problem, OSError) as e:
             print("PROBLEM: %s" % e, file=sys.stderr)
             return 1
