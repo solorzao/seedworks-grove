@@ -16,6 +16,7 @@ sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
 from studio_case import Base  # noqa: E402
+import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
@@ -367,6 +368,108 @@ class OwnTextTests(TalkBase):
         self.assertIn("560 characters long, and there is room for 300", said)
         self.assertIn('"wish": "W-..."', said)
         self.assertNotIn("each choice is", said)
+
+
+class PictureTests(TalkBase):
+    """Three pictures of how the game may look, and the person clicks one."""
+    LINE = "The picture: docs/drafts/%s.svg"
+
+    def setUp(self):
+        super().setUp()
+        (self.game / "docs" / "drafts").mkdir()
+        for n, name in enumerate("abcdef"):
+            self.draw(name, '<rect width="%d" height="9"/>' % (n + 1))
+
+    def draw(self, name, inside):
+        (self.game / "docs" / "drafts" / (name + ".svg")).write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">%s</svg>' % inside, encoding="utf-8")
+
+    def looks(self, names="abc", **changes):
+        choices = [{"id": n, "label": "Look " + n.upper(), "means": "One sees " + n, "picture": "docs/drafts/%s.svg" % n} for n in names]
+        return dict({"id": "look", "label": "Which one?", "words": "may", "into": "docs/direction.md#Look", "suggest": names[0],
+                     "choices": [*choices, {"id": "none", "label": "None of these"}]}, **changes)
+
+    def click(self, names, choice="", words=None):
+        """One such question, asked, answered, written and closed. Gives what stood in the box, and what stands on the page then."""
+        qid = self.ask(self.looks(names), title="How shall it look? " + names, about=["demo look"])
+        box = self.field_of(qid)["now"]
+        question.answer(qid, {"look": dict({"choice": choice}, **({} if words is None else {"words": words}))})
+        for _ in range(2):  # once more does no harm
+            question.write(qid)
+        question.close(qid, "It will look like that.")
+        return box, self.stands()
+
+    def stands(self):
+        return records.section_text((self.game / "docs/direction.md").read_text(encoding="utf-8"), "Look").strip()
+
+    def test_the_picture_that_they_click_stands_on_their_page_below_its_name_and_their_words(self):
+        page = (self.game / "docs/direction.md").read_text(encoding="utf-8")
+        self.assertEqual(("", "Look B\n\nBut darker.\n\n" + self.LINE % "b"), self.click("abc", "b", "But darker."))
+        self.assertEqual("b.svg", drafts.chosen(self.game).name)
+        self.assertEqual(page.partition("## Sound")[2], (self.game / "docs/direction.md").read_text(encoding="utf-8").partition("## Sound")[2])
+
+    def test_a_later_click_takes_the_place_of_the_first_and_they_never_see_the_line_in_their_box(self):
+        self.click("abc", "b", "But darker.")
+        self.assertEqual(("But darker.", "Look D\n\nBut darker.\n\n" + self.LINE % "d"), self.click("def", "d"))
+        self.assertEqual("d.svg", drafts.chosen(self.game).name)
+
+    def test_with_none_of_them_only_their_words_stand_there(self):
+        self.assertEqual("Like an old map.", self.click("abc", "none", "Like an old map.")[1])
+        self.assertIsNone(drafts.chosen(self.game))
+        self.click("abc", "a", "")
+        self.assertEqual(("", ""), self.click("def", "none", ""))
+        self.assertIsNone(drafts.chosen(self.game))
+        self.click("abc", "a", "")
+        self.assertEqual(("", "Rounder."), self.click("def", "", "Rounder."))
+
+    def test_none_without_a_word_leaves_the_page_as_it_began(self):
+        before = (self.game / "docs/direction.md").read_bytes()
+        self.click("abc", "none")
+        self.assertEqual(before, (self.game / "docs/direction.md").read_bytes())
+
+    def test_another_question_about_the_look_leaves_the_picture_there(self):
+        self.click("abc", "a", "Dark.")
+        qid = self.told(("look", "docs/direction.md#Look", "Bright."))
+        self.assertEqual("Look A\n\nDark.", self.field_of(qid)["now"])
+        question.write(qid)
+        self.assertEqual("Bright.\n\n" + self.LINE % "a", self.stands())
+
+    def test_what_they_changed_on_the_page_meanwhile_stays(self):
+        self.click("abc", "a", "Dark.")
+        qid, page = self.ask(self.looks("def")), self.game / "docs/direction.md"
+        question.answer(qid, {"look": {"choice": "d"}})
+        page.write_text(page.read_text(encoding="utf-8").replace("Look A", "Look A, or nearly"), encoding="utf-8")
+        self.assertIn("was changed after", self.refused(question.write, qid))
+
+    def test_an_answer_counts_only_for_the_pictures_as_they_were(self):
+        qid = self.ask(self.looks())
+        self.assertEqual([], question.changed(question.everything()[qid]))
+        self.draw("b", "<circle r='9'/>")
+        self.assertEqual(["docs/drafts/b.svg"], question.changed(question.everything()[qid]))
+        self.assertIn("has changed since", self.refused(question.answer, qid, {"look": {"choice": "a"}}))
+        (self.game / "docs/drafts/a.svg").unlink()
+        self.assertEqual(["docs/drafts/a.svg", "docs/drafts/b.svg"], question.changed(question.everything()[qid]))
+
+    def test_only_sound_pictures_of_this_game_can_be_asked_about(self):
+        (self.game / "docs" / "a.svg").write_bytes((self.game / "docs/drafts/a.svg").read_bytes())
+        self.draw("g", "<script>1</script>")
+        for name, why in (("docs/a.svg", "one of the game's own"), ("docs/drafts/../a.svg", "one of the game's own"), (7, "one of the game's own"),
+                          ("docs/drafts/z.svg", "it is not there"), ("docs/drafts/g.svg", "<script> may not"), ("docs/drafts/b.svg", "the same picture")):
+            field = self.looks()
+            field["choices"][0]["picture"] = name
+            self.assertIn(why, self.refused(self.ask, field), name)
+        field = self.looks()
+        self.assertIn("into", self.refused(self.ask, dict(field, into="docs/direction.md#Sound")))
+        self.assertIn("every choice has a picture", self.refused(self.ask, dict(field, choices=field["choices"][::-1])))
+        del field["choices"][1]["picture"]
+        self.assertIn("every choice has a picture", self.refused(self.ask, field))
+        self.assertIn("into", self.refused(question.ask, "studio", spec(fields=[self.looks(into="")])))
+
+    def test_who_knows_nothing_of_the_question_reads_which_picture_it_was(self):
+        qid = self.ask(self.looks())
+        self.assertIn("the picture of 'Look B': docs/drafts/b.svg", question.tell(question.everything()[qid]))
+        question.answer(qid, {"look": {"choice": "b"}})
+        self.assertIn("the picture that they chose: docs/drafts/b.svg", question.tell(question.everything()[qid]))
 
 
 class AskAndAnswerTests(TalkBase):
