@@ -1050,7 +1050,7 @@ const ids = (list, most) => list.length > most + 1 ? [list.slice(0, most).flatMa
 /* What is damaged is said in a person's words. The tools' own words stand small under them: they are for whoever mends it. */
 const MEND = "Claude Code, opened in the studio folder, can mend it.";
 const mendBox = (title, list, slug) => el("div", "faults", el("b", "", title), el("p", "", MEND, " ",
-  slug === undefined ? null : button("link small", "paste/" + slug + "/" + list[0], (e) => runsItself() ? wishPanel(e.currentTarget, "hurt", "Mend what is damaged" + (slug ? ": " + damaged(slug).title : "")) : mendPanel(e.currentTarget, slug), runsItself() ? "Have it mended" : "What to paste")), el("ul", "small", list.map((p) => el("li", "f", p))));
+  slug === undefined ? null : button("link small", "paste/" + slug + "/" + list[0], (e) => byItself() ? wishPanel(e.currentTarget, "hurt", "Mend what is damaged" + (slug ? ": " + damaged(slug).title : "")) : mendPanel(e.currentTarget, slug), byItself() ? "Have it mended" : "What to paste")), el("ul", "small", list.map((p) => el("li", "f", p))));
 const faults = (list, slug) => mendBox("This part cannot be shown.", list, slug);
 const warnings = (list, slug) => list.length ? mendBox("Something here is damaged.", list, slug) : null;
 
@@ -1598,8 +1598,7 @@ const namesOf = (slugs) => and([...new Set(slugs)].filter((slug) => gameOf(slug)
 /* ==== the studio by itself ==== */
 /* One conversation of Claude Code may run the studio (tools/running.py). "none" and "ended": nobody does. */
 const theRun = () => studio.run || { state: "none", at: "", why: "", paused: "", stuck: false };
-const runsItself = () => ["working", "resting", "asking", "failed", "silent"].includes(theRun().state);
-const comesToIt = () => runsItself() && !theRun().paused && ["working", "resting"].includes(theRun().state) ? "The studio comes to it by itself." : "It is kept until the studio goes on.";
+const comesToIt = () => byItself() && !theRun().paused && ["working", "resting"].includes(theRun().state) ? "The studio comes to it by itself." : "It is kept until the studio goes on.";
 /* Who is at work, in one sentence, or "" when nobody is known to be. While the conversation rests only its agents can be. */
 function atWhat() {
   const crew = working(), on = crew.map((a) => a.project), s = crew.length === 1 && stateOf(on[0]), t = s && s.tickets.list.find((x) => x.id === crew[0].ticket);
@@ -1609,14 +1608,16 @@ function atWhat() {
 }
 /* How the studio stands while it works by itself. first: that comes before anything that waits. type: it has to be begun again. */
 function runStands() {
-  if (!runsItself()) return null;
+  if (!byItself()) return null;
   const { state, at, why, paused, stuck } = theRun(), n = studio.waiting.length, next = studio.next || [], what = atWhat(), since = atTime(at), ended = (text) => own(text.replace(/[.\s]*$/, "."));
-  const more = n ? [" ", plural(n, "thing"), n === 1 ? " waits" : " wait", " for you below."] : "", again = " Look into Claude Code. If it was closed, open it in the studio folder and type this:";
+  const more = n ? [" ", plural(n, "thing"), n === 1 ? " waits" : " wait", " for you below."] : "", open = " open Claude Code in the studio folder, if it is closed, and type this:";
   if (state === "asking") return { first: true, head: "Claude Code asks you something", line: ["It asks in its own window, and the studio stands still until you answer there.", why ? [" It is about: \u201c", own(cut(why, 200)), "\u201d."] : "", more] };
-  if (state === "failed") return { first: true, type: true, head: "The studio has stopped", line: ["Something went wrong", since ? " " + since : "", why ? [": ", ended(cut(why, 200))] : ".", more, again] };
-  if (state === "silent") return { first: true, type: true, head: "Nothing is heard of the studio", line: [since ? "Its last sign came " + since + ". " : "", "Perhaps Claude Code was closed, or this computer slept.", more, again] };
+  if (state === "failed") return { first: true, type: !paused, head: "The studio has stopped", line: ["Something went wrong", since ? " " + since : "", why ? [": ", ended(cut(why, 200))] : ".", more,
+    paused ? " You hold the studio, so it tries again only when you let it go on." : " Usually it tries again by itself within an hour. If it does not," + open] };
+  if (state === "silent") return { first: true, type: true, head: "Nothing is heard of the studio", line: [since ? "Its last sign came " + since + ". " : "", "Perhaps Claude Code was closed, or this computer slept.", more, " If it stays like this," + open] };
+  if (paused && ["none", "ended"].includes(state)) return { first: true, type: true, head: "You hold the studio", line: ["It does not work by itself at the moment either.", more, " When you want it to, let it go on, then" + open] };
   if (paused) return { first: true, head: "You hold the studio", line: [what ? [what, " When that is finished, nothing"] : state === "working" ? "It finishes what it has begun. After that nothing" : "The studio rests, and nothing", " new begins until you let it go on.", more] };
-  if (stuck && !what) return { first: true, head: "The studio does not get on", line: ["It has tried the same thing again and again", next.length ? [": ", ended(next[0].text)] : ".", " Tell it what to do, or look into Claude Code.", more] };
+  if (stuck && state === "resting" && next.length && !what) return { first: true, head: "The studio does not get on", line: ["It has tried the same thing again and again: ", ended(next[0].text), " Tell it what to do, or look into Claude Code.", more] };
   if (what || state === "working") return { rest: true, busy: true, head: "The studio is at work", line: what || (next.length ? ["First on its list: ", ended(next[0].text)] : "It looks at what there is to do.") };
   return { rest: true, head: "Nothing to do for now", line: next.length ? "The studio rests for a moment, and goes on by itself." : n ? "The studio rests until you have answered." : "The studio has done all that it can, and rests. Tell it something, and it goes on." };
 }
@@ -1671,10 +1672,11 @@ function holdButton(paused) {
 }
 const holdSaid = el("div", "answer"), tellSaid = el("div", "answer"), playSaid = el("div", "answer");  // these and the boxes stay the nodes they are when what is around them is drawn anew
 const MOST_AHEAD = 3;
-section("ahead", () => runsItself() || theRun().paused ? { paused: theRun().paused, stands: theRun().state, list: (studio.next || []).map((x) => [x.text, studio.games.length > 1 && x.title ? short(x.title) : ""]) } : null, ({ paused, stands, list }) => [
+section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, list: (studio.next || []).map((x) => [x.text, studio.games.length > 1 && x.title ? short(x.title) : ""]) } : null, ({ paused, stands, what, waits, list }) => [
   heading("ahead", "What the studio does next"),
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
-    : list.length ? [stands === "asking" ? el("p", "", "When you have answered in Claude Code:") : ["failed", "silent"].includes(stands) ? el("p", "", "When it is at work again:") : null, el("ul", "", list.slice(0, MOST_AHEAD).map(([text, title]) => el("li", "", el("p", "f clamp", text), title ? el("small", "f", title) : null)))] : el("p", "", "Nothing just now." + (["working", "resting"].includes(stands) ? " It goes on as soon as you answer or tell it something." : "")),
+    : list.length ? [stands === "asking" ? el("p", "", "When you have answered in Claude Code:") : ["failed", "silent"].includes(stands) ? el("p", "", "When it is at work again:") : null, el("ul", "", list.slice(0, MOST_AHEAD).map(([text, title]) => el("li", "", el("p", "f clamp", text), title ? el("small", "f", title) : null)))] : el("p", "", stands === "asking" ? "It goes on when you have answered in Claude Code." : ["failed", "silent"].includes(stands) ? "Nothing until it is at work again." : what ? [atWhat(), " What comes after that shows when it is finished."]
+      : stands === "working" ? "It looks at what there is to do." : "Nothing just now. It goes on as soon as you " + (waits ? "answer or " : "") + "tell it something."),
   !paused && list.length > MOST_AHEAD ? el("p", "soft", "And " + (list.length - MOST_AHEAD) + " more.") : null,
   el("div", "acts", holdButton(!!paused), paused ? null : el("small", "", stands === "working" ? "Then it finishes what it has begun, and begins nothing new." : "Then it begins nothing new until you let it go on.")),
   holdSaid,
@@ -1702,7 +1704,7 @@ section("tell", () => ({ game: game() && !game().problem && [selected, game().ti
 /* The game's window on this computer. The page says how it stands, and asks afterwards how it was. */
 let asked = null, howBox = null;  // asked: the game whose window was asked for, and the window there was before, until the server tells of a new one
 const PLAYED = "played/away";
-const problemWords = (said) => said.length ? [el("p", "", said.length === 1 ? "The game reported a problem:" : "The game reported problems:"), el("ul", "", said.slice(0, 5).map((line) => el("li", "f", line.replace(/^PROBLEM:?\s*/, ""))))] : null;
+const problemWords = (said, failed) => said.length ? [el("p", "", failed ? "What went wrong:" : said.length === 1 ? "The game reported a problem:" : "The game reported problems:"), el("ul", "", said.slice(0, 5).map((line) => el("li", "f", line.replace(/^PROBLEM:?\s*/, ""))))] : null;
 function playGame(from, slug, variant = "") {
   if (!studio.screen) return openPanel(from, "Play the game", null, el("p", "", "The studio works on a computer without a screen, so no window can open there. Play it on your own computer."));
   if (drawer.open) goTo(slug);  // what becomes of it stands beside the path
@@ -1716,7 +1718,7 @@ section("playing", () => {
   const now = studio.playing;
   if (now && asked && (now.since !== asked.before || ["starting", "open"].includes(now.state))) asked = null;
   const p = asked ? { project: asked.slug, state: "asked", since: "", said: [] } : now;
-  return !p || (!asked && ["closed", "failed"].includes(p.state) && drafts[PLAYED] === p.since) ? null : { ...p, title: (gameOf(p.project) || { title: p.project }).title, runs: runsItself() };
+  return !p || (!asked && ["closed", "failed"].includes(p.state) && drafts[PLAYED] === p.since) ? null : { ...p, title: (gameOf(p.project) || { title: p.project }).title, runs: byItself() };
 }, (p) => {
   const name = own(short(p.title)), version = p.variant ? [", version ", p.variant.split("/")[1], " of ", idBox(p.variant.split("/")[0])] : "", key = ["how", p.project, p.variant].filter(Boolean).join("/");
   if (playSaid.of !== p.since + p.state) { playSaid.replaceChildren(); playSaid.of = p.since + p.state; }  // what stands there was said of the window before
@@ -1727,10 +1729,10 @@ section("playing", () => {
     howBox.send = writer("btn small first", "played/send", "Send", () => tellIt(howBox, { project: p.project, kind: "played", about: p.variant || "" },
       { where: () => byId("playing"), done: () => { howBox.sent(); putBy(); byId("live").textContent = "It is sent."; } }));
   }
-  const h = heading("playing", { asked: "Play the game", starting: "The game opens", open: "The game is open", failed: "The game did not open" }[p.state] || "How was it?");
-  return [h, el("p", "", { asked: [name, "."], starting: [name, version, ". It is made ready first, and that can take a minute."], open: [name, version, ". Play as long as you like. When you close its window, you can say here how it was."], failed: [name, version, "."] }[p.state]
+  const h = heading("playing", { asked: "Play the game", starting: "The game opens", open: "The game is open", failed: "The game could not be played" }[p.state] || "How was it?");
+  return [h, el("p", "", { asked: [name, "."], starting: [name, version, ". It is made ready first, and that can take a minute."], open: [name, version, ". Play as long as you like. When you close its window, you can say here how it was."], failed: [name, version, ".", p.runs ? " Tell the studio that it could not be played." : ""] }[p.state]
       || ["You played ", name, version, dateOf(p.until) ? " until " + clock(dateOf(p.until)) : "", "."]),
-    problemWords(p.said || []),
+    problemWords(p.said || [], p.state === "failed"),
     p.bundles ? el("p", "", "You marked " + plural(p.bundles, "moment") + " with F9. " + (p.runs ? "The studio looks at " + (p.bundles === 1 ? "it." : "them.") : (p.bundles === 1 ? "It is" : "They are") + " kept with the game.")) : null,
     p.state === "closed" ? [howBox, el("div", "acts", howBox.send, away("Not now"))] : ["asked", "failed"].includes(p.state) ? el("div", "acts", away("Put this away")) : null,
     playSaid];
@@ -1898,8 +1900,8 @@ const COMMANDS = {
 };
 function commandPanel(name, from, ...about) {
   const [title, happens, [text, note]] = COMMANDS[name](...about);
-  if (["play", "judge"].includes(name) && (studio.screen || runsItself())) return playGame(from, about[0]);
-  if (runsItself()) return wishPanel(from, name, title, about[0]);
+  if (["play", "judge"].includes(name) && (studio.screen || byItself())) return playGame(from, about[0]);
+  if (byItself()) return wishPanel(from, name, title, about[0]);
   openPanel(from, title, null, el("p", "", happens), command(text, note),
     name === "checks" ? null : el("p", "soft small f", pasteIt() + " Nothing happens until you do."));
 }
@@ -2410,7 +2412,7 @@ function textFold({ name, text }) {
 function howPlayed(slug, variant) {
   const p = studio.playing;
   if (!p || p.project !== slug || (p.variant || "") !== variant) return "";
-  return { starting: "It is starting. That can take a moment.", open: "It is open in a window of its own.", closed: "You played it " + atTime(p.until) + ".", failed: ["It did not start", ...p.said].map((l) => capital(l.replace(/^PROBLEM:? */, "")).replace(/\.?$/, ".")).join(" ") }[p.state] || "";
+  return { starting: "It is starting. That can take a moment.", open: "It is open in a window of its own.", closed: "You played it " + atTime(p.until) + ".", failed: ["It could not be played", ...p.said].map((l) => capital(l.replace(/^PROBLEM:? */, "")).replace(/\.?$/, ".")).join(" ") }[p.state] || "";
 }
 /* It decides nothing, so the card stays as it is: not through send(). */
 function playRow(slug, variant, label = "Play it") {
@@ -2427,7 +2429,7 @@ function playRow(slug, variant, label = "Play it") {
     why = "The dashboard server did not answer. Try again in a moment.";
     try {
       const got = await fetch("/api/play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project: slug, variant }) }), answer = await got.json();
-      why = got.ok && answer.ok ? "" : (answer.reason || answer.error || why).replace(/^(STOP|PROBLEM):? */, "");
+      why = got.ok && answer.ok ? "" : capital((answer.reason || answer.error || why).replace(/^(?:(?:STOP|PROBLEM):? *|BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?)/, ""));
     } catch (e) { /* no answer, or one that is not JSON: why says so */ }
     then = JSON.stringify(studio.playing);
     tell.textContent = why;
@@ -2903,11 +2905,19 @@ const NEXT_BUTTON = { "work finished": ["Say if it is done", "finished"], "in pr
 /* With such a part in it a stage has not got all it needs, also when nobody has said yet whether the game needs that part. The
    skill walk-the-map names the gate a little earlier, but beside the next part: here that is the pale line below the card. */
 const LEFT_TO_DO = ["decide later", "not started", "in progress", "work finished"];
+/* In a run without any game the one thing that is missing is an idea of the person's. */
+function firstIdea() {
+  const sent = (studio.wishes || []).some((w) => w.kind === "new-game" && w.state === "waits");
+  return { lead: sent ? "It is sent" : "", what: sent ? "Your first game" : "Start your first game", why: "", go: "Look",
+    more: el("p", "", sent ? comesToIt() + " What it has to know, it asks you here." : "Say in your own words what one does in it. The studio makes it, and asks you here what else it has to know."),
+    acts: sent ? [] : [commandButton("btn go", "next/new-game", "Start a new game", "new-game")] };
+}
 /* What the page suggests for the game that is chosen, or nothing: then it is damaged, or what is done and what is not cannot
    be told because a ticket or a request cannot be read, and that stands on the path; or
    its gate waits, and that does too; or somebody is at work who may be writing the plan, or the brief for the gate, and
    a second one would be in their way. on: the part of the map that is suggested, when it is one. */
 function nextStep() {
+  if (byItself() && !studio.games.length && !studio.waiting.length && !listBroken()) return firstIdea();
   if (byItself()) return null;  // the studio takes the next step itself
   const s = state(), g = game(), lost = s && !s.stopped ? quietSince(g.slug) : "";  // one that fell silent may be at this very step
   const say = (lead, what, why, go, more, ...acts) => ({ lead, what, why, go, more: lost ? [el("p", "", "Nothing was heard of an agent here since " + when(lost) + ". Look into Claude Code first: perhaps it waits for your answer."), more] : more, acts: acts.filter(Boolean) });
@@ -3003,7 +3013,7 @@ function pips(g) {
   for (let i = 1; i <= 4; i++) row.append(el("i", i < at ? "full" : i === at ? (g.stopped ? "stopped" : waits("gate", g.slug, g.stage_now) ? "at yours" : "at") : ""));
   return row;
 }
-section("games", () => ({ games: studio.games.map((g) => ({ ...g, hint: hint(g) })), selected, fronts: selected && listed(selected) && studio.games.length ? fronts(selected) : [], broken: listBroken(), problems: studio.studio.problems, plant: studio.games.length > 0 || runsItself() || !!theRun().paused }), (d) => [
+section("games", () => ({ games: studio.games.map((g) => ({ ...g, hint: hint(g) })), selected, fronts: selected && listed(selected) && studio.games.length ? fronts(selected) : [], broken: listBroken(), problems: studio.studio.problems, plant: studio.games.length > 0 || byItself() }), (d) => [
   heading("games", d.games.length || d.broken ? "Your grove" : "No games yet"),
   warnings(d.problems, ""),
   el("ul", "games",

@@ -84,9 +84,11 @@ class TestTheSky(PageCase):
             (dict(state="resting"), dict(next=[]), "Nothing to do for now", "The studio has done all that it can, and rests."),
             (dict(state="working", paused="2026-12-31T08:30:00.000Z"), dict(next=[]), "You hold the studio", "nothing new begins until you let it go on."),
             (dict(state="asking", why="May it use the shell?"), {}, "Claude Code asks you something", "May it use the shell?"),
-            (dict(state="failed", why="the limit is reached"), {}, "The studio has stopped", "the limit is reached. Look into Claude Code."),
-            (dict(state="silent"), {}, "Nothing is heard of the studio", "Look into Claude Code."),
+            (dict(state="failed", why="the limit is reached"), {}, "The studio has stopped", "the limit is reached. Usually it tries again by itself within an hour."),
+            (dict(state="silent"), {}, "Nothing is heard of the studio", "open Claude Code in the studio folder"),
             (dict(state="resting", stuck=True), {}, "The studio does not get on", "The ticket T-0001 (Jump) is ready to be built."),
+            (dict(state="resting", stuck=True), dict(next=[]), "Nothing to do for now", "and rests."),
+            (dict(state="working", stuck=True), {}, "The studio is at work", "First on its list: The ticket T-0001 (Jump)"),
         ]
         got = self.ask([self.studio(run, **more) for run, more, _, _ in cases], self.SKY)
         for (run, _, head, line), (is_head, is_line, below) in zip(cases, got):
@@ -99,7 +101,7 @@ class TestTheSky(PageCase):
         bare = [dict(NEXT[0], text="Go on with the ticket Jump")]
         runs = dict(state="failed", at=""), dict(state="silent", at=""), dict(state="resting", stuck=True), dict(state="working")
         got = self.ask([self.studio(run, next=bare) for run in runs], self.SKY)
-        for (_, line, _), words in zip(got, ("Something went wrong. Look", "Perhaps Claude Code was closed", "the ticket Jump. Tell it what to do",
+        for (_, line, _), words in zip(got, ("Something went wrong. Usually", "Perhaps Claude Code was closed", "the ticket Jump. Tell it what to do",
                                              "First on its list: Go on with the ticket Jump.")):
             self.assertIn(words, line)
         self.assertTrue(got[1][1].startswith("Perhaps"))
@@ -115,6 +117,18 @@ class TestTheSky(PageCase):
         for head, line, _ in self.ask([self.studio(run, waiting=[GATE, GATE]) for run in runs], self.SKY):
             self.assertNotIn("wait for you", head)
             self.assertIn("2 things wait for you below.", line)
+
+    def test_held_while_no_run_is_on_it_says_the_same_everywhere(self):
+        """The path knew that the studio was held, and the drawers and the sky did not."""
+        code = "let told; openPanel = (from, title, under, ...rest) => { told = said(rest); }; commandPanel('ask', null, 'demo'); " + self.SKY.replace("return [", "return [told, ")
+        for told, head, line, below in self.ask([self.studio(dict(state=state, paused=RUN["at"])) for state in ("none", "ended")], code):
+            self.assertNotIn("Copy", told)
+            self.assertEqual(head, "You hold the studio")
+            self.assertIn("let it go on, then open Claude Code", line)
+            self.assertIn("/run-studio", below)
+        failed = self.ask([self.studio(dict(state="failed", paused=RUN["at"]))], self.SKY)[0]
+        self.assertIn("it tries again only when you let it go on", failed[1])
+        self.assertEqual(failed[2], "Tell the studio")
 
     def test_a_damaged_file_does_not_hide_how_the_studio_stands(self):
         for more in ({"unsure": True}, {}):
@@ -158,7 +172,25 @@ class TestWhatItSends(PageCase):
             self.assertIn(lead, full)
             self.assertNotIn("It goes on as soon as", none)
             self.assertNotIn("finishes what it has begun", full + none)
-        self.assertIn("It goes on as soon as", self.ask([self.studio(dict(state="resting"), next=[])], "return said(drawn('ahead'));")[0])
+        for waiting, words in (([], "It goes on as soon as you tell it something."), ([GATE], "It goes on as soon as you answer or tell it something.")):
+            self.assertIn(words, self.ask([self.studio(dict(state="resting"), next=[], waiting=waiting)], "return said(drawn('ahead'));")[0])
+
+    def test_it_never_says_nothing_while_somebody_is_at_work(self):
+        runs = (dict(state="working"), [AGENT], "A builder is at work on "), (dict(state="resting"), [AGENT], "A builder is at work on "), (dict(state="working"), [], "It looks at what")
+        got = self.ask([self.studio(run, working=crew, next=[], waiting=[GATE]) for run, crew, _ in runs], "return said(drawn('ahead'));")
+        for (_, _, line), words in zip(runs, got):
+            self.assertIn(line, words)
+            self.assertNotIn("Nothing", words)
+
+    def test_a_run_without_a_game_asks_for_the_first_one_until_it_is_told(self):
+        """The left side of the page was empty."""
+        code = "const step = nextStep(); return step && [step.what, step.acts.length, said(step.more)];"
+        idea = {"id": "W-000001", "project": "studio", "kind": "new-game", "text": "A snail climbs.", "title": "", "about": "", "state": "waits", "made": RUN["at"], "answer": "", "taken": ""}
+        bare, sent, waits = self.ask([self.studio(dict(state="resting"), games=[], game={}, **more) for more in ({}, dict(wishes=[idea]), dict(waiting=[GATE]))], code)
+        self.assertEqual(bare[:2], ["Start your first game", 1])
+        self.assertEqual(sent[1], 0)
+        self.assertIn("comes to it by itself", sent[2])
+        self.assertIsNone(waits)
 
     def test_nothing_is_said_to_come_by_itself_while_the_studio_stands_still(self):
         code = """let words; openPanel = (from, title, under, ...rest) => { words = said(rest); };
@@ -225,7 +257,7 @@ class TestWhatItSends(PageCase):
         self.assertEqual(off[1], [])
 
     def test_the_first_game_is_begun_from_the_grove_while_the_studio_works_by_itself(self):
-        """Without a run the card of the next step has the button, and in a run that card is gone."""
+        """Without a run only the card of the next step has the button. In a run that card goes with the first question."""
         code = "return find(drawn('games'), 'new-game') !== null;"
         runs = dict(state="resting"), dict(state="resting", paused=RUN["at"]), dict(state="none")
         self.assertEqual(self.ask([self.studio(run, games=[], game={}) for run in runs], code), [True, True, False])
@@ -272,7 +304,9 @@ class TestPlaying(PageCase):
         self.assertIn("a sound is missing", closed[0])
         self.assertIn("You marked 2 moments with F9.", closed[0])
         self.assertNotIn("PROBLEM", closed[0] + failed[0])
-        self.assertIn("The game did not open", failed[0])
+        self.assertIn("The game could not be played", failed[0])
+        self.assertIn("Tell the studio that it could not be played.", failed[0])
+        self.assertNotIn("The game reported", failed[0])  # there was none that could have
         (route, body), = closed[1]
         self.assertEqual((route, body), ("/api/wish", {"project": "demo", "kind": "played", "title": "", "about": "E-0001/a", "text": "Good, but slow"}))
         self.assertEqual(wish.problems_of(body["text"], body["kind"], body["title"], body["about"]), [])
@@ -294,6 +328,14 @@ class TestPlaying(PageCase):
         self.assertIn("How was it?", closed)
         self.assertNotIn("One window at a time.", closed)  # that was said of the window before
         self.assertIn("Play the game", anew)
+
+    def test_a_refusal_is_said_without_the_signs_of_the_tool(self):
+        code = """const of = [];
+          for (const reason of ["STOP the plan changed.", "BLOCKED [C27] the plan changed.", "The plan changed."]) {
+            fetch = async () => ({ ok: false, json: async () => ({ ok: false, reason }) });
+            const [play, , told] = playRow("demo", "E-0001/a").kids; play.on.click({ detail: 0 }); await new Promise((r) => setTimeout(r, 5)); of.push(told.say()); }
+          return of;"""
+        self.assertEqual(self.ask([self.studio(dict(state="resting"))], code)[0], ["The plan changed."] * 3)
 
     def test_what_was_typed_about_playing_is_still_there_after_the_next_time(self):
         code = """const shut = (since) => {
