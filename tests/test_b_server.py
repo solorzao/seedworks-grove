@@ -279,7 +279,8 @@ class TestEveryRoute(TellBase):
             for route, body in self.GOOD.items():
                 for headers in ({"Origin": "http://evil.example"}, {"Origin": "http://localhost:3000"}, {"Origin": "null"}, {"Host": "evil.example"}):
                     self.assertEqual(self.tell(route, body, **headers)[0], 403, (route, headers))
-                for raw in (b"{", b"[]", b"", b" " * (server.MAX_BODY + 1)):
+                most = server.MAX_ANSWER if route == "answer" else server.MAX_BODY
+                for raw in (b"{", b"[]", b"", b" " * (most + 1)):
                     self.assertEqual(self.tell(route, raw)[0], 400, route)
         self.assertEqual((self.log(), running.paused()), ([], ""))
 
@@ -330,6 +331,13 @@ class TestAnswerAndWish(TellBase):
             self.assertIn(why, got["reason"])
         self.assertEqual(question.everything()[qid]["state"], question.OPEN)
         self.assertEqual(self.tell("answer", {"question": "Q-000000", "answers": {}, "seen": seen})[0], 409)
+
+    def test_the_longest_answer_there_can_be_is_taken(self):
+        qid = question.ask("demo", {"title": "Tell me everything", "then": "Read it.", "fields": [
+            {"id": "f%d" % i, "label": "Part %d" % i} for i in range(question.MOST_FIELDS)]})
+        answers = {"f%d" % i: {"choice": "", "words": "\U0001f438" * question.MOST["words"]} for i in range(question.MOST_FIELDS)}
+        self.assertEqual(self.tell("answer", {"question": qid, "answers": answers, "seen": question.everything()[qid]["seen"]}), (200, {"ok": True}))
+        self.assertEqual(question.everything()[qid]["answers"], answers)
 
     def test_an_answer_waits_for_its_turn_and_says_so_when_it_does_not_come(self):
         qid, seen = self.asked()
@@ -410,10 +418,23 @@ sys.exit("STOP the game does not build")""")
                 self.assertEqual((status, got["ok"], got["reason"]), (504, False, server.STILL_ASKED))
             self.assertEqual(self.click("abandon", seen=self.NOTHING, reason="r")[0], 503)
         (folder / "go").touch()
-        self.assertEqual(self.click("approve", seen=self.NOTHING), (409, {"ok": False, "reason": "STOP the game does not build"}))
+        self.assertEqual(self.click("approve", seen=self.NOTHING), (409, {"ok": False, "reason": "STOP the game does not build" + server.LATE}))
         self.assertEqual((folder / "starts").read_text(), "x")
-        self.assertEqual(self.click("approve", seen=self.NOTHING)[0], 409)  # told once; after that the tool is asked again
+        self.assertEqual(self.click("approve", seen=self.NOTHING)[1]["reason"], "STOP the game does not build")  # after that the tool is asked again
         self.assertEqual((folder / "starts").read_text(), "xx")
+
+
+    def test_the_wait_for_ones_turn_and_for_the_tool_is_one_wait(self):
+        """The page gives up after 75 seconds, and says then that nobody answered."""
+        folder = self.tools(experiment="while not (here / 'go').exists(): time.sleep(0.01)")
+        server._deciding.acquire()
+        threading.Timer(0.4, server._deciding.release).start()
+        with mock.patch.object(server, "TOOL_WAIT", 0.5), mock.patch.object(server.subprocess.Popen, "communicate", autospec=True,
+                                                                           side_effect=server.subprocess.Popen.communicate) as waited:
+            self.assertEqual(self.click("approve", seen=self.NOTHING)[0], 504)
+        (folder / "go").touch()
+        self.until(lambda: not server._deciding.locked(), "the tool's end")
+        self.assertLess(waited.call_args_list[0].kwargs["timeout"], 0.2)
 
 
 class TestTheGamesWindow(TellBase):
@@ -489,11 +510,25 @@ sys.exit(1)"""
 
     def test_a_version_is_played_with_its_own_values(self):
         asked = ["play-file", "--project-dir", str(self.game), "E-0001", "a"]
-        folder = self.tools(godot_run="(here / 'given').write_text('|'.join(sys.argv[1:]))\nprint('Opening the window.')",
+        folder = self.tools(godot_run="(here / 'given').write_text('|'.join(sys.argv[1:]))\n"
+                                      "print('Opening the window.\\ntuning: E-0001/a {}')",
                             experiment="print(here / 'E-0001-a.json')\nassert sys.argv[1:] == %r" % asked)
         self.assertEqual(self.play("E-0001/a")[0], 200)
         self.assertEqual(self.stands("closed")["variant"], "E-0001/a")
         self.assertEqual((folder / "given").read_text(), "play|%s|--tuning|%s|--variant|E-0001/a" % (self.game, folder / "E-0001-a.json"))
+
+    def test_nobody_is_asked_how_values_were_that_the_game_did_not_play(self):
+        """Its window is dark then, with the reason in it, for as long as the person leaves it open."""
+        own = "this game's tuning file cannot be used (not playing): bad JSON"  # the tool finds nothing wrong with that one
+        never = "PROBLEM: the game never said that it plays E-0001/a"
+        for variant, line, said in (("", "tuning: " + own, ["PROBLEM: " + own]),
+                                    ("E-0001/a", "tuning: NOT E-0001/a (not playing): bad JSON",
+                                     ["PROBLEM: NOT E-0001/a (not playing): bad JSON", never]),
+                                    ("E-0001/a", "tuning:  (defaults)", [never])):
+            self.tools(experiment="print('E-0001-a.json')", godot_run="print(%r)%s" % (
+                "Opening the window.\n%s\nThe game was open for 12 seconds.\n%s" % (line, line), "\nsys.exit(%r)" % never if variant else ""))
+            self.assertEqual(self.play(variant)[0], 200)
+            self.assertEqual(self.stands("failed")["said"], said)
 
     def test_a_version_that_nobody_may_play_yet_opens_no_window(self):
         self.experiment("E-0001", "ran")
