@@ -1655,17 +1655,19 @@ function awayWords() {
   if (!wasAway()) return null;
   const news = studio.news.filter((n) => whileAway(n.ts)), of = (kind) => news.filter((n) => n.kind === kind).length, { worked, rested, still } = hours();
   const isPiece = (n) => n.kind === "ticket.done" && !(stateOf(n.project) || { tickets: { list: [] } }).tickets.list.some((t) => t.id === n.id && t.kind === "playtest");
-  const games = new Map(), asks = studio.waiting.filter((w) => whileAway(w.ts)), up = kindsIn(asks), run = theRun(), waits = studio.waiting.length > 0;
+  const games = new Map(), asks = studio.waiting.filter((w) => whileAway(w.ts)), up = kindsIn(asks), run = theRun(), waits = studio.waiting.some((w) => w.ts <= came);
   for (const n of news.filter(isPiece)) games.set(n.project, (games.get(n.project) || 0) + 1);
   const pieces = [...games].map(([slug, n]) => [plural(n, "piece"), " of ", own(gameOf(slug).title)]), all = [...games.values()].reduce((a, b) => a + b, 0);
   const parts = [pieces.length > 3 ? plural(all, "piece") + " went into " + pieces.length + " games" : pieces.length ? [...and(pieces), " went into the game", pieces.length > 1 ? "s" : ""] : null,
     of("ticket.blocked") ? plural(of("ticket.blocked"), "ticket") + " got stuck" : null, of("bug") ? plural(of("bug"), "bug") + (of("bug") === 1 ? " was" : " were") + " found" : null,
     up.length ? [up.length > 2 ? asks.length + " things for you" : and(up), " came up"] : null].filter(Boolean);
   const rests = run.state === "resting" && !run.paused, waited = rests && waits && still;
-  const why = run.paused ? "you have held the studio since " + when(run.paused) : ["none", "ended"].includes(run.state) ? "the studio has not worked by itself" + (run.state === "ended" && run.at ? " since " + when(run.at) : "")
+  /* What came after the return is no reason for the time before it, and an answer that was given since then may have been what it waited for. */
+  const later = run.paused ? run.paused > came : ["ended", "failed", "silent"].includes(run.state) ? run.at > came : rests && !waits && (studio.waiting.length > 0 || studio.recent.some((e) => who(e) === "You" && e.ts > came));
+  const why = later ? "" : run.paused ? "you have held the studio since " + when(run.paused) : ["none", "ended"].includes(run.state) ? "the studio has not worked by itself" + (run.state === "ended" && run.at ? " since " + when(run.at) : "")
     : ["failed", "silent"].includes(run.state) ? "the studio had stopped" : rests && waits ? "the studio has waited for you" + (still ? " since " + when(still) : "") : rests ? "the studio had nothing left to do" : "";
   const long = worked >= 6e4 ? ["The studio worked for ", spell(worked), " in that time", waited ? ", and has waited for you since " + when(still) : rested >= 6e4 ? ", and rested for " + spell(rested) : "", "."] : null;
-  return [el("p", "f new", "While you were away: ", parts.length ? and(parts) : news.length ? "a few small things, and nothing that went into a game" : ["nothing new", why ? ", for " + why : ""], "."), long ? el("p", "small num", long) : null,
+  return [el("p", "f new", "While you were away: ", parts.length ? and(parts) : news.length ? "a few small things, and no new piece of a game" : ["nothing new", why ? ", for " + why : ""], "."), long ? el("p", "small num", long) : null,
     news.length ? el("div", "sky-do", button("btn small to-tell", "sky/news", () => focusOn(byId("news-h"), true), "See what is new")) : null];
 }
 /* Under the biggest words: how to begin, or the short way to the box where that is not in sight. */

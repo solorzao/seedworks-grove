@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -245,11 +246,20 @@ class TestSomebodyComesBack(PageCase):
         for run, more, why in ((dict(state="resting"), gate + worked, r"nothing new, for the studio has waited for you since .+\."), (dict(state="resting"), gate, r"nothing new, for the studio has waited for you\."),
                                (dict(state="resting", paused="2026-12-31T08:00:00.000Z"), gate, r"nothing new, for you have held the studio since .+\."), (dict(state="resting"), "", r"nothing new, for the studio had nothing left to do\."),
                                (dict(state="ended"), "", r"nothing new, for the studio has not worked by itself since .+\."), (dict(state="silent", gone=True), "", r"nothing new, for the studio had stopped\."),
-                               (dict(state="working"), "", r"nothing new\."), (dict(state="resting"), 'studio.news = [done("Q-1", 1, "question.closed")];', r"a few small things, and nothing that went into a game\.")):
+                               (dict(state="working"), "", r"nothing new\."), (dict(state="resting"), 'studio.news = [done("Q-1", 1, "question.closed")];', r"a few small things, and no new piece of a game\.")):
             with self.subTest(why):
                 got = self.back("here(at(9), at(8)); " + more + " return words();", run, gate=GATE)
                 self.assertRegex(got[0], "^While you were away: " + why + "$")
                 self.assertEqual(len(got), 2 if "small" in why else 1)
+
+    def test_what_came_after_the_return_is_no_reason_for_the_time_before(self):
+        """Who came back, and then held the studio or answered its last question, read that this was why nothing had been done."""
+        at = lambda minutes: (datetime.now(timezone.utc) + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")  # noqa: E731
+        answered = "studio.recent = [{ ts: at(-0.02), type: 'gate.decided', actor: 'human', project: 'demo', summary: 'x' }];"
+        for run, more in ((dict(state="resting", paused=at(1)), ""), (dict(state="ended", at=at(1)), ""), (dict(state="failed", at=at(1)), ""),
+                          (dict(state="resting"), "studio.waiting = [{ ...s.gate, ts: at(-0.02) }];"), (dict(state="resting"), answered)):
+            with self.subTest(run=run, more=more):
+                self.assertEqual(self.back("here(at(9), at(8)); " + more + " return words();", run, gate=GATE)[0], "While you were away: nothing new.")
 
     def test_how_long_it_worked_is_only_said_when_the_log_reaches_back(self):
         code = "here(at(9), at(8)); studio.news = [done('T-0003', 7)]; studio.worked = %s; return words()[1];"
