@@ -228,6 +228,37 @@ class RunTests(Case):
             self.assertEqual(at_work(), ([], []))
             self.file.unlink()
 
+    def test_the_agents_of_an_earlier_run_are_gone_with_its_window_too(self):
+        """The person had ended that run, and another one had begun. Then nobody asked any more whether the window of the first was still there."""
+        def at_work():
+            return [a["agent_id"] for a in studio_view._working(studio_view.sound_events(), running.cut_off())]
+        with subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE) as claude:
+            with mock.patch.dict(os.environ, CLAUDE_PID=str(claude.pid)):
+                self.begin()
+            self.hook("emit_event.py", {"hook_event_name": "SubagentStart", "session_id": RUN, "agent_id": "a1", "agent_type": "builder", "cwd": str(self.root)})
+            self.assertIsNone(running.end())
+            self.begin(OTHER)
+            self.assertEqual(at_work(), ["a1"])
+            claude.kill()
+            claude.wait()
+        self.assertEqual(at_work(), [])
+        self.env["CLAUDE_PID"] = str(os.getpid())
+        self.say("Go on")  # opened again
+        self.assertEqual(at_work(), ["a1"])
+
+    def test_an_agent_that_is_silent_for_long_is_at_work_while_its_conversation_rests(self):
+        """A command of ten minutes behind an answer of six: the page said that nobody was at work, and the bell rang for what waited for that agent."""
+        def quiet():
+            with mock.patch.object(studio_view, "QUIET", datetime.timedelta(seconds=-5)):  # as if it had been silent for longer
+                return [a["quiet"] for a in studio_view.build()["working"]]
+        self.begin()
+        self.hook("emit_event.py", {"hook_event_name": "SubagentStart", "session_id": RUN, "agent_id": "a1", "agent_type": "builder", "cwd": str(self.root)})
+        self.assertEqual(quiet(), [True])
+        self.keep("Stop", background_tasks=[BELL, {"id": "a1", "type": "subagent", "status": "running", "description": "Build"}])
+        self.assertEqual(quiet(), [False])
+        running.note(at=at(-running.HANGS - 5))  # it may never end
+        self.assertEqual(quiet(), [True])
+
     @unittest.skipUnless(os.name == "nt", "how Windows tells of a process")
     def test_windows_says_which_process_is_there(self):
         there = lambda pid: running.window({"pid": pid, "on": running._on()})()  # noqa: E731

@@ -33,6 +33,7 @@ background that ends as soon as there is something new to do.
   noes       {"times": how many such answers there were since the person was last there, "at": when the last one was given}
   bell       {"at": the last sign of the bell that waits, "pid": its process}
   claude     {"pid": the process of its Claude Code, "on": the system that the number holds on}: once that is gone, so is the run
+  windows    {conversation: the same as claude} of the runs before this one whose Claude Code was still there when this one began
   cut        {conversation: until when} of those whose Claude Code went away without a word, and their agents with it (cut_off)
   rung       {"what": the fingerprint of what it rang for last, "times": how often in a row, "at": when}
   failing    since when its turns end with an error, one after the other, "" since one ended well
@@ -58,6 +59,7 @@ WORKING, RESTING, ASKING, FAILED, ENDED = "working", "resting", "asking", "faile
 SIGN = 60           # seconds without a sign after which a bell that waited is gone
 SILENT = 30 * 60    # seconds without a sign after which a conversation at work counts as gone
 HELD = 2.0 if os.name == "nt" else 0.0  # seconds that another program, such as one that looks for viruses, may hold run.json there
+HANGS = 3600        # seconds after which an agent that is still at work holds nothing back any more: it may never end
 MOST_RINGS = 4      # times in a row that the bell rings for the same things. After that they have to change first
 
 
@@ -167,8 +169,9 @@ def prompted(who, typed):
             if typed:
                 on["noes"] = {}
             return dict(run, here=typed, cut=cut_off(run), claude=_claude() or (known if there else {}), **on)  # one that is gone is not what this came into
-        return dict(run, before=[s for s in _names(run, "before") if s != who])
-    if who and run and (run["session"] == who or typed and who in _names(run, "before")):
+        return dict(run, before=[s for s in _names(run, "before") if s != who],
+                    windows=dict(_windows(run), **{who: _claude()} if who in _windows(run) else {}))  # opened again, it is another process
+    if who and run and (run["session"] == who or typed and (who in _names(run, "before") or who in _windows(run))):
         _change(how)
 
 
@@ -228,7 +231,12 @@ def cut_off(run=None):
     no hook ever says so of their agents, or it had no time to: SessionEnd has a second and a half."""
     run = read() if run is None else run
     cut = {who: at for who, at in run["cut"].items() if isinstance(at, str)} if isinstance(run.get("cut"), dict) else {}
-    return cut if not run or window(run.get("claude") or {})() else dict(cut, **{run["session"]: fc._now()})
+    there = dict(_windows(run), **{run["session"]: run.get("claude")}) if run else {}
+    return dict(cut, **{who: fc._now() for who, claude in there.items() if not window(claude or {})()})
+
+
+def _windows(run):
+    return run["windows"] if isinstance(run.get("windows"), dict) else {}
 
 
 def mine(run=None, who=None):
@@ -278,6 +286,13 @@ def rests(run):
     return run.get("state") == RESTING or run.get("state") == ASKING and run.get("was") == RESTING and bool(asking) and "" not in asking
 
 
+def knows_of(run=None):
+    """The conversation while it rests: what is at work in it was named at the end of its last turn (hooks/emit_event.py), and Claude Code wakes
+    it as soon as one of these agents ends. So a long silence of theirs means nothing. "" when nobody can say so, or when it rests for too long."""
+    run = read() if run is None else run
+    return run["session"] if run and rests(run) and 0 <= age(run.get("at")) < HANGS and window(run.get("claude") or {})() else ""
+
+
 def name_of(call):
     """By this a call is known again: Claude Code gives its question no number."""
     return records.fingerprint([call.get("tool_name"), call.get("tool_input")])
@@ -300,7 +315,8 @@ def went_on(who, agent, call=None, yes=False):
         return mine(run, who) and (len(left(run)) < len(asked(run)) or run.get("state") == ASKING and not asked(run))
 
     def how(run):
-        return dict(run, asked=left(run), noes={} if yes else run.get("noes") or {}, **({"state": run.get("was") or WORKING} if run.get("state") == ASKING and not left(run) else {}))
+        state = run.get("was") or WORKING if run.get("state") == ASKING and not left(run) else run.get("state")
+        return dict(run, state=state, asked=left(run), noes={} if yes else run.get("noes") or {})
     if over(read()):
         _change(lambda run: how(run) if over(run) else None)
 
@@ -381,9 +397,10 @@ def begin():
             before.append(run["session"])
         again = mine(run)  # typed once more: its bell goes on waiting
         cut = dict(list(cut_off(run).items())[-5:])
+        windows = {s: c for s, c in {**_windows(run), **({run["session"]: claude} if run and claude else {})}.items() if s != who and s not in cut}
         return {"session": who, "since": run["since"] if again and run.get("since") else now, "at": now, "state": WORKING, "here": False,
                 "before": [s for s in dict.fromkeys(before) if s != who][-20:], "later": _names(run, "later"), "why": "", "helpers": 0, "left": [],
-                "bell": run.get("bell") or {} if again else {}, "claude": _claude(), "cut": cut, "rung": {}, "nudged": 0}
+                "bell": run.get("bell") or {} if again else {}, "claude": _claude(), "cut": cut, "windows": dict(list(windows.items())[-5:]), "rung": {}, "nudged": 0}
     try:
         _change(how)  # looked at and written in one: of two that begin at once, one hears of the other
     except OSError as e:

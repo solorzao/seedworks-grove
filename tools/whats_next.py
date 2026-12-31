@@ -55,7 +55,6 @@ STRAY = "file name must look like"  # such a file is no record, so nothing hangs
 LOOK, SIGN, AGAIN = 2, 10, 60    # seconds: between two looks at the files, two signs of the bell, two lists when no file changed
 BEGINS = 120                    # seconds within which an agent that was started has named its ticket
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...
-HANGS = 3600  # seconds after which an agent that is still at work holds nothing back any more: it may never end
 BELL = "python tools/whats_next.py --bell"
 SET_IT = "%s   (in the background: run_in_background, timeout 7200000)" % BELL
 
@@ -122,7 +121,7 @@ def items(view):
 
 def _left(run):
     """The keys that wait for an agent of the run: the bell does not ring for them, and the page says that they come later."""
-    return (run.get("left") or []) if run.get("helpers") and 0 <= running.age(run.get("at")) < HANGS else []
+    return (run.get("left") or []) if run.get("helpers") and 0 <= running.age(run.get("at")) < running.HANGS else []
 
 
 def _put_off(view, now):

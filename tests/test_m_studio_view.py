@@ -1658,7 +1658,7 @@ class TestQuestionsAndWishes(ViewBase):
 
     def test_the_page_is_told_how_the_run_stands(self):
         now = factory_common._now()
-        running.note(session="s1", since=now, at=now, state="asking", why="May I run this? " + "x" * 9000)
+        running.note(session="s1", since=now, at=now, state="asking", asked=[{"agent": "", "why": "May I run this? " + "x" * 9000}])
         running.pause()
         run = self.build()["run"]
         self.assertEqual(sorted(run), ["at", "gone", "paused", "since", "state", "stuck", "until", "why"])
