@@ -47,6 +47,8 @@ person has just typed something there.
 
 - `hooks/session_facts.py`, UserPromptSubmit, in the conversation of the run: `state` working, `at` now, `nudged` 0, and `here` true when the person typed it
   themselves. What Claude Code sends by itself begins with `<` (`<task-notification>`); that sets `here` to false and is no word of the person's.
+  What they type after the end of the run sets `over`: from then on it is a conversation as every other. Every other conversation is told with each message
+  that a run is on, so that the two do not work on the same thing.
 - `python tools/whats_next.py` without `--bell` sets `here` to false: from then on the conversation works by itself again.
 - `hooks/keep_going.py`, Stop, in the conversation of the run only (no `agent_id`): when a bell is among `background_tasks` (a running shell whose command holds
   `whats_next.py` and `--bell`), it notes `state` resting, `helpers` (how many other tasks run; the dashboard's server and the game's window do not count) and
@@ -98,7 +100,7 @@ Not in `now`: anything of a stopped game but a wish and an answer; an id that an
 stands there, also with tickets in the backlog: its `how` says that they are shown to the person first); a ticket that an agent of any conversation is at work on; with `paused` nothing but `save`. `tuning` and `playtest` tickets are never in `build` or `sort`. `waits` holds what `view["waiting"]` holds, one item each.
 
 The output without `--json` is for the conversation: the items with their `how`, then what waits for the person in one line each, then `python tools/whats_next.py --bell` as the next
-step when `now` is empty.
+step when `now` is empty. A conversation that does not run the studio is told instead to set no bell and to ask the person there.
 
 `--bell` waits until: the run is resting and there is an item to ring for; or the time is up (`--minutes`, 110 in the cloud and 720 elsewhere; where nobody sits at the computer, Claude Code ends it after two hours and wakes the conversation as well). Then it
 prints the list and that a new bell has to be set first. With helpers at work it rings only for keys that are not in `left`. For the same keys as last time it waits

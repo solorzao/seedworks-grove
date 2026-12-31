@@ -315,6 +315,25 @@ class AloneTests(Case):
         self.assertIsNone(self.refused())
         self.assertEqual(running.status()["state"], "ended")
 
+    def test_what_the_person_types_after_the_end_makes_it_a_conversation_as_before(self):
+        """They go on in the same window without a run, with /build for instance. The end of an agent there must not begin the run's rules anew:
+        no question in the window, no page of theirs written down, no change of the studio."""
+        self.begin()
+        self.say("How is it going?")
+        running.end()
+        self.say("<task-notification>")
+        self.assertIsNotNone(self.refused())  # that was typed before the end
+        self.say("/build demo")
+        self.say("<task-notification>")
+        self.assertIsNone(self.refused())
+        self.begin(OTHER)
+        self.into(RUN)
+        self.assertIsNone(self.refused())
+        self.into(OTHER)
+        running.end()
+        self.begin()
+        self.assertIsNotNone(self.refused())  # typed /run-studio once more
+
     def test_nor_does_another_conversation_that_runs_the_studio_now(self):
         self.begin()
         running.end()
@@ -728,6 +747,18 @@ class FactsTests(Case):
         self.assertLess(running.age(run["at"]), 5)
         self.say("Make it blue")
         self.assertIs(running.read()["here"], True)
+
+    def test_another_conversation_is_told_that_the_studio_is_at_work_already(self):
+        """Told to write the plan there, it would write over what the run writes at that moment."""
+        self.assertEqual(self.say("Have the plan written", OTHER), "")
+        self.begin()
+        self.assertEqual(self.say("Have the plan written"), "")
+        self.into(OTHER)
+        self.assertRegex(self.say("Have the plan written", OTHER), "Another conversation runs the studio by itself.*python tools/whats_next.py")
+        self.assertEqual(self.say("<task-notification>", OTHER), "")
+        self.into(RUN)
+        running.end()
+        self.assertEqual(self.say("Have the plan written", OTHER), "")
 
     def test_a_window_that_would_ask_is_named_at_once(self):
         for mode in ("default", "acceptEdits", "plan"):

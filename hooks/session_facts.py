@@ -6,7 +6,8 @@
 - With each message of the person's: what they have decided and no commit holds yet. A click on the dashboard writes a
   decision down, but it commits nothing and tells no conversation.
 - In a conversation that runs the studio by itself (tools/running.py) the first one says so: after a compaction it knows nothing of
-  that. The second one notes whether the person has typed the message themselves. And it says what a run needs from its window.
+  that. The second one notes whether the person has typed the message themselves. And it says what a run needs from its window. Every other
+  conversation hears that a run is on.
 
 Principle: P3 Enforce, don't ask. What a hook of these two events prints, Claude reads.
 Never stops a session or a message: exit 0 always.
@@ -41,6 +42,10 @@ def prompted(asked):
     prompt = asked.get("prompt") if isinstance(asked.get("prompt"), str) else ""
     typed = bool(prompt.strip()) and not prompt.lstrip().startswith("<") and not running.came_by_itself(prompt)
     running.prompted(asked.get("session_id"), typed)
+    if typed and running.status()["state"] in ("working", "resting", "asking") and not running.mine(who=asked.get("session_id")):
+        yield ("Another conversation runs the studio by itself just now. Do here what the person asks for, and nothing else of the studio's work. "
+               "Before you start an agent or change a file of a game, see who is at work on it: python tools/whats_next.py. "
+               "Two at once would write over each other.")
     mode = asked.get("permission_mode")
     if re.match(r"\s*/run-studio(?![\w-])", prompt) and isinstance(mode, str) and mode not in DO_NOT_WAIT:
         yield ("Say this to the person before anything else: this window is in the mode `%s`, in which Claude Code asks here before many "

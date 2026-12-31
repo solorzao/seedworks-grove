@@ -20,6 +20,7 @@ background that ends as soon as there is something new to do.
   at         when that was so last. A bell that waits renews it every few seconds
   here       the person has just written into this conversation themselves (hooks/session_facts.py). This counts after the end
              of the run as well: until they write there, nobody is there who could decide anything
+  over       they have written into it after its end: from then on it is a conversation as every other
   before     the conversations that ran the studio earlier, and into which the person has not written since
   later      the fingerprints of messages that Claude Code sends by itself at a set time (hooks/keep_going.py): they look typed
   why        what it asks, or why it failed or ended
@@ -146,7 +147,7 @@ def prompted(who, typed):
         if not run:
             return None
         if who and run.get("session") == who:
-            on = {} if run.get("state") == ENDED else {"state": WORKING, "at": fc._now(), "nudged": 0, "why": ""}
+            on = ({"over": True} if typed else {}) if run.get("state") == ENDED else {"state": WORKING, "at": fc._now(), "nudged": 0, "why": ""}
             return dict(run, here=typed, **on)
         return dict(run, before=[s for s in _names(run, "before") if s != who])
     if who and run and (run["session"] == who or typed and who in _names(run, "before")):
@@ -193,7 +194,7 @@ def alone(who=None):
         return False
     if not run:
         return os.path.lexists(run_file())  # it is there, and nobody can tell whose run it is
-    return who in _names(run, "before") or run["session"] == who and run.get("here") is not True
+    return who in _names(run, "before") or run["session"] == who and True not in (run.get("here"), run.get("over"))
 
 
 def heard(run=None):
@@ -286,7 +287,7 @@ def begin():
             busy.append(heard(run))
             return None
         now, before = fc._now(), _names(run, "before")
-        if run and run["session"] != who and run.get("here") is not True:
+        if run and run["session"] != who and True not in (run.get("here"), run.get("over")):
             before.append(run["session"])
         again = mine(run)  # typed once more: its bell goes on waiting
         return {"session": who, "since": run["since"] if again and run.get("since") else now, "at": now, "state": WORKING, "here": False,
