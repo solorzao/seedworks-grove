@@ -40,10 +40,10 @@ You may read `game-map.json` and run `python tools/game_map.py show`, `next`, `b
 ## How it looks
 When the ticket names a picture, such as `docs/drafts/a.svg`, the game is to look like it:
 1. See it: `python tools/drafts.py show <copy> a` makes one that you can open with Read. Read the head of `Assets/Game/Art.cs` too: it draws such pictures, and says what each needs.
-2. Cut out of the draft's own text, with the colours they use, the things that move, come again or get longer, each into a file in `Assets/Art/`. A short script does it. What stands still stays one picture. A figure needs a second pose, at rest, in the same style. No `sync` for these files.
+2. Cut out of the draft's own text, with the colours they use, the things that move, come again or get longer, each into a file in `Assets/Art/`. A script does it. What stands still stays one picture. A figure needs a second pose, at rest, in the same style. Godot itself sees nothing in there, so no `sync`.
 3. Draw them where and as large as the rules have them, and not the draft. Words are drawn by Godot (`Write`).
 4. Give them life in the view: what sways, glints, glides or squashes comes from the state and its tick, never from chance or a clock, and nothing of it goes into the rules. What a test asks the view for stays where the rules have it.
-5. Hold a few moments beside the picture, above all those just after something has happened (`--ticks`), and mend what differs.
+5. Hold a few moments beside the picture, above all just after something has happened (`--ticks`), and mend what differs.
 In a game with three dimensions the picture gives colours, light, sky and shapes, and `Art` draws what is flat.
 
 ## Failing tests
