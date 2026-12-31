@@ -2090,8 +2090,9 @@ function weigh(s, gate) {
    there then, and no card gives a line to copy. Held it counts too: that is the person's own word. */
 const byItself = () => { const { state = "none", paused = "" } = studio.run || {}; return ["working", "resting", "asking", "failed", "silent"].includes(state) || !!paused; };
 /* What happens after a click. other: the words for a studio that does not work by itself. */
-const goesOn = (other = "") => !byItself() ? other : studio.run.paused ? "You hold the studio. It goes on with this when you let it go on."
-  : ["working", "resting"].includes(studio.run.state) ? "The studio goes on with it by itself." : "The studio goes on with it as soon as it is at work again. How it stands is said at the top of this page.";
+const goesOn = (other = "") => !byItself() ? other
+  : !["working", "resting"].includes(studio.run.state) ? "The studio goes on with it as soon as it is at work again" + (studio.run.paused ? " and you let it go on" : "") + ". How it stands is said at the top of this page."
+  : studio.run.paused ? "You hold the studio. It goes on with this when you let it go on." : "The studio goes on with it by itself.";
 const SENT_BACK = "Go through what should be different with Claude Code, and ask for this gate again after that.";
 /* The lines of a brief, still only text, but without the signs that Markdown is written with: a row of a table becomes "first cell: the others".
    The line under a table's head and the marks round a block go. A mark without a partner in its line is meant as it stands, and so are two stars before a blank or a slash. */
@@ -2405,16 +2406,20 @@ function textFold({ name, text }) {
 function howPlayed(slug, variant) {
   const p = studio.playing;
   if (!p || p.project !== slug || (p.variant || "") !== variant) return "";
-  return { starting: "It is starting. That can take a moment.", open: "It is open in a window of its own.", closed: "You played it " + atTime(p.until) + ".", failed: "It did not start. " + p.said.map((l) => l.replace(/^PROBLEM:? */, "")).join(" ") }[p.state] || "";
+  return { starting: "It is starting. That can take a moment.", open: "It is open in a window of its own.", closed: "You played it " + atTime(p.until) + ".", failed: ["It did not start", ...p.said].map((l) => capital(l.replace(/^PROBLEM:? */, "")).replace(/\.?$/, ".")).join(" ") }[p.state] || "";
 }
 /* It decides nothing, so the card stays as it is: not through send(). */
 function playRow(slug, variant, label = "Play it") {
   if (!studio.screen) return el("p", "soft small", "There is no screen here to open the game on. You can play it on your own computer.");
-  let why = "", then = "";
-  const now = timed("small", () => howPlayed(slug, variant)), tell = timed("said bad f", () => then === JSON.stringify(studio.playing) ? why : "");  // until another window opens, or that one closes
+  let why = "", then = "", onWay = false;
+  const now = timed("small", () => onWay ? "It is starting. That can take a moment." : howPlayed(slug, variant)), tell = timed("said bad f", () => then === JSON.stringify(studio.playing) ? why : "");  // until another window opens, or that one closes
   tell.setAttribute("role", "alert");
   now.setAttribute("role", "status");
   const play = writer("btn small", "play-it/" + slug + "/" + variant, label, async () => {
+    if (onWay) return;  // a double click opens one window, and is told of no other
+    onWay = true;
+    now.textContent = now.say();
+    then = tell.textContent = "";
     why = "The dashboard server did not answer. Try again in a moment.";
     try {
       const got = await fetch("/api/play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project: slug, variant }) }), answer = await got.json();
@@ -2422,7 +2427,9 @@ function playRow(slug, variant, label = "Play it") {
     } catch (e) { /* no answer, or one that is not JSON: why says so */ }
     then = JSON.stringify(studio.playing);
     tell.textContent = why;
-    poll();
+    if (!why) await poll();  // until then nobody knows of the window
+    onWay = false;
+    now.textContent = now.say();
   });
   if (variant) play.setAttribute("aria-label", label + ": version " + variant.split("/")[1]);
   return el("div", "play-row", play, now, tell);
@@ -2716,7 +2723,7 @@ function became({ key, slug, w, id = w && w.id, tickets }) {
   if (!w && key.startsWith("run/") && (x.status === "ran" || underWay(slug))) return { head: x.status === "ran" ? id + " has run" : "Claude Code is at work on this game now" };
   if (!w && ["approved", "ran"].includes(x.status)) return { by: x.by, did: "said yes to the plan of " + id };
   if (w && w.kind === "trial" && ["approved", "ran", "decided"].includes(x.status)) return { by: x.by, did: "said yes to this plan" };
-  return x.status === "decided" ? { by: x.by, note: x.decision.reason, did: x.decision.choice === "none" ? "kept the game as it was" : "picked version " + x.decision.choice } : x.status === "abandoned" ? { head: x.id + " was given up" }
+  return x.status === "decided" ? { by: x.by, note: x.decision.reason, did: x.decision.choice === "none" ? "kept the game as it was" : "picked version " + x.decision.choice } : x.status === "abandoned" ? { head: x.id + " was given up", note: x.abandon_reason }
     : { head: x.id + " does not wait for you any more", text: asText(experimentWords(x, s.stopped)) };
 }
 /* The open card stands there, and its item is not on the path any more. While an answer is on its way nothing is said about it: that answer tells. */
@@ -2766,7 +2773,7 @@ function settle(title, text, next) {
 /* What was decided becomes one line of the path. */
 function putAway() {
   const b = gone(), stop = (just || held || {}).stop;
-  if ((just || (b && !b.lost && stop.w)) && !(stop.w.kind === "question" && (just || b.did))) past.push({ head: just ? just.title : headOf(b), game: (gameOf(stop.slug) || { title: stop.game }).title, ts: just ? just.ts : b.ts, about: stop.w.kind === "request" ? stop.text : "" });
+  if ((just || (b && !b.lost && stop.w)) && !(stop.w.kind === "question" && (just || b.did))) past.push({ head: just ? just.title : headOf(b), game: (gameOf(stop.slug) || { title: stop.game }).title, ts: just ? just.ts : b.ts, about: stop.w.kind === "gate" ? "" : stop.w.kind === "question" ? stop.title : stop.text });
   just = chosen = open = held = doubt = null;
 }
 function onward() {
