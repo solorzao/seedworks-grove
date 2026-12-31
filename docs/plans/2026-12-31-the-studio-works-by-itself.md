@@ -128,7 +128,7 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
 - `wishes`: those that wait and those taken up in the last 7 days, the newest first: `{id, project, kind, text, title, about, state, made, answer, taken}`.
 - `waiting` has two more kinds. `question`: `{kind, game, title, id, text, ts, seen}`, `game` is `studio` for one about no game. `trial`: a draft of an experiment whose plan is ready, id `E-...`.
   Order: gate, question, request, trial, experiment.
-- Each request gets `waits_for`: the ids of what its draft still waits for.
+- Each request gets `waits_for`: the ids of what its draft still waits for. A draft gets `waited_for` too: those tickets of it that were given up or replaced.
 - Each experiment gets `ready`, `not_ready` (of a draft, as `requests` have them), `refused` (`{why, ts}` while the draft is the one that the game refused at the person's yes, else null; it is not ready then), `seen`, `measures` (`[{name, kind, of}]`) and `versions`: `[{"id", "tests", "values": [[name, now, then], ...]}]`.
 - Each entry of `games` gets `picture`: the time of `<game>/.studio/look.png`, or "".
 - `DECISIONS` holds `question.answered` and `wish.made` too, so that the hook names them to the conversation and the page counts them as not saved.

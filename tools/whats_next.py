@@ -287,8 +287,15 @@ def _of_game(view, asked, slug, title, state, folder):
                 "The skill build with %s %s: the qa agent applies %s" % (place, x["ticket"], x["id"]))
     for r in requests["list"]:
         if r["status"] == "draft" and not r["ready"] and not r["waits_for"] and free(r["id"]):
-            add("request", [r["id"]], 'Write out your wish "%s", so that you can say yes or no to it' % _short(r["ask"]),
-                "The skill refine-request with %s %s" % (place, r["id"]))
+            picks = ["%s in %s" % (x["decision"]["choice"], x["id"]) for x in experiments["list"]
+                     if x["request_ref"] == r["id"] and x["status"] == "decided" and x["decision"]["choice"]]
+            add("request", [r["id"]], ('See what is left of your wish "%s" after what you have picked' if picks else
+                                       'Write out your wish "%s", so that you can say yes or no to it') % _short(r["ask"]),
+                "The skill refine-request with %s %s" % (place, r["id"]) + (
+                    ". It waited for %s, which was given up or replaced: when it means nothing without that, ask them instead: %s" % (
+                        _listed(r["waited_for"]), _ask(slug, [r["id"]])) if r.get("waited_for") else "") + (
+                    ". They have picked %s for it: when nothing is left to build then, ask whether it is answered: %s" % (
+                        _listed(picks), _ask(slug, [r["id"]])) if picks else ""))
 
     # ---- what the person plays
     def new_since(i):
@@ -303,7 +310,7 @@ def _of_game(view, asked, slug, title, state, folder):
     def mended(t):
         """What was not good enough at the first playing: is nothing of the same part open any more, so that a second one shows the difference?"""
         return not said(t["id"]) or not any(part_of(o) == part_of(t) and o["stage"] != "done" and o["kind"] != "playtest" and not aside(o) for o in tickets["list"]) \
-            and not any(r["status"] == "draft" and r["part"] == part_of(t) for r in requests["list"])
+            and not any(r["status"] == "draft" and r["part"] == part_of(t) and t["id"] not in r["waits_for"] for r in requests["list"])
 
     to_play = [t for t in can if planned and t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and new_since(t["id"])
                and _built(t, tickets["list"], requests["list"], torn, aside) and mended(t)]
@@ -394,9 +401,14 @@ def _next(view, asked, slug, title, state, folder):
     wrong, rows = _wrong(state), [r for r in state["map"]["rows"] if r["stage"] == state["stage_now"]]
     blocked, over = [t for t in state["tickets"]["list"] if t["stage"] == "blocked"], studio_view.over(state)
     blocked = [t["id"] for t in blocked if not t["given_up"] and not {t["request_ref"], t["experiment_ref"]} & over]
-    left = blocked + [r["id"] for r in rows if r["state"] in (map_schema.DECIDE_LATER, *UNSETTLED)]
+    waits = {r["id"]: r["waits_for"] for r in state["requests"]["list"] if r["waits_for"]}  # nothing on the list brings about what they wait for
+    played = [t["id"] for t in state["tickets"]["list"] if t["kind"] == "playtest" and t["stage"] not in ("done", "blocked")]
+    left = blocked + played + [*waits] + [r["id"] for r in rows if r["state"] in (map_schema.DECIDE_LATER, *UNSETTLED)]
+    lie = ["They have put off %s, which cannot go on: ask about it too." % _listed(blocked)] if blocked else []
+    lie += ["They were not content with %s, and nothing is under way for it: ask whether it is good enough now." % _listed(played)] if played else []
+    lie += ["Their wish %s waits for %s and comes no sooner: ask about it too." % (i, _listed(of)) for i, of in waits.items()]
     how = "This holds it back: %s. Mend it. What only the person can say:" % "; ".join(_short(p, 300) for p in wrong[:3]) if wrong else \
-        ("They have put off %s, which cannot go on: ask about it too." % _listed(blocked) if blocked else "Nothing is open in it, and nothing waits.") + " python tools/game_map.py show --project-dir %s says how far it is. Then" % (
+        (" ".join(lie) or "Nothing is open in it, and nothing waits.") + " python tools/game_map.py show --project-dir %s says how far it is. Then" % (
             fc.typed(folder, fc.TOOLS_DIR.parent) if folder else slug)
     return [_item("next", slug, title, ["next"], "Find out what holds your game back" if wrong else "Ask you how your game goes on",
                   "%s %s" % (how, _ask(slug, ["next", *left])))]

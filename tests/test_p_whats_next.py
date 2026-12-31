@@ -477,6 +477,79 @@ class TicketTests(NextBase):
         self.experiment("E-0001", "decided", shortlist=["a"], decision={"choice": "none", "reason": "r"}, request_ref=rid)
         self.assertIn(item, self.now())
 
+    def test_a_wish_that_waits_for_something_put_off_is_named_when_nothing_else_is(self):
+        """The game had nothing open then, as the list said, and the wish was forgotten."""
+        self.slice()
+        self.mark("slice", needed="later")
+        self.settle("demo slice")
+        rid = self.new()
+        self.put(rid, dict(self.read(rid), waits_for=["T-0001"]))
+        self.ticket("T-0001", "blocked")
+        self.settle("demo T-0001")
+        how = self.one("next")["how"]
+        self.assertIn("%s waits for T-0001" % rid, how)
+        self.assertIn('"demo %s"' % rid, how)
+        exp = self.experiment("E-0001", "approved", request_ref=rid)
+        self.ticket("T-0001", "done", kind="playtest")
+        self.tuning(exp, paddle_speed=800)
+        self.settle("demo E-0001")
+        how = self.one("next")["how"]
+        self.assertIn("%s waits for E-0001" % rid, how)
+        self.assertNotIn("nothing waits", how)
+
+    def test_a_wish_whose_ticket_was_given_up_says_so_when_it_comes_back(self):
+        """Else a proposal comes for "only when there are cars", in a game that gets no cars."""
+        self.slice()
+        self.ticket("T-0001", "done")
+        self.ticket("T-0002", "blocked", given_up=True)
+        rid = self.new()
+        self.put(rid, dict(self.read(rid), waits_for=["T-0001", "T-0002"]))
+        self.assertIn("It waited for T-0002, which was given up", self.one("request")["how"])
+        self.put(rid, dict(self.read(rid), waits_for=["T-0001"]))
+        self.assertNotIn("It waited for", self.one("request")["how"])
+
+    def test_a_wish_that_a_pick_has_answered_is_not_written_out_as_if_nothing_had_happened(self):
+        """They had picked how fast it is, and the page said that the studio writes out their wish "faster" for a yes or no."""
+        rid = self.new(ask="faster")
+        for choice, says in (("a", "They have picked a in E-0001 for it"), ("none", "They have picked none in E-0001 for it")):
+            self.experiment("E-0001", "decided", shortlist=["a"], decision={"choice": choice, "reason": "r"}, request_ref=rid)
+            got = self.one("request")
+            self.assertEqual(got["text"], 'See what is left of your wish "faster" after what you have picked')
+            self.assertIn(says, got["how"])
+            self.assertIn('"about": ["demo %s"]' % rid, got["how"])
+
+    def test_what_was_not_good_enough_is_not_forgotten_after_a_no_to_what_was_to_mend_it(self):
+        """The list said that nothing was open, and the ticket kept its part and its stage open for ever."""
+        self.slice()
+        self.mark("slice")
+        self.mark("slice", done=False, only=["controls"])
+        self.ticket("T-0001", "done", part="controls")
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.ticket("T-0002", "backlog", kind="playtest", part="controls")
+        self.assertIn("play demo T-0002", self.now())
+        self.settle("demo T-0002", "demo controls")
+        rid = self.new()
+        self.fill(rid, part="controls")
+        self.assertEqual(self.cli("reject", "--project-dir", str(self.game), rid)[0], 0)
+        self.assertEqual(self.now(), ["next demo next"])
+        how = self.one("next")["how"]
+        self.assertIn("They were not content with T-0002", how)
+        self.assertIn('"demo T-0002"', how)
+        self.assertNotIn("Nothing is open", how)
+
+    def test_a_wish_that_waits_for_a_playing_does_not_hold_it_back(self):
+        """Each waited for the other after a first \"not yet\"."""
+        self.slice()
+        self.ticket("T-0001", "done", part="controls")
+        self.ticket("T-0002", "backlog", kind="playtest", part="controls")
+        self.settle("demo T-0002")
+        rid = self.new()
+        self.put(rid, dict(self.read(rid), part="controls"))
+        self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
+        self.assertNotIn("play demo T-0002", self.now())
+        self.put(rid, dict(self.read(rid), waits_for=["T-0002"]))
+        self.assertIn("play demo T-0002", self.now())
+
     def test_an_experiment_is_finished_run_and_put_into_the_game(self):
         self.ticket("T-0001", "ready", kind="tuning", experiment="E-0003")
         self.experiment("E-0001", "draft")
