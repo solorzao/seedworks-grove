@@ -125,7 +125,7 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(godot_run.verdict(ran(1), "the import"), "the import exited 1")
 
     def test_a_crash_is_called_a_crash(self):
-        for code in (134, 139, -11, 0xC0000005):  # Linux through a shell, Linux, Windows
+        for code in (132, 134, 139, -11, 0xC0000005):  # Linux through a shell, Linux, Windows
             self.assertEqual(godot_run.verdict(ran(code), "the import"), f"the import crashed (exit code {code})")
         self.assertEqual(godot_run.verdict(ran(-11, err="ERROR: a\n"), "the import"),
                          "the import crashed (exit code -11) and printed errors: ERROR: a")
@@ -1263,14 +1263,18 @@ class PictureTests(TempFolder):
         self.file = self.tmp / "new folder" / "a.png"
 
     def picture(self, file=None, says=(), ended=ran(), takes=True, **more):
-        def run(cmd, cwd, timeout, watch):
+        ends = list(ended) if isinstance(ended, list) else [ended]
+        self.tries = []
+
+        def run(cmd, cwd, timeout, watch, also=None):
+            self.tries.append(also)
             self.cmd, given = cmd, dict(word[2:].split("=", 1) for word in cmd[cmd.index("--") + 1:])
             self.assertLessEqual(timeout, 120)
             for line in says:
                 watch(line)
-            if takes:
+            if takes and ends[0].code not in (5, 132, 134, 139, -4):
                 Path(given["picture"]).write_bytes(b"picture at " + given["ticks"].encode())
-            return ended
+            return ends.pop(0)
         self.said = []
         with mock.patch.object(godot_run, "binary", return_value="godot"), mock.patch.object(godot_run, "prepare", return_value=None), \
                 mock.patch.object(godot_run, "_screen", return_value=["a", "screen"]), mock.patch.object(godot_run, "run", run):
@@ -1291,6 +1295,26 @@ class PictureTests(TempFolder):
         self.assertEqual(self.picture(takes=False), "the game ended before the picture was taken")
         self.assertEqual(self.picture(takes=False, ended=ran(None, seconds=120)), "the game did not end by itself within 120 seconds")
         self.assertEqual((self.file.exists(), self.said), (False, []))
+
+    def test_a_crash_while_drawing_without_a_graphics_card_gets_a_second_try_without_what_mesa_has_kept(self):
+        """Mesa had kept machine code from a computer with another processor, and an instruction in it was unknown here."""
+        without = HEADER + "Vulkan 1.4.318 - Forward+ - Using Device #0: Unknown - llvmpipe (LLVM 20.1.2, 256 bits)\n"
+        tidy = "Illegal instruction\nxvfb-run: error: problem while cleaning up temporary directory\n"  # it hides the crash behind a code of its own
+        for first in (ran(132, without), ran(134, without), ran(139, without), ran(-4, without), ran(5, without, tidy)):
+            self.assertIsNone(self.picture(ended=[first, ran(out=without)]), first.code)
+            self.assertEqual(self.tries, [None, {"MESA_SHADER_CACHE_DISABLE": "true"}])
+            self.assertEqual(self.said, ["This computer draws without a graphics card, and that crashed at first. A second try went well, "
+                                         "and the game looks the same.", f"Saved: {self.file.resolve()}"])
+            self.file.unlink()
+        self.assertEqual(self.picture(ended=[ran(132, without), ran(132, without)]), "the game crashed (exit code 132)")
+        self.assertEqual((len(self.tries), self.said, self.file.exists()), (2, [], False))
+
+    def test_nothing_else_gets_a_second_try(self):
+        card = HEADER + "Vulkan 1.4.312 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 3060\n"
+        without = HEADER + "llvmpipe\n"
+        for ended in (ran(out=without), ran(139, card), ran(1, without), ran(None, without), ran(out=without, err="ERROR: x\n   at: y\n")):
+            self.picture(ended=ended)
+            self.assertEqual(self.tries, [None], (ended.code, ended.out))
 
     def test_with_the_values_of_a_variant(self):
         values = self.tmp / "E-0001-a.json"
@@ -2007,7 +2031,7 @@ func _initialize() -> void:
         self.assertIsNone(godot_run.prepare(GODOT, self.game, made))
         went = subprocess.run([shutil.which("xvfb-run"), "-a", "-s", "-screen 0 1920x1080x24", GODOT, "--path", str(made), "--audio-driver", "Dummy",
                                "--rendering-method", "gl_compatibility", "--script", "res://Assets/Tests/BootTest.cs", "--", "--run=1", "--results=" + str(results)],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300, env={**os.environ, **godot_run.AFRESH})
         self.assertTrue(results.is_file(), went.stdout[-2000:] + went.stderr[-2000:])
         told = json.loads(results.read_text(encoding="utf-8"))
         self.assertEqual([(t["name"], t["message"]) for t in told["tests"] if not t["passed"]], [])

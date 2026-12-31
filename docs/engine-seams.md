@@ -110,6 +110,12 @@ was written and tested for C# 9.
 - The first frame can be long: up to 8 steps of the simulation run in it.
 - Godot names the folder for a player's data after the game's title, so every run of a game leaves such a
   folder on that computer. On Linux a title of more than 255 bytes cannot be started.
+- Without a graphics card, as in the cloud, Mesa draws with the processor (`llvmpipe`) and keeps the machine code that it
+  makes for that in `~/.cache/mesa_shader_cache`. Mesa 25.2.8 does not notice when this folder comes from a computer with another
+  processor, as it can when a cloud machine is made from a saved one: on 2026-12-31 Godot crashed there at an instruction that
+  only the earlier processor knew (exit code 132). So after such a crash `picture` tries once more with
+  `MESA_SHADER_CACHE_DISABLE=true`, and the picture is the same to the byte. Each picture there takes one crash longer until that
+  folder is deleted, and nothing is lost by that. No other renderer is needed.
 - The window is called `Godot` until the game has begun, and then by its title.
 
 ## Faults of Godot 4.8.0 and how we stay clear of them
