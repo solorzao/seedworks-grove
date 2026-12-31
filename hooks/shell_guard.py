@@ -466,7 +466,13 @@ def with_as(command, starts, role, ticket, power=False):
     known = [("STUDIO_ROLE", role)] + ([("STUDIO_TICKET", ticket)] if ticket else [])
     session = "".join(("$env:%s = '%s'; " if power else "%s=%s ") % one for one in known)
     said = " --as " + role + ("/" + ticket if ticket else "")
-    changes = {(start.at, start.at, session if start.tool in IN_FRONT else said) for start in starts}
+    # What says it already stays word for word: behind a changed command Claude Code may refuse what came with it, or ask the person
+    there = re.compile(r"\A%s" % re.escape(session) if power else r"(?:\A|(?<!\\)[;&|(\n])[ \t]*%s\Z" % re.escape(session))
+
+    def told(start):
+        return (start.role, start.ticket or "") == (role, ticket) and there.search(command, 0, len(command) if power else start.at)
+
+    changes = {(start.at, start.at, session if start.tool in IN_FRONT else said) for start in starts if start.tool not in IN_FRONT or not told(start)}
     for start in starts:
         for begin, end in start.typed:
             while begin > start.at and command[begin - 1] in " \t":

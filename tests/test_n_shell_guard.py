@@ -824,6 +824,24 @@ class TableTests(ShellCase):
             with self.subTest(command=command):
                 self.assertEqual(self.run_it("qa", "powershell", command)[0], "$env:STUDIO_ROLE = 'qa'; $env:STUDIO_TICKET = 'T-0001'; " + command)
 
+    def test_a_command_that_says_rightly_who_asks_stays_as_it_is(self):
+        """Behind a changed command that failed Claude Code refused what came with it, and after three such answers in a row it asked the person,
+        who was asleep. So an agent can write it itself, and only what is missing, wrong or in the wrong place is put right."""
+        (self.out / "go.py").write_text("import subprocess\nsubprocess.run(['python', 'tools/ticket.py', 'list'])\n", encoding="utf-8")
+        own = "STUDIO_ROLE=qa STUDIO_TICKET=T-0001 "
+        for command in ("python tools/checks.py --as qa/T-0001 games/pong --godot", own + "python {out}/go.py", "cd games && %spython {out}/go.py; ls" % own,
+                        "ls\n%stimeout 9 python {out}/go.py" % own):
+            with self.subTest(command=command):
+                self.assertEqual(self.run_it("qa", "copy", self.fill(command))[0], "through")
+        for before in ("X" + own, "A=1\\ " + own, "A=1\\;" + own, "STUDIO_ROLE=qa; A=1\\;" + own, "STUDIO_ROLE=qa ", "STUDIO_TICKET=T-0001 STUDIO_ROLE=qa ",
+                       "export STUDIO_ROLE=qa STUDIO_TICKET=T-0001; "):
+            with self.subTest(before=before):
+                command = self.fill(before + "python {out}/go.py")
+                self.assertEqual(self.run_it("qa", "copy", command)[0], self.fill(before + own + "python {out}/go.py"))
+        own = "$env:STUDIO_ROLE = 'qa'; $env:STUDIO_TICKET = 'T-0001'; "
+        self.assertEqual(self.run_it("qa", "powershell", self.fill(own + "python {out}/go.py"))[0], "through")
+        self.assertEqual(self.run_it("qa", "powershell", self.fill("ls; %spython {out}/go.py" % own))[0], self.fill(own + "ls; %spython {out}/go.py" % own))
+
     def test_a_script_of_an_agents_own_is_told_who_asks_wherever_it_lies(self):
         """Only tests, tools, dashboard and hooks hold the studio's own. A script in any other folder beside them recorded the person's yes, and
         so did one that PowerShell starts by a name with \\ in it."""
