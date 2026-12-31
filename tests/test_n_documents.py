@@ -546,7 +546,7 @@ class ControlTests(Case):
         self.assertIn("--controls " + ",".join(checks.NAMES), text)
         for cid, name in checks.NAMES.items():
             self.assertIn("%s %s" % (cid, name), text)
-        self.assertIn("(%s)" % ", ".join(checks.NAMES), read(README))
+        self.assertNotIn("C8, C9", read(README), "whoever reads it first knows no numbers: they stand in docs/layout.md")
         self.assertIn("Without `--controls` all of them run", text)
         self.assertEqual(checks.DEFAULT, tuple(checks.NAMES))
 
