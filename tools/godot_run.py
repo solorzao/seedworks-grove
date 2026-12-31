@@ -242,8 +242,8 @@ def run(cmd, cwd, timeout, watch=None, quiet=None, also=None):
     that many seconds left and no more. `quiet` is how many seconds it may go on without a new line: one that hangs can print
     the same one again and again. `also` holds more environment variables for it.
     """
-    env = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1", DOTNET_CLI_UI_LANGUAGE="en",
-               MSBUILDDISABLENODEREUSE="1", **(also or {}))
+    env = {**os.environ, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1", "DOTNET_CLI_UI_LANGUAGE": "en",
+           "MSBUILDDISABLENODEREUSE": "1", **(also or {})}
     started = time.monotonic()
     with _stoppable(), contextlib.ExitStack() as stack:
         watched = []
@@ -433,7 +433,7 @@ def _few(names, most=6):
     return ", ".join(names[:most]) + (f" (+{len(names) - most} more)" if len(names) > most else "")
 
 
-def build(project_dir, timeout=600):
+def build(project_dir, timeout=600, more=()):
     """Build the game's C#. Returns None when it is built, else what is wrong.
 
     dotnet does it and not `godot --build-solutions`: that one says that a build failed but not why, and it exits 0
@@ -442,7 +442,7 @@ def build(project_dir, timeout=600):
     dotnet = shutil.which("dotnet")
     if dotnet is None:
         return "dotnet not found"
-    ran = run([dotnet, "build", PROJECT, "-nologo", "-v:q", "-nodeReuse:false", "-p:UseSharedCompilation=false"],
+    ran = run([dotnet, "build", PROJECT, "-nologo", "-v:q", "-nodeReuse:false", "-p:UseSharedCompilation=false", *more],
               project_dir, timeout)
     if ran.code == 0:
         return None
@@ -453,7 +453,7 @@ def build(project_dir, timeout=600):
     short = [re.sub(r"\s*\[[^\[\]]*\]$", "", line).replace(str(Path(project_dir).resolve()) + os.sep, "") for line in lines]
     said = " | ".join(list(dict.fromkeys(short))[:3]) or (ran.out + ran.err).strip()[-300:]
     if _NOT_FETCHED.search(said):
-        said += " | The first build on a computer fetches 27 MB from nuget.org. It needs the internet, and an agent's sandbox may keep it off"
+        said += " | .NET fetches what it lacks from nuget.org. It needs the internet, and an agent's sandbox may keep it off"
     return "the game does not build: " + said
 
 

@@ -58,7 +58,7 @@ was written and tested for C# 9.
 | `tools/program.py`, `tools/godot_program.gd` | none | Make a finished program out of a game, for somebody who has neither Godot nor .NET, and start it once. |
 | `tools/godot_picture.gd` | none | Plays the game for a while with nobody at the keys, and saves a picture of it. So an agent can look at what it has built. |
 | `hooks/shell_guard.py`, `hooks/shell_words.py` | none | Read a shell command before it runs: which files it writes and which of the studio's tools it starts. In Studio what an agent writes in the shell goes past the guards. |
-| `tests/side_by_side.py`, `.github/workflows/tests.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on Windows, on a Mac and on Linux, on ten machines that share the tests, after a push to `main` that changes more than words, with every check of the template. That costs nothing as long as the repository is public. |
+| `tests/side_by_side.py`, `.github/workflows/tests.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on Windows, on a Mac and on Linux, on ten machines that share the tests, after a push to `main` that changes more than words, with every check of the template, a picture of it and a finished program, which is started there. That costs nothing as long as the repository is public. |
 | `tools/carry.py` | none | Carries the work between home and the cloud through the person's repository on GitHub, also a ticket that is half built. In Studio that is done with git by hand. |
 | `docs/layout.md` | part of `PLAN.md` | Every folder, event, stage and environment variable. A test compares its names, lists and commands with the code. |
 | `CLAUDE.md` | none | What the conversation with the person has to know. |
@@ -184,7 +184,8 @@ no other Enemy is there. That is a handful now and then, not 60 in every frame.
 frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half each, once all parts were there.
 
 - **Only the one for Linux was started.** It ran in an empty folder, without Godot, .NET and the studio's folder in its
-  environment, first without a window, then in one, where it drew the frog game. Nobody has started one on Windows or a Mac.
+  environment, first without a window, then in one, where it drew the frog game. Nobody has seen one start on Windows or a Mac yet.
+  GitHub's machines make and start one each since 2026-12-31. At the first go all three failed, over two faults of the studio's own.
   Under Wine 9.0 it crashed before its first line, but so did Godot's own part when it was only asked for its version. So
   that says nothing about Windows.
 - Godot 4.8.0 exports no C# game for the web. C# on phones and tablets it calls experimental.
@@ -194,9 +195,11 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 - For each kind of computer .NET fetches two packages, `Microsoft.NETCore.App.Runtime` and
   `Microsoft.AspNetCore.App.Runtime`, with the name of that computer behind them: 53 MB. A program for a Mac is for both of its
   processors and needs four.
-- A C# game needs a solution file beside `project.godot`, `Game.sln` or `Game.slnx`. Without one, and also when
+- A C# game needs a solution file beside `project.godot`, `Game.sln`. With `Game.slnx`, the newer kind, the export went well on Linux
+  and on a Mac, and on Windows Godot said that there was no solution file. Without one, and also when
   .NET cannot build the game, the export prints an ERROR and still ends with exit code 0. The package then
-  lacks the game's code and crashes when it starts. So what was printed is read, and the package is started.
+  lacks the game's code and crashes when it starts. So what was printed is read, and the package is started. Why the build failed
+  Godot does not say, also when only the internet was missing. So `tools/program.py` lets .NET build it once more and passes on its words.
 - With `export_filter` at `all_resources` every `.json` goes along, `game.json` and the boot test too. So the tool takes out of the
   copy what does not belong in it. A text file that the game reads goes along only with an `include_filter`.
 - With `dotnet/include_debug_symbols` on, as Godot has it by itself, `Game.dll` names the whole path of the folder that it was
@@ -205,7 +208,8 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 - Godot's and .NET's licences ask that their text goes with every copy, and so does the studio's own (`LICENSE`), for every
   game has parts of the template in it. All three stand in `LICENSES.txt` beside the program. .NET's come out of the package.
   Godot's own list (`Engine.get_copyright_info`) leaves out two that lie in its parts: MoltenVK on a Mac and a piece of Mesa on Windows.
-  `tools/program.py` names them. Another version of Godot has to be looked through anew.
+  `tools/program.py` names them. Another version of Godot has to be looked through anew. Where the game's own pictures, sounds and
+  fonts come from Godot cannot know: that stands in the game's `Assets/ORIGINS.txt`, and what lacks there is named to the person.
 - `OS.HasFeature("template")` is true in a finished program and nowhere else. There F9 writes into the player's data of the game,
   because `res://` is no folder any more. A game that was made before 2026-12-31 still writes into `bugs` in whatever folder
   it was started from.
