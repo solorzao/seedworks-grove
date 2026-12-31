@@ -476,7 +476,8 @@ class FileTests(unittest.TestCase):
                 if path.name in ("setup_computer.py", "factory_common.py"):
                     first = list(itertools.takewhile(lambda node: not isinstance(node, ast.If), tree.body))
                     used = {getattr(node, "module", None) or node.names[0].name for node in first if hasattr(node, "names")}  # the imports
-                    self.assertLessEqual(used, {"collections", "datetime", "json", "os", "pathlib", "re", "sys", "time"})  # Python 3.8 has them
+                    self.assertLessEqual(used, {"collections", "datetime", "errno", "io", "json", "os", "pathlib", "re", "stat", "sys",
+                                                "time"})  # Python 3.8 has them
                     with mock.patch.object(sys, "version_info", (3, 8, 10, "final", 0)), self.assertRaises(SystemExit) as end:
                         runpy.run_path(str(path))
                     self.assertRegex(end.exception.code, r"^(NOT READY\. This is|The studio needs) Python 3\.[^\n]+$")
