@@ -2570,6 +2570,21 @@ class ChecksOfTheYesTests(Repos):
         if shutil.which("dotnet"):
             self.assertFalse(left_out(), "another .NET")
 
+    def test_they_all_run_when_a_file_above_the_game_is_another_one(self):
+        """git takes .gitattributes out of each folder above the game, and dotnet NuGet.config."""
+        for name in ("games/.gitattributes", "games/NuGet.config", "NuGet.config", "README.md", "log/x.txt"):
+            with self.subTest(name):
+                self.saved()
+                self.yes("verify", "T-0001", role="qa")
+                write(self.root, {name: "# other\n"})
+                self.git("add", "-A", "--", name)
+                self.git("commit", "-q", "-m", "Above the game")
+                self.yes("land", "T-0001")
+                self.assertEqual(self.ran()[-1], self.REST if name in ("README.md", "log/x.txt") else ["--godot"])
+                self.move("T-0001", "ready")
+                self.git("rm", "-q", "games/pong/Assets/Game/New.cs")
+                self.git("commit", "-q", "-a", "-m", "As it was")
+
     def test_a_yes_from_before_this_counts_and_everything_runs(self):
         copy = self.saved()
         fc.emit("ticket.verified", "x", project="pong", actor="qa", ticket="T-0001", data={"commit": self.git("rev-parse", "HEAD", at=copy), "role": "qa"})

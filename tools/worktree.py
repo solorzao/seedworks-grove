@@ -2267,8 +2267,12 @@ def passed_before(place, copy, commit, yes):
     found = data.get("checks") if data.get("godot") is True else None
     if not isinstance(found, dict) or not all(isinstance(found.get(one), str) for one in TWICE) or data.get("checked_with") != checked_with(copy):
         return {}
-    for change in between(place.top, data["commit"], commit):  # .gitattributes: with which line ends git writes the files
-        if change.path == ".gitattributes" or change.path.startswith(place.prefix) and not _NOT_READ.fullmatch(in_game(place, change.path)):
+    for change in between(place.top, data["commit"], commit):
+        if change.path.startswith(place.prefix):
+            if not _NOT_READ.fullmatch(in_game(place, change.path)):
+                return {}
+        # Right in a folder above the game: there git takes .gitattributes, for the line ends, and dotnet NuGet.config and global.json
+        elif place.prefix.startswith(change.path[:change.path.rfind("/") + 1]) and not change.path.endswith(".md"):
             return {}
     if checks.names_not_for_windows(copy.game):  # C7 looks at the name of each file, in docs/ too
         return {}
