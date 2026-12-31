@@ -6,7 +6,7 @@ no copy for a ticket and write down no decision when you ask for it, and nobody 
 
 What you can do for the person:
 
-1. Get it running: steps 1 to 4 under "Get it running" in [README.md](README.md). When you work in a sandbox, step 2 needs github.com,
+1. Get it running: steps 1 to 4 under "Line by line" in [README.md](README.md). When you work in a sandbox, step 2 needs github.com,
    the first run of step 3 needs nuget.org, and the game and the page have to open on the person's own screen.
 2. Then say how it goes on: they start Claude Code in this folder, in the mode Auto, and type `/run-studio`. Claude Code needs a
    plan that is paid for (https://claude.com/claude-code).

@@ -690,10 +690,11 @@ class ReadmeTests(Case):
         self.assertIn("dotnet-sdk-%d.0 " % setup_computer.NET, read("tools/cloud_setup.sh"))
 
     def test_an_agent_can_get_it_running(self):
-        """The first section is what an agent goes by that was given the address and nothing else. What stands there is what the tool
+        """The first section sends an agent that was given the address and nothing else to its lines. What stands there is what the tool
         says next, in the same order, and it ends before the first game."""
         import setup_computer
-        steps = section(read(README), "## Get it running")
+        first, steps = section(read(README), "## Get it running"), section(read(README), "## Line by line")
+        self.assertIn('Claude goes by "Line by line", further down', first)
         said = io.StringIO()
         with mock.patch.object(setup_computer, "look", return_value=[]), contextlib.redirect_stdout(said), mock.patch.dict(os.environ):
             for name in ("CLAUDE_CODE_REMOTE", "CLAUDECODE"):
@@ -705,11 +706,11 @@ class ReadmeTests(Case):
         self.assertEqual(typed[2:], [setup_computer.LINE] + lines)
         address = "https://github.com/solorzao/seedworks-grove"
         self.assertEqual(typed[:2], ["git clone " + address, "cd seedworks-grove"])
-        self.assertIn("> Clone %s and get it running as its README says." % address, steps)
+        self.assertIn("> Clone %s and get it running as its README says." % address, first)
         self.assertIn("**5. An agent stops here**, unless its session was started in this very folder.", steps)
-        self.assertIn("steps 1 to 4 under \"Get it running\" in [README.md](README.md)", flat("AGENTS.md"))
+        self.assertIn("steps 1 to 4 under \"Line by line\" in [README.md](README.md)", flat("AGENTS.md"))
         for name in ("Open a folder", "Local", "Worktree off"):  # the words of the app, once for the person and once in the tool
-            self.assertIn(name, steps)
+            self.assertIn(name, first)
             self.assertIn(name, said.getvalue())
 
     def test_what_is_typed_can_be_typed(self):
@@ -719,8 +720,10 @@ class ReadmeTests(Case):
     def test_a_day_begins_with_one_command(self):
         """/run-studio stands behind the setting up and before every other command, with what the studio needs while it works by itself."""
         page = read(README)
-        first = section(page, "## Get it running").split("### ")[0]
-        self.assertEqual(re.findall(r"type `(/[a-z-]+)", first), ["/cd", "/run-studio"])
+        self.assertEqual(re.findall(r"(?i)type `(/[a-z-]+)", section(page, "## Get it running")), ["/cd", "/run-studio"])
+        heads = re.findall(r"(?m)^## (.+)$", page)
+        self.assertEqual(heads[:2], ["Get it running", "A day with the studio"])
+        self.assertLess(heads.index("Look at the state"), heads.index("Line by line"))  # what a newcomer needs comes first
         day = section(page, "## A day with the studio")
         self.assertLess(page.index(day), page.index("## How a game comes to be"))
         for said in ('in the mode "Auto"', "the computer on and awake", "the window of Claude Code open", "Your silence is no yes", "goes on with the rest",

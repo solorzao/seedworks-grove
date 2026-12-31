@@ -212,7 +212,7 @@ class TestTheRest(unittest.TestCase):
 
     def test_no_step_is_offered_while_the_studio_works_by_itself(self):
         for name in ("nextStep", "goOn"):
-            self.assertIn("\n  if (byItself()) return null;", taken(name).split("\n\n")[0], name)
+            self.assertRegex(taken(name).split("\n\n")[0], r"\n  if \(byItself\(\)(?: && \(studio\.games\.length .*)?\) return null;", name)  # but for the first game
 
     def test_the_cards_of_the_questions_have_one_block_of_style_behind_the_other_cards(self):
         style = PAGE.split("</style>")[0]

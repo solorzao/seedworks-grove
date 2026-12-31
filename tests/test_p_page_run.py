@@ -224,8 +224,15 @@ class TestWhatItSends(PageCase):
         self.assertIn("/new-game", off[0])  # as it was
         self.assertEqual(off[1], [])
 
-    def test_the_first_game_is_begun_from_the_grove_while_the_studio_works_by_itself(self):
-        """Without a run the card of the next step has the button, and in a run that card is gone."""
+    def test_the_first_thing_on_the_page_is_the_first_game(self):
+        """Whoever has just typed /run-studio finds the card for it, and no empty page. It is gone as soon as an idea was sent."""
+        idea = {"id": "W-000001", "project": "studio", "kind": "new-game", "text": "A snail climbs.", "title": "", "about": "", "state": "waits", "made": RUN["at"], "answer": "", "taken": ""}
+        code = "const step = nextStep(); return step && step.acts.length;"
+        self.assertEqual(self.ask([self.studio(dict(state="resting"), games=[], game={}, **more) for more in ({}, {"wishes": [idea]})]
+                                  + [self.studio(dict(state="resting"))], code), [1, None, None])
+
+    def test_a_new_game_is_begun_from_the_grove_while_the_studio_works_by_itself(self):
+        """Without a run the card of the next step has the button, and in a run that card is there for the first game only."""
         code = "return find(drawn('games'), 'new-game') !== null;"
         runs = dict(state="resting"), dict(state="resting", paused=RUN["at"]), dict(state="none")
         self.assertEqual(self.ask([self.studio(run, games=[], game={}) for run in runs], code), [True, True, False])

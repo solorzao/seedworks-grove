@@ -2908,10 +2908,10 @@ const LEFT_TO_DO = ["decide later", "not started", "in progress", "work finished
    its gate waits, and that does too; or somebody is at work who may be writing the plan, or the brief for the gate, and
    a second one would be in their way. on: the part of the map that is suggested, when it is one. */
 function nextStep() {
-  if (byItself()) return null;  // the studio takes the next step itself
+  if (byItself() && (studio.games.length || (studio.wishes || []).some((w) => w.kind === "new-game" && w.state === "waits"))) return null;  // the studio takes the next step itself, but for the first
   const s = state(), g = game(), lost = s && !s.stopped ? quietSince(g.slug) : "";  // one that fell silent may be at this very step
   const say = (lead, what, why, go, more, ...acts) => ({ lead, what, why, go, more: lost ? [el("p", "", "Nothing was heard of an agent here since " + when(lost) + ". Look into Claude Code first: perhaps it waits for your answer."), more] : more, acts: acts.filter(Boolean) });
-  if (!g) return listBroken() ? null : say("", "Start your first game", "", "Look", el("p", "", "You say what it is called. The studio makes the folder and a map of what a small game needs."), commandButton("btn go", "next/new-game", "Start a new game", "new-game"));
+  if (!g) return listBroken() ? null : say("", "Start your first game", "", "Look", el("p", "", byItself() ? "Say in your own words what one does in it. The studio asks you on this page what else it has to know." : "You say what it is called. The studio makes the folder and a map of what a small game needs."), commandButton("btn go", "next/new-game", "Start a new game", "new-game"));
   if (!s || s.problems.length || s.map.problems.length) return null;  // without its history every stage would be open again
   const slug = g.slug, stage = s.stage_now, n = stageNumber(stage), { map } = s;
   const busy = mayBeOn(slug), go = busy || lost ? "btn" : "btn go";

@@ -7,26 +7,25 @@ Studio, which does the same with Unity.
 
 You do not have to know how to program. When a word is new to you, ask Claude.
 
-**At home or in the cloud?** Both, if you like. At home, on your own computer, you play and decide. The cloud is a computer
-of Anthropic's: Claude builds and tests there, also at night while yours is off, and shows you pictures. GitHub carries the
-work from one to the other. Begin at home, as the next part says. What the cloud needs stands further down, under "In the cloud".
+You need a computer of your own, and Claude Code with a plan that is paid for. A second computer and the cloud can come later:
+they have parts of their own further down.
 
 ## Get it running
 
-**Let Claude do it.** Open Claude Code in the folder where your projects lie, or in a new and empty one:
+**1. Let Claude get it.** Open Claude Code in the folder where your projects lie, or in a new and empty one:
 
 - In the Claude app: the tab Code, a new session. Choose Open a folder and that folder, and to run on Local.
-- In a terminal: `cd` and the path of the folder, then `claude`.
+- In a terminal, which on Windows is PowerShell: `cd` and the path of the folder, then `claude`.
 
 Then say:
 
 > Clone https://github.com/solorzao/seedworks-grove and get it running as its README says.
 
-Claude looks at what your computer has, and asks you before it installs a program. It fetches Godot, which runs the games,
-into the studio's folder. In the end a small Pong opens, as which every game begins, and a page that shows how your games
-stand. When only Godot is missing, all this takes a few minutes.
+Claude goes by "Line by line", further down. It looks at what your computer has, and asks you before it installs a program. It
+fetches Godot, which runs the games, into the studio's folder. In the end a small Pong opens, as which every game begins, and a
+page that shows how your games stand. When only Godot is missing, all this takes a few minutes.
 
-**Then go on in the new folder**, `seedworks-grove`. The guards that keep the agents to the rules run only there.
+**2. Go on in the new folder**, `seedworks-grove`. The guards that keep the agents to the rules run only there.
 
 - In the app: once more a new session, Open a folder, now `seedworks-grove`, to run on Local, with Worktree off.
 - In a terminal: type `/cd` into Claude Code and behind it the whole path of the folder, as Claude names it to you. The
@@ -37,88 +36,12 @@ in. In a terminal it stands in the line at the bottom, `auto mode on`, and Shift
 another mode Claude Code stops again and again to ask you in its own window. "Accept edits", `accept edits on`, will do when you
 sit beside it. In "Manual" it asks before every file that an agent writes, and `/build` cannot run through by itself.
 
-Now type `/run-studio`. A page opens, and there you say what your first game is. "A day with the studio", further down, tells
-you the rest.
-
-### The same, line by line
-
-For the agent that does it, and for you when you would rather type it yourself. On Windows such lines go into PowerShell:
-press the Windows key, type `PowerShell`, press Enter.
-
-**1. Get the folder**, beside your other projects and not inside one of them:
-
-```powershell
-git clone https://github.com/solorzao/seedworks-grove
-cd seedworks-grove
-```
-
-**2. Get Godot, and see what else is missing:**
-
-```powershell
-python tools/setup_computer.py --godot
-```
-
-About 100 MB come from the page of Godot's makers on GitHub into the folder `.studio` in here, and are unpacked when they are
-the file that we know. Nothing is installed. Behind everything else that the studio needs and does not find stands the line or
-the page that brings it. Type this again until it says `READY`. An agent asks the person before it installs a program, and which name
-and address git shall write into what it saves. It makes up neither.
-
-This line needs Python itself. When `python` is not found, or Windows names its Store, type `py` for it on Windows and
-`python3` on a Mac or on Linux: it says how to change that. When there is no Python at all, get it first, from the table below.
-
-**3. See that everything works:**
-
-```powershell
-python tools/checks.py templates/godot-game --godot
-```
-
-It prints nothing until it has finished. That can take some minutes, above all the first time, when .NET fetches what it
-needs. The last line must say `RESULT: PASS`. INCOMPLETE means that a program is missing, FAIL that something is not as
-it should be. The lines above it say what. When they speak of an Application Control policy that has blocked a file, that is
-Windows' Smart App Control. It can refuse what was built on this computer a moment ago, and knows no exception for one program.
-Whether to switch it off (Windows Security, App & browser control) only the person decides.
-
-**4. Look at it:**
-
-```powershell
-python tools/godot_run.py play templates/godot-game
-python dashboard/server.py
-```
-
-The first line opens the small Pong and ends when you close its window. The second one prints the address of the page and
-runs until you press Ctrl and C. The page is nearly empty until you have a game. An agent starts both in the background,
-and opens the page for the person.
-
-**5. An agent stops here**, unless its session was started in this very folder. It makes no game before the person has gone on
-in the new folder, and tells them the whole path of it and how to do that, as it stands above.
-
-### What it needs
-
-Step 2 looks for all of this:
-
-| Program | What it is for | Where it is |
-|---------|----------------|-------------|
-| Claude Code, 2.1.358 or newer | the agents work in it | [claude.com](https://claude.com/claude-code). It needs a plan that is paid for |
-| git, 2.38 or newer | keeps every state of the studio and of your games | [git-scm.com](https://git-scm.com/downloads) |
-| Python, 3.11 or newer | runs the tools and the guards of the studio, which are started with the word `python` | [python.org](https://www.python.org/downloads/). When the installer offers "Add python.exe to PATH", tick it |
-| the .NET 10 SDK | builds the code of a game | [microsoft.com](https://dotnet.microsoft.com/download/dotnet/10.0). Take the SDK, not the runtime |
-| Godot 4.8.0, the .NET build | runs a game | step 2 fetches it. It has to be exactly this one: with a newer one the checks say FAIL |
-
-### When every change is refused
-
-Claude Code then says: blocking because onFailure is "block". A guard cannot start. First type `python --version` in a new
-window. When that names no version, or one before 3.11, step 2 says what helps, typed with `py` on Windows and with `python3` on
-a Mac or on Linux. Otherwise the file of a guard is broken. Claude cannot mend that, for the guards stop it too. Type this line
-into Claude Code yourself, with the `!` in front. It puts the studio's own programs back to the state that was saved last. In the
-cloud begin a new session instead.
-
-```
-! git checkout -- hooks tools
-```
+**3. Type `/run-studio`.** A page opens in your browser. Press "Start a new game" there and say what it is, in your own words.
+Everything else comes on that page.
 
 ## A day with the studio
 
-You type `/run-studio` into Claude Code once, in the mode "Auto". A page opens in your browser, the dashboard. From then on the
+You type `/run-studio` into Claude Code once, in the mode "Auto", and the page opens, the dashboard. From then on the
 studio works by itself, and you look in when you want to. On the page you
 
 - tell it your idea for a new game, or a wish, or what you have noticed, in your own words
@@ -169,101 +92,6 @@ built on Linux. After a change GitHub runs its tests and the checks of Pong on W
 each draw a picture of the game. The tab Actions of the repository says how the last run went. No person has tried it on
 a Mac yet, and nobody at all on Windows with an ARM processor.
 
-## A place of your own
-
-Everybody begins with the same studio. The games that you make lie in your copy of it, and git keeps them there, on this one
-computer. To have them on GitHub too, for the cloud, for a second computer or because this one may break, you need a repository
-that is yours. Say to Claude: "I want a place of my own on GitHub for my games". By hand it goes like this:
-
-1. Make an empty, private repository on [github.com/new](https://github.com/new). Do not use the button Fork here: what is in
-   a fork of a public repository everybody can read, also your own words and every decision.
-2. Type these lines in the studio's folder, with the address of your repository in the first one:
-
-```powershell
-git remote set-url origin https://github.com/your-name/your-repository
-git push -u origin main
-python tools/carry.py push
-```
-
-The second line sends the games, and the first time GitHub asks there who you are. Where git does not remember that, log in once
-with [GitHub's own tool](https://cli.github.com): `gh auth login`. The third line also sends what is saved of a ticket that is
-half built, and names what stays here all the same because nobody has saved it in git yet. Then say to Claude: "Save everything
-in git, and push it." When it says `can't open file`, your studio is older than this page: get what is new in it first, with the
-last line of this part.
-
-On another computer you then get the studio running as at the top of this page, but with the address of your own repository.
-
-What is new in the studio itself you get with this line. Then do step 3 from above once more, and begin a new conversation with
-Claude: one that is open may go on with the old rules. In the cloud `git fetch --unshallow` comes before the line, for git has
-only the newest part of the history there. When it answers that this does not make sense, all of it is there already.
-
-```powershell
-git pull --no-rebase --no-edit https://github.com/solorzao/seedworks-grove main
-```
-
-When git says instead that your local changes would be overwritten, nothing has happened. Say to Claude: "Save everything in
-git, and then bring in what is new in the studio."
-
-And when Claude has mended something in the studio itself for you, others can have it too. Say: "Offer this mend to everybody's
-studio, without my games." It shows you first what would be seen by all.
-
-## In the cloud
-
-At [claude.ai/code](https://claude.ai/code) Claude Code works on a computer that is not yours, and that is thrown away
-afterwards. A game can be built there, but not played, for there is no screen: Claude shows you pictures of it. To play you
-need a computer of your own. Nor can you open the page: you type the commands ("How a game comes to be"), and Claude asks you in
-the conversation. When you got the studio there some time ago, first get what is new in it ("A place of your own"):
-an older one lacks files that are named here.
-
-**1. A place of your own.** What you make there is only kept when it is sent to GitHub, and that takes a repository that is
-yours. Without a computer you get one on [github.com/new/import](https://github.com/new/import): give it the address
-of this one, and choose Private.
-
-**2. Start the session with this one repository and no other**, your own from step 1, and do not add one later. The guards
-are small programs in it. Claude Code runs them before an agent changes a file, and in the cloud only for a session's one
-repository. With a second one, and in one of Claude's Projects, they stay away without a word. The studio notices, builds
-nothing and writes down no decision; when you add one later, it notices a few minutes late. When your repository is not in
-the list, Claude has no access to it yet: allow it on
-[github.com/apps/claude/installations/new](https://github.com/apps/claude/installations/new).
-
-**3. Say: "Get it running as its README says."** That computer lacks .NET and Godot. Claude fetches Godot, and asks you whether it
-may install .NET. So that your next sessions have both from the beginning, paste the whole text of
-[`tools/cloud_setup.sh`](tools/cloud_setup.sh) as the setup script into the settings of the environment that you choose for a
-session. Claude can also prepare such an environment for your yes.
-
-**4. Bring the work home.** What was not pushed, that is sent to GitHub, is lost with that computer. Say yes when
-Claude asks whether to push it to `main`. The next session in the cloud goes on from there. So does your own computer,
-once you have typed this in the studio's folder there, or have told Claude there: "Fetch what was done in the cloud."
-
-```powershell
-python tools/carry.py fetch
-```
-
-It says what is new. A ticket that is only half built comes along. When both computers have changed the same thing it
-stops: then start Claude Code in that folder and tell it what the line said. When it says `can't open file`, the studio there
-is older than this page: get what is new in it first ("A place of your own"). When the studio is not there yet, get it
-running as at the top of this page, but with the address of your own repository.
-
-**The other way round** say at home: "Push everything, I go on in the cloud." The cloud sees only what lies on GitHub.
-To play what was made there, say "I want to play": Claude gives you the lines that fetch it to your own computer and open the
-game.
-
-### A night in the cloud
-
-The cloud goes on when your computer is off. So it can build through a night, from the plan that you have said yes to. Nothing
-gets past a gate without you, and no wish is added.
-
-In the evening say to Claude at home: "Push everything, I go on in the cloud tonight." Then begin a session as in steps 1
-to 3, with `tools/cloud_setup.sh` in the settings of its environment and in the mode "Auto" (in the browser it is behind
-the + in the box you type in, under Permission mode). Say there, with the name of your game:
-
-> /build games/my-game I am asleep, so ask me nothing. Install what is missing, push to main after every ticket, and leave for the
-> morning what only I can decide.
-
-In the morning read Claude's last message there first: it says what was not built, and why. Then say at home, in the studio's
-folder: "Fetch what was built last night. What is new, and what waits for me?" Such a night counts towards the limits of your
-plan too. When one is reached, it ends, and what was pushed until then is kept.
-
 ## How a game comes to be
 
 This is the way from the idea to the end. **Bold** is where you decide. Nobody else may: a guard stops an agent that tries.
@@ -313,6 +141,177 @@ python dashboard/server.py                                          # the page: 
 
 When git has fetched a newer studio, the page has to be started again, and reminds you. One that Claude has started ends with
 Claude's session. In the cloud only that computer can open it, so there Claude shows you a picture of it.
+
+## Line by line
+
+How to get it running, for the agent that does it, and for you when you would rather type it yourself. On Windows such lines go
+into PowerShell: press the Windows key, type `PowerShell`, press Enter.
+
+**1. Get the folder**, beside your other projects and not inside one of them:
+
+```powershell
+git clone https://github.com/solorzao/seedworks-grove
+cd seedworks-grove
+```
+
+**2. Get Godot, and see what else is missing:**
+
+```powershell
+python tools/setup_computer.py --godot
+```
+
+About 100 MB come from the page of Godot's makers on GitHub into the folder `.studio` in here, and are unpacked when they are
+the file that we know. Nothing is installed. Behind everything else that the studio needs and does not find stands the line or
+the page that brings it. Type this again until it says `READY`. An agent asks the person before it installs a program, and which name
+and address git shall write into what it saves. It makes up neither.
+
+This line needs Python itself. When `python` is not found, or Windows names its Store, type `py` for it on Windows and
+`python3` on a Mac or on Linux: it says how to change that. When there is no Python at all, get it first, from the table below.
+
+**3. See that everything works:**
+
+```powershell
+python tools/checks.py templates/godot-game --godot
+```
+
+It prints nothing until it has finished. That can take some minutes, above all the first time, when .NET fetches what it
+needs. The last line must say `RESULT: PASS`. INCOMPLETE means that a program is missing, FAIL that something is not as
+it should be. The lines above it say what. When they speak of an Application Control policy that has blocked a file, that is
+Windows' Smart App Control. It can refuse what was built on this computer a moment ago, and knows no exception for one program.
+Whether to switch it off (Windows Security, App & browser control) only the person decides.
+
+**4. Look at it:**
+
+```powershell
+python tools/godot_run.py play templates/godot-game
+python dashboard/server.py
+```
+
+The first line opens the small Pong and ends when you close its window. The second one prints the address of the page and
+runs until you press Ctrl and C. The page is nearly empty until you have a game. An agent starts both in the background,
+and opens the page for the person.
+
+**5. An agent stops here**, unless its session was started in this very folder. It makes no game before the person has gone on
+in the new folder, and tells them the whole path of it and how to do that, as it stands under "Get it running".
+
+### What it needs
+
+Step 2 looks for all of this:
+
+| Program | What it is for | Where it is |
+|---------|----------------|-------------|
+| Claude Code, 2.1.358 or newer | the agents work in it | [claude.com](https://claude.com/claude-code). It needs a plan that is paid for |
+| git, 2.38 or newer | keeps every state of the studio and of your games | [git-scm.com](https://git-scm.com/downloads) |
+| Python, 3.11 or newer | runs the tools and the guards of the studio, which are started with the word `python` | [python.org](https://www.python.org/downloads/). When the installer offers "Add python.exe to PATH", tick it |
+| the .NET 10 SDK | builds the code of a game | [microsoft.com](https://dotnet.microsoft.com/download/dotnet/10.0). Take the SDK, not the runtime |
+| Godot 4.8.0, the .NET build | runs a game | step 2 fetches it. It has to be exactly this one: with a newer one the checks say FAIL |
+
+### When every change is refused
+
+Claude Code then says: blocking because onFailure is "block". A guard cannot start. First type `python --version` in a new
+window. When that names no version, or one before 3.11, step 2 says what helps, typed with `py` on Windows and with `python3` on
+a Mac or on Linux. Otherwise the file of a guard is broken. Claude cannot mend that, for the guards stop it too. Type this line
+into Claude Code yourself, with the `!` in front. It puts the studio's own programs back to the state that was saved last. In the
+cloud begin a new session instead.
+
+```
+! git checkout -- hooks tools
+```
+
+## A place of your own
+
+Everybody begins with the same studio. The games that you make lie in your copy of it, and git keeps them there, on this one
+computer. To have them on GitHub too, for the cloud, for a second computer or because this one may break, you need a repository
+that is yours. Say to Claude: "I want a place of my own on GitHub for my games". By hand it goes like this:
+
+1. Make an empty, private repository on [github.com/new](https://github.com/new). Do not use the button Fork here: what is in
+   a fork of a public repository everybody can read, also your own words and every decision.
+2. Type these lines in the studio's folder, with the address of your repository in the first one:
+
+```powershell
+git remote set-url origin https://github.com/your-name/your-repository
+git push -u origin main
+python tools/carry.py push
+```
+
+The second line sends the games, and the first time GitHub asks there who you are. Where git does not remember that, log in once
+with [GitHub's own tool](https://cli.github.com): `gh auth login`. The third line also sends what is saved of a ticket that is
+half built, and names what stays here all the same because nobody has saved it in git yet. Then say to Claude: "Save everything
+in git, and push it." When it says `can't open file`, your studio is older than this page: get what is new in it first, with the
+last line of this part.
+
+On another computer you then get the studio running as at the top of this page, but with the address of your own repository.
+
+What is new in the studio itself you get with this line. Then do step 3 of "Line by line" once more, and begin a new conversation with
+Claude: one that is open may go on with the old rules. In the cloud `git fetch --unshallow` comes before the line, for git has
+only the newest part of the history there. When it answers that this does not make sense, all of it is there already.
+
+```powershell
+git pull --no-rebase --no-edit https://github.com/solorzao/seedworks-grove main
+```
+
+When git says instead that your local changes would be overwritten, nothing has happened. Say to Claude: "Save everything in
+git, and then bring in what is new in the studio."
+
+And when Claude has mended something in the studio itself for you, others can have it too. Say: "Offer this mend to everybody's
+studio, without my games." It shows you first what would be seen by all.
+
+## In the cloud
+
+At [claude.ai/code](https://claude.ai/code) Claude Code works on a computer that is not yours, also while yours is off, and that is
+thrown away afterwards. GitHub carries the work from one to the other. A game can be built there, but not played, for there is no
+screen: Claude shows you pictures of it. To play you need a computer of your own. Nor can you open the page: you type the commands
+("How a game comes to be"), and Claude asks you in the conversation. When you got the studio there some time ago, first get what
+is new in it ("A place of your own"): an older one lacks files that are named here.
+
+**1. A place of your own.** What you make there is only kept when it is sent to GitHub, and that takes a repository that is
+yours. Without a computer you get one on [github.com/new/import](https://github.com/new/import): give it the address
+of this one, and choose Private.
+
+**2. Start the session with this one repository and no other**, your own from step 1, and do not add one later. The guards
+are small programs in it. Claude Code runs them before an agent changes a file, and in the cloud only for a session's one
+repository. With a second one, and in one of Claude's Projects, they stay away without a word. The studio notices, builds
+nothing and writes down no decision; when you add one later, it notices a few minutes late. When your repository is not in
+the list, Claude has no access to it yet: allow it on
+[github.com/apps/claude/installations/new](https://github.com/apps/claude/installations/new).
+
+**3. Say: "Get it running as its README says."** That computer lacks .NET and Godot. Claude fetches Godot, and asks you whether it
+may install .NET. So that your next sessions have both from the beginning, paste the whole text of
+[`tools/cloud_setup.sh`](tools/cloud_setup.sh) as the setup script into the settings of the environment that you choose for a
+session. Claude can also prepare such an environment for your yes.
+
+**4. Bring the work home.** What was not pushed, that is sent to GitHub, is lost with that computer. Say yes when
+Claude asks whether to push it to `main`. The next session in the cloud goes on from there. So does your own computer,
+once you have typed this in the studio's folder there, or have told Claude there: "Fetch what was done in the cloud."
+
+```powershell
+python tools/carry.py fetch
+```
+
+It says what is new. A ticket that is only half built comes along. When both computers have changed the same thing it
+stops: then start Claude Code in that folder and tell it what the line said. When it says `can't open file`, the studio there
+is older than this page: get what is new in it first ("A place of your own"). When the studio is not there yet, get it
+running as at the top of this page, but with the address of your own repository.
+
+**The other way round** say at home: "Push everything, I go on in the cloud." The cloud sees only what lies on GitHub.
+To play what was made there, say "I want to play": Claude gives you the lines that fetch it to your own computer and open the
+game.
+
+### A night in the cloud
+
+The cloud goes on when your computer is off. So it can build through a night, from the plan that you have said yes to. Nothing
+gets past a gate without you, and no wish is added.
+
+In the evening say to Claude at home: "Push everything, I go on in the cloud tonight." Then begin a session as in steps 1
+to 3, with `tools/cloud_setup.sh` in the settings of its environment and in the mode "Auto" (in the browser it is behind
+the + in the box you type in, under Permission mode). Say there, with the name of your game:
+
+> /build games/my-game I am asleep, so ask me nothing. Install what is missing, push to main after every ticket, and leave for the
+> morning what only I can decide.
+
+In the morning read Claude's last message there first: it says what was not built, and why. Then say at home, in the studio's
+folder: "Fetch what was built last night. What is new, and what waits for me?" Such a night counts towards the limits of your
+plan too. When one is reached, it ends, and what was pushed until then is kept.
 
 ## Where things are
 
