@@ -60,7 +60,8 @@ class TestStudioRoute(RouteBase):
         self.assertEqual((status, headers["Cache-Control"], headers["X-Frame-Options"]), (200, "no-cache, no-store", "DENY"))
         got = json.loads(raw)
         self.assertEqual((got.pop("current"), got.pop("page")), (True, str((server.STATIC / "index.html").stat().st_mtime_ns)))
-        self.assertEqual(got, json.loads(json.dumps(studio_view.build())))
+        view = json.loads(json.dumps(studio_view.build()))
+        self.assertEqual({key: got[key] for key in view}, view)  # the server has more to say than that: tests/test_b_server.py
 
     def test_it_says_when_the_studio_was_updated(self):
         """git writes the files anew, and the server goes on with what it read at its start. A tool that it does not run on is not its matter."""
