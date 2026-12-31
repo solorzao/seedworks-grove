@@ -198,7 +198,9 @@ class ListTests(NextBase):
         new_game, gate, producer = said("skills/new-game/SKILL.md"), said("skills/gate/SKILL.md"), said("agents/producer.md")
         self.assertIn("In a run start `python tools/checks.py <game> --godot` in the background", new_game.split("\n4. ")[1].split("\n5. ")[0])
         self.assertIn("step 4 in `/new-game`", gate.split("\n2. ")[1].split("\n3. ")[0])
-        for piece in ("nothing under `Assets/`, `SimTests/` and `tests/` has changed since", "--controls C25,C27,C28`"):
+        # Godot's own editor writes project.godot when somebody looks into the game, and C7 and C8 read that file
+        for piece in ("nothing of the game has changed since but `docs/`, `requests/`, `experiments/`, `tickets/` and `game-map.json`",
+                      "--controls C25,C27,C28`"):
             self.assertIn(piece, producer)
 
     def test_the_keys_stay_the_same_while_nothing_changes(self):
