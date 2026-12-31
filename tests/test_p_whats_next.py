@@ -468,6 +468,20 @@ class StageTests(NextBase):
             code, _, err = self.call(ticket.main, ["move", "--project-dir", str(self.game), "T-0002", "building"])
         self.assertEqual((code, "has not said yes to its plan" in err), (1, True), err)
 
+    def test_the_ticket_of_a_fault_is_no_plan(self):
+        """The person found a fault, or something broken, before the plan was written. They would be asked for a yes to a plan that is not there."""
+        self.slice(planned=False)
+        self.ticket("T-0001", "backlog", title="The wall is broken")
+        empty = "# Spec: {{title}}\n\n## 1. Simulation model\n<!-- List every field. -->\n"
+        (self.root / "templates" / "docs" / "spec.md").write_text(empty, encoding="utf-8")
+        spec = self.game / "docs" / "spec.md"
+        spec.parent.mkdir(exist_ok=True)
+        spec.write_text(empty.replace("{{title}}", "Demo Game"), encoding="utf-8")
+        self.assertEqual(self.one("plan")["text"], "Write the plan from your concept")
+        spec.write_text(empty + "The ball falls.\n", encoding="utf-8")
+        self.assertEqual(self.one("plan")["text"], "Show you the plan of your game")
+        self.assertIn("cut off", self.one("plan")["how"])
+
     def test_the_first_stage_ends_in_its_gate(self):
         self.mark("concept")
         self.assertEqual(self.now(), ["gate demo concept"])

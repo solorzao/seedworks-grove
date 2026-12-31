@@ -292,8 +292,9 @@ def _of_game(view, asked, slug, title, state, folder):
             return out
     elif not planned:  # it decides what of the map is begun, and how
         if free("plan") and "tech-lead" not in roles:  # what came of a wish or an experiment is no plan yet
-            there = any(not t["request_ref"] and not t["experiment_ref"] for t in tickets["list"])
-            text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s.") if there else \
+            there = any(not t["request_ref"] and not t["experiment_ref"] for t in tickets["list"]) and _spec_begun(folder)
+            text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s. When git status --short names one "
+                         "of them, its writing was cut off: the tech-lead agent finishes it first.") if there else \
                 ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
             how += " Their last answer was no yes: python tools/question.py show %s." % told["id"] if told else ""
             add("plan", ["plan"], text, "%s Nothing is built before the yes: %s" % (how % place, _ask(slug, ["plan"])))
@@ -363,6 +364,16 @@ def _wrong(state):
     """What cannot be read or does not fit in the files of a game, in sentences: it holds a stage back, or a ticket, or an experiment."""
     return [p for part in (state, *(state[k] for k in ("map", "tickets", "requests"))) for p in part["problems"]] + [
         "%s: %s" % (x["id"], x["problem"]) for x in state["experiments"]["list"] if x["problem"] and x["status"] not in ("draft", "abandoned")]
+
+
+def _spec_begun(folder):
+    """False while the spec is only the studio's empty page: the tickets that are there came of a fault or a wish then, and of no plan."""
+    try:
+        spec, empty = (records.read_text(p).splitlines()[1:] for p in (
+            folder / "docs" / "spec.md", fc.studio_root() / "templates" / "docs" / "spec.md"))
+    except (OSError, ValueError, TypeError):
+        return True
+    return spec != empty
 
 
 def _bundles(folder, slug):
