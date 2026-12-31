@@ -85,7 +85,7 @@ svg { display: block; flex: none; }
 body { display: grid; align-content: start; grid-template-rows: auto auto auto;
   grid-template-columns: [all-start] minmax(var(--side), 1fr) [path-start] minmax(0, 930px) [path-end] 52px [grove-start] minmax(0, 362px) [grove-end] minmax(var(--side), 1fr) [all-end]; }
 .bar, .hero, main { grid-column: all; display: grid; grid-template-columns: subgrid; }
-main { grid-row: 2 / 4; grid-template-rows: subgrid; }
+main { grid-row: 2 / 4; grid-template-rows: subgrid; overflow-x: clip; }  /* the bird flies in from beyond the edge of a phone */
 .path { grid-column: path; padding: var(--start) 0 72px; min-width: 0; }
 .path.moved button { pointer-events: none; }  /* the mouse finds none of them: see hand() */
 .grove { grid-column: grove; grid-row: 3; min-width: 0; background: var(--mat); box-shadow: -14px 0 0 var(--mat), 14px 0 0 var(--mat); }  /* the dots of the clearing stop here: words stand on it */

@@ -82,6 +82,9 @@ class TestTheLists(PageCase):
         self.assertIn('Go on with your answer to "How fast?"', ahead)
         self.assertEqual((asked, said_), ("How fast?", "How fast? Slow."))
 
+    def test_the_bird_that_flies_in_makes_the_page_of_a_phone_no_wider(self):
+        self.assertRegex(self.page, r"\nmain \{[^}]*overflow-x: clip;")
+
 
 class TestTheSky(PageCase):
     SKY = "const { head, line } = standing(); return [said([head]), said([line]), said([skyDo()])];"
