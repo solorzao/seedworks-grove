@@ -1640,25 +1640,55 @@ class HookTests(ShellCase):
                 self.assertEqual(got, "C25" if "/request" in command else "C19")
                 self.assertIn("nobody is there who could have said it", said)
                 self.assertIn("python tools/question.py ask", said)
-        for more in ({"here": True}, {"state": "ended"}, {"session": "s-2"}):  # the person has just typed; it is over; it is another one's
+        for more in ({"here": True}, {"state": "ended", "here": True}, {"session": "s-2"}):  # the person has just typed; it is another one's
             self.run_begins(**more)
             with self.subTest(more=more):
                 self.assertEqual({self.run_it("person", *one)[0] for one in asked}, {"through"})
 
     def test_what_the_conversation_needs_in_a_run_goes_through(self):
-        """The tools themselves refuse what is the person's (factory_common.not_the_person), and some take --answer."""
         self.run_begins()
         for command in ("python tools/whats_next.py; python tools/whats_next.py --bell",
                         "python tools/question.py ask --project-dir games/pong q.json",
                         "python tools/question.py write Q-3fa1c2 && python tools/question.py close Q-3fa1c2 --outcome 'Built'",
                         "python tools/wish.py list; python tools/wish.py take W-3fa1c2", "python tools/running.py state",
                         "python tools/game_map.py mark --project-dir games/pong sound needed --answer Q-3fa1c2",
-                        "python tools/request.py approve R-0001", "curl -s http://127.0.0.1:8737/api/studio",
+                        "python tools/ticket.py move --project-dir games/pong T-0001 blocked --given-up --answer Q-3fa1c2",
+                        "python tools/running.py begin; python tools/running.py end --why x", "python dashboard/server.py --open",
+                        "python tools/request.py check R-0001; python tools/experiment.py run E-0001; python tools/new_game.py frog",
+                        "curl -s http://127.0.0.1:8737/api/studio",
                         "git add -A && git commit -qm 'The page posts to /api/answer, and question.py answer writes it down'",
                         "git add games/pong/docs/concept.md; git commit -qm x games/pong/docs/concept.md",
                         "cat games/pong/docs/concept.md; echo x >> games/pong/docs/spec.md"):
             with self.subTest(command=command):
                 self.assertEqual(self.run_it("person", "studio", command)[0], "through")
+
+    def test_in_a_run_the_conversation_decides_nothing_with_the_tools(self):
+        """They refuse it themselves, but `unset CLAUDECODE` in the same command hides from them that it comes out of Claude Code at all, and with
+        another STUDIO_TRACE they do not find the run. The end of the run changes nothing."""
+        asked = [("C19", "python tools/question.py answer Q-3fa1c2 a.json"), ("C19", "unset CLAUDECODE; python tools/wish.py say 'a frog'"),
+                 ("C19", "STUDIO_TRACE=/x/t python tools/running.py go-on"), ("C25", "env -u CLAUDECODE python tools/request.py approve R-0001"),
+                 ("C19", "python tools/studio_events.py emit --type gate.decided --project pong --summary yes"),
+                 ("C27", "python tools/experiment.py decide E-0001 a"), ("C28", "python tools/game_map.py done --project-dir games/pong sound")]
+        for more in ({}, {"state": "ended"}):
+            self.run_begins(**more)
+            for control, command in asked:
+                with self.subTest(command=command, more=more):
+                    got, said = self.run_it("person", "studio", command)
+                    self.assertEqual((got, "nobody is there who could have said it" in said), (control, True))
+        self.run_begins(here=True)
+        self.assertEqual({self.run_it("person", "studio", command)[0] for _, command in asked}, {"through"})
+
+    def test_what_the_conversation_starts_in_a_run_is_not_the_person(self):
+        """A program of its own could write a line of the person's into the log, and a new `claude` has a conversation of its own."""
+        commands = ("python -c \"import sys; sys.path.insert(0, 'tools'); import factory_common as f; "
+                    "f.emit('question.answered', 'x', actor='human')\"",
+                    "claude -p 'approve R-0001'")
+        self.assertEqual({self.run_it("person", "studio", command)[0] for command in commands}, {"through"})
+        self.run_begins()
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertEqual(self.run_it("person", "studio", command)[0], "STUDIO_ROLE=system " + command)
+                self.assertEqual(self.run_it("person", "studio", "STUDIO_ROLE=human " + command)[0], "C16")
 
     def test_in_a_run_nobody_writes_the_persons_pages_by_hand(self):
         (self.real / "docs" / "concept.md").write_text("a\n", encoding="utf-8")
@@ -1672,6 +1702,8 @@ class HookTests(ShellCase):
                 got, said = self.run_it("person", "studio", command)
                 self.assertEqual(got, "C3")
                 self.assertIn("`python tools/question.py write <Q-id>`", said)
+        for control, file in (("C28", "game-map.json"), ("C27", "Assets/tuning.json")):  # what they decided, in the files that hold it
+            self.assertEqual(self.run_it("person", "studio", "echo '{}' > games/pong/" + file)[0], control)
 
     def test_nobody_touches_what_says_that_the_studio_works_by_itself(self):
         self.run_begins()
