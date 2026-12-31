@@ -15,6 +15,11 @@ lets Godot draw them beside each other into <game>/.studio/drafts.png, so that w
 wrong with them. Without names it takes the newest set. Godot draws no words, and the game is built out of the same shapes: what it
 leaves out otherwise is said too.
 
+  python tools/drafts.py chosen <game> [--wait <seconds>]
+
+says which picture the person has clicked, also when nobody has written it on their page yet. With --wait it waits for that click, at most
+so long, and then says the one that the studio suggested, and that it is that. <game> can be a ticket's copy.
+
 `problems(path)` says what is wrong with such a file, in sentences, [] when it is sound. It needs no Godot. The file is shown in the
 person's browser, so everything in it is drawn by itself: no program, nothing from elsewhere, no page inside the picture.
 `chosen(game_dir)` is the picture that the game is to look like, or None.
@@ -25,11 +30,12 @@ import argparse
 import re
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import factory_common  # noqa: E402  (it takes the `--as <role>` that a hook puts into an agent's command)
+import factory_common  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
 
 FOLDER = "docs/drafts"
 NAME = re.compile(r"[a-z]{1,2}")
@@ -41,6 +47,7 @@ SVG = "{http://www.w3.org/2000/svg}"
 LINK = "{http://www.w3.org/1999/xlink}href"
 OF_A_SET = 3
 PICTURE = ".studio/drafts.png"
+LOOK_AGAIN = 2  # seconds between two looks for the person's click
 DRAW_LIMIT = 60  # seconds for Godot, which takes about two
 NOT_DRAWN = ("script", "foreignobject", "image", "feimage", "iframe", "audio", "video")
 
@@ -156,6 +163,41 @@ def chosen(game_dir):
     return file_of(game_dir, lines[-1][2]) if lines else None
 
 
+def clicked(game_dir):
+    """(the picture that the person has chosen or None, the one that the studio suggests or None, whether they wanted none of those they saw).
+    A click counts from the moment of the answer: on the page it stands only when somebody has acted on it."""
+    import question
+    slug, on_page = factory_common.game_slug(game_dir) or Path(game_dir).name, chosen(game_dir)
+    asked = [(q, f) for q in question.everything().values() if q["project"] == slug for f in q["fields"] if question._has_pictures(f)]
+    if not asked:
+        return on_page, None, False
+    q, field = max(asked, key=lambda one: one[0]["asked"])
+
+    def picture(choice):
+        found = LINE.fullmatch("The picture: %s" % question._chosen(field, {"choice": choice}, "picture"))
+        return file_of(game_dir, found[2]) if found else None
+    new = picture(q["answers"].get(field["id"], {}).get("choice")) if q["state"] == question.ANSWERED else None
+    return new or on_page, picture(field["suggest"]), bool(q["answered"])
+
+
+def tell_chosen(game_dir, wait):
+    """Print which picture it is, for `chosen`. Returns the exit code: 1 when there is none to go by."""
+    until = time.monotonic() + wait
+    while True:
+        (picture, suggested, none), left = clicked(game_dir), until - time.monotonic()
+        if picture or left <= 0:
+            break
+        time.sleep(min(LOOK_AGAIN, left))
+    if picture:
+        print("The person has chosen this picture: %s" % factory_common.typed(picture))
+        return 0
+    print("The person %s, and %s" % (
+        "wants none of the pictures that they were shown" if none else "has not chosen a picture yet",
+        "this is the one that the studio suggested: %s" % factory_common.typed(suggested) if suggested else
+        "none was suggested to them. What they have said about the look stands in docs/direction.md."))
+    return 0 if suggested else 1
+
+
 # ---------------------------------------------------------------- the sets, and how Godot draws them
 
 def _number(name):
@@ -234,10 +276,15 @@ def main(argv=None):
     p = sub.add_parser("show", help="let Godot draw them beside each other, and say what is wrong with them")
     p.add_argument("game_dir")
     p.add_argument("names", nargs="*", help="such as a b c (without: the newest set)")
+    p = sub.add_parser("chosen", help="say which picture the person has clicked")
+    p.add_argument("game_dir")
+    p.add_argument("--wait", type=int, default=0, metavar="SECONDS", help="wait for the click, at most so long")
     args = ap.parse_args(argv)
     if not (Path(args.game_dir) / "game.json").is_file():
         print("PROBLEM: %s is not a game of this studio (no game.json)" % args.game_dir, file=sys.stderr)
         return 1
+    if args.command == "chosen":
+        return tell_chosen(factory_common.own_game(args.game_dir) or args.game_dir, args.wait)
     import godot_run
     try:
         made, wrong = show(args.game_dir, args.names)

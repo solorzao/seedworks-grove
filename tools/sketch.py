@@ -3,8 +3,21 @@
 Controls: C1 (its ticket says what is wanted), C12 (it is made in a copy of its own, and never lands), C16 (event log).
 Principles: P4 (small steps), P5 (evidence: it is seen and measured before anybody plays it), P6 (the person decides with it in their hands).
 
+  python tools/sketch.py new  --project-dir <game>     writes its ticket, in stage ready, with what is wanted. Commit it, then worktree.py create
+  python tools/sketch.py try  <the game in its copy>   lets three stand-ins play the rules, and records a round
+  python tools/sketch.py show --project-dir <game>     says which sketch is there to be played, and which one is being made
+
 A sketch is a small game that is whole from its beginning to its end and looks like the picture that the person has clicked. It only
 shows what the game is to be: it has no tests, and the real game is built anew, piece by piece.
+
+`new` is refused while the person's pages do not say yet what the game is, while a sketch is being made, and once a ticket of another kind
+was begun: then the game itself is there to be played.
+
+`try` builds the rules alone (Assets/Sim) with tools/sketch_runner, in .studio/sketch/ of the studio, and without Godot. When nothing in them has
+changed it builds nothing. The stand-ins are the game's own, Assets/Sim/StandIn.cs, one class with three hands: 0 clumsy, 1 fair, 2 good. More
+points are better. Each plays 20 rounds, and a round that goes on for five minutes of the game has no end. The first round of the fair one that
+ended lies in .studio/round.json of the copy afterwards, with the moments after it and what begins the next, for `godot_run.py picture --tape`.
+Exit 1 when the rules do not build, stop with an error or give no such round. What is odd about the numbers is said, and stops nothing.
 
 `of(game_dir)` is the sketch of a game, the newest ticket of this kind in stage `done` whose copy is there:
 {"ticket": "T-0001", "copy": Path to the game in the copy, "done": when, as the log has it, or ""}, or None.
@@ -12,15 +25,33 @@ shows what the game is to be: it has no tests, and the real game is built anew, 
 
 Python stdlib only.
 """
+import argparse
+import hashlib
+import re
+import shutil
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common as fc  # noqa: E402
 import records  # noqa: E402
+import godot_run  # noqa: E402
 import ticket as ticket_tool  # noqa: E402
 
 BEGUN = ("building", "review", "qa")
+TITLE = "A first sketch to play"
+WANTED = ("- [ ] One can begin, win or lose, and begin again", "- [ ] It looks like the picture that the person has chosen",
+          "- [ ] The keys are said on the screen", "- [ ] A round of the stand-in runs to its end")
+NOT_WANTED = ("- Tests, saving and menus", "- More to see and to do than one round needs")
+RUNNER = Path(__file__).resolve().parent / "sketch_runner"
+ROUND = ".studio/round.json"  # in the copy
+HANDS = ("clumsy", "fair", "good")
+BUILD_LIMIT, PLAY_LIMIT = 180, 120  # seconds, on a computer that is busy. They take about ten and two
+SHOWN = 8  # errors of the compiler
+STAND_IN = """Assets/Sim/StandIn.cs has to hold this, in the namespace Game.Sim:
+  public static class StandIn
+      void Play(ISimulation game, int tick, int hand, Rng chance, List<Command> doing)   puts into `doing` what this hand does now
+      bool Over(ISimulation game)      bool Won(ISimulation game)      int Points(ISimulation game)      all four public static"""
 
 
 def _tickets(game_dir):
@@ -67,3 +98,201 @@ def of(game_dir):
 def making(game_dir):
     return next(({"ticket": tid, "stage": stage, "since": _when(game_dir, tid, "ticket.created")}
                  for tid, stage in _sketches(game_dir) if stage in ("ready", *BEGUN)), None)
+
+
+# --------------------------------------------------------------------------- its ticket
+def _said_what_it_is(game_dir):
+    """Whether the person's pages say what the game is: the first pictures of it wait for the same (tools/whats_next.py)."""
+    try:
+        page = records.read_text(Path(game_dir) / "docs" / "concept.md")
+    except (OSError, ValueError):
+        return False
+    return all(records.section_text(page, heading) for heading in ("Hook", "Core loop"))
+
+
+def new(game_dir):
+    """Write the ticket. Returns the exit code."""
+    now, further = making(game_dir), [tid for tid, meta in _tickets(game_dir) if meta.get("kind") != ticket_tool.SKETCH_KIND
+                                      and meta.get("stage", "").strip().lower() in (*BEGUN, "done")]
+    wrong = (
+        "docs/concept.md does not say yet what the game is (Hook and Core loop). The answers to the first questions go there first." if not _said_what_it_is(game_dir) else
+        "%s is being made already, and there is one at a time." % now["ticket"] if now else
+        "%s was begun already, so the game itself is further than a sketch of it." % further[-1] if further else None)
+    if wrong:
+        sys.stderr.write("STOP no sketch was begun: %s\n" % wrong)
+        return 1
+    tid = ticket_tool.new_ticket(game_dir, TITLE, kind=ticket_tool.SKETCH_KIND, acceptance=WANTED, out_of_scope=NOT_WANTED)
+    if ticket_tool.move_ticket(game_dir, tid, "ready"):
+        return 1
+    print("Commit it. Next:  python tools/worktree.py create --project-dir %s %s" % (fc.typed(Path(game_dir).resolve()), tid))
+    return 0
+
+
+def show(game_dir):
+    there, now = of(game_dir), making(game_dir)
+    if there:
+        print("%s is there to be played: %s" % (there["ticket"], fc.typed(there["copy"])))
+    if now:
+        copy = copy_of(game_dir, now["ticket"])
+        print("%s is being made, in stage %s%s" % (now["ticket"], now["stage"], ": " + fc.typed(copy) if copy else ". It has no copy yet"))
+    if not there and not now:
+        print("There is no sketch of this game.")
+    return 0
+
+
+# --------------------------------------------------------------------------- the stand-ins play it
+class Wrong(Exception):
+    """The rules cannot be played. The message says why."""
+
+
+def _files(folder):
+    return sorted(path for path in folder.rglob("*.cs") if path.is_file())
+
+
+def _built(rules, home):
+    """Build the runner with these rules in `home`, when it does not lie there built from the same. Returns its program."""
+    program, mark, made_of = home / "bin" / "Runner" / "debug" / "Runner.dll", home / "made-of.txt", hashlib.sha256()
+    for path in (*_files(rules), *sorted(RUNNER.glob("Runner.*"))):
+        made_of.update(("%s\0" % path).encode("utf-8", "surrogateescape") + hashlib.sha256(path.read_bytes()).digest())
+    if program.is_file() and mark.is_file() and mark.read_text(encoding="utf-8") == made_of.hexdigest():
+        return program
+    dotnet = shutil.which("dotnet")
+    if dotnet is None:
+        raise Wrong("dotnet was not found, and the rules cannot be built without it")
+    mark.unlink(missing_ok=True)
+    again = ["--no-restore"] if (home / "obj" / "Runner" / "project.assets.json").is_file() else []  # a third of the time
+    ran = godot_run.run([dotnet, "build", RUNNER / "Runner.csproj", "-nologo", "-v:q", "-nodeReuse:false", "-p:UseSharedCompilation=false",
+                         "--artifacts-path", home, *again, *fc.DOTNET_BUILD_ALONE], home, BUILD_LIMIT, also={"SKETCH_RULES": rules.as_posix()})
+    if ran.code is None:
+        raise Wrong("the rules were not built within %d minutes. The computer may be very busy: try it again" % (BUILD_LIMIT // 60))
+    if ran.code:
+        raise Wrong("the rules do not build:\n" + _errors(ran.out + "\n" + ran.err, rules))
+    mark.write_text(made_of.hexdigest(), encoding="utf-8")
+    return program
+
+
+def _errors(said, rules):
+    """The compiler's errors, one in each line, with the file as it is seen from the game."""
+    found = []
+    for file, line, words in re.findall(r"^\s*(.+?)\((\d+),\d+\): error (\w+: .*?)(?: \[[^\[\]]*\])?\r?$", said, re.M):
+        ours = Path(file).name == "Runner.cs" and Path(file).parent.name == RUNNER.name
+        found.append("  %s%s" % ("" if ours else "%s line %s: " % (_in_game(file, rules), line), words))
+        if ours and STAND_IN not in found:
+            found.insert(0, STAND_IN)
+    found = list(dict.fromkeys(found))
+    more = ["  and %d more" % (len(found) - SHOWN)] if len(found) > SHOWN else []
+    return "\n".join(found[:SHOWN] + more) or said.strip()[-600:]
+
+
+def _in_game(file, rules):
+    try:
+        return Path(file).resolve().relative_to(rules.parent.parent).as_posix()
+    except (OSError, ValueError):
+        return file
+
+
+def try_out(game_dir):
+    """Let the stand-ins play. Returns the exit code."""
+    game = Path(game_dir).resolve()
+    rules, tape = game / "Assets" / "Sim", game / ROUND
+    if not (game / "game.json").is_file() or not rules.is_dir():
+        sys.stderr.write("STOP %s is no game: give the folder that worktree.py create has named.\n" % game)
+        return 1
+    slug, tid = fc.copy_of(str(game))
+    home = fc._dot_studio() / "sketch" / ("%s-%s" % (slug, tid) if tid else game.name)
+    try:
+        home.mkdir(parents=True, exist_ok=True)
+        tape.parent.mkdir(exist_ok=True)
+        with records.locked(home / "build", BUILD_LIMIT):
+            tape.unlink(missing_ok=True)  # an older one would show other rules
+            program = _built(rules, home)
+            ran = godot_run.run([shutil.which("dotnet") or "dotnet", program, tape], game, PLAY_LIMIT)
+        rounds, stopped = _read(ran.out)
+        if stopped:
+            raise Wrong("the rules stopped in a round of the %s stand-in (round %s, tick %s): %s%s" % (
+                HANDS[int(stopped[0])], stopped[1], stopped[2], stopped[3], "\n  " + _place(stopped[4], rules) if stopped[4] else ""))
+        if ran.code is None:
+            raise Wrong("60 rounds were not played within %d minutes. Something in the rules or in the stand-in is very slow, or never ends" % (PLAY_LIMIT // 60))
+        if ran.code or len(rounds) != 3:
+            raise Wrong("the rules could not be played: %s" % ((ran.err or ran.out).strip()[-600:] or "exit code %s" % ran.code))
+    except (Wrong, records.Busy, OSError) as e:
+        sys.stderr.write("PROBLEM: %s\n" % e)
+        return 1
+    print(table(rounds))
+    for one in odd(rounds):
+        print("LOOK AT THIS: %s" % one)
+    if not tape.is_file():
+        sys.stderr.write("PROBLEM: no round of the fair stand-in came to its end, so there is no recording\n")
+        return 1
+    if "again no" in ran.out.splitlines():
+        print("LOOK AT THIS: after the end no new round begins, neither by the key of the stand-in nor by the command `again`.")
+    print("A round of the fair one is recorded: %s\nNext, look at it:  python tools/godot_run.py picture %s --tape %s" % tuple(map(fc.typed, (tape, game, tape))))
+    return 0
+
+
+def _read(said):
+    """({hand: [(ticks or None, won, points)]}, what was said when the rules stopped or None) out of what the runner has printed."""
+    rounds, stopped = {}, None
+    for line in said.splitlines():
+        one = re.fullmatch(r"round ([012]) (-?\d+) ([01]) (-?\d+)", line)
+        if one:
+            rounds.setdefault(int(one[1]), []).append((None if one[2] == "-1" else int(one[2]), one[3] == "1", int(one[4])))
+        stopped = stopped or re.fullmatch(r"stopped ([012]) (\d+) (\d+) ([^\t]*)\t(.*)", line)
+    return rounds, stopped and stopped.groups()
+
+
+def _place(where, rules):
+    file, _, line = where.rpartition("(")
+    return "%s line %s" % (_in_game(file, rules), line.rstrip(")"))
+
+
+def _spread(values):
+    """The lowest, the middle and the highest."""
+    values = sorted(values)
+    return values[0], values[len(values) // 2], values[-1]
+
+
+def table(rounds):
+    out = ["%-9s %-7s %-32s %-6s %s" % ("stand-in", "ended", "seconds (short, middle, long)", "won", "points (low, middle, high)")]
+    for hand, played in sorted(rounds.items()):
+        ended = [one for one in played if one[0] is not None]
+        long = "%5.1f %5.1f %5.1f" % _spread([one[0] / 60 for one in ended]) if ended else "-"
+        points = "%d %d %d" % _spread([one[2] for one in ended]) if ended else "-"
+        out.append("%-9s %-7s %-32s %-6s %s" % (HANDS[hand], "%d/%d" % (len(ended), len(played)), long, "%d/%d" % (sum(one[1] for one in ended), len(played)), points))
+    return "\n".join(out)
+
+
+def odd(rounds):
+    """What is wrong with a game that gives these numbers, in sentences."""
+    out, every = [], [one for played in rounds.values() for one in played]
+    ended = [one for one in every if one[0] is not None]
+    if len(ended) < len(every):
+        out.append("%d of %d rounds had no end: they went on for five minutes of the game." % (len(every) - len(ended), len(every)))
+    if ended and len({one[1] for one in ended}) == 1:
+        out.append("Nobody ever loses, so nothing is at stake." if ended[0][1] else "Nobody ever wins, not even the good one.")
+    clumsy, good = ((sum(one[1] for one in played), _spread([one[2] for one in played])[1])
+                    for played in ([one if one[0] is not None else (None, False, one[2]) for one in rounds[hand]] for hand in (0, 2)))
+    if good <= clumsy:
+        out.append("The good one does not do better than the clumsy one (won %d and %d, points %d and %d), so skill does not count." % (
+            good[0], clumsy[0], good[1], clumsy[1]))
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="A first sketch of a game, to play before there is a plan.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name, about in (("new", "write its ticket"), ("show", "say which one is there, and which one is being made")):
+        sub.add_parser(name, help=about).add_argument("--project-dir", required=True, help="the game's own folder, never a copy")
+    sub.add_parser("try", help="let three stand-ins play its rules, and record a round").add_argument("game_dir", metavar="copy", help="the game in the ticket's copy")
+    a = ap.parse_args(argv)
+    if a.cmd == "try":
+        return try_out(a.game_dir)
+    wrong = ticket_tool.folder_problem(a.project_dir)
+    if wrong:
+        sys.stderr.write("STOP %s\n" % wrong)
+        return 1
+    return {"new": new, "show": show}[a.cmd](a.project_dir)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -49,6 +49,10 @@ remove  takes the copy away. Refused while it holds something that is not saved 
         person has given the ticket up, the branch stays when it has commits of its own, and what was not saved is kept for some
         weeks in a commit without a name. While a program has a file of the copy open, all of it stays, and the same command does it later.
 
+The first sketch of a game (a ticket of the kind `sketch`, tools/sketch.py) gets a copy as every ticket does. `create` lays
+templates/sketch/ over the game in it, takes away what AWAY.txt names there, and saves that as the studio's own (role system). It never
+lands: `update`, `verify` and `land` say so, and no other ticket begins on it. `remove` takes the copy of one that is done, and its branch stays.
+
 All that a ticket's branch has and the main branch has not lands with the ticket. So `verify` and `land` work out what would
 land, and what ought to: in every file that is not the builder's, such as a test, what the main branch has, together with what
 anybody but the builder has changed in a save of its own (C5). When the two differ they stop, however that came about: by
@@ -117,6 +121,7 @@ APPLIED = ("Assets/tuning.json", "tests/expected.json", "tests/tapes/sample.json
 LONG_PATHS = os.name == "nt"  # there many programs open no file whose path is longer than about 260 characters
 LONGEST = 240
 SHOWN = 10  # files named in a message
+LAID = "What a sketch begins with"
 GONE = ".gone-"  # so begins the name of a folder that was a copy and is to be deleted. No game's slug begins with a dot
 GIT_NEEDED = (2, 38)  # `git merge-tree --write-tree`
 GIT_LIMIT = 600  # seconds for one git command
@@ -1553,6 +1558,46 @@ def _never_lands(place, tid):
     return False
 
 
+def is_sketch(place, tid):
+    with contextlib.suppress(Stop):  # there is no such ticket
+        return read_ticket(place, tid)[0].get("kind") == ticket_tool.SKETCH_KIND
+    return False
+
+
+def no_sketch(place, *tids):
+    """Raise Stop when one of these tickets is the sketch of a game."""
+    for tid in tids:
+        if tid and is_sketch(place, tid):
+            raise Stop("%s is a sketch of the game. It is there to be played and never lands, so nothing is brought into it, nobody says yes to it, "
+                       "and no other ticket begins on it. When somebody has looked at it:  python tools/ticket.py move --project-dir %s %s done" % (
+                           tid, place.shown, tid))
+
+
+def lay_sketch(copy):
+    """Make the game in a new copy the one that a sketch begins with, and save that. Returns the commit. What templates/sketch/AWAY.txt names
+    goes first, with what Godot has written beside it."""
+    kit, away = fc.studio_root() / "templates" / "sketch", []
+    try:
+        if not (kit / "Assets").is_dir():
+            raise OSError("%s is not there" % (kit / "Assets"))
+        for line in filter(None, map(str.strip, records.read_text(kit / "AWAY.txt").splitlines())):
+            path = copy.game / line
+            if "\\" in line or ":" in line or line.startswith("/") or ".." in line.split("/") or copy.game.resolve() not in path.resolve().parents:
+                raise OSError("AWAY.txt names %r, which is no path in the game" % line)
+            away += [path, *(path.with_name(path.name + more) for more in BESIDE)]
+        for path in away:
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path)
+            else:
+                path.unlink(missing_ok=True)
+        shutil.copytree(kit / "Assets", copy.game / "Assets", dirs_exist_ok=True)
+    except (OSError, shutil.Error) as e:
+        raise Stop("%s got no copy: what a sketch begins with could not be laid over it. %s" % (copy.ticket, e))
+    _all_taken(copy)
+    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([LAID], copy.ticket, "system"))
+    return commit_of(copy.folder, "HEAD")
+
+
 def _handed_over(place, tid, after, head):
     """The newest save of the ticket `after`, for the copy of `tid` to begin at. Else Stop: only what somebody looks at just now stays as it is."""
     stage, otherwise = stage_of(place, after), "%s gets no copy from %s" % (tid, after)
@@ -1628,12 +1673,15 @@ def create(place, tid, from_main=False, after=None):
                            tid, "" if here else " on another computer", str(saved.get("ts"))[:16].replace("T", " "), saved.get("actor"),
                            data_of(saved).get("message", ""), last[:7], way, command(place, "create", tid, " --from-main")))
         start = _handed_over(place, tid, after, head) if after and not own else head
-        _make(place, copy, start, old, bool(own))
+        laid = _make(place, copy, start, old, bool(own), is_sketch(place, tid))
     if saved:
         _given_up(place, copy, saved)
     event = note(place, tid, "ticket.copied", "its copy is made", commit=begun_at(place, old, head) if own else start,
                  branch=copy.branch, onto=place.branch, path=seen_from_studio(copy.game), goes_on=bool(own))
     ticket_tool._say_when_unlogged(event, "The copy of " + tid, "made")
+    if laid:
+        fc.emit("ticket.saved", "%s: %s" % (tid, LAID), project=place.slug, ticket=tid, control="C12", data={
+            "commit": laid, "role": "system", "files": [], "count": len(between(copy.folder, start, laid)), "message": LAID})
     if own:
         print("%s has a copy again. Its branch was still there with work that has not landed, and it goes on from that:\n%s"
               % (tid, named(own)))
@@ -1654,8 +1702,9 @@ def create(place, tid, from_main=False, after=None):
     return 0
 
 
-def _make(place, copy, head, old, go_on):
-    """Make the copy, on its old branch as it is (go_on) or on one that begins at `head`. When it fails nothing is left.
+def _make(place, copy, head, old, go_on, a_sketch):
+    """Make the copy, on its old branch as it is (go_on) or on one that begins at `head`. When it fails nothing is left. Returns the commit
+    with what a sketch begins with, when it has made one.
 
     A part of a repository has .gitattributes of the whole beside it, for it says how the event log is merged. As long as the
     making has not ended a file says so (`being_made`): a computer that goes off leaves a half behind that looks like a copy.
@@ -1673,6 +1722,7 @@ def _make(place, copy, head, old, go_on):
         git(place.top, "branch", "-q", "--set-upstream-to=refs/heads/" + place.branch, copy.branch)  # what it lands on
         if not (copy.game / "game.json").is_file():
             raise Stop("%s got no copy: git made one, and the game was not in it." % copy.ticket)
+        laid = lay_sketch(copy) if a_sketch and not go_on else None
     except BaseException:
         with contextlib.suppress(Stop):
             _drop(place, copy)
@@ -1680,6 +1730,7 @@ def _make(place, copy, head, old, go_on):
                 git(place.top, "branch", "-q", "-D", copy.branch, fine=None)
         raise
     being_made(place, copy).unlink()
+    return laid
 
 
 # --------------------------------------------------------------------------- save
@@ -2722,7 +2773,7 @@ def remove(place, tid, force=False):
                       "When the work cannot go on, save what is good, move the ticket to blocked and say why." % tid)
     copy, busy = copy_for(place, tid), "the copy of %s is still there: another command is making or removing one." % tid
     with contextlib.suppress(Stop):  # the person has decided already, and Claude Code asks in its window before each --force
-        force = force or ticket_tool.given_up(read_ticket(place, tid)[0])
+        force = force or ticket_tool.given_up(read_ticket(place, tid)[0]) or is_sketch(place, tid) and stage_of(place, tid) == "done"
     with checks_of(place, tid, "the copy of %s is still there" % tid, REMOVE_WAIT), one_at_a_time(place, "studio-copies", 60, busy):
         if not (copy.folder.is_dir() or copy.folder in known_folders(place) or commit_of(place.top, "refs/heads/" + copy.branch)):
             raise Stop("%s has no copy." % tid)
@@ -2732,8 +2783,9 @@ def remove(place, tid, force=False):
     ticket_tool._say_when_unlogged(event, "The copy of " + tid, "taken away")
     print("The copy of %s is taken away." % tid)
     if own:
-        print("What has not landed is still on the branch %s, and create goes on from it:\n%s\nTo throw it away for good:  "
-              "git -C %s branch -D %s" % (copy.branch, named(own), as_typed(place.top), copy.branch))
+        print("%s still on the branch %s, and create goes on from it:\n%s\nTo throw it away for good:  "
+              "git -C %s branch -D %s" % ("The sketch is" if is_sketch(place, tid) else "What has not landed is", copy.branch, named(own), as_typed(place.top),
+                                          copy.branch))
     return 0
 
 
@@ -2769,6 +2821,8 @@ def list_copies(place):
             except Stop:
                 state = "not in order"  # `save` says what is wrong
         print("%s  %-9s  %-20s  %s ahead, %s behind  %s" % (tid, stage, state, ahead, behind, where))
+        if is_sketch(place, tid):
+            print("        a sketch: it is there to be played, and never lands")
         for other in _begun_on(place, copy, tip, main) if tip else ():
             print("        begun on %s, which %s" % (other, "has landed without some of what is here" if other in _landed(place) else
                                                     "was given up" if _never_lands(place, other) else "has not landed. It lands after that one"))
@@ -2821,6 +2875,9 @@ def main(argv=None):
         if place.role in ONE_TICKET and None not in (tid, mine) and records.is_ticket_id(mine) and mine != tid:
             raise Blocked("C12", "C12 worktree isolation (P4): this %s is at work on %s, so it leaves %s alone."
                           % (place.role, mine, tid))
+        if a.cmd in ("update", "verify", "land"):
+            no_sketch(place, tid)
+        no_sketch(place, getattr(a, "after", None))
         mend(place, place.top)
         return {"create": lambda *it: create(*it, a.from_main, a.after), "verify": verify, "list": lambda place, _: list_copies(place),
                 "save": lambda *it: save(*it, a.message, a.put_back), "update": lambda *it: update(*it, a.put_back),

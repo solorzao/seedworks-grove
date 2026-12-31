@@ -1,7 +1,8 @@
 """Tests for the first sketch of a game: its ticket, its copy, the stand-ins that try it (tools/sketch.py; C1, C12)."""
 import contextlib
 import io
-import json
+import os
+import re
 import shutil
 import sys
 import unittest
@@ -12,9 +13,48 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
-from studio_case import Base  # noqa: E402
+from studio_case import Base, a_run  # noqa: E402
+from test_a_worktree import Repos, write  # noqa: E402
+import records  # noqa: E402
 import sketch  # noqa: E402
 import ticket  # noqa: E402
+import worktree  # noqa: E402
+
+CONCEPT = "# Concept\n\n## Hook\n%s\n\n## Core loop\nFly and gather.\n"
+KIT = {"AWAY.txt": "Assets/Game/View.cs\r\n\r\nAssets/Tests\r\nAssets/not-there.cs\r\n",
+       "Assets/Sim/World.cs": "class World { }  // of the sketch\n", "Assets/Game/Kit/Words.cs": "class Words { }\n"}
+# The smallest rules that the runner can play: each hand is done after a number of ticks of its own, and the clumsy one loses.
+RULES = {name: (REPO / "templates/godot-game/Assets/Sim" / name).read_text(encoding="utf-8") for name in (
+    "Command.cs", "ISimulation.cs", "Rng.cs", "StateWriter.cs", "Tape.cs", "Tuning.cs", "World.cs")}
+RULES["GameFactory.cs"] = """namespace Game.Sim { public static class GameFactory {
+    public static World CreateWorld(int seed) { return new World(seed, new Dot()); }
+    public static World CreateWorld(int seed, Tuning tuning) { return CreateWorld(seed); } } }"""
+RULES["Dot.cs"] = """using System.Collections.Generic;
+namespace Game.Sim { public sealed class Dot : ISimulation {
+    public int Went, Tired; public bool Over; public int Rounds;
+    public void Start(Rng rng) { }
+    public void Step(IReadOnlyList<Command> commands, Rng rng) {
+        foreach (Command c in commands) { if (c.Action == "again" && Over) { Went = Tired = 0; Over = false; Rounds++; return; } if (c.Action == "go") Went++; }
+        if (!Over) { Tired++; Over = Went >= 60 || Tired >= 200; } }
+    public void Write(StateWriter w) { w.Int("went", Went); }
+    public string Validate() { return null; } } }"""
+RULES["StandIn.cs"] = """using System.Collections.Generic;
+namespace Game.Sim { public static class StandIn {
+    public static void Play(ISimulation game, int tick, int hand, Rng chance, List<Command> doing) {
+        if (tick == 7 && System.Environment.GetEnvironmentVariable("DOT_STOPS") != null)
+            throw new System.Exception("no way");
+        if (tick % (hand == 0 ? 6 : 3 - hand) == 0) doing.Add(new Command(1, "go", 1)); }
+    public static bool Over(ISimulation game) { return ((Dot)game).Over; }
+    public static bool Won(ISimulation game) { return ((Dot)game).Went >= 60; }
+    public static int Points(ISimulation game) { return ((Dot)game).Went; } } }"""
+
+
+def said_by(do, *words):
+    """(exit code, all that was printed) of a tool."""
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+        code = do(list(map(str, words)))
+    return code, said.getvalue()
 
 
 class Sketches(Base):
@@ -53,6 +93,218 @@ class WhichTests(Sketches):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             ticket.main(["new", "--project-dir", str(self.game), "--title", "x", "--kind", "sketch"])
         self.assertEqual([], list((self.game / "tickets").iterdir()))
+
+
+class TicketTests(Sketches):
+    def setUp(self):
+        super().setUp()
+        (self.game / "docs" / "concept.md").write_text(CONCEPT % "A bee before the rain", encoding="utf-8")
+
+    def new(self):
+        return said_by(sketch.main, "new", "--project-dir", self.game)
+
+    def refused(self, *words):
+        before = sorted(self.game.rglob("*"))
+        code, said = self.new()
+        self.assertEqual((1, before), (code, sorted(self.game.rglob("*"))), said)
+        for word in words:
+            self.assertIn(word, said)
+
+    def test_new_writes_a_ticket_that_is_ready_and_says_what_is_wanted(self):
+        code, said = self.new()
+        self.assertEqual(0, code, said)
+        meta, body = records.split_front_matter(records.read_text(self.game / "tickets" / "T-0001.md"))
+        self.assertEqual(("sketch", "ready", "A first sketch to play"), (meta["kind"], meta["stage"], meta["title"]))
+        self.assertEqual([], ticket.c1_problems(body))
+        self.assertIn("worktree.py create", said)
+        self.assertEqual("T-0001", sketch.making(self.game)["ticket"])
+        self.assertTrue(sketch.making(self.game)["since"])
+
+    def test_only_one_is_made_at_a_time_and_another_one_when_that_is_done(self):
+        self.ticket(1, stage="building")
+        self.refused("T-0001 is being made already")
+        self.ticket(1, stage="done")
+        self.assertEqual(0, self.new()[0])
+
+    def test_there_is_none_before_the_pages_say_what_the_game_is(self):
+        (self.game / "docs" / "concept.md").write_text(CONCEPT % "<!-- One sentence. -->", encoding="utf-8")
+        self.refused("docs/concept.md does not say yet")
+        (self.game / "docs" / "concept.md").unlink()
+        self.refused("docs/concept.md does not say yet")
+
+    def test_there_is_none_once_the_game_itself_was_begun(self):
+        for stage in ("building", "review", "qa", "done"):
+            self.ticket(1, "code", stage)
+            self.refused("T-0001 was begun already")
+        self.ticket(1, "code", "ready")
+        self.assertEqual(0, self.new()[0])
+
+    def test_the_builder_begins_none(self):
+        with mock.patch.dict(os.environ, STUDIO_ROLE="builder"), self.assertRaisesRegex(SystemExit, "C3"):
+            self.new()
+
+    def test_a_studio_that_works_by_itself_builds_a_sketch_before_the_yes_to_the_plan_and_nothing_else(self):
+        self.new()
+        self.ticket(2, "code")
+        (self.game / "tickets" / "T-0002.md").write_text((self.game / "tickets" / "T-0001.md").read_text(encoding="utf-8").replace(
+            "T-0001", "T-0002").replace("kind: sketch", "kind: code"), encoding="utf-8")
+        with a_run():
+            self.assertEqual(0, said_by(ticket.main, "move", "--project-dir", self.game, "T-0001", "building")[0])
+            code, said = said_by(ticket.main, "move", "--project-dir", self.game, "T-0002", "building")
+        self.assertEqual((1, True), (code, "C19" in said), said)
+
+
+class CopyTests(Repos):
+    def setUp(self):
+        super().setUp()
+        write(self.root / "templates" / "sketch", KIT)
+        write(self.game, {"docs/concept.md": CONCEPT % "A bee before the rain"})
+        self.commit()
+        self.assertEqual(0, said_by(sketch.main, "new", "--project-dir", self.game)[0])
+        self.commit()
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "x")
+
+    def made(self):
+        self.yes("create", "T-0003")
+        copy = self.copy_of("T-0003")
+        write(copy, {"Assets/Game/SketchView.cs": "class SketchView { }\n"})
+        self.move("T-0003", "building")
+        self.yes("save", "T-0003", "-m", "The view", role="builder")
+        self.move("T-0003", "review")
+        return copy
+
+    def done(self):
+        return said_by(ticket.main, "move", "--project-dir", self.game, "T-0003", "done")
+
+    def test_the_copy_of_a_sketch_begins_as_the_small_game_and_that_is_saved_by_the_studio(self):
+        self.yes("create", "T-0003")
+        copy = self.copy_of("T-0003")
+        self.assertIn("of the sketch", (copy / "Assets/Sim/World.cs").read_text(encoding="utf-8"))
+        self.assertTrue((copy / "Assets/Game/Kit/Words.cs").is_file())
+        for gone in ("Assets/Game/View.cs", "Assets/Game/View.cs.uid", "Assets/Tests"):
+            self.assertFalse((copy / gone).exists(), gone)
+        self.assertTrue((copy / "Assets/ball.png").is_file())
+        self.assertEqual("", self.git("status", "--porcelain", at=copy))
+        self.assertIn("Studio-Role: system", self.git("log", "-1", "--format=%B", at=copy))
+        write(copy, {"Assets/Game/SketchView.cs": "class SketchView { }\n"})
+        self.assertIn("1 file:", self.yes("save", "T-0003", "-m", "The view", role="builder"))
+
+    def test_the_copy_of_any_other_ticket_is_the_game_as_it_is(self):
+        self.yes("create", "T-0001")
+        self.assertTrue((self.copy_of("T-0001") / "Assets/Tests/BootTest.cs").is_file())
+        self.assertFalse((self.copy_of("T-0001") / "Assets/Game/Kit").exists())
+
+    def test_when_nothing_can_be_laid_over_it_no_half_copy_stays(self):
+        away = self.root / "templates/sketch/AWAY.txt"
+        for path in ("../blocks", "Assets/../../blocks/game.json", str(self.root / "studio.json"), "C:/x", "Assets\\Game", "."):
+            write(away.parent, {"AWAY.txt": path})
+            self.no("create", "T-0003", says="which is no path in the game")
+            self.assertFalse(self.copy_of("T-0003").exists(), path)
+        away.unlink()
+        self.no("create", "T-0003", says="could not be laid over it")
+        shutil.rmtree(away.parent)
+        self.no("create", "T-0003", says="is not there")
+        self.assertEqual("", self.git("branch", "--list", "ticket/*"))
+        write(away.parent, KIT)
+        self.yes("create", "T-0003")
+
+    def test_it_is_done_when_all_is_saved_and_a_picture_and_a_film_of_it_are_there(self):
+        copy = self.made()
+        for there, missing in (((), "no picture and no film of it"), (("look.png",), "no film of it"), (("look.png", "film.png"), None)):
+            write(copy / ".studio", dict.fromkeys(there, "x"))
+            if missing:
+                self.assertEqual((1, True), (self.done()[0], missing in self.done()[1]), self.done()[1])
+        write(copy, {"Assets/Game/New.cs": "x\n"})
+        code, said = self.done()
+        self.assertEqual((1, True), (code, "is saved" in said), said)
+        self.yes("save", "T-0003", "-m", "More")
+        with mock.patch.dict(os.environ, STUDIO_ROLE="builder"):
+            self.assertIn("BLOCKED [C12]", self.done()[1])
+        self.assertIsNone(sketch.of(self.game))
+        self.assertEqual(0, self.done()[0])
+        there = sketch.of(self.game)
+        self.assertEqual(("T-0003", copy), (there["ticket"], there["copy"]))
+        self.assertTrue(there["done"])
+        self.assertIn("T-0003 is there to be played: ", said_by(sketch.main, "show", "--project-dir", self.game)[1])
+
+    def test_it_never_lands_and_no_ticket_begins_on_it(self):
+        self.made()
+        for words in (("update", "T-0003"), ("verify", "T-0003"), ("land", "T-0003"), ("create", "T-0001", "--after", "T-0003")):
+            self.no(*words, says="never lands")
+        self.assertIn("never lands", self.yes("list"))
+
+    def test_remove_takes_the_copy_of_one_that_is_done_and_leaves_its_branch(self):
+        copy = self.made()
+        self.no("remove", "T-0003", says="Not landed")
+        write(copy / ".studio", {"look.png": "x", "film.png": "x"})
+        self.assertEqual(0, self.done()[0])
+        self.yes("remove", "T-0003")
+        self.assertFalse(copy.exists())
+        self.assertIn("ticket/pong-T-0003", self.git("branch", "--list", "ticket/*"))
+        self.assertIsNone(sketch.of(self.game))
+
+    def test_a_copy_that_is_made_again_goes_on_from_its_branch_and_nothing_is_laid_over_it(self):
+        copy = self.made()
+        write(copy, {"Assets/Sim/World.cs": "class World { }  // the bee\n"})
+        self.move("T-0003", "building")
+        self.yes("save", "T-0003", "-m", "The rules", role="builder")
+        self.yes("remove", "T-0003", "--force")
+        self.yes("create", "T-0003")
+        self.assertIn("the bee", (copy / "Assets/Sim/World.cs").read_text(encoding="utf-8"))
+
+
+class NumberTests(unittest.TestCase):
+    ROUNDS = {0: [(600, False, 10), (720, True, 30)], 1: [(600, True, 30)] * 2, 2: [(540, True, 50)] * 2}
+
+    def test_the_table_says_for_each_hand_how_many_ended_how_long_they_took_who_won_and_with_what(self):
+        rows = [line.split() for line in sketch.table(self.ROUNDS).splitlines()]
+        self.assertEqual(["clumsy", "2/2", "10.0", "12.0", "12.0", "1/2", "10", "30", "30"], rows[1])
+        self.assertEqual(["good", "2/2", "9.0", "9.0", "9.0", "2/2", "50", "50", "50"], rows[3])
+        self.assertEqual(["fair", "0/1", "-", "0/1", "-"], sketch.table({1: [(None, True, 3)]}).splitlines()[1].split())
+
+    def test_what_is_odd_is_said_and_a_sound_game_gets_no_word(self):
+        self.assertEqual([], sketch.odd(self.ROUNDS))
+        for rounds, words in (({0: [(9, True, 5)], 1: [(9, True, 5)], 2: [(9, True, 6)]}, "Nobody ever loses"),
+                              ({0: [(9, False, 5)], 1: [(9, False, 5)], 2: [(9, False, 6)]}, "Nobody ever wins"),
+                              ({0: [(9, False, 5)], 1: [(9, True, 5)], 2: [(9, False, 5)]}, "skill does not count"),
+                              ({0: [(9, False, 5)], 1: [(None, True, 5)], 2: [(9, True, 5)]}, "1 of 3 rounds had no end")):
+            self.assertEqual([True], [words in one for one in sketch.odd(rounds)], rounds)
+
+
+@unittest.skipUnless(shutil.which("dotnet"), "dotnet is not installed")
+class TryTests(Base):
+    def test_the_stand_ins_play_a_round_is_recorded_and_what_is_wrong_is_said(self):
+        """One test, for the build takes seconds."""
+        game = self.tmp / "own games" / "dot"
+        write(game, {"game.json": '{"slug": "dot"}', **{"Assets/Sim/" + name: text for name, text in RULES.items()}})
+        code, said = said_by(sketch.main, "try", game)
+        self.assertEqual(0, code, said)
+        self.assertEqual([["clumsy", "20/20", "3.3", "3.3", "3.3", "0/20"], ["fair", "20/20", "2.0", "2.0", "2.0", "20/20"], ["good", "20/20", "1.0", "1.0", "1.0", "20/20"]],
+                         [line.split()[:6] for line in said.splitlines()[1:4]])
+        self.assertNotIn("LOOK AT THIS", said)
+        self.assertEqual(["Assets", "game.json"], sorted(p.name for p in game.iterdir() if p.name != ".studio"))
+        tape = records.read_json(game / ".studio" / "round.json")[0]
+        again = [row[0] for row in tape["commands"] if row[2] == "again"]
+        self.assertEqual((1, 1), (tape["seed"], len(again)))
+        self.assertTrue(119 + 100 < again[0] < tape["ticks"] - 60, (again, tape["ticks"]))
+
+        with mock.patch.object(sketch, "BUILD_LIMIT", 0):  # nothing is built when no rule has changed
+            self.assertEqual(0, said_by(sketch.main, "try", game)[0])
+            with mock.patch.dict(os.environ, DOT_STOPS="1"):
+                code, said = said_by(sketch.main, "try", game)
+        self.assertRegex(said, r"clumsy stand-in \(round 1, tick 7\): Exception: no way\n  Assets/Sim/StandIn.cs line 5")
+        self.assertEqual((1, False), (code, (game / ".studio" / "round.json").exists()))
+
+    def test_the_compilers_words_are_short(self):
+        rules = (self.game / "Assets" / "Sim").resolve()
+        said = "\n".join(2 * ["%s(%d,5): error CS1002: ; expected [%s]" % (rules / "Bee.cs", n, self.tmp / "Runner.csproj") for n in range(12)])
+        lines = sketch._errors(said, rules).splitlines()
+        self.assertEqual(("  Assets/Sim/Bee.cs line 0: CS1002: ; expected", "  and 4 more", 9), (lines[0], lines[-1], len(lines)))
+        said = "%s(43,79): error CS0117: 'StandIn' does not contain a definition for 'Points' [x]" % (sketch.RUNNER / "Runner.cs")
+        self.assertRegex(sketch._errors(said, rules), r"^Assets/Sim/StandIn.cs has to hold this(.|\n)*\n  CS0117: 'StandIn' does not contain a definition for 'Points'$")
 
 
 if __name__ == "__main__":

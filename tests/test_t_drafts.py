@@ -1,15 +1,20 @@
 """Tests for the pictures of how a game may look: what may stand in one, and which one was chosen (tools/drafts.py; C3, C7)."""
+import contextlib
+import io
+import json
 import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
-from studio_case import Base  # noqa: E402
+from studio_case import Base, on_the_page  # noqa: E402
 import drafts  # noqa: E402
+import question  # noqa: E402
 
 HEAD = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 540">'
 
@@ -80,6 +85,46 @@ class ChosenTests(DraftsBase):
                              ("The picture: docs/drafts/d.svg", None), ("The picture: docs/drafts/../a.svg", None)):
             self.look(under)
             self.assertEqual(there, drafts.chosen(self.game), under)
+
+    def says(self, *more, game=None):
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            code = drafts.main(["chosen", str(game or self.game), *more])
+        return code, said.getvalue()
+
+    def ask(self):
+        (self.root / "studio.json").write_text(json.dumps({"projects": [{"slug": "demo", "path": str(self.game)}]}), encoding="utf-8")
+        return question.ask("demo", {"title": "How shall it look?", "about": ["demo look"], "then": "Write it.", "fields": [{
+            "id": "look", "label": "The look", "suggest": "b", "words": "may", "into": "docs/direction.md#Look", "choices": [
+                *({"id": n, "label": "Picture " + n, "picture": "docs/drafts/%s.svg" % n} for n in "abc"), {"id": "none", "label": "None of these"}]}]}, self.game)
+
+    def test_a_click_counts_before_anybody_has_written_it_on_the_page(self):
+        self.look("")
+        self.assertEqual((1, True), (self.says()[0], "none was suggested" in self.says()[1]))
+        for name in "abc":
+            self.draw(name)
+        qid = self.ask()
+        code, said = self.says()
+        self.assertEqual((0, True, True), (code, "has not chosen a picture yet" in said, said.endswith("the studio suggested: %s\n" % drafts.factory_common.typed(
+            drafts.file_of(self.game, "b")))), said)
+        clicks = [lambda _: None, lambda _: on_the_page(lambda: question.answer(qid, {"look": {"choice": "c"}}))]
+        with mock.patch.object(drafts.time, "sleep", side_effect=lambda _: clicks.pop(0)(_)):
+            code, said = self.says("--wait", "60")
+        self.assertEqual((0, True, []), (code, said.startswith("The person has chosen this picture: ") and "c.svg" in said, clicks), said)
+        copy = self.game.parent / ".worktrees" / "demo-T-0001"
+        copy.mkdir(parents=True)
+        (copy / "game.json").write_text('{"slug": "demo"}', encoding="utf-8")
+        self.assertEqual(said, self.says(game=copy)[1])
+
+    def test_none_of_them_is_said_and_the_page_counts_where_no_question_was_asked(self):
+        for name in "abc":
+            self.draw(name)
+        self.look("The picture: docs/drafts/a.svg")
+        self.assertIn("a.svg", self.says()[1])
+        self.look("")
+        qid = self.ask()
+        on_the_page(lambda: question.answer(qid, {"look": {"choice": "none"}}))
+        self.assertRegex(self.says()[1], r"wants none of the pictures.* suggested: .*b\.svg")
 
     def test_only_a_file_of_the_folder_for_them_has_a_name(self):
         a = self.draw("a")

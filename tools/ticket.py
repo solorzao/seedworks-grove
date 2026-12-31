@@ -551,6 +551,19 @@ def _no_plan_yet(project_dir, slug, meta):
             "Show it to them first: run-studio, plan (.claude/skills/run-studio/SKILL.md)" % slug)
 
 
+def _nothing_to_play(project_dir, tid):
+    """Why the sketch in the copy of this ticket is not there to be played yet, or None."""
+    import godot_run  # here, as the next one: it imports this file
+    import worktree
+    try:
+        copy = worktree.settled_copy(worktree.find_place(project_dir), tid, "nobody can play it as it is")
+    except (worktree.Stop, OSError) as e:
+        return str(e)
+    missing = [what for what, file in (("picture", godot_run.LOOK), ("film", godot_run.FILM)) if not (copy.game / file).is_file()]
+    return "no %s of it is there, so nobody has seen it yet:  python tools/sketch.py try %s\nand then the line that this gives." % (
+        " and no ".join(missing), fc.typed(copy.game)) if missing else None
+
+
 def _c12_problem(tid, stage):
     """Why the builder may not make this move, or None (C12). For every other role None, but where nobody can tell who asks."""
     mine, builder = os.environ.get("STUDIO_TICKET"), fc.current_role() == "builder"
@@ -643,6 +656,10 @@ def _move(project_dir, path, tid, stage, reason, give_up, answer):
         fc.emit("control.blocked", "C19 human gates (P6): " + wrong, project=slug, actor=fc.current_role(), ticket=tid, control="C19",
                 status="blocked", data={"to": stage})
         sys.stderr.write("BLOCKED [C19] %s\n" % wrong)
+        return 1
+    wrong = _nothing_to_play(project_dir, tid) if stage == "done" and old != "done" and meta.get("kind") == SKETCH_KIND else None
+    if wrong:
+        sys.stderr.write("%s was not moved: %s\n" % (tid, wrong))
         return 1
     wrong = _give_up_problem(project_dir, meta) if give_up else None
     if wrong:
