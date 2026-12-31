@@ -791,11 +791,11 @@ class TestUnsaved(ViewBase):
         for args in (("init",), ("commit", "--allow-empty", "-m", "begin")):
             self.git(*args)
         qid, wid = self.asks(), wish.make("demo", "Make the frog\nfaster")
-        question.answer(qid, {"plan": {"choice": "yes", "words": "But small."}})
+        question.answer(qid, {"plan": {"choice": "yes", "words": "But small:\n- demo, one river\n\n- one frog"}})
         self.assertEqual(self.unsaved(), 2)  # that one was asked is no decision
         said = ["told the studio something, %s (python tools/wish.py show %s): Make the frog faster" % (wid, wid),
                 "answered the question %s (python tools/question.py show %s): Shall it be built like this? "
-                "The plan: Yes, build it. But small." % (qid, qid)]
+                "The plan: Yes, build it. But small: - demo, one river - one frog" % (qid, qid)]  # a list of theirs is not four decisions
         self.assertEqual([what for *_, what in studio_view.not_committed(self.events)], said)
         told = self.hook("session_facts.py", {"hook_event_name": "UserPromptSubmit", "prompt": "go on", "session_id": "s1"}).stdout
         for line in said:
@@ -1144,15 +1144,16 @@ class TestExperiments(ViewBase):
             self.assertEqual((exp["ready"], exp["not_ready"]), (code == 0, said))
         self.assertEqual([w["id"] for w in self.build()["waiting"]], ["E-0001"])
 
-    def test_a_plan_from_before_the_games_numbers_changed_is_not_shown_for_a_yes(self):
-        """The tool would refuse the yes, and the studio has to open a new one."""
+    def test_a_plan_from_before_the_games_numbers_changed_still_waits_for_the_person(self):
+        """The tool refuses the yes, and only the person can give the plan up. If it did not wait, the studio would be sent back to it
+        again and again, and could do nothing about it."""
         exp = self.experiment("E-0001", "draft")
         self.assertEqual(self.demo()["experiments"]["list"][0]["seen"], records.fingerprint(exp))
         self.tuning(exp, paddle_speed=1000)
         got = self.build()
         exp = got["game"]["demo"]["experiments"]["list"][0]
-        self.assertEqual((got["waiting"], exp["ready"], exp["not_ready"]), ([], False, [
-            "the game's values have changed since it was opened. Abandon it and open a new experiment from the current values."]))
+        self.assertEqual(([(w["kind"], w["id"]) for w in got["waiting"]], exp["ready"], exp["changed"]), ([("trial", "E-0001")], True, True))
+        self.assertEqual(exp["versions"][0]["values"], [["paddle speed", 1000, 900]])  # what the game has now, and not what it had
         self.experiment("E-0001", "ran")
         exp = self.demo()["experiments"]["list"][0]
         self.assertEqual((exp["ready"], exp["not_ready"]), (False, []))  # both are about drafts
@@ -1574,6 +1575,11 @@ class TestQuestionsAndWishes(ViewBase):
         self.assertTrue(one["text"].startswith("# T-0001: Move the piece\n"), one["text"][:80])
         question.close(qid, "Not needed.")
         self.assertEqual(self.build()["questions"][0]["shown"], [])
+
+    def test_a_text_of_a_game_that_cannot_be_read_is_not_called_gone(self):
+        self.asks(show=["README.md"])
+        (self.game / "game.json").unlink()
+        self.assertEqual(self.build()["questions"][0]["shown"], [{"name": "README.md", "text": "This text cannot be read, because its game cannot be read."}])
 
     def test_a_question_shows_nothing_from_outside_of_its_game(self):
         (self.game.parent / "secret.md").write_text("secret", encoding="utf-8")
