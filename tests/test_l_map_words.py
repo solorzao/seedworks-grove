@@ -389,7 +389,7 @@ class DocsTests(unittest.TestCase):
     def test_readme_shows_the_map_to_a_newcomer(self):
         text = read(ROOT / "README.md")
         for words in ("/map", "python tools/game_map.py show --project-dir", "`catalog/game-map.json`",
-                      "`<game>/game-map.json`", "(%s)" % ", ".join(checks.NAMES)):
+                      "`<game>/game-map.json`"):
             with self.subTest(words=words):
                 self.assertIn(words, text)
 

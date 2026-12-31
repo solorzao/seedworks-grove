@@ -6,7 +6,7 @@ Principles: P6 (the person decides), P5 (everything leaves evidence).
   python tools/wish.py list [--all]
   python tools/wish.py show <W-id>
   python tools/wish.py take <W-id> --answer "<one or two sentences for the person: what becomes of it>"
-  python tools/wish.py say  [--project-dir <game>] [--kind new-game --title ' <title>'] ' <their exact words>'
+  python tools/wish.py say  [--project-dir <game>] [--kind new-game --title ' <title>' | --kind played --about T-0007] ' <their exact words>'
 
 The box "Tell the studio" on the dashboard writes one. The studio takes it up as soon as it comes to it, and says with `take` what
 becomes of it: a request to say yes to, a question back, a new game, a ticket for a bug, or simply an answer. Until then it waits.

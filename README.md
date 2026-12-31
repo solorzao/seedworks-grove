@@ -7,8 +7,8 @@ Studio, which does the same with Unity.
 
 You do not have to know how to program. When a word is new to you, ask Claude.
 
-You need a computer of your own, and Claude Code with a plan that is paid for. A second computer and the cloud can come later:
-they have parts of their own further down.
+You need a computer of your own, and [Claude Code](https://claude.com/claude-code), in the Claude app or in a terminal, with a plan
+that is paid for. A second computer and the cloud can come later: they have parts of their own further down.
 
 ## A sentence goes in, a small game comes out
 
@@ -68,12 +68,11 @@ After a few minutes the first questions about it stand there, with suggestions. 
 
 ## A day with the studio
 
-You type `/run-studio` into Claude Code once, in the mode "Auto", and the page opens, the dashboard. From then on the
-studio works by itself, and you look in when you want to. On the page you
+You type `/run-studio` into Claude Code once, in the mode "Auto". On the page that opens, the dashboard, you
 
 - tell it your idea for a new game, or a wish, or what you have noticed, in your own words
 - see what it is doing, what it does next and how your games stand
-- answer its questions, and say yes or no
+- answer its questions, and say yes or no, and with a no what you want instead
 - open the game, play it, and say how it was
 - hold the studio, and let it go on
 
@@ -88,7 +87,7 @@ without it, goes on, and the page tells you what was left undone. In another mod
 waits for you. When the window was closed, open it in the same folder and type `/run-studio` again: the studio takes up what is
 there.
 
-**While you sleep** nothing is different. Leave both open in the evening, and look at the page in the morning.
+**While you sleep** nothing is different. Leave the computer on and that window open, and look at the page in the morning.
 
 **To hold it**, press the button on the page. It finishes what it has begun, and begins nothing new until you let it go on.
 **To end it**, say so in the window of Claude Code, or close that window. What was done is kept.
@@ -165,7 +164,7 @@ in a window of your own, in the studio's folder:
 ```powershell
 python tools/demo_studio.py --out ../demo-studio                    # a pretend studio, to look around first
 python tools/game_map.py show --project-dir games/my-game           # what the game has and what it lacks
-python tools/checks.py games/my-game --godot                        # is the game sound? (C7, C8, C9, C25, C27, C28)
+python tools/checks.py games/my-game --godot                        # is the game sound?
 python dashboard/server.py                                          # the page: prints its address and runs until you press Ctrl and C
 ```
 

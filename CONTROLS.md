@@ -147,7 +147,8 @@ somebody who sets out to deceive.
 - **C19** while the studio works by itself: the conversation reads your answer and acts on it, and no tool sees whether it has
   understood you. That nobody is there stands in `.studio/run.json`. The guards stop whoever wants to change that file, but not
   a script that was written before. What you type into that conversation counts as your word, as in any other. A question that
-  Claude Code itself shows in its window waits for you there: the page can only say so.
+  Claude Code itself shows in its window you can answer only there. The page says so, and after about two minutes the answer is
+  no. In another mode than "Auto" that happens three times, and the next question waits until you come.
 - **C21** plays again what the rules of the game did. A fault in the picture or in the keys leaves no trace in a
   tape; there the picture and the log of the bundle have to do. A bundle lies only on the computer where F9
   was pressed. Git leaves it out, because its log can name folders of that computer.

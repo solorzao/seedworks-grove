@@ -546,7 +546,7 @@ class ControlTests(Case):
         self.assertIn("--controls " + ",".join(checks.NAMES), text)
         for cid, name in checks.NAMES.items():
             self.assertIn("%s %s" % (cid, name), text)
-        self.assertIn("(%s)" % ", ".join(checks.NAMES), read(README))
+        self.assertNotIn("C8, C9", read(README), "whoever reads it first knows no numbers: they stand in docs/layout.md")
         self.assertIn("Without `--controls` all of them run", text)
         self.assertEqual(checks.DEFAULT, tuple(checks.NAMES))
 
@@ -737,6 +737,27 @@ class ReadmeTests(Case):
                       '`auto mode on`,', flat(README))
         self.assertIn('"Accept edits", `accept edits on`,', flat(README))
         self.assertNotIn("defaultMode", read(".claude/settings.json"))
+
+    def test_a_question_in_the_window_is_told_as_the_guard_treats_it(self):
+        """It waited there for ever once, and one document went on saying so when it no longer did."""
+        import keep_going
+        self.assertEqual((round(keep_going.WAIT / 60), keep_going.MOST), (2, 3))
+        for page in (README, CONTROLS):
+            for said in ("two minutes", "the answer is no", 'In another mode than "Auto"', "three times"):
+                self.assertIn(said, flat(page), page)
+        self.assertNotIn("would stand still at once", read("docs/plans/2026-12-31-the-studio-works-by-itself.md"))
+
+    def test_the_machines_of_github_are_counted(self):
+        self.assertEqual(len(re.findall(r"\{system: ", read(".github/workflows/tests.yml"))), 10)
+        self.assertIn("on ten machines that share the tests", flat(SEAMS))
+
+    def test_the_head_of_a_tool_names_every_option_that_it_takes(self):
+        """An agent reads the head and not the code. `--answer` was missing in three of them, and a run gets nothing given up without it."""
+        for tool in sorted((ROOT / "tools").glob("*.py")):
+            text = tool.read_text(encoding="utf-8")
+            head = ast.get_docstring(ast.parse(text)) or ""
+            for short, option in re.findall(r'add_argument\((?:"(-\w)", )?"(--[a-z-]+)"', text):
+                self.assertRegex(head, r"(?<![\w-])(%s)(?![\w-])" % "|".join(filter(None, (short, option))), "%s %s" % (tool.name, option))
 
     def test_what_only_the_cloud_asks_for(self):
         """The conversation is told to ask whether to push, and the person what happens without it."""
