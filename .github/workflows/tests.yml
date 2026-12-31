@@ -71,6 +71,11 @@ jobs:
       - name: A picture of the game's window
         if: ${{ !cancelled() && startsWith(matrix.part, '1/') }}
         run: python tools/godot_run.py picture templates/godot-game picture.png
+      - name: A program to give away, made and started here
+        if: ${{ !cancelled() && startsWith(matrix.part, '1/') }}
+        run: |
+          python tools/setup_computer.py --program ${{ runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'mac' || 'linux' }}
+          python tools/program.py make templates/godot-game
       - name: The same picture as text  # a session in the cloud can read this log, but may not fetch the file from GitHub's store
         if: ${{ !cancelled() && startsWith(matrix.part, '1/') && hashFiles('picture.png') != '' }}
         run: python -c "import base64; print(base64.encodebytes(open('picture.png', 'rb').read()).decode())"
