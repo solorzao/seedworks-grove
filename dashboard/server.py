@@ -487,12 +487,14 @@ class Handler(BaseHTTPRequestHandler):
         return self._static(parts.path)
 
     def _picture(self, project):
-        """The one picture of a listed game, and no other file: a link that lies in its place is not followed."""
+        """The one picture of a listed game, and no other file: a link that lies in its place is not followed, and what is no PNG stays here."""
         game_dir = studio_view.game_dir(project)
         try:
             file = (game_dir / ".studio" / "look.png").resolve() if game_dir else None
             if file and file == game_dir.resolve() / ".studio" / "look.png":
-                return 200, file.read_bytes(), "image/png"
+                raw = file.read_bytes()
+                if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+                    return 200, raw, "image/png"
         except (OSError, RuntimeError):  # RuntimeError: links in a circle, in an older Python
             pass
         return 404, _as_json({"error": "no picture"})

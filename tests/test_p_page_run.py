@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -209,6 +210,77 @@ class TestTheSky(PageCase):
         self.assertIn("/run-studio", none[2])
         self.assertEqual(self.page.count("/run-studio"), 1)
         self.assertEqual(self.ask([self.studio(dict(state="none"))], "return drawn('ahead');"), [None])
+
+
+class TestSomebodyComesBack(PageCase):
+    """The person was away, opens the page and wants to know what is new."""
+    AT = """const at = (hours) => new Date(Date.now() - hours * 36e5).toISOString(), here = (...times) => { localStorage.kept = { "seedworks-grove/last-look": times.join(" ") }; [since, lastLook, firstLook, came] = kept(); hand({}); };
+        const words = () => { const now = awayWords(); return now && now.filter(Boolean).map((n) => n.textContent); }, done = (id, hours, kind = "ticket.done") => ({ ts: at(hours), project: "demo", kind, id, text: "x" });
+        drafts = {}; """
+
+    def back(self, code, run=None, **more):
+        return self.ask([self.studio(dict(state="resting") if run is None else run, news=[], **more)], self.AT + code)[0]
+
+    def test_the_sky_says_what_was_done_since_the_last_look(self):
+        code = """here(at(9), at(8));
+          studio.news = [done("T-0001", 9.5), done("T-0002", 8.5), done("T-0003", 7), done("T-0004", 3), done("T-0005", 2, "ticket.blocked"), done("Q-1", 1, "question.closed")];
+          studio.waiting = [{ ...s.gate, ts: at(8.2) }, { ...s.gate, kind: "question", ts: at(1) }, { ...s.gate, kind: "question", ts: at(2) }];
+          studio.worked = [[at(12), at(7)], [at(4), at(1)]];
+          const first = words(); studio.news.push(done("T-0006", -0.01)); return [first, words(), drawn("news").length > 0];"""
+        first, later, shown = self.back(code, gate=GATE)
+        self.assertEqual(first[0], "While you were away: 2 pieces of Demo Game went into the game, 1 ticket got stuck and 2 questions came up.")
+        self.assertRegex(first[1], r"^The studio worked for 4 hours in that time, and has waited for you since .*\d\d.*\.$")
+        self.assertEqual((first[2], later, shown), ("See what is new", first, True))  # what the person sees happen is no news from their absence
+
+    def test_an_hour_away_is_an_absence_and_loading_the_page_again_is_none(self):
+        code = """const got = [];
+          here(at(5), at(1)); got.push([since === lastLook, Math.round((Date.now() - Date.parse(since)) / 36e5), firstLook]);
+          const was = [since, came]; [since, lastLook, firstLook, came] = kept(); hand({}); got.push(JSON.stringify([since, came]) === JSON.stringify(was));
+          here(at(5), at(0.1), at(4)); got.push([Math.round((Date.now() - Date.parse(since)) / 36e5), Math.round((Date.now() - Date.parse(came)) / 36e5)]);
+          lastLook = at(9); localStorage.kept = {}; hand({}); got.push([Math.round((Date.now() - Date.parse(since)) / 36e5), words() !== null]);  // it stood open all night
+          here(); got.push([firstLook, words()]); here(at(30), at(29), "first"); got.push([firstLook, words() !== null]); return got;"""
+        self.assertEqual(self.back(code), [[False, 1, False], True, [5, 4], [9, True], [True, None], [False, True]])
+
+    def test_the_list_is_in_front_until_it_is_put_away(self):
+        code = """here(at(9), at(8)); studio.news = [done("T-0003", 7)]; let front = []; newsPlace = (f) => { front.push(f); return null; };
+          const put = find(drawn("news"), "news/away"); put.on.click({ detail: 1 }); const after = [words(), find(drawn("news"), "news/away")];
+          here(at(4), at(3)); studio.news = [done("T-0004", 1)]; drawn("news"); return [front, after, words()[0]];"""
+        front, after, again = self.back(code)
+        self.assertEqual((front, after), ([True, False, True], [None, None]))
+        self.assertIn("1 piece of Demo Game went into the game", again)
+
+    def test_when_nothing_was_done_it_says_why(self):
+        gate, worked = "studio.waiting = [{ ...s.gate, ts: at(9) }];", "studio.worked = [[at(12), at(9.5)]];"
+        for run, more, why in ((dict(state="resting"), gate + worked, r"nothing new, for the studio has waited for you since .+\."), (dict(state="resting"), gate, r"nothing new, for the studio has waited for you\."),
+                               (dict(state="resting", paused="2026-12-31T08:00:00.000Z"), gate, r"nothing new, for you have held the studio since .+\."), (dict(state="resting"), "", r"nothing new, for the studio had nothing left to do\."),
+                               (dict(state="ended"), "", r"nothing new, for the studio has not worked by itself since .+\."), (dict(state="silent", gone=True), "", r"nothing new, for the studio had stopped\."),
+                               (dict(state="working"), "", r"nothing new\."), (dict(state="resting"), 'studio.news = [done("Q-1", 1, "question.closed")];', r"a few small things, and no new piece of a game\.")):
+            with self.subTest(why):
+                got = self.back("here(at(9), at(8)); " + more + " return words();", run, gate=GATE)
+                self.assertRegex(got[0], "^While you were away: " + why + "$")
+                self.assertEqual(len(got), 2 if "small" in why else 1)
+
+    def test_what_came_after_the_return_is_no_reason_for_the_time_before(self):
+        """Who came back, and then held the studio or answered its last question, read that this was why nothing had been done."""
+        at = lambda minutes: (datetime.now(timezone.utc) + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")  # noqa: E731
+        answered = "studio.recent = [{ ts: at(-0.02), type: 'gate.decided', actor: 'human', project: 'demo', summary: 'x' }];"
+        for run, more in ((dict(state="resting", paused=at(1)), ""), (dict(state="ended", at=at(1)), ""), (dict(state="failed", at=at(1)), ""),
+                          (dict(state="resting"), "studio.waiting = [{ ...s.gate, ts: at(-0.02) }];"), (dict(state="resting"), answered)):
+            with self.subTest(run=run, more=more):
+                self.assertEqual(self.back("here(at(9), at(8)); " + more + " return words();", run, gate=GATE)[0], "While you were away: nothing new.")
+
+    def test_how_long_it_worked_is_only_said_when_the_log_reaches_back(self):
+        code = "here(at(9), at(8)); studio.news = [done('T-0003', 7)]; studio.worked = %s; return words()[1];"
+        self.assertEqual(self.back(code % "[[at(7), at(6)]]"), "See what is new")
+        self.assertEqual(self.back(code % "[[at(8.5), at(6.5)], [at(4), at(3.25)]]"), "The studio worked for 2 hours 15 minutes in that time, and rested for 5 hours 45 minutes.")
+
+    def test_saving_is_not_what_the_studio_is_at(self):
+        save = dict(NEXT[0], kind="save", text="Save what you have decided")
+        both, alone = self.ask([self.studio({}, next=[save] + rest) for rest in (NEXT, [])], "return said(runStands().line);")
+        self.assertEqual((both, alone), ("First on its list: The ticket T-0001 (Jump) is ready to be built.", "The studio looks at what there is to do."))
+
+    def test_a_window_that_nobody_sees_is_no_look(self):
+        self.assertIn('\nif (document.visibilityState === "visible") hand();', self.page)
 
 
 class TestWhatItSends(PageCase):
@@ -500,6 +572,18 @@ class TestPlaying(PageCase):
         self.assertEqual(src, "/api/picture?project=a%26b&at=2026-12-31T08%3A00%3A00Z")
         self.assertTrue(same)  # drawn anew it would flicker
         self.assertIsNone(none)
+
+    def test_the_picture_stands_where_the_person_judges_the_game(self):
+        """At its gate, where they are asked how it was to play, and in the grove: each place has a picture of its own, with its time and words."""
+        ask = dict(id="Q-000001", project="demo", title="How was it?", state="open", text="", fields=[], play="game", about=[], asked="", answers={}, said=[], answered="", outcome="", closed="", seen="", changed=False, shown=[])
+        code = """studio.games[0].picture = s.look;
+          const w = { game: "demo", id: "Q-000001", kind: "question", title: "Demo" }, img = (nodes) => { for (const n of [nodes].flat(Infinity)) { if (n && n.tag === "img") return n; const deep = n && Array.isArray(n.kids) && img(n.kids); if (deep) return deep; } return null; };
+          studio.playing = { project: "demo", variant: "", state: "closed", since: "x", until: "", said: [], bundles: 0 };
+          const all = [img(gateCard({ w: s.gate, shows: [] })), img(questionCard({ w, shows: [] })), img(drawn("playing")), img(lookOf(studio.games[0]))];
+          return [new Set(all).size, all.map((i) => i && [i.loading, /^The window of .*, as the game looked .+/.test(i.alt)])];"""
+        with_, without = self.ask([self.studio(dict(state="resting"), questions=[ask], gate=GATE, look=look) for look in ("2026-12-31T08:00:00Z", "")], code)
+        self.assertEqual(with_, [4, [["lazy", True]] * 4])
+        self.assertEqual(without, [1, [None] * 4])
 
 
 if __name__ == "__main__":

@@ -1919,11 +1919,37 @@ class TestHarmless(ViewBase):
                                     "tool_input": {"file_path": str(self.game / "game.json")}})
         self.assertEqual([e["type"] for e in self.log()], ["gate.requested", "tool.used"])
         self.assertEqual(look(), (before, parsed + 1))  # the person's own call: it is read, and tells nothing
-        with mock.patch.object(studio_view, "LONGEST_WORK", timedelta(seconds=-5)):  # as if it were long ago
+        with mock.patch.object(studio_view, "KNOWN_WORK", timedelta(seconds=-5)):  # as if it were long ago
             self.assertEqual(look(), (before, parsed))
             with open(self.events, "a", encoding="utf-8") as log:  # one in another form is parsed, and still not told
                 log.write('{"type": "tool.used", "project": "demo", "summary": "Read"}\n')
             self.assertEqual(look(), (before, parsed + 1))
+
+    def test_it_says_when_the_studio_was_at_work(self):
+        """Two at once count once, a short breath is no rest, and whoever says nothing for long is not at work."""
+        now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+        at = lambda ago: studio_view._log_time(now - timedelta(minutes=ago))  # noqa: E731
+        line = lambda ago, kind, agent="", session="s1": {"ts": at(ago), "type": kind, "data": {"session_id": session, "agent_id": agent}}  # noqa: E731
+        turn = [line(300, "tool.used"), line(290, "agent.stopped")]  # one turn of the conversation, and then it rests
+        two = [line(200, "agent.started", "a"), line(195, "agent.started", "b"), line(190, "tool.used", "a"), line(185, "agent.stopped", "b"),
+               line(180, "agent.stopped", "a"), line(179, "tool.used"), line(170, "agent.stopped")]
+        cut = [line(100, "agent.started", "c"), line(95, "tool.used", "c"), line(60, "tool.used", "c"), line(50, "agent.stopped", "c")]
+        others = [dict(line(40, "ticket.moved")), dict(line(30, "tool.used"), data={}), dict(line(20, "tool.used"), ts="soon")]
+        self.assertEqual(studio_view._worked(turn + two + cut + others), [[at(300), at(290)], [at(200), at(170)], [at(100), at(95)], [at(60), at(50)]])
+        self.assertEqual(studio_view._worked([line(3000, "agent.started", "a"), line(2990, "agent.stopped", "a")]), [], "longer ago than it is known for every call")
+        self.assertEqual(self.build()["worked"], [])
+
+    def test_the_calls_of_a_whole_night_are_gone_through_once_and_not_at_each_question_of_the_page(self):
+        """The page asks every three seconds. Those of 36 hours tell when somebody was at work, and nothing else needs more than the last six."""
+        now, calls = datetime.now(timezone.utc), (20, 19.9, 2, 1.9)
+        with open(self.events, "a", encoding="utf-8") as log:
+            for hours in calls:
+                log.write(json.dumps({"ts": studio_view._log_time(now - timedelta(hours=hours)), "type": "tool.used", "actor": "builder",
+                                      "project": "demo", "data": {"session_id": "s1", "agent_id": "a"}}) + "\n")
+        with mock.patch.object(studio_view, "_worked", wraps=studio_view._worked) as gone_through:
+            self.assertEqual([len(self.build()["worked"]) for _ in range(3)], [2, 2, 2])
+        self.assertEqual(gone_through.call_count, 1)
+        self.assertEqual(len([e for e in studio_view.sound_events() if e["type"] == "tool.used"]), 2)
 
     def test_the_activity_begins_with_the_newest_and_says_who_did_it(self):
         for n in range(studio_view.RECENT + 1):

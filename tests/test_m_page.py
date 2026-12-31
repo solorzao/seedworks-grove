@@ -323,7 +323,7 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("if (e.detail > 1 ", self.made("foot"))  # a question in place of a button: the second press of a double click
 
     def test_a_new_visit_leaves_the_open_card_alone(self):
-        """After three hours the first key or click exchanged the open card: Enter on "Approve" approved another game's gate, and
+        """After a while the first key or click exchanged the open card: Enter on "Approve" approved another game's gate, and
         what was typed was gone."""
         hand = self.made("hand")
         for name in ("chosen", "open", "held", "doubt", "fresh"):
@@ -1214,12 +1214,12 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("kinds.set(key, [...(kinds.get(key) || []), n]);", news)
         self.assertIn("ts: some.map((x) => x.ts).sort().pop() });", news)  # a line has the time of the newest thing in it
         self.assertIn('d.first ? "Since yesterday" : "While you were away"', news)  # on a first visit nobody was away
-        self.assertIn('localStorage.setItem(LOOKED, since + " " + lastLook + (firstLook ? " first" : ""));', self.made("hand"))  # and it is still the first one when the page is loaded again
-        self.assertIn('return [dateOf(begun) ? begun : "", dateOf(last) ? last : "", first === "first"];', self.page)
-        self.assertIn("\nlet [since, lastLook, firstLook] = kept();\n", self.page)
+        self.assertIn('localStorage.setItem(LOOKED, since + " " + lastLook + " " + came + (firstLook ? " first" : ""));', self.made("hand"))  # and it is still the first one when the page is loaded again
+        self.assertIn('return [dateOf(begun) ? begun : "", dateOf(last) ? last : "", [at, first].includes("first"), dateOf(at) ? at : last || ""];', self.page)
+        self.assertIn("\nlet [since, lastLook, firstLook, came] = kept();\n", self.page)
         # hours in one window of the page were an absence for the second one, and its news then began with these hours in both
         # And four hours in the other window, after which nobody was there at all, are a part of the last visit: the news begin after them
-        steps = ["const [begun, last, first] = kept(), latest = last > lastLook ? last : lastLook;", "since = latest || new Date(now - 864e5).toISOString();", "if (begun && now - Date.parse(last) < AWAY) [since, firstLook] = [begun, first];", "if (told) putAway();"]
+        steps = ["const [begun, last, first, at] = kept(), latest = last > lastLook ? last : lastLook;", "since = latest || new Date(now - 864e5).toISOString();", "if (begun && now - Date.parse(last) < AWAY) [since, firstLook, came] = [begun, first, at];", "if (told) putAway();"]
         self.assertEqual(sorted(steps, key=self.made("hand").index), steps)
 
     def test_the_news_begin_with_what_went_wrong(self):
