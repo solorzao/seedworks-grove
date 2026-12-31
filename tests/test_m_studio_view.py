@@ -1939,6 +1939,18 @@ class TestHarmless(ViewBase):
         self.assertEqual(studio_view._worked([line(3000, "agent.started", "a"), line(2990, "agent.stopped", "a")]), [], "longer ago than it is known for every call")
         self.assertEqual(self.build()["worked"], [])
 
+    def test_the_calls_of_a_whole_night_are_gone_through_once_and_not_at_each_question_of_the_page(self):
+        """The page asks every three seconds. Those of 36 hours tell when somebody was at work, and nothing else needs more than the last six."""
+        now, calls = datetime.now(timezone.utc), (20, 19.9, 2, 1.9)
+        with open(self.events, "a", encoding="utf-8") as log:
+            for hours in calls:
+                log.write(json.dumps({"ts": studio_view._log_time(now - timedelta(hours=hours)), "type": "tool.used", "actor": "builder",
+                                      "project": "demo", "data": {"session_id": "s1", "agent_id": "a"}}) + "\n")
+        with mock.patch.object(studio_view, "_worked", wraps=studio_view._worked) as gone_through:
+            self.assertEqual([len(self.build()["worked"]) for _ in range(3)], [2, 2, 2])
+        self.assertEqual(gone_through.call_count, 1)
+        self.assertEqual(len([e for e in studio_view.sound_events() if e["type"] == "tool.used"]), 2)
+
     def test_the_activity_begins_with_the_newest_and_says_who_did_it(self):
         for n in range(studio_view.RECENT + 1):
             self.emit("note", str(n), actor="builder")

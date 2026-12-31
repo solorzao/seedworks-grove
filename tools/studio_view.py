@@ -82,7 +82,7 @@ def _log_time(moment):
 def _moment(ts):
     """The time that a line of the log has, or None."""
     try:
-        return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+        return datetime.fromisoformat(ts[:-1] + "+00:00")  # strptime takes twenty times as long, and a night has thousands of lines
     except (TypeError, ValueError):
         return None
 
@@ -190,9 +190,10 @@ def _again(what, files, read):
 
 
 def _read_all():
-    """({"events", "lost", "trace_lost"}) of both logs: the events in the order of time, and how many lines hold none.
+    """({"events", "worked", "lost", "trace_lost"}) of both logs: the events in the order of time, and how many lines hold none.
 
-    A tool call from before KNOWN_WORK tells nothing here, and there are very many. A line of the kept log that was cut
+    A tool call from before KNOWN_WORK tells nothing here, and there are very many. One from before LONGEST_WORK tells only
+    when somebody was at work, and that is found out here, once for each change of the log. A line of the kept log that was cut
     off stays in it for good. It is lost only while its whole text stands nowhere: the next kept event brings that back out
     of the second copy (factory_common.write_event).
     """
@@ -204,7 +205,9 @@ def _read_all():
             (torn if fc._event_in(line) is None else whole).append(line)
         whole += fc._lines(copy) or ()
     begun = [line.split(b"\0")[0] for line in torn]  # a power cut can leave zero bytes behind the first half
-    return {"events": [e for e in events if _sound(e)], "trace_lost": max(0, lost - len(torn)),
+    events, old = [e for e in events if _sound(e)], _ago(LONGEST_WORK)
+    return {"events": [e for e in events if e.get("type") != "tool.used" or str(e.get("ts") or old) >= old],
+            "worked": _worked(events), "trace_lost": max(0, lost - len(torn)),
             "lost": sum(1 for part in begun if not (_WHOLE_TIME.match(part) and any(line.startswith(part) for line in whole)))}
 
 
@@ -1129,4 +1132,4 @@ def build():
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
         "questions": _questions(asked, {g["slug"]: g["dir"] for g in games if not g["problem"]}),
         "wishes": [w for w in reversed(told) if w["state"] == wish.WAITS or w["taken"] >= _ago(WEEK)],
-        "agents": agents, "working": working, "worked": _worked(log["events"]), "recent": _recent(events), "news": _news(events, states, asked, told)}
+        "agents": agents, "working": working, "worked": log["worked"], "recent": _recent(events), "news": _news(events, states, asked, told)}
