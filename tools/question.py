@@ -35,11 +35,14 @@ The file for `ask` (it is taken away once the question is asked; drafts/ in the 
    "play": "",                                        "game", or "E-0001/a": a button that opens the game stands beside it
    "about": ["frog plan"], "then": "On yes: commit the plan, then build. On change: ..."}
 `words` of a field is "no", "may" or "must": whether there is room for their own words, and whether some are needed.
+An answer counts for the texts in `show` as they were when it was asked. When one has changed, no answer counts any more: `list` and
+`show` say so, and the question has to be closed and asked anew.
 
 What the person says about their game belongs on their own pages, sign by sign: docs/concept.md, design.md, direction.md and
 kill-criteria.md. A field for such words has "into": "docs/concept.md#Core loop", a page and a heading that is there. `ask` puts
 into `now` what stands under it, "" while that is only the template's comment, so the person changes their words and does not
-write them again. `write` puts the answer there: the chosen label and the words. An empty answer changes nothing.
+write them again. `write` puts the answer there: the chosen label and the words. An empty answer changes nothing. An answer that is
+not on its page yet cannot be closed.
 
 The file for `answer`: {"<field id>": {"choice": "<choice id>", "words": "<their words, unedited>"}}
 
@@ -192,6 +195,24 @@ def shown_file(game_dir, name):
         return None
 
 
+def _print_of(game_dir, name):
+    """The fingerprint of a text as the page shows it, "" when it is not there. What stands in front of a ticket is for the tools."""
+    file = shown_file(game_dir, name)
+    if file is None:
+        return ""
+    text = records.read_text(file)
+    return records.fingerprint(records.split_front_matter(text)[1].strip() if records.is_ticket_id(file.stem) else text)
+
+
+def changed(question):
+    """The names of the texts of a question that are not what they were when it was asked."""
+    try:
+        home = _home(question["project"]) if question["show"] else None
+        return [name for name in question["show"] if question["texts"].get(name) != _print_of(home, name)]
+    except (Refused, OSError):  # nobody can read them now
+        return list(question["show"])
+
+
 # ---------------------------------------------------------------- the person's own pages
 
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
@@ -226,7 +247,7 @@ def _stands(part):
 
 def _as_said(stands):
     """What _as_written made of the person's words, turned back into them."""
-    lines = [re.sub(r"\A([ \t]*)\\" + _FRAME, r"\1", line) for line in stands.splitlines(keepends=True)]
+    lines = [re.sub(r"\A(\ufeff?[ \t]*)\\" + _FRAME, r"\1", line) for line in stands.splitlines(keepends=True)]
     return "".join(lines).replace("<\\!--", "<!--")
 
 
@@ -236,14 +257,14 @@ def _as_written(words, stood):
     there = {line.strip() for line in _without_comments(stood).splitlines()}
     words = re.sub(r"<!--(?:.*?-->)?", lambda c: c.group() if c.group() != "<!--" and c.group() in stood else "<\\!--" + c.group()[4:],
                    re.sub(r"\r\n?", "\n", words).strip(), flags=re.S)
-    return "".join(line if line.strip() in there else re.sub(r"\A([ \t]*)" + _FRAME, r"\1\\", line) for line in words.splitlines(keepends=True))
+    return "".join(line if line.strip() in there else re.sub(r"\A(\ufeff?[ \t]*)" + _FRAME, r"\1\\", line) for line in words.splitlines(keepends=True))
 
 
 def _put(text, heading, words):
     """The page with the words under the heading, and every other sign as it was."""
     begins, ends = _under(text, heading)
     part, eol = text[begins:ends], "\r\n" if "\r\n" in text else "\n"
-    old, new = part.strip(), _as_written(words, _stands(part)).replace("\n", eol)
+    old, new = part.strip(), _as_written(words, part).replace("\n", eol)
     if old:
         at = part.index(old)
         part = part[:at] + new + part[at + len(old):]
@@ -282,6 +303,9 @@ def _with_now(spec, game_dir):
             raise Refused("field %r: another field goes to the same place in %s" % (f["id"], name))
         taken.append((name, begins, ends))
         f["now"] = _as_said(_stands(text[begins:ends]))
+        if f["now"] and f["words"] == "no":
+            raise Refused("field %r: the choice would take the place of what the person has written under %s, and they would not see it. "
+                          "Give them room for words: \"words\": \"may\"" % (f["id"], f["into"]))
     return spec
 
 
@@ -291,15 +315,16 @@ def read(events):
     """{id: question} out of the events of the log, in the order of time, the oldest question first.
 
     A question: id, project, state, title, text, fields, show, play, about, then, asked (its time), answers ({} while it is open),
-    answered, outcome, closed (times, "" while it is not), and seen: the fingerprint of what the person reads, which their answer
-    brings back. An event that is no question, or whose question nobody asked, is passed over. When a game is made again
-    under a name that was in use, nothing that was asked about the old one counts.
+    answered, outcome, closed (times, "" while it is not), seen: the fingerprint of what the person reads, which their answer
+    brings back, texts: {name in `show`: its fingerprint when it was asked}, and unheard: an answer that came when one of these had
+    changed. It counts for nothing, but its words are the person's and are not lost. An event that is no question, or whose question
+    nobody asked, is passed over. When a game is made again under a name that was in use, nothing that was asked about the old one counts.
     """
     found = {}
     for e in events:
         if e.get("type") == "project.created":
             found = {qid: q for qid, q in found.items() if q["project"] == "studio" or q["project"] != e.get("project")}
-        if e.get("type") not in KINDS:
+        if e.get("type") not in KINDS + ("control.blocked",):
             continue
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
         qid = data.get("question")
@@ -310,12 +335,17 @@ def read(events):
             if qid not in found and not problems_of(spec):
                 spec = _whole(spec)
                 found[qid] = dict(spec, id=qid, project=text_of(e.get("project")) or "studio", state=OPEN, asked=text_of(e.get("ts")), answers={},
+                                  texts=data["texts"] if isinstance(data.get("texts"), dict) else {}, unheard={},
                                   answered="", outcome="", closed="", seen=records.fingerprint([qid, spec]))
         elif qid not in found:
             continue
         elif e["type"] == "question.answered":
             if e.get("actor") == "human" and found[qid]["state"] == OPEN and not answer_problems(found[qid], data.get("answers")):
-                found[qid].update(state=ANSWERED, answers=_whole_answers(found[qid], data["answers"]), answered=text_of(e.get("ts")))
+                found[qid].update(state=ANSWERED, unheard={}, answers=_whole_answers(found[qid], data["answers"]),
+                                  answered=text_of(e.get("ts")))
+        elif e["type"] == "control.blocked":
+            if e.get("actor") == "human" and not answer_problems(found[qid], data.get("answers")):
+                found[qid]["unheard"] = _whole_answers(found[qid], data["answers"])
         elif found[qid]["state"] != CLOSED:
             found[qid].update(state=CLOSED, outcome=text_of(data.get("outcome")), closed=text_of(e.get("ts")))
     return found
@@ -332,8 +362,10 @@ def _known():
 
 
 def _whole_answers(question, answers):
-    """{field: {"choice", "words"}} for each field that was answered, both always there."""
-    return {f["id"]: {k: answers[f["id"]].get(k, "") for k in ("choice", "words")} for f in question["fields"] if f["id"] in answers}
+    """{field: {"choice", "words"}} for each field that was answered, both always there. A choice that comes without a word about
+    the words leaves those that stand on the page."""
+    return {f["id"]: {"choice": one.get("choice", ""), "words": one.get("words", f["now"] if one.get("choice") else "")}
+            for f in question["fields"] for one in [answers.get(f["id"])] if one is not None}
 
 
 def answer_problems(question, answers):
@@ -427,6 +459,11 @@ def ask(project, spec, game_dir=None):
         raise Refused("; ".join(wrong))
     if game_dir is None and spec.get("show"):
         raise Refused("'show' needs the game whose texts they are (--project-dir)")
+    if game_dir is not None and (spec.get("show") or any(f.get("into") for f in spec["fields"])):
+        game_dir = _home(project)  # the page shows the texts from there, and `write` writes there, also when a ticket's copy asks
+        wrong = problems_of(spec, game_dir)
+        if wrong:
+            raise Refused("; ".join(wrong))
     with _turn():
         spec, known = _with_now(_whole(spec), game_dir), _known()
         wrong = problems_of(spec)
@@ -436,11 +473,18 @@ def ask(project, spec, game_dir=None):
                      and (q["project"], q["title"], q["about"]) == (project, spec["title"], spec["about"])), None)
         if same:
             raise Refused("%s asks this already and is still open. Close it first when it is out of date" % same)
+        places = {f["into"] for f in spec["fields"] if f["into"]}
+        other = next((q for q in known.values() if q["project"] == project and places & {f["into"] for f in q["fields"]}
+                      and (q["state"] == OPEN or q["state"] == ANSWERED and _still_to_write(q))), None)
+        if other:
+            raise Refused("%s asks for the same place on their page, and %s" % (other["id"], "is still open" if other["state"] == OPEN else
+                          "its answer does not stand there yet: python tools/question.py write %s" % other["id"]))
+        texts = {name: _print_of(game_dir, name) for name in spec["show"]}
         qid = new_id("Q", project, spec["title"])
         while qid in known:
             qid = new_id("Q", project, spec["title"])
         _written(fc.emit("question.asked", spec["title"], project=project, actor="system" if role == "human" else role, control="C19",
-                         status="waiting", data=dict(spec, question=qid)))
+                         status="waiting", data=dict(spec, question=qid, texts=texts)))
         return qid
 
 
@@ -463,6 +507,12 @@ def answer(qid, answers, seen=None):
         if wrong:
             raise Refused("; ".join(wrong))
         answers = _whole_answers(question, answers)
+        if changed(question):
+            fc.emit("control.blocked", "C19 human gates (P6): the answer to %s came when a text that it shows had changed" % qid,
+                    project=question["project"], actor="human", control="C19", status="blocked", data={"question": qid, "answers": answers})
+            kept = ". What you wrote is kept for it" if any(one["words"].strip() for one in answers.values()) else ""
+            raise Refused("what you were given to read with this question has changed since you were asked, so an answer to it does not count. "
+                          "The studio will ask again" + kept)
         said = "; ".join("%s: %s" % one for one in in_words(question, answers)) or "nothing to say"
         return _written(fc.emit("question.answered", short("%s %s" % (question["title"], said)), project=question["project"], actor="human",
                                 control="C19", data={"question": qid, "answers": answers}))
@@ -477,6 +527,10 @@ def close(qid, outcome):
         if question["state"] == CLOSED:
             raise Refused("%s is closed already: %s" % (qid, question["outcome"]))
         role = fc.current_role()
+        if question["state"] == ANSWERED and role != "human":
+            raise Refused("the person has answered %s, and only the conversation closes it, when it has done what the answer says" % qid)
+        if question["state"] == ANSWERED and _still_to_write(question):
+            raise Refused("their words do not stand on their pages yet. First: python tools/question.py write %s" % qid)
         return _written(fc.emit("question.closed", outcome, project=question["project"], actor="system" if role == "human" else role, control="C19",
                                 data={"question": qid, "outcome": outcome}))
 
@@ -489,6 +543,43 @@ def _home(slug):
     if folder is None:
         raise Refused("studio.json lists no game %r, so nobody knows where its pages are" % slug)
     return fc.studio_root() / folder
+
+
+def _pages_with(question):
+    """[(the page's file, its text, its text with the answers)]. Raises Refused when one of them cannot take its answer."""
+    home, pages = _home(question["project"]), {}
+    for f in question["fields"]:
+        one = question["answers"].get(f["id"], {})
+        chosen, words = _chosen(f, one), one.get("words", "").strip()
+        first, _, rest = words.partition("\n")
+        if chosen and first == f["now"].partition("\n")[0] and first in [c["label"] for c in f["choices"]]:
+            words = rest.strip()  # what they chose the last time gives way to what they choose now
+        said = "\n\n".join(t for t in (chosen, words) if t)
+        if not f["into"] or not said:
+            continue
+        name, heading = INTO.fullmatch(f["into"]).groups()
+        if name not in pages:
+            file, text = _page(home, name)
+            pages[name] = [file, text, text]
+        text = pages[name][2]
+        try:
+            begins, ends = _under(text, heading)
+        except Refused as e:
+            raise Refused("%s: %s" % (name, e)) from None
+        pages[name][2] = _put(text, heading, said)
+        if pages[name][2] != text and _as_said(_stands(text[begins:ends])) != f["now"]:
+            raise Refused("what stands in %s under %r was changed after the question was asked, and may be newer than the answer. Nothing was "
+                          "written. Close the question and ask anew: the new one shows what stands there now. Put the words of this answer "
+                          "into its text, so that they are not lost" % (name, heading))
+    return list(pages.values())
+
+
+def _still_to_write(question):
+    """Is there an answer that `write` would put onto a page? What it refuses to write is none."""
+    try:
+        return any(before != after for _, before, after in _pages_with(question))
+    except Refused:
+        return False
 
 
 def write(qid):
@@ -504,32 +595,24 @@ def write(qid):
             raise Refused("%s is %s. Only an answer that is still to be acted on goes onto a page" % (qid, question["state"]))
         if not any(f["into"] for f in question["fields"]):
             raise Refused("no field of %s goes onto one of the person's pages" % qid)
-        home, pages = _home(question["project"]), {}
-        for f in question["fields"]:
-            one = question["answers"].get(f["id"], {})
-            said = "\n\n".join(t for t in (_chosen(f, one), one.get("words", "")) if t.strip())
-            if not f["into"] or not said:
-                continue
-            name, heading = INTO.fullmatch(f["into"]).groups()
-            if name not in pages:
-                file, text = _page(home, name)
-                pages[name] = [file, text, text]
-            text = pages[name][2]
-            try:
-                begins, ends = _under(text, heading)
-            except Refused as e:
-                raise Refused("%s: %s" % (name, e)) from None
-            pages[name][2] = _put(text, heading, said)
-            if pages[name][2] != text and _as_said(_stands(text[begins:ends])) != f["now"]:
-                raise Refused("what stands in %s under %r was changed after the question was asked, and may be newer than the answer. Nothing was "
-                              "written. Close the question and ask anew: the new one shows what stands there now" % (name, heading))
-        for file, before, after in pages.values():
+        pages = _pages_with(question)
+        for file, before, after in pages:
             if after != before:
                 records.write_atomic(file, after.encode("utf-8"), own_temp=True)
-        return [(file, after != before) for file, before, after in pages.values()]
+        return [(file, after != before) for file, before, after in pages]
 
 
 # ---------------------------------------------------------------- the command
+
+def _said(question, answers):
+    out = []
+    for f in question["fields"]:
+        one = answers.get(f["id"], {})
+        out.append("- %s (%s): %s" % (f["label"], f["id"], "choice=%s" % one["choice"] if one.get("choice") else "no choice" if f["choices"] else ""))
+        if one.get("words", "").strip():
+            out += ["    in their own words:"] + ["    | " + line for line in one["words"].splitlines()]
+    return out
+
 
 def tell(question):
     """A question as the conversation reads it, with everything that it needs to act on the answer."""
@@ -537,12 +620,14 @@ def tell(question):
     if question["state"] == OPEN:
         lines += [question["text"]] if question["text"] else []
         lines += ["- %s%s" % (f["label"], " [%s]" % " | ".join(c["label"] for c in f["choices"]) if f["choices"] else "") for f in question["fields"]]
+        other = changed(question)
+        if other:
+            lines.append("No answer to it counts any more, for this has changed since it was asked: %s. Close it, then ask anew." % ", ".join(other))
     else:
-        for f in question["fields"]:
-            one = question["answers"].get(f["id"], {})
-            lines.append("- %s (%s): %s" % (f["label"], f["id"], "choice=%s" % one["choice"] if one.get("choice") else "no choice" if f["choices"] else ""))
-            if one.get("words", "").strip():
-                lines += ["    in their own words:"] + ["    | " + line for line in one["words"].splitlines()]
+        lines += _said(question, question["answers"])
+    if question["unheard"]:
+        lines += ["What they sent when its texts had changed already. It is no answer; let the new question take up their words:"]
+        lines += _said(question, question["unheard"])
     if question["state"] == ANSWERED:
         if any(f["into"] for f in question["fields"]):
             lines.append("First, their words onto their own pages: python tools/question.py write %s" % question["id"])
@@ -611,7 +696,9 @@ def main(argv=None):
         else:
             only = _project(args.project_dir) if args.project_dir else None
             some = [q for q in everything().values() if (args.all or q["state"] != CLOSED) and only in (None, q["project"])]
-            print("\n".join("%s  %-8s  %s  %s" % (q["id"], q["state"], q["project"], q["title"]) for q in some) or "No question is open.")
+            old = "  (what it shows has changed: close it, then ask anew)"
+            print("\n".join("%s  %-8s  %s  %s%s" % (q["id"], q["state"], q["project"], q["title"], old if q["state"] == OPEN and changed(q) else "")
+                            for q in some) or "No question is open.")
     except (Refused, OSError) as e:
         print("STOP %s" % e, file=sys.stderr)
         return 1
