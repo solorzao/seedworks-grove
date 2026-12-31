@@ -1127,7 +1127,8 @@ def all_allowed(place, copy, own, main, otherwise):
     wrong, since = ([], {}) if any(odd.values()) else not_allowed(place, copy, own, main, saved)
     odd.update({one: "it brings %s back, and since then something else was saved in the place of that" % save[:7]
                 for one, save in _brought_back(own, saved).items()})
-    landed = {event.get("ticket") for event in kept_events(place) if event.get("type") == "ticket.landed"}
+    last = {event.get("ticket"): event["type"] for event in kept_events(place) if event.get("type") in ("ticket.copied", "ticket.landed")}
+    landed = {tid for tid, kind in last.items() if kind == "ticket.landed"}  # one with a copy since then is at work once more
     unknown = any(change.path not in since for _, change, _ in wrong)
     carried = [commit for path, commit in since.items() if unknown and _kind(place, path) != "the builder's"]  # git took it into a file from another one
     for commit in own:
@@ -1474,6 +1475,7 @@ def _handed_over(place, tid, after, head):
     if stage not in MAY_LAND:
         raise Stop("%s: that one is in stage %s, and not in review or qa. %s" % (
             otherwise, stage, "It is in the game, so this will do:  " + command(place, "create", tid) if stage == "done" else
+            "When %s makes sense without it, this will do:  %s" % (tid, command(place, "create", tid)) if stage == "blocked" else
             "Wait until its code is saved and handed over."))
     first = commit_of(settled_copy(place, after, otherwise).folder, "HEAD")
     if merged_or_stop(place, first, head, otherwise)[1]:
