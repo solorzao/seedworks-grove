@@ -423,7 +423,8 @@ def _of_game(view, asked, slug, title, state, folder):
             how += " Their last answer was no yes: python tools/question.py show %s." % told["id"] if told else ""
             shown = sketch.of(folder) if folder else None
             if shown:
-                how += " The tech-lead agent goes by their sketch, %s, and by what they have said about it (python tools/wish.py list --all)." % (
+                how += (" What they have said about the sketch since then (python tools/wish.py list --all) belongs into it first. The sketch is %s." if written else
+                        " It goes by the sketch, %s, and by what they have said about it (python tools/wish.py list --all).") % (
                     fc.typed(shown["copy"], fc.TOOLS_DIR.parent).replace("%", "%%"))
                 if written and (tried or shown["done"]) > max((asked_at.get(t["id"], "") for t in tickets["list"]), default=""):
                     how += " This sketch is newer than the plan: unless that was done since, the plan is changed by it first."
