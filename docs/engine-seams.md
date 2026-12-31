@@ -237,8 +237,9 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 
 ## A scene in three dimensions, with pictures behind it and words above it
 
-- A 2D node draws above the 3D scene of the same window without a `CanvasLayer`, and a `Node2D` needs no size for that. A `Control` that
-  is made in code and only given anchors in a `CanvasLayer` had the size 0 in a trial: it drew nothing, and there was no error.
+- A 2D node draws above the 3D scene of the same window without a `CanvasLayer`, and a `Node2D` needs no size for that. A `Control`
+  that calls `SetAnchorsPreset(FullRect)` in its own `_Ready` keeps the size 0, and there is no error (measured in 4.8). With
+  `SetAnchorsAndOffsetsPreset` there, or with the anchors given from outside, before or after `AddChild`, it is as large as the window.
 - Pictures behind the scene: a `CanvasLayer` with a number below 0 and an `Environment` with `BGMode.Canvas`. Godot draws the scene after the
   first layer whose number is at least `BackgroundCanvasMaxLayer`. So that has to be the number of the layer with the pictures itself. With
   the layer at -10 and the limit at -5 the words of layer 0 were still drawn before the scene, and lay behind it (seen in a picture).
