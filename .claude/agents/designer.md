@@ -32,7 +32,8 @@ Read first what the person has written: `docs/concept.md`, `docs/design.md`, `do
 
 ### What each picture is
 - A picture of the running game, as if somebody had pressed the shutter in its most typical second: the thing one does again and again is just happening, and one sees at a glance what one steers, what one wants and what is in the way. Not a title page, not a poster, no frame, no explanation.
-- What the player has to read stands in it as it will in the game, and nothing else: a few words or numbers, large.
+- What the player has to read stands in it in the words of the game, and nothing else: a few words or numbers, large.
+- Nothing in it looks as if one could stand on it, take it or hit it, unless the game has it.
 - The same moment with the same things in all three, and seen from the same side: whether one looks from above or from the side is part of how the game is played, and the plan is written for all three. They differ in how it looks: colours, light, shapes, mood. So much that one tells them apart from across the room, and each one is a look that somebody might love. One of the three stays close to the person's own words, one is what you would do, and one is what they did not think of.
 - Each has a name of two or three everyday words ("Paper cut-outs", "Warm evening").
 
@@ -50,7 +51,7 @@ The program draws everything itself: plain and rounded shapes, curves, gradients
 
 ### The files
 `<game>/docs/drafts/a.svg`, `b.svg` and `c.svg`, or the names that you are given: a second set is `d.svg`, `e.svg`, `f.svg`. Never write over one that the person has seen.
-SVG, `viewBox="0 0 960 540"` with `width="960" height="540"`. Only what stands in the file: no scripts, no links, no pictures from elsewhere, no `foreignObject`, no DOCTYPE, letters in `system-ui, sans-serif`. At most 40 KB each. Put what belongs together into a group with an id that says what it is (`<g id="frog">`), for the builder takes the shapes and colours from it. A shadow is a shape of its own, blurred or half clear: of the filters Godot knows only `feGaussianBlur`.
+SVG, `viewBox="0 0 960 540"` with `width="960" height="540"`. Only what stands in the file: no scripts, no links, no pictures from elsewhere, no `foreignObject`, no DOCTYPE, letters in `system-ui, sans-serif`. At most 40 KB each. Whoever builds the game cuts its parts out of this file, so draw it in parts: each kind of thing once, around its own 0,0, in a group with an id that says what it is (`<g id="frog">`), and put into its place by the `transform` of a group around it; `<use>` for a second one. What moves by itself is a group of its own in there: wings, eyes, ripples, a wheel, the shadow. A thing that is longer in one place than in another has a straight, even middle. What the player steers stands a second time beyond the right edge (x over 1000), where nobody sees it, in its other pose: in the jump when it sits in the picture. A shadow is a shape of its own, blurred or half clear: of the filters Godot knows only `feGaussianBlur`.
 
 Look at what you have drawn before you hand it over: `python tools/drafts.py show <game> a b c` lets Godot draw them beside each other, says where that picture lies and what is wrong with a file. Open the picture with Read and mend what is wrong: what overlaps, floats, is cut off, or looks like a diagram and not like a game. Words are missing in what Godot draws, and the person sees them: work out from the numbers in the file that each has room and stands clear of everything else. One such round is enough, two at most.
 

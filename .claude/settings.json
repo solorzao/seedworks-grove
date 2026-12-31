@@ -143,6 +143,7 @@
     ],
     "allow": [
       "Bash(python tools/checks.py *)",
+      "Bash(python tools/drafts.py *)",
       "Bash(python tools/experiment.py *)",
       "Bash(python tools/game_map.py *)",
       "Bash(python tools/godot_names.py *)",
@@ -168,6 +169,7 @@
       "Bash(git add *)",
       "Bash(git commit *)",
       "PowerShell(python tools/checks.py *)",
+      "PowerShell(python tools/drafts.py *)",
       "PowerShell(python tools/experiment.py *)",
       "PowerShell(python tools/game_map.py *)",
       "PowerShell(python tools/godot_names.py *)",
