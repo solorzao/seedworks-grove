@@ -21,6 +21,7 @@ background that ends as soon as there is something new to do.
   here       the person has just written into this conversation themselves (hooks/session_facts.py). This counts after the end
              of the run as well: until they write there, nobody is there who could decide anything
   before     the conversations that ran the studio earlier, and into which the person has not written since
+  later      the fingerprints of messages that Claude Code sends by itself at a set time (hooks/keep_going.py): they look typed
   why        what it asks, or why it failed or ended
   helpers    how many agents and programs it had left at work when it rested last (hooks/keep_going.py)
   left       what it could have gone on with when it rested last (the keys of whats_next.py)
@@ -99,22 +100,41 @@ def note(only=None, **changes):
     return _change(lambda run: None if only is not None and run.get("session") != only else dict(run, **changes))
 
 
-def _before(run):
-    return [s for s in run["before"] if isinstance(s, str)] if isinstance(run.get("before"), list) else []
+def _print(message):
+    return records.fingerprint(message.split())
+
+
+def comes_later(who, messages):
+    """Claude Code will send these into the conversation `who` by itself (/loop, set before the run began). Raises OSError."""
+    new = [_print(m) for m in messages if isinstance(m, str)]
+    if set(new) - set(_names(read(), "later")):
+        _change(lambda run: dict(run, later=list(dict.fromkeys(_names(run, "later") + new))[-50:]) if run.get("session") == who else None)
+
+
+def came_by_itself(message):
+    """Such a message looks as if the person had typed it."""
+    return _print(message) in _names(read(), "later")
+
+
+def _names(run, key):
+    return [s for s in run[key] if isinstance(s, str)] if isinstance(run.get(key), list) else []
 
 
 def prompted(who, typed):
     """A message has come into the conversation `who`. typed: the person wrote it themselves. Raises OSError."""
     run = read()
-    if not run and typed and who:  # one that nobody can read holds every conversation (alone), until the person is there
+    # A damaged one holds every conversation (alone), until the person is there. One that only cannot be opened just now is none
+    if not run and typed and who and not isinstance(records.read_json(run_file())[2], OSError):
         run_file().unlink(missing_ok=True)
 
     def how(run):
+        if not run:
+            return None
         if who and run.get("session") == who:
             on = {} if run.get("state") == ENDED else {"state": WORKING, "at": fc._now(), "nudged": 0, "why": ""}
             return dict(run, here=typed, **on)
-        return dict(run, before=[s for s in _before(run) if s != who])
-    if who and run and (run["session"] == who or typed and who in _before(run)):
+        return dict(run, before=[s for s in _names(run, "before") if s != who])
+    if who and run and (run["session"] == who or typed and who in _names(run, "before")):
         _change(how)
 
 
@@ -133,7 +153,7 @@ def alone(who=None):
         return False
     if not run:
         return os.path.lexists(run_file())  # it is there, and nobody can tell whose run it is
-    return who in _before(run) or run["session"] == who and run.get("here") is not True
+    return who in _names(run, "before") or run["session"] == who and run.get("here") is not True
 
 
 def heard(run=None):
@@ -208,12 +228,12 @@ def begin():
         if run and not mine(run) and run.get("state") != ENDED and age(heard(run)) < (SIGN if run.get("state") == RESTING else SILENT):
             busy.append(heard(run))
             return None
-        now, before = fc._now(), _before(run)
+        now, before = fc._now(), _names(run, "before")
         if run and run["session"] != who and run.get("here") is not True:
             before.append(run["session"])
         again = mine(run)  # typed once more: its bell goes on waiting
         return {"session": who, "since": run["since"] if again and run.get("since") else now, "at": now, "state": WORKING, "here": False,
-                "before": [s for s in dict.fromkeys(before) if s != who][-20:], "why": "", "helpers": 0, "left": [],
+                "before": [s for s in dict.fromkeys(before) if s != who][-20:], "later": _names(run, "later"), "why": "", "helpers": 0, "left": [],
                 "bell": run.get("bell") or {} if again else {}, "rung": {}, "nudged": 0}
     try:
         _change(how)  # looked at and written in one: of two that begin at once, one hears of the other
