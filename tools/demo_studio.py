@@ -277,8 +277,8 @@ def _run(kind, now):
     at = lambda **ago: (now - datetime.timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")  # noqa: E731
     state = {"held": "resting", "silent": "working"}.get(kind, kind)
     why = {"asking": "May I run this command: git status", "failed": "The usage limit is reached. It is lifted at 6 pm."}.get(kind, "")
-    running.note(session="demo", since=at(hours=5), at=at(hours=2) if kind == "silent" else at(), state=state, here=False, why=why, helpers=0,
-                 left=[], bell={"at": at(), "pid": 0} if state == "resting" else {}, rung={}, nudged=0)
+    running.note(session="demo", since=at(hours=5), at=at(hours=2) if kind == "silent" else at(), state=state, here=False, why=why,
+                 asked=[{"agent": "", "why": why}], helpers=0, left=[], bell={"at": at(), "pid": 0} if state == "resting" else {}, rung={}, nudged=0)
     if kind == "held":
         running.pause()
 
