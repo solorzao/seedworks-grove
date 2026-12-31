@@ -206,8 +206,12 @@ class RunTests(Case):
         self.assertEqual((running.status()["paused"], bool(since)), (since, True))
         self.into(RUN)
         self.assertIn("BLOCKED [C19]", self.tool(running.main, "go-on")[2])
-        running.go_on()
-        running.go_on()
+        self.assertTrue(running.go_on() and running.pause(), "a program that takes the functions out of the tool is refused too")
+        self.assertEqual(running.status()["paused"], since)
+        self.into(OTHER)
+        with mock.patch.dict(os.environ, STUDIO_ROLE="builder"):
+            self.assertTrue(running.go_on())
+        self.assertEqual((running.go_on(), running.go_on()), (None, None))
         self.assertEqual(running.status()["paused"], "")
 
 

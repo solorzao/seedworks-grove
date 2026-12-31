@@ -204,12 +204,20 @@ def paused():
 
 
 def pause():
+    """Nothing new begins until they let it go on. Returns why not, or None."""
+    refused = fc.not_the_person("To hold the studio")
+    if refused:
+        return refused
     home().mkdir(parents=True, exist_ok=True)
     if not paused():
         records.write_atomic(home() / "paused", fc._now().encode("ascii"), own_temp=True)
 
 
 def go_on():
+    """Returns why not, or None."""
+    refused = fc.not_the_person("To let the studio go on")
+    if refused:
+        return refused
     records._past_a_meeting(lambda: (home() / "paused").unlink(missing_ok=True))  # Windows refuses it while the page reads it
 
 
@@ -274,11 +282,10 @@ def main(argv=None):
         print("This conversation runs the studio now. What there is to do: python tools/whats_next.py" if args.cmd == "begin"
               else "The studio does not work by itself any more.")
     elif args.cmd in ("pause", "go-on"):
-        refused = fc.not_the_person("To hold the studio" if args.cmd == "pause" else "To let the studio go on")
+        refused = pause() if args.cmd == "pause" else go_on()
         if refused:
             print("BLOCKED [C19] %s" % refused, file=sys.stderr)
             return 1
-        (pause if args.cmd == "pause" else go_on)()
         print("The studio begins nothing new until you let it go on." if args.cmd == "pause" else "The studio goes on.")
     else:
         run = read()

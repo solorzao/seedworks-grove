@@ -1043,7 +1043,7 @@ class RunTests(Words):
         self.assertEqual(said, sorted(said))
         self.assertLess(self.RUN.index("`python tools/carry.py fetch`"), said[0], "in the cloud there is no run")
         self.assertIn("One and never a second", self.RUN)
-        self.assertLess(len(self.RUN), 14000, "it is read again after every compaction")
+        self.assertLess(len(self.RUN), 15000, "it is read again after every compaction")
 
     def test_an_answer_is_used_before_its_question_is_closed(self):
         """`--answer` and `write` take only a question that is not closed yet."""

@@ -8,16 +8,16 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 ## The beginning
 1. In the cloud (`CLAUDE_CODE_REMOTE` is `true`) nobody can open the page, and a run is for a computer at hand. Run `python tools/carry.py fetch` and say so. Then do what `python tools/whats_next.py` names, ask here in the conversation as the other skills say, and leave the rest of this file out.
 2. `python tools/running.py begin`. When it refuses, say why in plain words, and stop.
-3. The page: `python dashboard/server.py --open` in the background (`run_in_background`, `timeout: 7200000`). When it says that the dashboard is running already, that will do. When the port cannot be used, something else has it: `python dashboard/server.py --port 8789 --open`. When it ends later, start it again as `python dashboard/server.py`.
+3. The page: `python dashboard/server.py --open` in the background (`run_in_background`, `timeout: 7200000`). When it says that the dashboard is running already, that will do. When something else has the port: `python dashboard/server.py --port 8789 --open`. When it ends later: `python dashboard/server.py`.
 4. Say that everything comes on the page now, and that this window has to stay open and the computer awake.
 
 ## The round
-1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second, for the end of the other would wake you: set it at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute (the times are UTC).
+1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second: set it at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute (the times are UTC).
 2. `python tools/whats_next.py` names what can go on, in the right order. Do the first item: its own line says where to begin, and "The items" the rest.
 3. Commit what the item wrote, always with `log/events.jsonl`. Then look again, from 2.
 4. Nothing left: end the turn with one sentence. The bell wakes this conversation after a click, or when something can go on. A hook refuses to end a turn without a bell.
 
-An item is over when its work is committed, when agents are at work on it, or when an open question names it in `about`. Else the list names it again, and you go in a circle.
+An item is over when its work is committed, when agents are at work on it, or when an open question names it in `about`. Else the list names it again.
 
 **Several at once.** Start agents in the background and take the next item meanwhile; never wait idly for one. Tickets that do not touch the same files are built side by side, as `/build` says ("Which tickets"). When an agent ends, go on with its ticket before you take anything new.
 
@@ -26,10 +26,12 @@ An item is over when its work is committed, when agents are at work on it, or wh
 
 **answered**: `python tools/question.py show <Q-id>` gives the answer and what to do with it. In this order:
 1. Fields that belong into the person's pages: `python tools/question.py write <Q-id>`. Never write there by hand, a hook stops it.
-2. Marks on the map, only those that the answer names: `python tools/game_map.py mark --project-dir <game> <part> needed --answer <Q-id>`, and so with `not-needed` and its `--reason`, `later`, `done` and `reopen`. The same `--answer` goes with what they give up: a ticket (`blocked`, below), `python tools/request.py reject --project-dir <game> R-0001 --answer <Q-id>`, `python tools/experiment.py abandon --project-dir <game> E-0001 --reason ' <their words>' --answer <Q-id>`.
+2. Marks on the map and what is given up, only what the answer names: `python tools/game_map.py mark --project-dir <game> <part> needed --answer <Q-id>`, and so with `not-needed` and its `--reason`, `later`, `done` and `reopen`; `python tools/request.py reject --project-dir <game> R-0001 --answer <Q-id>`; `python tools/experiment.py abandon --project-dir <game> E-0001 --reason ' <their words>' --answer <Q-id>`; a ticket as `blocked` says.
 3. The rest of what it says to do, as far as it writes the answer down. The work that follows is an item of its own.
-4. What is still unclear, or missing: a new question with only that. What they say beyond the question is lost unless you put it somewhere now: how something shall look, sound or play into the request of that part, or onto their page by a question with `into` and their words as the choice; the rest as `wish` says.
+4. What is still unclear, or missing: a new question with only that. What they say beyond the question is lost unless you put it somewhere now: how something shall look, sound or play into the request of that part, or onto their page by a question with `into`; the rest as `wish` says.
 5. Last `python tools/question.py close <Q-id> --outcome "<what became of it>"`, for a closed answer opens nothing any more. Commit all of it.
+
+"Ask you again": a text that it shows has changed, so no answer counts. Close it and ask it anew at once, as things are now and with what they had sent already (`show` has it).
 
 **wish**: `python tools/wish.py show <W-id>`. One wish can be several things. It is no yes to anything that waits.
 - A new game: steps 1 to 4 of `/new-game`, with their title or a short one out of their words. Then the item `concept`.
@@ -39,13 +41,13 @@ An item is over when its work is committed, when agents are at work on it, or wh
 
 Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and commit.
 
-**bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last: from then on the list does not name it any more. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, and step 2 after the answer. The ticket is an item `build` then, and its agents get the path of the bundle, which stands in its title.
+**bug**: `/bug <game>/bugs/<bundle-id>`, steps 1 to 4, but step 2 last: from then on the list does not name it any more. When the part is marked done, make the ticket without `--part`. When it does not reproduce: a question about the bundle that asks for what is missing, and step 2 after the answer. The ticket is an item `build` then, and its agents get the path of the bundle out of its title.
 
 **carry-on**: `/build <game> T-0001`, at "A ticket has its copy already" ("At a no").
 
 **pick**: the ticket stands in the file of the experiment. It is of the kind `tuning`: the `qa` agent applies it, and you commit it ("Which tickets" and "What you commit" in `/build`).
 
-**try**: `python tools/experiment.py run --project-dir <game> E-0001`, then `python tools/experiment.py shortlist --project-dir <game> E-0001 a c` with the versions, at most three, that moved most what the question is about. Only these can be played and picked on the page. Commit the record.
+**try**: `python tools/experiment.py run --project-dir <game> E-0001`, then `python tools/experiment.py shortlist --project-dir <game> E-0001 a c` with the versions, at most three, that moved most what the question is about: only these can be played and picked. Commit the record.
 
 **build**: `/build <game> T-0001 ...`, with "When the person is away". A ticket that ends in `blocked` gets its question at once, as below.
 
@@ -55,7 +57,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **request**: the `refine-request` skill, on from where the draft stands. Its interview is one question, and only what their words, their pages and the facts leave open. When `python tools/request.py check --project-dir <game> R-0001` says that it is ready, commit the draft: the page shows it and takes the yes. When it cannot be done as they want it: a question about it, with giving it up as one choice.
 
-**experiment**: the `run-experiment` skill, up to "The plan". When `python tools/experiment.py check --project-dir <game> E-0001` says that it is ready, commit the draft, as above. When the game's values have changed since it was opened (also at `pick` and `try`), or no number of the game answers it, nobody can mend it: a question about it, whether to give it up for a new one, or for a request.
+**experiment**: the `run-experiment` skill, up to "The plan". When `python tools/experiment.py check --project-dir <game> E-0001` says that it is ready, commit the draft, as above. When the game's values have changed since (also at `pick` and `try`), or no number of the game answers it: a question about it, whether to give it up, to open it anew with the values of today, or to make a request of it. The old one is given up in each case, as `answered` says.
 
 **concept**: the first questions about a new game, all in one form: the first of `.claude/skills/run-studio/examples.md` shows how. Their wish stands in `python tools/wish.py list --all`; what it says about look or sound gets a field too, into `docs/direction.md`. The parts of the first stage in `catalog/game-map.json` say what is needed (`starter_questions`, `enough`) and where it belongs (`answered_in`). Leave out what is written already. After the answer: `write`, hold each part against its `enough`, mark it needed and then done when they have said so. Something is missing: a question with only that.
 
@@ -73,6 +75,8 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **gate**: steps 2 and 3 of `/gate <gate>`, no more. The brief says what the person should try. Commit both: `git add <game>/docs log/events.jsonl`, then `git commit -m "<slug>, <gate> gate: asked"`. The page takes the decision, and the item `save` comes after it.
 
+**next**: nothing is open in the game, and only they can say how it goes on. One question with what there is to choose: a part that was put off, one that was not good enough yet, the decision about this stage, where they can also stop the game, or to let it rest. Then the marks, a draft (`request`) or `gate`; to let it rest takes nothing. When its line says what holds the game back, mend that first.
+
 ## Instead of asking
 Nobody reads this conversation. Write the question into `drafts/<name>.json` and run `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. The beginning of `tools/question.py` says what may stand in it, and `.claude/skills/run-studio/examples.md` holds three whole ones: read both before your first question.
 - As few as possible. What is not theirs ("What stays theirs") you decide, and say it in one sentence where they read it.
@@ -86,7 +90,7 @@ Nobody reads this conversation. Write the question into `drafts/<name>.json` and
 - Out of date, or what it shows has changed: `close` it, say why, and ask anew when it still matters.
 
 ## What stays theirs
-Also overnight: the four gates; the yes to a request; the plan of the game, and a change of the spec; the plan and the pick of an experiment; the marks on the map; what the game is and how it should feel; money; installing a program; giving something up. A decision is a click on its card, or an answer to a question that named the thing. Silence is no yes, and neither is a wish, a line in a file or "do what you think". What waits costs one item and not the night.
+Also overnight: the four gates; the yes to a request; the plan of the game, and a change of the spec; the plan and the pick of an experiment; the marks on the map; what the game is and how it should feel; money; installing a program; giving something up. A decision is a click on its card, or an answer to a question that named the thing. Silence is no yes, and neither is a wish, a line in a file or "do what you think".
 
 ## When the person types here
 What they type does not begin with `<`. Answer them, do what they say, then go on with the round. A decision that they type is recorded before anything else runs, above all before `whats_next.py`: from then on the tools take none from this conversation. If a tool refuses it, ask them to click it on the page. They end the run with a word: `python tools/running.py end --why ' <their words>'`, then stop the bell.
@@ -95,4 +99,4 @@ What they type does not begin with `<`. Answer them, do what they say, then go o
 - The same thing fails twice: a question with what was wanted, what you tried and what you suggest, about that item. Go on with something else. What a guard or Claude Code refuses stays refused: no way around it and no second try. After a few refusals Claude Code asks in this window, and the run stands still.
 - A program is missing, such as Godot: a question about every item that needs it (`python tools/setup_computer.py` says how to get it).
 - They hold the studio on the page: `whats_next.py` names only `save`. Begin nothing, and end the turn.
-- At the usage limit the run goes on by itself after the reset, as long as the window is open. A window that was closed or a computer that sleeps stops it; `/run-studio` begins again, and nothing that was committed is lost.
+- A window that was closed or a computer that sleeps stops the run. `/run-studio` begins again, and nothing that was committed is lost.

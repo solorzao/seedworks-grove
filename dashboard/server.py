@@ -598,8 +598,8 @@ class Handler(BaseHTTPRequestHandler):
         do = body.get("do")
         if do not in ("pause", "go-on"):
             return 400, {"error": "invalid do"}
-        (running.pause if do == "pause" else running.go_on)()
-        return 200, {"ok": True, "paused": running.paused()}
+        refused = running.pause() if do == "pause" else running.go_on()
+        return (409, {"ok": False, "reason": refused}) if refused else (200, {"ok": True, "paused": running.paused()})
 
     def _play(self, body):
         project, variant = body.get("project"), body.get("variant", "")
