@@ -478,6 +478,20 @@ class TicketTests(NextBase):
         self.experiment("E-0001", "decided", shortlist=["a"], decision={"choice": "none", "reason": "r"}, request_ref=rid)
         self.assertIn(item, self.now())
 
+    def test_a_wish_that_waits_for_what_another_request_builds_now_waits_for_that(self):
+        """It came back at once, for a ticket that was put aside when its request was replaced. What replaced it was not built yet."""
+        self.slice()
+        old, new, waits = self.approved(), self.new(), self.new()
+        self.put(waits, dict(self.read(waits), waits_for=["T-0001"]))
+        self.assertNotIn("request demo " + waits, self.now())
+        self.fill(new, supersedes=old)
+        self.assertEqual(self.cli("approve", "--project-dir", str(self.game), new)[0], 0)
+        listed = lambda: next(r for r in self.view()["game"]["demo"]["requests"]["list"] if r["id"] == waits)
+        self.assertEqual((listed()["waits_for"], listed()["waited_for"]), (["T-0003"], ["T-0001"]))
+        self.assertNotIn("request demo " + waits, self.now())
+        self.ticket("T-0003", "done", request=new)
+        self.assertIn("request demo " + waits, self.now())
+
     def test_a_wish_that_waits_for_something_put_off_is_named_when_nothing_else_is(self):
         """The game had nothing open then, as the list said, and the wish was forgotten."""
         self.slice()
