@@ -22,6 +22,7 @@ import keep_going  # noqa: E402
 import map_schema
 import question
 import running
+import studio_view
 import ticket
 import whats_next
 
@@ -194,10 +195,19 @@ class RunTests(Case):
         running.note(rung={"times": running.MOST_RINGS})
         self.assertTrue(running.status()["stuck"])
 
-    def test_a_question_in_the_window_is_over_with_the_next_command(self):
-        self.begin()
-        running.note(state=running.ASKING, at=at(-5), why="Push the work")
-        self.assertEqual([running.status()[k] for k in ("state", "why")], ["working", ""])
+    def test_a_question_in_the_window_is_over_when_the_one_that_it_was_asked_for_goes_on(self):
+        """The next command of any agent took it off the page, and the run stood still in a window that nobody looked into."""
+        for asks, others in (("", ("a1", "a2")), ("a1", ("", "a2"))):
+            self.begin()
+            running.note(state=running.RESTING)
+            self.keep("PermissionRequest", tool_name="Bash", tool_input={"command": "git push"}, **{"agent_id": asks} if asks else {})
+            self.keep("Notification", notification_type="permission_prompt")
+            for agent in (*others, asks):
+                self.assertEqual([running.status()[k] for k in ("state", "why")], ["asking", "git push"])
+                fc.note_guards(RUN)
+                self.hook("emit_event.py", {"hook_event_name": "PostToolUse", "session_id": RUN, "tool_name": "Bash", "tool_input": {},
+                                            "cwd": str(self.root), **({"agent_id": agent, "agent_type": "builder"} if agent else {})})
+            self.assertEqual([running.read()[k] for k in ("state", "why")], ["resting", ""])
 
     def test_a_clock_that_was_set_back_makes_nothing_last_for_hours(self):
         self.begin()
@@ -564,6 +574,30 @@ class KeepGoingTests(Case):
             self.assertIsNone(self.keep("PreToolUse", OTHER, tool_name="AskUserQuestion"))
             self.assertEqual(self.file.read_bytes() if self.file.exists() else None, run)
         self.assertIsNone(self.keep("Stop"))  # it has ended
+        self.assertEqual(running.status()["state"], "ended")
+
+    def test_what_came_after_its_last_look_is_not_left_behind(self):
+        """A click in the last minute of a turn counted as left on purpose, and woke nobody for an hour while an agent was at work."""
+        def item(key):
+            return {"key": key, "kind": key.split(" ")[0], "project": "demo", "ids": key.split(" ")[2:]}
+        self.begin()
+        running.note(seen=["save", "build demo T-0001 T-0002"])
+        call = {"background_tasks": [BELL, {"id": "a1", "type": "subagent", "status": "running", "description": "Build"}]}
+        with mock.patch.object(whats_next, "items", return_value={"now": list(map(item, ("save", "answered demo Q-1a2b3c", "build demo T-0002")))}), \
+                mock.patch.object(studio_view, "build", return_value={}):
+            self.assertIsNone(keep_going.stop(running, fc._now(), call, RUN))
+        self.assertEqual(running.read()["left"], ["build demo T-0002"])
+
+    def test_a_run_that_the_person_ends_meanwhile_stays_ended(self):
+        """They end it in a terminal while the hook works out its list. It would count as resting again."""
+        self.begin()
+
+        def ended(_):
+            with mock.patch.dict(os.environ, {"CLAUDECODE": "", "CLAUDE_CODE_SESSION_ID": ""}):
+                self.assertIsNone(running.end())
+            return []
+        with mock.patch.object(keep_going, "left", side_effect=ended):
+            keep_going.stop(running, fc._now(), {"background_tasks": [BELL]}, RUN)
         self.assertEqual(running.status()["state"], "ended")
 
     def test_an_agent_of_the_run_ends_as_ever(self):

@@ -43,12 +43,14 @@ def runs(task, words):
     return all(word in str(task.get("command")) for word in words)
 
 
-def left():
-    """The keys of what could go on now. The bell rings for everything when nobody can say."""
+def left(seen=None):
+    """The keys of what could go on now, and what it was shown (`seen`), so it knows of it. The bell rings for everything when nobody can say."""
     try:
         import studio_view
         import whats_next
-        return [item["key"] for item in whats_next.items(studio_view.build())["now"]]
+        found = whats_next.items(studio_view.build())["now"]
+        new = whats_next.new_among(found, seen) if isinstance(seen, list) else []
+        return [item["key"] for item in found if item not in new]
     except Exception:
         return []
 
@@ -60,7 +62,7 @@ def stop(running, now, call, who):
     tasks = [t for t in tasks if isinstance(t, dict) and t.get("status") == "running"] if isinstance(tasks, list) else []
     if any(runs(task, BELL) for task in tasks):
         helpers = sum(not any(runs(task, words) for words in NO_WORK) for task in tasks)
-        running.note(only=who, state=running.RESTING, at=now, helpers=helpers, left=left(), nudged=0, here=False, why="", failing="")
+        running.note(only=who, state=running.RESTING, at=now, helpers=helpers, left=left(running.read().get("seen")), nudged=0, here=False, why="", failing="")
         return None
     nudged = running.read().get("nudged")
     nudged = nudged if isinstance(nudged, int) else MOST
@@ -107,9 +109,11 @@ def main():
     if event == "PermissionRequest":  # also one of its agents
         given = call.get("tool_input") if isinstance(call.get("tool_input"), dict) else {}
         what = next(filter(None, (text(given.get(key)) for key in ("description", "command", "url", "file_path"))), "")
-        running.note(only=who, why=what or text(call.get("tool_name")))
+        running.note(only=who, why=what or text(call.get("tool_name")), asks=str(call.get("agent_id") or ""))
     elif event == "Notification" and call.get("notification_type") == "permission_prompt":
-        running.note(only=who, state=running.ASKING, at=now)
+        was = running.read()
+        was = was.get("was") if was.get("state") == running.ASKING else was.get("state")
+        running.note(only=who, state=running.ASKING, at=now, was=was)
     elif call.get("agent_id"):
         return None
     elif event == "Stop":

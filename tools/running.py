@@ -24,7 +24,9 @@ background that ends as soon as there is something new to do.
   later      the fingerprints of messages that Claude Code sends by itself at a set time (hooks/keep_going.py): they look typed
   why        what it asks, or why it failed or ended
   helpers    how many agents and programs it had left at work when it rested last (hooks/keep_going.py)
-  left       what it could have gone on with when it rested last (the keys of whats_next.py)
+  seen       what whats_next.py has named to it last (the keys)
+  left       what of that it could have gone on with when it rested last
+  asks       which agent Claude Code asks for in its window, "" for the conversation itself; was: how the run stood before
   bell       {"at": the last sign of the bell that waits, "pid": its process}
   rung       {"what": the fingerprint of what it rang for last, "times": how often in a row, "at": when}
   failing    since when its turns end with an error, one after the other, "" since one ended well
@@ -106,11 +108,11 @@ def _change(how):
 
 
 def note(only=None, **changes):
-    """Change what run.json says. only: the conversation whose run it has to be; for another one nothing is written.
+    """Change what run.json says. only: the conversation whose run it has to be, and has not ended; else nothing is written.
 
     Returns what it says then, {} when nothing was written. Raises OSError when it cannot be written.
     """
-    return _change(lambda run: None if only is not None and run.get("session") != only else dict(run, **changes))
+    return _change(lambda run: None if only is not None and not mine(run, only) else dict(run, **changes))
 
 
 def _print(message):
@@ -211,18 +213,25 @@ def heard(run=None):
     return min((sign for sign in signs if -SIGN < age(sign) < float("inf")), key=age, default="")
 
 
+def went_on(who, agent):
+    """A call of this agent, or of the conversation (""), is over, and so is what Claude Code asked for it in the window: the run stands
+    as it did before, at rest when only an agent had asked. What the others do meanwhile answers nothing. Raises OSError."""
+    def over(run):
+        return mine(run, who) and run.get("state") == ASKING and run.get("asks", "") == agent
+    if over(read()):
+        _change(lambda run: dict(run, state=run.get("was") or WORKING, why="") if over(run) else None)
+
+
 def status():
     """How the studio stands, for the page: {"state", "since", "at", "why", "paused", "stuck"}. Never raises.
 
     state: "none" (it has never worked by itself here), "ended", "failed", "working", "asking" (Claude Code shows a question in its
-    own window, and nothing has happened since), "resting" (its bell wakes it), or "silent": it should be at work or have a bell
+    own window), "resting" (its bell wakes it), or "silent": it should be at work or have a bell
     that waits, and nothing is heard of it any more. at: its last sign. paused: since when the
     person wants nothing new begun, or "". stuck: it was woken again and again for the same things and does not get on with them.
     """
     run = read()
     state, at = run.get("state") if run else "none", heard(run)
-    if state == ASKING and at > str(run.get("at") or ""):  # the guards have seen a command since: it was answered
-        state = WORKING
     why = run.get("why") if state in (ASKING, FAILED, ENDED) else ""
     if state == RESTING and age(at) > SIGN or state == WORKING and age(at) > SILENT:
         state = "silent"

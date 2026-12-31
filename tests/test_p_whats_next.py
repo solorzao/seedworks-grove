@@ -722,6 +722,20 @@ class BellTests(RunBase):
         self.assertIsNone(on_the_page(running.pause))
         self.assertEqual(self.bell(minutes=1)[1], 60)
 
+    def test_after_a_question_in_the_window_it_goes_on_as_before(self):
+        """Once it was answered the note of it stayed: a click woke nobody, and nor did half an hour without a sign."""
+        for was, seconds, first in (("resting", 5, "There is something to go on with."), ("working", 1860, "Your last turn was cut off. Go on where you were.")):
+            with self.subTest(was):
+                self.run_is(state=was, helpers=1, left=[], rung={})
+                self.a_wish()
+                self.hook("keep_going.py", {"hook_event_name": "Notification", "notification_type": "permission_prompt", "session_id": ME})
+                self.assertEqual(running.read()["state"], "asking")
+                self.assertEqual(self.bell(minutes=1)[1], 60)
+                self.hook("emit_event.py", {"hook_event_name": "PostToolUse", "session_id": ME, "tool_name": "Bash", "tool_input": {}})  # answered
+                running.note(at=ago(seconds=seconds))
+                said, after = self.bell()
+                self.assertEqual((said.splitlines()[0], after), (first, 0))
+
     def test_an_agent_that_never_ends_holds_nothing_back_after_an_hour(self):
         self.a_wish()
         keys = [i["key"] for i in whats_next.items(studio_view.build())["now"]]
@@ -912,6 +926,15 @@ class OutputTests(RunBase):
         self.run_is(here=True)
         self.main()
         self.assertFalse(running.read()["here"])
+
+    def test_what_the_conversation_was_shown_is_noted(self):
+        self.a_wish()
+        self.main()
+        keys = [i["key"] for i in whats_next.items(studio_view.build())["now"]]
+        self.assertEqual((running.read().get("seen"), any(k.startswith("wish demo") for k in keys)), (keys, True))
+        running.note(seen=[])
+        self.bell()
+        self.assertEqual(running.read()["seen"], keys)
 
     def test_nobody_else_changes_the_run_by_looking(self):
         self.run_is(here=True)

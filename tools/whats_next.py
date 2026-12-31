@@ -475,12 +475,24 @@ def _view():
     return studio_view.build()
 
 
+def new_among(found, keys):
+    """The items that these keys do not name. Fewer of the same are nothing new, but each decision to save is."""
+    keys = [k for k in keys if isinstance(k, str)]
+    known = {(*k.split(" ")[:2], i) for k in keys for i in k.split(" ")[2:]}
+    return [i for i in found if i["kind"] == "save" or i["key"] not in keys
+            and not (i["ids"] and {(i["kind"], i["project"], one) for one in i["ids"]} <= known)]
+
+
+def _shown(me, found):
+    """Note what the conversation is about to read: only of this can it be said later that it left it lying (hooks/keep_going.py)."""
+    running.note(only=me, seen=[i["key"] for i in found["now"]])
+    return found
+
+
 def _rings(me, run, found):
     """Is there something to ring for, and is it time? Then it is written down that it rang."""
     helped = run.get("helpers") and 0 <= running.age(run.get("at")) < HANGS
-    left = [k for k in run.get("left") or [] if isinstance(k, str)] if helped else []
-    known = {(*k.split(" ")[:2], i) for k in left for i in k.split(" ")[2:]}
-    new = [i for i in found["now"] if i["key"] not in left and not (i["ids"] and {(i["kind"], i["project"], one) for one in i["ids"]} <= known)]
+    new = new_among(found["now"], (run.get("left") or []) if helped else [])
     rung = run.get("rung") if isinstance(run.get("rung"), dict) else {}
     if not new:
         if rung and not run.get("helpers"):  # with an agent at work a thing is off the list only for as long as that takes
@@ -532,7 +544,10 @@ def bell(minutes, sleep=time.sleep, clock=time.monotonic):
             why = "The bell has waited as long as it may."
         if why:
             view = _guarded(_view) or None
-            told = tell(items(view), view) if view else "The list could not be worked out just now."
+            found = items(view) if view else None
+            if found:
+                _guarded(lambda: _shown(me, found))
+            told = tell(found, view) if view else "The list could not be worked out just now."
             return "\n".join([why, "First set the next bell: " + SET_IT,
                               "Then: .claude/skills/run-studio/SKILL.md, and python tools/whats_next.py", "", told])
         sleep(LOOK)
@@ -554,6 +569,8 @@ def main(argv=None):
             print("NOTE it could not be written down that you go on by yourself: %s" % e, file=sys.stderr)
     view = studio_view.build()
     found = items(view)
+    if _me() and running.mine():
+        _guarded(lambda: _shown(_me(), found))
     print(json.dumps(found, indent=1, ensure_ascii=False) if args.json else tell(found, view))
     return 0
 
