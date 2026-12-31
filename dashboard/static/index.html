@@ -393,6 +393,10 @@ p + .made { margin-top: 18px; }
 .choice:hover:enabled { background: var(--quiet); }
 .choice b { font-weight: 700; margin-right: 6px; }
 .choice small { display: block; font-size: var(--t-sm); color: var(--ink-soft); }
+.own-text { grid-column: 1 / -1; }
+.own-text .choice { width: 100%; }
+.own-text p { margin: 8px 0 0 14px; padding-left: 14px; border-left: 4px solid var(--hair); white-space: pre-wrap; }
+.own-text .link { margin: 4px 0 0 30px; }
 .choice i { width: 20px; height: 20px; margin-top: 1px; border: 2px solid var(--ink); border-radius: 50%; display: grid; place-items: center; background: #fff; }
 .choice i svg { visibility: hidden; }
 .choice[aria-pressed="true"] { background: var(--grow-pale); box-shadow: inset 0 0 0 1.5px var(--ink); }
@@ -1051,7 +1055,7 @@ const faults = (list, slug) => mendBox("This part cannot be shown.", list, slug)
 const warnings = (list, slug) => list.length ? mendBox("Something here is damaged.", list, slug) : null;
 
 /* A long text is cut to four lines with "Show all". What the person opened stays open. Only its letters count:
-   no place that uses this shows line breaks. */
+   line breaks are shown in one place alone, the person's own text of a choice. */
 const opened = new Set();
 function longText(tag, cls, text, key, before, after) {
   const node = el(tag, "f " + cls, before, own(text), after);
@@ -2451,10 +2455,10 @@ function form(key, fields, waiting) {
     const press = f.choices.map((c) => {
       const b = button("choice", "answer/" + f.id + "/" + c.id, () => { one.choice = one.choice === c.id ? "" : c.id; edited(); }, el("i", "", icon("i-check", 12)),
         el("span", "f", el("b", "", c.label), c.id === f.suggest ? el("span", "hint", "suggested") : null, c.means ? el("small", "", c.means) : null));
-      return [c.id, b];
+      return [c.id, b, c.text ? el("div", "own-text", b, longText("p", "", c.text, name + "/" + key + "/" + c.id)) : b];  // beside the button and not in it, for "Show all" is a button too
     });
     const note = f.words === "no" ? null : noteBox(key, ""), row = el("section", "ask", el("h3", "", fields.length > 2 ? el("span", "n num", i + 1) : null, title, f.must ? null : el("small", "", "if you like")), f.help ? el("p", "soft f", f.help) : null,
-      press.length ? el("div", "choices", press.map(([, b]) => b)) : null, note ? el("label", "", press.length ? "In your own words" : null, note, full) : null, lack);
+      press.length ? el("div", "choices", press.map(([, , shown]) => shown)) : null, note ? el("label", "", press.length ? "In your own words" : null, note, full) : null, lack);
     row.setAttribute("role", "group");
     row.setAttribute("aria-labelledby", name);
     row.setAttribute("aria-describedby", lack.id);

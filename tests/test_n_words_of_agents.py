@@ -1024,6 +1024,7 @@ class RunTests(Words):
         self.frog = self.root / "games" / "frog"
         (self.frog / "tickets").mkdir(parents=True)
         (self.frog / "game.json").write_text('{"slug": "frog"}', encoding="utf-8")
+        (self.root / "studio.json").write_text('{"projects": [{"slug": "frog", "path": "games/frog"}]}', encoding="utf-8")
         shutil.copytree(REPO / "templates" / "docs", self.frog / "docs")
         for name in self.plan["show"]:
             (self.frog / name).write_text("x\n", encoding="utf-8")
@@ -1057,6 +1058,10 @@ class RunTests(Words):
 
     def test_the_example_questions_can_be_asked_as_they_stand(self):
         import question
+        import wish
+        named, = {c["wish"] for f in self.first["fields"] for c in f["choices"] if "wish" in c}
+        with mock.patch.object(wish, "new_id", return_value=named):
+            wish.make("studio", "a frog that crosses a road, my kid should be able to play it", "new-game")
         for example in self.examples:
             with self.subTest(example["title"]):
                 self.assertRegex(question.ask("frog", example, self.frog), question.QUESTION_ID)
@@ -1085,6 +1090,11 @@ class RunTests(Words):
             self.assertIn("\n## %s\n" % heading, (self.frog / page).read_text(encoding="utf-8"))
         for one in self.first["about"][6:]:
             self.assertIn("- " + next(p["title"] for p in parts if "frog " + p["id"] == one), self.first["text"], "marked, and not named to the person")
+
+    def test_the_idea_of_a_new_game_is_the_wish_and_no_copy_of_it(self):
+        self.assertIn("a choice whose `wish` names", self.RUN.split("\n**concept**: ")[1].split("\n")[0])
+        hook, = [f for f in self.first["fields"] if f.get("into") == "docs/concept.md#Hook"]
+        self.assertIn("wish", next(c for c in hook["choices"] if c["id"] == hook["suggest"]))
 
     def test_the_commands_in_the_examples_are_read_by_their_tools(self):
         lines = [line for example in self.examples for line in re.findall(r"`python tools/(.*?)`", example["then"])]

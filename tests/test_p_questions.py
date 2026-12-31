@@ -246,6 +246,67 @@ class PagesTests(TalkBase):
         self.assertEqual(self.concept.read_bytes(), before + b"\xff")
 
 
+IDEA = "A frog. " * 60 + "\r\n\r\n## It hops\n- over cars\nand it is never mean."
+
+
+class OwnTextTests(TalkBase):
+    """A choice that stands for a longer text of the person's: it names their wish."""
+    HOOK = "docs/concept.md#Hook"
+
+    def yours(self, wid, into=HOOK, **more):
+        return dict({"id": "hook", "label": "The game", "into": into, "words": "may",
+                     "choices": [dict({"id": "yours", "label": "Your own words", "wish": wid}, **more), {"id": "short", "label": "A frog."}]})
+
+    def text_of(self, qid):
+        return [c["text"] for c in self.field_of(qid)["choices"]]
+
+    def test_the_whole_wish_goes_onto_the_page_and_the_answer_says_the_label(self):
+        qid = self.ask(self.yours(wish.make("studio", IDEA, "new-game", "Frog")))
+        self.assertEqual(self.text_of(qid), [IDEA, ""])
+        self.assertIn("    | ## It hops\n    | - over cars", self.cli(question, "show", qid)[1])
+        question.answer(qid, {"hook": {"choice": "yours", "words": "And flies."}})
+        self.assertEqual(question.in_words(question.everything()[qid]), [("The game", "Your own words. And flies.")])
+        self.assertTrue(self.log()[-1]["summary"].endswith("The game: Your own words. And flies."))
+        said = self.cli(question, "show", qid)[1]
+        self.assertIn("choice=yours, Your own words\n", said)
+        self.assertIn("    | ## It hops\n    | - over cars", said)
+        question.write(qid)
+        page = self.concept.read_bytes().decode()
+        self.assertIn("## Hook\n%s\n\nAnd flies.\n\n## " % IDEA.replace("\r\n", "\n").replace("## It", "\\## It"), page)
+        self.assertNotIn("Your own words", page)
+        self.assertEqual(question.write(qid), [(self.concept, False)])
+
+    def test_another_choice_takes_the_place_of_the_whole_text_and_keeps_what_they_added(self):
+        wid = wish.make("demo", IDEA)
+        for n, (choice, added) in enumerate((("yours", "And flies."), ("yours", None), ("short", None), ("yours", None))):
+            qid = self.ask(self.yours(wid), title="Hook %d" % n)
+            question.answer(qid, {"hook": {"choice": choice, "words": added or self.field_of(qid)["now"]}})
+            question.write(qid)
+            question.close(qid, "It stands there.")
+            stands = question._as_said(records.section_text(self.concept.read_text(encoding="utf-8"), "Hook").strip())
+            self.assertEqual(stands, (IDEA.replace("\r\n", "\n") if choice == "yours" else "A frog.") + "\n\nAnd flies.")
+
+    def test_a_wish_that_is_not_there_or_is_about_another_game_is_refused(self):
+        other, own = wish.make("toad", "a toad"), wish.make("demo", "a frog")
+        self.assertIn("there is no wish W-000000", self.refused(self.ask, self.yours("W-000000")))
+        self.assertIn("about another game, toad", self.refused(self.ask, self.yours(other)))
+        self.assertIn("about another game, demo", self.refused(question.ask, "studio", spec(fields=[self.yours(own, "")])))
+        for odd in ("Q-000000", 7, ["x"], None):
+            self.assertIn("id of a wish", self.refused(self.ask, self.yours(odd)))
+        self.assertEqual(self.text_of(self.ask(self.yours(own))), ["a frog", ""])
+
+    def test_nobody_puts_a_text_into_their_mouth(self):
+        self.assertIn("only ever taken from the wish", self.refused(self.ask, self.yours("", text="I want a shop in it.")))
+        qid = self.ask(self.yours(wish.make("demo", "a frog"), text="I want a shop in it."))
+        self.assertEqual(self.text_of(qid), ["a frog", ""])
+
+    def test_a_label_that_is_too_long_is_told_the_limit_and_the_way_out(self):
+        said = self.refused(self.ask, self.yours("", label="x" * 560))
+        self.assertIn("560 characters long, and there is room for 300", said)
+        self.assertIn('"wish": "W-..."', said)
+        self.assertNotIn("each choice is", said)
+
+
 class AskAndAnswerTests(TalkBase):
     def test_from_the_question_to_what_became_of_it(self):
         file = self.tmp / "q.json"
@@ -467,6 +528,10 @@ class ReadersTests(TalkBase):
                         f.write(json.dumps(dict(one, data=dict(fresh, **{key: value}))) + "\n")
                     for key in ("id", "label", "help", "must", "suggest", "choices", "words", "into", "now") if i == 0 else ():
                         f.write(json.dumps(dict(one, data=dict(fresh, fields=[dict(fresh["fields"][0], **{key: value})]))) + "\n")
+                    for key in ("id", "label", "means", "wish", "text") if i == 0 else ():
+                        plan = fresh["fields"][0]
+                        some = [dict(plan["choices"][0], **{key: value}), plan["choices"][1]]
+                        f.write(json.dumps(dict(one, data=dict(fresh, fields=[dict(plan, choices=some)]))) + "\n")
                     for kind, data in (("question.answered", {"question": qid, "answers": value}), ("question.answered", {"question": value, "answers": YES}),
                                        ("question.answered", {"question": qid, "answers": {"plan": value}}),
                                        ("question.answered", {"question": qid, "answers": {"plan": {"choice": value, "words": value}}}

@@ -34,7 +34,9 @@ C19. `question.read(events)` and `wish.read(events)` give the state. `question.a
 anywhere but on the dashboard, so the tool takes them from there, sign by sign, and the conversation does not copy them by hand:
 - A field may have `into`: `"docs/concept.md#Core loop"`, one of the four pages and a heading in it that is there. Such a field also gets `now`, which `ask` fills in by itself: what
   stands under that heading at the moment, "" while it is only the template's comment. The page puts it into the box, so the person changes their own words instead of writing them again.
-- `python tools/question.py write <Q-id>` puts the answers of these fields under their headings (chosen label and words, as they are; an empty answer changes nothing; a line of theirs that begins with
+- A choice may name a wish of theirs (`"wish": "W-..."`), for a text that is too long for a label, such as the idea of a new game. `ask` keeps its words in the choice as `text`, sign by sign, and refuses
+  a wish that is not there or is about another game. The page shows `text` below the label, `write` takes it in place of the label, and the answer in plain words says the label.
+- `python tools/question.py write <Q-id>` puts the answers of these fields under their headings (chosen label or its text, and the words, as they are; an empty answer changes nothing; a line of theirs that begins with
   `#` must not become a heading of the page) and prints which files it wrote. Only for an answered question that is not closed, and once more does no harm.
 - In a run (`running.alone()`) `hooks/protect_tests.py` stops every edit of the four pages by hand, also by the conversation, and names that command (C3).
 
