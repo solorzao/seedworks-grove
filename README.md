@@ -99,7 +99,9 @@ until there is a new one, and goes on by itself within an hour. With usage credi
 [claude.ai/settings/usage](https://claude.ai/settings/usage) you see whether they are on, and can set a limit.
 
 **From your phone:** type `/remote-control` into Claude Code, and you can look into the same conversation in the Claude app on
-the phone, and answer in it. The page itself opens only on this computer.
+the phone, ask "what waits for me?", and answer there. The page itself opens only on this computer. When you also type `/config`
+and switch on "Push when Claude decides", the studio tells your phone when it can go no further without you. Nobody has tried that
+with a real phone yet.
 
 In the cloud there is no page: see "In the cloud".
 
@@ -125,8 +127,10 @@ Before there was `/run-studio`, two nights of building with nobody there, on a c
 `/run-studio` on for a whole night yet.
 
 The studio was built on Linux. After a change GitHub runs its tests and the checks of Pong on Windows, on a Mac and on Linux. Each of
-them draws a picture of the game there, makes a program to give away out of it and starts that, though without a window. The tab
-Actions of the repository says how the last run went. No person has tried the studio on a Mac yet, and nobody at all on Windows with an ARM processor.
+them draws a picture of the game there, makes a program to give away out of it and starts that, though without a window. The real
+Claude Code runs the studio there too, with a stand-in for the model: the guards stop what is not allowed, and a click on the page
+wakes the studio within two seconds. The tab Actions of the repository says how the last run went. No person has tried the studio on
+a Mac yet, and nobody at all on Windows with an ARM processor.
 
 ## How a game comes to be
 

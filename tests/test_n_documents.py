@@ -481,7 +481,7 @@ class CommandTests(Case):
     def test_every_slash_command_and_agent_is_there(self):
         found = []
         for doc in DOCUMENTS:
-            for name in sorted(set(re.findall(r"`/([a-z][a-z-]+)(?: [^`]*)?`", read(doc))) - {"cd", "remote-control"}):  # Claude Code's own
+            for name in sorted(set(re.findall(r"`/([a-z][a-z-]+)(?: [^`]*)?`", read(doc))) - {"cd", "remote-control", "config"}):  # Claude Code's own
                 path = ".claude/skills/%s/SKILL.md" % name
                 if not (ROOT / path).is_file():
                     found.append("%s names /%s, which is not there" % (doc, name))
