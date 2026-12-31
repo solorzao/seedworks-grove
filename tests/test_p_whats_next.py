@@ -191,6 +191,18 @@ class ListTests(NextBase):
         self.assertEqual(self.now(), ["answered demo " + qid, "wish demo " + wid, "carry-on demo T-0004", "build demo T-0003", "sort demo T-0002",
                                       "blocked demo T-0001", "parts demo slice"])
 
+    def test_the_checks_for_the_first_gate_run_while_the_person_answers(self):
+        """The brief waited up to three minutes for them, on a game that nobody had changed since it was made."""
+        def said(name):
+            return (Path(whats_next.__file__).resolve().parent.parent / ".claude" / name).read_text(encoding="utf-8")
+        new_game, gate, producer = said("skills/new-game/SKILL.md"), said("skills/gate/SKILL.md"), said("agents/producer.md")
+        self.assertIn("In a run start `python tools/checks.py <game> --godot` in the background", new_game.split("\n4. ")[1].split("\n5. ")[0])
+        self.assertIn("step 4 in `/new-game`", gate.split("\n2. ")[1].split("\n3. ")[0])
+        # Godot's own editor writes project.godot when somebody looks into the game, and C7 and C8 read that file
+        for piece in ("nothing of the game has changed since but `docs/`, `requests/`, `experiments/`, `tickets/` and `game-map.json`",
+                      "--controls C25,C27,C28`"):
+            self.assertIn(piece, producer)
+
     def test_the_keys_stay_the_same_while_nothing_changes(self):
         self.slice()
         for n in range(1, 6):
@@ -303,6 +315,20 @@ class TicketTests(NextBase):
         self.assertEqual(self.now()[0], "sort demo T-0001 T-0002")
         self.at_work("tech-lead")
         self.assertEqual(self.now(), ["parts demo slice"])
+
+    def test_the_first_ticket_does_not_wait_until_all_are_sorted(self):
+        """The backlog of a stage took five minutes, and nobody built meanwhile. A copy is made of what is committed, so the first goes alone."""
+        self.ticket("T-0001", "backlog")
+        self.assertNotIn("alone", self.one("sort")["how"])
+        self.ticket("T-0002", "backlog")
+        self.assertIn("one of them alone", self.one("sort")["how"])
+        self.ticket("T-0001", "ready")
+        self.assertEqual(self.now()[:2], ["build demo T-0001", "sort demo T-0002"])
+        self.assertNotIn("has ended", self.one("build")["how"])
+        self.ticket("T-0003", "backlog")
+        self.assertNotIn("alone", self.one("sort")["how"])
+        self.at_work("tech-lead", "T-0002")
+        self.assertIn("once it has ended and you have committed", self.one("build")["how"])
 
     def test_a_ticket_in_a_damaged_file_is_nobodys_to_build(self):
         self.ticket("T-0001", "ready")
@@ -836,6 +862,25 @@ class BellTests(RunBase):
         self.assertEqual(self.bell()[1], 0)
         self.run_is(helpers=0, rung={})
         self.assertEqual(self.bell()[1], 0)
+
+    def test_a_ticket_that_an_agent_is_making_ready_does_not_ring(self):
+        """One conversation was woken five times in 34 seconds, for tickets that its own agent was going through. But one that lies ready when
+        that agent is gone, also without a word, must not be forgotten."""
+        self.gate("concept", "approve")
+        self.settle_plan()
+        self.mark("slice", needed="no")
+        self.ticket("T-0001", "ready")
+        self.run_is(helpers=1, left=[], at=ago(minutes=50))
+        self.assertEqual(self.bell(minutes=1)[1], 60)
+        self.assertFalse(running.read().get("rung"), "it would ring later then")
+        self.run_is(at=ago(minutes=61))
+        self.assertEqual(self.bell()[1], 0)
+        self.run_is(helpers=0, at=ago(), rung={})
+        self.assertEqual(self.bell()[1], 0)
+        self.run_is(helpers=1, rung={})
+        self.ticket("T-0002", "building")
+        said, after = self.bell()
+        self.assertEqual((after, "carry-on (demo)" in said, "build (demo)" in said), (0, True, True))
 
     def settle_plan(self):
         os.environ.pop("CLAUDE_CODE_SESSION_ID")
