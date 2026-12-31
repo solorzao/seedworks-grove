@@ -210,7 +210,7 @@ def _questions(game, blocked):
                    {"id": "name", "label": "What shall the points be called?", "help": "The word in front of the number.", "words": "must"},
                    {"id": "more", "label": "Anything else about it?", "must": False, "words": "may"}],
         "show": ["docs/concept.md", "tickets/%s.md" % blocked], "play": "game", "about": ["%s %s" % (slug, blocked)],
-        "then": "Write the answers into the acceptance of %s, then build it." % blocked})
+        "then": "Write the answers into the acceptance of %s, then build it." % blocked}, game)
 
 
 def _first_questions(slug):
