@@ -529,7 +529,7 @@ def _ticket_plan(rid, req):
             for o in req["done_when"] if o["check"] in catalog_schema.TESTS]
     playtest = [o for o in req["done_when"] if o["check"] not in catalog_schema.TESTS]
     if playtest:
-        plan.append(dict(title="Playtest: %s" % req["ask"], kind="playtest",
+        plan.append(dict(title="Playtest: %s" % req["goal"], kind="playtest",
                          acceptance=[line(o) for o in playtest]))
     return [dict(p, request_ref=rid, out_of_scope=out_of_scope) for p in plan]
 

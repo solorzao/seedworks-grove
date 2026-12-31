@@ -208,7 +208,8 @@ R-0001  approved   lighting     can we make the lighting better? it looks kind o
 ```
 
 `tickets/T-0001.md`, below in full. The other one has the same shape: `tickets/T-0002.md`,
-kind `playtest`, titled "Playtest: can we make the lighting better? it looks kind of flat",
+kind `playtest`, titled "Playtest: It looks as if a lamp hangs over the table in a dark room, and
+things throw shadows.",
 with the `human` and `measure` outcomes as its two criteria.
 
 ```markdown

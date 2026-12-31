@@ -203,6 +203,13 @@ class TestCards(unittest.TestCase):
         self.assertEqual((before, after[1]), (1, 0))
         self.assertIn("Tell the studio", after[0])
 
+    def test_a_request_says_what_was_chosen_in_plain_words_first_and_names_the_engine_last(self):
+        chosen = self.run_page(taken("requestParts") + """
+            const COST = { low: "a little extra work for the computer" }, r = (choice) => ({ goal: "", choice, ruled_out: [], done_when: [], answers: [] });
+            say([{}, { name: "Lamps" }].map((more) => requestParts("frog", r({ technique: "t", engine_name: "ConfigFile", reason: "It is kept in a file.", cost: "low", ...more })).choice.children.map((c) => c.textContent)));""")
+        self.assertEqual(chosen, [[["What was chosen", "It is kept in a file.", "A little extra work for the computer.", "In Godot: ConfigFile"],
+                                   ["What was chosen", "Lamps (a little extra work for the computer)", "It is kept in a file.", "In Godot: ConfigFile"]]])
+
     def test_without_a_run_the_card_says_who_takes_the_answer_up(self):
         self.assertEqual(self.run_page("""ask({ fields: [FIELDS[1]] }); press(draw(questionStop(studio.waiting[0])), "answer/send"); say(told);"""),
                          ["You answered. It is written down. Claude Code takes it up the next time you write something there."])

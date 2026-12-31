@@ -167,8 +167,8 @@ The tech lead reviews both before work starts.
 
 ## What the tool wrote
 
-`tickets/T-0004.md`, kind `playtest`, titled "Playtest: the paddles get cut off at the sides, i
-cant see the whole court", with the `human` outcome as its one criterion. And the one that is
+`tickets/T-0004.md`, kind `playtest`, titled "Playtest: The whole court with a little
+margin around it, on any window size.", with the `human` outcome as its one criterion. And the one that is
 built, `tickets/T-0003.md`, kind `godot-test`, titled "The court and its margin grow and shrink
 with the window.":
 
