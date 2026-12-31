@@ -648,6 +648,22 @@ class TestOpen(TellBase):
         self.assertIn("running already, on http://127.0.0.1:%d/  It opens in your browser now." % self.port, said)
         self.opened.assert_called_once_with("http://127.0.0.1:%d/" % self.port)
 
+        self.assertIn("This one waits, and takes its place when it ends.", said)
+
+    def test_one_that_waits_is_no_new_old_dashboard_after_an_update_and_ends_quietly_in_a_terminal(self):
+        there = {"side_effect": [OSError("in use"), mock.Mock(server_address=("127.0.0.1", self.port))]}
+
+        def update(_):
+            server.RUNS_ON[Path(server.__file__)] = 1
+        with mock.patch.object(server, "make_server", **there) as made, mock.patch.dict(server.RUNS_ON), \
+                mock.patch.object(server, "_runs_there", return_value=True), mock.patch.object(server.time, "sleep", side_effect=update), \
+                self.assertRaises(SystemExit) as stop:
+            server.main(["--open", "--port", str(self.port)])
+        self.assertIn("The studio was updated meanwhile", str(stop.exception))
+        self.assertEqual(made.call_count, 2)
+        with mock.patch.object(server.time, "sleep", side_effect=KeyboardInterrupt):
+            self.call(server.main, ["--open", "--port", str(self.port)])
+
     def test_after_an_update_the_new_dashboard_runs_beside_the_old_one(self):
         """The old one goes on with what it read at its start. `--open` opened that one, and the run had a page that knew nothing of it."""
         with mock.patch.dict(server.RUNS_ON, {Path(server.__file__): 1}), mock.patch.object(server.Server, "serve_forever"):
