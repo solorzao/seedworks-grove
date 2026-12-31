@@ -189,7 +189,7 @@ def _choices(*some):
 
 
 def _questions(game, blocked):
-    """One that is closed, one that was answered, and an open one with several fields and two texts. blocked: the ticket that waits for it."""
+    """One that is closed, one that was answered, and an open one with two texts and several fields, a suggestion for each that needs an answer. blocked: the ticket that waits for it."""
     slug = game.name
     old = question.ask(slug, {
         "title": "Shall it be built like this?", "text": "Seven small steps, one after the other. After the fourth you can play a round.",
@@ -212,10 +212,11 @@ def _questions(game, blocked):
         "fields": [{"id": "many", "label": "What are several rows at once worth?", "help": "Four rows at once are hard to do.", "suggest": "more",
                     "choices": _choices(("same", "One point each", "Easy to understand"),
                                         ("more", "More than one by one", "It pays to wait for the long piece"))},
-                   {"id": "where", "label": "Where do the points stand?", "words": "may",
+                   {"id": "where", "label": "Where do the points stand?", "suggest": "beside", "words": "may",
                     "choices": _choices(("beside", "Beside the pile", ""), ("above", "Above the pile", ""),
                                         ("end", "Only at the end of a round", "Nothing distracts you"))},
-                   {"id": "name", "label": "What shall the points be called?", "help": "The word in front of the number.", "words": "must"},
+                   {"id": "name", "label": "What shall the points be called?", "help": "The word in front of the number.", "suggest": "rows", "words": "may",
+                    "choices": _choices(("rows", "Rows", "They count what you filled"), ("points", "Points", ""))},
                    {"id": "more", "label": "Anything else about it?", "must": False, "words": "may"}],
         "show": ["docs/concept.md", "tickets/%s.md" % blocked], "play": "game", "about": ["%s %s" % (slug, blocked)],
         "then": "Write the answers into the acceptance of %s, then build it." % blocked}, game)

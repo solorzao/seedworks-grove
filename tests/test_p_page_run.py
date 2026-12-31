@@ -73,6 +73,40 @@ class PageCase(ViewBase):
         return json.loads(done.stdout)
 
 
+class TestWhatIsKept(PageCase):
+    def test_what_was_typed_beside_a_no_goes_once_the_request_is_decided_and_its_card_is_put_away(self):
+        view = self.studio({"state": "resting"})
+        view["game"]["demo"]["requests"]["list"] = [{"id": "R-000%d" % i, "status": status, "ready": True, "by": "human", "decided": RUN["at"], "reason": "", "tickets": []}
+                                                    for i, status in enumerate(("rejected", "approved", "superseded", "draft", "rejected"))]
+        view["questions"] = [dict(id="Q-%d" % i, state="closed", answered=answered, answers={}, outcome="", closed=RUN["at"]) for i, answered in enumerate((RUN["at"], ""))]
+        code = """for (const k of ["request/demo/R-0000", "request/demo/R-0001", "request/demo/R-0002", "request/demo/R-0003", "request/demo/R-0004", "request/gone/R-0001", "question/demo/Q-0", "question/demo/Q-1"]) keepNote("wait/" + k, "Not so");
+            keepNote("tell", "A wish"); open = "wait/request/demo/R-0004"; forget(); const left = Object.keys(drafts); open = null; forget(); return [left, Object.keys(JSON.parse(localStorage.getItem(NOTES)))];"""
+        (while_open, after), = self.ask([view], code)
+        kept = ["wait/request/demo/R-0003", "wait/request/demo/R-0004", "wait/request/gone/R-0001", "wait/question/demo/Q-1", "tell"]
+        self.assertEqual((while_open, after), (kept, [k for k in kept if k != "wait/request/demo/R-0004"]))
+
+
+class TestTheLists(PageCase):
+    def test_a_question_is_named_without_the_name_of_its_game_where_that_stands_beside_it(self):
+        told = {"type": "question.answered", "project": "demo", "actor": "human", "summary": "Demo: how fast? Slow.", "facts": {}, "ts": RUN["at"]}
+        view = self.studio({}, next=[dict(NEXT[0], kind="answered", text='Go on with your answer to "Demo: how fast?"')])
+        view["games"][0]["title"] = "Demo"
+        (ahead, asked, said_), = self.ask([view], "return [said(drawn('ahead')), inWords(%s), inWords(%s)];" % (json.dumps(dict(told, type="question.asked", summary="Demo: how fast?")), json.dumps(told)))
+        self.assertIn('Go on with your answer to "How fast?"', ahead)
+        self.assertEqual((asked, said_), ("How fast?", "How fast? Slow."))
+
+    def test_the_words_of_the_person_stand_in_the_list_as_they_wrote_them(self):
+        some = ['Begin your new game: "a frog"', 'Take up what you said: "iOS please"', 'Take up what you said: "Demo: too fast"']
+        view = self.studio({}, next=[dict(NEXT[0], kind="wish", text=text) for text in some])
+        view["games"][0]["title"] = "Demo"
+        ahead, = self.ask([view], "return said(drawn('ahead'));")
+        for text in some:
+            self.assertIn(text, ahead)
+
+    def test_the_bird_that_flies_in_makes_the_page_of_a_phone_no_wider(self):
+        self.assertRegex(self.page, r"\nmain \{[^}]*overflow-x: clip;")
+
+
 class TestTheSky(PageCase):
     SKY = "const { head, line } = standing(); return [said([head]), said([line]), said([skyDo()])];"
 
@@ -111,8 +145,29 @@ class TestTheSky(PageCase):
     def test_without_a_game_it_says_too_how_the_studio_stands(self):
         rests, off = self.ask([self.studio(dict(state=state), games=[], game={}, next=[]) for state in ("resting", "none")], self.SKY)
         self.assertEqual((rests[0], off[0]), ("Plant your first game", "Plant your first game"))
-        self.assertIn("and rests. Tell it something", rests[1])
+        self.assertEqual(rests[1], "The clearing is still empty. Say below what your first game is, and the studio begins.")
         self.assertEqual(off[1], "The clearing is still empty.")
+
+    def test_without_a_game_the_biggest_words_ask_for_one_until_the_idea_is_sent(self):
+        """It said "The studio is at work" to somebody who had just begun and for whom nobody could do anything yet."""
+        idea = [dict(NEXT[0], project="studio", title="", text='Begin your new game: "A frog on a river."')]
+        empty, sent = self.ask([self.studio({}, games=[], game={}, next=some) for some in ([], idea)], self.SKY)
+        self.assertEqual(empty[0], "Plant your first game")
+        self.assertEqual(sent[:2], ["The studio is at work", 'First on its list: Begin your new game: "A frog on a river."'])
+
+    def test_it_says_when_the_first_question_comes_only_while_the_studio_goes_on(self):
+        idea = [{"project": "studio", "kind": "new-game", "state": "waits"}]
+        got = self.ask([self.studio(run, games=[], game={}, wishes=idea) for run in ({}, dict(state="failed"), dict(paused=RUN["at"]))], "return said([firstIdea().more]);")
+        self.assertEqual(["usually within a few minutes" in words for words in got], [True, False, False])
+
+    def test_how_long_a_piece_takes_is_said_while_one_is_being_built_and_goes_on(self):
+        for stage, words in (("ready", ""), ("building", "usually takes 10 to 30 minutes. You can close this page meanwhile. Leave Claude Code open and the computer awake.")):
+            view = self.studio({})
+            view["game"]["demo"]["tickets"]["list"] = [{"id": "T-0001", "title": "Jump", "stage": stage, "kind": "feature", "request_ref": None, "experiment_ref": None}]
+            goes, held = self.ask([dict(view, working=[AGENT]), dict(view, run=dict(RUN, paused=RUN["at"]))], "return said(drawn('ahead'));")
+            with self.subTest(stage=stage):
+                self.assertEqual(("usually takes" in goes, "usually takes" in held), (bool(words), False))
+                self.assertIn(words, goes)
 
     def test_what_stands_still_is_said_before_what_waits_and_both_are_said(self):
         runs = [dict(state="asking"), dict(state="failed"), dict(state="silent"), dict(state="resting", stuck=True), dict(state="resting", paused="2026-12-31T08:30:00.000Z")]

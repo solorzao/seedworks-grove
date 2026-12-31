@@ -85,7 +85,7 @@ svg { display: block; flex: none; }
 body { display: grid; align-content: start; grid-template-rows: auto auto auto;
   grid-template-columns: [all-start] minmax(var(--side), 1fr) [path-start] minmax(0, 930px) [path-end] 52px [grove-start] minmax(0, 362px) [grove-end] minmax(var(--side), 1fr) [all-end]; }
 .bar, .hero, main { grid-column: all; display: grid; grid-template-columns: subgrid; }
-main { grid-row: 2 / 4; grid-template-rows: subgrid; }
+main { grid-row: 2 / 4; grid-template-rows: subgrid; overflow-x: clip; }  /* the bird flies in from beyond the edge of a phone */
 .path { grid-column: path; padding: var(--start) 0 72px; min-width: 0; }
 .path.moved button { pointer-events: none; }  /* the mouse finds none of them: see hand() */
 .grove { grid-column: grove; grid-row: 3; min-width: 0; background: var(--mat); box-shadow: -14px 0 0 var(--mat), 14px 0 0 var(--mat); }  /* the dots of the clearing stop here: words stand on it */
@@ -1607,7 +1607,8 @@ const namesOf = (slugs) => and([...new Set(slugs)].filter((slug) => gameOf(slug)
 /* ==== the studio by itself ==== */
 /* One conversation of Claude Code may run the studio (tools/running.py). "none" and "ended": nobody does. */
 const theRun = () => studio.run || { state: "none", at: "", why: "", paused: "", stuck: false, gone: false };
-const comesToIt = () => byItself() && !theRun().paused && ["working", "resting"].includes(theRun().state) ? "The studio comes to it by itself." : "It is kept until the studio goes on.";
+const goesOnNow = () => byItself() && !theRun().paused && ["working", "resting"].includes(theRun().state);
+const comesToIt = () => goesOnNow() ? "The studio comes to it by itself." : "It is kept until the studio goes on.";
 /* Who is at work, in one sentence, or "" when nobody is known to be. While the conversation rests only its agents can be. */
 function atWhat() {
   const crew = working(), on = crew.map((a) => a.project), s = crew.length === 1 && stateOf(on[0]), t = s && s.tickets.list.find((x) => x.id === crew[0].ticket);
@@ -1618,7 +1619,7 @@ function atWhat() {
 /* How the studio stands while it works by itself. first: that comes before anything that waits. type: it has to be begun again. */
 function runStands() {
   if (!byItself()) return null;
-  const { state, at, why, until, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = studio.next || [], what = atWhat(), since = atTime(at), ended = (text) => own(text.replace(/[.\s]*$/, "."));
+  const { state, at, why, until, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = studio.next || [], what = atWhat(), since = atTime(at), ended = (text) => own(/[.?!]"$/.test(text) ? text : text.replace(/[.\s]*$/, "."));
   const more = n ? [" ", plural(n, "thing"), n === 1 ? " waits" : " wait", " for you below."] : "", open = " open Claude Code in the studio folder, if it is closed, and type this:";
   if (state === "asking") return { first: true, head: "Claude Code asks you something", line: [until ? ["It asks in its own window. You can answer there until ", when(until), ". After that the studio does without it, and goes on."]
     : "It asks in its own window. Until you answer there, that part stands still, and perhaps the whole studio. When it asks there again and again, choose the mode \u201cAuto\u201d in that window, and type there that it goes on.", why ? [" It is about: \u201c", own(cut(why, 200)), "\u201d."] : "", more] };
@@ -1683,7 +1684,7 @@ function holdButton(paused) {
 }
 const holdSaid = el("div", "answer"), tellSaid = el("div", "answer"), playSaid = el("div", "answer");  // these and the boxes stay the nodes they are when what is around them is drawn anew
 const MOST_AHEAD = 3;
-section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, list: (studio.next || []).map((x) => [x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ paused, stands, what, waits, list }) => [
+section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, builds: goesOnNow() && studio.games.some((g) => { const s = stateOf(g.slug); return s && !s.stopped && s.tickets.list.some((t) => t.kind !== "playtest" && BEGUN.includes(t.stage)); }), list: (studio.next || []).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ paused, stands, what, waits, builds, list }) => [
   heading("ahead", "What the studio does next"),
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
     : list.length ? [stands === "asking" ? el("p", "", "When you have answered in Claude Code:") : ["failed", "silent"].includes(stands) ? el("p", "", "When it is at work again:") : null, [false, true].map((later) => {
@@ -1692,6 +1693,7 @@ section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().
     })] : el("p", "", stands === "asking" ? "It goes on when you have answered in Claude Code." : ["failed", "silent"].includes(stands) ? "Nothing until it is at work again." : what ? [atWhat(), " What comes after that shows when it is finished."]
       : stands === "working" ? "It looks at what there is to do." : "Nothing just now. It goes on as soon as you " + (waits ? "answer or " : "") + "tell it something."),
   !paused && list.length > MOST_AHEAD ? el("p", "soft", "And " + (list.length - MOST_AHEAD) + " more.") : null,
+  builds ? el("p", "soft small", "A piece of a game usually takes 10 to 30 minutes. You can close this page meanwhile. Leave Claude Code open and the computer awake.") : null,
   el("div", "acts", holdButton(!!paused), paused ? null : el("small", "", stands === "working" ? "Then it finishes what it has begun, and begins nothing new." : "Then it begins nothing new until you let it go on.")),
   holdSaid,
 ]);
@@ -1799,8 +1801,8 @@ function standing() {
   if (n) return { rest: true, head: [plural(n, "thing"), n === 1 ? " waits for you" : " wait for you"], line: [whatWaits(), run ? [" ", run.line] : "", broken ? " There may be more: the list of your games cannot be read." : unsure.length ? [" There may be more: ", asText(damageWords(hurt)).replace(/^./, (c) => c.toLowerCase()), "."] : ""] };
   if (broken) return { head: "Your games cannot be shown", line: "What waits for you comes back when the list of your games can be read." };
   if (unsure.length) return { head: "Something may be waiting for you", line: [damageWords(hurt), ", and something for you may be in there.", run ? [" ", run.line] : ""] };
-  if (run && (run.busy || studio.games.length)) return { ...run, line: [run.line, hurt.length ? [" ", damageWords(hurt), "."] : ""] };
-  if (!studio.games.length) return { head: "Plant your first game", line: ["The clearing is still empty.", run ? [" ", run.line] : ""] };
+  if (run && (studio.games.length || (studio.next || []).length || atWhat())) return { ...run, line: [run.line, hurt.length ? [" ", damageWords(hurt), "."] : ""] };
+  if (!studio.games.length) return { head: "Plant your first game", line: "The clearing is still empty." + (run ? " Say below what your first game is, and the studio begins." : "") };
   const busy = working(), going = studio.games.filter((x) => goingOn(x.slug)), g = game(), s = state(), name = own(g.title);
   /* One sentence for each kind of thing that is the person's move without a number, in the order of the path. An agent
      that was not heard of comes first: perhaps it waits for an answer. */
@@ -2569,7 +2571,7 @@ function form(key, fields, waiting) {
     const them = free();
     for (const f of them) said[f.id].choice = f.suggest;
     const open = [...node.children].filter((row) => row.open()), chosen = them.length + " chosen, ";
-    if (!open.length) { edited(chosen + "none left open."); focusOn(go, true); jumped = performance.now(); return; }
+    if (!open.length) { edited(chosen + "nothing else is needed."); focusOn(go, true); jumped = performance.now(); return; }
     edited();
     counted = open[0].querySelector(".lack");
     counted.replaceChildren(...lacking(chosen + open.length + (open.length === 1 ? " still needs you." : " still need you.")));  // there, for the foot is out of sight on a phone
@@ -2583,13 +2585,17 @@ function form(key, fields, waiting) {
   show();
   return { node: [taking, node], said, foot: (sent) => foot(el("div", "decide", go = writer("btn go", "answer/send", "Send", () => {
     if (performance.now() - jumped < 1000) return;  // a second press of Enter was meant for the button before, and nobody has read what it chose
-    const [first] = [...node.children].map((row) => row.lack()).filter(Boolean);
-    if (first) goThere(first); else sent();
+    const rows = [...node.children].filter((row) => row.lack());
+    if (!rows.length) return sent();
+    counted = el("span", "", fields.length < 3 ? "" : " Nothing is sent yet: " + plural(rows.length, "question") + (rows.length === 1 ? " still needs" : " still need") + " an answer, and all go out together. What you have so far is kept here.");
+    rows[0].querySelector(".lack").querySelector("span").append(counted);  // there, for the same reason
+    goThere(rows[0].place);
   })), el("p", "small num", took, count), " slim") };
 }
 const questionOf = (id) => (studio.questions || []).find((q) => q.id === id);
 /* The name of the game stands beside the title wherever a question is shown. So a title that begins with it says it once. */
-const titleOf = (q) => { const name = (gameOf(q.project) || { title: "" }).title + ": "; return capital(name.length > 2 && q.title.startsWith(name) ? q.title.slice(name.length) : q.title); };
+const nameless = (slug, title) => { const name = (gameOf(slug) || { title: "" }).title + ": "; return capital(name.length > 2 && title.startsWith(name) ? title.slice(name.length) : title); };
+const titleOf = (q) => nameless(q.project, q.title);
 /* What the studio wants to know. It goes on with something else meanwhile. */
 function questionStop(w) {
   const q = questionOf(w.id), text = briefLines(q.text).find((l) => l.trim() && !l.startsWith("#")) || "";
@@ -2629,6 +2635,13 @@ function questionCard({ w, shows }) {
 const answered = () => (studio.questions || []).filter((q) => q.answered && (q.state === "answered" || q.closed > since)).slice(-5);
 function remember() {
   for (const q of answered()) if (!(just && just.stop.w.id === q.id) && !past.some((p) => p.question === q.id)) past.push({ question: q.id });
+}
+/* What was typed for a thing that is decided by now goes too, once its card is put away. Not what stands with a question that was taken back: see carryOver. */
+function forget() {
+  for (const key of Object.keys(drafts)) {
+    const [wait, kind, slug, ...id] = key.split("/"), b = wait === "wait" && key !== open && became({ key, slug, w: { kind, id: id.join("/") } });
+    if (b && (b.did || b.over)) keepNote(key, "");
+  }
 }
 /* A line of what was settled. What became of an answer comes later, so it is looked up each time. */
 function settledLine(p) {
@@ -2775,6 +2788,7 @@ const handy = () => document.hasFocus() && lastLook && Date.now() - Date.parse(l
 function followPath() {
   remember();
   if (just) return;
+  forget();
   const list = stops(), at = (key) => list.findIndex((s) => s.key === key), card = drawnLine(open);
   if (at(open) < 0 && held && held.stop.key === open) {
     const late = doubt, b = late && late.key === open && !sending ? became(held.stop) : null;
@@ -2822,14 +2836,14 @@ function became({ key, slug, w, id = w && w.id, tickets }) {
     const r = requestOf(slug, w.id);
     if (!r || (r.status === "draft" && (r.ready || s.problems.length))) return away(w.id, (x) => [...x.requests.problems, ...x.problems]);  // without game.json no draft can be judged
     return r.status === "approved" ? { did: "approved " + r.id, head: r.id + " was approved", ts: r.decided } : r.status === "rejected" ? { by: r.by, did: "rejected " + r.id, ts: r.decided, note: r.reason }
-      : r.status === "superseded" ? { head: r.id + " was replaced by a newer request" } : { head: r.id + " is not ready for your yes any more", text: "Still missing: " + missing(r).join(", ") + "." };
+      : r.status === "superseded" ? { head: r.id + " was replaced by a newer request", over: true } : { head: r.id + " is not ready for your yes any more", text: "Still missing: " + missing(r).join(", ") + "." };
   }
   const x = experimentOf(slug, id);  // its plan, or its versions
   if (!x || x.problem) return away(id, (y) => y.experiments.problems.concat(x ? [x.problem] : []));
   if (!w && key.startsWith("run/") && (x.status === "ran" || underWay(slug))) return { head: x.status === "ran" ? id + " has run" : "Claude Code is at work on this game now" };
   if (!w && ["approved", "ran"].includes(x.status)) return { by: x.by, did: "said yes to the plan of " + id };
   if (w && w.kind === "trial" && ["approved", "ran", "decided"].includes(x.status)) return { by: x.by, did: "said yes to this plan" };
-  return x.status === "decided" ? { by: x.by, note: x.decision.reason, did: x.decision.choice === "none" ? "kept the game as it was" : "picked version " + x.decision.choice } : x.status === "abandoned" ? { head: x.id + " was given up", note: x.abandon_reason }
+  return x.status === "decided" ? { by: x.by, note: x.decision.reason, did: x.decision.choice === "none" ? "kept the game as it was" : "picked version " + x.decision.choice } : x.status === "abandoned" ? { head: x.id + " was given up", over: true, note: x.abandon_reason }
     : { head: x.id + " does not wait for you any more", text: asText(experimentWords(x, s.stopped)) };
 }
 /* The open card stands there, and its item is not on the path any more. While an answer is on its way nothing is said about it: that answer tells. */
@@ -3012,7 +3026,7 @@ const LEFT_TO_DO = ["decide later", "not started", "in progress", "work finished
 function firstIdea() {
   const sent = (studio.wishes || []).some((w) => w.kind === "new-game" && w.state === "waits");
   return { lead: sent ? "It is sent" : "", what: sent ? "Your first game" : "Start your first game", why: "", go: "Look",
-    more: el("p", "", sent ? comesToIt() + " What it has to know, it asks you here." : "Say in your own words what one does in it. The studio makes it, and asks you here what else it has to know."),
+    more: el("p", "", sent ? comesToIt() + " What it has to know, it asks you here" + (goesOnNow() ? ", usually within a few minutes." : ".") : "Say in your own words what one does in it. The studio makes it, and asks you here what else it has to know."),
     acts: sent ? [] : [commandButton("btn go", "next/new-game", "Start a new game", "new-game")] };
 }
 /* What the page suggests for the game that is chosen, or nothing: then it is damaged, or what is done and what is not cannot
@@ -3527,6 +3541,8 @@ const TELL = {
   "experiment.ran": (e, f) => f.experiment && f.experiment + ": it has run",
   "experiment.decided": (e, f) => f.experiment && f.choice && f.experiment + (f.choice === "none" ? ": kept the game as it was" : ": picked version " + f.choice),
   "experiment.applied": (e, f) => f.experiment && f.variant && f.experiment + ": version " + f.variant + " is in the game now",
+  "question.asked": (e) => nameless(e.project, e.summary),
+  "question.answered": (e) => nameless(e.project, e.summary),
   "check.run": (e, f) => has(ASKS, e.control) && has(CHECK_CHIP, e.status) && asks({ ...e, id: e.control, name: e.control }) + " (" + e.control + ")" + inCopy(f) + ": " + CHECK_CHIP[e.status][2].toLowerCase() + ". " + capital(e.summary.replace(/^[^:]*: /, "")),
 };
 /* A builder checks its ticket's own copy of the game (tools/worktree.py). Health does not count that, so it is said here. */

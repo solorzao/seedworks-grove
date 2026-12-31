@@ -36,7 +36,7 @@ A no to a request may say why, or what instead: `POST /api/request` takes a `rea
 **The person's own pages** (`docs/concept.md`, `design.md`, `direction.md`, `kill-criteria.md`) are in their words, and no agent writes there. In a run nobody types them
 anywhere but on the dashboard, so the tool takes them from there, sign by sign, and the conversation does not copy them by hand:
 - A field may have `into`: `"docs/concept.md#Core loop"`, one of the four pages and a heading in it that is there. Such a field also gets `now`, which `ask` fills in by itself: what
-  stands under that heading at the moment, "" while it is only the template's comment. The page puts it into the box, so the person changes their own words instead of writing them again.
+  stands under that heading at the moment, "" while it is only the template's comment (one below their words is not in it either, and stays on the page). The page puts it into the box, so the person changes their own words instead of writing them again.
 - A choice may name a wish of theirs (`"wish": "W-..."`), for a text that is too long for a label, such as the idea of a new game. `ask` keeps its words in the choice as `text`, sign by sign, and refuses
   a wish that is not there or is about another game. The page shows `text` below the label, `write` takes it in place of the label, and the answer in plain words says the label.
 - `python tools/question.py write <Q-id>` puts the answers of these fields under their headings (chosen label or its text, and the words, as they are; an empty answer changes nothing; a line of theirs that begins with
@@ -166,8 +166,8 @@ browser (`hooks/keep_going.py`). No ticket goes to `building` before the yes to 
 When a run is on (`run.state` is working, resting, asking, failed or silent, or it is paused), the page is where everything is done, and no card tells the person to copy a line into Claude Code. When none is on, everything is as it was,
 and one card in front says how to let the studio work by itself: `/run-studio`.
 
-- The sky says how it stands: at work (on what), resting and waiting for them, held by them, asking in Claude Code's own window, failed or silent (and what to do: look into Claude Code), stuck.
-- "What the studio does next": the texts of `next`, a few of them. What is `later` stands behind the rest, under a line that says so.
+- The sky says how it stands: at work (on what), resting and waiting for them, held by them, asking in Claude Code's own window, failed or silent (and what to do: look into Claude Code), stuck. While there is no game and no idea was sent, it asks for the first one.
+- "What the studio does next": the texts of `next`, a few of them. What is `later` stands behind the rest, under a line that says so. While a ticket is being built, a line says how long one usually takes.
 - "Tell the studio": a box that is always there. What was sent stands below it with what became of it.
 - A new game: its name and what it is, in their own words.
 - "Play the game" opens the window (`screen`), and afterwards asks how it was.

@@ -455,7 +455,7 @@ class TestPageFile(unittest.TestCase):
                       's && !play && underWay(slug) ? { head: "Claude Code is at work on this game now" } : !s || tickets.some(hurt) || unread() ? { lost: true }',  # hurt: TestWhichTicketIsDamaged
                       'blocked ? "Nothing is blocked any more" : play ? "This does not wait to be played any more" : ',
                       'if (!w && ["approved", "ran"].includes(x.status)) return { by: x.by, did: "said yes to the plan of " + id };',  # and by whom
-                      'x.status === "abandoned" ? { head: x.id + " was given up", note: x.abandon_reason }'):
+                      'x.status === "abandoned" ? { head: x.id + " was given up", over: true, note: x.abandon_reason }'):
             self.assertIn(words, became)
 
     def test_the_path_has_what_waits_for_the_person_although_no_click_decides_it(self):
@@ -1159,7 +1159,7 @@ class TestPageFile(unittest.TestCase):
         words = "".join(p.read_text(encoding="utf-8") for p in (repo / ".claude" / "skills").glob("*/SKILL.md"))
         # a kind that a tool only reads, or that a demo makes up, does not count
         written = re.findall(r'(?:emit|_log)\(\s*(?:project_dir, )?"([a-z.]+)"', code) + re.findall(r"emit --type ([a-z.]+)", words)
-        self.assertEqual((len(told), set(told) - set(written)), (13, set()))
+        self.assertEqual((len(told), set(told) - set(written)), (15, set()))
 
     def test_a_ticket_that_the_person_gave_up_is_told_as_that(self):
         """The activity said "Studio: T-0001 moved to Blocked", as if something were in the way of it."""

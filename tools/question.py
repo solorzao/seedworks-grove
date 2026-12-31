@@ -239,6 +239,7 @@ def changed(question):
 # ---------------------------------------------------------------- the person's own pages
 
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
+_BELOW = re.compile(r"(?:\s*<!--(?:(?!-->).)*-->)+\s*\Z", re.S)  # comments of the page below the words
 _HEADING = re.compile(r"(?:^|(?<=\r))\ufeff? {0,3}(#{1,6})(?:[ \t]+([^\r\n]*?))?[ \t]*(?=[\r\n]|\Z)", re.M)
 _FRAME = r"(?=#|(?:-+|=+)\s*\Z)"  # how a line begins that makes a heading, of itself or of the line above it
 
@@ -264,8 +265,8 @@ def _under(text, heading):
 
 
 def _stands(part):
-    """What the person has written under a heading, "" while there is only what the template says about it."""
-    return re.sub(r"\A(?:<!--.*?-->\s*)+", "", re.sub(r"\r\n?", "\n", part).strip(), flags=re.S)
+    """What the person has written under a heading, "" while there is only what the template says about it. No comment above or below it is theirs."""
+    return _BELOW.sub("", re.sub(r"\A(?:<!--.*?-->\s*)+", "", re.sub(r"\r\n?", "\n", part).strip(), flags=re.S))
 
 
 def _as_said(stands):
@@ -287,7 +288,8 @@ def _put(text, heading, words):
     """The page with the words under the heading, and every other sign as it was."""
     begins, ends = _under(text, heading)
     part, eol = text[begins:ends], "\r\n" if "\r\n" in text else "\n"
-    old, new = part.strip(), _as_written(words, part).replace("\n", eol)
+    new = _as_written(words, part).replace("\n", eol)
+    old = (not _BELOW.search(new) and _BELOW.sub("", part).strip()) or part.strip()  # a comment below their words stays there
     if old:
         at = part.index(old)
         part = part[:at] + new + part[at + len(old):]
@@ -627,7 +629,8 @@ def _pages_with(question):
         except Refused as e:
             raise Refused("%s: %s" % (name, e)) from None
         pages[name][2] = _put(text, heading, said)
-        if pages[name][2] != text and _as_said(_stands(text[begins:ends])) != f["now"]:
+        here, asked = _as_said(_stands(text[begins:ends])), f["now"]
+        if pages[name][2] != text and _stands(here) != _stands(asked):  # an older question has the comment below them in it too
             raise Refused("what stands in %s under %r was changed after the question was asked, and may be newer than the answer. Nothing was "
                           "written. Close the question and ask anew: the new one shows what stands there now. Put the words of this answer "
                           "into its text, so that they are not lost" % (name, heading))
