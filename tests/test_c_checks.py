@@ -427,6 +427,13 @@ class C8WiringTests(unittest.TestCase):
         self.assertEqual((status, detail), ("pass", "all 15 tests passed; smoke 600 ticks ok; not started in Godot"))
         self.assertEqual(r.calls, [(), ("--smoke", "--ticks=600")])
 
+    def test_what_was_built_is_started_itself_and_the_project_is_not_read_again(self):
+        r = checks.Runner(self.tmp)
+        r.dotnet, r._folder = "dotnet", str(self.tmp / "out")
+        with mock.patch.object(r, "run") as run:
+            r.simtests("--smoke")
+        self.assertEqual(run.call_args.args[0], ["dotnet", str(self.tmp / "out" / "bin" / "SimTests" / "debug" / "SimTests.dll"), "--smoke"])
+
     def test_zero_simtests_is_a_fail(self):
         (status, detail), _ = self.c8(tests_out="ALL 0 TESTS PASSED\n")
         self.assertEqual(status, "fail")
@@ -472,6 +479,64 @@ class C8WiringTests(unittest.TestCase):
         (status, detail), _ = self.c8(smoke_code=1)
         self.assertEqual(status, "fail")
         self.assertIn("smoke failed", detail)
+
+
+class C8AndGodotTests(unittest.TestCase):
+    """One command tells everything: Godot is started also after a red test of the rules."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def c8(self, binary="godot", tier=(True, "godot 4.8.0: 4/4 boot tests"), built=True, **stub):
+        r = stub_runner(self.tmp, **stub)
+        r.build = lambda: (built, "error CS1002")
+        found = {"side_effect": binary} if isinstance(binary, Exception) else {"return_value": binary}
+        with mock.patch.object(checks.godot_run, "binary", **found), \
+                mock.patch.object(checks, "godot_tier", return_value=tier) as self.tier:
+            return checks.check_c8(r, True)
+
+    def test_a_red_test_or_smoke_run_stays_a_fail_and_the_line_says_how_the_boot_test_ended(self):
+        for stub, red in ((dict(tests_out="  FAIL  x\n1 of 15 TESTS FAILED\n", tests_code=1), "unit tests failed: FAIL  x | 1 of 15 TESTS FAILED"),
+                          (dict(tests_out="ALL 0 TESTS PASSED\n"), "unit tests: 0 tests ran, nothing proven"),
+                          (dict(smoke_out="boom", smoke_code=1), "smoke failed: boom")):
+            self.assertEqual(self.c8(**stub), ("fail", red + "; godot 4.8.0: 4/4 boot tests"))
+            self.assertEqual(self.c8(tier=(False, "godot: the boot test: 1 of 4 failed: a"), **stub),
+                             ("fail", red + "; godot: the boot test: 1 of 4 failed: a"))
+
+    def test_without_godot_a_red_test_is_a_fail_and_not_a_check_that_was_left_out(self):
+        red = dict(tests_out="1 of 15 TESTS FAILED\n", tests_code=1)
+        self.assertEqual(self.c8(binary=None, **red), ("fail", "unit tests failed: 1 of 15 TESTS FAILED"))
+        self.assertEqual(self.c8(binary=checks.godot_run.Problem("Godot is not there"), **red),
+                         ("fail", "unit tests failed: 1 of 15 TESTS FAILED; Godot is not there"))
+        self.assertEqual(self.c8(binary=checks.godot_run.Problem("Godot is not there")), ("fail", "Godot is not there"))
+
+    def test_rules_that_do_not_build_are_not_started_in_godot(self):
+        self.assertEqual(self.c8(built=False), ("fail", "build failed: error CS1002"))
+        self.tier.assert_not_called()
+
+    def test_the_line_says_how_many_boot_tests_leave_something_out_without_a_window(self):
+        """Seen in a real game: such a test counts as passed although nobody has looked."""
+        tests = self.tmp / "Assets" / "Tests"
+        tests.mkdir(parents=True)
+
+        def said(*bodies):
+            (tests / "BootTest.cs").write_text(
+                "        private static readonly KeyValuePair<string, Func<BootTest, Task>>[] All =\n        {\n"
+                + "".join(f'            Test("test ({i})", t => t.Test{i}()),\n' for i in range(len(bodies)))
+                + '            Test("F9 writes a bug report", t => t.F9WritesABugReport()),\n        };\n\n'
+                + "".join(f"        private async Task Test{i}()\n        {{\n            {body}\n        }}\n\n" for i, body in enumerate(bodies))
+                + "        private void Lamp(int ship)\n        {\n            Look(ship);\n        }\n\n"
+                + '        private static bool Look(int ship)\n        {\n            return DisplayServer.GetName() != "headless";\n        }\n\n'
+                + '        private async Task F9WritesABugReport()\n        {\n'
+                '            bool window = DisplayServer.GetName() != "headless";\n        }\n',
+                encoding="utf-8")
+            return checks.without_a_window(self.tmp)
+        ends = 'if (DisplayServer.GetName() == "headless") return; // nobody sees colours'
+        self.assertEqual(said("Check(true);", "// " + ends, 'Check(false, "DisplayServer.GetName()");'), "")
+        self.assertEqual(said("Check(true);", ends), ", 1 of them leaves out what only a window shows")
+        self.assertEqual(said(ends, "Lamp(1);", "Check(true);"), ", 2 of them leave out what only a window shows")
+        self.assertEqual(checks.without_a_window(self.tmp / "no game"), "")
 
 
 class C9WiringTests(unittest.TestCase):
@@ -747,7 +812,7 @@ class CheckRunTests(unittest.TestCase):
         self.assertNotIn("RESULT", p.stdout)
 
     def test_rules_that_never_end_are_ended_with_all_that_was_started(self):
-        """`while (x > 0) { }` in a step is an ordinary slip. `dotnet run` starts the rules as a program of their own."""
+        """`while (x > 0) { }` in a step is an ordinary slip."""
         world = self.game / "Assets" / "Sim" / "World.cs"
         text = world.read_text(encoding="utf-8")
         self.assertEqual(text.count("Tick++;"), 1)

@@ -59,6 +59,7 @@ namespace Game.Tests
 
         public override void _Initialize()
         {
+            OS.LowProcessorUsageModeSleepUsec = 1000; // without a window Godot sleeps 7 ms in each frame, and most tests wait for frames
             RunAll();
         }
 

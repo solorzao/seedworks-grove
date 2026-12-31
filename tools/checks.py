@@ -32,6 +32,9 @@ C8  SimTests unit tests, `--smoke --ticks=600` (with `--tuning=<file>` when the
     started, its built code is read (tools/godot_names.py): it fails when a
     place in it makes one of Godot's names while the game runs, which in Godot
     4.8.0 can crash the game at random. Without --godot a pass ends in "not started in Godot".
+    Godot is started also when a test of the rules or the smoke run is red: that stays a
+    fail, and the line says both. Without a window nobody sees a colour, so when tests of the
+    boot test ask whether there is one, the line says how many.
     For C7, C8 and C9 SimTests is built and run from SimTests.csproj alone. The
     files MSBuild and the compiler would take from the folders above it
     (Directory.Build.props, .targets and .rsp, Directory.Packages.props,
@@ -425,8 +428,8 @@ class Runner:
         return self._built
 
     def simtests(self, *args: str) -> subprocess.CompletedProcess:
-        return self.run([self.dotnet, "run", "--no-build", "--artifacts-path", self._folder,
-                         *factory_common.DOTNET_RUN_ALONE, "--project", str(self.csproj), "--", *args], RULES_LIMIT)
+        """Start what build() has made. Not with `dotnet run`: that reads the whole project again each time, for up to a second."""
+        return self.run([self.dotnet, str(Path(self._folder, "bin", "SimTests", "debug", "SimTests.dll")), *args], RULES_LIMIT)
 
 
 # --------------------------------------------------------------------------- controls
@@ -459,6 +462,21 @@ def check_c7(r: Runner) -> tuple[str, str]:
     return "pass", f"build clean; {linted}"
 
 
+def without_a_window(game: Path) -> str:
+    """How many tests of the boot test ask whether there is a window, themselves or in a method that they call, in words for
+    the line of C8: they leave out what only a window shows, and still count as passed. The test of a bug report, which every
+    game has from the template, asks for its picture alone and is not counted."""
+    code = "\n".join(_code(f) for f in sorted((game / "Assets" / "Tests").rglob("*.cs")))
+    _, *methods = re.split(r"(?m)^[ \t]*(?:public|private|protected|internal)\b[^\n;=]*?(\w+)\(", code)
+    bodies = list(zip(methods[::2], methods[1::2]))
+    asks, more = set(), {name for name, body in bodies if re.search(r"\bDisplayServer\s*\.\s*GetName\b", body)}
+    while more - asks:
+        asks |= more
+        more = {name for name, body in bodies if asks & set(re.findall(r"\b(\w+)\(", body))}
+    count = sum(name in asks for name in re.findall(r"\bTest\(\s*,\s*\w+\s*=>\s*\w+\s*\.\s*(\w+)", code) if name != "F9WritesABugReport")
+    return f", {count} of them {'leaves' if count == 1 else 'leave'} out what only a window shows" if count else ""
+
+
 def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
     """Start a fresh copy of the game in Godot, without a window. Returns (ok, detail)."""
     wanted = json.loads((r.game / "game.json").read_text(encoding="utf-8-sig"))["godot_version"]
@@ -468,6 +486,7 @@ def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
         return False, str(e)
     if found != wanted:
         return False, f"Godot {found} is here, and the game is made with {wanted}. {godot_run.HELP}"
+    godot_names.build_ahead(r.dotnet)  # it takes about as long as the import, and needs nothing of it
     work = Path(tempfile.mkdtemp(prefix="studio-godot-"))
     try:
         problem = godot_run.prepare(godot, r.game, work / "game") or godot_run.amiss(godot, r.game, work / "game")
@@ -479,7 +498,7 @@ def godot_tier(r: Runner, godot: str) -> tuple[bool, str]:
         ok, text = godot_run.boot_test(godot, work / "game", work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    return ok, f"godot {found}: {text} boot tests" if ok else "godot: " + text
+    return ok, f"godot {found}: {text} boot tests{without_a_window(r.game)}" if ok else "godot: " + text
 
 
 def _not_once(times: int, line: str) -> str:
@@ -490,49 +509,51 @@ def _not_once(times: int, line: str) -> str:
     return f"the run printed its line {line} {times} times and not once, nothing proven"
 
 
+def _rules(r: Runner) -> tuple[bool, str]:
+    """The tests of the rules, and 600 steps of play. Returns (ok, detail)."""
+    p = r.simtests()
+    if p.returncode != 0:
+        # The runner prints the reason on the line below the name of the test.
+        said = re.sub(r"(?m)^(  FAIL  .*?)\s*\n {8}(?=\S)", r"\1: ", p.stdout)
+        fails = [ln.strip() for ln in said.splitlines() if "FAIL" in ln or "Error" in ln]
+        return False, "unit tests failed: " + " | ".join(fails[:4] or [(p.stdout + p.stderr)[-200:]])
+    counted = re.findall(r"^ALL (\d+) TESTS PASSED\s*$", p.stdout, re.M)
+    if len(counted) != 1:
+        return False, "unit tests: " + _not_once(len(counted), "ALL n TESTS PASSED")
+    if int(counted[0]) == 0:
+        return False, "unit tests: 0 tests ran, nothing proven"
+    # The smoke run plays the values the game ships with: its tuning file when it has one.
+    tuning = r.game / experiment_schema.TUNING_FILE
+    tuned = tuning.is_file()
+    p = r.simtests("--smoke", "--ticks=600", *([f"--tuning={tuning}"] if tuned else []))
+    if p.returncode != 0:
+        return False, "smoke failed: " + (p.stdout + p.stderr).strip()[-250:]
+    ended = re.findall(r"^SMOKE OK ticks=600\b", p.stdout, re.M)
+    if len(ended) != 1:
+        return False, "smoke: " + _not_once(len(ended), "SMOKE OK ticks=600")
+    return True, f"all {counted[0]} tests passed; smoke 600 ticks ok" + (" (game tuning)" if tuned else "")
+
+
 def check_c8(r: Runner, godot: bool) -> tuple[str, str]:
     if r.dotnet is None:
         return "skipped", "dotnet not found"
     ok, detail = r.build()
     if not ok:
         return "fail", "build failed: " + detail
-    parts = []
-    p = r.simtests()
-    if p.returncode != 0:
-        # The runner prints the reason on the line below the name of the test.
-        said = re.sub(r"(?m)^(  FAIL  .*?)\s*\n {8}(?=\S)", r"\1: ", p.stdout)
-        fails = [ln.strip() for ln in said.splitlines() if "FAIL" in ln or "Error" in ln]
-        return "fail", "unit tests failed: " + " | ".join(fails[:4] or [(p.stdout + p.stderr)[-200:]])
-    counted = re.findall(r"^ALL (\d+) TESTS PASSED\s*$", p.stdout, re.M)
-    if len(counted) != 1:
-        return "fail", "unit tests: " + _not_once(len(counted), "ALL n TESTS PASSED")
-    if int(counted[0]) == 0:
-        return "fail", "unit tests: 0 tests ran, nothing proven"
-    parts.append(f"all {counted[0]} tests passed")
-    # The smoke run plays the values the game ships with: its tuning file when it has one.
-    tuning = r.game / experiment_schema.TUNING_FILE
-    tuned = tuning.is_file()
-    p = r.simtests("--smoke", "--ticks=600", *([f"--tuning={tuning}"] if tuned else []))
-    if p.returncode != 0:
-        return "fail", "smoke failed: " + (p.stdout + p.stderr).strip()[-250:]
-    ended = re.findall(r"^SMOKE OK ticks=600\b", p.stdout, re.M)
-    if len(ended) != 1:
-        return "fail", "smoke: " + _not_once(len(ended), "SMOKE OK ticks=600")
-    parts.append("smoke 600 ticks ok" + (" (game tuning)" if tuned else ""))
-    if godot:
-        try:
-            godot_bin = godot_run.binary()
-        except godot_run.Problem as e:
-            return "fail", str(e)
-        if godot_bin is None:
-            return "skipped", "ran and passed: " + "; ".join(parts) + ". Godot tier skipped: " + godot_run.NO_GODOT
-        ok, detail = godot_tier(r, godot_bin)
-        if not ok:
-            return "fail", detail
-        parts.append(detail)
-    else:
-        parts.append("not started in Godot")
-    return "pass", "; ".join(parts)
+    sound, rules = _rules(r)
+    if not godot:
+        return ("pass", rules + "; not started in Godot") if sound else ("fail", rules)
+    # Also after a red test of the rules: whoever mends it wants to know at once how the boot test ends.
+    try:
+        godot_bin = godot_run.binary()
+    except godot_run.Problem as e:
+        return "fail", str(e) if sound else f"{rules}; {e}"
+    if godot_bin is None:
+        return ("skipped", f"ran and passed: {rules}. Godot tier skipped: {godot_run.NO_GODOT}") if sound else ("fail", rules)
+    ok, detail = godot_tier(r, godot_bin)
+    if sound and not ok:
+        return "fail", detail
+    return "pass" if sound else "fail", f"{rules}; {detail}"
 
 
 def check_c9(r: Runner) -> tuple[str, str]:
@@ -750,7 +771,7 @@ def main(argv: list[str] | None = None) -> int:
             else:  # an id in NAMES with no branch here must not run some other check under its name
                 raise ValueError(f"no check is wired for {cid}")
         except subprocess.TimeoutExpired as e:
-            status, detail = "fail", f"timed out after {e.timeout:.0f} seconds" + ": a step of the rules may never end" * ("run" in e.cmd)
+            status, detail = "fail", f"timed out after {e.timeout:.0f} seconds" + ": a step of the rules may never end" * ("build" not in e.cmd)
         except Exception as e:  # a crashing check is a failing check
             status, detail = "fail", f"checker error: {type(e).__name__}: {e}"
         detail = printable(detail)  # the one place a detail passes on its way to the table and the log

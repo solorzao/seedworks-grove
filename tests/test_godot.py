@@ -1541,6 +1541,10 @@ class TemplateTests(unittest.TestCase):
         for folder in folders - {"Assets"}:
             self.assertTrue((TEMPLATE / folder / ".gdignore").is_file(), folder)
 
+    def test_the_boot_test_does_not_sleep_between_its_frames(self):
+        self.assertRegex(self.read("Assets/Tests/BootTest.cs"),
+                         r"void _Initialize\(\)\s*\{\s*OS\.LowProcessorUsageModeSleepUsec = 1000;.*\s*RunAll\(\);")
+
     def test_the_test_program_is_not_compiled_into_the_game(self):
         self.assertIn('<Compile Remove="SimTests/**" />', self.read("Game.csproj"))
 
