@@ -718,9 +718,23 @@ class NameTests(Words):
         self.assertNotIn("checks.py", TEXTS["reviewer"])
         self.assertIn("Judge only what is committed", TEXTS["reviewer"])
 
-    def test_qa_tries_its_tests_in_a_copy_that_has_them(self):
-        """They are in the ticket's copy. The game's own folder gets them only when the ticket lands."""
-        self.assertIn("copy the whole folder `<copy>` out of the studio", TEXTS["qa"])
+    def test_qa_tries_its_tests_with_the_work_of_the_builder(self):
+        """In nine of ten tickets it wrote the whole ticket itself before that, up to nine minutes, and started it in Godot and in a window."""
+        self.assertIn("Write no code of the ticket to try your tests", TEXTS["qa"])
+        self.assertNotIn("out of the studio and change it there", TEXTS["qa"])
+        self.assertIn("A test that ends early for that counts as passed although nobody has looked, so never write one", TEXTS["qa"])
+        self.assertRegex(TEXTS["qa"], r"What only an eye can judge, [^.]*, you look at in your verdict, in a picture")
+
+    def test_the_checks_run_once_for_the_verdict(self):
+        """`verify` runs them itself, so its file names no other run of them behind the builder's work, and gives it the time for that."""
+        verdict = TEXTS["qa"].split("\n## After the builder")[1].split("\n## ")[0]
+        self.assertNotIn("checks.py", verdict)
+        self.assertIn("`python tools/worktree.py verify --project-dir <game> T-####` (`timeout: 600000`)", verdict)
+
+    def test_the_agents_of_a_ticket_answer_shortly(self):
+        """Every answer comes into the one conversation that runs the studio, and stays there."""
+        for name in ("qa", "builder", "reviewer"):
+            self.assertRegex(TEXTS[name], r"(?i)\bat most ten lines\b", name)
 
     def test_qa_knows_the_numbers_of_an_experiment_before_there_is_one(self):
         """Assets/tuning.json is there only after the first pick, and the test that a pick makes red was written long before."""
@@ -883,11 +897,12 @@ class TruthTests(Words):
         left.write_text("uid://x\n", encoding="utf-8")
         self.assertEqual(godot_run.unsynced(self.game, self.game)[1], ["Assets/Editor/x.gd.uid"])
 
-    def test_godot_starts_only_when_the_other_tests_pass(self):
-        """Nobody sees a boot test fail while a test of the rules is red: so qa.md gives the line that runs the boot test alone."""
-        c8 = self.text_of("tools/checks.py").split("def check_c8(")[1].split("\ndef ")[0]
-        self.assertLess(c8.index("unit tests failed: "), c8.index("godot_tier("))
-        self.assertIn("C8 starts Godot only when the tests in `SimTests/` pass", TEXTS["qa"])
+    def test_one_run_of_the_checks_tells_everything(self):
+        """A game whose rules changed stays red until QA has judged the recorded games, and the boot test has to be seen all the same."""
+        self.assertIn("C8 starts Godot also when a test in `SimTests/` is red", TEXTS["qa"])
+        self.assertIn("it starts Godot also when a test of the rules is red", TEXTS["builder"])
+        for name in ("qa", "builder"):
+            self.assertNotRegex(TEXTS[name], r"C8 (does not start Godot|starts Godot only)", name)
 
     def test_git_shows_no_bug_bundle(self):
         """It names folders of the person's computer, and one that git shows would keep every ticket from getting its copy. /bug and qa.md build on that."""
