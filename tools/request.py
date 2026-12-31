@@ -528,6 +528,9 @@ def _ticket_plan(rid, req):
     def line(o):  # records owns the shape, so C25 looks for exactly what is written here
         return records.criterion_line(o["outcome"], o["check"], o["evidence"])
 
+    goal = req["goal"]
+    for mark in records.COMMENT_MARKS:  # no outcome holds one; in the title it would hide the criteria below it
+        goal = goal.replace(mark, "")
     # ticket.new_ticket makes a title one line; the list lines are made one line here.
     tests = [o for o in req["done_when"] if o["check"] in catalog_schema.TESTS]
     count = -(-len(tests) // IN_ONE_TICKET)
@@ -536,13 +539,13 @@ def _ticket_plan(rid, req):
     for n, at in enumerate(range(0, len(tests), size), 1):
         some = tests[at:at + size]
         # What the person gets, in their terms. One outcome says that itself.
-        title = req["goal"] + (" (%d of %d)" % (n, count) if count > 1 else "") if len(tests) > 1 else some[0]["outcome"]
+        title = goal + (" (%d of %d)" % (n, count) if count > 1 else "") if len(tests) > 1 else some[0]["outcome"]
         # One outcome that needs Godot makes it a ticket that needs Godot. Which test each outcome gets stands in its line.
         plan.append(dict(title=title, kind=max((o["check"] for o in some), key=catalog_schema.TESTS.index),
                          acceptance=[line(o) for o in some]))
     playtest = [o for o in req["done_when"] if o["check"] not in catalog_schema.TESTS]
     if playtest:
-        plan.append(dict(title="Playtest: %s" % req["goal"], kind="playtest",
+        plan.append(dict(title="Playtest: %s" % goal, kind="playtest",
                          acceptance=[line(o) for o in playtest]))
     return [dict(p, request_ref=rid, out_of_scope=out_of_scope) for p in plan]
 

@@ -1518,6 +1518,13 @@ class TicketsFromApprovalTests(ToolBase):
             self.assertEqual(titles, ["The play area is easy to read and has some depth." + (
                 " (%d of %d)" % (n, len(wanted)) if len(wanted) > 1 else "") for n in range(1, len(wanted) + 1)])
 
+    def test_a_goal_with_the_marks_of_a_comment_hides_nothing_in_the_ticket(self):
+        """The goal is the ticket's title: an open comment there hid the criteria below it, and the ticket could never become ready."""
+        rid = self.approved(goal="A lamp <!-- a warm one", done_when=self.outcomes("sim-test", "godot-test", "human"))
+        for tid in self.read(rid)["tickets"]:
+            self.assertEqual(self.call(ticket.move_ticket, self.game, tid, "ready")[0], 0)
+        self.assertEqual(self.meta("T-0001")["title"], "A lamp a warm one")
+
     def test_text_with_line_breaks_stays_on_one_line(self):
         # an outcome is one line by the schema; its spacing, and every other text, is made one line here
         done = [{"outcome": "  At most two\trealtime   lights  exist.\n", "check": "godot-test",
