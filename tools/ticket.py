@@ -81,6 +81,9 @@ experiment_ref="E-0001")`): the command line offers neither the kind nor the ref
 `experiment_ref: E-0001`. Every other ticket has no such line: the template's line is left
 out when there is no experiment.
 
+A sixth kind, `sketch`, is the first sketch of a game: something to play before there is a plan. Only tools/sketch.py makes it. Its
+`done` means that it is there to be played, and is refused while something in its copy is not saved, or no picture and film of it lie there.
+
 C28: `--part` labels the ticket with one part of the game map (catalog/game-map.json), written
 as a last front-matter line, `part: core-loop`. A ticket with no part has no such line. A
 ticket made from a request (`--request-ref`) always carries that request's part and needs no
@@ -107,9 +110,11 @@ UNWRITTEN_STAGES = ("backlog", "blocked")  # a ticket may be here before it says
 BUILDER_STAGES = ("building", "review", "blocked")  # where the builder may move its ticket (C12)
 UNGUARDED = " Nobody can tell here whether an agent asks or the person, so the builder's rules hold: %s."  # why: fc.guards_seen()
 REQUIRED_SECTIONS = ("Acceptance criteria", "Out of scope")
-KINDS = ("code", "sim-test", "godot-test", "playtest", "tuning")
+KINDS = ("code", "sim-test", "godot-test", "playtest", "tuning", "sketch")
 EXPERIMENT_KIND = "tuning"  # applies an experiment's winner: never without an experiment_ref
-CLI_KINDS = tuple(kind for kind in KINDS if kind != EXPERIMENT_KIND)  # what `new --kind` offers
+SKETCH_KIND = "sketch"  # something to play before there is a plan. It never lands (tools/sketch.py)
+NOT_BUILT = ("playtest", EXPERIMENT_KIND, SKETCH_KIND)  # these begin before the person's yes to the plan, and are no sign of one
+CLI_KINDS = tuple(kind for kind in KINDS if kind not in (EXPERIMENT_KIND, SKETCH_KIND))  # what `new --kind` offers
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}|\{(\w+)\}")
 _FIELDS = ("id", "title", "stage", "spec_ref", "request_ref", "kind")  # front matter, in order
 # The template's optional line, as it stands before any placeholder is filled in.
@@ -537,10 +542,10 @@ def _no_plan_yet(project_dir, slug, meta):
     import question  # here, as the next two: they import this file
     import running
     import whats_next
-    if meta.get("kind") in ("tuning", "playtest") or not running.alone():
+    if meta.get("kind") in NOT_BUILT or not running.alone():
         return None
     metas = [split_front_matter(records.read_text(path))[0] for path in (Path(project_dir) / "tickets").glob("T-*.md")]
-    if whats_next.has_yes(question.everything().values(), slug, [(m.get("kind"), m.get("stage")) for m in metas]):
+    if whats_next.has_yes(question.everything().values(), slug, [(m.get("kind"), m.get("stage")) for m in metas if m.get("kind") not in NOT_BUILT]):
         return None
     return ("C19 human gates (P6): nothing of %s is built yet, for the person has not said yes to its plan, and here the studio works by itself. "
             "Show it to them first: run-studio, plan (.claude/skills/run-studio/SKILL.md)" % slug)
