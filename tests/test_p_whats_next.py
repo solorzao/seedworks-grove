@@ -289,6 +289,15 @@ class TicketTests(NextBase):
         self.at_work()
         self.assertEqual(self.now()[0], "carry-on demo T-0002")
 
+    def test_what_the_tech_lead_has_moved_is_built_when_it_is_through_with_all_of_them(self):
+        for tid in ("T-0001", "T-0002"):
+            self.ticket(tid, "ready")
+        self.at_work("tech-lead", tid="T-0003")
+        self.emit("ticket.moved", ticket="T-0002", data={"from": "backlog", "to": "ready"})
+        self.assertIn("build demo T-0001", self.now())
+        self.emit("agent.stopped", actor="tech-lead", data={"agent_id": "a1", "session_id": "s"})
+        self.assertIn("build demo T-0001 T-0002", self.now())
+
     def test_an_agent_that_was_cut_off_holds_no_ticket(self):
         self.ticket("T-0001", "building")
         view = self.view()
