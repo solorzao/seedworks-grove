@@ -2325,6 +2325,9 @@ def check(place, copy, commit, godot, otherwise, red, before=None):
             index.unlink()
     text = ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n").strip()
     print(text, flush=True)
+    if text.split("\n")[-1].startswith("RESULT: INCOMPLETE"):  # nothing is red, so to send the ticket back would lead in a circle
+        raise Stop("%s: not every check ran, and the lines above say what this computer lacks. No builder can mend that. Leave the ticket in its "
+                   "stage, and put these lines into your answer." % otherwise)
     if ran.returncode != 0 or text.split("\n")[-1] != "RESULT: PASS":
         raise Stop(otherwise + red)
     return dict(before or {}, **{m[1]: m[2].strip() for m in re.finditer(r"^(C\d+)\s.*?\sPASS\s+(.*)$", text, re.M)})

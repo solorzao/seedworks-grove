@@ -2585,6 +2585,13 @@ class ChecksOfTheYesTests(Repos):
                 self.git("rm", "-q", "games/pong/Assets/Game/New.cs")
                 self.git("commit", "-q", "-a", "-m", "As it was")
 
+    def test_a_check_that_did_not_run_sends_no_ticket_back(self):
+        """No builder can mend a computer without .NET, and the ticket would go in a circle."""
+        self.saved()
+        with mock.patch.dict(os.environ, FAKE_SAYS="RESULT: INCOMPLETE (skipped: C8)", FAKE_CODE="1"):
+            said = self.no("verify", "T-0001", role="qa", says=("T-0001 cannot have a yes: not every check ran", "Leave the ticket in its stage"))
+        self.assertNotIn("back to the builder", said)
+
     def test_a_yes_from_before_this_counts_and_everything_runs(self):
         copy = self.saved()
         fc.emit("ticket.verified", "x", project="pong", actor="qa", ticket="T-0001", data={"commit": self.git("rev-parse", "HEAD", at=copy), "role": "qa"})
