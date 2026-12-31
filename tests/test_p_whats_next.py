@@ -557,6 +557,13 @@ class StageTests(NextBase):
         self.gate("slice", "approve")
         self.assertNotIn("before they said", self.one("parts")["how"])
 
+    def test_what_the_game_has_already_is_asked_about_in_the_same_form_as_what_is_to_be_begun(self):
+        """That each river is faster was in the first version. It took a card of its own, in front of six requests that waited."""
+        self.slice()
+        self.mark("slice")
+        self.mark("slice", done=False, only=["controls"])
+        self.assertIn("the same form asks whether it is done like this", self.one("start")["how"])
+
     def test_a_part_of_an_earlier_stage_that_they_want_after_all_is_begun(self):
         self.slice()
         self.mark("slice")

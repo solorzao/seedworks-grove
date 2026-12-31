@@ -330,7 +330,8 @@ def _of_game(view, asked, slug, title, state, folder):
     noes = {r["id"]: _noes(slug, r["id"], tickets["list"], requests["list"], said(r["id"])) for r in start}
     if start:
         add("start", [r["id"] for r in start], "Begin with: %s" % _listed([r["title"] for r in start]),
-            "%s, then the skill walk-the-map for %s" % (show, ", ".join(r["id"] for r in start)) + "".join(
+            "%s, then the skill walk-the-map for %s. When the game has one of them already, the same form asks whether it is done like this" % (
+                show, ", ".join(r["id"] for r in start)) + "".join(
                 ". They said no to %s: first ask what they want of %s instead, or whether the game needs it" % (_listed(ids), part)
                 for part, ids in noes.items() if ids) + (wishes if not undecided else ""))
     done = [r for r in parts(map_schema.WORK_FINISHED) if free(r["id"]) and new_since(r["id"])]
