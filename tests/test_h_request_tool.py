@@ -2035,6 +2035,8 @@ class TicketRepairTests(ToolBase):
         second = ticket.new_ticket(self.game, "The other half", request_ref=rid, kind="godot-test", acceptance=[line.strip()], out_of_scope=["- x"])
         self.assertEqual(self.call(request_tool.make_tickets, self.game, rid), (0, "%s already has tickets: %s, %s\n" % (rid, first, second), ""))
         self.assertEqual(self.c25()[0], "pass")
+        words = (Path(request_tool.__file__).parents[1] / ".claude/agents/tech-lead.md").read_text(encoding="utf-8")
+        self.assertIn("word for word, and copy Out of scope", words)  # `ticket.py new` leaves it empty, and the "Do not use" lines stand there
 
     def test_a_struck_through_outcome_is_no_longer_carried(self):
         path = self.ticket_path("T-0001")

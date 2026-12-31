@@ -117,7 +117,7 @@ import request_schema  # noqa: E402
 import ticket  # noqa: E402
 
 LAST_NUMBER = 9999
-# Outcomes that one builder gets at once. In the trials a ticket took about 20 minutes, with 4 criteria as with 12: most of
+# Outcomes that one builder gets at once. In the trials a ticket took about 20 minutes, with 4 criteria as with 10: most of
 # it is the same for each. With what the tech lead adds, three outcomes are already more criteria than any ticket had there.
 IN_ONE_TICKET = 3
 STOPPED = "stopped with Ctrl-C"
