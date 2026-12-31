@@ -89,11 +89,19 @@ class TestWhatIsKept(PageCase):
 class TestTheLists(PageCase):
     def test_a_question_is_named_without_the_name_of_its_game_where_that_stands_beside_it(self):
         told = {"type": "question.answered", "project": "demo", "actor": "human", "summary": "Demo: how fast? Slow.", "facts": {}, "ts": RUN["at"]}
-        view = self.studio({}, next=[dict(NEXT[0], text='Go on with your answer to "Demo: how fast?"')])
+        view = self.studio({}, next=[dict(NEXT[0], kind="answered", text='Go on with your answer to "Demo: how fast?"')])
         view["games"][0]["title"] = "Demo"
         (ahead, asked, said_), = self.ask([view], "return [said(drawn('ahead')), inWords(%s), inWords(%s)];" % (json.dumps(dict(told, type="question.asked", summary="Demo: how fast?")), json.dumps(told)))
         self.assertIn('Go on with your answer to "How fast?"', ahead)
         self.assertEqual((asked, said_), ("How fast?", "How fast? Slow."))
+
+    def test_the_words_of_the_person_stand_in_the_list_as_they_wrote_them(self):
+        some = ['Begin your new game: "a frog"', 'Take up what you said: "iOS please"', 'Take up what you said: "Demo: too fast"']
+        view = self.studio({}, next=[dict(NEXT[0], kind="wish", text=text) for text in some])
+        view["games"][0]["title"] = "Demo"
+        ahead, = self.ask([view], "return said(drawn('ahead'));")
+        for text in some:
+            self.assertIn(text, ahead)
 
     def test_the_bird_that_flies_in_makes_the_page_of_a_phone_no_wider(self):
         self.assertRegex(self.page, r"\nmain \{[^}]*overflow-x: clip;")
