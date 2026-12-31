@@ -20,6 +20,7 @@ var _last := ""
 var _ticks: Array[int] = []
 var _taken := {}  # tick: Image
 var _recorded := OS.get_environment("STUDIO_TAPE") != ""
+var _drawn := 0  # the tick of a recorded game that the window shows
 var _played := 0
 var _waited := 0
 var _said := 0
@@ -40,6 +41,8 @@ func _initialize() -> void:
 	if first == null:
 		quit(1)  # Godot has said why
 		return
+	# Asked for when a frame is done: a game that ticks in _physics_process is one tick further by the next _process.
+	RenderingServer.frame_post_draw.connect(func() -> void: _drawn = Engine.get_meta(&"studio_tick", 0))
 	node_added.connect(_look)
 	for node in root.find_children("*", "", true, false):  # what project.godot loads before
 		_look(node)
@@ -69,7 +72,7 @@ func _draw(on: bool) -> void:
 # called for the first time after n frames, the window shows tick n.
 func _process(_delta: float) -> bool:
 	if _recorded:
-		var now: int = Engine.get_meta(&"studio_tick", 0)
+		var now := _drawn
 		_waited = 0 if now != _played else _waited + 1
 		var amiss := ""
 		if now < _played:

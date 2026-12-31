@@ -1420,7 +1420,7 @@ def _tell(written, gone, nothing=""):
 
 @_stoppable()
 def main(argv=None):
-    argv = _joined(sys.argv[1:] if argv is None else argv)
+    argv = list(sys.argv[1:] if argv is None else argv)
     cut = argv.index("--") if "--" in argv else len(argv)  # by hand: argparse does it differently from one Python to the next
     ap = argparse.ArgumentParser(description="Start Godot for a game of this studio.")
     sub = ap.add_subparsers(dest="command", required=True)
@@ -1443,7 +1443,7 @@ def main(argv=None):
         if name in ("play", "picture"):
             p.add_argument("--tuning", help="a file with the values of one variant of an experiment")
             p.add_argument("--variant", help="what that variant is called, such as E-0001/a")
-    args, more = ap.parse_args(argv[:cut]), argv[cut + 1:]
+    args, more = ap.parse_args(_joined(argv[:cut])), argv[cut + 1:]
     if more and args.command != "edit":
         ap.error("only `edit` takes something behind --")
     try:

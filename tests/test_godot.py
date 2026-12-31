@@ -1709,6 +1709,7 @@ class CommandTests(TempFolder):
                          (1, "", "PROBLEM: ('g', None, [9, 5], None, None, 't.json')\n"))
         self.assertEqual(self.main("picture", "g", "--ticks", "9", "5", "7", "--tape", "t.json", picture=lambda *args: godot_run.Problem(repr(args))),
                          (1, "", "PROBLEM: ('g', None, [9, 5, 7], None, None, 't.json')\n"), "PowerShell makes three words of 9,5,7")
+        self.assertEqual(self.main("edit", "g", "a.gd", "--", "--ticks", "9", "5", edit=lambda *args: self.assertEqual(args[2], ["--ticks", "9", "5"]) or {})[0], 0)
         with self.assertRaises(SystemExit), mock.patch("sys.stderr", new_callable=io.StringIO) as said:
             godot_run.main(["picture", "g", "--ticks", "9,x"])
         self.assertIn("such as 120,300,480", said.getvalue())
@@ -2299,6 +2300,15 @@ func _initialize() -> void:
         amiss = '(System.Environment.GetEnvironmentVariable("AMISS") == "%s"'
         self.change(runner, "World.Step(_commands);", "World.Step(_commands); if " + amiss % "anew" + " && World.Tick == 50) { Restart(1); break; }")
         self.change(runner, "_accumulator += delta * TimeScale;", "_accumulator += delta * " + amiss % "fast" + " ? 3 : 1);")
+        self.change(runner, "        public override void _Process(double delta)\n        {\n", "        public override void _PhysicsProcess(double delta) { if "
+                    + amiss % "physics" + ") _Process(delta); }\n        public override void _Process(double delta)\n        {\n            if "
+                    + amiss % "physics" + " && !Engine.IsInPhysicsFrame()) return;\n")
+        pictures = []
+        for how in ("", "physics"):
+            with mock.patch.dict(os.environ, AMISS=how):
+                self.assertIsNone(godot_run.picture(self.game, self.tmp / "right.png", tape=tape, ticks=100, report=lambda line: None))
+            pictures.append((self.tmp / "right.png").read_bytes())
+        self.assertEqual(*pictures, "one tick less was shown for a game that ticks in _PhysicsProcess")
         for how, tick, said in (("anew", 50, "the game began anew by itself after tick 49"), ("fast", 100, r"the game went from tick \d+ to tick \d+ in one frame")):
             with mock.patch.dict(os.environ, AMISS=how):
                 problem = godot_run.picture(self.game, self.tmp / "a.png", tape=tape, ticks=tick, report=lambda line: None)
