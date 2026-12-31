@@ -136,6 +136,7 @@ MADE = {
     "experiments": ("tools/experiment.py", '"experiments"'),
     "game-map.json": ("tools/map_schema.py", '"game-map.json"'),
     **{name: ("tools/experiment.py", '"tuning.json"') for name in ("tuning.json", "Assets/tuning.json")},
+    "Assets/ORIGINS.txt": ("tools/program.py", 'ORIGINS = "Assets/ORIGINS.txt"'),
     ".studio": ("tools/factory_common.py", '".studio"'),
     ".studio/play": ("tools/experiment.py", '".studio" / "play"'),
     ".studio/sessions": ("tools/factory_common.py", '"sessions"'),

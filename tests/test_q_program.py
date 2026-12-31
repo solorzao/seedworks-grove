@@ -17,6 +17,7 @@ import godot_run
 import program
 import setup_computer
 
+RUN = godot_run.run
 HEADER = "Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org\n\n"
 PLAYS = "tuning:  (defaults)\n"
 RUN = godot_run.run
@@ -31,7 +32,7 @@ class Program(Base):
         for name, text in {"game.json": '{"slug": "demo", "title": "Frog: the \\"Hop\\"?", "godot_version": "4.8.0"}', "game-map.json": "{}", "README.md": "",
                            "Game.csproj": "<Project/>", "project.godot": 'config/name="Frog"\n', "Assets/Game/Boot.cs": "", "Assets/Tests/BootTest.cs": "",
                            "Assets/Editor/add.gd": "", "Assets/levels.txt": "", "tests/.gdignore": "", "tests/tape.json": "", "docs/.gdignore": "",
-                           "docs/design.md": "", "SimTests/.gdignore": "", "SimTests/Tests.cs": "", "tickets/.gdignore": ""}.items():
+                           "docs/design.md": "", "SimTests/.gdignore": "", "SimTests/Tests.cs": "", "tickets/.gdignore": "", "Game.slnx": "", "Frog.sln": ""}.items():
             (self.game / name).parent.mkdir(parents=True, exist_ok=True)
             (self.game / name).write_text(text, encoding="utf-8")
         self.parts = self.tmp / "parts"
@@ -134,6 +135,14 @@ class Program(Base):
         self.assertNotIn(self.seen["env"]["HOME"], ("", os.environ.get("HOME")))
         self.assertIn("It was started on this computer and ran for 5 seconds ", out)
 
+    def test_a_computer_with_settings_of_its_own_for_dotnet_can_start_it(self):
+        """GitHub's machines have DOTNET_NOLOGO set, and there every program that had been made ended in a traceback before its start."""
+        with mock.patch.dict(os.environ, DOTNET_NOLOGO="1"):
+            self.make()
+            self.assertEqual(self.seen["env"]["DOTNET_NOLOGO"], "")
+            ran = RUN([sys.executable, "-c", "import os; print(os.environ.get('DOTNET_NOLOGO'))"], self.tmp, 30, also={"DOTNET_NOLOGO": ""})
+        self.assertEqual((ran.code, ran.out.strip() in ("", "None")), (0, True), ran)  # Windows knows no empty variable
+
     def test_one_that_does_not_run_is_not_kept(self):
         for said, words in ((HEADER + "ERROR: System.Exception: x\n" + PLAYS, "the finished program printed errors: ERROR: System.Exception: x"),
                             (HEADER, "nothing shows that the game's own code ran"), ("", "nothing is proven"),
@@ -159,6 +168,37 @@ class Program(Base):
                 code, _, err = self.make()
                 self.assertEqual((code, self.made(), "started" in self.seen), (1, [], False))
                 self.assertIn(words, err)
+
+    def test_why_dotnet_could_not_build_it_is_said_and_the_internet_only_when_it_is_that(self):
+        """Godot says "Failed to build project" and nothing more, also without the internet. Every failure was put down to the internet."""
+        self.exported = HEADER + "ERROR: Export .NET Project: Failed to build project. Check MSBuild panel for details.\n"
+        why = "the game does not build: Assets/Game/Boot.cs(1,1): error CS0103: x"
+        with mock.patch.object(godot_run, "build", lambda made, more=(): why if more else None):
+            self.assertIn("PROBLEM: %s\n" % why, self.make()[2])
+        for said in (self.exported, HEADER + "ERROR: Failed to export project\n"):
+            self.exported = said
+            with mock.patch.object(godot_run, "build", lambda made, more=(): None):
+                self.assertNotIn("internet", self.make()[2])
+
+    def test_when_the_one_of_today_is_open_it_says_so_and_leaves_nothing_behind(self):
+        self.make()
+        with mock.patch.object(program.os, "replace", side_effect=PermissionError(13, "Access is denied")):
+            code, _, err = self.make()
+        self.assertEqual((code, self.made()), (1, ["-linux.txt", "-linux.zip"]))
+        self.assertRegex(err, r"^PROBLEM: the program that was made today is open in another .* Close it there, and make the program once more\n$")
+
+    def test_a_picture_whose_origin_nobody_knows_is_named_and_the_others_go_along(self):
+        self.assertNotIn("Nobody has written down", self.make()[1])
+        for name in ("Art/frog.png", "Art/log.PNG", "Sounds/water/splash.ogg", "theme.ttf"):
+            (self.game / "Assets" / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.game / "Assets" / name).write_text("", encoding="utf-8")
+        self.assertIn("\nNobody has written down where these come from: Assets/Art/frog.png, Assets/Art/log.PNG, "
+                      "Assets/Sounds/water/splash.ogg, Assets/theme.ttf. ", self.make()[1])
+        (self.game / program.ORIGINS).write_text(
+            "Assets/Art/frog.png: made for this game\nAssets/theme.ttf: \nAssets/Sounds/: Ann Example, https://example.com, CC0\n", encoding="utf-8")
+        self.assertIn("\nNobody has written down where these come from: Assets/Art/log.PNG, Assets/theme.ttf. ", self.make()[1])
+        with zipfile.ZipFile(next((self.root / "programs").glob("*.zip"))) as z:
+            self.assertIn("Assets/Sounds/: Ann Example, https://example.com, CC0", z.read("Frog the Hop/LICENSES.txt").decode("utf-8"))
 
     def test_one_without_dotnet_or_its_licence_is_not_given_away(self):
         for deps, words in (("{}", "holds no .NET"), (DEPS.replace("10.0.16", "10.0.17"), "the licence of .NET was not found")):

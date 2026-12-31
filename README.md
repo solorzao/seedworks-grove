@@ -8,7 +8,7 @@ Studio, which does the same with Unity.
 You do not have to know how to program. When a word is new to you, ask Claude.
 
 You need a computer of your own, and [Claude Code](https://claude.com/claude-code), in the Claude app or in a terminal, with a plan
-that is paid for. A second computer and the cloud can come later: they have parts of their own further down.
+that is paid for.
 
 ## A sentence goes in, a small game comes out
 
@@ -44,7 +44,11 @@ had more wishes. It is still in the second stage: a round can be played, and thr
 - In the Claude app: the tab Code, a new session. Choose Open a folder and that folder, and to run on Local.
 - In a terminal, which on Windows is PowerShell: `cd` and the path of the folder, then `claude`.
 
-Choose the mode "Auto" (step 2 says where), or it asks you before nearly every command. Then say:
+Then choose the mode "Auto". In the app it stands under the box you type in. In a terminal it stands in the line at the
+bottom, `auto mode on`, and Shift and Tab together go on to the next one. In another mode Claude Code stops again and again to
+ask you in its own window, and `/build` cannot run through by itself. "Accept edits", `accept edits on`, will do when you sit beside it.
+
+Say:
 
 > Clone https://github.com/solorzao/seedworks-grove and get it running as its README says.
 
@@ -58,10 +62,7 @@ when you have seen it. When only Godot is missing, all this takes a few minutes.
 - In a terminal: type `/cd` into Claude Code and behind it the whole path of the folder, as Claude names it to you. The
   conversation goes on there. When Claude Code is not open: `cd` and the path, then `claude`.
 
-Say yes when it asks whether you trust the folder. Then choose the mode "Auto". In the app it stands under the box you type
-in. In a terminal it stands in the line at the bottom, `auto mode on`, and Shift and Tab together go on to the next one. In
-another mode Claude Code stops again and again to ask you in its own window. "Accept edits", `accept edits on`, will do when you
-sit beside it. In "Manual" it asks before every file that an agent writes, and `/build` cannot run through by itself.
+Say yes when it asks whether you trust the folder, and see that the mode is "Auto" here too.
 
 **3. Type `/run-studio`.** A page opens in your browser. Press "Start a new game" there and say what it is, in your own words.
 After a few minutes the first questions about it stand there, with suggestions. Everything else comes on that page too.
@@ -99,7 +100,7 @@ until there is a new one, and goes on by itself within an hour. With usage credi
 **From your phone:** type `/remote-control` into Claude Code, and you can look into the same conversation in the Claude app on
 the phone, and answer in it. The page itself opens only on this computer.
 
-In the cloud there is no page. There you type the commands, and Claude asks you in the conversation: see "In the cloud".
+In the cloud there is no page: see "In the cloud".
 
 ## Where it stands
 
@@ -174,12 +175,12 @@ when the program ran without an error. One for another kind of computer cannot b
 
 Your friend unpacks it and opens the game in it. Windows may say that it has protected the PC, because nobody has signed the
 program, and that would cost money: press "More info", then "Run anyway". A Mac refuses it the first time: open System Settings,
-Privacy & Security, and press "Open Anyway". The file `LICENSES.txt` stays with the program.
+Privacy & Security, and press "Open Anyway". The file `LICENSES.txt` stays with the program. When the studio names pictures or
+sounds and says that nobody knows where they come from, find out first whether you may give them away.
 
 ## Look at the state
 
-`/run-studio` opens the page. Without it, ask Claude: "show me the dashboard". You can say yes or no there too. Or type these
-in a window of your own, in the studio's folder:
+The page shows it. Or type these in a window of your own, in the studio's folder:
 
 ```powershell
 python tools/demo_studio.py --out ../demo-studio                    # a pretend studio, to look around first
@@ -190,7 +191,7 @@ python dashboard/server.py                                          # the page: 
 
 When git has fetched a newer studio, the page says that it is the old one: close it, and open the new one with
 `python dashboard/server.py --open`. One that Claude has started ends with
-Claude's session. In the cloud only that computer can open it, so there Claude shows you a picture of it.
+Claude's session.
 
 ## Line by line
 
@@ -236,8 +237,7 @@ Whether to switch it off (Windows Security, App & browser control) only the pers
 python tools/godot_run.py play templates/godot-game
 ```
 
-It opens the small Pong and ends when you close its window. An agent starts it in the background. The page comes later: `/run-studio`
-opens it, in the new folder.
+It opens the small Pong and ends when you close its window. An agent starts it in the background.
 
 **5. An agent stops here**, unless its session was started in this very folder. It makes no game before the person has gone on
 in the new folder, and tells them the whole path of it and how to do that, as it stands under "Get it running".

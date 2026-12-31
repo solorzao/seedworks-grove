@@ -58,7 +58,7 @@ was written and tested for C# 9.
 | `tools/program.py`, `tools/godot_program.gd` | none | Make a finished program out of a game, for somebody who has neither Godot nor .NET, and start it once. |
 | `tools/godot_picture.gd` | none | Plays the game for a while with nobody at the keys, and saves a picture of it. So an agent can look at what it has built. |
 | `hooks/shell_guard.py`, `hooks/shell_words.py` | none | Read a shell command before it runs: which files it writes and which of the studio's tools it starts. In Studio what an agent writes in the shell goes past the guards. |
-| `tests/side_by_side.py`, `.github/workflows/tests.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on Windows, on a Mac and on Linux, on ten machines that share the tests, after a push to `main` that changes more than words, with every check of the template. That costs nothing as long as the repository is public. |
+| `tests/side_by_side.py`, `.github/workflows/tests.yml` | none | Runs every test, several at the same time, and names what was left out. GitHub does it on Windows, on a Mac and on Linux, on ten machines that share the tests, after a push to `main` that changes more than words, with every check of the template, a picture of it and a finished program, which is started there. That costs nothing as long as the repository is public. |
 | `tools/carry.py` | none | Carries the work between home and the cloud through the person's repository on GitHub, also a ticket that is half built. In Studio that is done with git by hand. |
 | `docs/layout.md` | part of `PLAN.md` | Every folder, event, stage and environment variable. A test compares its names, lists and commands with the code. |
 | `CLAUDE.md` | none | What the conversation with the person has to know. |
@@ -183,10 +183,10 @@ no other Enemy is there. That is a handful now and then, not 60 in every frame.
 `python tools/program.py make <game>` makes it. On 2026-12-31 it was tried on Linux with the template and with a finished
 frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half each, once all parts were there.
 
-- **Only the one for Linux was started.** It ran in an empty folder, without Godot, .NET and the studio's folder in its
-  environment, first without a window, then in one, where it drew the frog game. Nobody has started one on Windows or a Mac.
-  Under Wine 9.0 it crashed before its first line, but so did Godot's own part when it was only asked for its version. So
-  that says nothing about Windows.
+- **Started in a window: only the one for Linux.** It ran in an empty folder, without Godot, .NET and the studio's folder in its
+  environment, first without a window, then in one, where it drew the frog game. Without a window all three have run: since 2026-12-31
+  GitHub's machines make one of the template after each change, for Windows, for a Mac and for Linux, and start it (6, 11 and 5 seconds
+  long, without an error). At the first go all three failed, over two faults of the studio's own.
 - Godot 4.8.0 exports no C# game for the web. C# on phones and tablets it calls experimental.
 - Each kind of computer needs its own export template from Godot. Its makers publish all of them in one archive of 1185 MB. GitHub gives
   out a piece of a file, so `tools/setup_computer.py --program` fetches the 30 to 119 MB of the one that is needed. A preset
@@ -196,7 +196,8 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
   processors and needs four.
 - A C# game needs a solution file beside `project.godot`. Without one, and also when
   .NET cannot build the game, the export prints an ERROR and still ends with exit code 0. The package then
-  lacks the game's code and crashes when it starts. So what was printed is read, and the package is started.
+  lacks the game's code and crashes when it starts. So what was printed is read, and the package is started. Why the build failed
+  Godot does not say, also when only the internet was missing. So `tools/program.py` lets .NET build it once more and passes on its words.
 - That file has to be called `Game.sln`. Godot searches every `.sln` and `.slnx` there for the project by its whole path, and does not
   find it on Windows when the folder for temporary files is written short, as in `C:/Users/SOMEON~1/`. That is so when the account has a long
   name, and on GitHub's machines. Then it takes `Game.sln`, whatever stands in it.
@@ -208,7 +209,8 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 - Godot's and .NET's licences ask that their text goes with every copy, and so does the studio's own (`LICENSE`), for every
   game has parts of the template in it. All three stand in `LICENSES.txt` beside the program. .NET's come out of the package.
   Godot's own list (`Engine.get_copyright_info`) leaves out two that lie in its parts: MoltenVK on a Mac and a piece of Mesa on Windows.
-  `tools/program.py` names them. Another version of Godot has to be looked through anew.
+  `tools/program.py` names them. Another version of Godot has to be looked through anew. Where the game's own pictures, sounds and
+  fonts come from Godot cannot know: that stands in the game's `Assets/ORIGINS.txt`, and what lacks there is named to the person.
 - `OS.HasFeature("template")` is true in a finished program and nowhere else. There F9 writes into the player's data of the game,
   because `res://` is no folder any more. A game that was made before 2026-12-31 still writes into `bugs` in whatever folder
   it was started from.
@@ -220,5 +222,5 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 - A whole game made on a person's computer. The first one has begun, on Windows. On GitHub's machines the template
   passes every check on Windows and on a Mac too, and a picture of its window looks there as it does on Linux; on
   Windows Godot drew it with Direct3D 12. Where nothing else is said, everything above was seen on Linux.
-- A finished program that was started on Windows or on a Mac (see above).
+- A finished program in its window on Windows or on a Mac: there it has run without one only (see above).
 - The approved one-page design. It is on the owner's computer and has to be added from there.

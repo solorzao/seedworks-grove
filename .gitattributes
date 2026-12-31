@@ -4,3 +4,5 @@
 log/events.jsonl merge=union
 # Every studio writes what it has learned at the top, also the one that this one takes its improvements from.
 PLAYBOOK.md merge=union
+# Two tickets may each bring pictures or sounds into a game. The lines of both stay.
+ORIGINS.txt merge=union
