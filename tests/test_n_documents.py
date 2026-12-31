@@ -63,7 +63,7 @@ FACTS = (
     (LAYOUT, r"worktree\.py (\w+) --project-dir <game> T-0001` makes its copy", "tools/worktree.py", r"(?m)^(\w+) +makes the copy"),
     (LAYOUT, r"is called `(\.\w+-)` and a number", "tools/worktree.py", r'(?m)^GONE = "([^"]+)"'),
     (LAYOUT, r"both save with `python tools/worktree\.py (\w+) ", "tools/worktree.py", r"(?m)^(\w+) +commits everything in the copy"),
-    (LAYOUT, r"or yes: `python tools/worktree\.py (\w+) ", "tools/worktree.py", r"(?m)^(\w+) +runs the checks on what is saved at that moment"),
+    (LAYOUT, r"or yes: `python tools/worktree\.py (\w+) ", "tools/worktree.py", r"(?m)^(\w+) +records the yes"),
     (LAYOUT, r"worktree\.py (\w+) --project-dir <game> T-0001` leads here", "tools/worktree.py",
      r"(?m)^(\w+) +brings the ticket into the game"),
     (LAYOUT, r"and this one already as `(\w+)`", "tools/worktree.py", r'now = "(\w+)" if file\.stem == copy\.ticket'),
