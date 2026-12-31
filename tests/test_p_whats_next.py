@@ -515,10 +515,27 @@ class TicketTests(NextBase):
         question.close(qid, "it stays as it is")
         self.assertEqual(self.now(), ["next demo next"])
         self.assertIn("They have left %s and E-0001 for now" % rid, self.one("next")["how"])
+        self.assertIn("such as %s" % rid.lower(), self.one("next")["how"])
         self.assertIn('"demo %s", "demo E-0001"' % rid, self.one("next")["how"])
         self.ticket("T-0001", "done")
         self.emit("ticket.moved", ticket="T-0001", data={"to": "done"})
         self.assertEqual(self.now(), both)
+
+    def test_what_is_left_for_now_in_a_form_about_more_does_not_leave_the_rest(self):
+        """They said "go on" about their wish and "later" about something else in the same form: the wish was left too, and the game stood still."""
+        self.slice()
+        self.mark("slice", needed="later")
+        self.settle("demo slice")
+        rid = self.new()
+        self.ticket("T-0009", "blocked")
+        choices = [{"id": "now", "label": "Go on with it"}, {"id": "later", "label": "Leave it for now"}]
+        for field, wish_, other, named in (("wish", "now", "later", True), (rid.lower(), "now", "later", True),
+                                           (rid.lower(), "later", "now", False), ("wish", "later", "later", False)):
+            qid = question.ask("demo", {"title": "And now?", "about": ["demo next", "demo T-0009", "demo " + rid], "then": "do it", "fields": [
+                {"id": field, "label": "Your wish?", "choices": choices}, {"id": "piece", "label": "The piece?", "choices": choices}]})
+            question.answer(qid, {field: {"choice": wish_, "words": ""}, "piece": {"choice": other, "words": ""}})
+            question.close(qid, "done")
+            self.assertEqual("request demo " + rid in self.now(), named, (field, wish_, other))
 
     def test_a_wish_that_has_to_wait_comes_back_by_itself(self):
         """It was named all the time, and rang the bell again and again although nothing could be done about it."""
@@ -685,6 +702,7 @@ class TicketTests(NextBase):
         how = self.one("experiment")["how"]
         self.assertIn('"about": ["demo E-0001", "demo %s"]' % rid, how)
         self.assertIn("what becomes of %s then" % rid, how)
+        self.assertIn("in the field %s" % rid.lower(), how)
         self.put(rid, dict(self.read(rid), status="rejected"))
         self.assertNotIn(rid, self.one("experiment")["how"])
 

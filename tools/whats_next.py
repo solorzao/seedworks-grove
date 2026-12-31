@@ -206,8 +206,11 @@ def _of_game(view, asked, slug, title, state, folder):
                                                    and n["id"] not in played), default=""))
 
     def left(i, since=""):
-        """Did they answer about this draft that it shall stay as it is for now, and is nothing new in the game since?"""
-        return said(i) > max(fresh, since) and any(one.get("choice") == LATER_ID for one in last(i)["answers"].values())
+        """Did they answer about this draft that it shall stay as it is for now, and is nothing new in the game since?
+        In a form about more than this one its own field says so, or each choice in it: a "later" about something else leaves nothing lying."""
+        answers = last(i).get("answers", {})
+        chosen = [one["choice"] for one in ([answers[i.lower()]] if i.lower() in answers else answers.values()) if one.get("choice")]
+        return said(i) > max(fresh, since) and set(chosen) == {LATER_ID}
 
     for name in free(*_bundles(folder, slug)):
         add("bug", [name], "Look into the fault that you reported while playing", "The skill bug with %s/bugs/%s" % (place, name))
@@ -257,7 +260,7 @@ def _of_game(view, asked, slug, title, state, folder):
             add("blocked", [t["id"]], "Ask you about %s, which cannot go on" % _named([t]),
                 'git log -1 --grep "^%s: %s is blocked" says why. %sThen %s' % (slug, t["id"], (
                     "When it carries more than one outcome of %s and only one is in the way, the tech-lead agent first gives that one a ticket of its own, "
-                    "in blocked, which the question is about, and the rest goes on (/build). " % t["request_ref"]) if t["request_ref"] in several else "",
+                    "in blocked, and the rest goes on (/build). The question is about the new one then, also in its about. " % t["request_ref"]) if t["request_ref"] in several else "",
                     _ask(slug, [t["id"]])))
         elif t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and not aside(t) and said(t["id"]) <= fresh \
                 and _nothing_to_play(t, sound, aside):
@@ -280,7 +283,8 @@ def _of_game(view, asked, slug, title, state, folder):
                     "The game's values have changed since it was opened, so it can go on no more: only a new one can. Say so, and %s. "
                     "When they give it up: python tools/experiment.py abandon --project-dir %s %s --reason ' <their words>' --answer <Q-id>%s"
                     % (_ask(slug, [i for i in (x["id"], x["ticket"], *of) if i]), place, x["id"],
-                       ". The same question says what becomes of %s then, the wish that it was opened for: nobody asks about that once more" % of[0] if of else ""))
+                       ". The same question says what becomes of %s then, the wish that it was opened for: nobody asks about that once more. "
+                       "It does so in the field %s" % (of[0], of[0].lower()) if of else ""))
         elif draft and left(x["id"], no["ts"]):
             continue
         elif draft and no["ts"]:
@@ -433,7 +437,8 @@ def _next(view, asked, slug, title, state, folder):
     played = [t["id"] for t in state["tickets"]["list"] if t["kind"] == "playtest" and t["stage"] not in ("done", "blocked")]
     left = blocked + drafts + played + [*waits] + [r["id"] for r in rows if r["state"] in (map_schema.DECIDE_LATER, *UNSETTLED)]
     lie = ["They have put off %s, which cannot go on: ask about it too." % _listed(blocked)] if blocked else []
-    lie += ["They have left %s for now: ask about it too." % _listed(drafts)] if drafts else []
+    lie += ["They have left %s for now: ask about it too, about each in a field whose id is its own in small letters, such as %s." % (
+        _listed(drafts), drafts[0].lower())] if drafts else []
     lie += ["They were not content with %s, and nothing is under way for it: ask whether it is good enough now." % _listed(played)] if played else []
     lie += ["Their wish %s waits for %s and comes no sooner: ask about it too." % (i, _listed(of)) for i, of in waits.items()]
     if last.get("note") and last["ts"] > max(told.values(), default=""):  # no stage comes after this one that would name it
