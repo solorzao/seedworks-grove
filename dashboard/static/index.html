@@ -2295,6 +2295,13 @@ function requestCard({ w, shows }) {
       el("div", "wide", replaces(r, true), part("If something in it should change", change(slug, r.id)))),
     foot(decideRequest(slug, r, find, shown, () => drawAnew(w), onCard), el("p", "soft small", "Nothing in the game changes until the tickets are built."))];
 }
+/* What a draft waits for, by name. What is stuck comes by itself only when the person says how it goes on. */
+function waitsFor(slug, r) {
+  const all = r.waits_for.map((id) => stateOf(slug).tickets.list.find((t) => t.id === id) || { id }), stuck = all.filter((t) => t.stage === "blocked");
+  const some = stuck.length ? stuck : all, one = some.length === 1, names = and(some.map((t) => t.title ? '"' + t.title + '"' : t.id)).join("");
+  return stuck.length ? "It waits for " + names + ", and " + (one ? "that" : "these") + " cannot go on without you. The studio asks you about " + (one ? "it." : "them.")
+    : "The studio goes on with it once " + names + (one ? " is" : " are") + " finished.";
+}
 /* The same request in the panel, to be read: from the list of requests, whatever became of it. */
 function requestPanel(from, slug, id) {
   const find = () => requestOf(slug, id), s = stateOf(slug), r = find(), shown = JSON.stringify(r || null);
@@ -2307,7 +2314,7 @@ function requestPanel(from, slug, id) {
     play.length ? goOn(slug, play, "judge") : null,
     draft && !r.ready ? el("div", "undecided", part("Still missing", el("ul", "plain", missing(r).map((x) => el("li", "f", capital(x)))))) : null,
     draft ? el("div", "undecided", byRun(() => r.ready || !byItself() ? part(r.ready ? "If something in it should change" : "Go on with it", change(slug, id))
-      : el("p", "", r.waits_for.length ? ["The studio goes on with it once ", and(r.waits_for).join(""), (r.waits_for.length === 1 ? " is" : " are"), " finished."] : goesOn()))) : null,
+      : el("p", "", r.waits_for.length ? waitsFor(slug, r) : goesOn()))) : null,
     draft ? decideRequest(slug, r, find, shown, () => { requestPanel(null, slug, id); return panel.querySelector(".panel-body"); }, onPanel) : null,
     el("div", "answer"));
 }

@@ -296,11 +296,16 @@ class TestWhatItSends(PageCase):
         code = """const draft = (id, waits_for) => ({ id, status: "draft", ask: "Louder", goal: "", topic: "", choice: {}, ruled_out: [], done_when: [], answers: [], tickets: [], tickets_done: 0,
             supersedes: "", ready: false, not_ready: ["goal is empty"], part: "", waits_for });
           stateOf(selected).requests = { problems: [], list: [draft("R-0001", ["T-0004", "T-0005", "E-0002"]), draft("R-0002", [])] };
-          let told; openPanel = (from, title, under, ...rest) => { told = said(rest); }; requestPanel(null, selected, "R-0001");
-          return [!!find(drawn("requests"), "continue/R-0001"), !!find(drawn("requests"), "continue/R-0002"), told];"""
-        waits, other, told = self.ask([self.studio(dict(state="resting"))], code)[0]
+          const got = [!!find(drawn("requests"), "continue/R-0001"), !!find(drawn("requests"), "continue/R-0002")], a = { ...stateOf(selected).tickets.list[0], id: "T-0004", title: "Cars", stage: "building" };
+          for (const stage of ["ready", "blocked"]) {
+            stateOf(selected).tickets.list = [a, { ...a, id: "T-0005", title: "Lanes", stage }];
+            openPanel = (from, title, under, ...rest) => { got.push(said(rest)); }; requestPanel(null, selected, "R-0001");
+          }
+          return got;"""
+        waits, other, goes_on, stuck = self.ask([self.studio(dict(state="resting"))], code)[0]
         self.assertEqual((waits, other), (False, True))
-        self.assertIn("The studio goes on with it once T-0004, T-0005 and E-0002 are finished.", told)
+        self.assertIn('The studio goes on with it once "Cars", "Lanes" and E-0002 are finished.', goes_on)
+        self.assertIn('It waits for "Lanes", and that cannot go on without you. The studio asks you about it.', stuck)
 
     def test_only_what_was_said_with_a_no_is_called_so(self):
         one = {"id": "W-000001", "project": "studio", "kind": "wish", "text": "Louder", "title": "", "state": "waits", "made": RUN["at"], "answer": "", "taken": ""}
