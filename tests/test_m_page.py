@@ -959,7 +959,7 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('"Stage 1 of " + slug + " is approved. Save that if it is not saved yet, then go on with the plan: steps 7 and 8 in .claude/skills/gate/SKILL.md."', said["plan"])
         gate = (texts / "skills" / "gate" / "SKILL.md").read_text(encoding="utf-8")
         self.assertRegex(gate, r"(?m)^7\. Commit at once exactly what belongs to the decision")
-        self.assertRegex(gate, r"(?m)^8\. .*After the concept gate that is the plan: the `tech-lead` agent writes the spec and the first tickets, and the human reads them and says yes or what to change")
+        self.assertRegex(gate, r"(?m)^8\. .*After the concept gate the next step is the plan, .*: the `tech-lead` agent writes the spec and the first tickets, .*and the human reads them and says yes or what to change")
         # and so is what comes after a no. The person has just written what should be different: they are not asked to say it again
         self.assertIn('" was sent back. Save that if it is not saved yet, then go through what should be different: steps 7 and 8 in .claude/skills/gate/SKILL.md."', said["mend"])
         self.assertIn("Claude Code suggests what to do about each point. You choose where to begin, and nothing is built before your yes.", said["mend"])
