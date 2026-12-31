@@ -5,6 +5,7 @@ import http.client
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -630,6 +631,16 @@ class TestOpen(TellBase):
         _, said, _ = self.call(server.main, ["--open", "--port", str(self.port)])
         self.assertIn("running already, on http://127.0.0.1:%d/  It opens in your browser now." % self.port, said)
         self.opened.assert_called_once_with("http://127.0.0.1:%d/" % self.port)
+
+    def test_after_an_update_the_new_dashboard_runs_beside_the_old_one(self):
+        """The old one goes on with what it read at its start. `--open` opened that one, and the run had a page that knew nothing of it."""
+        with mock.patch.dict(server.RUNS_ON, {Path(server.__file__): 1}), mock.patch.object(server.Server, "serve_forever"):
+            _, said, _ = self.call(server.main, ["--open", "--port", str(self.port)])
+        self.assertIn("old dashboard is still running on http://127.0.0.1:%d/  Close that page: this is the new one." % self.port, said)
+        new = re.search(r"Dashboard on (http://127\.0\.0\.1:(\d+)/)", said)
+        self.assertGreater(int(new[2]), self.port)
+        self.until(lambda: self.opened.called, "the browser")
+        self.opened.assert_called_once_with(new[1])
 
     def test_another_studio_or_another_program_on_the_port_is_not_opened(self):
         real = studio_view.build()

@@ -1120,7 +1120,8 @@ class TestPageFile(unittest.TestCase):
         poll = self.page.split("\nasync function poll(")[1].split("\n}\n")[0]
         self.assertIn("\n    loaded = loaded || body.page || \"\";\n", poll)  # of the first answer, also when an older server gives it
         self.assertIn("older = answer.status === 404 || (answer.ok && !body.current);", poll)  # a server from before this page says nothing of it
-        self.assertIn('[trouble, again] = older ? ["The studio was updated, but its old server is still running.", "Stop it, and start it again"]\n', poll)
+        self.assertIn('[trouble, again] = older ? ["The studio was updated, and this page still comes from the old one.", location.port === "8788" ? OPEN_NEW : "Stop its server, and start it again"]\n', poll)
+        self.assertIn('"python dashboard/server.py" + (again === OPEN_NEW ? " --open" : "")', self.page)  # without it the port is taken
         self.assertIn(': loaded !== body.page ? ["The studio was updated, but this is still the old page. Load it again.", ""] : ["", ""];\n', poll)
         words = self.made("showConnection")
         self.assertIn("well = live && !trouble, ", words)  # what is on the page can still be decided: only the words and the sky say it
