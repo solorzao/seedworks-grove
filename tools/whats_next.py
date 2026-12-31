@@ -39,6 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalog_schema  # noqa: E402
+import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402
 import map_schema  # noqa: E402
 import question  # noqa: E402
@@ -47,8 +48,8 @@ import running  # noqa: E402
 import studio_view  # noqa: E402
 import wish  # noqa: E402
 
-KINDS = ("save", "answered", "wish", "bug", "carry-on", "pick", "try", "build", "sort", "blocked", "request", "experiment", "concept", "plan",
-         "sent-back", "parts", "start", "finished", "play", "gate", "next")  # in this order they are done
+KINDS = ("save", "answered", "wish", "bug", "drafts", "carry-on", "pick", "try", "build", "sort", "blocked", "request", "experiment", "concept",
+         "plan", "sent-back", "parts", "start", "finished", "play", "gate", "next")  # in this order they are done
 BEGUN = ("building", "review", "qa")
 UNSETTLED = (map_schema.NOT_STARTED, map_schema.IN_PROGRESS, map_schema.WORK_FINISHED)
 STRAY = "file name must look like"  # such a file is no record, so nothing hangs on it
@@ -214,6 +215,10 @@ def _of_game(view, asked, slug, title, state, folder):
     for name in free(*_bundles(folder, slug)):
         add("bug", [name], "Look into the fault that you reported while playing", "The skill bug with %s/bugs/%s" % (place, name))
 
+    look = _drafts(folder, place, last("look"), tickets["list"]) if free("look") and "designer" not in roles else None
+    if look:
+        add("drafts", ["look"], look[0], look[1] or "The three are there: python tools/drafts.py show %s. Commit them. Then %s" % (place, _ask(slug, ["look"])))
+
     # ---- tickets
     torn = {p.split(":")[0].split("/")[-1].split(".")[0] for p in tickets["problems"] + requests["problems"]}  # nobody knows where such a one stands
     over = studio_view.over(state)
@@ -243,8 +248,10 @@ def _of_game(view, asked, slug, title, state, folder):
     moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
     if planned:
         ready = [t for t in work if t["stage"] == "ready" and t["id"] not in moved]  # which of them waits for which, only their own words say
+        unsaid = _not_chosen(folder, view, slug)
         add_tickets("build", ready, "Build %s" + (", one after the other or side by side, as they allow it" if len(ready) > 1 else ""),
-                    "The skill build with %(place)s %(ids)s")
+                    "The skill build with %(place)s %(ids)s" + (". They have not chosen how it is to look yet. What is drawn goes by the picture that "
+                                                                "you have suggested, " + unsaid if unsaid else ""))
         if "tech-lead" not in roles:
             rest = [t for t in work if t["stage"] == "backlog"]
             first = len(rest) > 1 and not any(t["stage"] in ("ready", *BEGUN) and t["kind"] not in ("tuning", "playtest") for t in sound)
@@ -453,6 +460,38 @@ def _wrong(state):
     """What cannot be read or does not fit in the files of a game, in sentences: it holds a stage back, or a ticket, or an experiment."""
     return [p for part in (state, *(state[k] for k in ("map", "tickets", "requests"))) for p in part["problems"]] + [
         "%s: %s" % (x["id"], x["problem"]) for x in state["experiments"]["list"] if x["problem"] and x["status"] not in ("draft", "abandoned")]
+
+
+def _drafts(folder, place, told, tickets):
+    """(text, how) of what is to be done about the three pictures of how the game may look, None when there is nothing. `how` is "" when they
+    have only to be shown. told: the question about the look that the person answered last. A game that is further along is not asked by
+    itself: something of it is seen already. Neither is one that was being built before there were such pictures."""
+    stages = {t["stage"] for t in tickets if t["kind"] not in ("tuning", "playtest")}
+    if folder is None or "done" in stages or drafts.chosen(folder):
+        return None
+    number, there = drafts.newest(folder)
+    try:
+        page = records.read_text(folder / "docs" / "concept.md")
+    except (OSError, ValueError):
+        return None
+    if not there and stages & set(BEGUN) or not all(records.section_text(page, heading) for heading in ("Hook", "Core loop")):
+        return None
+    seen = {c.get("picture") for f in told.get("fields", []) for c in f["choices"]}
+    fresh = [name for name in there if "%s/%s.svg" % (drafts.FOLDER, name) not in seen]
+    if len(fresh) == drafts.OF_A_SET:
+        return "Ask you which of three pictures your game is to look like", ""
+    names = [name for name in drafts.set_of(number if fresh == there and there else number + 1) if name not in there]  # none that they have seen is drawn over
+    return "Draw %s of how your game may look" % ("three other pictures" if told else "three pictures"), (
+        "The designer agent, in the background, for %s: %s in docs/drafts. Go on with the next item meanwhile" % (place, _listed([n + ".svg" for n in names]))
+        + (". None of the last three was right: python tools/question.py show %s has their words, and it gets them" % told["id"] if told else ""))
+
+
+def _not_chosen(folder, view, slug):
+    """The picture that an open question suggests, as docs/drafts/a.svg, "" when they have chosen one or there is none."""
+    if folder is None or drafts.chosen(folder):
+        return ""
+    return next((c.get("picture") or "" for q in view.get("questions", []) if q["state"] == question.OPEN and "%s look" % slug in map(records.one_line, q["about"])
+                 for f in q["fields"] for c in f["choices"] if c["id"] == f.get("suggest")), "")
 
 
 def _spec_begun(folder):
