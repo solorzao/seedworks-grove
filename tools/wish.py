@@ -129,7 +129,8 @@ def tell(wish):
     """A wish as the conversation reads it."""
     lines = ["%s  %s  (%s, %s)" % (wish["id"], {"wish": "a wish", "new-game": "a new game", "played": "after playing"}[wish["kind"]], wish["project"], wish["state"])]
     lines += ["name of the game: " + wish["title"]] if wish["title"] else []
-    lines += ["said with their no to %s, which is closed for good. What they want instead is a new draft" % wish["about"] if wish["about"].startswith("R-")
+    lines += ["said with their no to %s, which is closed for good. If it says what they want instead, that is a new draft for the same part of the map. "
+              "If it only says why, or not now, your answer is enough" % wish["about"] if wish["about"].startswith("R-")
               else "played: " + wish["about"]] if wish["about"] else []
     lines += ["| " + line for line in wish["text"].splitlines()]
     return "\n".join(lines + (["What became of it: " + wish["answer"]] if wish["answer"] else []))
@@ -152,6 +153,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         if args.cmd == "say":
+            if args.about.startswith("R-"):
+                raise Refused("what they say with their no to a request goes with it: python tools/request.py reject --reason")
             wid = make(_project(args.project_dir) if args.project_dir else "studio", args.text.strip(), args.kind, args.title.strip(), args.about)
             print(tell(everything()[wid]))
         elif args.cmd == "take":

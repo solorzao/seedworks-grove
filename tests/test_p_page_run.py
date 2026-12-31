@@ -265,6 +265,11 @@ class TestWhatItSends(PageCase):
             self.assertIn("It is louder now.", words)
         self.assertEqual(["comes to it by itself" in words for words in got], [True, False, False])
 
+    def test_only_what_was_said_with_a_no_is_called_so(self):
+        one = {"id": "W-000001", "project": "studio", "kind": "wish", "text": "Louder", "title": "", "state": "waits", "made": RUN["at"], "answer": "", "taken": ""}
+        got = self.ask([self.studio(dict(state="working"), wishes=[dict(one, about=about)]) for about in ("R-0005", "T-0007", "")], "return said(drawn('tell')).includes('With your no');")
+        self.assertEqual(got, [True, False, False])
+
     def test_words_that_were_typed_are_kept_until_they_are_sent(self):
         code = """tellBox = typing("tell", "x"); tellBox.area.value = "Half a thought"; tellBox.area.on.input();
           drafts = {}; readNotes(); const again = typing("tell", "x").area.value; tellBox.sent(); drafts = {}; readNotes(); return [again, typing("tell", "x").area.value];"""
