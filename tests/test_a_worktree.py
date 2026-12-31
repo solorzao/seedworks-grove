@@ -1617,13 +1617,29 @@ class LandTests(Repos):
                  self.listed("one", "two", "blue").replace("Check(true)", "Check(1)", 1), self.listed("one", "two", "red").replace("Check(true)", "Check(2)", 1)),
                 ("both have added a test of the same name", self.listed("one", "two", "red"), self.listed("one", "two", "blue", "red")),
                 ("both have added a method of the same name", self.listed("one", "two", more="    private int Red() => 1;\n"),
-                 self.listed("one", "two", more="    private int Red() => 2;\n"))):
+                 self.listed("one", "two", more="    private int Red() => 2;\n")),
+                ("both have added a line inside the same test, and only the second would count",
+                 *(begun.replace("        Check(true)", "        wanted = %d;\n        Check(true)" % one, 1) for one in (3, 4))),
+                ("the one has written a comment about the test before which the other has put a new one",
+                 *(begun.replace("    private void Two", one + "    private void Two")
+                   for one in ("    // About two\n", "    private void Red() { }\n\n"))),
+                ("both have added the same line beside another one", "using B;\nusing C;\n" + begun, "using B;\nusing D;\n" + begun)):
             with self.subTest(why):
                 copy = self.both_add(name, begun, theirs, mine)
                 self.no("land", "T-0002", says="  SimTests/Tests.cs  (qa)\n")
                 self.assertIn("\nqa saves, after everything is solved", self.yes("update", "T-0002"))
                 self.assertIn("\n<<<<<<< ", (copy / name).read_text(encoding="utf-8"))
                 self.again()
+
+    def test_both_stay_with_the_line_ends_of_windows_and_without_one_at_the_end(self):
+        name = "SimTests/Tests.cs"
+        begun, theirs, mine, both = (self.listed("one", *more).replace("\n", "\r\n")[:-2] for more in ((), ("blue",), ("red",), ("blue", "red")))
+        self.git("config", "core.autocrlf", "false")
+        write(self.root, {".gitattributes": "* -text\n"})
+        self.git("commit", "-q", "-am", "Line ends stay as they are")
+        self.both_add(name, begun, theirs, mine)
+        self.yes("land", "T-0002")
+        self.assertEqual((self.game / name).read_bytes().decode("utf-8"), both)
 
     def test_in_the_code_of_the_game_somebody_decides(self):
         """There two lines at one place can be two answers to the same question."""

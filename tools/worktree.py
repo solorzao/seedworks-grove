@@ -35,7 +35,7 @@ save    commits everything in the copy, for whoever asks (factory_common.current
 update  brings the main branch into the copy. Where both changed the same lines, the places are marked in the files, and
         whoever solves them saves. land does the same by itself as long as there is nothing to solve. --put-back takes back
         what was brought in and is not saved. In the two lists of tests (LISTS below) both stay, one after the other, where both
-        sides have only added something at the same place. Then there is nothing to solve there.
+        sides have only added whole tests at the same place. Then there is nothing to solve there.
 verify  records the yes of qa, the reviewer or the person, for what is saved at that moment (event ticket.verified), when all
         checks pass on it, with Godot when it is here. Meanwhile other tickets go on. What is saved later has no yes, and to
         send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved a file that is no test does
@@ -130,9 +130,10 @@ _HELD = re.compile(r"Permission denied|Access is denied|used by another process|
 _MARKS = re.compile(r"^(?:<{7,8}|>{7,8}) |^(?:<{7}|>{7})$", re.M)  # what git puts around a place that both sides changed. 8: each renamed the file too
 # With what stood there before (diff3): a place where nothing did, so both sides have only added
 _ADDED = re.compile(r"^<{7} [^\n]*\n(.*?)^\|{7}[^\n]*\n={7}\r?\n(.*?)^>{7} [^\n]*\n", re.S | re.M)
-# What a list of tests calls by a name: an entry, as Test("the name", and whatever is declared
+# What a list of tests calls by a name: an entry, as Test("the name", whatever is declared, and what it is using
 _NAMES = re.compile(r"""^[ \t]*(?:T(?:est)?\([ \t]*("(?:[^"\\\n]|\\.)*")|"""
-                    r"""(?:(?:public|private|protected|internal|static)[ \t]+)+[^=(;{\n]*?(\w+)[ \t]*(?:[=(;{\r\n]|$))""", re.M)
+                    r"""(?:(?:public|private|protected|internal|static)[ \t]+)+[^=(;{\n]*?(\w+)[ \t]*(?:[=(;{\r\n]|$)|"""
+                    r"""using[ \t]+([\w.]+)[ \t]*;)""", re.M)
 _EVIDENCE = re.compile(r"^##[ \t]+Evidence[ \t]*$.*?(?=^##[ \t]|\Z)", re.S | re.M | re.I)  # as records.section_text reads it
 _NO_TEXT = re.compile("[\0\udc80-\udcff]")  # in what `git` below gave: bytes that no UTF-8 text has
 _ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
@@ -886,12 +887,23 @@ def _lists(place):
 
 def _both_stay(shown, ours, theirs):
     """The text of a file with what both sides have added at the same place, the one after the other, or None when somebody has to decide: at one
-    place something stood before, or both have added the same name. shown: the file with git's marks (diff3). Which side is which does not matter
-    for the order: every merge is made again later, and also from the other side."""
+    place something stood before, or not only whole things were added (_stands_alone), or both have added the same name. shown: the file with
+    git's marks (diff3). Which side is which does not matter for the order: every merge is made again later, and also from the other side."""
+    if not all(_stands_alone(block) for place in _ADDED.findall(shown) for block in place):
+        return None
     text, places = _ADDED.subn(lambda place: "".join(sorted(place.groups())), shown)
     names, *before = [collections.Counter(_NAMES.findall(one)) for one in (text, ours, theirs)]
     twice = any(count > max(one[name] for one in before) for name, count in names.items())
     return None if not places or _MARKS.search(text) or twice else text
+
+
+def _stands_alone(block):
+    """Whether these lines are whole entries or declarations, each with a name (_NAMES). Lines inside a test do not stand side by side: of two
+    that set the same thing only the second would count. And a comment at the end belongs to what comes behind it."""
+    lines = [line for line in block.splitlines() if line.strip()]
+    code = [line for line in lines if not line.lstrip().startswith("//") and line.strip(" \t{}();,")]
+    outer = min((len(line) - len(line.lstrip()) for line in code), default=0)
+    return bool(code) and not lines[-1].lstrip().startswith("//") and all(_NAMES.match(line) for line in code if not line[:outer + 1].isspace())
 
 
 def both_stayed(place, ours, theirs):
