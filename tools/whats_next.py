@@ -200,7 +200,9 @@ def _of_game(view, asked, slug, title, state, folder):
 
     sound = [t for t in tickets["list"] if t["id"] not in torn]
     can = [t for t in sound if t["id"] not in held and free(t["id"])]
-    work = [t for t in can if t["kind"] not in ("tuning", "playtest")]  # a pick has a kind of its own, and to play is the person's
+    # An agent names its ticket with its first calls. Until then the ticket that it was started for looks left alone
+    begins = any(not a["ticket"] and 0 <= running.age(a["since"]) < BEGINS for a in here)
+    work = [t for t in can if t["kind"] not in ("tuning", "playtest") and not (begins and t["stage"] in BEGUN)]  # a pick has a kind of its own, and to play is the person's
 
     def add_tickets(kind, some, text, how):
         if some:
@@ -209,9 +211,7 @@ def _of_game(view, asked, slug, title, state, folder):
 
     # The tech lead moves the tickets of a plan to `ready` before the person has read it.
     told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [(t["kind"], t["stage"]) for t in tickets["list"]])
-    # An agent names its ticket with its first calls. Until then the ticket that it was started for looks left alone
-    begins = any(not a["ticket"] and 0 <= running.age(a["since"]) < BEGINS for a in here)
-    add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN and not begins], "Go on with %s", "The skill build with %(place)s %(ids)s")
+    add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN], "Go on with %s", "The skill build with %(place)s %(ids)s")
     if planned:
         # What the tech lead has moved is not saved yet, and it goes on to the next: each one would wake the conversation for nothing
         leads = min((a["since"] for a in here if a["role"] == "tech-lead"), default="")
@@ -318,8 +318,9 @@ def _of_game(view, asked, slug, title, state, folder):
             text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s. When git status --short names one "
                          "of them, its writing was cut off: the tech-lead agent finishes it first.") if there else \
                 ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
+            how += wishes.replace("%", "%%")
             how += " Their last answer was no yes: python tools/question.py show %s." % told["id"] if told else ""
-            add("plan", ["plan"], text, "%s Nothing is built before the yes: %s%s" % (how % place, _ask(slug, ["plan"]), wishes))
+            add("plan", ["plan"], text, "%s Nothing is built before the yes: %s" % (how % place, _ask(slug, ["plan"])))
         return out
 
     def parts(*states):
