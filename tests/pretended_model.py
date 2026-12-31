@@ -226,7 +226,8 @@ class Claude:
         self.process = subprocess.Popen(
             [claude, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", mode,
              "--permission-prompt-tool", "stdio", "--strict-mcp-config", "--model", NAME],
-            cwd=str(studio), env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errors, start_new_session=os.name != "nt")
+            cwd=str(studio), env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errors)
+        # No group of its own: whoever ends the test by force, as side_by_side.py does it, ends Claude Code too, and its bell follows it
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
 
@@ -237,8 +238,11 @@ class Claude:
                 self.came.notify_all()
 
     def send(self, line):
-        self.process.stdin.write(json.dumps(line).encode() + b"\n")
-        self.process.stdin.flush()
+        try:
+            self.process.stdin.write(json.dumps(line).encode() + b"\n")
+            self.process.stdin.flush()
+        except OSError:  # it has ended. The test sees that when it waits for what comes of this, and tells what was printed
+            pass
 
     def say(self, text):
         self.send({"type": "user", "message": {"role": "user", "content": [say(text)]}})
@@ -280,7 +284,7 @@ class Claude:
     def close(self):
         """Whatever happened: nothing of it goes on."""
         if self.process.poll() is None:
-            godot_run._end(self.process)
+            godot_run._end(self.process) if os.name == "nt" else self.kill()
         self.reader.join(5)
         for pipe in (self.process.stdin, self.process.stdout):
             try:

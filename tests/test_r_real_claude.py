@@ -60,6 +60,13 @@ class RealClaudeTests(unittest.TestCase):
         self.claude = self.page = None
         self.addCleanup(self.stop_the_bell)
 
+    def run(self, result=None):
+        try:
+            return super().run(result)
+        except BaseException:  # after Ctrl+C unittest leaves the cleanups out, and Claude Code would go on with its bell for hours
+            self.doCleanups()
+            raise
+
     def game(self, slug):
         folder = self.studio / "games" / slug
         folder.mkdir(parents=True)
@@ -257,6 +264,35 @@ def running_window(pid):
     """A function that says whether this process is still there."""
     import running
     return running.window({"pid": pid, "on": running._on()}) if pid else lambda: False
+
+
+class ItselfTests(unittest.TestCase):
+    """What these tests promise to whoever starts them. No Claude Code is needed here."""
+
+    def test_what_a_test_has_started_ends_also_with_ctrl_c(self):
+        ended = []
+
+        class Stopped(RealClaudeTests):
+            def setUp(self):
+                self.addCleanup(ended.append, "Claude Code")
+
+            def runTest(self):
+                raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            Stopped().run(unittest.TestResult())
+        self.assertEqual(ended, ["Claude Code"])
+
+    def test_a_claude_code_that_ends_at_once_is_told_with_what_it_printed(self):
+        with tempfile.TemporaryDirectory(prefix="studio-test-") as tmp:
+            model = pretended_model.Model()
+            self.addCleanup(model.close)
+            claude = Claude(sys.executable, Path(tmp), Path(tmp) / "claude", model)  # python knows no such options, and says so
+            self.addCleanup(claude.close)
+            self.assertTrue(claude.ended(30))
+            claude.say("Good morning")
+            self.assertIn("option", claude.story())
+            claude.close()  # Windows removes no file that is still open
 
 
 if __name__ == "__main__":
