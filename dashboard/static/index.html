@@ -3389,9 +3389,10 @@ function experimentWords(x, stopped) {
 const oldExperiment = (x, stopped) => x.status === "abandoned" ? "abandoned: " + (x.abandon_reason || "no reason was written") :
   x.status === "decided" ? (x.applied ? "applied, version " + x.decision.choice : (x.by === "human" ? "you " : "") + (x.decision.choice === "none" ? "kept the game as it was" : "picked version " + x.decision.choice)
     + (tooLate(x) ? ", but the game's numbers changed since, so it cannot go in any more" : "")) : asText(experimentWords(x, stopped)).replace(/^./, (c) => c.toLowerCase());
-section("experiments", () => { const s = state(); return s && { slug: selected, stopped: s.stopped, experiments: s.experiments }; }, (d) => {
+section("experiments", () => { const s = state(); return s && { slug: selected, stopped: s.stopped, experiments: s.experiments, plans: studio.waiting.filter((w) => w.kind === "trial" && w.game === selected).map((w) => w.id) }; }, (d) => {
   const list = d.experiments.list, x = list.find((e) => e.status !== "abandoned"), rest = list.filter((e) => e !== x);
-  const go = !x || d.stopped ? null : tooLate(x) ? commandButton("btn small", "exp/" + x.id, "Give it up", "giveup", d.slug, x.id)
+  const go = !x || d.stopped ? null : d.plans.includes(x.id) ? button("btn small", "exp/" + x.id, () => toCard("trial", x.id), "Read and decide")
+    : tooLate(x) ? commandButton("btn small", "exp/" + x.id, "Give it up", "giveup", d.slug, x.id)
     : x.status === "ran" ? button("btn small", "exp/" + x.id, () => toCard("experiment", x.id), "Play and pick")
     : x.status === "draft" || x.status === "approved" ? commandButton("btn small", "exp/" + x.id, "Continue it", "experiment", d.slug, x.id) : null;
   const [older, more] = upTo(3, rest, "older/" + d.slug, "experiments", (e) => el("li", "f", el("b", "num", e.id), ", ", longText("span", "", oldExperiment(e, d.stopped), "older/" + d.slug + "/" + e.id)));
@@ -3414,7 +3415,7 @@ const VERDICT = {
 /* The last run passed, but since then a record that it looked at was damaged. Then that yes counts for nothing. */
 const OLD_PASS = ["i-skip", "All checks passed in the last run, but files were damaged after it. Have them mended, then run the checks again."];
 const CHECK_CHIP = { pass: ["done", "i-check", "Passed"], fail: ["bad", "i-cross", "Failed"], skipped: ["later", "i-skip", "Skipped"], never: ["later", "i-dots", "Not run"] };
-section("health", () => { const s = state(); return s && { slug: selected, checks: s.checks, old: s.checks.controls.filter((c) => outOfDate(s, c)).map((c) => c.id), lost: studio.studio.trace_lost, file: studio.studio.trace }; }, ({ slug, checks, old, lost, file }) => {
+section("health", () => { const s = state(); return s && { slug: selected, checks: s.checks, old: s.checks.controls.filter((c) => outOfDate(s, c)).map((c) => c.id), runs: byItself(), lost: studio.studio.trace_lost, file: studio.studio.trace }; }, ({ slug, checks, old, lost, file, runs }) => {
   const v = checks.verdict === "PASS" && old.length ? OLD_PASS : VERDICT[checks.verdict], last = checks.controls.map((c) => c.ts).sort().pop();
   const run = checks.runs[checks.runs.length - 1];  // it may have been for one check alone: the others then say when they ran
   return [
@@ -3430,7 +3431,7 @@ section("health", () => { const s = state(); return s && { slug: selected, check
       li.title = r.line;
       return li;
     }))] : null,
-    el("div", "foot", el("span", "small", (checks.bugs ? plural(checks.bugs, "open bug") + "." : "No open bugs.") + " A report you make with F9 counts once you have run /bug on it."), commandButton("btn small", "checks", "Run the checks", "checks", slug)),
+    el("div", "foot", el("span", "small", (checks.bugs ? plural(checks.bugs, "open bug") + "." : "No open bugs.") + (runs ? " When you press F9 in the game, the studio looks at that moment by itself." : " A report you make with F9 counts once you have run /bug on it.")), commandButton("btn small", "checks", "Run the checks", "checks", slug)),
   ];
 });
 

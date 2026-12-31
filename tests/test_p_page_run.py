@@ -238,6 +238,17 @@ class TestWhatItSends(PageCase):
           find(drawn('tell'), 'tell/' + first.slug).on.click({ detail: 0 }); got.push(card("studio") === first.slug); return got;"""
         self.assertEqual(self.ask([self.studio(dict(state="working"))], code), [[True, True, True, True, True, False, True]])
 
+    def test_a_plan_that_waits_for_a_yes_leads_from_the_list_of_experiments_to_its_card(self):
+        code = """const plan = { id: "E-0001", status: "draft", question: "Slower?", variants: ["a"], shortlist: [], tests: {}, decision: {}, changed: false, problem: "", table: null }, got = [];
+          stateOf(selected).experiments = { problems: [], list: [plan] };
+          for (const waits of [[], [{ kind: "trial", game: selected, id: "E-0001" }]]) { studio.waiting = waits; got.push(find(drawn("experiments"), "exp/E-0001").textContent); }
+          return got;"""
+        self.assertEqual(self.ask([self.studio(dict(state="working"))], code), [["Continue it", "Read and decide"]])
+
+    def test_a_moment_marked_with_f9_needs_no_command_while_the_studio_works_by_itself(self):
+        got = self.ask([self.studio(dict(state=state)) for state in ("none", "working")], "return said(drawn('health')).includes('/bug');")
+        self.assertEqual(got, [True, False])
+
     def test_what_was_sent_stands_there_with_what_became_of_it(self):
         one = {"id": "W-000001", "project": "studio", "kind": "wish", "text": "Louder <b>x</b>", "title": "", "about": "", "state": "waits", "made": RUN["at"], "answer": "", "taken": ""}
         taken = dict(one, id="W-000002", state="taken", answer="It is louder now.")
