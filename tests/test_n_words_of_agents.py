@@ -57,7 +57,7 @@ TEXTS["a sketch"] = read(".claude/skills/build/sketch.md")  # what the builder g
 # ------------------------------------------------------------ what stands in code font
 SAMPLE = {"game": "games/pong", "game-dir": "games/pong", "copy": "games/.worktrees/pong-T-0001/games/pong",
           "slug": "pong", "branch": "main", "gate": "slice", "part id": "core-loop", "kind": "code", "script.gd": "Assets/Editor/x.gd",
-          "what is in the way": "The test wants the ball to stop, and the spec says that it bounces.",
+          "the builder's answer": "One digs with the arrow keys", "what is in the way": "The test wants the ball to stop, and the spec says that it bounces.",
           "the files it is about": "games/pong/requests/R-0001.json games/pong/tickets/T-0001.md"}
 TOOL = re.compile(r"(python )?(?:tools/)?([a-z_]+)\.py(?: (.*))?")
 COMMIT = re.compile(r"git (?:add|commit) .")
@@ -87,6 +87,7 @@ ELSEWHERE = {
     "git branch --show-current", "-C", '-C "<game>"', "cd",
     'git grep -hE "<slug>.*T-0001.*(saved|verdict|says yes)" -- log/events.jsonl',  # test_the_log_says_which_reviews_and_yeses_there_are runs it
     'git log -1 --grep "^<slug>: T-0001 is blocked"',  # test_a_blocked_ticket_goes_on_in_its_copy_or_is_given_up runs it
+    'git log -1 --grep "^<slug>: T-0001, the sketch"',
     'git clone -q . "<temp>/studio"', "git status --short", "git init", "git add", "git commit", 'git -C "<game>"',
     "git remote -v", "https://github.com/solorzao/seedworks-grove",  # test_a_place_of_ones_own does what README.md says about them
     'git -C "<game>" branch --show-current',  # CommitTests runs it, and every line with `git add` or `git commit`
@@ -662,6 +663,7 @@ class CommitTests(Words):
         "<slug>: T-0001, the pick of E-0001": ("Assets/tuning.json", "tests/expected.json", "tests/tapes/sample.json", "experiments/E-0001.json", "tickets/T-0001.md"),
         "<slug>: what T-0001 leaves behind": ("PLAYBOOK.md",),
         "<slug>: T-0001 is blocked": ("tickets/T-0001.md",),
+        "<slug>: T-0001, the sketch": ("tickets/T-0001.md",),
         "What the person decided on the dashboard": ("requests/R-0001.json", "tickets/T-0001.md"),
         "<slug>, <gate> gate: asked": ("docs/concept.md", "docs/gates/slice-brief.md"),
     }
@@ -1288,10 +1290,13 @@ class RunTests(Words):
 
     def test_the_plan_is_written_from_the_sketch_and_the_words_about_it(self):
         lead = TEXTS["tech-lead"]
-        for piece in ("Their pages and their words go before what the sketch does", "What it has only because it was quick, you leave out",
+        for piece in ("Their pages and their words go before what the sketch does, and so does the picture that they have chosen", "What it has only because it was quick, you leave out",
                       "The first ticket is the whole loop", "as few as without a sketch, or fewer"):
             self.assertIn(piece, lead)
         self.assertIn("Its rules have no tests: write them anew from the spec", TEXTS["builder"])
+        self.assertIn("When the person has chosen another picture than it was made from, the game looks like theirs", TEXTS["builder"])
+        self.assertIn('T-0001, the sketch" -m "<the builder', TEXTS["/build"])  # what it says would be gone with the conversation that heard it
+        self.assertIn('git log -1 --grep "^<slug>: T-0001, the sketch"', lead)
         self.assertEqual(self.plan["play"], "sketch")
         self.assertIn("`play` when there is a sketch", self.item("plan"))
 

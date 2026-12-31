@@ -232,10 +232,10 @@ def _of_game(view, asked, slug, title, state, folder):
     written = any(not t["request_ref"] and not t["experiment_ref"] for t in tickets["list"]) and _spec_begun(folder)  # what came of a wish or an experiment is no plan
     begun = any(t["stage"] in (*BEGUN, "done") for t in tickets["list"])
     drawn = max(sketches, key=lambda t: t["id"], default=None)
-    if begun or not free(SKETCH):
-        making = False
+    if begun or not free(SKETCH) or drawn and drawn["stage"] != "blocked" and not free(drawn["id"]):
+        making = False  # the plan does not wait for the answer to a question about it either
     elif drawn is None:
-        making = not planned and not written and "tech-lead" not in roles and _says_what(folder)
+        making = not planned and not written and not said(SKETCH) and "tech-lead" not in roles and _says_what(folder)  # said: it failed before it had a ticket
         if making:
             add(SKETCH, [SKETCH], "Make a quick sketch of your game that you can play", (
                 "python tools/sketch.py new --project-dir %(place)s writes its ticket, such as T-0001. Commit that with log/events.jsonl. Then python tools/worktree.py "
@@ -245,7 +245,7 @@ def _of_game(view, asked, slug, title, state, folder):
         making = drawn["stage"] in ("backlog", "ready", *BEGUN)
         hands = drawn["id"] in held or any(a["role"] == "builder" and not a["ticket"] and 0 <= running.age(a["since"]) < BEGINS for a in here)
         if making and not hands:
-            add(SKETCH, [SKETCH], *_sketch(slug, place, drawn))
+            add(SKETCH, [SKETCH], *_sketch(slug, place, drawn, folder and sketch.copy_of(folder, drawn["id"])))
         elif drawn["stage"] == "blocked" and not drawn["given_up"] and free(drawn["id"]) and said(drawn["id"]) <= newest("ticket." + "blocked", of=drawn["id"]):
             add("blocked", [drawn["id"]], "See what stands in the way of the sketch of your game", (
                 "The plan does not wait for it. %sAsk whether you leave it out: %s") % (
@@ -518,7 +518,7 @@ def _says_what(folder):
     """Do the person's pages say what the game is? The first form asks for both."""
     try:
         page = records.read_text(folder / "docs" / "concept.md")
-    except (AttributeError, OSError, ValueError):
+    except (TypeError, OSError, ValueError):  # TypeError: nobody knows where the game lies
         return False
     return all(records.section_text(page, heading) for heading in ("Hook", "Core loop"))
 
@@ -534,7 +534,7 @@ def _tried(slug, tid):
     return max((e.get("ts") or "" for e in studio_view.sound_events() if e.get("project") == slug and e.get("ticket") == tid and e.get("type") == "ticket.tried"), default="")
 
 
-def _sketch(slug, place, t):
+def _sketch(slug, place, t, copy):
     """(text, how) of a sketch that has its ticket already, and nobody is at work on it."""
     it, agent = {"place": place, "id": t["id"]}, "the builder agent in the background, with the ticket, its copy and .claude/skills/build/sketch.md"
     if t["stage"] == "review":
@@ -542,13 +542,14 @@ def _sketch(slug, place, t):
             "When something is missing without which nobody can play it, or it does not look like the picture: once more " + agent + ", and what is missing"
         return "Look at the sketch of your game, so that you can play it", (
             "python tools/sketch.py show --project-dir %(place)s says where its copy lies. Open .studio/looks.png in there. Can it be played, read and liked: python "
-            "tools/ticket.py move --project-dir %(place)s %(id)s done, and commit <game>/tickets/%(id)s.md and log/events.jsonl. " % it + no)
+            "tools/ticket.py move --project-dir %(place)s %(id)s done, and commit that with the builder's answer (/build, \"A sketch\"). " % it + no)
     if t["stage"] in ("backlog", "ready"):
         return "Make a quick sketch of your game that you can play", (
             "Its ticket %(id)s is there. When git status --short names it, commit it with log/events.jsonl. When python tools/worktree.py list --project-dir %(place)s "
             "shows no copy of it: python tools/worktree.py create --project-dir %(place)s %(id)s. Then " % it + agent + ". Go on with the next item meanwhile")
     return "Go on with the sketch of your game", (
-        "%(id)s was cut off. What is in its copy counts (python tools/worktree.py list --project-dir %(place)s). Now " % it + agent +
+        ("%(id)s was cut off. " + ("What is in its copy counts (python tools/worktree.py list --project-dir %(place)s). Now " if copy else
+                                   "Its copy is not here: python tools/worktree.py create --project-dir %(place)s %(id)s. Then ")) % it + agent +
         ", to finish what is there and not to begin anew. Go on with the next item meanwhile")
 
 
@@ -557,10 +558,10 @@ def _outlived(view, dirs):
     out = []
     for slug, state in view.get("game", {}).items():
         gate = state["gates"]["stages"].get(map_schema.STAGES[1]) or {}
-        there = sketch.of(dirs[slug]) if gate.get("state") == "approved" and dirs.get(slug) else None
-        if there:
-            out.append(". The sketch of %s has done its work: python tools/worktree.py remove --project-dir %s %s" % (
-                slug, fc.typed(dirs[slug], fc.TOOLS_DIR.parent), there["ticket"]))
+        for t in _apart(state["tickets"]["list"])[0] if gate.get("state") == "approved" and dirs.get(slug) else []:
+            if t["stage"] == "done" and sketch.copy_of(dirs[slug], t["id"]):
+                out.append(". The sketch of %s has done its work: python tools/worktree.py remove --project-dir %s %s" % (
+                    slug, fc.typed(dirs[slug], fc.TOOLS_DIR.parent), t["id"]))
     return out
 
 

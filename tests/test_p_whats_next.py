@@ -433,6 +433,34 @@ class SketchTests(PagesBase):
         self.assertEqual(self.made(), self.GO_ON)
         self.assertIn("T-0001 was cut off", self.one("sketch")["how"])
 
+    def test_a_question_about_it_holds_it_and_never_the_plan(self):
+        """The same thing has failed twice, and the studio has asked. Whichever name the question has for the sketch, the plan goes on."""
+        self.told()
+        self.mark("concept")
+        self.gate("concept", "approve")
+        for about in ("demo sketch", "demo T-0001"):
+            self.sketch("building")
+            qid = self.ask(about)
+            self.assertEqual(self.now(), ["drafts demo look", "plan demo plan"], about)
+            self.answer(qid)
+            question.close(qid, "done")
+            self.assertEqual(self.made(), self.GO_ON, about)
+
+    def test_no_sketch_is_asked_about_again_once_they_have_said_what_becomes_of_it(self):
+        """It has failed before it had a ticket, so there is nothing to give up: the plan would wait for it for good."""
+        self.told()
+        self.mark("concept")
+        self.gate("concept", "approve")
+        self.settle("demo sketch")
+        self.assertEqual(self.now(), ["drafts demo look", "plan demo plan"])
+
+    def test_one_whose_copy_lies_on_another_computer_gets_a_copy_again(self):
+        self.told()
+        self.moved("building")
+        self.assertIn("worktree.py create", self.one("sketch")["how"])
+        self.copied()
+        self.assertNotIn("worktree.py create", self.one("sketch")["how"])
+
     def test_it_is_sent_back_once_and_no_more(self):
         self.told()
         self.moved("review")
@@ -509,6 +537,13 @@ class SketchTests(PagesBase):
         view = self.view()
         view["studio"].update(unsaved=1, taken_out=0)
         self.assertRegex(whats_next.items(view)["now"][0]["how"], r"python tools/worktree\.py remove --project-dir \S+ T-0001")
+        self.copied("T-0003")
+        self.sketch("done", "T-0003")
+        view = self.view()
+        view["studio"].update(unsaved=1, taken_out=0)
+        how = whats_next.items(view)["now"][0]["how"]
+        for tid in ("T-0001", "T-0003"):  # the first one was not their game at all
+            self.assertRegex(how, r"worktree\.py remove --project-dir \S+ %s" % tid)
 
 
 class TicketTests(NextBase):

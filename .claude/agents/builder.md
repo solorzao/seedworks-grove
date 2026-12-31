@@ -47,7 +47,7 @@ When the ticket names a picture, such as `docs/drafts/a.svg`, the game is to loo
 5. Hold a few moments beside the picture, above all just after something has happened (`--ticks`), and mend what differs.
 In a game with three dimensions the picture gives colours, light, sky and shapes, and `Art` draws what is flat.
 
-When the ticket names the sketch: `python tools/sketch.py show --project-dir <game>` says where it lies, and you only read there. It was made quickly, and the person has played it, so the game is to feel like it. Copy over what draws and sounds, tidied up into files of their own: its pictures in `Assets/Art/`, its helpers, its view. Its rules have no tests: write them anew from the spec, for a rule or a number of the sketch that the spec has not counts for nothing. Leave its `Assets/Sim/StandIn.cs` there.
+When the ticket names the sketch: `python tools/sketch.py show --project-dir <game>` says where it lies, and you only read there. It was made quickly, and the person has played it, so the game is to feel like it. Copy over what draws and sounds, tidied up into files of their own: its pictures in `Assets/Art/`, its helpers, its view. When the person has chosen another picture than it was made from, the game looks like theirs. Its rules have no tests: write them anew from the spec, for a rule or a number of the sketch that the spec has not counts for nothing. Leave its `Assets/Sim/StandIn.cs` there.
 
 ## Failing tests
 If a test fails, do not change it or the spec. Make the code satisfy it. If you believe the test or spec is wrong, stop and escalate to qa or tech-lead with the failing output and your reasoning.
