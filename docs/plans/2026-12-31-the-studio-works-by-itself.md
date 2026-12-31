@@ -171,7 +171,7 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
 
 - The sky says how it stands: at work (on what), resting and waiting for them, held by them, asking in Claude Code's own window, failed or silent (and what to do: look into Claude Code), stuck. While there is no game and no idea was sent, it asks for the first one.
 - Who comes back after half an hour or more reads in the sky what was done since they last looked, or why nothing was, and how long the studio worked in that time. The list of it, "While you were away", stands
-  before "What the studio does next" until they put it away. The browser keeps when a hand was on the page last.
+  before "What the studio does next" until they put it away or have been away again: then it begins where they left. The browser keeps when a hand was on the page last.
 - "What the studio does next": the texts of `next`, a few of them. What is `later` stands behind the rest, under a line that says so. While a ticket is being built, a line says how long one usually takes.
 - "Tell the studio": a box that is always there. What was sent stands below it with what became of it.
 - A new game: its name and what it is, in their own words.
