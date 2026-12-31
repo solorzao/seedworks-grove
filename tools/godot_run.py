@@ -1110,6 +1110,47 @@ def _another_way(ran, report):
         report(f"About this computer, Godot says: {line}")
 
 
+@contextlib.contextmanager
+def _in_front():
+    """While this lasts, the window that Godot opens lies above all others until the person clicks into it, and from then on it is one
+    like the others. Only on Windows: it opens the window of a program that was started from the background behind the browser, and then
+    nothing seems to happen. On a Mac Godot itself comes to the front."""
+    if os.name != "nt":
+        yield
+        return
+    import ctypes
+    user32, handle, number = ctypes.WinDLL("user32"), ctypes.c_void_p, ctypes.c_int
+    user32.FindWindowExW.argtypes, user32.FindWindowExW.restype = (handle, handle, ctypes.c_wchar_p, ctypes.c_wchar_p), handle
+    user32.SetWindowPos.argtypes, user32.IsWindowVisible.argtypes = (handle, handle, *[number] * 4, ctypes.c_uint), (handle,)
+    user32.GetForegroundWindow.restype = handle
+
+    def shown():
+        found, last = [], None
+        while (last := user32.FindWindowExW(None, last, "Engine", None)) and last not in found:  # so Godot calls each of its windows
+            found.append(last)
+        return {window for window in found if user32.IsWindowVisible(window)}
+
+    def place(windows, where):
+        for window in windows:
+            user32.SetWindowPos(window, where, 0, 0, 0, 0, 0x13)  # where it is, as big as it is, and the keyboard stays where it is
+
+    def lift():
+        new = set()
+        while not new and not over.wait(0.1):
+            new = shown() - before
+        place(new, -1)  # HWND_TOPMOST
+        while not over.wait(0.1):
+            if user32.GetForegroundWindow() in new:
+                return place(new, -2)  # HWND_NOTOPMOST
+
+    before, over = shown(), threading.Event()
+    threading.Thread(target=lift, daemon=True).start()
+    try:
+        yield
+    finally:
+        over.set()
+
+
 def play(game_dir, tuning=None, variant=None, report=_say):
     """Open a copy of the game in a window, with the values of a variant when `tuning` names the file that holds them.
     Returns a Problem when something was wrong meanwhile, or None."""
@@ -1125,7 +1166,8 @@ def play(game_dir, tuning=None, variant=None, report=_say):
         _must(prepare(godot, game, work / "game"))
         report("Opening the window. Close it when you are done.")
         before, opened = bundles(), time.monotonic()
-        ran = run([godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--", *given], work / "game", None, values.listen)
+        with _in_front():
+            ran = run([godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--", *given], work / "game", None, values.listen)
     seconds = ran.seconds - ((values.since or opened) - opened)
     report(f"The game was open for {seconds:.{0 if seconds >= 10 else 1}f} seconds.")
     for name in sorted(bundles() - before):

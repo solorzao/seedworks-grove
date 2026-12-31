@@ -16,6 +16,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import zlib
@@ -1150,6 +1151,67 @@ class AmissTests(TempFolder):
                 (self.game / name).unlink()
             shutil.copy(self.game / "Assets/Game/PongView.cs.uid", self.game / "Assets/Game/New.cs.uid")  # copied along with its script
             self.assertEqual(self.amiss(), 'Assets/Game/PongView.cs.uid is not what Godot makes of the file beside it now: run `python tools/godot_run.py sync "my game"`')
+
+
+class InFrontTests(unittest.TestCase):
+    """Windows opens the window of a program from the background behind the browser."""
+
+    def test_without_a_window_nothing_happens(self):
+        threads = threading.active_count()
+        with godot_run._in_front():
+            time.sleep(0.3)
+        ends = time.monotonic() + 10
+        while threading.active_count() > threads and time.monotonic() < ends:
+            time.sleep(0.02)
+        self.assertLessEqual(threading.active_count(), threads)
+
+    @unittest.skipUnless(os.name == "nt", "only on Windows")
+    def test_the_window_lies_above_all_others_until_the_person_clicks_into_it(self):
+        import ctypes
+        from ctypes import wintypes
+        user32, handle = ctypes.WinDLL("user32"), ctypes.c_void_p
+        user32.CreateWindowExW.restype, user32.DefWindowProcW.argtypes = handle, (handle, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        user32.CreateWindowExW.argtypes = (wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, *[ctypes.c_int] * 4, *[handle] * 4)
+        user32.DefWindowProcW.restype = ctypes.c_ssize_t
+        for name in ("DestroyWindow", "SetForegroundWindow"):
+            getattr(user32, name).argtypes = (handle,)
+        user32.GetWindowLongW.argtypes = (handle, ctypes.c_int)
+        answers = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, handle, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)(user32.DefWindowProcW)
+
+        class Class(ctypes.Structure):
+            _fields_ = [("style", wintypes.UINT), ("answers", type(answers)), ("more", ctypes.c_int * 2), ("handles", handle * 4),
+                        ("menu", wintypes.LPCWSTR), ("name", wintypes.LPCWSTR)]
+        kind = Class(answers=answers, name="Engine")
+        self.assertTrue(user32.RegisterClassW(ctypes.byref(kind)))
+
+        def window():
+            made = user32.CreateWindowExW(0, "Engine", "A game", 0x10CF0000, 50, 50, 300, 200, None, None, None, None)  # a usual one that can be seen
+            self.assertTrue(made)
+            self.addCleanup(user32.DestroyWindow, made)
+            return made
+
+        def on_top(which, want):
+            ends, message = time.monotonic() + 5, wintypes.MSG()
+            while bool(user32.GetWindowLongW(which, -20) & 8) != want and time.monotonic() < ends:  # its extended style has WS_EX_TOPMOST
+                while user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
+                    user32.DispatchMessageW(ctypes.byref(message))
+                time.sleep(0.01)
+            return bool(user32.GetWindowLongW(which, -20) & 8)
+        user32.GetForegroundWindow.restype = handle
+        with mock.patch.object(ctypes, "WinDLL") as given:
+            given.return_value = its = mock.Mock(wraps=user32)
+            for name in ("FindWindowExW", "SetWindowPos", "IsWindowVisible"):
+                setattr(its, name, getattr(user32, name))
+            its.GetForegroundWindow = mock.Mock(return_value=0)  # a machine without a person may let nobody have the front
+            older = window()
+            with godot_run._in_front():
+                newer = window()
+                self.assertTrue(on_top(newer, True))
+                time.sleep(0.3)
+                self.assertTrue(on_top(newer, True))
+                its.GetForegroundWindow.return_value = newer
+                self.assertFalse(on_top(newer, False))
+            self.assertFalse(on_top(older, False))
 
 
 class PlayTests(TempFolder):
