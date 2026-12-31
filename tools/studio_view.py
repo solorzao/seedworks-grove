@@ -910,7 +910,8 @@ def _still_waiting(state):
         if r["status"] == "draft":
             r["waited_for"] = [t["id"] for t in state["tickets"]["list"]
                                if t["id"] in r["waits_for"] and t["stage"] == "blocked" and t["id"] not in to_come]
-            r["waits_for"] = sorted({t for tid in r["waits_for"] for t in instead(tid) if t in to_come}) + [x["id"] for x in trials if x["request_ref"] == r["id"]]
+            r["waits_for"] = sorted({t for tid in r["waits_for"] for t in instead(tid) if t in to_come}) + [
+                x["id"] for x in trials if x["request_ref"] == r["id"]]
     return state
 
 
