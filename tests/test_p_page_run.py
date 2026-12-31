@@ -25,6 +25,7 @@ globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; 
 globalThis.fetch = () => new Promise(() => {});
 """
 PRETEND = """
+const really = send;
 el = (tag, cls, ...kids) => {
   const node = { tag, cls, kids: kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== ""), dataset: {}, on: {}, childNodes: [], classList: any, value: "",
     addEventListener(kind, does) { this.on[kind] = does; }, setAttribute() {}, append(...more) { this.kids.push(...more); }, replaceChildren(...now) { this.kids = now; },
@@ -63,8 +64,9 @@ class PageCase(ViewBase):
         """What the code gives back for each studio."""
         if not shutil.which("node"):
             self.skipTest("node is not installed")
-        script = "\n".join([BROWSER, self.script, "{", PRETEND, "const out = [];", "for (const s of %s) { studio = s; live = true; choose(); selected = s.games.length ? s.games[0].slug : null; out.push((() => { %s })()); }"
-                            % (json.dumps(studios), code), "console.log(JSON.stringify(out)); process.exit(0); }"])
+        mine = self.script.replace("\nconst holdSaid", "\nlet holdSaid")  # a test may put a place of its own there
+        script = "\n".join([BROWSER, mine, "(async () => {", PRETEND, "const out = [];", "for (const s of %s) { studio = s; live = true; choose(); selected = s.games.length ? s.games[0].slug : null; out.push(await (async () => { %s })()); }"
+                            % (json.dumps(studios), code), "console.log(JSON.stringify(out)); process.exit(0); })();"])
         done = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
         return json.loads(done.stdout)
@@ -91,6 +93,21 @@ class TestTheSky(PageCase):
                 self.assertEqual(is_head, head)
                 self.assertIn(line, is_line)
                 self.assertEqual("/run-studio" in below, run["state"] in ("failed", "silent"))
+
+    def test_its_sentences_are_whole_also_without_a_time_or_a_full_stop(self):
+        bare = [dict(NEXT[0], text="Go on with the ticket Jump")]
+        runs = dict(state="failed", at=""), dict(state="silent", at=""), dict(state="resting", stuck=True), dict(state="working")
+        got = self.ask([self.studio(run, next=bare) for run in runs], self.SKY)
+        for (_, line, _), words in zip(got, ("Something went wrong. Look", "Perhaps Claude Code was closed", "the ticket Jump. Tell it what to do",
+                                             "First on its list: Go on with the ticket Jump.")):
+            self.assertIn(words, line)
+        self.assertTrue(got[1][1].startswith("Perhaps"))
+
+    def test_without_a_game_it_says_too_how_the_studio_stands(self):
+        rests, off = self.ask([self.studio(dict(state=state), games=[], game={}, next=[]) for state in ("resting", "none")], self.SKY)
+        self.assertEqual((rests[0], off[0]), ("Plant your first game", "Plant your first game"))
+        self.assertIn("and rests. Tell it something", rests[1])
+        self.assertEqual(off[1], "The clearing is still empty.")
 
     def test_what_stands_still_is_said_before_what_waits_and_both_are_said(self):
         runs = [dict(state="asking"), dict(state="failed"), dict(state="silent"), dict(state="resting", stuck=True), dict(state="resting", paused="2026-12-31T08:30:00.000Z")]
@@ -127,10 +144,46 @@ class TestWhatItSends(PageCase):
         self.assertNotIn("Step 3.", going[0])
         self.assertIn("And 2 more.", going[0])
         self.assertIn("Then it finishes what it has begun, and begins nothing new.", going[0])
+        self.assertNotIn("It finishes what it has begun", held[0] + over[0])  # nobody is at anything
         self.assertEqual(going[1], ["/api/run", {"do": "pause"}])
         for words, sent in (held, over):  # also when no run is on: else nobody could let it go on
             self.assertIn("Let it go on", words)
             self.assertEqual(sent, ["/api/run", {"do": "go-on"}])
+
+    def test_the_list_of_a_studio_that_stands_still_does_not_say_that_it_goes_on(self):
+        again = "When it is at work again:"
+        for state, lead in (("asking", "When you have answered in Claude Code:"), ("failed", again), ("silent", again)):
+            full, none = self.ask([self.studio(dict(state=state)), self.studio(dict(state=state), next=[])], "return said(drawn('ahead'));")
+            self.assertIn(lead, full)
+            self.assertNotIn("It goes on as soon as", none)
+            self.assertNotIn("finishes what it has begun", full + none)
+        self.assertIn("It goes on as soon as", self.ask([self.studio(dict(state="resting"), next=[])], "return said(drawn('ahead'));")[0])
+
+    def test_nothing_is_said_to_come_by_itself_while_the_studio_stands_still(self):
+        code = """let words; openPanel = (from, title, under, ...rest) => { words = said(rest); };
+          commandPanel('start', null, 'demo', 'Jump'); return words;"""
+        runs = dict(state="resting"), dict(state="failed"), dict(state="silent"), dict(state="working", paused=RUN["at"])
+        goes, *still = self.ask([self.studio(run) for run in runs], code)
+        self.assertIn("by itself", goes)
+        for words in still:
+            self.assertIn("It is kept until the studio goes on.", words)
+            self.assertNotIn("by itself", words)
+
+    def test_an_answer_that_took_a_while_leaves_nothing_on_its_way(self):
+        code = """const place = el("div"), of = [], ok = { status: 200, json: async () => ({ ok: true }) };
+          fetch = () => new Promise((r) => setTimeout(() => r(ok), 450));
+          const going = really("/api/play", {}, { where: () => place, done: () => { of.push(said(place)); } });
+          await new Promise((r) => setTimeout(r, 420)); of.unshift(said(place)); await going; return of;"""
+        during, after = self.ask([self.studio(dict(state="working"))], code)[0]
+        self.assertIn("On its way", during)
+        self.assertEqual(after, "")
+
+    def test_what_became_of_an_answer_and_of_a_wish_is_news(self):
+        news = [{"ts": "2099-01-01T00:00:00.000Z", "project": project, "kind": kind, "id": "x", "text": "It is louder now."}
+                for project, kind in (("studio", "wish.taken"), ("demo", "question.closed"))]
+        words = self.ask([self.studio(dict(state="working"), news=news)], "return said(drawn('news'));")[0]
+        for part in ("The studio answered you", "What became of your answer", "It is louder now.", "The studio, "):
+            self.assertIn(part, words)
 
     def test_a_wish_is_for_the_game_or_for_the_studio_and_only_with_words(self):
         code = """const go = () => find(drawn('tell'), 'tell/send').on.click({ detail: 0 }), of = [];
@@ -169,6 +222,12 @@ class TestWhatItSends(PageCase):
             self.assertEqual((route, body["kind"], body["project"], body["text"]), ("/api/wish", "new-game", "studio", "A snail climbs."))
         self.assertIn("/new-game", off[0])  # as it was
         self.assertEqual(off[1], [])
+
+    def test_the_first_game_is_begun_from_the_grove_while_the_studio_works_by_itself(self):
+        """Without a run the card of the next step has the button, and in a run that card is gone."""
+        code = "return find(drawn('games'), 'new-game') !== null;"
+        runs = dict(state="resting"), dict(state="resting", paused=RUN["at"]), dict(state="none")
+        self.assertEqual(self.ask([self.studio(run, games=[], game={}) for run in runs], code), [True, True, False])
 
     def test_nothing_is_copied_into_claude_code_while_the_studio_works_by_itself(self):
         code = """const of = []; openPanel = (from, title, under, ...rest) => { of.push(said(rest)); }; playGame = () => { of.push("plays"); };
@@ -217,6 +276,32 @@ class TestPlaying(PageCase):
         self.assertEqual((route, body), ("/api/wish", {"project": "demo", "kind": "played", "title": "", "about": "E-0001/a", "text": "Good, but slow"}))
         self.assertEqual(wish.problems_of(body["text"], body["kind"], body["title"], body["about"]), [])
         self.assertTrue(closed[2])  # it is asked once
+
+    def test_a_second_press_while_the_window_is_open_does_not_hide_how_it_goes_on(self):
+        """The server refuses a second window. Then the first one is closed, and the page has to ask how it was."""
+        code = """const words = () => said(drawn('playing')); playSaid = el("div"); studio.playing = null; send = () => {};
+          playGame(null, 'demo'); const of = [words()];
+          studio.playing = { project: 'demo', variant: '', state: 'open', since: 'a', until: '', said: [], bundles: 0 }; of.push(words());
+          playGame(null, 'demo'); playSaid.replaceChildren("One window at a time."); of.push(words());
+          studio.playing = { ...studio.playing, state: 'closed', until: '2026-12-31T08:20:00.000Z' }; of.push(words());
+          playGame(null, 'demo'); of.push(words()); return of;"""
+        pressed, opened, again, closed, anew = self.ask([self.studio(dict(state="working"))], code)[0]
+        self.assertIn("Play the game", pressed)
+        self.assertIn("The game is open", opened)
+        self.assertIn("The game is open", again)
+        self.assertIn("One window at a time.", again)
+        self.assertIn("How was it?", closed)
+        self.assertNotIn("One window at a time.", closed)  # that was said of the window before
+        self.assertIn("Play the game", anew)
+
+    def test_what_was_typed_about_playing_is_still_there_after_the_next_time(self):
+        code = """const shut = (since) => {
+            studio.playing = { project: 'demo', variant: '', state: 'closed', since, until: '', said: [], bundles: 0 };
+            return find(drawn('playing'), 'played/send'); };
+          shut('a'); howBox.area.value = "It is too"; howBox.area.on.input();
+          const b = shut('b'), kept = howBox.area.value; b.on.click({ detail: 0 });
+          return [kept, sent.length, drawn('playing') === null, shut('c') && howBox.area.value];"""
+        self.assertEqual(self.ask([self.studio(dict(state="working"))], code), [["It is too", 1, True, ""]])
 
     def test_the_picture_of_the_game_stands_in_its_panel(self):
         code = "globalThis.encoded = lookOf({ slug: 'a&b', picture: '2026-12-31T08:00:00Z' }); return [encoded.kids[0].src, encoded.kids[0] === lookOf({ slug: 'a&b', picture: '2026-12-31T08:00:00Z' }).kids[0], lookOf({ slug: 'a', picture: '' })];"
