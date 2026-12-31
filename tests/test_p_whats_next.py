@@ -502,6 +502,16 @@ class TicketTests(NextBase):
         self.put(rid, dict(self.read(rid), waits_for=["T-0001"]))
         self.assertNotIn("It waited for", self.one("request")["how"])
 
+    def test_a_wish_that_a_pick_has_answered_is_not_written_out_as_if_nothing_had_happened(self):
+        """They had picked how fast it is, and the page said that the studio writes out their wish "faster" for a yes or no."""
+        rid = self.new(ask="faster")
+        for choice, says in (("a", "They have picked a in E-0001 for it"), ("none", "They have picked none in E-0001 for it")):
+            self.experiment("E-0001", "decided", shortlist=["a"], decision={"choice": choice, "reason": "r"}, request_ref=rid)
+            got = self.one("request")
+            self.assertEqual(got["text"], 'See what is left of your wish "faster" after what you have picked')
+            self.assertIn(says, got["how"])
+            self.assertIn('"about": ["demo %s"]' % rid, got["how"])
+
     def test_what_was_not_good_enough_is_not_forgotten_after_a_no_to_what_was_to_mend_it(self):
         """The list said that nothing was open, and the ticket kept its part and its stage open for ever."""
         self.slice()

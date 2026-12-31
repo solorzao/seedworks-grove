@@ -286,10 +286,15 @@ def _of_game(view, asked, slug, title, state, folder):
                 "The skill build with %s %s: the qa agent applies %s" % (place, x["ticket"], x["id"]))
     for r in requests["list"]:
         if r["status"] == "draft" and not r["ready"] and not r["waits_for"] and free(r["id"]):
-            add("request", [r["id"]], 'Write out your wish "%s", so that you can say yes or no to it' % _short(r["ask"]),
+            picks = ["%s in %s" % (x["decision"]["choice"], x["id"]) for x in experiments["list"]
+                     if x["request_ref"] == r["id"] and x["status"] == "decided" and x["decision"]["choice"]]
+            add("request", [r["id"]], ('See what is left of your wish "%s" after what you have picked' if picks else
+                                       'Write out your wish "%s", so that you can say yes or no to it') % _short(r["ask"]),
                 "The skill refine-request with %s %s" % (place, r["id"]) + (
                     ". It waited for %s, which was given up or replaced: when it means nothing without that, ask them instead: %s" % (
-                        _listed(r["waited_for"]), _ask(slug, [r["id"]])) if r.get("waited_for") else ""))
+                        _listed(r["waited_for"]), _ask(slug, [r["id"]])) if r.get("waited_for") else "") + (
+                    ". They have picked %s for it: when nothing is left to build then, ask whether it is answered: %s" % (
+                        _listed(picks), _ask(slug, [r["id"]])) if picks else ""))
 
     # ---- what the person plays
     def new_since(i):
