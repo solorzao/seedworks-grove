@@ -52,6 +52,7 @@ UNSETTLED = (map_schema.NOT_STARTED, map_schema.IN_PROGRESS, map_schema.WORK_FIN
 STRAY = "file name must look like"  # such a file is no record, so nothing hangs on it
 
 LOOK, SIGN, AGAIN = 2, 10, 60    # seconds: between two looks at the files, two signs of the bell, two lists when no file changed
+BEGINS = 120                    # seconds within which an agent that was started has named its ticket
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...
 HANGS = 3600  # seconds after which an agent that is still at work holds nothing back any more: it may never end
 BELL = "python tools/whats_next.py --bell"
@@ -208,7 +209,9 @@ def _of_game(view, asked, slug, title, state, folder):
 
     # The tech lead moves the tickets of a plan to `ready` before the person has read it.
     told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [(t["kind"], t["stage"]) for t in tickets["list"]])
-    add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN], "Go on with %s", "The skill build with %(place)s %(ids)s")
+    # An agent names its ticket with its first calls. Until then the ticket that it was started for looks left alone
+    begins = any(not a["ticket"] and 0 <= running.age(a["since"]) < BEGINS for a in here)
+    add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN and not begins], "Go on with %s", "The skill build with %(place)s %(ids)s")
     if planned:
         # What the tech lead has moved is not saved yet, and it goes on to the next: each one would wake the conversation for nothing
         leads = min((a["since"] for a in here if a["role"] == "tech-lead"), default="")

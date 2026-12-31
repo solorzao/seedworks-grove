@@ -289,6 +289,13 @@ class TicketTests(NextBase):
         self.at_work()
         self.assertEqual(self.now()[0], "carry-on demo T-0002")
 
+    def test_an_agent_that_has_just_begun_leaves_no_ticket_alone_though_it_has_not_named_it_yet(self):
+        self.ticket("T-0001", "review")
+        self.emit("agent.started", actor="reviewer", data={"agent_id": "a2", "session_id": "s"})
+        self.assertNotIn("carry-on demo T-0001", self.now())
+        with mock.patch.object(whats_next, "BEGINS", 0):
+            self.assertIn("carry-on demo T-0001", self.now())
+
     def test_what_the_tech_lead_has_moved_is_built_when_it_is_through_with_all_of_them(self):
         for tid in ("T-0001", "T-0002"):
             self.ticket(tid, "ready")
