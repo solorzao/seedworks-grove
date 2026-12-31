@@ -84,7 +84,7 @@
     "StopFailure": [
       {
         "hooks": [
-          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/keep_going.py; exit 0", "timeout": 30 }
+          { "type": "command", "command": "cd \"${CLAUDE_PROJECT_DIR}\"; python hooks/keep_going.py", "timeout": 604800, "asyncRewake": true }
         ]
       }
     ],

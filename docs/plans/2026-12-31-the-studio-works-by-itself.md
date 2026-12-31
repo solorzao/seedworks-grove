@@ -50,7 +50,9 @@ person has just typed something there.
   `whats_next.py` and `--bell`), it notes `state` resting, `helpers` (how many other tasks run; the dashboard's server and the game's window do not count) and
   `left` (the keys of the items there are), and lets the turn end. Without a bell it sends the conversation back with the line that sets one, three times in a row
   at most (`nudged`); after that it notes `state` failed with the reason and lets it end. An ended run is left alone.
-- The same file, StopFailure: `state` failed, `why` what the input says of the error. SessionEnd: `state` ended.
+- The same file, StopFailure: `state` failed, `why` what the input says of the error, `failing` since when the turns fail one after the other ("" after one that ended well).
+  It waits in the background then (`asyncRewake`) and wakes the conversation by ending with 2: after 10 minutes, then after as long again as it has been failing, an hour at most, for as long as
+  every turn fails. Not while the person holds the studio, and not when the run ended or went on before. SessionEnd: `state` ended.
 - The same file, PreToolUse of `AskUserQuestion`, `EnterPlanMode` and `ExitPlanMode`: while `running.alone()` they are stopped, for they wait in a window that nobody looks at. The answer names `tools/question.py ask`.
 - The same file, when Claude Code shows a permission question in its own window (PermissionRequest or Notification, whichever is there): `state` asking, `why` what it asks. The run stands still until the person
   answers there, so the page must say it. It is over with the next sign of life. A run whose window is not in the mode `auto` would stand still at once: `hooks/session_facts.py` says so when `/run-studio` is typed.
@@ -95,9 +97,9 @@ stands there, also with tickets in the backlog: its `how` says that they are sho
 The output without `--json` is for the conversation: the items with their `how`, then what waits for the person in one line each, then `python tools/whats_next.py --bell` as the next
 step when `now` is empty.
 
-`--bell` waits until: the run is resting and there is an item to ring for; the run failed 10 minutes ago; or the time is up (`--minutes`, 110 in the cloud and 720 elsewhere). Then it
+`--bell` waits until: the run is resting and there is an item to ring for; or the time is up (`--minutes`, 110 in the cloud and 720 elsewhere; where nobody sits at the computer, Claude Code ends it after two hours and wakes the conversation as well). Then it
 prints the list and that a new bell has to be set first. With helpers at work it rings only for keys that are not in `left`. For the same keys as last time it waits
-longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RINGS`: then `status()["stuck"]` is true until the list changes. It ends quietly when the run ended or belongs to another conversation.
+longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RINGS`: then `status()["stuck"]` is true until the list changes. It ends quietly when the run ended or belongs to another conversation, and when the Claude Code that started it is gone (`running.window()`).
 
 ### `tools/studio_view.py`: what `build()` gives in addition
 

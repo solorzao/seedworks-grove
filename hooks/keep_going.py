@@ -2,12 +2,14 @@
 
 Controls: C19 (nobody decides for the person while the studio works by itself). Principles: P3 enforce, don't ask, P6 the person decides.
 Registered in .claude/settings.json for what stands below. In every conversation that does not run the studio it does nothing. It
-never breaks anything: exit 0 always. What it wants to stop it says on stdout, as JSON.
+never breaks anything: exit 0, but where it wakes the conversation. What it wants to stop it says on stdout, as JSON.
 
 - Stop: the conversation wants to rest. With a bell that waits (`python tools/whats_next.py --bell`, in the background) it may, and what it
   leaves behind is noted for the bell. Without one nothing would ever wake it, so it is sent back to set one, MOST times in a row;
   then the run counts as failed. When that cannot be counted, it may rest at once.
-- StopFailure: its turn ended with an error. SessionEnd: it was closed.
+- StopFailure: its turn ended with an error, such as the usage limit. This one runs in the background ("asyncRewake") and waits: SOON,
+  then longer each time, up to LATE. It ends with 2 then, and that wakes the conversation. When that fails as well, the next one waits.
+- SessionEnd: it was closed.
 - PermissionRequest: Claude Code is about to ask in its own window. Notification (permission_prompt), some seconds later: nobody
   has answered, so the run stands still until the person looks there.
 - PreToolUse of the tools that wait for the person in the window: nobody looks there in a run, and the page is the place to ask. And of
@@ -15,15 +17,18 @@ never breaks anything: exit 0 always. What it wants to stop it says on stdout, a
 """
 import json
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 MOST = 3
+SOON, LATE, LOOK = 600, 3600, 2  # seconds
 BELL = ("whats_next.py", "--bell")
 NO_WORK = (BELL, ("dashboard", "server.py"), ("godot_run.py", "play"))  # programs in the background that the studio does not wait for
 LATER = ("CronCreate", "ScheduleWakeup")
 NO_BELL = ("This conversation runs the studio, and no bell waits that would wake it. Start this in the background (run_in_background), and then "
            "end the turn: python tools/whats_next.py --bell")
+AGAIN = "Your last turn ended with an error. Go on where you were. What else there is to do: python tools/whats_next.py"
 
 
 def text(value, most=300):
@@ -51,7 +56,7 @@ def stop(running, now, call, who):
     tasks = [t for t in tasks if isinstance(t, dict) and t.get("status") == "running"] if isinstance(tasks, list) else []
     if any(runs(task, BELL) for task in tasks):
         helpers = sum(not any(runs(task, words) for words in NO_WORK) for task in tasks)
-        running.note(only=who, state=running.RESTING, at=now, helpers=helpers, left=left(), nudged=0, here=False, why="")
+        running.note(only=who, state=running.RESTING, at=now, helpers=helpers, left=left(), nudged=0, here=False, why="", failing="")
         return None
     nudged = running.read().get("nudged")
     nudged = nudged if isinstance(nudged, int) else MOST
@@ -60,6 +65,19 @@ def stop(running, now, call, who):
         return None
     running.note(only=who, nudged=nudged + 1)
     return {"decision": "block", "reason": NO_BELL}
+
+
+def wait(running, who, at, failing):
+    """Until the turn that failed at `at` is tried again. What the conversation is told then, None when the run ended or went on before."""
+    there, pause = running.window(), min(max(running.age(failing), SOON), LATE)  # as long again as it has been failing
+    while there():
+        run = running.read()
+        if run and (run["session"] != who or run.get("state") != running.FAILED or run.get("at") != at):
+            return None
+        if run and not running.paused() and not 0 <= running.age(at) < pause:
+            return AGAIN
+        time.sleep(LOOK)
+    return None
 
 
 def main():
@@ -92,7 +110,10 @@ def main():
         return stop(running, now, call, who)
     elif event == "StopFailure":
         said = next(filter(None, (text(call.get(key)) for key in ("last_assistant_message", "error_details", "error"))), "")
-        running.note(only=who, state=running.FAILED, at=now, why=said)
+        run = running.read()
+        failing = run.get("failing") if 0 <= running.age(run.get("at")) < SOON else ""  # a turn that lasted longer got somewhere
+        running.note(only=who, state=running.FAILED, at=now, why=said, failing=failing or now)
+        return wait(running, who, now, failing or now)
     elif event == "SessionEnd":
         running.note(only=who, state=running.ENDED, at=now, why="The conversation was closed.")
     return None
@@ -101,6 +122,9 @@ def main():
 if __name__ == "__main__":
     try:
         said = main()
+        if isinstance(said, str):
+            print(said, file=sys.stderr)
+            sys.exit(2)
         if said:
             print(json.dumps(said))
     except Exception:

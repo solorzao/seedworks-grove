@@ -142,7 +142,7 @@ something in its own window, the page says so. When the window was closed, open 
 **To end it**, say so in the window of Claude Code, or close that window. What was done is kept.
 
 **What it costs:** it uses up the allowance of your plan, for as many hours as it finds something to do. At the limit it waits
-until there is a new one, and goes on by itself. With usage credits switched on it does not wait, and that costs extra: at
+until there is a new one, and goes on by itself within an hour. With usage credits switched on it does not wait, and that costs extra: at
 [claude.ai/settings/usage](https://claude.ai/settings/usage) you see whether they are on, and can set a limit.
 
 **From your phone:** type `/remote-control` into Claude Code, and you can look into the same conversation in the Claude app on

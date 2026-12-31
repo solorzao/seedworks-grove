@@ -26,6 +26,7 @@ background that ends as soon as there is something new to do.
   left       what it could have gone on with when it rested last (the keys of whats_next.py)
   bell       {"at": the last sign of the bell that waits, "pid": its process}
   rung       {"what": the fingerprint of what it rang for last, "times": how often in a row, "at": when}
+  failing    since when its turns end with an error, one after the other, "" since one ended well
   nudged     how often in a row the hook has sent it back to set a bell
 .studio/paused is there while the person wants nothing new begun.
 
@@ -118,6 +119,31 @@ def prompted(who, typed):
         _change(how)
 
 
+def window():
+    """A function that says whether the Claude Code that started this program is still there; yes where nobody can tell. Killed hard,
+    it leaves its programs behind. Its number stands in CLAUDE_PID, and the shell between the two says nothing."""
+    try:
+        pid = int(os.environ["CLAUDE_PID"])
+    except (KeyError, ValueError):
+        return lambda: True
+    if os.name == "nt":  # os.kill would end it there. While its handle is held, Windows gives the number to no other program
+        import ctypes
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        handle = ctypes.c_void_p(kernel32.OpenProcess(0x00100000, False, pid))  # SYNCHRONIZE
+        return lambda: not handle or kernel32.WaitForSingleObject(handle, 0) != 0
+
+    def there():
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except OSError:
+            pass
+        return True
+    return there
+
+
 def mine(run=None, who=None):
     """Is it this conversation that runs the studio?"""
     run, who = read() if run is None else run, who or session()
@@ -205,7 +231,7 @@ def begin():
     who, busy = session(), []
 
     def how(run):
-        if run and not mine(run) and run.get("state") != ENDED and age(heard(run)) < (SIGN if run.get("state") == RESTING else SILENT):
+        if run and not mine(run) and run.get("state") != ENDED and age(heard(run)) < (SIGN if run.get("state") in (RESTING, FAILED) else SILENT):
             busy.append(heard(run))
             return None
         now, before = fc._now(), _before(run)
