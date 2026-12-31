@@ -1707,6 +1707,8 @@ class CommandTests(TempFolder):
         self.assertEqual(self.main("picture", "g", "a.png", picture=lambda *args: godot_run.Problem(repr(args))), (1, "", "PROBLEM: ('g', 'a.png', None, None, None, None)\n"))
         self.assertEqual(self.main("picture", "g", "--ticks", "9,5", "--tape", "t.json", picture=lambda *args: godot_run.Problem(repr(args))),
                          (1, "", "PROBLEM: ('g', None, [9, 5], None, None, 't.json')\n"))
+        self.assertEqual(self.main("picture", "g", "--ticks", "9", "5", "7", "--tape", "t.json", picture=lambda *args: godot_run.Problem(repr(args))),
+                         (1, "", "PROBLEM: ('g', None, [9, 5, 7], None, None, 't.json')\n"), "PowerShell makes three words of 9,5,7")
         with self.assertRaises(SystemExit), mock.patch("sys.stderr", new_callable=io.StringIO) as said:
             godot_run.main(["picture", "g", "--ticks", "9,x"])
         self.assertIn("such as 120,300,480", said.getvalue())
@@ -2290,6 +2292,18 @@ func _initialize() -> void:
         problem = godot_run.picture(self.game, self.tmp / "a.png", tape=tape, ticks=100, report=lambda line: None)
         self.assertIn("the game began anew by itself after tick 50, and the recorded game goes on there", str(problem))
         self.assertFalse((self.tmp / "a.png").exists())
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
+    def test_a_moment_that_the_window_never_showed_is_no_picture_of_it(self):
+        runner, tape = "Assets/Game/SimRunner.cs", self.game / "tests/tapes/sample.json"
+        amiss = '(System.Environment.GetEnvironmentVariable("AMISS") == "%s"'
+        self.change(runner, "World.Step(_commands);", "World.Step(_commands); if " + amiss % "anew" + " && World.Tick == 50) { Restart(1); break; }")
+        self.change(runner, "_accumulator += delta * TimeScale;", "_accumulator += delta * " + amiss % "fast" + " ? 3 : 1);")
+        for how, tick, said in (("anew", 50, "the game began anew by itself after tick 49"), ("fast", 100, r"the game went from tick \d+ to tick \d+ in one frame")):
+            with mock.patch.dict(os.environ, AMISS=how):
+                problem = godot_run.picture(self.game, self.tmp / "a.png", tape=tape, ticks=tick, report=lambda line: None)
+            self.assertRegex(str(problem), said)
+            self.assertFalse((self.tmp / "a.png").exists())
 
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
     def test_a_picture_is_the_one_that_a_player_sees_although_not_every_frame_is_drawn(self):
