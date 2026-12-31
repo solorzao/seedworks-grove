@@ -613,6 +613,15 @@ class StageTests(NextBase):
         self.emit("ticket.moved", ticket="T-0001", data={"to": "blocked", "given_up": True})
         self.assertIn("They said no to T-0001", self.one("start")["how"])
 
+    def test_what_they_said_with_that_no_is_named_so_that_nobody_asks_for_it_again(self):
+        self.slice()
+        self.mark("slice")
+        self.mark("slice", done=False, only=["controls"])
+        rid = self.new()
+        self.put(rid, dict(self.fill(rid), part="controls"))
+        self.cli("reject", "--project-dir", str(self.game), rid, "--reason", "Not now,\n100% sure")
+        self.assertIn('They said no to %s with the words "Not now, 100%% sure": first ask' % rid, self.one("start")["how"])
+
     def test_a_note_that_came_with_a_yes_is_named_where_the_next_stage_begins(self):
         self.mark("concept")
         self.gate("concept", "approve", note="Only one river, please.")
