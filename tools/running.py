@@ -326,7 +326,9 @@ def begin():
             busy.append(heard(run))
             return None
         now, before = fc._now(), _names(run, "before")
-        last[:] = [run["session"]] if run and run["session"] != who else []
+        claude = run.get("claude") or {}
+        over = not window(claude)() or claude and claude == _claude()  # the same window has begun another conversation since (/clear)
+        last[:] = [run["session"]] if run and run["session"] != who and over else []
         if run and run["session"] != who and True not in (run.get("here"), run.get("over")):
             before.append(run["session"])
         again = mine(run)  # typed once more: its bell goes on waiting

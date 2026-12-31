@@ -201,6 +201,19 @@ class RunTests(Case):
         running.note(claude=known, state=running.ENDED)
         self.assertEqual(stands(), ["ended", False])
 
+    def test_only_a_conversation_that_is_over_loses_its_mark_to_the_next_run(self):
+        """/build leaves the tickets of a session with a fresh mark alone. One whose run the person ended can still be at work, by hand."""
+        with subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE) as claude:
+            for pid, stays in ((os.getpid(), True), (claude.pid, False)):  # in a window of its own, and after /clear in the same one
+                with mock.patch.dict(os.environ, CLAUDE_PID=str(claude.pid)):
+                    self.begin()
+                    self.assertIsNone(running.end())
+                with mock.patch.dict(os.environ, CLAUDE_PID=str(pid)):
+                    self.begin(OTHER)
+                    self.assertEqual(fc._mark(RUN).exists(), stays)
+                    self.assertIsNone(running.end())
+            claude.kill()
+
     def test_typed_once_more_it_keeps_the_bell_that_waits(self):
         self.begin()
         since = running.note(bell={"at": at(0), "pid": 7}, nudged=2, rung={"times": 4})["since"]
