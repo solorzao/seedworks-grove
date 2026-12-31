@@ -54,6 +54,18 @@ anywhere but on the dashboard, so the tool takes them from there, sign by sign, 
 How a new game may look, three pictures at a time, drawn by the `designer` agent. `python tools/drafts.py show <game> [a b c]` lets Godot draw them beside each other into `<game>/.studio/drafts.png` (without
 names the newest set), and says what is wrong with a file and what Godot leaves out of it. `newest(game_dir)` gives the number of the newest set and the names in it.
 
+`python tools/drafts.py chosen <game> [--wait <seconds>]` says which picture the person has clicked, from the moment of the click. With `--wait` it waits for that, at most so long, and then says the one that the studio suggested, and that it is that.
+
+### `tools/sketch.py` (a ticket of the kind `sketch`, `templates/sketch/`, `<copy>/.studio/round.json`)
+
+The first sketch of a game: small, whole from its beginning to its end, made before there is a plan, and never a part of the game.
+
+- `new --project-dir <game>` writes its ticket, in stage `ready`. Refused before the person's pages say what the game is, while one is being made, and once a ticket of another kind was begun. No other tool makes a ticket of this kind.
+- `worktree.py create` lays `templates/sketch/Assets` over the game in its copy, takes out what `AWAY.txt` names, and saves that with the role `system`. `update`, `verify` and `land` refuse it, `remove` takes the copy of one that is done without `--force`.
+- `try <the game in the copy>` builds `Assets/Sim` alone and lets `Game.Sim.StandIn` play 20 rounds with each of its three hands. It prints how many ended, how long they took, how many were won and the points, and what is odd about that. It writes one round of the fair one, the moments after it and the beginning of the next into `.studio/round.json`.
+- `ticket.py move ... done` is refused while something in the copy is not saved, or `.studio/look.png` or `film.png` is missing there. It needs no yes to the plan, and is no sign of one.
+- `of(game_dir)`: `{"ticket", "copy", "done"}` of the newest that is done and whose copy is there, or None. `making(game_dir)`: `{"ticket", "stage", "since"}` of the one that is being made, or None. `show` says both in words.
+
 ### `tools/running.py` (`.studio/run.json`, `.studio/paused`)
 
 Its docstring says what is in the file. `status()` is what the page shows, `alone()` is true in the conversation of the run (and for its agents) unless the
@@ -177,7 +189,7 @@ but not when the studio was updated meanwhile.
 
 `/api/(gate|request|answer|wish|experiment|run|play|program)` in a command, `question.py answer`, `wish.py say`, `running.py pause|go-on` are the person's: C19 for the new ones, stopped for every agent as the old ones are. The conversation may run them outside of a run.
 In a run the conversation also takes away no request, experiment, ticket or game, reverts no commit, changes nothing in `hooks/`, `tools/`, `dashboard/` and `.claude/`, and clicks in no
-browser (`hooks/keep_going.py`). No ticket goes to `building` before the yes to the plan (`tools/ticket.py`, `whats_next.has_yes`), and an answer without a choice and a word is no `--answer`.
+browser (`hooks/keep_going.py`). No ticket but a sketch goes to `building` before the yes to the plan (`tools/ticket.py`, `whats_next.has_yes`), and an answer without a choice and a word is no `--answer`.
 
 ### The page
 

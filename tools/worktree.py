@@ -1569,8 +1569,8 @@ def no_sketch(place, *tids):
     for tid in tids:
         if tid and is_sketch(place, tid):
             raise Stop("%s is a sketch of the game. It is there to be played and never lands, so nothing is brought into it, nobody says yes to it, "
-                       "and no other ticket begins on it. When somebody has looked at it:  python tools/ticket.py move --project-dir %s %s done" % (
-                           tid, place.shown, tid))
+                       "and no other ticket begins on it.%s" % (tid, "" if stage_of(place, tid) == "done" else
+                           " When somebody has looked at it:  python tools/ticket.py move --project-dir %s %s done" % (place.shown, tid)))
 
 
 def lay_sketch(copy):

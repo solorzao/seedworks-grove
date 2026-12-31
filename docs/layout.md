@@ -91,6 +91,8 @@ tools/
   new_game.py                makes a game from the template; `art` lets one that began before draw pictures
   ticket.py                  makes, moves and lists tickets (C1)
   worktree.py                a copy for a ticket, and the one way back into the game (C12)
+  sketch.py                  the first sketch of a game: its ticket, the stand-ins that try its rules, and which one is there (C1, C12)
+  sketch_runner/             the small C# program with which these play, without Godot
   carry.py                   carries the work to GitHub and brings it from there, tickets in work too (C12)
   checks.py                  C7, C8, C9, C25, C27 and C28 for one game
   godot_run.py               every start of Godot, and the boot test in several of them side by side (C8, C24)
@@ -130,6 +132,7 @@ These are made while the studio runs and are not in git:
 | `.studio/trace.jsonl` | the second log: tool calls, checks, blocks, who is at work |
 | `.studio/kept.jsonl` | every line of `log/events.jsonl` once more: git can put that file back, and no decision may be lost by it (C16) |
 | `.studio/agents/<agent id>` | the role, the ticket and the game of one agent, written once, after the first thing that it did for a ticket (C12, C14) |
+| `.studio/sketch/<slug>-T-0001/` | what `tools/sketch.py try` has built of a sketch's rules, so that it builds only what has changed. It can be deleted |
 | `.studio/sessions/<session id>` | an empty file, renewed at every shell command: the hooks run in this session of Claude Code (C12) |
 | `.studio/godot/`, `.studio/godot.txt` | the Godot that `tools/setup_computer.py` has fetched, and the path of the one that every tool starts. With `--program` also Godot's own part of a finished program, for each kind of computer that one was made for |
 | `programs/` | the finished programs that `tools/program.py` has made, a `.zip` each. The `.txt` beside it says whether it was started, of which pictures and sounds nobody knows the origin, and what whoever gets it has to press |
@@ -180,6 +183,7 @@ A tool adds these when they are needed:
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
 | `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`), `tools/worktree.py` (`land`: the one of the ticket's copy) | the picture of the game as it is now, which the dashboard shows. Not in git |
+| `<the game in a sketch's copy>/.studio/round.json` | `tools/sketch.py` (`try`) | a round that a stand-in has played, for `tools/godot_run.py picture --tape`. Not in git |
 | `<game>/.studio/film.png` | the same two | the last ten seconds of the recorded game that ends in `look.png`, as many small pictures in one, which the dashboard shows as a film. It says itself how many there are. Never older than the picture beside it. Not in git |
 | `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
 | `<game>/docs/drafts/<a>.svg` | the agent `designer` | how the game may look, three pictures at a time. The one that the person has chosen stands under Look in `docs/direction.md` |
@@ -339,7 +343,8 @@ A ticket is a file, `<game>/tickets/T-0001.md`. Its first lines say `id`, `title
 `request_ref`, `kind`, and when they apply `experiment_ref`, `part` and `given_up`. Below them stand Acceptance criteria,
 Out of scope and Evidence. The kind says how the work is proved: `code`, `sim-test`, `godot-test`, `playtest`, or `tuning`
 for the pick of an experiment. The ticket of a request holds up to three outcomes that a machine can test. Each has a line
-of its own that names its test, and the kind is `godot-test` as soon as one of them needs Godot.
+of its own that names its test, and the kind is `godot-test` as soon as one of them needs Godot. The kind `sketch` is the first sketch of a
+game (`tools/sketch.py new`), which never lands.
 
 | Stage | What it means | How it goes on |
 |-------|---------------|----------------|
@@ -385,6 +390,12 @@ gone or not wanted any more.
 
 `create T-0002 --after T-0001` makes the copy from the newest save of T-0001 while that one is in review or qa, so that
 the next tests are written meanwhile. T-0002 gets no yes and does not land before T-0001 has landed. Then `update` brings the game into it.
+
+A `sketch` is something to play before there is a plan. `create` lays `templates/sketch/` over the game in its copy, and takes out what
+`AWAY.txt` there names. `python tools/sketch.py try <the game in the copy>` lets three stand-ins play its rules and records a round. The
+builder hands it on in `review`, and `done` means here that it is there to be played. That is refused while something in the copy is not
+saved, or no picture and film of it lie there. `update`, `verify` and `land` refuse it, and no other ticket begins on it. `remove` takes the
+copy of one that is done, and its branch stays.
 
 Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.py apply` in the game itself. A
 `playtest` ticket is the person's own work: it is done when they have played and say so.
