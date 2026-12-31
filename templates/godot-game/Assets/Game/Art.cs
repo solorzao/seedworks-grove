@@ -3,10 +3,11 @@
 //
 // Who makes such a file has to know:
 // - Its 0,0 is where it is put, and what it turns and stretches around: the middle of a ball, the foot of a flower.
-// - So the viewBox reaches to both sides of it, as in viewBox="-20 -20 40 40", with room for a shadow and what is blurred.
+// - So the viewBox reaches to both sides of it, as in viewBox="-20 -20 40 40", with a little room around it.
 //   No width and no height beside it. One unit is one of the draft, so what is cut out of the draft keeps its numbers.
-// - The gradients, filters and clips that a thing uses come along into its file, under <defs>.
-// - No words: Godot leaves them out of an SVG. Write() draws them.
+// - The gradients and clips that a thing uses come along into its file, under <defs>.
+// - Godot leaves out words and filters. Write() draws the words. A shadow is a shape of its own, dark, half seen and a little
+//   lower, and a glow a radialGradient that ends in stop-opacity="0".
 // - What moves by itself is a file of its own: the wing beside the bee, the light beside the lamp.
 
 using System;
@@ -20,6 +21,9 @@ namespace Game.Runtime
 {
     public sealed class Art
     {
+        /// <summary>Godot's own font as heavy as words mostly are in a draft: for Write.</summary>
+        public static readonly Font Heavy = new FontVariation { BaseFont = ThemeDB.FallbackFont, VariationEmbolden = 0.8f };
+
         private const float Spare = 1.25f; // what grows is made anew this much larger than it is now, so not in every frame
 
         private sealed class Picture { public string Svg; public Rect2 Box; public ImageTexture Texture; public float Made; } // Made: pixels for a unit
@@ -96,7 +100,8 @@ namespace Game.Runtime
             Place(Vector2.Zero);
         }
 
-        /// <summary>A picture that fills the window whatever shape that has: in its middle, and no larger than it must be.</summary>
+        /// <summary>A picture that fills the window whatever shape that has, such as a sky. In a window of another shape than the draft it is larger
+        /// than the rest: the ground on which something stands is put there with Draw, in an SVG that reaches beyond the draft on every side.</summary>
         public void Fill(string name, Color? tint = null)
         {
             Rect2 window = Window, box = Find(name).Box;

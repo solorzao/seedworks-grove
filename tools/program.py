@@ -75,7 +75,8 @@ RUNTIME = re.compile(r'"runtimepack\.(Microsoft\.NETCore\.App\.Runtime\.[\w-]+)/
 
 def _strip(made):
     """Take out of a copy what does not belong into the program."""
-    for folder in [path.parent for path in made.rglob(".gdignore")] + [made / "Assets" / "Tests", made / "Assets" / "Editor"]:
+    # Assets/Art stays: Godot packs nothing of it, but .NET builds it into the game's own code (Game.csproj)
+    for folder in [path.parent for path in made.rglob(".gdignore") if path.parent != made / "Assets" / "Art"] + [made / "Assets" / "Tests", made / "Assets" / "Editor"]:
         shutil.rmtree(folder, ignore_errors=True)
     # game.json and the map: the game reads what lies in Assets/. And what an editor has left there: beside SOLUTION Godot takes no second one
     for path in [path for ending in ("json", "md", "sln", "slnx") for path in made.glob("*." + ending)]:

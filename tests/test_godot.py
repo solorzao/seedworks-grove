@@ -1414,6 +1414,10 @@ class PlayTests(TempFolder):
             self.play(tuning=os.path.relpath(self.values), variant="E-0001/a")
         self.assertEqual(self.told, always + [f"--tuning={self.values.resolve()}", "--variant=E-0001/a"])
 
+    def test_the_person_learns_of_f9_for_nothing_in_the_window_tells_of_it(self):
+        self.play()
+        self.assertRegex(self.said[1], r"^Opening the window\. .*\bF9\b")
+
     def test_what_the_game_says_about_its_values_is_shown_while_the_window_is_open(self):
         def window(say):
             for line, shown in (("Vulkan 1.3", 2), ("tuning: E-0001/a {\"paddle_speed\": 900}", 3), ("ERROR: tuning: twice", 4), ("no tuning: here", 4)):
@@ -2071,6 +2075,12 @@ class GodotRunTests(TempFolder):
         self.change("Assets/Game/PongView.cs", "QueueRedraw();", "")
         self.caught("the picture is drawn (the view was drawn")
 
+    def test_a_picture_that_godot_cannot_draw(self):
+        """The game may show it only at its end, and nobody would know before."""
+        shutil.copyfile(self.game / "Assets/Art/ball.svg", self.game / "Assets/Art/won.svg")
+        self.change("Assets/Art/won.svg", 'viewBox="-2 -2 4 4"', "")
+        self.caught("every picture in Assets/Art can be drawn (won: Assets/Art/won.svg has no viewBox with four numbers)")
+
     def test_the_game_ends_by_itself_with_exit_code_0(self):
         self.change("Assets/Game/Boot.cs", "public override void _Ready()\n        {\n",
                     "public override void _Ready()\n        {\n            GetTree().Quit(0);\n")
@@ -2440,6 +2450,19 @@ func _initialize() -> void:
         self.assertEqual(pictures[0][:24], b"\x89PNG\r\n\x1a\n" + struct.pack(">I4s2I", 13, b"IHDR", 1152, 648))  # as big as the window
         self.assertEqual(pictures[0], pictures[1])
         self.assertNotEqual(pictures[0], pictures[2])
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
+    def test_a_picture_of_an_older_game_has_no_technical_line_and_that_of_a_variant_has_its_tag(self):
+        """Older games show that line from the start, over their own lives and points. The dashboard shows these pictures to the person."""
+        pictures, values = [], self.tmp / "a.json"
+        values.write_text('{"paddle_speed": 1200}', encoding="utf-8")  # as the game has it
+        for name, more in (("new", {}), ("older", {}), ("tagged", {"tuning": values, "variant": "E-0001/a"})):
+            if name == "older":
+                self.change("Assets/Game/DebugOverlay.cs", "private bool _visible;", "private bool _visible = true;")
+            self.assertIsNone(godot_run.picture(self.game, self.tmp / "a.png", 30, report=lambda line: None, **more))
+            pictures.append((self.tmp / "a.png").read_bytes())
+        self.assertEqual(pictures[0], pictures[1])
+        self.assertNotEqual(pictures[1], pictures[2])
 
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("xvfb-run"), "no xvfb-run, so there would be a window on somebody's screen")
     def test_a_picture_of_a_recorded_game_shows_that_game_and_nothing_else(self):

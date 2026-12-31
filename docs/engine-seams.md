@@ -224,6 +224,17 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 - The export starts Godot's editor mode with the C# project in place, and on Windows that can crash (fault 1). The tool says so then,
   and a second try may do.
 
+## Pictures that are SVG
+
+- `Image.LoadSvgFromString(text, scale)` draws one at any size, in the game and without Godot's import. Without `width` and `height` it takes
+  the size of the `viewBox`. Words and filters are left out, and nobody says so: of a draft with `feDropShadow` everything came but the shadows.
+- So the pictures of a game are `EmbeddedResource`s of `Game.csproj` and lie in `Game.dll`. `Assets/Art/.gdignore` keeps Godot's import away,
+  and `tools/program.py`, which takes every other folder with a `.gdignore` out of a program, leaves that one in for .NET. A finished program
+  was seen to draw them, on Linux.
+- `DrawString` under a scaled canvas is blurred unless it is told how large it is shown (`oversampling`). `Assets/Game/Art.cs` does that.
+- A private field of a C# node can be set from GDScript by its name. So `tools/godot_picture.gd` hides the technical line of a game
+  that shows it from the start.
+
 ## Not here yet
 
 - A whole game made on a person's computer. The first one has begun, on Windows. On GitHub's machines the template
