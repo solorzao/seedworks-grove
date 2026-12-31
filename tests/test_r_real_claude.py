@@ -1,4 +1,4 @@
-"""What the studio that works by itself expects of Claude Code, tried with the real program on this computer and a pretended model (pretended_model.py).
+"""What the studio that works by itself expects of Claude Code, tried with the real program and a pretended model (pretended_model.py).
 
 Controls: C16, C19. Everything else about the hooks is tested by starting them the way we believe that Claude Code does it. Here it does it itself.
 Without a `claude` on this computer that is new enough these tests are left out. Started by hand they are red then: python tests/test_r_real_claude.py
@@ -131,11 +131,12 @@ class RealClaudeTests(unittest.TestCase):
 
     def red(self, what):
         """All that is known: whoever reads this cannot look at the computer that it happened on."""
-        seen = ["NOT SEEN: " + what, "=== what came to the pretended model", self.model.story(), "=== .studio/run.json", json.dumps(self.run_file(), indent=1),
+        seen = ["NOT SEEN: " + what, "=== what came to the pretended model", self.model.story(),
+                "=== .studio/run.json", json.dumps(self.run_file(), indent=1),
                 "=== the trace", *(pretended_model.cut(event, 900) for event in self.trace())]
         if self.claude:
-            seen += ["=== what Claude Code printed (it has %s)" % ("ended with %s" % self.claude.process.returncode if self.claude.ended(0) else "not ended"),
-                     self.claude.story()]
+            ended = "ended with %s" % self.claude.process.returncode if self.claude.ended(0) else "not ended"
+            seen += ["=== what Claude Code printed (it has %s)" % ended, self.claude.story()]
         self.fail("\n".join(seen))
 
     def until(self, which, what, limit=LIMIT):
@@ -188,8 +189,8 @@ class RealClaudeTests(unittest.TestCase):
     def test_a_run_rests_and_a_click_on_the_page_wakes_it_and_it_ends_with_its_window(self):
         page, seen = self.game("frog") / "docs" / "concept.md", threading.Event()
         self.addCleanup(seen.set)
-        self.model.will(RUN, [shell("python tools/running.py begin")], [call("Write", file_path=str(page), content="# A frog\n")], [say("Nothing left.")],
-                        [BELL], [say("Now I rest.")],
+        self.model.will(RUN, [shell("python tools/running.py begin")], [call("Write", file_path=str(page), content="# A frog\n")],
+                        [say("Nothing left.")], [BELL], [say("Now I rest.")],
                         [shell("git add log/events.jsonl")], [shell("git commit -q -m 'What the person has said'")],
                         [BELL, LOOK_AROUND],
                         [say("I rest again.")], [say("It is through.")])
@@ -214,7 +215,8 @@ class RealClaudeTests(unittest.TestCase):
 
         self.asked(lambda one: one.answer == [say("I rest again.")], "an agent in the background, and the end of the turn")
         self.until(lambda: [a for a in self.view()["working"] if a["agent_id"]], "the agent at work, on the page")
-        self.until(lambda: self.run_file().get("state") == "resting" and self.run_file().get("helpers") == 1, "a run that rests with one agent at work")
+        self.until(lambda: self.run_file().get("state") == "resting", "a run that rests beside an agent at work")
+        self.check(self.run_file().get("helpers") == 1, "the agent among what the run left at work")
         seen.set()
         self.asked(lambda one: one.answer == [say("It is through.")], "the notice that the agent has ended")
         self.until(lambda: not self.view()["working"], "nobody at work any more, on the page")

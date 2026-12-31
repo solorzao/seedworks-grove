@@ -78,9 +78,8 @@ log/
 templates/
   docs/                      the blank documents of a new game, a ticket, a gate brief
   godot-game/                the game every new game starts as: a small Pong
-tests/                       the tests of the studio itself: python tests/side_by_side.py runs all of them
-  test_r_real_claude.py      the hooks, the bell and the waking in the real Claude Code, where there is one
-  pretended_model.py         what stands there in the place of the model: no account, no cost
+tests/                       the tests of the studio itself: python tests/side_by_side.py runs all of them.
+                             test_r_real_claude.py starts the real Claude Code, and pretended_model.py stands in the place of its model
 tools/
   factory_common.py          what the hooks and tools share: who is asking, where the logs are
   studio_events.py           the event log: write, read, work out the state (C16)
