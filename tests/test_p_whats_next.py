@@ -15,6 +15,7 @@ from unittest import mock
 
 from studio_case import a_run, answered, on_the_page
 from test_m_studio_view import ViewBase
+import experiment
 import factory_common as fc
 import map_schema
 import question
@@ -705,6 +706,14 @@ class TicketTests(NextBase):
         self.assertIn("in the field %s" % rid.lower(), how)
         self.put(rid, dict(self.read(rid), status="rejected"))
         self.assertNotIn(rid, self.one("experiment")["how"])
+
+    def test_a_pick_that_did_not_count_does_not_hide_that_the_game_refused_the_plan(self):
+        """Both stand in the log as experiment.refused, and the page offered the plan again that the game had not taken."""
+        self.slice()
+        exp = self.experiment("E-0001", "draft")
+        self.emit("experiment.refused", data={"experiment": "E-0001", "plan": experiment._fingerprint(exp), "reason": "too fast", "changed": False})
+        self.assertEqual(self.call(experiment.decide, self.game, "E-0001", "a", "I like it", "0" * 12)[0], 1)
+        self.assertIn("Mend the plan", self.one("experiment")["text"])
 
     def test_a_run_that_was_cut_off_before_its_versions_were_chosen_goes_on(self):
         """The page can offer nothing to play or to pick then, and says that the studio has still to choose."""

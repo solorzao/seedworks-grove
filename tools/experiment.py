@@ -797,7 +797,7 @@ def _approval_problems(project_dir, eid, exp, limits):
 def _last_refusal(events, eid):
     """The event in which this experiment was refused last, or None when it never was, or when `check` found it mended since."""
     last = next((e for e in reversed(events) if e.get("type") in ("experiment.refused", "experiment.mended")
-                 and isinstance(e.get("data"), dict) and e["data"].get("experiment") == eid), None)
+                 and isinstance(e.get("data"), dict) and e["data"].get("experiment") == eid and "choice" not in e["data"]), None)  # that is a pick
     return last if last and last["type"] == "experiment.refused" else None
 
 
