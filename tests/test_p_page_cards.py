@@ -114,6 +114,28 @@ class TestCards(unittest.TestCase):
         self.assertEqual(self.run_page("""ask({ fields: [FIELDS[1]] }); const c = draw(questionStop(studio.waiting[0])); studio.questions = [{ ...studio.questions[0], title: "Another?" }];
             press(c, "answer/send"); say(sent);"""), [[]])
 
+    def test_a_question_that_takes_no_answer_any_more_has_no_form_and_what_was_typed_goes_into_the_new_one(self):
+        words, boxes, kept, fields, chosen = self.run_page("""ask({ about: ["frog plan"] }); studio.run.state = "resting"; let c = draw(questionStop(studio.waiting[0]));
+            press(c, "answer/idea/cook"); type(c, "He is late.", "idea");
+            const old = studio.questions[0]; old.changed = true; c = draw(questionStop(studio.waiting[0]));
+            say(c.textContent); say(c.all((k) => ["textarea", "button"].includes(k.tag)).length); say(Object.keys(drafts));
+            ask({ id: "Q-2", about: ["frog plan"], fields: FIELDS.map((f) => f.id === "loop" ? { ...f, now: "You swim." } : f) });
+            studio.questions.unshift({ ...old, changed: false, state: "closed" });
+            c = draw(questionStop(studio.waiting[0])); say(c.querySelectorAll("textarea").map((k) => k.value)); say(pressed(c));""")
+        self.assertIn("so it takes no answer any more. The studio is changing the question, and asks you anew.What you have typed is kept for it.", words)
+        self.assertEqual((boxes, kept, fields, chosen), (0, ["wait/question/frog/Q-1"], ["He is late.", "You swim."], []))
+
+    def test_a_plan_that_does_not_fit_the_game_any_more_can_only_be_given_up(self):
+        title, words, keys, sent = self.run_page("""plan("trial", { changed: true }); studio.run.state = "working"; const stop = trialStop(studio.waiting[0]), c = draw(stop); say(stop.title);
+            say(c.textContent); say(c.all((k) => k.tag === "button").map((k) => k.dataset.key)); press(c, "trial/leave"); type(c, "It is old."); press(c, "trial/sure"); say(sent[0][1].decision);""")
+        self.assertEqual((title, keys, sent), ("This cannot be tried any more", ["trial/leave"], "abandon"))
+        self.assertIn("The studio asks you what is to become of it.", words)
+
+    def test_a_plan_that_the_game_refused_says_why(self):
+        words, = self.run_page(taken("tooLate") + "\n" + taken("experimentWords") + """
+            say(el("p", "", experimentWords({ status: "draft", decision: { choice: "" }, shortlist: [], refused: { why: "variant a: too slow" } })).textContent);""")
+        self.assertEqual(words, "The game did not take this plan, so it has to be mended before you can say yes to it.  The game said: variant a: too slow")
+
     def test_the_texts_of_a_question_stand_behind_folds_and_stay_text(self):
         folds, title, words = self.run_page("""ask({ shown: [{ name: "docs/spec.md", text: "# The rules\\n<b>One</b>\\n- two" }, { name: "docs/first-idea.md", text: "Three" }] });
             const f = draw(questionStop(studio.waiting[0])).querySelectorAll("details"); say(f.length); say(f.map((d) => d.kids[0].textContent)); say(f[0].kids[1].children.map((k) => [k.tag, k.textContent]));""")

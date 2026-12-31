@@ -9,12 +9,14 @@ import subprocess
 import sys
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest import mock
 
 from studio_case import on_the_page
 from test_m_studio_view import ViewBase
 import map_schema
 import question
+import records
 import running
 import studio_events
 import studio_view
@@ -206,6 +208,46 @@ class TicketTests(NextBase):
         self.put(rid, dict(self.fill(rid), status="rejected"))
         self.ticket("T-0002", "blocked", request=rid)
         self.assertEqual(self.now(), ["parts demo slice"])
+
+    def test_a_blocked_ticket_is_asked_about_once_until_something_is_new(self):
+        self.ticket("T-0001", "blocked")
+        self.emit("ticket.moved", ticket="T-0001", data={"from": "qa", "to": "blocked"})
+        self.assertIn("blocked demo T-0001", self.now())
+        self.settle("demo slice")
+        self.settle("demo T-0001")  # not now
+        self.assertEqual(self.now(), ["next demo next"])
+        self.assertIn('"demo T-0001"', self.one("next")["how"])
+        self.emit("ticket.moved", ticket="T-0001", data={"from": "building", "to": "blocked"})
+        self.assertIn("blocked demo T-0001", self.now())
+        self.settle("demo T-0001")
+        self.assertNotIn("blocked demo T-0001", self.now())
+        self.ticket("T-0002", "done")
+        self.emit("ticket.moved", ticket="T-0002", data={"from": "qa", "to": "done"})
+        self.assertIn("blocked demo T-0001", self.now())
+
+    def test_nothing_names_a_ticket_that_was_given_up_in_an_answer_though_its_copy_stays(self):
+        self.ticket("T-0001", "blocked", given_up=True)
+        (self.copy("T-0001") / "tickets").mkdir(parents=True)
+        (self.copy("T-0001") / "tickets" / "T-0001.md").write_text(TICKET % ("T-0001", "Jump", "building", "", "", "code", ""), encoding="utf-8")
+        self.settle("demo T-0001")
+        self.settle("demo slice")
+        self.assertEqual(self.now(), ["next demo next"])
+        self.assertNotIn("T-0001", self.one("next")["how"])
+        page = (Path(whats_next.__file__).parent.parent / ".claude" / "skills" / "run-studio" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertRegex(page, r"\n\*\*blocked\*\*: .*The copy of a ticket that was given up stays where it is")
+
+    def test_a_plan_that_the_game_refused_is_mended_and_one_that_fits_no_more_is_asked_about(self):
+        exp = self.experiment("E-0001", "draft")
+        self.assertNotIn("experiment demo E-0001", self.now())
+        plan = {"experiment": "E-0001", "plan": records.fingerprint(exp), "reason": "variant a: too slow", "changed": False}
+        self.emit("experiment.refused", data=plan)
+        got = self.one("experiment")
+        self.assertEqual((got["key"], got["text"]), ("experiment demo E-0001", 'Mend the plan of the experiment "How fast?", which your game did not take'))
+        self.assertRegex(got["how"], r"At their yes: variant a: too slow\. .*experiment\.py check --project-dir \S+ E-0001")
+        self.emit("experiment.refused", data=dict(plan, changed=True))
+        self.assertTrue(self.one("experiment")["text"].startswith("Ask you what becomes of the experiment"))
+        self.settle("demo E-0001")
+        self.assertNotIn("experiment demo E-0001", self.now())
 
     def test_tickets_of_a_pick_and_those_to_play_are_neither_built_nor_sorted(self):
         for n, (kind, stage) in enumerate((k, s) for k in ("tuning", "playtest") for s in ("ready", "backlog", "building")):

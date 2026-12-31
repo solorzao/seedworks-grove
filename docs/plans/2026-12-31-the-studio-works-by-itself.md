@@ -81,9 +81,9 @@ Kinds in `now`, in this order:
 | `try` | E-... | an experiment has its yes and has not run |
 | `build` | T-... | tickets in ready |
 | `sort` | T-... | tickets in the backlog, for the tech lead |
-| `blocked` | T-... | blocked tickets that nobody gave up or put aside: the person has to be asked |
+| `blocked` | T-... | blocked tickets that nobody gave up or put aside: the person has to be asked. Not again after their answer, until that ticket was blocked once more or something new is in the game |
 | `request` | R-... | drafts of requests that are not ready to be shown |
-| `experiment` | E-... | drafts of experiments whose plan is not ready to be shown |
+| `experiment` | E-... | drafts of experiments whose plan is not ready to be shown, also because the game refused it at the person's yes; and those whose game has other values by now, once |
 | `concept` | `concept` | the first stage is not approved, and one of its parts is not settled |
 | `plan` | `plan` | the first gate is approved, and the person has not said yes to a plan: no question about `<game> plan` was ever answered, and no ticket ever left the backlog (or there is none) |
 | `sent-back` | the stage | its gate was sent back, and nothing came of it yet |
@@ -107,12 +107,12 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
 ### `tools/studio_view.py`: what `build()` gives in addition
 
 - `run`: `running.status()`.
-- `questions`: the open and the answered ones, and those closed in the last 7 days, the oldest first: `{id, project, title, state, text, fields, play, about, asked, answers, said, answered, outcome, closed, seen, shown}`.
-  `said` is `question.in_words`. `shown` holds the texts of `show`: `[{"name": "docs/spec.md", "text": "..."}]` for open ones, `[]` else.
+- `questions`: the open and the answered ones, and those closed in the last 7 days, the oldest first: `{id, project, title, state, text, fields, play, about, asked, answers, said, answered, outcome, closed, seen, changed, shown}`.
+  `said` is `question.in_words`. `shown` holds the texts of `show`: `[{"name": "docs/spec.md", "text": "..."}]` for open ones, `[]` else. `changed`: an open one that takes no answer any more, for one of these texts has changed.
 - `wishes`: those that wait and those taken up in the last 7 days, the newest first: `{id, project, kind, text, title, about, state, made, answer, taken}`.
 - `waiting` has two more kinds. `question`: `{kind, game, title, id, text, ts, seen}`, `game` is `studio` for one about no game. `trial`: a draft of an experiment whose plan is ready, id `E-...`.
   Order: gate, question, request, trial, experiment.
-- Each experiment gets `ready`, `not_ready` (of a draft, as `requests` have them), `seen`, `measures` (`[{name, kind, of}]`) and `versions`: `[{"id", "tests", "values": [[name, now, then], ...]}]`.
+- Each experiment gets `ready`, `not_ready` (of a draft, as `requests` have them), `refused` (`{why, ts}` while the draft is the one that the game refused at the person's yes, else null; it is not ready then), `seen`, `measures` (`[{name, kind, of}]`) and `versions`: `[{"id", "tests", "values": [[name, now, then], ...]}]`.
 - Each entry of `games` gets `picture`: the time of `<game>/.studio/look.png`, or "".
 - `DECISIONS` holds `question.answered` and `wish.made` too, so that the hook names them to the conversation and the page counts them as not saved.
 

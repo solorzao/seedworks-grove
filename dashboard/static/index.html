@@ -2329,7 +2329,7 @@ function experimentCard({ w, shows }) {
 /* The plan of an experiment. Nothing runs before the person says yes to it. */
 function trialStop(w) {
   const x = experimentOf(w.game, w.id);
-  return { key: keyOf(w), w, icon: "i-note", kind: "Experiment", game: w.title, slug: w.game, title: "Shall this be tried?", text: "\u201c" + x.question + "\u201d", go: "Read it", shows: [w, x, whatGame(w.game)], card: trialCard };
+  return { key: keyOf(w), w, icon: "i-note", kind: "Experiment", game: w.title, slug: w.game, title: x.changed ? "This cannot be tried any more" : "Shall this be tried?", text: "\u201c" + x.question + "\u201d", go: x.changed ? "Look" : "Read it", shows: [w, x, whatGame(w.game)], card: trialCard };
 }
 function trialCard({ w, shows }) {
   const slug = w.game, id = w.id, x = experimentOf(slug, id), row = el("div", "decide");
@@ -2342,9 +2342,9 @@ function trialCard({ w, shows }) {
     name.scope = "rowgroup";
     return el("tbody", "", el("tr", "", name), v.values.map(([what, now, then]) => { const h = el("th", "f", capital(spaced(what))); h.scope = "row"; return el("tr", "", h, el("td", "f", valueOf(now)), el("td", "f", el("b", "", valueOf(then)))); }));
   }));
-  const ask = () => row.replaceChildren(
-    meaning(writer("btn yes", "trial/approve", "Yes, try it", () => sent({ decision: "approve" }, "You said yes to this plan", goesOn("Nobody has tried it out yet."), () => byItself() ? null : part(COMMANDS["try-out"](slug, id)[0], toPaste(COMMANDS["try-out"](slug, id)[2])))), "The versions are tried out"),
-    meaning(writer("btn", "trial/leave", "No, leave it", () => {
+  const ask = () => row.replaceChildren(...(x.changed ? [] : [
+    meaning(writer("btn yes", "trial/approve", "Yes, try it", () => sent({ decision: "approve" }, "You said yes to this plan", goesOn("Nobody has tried it out yet."), () => byItself() ? null : part(COMMANDS["try-out"](slug, id)[0], toPaste(COMMANDS["try-out"](slug, id)[2])))), "The versions are tried out")]),
+    meaning(writer("btn", "trial/leave", x.changed ? "Give it up" : "No, leave it", () => {
       const note = noteBox(keyOf(w), drafts[keyOf(w)] || ""), lack = lacks("note-lack"), question = "Give this experiment up? The plan cannot be opened again.";
       note.id = "note";
       note.addEventListener("input", () => { lack.replaceChildren(); if (waits("trial", slug, id)) keepNote(note.key, note.value); });
@@ -2359,10 +2359,12 @@ function trialCard({ w, shows }) {
   return [
     band(trialStop(w), "", el("div", "sub", longText("p", "", x.question, "question/now/" + id, "\u201c", "\u201d"))),
     el("div", "now-body",
+      x.changed ? el("div", "wide prose", el("p", "", "The numbers in the game have changed since this plan was made, so it does not fit the game any more, and a yes would not count. ",
+        byRun(() => byItself() ? "The studio asks you what is to become of it. You can also give it up here." : "Give it up here. Then ask for a new one, made with the numbers of today."))) : null,
       el("div", "col", part("What each version changes", table)),
-      el("div", "col", part("How it goes", el("p", "", "A program plays the game as it is now and every version, many times. Then you play some of them yourself, and pick one or none. The game stays as it is until you have picked.")),
+      x.changed ? null : el("div", "col", part("How it goes", el("p", "", "A program plays the game as it is now and every version, many times. Then you play some of them yourself, and pick one or none. The game stays as it is until you have picked.")),
         x.measures.length ? part("What is measured", el("ul", "prose", x.measures.map((m) => el("li", "f", capital(spaced(m.name)))))) : null)),
-    foot(row, el("p", "soft small", "No number can say what feels best. That is for you to say."))];
+    foot(row, x.changed ? null : el("p", "soft small", "No number can say what feels best. That is for you to say."))];
 }
 /* The results as a table: the values that differ, then each measure with a bar under its number.
    old: the game's numbers changed since, so the first row is not the game of now. */
@@ -2510,10 +2512,27 @@ const questionOf = (id) => (studio.questions || []).find((q) => q.id === id);
 /* What the studio wants to know. It goes on with something else meanwhile. */
 function questionStop(w) {
   const q = questionOf(w.id), text = briefLines(q.text).find((l) => l.trim() && !l.startsWith("#")) || "";
-  return { key: keyOf(w), w, icon: "i-ask", kind: "Question", game: w.game === "studio" ? "" : w.title, slug: w.game, title: q.title, text, go: "Answer", shows: [w, q, whatGame(w.game)], card: questionCard };
+  return { key: keyOf(w), w, icon: "i-ask", kind: "Question", game: w.game === "studio" ? "" : w.title, slug: w.game, title: q.title, text, go: q.changed ? "Look" : "Answer", shows: [w, q, whatGame(w.game)], card: questionCard };
+}
+/* Words that were typed for a question which had to be asked anew stand in the new one. A choice does not: it was made after other texts. */
+function carryOver(q, key) {
+  const old = (studio.questions || []).filter((p) => p.state === "closed" && !p.answered && p.project === q.project && p.about.some((a) => q.about.includes(a)));
+  for (const p of drafts[key] ? [] : old.reverse()) {
+    let kept = {};
+    try { kept = JSON.parse(drafts[keyOf({ kind: "question", game: p.project, id: p.id })]) || {}; } catch (e) { /* nothing was typed there */ }
+    const typed = q.fields.filter((f) => has(kept, f.id) && p.fields.some((g) => g.id === f.id && ((kept[f.id] || {}).words || g.now || "") !== (g.now || ""))).map((f) => [f.id, { words: kept[f.id].words }]);
+    if (typed.length) return keepNote(key, JSON.stringify(Object.fromEntries(typed)));
+  }
 }
 function questionCard({ w, shows }) {
-  const q = questionOf(w.id), find = () => { const now = waits("question", w.game, w.id); return now && questionStop(now).shows; }, shown = JSON.stringify(shows);
+  const q = questionOf(w.id);
+  if (q.changed) return [
+    band(questionStop(w), q.asked ? () => "asked " + atTime(q.asked) : ""),
+    el("div", "now-body", el("div", "wide prose", el("p", "", "Something that you were given to read with this question has changed, so it takes no answer any more. ",
+      byRun(() => byItself() ? "The studio is changing the question, and asks you anew." : "It is asked anew when the studio is at work again.")), drafts[keyOf(w)] ? el("p", "", "What you have typed is kept for it.") : null)),
+    foot(el("div", "decide"), null, " still")];
+  carryOver(q, keyOf(w));
+  const find = () => { const now = waits("question", w.game, w.id); return now && questionStop(now).shows; }, shown = JSON.stringify(shows);
   const asked = form(keyOf(w), q.fields, () => waits("question", w.game, w.id));
   return [
     band(questionStop(w), q.asked ? () => "asked " + atTime(q.asked) : ""),
@@ -2586,7 +2605,7 @@ function blockedStop(slug) {
 }
 /* An experiment that has not run: its question, and what each version is to try. */
 const aboutPlan = (x) => { const quote = "\u201c" + x.question + "\u201d"; return { id: x.id, kind: "Experiment " + x.id, text: quote, quote, rows: x.variants.map((v) => [v, wordsFor(x.tests || {}, v, "")]) }; };
-const planStops = (slug) => plansIn(slug).map((x) => moveStop("plan", slug, "say-yes", { ...aboutPlan(x), icon: "i-note", title: "Shall this be tried?", go: "Read it" }));
+const planStops = (slug) => plansIn(slug).map((x) => moveStop("plan", slug, "say-yes", { ...aboutPlan(x), icon: "i-note", title: "Shall this be tried?", ...(x.refused ? { title: "The game did not take this plan" } : {}), go: "Read it" }));
 const runStops = (slug) => leftIn(slug).map((x) => moveStop("run", slug, "try-out", { ...aboutPlan(x), icon: "i-play", title: "It did not run", go: "Try it out", small: asText([...whose(x.by, "said yes to this plan"), ". Nobody has tried it out since."]) }));
 function playStop(slug) {
   const list = toPlay(slug), [asks, titles] = list.length ? wishesOf(stateOf(slug), list) : [];
@@ -3347,6 +3366,7 @@ function experimentWords(x, stopped) {
   const n = x.shortlist.length, pick = x.decision.choice;
   if (x.problem) return "Nothing can be picked from it until that is mended.";
   if (tooLate(x)) return [...(pick ? [...whose(x.by, "picked version " + pick), ", but the"] : ["The"]), " game's numbers changed after this experiment began, so none of its versions can go in any more."];
+  if (x.refused) return ["The game did not take this plan, so it has to be mended before you can say yes to it. ", goesOn(), " The game said: ", own(x.refused.why)];
   if (x.status === "draft") return "The plan is a draft. Nothing runs until you say yes to it.";
   if (x.status === "approved") return [...whose(x.by, "said yes to the plan"), ". It has not been run yet."];
   if (x.status === "ran") return stopped ? "It has run, and no version was picked." : n ? "Waiting for you to play " + (n === 1 ? "version " + x.shortlist[0] : n + " versions") + " and pick." : "It has run. Say which versions you want to play.";

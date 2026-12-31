@@ -265,13 +265,13 @@ class ToolBase(Base):
         return "`%s`" % experiment_schema.command(self.game, words, tool)
 
     def stopped(self, cmd, *argv):
-        """The command stops: exit 1, a STOP line, no event, nothing written. Returns stderr."""
+        """The command stops: exit 1, a STOP line, no event but that of a plan that was refused, nothing written. Returns stderr."""
         before, events = self.snapshot(), len(self.log())
         rc, out, err = self.cli(cmd, *argv)
         self.assertEqual((rc, out), (1, ""), err)
         self.assertTrue(err.startswith("STOP "), err)
         self.assertEqual(self.snapshot(), before)
-        self.assertEqual(len(self.log()), events)
+        self.assertEqual([e["type"] for e in self.log()[events:] if (cmd, e["type"]) != ("approve", "experiment.refused")], [])
         return err
 
     def args_for(self, cmd, eid="E-0001"):
@@ -3151,8 +3151,43 @@ class GameAcceptsTests(ToolBase):
         rc, out, err = self.cli("approve", "E-0001")
         self.assertEqual((rc, out, err), (1, "", expected))
         self.assertEqual(self.snapshot(), before)
-        self.assertEqual(len(self.log()), events)
+        self.assertEqual([e["type"] for e in self.log()[events:]], ["experiment.refused"][:len(self.log()) - events])
         self.assertEqual(self.read()["status"], "draft")
+
+    def test_what_the_game_refuses_is_written_down_until_the_plan_or_the_game_is_mended(self):
+        """Without it the page offers the same yes for ever, and the studio never hears of it."""
+        def stands():
+            return experiment.refusal(self.log(), "E-0001", self.read())
+        self.draft()
+        self.assertEqual((self.ok("check", "E-0001"), stands()), ("E-0001: ready to approve\n", None))
+        self.fake.fail = lambda args: done("", "ERROR: ArgumentException: too slow\n", 1) if "--measure" in args else None
+        self.cli("approve", "E-0001")
+        self.cli("approve", "E-0001")  # the same once more is nothing new
+        (event,) = self.events_of("experiment.refused")
+        self.assertEqual(event["data"], {"experiment": "E-0001", "plan": records.fingerprint(self.read()), "changed": False,
+                                         "reason": "current: too slow variant a: too slow variant b: too slow"})
+        self.assertEqual(stands(), event)
+        self.edit(question="slower?")
+        self.assertIsNone(stands())
+        self.assertEqual(self.cli("check", "E-0001")[0], 1)  # another plan, and the game does not take that one either
+        self.assertEqual((len(self.events_of("experiment.refused")), stands()["data"]["plan"]), (2, records.fingerprint(self.read())))
+        self.fake.fail = None
+        self.assertEqual((self.ok("check", "E-0001"), stands()), ("E-0001: ready to approve\n", None))
+        self.assertEqual(len(self.events_of("experiment.mended")), 1)
+        calls = len(self.fake.calls)
+        self.ok("check", "E-0001")
+        self.assertEqual(len(self.fake.calls), calls)
+
+    def test_a_build_error_and_other_values_in_the_rules_are_written_down_too(self):
+        self.draft()
+        self.fake.fail = lambda args: done("", "Rules.cs(3): error CS1002\n", 1)
+        self.cli("approve", "E-0001")
+        self.fake.fail, self.fake.defaults = None, dict(DEFAULTS, paddle_speed=1300)
+        self.edit(question="slower?")
+        self.cli("approve", "E-0001")
+        build, values = [e["data"] for e in self.events_of("experiment.refused")]
+        self.assertEqual((build["reason"], build["changed"]), ("cannot read the game's values: Rules.cs(3): error CS1002", False))
+        self.assertTrue(values["changed"] and values["reason"].startswith("the game's values changed"), values)
 
     def test_approve_refuses_a_variant_the_game_refuses(self):
         self.draft()

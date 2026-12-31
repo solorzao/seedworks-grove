@@ -1144,6 +1144,21 @@ class TestExperiments(ViewBase):
             self.assertEqual((exp["ready"], exp["not_ready"]), (code == 0, said))
         self.assertEqual([w["id"] for w in self.build()["waiting"]], ["E-0001"])
 
+    def test_a_plan_that_the_game_refused_is_not_ready_until_it_is_another_one(self):
+        def refuse(exp, **more):
+            self.emit("experiment.refused", data=dict({"experiment": "E-0001", "plan": records.fingerprint(exp), "reason": "a: too slow", "changed": False}, **more))
+
+        def seen():
+            got = self.build()
+            exp = got["game"]["demo"]["experiments"]["list"][0]
+            return exp["ready"], exp["changed"], bool(exp["not_ready"]), (exp["refused"] or {}).get("why"), len(got["waiting"])
+        refuse(self.experiment("E-0001", "draft"))
+        self.assertEqual(seen(), (False, False, True, "a: too slow", 0))
+        other = self.experiment("E-0001", "draft", question="How slow?")
+        self.assertEqual(seen(), (True, False, False, None, 1))
+        refuse(other, changed=True)  # only the person can give it up, so it waits for them
+        self.assertEqual(seen(), (True, True, False, "a: too slow", 1))
+
     def test_a_plan_from_before_the_games_numbers_changed_still_waits_for_the_person(self):
         """The tool refuses the yes, and only the person can give the plan up. If it did not wait, the studio would be sent back to it
         again and again, and could do nothing about it."""
@@ -1536,7 +1551,7 @@ class TestQuestionsAndWishes(ViewBase):
         got = self.build()
         (q,), (w,) = got["questions"], got["waiting"]
         self.assertEqual(set(q), {"id", "project", "title", "state", "text", "fields", "play", "about", "asked", "answers", "said", "answered",
-                                  "outcome", "closed", "seen", "shown"})
+                                  "outcome", "closed", "seen", "changed", "shown"})
         self.assertEqual((q["id"], q["project"], q["state"], q["text"], q["play"], q["about"], q["asked"]),
                          (qid, "demo", "open", "x" * 8000, "game", ["demo plan"], asked))
         self.assertEqual(w, {"kind": "question", "game": "demo", "title": "Demo Game", "id": qid, "text": "Shall it be built like this?", "ts": asked,
@@ -1580,6 +1595,17 @@ class TestQuestionsAndWishes(ViewBase):
         self.asks(show=["README.md"])
         (self.game / "game.json").unlink()
         self.assertEqual(self.build()["questions"][0]["shown"], [{"name": "README.md", "text": "This text cannot be read, because its game cannot be read."}])
+
+    def test_an_open_question_says_when_a_text_that_it_shows_has_changed(self):
+        page = self.game / "docs" / "spec.md"
+        page.parent.mkdir(exist_ok=True)
+        page.write_text("Three rivers.\n", encoding="utf-8")
+        qid = self.asks(show=["docs/spec.md"])
+        self.assertIs(self.build()["questions"][0]["changed"], False)
+        page.write_text("Four rivers.\n", encoding="utf-8")
+        self.assertIs(self.build()["questions"][0]["changed"], True)
+        question.close(qid, "asked anew")
+        self.assertIs(self.build()["questions"][0]["changed"], False)
 
     def test_a_question_shows_nothing_from_outside_of_its_game(self):
         (self.game.parent / "secret.md").write_text("secret", encoding="utf-8")
