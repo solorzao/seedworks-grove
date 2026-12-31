@@ -275,8 +275,8 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('if ((first || e.relatedTarget) && !note.matches(":active")) note.scrollIntoView({ block: "nearest", behavior: "instant" }); first = false; });', card)
         self.assertEqual(card.count("let first = true;"), 1)
 
-    def test_it_asks_only_these_routes(self):
-        self.assertEqual(set(re.findall(r"/api/\w+", self.page)), {"/api/studio", "/api/gate", "/api/request",
+    def test_it_asks_only_the_routes_that_the_server_has(self):
+        self.assertEqual(set(re.findall(r"/api/\w+", self.page)), {"/api/studio", "/api/gate", "/api/request", "/api/answer", "/api/experiment",
                                                                    "/api/wish", "/api/run", "/api/play", "/api/picture"})
 
     def test_a_decision_goes_through_its_guards(self):
@@ -353,12 +353,12 @@ class TestPageFile(unittest.TestCase):
         """The card stays as it was read, and went on saying "waiting since 14:20" the next day, and after a flight to another time zone."""
         self.assertIn("\n    const now = new Date().toDateString() + new Date().getTimezoneOffset() + JSON.stringify(data);\n    if (now === s.last) continue;\n", self.made("render"))
         self.assertIn('\nconst timed = (cls, say) => { const node = el("span", "timed " + cls, say()); node.say = say; return node; };\n', self.page)
-        self.assertIn('\nconst onTime = (card) => { for (const t of card.querySelectorAll(".timed")) if (t.textContent !== t.say()) t.textContent = t.say(); return card; };\n', self.page)
+        self.assertIn('\nconst onTime = (card) => { for (const t of card.querySelectorAll(".timed")) if (t.textContent !== t.say()) t.textContent = t.say(); for (const t of card.querySelectorAll(".by-run")) if (t.run !== byItself()) t.draw(); return card; };\n', self.page)
         self.assertIn("    aside(was, null);\n    onTime(was);\n", self.made("openLine"))
         self.assertIn("if (just) lines.splice(just.at, 0, doneLine(items > 0));\n  else if (d.stays) { const card = onTime(drawnLine(open)); lines.splice(held.at, 0, b ? aside(card, b, items > 0) : card); }",
                       self.section("waiting"))  # its item is gone, and it still stands there
         self.assertIn('since ? timed("since num", since) : null', self.made("band"))
-        self.assertIn('line("past/" + i, "past", p.head + when(p.ts), ', self.section("waiting"))  # nor does the line of what was settled stay as it was
+        self.assertIn('line("past/" + i, "past", p.head + when(p.ts) + (p.outcome || ""), ', self.section("waiting"))  # nor does the line of what was settled stay as it was
         for name in ("gateCard", "requestCard", "experimentCard", "buildCard", "aside"):  # each time that can stand on an open card is said by a function
             card = self.made(name)
             times = re.findall(r"\b(?:when|atTime|onDay)\(", card)
@@ -394,7 +394,7 @@ class TestPageFile(unittest.TestCase):
     def test_a_note_is_called_unsent_only_when_it_is(self):
         """A second window of the page had sent it, and this one said that it was not sent. And words that were typed after a click whose
         answer got lost went with the card, without a word."""
-        self.assertIn('\nconst unsent = (card, b) => { const note = card.querySelector("textarea"), words = note ? note.value.trim() : ""; return words !== "" && words !== (b.note || "").trim(); };\n', self.page)
+        self.assertIn('\nconst unsent = (card, b) => [...card.querySelectorAll("textarea")].some((note) => { const words = note.value.trim(), went = (b.answers && b.answers[note.name] || {}).words || b.note || ""; return !["", note.defaultValue.trim(), went.trim()].includes(words); });\n', self.page)
         self.assertIn("return did ? { by: g.by, did, ts: g.ts, note: g.note } : ", self.made("became"))  # what went out stands in the game's own record
         self.assertIn("typed = !!b && unsent(node, b), ", self.made("aside"))
         self.assertIn("gone: b && [b, headOf(b), unsent(drawnLine(open), b)], ", self.section("waiting"))  # also for words that are typed after it was over
@@ -456,7 +456,7 @@ class TestPageFile(unittest.TestCase):
         for an answer, or a wish that was built for somebody who plays it."""
         self.assertIn("\nconst MOVES = { blocked: blockedStop, plan: planStops, run: runStops, build: buildStop, play: playStop };\n", self.page)
         self.assertIn("\nconst moves = () => Object.keys(MOVES).flatMap(movesOf);\n", self.page)  # in the order in which they stand there
-        self.assertIn("\nconst movesOf = (kind) => studio.games.filter((g) => stateOf(g.slug)).flatMap((g) => MOVES[kind](g.slug)).filter(Boolean);\n", self.page)  # from every game that can be read
+        self.assertIn("\nconst movesOf = (kind) => byItself() ? [] : studio.games.filter((g) => stateOf(g.slug)).flatMap((g) => MOVES[kind](g.slug)).filter(Boolean);\n", self.page)  # from every game that can be read
         # behind what is counted and behind damage that may hide more of that, before damage that hides nothing
         self.assertIn("return [...onPath().map((w) => STOPS[w.kind](w)), ...(hides ? mend : []), ...moves(), ...(hides ? [] : mend)];", self.page)
         stop, card = self.made("moveStop"), self.made("moveCard")
@@ -478,7 +478,7 @@ class TestPageFile(unittest.TestCase):
 
     def test_the_plan_of_an_experiment_waits_for_a_yes(self):
         plans = self.made("plansIn")
-        self.assertIn('s.stopped ? [] : s.experiments.list.filter((x) => x.status === "draft" && !x.problem && !x.changed && x.variants.length);', plans)  # one without a version is not written yet
+        self.assertIn('s.stopped ? [] : s.experiments.list.filter((x) => x.status === "draft" && !x.problem && !x.changed && x.variants.length && !waits("trial", slug, x.id));', plans)  # one without a version is not written yet
         about = self.page.split("\nconst aboutPlan = ")[1].split("\n")[0]
         self.assertIn('const quote = "\\u201c" + x.question + "\\u201d";', about)
         self.assertIn('return { id: x.id, ', about)
@@ -865,7 +865,7 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("unsaved: studio.studio.unsaved, out: studio.studio.taken_out,", activity)
         self.assertIn('d.unsaved ? el("p", "small", unsavedWords(d.unsaved, d.out, "activity")', activity)
         waiting = self.section("waiting")
-        self.assertIn("unsaved = onPath().length || just || stays ? 0 : studio.studio.unsaved, out = unsaved && studio.studio.taken_out, ", waiting)  # and at the end of the path, once nothing waits there any more
+        self.assertIn("unsaved = onPath().length || just || stays || byItself() ? 0 : studio.studio.unsaved, out = unsaved && studio.studio.taken_out, ", waiting)  # and at the end of the path, once nothing waits there any more
         self.assertIn('unsavedWords(d.unsaved, d.out, "path")', waiting)
 
     def test_what_git_took_out_of_the_log_is_put_back_before_it_is_committed(self):
