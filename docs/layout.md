@@ -69,7 +69,7 @@ hooks/                       started by Claude Code at every tool call (.claude/
                              person records, and who may do what with git (C3, C5, C12, C16, C19, C24, C25, C27, C28)
   keep_going.py              when the conversation that runs the studio ends a turn: sends it back until a bell is set that wakes it,
                              and notes how the run stands; wakes it again after an error, such as the usage limit;
-                             keeps it from asking in its own window
+                             keeps it from asking in its own window, and says no there when Claude Code asks and nobody answers
   shell_words.py             reads a shell command for it: which files it writes, which tools it starts
   budget_guard.py            before both: the limit of tool calls for a ticket (C14)
   emit_event.py              after every call, and when an agent starts or ends: a line in the trace (C16)

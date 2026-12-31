@@ -738,6 +738,15 @@ class ReadmeTests(Case):
         self.assertIn('"Accept edits", `accept edits on`,', flat(README))
         self.assertNotIn("defaultMode", read(".claude/settings.json"))
 
+    def test_a_question_in_the_window_is_told_as_the_guard_treats_it(self):
+        """It waited there for ever once, and one document went on saying so when it no longer did."""
+        import keep_going
+        self.assertEqual((round(keep_going.WAIT / 60), keep_going.MOST), (2, 3))
+        for page in (README, CONTROLS):
+            for said in ("two minutes", "the answer is no", 'In another mode than "Auto"', "three times"):
+                self.assertIn(said, flat(page), page)
+        self.assertNotIn("would stand still at once", read("docs/plans/2026-12-31-the-studio-works-by-itself.md"))
+
     def test_the_head_of_a_tool_names_every_option_that_it_takes(self):
         """An agent reads the head and not the code. `--answer` was missing in three of them, and a run gets nothing given up without it."""
         for tool in sorted((ROOT / "tools").glob("*.py")):
