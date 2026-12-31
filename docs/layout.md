@@ -232,7 +232,7 @@ One JSON object per line:
 | `ticket.landed` | `tools/worktree.py` | `land` brought the work into the game | `commit`, `onto`, `verified`, `by`, `checks` (behind one that passed at the yes and did not run again it says so, and when), `godot` |
 | `request.created` | `tools/request.py` | `new` | `request`, `ask`, sometimes `part` |
 | `request.approved` | `tools/request.py` | the person's yes | `request`, `topic`, `technique`, `tickets`, `supersedes`, sometimes `part` |
-| `request.rejected` | `tools/request.py` | the person's no | `request`, in a run `answer` |
+| `request.rejected` | `tools/request.py` | the person's no | `request`, sometimes `reason`, in a run `answer` |
 | `request.superseded` | `tools/request.py` | another request took its place | `request`, `superseded_by`, `tickets`, `blocked`, `not_blocked`, `reason` |
 | `request.facts_refreshed` | `tools/request.py` | the project changed after the draft | `request`, `changed`, sometimes `engine`, `misfit` |
 | `request.tickets_failed` | `tools/request.py` | the tickets could not be made and were taken back | `request`, `error`, `removed`, `not_undone` |
@@ -293,7 +293,7 @@ both: the log says when something happened, and the files whether it still is so
 | `GET /api/events` | the last lines of the log, without the same calls |
 | `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png` |
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters |
-| `POST /api/request` | the person's own yes or no to a request (C25) |
+| `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |
 | `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen` |
 | `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id |
 | `POST /api/experiment` | their yes to the plan of an experiment, their pick, or that it is given up (C27): `project`, `experiment`, `decision` (`approve`, `decide`, `abandon`), `choice`, `reason`, `seen` |

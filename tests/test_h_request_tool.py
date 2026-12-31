@@ -655,7 +655,40 @@ class RejectTests(ToolBase):
         self.assertEqual((req["status"], req["ask"]), ("rejected", "more juice"))
         self.assertEqual(request_schema.validate_game(self.game), [])
         (event,) = self.events_of("request.rejected")
-        self.assertEqual((event["data"]["request"], event["project"]), (rid, "godot-game"))
+        self.assertEqual((event["data"], event["project"]), ({"request": rid}, "godot-game"))
+        self.assertEqual((event["summary"], "reject_reason" in req, self.events_of("wish.made")), ("R-0001 rejected", False, []))  # nothing to take up
+
+    def test_what_the_person_says_with_a_no_is_kept_and_becomes_a_wish(self):
+        rid = self.new("a parrot")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(request_tool.main(["reject", "--project-dir", str(self.game), rid, "--reason", " Not so,\nbut smaller "]), 0)
+        self.assertEqual(self.read(rid)["reject_reason"], "Not so,\nbut smaller")
+        self.assertEqual(request_schema.validate_game(self.game), [])
+        (no,), (said,) = self.events_of("request.rejected"), self.events_of("wish.made")
+        self.assertEqual((no["summary"], no["data"]), ("R-0001 rejected: Not so, but smaller", {"request": rid, "reason": "Not so,\nbut smaller"}))
+        self.assertEqual((said["actor"], said["project"], said["data"]["text"], said["data"]["about"]), ("human", "godot-game", "Not so,\nbut smaller", rid))
+        self.assertEqual(out.getvalue(), "R-0001: rejected\nR-0001: what was said with it is the wish %s: Not so, but smaller\n" % said["data"]["wish"])
+
+    def test_blank_words_with_a_no_are_none(self):
+        rid = self.new()
+        self.assertEqual(self.call(request_tool.reject, self.game, rid, None, None, " \n")[:2], (0, "R-0001: rejected\n"))
+        self.assertEqual(("reject_reason" in self.read(rid), self.events_of("wish.made")), (False, []))
+
+    def test_words_that_no_wish_can_hold_leave_the_request_open(self):
+        rid = self.new()
+        for reason in ("x" * 5001, "\ud83d"):
+            rc, _, err = self.call(request_tool.reject, self.game, rid, None, None, reason)
+            self.assertEqual((rc, err.startswith("STOP R-0001 was not rejected: "), self.read(rid)["status"]), (1, True, "draft"))
+        self.assertEqual(self.events_of("request.rejected"), [])
+
+    def test_a_no_stands_when_its_words_cannot_become_a_wish(self):
+        rid = self.new()
+        for error in (request_tool.wish.Refused("no room"), records.Busy("no room"), OSError("no room")):
+            self.put(rid, dict(self.read(rid), status="draft"))
+            with mock.patch.object(request_tool.wish, "make", side_effect=error):
+                rc, out, _ = self.call(request_tool.reject, self.game, rid, None, None, "smaller")
+            self.assertEqual((rc, self.read(rid)["status"], self.read(rid)["reject_reason"]), (0, "rejected", "smaller"))
+            self.assertIn("it did not become a wish: no room", out)
 
     def test_an_approved_request_cannot_be_rejected(self):
         rid = self.approved()
@@ -712,6 +745,15 @@ class GivenUpOnTheDashboardTests(ToolBase):
                     self.assertEqual(request_tool.main(["reject", "--project-dir", str(self.game), rid, *more]), code, more)
         event = [e for e in self.log() if e["type"] == "request.rejected"][-1]
         self.assertEqual((event["actor"], event["data"]), ("human", {"request": rid, "answer": right}))
+
+    def test_in_a_run_nobody_puts_words_into_the_persons_mouth(self):
+        slug, rid = ticket.slug_of(self.game), self.new("more juice")
+        with a_run(), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            right, no = answered(slug, "%s %s" % (slug, rid)), ["reject", "--project-dir", str(self.game), rid, "--reason", "smaller"]
+            self.assertEqual(request_tool.main(no), 1)
+            with self.assertRaises(SystemExit):
+                request_tool.main(no + ["--answer", right])
+        self.assertEqual((self.read(rid)["status"], self.events_of("wish.made")), ("draft", []))
 
 
 class WhatWasReadTests(ToolBase):

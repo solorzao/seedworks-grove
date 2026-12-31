@@ -597,6 +597,11 @@ class WishTests(TalkBase):
         self.assertIn("taken up already", self.refused(wish.take, wid, "Again."))
         self.assertEqual([e["actor"] for e in self.log()], ["human", "system"])
 
+    def test_what_was_said_with_a_no_names_the_request(self):
+        """"not so, but smaller" says nothing to a conversation that does not know what it was about."""
+        wid = wish.make("demo", "Not so, but smaller", about="R-0003")
+        self.assertIn("said with their no to R-0003, which is closed for good", self.cli(wish, "show", wid)[1])
+
     def test_what_cannot_be_written_down_is_refused_in_plain_words(self):
         for args, why in ((("  ",), "write something"), (("x" * 5001,), "at most 5000"), ((None,), "write something"), ((HALF,), wish.HALF),
                           (("a", "order"), "the kind"), (("a", "new-game", "two\nlines"), "one line"), (("a", "played", "", "T-1"), "what was played")):

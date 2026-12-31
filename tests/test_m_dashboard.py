@@ -48,11 +48,11 @@ class RouteBase(ViewBase):
         conn.close()
         return got.status, got.headers, raw
 
-    def decide(self, rid, decision="approve", project="demo", seen=None, **headers):
+    def decide(self, rid, decision="approve", project="demo", seen=None, reason="", **headers):
         """seen: what the page has for the request as it is now, when it is not given."""
         if seen is None:
             seen = records.fingerprint(self.read(rid)) if self.path(rid).is_file() else "0" * 64
-        status, _, raw = self.ask("POST", "/api/request", {"project": project, "request": rid, "decision": decision, "seen": seen}, headers)
+        status, _, raw = self.ask("POST", "/api/request", {"project": project, "request": rid, "decision": decision, "reason": reason, "seen": seen}, headers)
         return status, json.loads(raw)
 
 
@@ -199,7 +199,21 @@ class TestRequestRoute(RouteBase):
         rid = self.new()
         self.assertEqual(self.decide(rid, "reject")[0], 200)
         self.assertEqual((self.read(rid)["status"], self.ticket_files()), ("rejected", []))
-        self.assertEqual([e["actor"] for e in self.events_of("request.rejected")], ["human"])
+        self.assertEqual([(e["actor"], e["data"]) for e in self.events_of("request.rejected")], [("human", {"request": rid})])
+
+    def test_a_no_takes_a_few_words_along_and_the_studio_hears_of_them(self):
+        rid, words = self.new(), "--help, but <b>smaller</b>\nand \"later\""
+        status, body = self.decide(rid, "reject", reason=words)
+        (wish,) = studio_view.build()["wishes"]
+        self.assertEqual((status, body["lines"][0], len(body["lines"])), (200, rid + ": rejected", 2))
+        self.assertEqual((wish["text"], wish["about"], wish["state"], wish["project"]), (words, rid, "waits", "demo"))
+        self.assertEqual(self.demo()["requests"]["list"][0]["reason"], words)
+        self.assertIn(("wish", [wish["id"]]), [(i["kind"], i["ids"]) for i in server.whats_next.items(studio_view.build())["now"]])
+
+    def test_a_no_without_words_asks_for_nothing(self):
+        rid = self.new()
+        self.assertEqual(self.decide(rid, "reject", reason="  ")[1]["lines"], [rid + ": rejected"])
+        self.assertEqual((studio_view.build()["wishes"], self.demo()["requests"]["list"][0]["reason"]), ([], ""))
 
     def test_a_byte_order_mark_in_game_json_does_not_log_the_decision_under_another_name(self):
         """Windows PowerShell 5.1 puts one in front of what it writes as utf8, and C7 calls that game.json valid."""
@@ -254,6 +268,7 @@ class TestRequestRoute(RouteBase):
                               ({"request": ["R-0001"]}, "invalid request"), ({"request": "--help"}, "invalid request"),
                               ({"decision": "kill"}, "invalid decision"), ({"decision": ["approve"]}, "invalid decision"),
                               ({"seen": ""}, "invalid seen"), ({"seen": "--help"}, "invalid seen"), ({"seen": 5}, "invalid seen"),
+                              *(({"decision": "reject", "reason": r}, "invalid reason") for r in (None, 5, ["a"], "a\0b", "\ud83d", "x" * (studio_view.MAX_NOTE + 1))),
                               ({}, "invalid seen")):  # a click says what it was made on
             status, _, raw = self.ask("POST", "/api/request", dict(good, **change))
             self.assertEqual((status, json.loads(raw)), (400, {"error": error}), change)
