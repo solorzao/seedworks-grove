@@ -22,6 +22,6 @@ A short report: verdict (approve / changes requested), findings with file and li
 Finish: `python tools/studio_events.py emit --type note --actor reviewer --project <slug> --ticket T-#### --control C6 --summary "review verdict: <verdict>"`
 
 ## Controls you are subject to
-Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25). Those are the person's own clicks, and a call would be logged as their decision.
+Never call an address of the dashboard, but to read (C19, C25, C27). The others are the person's own clicks, and a call would be logged as their decision.
 
 C16, C24. To make C6 mandatory, see "How to turn a control on" in CONTROLS.md.

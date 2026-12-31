@@ -29,6 +29,6 @@ concept, slice (vertical slice), milestone, release.
 A hook puts `--as producer` behind the name of a studio tool in your commands. You may see it there; leave it alone. Give each of these commands a call of its own, with nothing else in it: Claude Code lets it through as it stands, and what is mixed with it is now and then refused.
 
 ## Controls you are subject to
-Never call the dashboard's `POST /api/gate` or `POST /api/request` (C19, C25). Those are the person's own clicks, and a call would be logged as their decision.
+Never call an address of the dashboard, but to read (C19, C25, C27). The others are the person's own clicks, and a call would be logged as their decision.
 
 C19 (never self-approve), C16, C28 (never mark a part), C24 (nobody edits Godot's own files by hand).

@@ -6,6 +6,8 @@ Handle bug bundle: $ARGUMENTS.
 
 F9 in the game writes a bundle, and `python tools/godot_run.py play` names the new ones when the window closes. They lie in the game's own folder under `bugs/`, on the computer where the game was played, and nowhere else: git leaves them out, because `log.txt` can name folders of that computer. When this one is not here, as in a session in the cloud, ask the human to start Claude Code in the studio's folder on that computer and to type this command there.
 
+In a run (`/run-studio`) nothing is asked here: its item `bug` says what comes in the place of it.
+
 1. Check the bundle has `tape.json`, `meta.json`, `state.json`, `log.txt`. Read `meta.json` and the player's note, and look at `screenshot.png` if there is one.
 2. Emit: `python tools/studio_events.py emit --type bug.reported --actor human --project <slug> --summary "<bundle-id>: <note>" --set bundle=<bundle-id>`. Quote the note for the shell you are in, so that every sign in it arrives unchanged.
 3. Run `dotnet run --project <game>/SimTests -- --replay=<game>/bugs/<bundle-id>/tape.json` and capture `STATE_HASH` and `TICKS`. Compare them with `stateHash` and `tick` in `meta.json`. The same: the replay ends exactly where the person was when they pressed F9. Not the same: the game's rules have changed since (`gitCommit` in `meta.json` says which state of the game was played), or something in the game breaks its own replay, which is a fault too. Report whether it reproduces. A tape holds what the rules of the game did. A fault in the picture or the keys shows only in the note, in `screenshot.png` and in `log.txt`, also when the replay is the same.
