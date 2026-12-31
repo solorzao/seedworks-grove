@@ -907,11 +907,13 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 /* ==== a picture as large as the window ==== */
 #large { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; border: 0; background: var(--ink); color: #fff; }
 #large img { flex: 1; width: 100%; min-height: 0; object-fit: contain; cursor: zoom-out; }
-.large-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 14px 20px 20px; }
+.large-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 14px 16px 20px; }
 .large-foot > div:first-child { flex: 1 1 18rem; }
 .large-foot h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.15; }
-.large-foot .acts { display: flex; flex-wrap: wrap; gap: 10px; }
+.large-foot h2 .hint { vertical-align: middle; }
+.large-foot .acts { display: flex; flex-wrap: wrap; gap: 6px; }  /* all four in one row on a phone */
 .large-foot :focus-visible { outline-color: #fff; }
+.large-foot h2:focus-visible { outline: none; }  /* nothing to press: the ring would lie on the words below it */
 .look { display: grid; margin: 0; border-top: var(--line-calm); background: var(--ink); }
 .look img, .look canvas { grid-area: 1 / 1; display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
 .look figcaption { padding: 3px 14px 5px; font-size: var(--t-xs); color: #fff; }
@@ -2803,7 +2805,7 @@ function showLarge(field, choices, at) {
   const take = button("btn small first", "large/take", () => { if (!isChosen()) byKey(keyFor("answer")).click(); large.close(); });
   const tell = () => {
     img.src = byKey(keyFor("answer")).querySelector("img").src;
-    h.textContent = choices[at].label;
+    h.replaceChildren(choices[at].label, ...(byKey(keyFor("answer")).querySelector(".hint") ? [" ", el("span", "hint", "suggested")] : []));
     means.textContent = choices[at].means;
     take.replaceChildren(el("span", "w", isChosen() ? "This one is chosen" : "Choose this one"));
   };

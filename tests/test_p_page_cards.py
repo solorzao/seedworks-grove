@@ -315,9 +315,9 @@ class TestCards(unittest.TestCase):
         self.assertEqual(again, [True, ["answer/look/a"]])  # drawn anew the picture would flicker
         self.assertEqual(sent, {"look": {"choice": "a", "words": ""}})
 
-    def test_from_the_large_picture_one_goes_on_to_the_next_and_chooses_on_the_card(self):
+    def test_from_the_large_picture_one_goes_on_to_the_next_sees_which_is_suggested_and_chooses_on_the_card(self):
         steps = """const looks = ["a", "b", "c"].map((id) => ({ id, label: "Look " + id, means: "", picture: "docs/drafts/" + id + ".svg" }));
-            ask({ fields: [{ ...FIELDS[0], id: "look", suggest: "", choices: looks }] }); const c = draw(questionStop(studio.waiting[0]));
+            ask({ fields: [{ ...FIELDS[0], id: "look", suggest: "b", choices: looks }] }); const c = draw(questionStop(studio.waiting[0]));
             for (const b of c.querySelectorAll("button")) { b.click = b.press; b.getAttribute = (name) => b.at[name]; }
             { const byKey = (key) => find(c, key), large = new El("dialog"), over = () => { large.open = true; }, heading = (id, words) => Object.assign(el("h2", "", words), { focus() {} });
               large.close = () => { large.open = false; };
@@ -327,8 +327,8 @@ class TestCards(unittest.TestCase):
               showLarge("look", looks, 1); stands(); press(large, "large/take"); stands(); }""" % taken("showLarge")
         self.assertEqual(self.run_page(steps), [
             [True, "Look c", "name=c", "Choose this one", []], [True, "Look a", "name=a", "Choose this one", []], [True, "Look c", "name=c", "Choose this one", []],
-            [False, "Look b", "name=b", "Choose this one", ["answer/look/b"]], [True, "Look b", "name=b", "This one is chosen", ["answer/look/b"]],
-            [False, "Look b", "name=b", "This one is chosen", ["answer/look/b"]]])
+            [False, "Look b suggested", "name=b", "Choose this one", ["answer/look/b"]], [True, "Look b suggested", "name=b", "This one is chosen", ["answer/look/b"]],
+            [False, "Look b suggested", "name=b", "This one is chosen", ["answer/look/b"]]])
 
     def test_an_answered_question_stays_as_a_line_with_what_became_of_it(self):
         lines = self.run_page("""const done = { state: "answered", answered: "11:00", said: [["What is it about?", "A pond"], ["The name", "Hop"]] }, show = () => { remember(); say(past.map(settledLine)); };
