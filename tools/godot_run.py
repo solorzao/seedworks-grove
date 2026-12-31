@@ -152,6 +152,8 @@ _TESTED = re.compile(r"  (?:PASS|FAIL)  ")  # what the boot test says about one 
 # own name to a part of it, all in the one line, so that .NET names the right lines of the file. No game has to know of it.
 _LIST = re.compile(r"^([ \t]*private static )readonly (KeyValuePair<string, Func<BootTest, Task>>\[\]) All =[ \t]*$", re.M)
 _ALL_OF_IT = re.compile(r"\bforeach \(.* in All\)")
+# The loop, and twice the length for the results. One more, and a test looks at the list itself: then it has to see all of it.
+_USES = re.compile(r"\bin All\b|(?<![\w.])(?:BootTest\.)?All\s*[.\[]|[(,=]\s*(?:BootTest\.)?All\s*[,;)]")
 _ITS_LIST = "StudioListOfTests"
 _A_PART = (r"\1\2 All => StudioPart(" + _ITS_LIST + r"); \1\2 StudioPart(\2 all) { "
            r'string told = global::System.Environment.GetEnvironmentVariable("STUDIO_BOOT_PART"); if (string.IsNullOrEmpty(told)) return all; '
@@ -555,7 +557,8 @@ def _divisible(made):
     path = Path(made) / BOOT_TEST.removeprefix("res://")
     if path.is_file():
         text = path.read_bytes().decode("utf-8", "surrogateescape").replace("\r\n", "\n")
-        if len(_LIST.findall(text)) == len(_ALL_OF_IT.findall(text)) == 1 and _ITS_LIST not in text:
+        if len(_LIST.findall(text)) == len(_ALL_OF_IT.findall(text)) == 1 and len(_USES.findall(text)) <= 3 and _ITS_LIST not in text \
+                and not re.search(r"/\*|^[ \t]*#", _LIST.split(text)[-1].partition("};")[0], re.M):  # then not each line of it is a test
             path.write_bytes(_LIST.sub(_A_PART, text).encode("utf-8", "surrogateescape"))
 
 
@@ -613,12 +616,12 @@ class _Part:
 
     def __init__(self, made, work, at, of, watch, stop):
         self.at, self.of, self.watch, self.stop = at, of, watch, stop
-        self.work = Path(work) / f"part-{at + 1}"
+        self.work = Path(work) / str(at + 1)  # short, as is the name of the copy: Windows takes no path of more than 260 signs
         self.work.mkdir(exist_ok=True)
         (self.work / "home").mkdir(exist_ok=True)
         self.made, self.list, self.others, self.done = Path(made), self.work / "list.txt", [], 0
         if at:
-            self.made = self.work / "game"
+            self.made = self.work / "g"
             shutil.copytree(made, self.made)
 
     def listen(self, line):
@@ -632,12 +635,11 @@ class _Part:
     def play(self, godot):
         run_id = uuid.uuid4().hex  # an old file, or one the game wrote, does not carry it
         results, also = self.work / "results.json", dict.fromkeys(PERSONS, str(self.work / "home"))
-        if self.of:
-            also["STUDIO_BOOT_PART"] = f"{self.at} {self.of} {self.list}"
+        also["STUDIO_BOOT_PART"] = f"{self.at} {self.of} {self.list}" if self.of else ""
         self.ran = windowless(godot, self.made, "--script", BOOT_TEST, "--", f"--results={results}", f"--run={run_id}", timeout=BOOT_LIMIT,
                               log=self.work / "godot.log", watch=self.listen, also=also, stop=self.stop)
         try:
-            self.names = self.list.read_text(encoding="utf-8").split("\0") if self.of else None
+            self.names = self.list.read_bytes().decode("utf-8").split("\0") if self.of else None
         except FileNotFoundError:
             self.names = None
         self.problem, self.tests, self.lost = verdict(self.ran, "the boot test"), [], None

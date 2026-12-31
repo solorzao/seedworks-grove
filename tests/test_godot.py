@@ -383,8 +383,9 @@ class PartsTests(TempFolder):
         self.assertTrue((Path(made) / "Assets/Tests/BootTest.cs").is_file())
         self.assertEqual({also[name] for name in godot_run.PERSONS}, {also["HOME"]})
         self.assertTrue(Path(also["HOME"]).is_dir())
-        at, of, path = also.get("STUDIO_BOOT_PART", "0 1 " + str(self.tmp / "unasked")).split(" ", 2)
-        Path(path).write_text("\0".join(self.NAMES), encoding="utf-8")
+        self.part = also["STUDIO_BOOT_PART"]
+        at, of, path = (self.part or "0 1 " + str(self.tmp / "unasked")).split(" ", 2)
+        Path(path).write_bytes("\0".join(self.NAMES).encode("utf-8"))
         tests, err, code = [], "", 0
         for name in self.NAMES[int(at)::int(of)]:
             how = self.dies.get(name, {})
@@ -430,6 +431,16 @@ class PartsTests(TempFolder):
         for of_each in zip(*self.told):
             self.assertEqual(len(set(map(str, of_each))), len(self.told), of_each)
 
+    def test_a_name_may_hold_any_sign(self):
+        self.write('            Test("...", t => t.X()),\n' * 3)
+        with mock.patch.object(self, "NAMES", ["a\r\nb", "c\rd", "\u00e4 \U0001f438"]):
+            self.assertEqual(self.boot(), (True, "3/3"))
+
+    def test_no_path_in_a_copy_is_longer_than_in_the_game_that_was_built(self):
+        self.boot()  # Windows takes 260 signs, and a build that just fitted has to run, too
+        for made, *_ in self.told[1:]:
+            self.assertLessEqual(len(str(Path(made).relative_to(self.work))), len("game"))
+
     def test_there_are_no_more_of_them_than_tests(self):
         self.write('            Test("a", t => t.X()),\n            // Test("b", t => t.X()),\n')
         with mock.patch.object(self, "NAMES", ["a"]):
@@ -461,10 +472,16 @@ class PartsTests(TempFolder):
         path = self.made / "Assets/Tests/BootTest.cs"
         whole = path.read_text(encoding="utf-8")
         for text in (whole.replace("[] All =", "[] Tests =").replace("in All)", "in Tests)"), whole + whole, whole.replace("in All)", "in Others)"),
-                     whole.replace("BootTest, Task>>[] All =", "BootTest, Task>>[] All = new[]")):
+                     whole.replace("BootTest, Task>>[] All =", "BootTest, Task>>[] All = new[]"),
+                     whole + 'x = All.Length; y = All.Length; Check(All.Length == 7, "a test was lost");\n',  # a test that looks at the whole list
+                     whole.replace('            Test("a"', '/*\n            Test("old", t => t.X()),\n*/\n            Test("a"')):
             path.write_text(text, encoding="utf-8")
             self.assertEqual(self.boot(), (True, "7/7"))
             self.assertEqual((len(self.told), path.read_text(encoding="utf-8")), (1, text))
+        self.assertEqual(self.part, "", "what somebody else has set does not make it a part")
+        path.write_text(whole + "x = All.Length; y = All.Length; (int First, int All) z; z.All = 1; ok = tests.All(t => t.All);\n", encoding="utf-8")
+        self.boot()
+        self.assertGreater(len(self.told), 1, "another thing of that name")
 
     def test_the_games_own_test_file_is_not_touched_and_the_lines_of_the_copy_stay_where_they_are(self):
         path = "Assets/Tests/BootTest.cs"
@@ -1939,8 +1956,8 @@ class GodotRunTests(TempFolder):
         # The test ends at once with exit code 0, and the file of an earlier, passing run lies where the new one belongs.
         self.change("Assets/Tests/BootTest.cs", "            RunAll();\n", "            Quit(0);\n")
         work, really = self.tmp / "work", checks.tempfile.mkdtemp
-        (work / "part-1").mkdir(parents=True)
-        (work / "part-1" / "results.json").write_text(
+        (work / "1").mkdir(parents=True)
+        (work / "1" / "results.json").write_text(
             '{"run": "0123456789abcdef0123456789abcdef", "total": 1, "passed": 1, "tests": [{"name": "a", "passed": true, "message": ""}]}', encoding="utf-8")
 
         def the_folder_of_the_check(suffix=None, prefix=None, folder=None):  # every other temporary folder is a real one
