@@ -108,6 +108,10 @@ class TestCards(unittest.TestCase):
         self.assertEqual((kept, said, focus, sent), (4, ["4 chosen, none left open."], "answer/send", []))
         self.assertEqual((changed, again), (["answer/one/cook", [""]], True))
 
+    def test_a_second_press_of_enter_right_after_it_sends_nothing(self):
+        self.assertEqual(self.run_page("""ask({ fields: [FIELDS[0], { ...FIELDS[0], id: "two" }] }); const c = draw(questionStop(studio.waiting[0])); press(c, "answer/take"); focus.press(); say(sent.length);
+            const later = performance.now() + 1001; performance.now = () => later; focus.press(); say(sent.length);"""), [0, 1])
+
     def test_the_second_press_of_a_double_click_on_it_takes_the_focus_from_nobody(self):
         self.assertEqual(self.run_page("""ask({ fields: [FIELDS[0], { ...FIELDS[0], id: "two" }] }); const row = find(draw(questionStop(studio.waiting[0])), "answer/take").up;
             for (const detail of [1, 2]) { let kept = false; row.on.mousedown({ detail, preventDefault: () => { kept = true; } }); say(kept); }"""), [False, True])

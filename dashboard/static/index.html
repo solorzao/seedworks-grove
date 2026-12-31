@@ -2526,16 +2526,16 @@ function form(key, fields, waiting) {
   const edited = (words) => { show(words); if (waiting()) keepNote(key, JSON.stringify(said)); };  // between two cards the words are none for the next one
   const goThere = (field) => { focusOn(field); field.closest(".ask").scrollIntoView({ block: "center", behavior: "instant" }); };
   /* It only chooses, by the person's own click. Sending is another one. */
+  let go, jumped = -Infinity;
   const take = button("btn", "answer/take", () => {
     const them = free();
     for (const f of them) said[f.id].choice = f.suggest;
     const open = [...node.children].filter((row) => row.open()), chosen = them.length + " chosen, ";
-    if (!open.length) { edited(chosen + "none left open."); focusOn(go, true); return; }
+    if (!open.length) { edited(chosen + "none left open."); focusOn(go, true); jumped = performance.now(); return; }
     edited();
     open[0].querySelector(".lack").replaceChildren(...lacking(chosen + open.length + (open.length === 1 ? " still needs you." : " still need you.")));  // there, for the foot is out of sight on a phone
     goThere(open[0].open());
   }, "Take what is suggested");
-  let go;
   const taking = hinted.length > 1 ? el("div", "take", take, el("small", "", "You can still change each one.")) : null;
   if (taking) taking.addEventListener("mousedown", (e) => { if (e.detail > 1) e.preventDefault(); });  // as in the foot: the button is gone by the second press
   took.setAttribute("role", "status");
@@ -2543,6 +2543,7 @@ function form(key, fields, waiting) {
   node.key = key;
   show();
   return { node: [taking, node], said, foot: (sent) => foot(el("div", "decide", go = writer("btn go", "answer/send", "Send", () => {
+    if (performance.now() - jumped < 1000) return;  // a second press of Enter was meant for the button before, and nobody has read what it chose
     const [first] = [...node.children].map((row) => row.lack()).filter(Boolean);
     if (first) goThere(first); else sent();
   })), el("p", "small num", took, count), " slim") };
