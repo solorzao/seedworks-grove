@@ -290,6 +290,9 @@ def _of_game(view, asked, slug, title, state, folder):
     before = map_schema.STAGES[:map_schema.STAGES.index(stage)]
     mine += [r for r in map_["rows"] if r["stage"] in before and r["state"] in UNSETTLED]  # one that they want after all, or once more
     show = "python tools/game_map.py show --project-dir %s" % place
+    yes = state["gates"]["stages"][before[-1]] if before else {}  # nothing else names a note that came with a yes
+    wishes = '. With their yes to the stage before they said: "%s". What nobody has taken up of it belongs into the same form, or into a draft for each thing, with ' \
+        "only the words about that one" % _short(yes["note"], 1000) if yes.get("state") == "approved" and yes.get("note") else ""
     if gate["state"] == "waiting":
         return out
     if gate["state"] == "rejected" and (not free(stage) or said(stage) <= gate["ts"] and not _came_of_it(view, asked, slug, stage, gate["ts"])):
@@ -310,7 +313,7 @@ def _of_game(view, asked, slug, title, state, folder):
                          "of them, its writing was cut off: the tech-lead agent finishes it first.") if there else \
                 ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
             how += " Their last answer was no yes: python tools/question.py show %s." % told["id"] if told else ""
-            add("plan", ["plan"], text, "%s Nothing is built before the yes: %s" % (how % place, _ask(slug, ["plan"])))
+            add("plan", ["plan"], text, "%s Nothing is built before the yes: %s%s" % (how % place, _ask(slug, ["plan"]), wishes))
         return out
 
     def parts(*states):
@@ -319,14 +322,14 @@ def _of_game(view, asked, slug, title, state, folder):
     undecided = [] if said(stage) > began else parts(map_schema.DECIDE_LATER)
     if undecided and free(stage):
         add("parts", [stage], "Ask you which parts your game needs in this stage",
-            "%s. Undecided: %s. Then %s" % (show, ", ".join(r["id"] for r in undecided), _ask(slug, [stage])))
+            "%s. Undecided: %s. Then %s" % (show, ", ".join(r["id"] for r in undecided), _ask(slug, [stage])) + wishes)
     start = [r for r in parts(map_schema.NOT_STARTED) if free(r["id"])]
     noes = {r["id"]: _noes(slug, r["id"], tickets["list"], requests["list"], said(r["id"])) for r in start}
     if start:
         add("start", [r["id"] for r in start], "Begin with: %s" % _listed([r["title"] for r in start]),
             "%s, then the skill walk-the-map for %s" % (show, ", ".join(r["id"] for r in start)) + "".join(
                 ". They said no to %s: first ask what they want of %s instead, or whether the game needs it" % (_listed(ids), part)
-                for part, ids in noes.items() if ids))
+                for part, ids in noes.items() if ids) + (wishes if not undecided else ""))
     done = [r for r in parts(map_schema.WORK_FINISHED) if free(r["id"]) and new_since(r["id"])]
     if done:
         add("finished", [r["id"] for r in done], "Ask you whether this is done: %s" % _listed([r["title"] for r in done]),

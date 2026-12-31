@@ -535,6 +535,19 @@ class StageTests(NextBase):
         self.emit("ticket.moved", ticket="T-0001", data={"to": "blocked", "given_up": True})
         self.assertIn("They said no to T-0001", self.one("start")["how"])
 
+    def test_a_note_that_came_with_a_yes_is_named_where_the_next_stage_begins(self):
+        self.mark("concept")
+        self.gate("concept", "approve", note="Only one river, please.")
+        self.assertIn('"Only one river, please."', self.one("plan")["how"])
+        self.settle("demo plan")
+        self.mark("slice", needed="later")
+        self.mark("slice", done=False, only=["controls"])
+        self.assertEqual(["Only one river" in self.one(kind)["how"] for kind in ("parts", "start")], [True, False])
+        self.settle("demo slice")
+        self.assertIn("Only one river", self.one("start")["how"])
+        self.gate("slice", "approve")
+        self.assertNotIn("before they said", self.one("parts")["how"])
+
     def test_a_part_of_an_earlier_stage_that_they_want_after_all_is_begun(self):
         self.slice()
         self.mark("slice")
