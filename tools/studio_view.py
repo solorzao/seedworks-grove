@@ -699,6 +699,7 @@ def _experiments(dir_, limits, events):
     file it went into is gone or broken. `stalled` says that it had its yes QUIET ago and did not
     run: the same conversation runs it at once, and in some minutes. `ready` is what `experiment.py check
     <id>` would say of a draft. One that is `changed` can be `ready`: `approve` would refuse it, and only the person can give it up.
+    `refused`: {why, ts} while the draft is the very one that the game refused at the person's yes, else None. Such a one is not ready.
     """
     ran, approved, quiet = _times(events, "experiment.ran", "experiment"), _times(events, "experiment.approved", "experiment"), _ago(QUIET)
     opened = _times(events, "experiment.created", "experiment")
@@ -717,7 +718,12 @@ def _experiments(dir_, limits, events):
         # an abandoned record is sound whatever its baseline is
         changed = not faults and status != "abandoned" and experiment_schema.values_changed(exp, tuning)
         not_ready = experiment_tool._approval_problems(dir_, eid, exp, limits) if status == "draft" else []
-        now = dict(_dict(exp.get("baseline")), **(tuning if status == "draft" and changed else {}))
+        no = experiment_tool.refusal(events, eid, exp) if status == "draft" else None
+        why = _dict(no["data"]) if no else {}
+        changed = changed or why.get("changed") is True  # the numbers in the game's rules, which the tuning file does not show
+        if no and not changed:
+            not_ready = not_ready + ["the game did not take it: %s" % _text(why.get("reason"), 500)]
+        now = dict(_dict(exp.get("baseline")), **(tuning if tuning and status == "draft" and changed else {}))
         out.append({
             "id": eid, "status": _text(status, 60), "question": _text(exp.get("question")),
             "request_ref": _text(exp.get("request_ref"), 60),
@@ -732,6 +738,7 @@ def _experiments(dir_, limits, events):
             "abandon_reason": _text(exp.get("abandon_reason")), "ran": ran.get(eid, ""),
             "by": _text(who.get(eid, "human"), 60),  # the pick is the person's, unless the log has it under another name
             "changed": changed, "ready": status == "draft" and not not_ready, "not_ready": [_text(p, 600) for p in not_ready],
+            "refused": {"why": _text(why.get("reason"), 600), "ts": _text(no.get("ts"), 60)} if no else None,
             "seen": _seen(exp), "asked": opened.get(eid, ""), "versions": _versions(exp, now),
             "measures": [{"name": _plain(m.get("name")), "kind": _text(m.get("kind"), 60), "of": [_plain(c) for c in _list(m.get("of"))]}
                          for m in _list(exp.get("measures")) if isinstance(m, dict)],
@@ -886,9 +893,11 @@ def _shown(dir_, name):
 def _questions(asked, dirs):
     """The questions that are not closed, and those closed in the last days, the oldest first. dirs: {game: its folder}.
 
-    Their texts and the answers come whole: question.py keeps them short, and nobody may answer half a question."""
+    Their texts and the answers come whole: question.py keeps them short, and nobody may answer half a question. `changed`: a text that
+    an open one shows is another by now, so question.py takes no answer to it, and the studio asks anew."""
     keys = ("id", "project", "title", "state", "text", "fields", "play", "about", "asked", "answers", "answered", "outcome", "closed", "seen")
     return [dict({k: q[k] for k in keys}, said=[list(one) for one in question.in_words(q)],
+                 changed=q["state"] == question.OPEN and bool(question.changed(q)),
                  shown=[{"name": name, "text": _shown(dirs.get(q["project"]), name)} for name in q["show"]] if q["state"] == question.OPEN else [])
             for q in asked if q["state"] != question.CLOSED or q["closed"] >= _ago(WEEK)]
 

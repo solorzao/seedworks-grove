@@ -238,6 +238,8 @@ One JSON object per line:
 | `request.tickets_repaired` | `tools/request.py` | `tickets` made the ones that were missing | `request`, `created`, `adopted`, `unlisted`, `outcomes` |
 | `experiment.created` | `tools/experiment.py` | `new` | `experiment`, `question`, sometimes `request` |
 | `experiment.approved` | `tools/experiment.py` | the person's yes to the plan | `experiment`, `variants` |
+| `experiment.refused` | `tools/experiment.py` | the game, or its build, did not take the plan at the person's yes, or at a `check` after that. While the draft is that very one, the page does not offer it | `experiment`, `plan` (its fingerprint), `reason`, `changed` (the game has other values by now) |
+| `experiment.mended` | `tools/experiment.py` | `check` found that the game takes a plan that was refused | `experiment` |
 | `experiment.ran` | `tools/experiment.py` | the table of results is there | `experiment`, `variants`, `seeds`, `ticks` |
 | `experiment.decided` | `tools/experiment.py` | the person picked a variant, or none | `experiment`, `choice`, `reason`, `ticket` |
 | `experiment.applied` | `tools/experiment.py` | the pick is in the game; once more, when a ticket took one of its numbers out of the game | `experiment`, `variant`, `ticket`, `values`, `sample_hash`, sometimes `dropped` (the numbers that are gone) |

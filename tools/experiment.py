@@ -2,8 +2,8 @@
 
 Controls: C27 Experiment contract (enforced here), C3 Spec change control (the builder role
 may not create or change an experiment, or apply one), C16 Event log (experiment.created,
-experiment.approved, experiment.ran, experiment.decided, experiment.ticket_failed,
-experiment.applied, experiment.abandoned).
+experiment.approved, experiment.refused, experiment.mended, experiment.ran, experiment.decided,
+experiment.ticket_failed, experiment.applied, experiment.abandoned).
 Principles: P1 a written plan before anything runs, P3 enforce don't ask, P5 evidence,
 P6 humans decide (the human approves the plan and picks the winner).
 
@@ -41,7 +41,10 @@ The run-experiment skill fills in the variants and the measures. Before `approve
 asks the game for its values as they are now (a draft whose baseline they no longer are is
 refused, see below), then starts the game once with the current values and once with each
 variant's (one seed, 60 steps): a set of values the game refuses is a
-`PROBLEM E-0001: variant b: ...` line, exit 1, and the record stays a draft. It then stores
+`PROBLEM E-0001: variant b: ...` line, exit 1, and the record stays a draft. What the game or its
+values refused is written down (experiment.refused), or the page would offer the same yes for ever:
+the plan is not ready any more until it was changed, or until `check` finds that the game takes it
+(experiment.mended). It then stores
 `approved_plan`, a digest of the baseline, the variants, what is fixed and what is measured
 (experiment_schema.plan_digest).
 
@@ -153,7 +156,7 @@ builds, the rest are `dotnet run --no-build`.
 `check` with no id reports exactly what check C27 reports, experiment_schema.contract_problems:
 the records, their pins, the tickets that apply them and the tuning file (exit 1 only for
 those problems). It adds one DRAFT line per draft, which never changes the exit code. `check E-0001` tests that one
-record the way `approve` will, except that it never starts the game.
+record the way `approve` will. It starts the game only for a plan that was refused before.
 
 `list` prints a line for each experiment: its status, its question, and where a pick is
 (`applied`, or `not in the game yet` with its ticket). When two computers have both opened an
@@ -168,7 +171,7 @@ C3: with STUDIO_ROLE=builder every command that writes is refused (exit 1, contr
 with C3) before any file is touched or the runner is started. A STUDIO_ROLE that names no
 role at all is taken for the builder (factory_common.current_role), and the refusal then ends
 by saying what STUDIO_ROLE holds and which roles there are (factory_common.role_note).
-`check` and `list` only read and are open to every role.
+`check` and `list` change no record and are open to every role.
 
 Records are written by a person or an agent, so nothing here raises on a missing, unreadable
 or malformed file: every refusal is a message on stderr and exit 1, and a refusal writes
@@ -179,6 +182,7 @@ Python stdlib only.
 """
 import argparse
 import contextlib
+import io
 import json
 import math
 import re
@@ -783,6 +787,55 @@ def _approval_problems(project_dir, eid, exp, limits):
     return problems
 
 
+def _last_refusal(events, eid):
+    """The event in which this experiment was refused last, or None when it never was, or when `check` found it mended since."""
+    last = next((e for e in reversed(events) if e.get("type") in ("experiment.refused", "experiment.mended")
+                 and isinstance(e.get("data"), dict) and e["data"].get("experiment") == eid), None)
+    return last if last and last["type"] == "experiment.refused" else None
+
+
+def refusal(events, eid, exp):
+    """The same, but only while the plan is still the one that was refused. events: those of the game."""
+    last = _last_refusal(events, eid)
+    return last if last and last["data"].get("plan") == _fingerprint(exp) else None
+
+
+def _refused_before(project_dir, eid):
+    slug = ticket.slug_of(project_dir)
+    return _last_refusal([e for e in fc.read_log(tool_calls=False, quietly=True)[0] if e.get("project") == slug], eid)
+
+
+def _game_takes(project_dir, eid, exp):
+    """Would the game run this plan? What it refuses is said on stderr, and written down once for each plan."""
+    said = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(said):
+            takes = _asked_game(project_dir, eid, exp)
+    finally:
+        sys.stderr.write(said.getvalue())
+    before = None if takes else _refused_before(project_dir, eid)
+    if not takes and not (before and before["data"].get("plan") == _fingerprint(exp)):
+        why = records.one_line(" ".join(re.sub(r"^(PROBLEM \S+: |STOP |BLOCKED \[C27\] [^:]*: (E-\d+ cannot be approved: )?)", "", line) for line in said.getvalue().splitlines()))
+        fc.emit("experiment.refused", "%s was not approved: %s" % (eid, why), project=ticket.slug_of(project_dir), actor=fc.current_role(),
+                data={"experiment": eid, "plan": _fingerprint(exp), "reason": why, "changed": _ABANDON in why})
+    return takes
+
+
+def _asked_game(project_dir, eid, exp):
+    # The game's values can change between `new` and `approve`: the human would say yes to a
+    # comparison against values the game no longer has.
+    call, accepts = _game(project_dir), "check that the game accepts the values"
+    if _stale(project_dir, eid, exp, call, "be approved", _ABANDON, accepts) is not None:
+        return False
+    refused, problem = _game_refusals(call, exp)
+    if problem is not None:
+        _stop(problem)
+        return False
+    for line in refused:
+        sys.stderr.write("PROBLEM %s: %s\n" % (eid, line))
+    return not refused
+
+
 def check(project_dir, eid=None):
     """With no id: the game's experiments against the contract. With an id: can it be approved.
 
@@ -801,6 +854,11 @@ def check(project_dir, eid=None):
         problems = _approval_problems(project_dir, eid, exp, limits)
         for p in problems:
             print("PROBLEM %s: %s" % (eid, p))
+        if not problems and _refused_before(project_dir, eid):  # then the shape says too little: the person would run into it again
+            if not _game_takes(project_dir, eid, exp):
+                return 1
+            fc.emit("experiment.mended", "%s: the game takes the plan now" % eid, project=ticket.slug_of(project_dir),
+                    actor=fc.current_role(), data={"experiment": eid})
         if not problems:
             print("%s: ready to approve" % eid)
         return 1 if problems else 0
@@ -865,19 +923,7 @@ def approve(project_dir, eid, expect=None):
     if problems:
         return _refuse(project_dir, eid, "%s cannot be approved: %s" % (eid, "; ".join(problems)),
                        {"problems": problems})
-    # The game's values can change between `new` and `approve`: the human would say yes to a
-    # comparison against values the game no longer has.
-    call, accepts = _game(project_dir), "check that the game accepts the values"
-    stale = _stale(project_dir, eid, exp, call, "be approved", _ABANDON, accepts)
-    if stale is not None:
-        return stale
-    refused, problem = _game_refusals(call, exp)
-    if problem is not None:
-        _stop(problem)
-        return 1
-    if refused:
-        for line in refused:
-            sys.stderr.write("PROBLEM %s: %s\n" % (eid, line))
+    if not _game_takes(project_dir, eid, exp):
         return 1
     # The digest pins what the human said yes to: `run` plays that plan and no other.
     if not _write(path, dict(exp, status="approved", approved_plan=experiment_schema.plan_digest(exp)), eid,
