@@ -1607,7 +1607,8 @@ const namesOf = (slugs) => and([...new Set(slugs)].filter((slug) => gameOf(slug)
 /* ==== the studio by itself ==== */
 /* One conversation of Claude Code may run the studio (tools/running.py). "none" and "ended": nobody does. */
 const theRun = () => studio.run || { state: "none", at: "", why: "", paused: "", stuck: false, gone: false };
-const comesToIt = () => byItself() && !theRun().paused && ["working", "resting"].includes(theRun().state) ? "The studio comes to it by itself." : "It is kept until the studio goes on.";
+const goesOnNow = () => byItself() && !theRun().paused && ["working", "resting"].includes(theRun().state);
+const comesToIt = () => goesOnNow() ? "The studio comes to it by itself." : "It is kept until the studio goes on.";
 /* Who is at work, in one sentence, or "" when nobody is known to be. While the conversation rests only its agents can be. */
 function atWhat() {
   const crew = working(), on = crew.map((a) => a.project), s = crew.length === 1 && stateOf(on[0]), t = s && s.tickets.list.find((x) => x.id === crew[0].ticket);
@@ -1618,7 +1619,7 @@ function atWhat() {
 /* How the studio stands while it works by itself. first: that comes before anything that waits. type: it has to be begun again. */
 function runStands() {
   if (!byItself()) return null;
-  const { state, at, why, until, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = studio.next || [], what = atWhat(), since = atTime(at), ended = (text) => own(text.replace(/[.\s]*$/, "."));
+  const { state, at, why, until, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = studio.next || [], what = atWhat(), since = atTime(at), ended = (text) => own(/[.?!]"$/.test(text) ? text : text.replace(/[.\s]*$/, "."));
   const more = n ? [" ", plural(n, "thing"), n === 1 ? " waits" : " wait", " for you below."] : "", open = " open Claude Code in the studio folder, if it is closed, and type this:";
   if (state === "asking") return { first: true, head: "Claude Code asks you something", line: [until ? ["It asks in its own window. You can answer there until ", when(until), ". After that the studio does without it, and goes on."]
     : "It asks in its own window. Until you answer there, that part stands still, and perhaps the whole studio. When it asks there again and again, choose the mode \u201cAuto\u201d in that window, and type there that it goes on.", why ? [" It is about: \u201c", own(cut(why, 200)), "\u201d."] : "", more] };
@@ -1683,7 +1684,7 @@ function holdButton(paused) {
 }
 const holdSaid = el("div", "answer"), tellSaid = el("div", "answer"), playSaid = el("div", "answer");  // these and the boxes stay the nodes they are when what is around them is drawn anew
 const MOST_AHEAD = 3;
-section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, list: (studio.next || []).map((x) => [x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"'), studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ paused, stands, what, waits, list }) => [
+section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, builds: goesOnNow() && studio.games.some((g) => { const s = stateOf(g.slug); return s && !s.stopped && s.tickets.list.some((t) => t.kind !== "playtest" && BEGUN.includes(t.stage)); }), list: (studio.next || []).map((x) => [x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"'), studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ paused, stands, what, waits, builds, list }) => [
   heading("ahead", "What the studio does next"),
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
     : list.length ? [stands === "asking" ? el("p", "", "When you have answered in Claude Code:") : ["failed", "silent"].includes(stands) ? el("p", "", "When it is at work again:") : null, [false, true].map((later) => {
@@ -1692,6 +1693,7 @@ section("ahead", () => byItself() ? { paused: theRun().paused, stands: theRun().
     })] : el("p", "", stands === "asking" ? "It goes on when you have answered in Claude Code." : ["failed", "silent"].includes(stands) ? "Nothing until it is at work again." : what ? [atWhat(), " What comes after that shows when it is finished."]
       : stands === "working" ? "It looks at what there is to do." : "Nothing just now. It goes on as soon as you " + (waits ? "answer or " : "") + "tell it something."),
   !paused && list.length > MOST_AHEAD ? el("p", "soft", "And " + (list.length - MOST_AHEAD) + " more.") : null,
+  builds ? el("p", "soft small", "A piece of a game usually takes 10 to 30 minutes. You can close this page meanwhile. Only Claude Code has to stay open.") : null,
   el("div", "acts", holdButton(!!paused), paused ? null : el("small", "", stands === "working" ? "Then it finishes what it has begun, and begins nothing new." : "Then it begins nothing new until you let it go on.")),
   holdSaid,
 ]);
@@ -1799,8 +1801,8 @@ function standing() {
   if (n) return { rest: true, head: [plural(n, "thing"), n === 1 ? " waits for you" : " wait for you"], line: [whatWaits(), run ? [" ", run.line] : "", broken ? " There may be more: the list of your games cannot be read." : unsure.length ? [" There may be more: ", asText(damageWords(hurt)).replace(/^./, (c) => c.toLowerCase()), "."] : ""] };
   if (broken) return { head: "Your games cannot be shown", line: "What waits for you comes back when the list of your games can be read." };
   if (unsure.length) return { head: "Something may be waiting for you", line: [damageWords(hurt), ", and something for you may be in there.", run ? [" ", run.line] : ""] };
-  if (run && (run.busy || studio.games.length)) return { ...run, line: [run.line, hurt.length ? [" ", damageWords(hurt), "."] : ""] };
-  if (!studio.games.length) return { head: "Plant your first game", line: ["The clearing is still empty.", run ? [" ", run.line] : ""] };
+  if (run && (studio.games.length || (studio.next || []).length || atWhat())) return { ...run, line: [run.line, hurt.length ? [" ", damageWords(hurt), "."] : ""] };
+  if (!studio.games.length) return { head: "Plant your first game", line: "The clearing is still empty." + (run ? " Say below what your first game is, and the studio begins." : "") };
   const busy = working(), going = studio.games.filter((x) => goingOn(x.slug)), g = game(), s = state(), name = own(g.title);
   /* One sentence for each kind of thing that is the person's move without a number, in the order of the path. An agent
      that was not heard of comes first: perhaps it waits for an answer. */
@@ -3024,7 +3026,7 @@ const LEFT_TO_DO = ["decide later", "not started", "in progress", "work finished
 function firstIdea() {
   const sent = (studio.wishes || []).some((w) => w.kind === "new-game" && w.state === "waits");
   return { lead: sent ? "It is sent" : "", what: sent ? "Your first game" : "Start your first game", why: "", go: "Look",
-    more: el("p", "", sent ? comesToIt() + " What it has to know, it asks you here." : "Say in your own words what one does in it. The studio makes it, and asks you here what else it has to know."),
+    more: el("p", "", sent ? comesToIt() + " What it has to know, it asks you here" + (goesOnNow() ? ", usually within a few minutes." : ".") : "Say in your own words what one does in it. The studio makes it, and asks you here what else it has to know."),
     acts: sent ? [] : [commandButton("btn go", "next/new-game", "Start a new game", "new-game")] };
 }
 /* What the page suggests for the game that is chosen, or nothing: then it is damaged, or what is done and what is not cannot

@@ -137,8 +137,29 @@ class TestTheSky(PageCase):
     def test_without_a_game_it_says_too_how_the_studio_stands(self):
         rests, off = self.ask([self.studio(dict(state=state), games=[], game={}, next=[]) for state in ("resting", "none")], self.SKY)
         self.assertEqual((rests[0], off[0]), ("Plant your first game", "Plant your first game"))
-        self.assertIn("and rests. Tell it something", rests[1])
+        self.assertEqual(rests[1], "The clearing is still empty. Say below what your first game is, and the studio begins.")
         self.assertEqual(off[1], "The clearing is still empty.")
+
+    def test_without_a_game_the_biggest_words_ask_for_one_until_the_idea_is_sent(self):
+        """It said "The studio is at work" to somebody who had just begun and for whom nobody could do anything yet."""
+        idea = [dict(NEXT[0], project="studio", title="", text='Begin your new game: "A frog on a river."')]
+        empty, sent = self.ask([self.studio({}, games=[], game={}, next=some) for some in ([], idea)], self.SKY)
+        self.assertEqual(empty[0], "Plant your first game")
+        self.assertEqual(sent[:2], ["The studio is at work", 'First on its list: Begin your new game: "A frog on a river."'])
+
+    def test_it_says_when_the_first_question_comes_only_while_the_studio_goes_on(self):
+        idea = [{"project": "studio", "kind": "new-game", "state": "waits"}]
+        got = self.ask([self.studio(run, games=[], game={}, wishes=idea) for run in ({}, dict(state="failed"), dict(paused=RUN["at"]))], "return said([firstIdea().more]);")
+        self.assertEqual(["usually within a few minutes" in words for words in got], [True, False, False])
+
+    def test_how_long_a_piece_takes_is_said_while_one_is_being_built_and_goes_on(self):
+        for stage, words in (("ready", ""), ("building", "usually takes 10 to 30 minutes. You can close this page meanwhile. Only Claude Code has to stay open.")):
+            view = self.studio({})
+            view["game"]["demo"]["tickets"]["list"] = [{"id": "T-0001", "title": "Jump", "stage": stage, "kind": "feature", "request_ref": None, "experiment_ref": None}]
+            goes, held = self.ask([dict(view, working=[AGENT]), dict(view, run=dict(RUN, paused=RUN["at"]))], "return said(drawn('ahead'));")
+            with self.subTest(stage=stage):
+                self.assertEqual(("usually takes" in goes, "usually takes" in held), (bool(words), False))
+                self.assertIn(words, goes)
 
     def test_what_stands_still_is_said_before_what_waits_and_both_are_said(self):
         runs = [dict(state="asking"), dict(state="failed"), dict(state="silent"), dict(state="resting", stuck=True), dict(state="resting", paused="2026-12-31T08:30:00.000Z")]
