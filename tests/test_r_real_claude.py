@@ -92,8 +92,9 @@ class RealClaudeTests(unittest.TestCase):
             free.bind(("127.0.0.1", 0))
             port = free.getsockname()[1]
         self.page = "http://127.0.0.1:%d" % port
-        server = subprocess.Popen([sys.executable, "dashboard/server.py", "--port", str(port)], cwd=self.studio, stdin=subprocess.DEVNULL,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=pretended_model.environment(PYTHONDONTWRITEBYTECODE="1"))
+        with open(self.tmp / "page.txt", "wb") as said:
+            server = subprocess.Popen([sys.executable, "dashboard/server.py", "--port", str(port)], cwd=self.studio, stdin=subprocess.DEVNULL,
+                                      stdout=said, stderr=said, env=pretended_model.environment(PYTHONDONTWRITEBYTECODE="1"))
         self.addCleanup(server.wait, 20)
         self.addCleanup(server.kill)
         self.until(self.view, "the page answers")
@@ -139,9 +140,19 @@ class RealClaudeTests(unittest.TestCase):
             return []
         return [json.loads(line) for line in lines if line.endswith("}")]
 
+    def behind(self):
+        """What the bell said, and the page: Claude Code names the file of the one, and the other writes into one of the test."""
+        named = re.findall(r"Output is being written to: (.+?\.output)", "\n".join(one.said for one in list(self.model.asked)))
+        said = []
+        for path in [*map(Path, dict.fromkeys(named)), self.tmp / "page.txt"]:
+            if path.is_file():
+                said.append("%s: %s" % (path.name, pretended_model.cut(path.read_text(encoding="utf-8", errors="replace"), 3000)))
+        return "\n".join(said)
+
     def red(self, what):
         """All that is known: whoever reads this cannot look at the computer that it happened on."""
         seen = ["NOT SEEN: " + what, "=== what came to the pretended model", self.model.story(),
+                "=== what the programs in the background printed", self.behind(),
                 "=== .studio/run.json", json.dumps(self.run_file(), indent=1),
                 "=== the trace", *(pretended_model.cut(event, 900) for event in self.trace())]
         if self.claude:
@@ -218,6 +229,7 @@ class RealClaudeTests(unittest.TestCase):
         self.check(self.model.asked[-1] is rests, "that the hook Stop lets a turn end that has a bell")
 
         self.claude.mode("default")  # before an agent begins, the mode auto has it checked where the real models are, and asks when nobody does that
+        self.check(len(self.model.asked) == so_far, "a bell that waits until there is a click")
         clicked = time.time()
         self.ask_the_page("/api/wish", {"project": "", "text": "A game about a frog", "kind": "new-game", "title": "Frog", "about": ""})
         woken = self.asked(lambda one: "<task-notification>" in one.said, "the notice that the bell has ended", so_far)
