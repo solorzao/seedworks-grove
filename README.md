@@ -75,6 +75,7 @@ You type `/run-studio` into Claude Code once, in the mode "Auto". On the page th
 
 - tell it your idea for a new game, or a wish, or what you have noticed, in your own words
 - see what it is doing, what it does next and how your games stand
+- choose how your game is to look, from three pictures
 - answer its questions, and say yes or no, and with a no what you want instead
 - open the game, play it, and say how it was
 - hold the studio, and let it go on
@@ -144,6 +145,7 @@ you want to do one step yourself, and for the cloud. You can also say it to Clau
 |------|--------------|
 | `/new-game Frog Hop` | makes a folder in `games/` with a playable Pong in it, and a map of what a small game needs. Say behind the name what your game is, and Claude writes that down too |
 | Your idea | you say it in your own words. Claude suggests which parts of the map your game needs, for your yes, asks you a few questions, all in one message if you like, and puts in what you said, word for word. It lies in three files in `games/<name>/docs/`: `concept.md` says what the game is, `design.md` how it plays, `kill-criteria.md` what would make you stop. The designer asks questions and writes none of it for you |
+| The look | a few minutes later the designer has drawn three pictures of how your game may look. **You click one**, or you say what is missing and get three others. The game is built to look like it from its first piece on |
 | `/gate concept` | shows you a short brief of what the game is to be. **You say: approve, reject (not done yet) or kill (the game stops, and nothing is deleted)** |
 | The plan | Claude offers it once you have approved the concept. The tech lead turns the design into numbered rules, and those into tickets: small pieces of work. **You read them and say yes, or what to change** |
 | `/build games/<name>` | takes every ticket that is ready from beginning to end, or one, with `T-0001` behind it. QA, the agent for the tests, writes tests that fail, the builder makes them pass, a reviewer reads the change while QA looks again and runs every check, and only when both say yes the game changes. You are not asked in between |
