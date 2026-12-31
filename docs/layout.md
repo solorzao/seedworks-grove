@@ -128,8 +128,8 @@ These are made while the studio runs and are not in git:
 | `.studio/pong.png` | in the cloud, where there is no screen: the picture of the small Pong that `tools/setup_computer.py` has an agent draw |
 | `.studio/run.json` | the conversation that runs the studio by itself, and how it stands (`tools/running.py`) |
 | `.studio/paused` | there while the person holds the studio: nothing new is begun |
-| `.studio/play.log` | what the game printed that the dashboard opened last |
-| `.studio/program.log` | what `tools/program.py` printed when the dashboard started it last |
+| `.studio/play-*.log` | what the game printed that the dashboard opened last |
+| `.studio/program-*.log` | what `tools/program.py` printed when the dashboard started it last |
 | `drafts/` | where the conversation writes a question before it asks it (`tools/question.py ask`) |
 | `games/.worktrees/<slug>-T-0001/` | the copy in which a ticket is built. The game in it is `games/<slug>` again. It is on this computer only; what is saved in it lies on the branch `ticket/<slug>-T-0001`, which can be pushed. What could not be deleted of one that was taken away, because a program had a file open, is called `.gone-` and a number. It goes when the next one is made or taken away |
 | `games/.worktrees/<slug>-T-0001/.studio/landing/` | what the ticket is about to bring in, while `verify` or `land` runs the checks on it (C12) |

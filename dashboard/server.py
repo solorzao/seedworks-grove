@@ -44,6 +44,7 @@ in time they are nearly the whole log. What /api/ answers to a GET goes to this 
 to programs on this computer, not to a page from anywhere else.
 """
 import argparse
+import contextlib
 import http.client
 import json
 import mimetypes
@@ -52,6 +53,7 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -153,16 +155,21 @@ APART = ("import os, subprocess, sys; subprocess.Popen(sys.argv[1:], stdin=1, st
          "creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), start_new_session=os.name != 'nt')")
 
 
-def _start_apart(args, said):
-    """Start a tool that goes on when this server ends, or is ended with everything that it started. What it says goes into the file
-    `said`. `_until_closed` knows when it is over."""
-    said.parent.mkdir(parents=True, exist_ok=True)
-    with open(said, "wb") as out:
+def _start_apart(args, name):
+    """Start a tool that goes on when this server ends, or is ended with everything that it started. Returns it, and the file that
+    holds what it says: a new one each time, for a tool that an earlier server has started may still write into its own.
+    `_until_closed` knows when it is over."""
+    running.home().mkdir(parents=True, exist_ok=True)
+    for old in running.home().glob(name + "-*.log"):
+        with contextlib.suppress(OSError):  # on Windows one that is still written to stays
+            old.unlink()
+    out, said = tempfile.mkstemp(prefix=name + "-", suffix=".log", dir=running.home())
+    with open(out, "wb"):
         how = {"before": ["-I", "-c", APART, sys.executable], "stdout": subprocess.PIPE, "stderr": out}
         try:  # out of the job as well, which on Windows can end all that is in it
-            return _start(args, flags=getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0), **how)
+            return _start(args, flags=getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0), **how), Path(said)
         except PermissionError:  # this job lets nobody out
-            return _start(args, **how)
+            return _start(args, **how), Path(said)
 
 
 def _start(args, before=(), flags=0, **how):
@@ -297,11 +304,9 @@ def play(project, game_dir, variant):
             if code != 200:
                 return code, answer
             given = ["--tuning", answer["lines"][0], "--variant", variant]
-        said = running.home() / "play.log"
-        window = {"project": project, "variant": variant, "since": factory_common._now(), "until": "", "said": said, "game": game_dir,
-                  "before": _bundles(game_dir)}
-        proc = _start_apart(["godot_run.py", "play", str(game_dir), *given], said)
-        _window = window
+        since, before = factory_common._now(), _bundles(game_dir)
+        proc, said = _start_apart(["godot_run.py", "play", str(game_dir), *given], "play")
+        _window = window = {"project": project, "variant": variant, "since": since, "until": "", "said": said, "game": game_dir, "before": before}
         threading.Thread(target=_until_closed, args=(proc, window), daemon=True).start()
     return 200, {"ok": True}
 
@@ -341,10 +346,9 @@ def make_program(project, game_dir):
     with _opening:
         if _program and not _program["until"]:
             return 409, {"ok": False, "reason": ONE_PROGRAM}
-        said = running.home() / "program.log"
-        now = {"project": project, "since": factory_common._now(), "until": "", "said": said}
-        proc = _start_apart(["program.py", "make", str(game_dir)], said)
-        _program = now
+        since = factory_common._now()
+        proc, said = _start_apart(["program.py", "make", str(game_dir)], "program")
+        _program = now = {"project": project, "since": since, "until": "", "said": said}
         threading.Thread(target=_until_closed, args=(proc, now), daemon=True).start()
     return 200, {"ok": True}
 

@@ -732,6 +732,28 @@ print("The program:", here / "demo.zip")""")
         self.assertEqual((folder / "given").read_text(), "make|%s" % self.game)
         self.assertIn('print(f"{text}%s{to}"' % server.MADE, (Path(server.__file__).parents[1] / "tools" / "program.py").read_text(encoding="utf-8"))
 
+    def test_what_an_earlier_server_has_begun_is_not_taken_for_this_one(self):
+        folder = self.tools(program="""
+print("Preparing the game.", flush=True)
+while not (here / "go").exists(): time.sleep(0.01)
+print("The program: first.zip")""")
+        try:
+            self.assertEqual(self.make()[0], 200)
+            self.stands("making")
+            self.until(lambda: "Preparing" in server._program["said"].read_text(), "the first one is at work")
+            first = server._program
+            with mock.patch.object(server, "_program", None):  # a new server, and the first program is still being made
+                (folder / "program.py").write_text("import sys\nprint('Preparing the game.', flush=True)\nsys.exit('PROBLEM: no')")
+                self.assertEqual(self.make()[0], 200)
+                self.stands("failed")
+                (folder / "go").touch()
+                self.until(lambda: first["until"], "the first one ends")
+                now = self.studio()["program"]
+                self.assertEqual((now["state"], now["said"], now["file"]), ("failed", ["PROBLEM: no"], ""))
+        finally:
+            (folder / "go").touch()
+            self.until(lambda: first["until"], "nothing is left running")
+
     def test_what_is_missing_is_said(self):
         for script, said in (("sys.exit('PROBLEM: a part of Godot is still missing')", "PROBLEM: a part of Godot is still missing"),
                              ("raise ValueError('boom')", "PROBLEM: no program was made: ValueError: boom")):
