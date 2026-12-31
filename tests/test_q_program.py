@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import os
+import sys
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -18,6 +19,7 @@ import setup_computer
 
 HEADER = "Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org\n\n"
 PLAYS = "tuning:  (defaults)\n"
+RUN = godot_run.run
 DEPS = '{"libraries": {"runtimepack.Microsoft.NETCore.App.Runtime.any-x64/10.0.16": {}}}'
 
 
@@ -77,6 +79,11 @@ class Program(Base):
         self.seen["beside"] = sorted(path.name for path in Path(cwd).iterdir())
         return godot_run.Ran(0, self.said, "", self.ran)
 
+    def test_a_setting_of_dotnet_that_this_computer_has_already_does_not_stop_the_start(self):
+        """GitHub's Mac and Linux have DOTNET_NOLOGO, and there the finished program was never started."""
+        with mock.patch.dict(os.environ, DOTNET_NOLOGO="1"):
+            self.assertEqual(RUN([sys.executable, "-c", "pass"], self.tmp, 60, also={"DOTNET_NOLOGO": "", "dotnet_nologo": ""}).code, 0)
+
     def make(self, *more):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -91,7 +98,7 @@ class Program(Base):
         code, out, err = self.make()
         self.assertEqual((code, err), (0, ""))
         self.assertEqual({path: path.read_bytes() for path in self.game.rglob("*") if path.is_file()}, before)
-        self.assertEqual(self.seen["files"], ["Assets/Game/Boot.cs", "Assets/levels.txt", "Game.csproj", "Game.slnx", "project.godot"])
+        self.assertEqual(self.seen["files"], ["Assets/Game/Boot.cs", "Assets/levels.txt", "Game.csproj", "Game.sln", "project.godot"])
         self.assertEqual(self.made(), ["-linux.txt", "-linux.zip"])
         path = next((self.root / "programs").glob("*.zip"))
         self.assertTrue(out.endswith("The program: %s\n" % path), out)

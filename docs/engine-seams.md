@@ -194,9 +194,12 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 - For each kind of computer .NET fetches two packages, `Microsoft.NETCore.App.Runtime` and
   `Microsoft.AspNetCore.App.Runtime`, with the name of that computer behind them: 53 MB. A program for a Mac is for both of its
   processors and needs four.
-- A C# game needs a solution file beside `project.godot`, `Game.sln` or `Game.slnx`. Without one, and also when
+- A C# game needs a solution file beside `project.godot`. Without one, and also when
   .NET cannot build the game, the export prints an ERROR and still ends with exit code 0. The package then
   lacks the game's code and crashes when it starts. So what was printed is read, and the package is started.
+- That file has to be called `Game.sln`. Godot searches every `.sln` and `.slnx` there for the project by its whole path, and does not
+  find it on Windows when the folder for temporary files is written short, as in `C:/Users/SOMEON~1/`. That is so when the account has a long
+  name, and on GitHub's machines. Then it takes `Game.sln`, whatever stands in it.
 - With `export_filter` at `all_resources` every `.json` goes along, `game.json` and the boot test too. So the tool takes out of the
   copy what does not belong in it. A text file that the game reads goes along only with an `include_filter`.
 - With `dotnet/include_debug_symbols` on, as Godot has it by itself, `Game.dll` names the whole path of the folder that it was

@@ -59,6 +59,12 @@ LEFT_OUT = {  # what is in Godot's part for this kind of computer and not in God
                "  (c) 2010, 2015, Intel Corporation\n  (c) Microsoft Corporation\n  Licence: Expat\n",
     "mac": "\n\nAlso in it:\n\nMoltenVK, https://github.com/KhronosGroup/MoltenVK\n  (c) 2015-2026, The Brenwill Workshop Ltd.\n  Licence: Apache-2.0\n",
 }
+# Without this file Godot packs the game without its code, prints an error and ends well. It has to have this name: Godot searches each one for
+# the project by its whole path, and does not find it on Windows, where the folder for temporary files is often called C:/Users/SOMEON~1/...
+SOLUTION = f"""Microsoft Visual Studio Solution File, Format Version 12.00
+Project("{{9A19103F-16F7-4668-BE54-9A1E7A4F7556}}") = "Game", "{godot_run.PROJECT}", "{{5EED0000-0000-4000-8000-000000000001}}"
+EndProject
+"""
 RUNTIME = re.compile(r'"runtimepack\.(Microsoft\.NETCore\.App\.Runtime\.[\w-]+)/([\w.-]+)"')  # which .NET is in it, in Game.deps.json
 
 
@@ -102,8 +108,7 @@ def _export(godot, made, game, name, kind, work, report):
                      encoding="utf-8")
     godot_run._must(godot_run.verdict(godot_run.windowless(godot, made, "--script", str(SCRIPT), "--", str(given), timeout=120,
                                                            log=work / "1.log"), "writing how the program is made"))
-    # Without this file Godot packs the game without its code, prints an error and ends well
-    (made / "Game.slnx").write_text(f'<Solution>\n  <Project Path="{godot_run.PROJECT}" />\n</Solution>\n', encoding="utf-8")
+    (made / "Game.sln").write_text(SOLUTION, encoding="utf-8")
     godot_run._must(godot_run.import_assets(godot, made) or godot_run.build(made))  # Godot does not say why a build failed
     report(f"Making the program for {CALLED[kind]}. This takes a minute or two, and longer the first time, when .NET fetches its parts.")
     folder = work / "out" / name

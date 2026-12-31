@@ -242,8 +242,8 @@ def run(cmd, cwd, timeout, watch=None, quiet=None, also=None):
     that many seconds left and no more. `quiet` is how many seconds it may go on without a new line: one that hangs can print
     the same one again and again. `also` holds more environment variables for it.
     """
-    env = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1", DOTNET_CLI_UI_LANGUAGE="en",
-               MSBUILDDISABLENODEREUSE="1", **(also or {}))
+    env = {**os.environ, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1", "DOTNET_CLI_UI_LANGUAGE": "en",
+           "MSBUILDDISABLENODEREUSE": "1", **(also or {})}
     started = time.monotonic()
     with _stoppable(), contextlib.ExitStack() as stack:
         watched = []
