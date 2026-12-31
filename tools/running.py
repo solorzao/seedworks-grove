@@ -248,8 +248,9 @@ def alone(who=None):
 
 def heard(run=None):
     """The last sign of the conversation that runs the studio: its own note, and at work the mark that the guards leave before
-    every shell command of it and of its agents (factory_common.note_guards), else its bell's. At work the bell's is none: it goes on
-    waiting beside a turn that was cut off. One from the future is none either: the clock was wrong then, and it would hold for hours."""
+    every shell command of it and of its agents (factory_common.note_guards), else its bell's, also while only an agent asks. At work the
+    bell's is none: it goes on waiting beside a turn that was cut off. One from the future is none either: the clock was wrong then, and it
+    would hold for hours."""
     run = read() if run is None else run
     signs = [run.get("at")]
     if run.get("state") in (WORKING, ASKING):
@@ -258,7 +259,8 @@ def heard(run=None):
             signs.append(datetime.datetime.fromtimestamp(mark, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
         except (OSError, AttributeError, ValueError, OverflowError):
             pass
-    elif isinstance(run.get("bell"), dict):
+    rests = run.get("state") != WORKING and (run.get("state") != ASKING or run.get("asks") and run.get("was") == RESTING)
+    if rests and isinstance(run.get("bell"), dict):
         signs.append(run["bell"].get("at"))
     return min((sign for sign in signs if -SIGN < age(sign) < float("inf")), key=age, default="")
 
