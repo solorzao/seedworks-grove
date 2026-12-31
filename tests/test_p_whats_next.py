@@ -191,6 +191,16 @@ class ListTests(NextBase):
         self.assertEqual(self.now(), ["answered demo " + qid, "wish demo " + wid, "carry-on demo T-0004", "build demo T-0003", "sort demo T-0002",
                                       "blocked demo T-0001", "parts demo slice"])
 
+    def test_the_checks_for_the_first_gate_run_while_the_person_answers(self):
+        """The brief waited up to three minutes for them, on a game that nobody had changed since it was made."""
+        def said(name):
+            return (Path(whats_next.__file__).resolve().parent.parent / ".claude" / name).read_text(encoding="utf-8")
+        new_game, gate, producer = said("skills/new-game/SKILL.md"), said("skills/gate/SKILL.md"), said("agents/producer.md")
+        self.assertIn("In a run start `python tools/checks.py <game> --godot` in the background", new_game.split("\n4. ")[1].split("\n5. ")[0])
+        self.assertIn("step 4 in `/new-game`", gate.split("\n2. ")[1].split("\n3. ")[0])
+        for piece in ("nothing under `Assets/`, `SimTests/` and `tests/` has changed since", "--controls C25,C27,C28`"):
+            self.assertIn(piece, producer)
+
     def test_the_keys_stay_the_same_while_nothing_changes(self):
         self.slice()
         for n in range(1, 6):
