@@ -1003,7 +1003,8 @@ def _news(events, states, asked, told):
                 still[slug, "experiment.ran", x["id"]] = "experiment.ran", x["question"]
                 if x["applied"]:
                     still[slug, "experiment.applied", x["id"]] = "experiment.applied", x["question"]
-    still.update({(q["project"], "question.closed", q["id"]): ("question.closed", q["outcome"]) for q in asked if q["state"] == question.CLOSED})
+    still.update({(q["project"], "question.closed", q["id"]): ("question.closed" if q["answered"] else "question.taken-back", q["outcome"])
+                  for q in asked if q["state"] == question.CLOSED})
     still.update({(w["project"], "wish.taken", w["id"]): ("wish.taken", w["answer"]) for w in told if w["state"] == wish.TAKEN})
     bugs = {slug: state["checks"]["bugs"] for slug, state in states.items()}
     news, older, fixed = [], set(), set()

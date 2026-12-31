@@ -1709,7 +1709,7 @@ class TestNews(ViewBase):
         wish.take(wid, "The game is made.")
         question.close(other, "Not needed any more.", take_back=True)
         self.assertEqual(self.news("project", "kind", "id", "text"), [
-            ("demo", "question.closed", other, "Not needed any more."), ("studio", "wish.taken", wid, "The game is made."),
+            ("demo", "question.taken-back", other, "Not needed any more."), ("studio", "wish.taken", wid, "The game is made."),
             ("demo", "question.closed", qid, "It is being built.")])
 
     def test_a_ticket_is_news_with_its_last_move_and_while_its_file_says_the_same(self):

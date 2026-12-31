@@ -233,6 +233,12 @@ class TestWhatItSends(PageCase):
         for part in ("The studio answered you", "What became of your answer", "It is louder now.", "The studio, "):
             self.assertIn(part, words)
 
+    def test_a_question_that_was_taken_back_is_not_called_an_answer_of_the_persons(self):
+        news = [{"ts": "2099-01-01T00:00:00.000Z", "project": "demo", "kind": "question.taken-back", "id": "x", "text": "The game has a pause already."}]
+        one, two = self.ask([self.studio(dict(state="working"), news=some) for some in (news, news * 2)], "return said(drawn('news'));")
+        self.assertIn("A question was taken backThe game has a pause already.", one)
+        self.assertIn("2 questions were taken back", two)
+
     def test_a_wish_is_for_the_game_or_for_the_studio_and_only_with_words(self):
         code = """const go = () => find(drawn('tell'), 'tell/send').on.click({ detail: 0 }), of = [];
           go(); of.push(sent.length); tellBox.area.value = " Louder. "; go(); of.push(sent.pop(), tellBox.area.value);
@@ -285,6 +291,16 @@ class TestWhatItSends(PageCase):
     def test_a_draft_that_has_to_wait_says_for_what(self):
         code = "return [['T-0004', 'T-0005'], []].map((waits_for) => requestWords({ status: 'draft', ready: false, waits_for }, false)[2]);"
         self.assertEqual(self.ask([self.studio(dict(state="resting"))], code), [["Draft, waits for T-0004, T-0005", "Draft, not finished"]])
+
+    def test_a_draft_that_has_to_wait_is_not_offered_to_be_continued_and_names_all_that_it_waits_for(self):
+        code = """const draft = (id, waits_for) => ({ id, status: "draft", ask: "Louder", goal: "", topic: "", choice: {}, ruled_out: [], done_when: [], answers: [], tickets: [], tickets_done: 0,
+            supersedes: "", ready: false, not_ready: ["goal is empty"], part: "", waits_for });
+          stateOf(selected).requests = { problems: [], list: [draft("R-0001", ["T-0004", "T-0005", "E-0002"]), draft("R-0002", [])] };
+          let told; openPanel = (from, title, under, ...rest) => { told = said(rest); }; requestPanel(null, selected, "R-0001");
+          return [!!find(drawn("requests"), "continue/R-0001"), !!find(drawn("requests"), "continue/R-0002"), told];"""
+        waits, other, told = self.ask([self.studio(dict(state="resting"))], code)[0]
+        self.assertEqual((waits, other), (False, True))
+        self.assertIn("The studio goes on with it once T-0004, T-0005 and E-0002 are finished.", told)
 
     def test_only_what_was_said_with_a_no_is_called_so(self):
         one = {"id": "W-000001", "project": "studio", "kind": "wish", "text": "Louder", "title": "", "state": "waits", "made": RUN["at"], "answer": "", "taken": ""}
