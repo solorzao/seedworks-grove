@@ -120,11 +120,16 @@ def items(view):
     return {"now": now, "waits": [dict(_item(w["kind"], w["game"], w["title"], [w["id"]], w["text"], ""), how="") for w in view.get("waiting", [])]}
 
 
+def _left(run):
+    """The keys that wait for an agent of the run: the bell does not ring for them, and the page says that they come later."""
+    return (run.get("left") or []) if run.get("helpers") and 0 <= running.age(run.get("at")) < HANGS else []
+
+
 def _put_off(view, now):
     """Mark what the run has left lying on purpose, so that the page does not say that it is about to begin."""
     run = running.read()
     if (view.get("run") or running.status())["state"] in (running.WORKING, running.RESTING) and any(not a["quiet"] for a in view.get("working", [])):
-        new = [i["key"] for i in new_among(now, run.get("left") or [])]
+        new = [i["key"] for i in new_among(now, _left(run))]
         for i in now:
             if i["key"] not in new:
                 i["later"] = True
@@ -552,8 +557,7 @@ def _shown(me, found):
 
 def _rings(me, run, found):
     """Is there something to ring for, and is it time? Then it is written down that it rang."""
-    helped = run.get("helpers") and 0 <= running.age(run.get("at")) < HANGS
-    new = new_among(found["now"], (run.get("left") or []) if helped else [])
+    new = new_among(found["now"], _left(run))
     rung = run.get("rung") if isinstance(run.get("rung"), dict) else {}
     if not new:
         if rung and not run.get("helpers"):  # with an agent at work a thing is off the list only for as long as that takes

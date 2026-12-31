@@ -984,6 +984,21 @@ class BellTests(RunBase):
         os.environ["CLAUDE_CODE_SESSION_ID"] = ME
         self.assertNotIn(True, later().values(), "nobody is at work, so all of it can begin")
 
+    def test_what_the_bell_rings_for_is_not_marked_as_later(self):
+        """An agent of another conversation holds nothing back here, nor does one of its own that may never end."""
+        self.gate("concept", "approve")
+        self.settle_plan()
+        self.mark("slice", needed="no")
+        self.ticket("T-0001", "ready")
+        self.ticket("T-0002", "building")
+        os.environ.pop("CLAUDE_CODE_SESSION_ID")
+        self.emit("agent.started", actor="builder", ticket="T-0002", data={"agent_id": "a1", "session_id": "another"})
+        os.environ["CLAUDE_CODE_SESSION_ID"] = ME
+        for helpers, at in ((0, ago()), (1, ago(hours=2))):
+            self.run_is(helpers=helpers, left=["build demo T-0001"], at=at, rung={}, bell={"at": ago(), "pid": os.getpid()})
+            self.assertEqual([i.get("later", False) for i in self.items()["now"] if i["kind"] == "build"], [False], helpers)
+            self.assertEqual(self.bell()[1], 0)
+
     def test_a_ticket_that_is_ready_rings_when_the_studio_goes_on_though_an_agent_is_at_work(self):
         self.gate("concept", "approve")
         self.settle_plan()
