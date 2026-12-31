@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from studio_case import on_the_page
+from studio_case import a_run, on_the_page
 from test_m_studio_view import ViewBase
 import factory_common as fc
 import map_schema
@@ -21,6 +21,7 @@ import records
 import running
 import studio_events
 import studio_view
+import ticket
 import whats_next
 import wish
 
@@ -454,6 +455,32 @@ class StageTests(NextBase):
         self.ticket("T-0001", "done")
         self.ticket("T-0002", "ready")
         self.assertIn("build demo T-0002", self.now())
+
+    def test_a_version_that_was_picked_in_the_first_stage_is_no_yes_to_a_plan(self):
+        """Its ticket is done before there is any plan, and everything else would be built then without a word of the person's."""
+        self.slice(planned=False)
+        self.experiment("E-0001", "decided", ticket="T-0001", decision={"choice": "a", "reason": "it felt right"})
+        self.ticket("T-0001", "done", kind="tuning", experiment="E-0001")
+        self.ticket("T-0002", "ready")
+        self.assertIn("plan demo plan", self.now())
+        self.assertNotIn("build demo T-0002", self.now())
+        with a_run():
+            code, _, err = self.call(ticket.main, ["move", "--project-dir", str(self.game), "T-0002", "building"])
+        self.assertEqual((code, "has not said yes to its plan" in err), (1, True), err)
+
+    def test_the_ticket_of_a_fault_is_no_plan(self):
+        """The person found a fault, or something broken, before the plan was written. They would be asked for a yes to a plan that is not there."""
+        self.slice(planned=False)
+        self.ticket("T-0001", "backlog", title="The wall is broken")
+        empty = "# Spec: {{title}}\n\n## 1. Simulation model\n<!-- List every field. -->\n"
+        (self.root / "templates" / "docs" / "spec.md").write_text(empty, encoding="utf-8")
+        spec = self.game / "docs" / "spec.md"
+        spec.parent.mkdir(exist_ok=True)
+        spec.write_text(empty.replace("{{title}}", "Demo Game"), encoding="utf-8")
+        self.assertEqual(self.one("plan")["text"], "Write the plan from your concept")
+        spec.write_text(empty + "The ball falls.\n", encoding="utf-8")
+        self.assertEqual(self.one("plan")["text"], "Show you the plan of your game")
+        self.assertIn("cut off", self.one("plan")["how"])
 
     def test_the_first_stage_ends_in_its_gate(self):
         self.mark("concept")

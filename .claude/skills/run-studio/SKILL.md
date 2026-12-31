@@ -6,20 +6,20 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 `<game>` is the game's folder, such as `games/<slug>`. Where a skill named here says "ask" or "wait", "Instead of asking" holds. Where it says "tell the person", it is the `--outcome`, the `--answer` or the text of a question.
 
 ## The beginning
-1. In the cloud (`CLAUDE_CODE_REMOTE` is `true`) nobody can open the page, and a run is for a computer at hand. Run `python tools/carry.py fetch` and say so. Then do what `python tools/whats_next.py` names, ask here in the conversation as the other skills say, and leave the rest of this file out.
-2. `python tools/running.py begin`. When it refuses, say why in plain words, and stop.
+1. In the cloud (`CLAUDE_CODE_REMOTE` is `true`) nobody can open the page. Run `python tools/carry.py fetch` and say so. Then do what `python tools/whats_next.py` names, ask here in the conversation as the other skills say, and leave the rest of this file out.
+2. `python tools/running.py begin`. When it refuses, say why, and stop.
 3. The page: `python dashboard/server.py --open` in the background (`run_in_background`, `timeout: 7200000`). When one runs already, it takes over when that one ends. When another program has the port: `python dashboard/server.py --port 8789 --open`. When it ends later: `python dashboard/server.py`, on the page's port.
 4. Say that all comes on the page now, an idea by "Start a new game", and that this window has to stay open and the computer awake.
 
 ## The round
 1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second: set it at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute (the times are UTC).
-2. `python tools/whats_next.py` names what can go on, in the right order. Do the first item: its own line says where to begin, and "The items" the rest.
+2. `python tools/whats_next.py` names what can go on, in order. Do the first item: its own line says where to begin, and "The items" the rest. What `git status --short` shows at the beginning is of an item that was cut off: make nothing of it twice.
 3. Commit what the item wrote, always with `log/events.jsonl`. Then look again, from 2.
 4. Nothing left: end the turn with one sentence. The bell wakes this conversation after a click, or when something can go on. A hook refuses to end a turn without a bell.
 
 An item is over when its work is committed, when agents are at work on it, or when an open question names it in `about`. Else the list names it again.
 
-**Several at once.** Start agents in the background and take the next item meanwhile; never wait idly for one. Tickets that do not touch the same files are built side by side, as `/build` says ("Which tickets"). When an agent ends, go on with its ticket before you take anything new.
+**Several at once.** Start agents in the background and take the next item meanwhile. Tickets that do not touch the same files are built side by side, as `/build` says ("Which tickets"). When an agent ends, go on with its ticket before you take anything new.
 
 ## The items
 **save**: a click has decided something, and no commit holds it. `git status --short` shows what changed. Commit it: `git add log/events.jsonl <the files it is about>`, then `git commit -m "What the person decided on the dashboard"`.

@@ -87,7 +87,7 @@ Kinds in `now`, in this order:
 | `request` | R-... | drafts of requests that are not ready to be shown |
 | `experiment` | E-... | drafts of experiments whose plan is not ready to be shown, also because the game refused it at the person's yes; and those whose game has other values by now, once |
 | `concept` | `concept` | the first stage is not approved, and one of its parts is not settled |
-| `plan` | `plan` | the first gate is approved, and the person has not said yes to a plan: no question about `<game> plan` was ever answered, and no ticket ever left the backlog (or there is none) |
+| `plan` | `plan` | the first gate is approved, and the person has not said yes to a plan: no question about `<game> plan` was ever answered, and no ticket ever left the backlog, a pick or a round to play apart (or there is none) |
 | `sent-back` | the stage | its gate was sent back, and nothing came of it yet |
 | `parts` | the stage | a part of the current stage nobody has decided about (not in the first stage: `concept` asks for it) |
 | `start` | part ids | needed parts of the current stage, or of an earlier one, with nothing begun. Its `how` names what the person has said no to there |

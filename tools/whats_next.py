@@ -144,12 +144,13 @@ def _wishes(view, titles):
             if w["state"] == wish.WAITS and "%s %s" % (w["project"], w["id"]) not in in_hand]
 
 
-def has_yes(asked, slug, stages):
-    """Has the person said yes to the plan of a game? asked: the questions, stages: those of its tickets. tools/ticket.py asks too, before
-    the first one is begun. A game that is older than these questions has its yes when work was begun."""
+def has_yes(asked, slug, tickets):
+    """Has the person said yes to the plan of a game? asked: the questions, tickets: (kind, stage) of each. tools/ticket.py asks too, before
+    the first one is begun. A game that is older than these questions has its yes when work was begun. A pick that was put into the
+    game, or a round that was played, is no such work: both can be done before there is a plan."""
     told = [q for q in asked if q["answered"] and "%s plan" % slug in map(records.one_line, q["about"])]
     if not told:
-        return any(stage in (*BEGUN, "done") for stage in stages)
+        return any(stage in (*BEGUN, "done") for kind, stage in tickets if kind not in ("tuning", "playtest"))
     return max(told, key=lambda q: q["answered"])["answers"].get("plan", {}).get("choice") == "yes"
 
 
@@ -206,7 +207,7 @@ def _of_game(view, asked, slug, title, state, folder):
             add(kind, ids, text % _named(some), how % {"place": place, "ids": " ".join(ids)})
 
     # The tech lead moves the tickets of a plan to `ready` before the person has read it.
-    told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [t["stage"] for t in tickets["list"]])
+    told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [(t["kind"], t["stage"]) for t in tickets["list"]])
     add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN], "Go on with %s", "The skill build with %(place)s %(ids)s")
     if planned:
         add_tickets("build", [t for t in work if t["stage"] == "ready"], "Build %s", "The skill build with %(place)s %(ids)s")
@@ -291,8 +292,9 @@ def _of_game(view, asked, slug, title, state, folder):
             return out
     elif not planned:  # it decides what of the map is begun, and how
         if free("plan") and "tech-lead" not in roles:  # what came of a wish or an experiment is no plan yet
-            there = any(not t["request_ref"] and not t["experiment_ref"] for t in tickets["list"])
-            text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s.") if there else \
+            there = any(not t["request_ref"] and not t["experiment_ref"] for t in tickets["list"]) and _spec_begun(folder)
+            text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s. When git status --short names one "
+                         "of them, its writing was cut off: the tech-lead agent finishes it first.") if there else \
                 ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
             how += " Their last answer was no yes: python tools/question.py show %s." % told["id"] if told else ""
             add("plan", ["plan"], text, "%s Nothing is built before the yes: %s" % (how % place, _ask(slug, ["plan"])))
@@ -362,6 +364,16 @@ def _wrong(state):
     """What cannot be read or does not fit in the files of a game, in sentences: it holds a stage back, or a ticket, or an experiment."""
     return [p for part in (state, *(state[k] for k in ("map", "tickets", "requests"))) for p in part["problems"]] + [
         "%s: %s" % (x["id"], x["problem"]) for x in state["experiments"]["list"] if x["problem"] and x["status"] not in ("draft", "abandoned")]
+
+
+def _spec_begun(folder):
+    """False while the spec is only the studio's empty page: the tickets that are there came of a fault or a wish then, and of no plan."""
+    try:
+        spec, empty = (records.read_text(p).splitlines()[1:] for p in (
+            folder / "docs" / "spec.md", fc.studio_root() / "templates" / "docs" / "spec.md"))
+    except (OSError, ValueError, TypeError):
+        return True
+    return spec != empty
 
 
 def _bundles(folder, slug):
