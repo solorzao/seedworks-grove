@@ -554,8 +554,7 @@ def bell(minutes, sleep=time.sleep, clock=time.monotonic):
                     found = items(_view())
                 if found and _rings(me, run, found):
                     why = "There is something to go on with."
-            elif (run.get("state") == running.WORKING or run.get("state") == running.ASKING and not run.get("asks")) \
-                    and running.age(running.heard(run)) > running.SILENT and not running.paused():
+            elif run.get("state") in (running.WORKING, running.ASKING) and running.age(running.heard(run)) > running.SILENT and not running.paused():
                 # with Esc, also at a question in the window, or before a hook could note that it ended
                 why = "Your last turn was cut off. Go on where you were."
         except Exception:  # noqa: BLE001  (a file that is half written, or held by another program: the next look finds it whole)

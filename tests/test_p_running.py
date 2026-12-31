@@ -285,6 +285,16 @@ class RunTests(Case):
         self.keep("Stop", background_tasks=[BELL])  # that agent is gone
         self.assertEqual([running.read()[k] for k in ("state", "why")], ["resting", ""])
 
+    def test_while_only_an_agent_asks_the_bell_that_waits_keeps_another_conversation_out(self):
+        """The conversation rests beside that agent, and after half an hour another one could begin: two at once."""
+        self.begin()
+        self.quiet_mark()
+        running.note(state=running.ASKING, asks="a1", was=running.RESTING, at=at(3600), bell={"at": at(5), "pid": 7})
+        self.into(OTHER)
+        self.assertIn("another conversation", running.begin() or "")
+        running.note(was=running.WORKING)  # the bell of a turn that was cut off is no sign
+        self.assertIsNone(running.begin())
+
     def test_a_clock_that_was_set_back_makes_nothing_last_for_hours(self):
         self.begin()
         self.quiet_mark()

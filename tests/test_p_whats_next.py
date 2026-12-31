@@ -753,6 +753,8 @@ class BellTests(RunBase):
         """With Esc: no hook hears of that, and the turn is over."""
         self.run_is(state="asking", asks="", was="working", at=ago(minutes=31))
         self.assertEqual(self.bell()[0].splitlines()[0], "Your last turn was cut off. Go on where you were.")
+        self.run_is(state="asking", asks="a1", was="working", at=ago(minutes=31))  # Esc at an agent's, and the conversation's turn went with it
+        self.assertEqual(self.bell()[0].splitlines()[0], "Your last turn was cut off. Go on where you were.")
         self.run_is(state="asking", asks="a1", was="resting", at=ago(minutes=31))
         self.assertEqual(self.bell(minutes=1)[1], 60)
         self.a_wish()  # only that agent stands still, and not what the person clicks
