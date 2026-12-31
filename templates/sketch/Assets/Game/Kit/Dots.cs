@@ -8,13 +8,14 @@ namespace Game.Runtime
 {
     public sealed class Dots
     {
-        private struct One { public Vector2 At, By, To; public int Age, Life; public float Size, Fall; public Color Color; public string Words; public bool Flies, Ring; }
+        private struct One { public Vector2 At, By, To; public int Age, Life; public float Size, Fall; public Color Color; public string Words; public bool Flies, Ring, Low; }
 
         private readonly List<One> _all = new List<One>();
         private readonly Random _chance = new Random(3); // only for the look
         private readonly CanvasItem _on;
         private readonly Art _art;
         private int _tick;
+        private bool _under;
 
         public Dots(CanvasItem on, Art art) { _on = on; _art = art; }
 
@@ -25,10 +26,10 @@ namespace Game.Runtime
                 _all.Add(new One { At = at, By = Vector2.FromAngle(Any() * Mathf.Tau) * speed * (0.4f + 0.8f * Any()) - new Vector2(0f, fall * 12f), Life = 24 + (int)(24 * Any()), Size = size * (0.5f + 0.8f * Any()), Fall = fall, Color = color });
         }
 
-        /// <summary>A single one that stays and fades: a trail, dust, a drop.</summary>
+        /// <summary>A single one that stays and fades: a trail, dust, a drop. It lies above everything, or where Paint calls Dots.Under().</summary>
         public void Leave(Vector2 at, Color color, float size = 3f, int life = 30, Vector2 by = default, float fall = 0f)
         {
-            _all.Add(new One { At = at, By = by, Life = life, Size = size, Fall = fall, Color = color });
+            _all.Add(new One { At = at, By = by, Life = life, Size = size, Fall = fall, Color = color, Low = true });
         }
 
         /// <summary>One that flies from here to there: a coin to its number.</summary>
@@ -76,10 +77,18 @@ namespace Game.Runtime
             }
         }
 
+        /// <summary>In Paint: what Leave has left is drawn here, and so behind all that comes after this.</summary>
+        public void Under()
+        {
+            _under = true;
+            foreach (One one in _all) if (one.Low) Fading(one);
+        }
+
         public void Draw(Words words)
         {
             foreach (One one in _all)
             {
+                if (one.Low && _under) continue;
                 float part = one.Age / (float)one.Life, left = Mathf.Min(1f, 2.5f * (1f - part));
                 Color color = new Color(one.Color, one.Color.A * left);
                 if (one.Words != null) words.Say(_art, one.Words, one.At.X, one.At.Y - 46f * Ease.Out(part), one.Size * Ease.Back(one.Age / 12f), color, 0.5f, true);
@@ -89,9 +98,16 @@ namespace Game.Runtime
                     _on.DrawArc(Vector2.Zero, Mathf.Max(1f, one.Size * Ease.Out(part)), 0f, Mathf.Tau, 48, new Color(one.Color, one.Color.A * (1f - part)), 1f + 5f * (1f - part), true);
                 }
                 else if (one.Flies) Dot(one.At.Lerp(one.To, part * part * (3f - 2f * part)) - new Vector2(0f, 60f * part * (1f - part)), one.Size, one.Color);
-                else Dot(one.At, one.Size * left, color);
+                else Fading(one);
             }
+            _under = false;
             _art.Place(Vector2.Zero);
+        }
+
+        private void Fading(One one)
+        {
+            float left = Mathf.Min(1f, 2.5f * (1f - one.Age / (float)one.Life));
+            Dot(one.At, one.Size * left, new Color(one.Color, one.Color.A * left));
         }
 
         private float Any() { return (float)_chance.NextDouble(); }

@@ -78,6 +78,10 @@ log/
 templates/
   docs/                      the blank documents of a new game, a ticket, a gate brief
   godot-game/                the game every new game starts as: a small Pong
+  sketch/                    what is laid over the copy of a sketch, the first thing of a new game that can be played: `Assets/` comes to the same
+                             place there, and what `AWAY.txt` names goes away. After that the copy is a small game, a dot that collects three stars,
+                             with a stand-in that plays it (Assets/Sim) and with helpers for words, dots, sounds and three dimensions
+                             (Assets/Game/Kit). The head of Assets/Game/SketchView.cs names them all. Nothing of it is in a game that lands
 tests/                       the tests of the studio itself: python tests/side_by_side.py runs all of them.
                              test_r_real_claude.py starts the real Claude Code, and pretended_model.py stands in the place of its model
 tools/

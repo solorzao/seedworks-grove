@@ -9,11 +9,13 @@
 //   Art.Draw("bee", at, turn, stretch, tint)   Art.DrawLong(...)       Art.Place(at); then Godot's own DrawLine, DrawPolyline ... around that place
 // Words (Words.Open, Shade, Board, Ink, Gold are its colours: take them from the draft)
 //   Words.Say("Hello", 480, 90, 30, lies: 0.5f)   lies: 0 begins there, 0.5 has its middle there, 1 ends there          Words.Clock(ticks) gives 1:05
-//   Words.Number("Stars", "2 / 3", 34, 44)        a small label with the number large below it; pop: a Spring's Value makes it jump
+//   Words.Number("Stars", "2 / 3", 34, 44)        a small label with the number large below it; pop: a Spring's Value makes it jump;
+//                                                 Words.Boards = true puts a board under each: over a bright or restless picture
 //   Words.Line("Arrow keys: run")                 one line on a rounded board: the keys, a hint
 //   Words.End(title, number, under, best, "Space: once more", ticks)   the panel at the end
-// Dots (in the world; from Live, but Dot and Arrow from Paint)
+// Dots (in the world; from Live, but Dot, Arrow and Under from Paint)
 //   Dots.Burst(at, color)  Dots.Ring(at, color)  Dots.Rise("+2", at, color)  Dots.Fly(from, to, color)  Dots.Leave(at, color)  Dots.Dot(at, 4, color)  Dots.Arrow(at)
+//   Dots.Under() in Paint: what Leave has left lies behind all that is drawn after it
 // Sounds (Waves makes them of a formula, quiet, once and for all: private static readonly float[] Pick = Waves.Chime(880f);)
 //   Sounds.Play(Pick, pitch, loud)   Waves.Chime(hz)  Tone(hz, to)  Knock(hz)  Noise(seconds, low)  Tune(each, hz, hz, ...)
 //   Sounds.Loop(Wind, loud)          in each tick; loud 0 is silence.   Waves.Rush(120, 700) wind, water, rain, rolling   Hum(hz, beat) wings, a motor
@@ -21,6 +23,7 @@
 // Space (three dimensions, behind all of that)
 //   in Begin: _space = new Space(); AddChild(_space); _space.Sky("sky", "clouds"); then _space.Ball(0.5f, color, at)  Box(size, ...)  Drum(top, bottom, high, ...)
 //   Group(at): things that move together   Card("tree", wide, at): a picture in the scene   Put(mesh, _space.Soft(color), at): any other shape
+//   _space.Air.FogLightColor, _space.Sun.LightColor ...: the light and the mist, from the draft   Space.Roll(ball, moved, radius)   Space.Picture(name, 512): a texture
 //   in Live: _space.Glide(look, from); set the Position of what moves.   in Write: _space.On(place) says where on the picture that is
 //
 // The rules know nothing of all this, so what has happened is found by comparing: g.Found > _found. No names in quotes for Godot while the game runs.
@@ -95,6 +98,7 @@ namespace Game.Runtime
             }
             if (next >= 0 && _game.Phase == Phase.Waiting) Dots.Arrow(Star(next) - new Vector2(0f, 30f));
 
+            Dots.Under(); // its trail
             float bob = 3f * Mathf.Sin(Time * 4f);
             Dots.Dot(_dot + new Vector2(4f, 9f), 27f, new Color(0.12f, 0.1f, 0.28f, 0.22f)); // its shadow
             Art.Draw("dot", _dot + new Vector2(0f, bob), _lean, _squash.Squash * new Vector2(Mathf.Abs(_face) < 0.2f ? 0.2f : _face, 1f));

@@ -235,6 +235,18 @@ frog game: for Linux, Windows and a Mac in 45 seconds to a minute and a half eac
 - A private field of a C# node can be set from GDScript by its name. So `tools/godot_picture.gd` hides the technical line of a game
   that shows it from the start.
 
+## A scene in three dimensions, with pictures behind it and words above it
+
+- A 2D node draws above the 3D scene of the same window without a `CanvasLayer`, and a `Node2D` needs no size for that. A `Control` that
+  is made in code and only given anchors in a `CanvasLayer` had the size 0 in a trial: it drew nothing, and there was no error.
+- Pictures behind the scene: a `CanvasLayer` with a number below 0 and an `Environment` with `BGMode.Canvas`. Godot draws the scene after the
+  first layer whose number is at least `BackgroundCanvasMaxLayer`. So that has to be the number of the layer with the pictures itself. With
+  the layer at -10 and the limit at -5 the words of layer 0 were still drawn before the scene, and lay behind it (seen in a picture).
+- A key or a click that is down and up again between two ticks is not seen by `Input.IsPhysicalKeyPressed`. `_Input` gets each of them
+  (templates/sketch: `InputSource.Hear`). `Viewport.GetMousePosition` follows `Input.ParseInputEvent` without a window, too.
+- Sounds need no file: `AudioStreamWav` takes 16-bit numbers that a formula makes. A tone that ends anywhere but at 0 clicks, and a loop
+  clicks unless whole waves fit into it. A loop of two seconds out of 48 tones took 50 ms to make on a busy computer.
+
 ## Not here yet
 
 - A whole game made on a person's computer. The first one has begun, on Windows. On GitHub's machines the template

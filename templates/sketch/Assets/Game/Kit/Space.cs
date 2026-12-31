@@ -9,14 +9,16 @@ namespace Game.Runtime
 {
     public sealed partial class Space : Node3D
     {
+        private const int Behind = -10; // the layer of the sky. With any other number than its own the words would lie behind the scene, too
+
         /// <summary>Light from the sun's side and shade on the other, whatever the lamp does: that is what makes a scene look painted.</summary>
         private static readonly Shader SoftShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
 uniform vec3 dark : source_color; uniform vec3 mid : source_color; uniform vec3 light : source_color; uniform float glow = 0.0;
 varying vec3 n;
 void vertex() { n = normalize(mat3(MODEL_MATRIX) * NORMAL); }
 void fragment() {
-  float t = 0.5 + 0.5 * dot(normalize(n), normalize(vec3(0.45, 1.0, 0.25)));
-  ALBEDO = t < 0.6 ? mix(dark, mid, t / 0.6) : mix(mid, light, (t - 0.6) / 0.4);
+  float t = 0.5 + 0.5 * dot(normalize(n), normalize(vec3(0.6, 0.9, 0.4)));
+  ALBEDO = t < 0.7 ? mix(dark, mid, t / 0.7) : mix(mid, light, (t - 0.7) / 0.3);
   EMISSION = ALBEDO * glow; ROUGHNESS = 1.0; }" };
         private static readonly StringName DarkName = "dark", MidName = "mid", LightName = "light", GlowName = "glow";
 
@@ -24,14 +26,14 @@ void fragment() {
         /// <summary>To change its colour, its strength and where it stands: Sun.LookAtFromPosition(from, Vector3.Zero, Vector3.Up).</summary>
         public readonly DirectionalLight3D Sun = new DirectionalLight3D
         {
-            LightColor = new Color("fff3dc"), LightEnergy = 0.8f, ShadowEnabled = true, ShadowBlur = 1.6f, ShadowOpacity = 0.75f,
+            LightColor = new Color("fff3dc"), LightEnergy = 0.65f, ShadowEnabled = true, ShadowBlur = 1.6f, ShadowOpacity = 0.75f,
             DirectionalShadowMaxDistance = 60f, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
         };
         /// <summary>The light from everywhere, and the mist: Air.FogLightColor in the colour of the sky at its edge makes what is far away lie in it.</summary>
         public readonly Environment Air = new Environment
         {
-            BackgroundMode = Environment.BGMode.Canvas, BackgroundCanvasMaxLayer = -5,
-            AmbientLightSource = Environment.AmbientSource.Color, AmbientLightColor = new Color("e2ecff"), AmbientLightEnergy = 0.7f,
+            BackgroundMode = Environment.BGMode.Canvas, BackgroundCanvasMaxLayer = Behind,
+            AmbientLightSource = Environment.AmbientSource.Color, AmbientLightColor = new Color("e2ecff"), AmbientLightEnergy = 0.55f,
             FogEnabled = true, FogMode = Environment.FogModeEnum.Depth, FogLightColor = new Color("dcebef"), FogDepthBegin = 25f, FogDepthEnd = 110f, FogDensity = 0.75f, FogSkyAffect = 0f,
         };
 
@@ -44,7 +46,7 @@ void fragment() {
         public override void _Ready()
         {
             GetViewport().Msaa3D = Viewport.Msaa.Msaa4X;
-            CanvasLayer behind = new CanvasLayer { Layer = -10 };
+            CanvasLayer behind = new CanvasLayer { Layer = Behind };
             behind.AddChild(_backdrop);
             AddChild(behind);
             AddChild(new WorldEnvironment { Environment = Air });
@@ -86,7 +88,7 @@ void fragment() {
             ShaderMaterial made = new ShaderMaterial { Shader = SoftShader };
             made.SetShaderParameter(DarkName, color.Darkened(0.3f).Lerp(new Color("3a5a8c"), 0.18f));
             made.SetShaderParameter(MidName, color);
-            made.SetShaderParameter(LightName, color.Lightened(0.28f).Lerp(new Color("fff0b8"), 0.16f));
+            made.SetShaderParameter(LightName, color.Lightened(0.22f).Lerp(new Color("fff0b8"), 0.12f));
             made.SetShaderParameter(GlowName, glow);
             return _soft[(color, glow)] = made;
         }
@@ -98,6 +100,13 @@ void fragment() {
             if (!shadow) made.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             (under ?? this).AddChild(made);
             return made;
+        }
+
+        /// <summary>In Live: turns a ball as far as it has rolled since the last tick.</summary>
+        public static void Roll(Node3D ball, Vector3 moved, float radius)
+        {
+            moved.Y = 0f;
+            if (moved.Length() > 0.00001f) ball.Basis = (new Basis(new Vector3(moved.Z, 0f, -moved.X).Normalized(), moved.Length() / radius) * ball.Basis).Orthonormalized();
         }
 
         /// <summary>For things that move together: what is put under it moves with it.</summary>

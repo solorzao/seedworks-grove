@@ -9,6 +9,9 @@ namespace Game.Runtime
         /// <summary>Colours, to be taken from the chosen picture: words over the picture, their shadow, a board, words on it, the number that counts.</summary>
         public Color Open = Colors.White, Shade = new Color("0c2238"), Board = new Color(0.07f, 0.15f, 0.27f, 0.86f), Ink = Colors.White, Gold = new Color("ffd45c");
 
+        /// <summary>True puts a board under each Number: over a bright or restless picture.</summary>
+        public bool Boards;
+
         /// <summary>Draws on the screen, where no camera moves it: Words.Screen.Draw("heart", new Vector2(40, 90)).</summary>
         public readonly Art Screen;
         public int Tick;
@@ -24,8 +27,11 @@ namespace Game.Runtime
         /// <summary>A number as pictures have it: a small label, and the number large below it. pop (0 to 1) makes it jump. Gives where it ends.</summary>
         public float Number(string label, string number, float x, float y, float lies = 0f, float pop = 0f, Color? color = null)
         {
-            Say(label, x, y, 19f, new Color(Open, 0.9f), lies);
-            Say(number, x, y + 41f, 42f * (1f + 0.2f * pop), color ?? Open, lies);
+            Color open = Boards ? Ink : Open;
+            float wide = Mathf.Max(Wide(label, 19f), Wide(number, 42f));
+            if (Boards) Rounded(new Rect2(x - wide * lies - 16f, y - 26f, wide + 32f, 78f), 20f);
+            Say(label, x, y, 19f, new Color(open, 0.9f), lies, !Boards);
+            Say(number, x, y + 41f, 42f * (1f + 0.2f * pop), color ?? open, lies, !Boards);
             return x + Wide(number, 42f) * (1f - lies);
         }
 
