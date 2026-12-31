@@ -710,6 +710,8 @@ def boot_test(godot, project_dir, work, watch=None):
                 f"; {part.problem}" if (complaints or _crashed(part.ran.code)) and not again else ""))
         elif part.problem and not again and (complaints or all(passed for _, passed, _ in part.tests)):
             said.append(part.problem + ("" if failed else f", although its results say {len(part.tests)}/{len(part.tests)}"))
+    if failed and len(parts) > 1:  # one that passed as long as another ran before it: nothing else would say why
+        said.append(f"{len(parts)} Godots share the list, so a test may not count on one before it")
     if said:
         return False, "; ".join(dict.fromkeys(said))
     if len(tests) != count or any(part.names != names for part in parts):

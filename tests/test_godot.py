@@ -448,11 +448,13 @@ class PartsTests(TempFolder):
         self.assertEqual(len(self.told), 1)
 
     def test_a_part_that_fails_is_named_with_what_was_said_there(self):
-        self.assertEqual(self.boot(b=dict(why="it did not"), e=dict(why="nor this")), (False, "the boot test: 2 of 7 failed: b (it did not) | e (nor this)"))
+        self.assertEqual(self.boot(b=dict(why="it did not"), e=dict(why="nor this")), (
+            False, "the boot test: 2 of 7 failed: b (it did not) | e (nor this); 6 Godots share the list, so a test may not count on one before it"))
         self.assertEqual(self.boot(c=dict(code=139, err="ERROR: x\n")), (
             False, "the boot test: it ended without writing its results (it stood at: c); the boot test crashed (exit code 139) and printed errors: ERROR: x"))
         self.assertEqual(self.boot(b=dict(code=None), a=dict(why="no")), (
-            False, "the boot test: 1 of 7 failed: a (no); the boot test did not end by itself within 1 seconds (it stood at: b)"))
+            False, "the boot test: 1 of 7 failed: a (no); the boot test did not end by itself within 1 seconds (it stood at: b); 6 Godots share the list, "
+                   "so a test may not count on one before it"))
         self.assertEqual(self.boot(c=dict(code=0)), (False, "the boot test: it ended without writing its results (it stood at: c)"))
         ok, text = self.boot(b=dict(err="ERROR: x\n"))
         self.assertFalse(ok)
