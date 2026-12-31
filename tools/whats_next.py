@@ -212,16 +212,16 @@ def _of_game(view, asked, slug, title, state, folder):
     # The tech lead moves the tickets of a plan to `ready` before the person has read it.
     told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [(t["kind"], t["stage"]) for t in tickets["list"]])
     add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN], "Go on with %s", "The skill build with %(place)s %(ids)s")
+    # What the tech lead has moved is not saved yet, and it goes on to the next: each one would wake the conversation for nothing
+    leads = min((a["since"] for a in here if a["role"] == "tech-lead"), default="")
+    moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
     if planned:
-        # What the tech lead has moved is not saved yet, and it goes on to the next: each one would wake the conversation for nothing
-        leads = min((a["since"] for a in here if a["role"] == "tech-lead"), default="")
-        moved = {e.get("ticket") for e in studio_view.sound_events() if leads and e.get("project") == slug and e.get("type") == "ticket.moved" and (e.get("ts") or "") >= leads}
         add_tickets("build", [t for t in work if t["stage"] == "ready" and t["id"] not in moved], "Build %s", "The skill build with %(place)s %(ids)s")
         if "tech-lead" not in roles:
             add_tickets("sort", [t for t in work if t["stage"] == "backlog"], "Get %s ready to be built",
                         "The tech-lead agent goes through %(ids)s of %(place)s. None stays in the backlog: ready, or blocked with what is in the way")
     for t in can:
-        if t["stage"] == "blocked" and not aside(t) and not unread(t["request_ref"], requests) and not unread(t["experiment_ref"], experiments) \
+        if t["stage"] == "blocked" and t["id"] not in moved and not aside(t) and not unread(t["request_ref"], requests) and not unread(t["experiment_ref"], experiments) \
                 and said(t["id"]) <= max(fresh, newest("ticket." + "blocked", of=t["id"])):  # "not now" holds until something is new
             add("blocked", [t["id"]], "Ask you about %s, which cannot go on" % _named([t]),
                 'git log -1 --grep "^%s: %s is blocked" says why. Then %s' % (slug, t["id"], _ask(slug, [t["id"]])))

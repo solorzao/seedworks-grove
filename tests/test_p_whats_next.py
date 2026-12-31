@@ -305,6 +305,15 @@ class TicketTests(NextBase):
         self.emit("agent.stopped", actor="tech-lead", data={"agent_id": "a1", "session_id": "s"})
         self.assertIn("build demo T-0001 T-0002", self.now())
 
+    def test_what_the_tech_lead_has_blocked_is_asked_about_when_it_is_through(self):
+        """What is in the way stands in a commit, and that is made when the tech lead has ended."""
+        self.at_work("tech-lead", tid="T-0003")
+        self.ticket("T-0001", "blocked")
+        self.emit("ticket.moved", ticket="T-0001", data={"from": "backlog", "to": "blocked"})
+        self.assertNotIn("blocked demo T-0001", self.now())
+        self.emit("agent.stopped", actor="tech-lead", data={"agent_id": "a1", "session_id": "s"})
+        self.assertIn("blocked demo T-0001", self.now())
+
     def test_an_agent_that_was_cut_off_holds_no_ticket(self):
         self.ticket("T-0001", "building")
         view = self.view()
