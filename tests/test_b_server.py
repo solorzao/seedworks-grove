@@ -626,8 +626,11 @@ class TestOpen(TellBase):
             self.until(lambda: self.opened.called, "the browser")
             self.opened.assert_called_once_with("http://127.0.0.1:8788/")
 
-    def test_a_dashboard_of_this_studio_that_runs_already_is_opened(self):
-        _, said, _ = self.call(server.main, ["--open", "--port", str(self.port)])
+    def test_a_dashboard_of_this_studio_that_runs_already_is_opened_and_followed_when_it_ends(self):
+        mine = mock.Mock(server_address=("127.0.0.1", self.port))
+        with mock.patch.object(server, "make_server", side_effect=[OSError("in use"), OSError("in use"), mine]), mock.patch.object(server.time, "sleep"):
+            _, said, _ = self.call(server.main, ["--open", "--port", str(self.port)])
+        mine.serve_forever.assert_called_once_with()
         self.assertIn("running already, on http://127.0.0.1:%d/  It opens in your browser now." % self.port, said)
         self.opened.assert_called_once_with("http://127.0.0.1:%d/" % self.port)
 
