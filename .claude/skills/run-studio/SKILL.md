@@ -96,7 +96,7 @@ Also overnight: the four gates; the yes to a request; the plan of the game, and 
 What they type does not begin with `<`. Answer them, do what they say, then go on with the round. A decision that they type is recorded before anything else runs, above all before `whats_next.py`: from then on the tools take none from this conversation. If a tool refuses it, ask them to click it on the page. They end the run with a word: `python tools/running.py end --why ' <their words>'`, then stop the bell.
 
 ## When it does not go on
-- The same thing fails twice: a question with what was wanted, what you tried and what you suggest, about that item. Go on with something else. What a guard or Claude Code refuses stays refused: no way around it and no second try. After a few refusals Claude Code asks in this window, and the run stands still.
+- The same thing fails twice: a question with what was wanted, what you tried and what you suggest, about that item. Go on with something else. What a guard or Claude Code refuses stays refused: no way around it and no second try. After a few refusals Claude Code asks in this window, and that costs minutes.
 - A program is missing, such as Godot: a question about every item that needs it (`python tools/setup_computer.py` says how to get it).
 - They hold the studio on the page: `whats_next.py` names only `save`. Begin nothing, and end the turn.
 - After an error of Claude Code's, such as the usage limit, a hook wakes the run again, as long as the window is open. Once that was closed, `/run-studio` begins again.

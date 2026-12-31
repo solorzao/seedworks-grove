@@ -57,8 +57,9 @@ goes on with the rest. Your silence is no yes. When nothing is left that can go 
 **What it needs from you:** the computer on and awake, so do not let it go to sleep by itself, and the window of Claude Code
 open. You can close the page. It is there again when you ask Claude: "show me the dashboard". When Claude Code has to ask you
 something in its own window, the page says so. If nobody answers there within two minutes, the answer is no: the studio does
-without it, goes on, and the page tells you what was left undone. When the window was closed, open it in the same folder and type
-`/run-studio` again: the studio takes up what is there.
+without it, goes on, and the page tells you what was left undone. In another mode than "Auto" it does so three times, and then
+waits for you. When the window was closed, open it in the same folder and type `/run-studio` again: the studio takes up what is
+there.
 
 **While you sleep** nothing is different. Leave both open in the evening, and look at the page in the morning.
 
