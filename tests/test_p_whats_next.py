@@ -2,6 +2,7 @@
 
 The list is worked out from a pretend studio with one game, and the bell runs with a clock of its own, so nothing here waits.
 """
+import contextlib
 import json
 import os
 import shutil
@@ -12,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from studio_case import a_run, on_the_page
+from studio_case import a_run, answered, on_the_page
 from test_m_studio_view import ViewBase
 import factory_common as fc
 import map_schema
@@ -496,6 +497,22 @@ class TicketTests(NextBase):
         how = self.one("next")["how"]
         self.assertIn("%s waits for E-0001" % rid, how)
         self.assertNotIn("nothing waits", how)
+
+    def test_with_a_no_to_a_wish_goes_the_plan_of_an_experiment_that_was_opened_for_it(self):
+        """The page went on asking "Shall this be tried?" about something that they did not want."""
+        for more in ([], ["--reason", "not now"], None):
+            rid = self.new()
+            self.fill(rid)
+            for eid, status in (("E-0001", "draft"), ("E-0002", "approved")):
+                self.experiment(eid, status, request_ref=rid)
+            self.experiment("E-0003", "draft")
+            self.assertIn("trial demo E-0001", [i["key"] for i in self.items()["waits"]])
+            with a_run() if more is None else contextlib.nullcontext():
+                more = ["--answer", answered("demo", "demo " + rid)] if more is None else more
+                self.assertEqual(self.cli("reject", "--project-dir", str(self.game), rid, *more)[0], 0)
+            got = [i["key"] for i in self.items()["waits"]]
+            self.assertEqual([k for k in got if "E-" in k], ["trial demo E-0003"])
+            self.assertEqual([x["status"] for x in self.view()["game"]["demo"]["experiments"]["list"]], ["draft", "approved", "abandoned"])
 
     def test_a_wish_whose_ticket_was_given_up_says_so_when_it_comes_back(self):
         """Else a proposal comes for "only when there are cars", in a game that gets no cars."""

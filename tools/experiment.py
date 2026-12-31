@@ -1761,10 +1761,25 @@ def abandon(project_dir, eid, reason, expect=None, answer=None):
     found = _begin(project_dir, eid, "abandon %s" % (eid,), expect, answer)
     if found is None:
         return 1
-    path, exp, raw = found
     if not isinstance(reason, str) or not reason.strip():
         _stop("--reason must say why")
         return 1
+    return _abandon(project_dir, eid, found, reason, answer)
+
+
+def abandon_with(project_dir, rid, answer=None):
+    """The person's no to a request (tools/request.py) is one to each plan that was opened for it and has no yes yet: nobody is asked about it any more."""
+    for eid, exp in sorted(experiment_schema.load_all(project_dir).items()):
+        if isinstance(exp, dict) and (exp.get("status"), exp.get("request_ref")) == ("draft", rid):
+            with records.locked(experiment_schema.path_for(project_dir, eid)):
+                found = _begin(project_dir, eid, None)
+                if found and found[1].get("status") == "draft":
+                    _abandon(project_dir, eid, found, "%s, which it was opened for, was rejected" % rid, answer)
+
+
+def _abandon(project_dir, eid, found, reason, answer):
+    """abandon(), once it is clear that the person has said so."""
+    path, exp, raw = found
     reason, status = reason.strip(), exp.get("status")
 
     def refuse(why, **data):

@@ -31,6 +31,7 @@ because nobody can tell an agent from the person there (factory_common.not_the_p
 `--reason` holds the person's own words with their no, and is never needed. They stand in the record (`reject_reason`) and in
 request.rejected, and they become a wish (tools/wish.py), so that the studio hears what they want instead.
 `--answer` takes its place in a studio that works by itself: the question on the dashboard in whose answer they gave it up.
+With the request goes the plan of each experiment that was opened for it and has no yes yet.
 
 `--waits-for` names tickets that have to be in the game first. The draft remembers them (`waits_for`), and until they are done or given
 up tools/whats_next.py does not name it.
@@ -116,6 +117,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalog_schema  # noqa: E402
+import experiment  # noqa: E402
 import factory_common as fc  # noqa: E402
 import map_schema  # noqa: E402
 import project_facts  # noqa: E402
@@ -837,6 +839,10 @@ def reject(project_dir, rid, expect=None, answer=None, reason=None):
             print("%s: what was said with it is the wish %s: %s" % (rid, wish.make(slug, reason, about=rid), _shown(reason)))
         except (wish.Refused, records.Busy, OSError) as e:  # the no stands
             print("%s: what was said with it stands in the request, but it did not become a wish: %s" % (rid, _shown(str(e))))
+    try:
+        experiment.abandon_with(project_dir, rid, answer)
+    except (records.Busy, OSError) as e:
+        print("%s: the plan of an experiment that was opened for it still waits: %s" % (rid, _shown(str(e))))
     return 0
 
 
