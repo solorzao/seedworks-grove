@@ -277,7 +277,8 @@ class TestEveryRoute(TellBase):
     def test_no_other_page_and_no_other_name_of_this_computer_gets_in(self):
         with mock.patch.object(server, "_start", side_effect=AssertionError("a tool was started")):
             for route, body in self.GOOD.items():
-                for headers in ({"Origin": "http://evil.example"}, {"Origin": "http://localhost:3000"}, {"Origin": "null"}, {"Host": "evil.example"}):
+                for headers in ({"Origin": "http://evil.example"}, {"Origin": "http://localhost:3000"}, {"Origin": "null"}, {"Host": "evil.example"},
+                                {"Sec-Fetch-Site": "cross-site"}):
                     self.assertEqual(self.tell(route, body, **headers)[0], 403, (route, headers))
                 most = server.MAX_ANSWER if route == "answer" else server.MAX_BODY
                 for raw in (b"{", b"[]", b"", b" " * (most + 1)):
