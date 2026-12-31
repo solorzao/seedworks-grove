@@ -149,6 +149,12 @@ namespace Game.Tests
             Check(pong.Paddle1Y == start, "the paddle moved although no key was held");
             foreach (Key up in new[] { Key.W, Key.Up }) await Moves(pong, up, -1);
             foreach (Key down in new[] { Key.S, Key.Down }) await Moves(pong, down, 1);
+            for (int i = 0; i < 6; i++)
+            {
+                int before = _runner.World.Tick;
+                await Tap(Key.W);
+                Check(_runner.World.Tick > before, "a short press was over before the rules made a step");
+            }
         }
 
         private async Task Moves(PongGame pong, Key key, int direction)
@@ -632,6 +638,7 @@ namespace Game.Tests
             for (int frame = 0; frame < 3 || Time.GetTicksUsec() < end; frame++) await Frames(1);
         }
 
+        /// <summary>Only for what is drawn. A few frames can pass without a step of the rules: who waits for those takes Ticks.</summary>
         private async Task Frames(int count)
         {
             for (int i = 0; i < count; i++) await ToSignal(this, SceneTree.SignalName.ProcessFrame);
@@ -669,13 +676,14 @@ namespace Game.Tests
             if (pressed) _down.Add(key); else _down.Remove(key);
         }
 
-        /// <summary>A short press: the key is up again before the game has seen it go down.</summary>
+        /// <summary>A short press: the key is up again before the game has seen it go down. Then time for one step of the rules at least.</summary>
         private async Task Tap(Key key, char text = '\0')
         {
             bool held = _down.Contains(key);
             Press(key, true, text);
             if (!held) Press(key, false);
             await Frames(4);
+            if (text == '\0') await Seconds(0.03); // a letter is for a line of text, and that needs no step
         }
 
         /// <summary>A click on the middle of it.</summary>
@@ -691,7 +699,8 @@ namespace Game.Tests
                     Input.ParseInputEvent(e);
                 }
             }
-            await Frames(4);
+            await Frames(1);
+            await Seconds(0.03);
         }
 
         private async Task Type(string text)

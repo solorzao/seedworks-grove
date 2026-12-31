@@ -108,7 +108,8 @@ was written and tested for C# 9.
 - A window that stretches its content shows what lies within `ContentScaleSize`, larger or smaller, whatever size the
   window has. So that size has to hold the whole picture and a margin. What is drawn outside it stays cut off.
 - Without a window Godot sleeps about 7 ms in each frame. The boot test sets `OS.LowProcessorUsageModeSleepUsec` to 1000
-  while it runs, for most of its tests wait for frames.
+  while it runs, for most of its tests wait for frames. A few frames can then pass without a step of the rules, so a
+  test that waits for the rules waits for `Ticks`.
 - The first frame can be long: up to 8 steps of the simulation run in it.
 - Godot names the folder for a player's data after the game's title, so every run of a game leaves such a
   folder on that computer. On Linux a title of more than 255 bytes cannot be started.
