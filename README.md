@@ -107,19 +107,24 @@ Everything that was planned is built. The first person has begun a game with it 
 
 **Here:** a small Pong that runs in Godot 4.8.0 and is the start of every new game; the checks; the guards
 that keep the agents to the rules; tickets, six agents and the four gates, at which you decide whether a
-game goes on; requests, experiments and the map of what a game needs; the dashboard; and `/run-studio`, which goes through all of
-that by itself. That is new.
+game goes on; requests, experiments and the map of what a game needs; the dashboard; a program to give away, made out of
+a game; and `/run-studio`, which goes through all of that by itself. The last two are new.
 
-**Tried:** a frog that crosses a river on logs, from the idea to the second gate, with a wish, an experiment and a
-bug on the way. Then two nights of building with nobody there, on a computer set up like the one in the cloud, and
-the morning after at home. That was done with the commands, one by one. With `/run-studio` another frog came from the idea through the
-second gate in an hour and three quarters. The page was the only place to answer, and it asked eight times, the two gates among
-them. Claude took the person's place in all that, so nobody knows yet whether it is any fun. Nobody has left it on for a whole night yet.
+**Tried**, with nothing but `/run-studio` and the page. Claude took the person's place in all that, so nobody knows yet whether the games
+are any fun:
 
-**Not here yet:** a finished program that somebody has started on Windows or on a Mac. The studio makes them, and only the
-one for Linux was seen running. The studio was built on Linux. After a change GitHub runs its tests and the checks of Pong on
-Windows, on a Mac and on Linux, and has each draw a picture of the game. The tab Actions of the repository says how the last run
-went. No person has tried it on a Mac yet, and nobody at all on Windows with an ARM processor.
+- A frog that crosses a river came from one sentence through the second gate in an hour and three quarters. After the studio had been
+  made faster, another one took an hour and twenty minutes. The person was asked eight times, the two gates among them.
+- A person who sent things back, changed the plan, wrote wishes in between and said no. Nothing was decided in their place.
+- After the second gate, six wishes that got their yes at the same moment, and three pieces of work that were built side by side.
+- A run that went on after its window had become full nine times, and after it was ended by force three times.
+
+Before there was `/run-studio`, two nights of building with nobody there, on a computer set up like the one in the cloud. Nobody has left
+`/run-studio` on for a whole night yet.
+
+The studio was built on Linux. After a change GitHub runs its tests and the checks of Pong on Windows, on a Mac and on Linux. Each of
+them draws a picture of the game there, makes a program to give away out of it and starts that. The tab Actions of the
+repository says how the last run went. No person has tried the studio on a Mac yet, and nobody at all on Windows with an ARM processor.
 
 ## How a game comes to be
 
