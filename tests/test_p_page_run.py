@@ -491,6 +491,18 @@ class TestPlaying(PageCase):
         self.assertTrue(same)  # drawn anew it would flicker
         self.assertIsNone(none)
 
+    def test_the_picture_stands_where_the_person_judges_the_game(self):
+        """At its gate, where they are asked how it was to play, and in the grove: each place has a picture of its own, with its time and words."""
+        ask = dict(id="Q-000001", project="demo", title="How was it?", state="open", text="", fields=[], play="game", about=[], asked="", answers={}, said=[], answered="", outcome="", closed="", seen="", changed=False, shown=[])
+        code = """studio.games[0].picture = s.look;
+          const w = { game: "demo", id: "Q-000001", kind: "question", title: "Demo" }, img = (nodes) => { for (const n of [nodes].flat(Infinity)) { if (n && n.tag === "img") return n; const deep = n && Array.isArray(n.kids) && img(n.kids); if (deep) return deep; } return null; };
+          studio.playing = { project: "demo", variant: "", state: "closed", since: "x", until: "", said: [], bundles: 0 };
+          const all = [img(gateCard({ w: s.gate, shows: [] })), img(questionCard({ w, shows: [] })), img(drawn("playing")), img(lookOf(studio.games[0]))];
+          return [new Set(all).size, all.map((i) => i && [i.loading, /^The window of .*, as the game looked .+/.test(i.alt)])];"""
+        with_, without = self.ask([self.studio(dict(state="resting"), questions=[ask], gate=GATE, look=look) for look in ("2026-12-31T08:00:00Z", "")], code)
+        self.assertEqual(with_, [4, [["lazy", True]] * 4])
+        self.assertEqual(without, [1, [None] * 4])
+
 
 if __name__ == "__main__":
     unittest.main()

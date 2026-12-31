@@ -2151,7 +2151,8 @@ def land(place, tid, without_godot=False):
        (`check`). C7, C8 and C9 do not run again on what they have passed on at the yes (`passed_before`). When the main branch has moved
        meanwhile, once more.
     5. The main branch and the main folder go to that commit, when nothing is in the way there and 2 and 3 are still so.
-    6. The ticket moves to done, that and the event log are committed, and the copy and its branch go (`finish`).
+    6. The ticket moves to done, that and the event log are committed, the copy's picture becomes the game's own (`keep_look`), and the copy
+       and its branch go (`finish`).
     """
     if place.role == "builder":
         raise Blocked("C12", "C12 worktree isolation (P4, P2): the builder does not land its own work. %s lands after qa's "
@@ -2546,6 +2547,7 @@ def finish(place, copy, commit, yes, checks, godot):
     if not there and landed and not news:
         print("%s has landed already." % tid)
         return 0
+    keep_look(place, copy)
     try:
         _take_away(place, copy)
     except Stop as e:
@@ -2558,6 +2560,18 @@ def finish(place, copy, commit, yes, checks, godot):
         print("It was not started in Godot.")
     print(left)
     return 0
+
+
+def keep_look(place, copy):
+    """The picture that qa has made of the copy (tools/godot_run.py picture) is how the game looks now, and the dashboard shows it. It keeps its
+    own time, so one that is older than the game's stays behind. A landing never fails for it."""
+    made, its = (game / ".studio" / "look.png" for game in (copy.game, place.game))
+    with contextlib.suppress(OSError):
+        if made.is_symlink() or not made.is_file() or its.exists() and its.stat().st_mtime >= made.stat().st_mtime:
+            return
+        its.parent.mkdir(exist_ok=True)
+        shutil.copy2(made, its.with_name("look.new"))
+        os.replace(its.with_name("look.new"), its)
 
 
 def _commit_the_end(place, tid, news):

@@ -146,7 +146,7 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 | `POST /api/run` | `{do}`, `pause` or `go-on` | `running.pause`, `running.go_on` |
 | `POST /api/play` | `{project, variant}`, variant "" or `E-0001/a` | opens the game's window on this computer (`tools/godot_run.py play`) |
 | `POST /api/program` | `{project}` | makes a finished program out of the game, for this kind of computer (`tools/program.py make`) |
-| `GET /api/picture?project=<slug>` | | `<game>/.studio/look.png` |
+| `GET /api/picture?project=<slug>` | | `<game>/.studio/look.png`, only when it is a PNG |
 
 `playing`: `null`, or `{"project", "variant", "state": "starting"|"open"|"closed"|"failed", "since", "until", "said": [lines that begin with PROBLEM], "bundles": n}`. One window at a time. It stays after the window
 closed, until another one opens, so that the page can ask how it was. `--open` opens the page in the browser. A dashboard
@@ -173,7 +173,8 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
 - "Play the game" opens the window (`screen`), and afterwards asks how it was.
 - A question is a card on the path like the others: title, text, what is `shown` behind a fold, the fields, one button "Send". A suggested choice is marked, and never chosen beforehand. Where two fields or more have one, a button takes them all, but only where the person has said nothing yet; it chooses and sends nothing.
 - An experiment: the plan with yes and no; the pick with "Play it" beside each version, one to choose and why.
-- The picture of the game as it is now, on its card in the grove.
+- The picture of the game as it is now, on its card in the grove, on the card of its gate and where the person is asked how it was to play. It is the one that qa made of the last ticket
+  that landed (`tools/worktree.py land` keeps it), with its time. Without one nothing is said of it.
 
 ### The skill `run-studio`
 

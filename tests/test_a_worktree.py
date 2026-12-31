@@ -19,6 +19,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from studio_case import GODOT, REPO, Base
@@ -2457,6 +2458,24 @@ class WhoseWorkTests(Repos):
         self.git("merge", "-q", "ticket/pong-T-0001")
         self.no("land", "T-0001", says=("nothing was checked: nothing is saved in its copy that main does not have, and nobody has said yes to it",
                                         "python tools/checks.py games/pong --godot\nOnly when that ends with RESULT: PASS"))
+
+    def test_the_picture_of_a_ticket_becomes_that_of_the_game(self):
+        """The person on the dashboard sees how the game looks now, and nobody has to take a picture for that."""
+        its, copy = self.game / ".studio" / "look.png", self.built("T-0001")
+        look = copy / ".studio" / "look.png"
+        look.parent.mkdir(exist_ok=True)
+        look.write_bytes(b"one")
+        os.utime(look, (1000, 1000))
+        self.yes("land", "T-0001")
+        self.assertEqual((its.read_bytes(), its.stat().st_mtime), (b"one", 1000), "it says when it was made")
+        place = [SimpleNamespace(game=folder) for folder in (self.game, self.tmp / "copy")]
+        for picture, at, there in ((None, 0, b"one"), (b"old", 500, b"one"), (b"new", 2000, b"new")):
+            look = place[1].game / ".studio" / "look.png"
+            if picture:
+                write(place[1].game, {".studio/look.png": picture.decode()})
+                os.utime(look, (at, at))
+            worktree.keep_look(*place)
+            self.assertEqual((its.read_bytes(), [p.name for p in its.parent.glob("look*")]), (there, ["look.png"]), picture)
 
     def test_a_ticket_that_lands_twice_is_in_the_log_twice(self):
         self.built("T-0001")

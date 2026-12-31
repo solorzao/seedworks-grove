@@ -654,16 +654,18 @@ class TestWhatThePageGets(TellBase):
         look = self.game / ".studio" / "look.png"
         self.assertEqual(self.ask("GET", "/api/picture?project=demo")[0], 404)
         look.parent.mkdir(exist_ok=True)
-        look.write_bytes(b"\x89PNG picture")
+        look.write_bytes(b"\x89PNG\r\n\x1a\npicture")
         status, headers, raw = self.ask("GET", "/api/picture?project=demo")
-        self.assertEqual((status, headers["Content-Type"], raw), (200, "image/png", b"\x89PNG picture"))
+        self.assertEqual((status, headers["Content-Type"], raw), (200, "image/png", b"\x89PNG\r\n\x1a\npicture"))
         for query in ("", "?project=", "?project=other", "?project=../demo", "?project=%s" % quote(str(self.game)), "?project=demo%00",
                       "?project=demo/../demo"):
             self.assertEqual(self.ask("GET", "/api/picture" + query)[0], 404, query)
         self.assertEqual(self.ask("GET", "/api/picture?project=demo", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+        look.write_bytes(b"<svg>no picture of ours</svg>")
+        self.assertEqual(self.ask("GET", "/api/picture?project=demo")[0], 404)
         look.unlink()
         secret = self.tmp / "secret.png"
-        secret.write_bytes(b"secret")
+        secret.write_bytes(b"\x89PNG\r\n\x1a\nsecret")
         try:
             look.symlink_to(secret)
         except OSError:
