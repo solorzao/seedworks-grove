@@ -250,7 +250,7 @@ def _ids(event):
     return tuple(v if isinstance(v, str) else "" for v in (data.get("agent_id"), data.get("session_id")))
 
 
-def _working(events, cut=()):
+def _working(events, cut=(), known=""):
     """Every agent that is at work, the one that began first in front:
     [{role, agent_type, project, ticket, agent_id, since, last, quiet, summary}].
 
@@ -268,7 +268,8 @@ def _working(events, cut=()):
 
     One that was cut off never says that it stopped. last is when it was heard of last, quiet that this is longer
     ago than QUIET, and after LONGEST_WORK it is not listed any more. cut: {conversation: until when} of those whose Claude Code
-    is known to be gone (running.cut_off): what was at work in them until then is not listed.
+    is known to be gone (running.cut_off): what was at work in them until then is not listed. known: the conversation whose agents
+    are at work also when they are silent (running.knows_of): a long command and the answer that wrote it can take longer than QUIET.
     """
     found, named = {}, {}  # by the agent's id, or the session's; the game that each session named last
     for e in events:
@@ -300,7 +301,7 @@ def _working(events, cut=()):
             out.append({"role": _text(a["role"], 60), "agent_type": _text(a["agent_type"], 60),
                         "project": _text(a["project"], 600) or "studio", "ticket": _text(a["ticket"], 600),
                         "agent_id": _text(a["agent_id"], 600), "since": _text(min(a["since"], last), 60),
-                        "last": _text(last, 60), "quiet": last < quiet, "summary": _text(a["summary"], 600)})
+                        "last": _text(last, 60), "quiet": last < quiet and a["session"] != (known or None), "summary": _text(a["summary"], 600)})
     return out
 
 
@@ -1061,7 +1062,7 @@ def build():
                         % (log["lost"], "" if log["lost"] == 1 else "s", _text(str(studio_events.log_path()), 400)))
     problems += ["catalog " + _text(p, 600) for p in catalog_schema.validate_all()[1]]  # no request can be judged by it then
     run, cut = running.status(), running.cut_off()
-    working, going_on = _working(log["events"], cut), _going_on(log["events"], _rests(run), cut)
+    working, going_on = _working(log["events"], cut, running.knows_of()), _going_on(log["events"], _rests(run), cut)
     events = [e for e in log["events"] if e.get("type") != "tool.used"]  # nothing else here tells a single tool call
     board = _board(events, "gate.requested", "gate.decided")
     studio_map, map_problems = map_schema.read_map()

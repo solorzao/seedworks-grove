@@ -7,6 +7,7 @@ import unittest
 
 from studio_case import REPO, Base
 
+sys.path.insert(0, str(REPO / "hooks"))  # as Python does it for the hook when it is a program of its own
 
 
 class EmitTests(Base):

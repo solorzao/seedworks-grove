@@ -23,15 +23,17 @@ background that ends as soon as there is something new to do.
   over       they have written into it after its end: from then on it is a conversation as every other
   before     the conversations that ran the studio earlier, and into which the person has not written since
   later      the fingerprints of messages that Claude Code sends by itself at a set time (hooks/keep_going.py): they look typed
-  why        what it asks, or why it failed or ended
+  why        why it failed or ended
   helpers    how many agents and programs it had left at work when it rested last (hooks/keep_going.py)
   seen       what whats_next.py has named to it last (the keys)
   left       what of that it could have gone on with when it rested last
-  asks       which agent Claude Code asks for in its window, "" for the conversation itself; was: how the run stood before; until: when
-             the answer is no if nobody has given one (hooks/keep_going.py), "" when it stands there until the person comes
+  asked      what Claude Code asks in its window, the oldest first: {"agent": for whom, "" for the conversation itself, "call": the fingerprint
+             of the call, "why": what it wants to do, "until": when the answer is no if nobody has given one (hooks/keep_going.py), "" when
+             it stands there until the person comes}; was: how the run stood before
   noes       {"times": how many such answers there were since the person was last there, "at": when the last one was given}
   bell       {"at": the last sign of the bell that waits, "pid": its process}
   claude     {"pid": the process of its Claude Code, "on": the system that the number holds on}: once that is gone, so is the run
+  windows    {conversation: the same as claude} of the runs before this one whose Claude Code was still there when this one began
   cut        {conversation: until when} of those whose Claude Code went away without a word, and their agents with it (cut_off)
   rung       {"what": the fingerprint of what it rang for last, "times": how often in a row, "at": when}
   failing    since when its turns end with an error, one after the other, "" since one ended well
@@ -57,6 +59,7 @@ WORKING, RESTING, ASKING, FAILED, ENDED = "working", "resting", "asking", "faile
 SIGN = 60           # seconds without a sign after which a bell that waited is gone
 SILENT = 30 * 60    # seconds without a sign after which a conversation at work counts as gone
 HELD = 2.0 if os.name == "nt" else 0.0  # seconds that another program, such as one that looks for viruses, may hold run.json there
+HANGS = 3600        # seconds after which an agent that is still at work holds nothing back any more: it may never end
 MOST_RINGS = 4      # times in a row that the bell rings for the same things. After that they have to change first
 
 
@@ -160,14 +163,16 @@ def prompted(who, typed):
         if who and run.get("session") == who:
             on, known = {"over": True} if typed else {}, run.get("claude") or {}
             there = window(known)()
-            if run.get("state") != ENDED:  # what an agent of it asks for in the window is still asked when Claude Code sends something by itself
-                asks = not typed and run.get("state") == ASKING and run.get("asks") and there
-                on = dict({"was": WORKING} if asks else {"state": WORKING, "why": ""}, at=fc._now(), nudged=0)
+            if run.get("state") != ENDED:  # what its agents ask for in the window is still asked, whatever comes into the conversation
+                still = [q for q in asked(run) if q["agent"]] if there else []
+                on = dict({"was": WORKING} if run.get("state") == ASKING and still else {"state": WORKING, "why": ""},
+                          asked=still, at=fc._now(), nudged=0)
             if typed:
                 on["noes"] = {}
             return dict(run, here=typed, cut=cut_off(run), claude=_claude() or (known if there else {}), **on)  # one that is gone is not what this came into
-        return dict(run, before=[s for s in _names(run, "before") if s != who])
-    if who and run and (run["session"] == who or typed and who in _names(run, "before")):
+        return dict(run, before=[s for s in _names(run, "before") if s != who], cut=cut_off(run),
+                    windows=dict(_windows(run), **{who: _claude()} if who in _windows(run) else {}))  # opened again, it is another process
+    if who and run and (run["session"] == who or typed and (who in _names(run, "before") or who in _windows(run))):
         _change(how)
 
 
@@ -227,7 +232,12 @@ def cut_off(run=None):
     no hook ever says so of their agents, or it had no time to: SessionEnd has a second and a half."""
     run = read() if run is None else run
     cut = {who: at for who, at in run["cut"].items() if isinstance(at, str)} if isinstance(run.get("cut"), dict) else {}
-    return cut if not run or window(run.get("claude") or {})() else dict(cut, **{run["session"]: fc._now()})
+    there = dict(_windows(run), **{run["session"]: run.get("claude")}) if run else {}
+    return dict(cut, **{who: fc._now() for who, claude in there.items() if not window(claude or {})()})
+
+
+def _windows(run):
+    return run["windows"] if isinstance(run.get("windows"), dict) else {}
 
 
 def mine(run=None, who=None):
@@ -261,19 +271,55 @@ def heard(run=None):
             signs.append(datetime.datetime.fromtimestamp(mark, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
         except (OSError, AttributeError, ValueError, OverflowError):
             pass
-    rests = run.get("state") != WORKING and (run.get("state") != ASKING or run.get("asks") and run.get("was") == RESTING)
-    if rests and isinstance(run.get("bell"), dict):
+    if (rests(run) or run.get("state") not in (WORKING, ASKING)) and isinstance(run.get("bell"), dict):
         signs.append(run["bell"].get("at"))
     return min((sign for sign in signs if -SIGN < age(sign) < float("inf")), key=age, default="")
 
 
-def went_on(who, agent):
-    """A call of this agent, or of the conversation (""), is over, and so is what Claude Code asked for it in the window: the run stands
-    as it did before, at rest when only an agent had asked. What the others do meanwhile answers nothing. Raises OSError."""
+def asked(run):
+    """What Claude Code asks in its window, the oldest first. The number of the agent is "" for the conversation itself."""
+    return [q for q in run["asked"] if isinstance(q, dict) and isinstance(q.get("agent"), str)] if isinstance(run.get("asked"), list) else []
+
+
+def rests(run):
+    """It waits for its bell, also while one of its agents asks for something in the window."""
+    asking = [q["agent"] for q in asked(run)]
+    return run.get("state") == RESTING or run.get("state") == ASKING and run.get("was") == RESTING and bool(asking) and "" not in asking
+
+
+def knows_of(run=None):
+    """The conversation while it rests: what is at work in it was named at the end of its last turn (hooks/emit_event.py), and Claude Code wakes
+    it as soon as one of these agents ends. So a long silence of theirs means nothing. "" when nobody can say so, or when it rests for too long."""
+    run = read() if run is None else run
+    return run["session"] if run and rests(run) and 0 <= age(run.get("at")) < HANGS and window(run.get("claude") or {})() else ""
+
+
+def name_of(call):
+    """By this a call is known again: Claude Code gives its question no number."""
+    return records.fingerprint([call.get("tool_name"), call.get("tool_input")])
+
+
+def asks(who, agent, call, why, until):
+    """Claude Code asks for this agent of the conversation `who` in its window. Raises OSError."""
+    one = {"agent": agent, "call": call, "why": why, "until": until}
+    _change(lambda run: dict(run, asked=[*asked(run), one][-20:]) if mine(run, who) else None)
+
+
+def went_on(who, agent, call=None, yes=False):
+    """This call of the agent, or of the conversation (""), is over, or without one everything that it had begun at the same time. So is what
+    Claude Code asked for it in the window, and when nothing else is asked there, the run stands as it did before. What the others do
+    meanwhile answers nothing. yes: it ran, so the person has said yes to what was asked. Raises OSError."""
+    def left(run):
+        return [q for q in asked(run) if q["agent"] != agent or call and q.get("call") != call]
+
     def over(run):
-        return mine(run, who) and run.get("state") == ASKING and run.get("asks", "") == agent
+        return mine(run, who) and (len(left(run)) < len(asked(run)) or run.get("state") == ASKING and not asked(run))
+
+    def how(run):
+        state = run.get("was") or WORKING if run.get("state") == ASKING and not left(run) else run.get("state")
+        return dict(run, state=state, asked=left(run), noes={} if yes else run.get("noes") or {})
     if over(read()):
-        _change(lambda run: dict(run, state=run.get("was") or WORKING, why="") if over(run) else None)
+        _change(lambda run: how(run) if over(run) else None)
 
 
 def status():
@@ -288,13 +334,15 @@ def status():
     """
     run = read()
     state, at = run.get("state") if run else "none", heard(run)
-    why, gone = run.get("why") if state in (ASKING, FAILED, ENDED) else "", _gone(run)
+    open = asked(run) if state == ASKING else []
+    one = next((q for q in open if not q.get("until")), open[-1] if open else {})  # first what does not end by itself
+    why, gone = run.get("why") if state in (FAILED, ENDED) else one.get("why"), _gone(run)
     if gone or state == RESTING and age(at) > SIGN or state == WORKING and age(at) > SILENT:
         state = "silent"
     rung = run.get("rung") if isinstance(run.get("rung"), dict) else {}
     known = state in (WORKING, RESTING, ASKING, FAILED, ENDED, "silent")
     return {"state": state if known else "none", "since": str(run.get("since") or ""), "at": at,
-            "why": str(why or ""), "until": run["until"] if state == ASKING and age(run.get("until")) < SIGN else "",
+            "why": str(why or ""), "until": one.get("until") or "" if state == ASKING else "",
             "paused": paused(), "gone": gone,
             "stuck": isinstance(rung.get("times"), int) and rung["times"] >= MOST_RINGS}
 
@@ -351,9 +399,11 @@ def begin():
             before.append(run["session"])
         again = mine(run)  # typed once more: its bell goes on waiting
         cut = dict(list(cut_off(run).items())[-5:])
+        windows = {s: c for s, c in {**_windows(run), **({run["session"]: claude} if run and claude else {})}.items() if s != who and window(c)()}
         return {"session": who, "since": run["since"] if again and run.get("since") else now, "at": now, "state": WORKING, "here": False,
                 "before": [s for s in dict.fromkeys(before) if s != who][-20:], "later": _names(run, "later"), "why": "", "helpers": 0, "left": [],
-                "bell": run.get("bell") or {} if again else {}, "claude": _claude(), "cut": cut, "rung": {}, "nudged": 0}
+                "bell": run.get("bell") or {} if again else {}, "claude": _claude(), "cut": cut,
+                "windows": dict(list(windows.items())[-5:]), "rung": {}, "nudged": 0}
     try:
         _change(how)  # looked at and written in one: of two that begin at once, one hears of the other
     except OSError as e:

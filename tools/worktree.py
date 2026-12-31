@@ -101,7 +101,7 @@ JUDGES = ("qa", "reviewer", "human")  # whose yes counts
 ONE_TICKET = ("builder", "qa", "reviewer")  # an agent in such a role keeps one ticket for as long as it lives
 TWICE = ("C7", "C8", "C9")  # what a landing leaves out when it has passed on the same files at the yes
 READ_BY_THEM = ("tools", "catalog", "studio.json")  # of the studio's own files
-CHECKS_WAIT = 300  # seconds for another command that runs the checks of the same ticket
+CHECKS_WAIT = 120  # seconds for another command that runs the checks of the same ticket. Its own checks need the rest of an agent's ten minutes
 REMOVE_WAIT = 60  # and so many when the copy is to be taken away
 ROUNDS = 3  # how often a landing begins again because the main branch has moved
 BESIDE = (".uid", ".import")  # what Godot writes beside a script and beside a picture, whoever made that
@@ -2105,7 +2105,8 @@ def _saving(place, tid):
 def checks_of(place, tid, otherwise, wait=None):
     """Only one command at a time runs the checks of this ticket, for they lie in its copy, and a landing or `remove` takes that away."""
     return one_at_a_time(place, "studio-checks-" + copy_for(place, tid).folder.name, wait or CHECKS_WAIT,
-                         "%s: another command is checking this ticket. Run this again when it has ended." % otherwise)
+                         "%s: another command is checking this ticket at this moment. That takes some minutes, so wait two and then run "
+                         "this again." % otherwise)
 
 
 def _to_say_yes_to(place, tid, otherwise):
