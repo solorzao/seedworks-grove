@@ -239,6 +239,7 @@ def changed(question):
 # ---------------------------------------------------------------- the person's own pages
 
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
+_BELOW = re.compile(r"(?:\s*<!--(?:(?!-->).)*-->)+\s*\Z", re.S)  # comments of the page below the words
 _HEADING = re.compile(r"(?:^|(?<=\r))\ufeff? {0,3}(#{1,6})(?:[ \t]+([^\r\n]*?))?[ \t]*(?=[\r\n]|\Z)", re.M)
 _FRAME = r"(?=#|(?:-+|=+)\s*\Z)"  # how a line begins that makes a heading, of itself or of the line above it
 
@@ -264,8 +265,8 @@ def _under(text, heading):
 
 
 def _stands(part):
-    """What the person has written under a heading, "" while there is only what the template says about it."""
-    return re.sub(r"\A(?:<!--.*?-->\s*)+", "", re.sub(r"\r\n?", "\n", part).strip(), flags=re.S)
+    """What the person has written under a heading, "" while there is only what the template says about it. No comment above or below it is theirs."""
+    return _BELOW.sub("", re.sub(r"\A(?:<!--.*?-->\s*)+", "", re.sub(r"\r\n?", "\n", part).strip(), flags=re.S))
 
 
 def _as_said(stands):
@@ -287,7 +288,8 @@ def _put(text, heading, words):
     """The page with the words under the heading, and every other sign as it was."""
     begins, ends = _under(text, heading)
     part, eol = text[begins:ends], "\r\n" if "\r\n" in text else "\n"
-    old, new = part.strip(), _as_written(words, part).replace("\n", eol)
+    new = _as_written(words, part).replace("\n", eol)
+    old = (not _BELOW.search(new) and _BELOW.sub("", part).strip()) or part.strip()  # a comment below their words stays there
     if old:
         at = part.index(old)
         part = part[:at] + new + part[at + len(old):]
