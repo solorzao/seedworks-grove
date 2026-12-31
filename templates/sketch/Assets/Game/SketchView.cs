@@ -35,7 +35,8 @@ namespace Game.Runtime
 {
     public sealed partial class SketchView : Stage
     {
-        private static readonly float[] Pick = Waves.Chime(784f), Win = Waves.Tune(0.13f, 523f, 659f, 784f, 1047f), Lose = Waves.Tune(0.2f, 440f, 392f, 330f), Go = Waves.Tone(330f, 520f), Wind = Waves.Rush();
+        private static readonly float[] Pick = Waves.Chime(784f), Go = Waves.Tone(330f, 520f), Wind = Waves.Rush();
+        private static readonly float[] Win = Waves.Tune(0.13f, 523f, 659f, 784f, 1047f), Lose = Waves.Tune(0.2f, 440f, 392f, 330f);
         private static readonly Color Gold = new Color("ffd45c");
 
         private Sketch _game;
@@ -85,7 +86,8 @@ namespace Game.Runtime
             Art.Draw("hills", Vector2.Zero);
             for (int i = 0; i < 26; i++) // fireflies: any place that comes from i is the same in every round
             {
-                Vector2 at = new Vector2(Mathf.PosMod(i * 137.5f, 960f) + 16f * Mathf.Sin(Time * 0.5f + i), 90f + Mathf.PosMod(i * 83.3f, 420f) + 12f * Mathf.Sin(Time * 0.8f + i * 2f));
+                Vector2 home = new Vector2(Mathf.PosMod(i * 137.5f, 960f), 90f + Mathf.PosMod(i * 83.3f, 420f));
+                Vector2 at = home + new Vector2(16f * Mathf.Sin(Time * 0.5f + i), 12f * Mathf.Sin(Time * 0.8f + i * 2f));
                 Dots.Dot(at, 1.6f + i % 3 * 0.6f, new Color(1f, 0.95f, 0.75f, 0.35f + 0.3f * Mathf.Sin(Time * 2f + i * 1.7f)));
             }
 
@@ -112,9 +114,13 @@ namespace Game.Runtime
             Words.Number("Time", Words.Clock(g.Left), 926f, 44f, 1f, color: g.Left < 180 ? Gold : null);
             Words.Line("Arrow keys: run. Fetch all three stars before the time is up!", show: _keys);
             if (g.Phase == Phase.Over)
-                Words.End(g.Won ? "All three stars!" : "The time is up", Ease.Count(g.Points, g.PhaseTicks).ToString(), "points", g.Points == g.Best && g.Rounds > 1 ? "Your best so far!" : "Best " + g.Best, "Space: once more", g.PhaseTicks);
+                Words.End(g.Won ? "All three stars!" : "The time is up", Ease.Count(g.Points, g.PhaseTicks).ToString(), "points",
+                    g.Points == g.Best && g.Rounds > 1 ? "Your best so far!" : "Best " + g.Best, "Space: once more", g.PhaseTicks);
         }
 
-        private Vector2 Star(int i) { return new Vector2(_game.ThingX[i], _game.ThingY[i]) / Sketch.U + new Vector2(0f, 5f * Mathf.Sin(Time * 2f + i * 2f)); }
+        private Vector2 Star(int i)
+        {
+            return new Vector2(_game.ThingX[i], _game.ThingY[i]) / Sketch.U + new Vector2(0f, 5f * Mathf.Sin(Time * 2f + i * 2f));
+        }
     }
 }

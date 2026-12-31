@@ -51,7 +51,8 @@ namespace Game.Runtime
             Rect2 all = Art.Window;
             Color end = below ?? above;
             Art.Place(Vector2.Zero);
-            DrawPolygon(new[] { all.Position, new Vector2(all.End.X, all.Position.Y), all.End, new Vector2(all.Position.X, all.End.Y) }, new[] { above, above, end, end });
+            DrawPolygon(new[] { all.Position, new Vector2(all.End.X, all.Position.Y), all.End, new Vector2(all.Position.X, all.End.Y) },
+                new[] { above, above, end, end });
         }
 
         /// <summary>First in Write, for a picture that ends at its edges: what a window of another shape shows beside it gets this colour.</summary>

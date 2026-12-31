@@ -8,7 +8,6 @@ using System.Collections.Generic;
 namespace Game.Sim
 {
     public enum Phase { Waiting, Playing, Over }
-
     public sealed class Sketch : ISimulation
     {
         public const int U = 1000, RoundTicks = 9 * 60, Things = 3; // HERE: the numbers of the game
@@ -71,7 +70,8 @@ namespace Game.Sim
         public string Validate() { return null; }
         public void Write(StateWriter w)
         {
-            w.Int("phase", (int)Phase); w.Int("phase_ticks", PhaseTicks); w.Int("played", Played); w.Int("points", Points); w.Int("best", Best); w.Int("rounds", Rounds);
+            w.Int("phase", (int)Phase); w.Int("phase_ticks", PhaseTicks); w.Int("played", Played);
+            w.Int("points", Points); w.Int("best", Best); w.Int("rounds", Rounds);
             w.Int("x", X); w.Int("y", Y); w.Int("vx", Vx); w.Int("vy", Vy); w.Int("found", Found);
             for (int i = 0; i < Things; i++) { w.Int("thing_x" + i, ThingX[i]); w.Int("thing_y" + i, ThingY[i]); w.Bool("taken" + i, Taken[i]); }
         }

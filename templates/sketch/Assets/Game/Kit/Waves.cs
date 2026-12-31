@@ -21,7 +21,10 @@ namespace Game.Runtime
         public static float[] Chime(float hz = 880f, float seconds = 0.9f) { return Once(seconds, t => Bell(t, hz, 4.5f / seconds)); }
 
         /// <summary>Wood or a step, when it is low a thump: something touches something.</summary>
-        public static float[] Knock(float hz = 220f, float seconds = 0.16f) { return Once(seconds, t => (Sin(hz * t) + 0.4f * Sin(hz * 2.7f * t)) * MathF.Exp(-7f * t / seconds)); }
+        public static float[] Knock(float hz = 220f, float seconds = 0.16f)
+        {
+            return Once(seconds, t => (Sin(hz * t) + 0.4f * Sin(hz * 2.7f * t)) * MathF.Exp(-7f * t / seconds));
+        }
 
         /// <summary>Noise that dies away. low 0.02 is thunder, 0.2 a splash or a crash, 0.8 a hiss.</summary>
         public static float[] Noise(float seconds = 0.4f, float low = 0.2f)
@@ -34,7 +37,12 @@ namespace Game.Runtime
         /// <summary>Some notes one after the other: rising for a win, falling for an end. Waves.Tune(0.14f, 523, 659, 784, 1047).</summary>
         public static float[] Tune(float each, params float[] hz)
         {
-            return Once(each * hz.Length + 0.7f, t => { float sum = 0f; for (int i = 0; i < hz.Length; i++) sum += Bell(t - i * each, hz[i], 5f); return sum; });
+            return Once(each * hz.Length + 0.7f, t =>
+            {
+                float sum = 0f;
+                for (int i = 0; i < hz.Length; i++) sum += Bell(t - i * each, hz[i], 5f);
+                return sum;
+            });
         }
 
         /// <summary>For Sounds.Loop: wind (120 to 700), water (200 to 1800), rain (900 to 6000), something rolling (60 to 400).</summary>
@@ -43,7 +51,11 @@ namespace Game.Runtime
             Random chance = new Random(2);
             const int Tones = 48;
             float[] hz = new float[Tones], begins = new float[Tones];
-            for (int i = 0; i < Tones; i++) { hz[i] = Whole(low + (high - low) * MathF.Pow((float)chance.NextDouble(), 1.5f), seconds); begins[i] = (float)chance.NextDouble(); }
+            for (int i = 0; i < Tones; i++)
+            {
+                hz[i] = Whole(low + (high - low) * MathF.Pow((float)chance.NextDouble(), 1.5f), seconds);
+                begins[i] = (float)chance.NextDouble();
+            }
             return Made(seconds, t => { float sum = 0f; for (int i = 0; i < Tones; i++) sum += Sin(hz[i] * t + begins[i]); return sum; });
         }
 
@@ -72,10 +84,12 @@ namespace Game.Runtime
         private static float Bell(float t, float hz, float fades)
         {
             if (t < 0f) return 0f;
-            return MathF.Min(1f, t * 300f) * (Sin(hz * t) * MathF.Exp(-fades * t) + 0.35f * Sin(hz * 2.76f * t) * MathF.Exp(-2.2f * fades * t) + 0.15f * Sin(hz * 5.4f * t) * MathF.Exp(-4f * fades * t));
+            float body = Sin(hz * t) * MathF.Exp(-fades * t), glint = 0.35f * Sin(hz * 2.76f * t) * MathF.Exp(-2.2f * fades * t);
+            return MathF.Min(1f, t * 300f) * (body + glint + 0.15f * Sin(hz * 5.4f * t) * MathF.Exp(-4f * fades * t));
         }
 
-        private static float Whole(float hz, float seconds) { return MathF.Max(1f, MathF.Round(hz * seconds)) / seconds; } // so many whole waves fit into a loop
+        /// <summary>The nearest pitch of which whole waves fit into a loop.</summary>
+        private static float Whole(float hz, float seconds) { return MathF.Max(1f, MathF.Round(hz * seconds)) / seconds; }
         private static float Sin(float turns) { return MathF.Sin(MathF.Tau * (turns - MathF.Floor(turns))); }
     }
 }

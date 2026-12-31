@@ -51,7 +51,8 @@ namespace Game.Runtime
         {
             if (_made.TryGetValue(wave, out AudioStreamWav sound)) return sound;
             byte[] data = new byte[wave.Length * 2];
-            for (int i = 0; i < wave.Length; i++) BitConverter.TryWriteBytes(new Span<byte>(data, i * 2, 2), (short)(Mathf.Clamp(wave[i], -1f, 1f) * 32000f));
+            for (int i = 0; i < wave.Length; i++)
+                BitConverter.TryWriteBytes(new Span<byte>(data, i * 2, 2), (short)(Mathf.Clamp(wave[i], -1f, 1f) * 32000f));
             sound = new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = Waves.Rate, Data = data };
             if (loop) { sound.LoopMode = AudioStreamWav.LoopModeEnum.Forward; sound.LoopEnd = wave.Length; }
             return _made[wave] = sound;

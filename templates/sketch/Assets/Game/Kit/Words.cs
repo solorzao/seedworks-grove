@@ -7,7 +7,8 @@ namespace Game.Runtime
     public sealed class Words
     {
         /// <summary>Colours, to be taken from the chosen picture: words over the picture, their shadow, a board, words on it, the number that counts.</summary>
-        public Color Open = Colors.White, Shade = new Color("0c2238"), Board = new Color(0.07f, 0.15f, 0.27f, 0.86f), Ink = Colors.White, Gold = new Color("ffd45c");
+        public Color Open = Colors.White, Shade = new Color("0c2238"), Board = new Color(0.07f, 0.15f, 0.27f, 0.86f), Ink = Colors.White,
+            Gold = new Color("ffd45c");
 
         /// <summary>True puts a board under each Number: over a bright or restless picture.</summary>
         public bool Boards;
@@ -17,12 +18,16 @@ namespace Game.Runtime
         public int Tick;
 
         private readonly CanvasItem _on;
-        private readonly StyleBoxFlat _board = new StyleBoxFlat { AntiAliasing = true, ShadowSize = 7, ShadowOffset = new Vector2(0f, 3f), CornerDetail = 12 };
+        private readonly StyleBoxFlat _board = new StyleBoxFlat { AntiAliasing = true, ShadowSize = 7, ShadowOffset = new Vector2(0f, 3f),
+            CornerDetail = 12 };
 
         public Words(CanvasItem on) { _on = on; Screen = new Art(on); }
 
         /// <summary>Words whose line begins at x (lies 0), has its middle there (0.5) or ends there (1). The size may change in every frame.</summary>
-        public void Say(string words, float x, float y, float size = 22f, Color? color = null, float lies = 0f, bool shadow = true) { Say(Screen, words, x, y, size, color ?? Open, lies, shadow); }
+        public void Say(string words, float x, float y, float size = 22f, Color? color = null, float lies = 0f, bool shadow = true)
+        {
+            Say(Screen, words, x, y, size, color ?? Open, lies, shadow);
+        }
 
         /// <summary>A number as pictures have it: a small label, and the number large below it. pop (0 to 1) makes it jump. Gives where it ends.</summary>
         public float Number(string label, string number, float x, float y, float lies = 0f, float pop = 0f, Color? color = null)
@@ -46,7 +51,8 @@ namespace Game.Runtime
             Say(words, x, y + size * 0.35f, size, new Color(Ink, show), 0.5f, false);
         }
 
-        /// <summary>The panel at the end. ticks: since the round is over. Ease.Count lets the number count up. key: what begins the next round, "Space: once more".</summary>
+        /// <summary>The panel at the end. ticks: since the round is over. Ease.Count lets the number count up.
+        /// key: what begins the next round, "Space: once more".</summary>
         public void End(string title, string number, string under, string best, string key, int ticks, float x = 480f, float y = 262f)
         {
             float show = Mathf.Min(1f, ticks / 14f);
@@ -71,7 +77,10 @@ namespace Game.Runtime
         }
 
         /// <summary>How many units these words take.</summary>
-        public static float Wide(string words, float size) { return Art.Heavy.GetStringSize(words, HorizontalAlignment.Left, -1f, 40).X * size / 40f; }
+        public static float Wide(string words, float size)
+        {
+            return Art.Heavy.GetStringSize(words, HorizontalAlignment.Left, -1f, 40).X * size / 40f;
+        }
 
         /// <summary>Ticks as minutes and seconds: 1:05.</summary>
         public static string Clock(int ticks) { int s = (Mathf.Max(0, ticks) + 59) / 60; return s / 60 + ":" + (s % 60).ToString("00"); }
@@ -87,7 +96,8 @@ namespace Game.Runtime
             {
                 Vector2 low = at + new Vector2(0f, made * 0.07f);
                 for (int soft = 3; soft > 0; soft--)
-                    _on.DrawStringOutline(Art.Heavy, low, words, HorizontalAlignment.Left, -1f, made, made * soft / 9, new Color(Shade, 0.13f * color.A), oversampling: sharp);
+                    _on.DrawStringOutline(Art.Heavy, low, words, HorizontalAlignment.Left, -1f, made, made * soft / 9,
+                        new Color(Shade, 0.13f * color.A), oversampling: sharp);
                 _on.DrawString(Art.Heavy, low, words, HorizontalAlignment.Left, -1f, made, new Color(Shade, 0.4f * color.A), oversampling: sharp);
             }
             _on.DrawString(Art.Heavy, at, words, HorizontalAlignment.Left, -1f, made, color, oversampling: sharp);

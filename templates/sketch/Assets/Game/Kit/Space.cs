@@ -34,7 +34,8 @@ void fragment() {
         {
             BackgroundMode = Environment.BGMode.Canvas, BackgroundCanvasMaxLayer = Behind,
             AmbientLightSource = Environment.AmbientSource.Color, AmbientLightColor = new Color("e2ecff"), AmbientLightEnergy = 0.55f,
-            FogEnabled = true, FogMode = Environment.FogModeEnum.Depth, FogLightColor = new Color("dcebef"), FogDepthBegin = 25f, FogDepthEnd = 110f, FogDensity = 0.75f, FogSkyAffect = 0f,
+            FogEnabled = true, FogMode = Environment.FogModeEnum.Depth, FogLightColor = new Color("dcebef"), FogDepthBegin = 25f, FogDepthEnd = 110f,
+            FogDensity = 0.75f, FogSkyAffect = 0f,
         };
 
         private readonly Backdrop _backdrop = new Backdrop();
@@ -55,7 +56,8 @@ void fragment() {
             AddChild(Camera);
         }
 
-        /// <summary>The sky: pictures of Assets/Art as large as the draft, the farthest first, such as Sky("sky", "clouds"). The nearer ones move more with the camera.</summary>
+        /// <summary>The sky: pictures of Assets/Art as large as the draft, the farthest first, such as Sky("sky", "clouds").
+        /// The nearer ones move more with the camera.</summary>
         public void Sky(params string[] pictures) { _backdrop.Pictures = pictures; }
 
         /// <summary>In Live: the camera glides, so that it sees this place from there. lean (-1 to 1) tilts it a little with the keys.</summary>
@@ -106,24 +108,42 @@ void fragment() {
         public static void Roll(Node3D ball, Vector3 moved, float radius)
         {
             moved.Y = 0f;
-            if (moved.Length() > 0.00001f) ball.Basis = (new Basis(new Vector3(moved.Z, 0f, -moved.X).Normalized(), moved.Length() / radius) * ball.Basis).Orthonormalized();
+            if (moved.Length() < 0.00001f) return;
+            Basis turn = new Basis(new Vector3(moved.Z, 0f, -moved.X).Normalized(), moved.Length() / radius);
+            ball.Basis = (turn * ball.Basis).Orthonormalized();
         }
 
         /// <summary>For things that move together: what is put under it moves with it.</summary>
-        public Node3D Group(Vector3 at, Node3D under = null) { Node3D made = new Node3D { Position = at }; (under ?? this).AddChild(made); return made; }
+        public Node3D Group(Vector3 at, Node3D under = null)
+        {
+            Node3D made = new Node3D { Position = at };
+            (under ?? this).AddChild(made);
+            return made;
+        }
 
-        public MeshInstance3D Ball(float radius, Color color, Vector3 at, Node3D under = null) { return Put(new SphereMesh { Radius = radius, Height = 2f * radius, RadialSegments = 40, Rings = 20 }, Soft(color), at, under); }
+        public MeshInstance3D Ball(float radius, Color color, Vector3 at, Node3D under = null)
+        {
+            return Put(new SphereMesh { Radius = radius, Height = 2f * radius, RadialSegments = 40, Rings = 20 }, Soft(color), at, under);
+        }
 
-        public MeshInstance3D Box(Vector3 size, Color color, Vector3 at, Node3D under = null) { return Put(new BoxMesh { Size = size }, Soft(color), at, under); }
+        public MeshInstance3D Box(Vector3 size, Color color, Vector3 at, Node3D under = null)
+        {
+            return Put(new BoxMesh { Size = size }, Soft(color), at, under);
+        }
 
         /// <summary>A post, a disc, a cone: its middle is at this place.</summary>
-        public MeshInstance3D Drum(float top, float bottom, float high, Color color, Vector3 at, Node3D under = null) { return Put(new CylinderMesh { TopRadius = top, BottomRadius = bottom, Height = high, RadialSegments = 48, Rings = 1 }, Soft(color), at, under); }
+        public MeshInstance3D Drum(float top, float bottom, float high, Color color, Vector3 at, Node3D under = null)
+        {
+            CylinderMesh drum = new CylinderMesh { TopRadius = top, BottomRadius = bottom, Height = high, RadialSegments = 48, Rings = 1 };
+            return Put(drum, Soft(color), at, under);
+        }
 
         /// <summary>A picture of Assets/Art that always looks at the camera, so many units wide: a cloud, a sign.</summary>
         public Sprite3D Card(string picture, float wide, Vector3 at, Node3D under = null)
         {
             Texture2D texture = Picture(picture, 512);
-            Sprite3D made = new Sprite3D { Texture = texture, PixelSize = wide / texture.GetWidth(), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Shaded = false, Position = at };
+            Sprite3D made = new Sprite3D { Texture = texture, PixelSize = wide / texture.GetWidth(),
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Shaded = false, Position = at };
             (under ?? this).AddChild(made);
             return made;
         }
@@ -131,7 +151,8 @@ void fragment() {
         /// <summary>A picture of Assets/Art as a texture so many pixels wide.</summary>
         public static Texture2D Picture(string name, int wide)
         {
-            using Stream file = typeof(Space).Assembly.GetManifestResourceStream("Art/" + name) ?? throw new FileNotFoundException("there is no Assets/Art/" + name + ".svg in the program");
+            using Stream file = typeof(Space).Assembly.GetManifestResourceStream("Art/" + name)
+                ?? throw new FileNotFoundException("there is no Assets/Art/" + name + ".svg in the program");
             using StreamReader reader = new StreamReader(file);
             string svg = reader.ReadToEnd();
             using Image image = new Image();
