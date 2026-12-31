@@ -151,6 +151,27 @@ class AgentTests(Base):
         self.assertEqual([write(self.copy / "tests" / "a.json", kind) for kind in ("my-helper", "qa", "human")], [0, 0, 0])
         self.assertEqual(write(self.copy / "project.godot", "my-helper"), "C24")
 
+    def test_in_a_run_nobody_writes_the_persons_pages_by_hand(self):
+        """Their words come from their answer on the dashboard, also when the conversation itself would write them down (C3)."""
+        import running
+        concept = self.real / "docs" / "concept.md"
+        payload = {"tool_name": "Edit", "tool_input": {"file_path": str(concept)}, "cwd": str(self.root), "session_id": "s-1"}
+        for run, code in (({}, 0), ({"session": "s-1", "state": "working", "here": False}, 2), ({"session": "s-1", "state": "resting"}, 2),
+                          ({"session": "s-1", "state": "working", "here": True}, 0), ({"session": "s-1", "state": "ended"}, 0),
+                          ({"session": "s-2", "state": "working"}, 0)):
+            running.run_file().write_text(json.dumps(run), encoding="utf-8")
+            with self.subTest(run=run):
+                r = self.hook("protect_tests.py", payload)
+                self.assertEqual((r.returncode, "`python tools/question.py write <Q-id>`" in r.stderr), (code, code == 2))
+        running.run_file().write_text(json.dumps({"session": "s-1", "state": "working"}), encoding="utf-8")
+        for path, said in ((self.copy / "docs" / "design.md", "C3"), (self.real / "docs" / "direction.md", "C3"),
+                           (self.real / "docs" / "kill-criteria.md", "C3"), (self.real / "docs" / "spec.md", 0), (self.real / "concept.md", 0),
+                           (self.root / "templates" / "docs" / "concept.md", 0), (self.root / ".studio" / "run.json", "C16"),
+                           (self.root / ".studio" / "paused", "C16")):
+            with self.subTest(path=path):
+                r = self.hook("protect_tests.py", dict(payload, tool_input={"file_path": str(path)}))
+                self.assertEqual(r.stderr.split("]")[0].split("[")[-1] if r.returncode else 0, said)
+
     def test_the_message_says_where_the_builder_writes(self):
         payload = {"tool_name": "Write", "tool_input": {"file_path": str(self.real / "a.cs")}, "agent_type": "builder", "agent_id": "a1"}
         r = self.hook("protect_tests.py", payload)

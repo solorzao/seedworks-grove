@@ -10,8 +10,8 @@ Principles: P3 (enforce, don't ask).
            studio's hooks would run in it
 - tickets  (the game's folder or "", the ticket) for each tools/ticket.py and tools/worktree.py that it starts for one
 - gits     what it asks of git (Git)
-- calls    requests to the dashboard's /api/gate and /api/request; in PowerShell every text that names one of them and a word
-           that sends (SENDS)
+- calls    requests to the dashboard's addresses for what the person decides (API); in PowerShell every text that names one of
+           them and a word that sends (SENDS)
 - trouble  why the command, or a part of it, could not be read; empty when all of it was
 
 What decides where a path leads is followed: cd (into a folder that is not there: both what follows when it fails and what
@@ -1621,7 +1621,7 @@ def some_of(values, given, counted):
 
 # ---------------------------------------------------------------- programs
 
-API = re.compile(r"/api/(gate|request)(?![\w-])")  # the dashboard's own addresses for what the person decides
+API = re.compile(r"/api/(gate|request|answer|wish|experiment|run|play)(?![\w-])")  # the dashboard's addresses for what the person decides
 FILES = 20000  # how many files a command's looks into folders may pass before they give up
 _SIGNS = r"\[(?:\^\]|\]|(?!\^\])[^\]\n])[^\]\n]*\]"  # [a-z], []a] and [^]a]: there is one way to read it, so that no text makes this take long
 SWAP = re.compile(r"\s*s([^\w\s\\])((?:" + _SIGNS + r"|\[(?!" + _SIGNS[2:] + r")|(?!\1)[^\\\n\[]|\\.)*)\1((?:(?!\1)[^\\\n]|\\.)*)\1([gI]*)[ \t]*"
@@ -4014,6 +4014,10 @@ class Power:
         return found or [top.rstrip("/") + "/" + (DEEP + "/" if tree else "") + wanted.replace("*", STAR)]
 
 
+# What a commit says, as far as nothing in it runs.
+NOTE = re.compile(r"""(?is)(\bgit(?:\.exe)?\s[^;|&\n]{0,200}?\s-[a-z]*m\s*)(?:@'\r?\n.{0,2000}?\n'@|'[^']*'|"[^"$`]*")""")
+
+
 class Windows(Inline):
     """The shells of Windows."""
 
@@ -4022,7 +4026,8 @@ class Windows(Inline):
         if text.strip() in (ANY, SOME):
             self.trouble.append("what %s runs is not known before it runs" % (inside or "it"))
             return worlds
-        if API.search(text) and SENDS.search(text):  # with the address in a table, made by -f, or given to a class of .NET, nobody follows it
+        # With the address in a table, made by -f, or given to a class of .NET, nobody follows it.
+        if API.search(text) and SENDS.search(NOTE.sub(r"\1", text)):
             self.api(text)
         before, self.inside, power, self.power = self.inside, inside or self.inside, self.power, True
         self.depth += 1
