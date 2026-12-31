@@ -317,8 +317,8 @@ for the pick of an experiment.
 | `backlog` | written down | the tech lead: `python tools/ticket.py move --project-dir <game> T-0001 ready`, refused while Acceptance criteria or Out of scope is empty (C1) |
 | `ready` | may be built | `python tools/worktree.py create --project-dir <game> T-0001` makes its copy (C12) |
 | `building` | in the copy QA writes tests that fail, then the builder makes them pass | both save with `python tools/worktree.py save --project-dir <game> T-0001 -m "..."` |
-| `review` | a reviewer who knows nothing of it yet reads the change | back to `building`, or on to QA |
-| `qa` | QA runs every check and holds the change against the ticket | back to `building`, or yes: `python tools/worktree.py verify --project-dir <game> T-0001` |
+| `review` | handed over by the builder. A reviewer who knows nothing of it yet reads the change, and QA begins at the same time | QA moves it to `qa` |
+| `qa` | QA holds the change against the ticket, while the reviewer still reads | back to `building` when one of them says no, or yes: `python tools/worktree.py verify --project-dir <game> T-0001` runs every check and writes it down |
 | `done` | in the game | `python tools/worktree.py land --project-dir <game> T-0001` leads here |
 | `blocked` | cannot go on, and the person hears why | back to where it was, or left as it is. Only the person gives it up: `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up` writes `given_up: yes` into it. It is no open work then, until somebody moves it on |
 

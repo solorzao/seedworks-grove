@@ -81,7 +81,9 @@ for _name, _text in TEXTS.items():
 # ------------------------------------------------------------ what is not the studio's own
 ELSEWHERE = {
     "sed -i", "cat >", "cd <copy>", "true",  # the shell
-    "git diff <branch>...ticket/<slug>-T-####", "git log <branch>..ticket/<slug>-T-####", "git branch --show-current", "-C", '-C "<game>"', "cd",
+    "git diff <branch>...ticket/<slug>-T-####", "git log <branch>..ticket/<slug>-T-####", "git show ticket/<slug>-T-####:<game>/tickets/T-####.md",  # WayTests runs them
+    "git branch --show-current", "-C", '-C "<game>"', "cd",
+    'git grep -hE "<slug>.*T-0001.*(saved|verdict|says yes)" -- log/events.jsonl',  # test_the_log_says_which_reviews_and_yeses_there_are runs it
     'git log -1 --grep "^<slug>: T-0001 is blocked"',  # test_a_blocked_ticket_goes_on_in_its_copy_or_is_given_up runs it
     'git clone -q . "<temp>/studio"', "git status --short", "git init", "git add", "git commit", 'git -C "<game>"',
     "git remote -v", "https://github.com/solorzao/seedworks-grove",  # test_a_place_of_ones_own does what README.md says about them
@@ -344,9 +346,10 @@ class WayTests(Words):
         ("builder", SAVE),
         ("builder", "python tools/ticket.py move --project-dir <game> T-#### review"),
         ("/build", "git branch --show-current"),
+        ("qa", "python tools/ticket.py move --project-dir <game> T-#### qa"),  # the reviewer reads at the same time
         ("reviewer", "git log <branch>..ticket/<slug>-T-####"),
         ("reviewer", "git diff <branch>...ticket/<slug>-T-####"),
-        ("qa", "python tools/ticket.py move --project-dir <game> T-#### qa"),
+        ("reviewer", "git show ticket/<slug>-T-####:<game>/tickets/T-####.md"),
         ("qa", "python tools/worktree.py verify --project-dir <game> T-####"),
         ("/build", "python tools/worktree.py land --project-dir <game> T-0001"),
     )
@@ -426,13 +429,28 @@ class WayTests(Words):
                     ticket_in_the_copy.write(b"RESULT: PASS\n")
             said = self.went(text, line)
             if line.startswith("git "):
-                self.assertIn({"branch": "main", "log": "T-0001: tests that fail", "diff": "Assets/Sim/new.txt"}[line.split()[1]], said, line)
+                self.assertIn({"branch": "main", "log": "T-0001: tests that fail", "diff": "Assets/Sim/new.txt", "show": "RESULT: PASS"}[line.split()[1]], said, line)
         self.assertFalse(self.copy.exists(), "/build says that the landing removes the copy")
         self.assertEqual(self.git("status", "--short"), "", "/build says that the landing commits the ticket and the log")
         landed = (self.pong / "tickets" / "T-0001.md").read_text(encoding="utf-8")
         for piece in ("\nstage: done\n", "RESULT: PASS", "Only the paddle of the player"):
             self.assertIn(piece, landed)
         self.assertTrue((self.pong / "tests" / "new.txt").is_file() and (self.pong / "Assets" / "Sim" / "new.txt").is_file())
+
+    def test_the_log_says_which_reviews_and_yeses_there_are(self):
+        """A conversation that was compacted knows nothing, and no tool refuses a ticket without a review (C6): so /build has a line that shows it."""
+        line = 'git grep -hE "<slug>.*T-0001.*(saved|verdict|says yes)" -- log/events.jsonl'
+        verdict = next(span for span in SPANS if "review verdict" in span)
+        self.begin()
+        self.put(self.copy / "Assets" / "Sim" / "new.txt", "code\n")
+        self.went("builder", self.SAVE, "python tools/ticket.py move --project-dir <game> T-#### review")
+        seen = lambda: [(e["actor"], e["type"]) for e in map(json.loads, self.went("/build", line).splitlines())]  # noqa: E731
+        saved = [("qa", "ticket.saved"), ("builder", "ticket.saved")]
+        self.assertEqual(seen(), saved)
+        self.went("qa", "python tools/ticket.py move --project-dir <game> T-#### qa", "python tools/worktree.py verify --project-dir <game> T-####")
+        self.assertEqual(seen(), saved + [("qa", "ticket.verified")], "so the review is missing, and nothing lands")
+        self.went("reviewer", verdict)
+        self.assertEqual(seen(), saved + [("qa", "ticket.verified"), ("reviewer", "note")])
 
     def test_a_blocked_ticket_goes_on_in_its_copy_or_is_given_up(self):
         """A builder thinks that a test is wrong. What it has is saved, others work in the copy, and a fresh one goes on there."""
@@ -688,6 +706,17 @@ class NameTests(Words):
         for name in sorted(p.name for p in (REPO / ".claude" / "agents").glob("*.md")):
             with self.subTest(name):
                 self.assertRegex(read(".claude/agents/" + name), r"last when you send several calls at once: Claude Code refuses now and then what [^.]*comes behind it")
+
+    def test_the_reviewer_reads_while_qa_judges(self):
+        """One after the other they cost a minute and a half in every ticket. Both work in one copy, so the reviewer builds nothing there."""
+        steps = re.findall(r"(?m)^(\d)\. .*$", TEXTS["/build"].split("\n## The steps\n")[1].split("\n## ")[0])
+        self.assertEqual(steps, [str(n + 1) for n in range(len(steps))])
+        self.assertLessEqual(set(re.findall(r"\bsteps? (\d)", TEXTS["/build"])), set(steps))
+        both = next(line for line in TEXTS["/build"].splitlines() if line.startswith("5. "))
+        self.assertIn("start the `reviewer` agent and the `qa` agent (\"After the builder\" in its file) in one message", both)
+        self.assertIn("land only when both have said yes", TEXTS["/build"])
+        self.assertNotIn("checks.py", TEXTS["reviewer"])
+        self.assertIn("Judge only what is committed", TEXTS["reviewer"])
 
     def test_qa_tries_its_tests_in_a_copy_that_has_them(self):
         """They are in the ticket's copy. The game's own folder gets them only when the ticket lands."""
