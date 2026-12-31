@@ -31,7 +31,7 @@ class Program(Base):
         for name, text in {"game.json": '{"slug": "demo", "title": "Frog: the \\"Hop\\"?", "godot_version": "4.8.0"}', "game-map.json": "{}", "README.md": "",
                            "Game.csproj": "<Project/>", "project.godot": 'config/name="Frog"\n', "Assets/Game/Boot.cs": "", "Assets/Tests/BootTest.cs": "",
                            "Assets/Editor/add.gd": "", "Assets/levels.txt": "", "tests/.gdignore": "", "tests/tape.json": "", "docs/.gdignore": "",
-                           "docs/design.md": "", "SimTests/.gdignore": "", "SimTests/Tests.cs": "", "tickets/.gdignore": ""}.items():
+                           "docs/design.md": "", "SimTests/.gdignore": "", "SimTests/Tests.cs": "", "tickets/.gdignore": "", "Game.slnx": "", "Frog.sln": ""}.items():
             (self.game / name).parent.mkdir(parents=True, exist_ok=True)
             (self.game / name).write_text(text, encoding="utf-8")
         self.parts = self.tmp / "parts"

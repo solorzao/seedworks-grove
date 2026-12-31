@@ -84,7 +84,8 @@ def _strip(made):
     """Take out of a copy what does not belong into the program."""
     for folder in [path.parent for path in made.rglob(".gdignore")] + [made / "Assets" / "Tests", made / "Assets" / "Editor"]:
         shutil.rmtree(folder, ignore_errors=True)
-    for path in [*made.glob("*.json"), *made.glob("*.md")]:  # game.json and the map: the game reads what lies in Assets/
+    # game.json and the map: the game reads what lies in Assets/. And what an editor has left there: beside SOLUTION Godot takes no second one
+    for path in [path for ending in ("json", "md", "sln", "slnx") for path in made.glob("*." + ending)]:
         path.unlink()
 
 
