@@ -33,7 +33,8 @@ person, and "an agent" is every other role. An agent that is none of the studio'
 - C3: for every agent, deny writes to the person's own pages in a game's docs/: concept.md, design.md,
   direction.md and kill-criteria.md. The conversation with the person writes there what they say. While
   it runs the studio by itself (tools/running.py) nobody is there who says anything, and it is denied
-  too: `tools/question.py write` puts there what the person has answered on the dashboard.
+  too: `tools/question.py write` puts there what the person has answered on the dashboard. So are then
+  a game's game-map.json (C28) and tuning.json (C27): the tools ask for the person's answer or their pick.
 - C3: for every agent that is one of the studio's roles, deny writes to the studio's own hooks/,
   tools/, tests/, catalog/, templates/ and dashboard/ folders, to any .claude/ folder, and to the
   CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json in the studio's folder: no agent edits its guards,
@@ -471,12 +472,11 @@ def game_roots(p, ask_helper):
 
 
 def alone(session):
-    """True if this conversation runs the studio by itself, and the person has not just written into it (tools/running.py `alone`,
-    which knows the conversation of a program; a hook is told its own). Never raises: when nobody can say, the person is there."""
+    """True if this conversation runs the studio by itself, or did, and the person has not written into it since (tools/running.py
+    `alone`). Never raises: when that file is broken, the person is there."""
     try:
         import running
-        run = running.read()
-        return bool(session) and running.mine(run, session) and not run.get("here")
+        return running.alone(session)
     except (Exception, SystemExit):
         return False
 
@@ -536,14 +536,19 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
         return ("C16", "C16 event log (P5, P3): nobody edits the event log or anything under .studio/ (%s). It holds what "
                 "was decided and what was seen, and the factory's tools write it (tools/studio_events.py emit)." % p.name)
 
-    page = name in PERSONS_PAGES and any(parts[depth:-1] == list(SPEC_DIRS) for depth in games) and not any(
-        parts[depth] in PATTERN_DIRS for depth in guarded)
-    if role == "human" and not (page and alone(session)):
+    page = name in PERSONS_PAGES and any(parts[depth:-1] == list(SPEC_DIRS) for depth in games)
+    theirs = games and (page or name in (MAP_FILE, TUNING_FILE)) and not any(parts[depth] in PATTERN_DIRS for depth in guarded)
+    if role == "human" and not (theirs and alone(session)):
         return None
     scratch = not studios and not copies and not lost and is_scratch(p, games)
     if scratch and games:  # a copy of the game that is thrown away: nothing in it is a test or a decision
         return None
 
+    if role == "human" and not page:
+        return ("C28" if name == MAP_FILE else "C27", "%s (P6, P3): nobody writes %s by hand while the studio works by itself. It holds what the "
+                "person decided, and %s." % (("C28 map contract", p.name, "only their answer on the dashboard changes it: `python "
+                                              "tools/game_map.py ... --answer <Q-id>`") if name == MAP_FILE else (
+                    "C27 experiment contract", p.name, "only their pick changes it: `python tools/experiment.py apply`")))
     if role == "human":
         return ("C3", "C3 spec change control (P1, P6): nobody writes docs/%s by hand while the studio works by itself. This page holds the "
                 "person's own words, and they come from their answer on the dashboard: ask there (`python tools/question.py ask`, with a "

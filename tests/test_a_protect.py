@@ -156,17 +156,21 @@ class AgentTests(Base):
         import running
         concept = self.real / "docs" / "concept.md"
         payload = {"tool_name": "Edit", "tool_input": {"file_path": str(concept)}, "cwd": str(self.root), "session_id": "s-1"}
-        for run, code in (({}, 0), ({"session": "s-1", "state": "working", "here": False}, 2), ({"session": "s-1", "state": "resting"}, 2),
-                          ({"session": "s-1", "state": "working", "here": True}, 0), ({"session": "s-1", "state": "ended"}, 0),
-                          ({"session": "s-2", "state": "working"}, 0)):
-            running.run_file().write_text(json.dumps(run), encoding="utf-8")
+        for run, code in (({"session": "s-1", "state": "working", "here": False}, 2), ({"session": "s-1", "state": "resting"}, 2),
+                          ({"session": "s-1", "state": "working", "here": True}, 0), ({"session": "s-1", "state": "ended", "here": True}, 0),
+                          ({"session": "s-1", "state": "ended"}, 2), ({"session": "s-2", "state": "working"}, 0),
+                          ({"session": "s-2", "state": "working", "before": ["s-1"]}, 2), ("cut off", 2)):  # the end of a run brings nobody back
+            running.run_file().write_text(run if isinstance(run, str) else json.dumps(run), encoding="utf-8")
             with self.subTest(run=run):
                 r = self.hook("protect_tests.py", payload)
                 self.assertEqual((r.returncode, "`python tools/question.py write <Q-id>`" in r.stderr), (code, code == 2))
         running.run_file().write_text(json.dumps({"session": "s-1", "state": "working"}), encoding="utf-8")
         for path, said in ((self.copy / "docs" / "design.md", "C3"), (self.real / "docs" / "direction.md", "C3"),
                            (self.real / "docs" / "kill-criteria.md", "C3"), (self.real / "docs" / "spec.md", 0), (self.real / "concept.md", 0),
-                           (self.root / "templates" / "docs" / "concept.md", 0), (self.root / ".studio" / "run.json", "C16"),
+                           (self.real / "game-map.json", "C28"), (self.real / "Assets" / "tuning.json", "C27"),
+                           (self.real / "requests" / "R-0001.json", 0), (self.real / "experiments" / "E-0001.json", 0),
+                           (self.root / "templates" / "docs" / "concept.md", 0), (self.root / "catalog" / "game-map.json", 0),
+                           (self.root / ".studio" / "run.json", "C16"),
                            (self.root / ".studio" / "paused", "C16")):
             with self.subTest(path=path):
                 r = self.hook("protect_tests.py", dict(payload, tool_input={"file_path": str(path)}))
