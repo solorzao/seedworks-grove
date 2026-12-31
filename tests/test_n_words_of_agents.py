@@ -106,6 +106,7 @@ MESSAGES = {
     "can't open file": ("README.md", "`can't open file`"),  # Python says it: test_a_studio_at_home_that_is_older
     "File is in a directory that is denied by your permission settings": ("tests/test_n_settings.py", "File is in a directory that is denied by your permission settings"),
     "Permission to use Bash with command ... has been denied": ("tests/test_n_settings.py", "Permission to use Bash with command ... has been denied"),
+    '{"seed": 1, "ticks": 200, "commands": [[40, 1, "hop", 1]]}': ("tools/godot_run.py", '{"seed": 1, "ticks": 200, "commands": [[40, 1, "hop", 1]]}'),
     "E-0001: applied a (T-0003)": (EXPERIMENT, ": applied "),
     "Play it:": (EXPERIMENT, "Play it:"),
     "tuning: unknown value '...'": ("templates/godot-game/Assets/Sim/Pong/PongGame.cs", "tuning: unknown value '"),
@@ -172,7 +173,7 @@ SECTIONS = {
 # Options that these texts name without their tool.
 OPTIONS = {"--godot": "checks", "--allow-skips": "checks", "--as": "factory_common", "--part": "ticket",
            "--request-ref": "ticket", "--without-godot": "worktree", "--force": "worktree", "--dest": "new_game",
-           "--answer": "wish", "--outcome": "question", "--leave-out": "question", "--waits-for": "request", "--reason": "game_map"}
+           "--answer": "wish", "--outcome": "question", "--leave-out": "question", "--waits-for": "request", "--reason": "game_map", "--tape": "godot_run", "--ticks": "godot_run"}
 # Words that come with a file of another part.
 COMES_WITH = {"stateHash": LAYER, "gitCommit": LAYER, "tick": LAYER, "play-file": "tools/experiment.py", "shortlist": "tools/experiment.py",
               "refresh-facts": "tools/request.py", "walk-the-map": ".claude/skills/walk-the-map/SKILL.md", "tailor": ".claude/skills/map/SKILL.md"}

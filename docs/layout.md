@@ -92,7 +92,8 @@ tools/
   godot_run.py               every start of Godot, and the boot test in several of them side by side (C8, C24)
   godot_setup.gd             lets Godot write a new game's own files
   godot_files.gd             lets Godot load a game's files, to find those that are broken
-  godot_picture.gd           plays the game for a while with nobody at the keys, and saves a picture of it
+  godot_picture.gd           plays the game for a while with nobody at the keys, or a recorded game, and saves a picture of it
+  godot_tape.cs              plays the recorded game there, in a copy of the game
   program.py                 makes a finished program out of a game, to give to somebody else, and starts it once (C8, C24)
   godot_program.gd           lets Godot write how that program is made, and Godot's own licences
   godot_names.py             finds code that makes Godot's names while the game runs (C8)
@@ -168,6 +169,7 @@ A tool adds these when they are needed:
 | `<game>/docs/gates/<gate>-brief.md` | the agent `producer` | what the person reads before a gate is decided (C19) |
 | `<game>/.studio/play/E-0001-a.json` | `tools/experiment.py` (`play-file`) | the numbers of one variant, for a person to play. Not in git |
 | `<game>/.studio/look.png` | `tools/godot_run.py` (`picture`), `tools/worktree.py` (`land`: the one of the ticket's copy) | the picture of the game as it is now, which the dashboard shows. Not in git |
+| `<game>/.studio/looks.png` | `tools/godot_run.py` (`picture`) | several moments of the game in one picture, for the agent who asked. Not in git |
 | `<game>/.studio/prepared/` | `tools/godot_run.py` (`picture`) | the game as it was imported and built for its last picture, for the next one of the same game. Not in git |
 | `<game>/bugs/<20261225T101500Z>/` | the game itself, on F9 | `screenshot.png`, `tape.json`, `state.json`, `log.txt`, `meta.json`. Not in git |
 | `<game>/.godot/` | Godot | its cache and the built game. Not in git |
