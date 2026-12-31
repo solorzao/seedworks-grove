@@ -34,7 +34,8 @@ save    commits everything in the copy, for whoever asks (factory_common.current
         What .gitignore names is never saved, and is named.
 update  brings the main branch into the copy. Where both changed the same lines, the places are marked in the files, and
         whoever solves them saves. land does the same by itself as long as there is nothing to solve. --put-back takes back
-        what was brought in and is not saved.
+        what was brought in and is not saved. In the two lists of tests (LISTS below) both stay, one after the other, where both
+        sides have only added something at the same place. Then there is nothing to solve there.
 verify  records the yes of qa, the reviewer or the person, for what is saved at that moment (event ticket.verified), when all
         checks pass on it, with Godot when it is here. Meanwhile other tickets go on. What is saved later has no yes, and to
         send the ticket back takes the yes back. qa says it in stage qa only. Whoever has saved a file that is no test does
@@ -110,6 +111,7 @@ STUDIO_OWN = ("hooks", "tools", "catalog", "templates", "dashboard", "tests", ".
 GAME_OWN = ("tests", "SimTests", "Assets")
 # In .claude, and never committed: what this person allowed for good, and a whole studio that Claude Code made to work in.
 NOT_KEPT = (".claude/settings.local.json", ".claude/worktrees/")
+LISTS = ("Assets/Tests/BootTest.cs", "SimTests/Tests.cs")  # things that stand side by side: what two tickets add at one place can both stay
 APPLIED = ("Assets/tuning.json", "tests/expected.json", "tests/tapes/sample.json")  # what `experiment.py apply` writes of these
 LONG_PATHS = os.name == "nt"  # there many programs open no file whose path is longer than about 260 characters
 LONGEST = 240
@@ -126,6 +128,11 @@ _MET = re.compile(r"unable to write (?:loose object )?file|insufficient permissi
 _PAUSES = (0.05, 0.1, 0.2, 0.4, 0.8, 1.6)  # seconds
 _HELD = re.compile(r"Permission denied|Access is denied|used by another process|unable to unlink", re.I)
 _MARKS = re.compile(r"^(?:<{7,8}|>{7,8}) |^(?:<{7}|>{7})$", re.M)  # what git puts around a place that both sides changed. 8: each renamed the file too
+# With what stood there before (diff3): a place where nothing did, so both sides have only added
+_ADDED = re.compile(r"^<{7} [^\n]*\n(.*?)^\|{7}[^\n]*\n={7}\r?\n(.*?)^>{7} [^\n]*\n", re.S | re.M)
+# What a list of tests calls by a name: an entry, as Test("the name", and whatever is declared
+_NAMES = re.compile(r"""^[ \t]*(?:T(?:est)?\([ \t]*("(?:[^"\\\n]|\\.)*")|"""
+                    r"""(?:(?:public|private|protected|internal|static)[ \t]+)+[^=(;{\n]*?(\w+)[ \t]*(?:[=(;{\r\n]|$))""", re.M)
 _EVIDENCE = re.compile(r"^##[ \t]+Evidence[ \t]*$.*?(?=^##[ \t]|\Z)", re.S | re.M | re.I)  # as records.section_text reads it
 _NO_TEXT = re.compile("[\0\udc80-\udcff]")  # in what `git` below gave: bytes that no UTF-8 text has
 _ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
@@ -233,9 +240,10 @@ def _ran(cmd, given, env):
     return subprocess.CompletedProcess(cmd, at_work.returncode, out, err)
 
 
-def git(folder, *words, given="", index=None, fine=(0,), hooks=False):
+def git(folder, *words, given="", index=None, fine=(0,), hooks=False, marks="merge"):
     """Run git in a folder and return what it Said. given: what it reads; index: another file than the folder's own index. hooks: whether git
-    starts the programs that somebody has set up for that, such as git-lfs for a push. One could change what was judged before.
+    starts the programs that somebody has set up for that, such as git-lfs for a push. One could change what was judged before. marks: git's
+    style for a place that both sides changed.
 
     Raises Stop with git's own words when it ends with a code that is not in `fine` (None: any is fine). Another git that is
     at work in the same repository holds a lock file or an object for a moment: then this one waits and asks again.
@@ -252,7 +260,7 @@ def git(folder, *words, given="", index=None, fine=(0,), hooks=False):
     # No fsmonitor: git would leave a program running that keeps the copy open. The rest: a merge comes out the same whatever
     # this computer's settings are, with the marks that `update` tells of, a new file stays where it was put, and words stay words.
     cmd = [program, "--literal-pathspecs", "-c", "core.quotePath=false", "-c", "core.longPaths=true",
-           "-c", "core.fsmonitor=false", "-c", "merge.conflictStyle=merge", "-c", "merge.directoryRenames=false", "-c", "merge.renames=true",
+           "-c", "core.fsmonitor=false", "-c", "merge.conflictStyle=" + marks, "-c", "merge.directoryRenames=false", "-c", "merge.renames=true",
            "-c", "merge.renameLimit=0", "-c", "diff.renameLimit=0", "-c", "merge.renormalize=false", "-c", "merge.default=text",
            "-c", "i18n.commitEncoding=UTF-8", "-c", "i18n.logOutputEncoding=UTF-8", "-C", str(folder)] + [str(word) for word in words]
     if not hooks:
@@ -839,7 +847,7 @@ def _three(place, begun, ours, theirs, names=(), marks=False):
     for which in {_kind(place, path) for path in both}:
         alone = sorted(path for path in known if _kind(place, path) == which and path not in files)
         ids, made, found = _by_themselves(place.top, *(tuple((path, side[path]) for path in alone if side.get(path) and side[path][0])
-                                                       for side in (begun, ours, theirs)))
+                                                       for side in (begun, ours, theirs)), _lists(place))
         now = {path: one for path, one in now.items() if path not in alone}
         found = dict(found)
         now.update(_named(place.top, dict(made), found, dict(zip(ids, names)), now, marks))
@@ -848,9 +856,9 @@ def _three(place, begun, ours, theirs, names=(), marks=False):
 
 
 @functools.lru_cache(256)
-def _by_themselves(folder, begun, ours, theirs):
+def _by_themselves(folder, begun, ours, theirs, lists=()):
     """(the ids of two commits, {path: (mode, id)}, files) of git bringing together these files alone, each side ((path, (mode, id)), ...). The
-    commits are made for it, and hold nothing else."""
+    commits are made for it, and hold nothing else. lists: the files in which both stay when both sides have only added something (_both_stay)."""
     ids = []
     for side in (begun, ours, theirs):
         tree = _with(folder, None, [Change("", path, *one) for path, one in side])
@@ -860,7 +868,37 @@ def _by_themselves(folder, begun, ours, theirs):
         for side in [side for side in sides if side not in "123"]:  # git's marks can be in it, with these ids, and they are others each time
             mode, blob, path = sides[side].split(",", 2)
             sides[side] = ",".join((*_with_names(folder, (mode, blob), {ids[1]: "ours", ids[2]: "theirs"}), path))
-    return ids[1:], files_at(folder, tree), found
+    made, clashed, sides = files_at(folder, tree), [path for path in lists if path in found], [dict(side) for side in (begun, ours, theirs)]
+    if clashed:
+        shown = git(folder, "merge-tree", "--write-tree", "--no-messages", *ids[1:], fine=(0, 1), marks="diff3").out.split("\n")[0]
+    for path in clashed:
+        if set(found[path]) == {"1", "2", "3"} and len({side[path][0] for side in sides if path in side}) == 1:  # no other name, no other mode
+            both = _both_stay(*[git(folder, "cat-file", "blob", one).out for one in (shown + ":" + path, *[side[path][1] for side in sides[1:]])])
+            if both is not None:
+                made = {**made, path: (made[path][0], git(folder, "hash-object", "-w", "--stdin", given=both).out.strip())}
+                del found[path]
+    return ids[1:], made, found
+
+
+def _lists(place):
+    return tuple(place.prefix + path for path in LISTS)
+
+
+def _both_stay(shown, ours, theirs):
+    """The text of a file with what both sides have added at the same place, the one after the other, or None when somebody has to decide: at one
+    place something stood before, or both have added the same name. shown: the file with git's marks (diff3). Which side is which does not matter
+    for the order: every merge is made again later, and also from the other side."""
+    text, places = _ADDED.subn(lambda place: "".join(sorted(place.groups())), shown)
+    names, *before = [collections.Counter(_NAMES.findall(one)) for one in (text, ours, theirs)]
+    twice = any(count > max(one[name] for one in before) for name, count in names.items())
+    return None if not places or _MARKS.search(text) or twice else text
+
+
+def both_stayed(place, ours, theirs):
+    """A line about the files in which both sides have added something at the same place and `merged` has kept both, else ""."""
+    kept = sorted(set(merged(place, ours, theirs, of_a_ticket=False)[1]).intersection(_lists(place)).difference(merged(place, ours, theirs)[1]))
+    return kept and "Both had added something at the same place in %s. Both stay, one after the other." % " and ".join(
+        in_game(place, path) for path in kept) or ""
 
 
 def _called(text, names):
@@ -2000,9 +2038,12 @@ def bring_in(place, copy, main, tip, otherwise="", after="qa looks again."):
                    % (otherwise, place.branch, told_solvers(to_solve(place, copy, tree, both, ("the ticket", tip), (place.branch, main))),
                       command(place, "update", copy.ticket), place.branch, after))
     room_for(place, copy, tip, tree, otherwise)
-    commit = git(copy.folder, "commit-tree", tree, "-p", tip, "-p", main, "-F", "-",
-                 given="Bring %s into %s\n\nStudio-Ticket: %s\n" % (place.branch, copy.branch, copy.ticket)).out.strip()
+    stayed = both_stayed(place, tip, main)
+    commit = git(copy.folder, "commit-tree", tree, "-p", tip, "-p", main, "-F", "-", given="Bring %s into %s\n\n%sStudio-Ticket: %s\n" % (
+        place.branch, copy.branch, stayed and stayed + "\n\n", copy.ticket)).out.strip()
     forward(place, copy.folder, tip, commit, "%s could not be brought into the copy of %s" % (place.branch, copy.ticket))
+    if stayed:
+        print(stayed, flush=True)
     return commit
 
 
@@ -2052,8 +2093,10 @@ def update(place, tid, back=False):
               "tools/checks.py %s --godot"
               % (place.branch, main[:7], tid, bring_in(place, copy, main, tip, otherwise)[:7], as_typed(copy.game)))
         return 0
-    bring_unsaved(place, copy, tip, main, tree, both, "%s (%s) is in the copy of %s now, and not saved yet.\n%s" % (
-        place.branch, main[:7], tid, told_marks(place, copy, tree, both, ("the ticket", tip), (place.branch, main))), otherwise)
+    stayed = both_stayed(place, tip, main)
+    marks = told_marks(place, copy, tree, both, ("the ticket", tip), (place.branch, main))
+    bring_unsaved(place, copy, tip, main, tree, both, "%s (%s) is in the copy of %s now, and not saved yet.\n%s%s" % (
+        place.branch, main[:7], tid, stayed and stayed + "\n", marks), otherwise)
     return 0
 
 
