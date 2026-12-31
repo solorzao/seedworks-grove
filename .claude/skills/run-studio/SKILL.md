@@ -1,7 +1,7 @@
 ---
 description: Run the studio by itself, for hours and overnight, and ask the person on the dashboard (C19, C16, C12; P6, P5)
 ---
-This conversation runs the studio until the person ends it. Nobody looks into its window: what they should know or decide goes onto the dashboard, and there they answer. After a compaction read this file again, and go on with "The round".
+This conversation runs the studio until the person ends it. Nobody looks into its window: what they should know or decide goes onto the dashboard. After a compaction read this file again, and go on with "The round".
 
 `<game>` is the game's folder, such as `games/<slug>`. Stay in the studio's folder: a `cd` holds for the next command too. Where a skill named here says "ask" or "wait", "Instead of asking" holds. Where it says "tell the person", it is the `--outcome`, the `--answer` or the text of a question.
 
@@ -15,14 +15,14 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second: set it at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute (the times are UTC).
 2. `python tools/whats_next.py` names what can go on, in order. Do the first item: its own line says where to begin, and "The items" the rest. What `git status --short` shows at the beginning is of an item that was cut off: make nothing of it twice.
 3. Commit what the item wrote, always with `log/events.jsonl`. Then look again, from 2.
-4. Nothing left: end the turn with one sentence. The bell wakes this conversation after a click, or when something can go on. A hook refuses to end a turn without a bell.
+4. Nothing left: end the turn with one sentence. The bell wakes this conversation. A hook refuses to end a turn without a bell.
 
 An item is over when its work is committed, when agents are at work on it, or when an open question names it in `about`.
 
-**Several at once.** Start agents in the background and take the next item meanwhile. Tickets that do not touch the same files are built side by side, as `/build` says ("Which tickets"). When an agent ends, go on with its ticket before you take anything new.
+**Several at once.** Start agents in the background and take the next item meanwhile. Tickets are built side by side as `/build` says ("Which tickets"). When an agent ends, go on with its ticket before you take anything new.
 
 ## The items
-**save**: a click has decided something, and no commit holds it. `git status --short` shows what changed. Commit it: `git add log/events.jsonl <the files it is about>`, then `git commit -m "What the person decided on the dashboard"`.
+**save**: a click has decided something, and no commit holds it. `git status --short` shows what changed: `git add log/events.jsonl <the files it is about>`, then `git commit -m "What the person decided on the dashboard"`.
 
 **answered**: `python tools/question.py show <Q-id>` gives the answer and what to do with it. In this order:
 1. Fields that belong into the person's pages: `python tools/question.py write <Q-id>`. Never by hand: a hook stops it.
@@ -51,7 +51,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **build**: `/build <game> T-0001 ...`, with "When the person is away". A ticket that ends in `blocked` gets its question at once, as below.
 
-**sort**: the `tech-lead` agent goes through all of them, moves them to `ready`, and you commit ("What you commit"). When the spec has to change for one: a question that shows the old and the new sentence, about that ticket. It is written in after the yes.
+**sort**: the `tech-lead` agent goes through them, moves them to `ready`, and you commit ("What you commit"). When none is ready or begun yet, first the one alone that is built first: commit it and begin it (`build`). Only when its copy is made, another one goes through the rest: `create` refuses while changes of theirs are not committed. When the spec has to change for one: a question that shows the old and the new sentence, about that ticket. It is written in after the yes.
 
 **blocked**: `git log -1 --grep "^<slug>: T-0001 is blocked"` says what is in the way. When it is not theirs to decide, decide it. Else a question: what was wanted, what is in the way, what you suggest, and giving it up as one choice. After the answer: "A ticket in `blocked` goes on" in `/build`, or `python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up --answer <Q-id>`. Then its copy goes, as `/build` says, and never with `--force`: before that Claude Code asks in this window. After "not now" only close the question: the list is quiet about the ticket until something is new.
 
@@ -99,4 +99,4 @@ What they type does not begin with `<`. Answer them, do what they say, then go o
 - The same thing fails twice: a question with what was wanted, what you tried and what you suggest, about that item. Go on with something else. What a guard or Claude Code refuses stays refused: no way around it and no second try. After a few refusals Claude Code asks in this window, and the run stands still.
 - A program is missing, such as Godot: a question about every item that needs it (`python tools/setup_computer.py` says how to get it).
 - They hold the studio on the page: `whats_next.py` names only `save`. Begin nothing, and end the turn.
-- At the usage limit, or after another error of Claude Code's, a hook wakes the run again and again, an hour apart at most, as long as the window is open. A window that was closed or a computer that sleeps stops it; `/run-studio` begins again, and nothing that was committed is lost.
+- After an error of Claude Code's, such as the usage limit, a hook wakes the run again, as long as the window is open. Once that was closed, `/run-studio` begins again.

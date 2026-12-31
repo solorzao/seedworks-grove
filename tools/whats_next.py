@@ -210,9 +210,14 @@ def _of_game(view, asked, slug, title, state, folder):
     told, planned = last("plan"), bool(free("plan")) and has_yes(asked, slug, [(t["kind"], t["stage"]) for t in tickets["list"]])
     add_tickets("carry-on", [t for t in work if t["stage"] in BEGUN], "Go on with %s", "The skill build with %(place)s %(ids)s")
     if planned:
-        add_tickets("build", [t for t in work if t["stage"] == "ready"], "Build %s", "The skill build with %(place)s %(ids)s")
+        # a copy is made of what is committed, and `create` refuses while the tech lead writes in the tickets
+        add_tickets("build", [t for t in work if t["stage"] == "ready"], "Build %s", "The skill build with %(place)s %(ids)s" + (
+            ". The tech-lead agent is at work: begin what it has moved to ready once it has ended and you have committed" if "tech-lead" in roles else ""))
         if "tech-lead" not in roles:
-            add_tickets("sort", [t for t in work if t["stage"] == "backlog"], "Get %s ready to be built",
+            rest = [t for t in work if t["stage"] == "backlog"]
+            first = len(rest) > 1 and not any(t["stage"] in ("ready", *BEGUN) and t["kind"] not in ("tuning", "playtest") for t in sound)
+            add_tickets("sort", rest, "Get %s ready to be built", ("First one of them alone, the one that the others build on: commit it, and begin to build it. "
+                        "Then this list names the rest. " if first else "") +
                         "The tech-lead agent goes through %(ids)s of %(place)s. None stays in the backlog: ready, or blocked with what is in the way")
     for t in can:
         if t["stage"] == "blocked" and not aside(t) and not unread(t["request_ref"], requests) and not unread(t["experiment_ref"], experiments) \

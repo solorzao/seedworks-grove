@@ -304,6 +304,20 @@ class TicketTests(NextBase):
         self.at_work("tech-lead")
         self.assertEqual(self.now(), ["parts demo slice"])
 
+    def test_the_first_ticket_does_not_wait_until_all_are_sorted(self):
+        """The backlog of a stage took five minutes, and nobody built meanwhile. A copy is made of what is committed, so the first goes alone."""
+        self.ticket("T-0001", "backlog")
+        self.assertNotIn("alone", self.one("sort")["how"])
+        self.ticket("T-0002", "backlog")
+        self.assertIn("one of them alone", self.one("sort")["how"])
+        self.ticket("T-0001", "ready")
+        self.assertEqual(self.now()[:2], ["build demo T-0001", "sort demo T-0002"])
+        self.assertNotIn("has ended", self.one("build")["how"])
+        self.ticket("T-0003", "backlog")
+        self.assertNotIn("alone", self.one("sort")["how"])
+        self.at_work("tech-lead", "T-0002")
+        self.assertIn("once it has ended and you have committed", self.one("build")["how"])
+
     def test_a_ticket_in_a_damaged_file_is_nobodys_to_build(self):
         self.ticket("T-0001", "ready")
         path = self.game / "tickets" / "T-0001.md"

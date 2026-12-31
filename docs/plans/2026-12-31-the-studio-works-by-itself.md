@@ -83,7 +83,7 @@ Kinds in `now`, in this order:
 | `pick` | E-... | a version was picked and is not in the game yet |
 | `try` | E-... | an experiment has its yes and has not run |
 | `build` | T-... | tickets in ready |
-| `sort` | T-... | tickets in the backlog, for the tech lead |
+| `sort` | T-... | tickets in the backlog, for the tech lead. When none is ready or begun yet, one goes first alone and is begun, and the rest is made ready meanwhile |
 | `blocked` | T-... | blocked tickets that nobody gave up or put aside: the person has to be asked. Not again after their answer, until that ticket was blocked once more or something new is in the game |
 | `request` | R-... | drafts of requests that are not ready to be shown |
 | `experiment` | E-... | drafts of experiments whose plan is not ready to be shown, also because the game refused it at the person's yes; and those whose game has other values by now, once |
