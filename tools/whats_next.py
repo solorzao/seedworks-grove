@@ -284,7 +284,8 @@ def _of_game(view, asked, slug, title, state, folder):
     to_play = [t for t in can if planned and t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and new_since(t["id"])
                and _built(t, tickets["list"], requests["list"], torn, aside) and mended(t)]
     ids = {t["id"] for t in to_play}
-    whole = [r["id"] for r in state["map"]["rows"] if r["state"] == map_schema.IN_PROGRESS and r["open"] and ids.issuperset(r["open"]) and free(r["id"])]
+    whole = [r["id"] for r in state["map"]["rows"] if r["state"] == map_schema.IN_PROGRESS and r["open"] and ids.issuperset(r["open"]) and free(r["id"])
+             and state["stage_now"] in map_schema.STAGES[map_schema.STAGES.index(r["stage"]):]]  # one of a later stage is asked about there
     add_tickets("play", to_play, "Ask you to play %s", _ask(slug, [t["id"] for t in to_play] + whole) + ' and "play": "game"' + (
         ". The same form asks whether these parts are done: %s" % ", ".join(whole) if whole else ""))
 

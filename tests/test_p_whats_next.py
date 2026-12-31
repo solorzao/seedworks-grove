@@ -381,6 +381,13 @@ class TicketTests(NextBase):
         self.ticket("T-0003", "ready", part="controls", request="R-0009")
         self.assertIn('"about": ["demo T-0002"]', self.one("play")["how"])
 
+    def test_a_part_of_a_later_stage_is_not_called_done_beside_its_ticket_to_play(self):
+        later = next(p for p, stage in self.parts.items() if stage == "milestone")
+        self.mark("milestone", done=False, only=[later])
+        self.ticket("T-0001", "done", part=later)
+        self.ticket("T-0002", "ready", title="Is it fun", kind="playtest", part=later)
+        self.assertIn('"about": ["demo T-0002"]', self.one("play")["how"])
+
     def test_a_draft_of_a_request_is_finished_and_one_that_is_ready_waits_for_the_person(self):
         rid = self.new()
         self.assertIn("request demo " + rid, self.now())
