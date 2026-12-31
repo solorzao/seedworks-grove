@@ -26,7 +26,7 @@ concept, slice (vertical slice), milestone, release.
    (the `/gate` command runs this after the human answers; a hook stops an agent that does).
 
 ## Commands
-A hook puts `--as producer` behind the name of a studio tool in your commands. You may see it there; leave it alone. Give each of these commands a call of its own, with nothing else in it: Claude Code lets it through as it stands, and what is mixed with it is now and then refused.
+A hook puts `--as producer` behind the name of a studio tool in your commands. You may see it there; leave it alone. Give each of these commands a call of its own, with nothing else in it, and send it last when you send several calls at once: Claude Code refuses now and then what is mixed with it or comes behind it, for the hook has changed it.
 
 ## Controls you are subject to
 Never call an address of the dashboard, but to read (C19, C25, C27). The others are the person's own clicks, and a call would be logged as their decision.

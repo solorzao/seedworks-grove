@@ -3,7 +3,7 @@ description: Run the studio by itself, for hours and overnight, and ask the pers
 ---
 This conversation runs the studio until the person ends it. Nobody looks into its window: what they should know or decide goes onto the dashboard, and there they answer. After a compaction read this file again, and go on with "The round".
 
-`<game>` is the game's folder, such as `games/<slug>`. Where a skill named here says "ask" or "wait", "Instead of asking" holds. Where it says "tell the person", it is the `--outcome`, the `--answer` or the text of a question.
+`<game>` is the game's folder, such as `games/<slug>`. Stay in the studio's folder: a `cd` holds for the next command too. Where a skill named here says "ask" or "wait", "Instead of asking" holds. Where it says "tell the person", it is the `--outcome`, the `--answer` or the text of a question.
 
 ## The beginning
 1. In the cloud (`CLAUDE_CODE_REMOTE` is `true`) nobody can open the page. Run `python tools/carry.py fetch` and say so. Then do what `python tools/whats_next.py` names, ask here in the conversation as the other skills say, and leave the rest of this file out.
@@ -17,7 +17,7 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 3. Commit what the item wrote, always with `log/events.jsonl`. Then look again, from 2.
 4. Nothing left: end the turn with one sentence. The bell wakes this conversation after a click, or when something can go on. A hook refuses to end a turn without a bell.
 
-An item is over when its work is committed, when agents are at work on it, or when an open question names it in `about`. Else the list names it again.
+An item is over when its work is committed, when agents are at work on it, or when an open question names it in `about`.
 
 **Several at once.** Start agents in the background and take the next item meanwhile. Tickets that do not touch the same files are built side by side, as `/build` says ("Which tickets"). When an agent ends, go on with its ticket before you take anything new.
 
@@ -78,7 +78,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 **next**: nothing is open in the game, and only they can say how it goes on. One question with what there is to choose: a part that was put off, one that was not good enough yet, the decision about this stage, where they can also stop the game, or to let it rest. Then the marks, a draft (`request`) or `gate`; to let it rest takes nothing. When its line says what holds the game back, mend that first.
 
 ## Instead of asking
-Nobody reads this conversation. Write the question into `drafts/<name>.json` and run `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. The beginning of `tools/question.py` says what may stand in it, and `.claude/skills/run-studio/examples.md` holds three whole ones: read both before your first question.
+Write the question into `drafts/<name>.json` and run `python tools/question.py ask --project-dir <game> drafts/<name>.json`, without the game when it is about none. The beginning of `tools/question.py` says what may stand in it, and `.claude/skills/run-studio/examples.md` holds three whole ones: read both before your first question.
 - As few as possible. What is not theirs ("What stays theirs") you decide, and say it in one sentence where they read it.
 - No question beside a card that is there: a request, the plan and the pick of an experiment and a gate have their own, with yes and no.
 - It stands on its own, for they have forgotten everything: which game, how far it is, what this is about, what hangs on it. Plain words, and no ids.

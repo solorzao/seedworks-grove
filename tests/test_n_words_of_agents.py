@@ -682,6 +682,23 @@ class NameTests(Words):
                 self.assertEqual(head[1].count(": "), 1, "a second colon in the line is not YAML: Claude Code would not find the agent")
                 self.assertIn(name, protect_tests.KNOWN_ROLES)
 
+    def test_every_agent_sends_a_studio_tool_last(self):
+        """hooks/shell_guard.py writes `--as` into the call. Claude Code then has no verdict any more for the calls behind it in the same answer,
+        refuses some of them, also such as only read, and after too many refusals the run stands still."""
+        for name in sorted(p.name for p in (REPO / ".claude" / "agents").glob("*.md")):
+            with self.subTest(name):
+                self.assertRegex(read(".claude/agents/" + name), r"last when you send several calls at once: Claude Code refuses now and then what [^.]*comes behind it")
+
+    def test_qa_tries_its_tests_in_a_copy_that_has_them(self):
+        """They are in the ticket's copy. The game's own folder gets them only when the ticket lands."""
+        self.assertIn("copy the whole folder `<copy>` out of the studio", TEXTS["qa"])
+
+    def test_qa_knows_the_numbers_of_an_experiment_before_there_is_one(self):
+        """Assets/tuning.json is there only after the first pick, and the test that a pick makes red was written long before."""
+        factory = (REPO / "templates/godot-game/Assets/Sim/GameFactory.cs").read_text(encoding="utf-8")
+        for name in re.search(r"`GameFactory\.(\w+)\(\)` names", TEXTS["qa"]).groups():
+            self.assertIn(" %s()" % name, factory)
+
     def test_the_commands_say_what_they_are_for(self):
         for name in COMMANDS:
             with self.subTest(name):
