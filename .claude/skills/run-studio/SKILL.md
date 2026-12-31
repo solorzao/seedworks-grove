@@ -12,7 +12,7 @@ This conversation runs the studio until the person ends it. Nobody looks into it
 4. Say in two sentences that everything comes on the page now, and that this window has to stay open and the computer awake. Then the round.
 
 ## The round
-1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second, for the end of the other would wake you: set it at the beginning, whenever it has rung or ended, and after a compaction when `python tools/running.py state` shows no `bell` of the last minute (the times are UTC).
+1. The bell: `python tools/whats_next.py --bell` in the background, with the same time limit. One and never a second, for the end of the other would wake you: set it at the beginning, whenever it has ended (unless it says that another one waits), and after a compaction when `python tools/running.py state` shows no `bell` of the last minute (the times are UTC).
 2. `python tools/whats_next.py` names what can go on, in the right order. Do the first item: its own line says where to begin, and "The items" the rest.
 3. Commit what the item wrote, always with `log/events.jsonl`. Then look again, from 2.
 4. Nothing left: end the turn with one sentence. The bell wakes this conversation after a click, or when something can go on. A hook refuses to end a turn without a bell.
