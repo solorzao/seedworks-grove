@@ -1519,6 +1519,19 @@ class PictureTests(TempFolder):
         self.assertEqual(self.cmd[:3], ["a", "screen", self.engine])
         self.assertEqual((self.file.read_bytes(), self.said), (b"picture at 90", [f"Saved: {self.file.resolve()}"]))
 
+    def test_each_godot_has_folders_of_its_own(self):
+        """Two tickets of a game make their pictures at the same moment, and somebody plays it: in the same folders one read what the other wrote."""
+        tape = self.tmp / "tape.json"
+        tape.write_text('{"seed": 1, "ticks": 60, "commands": []}', encoding="utf-8")
+        seen = set()
+        for more in ({}, {}, {"tape": tape}):
+            self.picture(**more)
+            (also,) = self.tries
+            (home,) = {also[name] for name in godot_run.PERSONS}
+            self.assertFalse(Path(home).exists(), "it goes with the copy")
+            seen.add(home)
+        self.assertEqual(len(seen), 3)
+
     def test_without_a_file_it_becomes_the_picture_that_the_dashboard_shows(self):
         its = self.game / ".studio" / "look.png"
         with mock.patch.object(self, "file", None):
@@ -1592,7 +1605,7 @@ class PictureTests(TempFolder):
         tidy = "Illegal instruction\nxvfb-run: error: problem while cleaning up temporary directory\n"  # it hides the crash behind a code of its own
         for first in (ran(132, without), ran(134, without), ran(139, without), ran(-4, without), ran(5, without, tidy)):
             self.assertIsNone(self.picture(ended=[first, ran(out=without)]), first.code)
-            self.assertEqual(self.tries, [None, {"MESA_SHADER_CACHE_DISABLE": "true"}])
+            self.assertEqual(self.tries, [self.tries[0], {**self.tries[0], "MESA_SHADER_CACHE_DISABLE": "true"}])
             self.assertEqual(self.said, ["This computer draws without a graphics card, and that crashed at first. A second try went well, "
                                          "and the game looks the same.", f"Saved: {self.file.resolve()}"])
             self.file.unlink()
@@ -1604,7 +1617,7 @@ class PictureTests(TempFolder):
         without = HEADER + "llvmpipe\n"
         for ended in (ran(out=without), ran(139, card), ran(1, without), ran(None, without), ran(out=without, err="ERROR: x\n   at: y\n")):
             self.picture(ended=ended)
-            self.assertEqual(self.tries, [None], (ended.code, ended.out))
+            self.assertEqual(len(self.tries), 1, (ended.code, ended.out))
 
     def test_with_the_values_of_a_variant(self):
         values = self.tmp / "E-0001-a.json"

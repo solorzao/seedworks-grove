@@ -184,6 +184,13 @@ _A_PART = (r"\1\2 All => StudioPart(" + _ITS_LIST + r"); \1\2 StudioPart(\2 all)
 PERSONS = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME")
 
 
+def _apart(home):
+    """The environment for a Godot that has these folders in place of the person's, and in place of those of a second Godot that
+    plays the same game at the same moment: Godot keeps its shaders there too, and two that write them at once read half a file."""
+    Path(home).mkdir(exist_ok=True)
+    return dict.fromkeys(PERSONS, str(home))
+
+
 class Problem(Exception):
     """Something the person has to know; the message says it in full. `said` is what Godot printed, when that helps."""
 
@@ -1114,7 +1121,8 @@ def _start(godot, made):
     """Start the game for a moment, without a window. Returns what is wrong, or None."""
     if _first_scene(made) is None:
         return "project.godot names no scene to start with"
-    return verdict(windowless(godot, made, "--quit-after", "10", timeout=60, log=Path(made).parent / "start.log"), "the game")
+    return verdict(windowless(godot, made, "--quit-after", "10", timeout=60, log=Path(made).parent / "start.log",
+                              also=_apart(Path(made).parent / "home")), "the game")
 
 
 def _without(known, text):
@@ -1298,8 +1306,7 @@ class _Recorded(_Values):
         shipped.unlink(missing_ok=True)
         if self.tuning:
             shipped.write_text(json.dumps(self.tuning), encoding="utf-8")
-        home.mkdir()
-        return {"STUDIO_TAPE": str(self.path), **dict.fromkeys(PERSONS, str(home))}
+        return {"STUDIO_TAPE": str(self.path), **_apart(home)}
 
 
 def _with_tape(game):
@@ -1522,11 +1529,11 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
         cmd = [*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync",
                "--fixed-fps", "60", "--script", str(PICTURE), "--", f"--picture={work / 'picture.png'}", f"--ticks={','.join(map(str, ticks))}",
                *([f"--last={work / 'last.png'}"] if alone else []), *values.given]
-        also = values.put_into(work / "game", work / "home") if tape else None
+        also = values.put_into(work / "game", work / "home") if tape else _apart(work / "home")
         ran = run(cmd, work / "game", limit, values.listen, also=also)
         # Mesa calls the processor llvmpipe when it draws in place of a graphics card
         if "llvmpipe" in ran.out and (_crashed(ran.code) or ran.code and _CRASH.search(ran.out + "\n" + ran.err)):
-            ran = run(cmd, work / "game", limit, values.listen, also={**(also or {}), **AFRESH})
+            ran = run(cmd, work / "game", limit, values.listen, also={**also, **AFRESH})
             if ran.code == 0:
                 report("This computer draws without a graphics card, and that crashed at first. A second try went well, and the game looks the same.")
         there = (work / "picture.png").is_file()
