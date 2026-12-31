@@ -311,7 +311,7 @@ both: the log says when something happened, and the files whether it still is so
 | `GET /api/studio` | everything the page shows; whether an update of the studio has written this server or its page anew since it was started (`current`, `page`); what the studio does next (`next`); the game's window (`playing`); the finished program that was asked for last (`program`); whether there is a screen to open one on (`screen`) |
 | `GET /api/state` | the state from the log, without tool calls older than six hours |
 | `GET /api/events` | the last lines of the log, without the same calls |
-| `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.png` |
+| `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.png`. With `&sketch=1` those of its first sketch, out of its copy |
 | `GET /api/draft` | with `?project=<slug>&name=a`: how the game may look, `<game>/docs/drafts/<name>.svg`, only when `tools/drafts.py` finds nothing wrong with it. Opened by itself it runs nothing and loads nothing |
 | `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters |
 | `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |
@@ -320,7 +320,7 @@ both: the log says when something happened, and the files whether it still is so
 | `POST /api/experiment` | their yes to the plan of an experiment, their pick, or that it is given up (C27): `project`, `experiment`, `decision` (`approve`, `decide`, `abandon`), `choice`, `reason`, `seen` |
 | `POST /api/run` | holds the studio or lets it go on: `do` (`pause`, `go-on`) |
 | `POST /api/program` | makes a finished program out of the game, for this kind of computer: `project` (`tools/program.py`) |
-| `POST /api/play` | opens the game's window on this computer: `project`, `variant` (empty, or such as `E-0001/a`) |
+| `POST /api/play` | opens the game's window on this computer: `project`, `variant` (empty, or such as `E-0001/a`). With `sketch` true that of its first sketch, out of its copy (`tools/sketch.py`) |
 
 The routes for a gate, a request, a question and an experiment want `seen`, the fingerprint of what the person read. When it says
 something else by now, nothing is decided. A `POST` that goes well is answered with `ok` true, one that a tool refuses with 409

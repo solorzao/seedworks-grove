@@ -205,7 +205,7 @@ class TestGames(ViewBase):
         got = self.build()
         self.assertEqual(got["games"], [{"slug": "demo", "title": "Demo Game", "folder": str(self.game), "terminal": str(self.game),
                                          "going_on": "", "problem": "",
-                                         "stage_now": "concept", "stopped": False, "unsure": False, "picture": "", "film": None, "chosen": None, "waiting": 0}])
+                                         "stage_now": "concept", "stopped": False, "unsure": False, "picture": "", "film": None, "chosen": None, "sketch": None, "waiting": 0}])
         game = got["game"]["demo"]
         self.assertEqual({k: game[k]["problems"] for k in ("gates", "map", "tickets", "requests", "experiments", "checks")},
                          dict.fromkeys(("gates", "map", "tickets", "requests", "experiments", "checks"), []))
@@ -228,6 +228,30 @@ class TestGames(ViewBase):
             draft.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">%s</svg>' % inside, encoding="utf-8")
             os.utime(draft, (1767225600, 1767225600))
             self.assertEqual(self.build()["games"][0]["chosen"], there)
+
+    def test_the_first_sketch_of_a_game_is_being_made_and_then_it_is_there_with_its_own_picture_and_film(self):
+        tid = ticket.new_ticket(self.game, "A first sketch to play", kind="sketch", acceptance=["- [ ] a"], out_of_scope=["- b"])
+        self.assertIsNone(self.build()["games"][0]["sketch"])  # nobody has begun with it
+        since = self.log()[-1]["ts"]
+        self.call(ticket.move_ticket, self.game, tid, "building")
+        self.assertEqual(self.build()["games"][0]["sketch"], {"ticket": tid, "state": "making", "since": since, "at": "", "film": None})
+        copy = self.game.parent / ".worktrees" / ("demo-" + tid)
+        (copy / ".studio").mkdir(parents=True)
+        (copy / "game.json").write_text("{}")
+        (copy / ".studio" / "film.png").write_bytes(godot_run.as_film(b"\x89PNG\r\n\x1a\n" + b"x" * 60, 9))
+        (copy / ".studio" / "look.png").write_bytes(b"a picture")
+        os.utime(copy / ".studio" / "look.png", (1767225600, 1767225600))
+        path = self.game / "tickets" / (tid + ".md")
+        path.write_text(path.read_text(encoding="utf-8").replace("stage: building", "stage: done"), encoding="utf-8")
+        self.emit("ticket.moved", ticket=tid, data={"from": "review", "to": "done"})
+        got, done = self.build(), self.log()[-1]["ts"]
+        its = got["games"][0]["sketch"]
+        self.assertEqual((its["ticket"], its["state"], its["since"], its["at"], its["film"]["moments"]), (tid, "there", done, "2026-01-01T00:00:00.000000Z", 9))
+        self.assertEqual((got["games"][0]["picture"], got["games"][0]["film"]), ("", None))  # the game itself has none
+        self.assertEqual([(n["kind"], n["id"], n["ts"]) for n in got["news"]], [("sketch.there", tid, done)])  # and no piece of it went into the game
+        shutil.rmtree(copy)
+        got = self.build()
+        self.assertEqual((got["games"][0]["sketch"], got["news"]), (None, []))
 
     def test_the_film_of_a_game_says_itself_how_it_is_shown(self):
         """Only as much of the file is read as that takes, and nothing but three small numbers comes out of it."""

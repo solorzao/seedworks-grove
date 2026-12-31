@@ -71,7 +71,7 @@ def taken(name):
     return found[0] if found else "throw Error('the page has no %s');" % name
 
 
-PARTS = "\n".join([taken(n) for n in ("keyOf", "waits", "byItself", "goesOn", "spaced", "briefLines", "movesOf", "moves", "stops", "became", "unsent", "onTime", "byRun", "damage", "longText", "sketch")]
+PARTS = "\n".join([taken(n) for n in ("keyOf", "waits", "byItself", "goesOn", "spaced", "briefLines", "movesOf", "moves", "stops", "became", "unsent", "onTime", "byRun", "damage", "longText", "sketch", "playable", "playedAs")]
                   + [SCRIPT.split("\n// ==== questions ====\n")[1].split("\n// ====")[0]]
                   + [taken(n) for n in ("experimentStop", "differs", "experimentCard", "trialStop", "trialCard", "STOPS")])
 
@@ -298,6 +298,15 @@ class TestCards(unittest.TestCase):
         there, posted, now = self.run_page("""ask({ play: "game" }); const c = draw(questionStop(studio.waiting[0])), status = () => c.all((k) => k.at.role === "status")[0].textContent;
             const one = press(c, "play-it/frog/"); say(status()); await press(c, "play-it/frog/"); await one; say(posted.length); say(status());""")
         self.assertEqual((there, posted, now), ("It is starting. That can take a moment.", 1, ""))
+
+    def test_a_question_about_the_plan_has_the_button_of_the_sketch_beside_it_until_that_is_gone(self):
+        posted, there, stands, gone, sent = self.run_page("""ask({ play: "sketch", fields: [FIELDS[2]] }); studio.games[0].sketch = { ticket: "T-0001", state: "there" };
+            let c = draw(questionStop(studio.waiting[0])); await press(c, "play-it/frog/sketch"); say(posted); say(c.textContent.includes("Play the sketch"));
+            studio.playing = { project: "frog", variant: "", sketch: true, state: "open", said: [] }; say([howPlayed("frog", "sketch"), howPlayed("frog", "")]);
+            studio.games[0].sketch = null; c = draw(questionStop(studio.waiting[0])); say([!!find(c, "play-it/frog/sketch"), c.textContent.includes("The sketch is not there any more")]);
+            press(c, "answer/send"); say(sent.length);""")
+        self.assertEqual((posted, there), ([["/api/play", {"project": "frog", "sketch": True}]], True))
+        self.assertEqual((stands, gone, sent), (["It is open in a window of its own.", ""], [False, True], 1))
 
     def test_why_a_game_did_not_start_is_said_in_sentences(self):
         self.assertEqual(self.run_page("""studio.playing = { project: "frog", variant: "", state: "failed", said: ["PROBLEM: the game crashed (exit code -4)", "PROBLEM: no window."] }; say(howPlayed("frog", ""));"""),

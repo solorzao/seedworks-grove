@@ -55,6 +55,7 @@ import records  # noqa: E402
 import request as request_tool  # noqa: E402
 import request_schema  # noqa: E402
 import running  # noqa: E402
+import sketch  # noqa: E402
 import studio_events  # noqa: E402
 import ticket  # noqa: E402
 import wish  # noqa: E402
@@ -1037,7 +1038,7 @@ def _waiting(games, states, board, asked):
 
 
 # --------------------------------------------------------------------------- what has happened
-def _news(events, states, asked, told):
+def _news(events, states, asked, told, sketches):
     """What has happened in the games and still is so, the newest first, for somebody who comes back to the page.
 
     The files of the games say what is so, and `states` has read them. The log says since when, and all of it is read: its
@@ -1052,13 +1053,19 @@ def _news(events, states, asked, told):
 
     What became of a question and of a wish is news, also of one that is about no game. That one was asked is none: it waits.
     So is what was left undone because nobody answered in Claude Code's own window (hooks/keep_going.py).
+
+    A first sketch is no piece of its game. That it is there is news of its own (`sketch.there`), as long as it can be played.
     """
     still = {}  # (game, type of the line in the log that says since when, id) -> (kind, text)
     for slug, state in states.items():
         tried, nobodys = state["experiments"]["list"], over(state)
         for t in state["tickets"]["list"]:
             aside = t["given_up"] or {t["request_ref"], t["experiment_ref"]} & nobodys
-            if t["stage"] == "done" or t["stage"] == "blocked" and not aside:
+            if t["kind"] == "sketch" and t["stage"] == "done":
+                its = sketches.get(slug)
+                if its and its["state"] == "there" and its["ticket"] == t["id"]:
+                    still[slug, "ticket.moved", t["id"]] = "sketch.there", t["title"]
+            elif t["stage"] == "done" or t["stage"] == "blocked" and not aside:
                 still[slug, "ticket.moved", t["id"]] = "ticket." + t["stage"], t["title"]
         for x in tried:
             if x["status"] in ("ran", "decided") and not x["problem"]:
@@ -1089,7 +1096,7 @@ def _news(events, states, asked, told):
             rid, one = "", ("left-undone", data["left_undone"])
         elif not data.get("dropped"):  # with this word no new version goes into the game (experiment.py, _apply_again)
             one = still.pop((slug, kind, rid), None)  # the last line about it counts, and no older one
-        if one and (kind != "ticket.moved" or one[0] == "ticket.%s" % data.get("to")):
+        if one and (kind != "ticket.moved" or one[0] in ("ticket.%s" % data.get("to"), "sketch.there")):
             news.append({"ts": e.get("ts") or "", "project": slug, "kind": one[0], "id": rid, "text": _text(one[1], 600)})
     return news[:NEWS]
 
@@ -1110,6 +1117,20 @@ def _chosen(dir_):
     try:
         return {"name": file.stem, "at": _log_time(datetime.fromtimestamp(file.stat().st_mtime, timezone.utc))} if file and not drafts.problems(file) else None
     except (OSError, ValueError, OverflowError):
+        return None
+
+
+def _sketch(dir_):
+    """The first sketch of a game (tools/sketch.py): the one that can be played, or the one that is being made, or None. `at` and `film` are
+    those of the picture in its copy, as the game itself has them."""
+    try:
+        there = sketch.of(dir_)
+        if there:
+            return {"ticket": there["ticket"], "state": "there", "since": there["done"], "at": _picture(there["copy"]),
+                    "film": godot_run.film_in(there["copy"] / godot_run.FILM)}
+        making = sketch.making(dir_)
+        return making and {"ticket": making["ticket"], "state": "making", "since": making["since"], "at": "", "film": None}
+    except (OSError, ValueError):  # the game says itself what is damaged in it
         return None
 
 
@@ -1140,6 +1161,7 @@ def build():
     stages = [{"id": s["id"], "title": s["title"], "leaves_out": s["leaves_out"]} for s in studio_map["stages"]] \
         if studio_map else [{"id": s, "title": s.capitalize(), "leaves_out": ""} for s in map_schema.STAGES]
     agents = _crew(events)
+    sketches = {g["slug"]: _sketch(g["dir"]) for g in games if g["dir"] and not g["problem"]}
     unsaved, taken_out = _unsaved(events)
     return {
         "studio": {"name": _text(studio.get("name"), 200), "folder": _text(str(fc.TOOLS_DIR.parent), 600),  # where Claude Code finds the commands
@@ -1155,8 +1177,9 @@ def build():
                    "picture": _picture(g["dir"]) if g["dir"] and not g["problem"] else "",
                    "film": godot_run.film_in(g["dir"] / godot_run.FILM) if g["dir"] and not g["problem"] else None,
                    "chosen": _chosen(g["dir"]) if g["dir"] and not g["problem"] else None,
+                   "sketch": sketches.get(g["slug"]),
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
         "questions": _questions(asked, {g["slug"]: g["dir"] for g in games if not g["problem"]}),
         "wishes": [w for w in reversed(told) if w["state"] == wish.WAITS or w["taken"] >= _ago(WEEK)],
-        "agents": agents, "working": working, "worked": log["worked"], "recent": _recent(events), "news": _news(events, states, asked, told)}
+        "agents": agents, "working": working, "worked": log["worked"], "recent": _recent(events), "news": _news(events, states, asked, told, sketches)}

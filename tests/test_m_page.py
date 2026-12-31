@@ -52,7 +52,7 @@ class TestPageFile(unittest.TestCase):
             self.assertNotIn(word, self.page)
         # The pictures of a game, from this server: how it looks, its film, and how it may look. What the server says stands in the address only as a value
         self.assertEqual(self.page.count('el("img")'), 3)
-        self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture)',
+        self.assertEqual(re.findall(r"\.src = (.+);", self.page), ['"/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(g.picture) + (ofSketch ? "&sketch=1" : "")',
                                                                    '"/api/draft?project=" + encodeURIComponent(slug) + "&name=" + encodeURIComponent(name) + "&at=" + encodeURIComponent(at)',
                                                                    'img.src + "&film=1"', 'byKey(keyFor("answer")).querySelector("img").src'])
 
@@ -640,7 +640,7 @@ class TestPageFile(unittest.TestCase):
             self.assertIn("`%s` agent" % agent, build)
             self.assertTrue((PAGE.parents[2] / ".claude" / "agents" / (agent + ".md")).is_file())
         self.assertIn("- `kind: playtest` is the person's own work and does not count here", build)
-        self.assertIn('s.tickets.list.filter((t) => t.kind !== "playtest" && (busy ? ', self.made("unstarted"))  # so none is offered to it
+        self.assertIn('s.tickets.list.filter((t) => !["playtest", "sketch"].includes(t.kind) && (busy ? ', self.made("unstarted"))  # so none is offered to it
         # after the click, when the request is read again, and beside the tickets while they wait
         for place in ('decision === "approve" ? (a) => (stateOf(slug) || {}).stopped ? null : goOn(slug, toBegin(slug, id, a ? built(madeOf(a)) : [])) : null', "unstarted(slug).some((t) => r.tickets.includes(t)) ? goOn(slug, ",
                       'd.begun.length || d.unstarted.length ? el("div", "foot", '):
@@ -741,7 +741,7 @@ class TestPageFile(unittest.TestCase):
         self.assertEqual(json.loads(stages), [s for s in ticket.STAGES if s not in ("backlog", "ready", "done", "blocked")])
         begun = self.made("begun")
         self.assertIn("return s.stopped || underWay(slug) ? [] : ", begun)
-        self.assertIn('t.kind !== "playtest" && BEGUN.includes(t.stage)', begun)  # /build does not take one to play, so it stays with the person
+        self.assertIn('!["playtest", "sketch"].includes(t.kind) && BEGUN.includes(t.stage)', begun)  # /build does not take one to play, so it stays with the person
         work = self.section("work")
         self.assertIn("begun: begun(selected)", work)
         # /build leaves out what an agent worked on in the last half hour, unless the ticket is named. So they are named, and first.
@@ -993,7 +993,7 @@ class TestPageFile(unittest.TestCase):
         step = self.made("nextStep")
         steps = ["if (s.stopped) return", "if (!stage) return", "if (halfKnown(s)) return null;",
                  'if (gate === "rejected" && (untold || !(part && part.stage === stage))) return',
-                 'if (stage === "slice" && ![s.tickets, s.requests].some((x) => x.list.length)) return',
+                 'if (stage === "slice" && !s.requests.list.length && s.tickets.list.every((t) => t.kind === "sketch")) return',  # a first sketch is no plan
                  "if (!part || (mine.some(settled) && !mine.some((r) => LEFT_TO_DO.includes(r.state)))) return", 'NEXT_BUTTON[part.state] || ["Start that", "start"]']
         self.assertEqual([step.count(line) for line in steps], [1] * 7)
         self.assertEqual(sorted(steps, key=step.index), steps)
@@ -1010,7 +1010,7 @@ class TestPageFile(unittest.TestCase):
         self.assertIn('part.stage === stage))) return busy ? null : say("The gate of stage " + n, ', step)  # nor while somebody changes what was sent back, or writes the new brief
         self.assertIn('"The plan of your game", "Its rules in writing, and the first tickets. You read them before anything is built."', step)
         self.assertIn('commandButton(go, "next/plan", "Ask for the plan", "plan", slug)', step)
-        self.assertIn('x.list.length)) return busy ? null : say(', step)  # not a second time while it is being written
+        self.assertIn('t.kind === "sketch")) return busy ? null : say(', step)  # not a second time while it is being written
         self.assertIn('nextStep() ? "Take a break, or go on below." : "Take a break."', self.made("ending"))
         self.assertIn('return waits("gate", slug, stage) || busy ? null : say("Stage " + n + " has all it needs", ', step)  # it stands on the path then, or its brief is being written
         self.assertIn('(n < studio.stages.length ? "goes on to the next stage." : "is finished.")', step)
@@ -1182,7 +1182,7 @@ class TestPageFile(unittest.TestCase):
         """The last lines of the log hold more: that a ticket was blocked, which is done by now, and that a test failed in a ticket's own
         copy, where it has to fail at first."""
         news, kinds = self.section("news"), self.page.split("\nconst NEWS = {\n")[1].split("\n};")[0]
-        self.assertEqual(re.findall(r'^  "([a-z.]+)": ', kinds, re.M), ["ticket.done", "ticket.blocked", "bug", "experiment.ran", "experiment.applied",
+        self.assertEqual(re.findall(r'^  "([a-z.]+)": ', kinds, re.M), ["sketch.there", "ticket.done", "ticket.blocked", "bug", "experiment.ran", "experiment.applied",
                                                                           "question.closed", "wish.taken"])  # no check among them
         self.assertIn('for (const n of studio.news) if (has(NEWS, n.kind) && n.ts > since && (n.kind !== "ticket.done" || isPiece(n))) { const key = n.project + "/" + n.kind; ', news)  # two games never share a line
         self.assertIn("s.checks.controls.filter((c) => c.ts > since && !outOfDate(s, c));\n    if (last.length) line(slug, last, checkNews(last));\n", news)  # what Health has, and nothing that a damaged file overtook
@@ -1228,7 +1228,7 @@ class TestPageFile(unittest.TestCase):
         """Only five have their place. A check that failed must not be the one that is left out, and the rest is counted."""
         news = self.section("news")
         order = 'list.sort((a, b) => rank(b) - rank(a) || (a.ts < b.ts ? 1 : -1));'
-        self.assertIn('const rank = (x) => x.told[0] === "bad" ? 2 : ["ticket.done", "experiment.applied"].includes(x.some[0].kind) ? 1 : 0;', news)
+        self.assertIn('const rank = (x) => x.some[0].kind === "sketch.there" ? 3 : x.told[0] === "bad" ? 2 : ["ticket.done", "experiment.applied"].includes(x.some[0].kind) ? 1 : 0;', news)
         self.assertIn(order, news)
         self.assertLess(news.index(order), news.index("list.slice(0, MOST_NEWS)"))
         self.assertIn("\nconst MOST_NEWS = 5;\n", self.page)

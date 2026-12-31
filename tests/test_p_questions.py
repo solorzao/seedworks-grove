@@ -122,6 +122,10 @@ class PagesTests(TalkBase):
                 self.assertEqual([p.name for p in self.concept.parent.iterdir() if "tmp" in p.name], [])
                 question.close(qid, "It stands there.")
 
+    def test_the_game_a_version_of_it_or_its_first_sketch_can_be_played_beside_a_question(self):
+        for play, fine in (("", True), ("game", True), ("sketch", True), ("E-0001/a", True), ("sketches", False), ("T-0001", False), (True, False)):
+            self.assertEqual([p for p in question.problems_of(spec(play=play)) if "'play'" in p] == [], fine, play)
+
     def test_the_chosen_label_stands_before_the_words(self):
         qid = self.ask(dict(spec()["fields"][0], into="docs/direction.md#Sound"))
         question.answer(qid, {"plan": {"choice": "yes", "words": "But soft."}})

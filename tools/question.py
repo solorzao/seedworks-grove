@@ -35,7 +35,7 @@ The file for `ask` (it is taken away once the question is asked; drafts/ in the 
                            {"id": "change", "label": "Change something first", "means": "Say below what"}],
                "words": "may"}],
    "show": ["docs/spec.md", "tickets/T-0001.md"],     texts of the game that belong to it
-   "play": "",                                        "game", or "E-0001/a": a button that opens the game stands beside it
+   "play": "",                                        "game", "sketch", or "E-0001/a": a button that opens the game stands beside it, or its first sketch
    "about": ["frog plan"], "then": "On yes: commit the plan, then build. On change: ..."}
 `words` of a field is "no", "may" or "must": whether there is room for their own words, and whether some are needed.
 An answer counts for the texts in `show` as they were when it was asked. When one has changed, no answer counts any more: `list` and
@@ -140,8 +140,8 @@ def problems_of(spec, game_dir=None):
     for name in ("text", "then"):
         if not _is_text(spec.get(name, ""), MOST[name], empty=name == "text"):
             out.append("'%s' must be text of at most %d characters" % (name, MOST[name]))
-    if spec.get("play", "") not in ("", "game") and not re.fullmatch(r"E-[0-9]{4}/[a-z]", str(spec.get("play"))):
-        out.append("'play' must be \"\", \"game\", or a version of an experiment, such as \"E-0001/a\"")
+    if spec.get("play", "") not in ("", "game", "sketch") and not re.fullmatch(r"E-[0-9]{4}/[a-z]", str(spec.get("play"))):
+        out.append("'play' must be \"\", \"game\", \"sketch\", or a version of an experiment, such as \"E-0001/a\"")
     about = spec.get("about", [])
     if not isinstance(about, list) or len(about) > MOST_ABOUT or not all(_is_text(a, 200) for a in about):
         out.append("'about' must be a list such as [\"frog T-0004\"]: the game and what waits for the answer")

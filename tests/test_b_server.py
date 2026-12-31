@@ -313,13 +313,15 @@ class TestEveryRoute(TellBase):
                                 "reason": (None, 5, "", "  ", "a\0b", "\ud83d", "x" * (studio_view.MAX_NOTE + 1)), "seen": (None, "", "--help", 5)},
                  "run": {"do": (None, "begin", "end", ["pause"])},
                  "play": {"project": (None, 5, "../x", "studio"),
-                          "variant": (None, 5, "a", "E-0001", "E-0001/a b", "--help", "E-0001/..", ["E-0001/a"])}}
+                          "variant": (None, 5, "a", "E-0001", "E-0001/a b", "--help", "E-0001/..", ["E-0001/a"]),
+                          "sketch": (None, 1, "yes", [])}}
         with mock.patch.object(server, "_start", side_effect=AssertionError("a tool was started")):
             for route, fields in wrong.items():
                 for name, values in fields.items():
                     for value in values:
                         got = self.tell(route, dict(self.GOOD[route], **{name: value}))
                         self.assertEqual(got, (400, {"error": "invalid " + name}), (route, value))
+            self.assertEqual(self.tell("play", {"project": "demo", "sketch": True, "variant": "E-0001/a"}), (400, {"error": "invalid sketch"}))
             for route in ("wish", "experiment", "play"):
                 self.assertEqual(self.tell(route, dict(self.GOOD[route], project="other")), (404, {"error": "no such game"}))
         self.assertEqual((self.log(), running.paused()), ([], ""))
@@ -524,6 +526,19 @@ sys.exit(1)"""
         self.assertEqual((now["said"], now["bundles"], now["since"] <= now["until"]), (["PROBLEM: the game printed errors: <b>"], 1, True))
         self.assertEqual((folder / "given").read_text(), "play|%s" % self.game)
         self.assertEqual(self.play()[0], 200)  # the next one may open now
+
+    def test_the_first_sketch_is_played_from_its_copy_and_the_page_knows_which_window_it_was(self):
+        with mock.patch.object(server.sketch, "of", return_value=None), mock.patch.object(server, "_start", side_effect=AssertionError):
+            self.assertEqual(self.tell("play", {"project": "demo", "sketch": True}), (409, {"ok": False, "reason": server.NO_SKETCH}))
+        folder, copy = self.tools(godot_run="(here / 'given').write_text('|'.join(sys.argv[1:]))\nprint('Opening the window.')"), self.tmp / "copy"
+        with mock.patch.object(server.sketch, "of", return_value={"ticket": "T-0001", "copy": copy, "done": ""}) as asked:
+            self.assertEqual(self.tell("play", {"project": "demo", "sketch": True}), (200, {"ok": True}))
+        asked.assert_called_with(self.game)
+        now = self.stands("closed")
+        self.assertEqual((now["project"], now["variant"], now["sketch"]), ("demo", "", True))
+        self.assertEqual((folder / "given").read_text(), "play|%s" % copy)
+        self.assertEqual(self.play()[0], 200)
+        self.assertIs(self.stands("closed")["sketch"], False)
 
     def test_the_tool_still_says_the_words_that_tell_an_open_window(self):
         tool = Path(godot_run.__file__).read_text(encoding="utf-8")
@@ -825,6 +840,14 @@ class TestWhatThePageGets(TellBase):
                       "?project=demo/../demo"):
             self.assertEqual(self.ask("GET", "/api/picture" + query)[0], 404, query)
         self.assertEqual(self.ask("GET", "/api/picture?project=demo", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+        self.assertEqual(self.ask("GET", "/api/picture?project=demo&sketch=1")[0], 404)  # that of the game is not that of its sketch
+        copy = self.tmp / "copy"
+        (copy / ".studio").mkdir(parents=True)
+        for name in ("look", "film"):
+            (copy / ".studio" / (name + ".png")).write_bytes(b"\x89PNG\r\n\x1a\nsketch " + name.encode())
+        with mock.patch.object(server.sketch, "of", return_value={"ticket": "T-0001", "copy": copy, "done": ""}):
+            self.assertEqual([self.ask("GET", "/api/picture?project=demo&sketch=1" + more)[2][8:] for more in ("", "&film=1")], [b"sketch look", b"sketch film"])
+            self.assertEqual(self.ask("GET", "/api/picture?project=other&sketch=1")[0], 404)
         look.write_bytes(b"<svg>no picture of ours</svg>")
         self.assertEqual(self.ask("GET", "/api/picture?project=demo")[0], 404)
         look.unlink()

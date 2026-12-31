@@ -145,6 +145,8 @@ longer and longer (at once, 1, 5, 30 minutes) and stops ringing after `MOST_RING
 - Each entry of `games` gets `picture`: the time of `<game>/.studio/look.png`, or "". And `film`: `{"moments", "across", "rate"}`, as `<game>/.studio/film.png` says it of itself
   (`tools/godot_run.py film_in`), or null. The film ends in the picture, and is taken away with it.
   And `chosen`: `{"name": "b", "at": its time}`, the picture that the person has chosen for how it is to look, or null.
+  And `sketch`: null, or `{"ticket", "state": "making" | "there", "since", "at", "film"}`, its first sketch (`tools/sketch.py`). `since`: when its ticket was written, or when it was done. `at` and `film` are of the picture in
+  its copy. `news` has the kind `sketch.there` while it can be played.
 - `DECISIONS` holds `question.answered` and `wish.made` too, so that the hook names them to the conversation and the page counts them as not saved.
 
 ### `dashboard/server.py`
@@ -158,12 +160,12 @@ this computer, only this page (a `POST` without an `Origin` is no click), `MAX_B
 | `POST /api/wish` | `{project, text, kind, title, about}`, `project` "" or "studio" for none | `wish.make`, gives `wish` |
 | `POST /api/experiment` | `{project, experiment, decision, choice, reason, seen}`, decision `approve`, `decide` or `abandon` | `tools/experiment.py` with `--expect`, as `/api/request` does it |
 | `POST /api/run` | `{do}`, `pause` or `go-on` | `running.pause`, `running.go_on` |
-| `POST /api/play` | `{project, variant}`, variant "" or `E-0001/a` | opens the game's window on this computer (`tools/godot_run.py play`) |
+| `POST /api/play` | `{project, variant}`, variant "" or `E-0001/a`, or `{project, "sketch": true}` | opens the game's window on this computer (`tools/godot_run.py play`), or that of its first sketch |
 | `POST /api/program` | `{project}` | makes a finished program out of the game, for this kind of computer (`tools/program.py make`) |
-| `GET /api/picture?project=<slug>` | | `<game>/.studio/look.png`, and with `&film=1` `<game>/.studio/film.png`, only when it is a PNG |
+| `GET /api/picture?project=<slug>` | | `<game>/.studio/look.png`, and with `&film=1` `<game>/.studio/film.png`, only when it is a PNG. With `&sketch=1` those in the copy of the sketch |
 | `GET /api/draft?project=<slug>&name=a` | | `<game>/docs/drafts/a.svg`, only when `drafts.problems` finds nothing, with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` |
 
-`playing`: `null`, or `{"project", "variant", "state": "starting"|"open"|"closed"|"failed", "since", "until", "said": [lines that begin with PROBLEM], "bundles": n}`. One window at a time. It stays after the window
+`playing`: `null`, or `{"project", "variant", "sketch": true or false, "state": "starting"|"open"|"closed"|"failed", "since", "until", "said": [lines that begin with PROBLEM], "bundles": n}`. One window at a time. It stays after the window
 closed, until another one opens, so that the page can ask how it was. The window lives on when the server ends, also when Claude Code ends it with everything below it; the next server knows nothing of it.
 `--open` opens the page in the browser. A dashboard
 of this studio from before an update stays where it is, and the new one runs on the next free port. When one of the same age runs already, a second one waits and takes its place when it ends,
@@ -195,6 +197,9 @@ and one card in front says how to let the studio work by itself: `/run-studio`.
 - The picture of the game as it is now, on its card in the grove, on the card of its gate and where the person is asked how it was to play. It is the one that qa made of the last ticket
   that landed (`tools/worktree.py land` keeps it), with its time. Without one the picture that they have chosen stands there, "This is how it is to look", and without that nothing is said of it. Where a film belongs to it, that plays once as soon as it can be seen, one at a
   time, and rests on the picture; "Watch again" and "Stop" stand beside the time. Who has asked their computer for less movement starts it themselves.
+- The first sketch of a game. While it is made, the picture that they have chosen or a quiet place, "A first sketch of your game is being made", and since when. When it is there, its film stands in that place, with "Play the sketch" and
+  room for what they would like to be different, which goes the way of every wish (`played`, about its ticket). The sky and the news say it first of all: "You can play your game for the first time". After its window was closed the page asks once,
+  there where the window stood. When the game has a picture of its own, one quiet line with the button is left, until the copy is gone.
 
 ### The skill `run-studio`
 

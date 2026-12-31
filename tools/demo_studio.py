@@ -16,6 +16,8 @@ dashboard that is open on 8788 is never taken for the pretend one. The games:
                 a gate waiting for you, checks with one failure, a question in every state,
                 wishes that wait and that were taken up, a picture and a film of the game
   rally         just made: nothing decided yet, and the first questions about it wait for you, and three pictures of how it may look
+  bee-before-rain   its first sketch is there: a film, and the button that opens its window (the pretend one is the game of the template)
+  kite-post     its first sketch is being made, and the picture of how it is to look is chosen
   lantern-maze  its game-map.json is broken on purpose
 
 --out must be a new or empty folder. Everything is written inside it: its own studio.json,
@@ -24,11 +26,11 @@ real studio.json and the real games are never touched: while it runs, STUDIO_ROO
 and STUDIO_TRACE point into --out.
 
 The games, marks, requests, tickets, gates, questions and wishes are made by the studio's own tools
-and functions. Six things are written by hand, because making them for real needs dotnet, Godot or
+and functions. Seven things are written by hand, because making them for real needs dotnet, Godot or
 Claude Code: the experiment records (with numbers nobody measured), the check results, who worked
-when, the title of each game's window, the picture of a game, and how the run stands. At the end the log's times are spread over the
-last two days, so the page has a history to show. Nobody writes into it any more, so a quarter of
-an hour later the page has not heard from the two builders either.
+when, the title of each game's window, the picture of a game, that a first sketch is done, and how the run stands. At the end the log's times are
+spread over the last two days, so the page has a history to show. Nobody writes into it any more, so a quarter of
+an hour later the page has not heard from the builders either.
 
 Python stdlib only.
 """
@@ -67,6 +69,7 @@ SESSION = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", *factory_common.OTHER_AGENTS)
 RUNS = ("working", "resting", "held", "asking", "failed", "silent", "none")
 BASELINE = {"fall_speed": 250, "piece_speed": 1200, "speed_per_row": 60, "top_fall_speed": 700}
 HOSTILE = "<script>document.title='owned'</script><img src=x onerror=\"document.title='owned'\"> \"double\" 'single' & \u202egnp.exe"
+SKETCH = "A first sketch to play"
 LONG = "Donaudampfschifffahrtsgesellschaft" * 40
 RALLY = """Two people sit at one keyboard and hit a ball back and forth. My daughter and I did that on the kitchen table when it rained.
 
@@ -301,7 +304,11 @@ def _picture(game):
     first, second = ((0, 8), (1, 8), (1, 9)), ((0, 4), (0, 5), (1, 3), (1, 4))
     pile = [".........."] * 5 + ["l.........", "lyy.g.....", "lyyggrrrrb"]
     moments = [moment(first, down, pile) for down in range(6) for _ in range(6)]
-    moments += [moment(second, down, moments[-1]) for down in (0, 1) for _ in range(7)]
+    _film(game, moments + [moment(second, down, moments[-1]) for down in (0, 1) for _ in range(7)])
+
+
+def _film(game, moments):
+    """Moments of a game, each a list of rows of letters, as its film, and the last one as its picture."""
     across = godot_run.FILM_ACROSS
     film = ["".join(row) for n in range(0, len(moments), across) for row in zip(*moments[n:n + across])]
     path = game / godot_run.LOOK
@@ -320,6 +327,54 @@ def _png(cells):
     chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))  # noqa: E731
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", big * len(cells[0]), big * len(cells), 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(lines)) + chunk(b"IEND", b""))
+
+
+def _bee(root):
+    """A game whose first sketch is there. What needs Godot and git is written by hand: the copy, its picture and film, and that it is done."""
+    slug, title = "bee-before-rain", "Bee Before Rain"
+    game = _game(root, slug, title)
+    tid = _sketch(game, "ready", "building", "review")
+    copy = game.parent / ".worktrees" / ("%s-%s" % (slug, tid)) / "games" / slug
+    shutil.copytree(game, copy)
+    way = [(1, 6), (2, 5), (3, 4), (4, 4), (5, 5), (6, 6), (7, 5), (8, 4), (9, 3), (10, 3), (11, 4), (12, 5), (13, 6), (13, 6)]
+    flowers, moments = (4, 9, 13), []
+    for n, (x, y) in enumerate(way):
+        rows = [["."] * 16 for _ in range(7)] + [["g"] * 16] * 2
+        for flower in flowers:
+            rows[6][flower] = "." if way.index((x, y)) and x > flower else "r"
+        for drop in range(n):
+            rows[(drop * 3 + n) % 6][(drop * 5) % 16] = "t"
+        rows[y][x] = "y"
+        moments += [["".join(row) for row in rows]] * 3
+    _film(copy, moments)
+    path = game / "tickets" / (tid + ".md")
+    path.write_text(records.set_front_matter(records.read_text(path), "stage", "done"), encoding="utf-8", newline="\n")
+    _event("ticket.moved", "%s: review -> done" % tid, slug, "producer", ticket=tid, data={"title": SKETCH, "from": "review", "to": "done"})
+
+
+def _kite(root):
+    """A game that has nothing yet but the picture that was chosen. `_at_work` begins its sketch."""
+    game = _game(root, "kite-post", "Kite Post")
+    path = game / drafts.FOLDER / "a.svg"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text('''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+<rect width="960" height="540" fill="#bfe3f2"/><circle cx="800" cy="110" r="52" fill="#fff3c4"/>
+<path d="M0 430Q240 330 480 420T960 390V540H0Z" fill="#7fb069"/><path d="M0 490Q300 420 620 480T960 470V540H0Z" fill="#5b8c4a"/>
+<path d="M250 440Q380 400 470 220" fill="none" stroke="#3b3a5a" stroke-width="3"/><path d="M470 220L520 110L600 170L540 260Z" fill="#e4572e"/>
+<rect x="452" y="222" width="46" height="30" rx="4" fill="#ffffff" stroke="#3b3a5a" stroke-width="3"/><circle cx="250" cy="430" r="18" fill="#3b3a5a"/>
+</svg>
+''', encoding="utf-8", newline="\n")
+    page = game / question.LOOK.split("#")[0]
+    text = page.read_text(encoding="utf-8")
+    page.write_text(text.replace("## Look\n", "## Look\n\nPaper in the wind\n\nThe picture: %s/a.svg\n" % drafts.FOLDER, 1), encoding="utf-8", newline="\n")
+    return game
+
+
+def _sketch(game, *stages):
+    tid = ticket.new_ticket(game, SKETCH, kind=ticket.SKETCH_KIND, acceptance=["- [ ] A round can be played from its beginning to its end."], out_of_scope=["- It is no part of the game."])
+    for stage in stages:
+        _say_nothing(ticket.move_ticket, game, tid, stage)
+    return tid
 
 
 def _run(kind, now):
@@ -409,17 +464,20 @@ def _block_drop(root):
                      encoding="utf-8", newline="\n")
     _event("bug.reported", "The piece sticks to the left wall", slug, "qa", status="fail")
     _agents(slug, "demo", (1, "tech-lead", None, "start"), (1, "tech-lead", None, "Read T-0005.md"), (1, "tech-lead", None, "stop"))
-    _agents(slug, "demo-closed", (2, "qa", "T-0008", "start"), (2, "qa", "T-0008", "Read World.cs"))
     _gate(slug, "slice")
     _questions(game, tid)
     _picture(game)
     return game
 
 
-def _at_work():
-    """The two builders, as the last thing that happens: an agent of which nothing was heard for a while looks different."""
-    _agents("block-drop", "demo", (3, "builder", "T-0005", "start"), (4, "builder", "T-0006", "start"),
-            (3, "builder", "T-0005", "Read World.cs"), (3, "builder", "T-0005", "Edit World.cs"), (4, "builder", "T-0006", "Edit Pieces.cs"))
+def _at_work(kite):
+    """The builders, as the last thing that happens: an agent of which nothing was heard for a while looks different, and a sketch is made in minutes.
+    Before them the one that was cut off."""
+    _agents("block-drop", "demo-closed", (2, "qa", "T-0008", "start"), (2, "qa", "T-0008", "Read World.cs"))
+    _agents("block-drop", "demo", (3, "builder", "T-0005", "start"), (4, "builder", "T-0006", "start"), (3, "builder", "T-0005", "Read World.cs"))
+    tid = _sketch(kite, "ready", "building")
+    _agents("block-drop", "demo", (3, "builder", "T-0005", "Edit World.cs"), (4, "builder", "T-0006", "Edit Pieces.cs"))
+    _agents("kite-post", "demo", (5, "builder", tid, "start"), (5, "builder", tid, "Write World.cs"))
 
 
 def _lantern_maze(root):
@@ -503,11 +561,13 @@ def make(out, empty=False, hostile=False, now=None, run="working"):
             rally = _game(root, "rally", "Rally")
             _first_questions(rally)
             _look(rally)
+            _bee(root)
+            kite = _kite(root)
             _lantern_maze(root)
             if hostile:
                 _hostile(root)
             _wishes()
-            _at_work()
+            _at_work(kite)
             _spread(now)
         _run(run, now)
     finally:

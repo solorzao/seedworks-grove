@@ -30,13 +30,14 @@ const really = send;
 el = (tag, cls, ...kids) => {
   const node = { tag, cls, kids: kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== ""), dataset: {}, on: {}, childNodes: [], classList: any, value: "",
     addEventListener(kind, does) { this.on[kind] = does; }, setAttribute() {}, append(...more) { this.kids.push(...more); }, replaceChildren(...now) { this.kids = now; },
-    querySelector() { return this; }, get textContent() { return this.kids.map((k) => k.textContent ?? k).join(""); } };
+    querySelector(what) { return this.kids.find((k) => what === "." + k.cls) || this; }, get textContent() { return this.kids.map((k) => k.textContent ?? k).join(""); } };
   return node;
 };
 shape = () => ({ textContent: "" });
 const said = (s) => asText([s].flat(Infinity)), sent = [], drawn = (id) => { const s = sections.find((x) => x.id === id), d = s.pick(); return d && s.draw(d).flat(Infinity).filter(Boolean); };
 const find = (nodes, key) => { for (const n of nodes) { if (n.dataset && n.dataset.key === key) return n; const deep = n.kids && find(n.kids, key); if (deep) return deep; } return null; };
 send = (route, body, how) => { sent.push([route, body]); if (how.done) how.done({ ok: true }); };
+fill = (box, nodes) => { box.replaceChildren(...nodes); return box; };
 render = redraw = focusOn = intoView = () => false;
 clearTimeout(timer);
 """
@@ -572,6 +573,73 @@ class TestPlaying(PageCase):
           const b = shut('b'), kept = howBox.area.value; b.on.click({ detail: 0 });
           return [kept, sent.length, drawn('playing') === null, shut('c') && howBox.area.value];"""
         self.assertEqual(self.ask([self.studio(dict(state="working"))], code), [["It is too", 1, True, ""]])
+
+    # what the grove, the desk and the sky hold of the sketch, and what can be pressed there
+    SKETCH = """const at = "2026-12-31T08:00:00Z", now = new Date().toISOString(), g = studio.games[0];
+          const see = () => { const all = drawn("games"), box = find(all, "sketch/demo"); return { words: said(all), play: !!box, large: !!box && box.cls.includes("go"), room: !!find(all, "sketch/demo/words"), game: !!find(all, "play") }; };
+          const img = (nodes) => { for (const n of [nodes].flat(Infinity)) { if (n && n.tag === "img") return n.src; const deep = n && Array.isArray(n.kids) && img(n.kids); if (deep) return deep; } return ""; };
+          const there = { ticket: "T-0001", state: "there", since: at, at, film: null };
+        """
+
+    def test_while_the_first_sketch_is_made_the_page_says_so_and_promises_no_time(self):
+        code = self.SKETCH + """g.sketch = { ticket: "T-0001", state: "making", since: now, at: "", film: null }; const quiet = [see(), img(drawn("games"))];
+          g.chosen = { name: "b", at }; const chosen = [see(), img(drawn("games"))];
+          g.sketch.since = at; const late = see().words; studio.run.state = "ended"; return [quiet, chosen, late, see().words];"""
+        (quiet, none), (chosen, picture), late, ended = self.ask([self.studio(dict(state="working"))], code)[0]
+        self.assertIn("A first sketch of your game is being made. You can play it in a few minutes.since ", quiet["words"])
+        self.assertEqual((quiet["play"], quiet["room"], quiet["game"], none), (False, False, False, ""))  # the game itself is only what every game begins as
+        self.assertIn("A first sketch of your game is being made.", chosen["words"])
+        self.assertTrue(picture.startswith("/api/draft?project=demo&name=b"))
+        self.assertIn("It takes longer than usual.", late)
+        self.assertIn("It goes on when the studio is at work again.", ended)
+        self.assertNotIn("few minutes", late + ended)
+
+    def test_a_sketch_that_is_there_is_shown_played_and_talked_about_in_the_place_of_the_game(self):
+        code = self.SKETCH + """g.sketch = there; const first = [see(), img(drawn("games")), said([sketchWords()])];
+          const room = find(drawn("games"), "sketch/demo/words"), same = room === find(drawn("games"), "sketch/demo/words");
+          find(drawn("games"), "sketch/demo/send").on.click({ detail: 0 }); const empty = sent.length;
+          room.value = " A bigger bee "; room.on.input(); find(drawn("games"), "sketch/demo/send").on.click({ detail: 0 });
+          const told = [sent.splice(0), room.value, see().words, said([sketchWords()])];
+          find(drawn("games"), "sketch/demo").on.click({ detail: 0 }); return [first, same, empty, told, sent.splice(0), said(drawn("playing"))];"""
+        (first, picture, sky), same, empty, (wishes, left, words, later), played, desk = self.ask([self.studio(dict(state="working"))], code)[0]
+        self.assertIn("You can play your game for the first time.", sky)
+        self.assertTrue(picture.endswith("&sketch=1"))
+        self.assertIn("This is a quick sketch. It shows how your game plays and looks, and it is thrown away afterwards.What would you like to be different?", first["words"])
+        self.assertEqual((first["play"], first["large"], first["room"], first["game"]), (True, True, True, False))
+        self.assertTrue(same)  # drawn anew it would lose the place in the words that somebody is writing
+        self.assertEqual(empty, 0)
+        (route, body), = wishes
+        self.assertEqual((route, body), ("/api/wish", {"project": "demo", "kind": "played", "title": "", "about": "T-0001", "text": "A bigger bee"}))
+        self.assertEqual(wish.problems_of(body["text"], body["kind"], body["title"], body["about"]), [])
+        self.assertEqual((left, later), ("", ""))
+        self.assertIn("It is sent. The studio comes to it by itself.", words)
+        self.assertEqual(played, [["/api/play", {"project": "demo", "sketch": True}]])
+        self.assertIn("The sketch of ", desk)
+
+    def test_after_its_window_was_closed_there_is_one_room_for_words(self):
+        code = self.SKETCH + """g.sketch = there; const room = find(drawn("games"), "sketch/demo/words"); room.value = "A bigger"; room.on.input();
+          const stands = (state, since) => { studio.playing = { project: "demo", variant: "", sketch: true, state, since, until: "", said: [], bundles: 0 }; const all = drawn("playing"); return [all && said(all), all && find(all, "sketch/demo/words") && howBox.area.value, see().room]; };
+          const open = stands("open", "a"), closed = stands("closed", "a"); find(drawn("playing"), "played/away").on.click({ detail: 0 });
+          const away = [drawn("playing"), see().room, find(drawn("games"), "sketch/demo/words").value];
+          drawn("games"); document = { activeElement: sketchTalk.box.area }; const writing = stands("closed", "b"); return [open, closed, away, writing];"""
+        opened, closed, away, writing = self.ask([self.studio(dict(state="working"))], code)[0]
+        self.assertIn("The sketch is open", opened[0])
+        self.assertTrue(opened[2])
+        self.assertIn("What would you like to be different?", closed[0])
+        self.assertNotIn("How was it?", closed[0])
+        self.assertEqual(closed[1:], ["A bigger", False])
+        self.assertEqual(away, [None, True, "A bigger"])
+        self.assertEqual(writing, [None, None, True])  # nothing is taken from under the hands of somebody who writes beside the sketch
+
+    def test_once_the_game_has_a_picture_of_its_own_the_sketch_is_one_quiet_line(self):
+        code = self.SKETCH + """g.sketch = there; g.picture = at; const quiet = see(), picture = img(drawn("games")); studio.screen = false; const cloud = see(); g.picture = ""; return [quiet, picture, cloud, see(), said([sketchWords()])];"""
+        quiet, picture, gone, cloud, sky = self.ask([self.studio(dict(state="working"))], code)[0]
+        self.assertIn("Its first sketch is still here.Play the sketch", quiet["words"])
+        self.assertEqual((quiet["play"], quiet["large"], quiet["room"], quiet["game"], "sketch=1" in picture), (True, False, False, True, False))
+        self.assertNotIn("sketch", gone["words"])
+        self.assertEqual((cloud["play"], cloud["room"]), (False, True))
+        self.assertIn("There is no button to play it, because there is no screen here", cloud["words"])
+        self.assertIn("You can see your game for the first time.", sky)
 
     def test_the_picture_of_the_game_stands_in_its_panel(self):
         code = "globalThis.encoded = lookOf({ slug: 'a&b', picture: '2026-12-31T08:00:00Z' }); return [encoded.kids[0].src, encoded.kids[0] === lookOf({ slug: 'a&b', picture: '2026-12-31T08:00:00Z' }).kids[0], lookOf({ slug: 'a', picture: '' })];"

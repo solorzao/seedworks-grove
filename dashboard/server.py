@@ -26,7 +26,8 @@ Routes:
                       still the one that lies on the disk (current), and which page lies there (page);
                       what the studio does next (next, tools/whats_next.py), the game's window (playing), the finished program (program),
                       and whether this computer can show one (screen)
-  GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.png
+  GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.png;
+                      with &sketch=1 those of its first sketch (tools/sketch.py)
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
   POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided
   POST /api/request   {project, request, decision, reason, seen} -> runs `tools/request.py approve`
@@ -36,7 +37,7 @@ Routes:
   POST /api/answer    {question, answers, seen} -> tools/question.py `answer`
   POST /api/wish      {project, text, kind, title, about} -> tools/wish.py `make`
   POST /api/run       {do: "pause" or "go-on"} -> tools/running.py
-  POST /api/play      {project, variant} -> opens the game's window here (tools/godot_run.py play)
+  POST /api/play      {project, variant} -> opens the game's window here (tools/godot_run.py play), with {project, sketch: true} that of its first sketch
   POST /api/program   {project} -> makes a finished program out of the game, for this kind of computer (tools/program.py)
 `seen` is the fingerprint that came with the item the person read, and nothing is decided without
 it. The answer is 409, and nothing is decided, when the item says something else by now.
@@ -75,6 +76,7 @@ import godot_run  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
 import running  # noqa: E402
+import sketch  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
 import whats_next  # noqa: E402
@@ -268,6 +270,7 @@ def decide_experiment(game_dir, eid, decision, choice, reason, seen):
 
 NO_SCREEN = "This computer has no screen that could show the game. Play it on a computer of your own."
 ONE_WINDOW = "The game is open already, or is just being opened. Close its window first, then open the next one."
+NO_SKETCH = "The sketch is not there any more."
 OPENED = "Opening the window."  # godot_run.play says this when the game is ready, and the next one when it is over
 NOT_PLAYING = re.compile(r"tuning: .*?\(not playing\): ")  # a game that cannot use its values shows a dark window with the reason
 WAS_OPEN = re.compile(r"The game was open for ([0-9.]+) seconds\.")
@@ -289,8 +292,9 @@ def _until_closed(proc, window):
     window["until"] = factory_common._now()
 
 
-def play(project, game_dir, variant):
-    """Open the game's window, with the values of a version of an experiment when `variant` names one. The answer comes at once;
+def play(project, game_dir, variant, is_sketch=False):
+    """Open the game's window, with the values of a version of an experiment when `variant` names one. `is_sketch`: `game_dir` is that of
+    the first sketch, and the page says so. The answer comes at once;
     `playing` says how it goes on. The window stays open when the server ends, and the tool clears its copy of the game away."""
     global _window
     if not screen():
@@ -309,7 +313,7 @@ def play(project, game_dir, variant):
             given = ["--tuning", answer["lines"][0], "--variant", variant]
         since, before = factory_common._now(), _bundles(game_dir)
         proc, said = _start_apart(["godot_run.py", "play", str(game_dir), *given], "play-")
-        _window = window = {"project": project, "variant": variant, "since": since, "until": "", "said": said, "game": game_dir, "before": before}
+        _window = window = {"project": project, "variant": variant, "sketch": is_sketch, "since": since, "until": "", "said": said, "game": game_dir, "before": before}
         threading.Thread(target=_until_closed, args=(proc, window), daemon=True).start()
     return 200, {"ok": True}
 
@@ -333,7 +337,7 @@ def playing():
     said = [line[:600] for line in dark[:1] + lines if line.startswith("PROBLEM")][:20]
     if until and not opened and not said:
         said = ["PROBLEM: the game could not be started: %s" % (lines or ["no message"])[-1][:600]]
-    return {"project": window["project"], "variant": window["variant"],
+    return {"project": window["project"], "variant": window["variant"], "sketch": window["sketch"],
             "state": ("closed" if opened else "failed") if until else "open" if opened else "starting", "since": window["since"], "until": until,
             "said": said, "bundles": len(_bundles(window["game"]) - window["before"])}
 
@@ -489,7 +493,11 @@ class Handler(BaseHTTPRequestHandler):
             return 200, _as_json({"events": studio_view.sound_events()[:-limit - 1:-1]})
         if parts.path == "/api/picture":
             asked = parse_qs(parts.query)
-            return self._picture(asked.get("project", [""])[0], godot_run.FILM if asked.get("film") == ["1"] else godot_run.LOOK)
+            game_dir = studio_view.game_dir(asked.get("project", [""])[0])
+            if game_dir and asked.get("sketch") == ["1"]:
+                there = sketch.of(game_dir)
+                game_dir = there and there["copy"]
+            return self._picture(game_dir, godot_run.FILM if asked.get("film") == ["1"] else godot_run.LOOK)
         if parts.path == "/api/draft":
             asked = parse_qs(parts.query)
             return self._draft(asked.get("project", [""])[0], asked.get("name", [""])[0])
@@ -502,10 +510,9 @@ class Handler(BaseHTTPRequestHandler):
         raw, wrong = drafts.sound(file) if file else (b"", True)
         return (404, _as_json({"error": "no picture"})) if wrong else (200, raw, "image/svg+xml; charset=utf-8", True, DRAWN)
 
-    def _picture(self, project, name):
-        """The one picture of a listed game or its film, and no other file: a link that lies in its place is not followed, and what is no PNG
-        stays here."""
-        game_dir = studio_view.game_dir(project)
+    def _picture(self, game_dir, name):
+        """The one picture of a listed game, or of its sketch, or its film, and no other file: a link that lies in its place is not followed, and what
+        is no PNG stays here."""
         try:
             file = (game_dir / name).resolve() if game_dir else None
             if file and file == game_dir.resolve() / name:
@@ -707,10 +714,18 @@ class Handler(BaseHTTPRequestHandler):
             return 400, {"error": "invalid project"}
         if not isinstance(variant, str) or variant and not VARIANT.fullmatch(variant):
             return 400, {"error": "invalid variant"}
+        is_sketch = body.get("sketch", False)
+        if not isinstance(is_sketch, bool) or is_sketch and variant:
+            return 400, {"error": "invalid sketch"}
         game_dir = studio_view.game_dir(project)
         if game_dir is None:
             return 404, {"error": "no such game"}
-        return play(project, game_dir, variant)
+        if is_sketch:
+            there = sketch.of(game_dir)
+            if not there:
+                return 409, {"ok": False, "reason": NO_SKETCH}
+            game_dir = there["copy"]
+        return play(project, game_dir, variant, is_sketch)
 
 
     def _make_program(self, body):

@@ -58,7 +58,7 @@ class TestDemoStudio(unittest.TestCase):
         got = self.look()
         self.assertEqual(got["studio"]["problems"], [])
         self.assertEqual([(g["slug"], g["stage_now"]) for g in got["games"]],
-                         [("block-drop", "slice"), ("rally", "concept"), ("lantern-maze", "slice")])
+                         [("block-drop", "slice"), ("rally", "concept"), ("bee-before-rain", "concept"), ("kite-post", "concept"), ("lantern-maze", "slice")])
         game = got["game"]["block-drop"]
         self.assertEqual({r["status"] for r in game["requests"]["list"]}, {"draft", "approved", "rejected", "superseded"})
         self.assertTrue(all(game["tickets"]["by_stage"].values()), game["tickets"]["by_stage"])
@@ -70,7 +70,7 @@ class TestDemoStudio(unittest.TestCase):
                          {"builder": "working", "qa": "working", "tech-lead": "idle"})
         self.assertEqual([(w["role"], w["project"], w["ticket"], w["summary"], w["quiet"]) for w in got["working"]],
                          [("qa", "block-drop", "T-0008", "Read World.cs", True), ("builder", "block-drop", "T-0005", "Edit World.cs", False),
-                          ("builder", "block-drop", "T-0006", "Edit Pieces.cs", False)])
+                          ("builder", "block-drop", "T-0006", "Edit Pieces.cs", False), ("builder", "kite-post", "T-0001", "Write World.cs", False)])
         self.assertEqual([t["stage"] for t in game["tickets"]["list"] if t["id"] in ("T-0005", "T-0006", "T-0008")],
                          ["building", "building", "qa"])
         self.assertEqual(game["checks"]["bugs"], 1)
@@ -115,7 +115,11 @@ class TestDemoStudio(unittest.TestCase):
                           ("trial", "block-drop"), ("experiment", "block-drop")])
         self.assertEqual([len(q["shown"]) for q in got["questions"]], [0, 0, 2, 0, 0])
         self.assertEqual([w["state"] for w in got["wishes"]], ["waits", "waits", "taken", "taken", "taken"])
-        self.assertEqual([bool(g["picture"]) for g in got["games"]], [True, False, False])
+        self.assertEqual([bool(g["picture"]) for g in got["games"]], [True, False, False, False, False])
+        bee, kite = got["games"][2], got["games"][3]
+        self.assertEqual((bee["sketch"]["state"], bool(bee["sketch"]["at"]), bee["sketch"]["film"]["moments"]), ("there", True, 42))
+        self.assertEqual((kite["sketch"]["state"], kite["chosen"]["name"]), ("making", "a"))
+        self.assertLess(studio_view._ago(datetime.timedelta(minutes=30)), kite["sketch"]["since"])  # after that the page says that it takes long
         draft = got["game"]["block-drop"]["experiments"]["list"][0]
         self.assertEqual((draft["id"], draft["ready"], len(draft["versions"])), ("E-0004", True, 2))
         self.assertEqual(got["run"]["state"], "working")
@@ -233,7 +237,7 @@ class TestDemoStudio(unittest.TestCase):
         made = json.loads((self.tmp / "demo" / "studio.json").read_text(encoding="utf-8"))
         projects = made["projects"]
         self.assertEqual(made["name"], "A pretend studio")  # the page shows it, so nobody waits there for a real game
-        self.assertEqual([p["path"] for p in projects], ["games/block-drop", "games/rally", "games/lantern-maze"])  # as new_game.py lists one of the studio's own
+        self.assertEqual([p["path"] for p in projects], ["games/block-drop", "games/rally", "games/bee-before-rain", "games/kite-post", "games/lantern-maze"])  # as new_game.py lists one of the studio's own
 
 
 if __name__ == "__main__":
