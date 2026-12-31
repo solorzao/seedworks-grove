@@ -1299,8 +1299,7 @@ class _Recorded(_Values):
         if self.tuning:
             shipped.write_text(json.dumps(self.tuning), encoding="utf-8")
         home.mkdir()
-        return {"STUDIO_TAPE": str(self.path), **dict.fromkeys(("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME",
-                                                                "XDG_CACHE_HOME"), str(home))}
+        return {"STUDIO_TAPE": str(self.path), **dict.fromkeys(PERSONS, str(home))}
 
 
 def _with_tape(game):
