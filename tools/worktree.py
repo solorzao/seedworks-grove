@@ -43,6 +43,7 @@ verify  records the yes of qa, the reviewer or the person, for what is saved at 
 land    brings the ticket into the game, one ticket at a time; see `land` below. The builder may not (C12). What the checks of the yes
         have passed on is not built, played and started in Godot a second time (`passed_before`).
 list    shows each copy: the ticket's stage, whether all is saved, how far it is ahead of the main branch and behind it.
+        Under one that was begun with --after it says so, as long as that other ticket has not landed.
 remove  takes the copy away. Refused while it holds something that is not saved or has not landed. With --force, or when the
         person has given the ticket up, the branch stays when it has commits of its own, and what was not saved is kept for some
         weeks in a commit without a name. While a program has a file of the copy open, all of it stays, and the same command does it later.
@@ -2618,6 +2619,12 @@ def remove(place, tid, force=False):
     return 0
 
 
+def _begun_on(place, copy, tip, main):
+    """The tickets whose work this one's branch holds and the main branch does not (`create --after`)."""
+    saved = saves(place)
+    return sorted({ticket_for(commit, saved) for commit in own_commits(place, tip, main)} - {"", copy.ticket})
+
+
 def list_copies(place):
     known, name = known_folders(place), re.compile(re.escape(place.slug) + "-(T-[0-9]+)")
     names = [folder.name for folder in known if folder.parent == worktree_path(place.game, "").parent]
@@ -2644,6 +2651,8 @@ def list_copies(place):
             except Stop:
                 state = "not in order"  # `save` says what is wrong
         print("%s  %-9s  %-20s  %s ahead, %s behind  %s" % (tid, stage, state, ahead, behind, where))
+        for other in _begun_on(place, copy, tip, main) if tip else ():
+            print("        begun on %s, which %s" % (other, "was given up" if _never_lands(place, other) else "has not landed. It lands after that one"))
         saved = copy.folder.is_dir() and tip and never_here(place, copy, tip)
         if saved:
             print("        " + told_behind(place, saved).replace("\n", "\n        "))
