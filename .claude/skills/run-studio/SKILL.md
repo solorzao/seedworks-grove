@@ -71,7 +71,7 @@ Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`, and com
 
 **finished**: a question with `play` "game" and a field for each part: its title, its `enough` as help, good enough or not yet, their words. Good enough: `python tools/game_map.py done --project-dir <game> <part> --answer <Q-id>`. Not yet: a draft with their words and that part.
 
-**play**: the same, with a field for each of the ticket's Acceptance criteria. A part and its ticket go into one form. Then step 5 of `/playtest`, with `--answer <Q-id>` behind `done`; what is not met becomes a draft with their words.
+**play**: the same, with a field for each of the ticket's Acceptance criteria. A part and its ticket go into one form. Then step 5 of `/playtest`, with `--answer <Q-id>` behind `done`; what is not met: a draft with their words and that part.
 
 **gate**: steps 2 and 3 of `/gate <gate>`, no more. The brief says what the person should try. Commit both: `git add <game>/docs log/events.jsonl`, then `git commit -m "<slug>, <gate> gate: asked"`. The page takes the decision, and the item `save` comes after it.
 
