@@ -3123,6 +3123,7 @@ const NEWS = {
   "experiment.ran": (n) => ["i-play", (n === 1 ? "An experiment has" : n + " experiments have") + " run"],
   "experiment.applied": () => ["good", "New numbers in the game"],
   "question.closed": (n) => ["good", "What became of " + (n === 1 ? "your answer" : n + " of your answers")],
+  "question.taken-back": (n) => ["", n === 1 ? "A question was taken back" : n + " questions were taken back"],
   "left-undone": (n) => ["bad", plural(n, "thing") + " left undone: nobody answered in Claude Code"],
   "wish.taken": (n) => ["good", "The studio answered you" + (n === 1 ? "" : " " + n + " times")],
 };

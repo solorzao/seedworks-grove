@@ -233,6 +233,12 @@ class TestWhatItSends(PageCase):
         for part in ("The studio answered you", "What became of your answer", "It is louder now.", "The studio, "):
             self.assertIn(part, words)
 
+    def test_a_question_that_was_taken_back_is_not_called_an_answer_of_the_persons(self):
+        news = [{"ts": "2099-01-01T00:00:00.000Z", "project": "demo", "kind": "question.taken-back", "id": "x", "text": "The game has a pause already."}]
+        one, two = self.ask([self.studio(dict(state="working"), news=some) for some in (news, news * 2)], "return said(drawn('news'));")
+        self.assertIn("A question was taken backThe game has a pause already.", one)
+        self.assertIn("2 questions were taken back", two)
+
     def test_a_wish_is_for_the_game_or_for_the_studio_and_only_with_words(self):
         code = """const go = () => find(drawn('tell'), 'tell/send').on.click({ detail: 0 }), of = [];
           go(); of.push(sent.length); tellBox.area.value = " Louder. "; go(); of.push(sent.pop(), tellBox.area.value);
