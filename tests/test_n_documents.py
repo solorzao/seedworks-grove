@@ -760,7 +760,8 @@ class ReadmeTests(Case):
         """Every copy of the studio carries them. What a program hides in a picture, such as a path or a name, nobody sees by looking."""
         shown = dict((name, words) for words, name in re.findall(r"!\[([^\]]*)\]\(([^)]+)\)", read(README)))
         self.assertGreater(len(shown), 1)
-        self.assertEqual(set(shown), {rel(p) for p in (ROOT / "docs" / "pictures").glob("*.png")})
+        self.assertEqual(set(shown), {rel(p) for p in (ROOT / "docs" / "pictures").iterdir() if p.name[0] != "."})  # a Mac puts a hidden one there
+        self.assertIn("a program pressed the key", section(read(README), "## A sentence goes in, a small game comes out"))  # nobody has played it
         for name, words in shown.items():
             data, at, kinds = (ROOT / name).read_bytes(), 8, set()
             while at < len(data):

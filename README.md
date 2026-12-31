@@ -13,7 +13,8 @@ they have parts of their own further down.
 ## A sentence goes in, a small game comes out
 
 Two of the games that the studio has made in trials, on 2026-12-31. A program took the person's place in both. It typed the sentence and
-answered on the page, but it never really played, so nobody knows yet whether they are fun.
+answered on the page, but it never really played, so nobody knows yet whether they are fun. The pictures of the games are as the games
+draw them. For the one of the frog a program pressed the key that makes it hop.
 
 **Typed:** "I want to make a little game with a frog that has to get across a river. Logs drift by and you hop from one to the next,
 and if you miss you fall in the water."
@@ -21,7 +22,8 @@ and if you miss you fall in the water."
 ![A square green frog sits on one of the brown logs that drift by in five rows on a dark blue river. At the top: Lives 3, Rivers 0](docs/pictures/frog-crossing.png)
 
 **What came out:** Frog Crossing, after an hour and three quarters and eight answers. The first two of its four stages are done: what the
-game is, and a first round that can be played from start to end. In the third the plain shapes get their real look.
+game is, and a first round that can be played from start to end. The plain shapes are meant to be so for now: the real
+look belongs to the third stage.
 
 **Typed:** "A small game where I am the keeper of a lighthouse. It is night, ships come in, and I swing the beam of light so that they see the
 rocks and do not hit them."
