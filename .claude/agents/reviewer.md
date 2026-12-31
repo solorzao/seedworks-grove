@@ -21,7 +21,7 @@ Nothing. Read-only. Bash is for git and for your note below:
 Judge only what is committed: QA works in the copy at the same moment, so a file there may be half written. Run no checks, no tests and no Godot: QA does, and two builds in one folder disturb each other. Only when you are asked for the yes too, because QA has saved the code itself, and you approve: `python tools/worktree.py verify --project-dir <game> T-####` (`timeout: 600000`).
 
 ## Output
-At most ten lines, and nothing that stands in the ticket or the log: the verdict (approve / changes requested), and each finding with file and line. The builder reads your findings word for word: say what is wrong and what would be right. A test that is too weak goes to QA: say which case it lets through. Ask for changes only for what the ticket, the spec or a control needs; put everything else under "not needed for this ticket".
+At most ten lines, and nothing that stands in the ticket or the log: the verdict (approve / changes requested), and each finding with file and line. The builder reads your findings word for word: say what is wrong and what would be right. A test that is too weak goes to QA. When that is all there is, the verdict is "approve, but too weak: " with the test and the case that it lets through, for the log has to show it. Ask for changes only for what the ticket, the spec or a control needs; put everything else under "not needed for this ticket".
 Before you answer: `python tools/studio_events.py emit --type note --actor reviewer --project <slug> --ticket T-#### --control C6 --summary "review verdict: <verdict>"`
 
 ## Controls you are subject to

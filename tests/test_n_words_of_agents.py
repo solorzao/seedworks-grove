@@ -451,6 +451,17 @@ class WayTests(Words):
         self.assertEqual(seen(), saved + [("qa", "ticket.verified")], "so the review is missing, and nothing lands")
         self.went("reviewer", verdict)
         self.assertEqual(seen(), saved + [("qa", "ticket.verified"), ("reviewer", "note")])
+        self.went("/build", "python tools/worktree.py land --project-dir <game> T-0001")  # a review that comes last is in nobody's way
+        self.assertEqual(self.git("status", "--short"), "")
+
+    def test_a_review_that_is_no_yes_does_not_land_a_ticket(self):
+        """The line shows every review, also one that asks for changes. A test that is too weak was named in the answer alone, under an approval:
+        the log then showed two yeses, and after a compaction nobody knew of the test."""
+        self.assertIn("A review counts when it approves and no builder has saved after it", TEXTS["/build"])
+        self.assertIn("when it calls a test too weak, only once QA has saved a better one", TEXTS["/build"])
+        self.assertIn('"approve, but too weak: " with the test and the case that it lets through', TEXTS["reviewer"])
+        left = next(line for line in TEXTS["/build"].splitlines() if line.startswith("- A ticket has its copy already"))
+        self.assertRegex(left, r"in `review` or `qa` that is step 5, whose line of git", "a conversation that knows nothing comes in there")
 
     def test_a_blocked_ticket_goes_on_in_its_copy_or_is_given_up(self):
         """A builder thinks that a test is wrong. What it has is saved, others work in the copy, and a fresh one goes on there."""
