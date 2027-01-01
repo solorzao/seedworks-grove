@@ -1368,7 +1368,6 @@ def _models(dir_, slug, asked, told, events, tickets):
 
 # ---------------------------------------------------------------- how a whole game is drawn (tools/styles.py)
 
-STYLE_VIEWS = ("whole", "evening", "near")
 STYLED = re.compile(r"(?:[a-z]{1,2}|scene|now)-[a-z][a-z0-9]*-(?:whole|evening|near|[1-3])")
 
 
@@ -1377,7 +1376,7 @@ def gallery(static):
     One without all its pictures is not among them."""
     out = []
     for name, one in styles.styles().items():
-        files = [Path(static) / "styles" / ("%s-%s.webp" % (name, view)) for view in STYLE_VIEWS]
+        files = [Path(static) / "styles" / ("%s-%s.webp" % (name, view)) for view in styles.VIEWS]
         if all(file.is_file() for file in files):
             out.append({"id": name, "name": _text(one["name"], 60), "says": _text(one["says"], 300), "for": one["for"],
                         "views": ["/styles/%s?at=%d" % (file.name, file.stat().st_mtime) for file in files]})
@@ -1387,8 +1386,48 @@ def gallery(static):
 def style_file(name, view=""):
     """The name of one of the pictures in which the person chooses, such as b-water-near, or of a view of the star, inside the game. None for what is no name of one."""
     if view:
-        return Path("docs", "star", view + ".webp") if view in STYLE_VIEWS else None
-    return Path(".studio", "styles", name + ".webp") if STYLED.fullmatch(name) else None
+        return Path("docs", "star", view + ".webp") if view in styles.VIEWS else None
+    return Path(styles.MADE, name + ".webp") if STYLED.fullmatch(name) else None
+
+
+def _known_styles():
+    """{short name: its name, and what one sees}, for the cards that show pictures in them."""
+    return {name: {"name": _text(one["name"], 60), "says": _text(one["says"], 300)} for name, one in styles.styles().items()}
+
+
+def _newest(slug, at, its_sketch):
+    """The address of the newest picture of a game, or of its sketch while there is none, or ""."""
+    of_sketch = not at and its_sketch and its_sketch["at"]
+    return "/api/picture?project=%s&at=%s%s" % (slug, at or of_sketch, "&sketch=1" if of_sketch else "") if at or of_sketch else ""
+
+
+def _star(dir_, slug, now):
+    """The north star of a game: the style that the person has taken, its three views, and `now`, the address of the newest picture of the game itself.
+    None while they have taken none."""
+    files, known = styles.star(dir_), _known_styles()
+    if not files:
+        return None
+    name = styles.chosen(dir_)
+    return dict(known[name], style=name, now=now, views=["/api/picture?project=%s&star=%s&at=%d" % (slug, file.stem, file.stat().st_mtime) for file in files])
+
+
+NOW = re.compile(r"now-([a-z][a-z0-9]*)-([1-3])")
+
+
+def in_styles(dir_, slug):
+    """The moments of a game in other styles (tools/styles.py again): {"shown": [{"id", "views": {which moment: its address}}]}, in the order of all styles. None for a game
+    whose files know no styles."""
+    if not (dir_ / KNOWS_STYLES).is_file():
+        return None
+    found = {}
+    for file in sorted((dir_ / styles.MADE).glob("now-*.webp")):
+        about = NOW.fullmatch(file.stem)
+        if about:
+            found.setdefault(about[1], {})[about[2]] = "/api/picture?project=%s&style=%s&at=%d" % (slug, file.stem, file.stat().st_mtime)
+    return {"shown": [{"id": name, "views": found[name]} for name in styles.styles() if name in found]}
+
+
+KNOWS_STYLES = "Assets/Game/Kit/Style.cs"
 
 
 PIECES = 5  # so many of the last ones say how long one takes
@@ -1448,7 +1487,7 @@ def build():
                    "problems": problems + [_text(p, 600) for p in map_problems], "unsaved": unsaved, "taken_out": taken_out,
                    # which hurts nothing but the checks and the crew: no decision and nothing that waits stands in that file
                    "trace_lost": log["trace_lost"], "trace": _text(str(studio_events.trace_path()), 400)},
-        "stages": stages,
+        "stages": stages, "styles": _piece({}, _known_styles),
         "games": [{"slug": g["slug"], "title": g["title"], "folder": command_path(g["dir"]) if g["dir"] else "",
                    "terminal": terminal_path(g["dir"]) if g["dir"] else "", "going_on": _text(going_on.get(g["slug"]), 60),
                    "problem": g["problem"], "stage_now": _dict(states.get(g["slug"])).get("stage_now"),
@@ -1463,6 +1502,8 @@ def build():
                    "talk": _talk(g["dir"], shows[g["slug"]]) if g["dir"] and not g["problem"] else "",
                    "album": pictures.get(g["slug"], []),
                    "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"])) if g["slug"] in sketches else None,
+                   "star": _piece(None, lambda g=g: _star(g["dir"], g["slug"], _newest(g["slug"], _picture(g["dir"]) if shows[g["slug"]] else "", sketches[g["slug"]]))) if g["slug"] in sketches else None,
+                   "styles": _piece(None, lambda g=g: in_styles(g["dir"], g["slug"])) if shows[g["slug"]] else None,
                    "models": _piece({"made": "", "making": False, "models": []}, lambda g=g: _models(g["dir"], g["slug"], asked, told, events, states[g["slug"]]["tickets"]["list"])) if shows[g["slug"]] else None,
                    "making": _making(g["dir"], g["slug"], events, states[g["slug"]]) if g["slug"] in sketches else [],
                    "to_come": _to_come(g["dir"], g["slug"], states[g["slug"]], asked, sketches[g["slug"]]) if g["slug"] in sketches else None,
