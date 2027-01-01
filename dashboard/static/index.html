@@ -401,8 +401,12 @@ p + .made { margin-top: 18px; }
 .texts summary::-webkit-details-marker { display: none; }
 .texts summary:hover { background: var(--quiet); }
 .texts summary svg { transition: transform .15s; }
-.texts details[open] summary { border-bottom: var(--line-calm); border-radius: 12px 12px 0 0; }
-.texts details[open] summary svg { transform: rotate(90deg); }
+.texts details[open] > summary { border-bottom: var(--line-calm); border-radius: 12px 12px 0 0; }
+.texts details[open] > summary svg { transform: rotate(90deg); }
+.texts h4 { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; margin: 18px 0 8px; }
+.texts details + p { margin-top: 6px; }
+.later-pieces { padding: 12px; }
+.later-pieces p + details { margin-top: 12px; }
 .spoken { border-top: var(--line-calm); }
 .spoken details { border: 0; }
 .spoken .acts { padding: 12px 14px; }
@@ -2573,7 +2577,7 @@ function somethingNew(g, next) {
 const whyStopped = (one) => ({ asked: "it waits for your answer", steps: "it needs more work than a piece may take" }[one.stopped] || "something is in its way");
 /* How far a piece is that is being made now: since when, and who has sent it back. */
 const howFar = (one, took) => [when(one.since) ? "since " + when(one.since) : "", one.stopped ? whyStopped(one) : one.back ? (one.back === "qa" ? "testing" : "the review") + " found something, and it is being mended since " + when(one.moved)
-  : one.stage !== "building" && when(one.moved) ? "it is being checked since " + when(one.moved) : "", !one.stopped && took.length && one.minutes > middleOf(took) ? "this one takes longer than most" : ""].filter(Boolean).join("; ");
+  : one.stage !== "building" && when(one.moved) ? "it is being checked since " + when(one.moved) : "", !one.stopped && took.length && one.minutes > middleOf(took) ? "this one takes longer than most" : "", one.whole ? "it is a large one: " + one.whole : ""].filter(Boolean).join("; ");
 /* To go on with a piece that stands under "Being made now" comes not after it. */
 const isToldAbove = (x) => x.kind === "carry-on" && isAtIt(x.project) && x.ids.every((id) => ((gameOf(x.project) || {}).making || []).some((one) => one.id === id && !one.stopped));
 const NO_PIECE = ["save", "newer"];  // what the studio does for itself
@@ -5561,6 +5565,17 @@ function textFold({ name, text }) {
   summary.dataset.key = "text/" + name;
   return el("details", "", summary, fromItsTop(paper));
 }
+/* What one reads before the yes to a plan: the story, the rules, the first piece, and all that come after it behind one line, for they can be a dozen. Why one of
+   them is larger than the others stands where nobody has to open anything. */
+function planTexts(slug, shown) {
+  const pieces = shown.filter((one) => /(^|\/)T-\d+\.md$/.test(one.name)), [first, ...later] = pieces, list = ((stateOf(slug) || {}).tickets || { list: [] }).list;
+  const large = pieces.map((one) => list.find((t) => t.whole && one.name.endsWith(t.id + ".md"))).filter(Boolean).map((t) => el("p", "soft small", "\u201c", own(t.title), "\u201d is a large piece: " + t.whole));
+  const texts = shown.filter((one) => !pieces.includes(one)).map((one) => one.name === "docs/story.txt" && planStory(slug) || textFold(one));
+  if (later.length < 2) return part("To read", texts, pieces.map(textFold), large);
+  const line = el("summary", "", el("span", "f", "The " + later.length + " pieces after it"), icon("i-chev"));
+  line.dataset.key = "text/later";
+  return part("To read", texts, el("h4", "", "What comes first"), textFold(first), el("h4", "", "Then, one after the other"), el("details", "", line, el("div", "later-pieces", later.map(textFold))), large);
+}
 /* What the figures of a game say, out of its one text. To have a line changed is a wish, as everything is. */
 const talkFolds = new Map();  // the same text stays the same node, so that it does not close while somebody reads
 function talkFold(g) {
@@ -5864,7 +5879,7 @@ function questionCard({ w, shows }) {
   const asked = form(keyOf(w), q.fields, () => waits("question", w.game, w.id), w.game, pictures && q.text.trim() ? prose(q.text) : null), tick = asksPlan(q) ? fromNowOn(q, asked.said) : null, begun = el("div", "wide");
   onPlanCard = () => { const says = tick && begunWith(q); if (tick) { begun.replaceChildren(says || ""); begun.hidden = !says; tick.hidden = !studio.plans || studio.plans.at_once; } };
   onPlanCard();
-  const [first, rest] = q.play && !tick ? apart(q.text) : [q.text, ""], texts = q.shown.length ? el("div", "wide texts", part("To read", q.shown.map((one) => one.name === "docs/story.txt" && planStory(w.game) || textFold(one)))) : null;  // a plan is read before the yes to it
+  const [first, rest] = q.play && !tick ? apart(q.text) : [q.text, ""], texts = q.shown.length ? el("div", "wide texts", planTexts(w.game, q.shown)) : null;  // a plan is read before the yes to it
   const ofSketch = tick && q.fields[0].id === "sketch" ? el("div", "wide", q.play === "sketch" ? sketchFirst(w.game) : null, el("div", "asks", asked.rows[0])) : null;  // above the plan, which is changed by it
   const more = rest ? el("h3", "", "More about it") : null;  // what nobody has tried yet may stand there: so above the fields a press leads to it
   if (more) more.tabIndex = -1;
