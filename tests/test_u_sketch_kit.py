@@ -584,15 +584,17 @@ public sealed partial class KeysTest : SceneTree
             foreach ((string what, bool so) in cards.Seen) Look(what, so);
             Look("all of the cards were looked at", cards.Seen.Count == 9);
             cards.Free();
-            Visit visit = new Visit { Runner = _runner }; Root.AddChild(visit);
+            SimRunner fresh = new SimRunner(); Root.AddChild(fresh);
+            Visit visit = new Visit { Runner = fresh }; Root.AddChild(visit);
             while (visit.Ticks < 260) await Frames(1);
             Look("nothing of a room is there before one goes in, and nothing of the land while one is inside", visit.Before && visit.Inside && visit.After);
-            Look("the whole room is in the picture, wherever she stands in it", visit.Whole);
+            Look("the whole room is in the picture, wherever she stands in it", visit.Seen > 0);
             Look("who talks in there is seen from the front, below the board and in the picture", visit.Faces[0].Y > 180f && visit.Faces[1].Y > 180f && visit.Faces.All(at => at.X > 60f && at.X < 900f && at.Y < 500f));
             Look("the wind outside is muffled as long as one is in there", visit.Muffled && AudioServer.GetBusEffectCount(AudioServer.GetBusIndex("Outside")) == 1 && !AudioServer.IsBusEffectEnabled(AudioServer.GetBusIndex("Outside"), 0));
             Look("each piece of furniture is drawn inside of its room, and no larger than it is in the rules", visit.Fits == "");
             if (visit.Fits != "") GD.Print(visit.Fits);
-            visit.Free();
+            GD.Print("the room: ", visit.Before, visit.Inside, visit.After, visit.Muffled, " ", visit.Faces[0], visit.Faces[1]);
+            visit.Free(); fresh.Free();
             List<string> once = await Moments(true), twice = await Moments(false);
             Look("two games of the same keys show the same picture in each tick", once.Count > 600 && once.SequenceEqual(twice));
             Press(Key.Enter, true); await Frames(2); Press(Key.Enter, false); await Frames(20);
@@ -766,7 +768,8 @@ public sealed partial class KeysTest : SceneTree
         private Space _space;
         private Figure _girl, _man;
         private int _x, _z, _turn;
-        public bool Before, Inside, After, Whole = true, Muffled;
+        public bool Before, Inside, After, Muffled;
+        public int Seen;
         public Vector2[] Faces = new Vector2[2];
         public string Fits = "";
         public int Ticks { get { return Tick; } }
@@ -801,15 +804,15 @@ public sealed partial class KeysTest : SceneTree
         protected override void Paint()
         {
             bool room = _man.IsVisibleInTree();
-            if (Tick == 19) Before = _space.Visible && !room && _girl.IsVisibleInTree();
-            if (Tick == 100) Inside = !_space.Visible && room && _girl.IsVisibleInTree();
-            if (Tick == 250) After = _space.Visible && !room && _girl.IsVisibleInTree() && _girl.Position.Z > 50f;
-            if (Tick == 100) Muffled = AudioServer.IsBusEffectEnabled(AudioServer.GetBusIndex("Outside"), 0);
-            if (Tick == 58 || Tick == 109)
+            if (Tick > 8 && Tick < 20) Before = _space.Visible && !room && _girl.IsVisibleInTree();
+            if (Tick > 90 && Tick < 105) Inside = !_space.Visible && room && _girl.IsVisibleInTree();
+            if (Tick > 240) After = _space.Visible && !room && _girl.IsVisibleInTree() && _girl.Position.Z > 50f;
+            if (Tick > 90 && Tick < 105) Muffled = AudioServer.IsBusEffectEnabled(AudioServer.GetBusIndex("Outside"), 0);
+            if (Tick > 50 && Tick < 59 || Tick > 100 && Tick < 109)
                 foreach (float side in new[] { -3.4f, 3.4f })
                     foreach (Vector3 corner in new[] { new Vector3(side, 0f, 2.3f), new Vector3(side, 2.6f, 2.3f), new Vector3(side, 2.6f, -2.3f) })
-                        Whole &= new Rect2(0f, 0f, 960f, 540f).HasPoint(_space.On(corner));
-            if (Tick == 178) (Faces[0], Faces[1]) = (_space.On(_girl.Head), _space.On(_man.Head));
+                        if (new Rect2(0f, 0f, 960f, 540f).HasPoint(_space.On(corner))) Seen++; else Seen = -9999;
+            if (Tick > 170 && Tick < 180) (Faces[0], Faces[1]) = (_space.On(_girl.Head), _space.On(_man.Head));
         }
 
         protected override void Write() { }
