@@ -172,6 +172,7 @@ void fragment() { NORMAL = normalize(FRONT_FACING ? NORMAL : NORMAL); ALBEDO = t
         private void Needles(Vector3 at, float far)
         {
             if (_places == null) return;
+            Photos.Ask("forest");
             int side = _land.Cells + 1; float cell = _land.Cell * 0.001f, half = _land.Wide * 0.0005f;
             for (int j = Math.Max(0, (int)((at.Z - far + half) / cell)); j < side && j * cell - half < at.Z + far; j++)
                 for (int i = Math.Max(0, (int)((at.X - far + half) / cell)); i < side && i * cell - half < at.X + far; i++)
@@ -283,7 +284,7 @@ float trunk_inway(vec3 foot, float high, vec3 eye, vec3 whom) { // a trunk goes 
         private static string TrueCrown { get { return @"shader_type spatial; render_mode diffuse_burley, cull_disabled, world_vertex_coords;
 uniform sampler2D twigs : repeat_disable, filter_linear_mipmap_anisotropic; uniform float now = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36); uniform float wet = 0.0; uniform vec4 her = vec4(0.0);
 varying vec3 there; varying vec3 onto; varying vec3 n; varying flat vec2 root; varying flat float is;
-" + Noise + Breeze + Painting + Looks + Stuff + Opens + @"
+" + Noise + Breeze + Painting + Looks + Stuff + Photos.Words + Opens + @"
 void vertex() {
   onto = CUSTOM0.xyz; is = CUSTOM0.w; vec3 foot = MODEL_MATRIX[3].xyz, at = VERTEX, eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz; root = foot.xz; n = normalize(NORMAL); there = at;
   float blows = gust(at.xz), by = max(0.0, UV.y) * blows * (0.35 + 0.6 * sin(now * 1.3 + at.x * 0.35 + at.z * 0.2) + 0.4 * sin(now * 2.9 + at.x * 1.1 + at.y * 0.9));
@@ -302,13 +303,13 @@ void fragment() {
     vec3 wood = vec3(0.075, 0.052, 0.036) * (0.5 + t.r); c *= (0.3 + 1.35 * t.r) * (0.75 + 0.5 * wide); c *= mix(vec3(1.18, 1.0, 0.7), vec3(1.0), smoothstep(0.0, 0.02, c.r - c.g)); c = mix(c, wood, t.g); c *= mix(0.16, 1.0, COLOR.a * COLOR.a); // no spruce is as blue as it is painted
     rough = 0.7; through = c * (1.0 - t.g) * vec3(0.9, 0.85, 0.5) * COLOR.a; SPECULAR = 0.12;
   } else { // bark: upright flakes, larger low down, and dark where they part. On one side of it there is moss
-    float turn = atan(onto.x, onto.z) * 10.18592, larch = step(0.05, 0.15 - fract(is)), px = length(vec2(length(dFdx(onto)), length(dFdy(onto)))), fine = seen(0.05, px), grit = lumps(vec2(turn * 2.0, onto.y * 90.0));
+    float turn = atan(onto.x, onto.z) * 10.18592, larch = step(0.05, 0.15 - fract(is)), px = length(vec2(length(dFdx(onto)), length(dFdy(onto)))), fine = seen(0.05, px), grit = lumps(vec2(turn * 2.0, onto.y * 90.0));" + Photos.Trunk + @"
     vec2 q = vec2(turn * mix(0.375, 0.25, larch), (onto.y * 9.0 + onto.y * onto.y * 1.4) * mix(1.0, 0.6, larch)); q += 1.5 * (vec2(hills(vec2(turn, onto.y * 11.0)), hills(vec2(turn + 20.0, onto.y * 11.0 + 7.0))) - 0.5); q.x += 0.5 * mod(floor(q.y), 2.0);
     vec2 i = floor(q), f = fract(q); float any = chance(i + root), edge_ = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y) * 2.2), flake = smoothstep(0.0, 0.2, edge_), h = flake * 0.006 + grit * 0.003;
     c *= mix(0.72, (0.34 + 0.66 * flake) * (0.62 + 0.5 * any) * (0.72 + 0.56 * grit) * (0.85 + 0.3 * f.y), fine) * (0.8 + 0.4 * wide);
     c = mix(c, vec3(0.05, 0.065, 0.03) * (0.5 + grit), smoothstep(0.35, 0.85, dot(normalize(onto.xz + 1e-5), vec2(0.6, -0.8)) * 0.55 + 0.6 * lumps(vec2(turn * 0.25, onto.y * 2.0 + root.x)) + 0.35 * smoothstep(1.2, 0.0, onto.y) - 0.2) * 0.6);
     rough = 0.9; SPECULAR = 0.2; NORMAL = bent(NORMAL, VERTEX, h * fine);
-  }
+" + Photos.Barked + @"  }
   float soaked = wet * smoothstep(-0.2, 0.8, normalize(n).y + 0.4); c *= 1.0 - 0.4 * soaked; rough = mix(rough, 0.3, soaked * 0.7);
   ALBEDO = c; ROUGHNESS = rough; BACKLIGHT = through;
 }"; } }
@@ -364,7 +365,7 @@ void fragment() {
             }
             else
             {
-                m.Is = Made.Wood; m.Turned(bark, Vector3.Zero, 0.15f, new Vector2(0.34f, -0.3f), new Vector2(0.19f, 0.25f), new Vector2(0.14f, 1.3f), new Vector2(0.07f, 3.1f));
+                m.Is = Made.Bark; m.Turned(bark, Vector3.Zero, 0.15f, new Vector2(0.34f, -0.3f), new Vector2(0.19f, 0.25f), new Vector2(0.14f, 1.3f), new Vector2(0.07f, 3.1f));
                 for (int i = 0; i < 9; i++)
                 {
                     float turn = i * 2.4f + 0.7f * Model.Part(number, i), off = Any(i + 20, 0.8f, 1.15f) * (i < 4 ? 1.1f : 0.9f); Vector3 end = new Vector3(Mathf.Sin(turn) * off, i < 4 ? Any(i + 3, 1.35f, 1.75f) : Any(i + 3, 2.1f, 3f), Mathf.Cos(turn) * off);

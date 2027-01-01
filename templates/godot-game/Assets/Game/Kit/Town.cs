@@ -93,7 +93,7 @@ void fragment() {
             if (_land == null || !_land.Towns.Contains(town)) throw new InvalidOperationException("a town is drawn on the land that it was made with: Land.Town(...) among its parts, and _space.Land(...) before _space.Town(...)");
             _towns.Add(town);
             (_plaster, _tiles, _cloths, _crooked) = (walls ?? Plaster, roofs ?? Tiles, cloths ?? Cloths, lean);
-            ShaderMaterial cobbles = new ShaderMaterial { Shader = CobbleShader };
+            ShaderMaterial cobbles = new ShaderMaterial { Shader = CobbleShader }; Photos.Ask("cobbles");
             Goes(cobbles);
             Blocks pieces = new Blocks();
             foreach (Streets.Way way in town.Ways) Pave(way, cobbles, pieces);
