@@ -191,6 +191,30 @@ class LayTests(Older):
             self.assertTrue(styles._leaves_it_out(self.game), what)
         self.assertIn(its, self.read("Game.csproj"))
 
+    KITS = {name: "// %s\n" % word for name, word, *_ in older.ONCE}
+    SAYS = text("FrogView", member("Live", "_space.Follow(her, _turn, far, Mathf.Max(2.4f, OverTheCrest(her, far)));", "_space.Follow(her, _turn);"),
+                member("Dark", "using Godot.Collections.Array arrays = model.Mesh().SurfaceGetArrays(0);", "made.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);"))
+    TALKS = text("Tests", member("SameHash", "List<(string Who, string Says)> lines = Talk.Moments[0].Lines;", kind="private static void %s()"))
+
+    def test_what_the_game_says_to_the_kit_as_it_was_once_is_named_line_by_line_for_the_one_who_changes_it(self):
+        write(self.root / KIT, self.KITS)
+        write(self.game, {"Assets/Game/FrogView.cs": self.SAYS, "SimTests/Frogs.cs": self.TALKS})
+        told = older.lay(self.game)
+        self.assertEqual(["`Assets/Game/FrogView.cs`, line 9", "`Assets/Game/FrogView.cs`, line 16", "`SimTests/Frogs.cs`, line 9"], [one.partition(":")[0] for one in told["once"]])
+        for word, one in zip(("Follow", "SurfaceGetFormat(0)", "Talk.Line"), told["once"]):
+            self.assertIn(word, one)
+        said = older.for_ticket(told, True, lambda name: "qa" if name.startswith("SimTests/") else "builder", "0" * 40)
+        self.assertEqual(["builder", "builder", "qa"], [line.split("The ")[-1].split(" ")[0] for line in said if line.startswith("- `") and "line " in line])
+
+    def test_a_game_whose_kit_has_it_since_long_is_told_nothing_of_it(self):
+        write(self.root / KIT, self.KITS)
+        write(self.game, {**self.KITS, "Assets/Game/FrogView.cs": self.SAYS, "SimTests/Frogs.cs": self.TALKS})
+        self.assertEqual([], older.lay(self.game)["once"])
+
+    def test_every_word_by_which_the_newest_kit_is_known_stands_in_it(self):
+        for name, word, *_ in older.ONCE:
+            self.assertIn(word, (REPO / older.TEMPLATE / name).read_text(encoding="utf-8"), name)
+
     def test_what_the_game_has_thrown_away_stays_away(self):
         write(self.game, {"Assets/Game/Best.cs": "// the best\n"})
         self.keep("It had this once")
@@ -247,8 +271,8 @@ class AskTests(Older):
         write(self.game, {name: NEW[name] for name in ("Assets/Game/Frame.cs", "Assets/Game/InputSource.cs", "Assets/Game/Kit/Tune.cs", "Assets/Game/Best.cs")})
         rid = self.ask()
         req = request_schema.load_all(self.game)[0][rid]
-        self.assertEqual("The Frog began before every game had these things: a look that you choose, from pixel art to as real as it gets. "
-                         "Shall it get them? The rules stay as they are, and so does the look until you choose another one.", req["ask"])
+        self.assertEqual("The Frog began before every game had these things: a look of your choice (from pixel art to as real as it gets). "
+                         "Shall it get them? Its rules stay, and its look until you choose another.", req["ask"])
         self.assertEqual([older.LOOKS], req["gives"])
         self.assertIn("waits for your choice", req["ruled_out"][0]["reason"])
         self.assertEqual([], request.approval_problems(self.game, rid, req)[0])
