@@ -1336,13 +1336,21 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 @media (forced-colors: active) { .desk, .became, .plot .first, input { border-color: CanvasText; } }
 /* ==== what a game can have: pictures to look at, each with a wish ==== */
 #can-have { margin-top: 40px; }
-.can-have .gallery { margin-top: 6px; }
-.can-have .gallery > header h3 { font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; margin: 0; }
+.can-have .groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 28px; margin-top: 6px; }
+.can-have .gallery { flex: 0 1 calc(var(--many) * 222px); min-width: min(100%, 208px); margin: 0; }
+.can-have .gallery > header h3 { flex: none; font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; margin: 0; }
 .can-have .gallery .row { justify-content: flex-start; align-items: flex-start; }
-.can-have .gallery li { flex-basis: min(62%, 208px); }
+.can-have .gallery li { flex-basis: min(62vw, 208px); }
 .can-have .gallery .thumb { gap: 7px; }
 .can-have .gallery .thumb b { display: block; font-size: var(--t-base); line-height: 1.25; }
-.can-have .gallery .thumb .liked { display: flex; top: 7px; right: 7px; padding: 4px 9px; border-width: 1.5px; background: var(--grow-pale); font-size: var(--t-xs); }
+.can-have .gallery .thumb .liked:not([hidden]) { display: flex; top: 7px; right: auto; left: 7px; padding: 4px 9px; border-width: 1.5px; background: var(--grow-pale); font-size: var(--t-xs); }
+.can-have .keys { visibility: hidden; flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-soft); }
+.can-have .gallery:has(.thumb:focus-visible) .keys { visibility: visible; }
+.can-be summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; cursor: pointer; }
+.can-be summary::-webkit-details-marker { display: none; }
+.can-be summary svg { transition: transform .15s; }
+.can-be details[open] summary svg { transform: rotate(90deg); }
+.can-be .can-have:not(:empty) { display: grid; gap: 14px; margin-top: 10px; }
 .can-have .door { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
 .can-have .door > div:first-child { flex: 1 1 17rem; display: grid; gap: 12px; justify-items: start; }
 .can-have .door .three { flex: 0 1 420px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -1353,6 +1361,8 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .thing textarea { min-height: 84px; }
 @container (min-width: 620px) { .thing { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 #panel:has(.thing) { width: min(880px, calc(100vw - 48px)); }
+#large:has(.thing) { --head: var(--grow-pale); width: min(780px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); margin: auto; border: var(--line-bold); border-radius: var(--r-xl); background: var(--card); color: var(--ink); }
+#large .thing img { cursor: default; }
 
 /* ==== the story as a line with branches ==== */
 /* Each feeling has a colour of its own, and its word stands beside it everywhere. */
@@ -2366,7 +2376,8 @@ function typing(key, label, start = "", most = 5000, tag = "textarea") {
   filled();
   const node = el("label", "typed", el("b", "", label, full), area);
   node.area = area;
-  node.sent = () => { area.value = ""; keepNote(key, ""); filled(); };
+  node.says = (text) => { area.value = text; keepNote(key, text); filled(); };
+  node.sent = () => node.says("");
   return node;
 }
 function sayIn(place, cls, text) {
@@ -2386,7 +2397,7 @@ function wishPanel(from, name, title, slug) {
   const called = fresh ? typing(key + "/name", "Its name. It may stay empty", "", 80, "input") : null;
   const box = typing(key, fresh ? "What is it? Say it in your own words" : "Say it in your own words", fresh || name === "ask" ? "" : title + "\n");
   openPanel(from, title, null, el("div", "answer"), el("p", "undecided", fresh ? "Tell the studio what one does in it, and what it feels like. A sentence is enough: it asks you on this page what else it has to know." : [comesToIt(), " What it has to know, it asks you on this page."]),
-    called && el("div", "undecided", called), el("div", "undecided", box), fresh ? galleryBox() : null,
+    called && el("div", "undecided", called), el("div", "undecided", box), fresh ? [ideaShelf(box), galleryBox()] : null,
     el("div", "decide", writer("btn go", "wish/send", "Send", () => tellIt(box, fresh ? { kind: "new-game", title: called.area.value.trim(), about: drafts[LIKED] ? "style " + drafts[LIKED] : "" } : { project: slug || "studio" },
       { where: onPanel, title: "It is sent", text: () => comesToIt() + " What becomes of it stands under \u201cTell the studio\u201d.", next: () => { box.sent(); if (called) called.sent(); if (fresh) keepNote(LIKED, ""); } }))));
 }
@@ -3892,35 +3903,49 @@ section("hello", () => { const { head, line } = standing(); return { words: asTe
 // ==== what a game can have: pictures to look at, each with a wish ====
 /* The shelf (catalog/shelf.json), as far as it fits the game: tools/shelf.py says which pictures those are, and what the game has already. To look at it asks
    nothing of the studio and begins nothing. What they send is a wish like every other one, in their own words. */
-const canHave = {};  // for each game what GET /api/shelf says, and how the game stood when it was asked. "": for a game that is only an idea
-function thingsFor(slug, stands = "") {
+function askShelf(slug) { return readOnly("/api/shelf" + (slug ? "?project=" + encodeURIComponent(slug) : "")).then((r) => r.json()).then((all) => Array.isArray(all.things) ? all : Promise.reject(all)); }
+const canHave = {};  // for each game what the server says, and how the game stood when it was asked
+function thingsFor(slug, stands) {
   const had = canHave[slug] = canHave[slug] || { groups: [], things: [] };
   if (had.stands !== stands && !had.asking) {
     had.asking = true;
-    readOnly("/api/shelf" + (slug ? "?project=" + encodeURIComponent(slug) : "")).then((r) => r.json()).then((all) => {
-      if (Array.isArray(all.things)) Object.assign(had, { stands, groups: all.groups, things: all.things });
-    }).catch(() => {}).finally(() => { had.asking = false; render(); });  // without an answer it is asked again with the next look at the server
+    askShelf(slug).then(({ groups, things }) => Object.assign(had, { stands, groups, things })).catch(() => {}).finally(() => { had.asking = false; render(); });  // without an answer it is asked again with the next look at the server
   }
   return had;
 }
 const thingShot = (one) => onShow(Object.assign(el("img"), { loading: "lazy" }), one.picture);
-/* A row for each group, which one pushes along. press(one, its button): what a click on a picture does. */
-function thingRows(key, { groups, things }, press) {
-  return groups.map((group) => {
-    const row = el("ul", "row", things.filter((one) => one.group === group.id).map((one) => el("li", "", button("thumb", key + "/" + one.id, (e) => press(one, e.currentTarget),
-      thingShot(one), one.has ? el("span", "liked", icon("i-check", 12), "In your game") : null, el("span", "", el("b", "", one.name), el("small", "", one.says))))));
+const thingSeen = (one, ...more) => el("div", "thing undecided", thingShot(one), el("div", "", el("p", "", one.says), el("p", "", one.more), more));
+/* A row for each group, which one pushes along; with the keyboard it is one stop, and the arrow keys go along it. press(one, its button): what a click on a picture does.
+   mark: what stands on the picture of a thing that is there already. marks: gathers these, for whoever changes them. */
+function thingRows(key, { groups, things }, press, mark = "In your game", marks = {}) {
+  return el("div", "groups", groups.map((group) => {
+    const tiles = things.filter((one) => one.group === group.id).map((one, i) => {
+      const there = marks[one.id] = el("span", "liked", icon("i-check", 12), mark), b = button("thumb", key + "/" + one.id, (e) => press(one, e.currentTarget), thingShot(one), there, el("span", "", el("b", "", one.name), el("small", "", one.says)));
+      there.hidden = !one.has;
+      b.tabIndex = i ? -1 : 0;
+      b.addEventListener("focus", () => { for (const other of tiles) other.tabIndex = other === b ? 0 : -1; });
+      b.addEventListener("keydown", (e) => {
+        const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tiles.length - 1 }[e.key];
+        if (to === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        if (tiles[to]) tiles[to].focus();
+      });
+      return b;
+    });
+    const row = el("ul", "row", tiles.map((b) => el("li", "", b)));
     const push = (by, label, sign) => { const b = button("btn small", key + "/" + group.id + "/" + label, () => row.scrollBy({ left: by * row.clientWidth * 0.8, behavior: smoothly() }), sign); b.setAttribute("aria-label", group.name + ": " + label); return b; };
     const pushes = el("div", "", push(-1, "Back", "\u2190"), push(1, "More", "\u2192"));
     row.dataset.hold = key + "/" + group.id;
     new ResizeObserver(() => { pushes.hidden = row.scrollWidth <= row.clientWidth + 1; }).observe(row);
-    return el("section", "gallery", el("header", "", el("h3", "", group.name), pushes), row);
-  });
+    const all = el("section", "gallery", el("header", "", el("h3", "", group.name), el("small", "keys", "The arrow keys go along the row."), pushes), row);
+    all.style.setProperty("--many", tiles.length);
+    return all;
+  }));
 }
 /* One of them large, with the wish in the box. What the game has already, one may want otherwise, or more of it. */
 function thingLarge(from, slug, one) {
   const box = typing("can-have/" + slug + "/" + one.id, one.has ? "What should be different, or what would you like more of?" : "Your wish, in your own words", one.has ? "" : one.wish);
-  openPanel(from, one.name, one.has ? "This is in your game already." : null, el("div", "answer"),
-    el("div", "thing undecided", thingShot(one), el("div", "", el("p", "", one.says), el("p", "", one.more), box)),
+  openPanel(from, one.name, one.has ? "This is in your game already." : null, el("div", "answer"), thingSeen(one, box),
     el("div", "decide", writer("btn go", "can-have/send", "Tell the studio", () => tellIt(box, { project: slug },
       { where: onPanel, title: "It is sent", text: () => comesToIt() + " What becomes of it stands under \u201cTell the studio\u201d.", next: () => { box.sent(); } })), el("small", "", "Nothing is built before you send it.")));
 }
@@ -3932,10 +3957,46 @@ section("can-have", () => {
   const its = canHave[d.slug], key = "can-have/" + d.slug, title = heading("can-have", d.many ? "What " + d.title + " can have" : "What your game can have");
   const turn = button(d.open ? "link small" : "btn small", key, () => { d.open ? opened.delete(key) : opened.add(key); redraw("can-have"); if (d.open) backInView(byKey(key)); }, d.open ? "Fold it up" : "Look at the pictures");
   turn.setAttribute("aria-expanded", String(d.open));
-  if (d.open) return [el("div", "room can-have", el("header", "", title, turn), el("p", "small", "Click a picture to see it large, and to wish for it in your own words. To look costs nothing."), thingRows("can-have", its, (one, b) => thingLarge(b, d.slug, one)))];
+  if (d.open) return [el("div", "room can-have", el("header", "", title, turn), el("p", "small", "Click a picture to see it large, and to wish for it in your own words. In your game it is drawn as your game is. To look costs nothing."), thingRows("can-have", its, (one, b) => thingLarge(b, d.slug, one)))];
   const first = its.groups.map((group) => its.things.find((one) => one.group === group.id && !one.has)).filter(Boolean), three = (first.length > 2 ? first : its.things).slice(0, 3);
   return [el("div", "room can-have", el("div", "door", el("div", "", title, el("p", "", plural(its.things.length, "picture") + " of what can be in it. What you like you can wish for."), turn), el("div", "three", three.map(thingShot))))];
 });
+/* Where a new game begins one can look at all there is, and it is fetched only then. box: their idea, and a picture puts its wish there. Without one there is only something to see. */
+function ideaShelf(box) {
+  const key = "can-be", rows = el("div", "can-have"), marks = {}, fold = unfolds(key, "What can be in it?", rows);
+  let its = null;
+  const tell = () => { for (const one of its.things) marks[one.id].hidden = !inIdea(box, one); };
+  const look = () => {
+    if (!fold.open || its) return;
+    its = { things: [] };
+    askShelf("").then((all) => {
+      its = all;
+      rows.replaceChildren(el("p", "soft", "Some of what a game can have. " + (box ? "Click a picture to see it large, and to put it into your idea." : "Click a picture to see it large.")), thingRows(key, its, (one) => thingOver(one, box, tell), "In your idea", marks));
+      tell();
+      if (box) box.area.addEventListener("input", tell);
+    }).catch(() => { its = null; rows.replaceChildren(el("p", "soft", "The pictures did not come. Fold this up, and open it once more.")); });
+  };
+  fold.addEventListener("toggle", look);
+  look();
+  return el("div", "undecided can-be", fold);
+}
+const inIdea = (box, one) => !!box && box.area.value.includes(one.wish);
+/* One of them large, over the form of the new game. */
+function thingOver(one, box, then) {
+  const h = heading("large", one.name), there = inIdea(box, one), now = box ? box.area.value : "";
+  const needs = { deep: "For a game in three dimensions.", flat: "For a drawn game, in two dimensions." }[one.for];
+  large.from = () => "can-be/" + one.id;
+  large.onclick = large.onkeydown = null;
+  const take = box && button("btn go", "can-be/take", () => {
+    box.says(there ? now.replace("\n" + one.wish, "").replace(one.wish, "").replace(/^\n/, "") : (now.trim() ? now.trimEnd() + "\n" : "") + one.wish);
+    large.close();
+    then();
+  }, there ? "Take it out of my idea" : "Put it into my idea");
+  large.replaceChildren(el("div", "panel-all", el("div", "panel-top", h, button("btn small", "large/close", () => large.close(), "Close")), el("div", "panel-body",
+    thingSeen(one, needs ? el("p", "soft small", needs) : null, box ? el("p", "", there ? "Your idea says: " : "Then your idea says: ", el("i", "", one.wish)) : null), box ? el("div", "decide", take) : null)));
+  over(large);
+  h.focus({ preventScroll: true });
+}
 
 // ==== the story as a line with branches ====
 /* What tools/story.py lays out (1.4 of docs/plans/2027-01-01-a-story-line-and-a-room-for-models.md): `x` of a moment is its column, `y` its row, and 0 the line
@@ -4640,7 +4701,7 @@ function commandPanel(name, from, ...about) {
   const [title, happens, [text, note]] = COMMANDS[name](...about);
   if (["play", "judge"].includes(name) && (studio.screen || byItself())) return playGame(from, about[0]);
   if (byItself()) return wishPanel(from, name, title, about[0]);
-  openPanel(from, title, null, el("p", "", happens), command(text, note),
+  openPanel(from, title, null, el("p", "", happens), command(text, note), name === "new-game" ? ideaShelf() : null,
     name === "checks" ? null : el("p", "soft small f", pasteIt() + " Nothing happens until you do."));
 }
 function commandButton(cls, key, label, name, slug, what) {  // what: the part, request or experiment it is about
