@@ -7,6 +7,7 @@ import shutil
 import unittest
 from unittest import mock
 
+from test_p_page_run import PageCase  # noqa: E402
 import test_a_worktree
 from studio_case import REPO, a_run, on_the_page
 
@@ -319,6 +320,21 @@ class HowCloseItIs(Stars):
         self.handed_over()
         self.yes("verify", "T-0001")
         self.assertEqual(star.held(self.root / "games" / "blocks", None, 0), (None, ""))
+
+
+class OnThePage(PageCase):
+    def test_under_the_star_stands_how_close_the_newest_piece_is(self):
+        views = []
+        for said in ("", "The houses are paler than in your picture.", None):
+            view = self.studio()
+            view["games"][0].update(star={"style": "water", "name": "Watercolour", "says": "", "views": ["/a", "/b", "/c"], "now": "/now", "said": said}, styles=None)
+            views.append(view)
+        close, differs, nobody = self.ask(views, "return said([starBox(studio.games[0])]);")
+        self.assertIn("close to your north star", close)
+        self.assertNotIn("What is different", close)
+        self.assertIn("What is different: The houses are paler than in your picture.", differs)
+        self.assertNotIn("the newest piece", nobody, "nobody has looked, so nothing is said")
+        self.assertIn("Watercolour", nobody)
 
 
 if __name__ == "__main__":
