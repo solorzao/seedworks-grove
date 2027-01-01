@@ -1029,7 +1029,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "forbidden origin"})
         route = {"/api/gate": self._gate, "/api/request": self._request, "/api/experiment": self._experiment, "/api/answer": self._answer,
                  "/api/wish": self._wish, "/api/story": self._change_story, "/api/run": self._run, "/api/play": self._play,
-                 "/api/program": self._make_program, "/api/models": self._look_at_models, "/api/styles": self._other_styles, "/api/pulse": self._runs_on, "/api/newer": self._bring}.get(self._address().path)
+                 "/api/program": self._make_program, "/api/models": self._look_at_models, "/api/styles": self._other_styles, "/api/wait": self._wait_for, "/api/pulse": self._runs_on, "/api/newer": self._bring}.get(self._address().path)
         if route is None or "?" in self.path:  # hooks/shell_words.py lets such an address through: with a question behind it one only reads
             self._drain_body()
             return self._json(404, {"error": "not found"})
@@ -1271,6 +1271,19 @@ class Handler(BaseHTTPRequestHandler):
             styles.take(game_dir, style)  # it writes that down itself (style.taken), with the fingerprint that C7 holds the star against
         except ValueError as e:
             return 409, {"ok": False, "reason": _sentence(e)}
+        return 200, {"ok": True}
+
+    def _wait_for(self, body):
+        """They wait for one of the pictures of an open card that is still being drawn, so it is drawn next. It decides nothing."""
+        qid, name = body.get("question"), body.get("look")
+        its = question.everything().get(qid) if question.is_question_id(qid) else None
+        pairs = {"%s-%s" % (Path(c["picture"]).stem, one): (Path(c["picture"]).stem, one) for f in its["fields"] for c in f["choices"] for one in c["styles"]} if its else {}
+        if not isinstance(name, str) or name not in pairs:
+            return 400, {"error": "invalid look"}
+        game_dir = studio_view.game_dir(its["project"])
+        if game_dir is None:
+            return 404, {"error": "no such game"}
+        styles.sooner(game_dir, pairs[name])
         return 200, {"ok": True}
 
     def _runs_on(self, body):

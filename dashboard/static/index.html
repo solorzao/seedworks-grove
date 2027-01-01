@@ -993,6 +993,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .easel-big .here { flex: 1 1 100%; }
 .here:empty { display: none; }
 .easel-take { display: grid; gap: 7px; justify-items: center; }
+.easel-take > button { min-width: 15.25rem; }  /* as wide as its longest words: nothing moves when others stand there */
 .easel-take small { font-size: var(--t-xs); color: var(--ink-soft); }
 .easel-look { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .easel + .prose { margin-top: 12px; padding-top: 20px; border-top: 1.5px solid var(--hair); }
@@ -2103,6 +2104,7 @@ function render() {
   showDrawer();
   drawnFor = shownNow();
   fresh = false;  // it was for this drawing alone: left up, it would let the next news exchange the open card without a word
+  for (const one of document.querySelectorAll(".easel")) if (one.comes) one.comes();
   looked();
   syncWrites();
 }
@@ -5318,8 +5320,18 @@ const styled = (f) => f.choices.some((c) => (c.styles || []).length);
 const asExample = (c) => c.id === "real" && !c.picture && (styleOf(c.id).views || []).length === VIEWS.length;
 const inStyles = (slug, f, key) => f.choices.filter((c) => c.picture || asExample(c)).map((c) => asExample(c)
   ? { id: c.id, name: c.label, says: "", example: EXAMPLE, styles: [{ id: c.id, name: c.label, says: c.means.replace(/[^.!?]$/, "$&."), hint: c.id === f.suggest ? "suggested" : "", views: Object.fromEntries(VIEWS.map(([view], i) => [view, styleOf(c.id).views[i]])) }] }
-  : { id: c.id, name: c.label, says: c.means, styles: c.styles.map((id, i) => ({ ...styleOf(id), hint: c.id === f.suggest && !i ? "suggested" : "",
-    views: Object.fromEntries(VIEWS.map(([view]) => [view, "/api/picture?project=" + encodeURIComponent(slug) + "&style=" + encodeURIComponent(sketchName(c) + "-" + id + "-" + view) + "&at=" + encodeURIComponent(key)])) })) });
+  : { id: c.id, name: c.label, says: c.means, styles: c.styles.map((id, i) => ({ ...styleOf(id), hint: c.id === f.suggest && !i ? "suggested" : "", look: sketchName(c) + "-" + id, lacks: (view) => lackOf(key, sketchName(c) + "-" + id + "-" + view),
+    views: Object.fromEntries(VIEWS.map(([view]) => [view, "/api/picture?project=" + encodeURIComponent(slug) + "&style=" + encodeURIComponent(sketchName(c) + "-" + id + "-" + view) + "&at=" + encodeURIComponent(key)])) })).filter((one) => !one.lacks("whole")) });
+/* A card is there before all its pictures are. What of one it still lacks: undefined when it is there, "" while it is being drawn, else why it does not come. */
+const questionIn = (key) => key.split("/").slice(3).join("/"), lackOf = (key, name) => wordsFor(wordsFor(studio.coming || {}, questionIn(key), {}), name, undefined);
+const lackOfOne = (one, view) => one.lacks ? one.lacks(view) : undefined;
+/* What stands in the place of such a picture is just as large, so nothing moves when it comes. */
+const inItsPlace = (size, ...lines) => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="160" height="90" fill="#F3F8EE"/><g fill="#42584B" font-family="Segoe UI, system-ui, Helvetica, Arial, sans-serif" font-weight="600" text-anchor="middle" font-size="' + size + '">'
+  + lines.map((line, i) => '<text x="80" y="' + (45 + size * (0.35 + 1.3 * (i - (lines.length - 1) / 2))) + '">' + line + "</text>").join("") + "</g></svg>");
+const SOON = [inItsPlace(19, "is being", "drawn"), inItsPlace(8.5, "It is being drawn,", "and comes here by itself.")], NEVER = [inItsPlace(19, "could not", "be drawn"), inItsPlace(8.5, "It could not be drawn", "on this computer.")];
+const WAITS = "It comes here by itself.", NEXT = "It is drawn next, and comes here.";
+/* What the card has lost, in a sentence, for whoever opens it: nobody waits for what does not come. */
+const lostOf = (f, key) => [...new Set(f.choices.flatMap((c) => (c.styles || []).filter((id) => c.picture && lackOf(key, sketchName(c) + "-" + id + "-whole"))))].map((id) => styleOf(id).name);
 const OWN_IDEA = "Your own idea, drawn by the game itself. Choose how your whole game looks.", LATER = "You can take another one later.";
 const EXAMPLE = "An example of the studio\u2019s, not your game yet", FIRST_SEEN = "The studio builds one scene of your game like that and shows it to you. Nothing is decided before you see it.";
 const ADDED = "What you write here is added to what you chose. If only your words shall count, click your choice once more to take it back.";
@@ -5344,7 +5356,9 @@ function form(key, fields, waiting, slug, below) {  // below: what stands under 
     s.at = firstOf(sets[s.set], s);
     const node = easelOf("easel/" + f.id, sets, s, (now) => {
       const b = writer("btn go", "take/" + f.id + (all.size ? "/" + all.size : ""), "Make it look like this", () => {
-        const [style, set] = now();
+        const [style, set] = now(), no = lackOfOne(style, "whole");
+        if (no === "") { b.waits = style.look; b.say(); post("/api/wait", { question: questionIn(key), look: style.look }); }
+        if (no !== undefined || Date.now() - b.came < 1000) return;  // it came in the moment of the press, which was to wait for it
         Object.assign(one, { choice: set.id, style: set.example ? "" : style.id });
         const here = large.open ? node.querySelector(".here") : box.here;
         if (large.open) large.close();
@@ -5354,8 +5368,11 @@ function form(key, fields, waiting, slug, below) {  // below: what stands under 
       const later = el("small", "", LATER), box = el("div", "easel-take", b, later);
       b.say = () => {
         const [style, set] = now(), yes = fields.length > 1 && one.choice === set.id && (set.example || one.style === style.id);
-        nowSays(b, set.example ? yes ? "You will see it like this" : "Show me my game like this" : yes ? "It will look like this" : "Make it look like this");
-        later.textContent = set.example ? "You decide when you see it." : LATER;
+        const no = lackOfOne(style, "whole"), waits = b.waits === style.look;
+        if (b.of === style.look && b.no !== undefined && no === undefined) b.came = Date.now();
+        [b.of, b.no] = [style.look, no];
+        nowSays(b, no ? "It does not come" : no === "" ? waits ? "You wait for it" : "I wait for it" : set.example ? yes ? "You will see it like this" : "Show me my game like this" : yes ? "It will look like this" : "Make it look like this");
+        later.textContent = no ? "Take another one of these." : no === "" ? waits ? NEXT : WAITS : set.example ? "You decide when you see it." : LATER;
       };
       all.add(b);
       box.say = b.say;
@@ -5386,7 +5403,7 @@ function form(key, fields, waiting, slug, below) {  // below: what stands under 
       return [c.id, b, c.story ? el("div", "own-text", b, wayLine(slug, c, key)) : c.text ? el("div", "own-text", b, c.wish ? longText("p", "", c.text, name + "/" + key + "/" + c.id) : el("p", "", c.text)) : b, c];  // their own words they know, a story has to be read; beside the button and not in it, for "Show all" is a button too
     });
     const note = f.words === "no" ? null : noteBox(key, ""), added = el("p", "soft small"), [shot, more] = f.picture ? placeShot(f, key, slug, places) : [], row = el("section", "ask" + (f.picture ? " place" : ""), shot,
-      el("h3", alone ? "sr" : "", f.picture || asking > 2 ? el("span", "n num", i + 1) : null, title, more || (f.must ? null : el("small", "", "if you like"))), easel ? [el("p", "", OWN_IDEA), easel, below ? el("div", "prose", below) : null] : null, f.help ? el("p", f.picture ? "f" : "soft f", f.help) : null,
+      el("h3", alone ? "sr" : "", f.picture || asking > 2 ? el("span", "n num", i + 1) : null, title, more || (f.must ? null : el("small", "", "if you like"))), easel ? [el("p", "", OWN_IDEA), lostOf(f, key).length ? el("p", "soft", and(lostOf(f, key)), " could not be drawn on this computer, so you do not find ", lostOf(f, key).length > 1 ? "them" : "it", " here.") : null, easel, below ? el("div", "prose", below) : null] : null, f.help ? el("p", f.picture ? "f" : "soft f", f.help) : null,
       f.choices.some((c) => c.model) ? modelsOnCard(key + "/" + f.id, slug, f.choices, press) : press.length ? el("div", "choices" + (shots.length && !easel ? " shots" : ""), press.map(([, , shown]) => shown)) : null, note ? el("label", "", added, press.length ? "In your own words" : f.picture ? PLACE_ADDED : null, note, full) : null, lack);
     row.setAttribute("role", "group");
     row.setAttribute("aria-labelledby", name);
@@ -5597,11 +5614,14 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   const openLarge = () => showEasel(key, sets, s, take, draw, views);
   const thumb = (what, label, press, also) => { const img = el("img"), b = button("thumb", key + (isLargeNow ? "/large/" : "/") + what, press, img, el("span", "f", label.replace(/-/g, "-\u2060"), also ? el("small", "", also) : null)); img.alt = ""; b.img = img; return b; };  // no line ends within cut-outs
   const pressed = (b, yes) => b.setAttribute("aria-pressed", String(yes));
+  const sight = (one, view, wide) => { const no = lackOfOne(one, view); return no === undefined ? one.views[view] || Object.values(one.views)[0] : (no ? NEVER : SOON)[wide ? 1 : 0]; };
+  const inWords = (one, view) => { const no = lackOfOne(one, view); return no === undefined ? "" : no ? "could not be drawn" : "is being drawn"; }, lost = (i) => !!lackOfOne(styles()[i], "whole");
   const eye = views.map(([view, label]) => thumb("view-" + view, label, () => { s.view = view; draw(); }));
   let small = [], of = -1;
-  const pick = (i) => { if (s.other >= 0 && i === s.other) s.other = s.at; s.at = i; s.mine = styles()[i].id; draw(); };
-  const turn = (by) => { const n = styles().length; let i = s.at; do i = (i + by + n) % n; while (i === s.other && n > 1); pick(i); };
-  const both = button("btn small", key + (isLargeNow ? "/large" : "") + "/two", () => { s.other = s.other >= 0 ? -1 : (s.at + 1) % styles().length; if (s.other >= 0) [s.other, s.at] = [s.at, s.other]; draw(); }, "Compare two");
+  const pick = (i) => { if (lost(i)) return; if (s.other >= 0 && i === s.other) s.other = s.at; s.at = i; s.mine = styles()[i].id; draw(); };
+  const turn = (by) => { const n = styles().length; let i = s.at; do i = (i + by + n) % n; while (i !== s.at && (i === s.other || lost(i))); pick(i); };
+  const besides = () => { const n = styles().length, next = styles().map((_, i) => (s.at + 1 + i) % n); return next.find((i) => i !== s.at && lackOfOne(styles()[i], "whole") === undefined) ?? -1; };
+  const both = button("btn small", key + (isLargeNow ? "/large" : "") + "/two", () => { s.other = s.other >= 0 ? -1 : besides(); if (s.other >= 0) [s.other, s.at] = [s.at, s.other]; draw(); }, "Compare two");
   const bigger = isLargeNow ? button("btn small", "large/close", () => large.close(), "Close") : button("btn small", "larger/" + key, openLarge, "As large as the window");
   const pics = sets.length < 2 ? [] : sets.map((set, i) => thumb("set-" + set.id, set.name, () => { if (i === s.set) return; s.set = i; s.at = firstOf(set, s); s.other = -1; draw(); }, set.example && "An example"));
   const told = (...names) => [...new Set([...names, views.find(([view]) => view === s.view)[1], sets[s.set].example])].filter(Boolean).join(", ");
@@ -5613,20 +5633,25 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
       others.replaceChildren(...small);
     }
     (two ? [s.other, s.at] : [s.at]).forEach((i, n) => {
-      const one = list[i], { mark, img, b, says, act } = shown[n], address = one.views[s.view] || Object.values(one.views)[0];
-      onShow(img, address);
+      const one = list[i], { mark, img, b, says, act } = shown[n];
+      onShow(img, sight(one, s.view, true));
       mark.textContent = set.example || "";
       mark.hidden = !set.example;
-      img.alt = told(set.name, one.name);
+      img.alt = told(set.name, one.name, inWords(one, s.view));
       b.replaceChildren(one.name, ...(one.hint ? [" ", el("span", "hint", one.hint)] : []));
       says.textContent = one.says;
       if (act) act.say();
     });
     node.classList.toggle("two", two);
     fill(big, shown.slice(0, two ? 2 : 1).map((one) => one.node));
-    small.forEach((b, i) => { const address = list[i].views[s.view] || Object.values(list[i].views)[0]; onShow(b.img, address); pressed(b, i === s.at || two && i === s.other); });
-    eye.forEach((b, i) => { const address = list[s.at].views[views[i][0]]; b.hidden = !address; if (address) onShow(b.img, address); pressed(b, views[i][0] === s.view); });
-    pics.forEach((b, i) => { onShow(b.img, Object.values(sets[i].styles[i === s.set ? s.at : firstOf(sets[i], s)].views)[0]); pressed(b, i === s.set); });
+    small.forEach((b, i) => {  // its evening can still be being drawn: then it shows itself as it does by day, and one knows it all the same
+      const one = list[i], view = lackOfOne(one, s.view) === undefined ? s.view : views[0][0];
+      onShow(b.img, sight(one, view));
+      pressed(b, i === s.at || two && i === s.other);
+      b.setAttribute("aria-label", [one.name, inWords(one, view)].filter(Boolean).join(", "));
+    });
+    eye.forEach((b, i) => { const view = views[i][0]; b.hidden = !list[s.at].views[view]; if (!b.hidden) onShow(b.img, sight(list[s.at], view)); pressed(b, view === s.view); });
+    pics.forEach((b, i) => { const one = sets[i].styles[i === s.set ? s.at : firstOf(sets[i], s)]; onShow(b.img, sight(one, Object.keys(one.views)[0])); pressed(b, i === s.set); });
     about.replaceChildren(...(set.says ? [...(pics.length ? [] : [el("b", "", set.name + "."), " "]), set.says] : []));
     both.hidden = rows[1].hidden = list.length < 2;
     nowSays(both, two ? "Show one" : "Compare two");
@@ -5643,6 +5668,10 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   node.turn = turn;
   node.addEventListener("keydown", (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); turn(by); } });
   node.draw = draw;
+  /* A picture that has come takes its place here, under the eyes and not under the hand: nothing but the picture changes, and the card stays the one that it is. */
+  const lacksNow = () => JSON.stringify(sets.map((set) => set.styles.map((one) => views.map(([view]) => lackOfOne(one, view) ?? 0))));
+  let lacked = lacksNow();
+  node.comes = () => { const now = lacksNow(); if (now !== lacked) { lacked = now; draw(); } };
   draw();
   return node;
 }
@@ -5732,6 +5761,7 @@ function otherStyles(g) {
 function showStar(g) {
   const { star } = g, img = el("img"), now = star.now ? onShow(el("img"), star.now, "The game as it is now") : null, h = heading("large", "Your north star, " + star.name), eye = VIEWS.map(([view, label], i) => {
     const small = onShow(el("img"), star.views[i]), b = button("thumb", "star/view-" + view, () => turn(i), small, el("span", "", label));
+    b.hidden = !star.views[i];  // it can still be being drawn
     return b;
   });
   const turn = (at) => { onShow(img, star.views[at], "Your north star, " + star.name + ", " + eye[at].textContent); eye.forEach((b, n) => b.setAttribute("aria-pressed", String(n === at))); };
