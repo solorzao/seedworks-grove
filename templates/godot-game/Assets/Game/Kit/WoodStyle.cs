@@ -35,7 +35,8 @@ void fragment() {
     float here = luma(mean), around = luma(at(SCREEN_UV, level_(36.0))), form = luma(at(SCREEN_UV, mid));
     float edge = sqrt(dot(x, x) + dot(y, y)) / (0.3 + around);
     vec3 e = at(SCREEN_UV - px * vec2(4.0, 0.0), near), f = at(SCREEN_UV + px * vec2(4.0, 0.0), near), g = at(SCREEN_UV - px * vec2(0.0, 4.0), near), h = at(SCREEN_UV + px * vec2(0.0, 4.0), near);
-    float wide = (length(f - e) + length(h - g)) / (0.25 + around), free = smoothstep(0.2, 0.6, wide); // beside a strong edge. A flake of snow is none
+    float wide = (length(f - e) + length(h - g)) / (0.25 + around), than = (here - form) / (0.2 + form); // a flake of snow is no wide edge
+    float free = smoothstep(0.2, 0.6, wide) * smoothstep(-0.12, 0.05, than); // on the lighter side of an edge
     float dark = shade_(here, around) * (1.0 - 0.75 * free);
     vec2 w = u + look; // on the world, as far as the camera moves it
     float lies = w.y + w.x * 0.1 + (bumps(w * 0.014) - 0.5) * 18.0 + (bumps(w * 0.045 + 9.0) - 0.5) * 5.0 + form * 16.0;
@@ -44,8 +45,9 @@ void fragment() {
     float ink = smoothstep(-soft, soft, dark - cut) * smoothstep(0.02, 0.1, dark);
     float cross_ = (0.5 - abs(fract((w.x - w.y * 0.45 + form * 20.0) / (gap * 1.3)) - 0.5)) * 2.0;
     ink = max(ink, smoothstep(-soft, soft, (dark - 0.66) * 1.6 - cross_) * smoothstep(0.66, 0.7, dark));
-    float tiny = smoothstep(0.3, 0.9, (here - form) / (0.2 + form)); // a flake of snow or a star: paper, without a rim
-    ink = max(ink * (1.0 - tiny), smoothstep(0.24, 0.5, edge) * max(smoothstep(0.12, 0.26, wide), smoothstep(0.1, 0.35, (form - here) / (0.2 + form))));
+    ink = max(ink, 1.0 - smoothstep(0.06, 0.16, luma(m) / (0.02 + around))); // the line of a drawing has no gaps
+    float tiny = smoothstep(0.3, 0.9, than); // a flake of snow or a star: paper, without a rim
+    ink = max(ink * (1.0 - tiny), smoothstep(0.24, 0.5, edge) * max(smoothstep(0.12, 0.26, wide), smoothstep(0.1, 0.35, -than)));
     m = mix(print_(at(SCREEN_UV + px * vec2(1.4, 0.9), fine)), black, ink);
     m = mix(m, sheet, tiny * (1.0 - ink));
   }
