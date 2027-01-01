@@ -23,7 +23,7 @@ using System.Collections.Generic;
 
 namespace Game.Sim
 {
-    public sealed class Land
+    public sealed partial class Land
     {
         public const int M = 1000, Deepest = -9 * M;
         private const int One = 1024, Wade = 500, TooSteep = 85; // so deep one still walks, so many metres up on a hundred
