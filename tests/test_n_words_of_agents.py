@@ -1421,7 +1421,8 @@ class SaidTests(Words):
         self.assertIn("but for the numbers of an experiment, which `qa` applies with the tool", page)
         self.assertIn("`dotnet run --project <game>/SimTests`", page)
         self.assertEqual([line for line in SPANS if line.startswith("dotnet ") and not re.match(r"dotnet run --project <(game|copy)>/SimTests\b", line)],
-                         ["dotnet build <copy>/Game.csproj -v q"], "a sketch has no checks, and Godot takes minutes to say what does not build")
+                         ["dotnet run --project <your folder>", "dotnet build <copy>/Game.csproj -v q"],
+                         "the designer's recording of a whole round; a sketch has no checks, and Godot takes minutes to say what does not build")
         for name in ("concept.md", "design.md", "direction.md", "kill-criteria.md"):
             for text in ("CLAUDE.md", "tech-lead"):
                 self.assertIn(f"`docs/{name}`", TEXTS[text], text)
