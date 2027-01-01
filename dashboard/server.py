@@ -1228,9 +1228,11 @@ class Handler(BaseHTTPRequestHandler):
             return 400, {"error": "invalid project"}
         if not isinstance(sign, str) or not sign:
             return 400, {"error": "invalid sign"}
-        for name in ("do", "moment", "name", "text", "feels", "says", "other"):
+        for name in ("do", "moment", "name", "text", "who", "feels", "says", "other", "before", "behind", "in"):
             if not _is_text(body.get(name, "")):
                 return 400, {"error": "invalid " + name}
+        if not isinstance(body.get("ways", []), list) or not all(_is_text(one) for one in body.get("ways", [])):
+            return 400, {"error": "invalid ways"}
         game_dir = studio_view.game_dir(project)
         if game_dir is None:
             return 404, {"error": "no such game"}

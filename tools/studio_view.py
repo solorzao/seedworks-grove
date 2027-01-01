@@ -1554,7 +1554,7 @@ def build():
                    "tried": _found(g["dir"], True) if g["dir"] and not g["problem"] else None,  # numbers that wait for a yes or a no of the person
                    "talk": _talk(g["dir"], shows[g["slug"]]) if g["dir"] and not g["problem"] else "",
                    "album": pictures.get(g["slug"], []),
-                   "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"])) if g["slug"] in sketches else None,
+                   "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"], events=events)) if g["slug"] in sketches else None,
                    "models": _piece({"made": "", "making": False, "models": []}, lambda g=g: _models(g["dir"], g["slug"], asked, told, events, states[g["slug"]]["tickets"]["list"])) if shows[g["slug"]] else None,
                    "making": _making(g["dir"], g["slug"], events, states[g["slug"]], asked, log["worked"]) if g["slug"] in sketches else [],
                    "took": _took(events, log["worked"], g["slug"]),
