@@ -644,21 +644,21 @@ def settled_copy(place, tid, so):
 def one_at_a_time(place, name, wait, otherwise, waits=None):
     """Only one command of this kind is at work in the repository. While another one is, Stop with `otherwise`. waits: says what is waited
     for, for a wait that is longer than SAYS_AFTER. The turn is the system's own lock: that of a command that was killed is free at once."""
+    def no_lock(e):
+        return str(e).startswith("cannot lock")  # records.locked: the file could not be opened at all, so nobody holds it
     with contextlib.ExitStack() as stack:
         try:
             try:
                 stack.enter_context(records.locked(place.common / name, min(wait, SAYS_AFTER) if waits else wait))
             except records.Busy as e:
-                if not waits or wait <= SAYS_AFTER or isinstance(e, records.NoLock):
+                if not waits or wait <= SAYS_AFTER or no_lock(e):
                     raise
                 print("%s This waits for it, %d seconds at most." % (waits(), wait), flush=True)
                 stack.enter_context(records.locked(place.common / name, wait - SAYS_AFTER))
-        except records.NoLock as e:
-            what, others, _ = otherwise.partition(": ")
-            raise Stop("%sits lock cannot be opened, and waiting does not help: something else lies in its place, or nobody may write there. (%s)" % (
-                what + others if others else "", e))
         except records.Busy as e:
-            raise Stop("%s (%s)" % (otherwise, e))
+            what, others, _ = otherwise.partition(": ")
+            raise Stop("%s (%s)" % ("%sits lock cannot be opened, and waiting does not help: something else lies in its place, or nobody may write "
+                                    "there." % (what + others if others else "") if no_lock(e) else otherwise, e))
         yield
 
 
