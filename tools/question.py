@@ -565,7 +565,7 @@ def _decision(question, answers):
 
 def _name_for(verb, thing, home):
     """What the person knows a thing by. Raises Refused when it is not there, or when no click can do this to it."""
-    kind, wrong, name = _kind(thing), None, ""
+    kind, wrong, name, too = _kind(thing), None, "", []
     if kind == "P":
         import map_schema  # here, as those below: they import this file
         part = map_schema.part_by_id(map_schema.load_map(), thing)
@@ -583,9 +583,13 @@ def _name_for(verb, thing, home):
         if one.get("status") not in (("draft",) if kind == "R" else ("draft", "approved", "ran", "decided")) or one.get("applied") is not None:
             wrong = "cannot be given up: its status is %s" % one.get("status")
         name = one.get("ask" if kind == "R" else "question")
+        if kind == "R":  # as experiment.abandon_with does it
+            import experiment_schema
+            too = [e.get("question") or eid for eid, e in sorted(experiment_schema.load_all(home).items())
+                   if isinstance(e, dict) and (e.get("status"), e.get("request_ref")) == ("draft", thing)]
     if wrong:
         raise Refused("'decides' names %s, and that cannot be: %s" % (thing, wrong))
-    return '"%s"' % _brief(name or thing)
+    return '"%s"' % _brief(name or thing) + "".join(' (with its experiment "%s")' % _brief(one) for one in too)
 
 
 def _names_in(question, deeds):

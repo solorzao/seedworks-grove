@@ -157,6 +157,18 @@ class WhatAClickDoes(ClickBase):
         self.assertEqual(self.state(qid), "answered")  # no `outcome` stood there, so the studio has still to do something
 
 
+    def test_the_card_names_the_experiment_that_goes_with_its_request(self):
+        for folder in ("requests", "experiments"):
+            (self.game / folder).mkdir(exist_ok=True)
+        (self.game / "requests" / "R-0001.json").write_bytes(records.request_bytes({"id": "R-0001", "status": "draft", "ask": "faster cars", "goal": "", "tickets": []}))
+        plan = demo_studio._experiment("E-0001", "draft", "How fast is a car?", [("a", {}, "as it is"), ("b", {"fall_ticks": 20}, "faster")], [])
+        (self.game / "experiments" / "E-0001.json").write_bytes(records.request_bytes(dict(plan, request_ref="R-0001")))
+        qid = self.ask(one({"id": "a", "label": "Leave it out", "decides": ["give-up R-0001"]}, NOT_YET))
+        self.assertIn('the studio gives up "faster cars" (with its experiment "How fast is a car?").', question.everything()[qid]["fields"][0]["help"])
+        self.click(qid, part="a")
+        self.assertEqual(records.read_json(self.game / "experiments" / "E-0001.json")[0]["status"], "abandoned")
+
+
 class WhatNobodyElseCanDo(ClickBase):
     def test_a_question_carries_nothing_but_the_closed_list(self):
         code = ticket.new_ticket(self.game, "Jump", acceptance=["- a"], out_of_scope=["- b"])
