@@ -88,6 +88,9 @@ STRAY = "file name must look like"  # such a file is no record, so nothing hangs
 DECIDED = dict(zip(map_schema.STAGES, ("the idea of your game", "the first short piece of your game, which you can play from start to finish",
                                        "your whole game while it is still rough", "your finished game before other people get it")))
 
+# What their words have answered is no question any more: one field reads it back, and is right as it stands for whoever only wants to go on
+AS_SAID = 'The first field is "These belong to your game, as you have said", for those that their pages and their words name: its help gives each by its title ' \
+    'with what they said of it, "Yes, as I have said" is suggested and has "needed <part>" for all of them, and "Not quite" is the other choice. Only the others get a field of their own'
 LOOK, SIGN, AGAIN = 2, 10, 60    # seconds: between two looks at the files, two signs of the bell, two lists when no file changed
 BEGINS = 120                    # seconds within which an agent that was started has named its ticket
 LATER = (0, 60, 300, 1800)       # seconds since it rang for the same things, the first time, the second, ...
@@ -151,7 +154,7 @@ def _listed(names):
 
 def _named(tickets):
     names = ['"%s"' % _short(t["title"].rstrip("."), 60) if t["title"].strip(" .") else "without a name" for t in tickets]
-    return "%d tickets" % len(names) if len(names) > 3 else "the ticket%s %s" % ("" if len(names) == 1 else "s", _listed(names))
+    return "%d pieces" % len(names) if len(names) > 3 else "the piece%s %s" % ("" if len(names) == 1 else "s", _listed(names))
 
 
 def _ask(slug, ids):
@@ -634,7 +637,7 @@ def _of_game(view, asked, slug, title, state, folder):
         if ahead and planned and before and free(later_on[0]) and not said(later_on[0]):  # both cards at one visit. The yes to this stage needs none of it
             add("parts", list(later_on), "Ask you which parts your game needs after that", (
                 "The decision about %s stands on its card, and this beside it: the text says that it is about what comes after a yes there, and that nothing of it is "
-                "built before. %s. Undecided: %s. Then %s") % (DECIDED[stage], show, ", ".join(r["id"] for r in ahead), _ask(slug, list(later_on))) + there(ahead))
+                "built before. %s. Undecided: %s. %s. Then %s") % (DECIDED[stage], show, ", ".join(r["id"] for r in ahead), AS_SAID, _ask(slug, list(later_on))) + there(ahead))
         look()
         return out
     if gate["state"] == "rejected" and (not free(stage) or said(stage) <= gate["ts"] and not _came_of_it(view, asked, slug, stage, gate["ts"])):
@@ -722,11 +725,11 @@ def _of_game(view, asked, slug, title, state, folder):
     undecided = [] if said(stage) > began else parts(map_schema.DECIDE_LATER)
     if undecided and free(stage):
         add("parts", [stage], "Ask you which parts your game needs in this stage",
-            "%s. Undecided: %s. Then %s" % (show, ", ".join(r["id"] for r in undecided), _ask(slug, [stage])) + there(undecided) + wishes)
+            "%s. Undecided: %s. %s. Then %s" % (show, ", ".join(r["id"] for r in undecided), AS_SAID, _ask(slug, [stage])) + there(undecided) + wishes)
     start = [r for r in parts(map_schema.NOT_STARTED) if free(r["id"]) and not (uncut and r["id"] == OF_PLACES)]
     noes = {r["id"]: _noes(slug, r["id"], tickets["list"], requests["list"], said(r["id"])) for r in start}
     if start:
-        add("start", [r["id"] for r in start], "Begin with: %s" % _listed([r["title"] for r in start]),
+        add("start", [r["id"] for r in start], "Begin with: %s" % _listed(['"%s"' % r["title"] for r in start]),
             "%s. When a ticket that is there builds one of them, nobody is asked: the tech-lead agent adds the part to its `part:` line, as in part: controls, "
             "one-round, and you commit that (the ticket of a request keeps its line). For the others the skill walk-the-map, with %s. When the game has one of them already, the same form asks "
             "whether it is done like this" % (show, ", ".join(r["id"] for r in start)) + "".join(
@@ -746,7 +749,7 @@ def _of_game(view, asked, slug, title, state, folder):
     # The parts of the second stage come one after the other within the hour, so they all wait for its gate. Those of the third only when nothing else is left
     done = [r for r in ready if r["id"] not in by_gate or not ends and stage != map_schema.STAGES[1]]
     if done:
-        add("finished", [r["id"] for r in done], "Ask you whether this is done: %s" % _listed([r["title"] for r in done]),
+        add("finished", [r["id"] for r in done], "Ask you whether this is done: %s" % _listed(['"%s"' % r["title"] for r in done]),
             "%s. Then %s" % (show, _ask(slug, [r["id"] for r in done])))
     first_look = look(not undecided and not parts(map_schema.NOT_STARTED))
     if free(stage) and "producer" not in roles and ends and not first_look and not _as_it_was(slug, stage, gate, fresh):

@@ -210,6 +210,16 @@ class OneVisit(NextBase):
         self.gate("slice", "approve")
         self.assertNotIn("parts", [i["kind"] for i in self.items()["now"]], "they have answered it already")
 
+    def test_what_they_have_said_already_is_read_back_in_one_field(self):
+        """Three of eight questions about the parts had been answered in the first form."""
+        self.slice()
+        self.mark("slice")
+        self.gate("slice")
+        says = 'The first field is "These belong to your game, as you have said"'
+        self.assertIn(says, self.one("parts")["how"])
+        self.gate("slice", "approve")
+        self.assertIn(says, self.one("parts")["how"])
+
     def test_the_first_stage_asks_nothing_of_the_second_beside_it(self):
         self.mark("concept")
         self.gate("concept")

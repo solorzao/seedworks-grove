@@ -1425,7 +1425,7 @@ class RunTests(Words):
         self.assertIn("one moment", into["docs/design.md#Feel notes"]["label"])
         self.assertIn('under "Feel notes" in docs/design.md', read("catalog/game-map.json").replace('\\"', '"'))
         self.assertNotIn("docs/kill-criteria.md#Time and effort", into, "the same as the size: both people gave the same answer twice")
-        self.assertIn("when is the time up", into["docs/concept.md#Scope"]["label"])
+        self.assertIn("when do you stop", into["docs/concept.md#Scope"]["label"])
         for text, pieces in (("tech-lead", ("stands under Feel notes in `docs/design.md`", "the first ticket a criterion", "what was fetched is seen going into its place", "A table with a row for each half minute",
                                             "One law of its world", "the hands can do", "the card at the end comes only when one leaves", "where the horizon lies")),
                              ("a sketch", ("the one moment they should remember", "the end comes when one leaves")),
@@ -1479,13 +1479,26 @@ class RunTests(Words):
         into = [field["into"] for field in self.first["fields"] if "into" in field]
         self.assertEqual(len(into), len(set(into)), "two answers under one heading")
         for part in first:
-            page = re.search(r"docs/[a-z-]+\.md", part["answered_in"])[0]
-            self.assertTrue([place for place in into if place.startswith(page) and ("kill" in page or '"%s"' % place.split("#")[1] in part["answered_in"])], part["id"])
+            self.assertTrue([place for place in into if place.split("#")[0] in part["answered_in"] and '"%s"' % place.split("#")[1] in part["answered_in"]], part["id"])
         for place in into:
             page, heading = place.split("#")
             self.assertIn("\n## %s\n" % heading, (self.frog / page).read_text(encoding="utf-8"))
+        asked, = [f for f in self.first["fields"] if f["id"] == "parts"]  # the list stood five questions above it
         for one in self.first["about"][6:]:
-            self.assertIn("- " + next(p["title"] for p in parts if "frog " + p["id"] == one), self.first["text"], "marked, and not named to the person")
+            self.assertIn(next(p["title"] for p in parts if "frog " + p["id"] == one), asked["help"], "marked, and not named to the person where they are asked")
+
+    def test_the_first_form_reads_back_what_was_said_and_asks_once_when_to_stop(self):
+        """Three of twelve questions were about giving up, before there was anything, and the first one asked for what they had just written."""
+        first, = [f for f in self.first["fields"][:1]]
+        self.assertEqual((first["label"], first["suggest"]), ("This is your game, as you have said", "yours"))
+        about = lambda part: [f["id"] for f in self.first["fields"] if any("done " + part in c.get("decides", ()) for c in f.get("choices", ()))]  # noqa: E731
+        self.assertEqual((about("size-and-platform"), about("kill-criteria")), (["scope"], ["scope"]))
+        self.assertNotIn("Who is it for", json.dumps(self.first), "their sentence says it: my kid should be able to play it")
+        self.assertIn("What their first sentence answers is read back, not asked", self.item("concept"))
+
+    def test_the_message_to_the_phone_says_what_the_card_says(self):
+        """It said "decide the slice gate"."""
+        self.assertIn('what waits in the words of its card, such as "Is the village good enough to go on?"', self.RUN)
 
     def test_the_first_form_ends_with_the_first_decision(self):
         """A card about the same words came two minutes later, and whoever had gone away found it after hours."""

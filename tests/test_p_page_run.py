@@ -88,6 +88,37 @@ class TestWhatIsKept(PageCase):
         self.assertEqual((while_open, after), (kept, [k for k in kept if k != "wait/request/demo/R-0004"]))
 
 
+class TestANewPerson(PageCase):
+    PLANS = {"at_once": False, "wishes": False, "begun": []}
+
+    def test_the_first_page_has_only_the_first_idea_on_it(self):
+        """Three switches and a button that holds the studio stood there, 250 words, before there was a game."""
+        empty, sent, held = (self.studio(run, plans=self.PLANS, next=[], games=[], wishes=wishes) for run, wishes in (
+            ({}, []), ({}, [{"id": "W-000001", "kind": "new-game", "state": "waits", "project": "studio", "title": "Frog", "text": "A frog.", "about": "", "made": RUN["at"], "answer": ""}]),
+            ({"paused": RUN["at"]}, [])))
+        for one in (empty, sent, held):
+            one["game"] = {}
+        code = "const s = studio; selected = null; return ['ahead', 'plans'].map((id) => !!drawn(id));"
+        self.assertEqual(self.ask([empty, sent, held], code), [[False, False], [True, True], [True, False]], "whoever holds it can let it go on")
+
+    def test_what_a_switch_means_unfolds_beside_it_and_stays_open(self):
+        code = """const shut = find(drawn('plans'), 'plans/means'); opened.add('plans/means'); const all = drawn('plans'), folds = all.filter((n) => n.tag === 'details');
+            return [said(shut), folds.map((n) => [!!n.open, n.kids.some((k) => String(k.textContent).includes('some of the work was for nothing'))])];"""
+        (title, folds), = self.ask([self.studio({}, plans=self.PLANS)], code)
+        self.assertEqual((title, folds), ("What it means to begin without it", [[True, True], [False, False]]))
+
+    def test_the_idea_of_a_game_is_settled_when_its_first_questions_are(self):
+        """"The first questions about it wait for you" stood there while the game was being built."""
+        idea = {"id": "W-000001", "kind": "new-game", "state": "taken", "project": "studio", "title": "Demo", "text": "A frog.", "about": "", "made": RUN["at"], "answer": "The first questions wait.", "answered": RUN["at"]}
+        form = {"id": "Q-000001", "state": "open", "project": "demo", "about": ["demo concept"]}
+        views = [self.studio({}, wishes=[idea], questions=some) for some in ([form], [dict(form, state="closed")])]
+        for view in views:
+            view["games"][0]["title"] = "Demo"
+        views.append(json.loads(json.dumps(views[1])))
+        views[2]["wishes"][0]["title"] = "Another"
+        self.assertEqual(self.ask(views, "return sections.find((s) => s.id === 'tell').pick().wishes.length;"), [1, 0, 1])
+
+
 class TestTheLists(PageCase):
     def test_a_question_is_named_without_the_name_of_its_game_where_that_stands_beside_it(self):
         told = {"type": "question.answered", "project": "demo", "actor": "human", "summary": "Demo: how fast? Slow.", "facts": {}, "ts": RUN["at"]}

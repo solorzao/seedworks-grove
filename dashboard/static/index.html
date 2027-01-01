@@ -319,10 +319,10 @@ body:has(.hero[hidden]) .bar { background: var(--sky); padding-bottom: 18px; bor
 :is(.wishes, .wish-alone) .tied { font-weight: 600; }
 .wishes [hidden] { display: none; }
 .wish-do { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 40px; margin: 2px 0 4px; }
-:is(.wishes, .wish-alone, #newer, #tell) summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: var(--t-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-:is(.wishes, .wish-alone, #newer, #tell) summary::-webkit-details-marker { display: none; }
-:is(.wishes, .wish-alone, #newer, #tell) summary:hover { text-decoration-thickness: 3px; }
-:is(.wishes, .wish-alone, #newer, #tell) details[open] summary svg { transform: rotate(90deg); }
+:is(.wishes, .wish-alone, #newer, #tell, #plans) summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: var(--t-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+:is(.wishes, .wish-alone, #newer, #tell, #plans) summary::-webkit-details-marker { display: none; }
+:is(.wishes, .wish-alone, #newer, #tell, #plans) summary:hover { text-decoration-thickness: 3px; }
+:is(.wishes, .wish-alone, #newer, #tell, #plans) details[open] summary svg { transform: rotate(90deg); }
 :is(.wishes, .wish-alone) .now-body { padding: 12px 0 2px; }
 .for-all { min-height: 62px; }  /* the button goes when all are taken out, and nothing moves for that */
 .spot.over .wish-do { display: none; }
@@ -1691,7 +1691,7 @@ function showConnection(trouble, again) {
   const box = byId("conn"), well = live && !trouble, lost = box.classList.contains("lost"), place = reading(PAGE);
   box.classList.toggle("lost", !well);
   // The command stands last: words after it would be typed along with it. On another port it would start a server that this page never asks.
-  const words = well ? el("span", "", "Live", el("span", "clock", ", ", el("span", "more", "updated "), asOf.toLocaleTimeString(HERE))) : el("span", "f", trouble, asOf && !live ? " This page is as of " + when(asOf) + "." : "",
+  const words = well ? el("span", "", "Live", el("span", "clock", ", ", el("span", "more", "updated "), clock(asOf))) : el("span", "f", trouble, asOf && !live ? " This page is as of " + when(asOf) + "." : "",
     !again ? "" : location.port === "8788" ? [" " + again + " in PowerShell, in the studio folder: ", el("code", "", "python dashboard/server.py" + (again === OPEN_NEW ? " --open" : ""))]
       : " " + again + ", the way it was started before.");
   if (lost && !well && box.lastChild.textContent === words.textContent) return;  // drawn again, the command would not stay selected
@@ -1899,7 +1899,7 @@ const howLong = (took) => { const [a, b] = [Math.min(...took), Math.max(...took)
 /* How far a piece is that is being made now: since when, and who has sent it back. */
 const howFar = (one) => [when(one.since) ? "since " + when(one.since) : "", one.back ? (one.back === "qa" ? "testing" : "the review") + " found something, and it is being mended since " + when(one.moved)
   : one.stage !== "building" && when(one.moved) ? "it is being checked since " + when(one.moved) : ""].filter(Boolean).join("; ");
-section("ahead", () => byItself() ? { awake: awakeWords(), making: studio.games.flatMap((g) => (g.making || []).map((one) => [one.what, [studio.games.length > 1 ? short(g.title) : "", howFar(one)].filter(Boolean).join(", ")])), took: studio.took || [], paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, builds: goesOnNow() && studio.games.some((g) => { const s = stateOf(g.slug); return s && !s.stopped && s.tickets.list.some((t) => !["playtest", "sketch"].includes(t.kind) && BEGUN.includes(t.stage)); }), list: (studio.next || []).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ awake, making, took, paused, stands, what, waits, builds, list }) => [
+section("ahead", () => byItself() && !(isEmpty() && !theRun().paused && ["working", "resting"].includes(theRun().state)) ? { awake: awakeWords(), making: studio.games.flatMap((g) => (g.making || []).map((one) => [one.what, [studio.games.length > 1 ? short(g.title) : "", howFar(one)].filter(Boolean).join(", ")])), took: studio.took || [], paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, builds: goesOnNow() && studio.games.some((g) => { const s = stateOf(g.slug); return s && !s.stopped && s.tickets.list.some((t) => !["playtest", "sketch"].includes(t.kind) && BEGUN.includes(t.stage)); }), list: (studio.next || []).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ awake, making, took, paused, stands, what, waits, builds, list }) => [
   heading("ahead", "What the studio does next"),
   making.length ? [el("p", "", ["failed", "silent"].includes(stands) ? "Begun, and not done yet:" : "Being made now:"), el("ul", "", making.map(([title, far]) => el("li", "", el("p", "f clamp", title), el("small", "num", far)))), list.length && !paused && stands !== "asking" && !["failed", "silent"].includes(stands) ? el("p", "", "And then:") : null] : null,
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
@@ -1926,16 +1926,21 @@ function aim() {
   return toWhom;
 }
 const MOST_WISHES = 2;
-/* What the studio had said to it earlier (tools/wish.py, `take`). */
-function beforeThat(w) {
-  if (!(w.before || []).length) return null;
-  const key = "wish-before/" + w.id, summary = el("summary", "", "What it said before", icon("i-chev", 16)), fold = el("details", "", summary, el("ul", "", w.before.map((b) => el("li", "f", own(b.answer), " ", el("small", "num", when(b.ts))))));
+/* What is there to be read by whoever wants to know more. It stays open as long as they leave it open. */
+function unfolds(key, title, ...body) {
+  const summary = el("summary", "", title, icon("i-chev", 16)), fold = el("details", "", summary, body);
   summary.dataset.key = key;
   fold.open = opened.has(key);
   fold.addEventListener("toggle", () => { fold.open ? opened.add(key) : opened.delete(key); });
   return fold;
 }
-section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem).map((g) => [g.slug, g.title]), soon: comesToIt(), wishes: (studio.wishes || []).map((w) => ({ ...w, of: (gameOf(w.project) || { title: "" }).title, asks: (studio.questions || []).some((q) => q.state === "open" && q.about.includes(w.project + " " + w.id)) })) }), (d) => {
+/* What the studio had said to it earlier (tools/wish.py, `take`). */
+const beforeThat = (w) => !(w.before || []).length ? null : unfolds("wish-before/" + w.id, "What it said before", el("ul", "", w.before.map((b) => el("li", "f", own(b.answer), " ", el("small", "num", when(b.ts))))));
+/* The idea that a game was made of is done with when its first questions are answered: "the first questions wait for you" was still read while the game was being built. */
+const isGame = (w) => w.kind === "new-game" && w.state !== "waits" && studio.games.some((g) => g.title === w.title && !(studio.questions || []).some((q) => q.state === "open" && q.about.includes(g.slug + " concept")));
+/* Nothing is there yet, and nothing was sent: then the page is for the first idea alone. */
+const isEmpty = () => !studio.games.length && !(studio.wishes || []).length;
+section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem).map((g) => [g.slug, g.title]), soon: comesToIt(), wishes: (studio.wishes || []).filter((w) => !isGame(w)).map((w) => ({ ...w, of: (gameOf(w.project) || { title: "" }).title, asks: (studio.questions || []).some((q) => q.state === "open" && q.about.includes(w.project + " " + w.id)) })) }), (d) => {
   const where = () => byId("tell");
   tellBox = tellBox || typing("tell", "A wish, a question, anything you notice");
   tellSend = tellSend || writer("btn small first", "tell/send", "Send", () => tellIt(tellBox, { project: tellSend.about }, { where, done: () => { tellBox.sent(); sayIn(where, " good", "It is sent."); } }));
@@ -1973,21 +1978,21 @@ function awakeSwitch({ how, state }) {
     el("p", "", off ? "This computer may fall asleep while the studio works, and the studio stands still until you wake it."
       : state === "cannot" ? "The studio wants to keep this computer awake while it works, but cannot do it here. Look into the settings of this computer for when it goes to sleep."
       : "While the studio works by itself, this computer does not fall asleep" + (always ? ", also on battery." : state === "battery" ? ". Now it runs on battery, so it may." : ", unless it runs on battery.")),
-    off || state === "cannot" ? null : el("p", "soft small", "The screen may go dark. Closing the lid or choosing \u201cSleep\u201d still sends it to sleep. When the studio only waits for you, it may fall asleep after an hour."),
+    off || state === "cannot" ? null : unfolds("awake/means", "When it falls asleep all the same", el("p", "soft small", "The screen may go dark. Closing the lid or choosing \u201cSleep\u201d still sends it to sleep. When the studio only waits for you, it may fall asleep after an hour.")),
     el("div", "acts", letSleep.acts)];
 }
-section("plans", () => studio.plans ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state } } : null, ({ at_once, wishes, awake }) => {
+section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state } } : null, ({ at_once, wishes, awake }) => {
   onPlanCard();
   if (wishes !== undefined && (!letWish || letWish.now !== wishes)) letWish = setter("wishes/set", wishes ? "Ask me again first" : "Build my wishes at once", wishes, "wishes-ask-first", "wishes-at-once");
   if (!letBegin || letBegin.now !== at_once) letBegin = setter("plans/set", at_once ? "Wait for my yes again" : "Begin without my yes", at_once, "plans-ask-first", "plans-at-once");
   return [heading("plans", "Your yes to a plan"),
     el("p", "", at_once ? "When the studio works by itself, it begins with the plan of a game at once, and does not wait for your yes." : "Before the studio builds a game it shows you its plan: how the game works, and what is built first. It builds nothing of it before your yes."),
-    el("p", "soft small", at_once ? STILL_ASKED + " If it waits again, nothing new of a plan begins before your yes to it. What is begun goes on." : "It can also begin at once, in every game, whenever it works by itself. " + STILL_ASKED + " You can take this back here at any time."),
+    unfolds("plans/means", at_once ? "What still waits for your yes" : "What it means to begin without it", el("p", "soft small", at_once ? STILL_ASKED + " If it waits again, nothing new of a plan begins before your yes to it. What is begun goes on." : "It can also begin at once, in every game, whenever it works by itself. " + STILL_ASKED + " You can take this back here at any time.")),
     el("div", "acts", letBegin),
     wishes === undefined ? null : [el("h3", "", "Your yes to your own wishes"),
       el("p", "", wishes ? "When the studio works by itself, it builds what you wish in your own words, or choose by a click, at once. The page shows what it is, and you can stop it there."
         : "When you wish something, the studio writes down what it makes of it and asks you once more before it builds it."),
-      el("p", "soft small", (wishes ? "" : "It can also build it at once, in every game, whenever it works by itself. The page shows what it is, and you can stop it there. You can take this back here at any time. ") + OWN_WORDS),
+      unfolds("wishes/means", wishes ? "What is still asked first" : "What it means to build them at once", el("p", "soft small", (wishes ? "" : "It can also build it at once, in every game, whenever it works by itself. The page shows what it is, and you can stop it there. You can take this back here at any time. ") + OWN_WORDS)),
       el("div", "acts", letWish)],
     awake ? awakeSwitch(awake) : null, plansSaid];
 });
@@ -2464,7 +2469,7 @@ function withFolder(start, slug, rest) {
   return folder ? [start + ' "' + folder + '"' + (rest ? " " + rest : ""), null] : [start + (rest ? " " + rest : ""), nameIt(slug)];
 }
 const COMMANDS = {
-  "new-game": () => ["Start a new game", "It makes the game's folder with its documents, its map and a first small program.",
+  "new-game": () => ["Start a new game", "It makes a place for your game, and asks you what it is to be.",
     ["/new-game", "It asks what your game is called, and what it is."]],
   start: (slug, title) => ["Start: " + title, "It asks you about this part, and you answer in your own words. Nothing is built before you say yes.", withFolder("/map", slug, title)],
   finished: (slug, title) => ["Is it done? " + title, "The work on this part is finished. Play the game first. Then say whether this part is done, or what is still wrong.", withFolder("/map", slug, title)],
@@ -2801,7 +2806,7 @@ function gateCard({ w, shows }) {
       s ? el("div", "col",
         seenBox("Checked", at ? timed("", () => "last run " + atTime(at)) : "", [bad.map((c) => tick(false, name(c), el("small", "f", "Failed: " + checkSays(c)))), bugs ? tick(false, plural(bugs, "open bug"), openBugs(s).map((words) => el("small", "f", words))) : null,
           ran.length > 2 ? tick(true, (ran.length === controls.length ? "All " : "") + ran.length + " checks passed", el("small", "", ran.map(name).join(". ") + ".")) : ran.map((c) => tick(true, name(c)))],
-          [ran.some(notStarted) ? tick(null, "Whether it starts in Godot") : null, old.map((c) => tick(null, name(c), el("small", "", timed("", () => "Passed " + atTime(c.ts)), ", but a file is damaged now."))),
+          [ran.some(notStarted) ? tick(null, "Whether the game starts in its window") : null, old.map((c) => tick(null, name(c), el("small", "", timed("", () => "Passed " + atTime(c.ts)), ", but a file is damaged now."))),
             not.map((c) => tick(null, name(c), c.status === "skipped" ? el("small", "f", "Skipped: " + checkSays(c)) : null)), tick(null, el("b", "", "Whether it is fun."), " No check can say that. You can.")], "Nothing on this computer yet."),
         s.map.problems.length ? part("The parts of this stage", damage("card/" + slug, slug, "They cannot be shown, because the map of this game is damaged. So nobody can see here what is still open."))
           : rows.length ? el("section", "", el("h3", "split", "The parts of this stage", needed.length ? el("small", "num", needed.filter(settled).length + " of " + needed.length + " needed done") : null),
@@ -2822,7 +2827,7 @@ function missing(r) {
   return [...new Set(r.not_ready.map((p) => { const field = (/^'?(\w+)/.exec(p) || [])[1]; return has(LACKS, field) ? LACKS[field] : p; }))];
 }
 
-const CHECKED = { human: "you judge it by playing", measure: "measured while playing", "sim-test": "a test of the rules", "godot-test": "a test in Godot" };
+const CHECKED = { human: "you judge it by playing", measure: "measured while playing", "sim-test": "a test of the rules", "godot-test": "a test in the running game" };
 const SAY = { approve: "approved", reject: "rejected" };
 /* The tool's lines after a yes, in a person's words. A line that fits none of these is shown as it is. */
 const AFTER_YES = [
@@ -3384,7 +3389,7 @@ function begunWith(q) {
 let ticked = "";
 function fromNowOn(q, said) {
   const b = button("choice", "answer/at-once", () => { ticked = ticked === q.id ? "" : q.id; b.setAttribute("aria-pressed", String(ticked === q.id)); }, el("i", "", icon("i-check", 12)),
-    el("span", "f", el("b", "", "From now on, begin with a plan at once, without waiting for my yes"), el("small", "", "It counts only together with your yes, and for every game, whenever the studio works by itself. " + STILL_ASKED + " You can take this back on this page, under \u201cYour yes to a plan\u201d.")));
+    el("span", "f", el("b", "", "From now on, begin with a plan at once, without waiting for my yes"), el("small", "", "It counts only together with your yes, and for every game, whenever the studio works by itself. The four big decisions and experiments still wait for your yes. You can take this back on this page, under \u201cYour yes to a plan\u201d.")));
   b.setAttribute("aria-pressed", String(ticked === q.id));
   const node = el("div", "wide", b);
   node.sent = () => !node.hidden && ticked === q.id && said.plan.choice === "yes";
@@ -3406,7 +3411,7 @@ function apart(text) {
   return [first, rest];
 }
 /* What a click in this form does with the map. What is hard to take back stands below its field (_with_deeds in tools/question.py). */
-const ONTO_MAP = " What you click here goes onto the map of your game, and you can change it.";
+const ONTO_MAP = " What you click here goes onto the list of what your game needs, and you can change it.";
 const marksMap = (fields) => fields.some((f) => f.choices.some((c) => Array.isArray(c.decides) && c.decides.some((one) => !/ [TRE]-\d+$/.test(one))));
 function questionCard({ w, shows }) {
   const q = questionOf(w.id);
@@ -3920,7 +3925,7 @@ function nextStep() {
   if (byItself()) return null;  // the studio takes the next step itself
   const s = state(), g = game(), lost = s && !s.stopped ? quietSince(g.slug) : "";  // one that fell silent may be at this very step
   const say = (lead, what, why, go, more, ...acts) => ({ lead, what, why, go, more: lost ? [el("p", "", "Nothing was heard of an agent here since " + when(lost) + ". Look into Claude Code first: perhaps it waits for your answer."), more] : more, acts: acts.filter(Boolean) });
-  if (!g) return listBroken() ? null : say("", "Start your first game", "", "Look", el("p", "", "You say what it is called. The studio makes the folder and a map of what a small game needs."), commandButton("btn go", "next/new-game", "Start a new game", "new-game"));
+  if (!g) return listBroken() ? null : say("", "Start your first game", "", "Look", el("p", "", "You say what it is called and what one does in it. The studio asks you for the rest."), commandButton("btn go", "next/new-game", "Start a new game", "new-game"));
   if (!s || s.problems.length || s.map.problems.length) return null;  // without its history every stage would be open again
   const slug = g.slug, stage = s.stage_now, n = stageNumber(stage), { map } = s;
   const busy = mayBeOn(slug), go = busy || lost ? "btn" : "btn go";
@@ -4437,7 +4442,7 @@ section("health", () => { const s = state(); return s && { slug: selected, check
     el("div", "top", heading("health", "Health", "h3"), last ? el("span", "aside num", "Last checked " + when(last)) : null),
     checks.problems.length ? faults(checks.problems, slug) : null,
     el("div", "verdict", el("b", v === OLD_PASS ? "INCOMPLETE" : v ? checks.verdict : "never", v ? icon(v[0], 22) : null, v === OLD_PASS ? "OUT OF DATE" : v ? checks.verdict : "Not checked on this computer"),
-      el("p", "", v === VERDICT.PASS && checks.controls.some(notStarted) ? "Every check passed, but none of them started the game in Godot. Run the checks again to see whether it starts." : v ? v[1] : "The checks say whether the game builds, starts and keeps its records in order.")),
+      el("p", "", v === VERDICT.PASS && checks.controls.some(notStarted) ? "Every check passed, but none of them started the game itself. Run the checks again to see whether it starts." : v ? v[1] : "The checks say whether the game builds, starts and keeps its records in order.")),
     lost ? el("p", "soft small f", plural(lost, "line") + " of this computer's own log cannot be read (" + file + "), so a check may be missing here. None of your decisions is in that file.") : null,
     v ? el("ul", "controls num", checks.controls.map((c) => el("li", "", old.includes(c.id) ? chip("later", "i-skip", "Older") : chip(...wordsFor(CHECK_CHIP, c.status, ["bad", "i-cross", capital(c.status)])),
       el("div", "", el("b", "", asks(c)), " (" + c.id + ")" + (run && c.ts && c.ts < run.began ? ", last run " + when(c.ts) : ""), old.includes(c.id) ? el("small", "", "Passed " + atTime(c.ts) + ", but a file is damaged now.") : c.summary ? el("small", "", longText("span", "", checkSays(c), "check/" + slug + "/" + c.id)) : null)))) : null,

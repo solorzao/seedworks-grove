@@ -145,7 +145,7 @@ class TestCards(unittest.TestCase):
 
     def test_that_a_click_goes_onto_the_map_is_said_once_beside_send(self):
         with_, without = self.run_page("""for (const decides of [["needed levels", "later saving"], ["give-up T-0004"]]) { ask({ fields: [1, 2].map((n) => ({ ...FIELDS[0], id: "f" + n, choices: [{ id: "yes", label: "Yes", means: "", decides }] })) });
-            say(draw(questionStop(studio.waiting[0])).textContent.split("What you click here goes onto the map of your game, and you can change it.").length - 1); }""")
+            say(draw(questionStop(studio.waiting[0])).textContent.split("What you click here goes onto the list of what your game needs, and you can change it.").length - 1); }""")
         self.assertEqual((with_, without), (1, 0))
 
     def test_the_button_for_all_suggestions_is_there_only_where_there_are_two(self):
