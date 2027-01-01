@@ -221,13 +221,18 @@ def _by_piece(lines):
 
 
 def grown(lines, names=None):
-    """With which piece a steady number became heavier: by half or more, and by enough to matter. The newest first."""
-    its, found, matters = _by_piece(lines), [], weight.limits()["matters"]
-    for was, now in zip(its, its[1:]):
+    """With which piece a steady number became heavier: by half or more, and by enough to matter. The newest first.
+    A measuring that could not say a number is passed over."""
+    found, before, matters = [], {}, weight.limits()["matters"]
+    for now in _by_piece(lines):
         for number in STEADY:
-            one, other = _value(was, number), _value(now, number)
-            if one is not None and other is not None and other >= 1.5 * one and other - one >= matters[number]:
-                found.insert(0, {"number": number, "was": one, "now": other, "piece": now.get("piece"), "name": (names or {}).get(now.get("piece"), ""), "at": now.get("at", "")})
+            one, other = before.get(number), _value(now, number)
+            if other is None:
+                continue
+            before[number] = other
+            if one is not None and other >= 1.5 * one and other - one >= matters[number]:
+                found.insert(0, {"number": number, "was": one, "now": other, "piece": now.get("piece"), "name": (names or {}).get(now.get("piece"), ""),
+                                 "at": now.get("at", "")})
     return found
 
 
