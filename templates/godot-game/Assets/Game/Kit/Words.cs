@@ -1,11 +1,12 @@
 // Words and numbers on the screen, in units of the picture (960 x 540), with a soft shadow, so that they can be read over anything.
+// Bars, dials and names over heads, and how all of it makes room for each other: Marks.cs.
 
 using System.Collections.Generic;
 using Godot;
 
 namespace Game.Runtime
 {
-    public sealed class Words
+    public sealed partial class Words
     {
         /// <summary>Colours, to be taken from the chosen picture: words over the picture, their shadow, a board, words on it, the number that counts.</summary>
         public Color Open = Colors.White, Shade = new Color("0c2238"), Board = new Color(0.07f, 0.15f, 0.27f, 0.86f), Ink = Colors.White,
@@ -24,13 +25,11 @@ namespace Game.Runtime
         private float _high, _was;         // its board now, and with the line before
         private string _says = "";
         private List<string> _rows;
-        private static readonly string Name = ProjectSettings.GetSetting("application/config/name").AsString();
+        private static readonly string Game = ProjectSettings.GetSetting("application/config/name").AsString();
         private const int Stays = 240, Least = 90, Goes = 40; // ticks that the name is there by itself, and at least, and until it has gone
         private int _named = -1, _leaves;
 
-        private sealed class Lies { public Rect2 Wanted; public Vector2 Off, To; public int Tick; } // a board: where it is when nothing is in its way, and how far beside that it is now
         private const float Edge = 10f, Gap = 14f; // from the edge of the picture, and from what counts
-        private readonly Dictionary<int, Lies> _lies = new Dictionary<int, Lies>();
         private readonly List<Rect2> _clear = new List<Rect2>();
         private int _cleared = -1;
 
@@ -43,6 +42,8 @@ namespace Game.Runtime
         /// <summary>Words whose line begins at x (lies 0), has its middle there (0.5) or ends there (1). The size may change in every frame.</summary>
         public void Say(string words, float x, float y, float size = 22f, Color? color = null, float lies = 0f, bool shadow = true)
         {
+            float wide = Wide(words, size);
+            Stands(new Rect2(x - wide * lies, y - size * 0.8f, wide, size));
             Say(Screen, words, x, y, size, color ?? Open, lies, shadow);
         }
 
@@ -59,51 +60,9 @@ namespace Game.Runtime
         /// <summary>The same around a place: Words.Clear(_space.On(door), 90), and in two dimensions Words.Clear(OnPicture(star), 60).</summary>
         public void Clear(Vector2 at, float round = 70f) { Clear(new Rect2(at - Vector2.One * round, Vector2.One * round * 2f)); }
 
-        /// <summary>How far beside its place a board lies now. id: the same for the same board.</summary>
-        internal Vector2 Aside(int id, Rect2 wanted)
-        {
-            if (_cleared < Tick) _clear.Clear();
-            bool there = _lies.TryGetValue(id, out Lies one) && one.Tick >= Tick - 8;
-            if (!there && _lies.Count > 30) _lies.Clear(); // of all that ever stood there
-            if (!there) _lies[id] = one = new Lies();
-            bool still = there && one.Tick == Tick && one.Wanted == wanted;
-            one.Wanted = wanted;
-            if (!still) one.To = Free(one);
-            one.Off = there ? one.To + (one.Off - one.To) * Mathf.Pow(0.88f, Tick - one.Tick) : one.To;
-            if ((one.Off - one.To).LengthSquared() < 0.01f) one.Off = one.To;
-            one.Tick = Tick;
-            return one.Off;
-        }
-
-        /// <summary>The shortest way to where it covers nothing that counts, and no other board: up or down, and only then to the side.</summary>
-        private Vector2 Free(Lies one)
-        {
-            Rect2 box = one.Wanted;
-            bool Covers(Vector2 off, float gap) { foreach (Rect2 what in _clear) if (what.Grow(gap).Intersects(new Rect2(box.Position + off, box.Size))) return true; return false; }
-            if (!Covers(Vector2.Zero, one.To == Vector2.Zero ? 0f : 2f * Gap)) return Vector2.Zero; // what moves at its edge does not let it jump to and fro
-            List<float> rows = new List<float> { 0f, Edge - box.Position.Y, Stage.H - Edge - box.End.Y }, columns = new List<float> { 0f, Edge - box.Position.X, Stage.W - Edge - box.End.X };
-            List<Rect2> others = new List<Rect2>();
-            foreach (Lies other in _lies.Values) if (other != one && other.Tick >= Tick - 8) others.Add(new Rect2(other.Wanted.Position + other.To, other.Wanted.Size));
-            foreach (Rect2 what in _clear) { rows.Add(what.Position.Y - Gap - box.End.Y); rows.Add(what.End.Y + Gap - box.Position.Y); columns.Add(what.Position.X - Gap - box.End.X); columns.Add(what.End.X + Gap - box.Position.X); }
-            foreach (Rect2 what in others) { rows.Add(what.Position.Y - 6f - box.End.Y); rows.Add(what.End.Y + 6f - box.Position.Y); }
-            float Hidden(Rect2 at) { float all = 0f; foreach (Rect2 what in _clear) all += what.Intersection(at).Area; return all; }
-            (float Costs, Vector2 Off) best = (float.MaxValue, Vector2.Zero);
-            foreach (float x in columns)
-                foreach (float y in rows)
-                {
-                    Vector2 off = new Vector2(x, y);
-                    Rect2 at = new Rect2(box.Position + off, box.Size);
-                    if (at.Position.X < Mathf.Min(Edge, box.Position.X) - 0.1f || at.End.X > Mathf.Max(Stage.W - Edge, box.End.X) + 0.1f || at.Position.Y < Edge - 0.1f || at.End.Y > Stage.H - Edge + 0.1f) continue;
-                    float costs = 2f * Mathf.Abs(x) + Mathf.Abs(y) + 100f * Hidden(at) - (off.DistanceTo(one.To) < 40f ? 30f : 0f); // where it has gone it stays, when it can
-                    foreach (Rect2 what in others) if (what.Intersects(at)) costs += 3000f;
-                    if (costs < best.Costs) best = (costs, off);
-                }
-            return best.Off;
-        }
-
         /// <summary>The name of the game over the first seconds, while the game goes on: first in Write, in one that tells a story. It goes when somebody has
         /// begun, and by itself. Number and Line wait for it. It comes once, and not with a further round. under: a line below it.</summary>
-        public void Title(bool begun, string under = "", float y = 176f) { Title(Name, begun, under, y); }
+        public void Title(bool begun, string under = "", float y = 176f) { Title(Game, begun, under, y); }
 
         /// <summary>How much of the name is there, 0 to 1: what the view writes with Say can wait for it, too.</summary>
         public float Named
@@ -139,8 +98,11 @@ namespace Game.Runtime
         public float Number(string label, string number, float x, float y, float lies = 0f, float pop = 0f, Color? color = null)
         {
             Color open = Boards ? Ink : Open, count = color ?? open;
-            float wide = Mathf.Max(Wide(label, 19f), Wide(number, 42f)), show = After;
-            if (Boards && show > 0f) Rounded(new Rect2(x - wide * lies - 16f, y - 26f, wide + 32f, 78f), 20f, show);
+            float wide = Mathf.Max(Wide(label, 19f), Wide(number, 42f));
+            Rect2 box = new Rect2(x - wide * lies - 16f, y - 26f, wide + 32f, 78f);
+            float show = After * Yields(box);
+            Stands(box);
+            if (Boards && show > 0f) Rounded(box, 20f, show);
             if (show > 0f) Say(label, x, y, 19f, new Color(open, 0.9f * show), lies, !Boards);
             if (show > 0f) Say(number, x, y + 41f, 42f * (1f + 0.2f * pop), new Color(count, count.A * show), lies, !Boards);
             return x + Wide(number, 42f) * (1f - lies);
@@ -153,7 +115,7 @@ namespace Game.Runtime
             if (show <= 0.01f) return;
             size = Mathf.Min(size, size * 880f / Wide(words, size));
             float wide = Wide(words, size) + size * 2f, high = size * 1.9f;
-            Vector2 aside = Aside(1000 * (int)y + (int)x, new Rect2(x - wide * 0.5f, y - high * 0.5f, wide, high));
+            Vector2 aside = Aside(1000 * (int)y + (int)x, new Rect2(x - wide * 0.5f, y - high * 0.5f, wide, high), 1);
             x += aside.X; y += aside.Y + 14f * (1f - show);
             Rounded(new Rect2(x - wide * 0.5f, y - high * 0.5f, wide, high), high * 0.5f, show);
             Say(words, x, y + size * 0.35f, size, new Color(Ink, show), 0.5f, false);
@@ -257,6 +219,7 @@ namespace Game.Runtime
         public void Rounded(Rect2 box, float round, float show = 1f)
         {
             show *= Loud;
+            Stands(box);
             _board.BgColor = new Color(Board, Board.A * show);
             _board.ShadowColor = new Color(Shade, 0.2f * show);
             _board.SetCornerRadiusAll((int)round);

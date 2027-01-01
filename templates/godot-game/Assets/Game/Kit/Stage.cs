@@ -21,10 +21,10 @@
 //   Art.Glow(at, far, color)   a soft shine in the air      Weather.Snow(1f, wind: -0.3f)  Rain(1f)  Leaves(1f)  Sparks(1f)  Fireflies(1f)  Mist(y, 1f)   after the world
 //   Art.Place(at, 0f, new Vector2(1f, 0.3f)); DrawCircle(Vector2.Zero, 30f, color); Art.Place(Vector2.Zero);   a flat shadow: Place stretches, too
 // Words (Words.Open, Shade, Board, Ink, Gold are its colours, set in Begin: take them from the draft. The pause wears Board, Ink and Gold)
-//   Words.Title(g.Phase != Phase.Waiting, "a line")   first in Write, in a story: the name of the game over its first seconds, with a line below it
-//                                                 It goes when that is true, or by itself. Number and Line wait for it; what you write with Say while Words.Named > 0
+//   Words.Title(g.Phase != Phase.Waiting, "a line")   first in Write, in a story: the name of the game over its first seconds, until that is true. What you write with Say then: while Words.Named > 0
 //   Words.Say("Hello", 480, 90, 30, lies: 0.5f)   lies: 0 begins there, 0.5 has its middle there, 1 ends there. No emoji: draw an SVG.   Words.Clock(ticks): 1:05
 //   Words.Number("Stars", "2 / 3", 34, 44)        label and number; pop: a Spring's Value makes it jump; Words.Boards = true: on boards, over a restless picture
+//   Words.Bar("Fire", 0.7f, 34, 124, from: 0.4f)  how full: good from there on, else red.   Strip(way, Stops) where one is on a way   Dial("Steam", 0.5f, 880, 460)   Name("Lise", OnPicture(head), near) over a head   Face(box): Marks.cs
 //   Words.Line("Arrow keys: run")                 one line on a rounded board: the keys, a hint
 //   Words.Clear(OnPicture(star), 60f)             in Live or Paint, as long as it counts: boards, lines and the bubble of a key glide out of its way
 //   Words.Talk(g.Talk.Who, g.Talk.Says, g.Talk.Letters, how: g.Talk.How)   somebody speaks, on a board at the top (y: 380 puts it below; numbers there only while !g.Talk.On). All that is said stands in Assets/Talk.txt
@@ -81,6 +81,8 @@ namespace Game.Runtime
 
         /// <summary>After each Live: for what goes on by itself, as the figures of Space do.</summary>
         internal event System.Action<int> Ticked;
+        /// <summary>In each frame, before Paint: who stands in the scene says where faces and names are.</summary>
+        internal event System.Action Drawing;
 
         private int _seen;
         private float _shake;
@@ -233,11 +235,13 @@ namespace Game.Runtime
             Words.Screen.Begin(new Vector2(W, H));
             Words.Screen.Bright = true;
             Words.Tick = Tick;
+            Words.Begin();
+            if (!along) Drawing?.Invoke();
             Paint();
             Art.Far(1f);
             Art.Bright = true;
             Dots.Draw(Words);
-            if (!along) { Write(); PaintWay(); }
+            if (!along) { Words.Names(); Write(); PaintWay(); }
             (Look, Zoom) = (look, zoom);
             if (_dark) _light.Reckon(_night, window);
             if (_dark && !_lit) _day = Material;

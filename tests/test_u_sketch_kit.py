@@ -26,7 +26,7 @@ def lay(to):
     return to
 
 
-DEEP = ("Folk.cs", "Ground.cs", "Hour.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Village.cs")  # the files of Kit that are for three dimensions
+DEEP = ("Folk.cs", "Gauge.cs", "Ground.cs", "Hour.cs", "Rails.cs", "Ride.cs", "Shapes.cs", "Space.cs", "Village.cs")  # the files of Kit that are for three dimensions
 
 
 class LaidTests(unittest.TestCase):
@@ -81,7 +81,7 @@ class LaidTests(unittest.TestCase):
     def test_the_kit_is_there_once_and_the_sketch_has_none_of_its_own(self):
         self.assertEqual(list(SKETCH.glob("Assets/Game/Kit/*")), [])
         self.assertEqual({path.stem for path in (GAME / "Assets/Game/Kit").glob("*.cs")},
-                         {"Dots", "Ease", "Folk", "Ground", "Hour", "Light", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
+                         {"Dots", "Ease", "Folk", "Gauge", "Ground", "Hour", "Light", "Marks", "PlaceView", "Rails", "Ride", "Scene", "Shapes", "Sounds", "Space", "Stage", "Tune", "Village", "Waves", "Weather", "Words"})
 
     def test_the_words_lie_above_the_scene_in_three_dimensions(self):
         """Godot draws the scene after the first layer whose number is at least this one. With -5 and no layer -5 the words were behind it."""
@@ -582,7 +582,7 @@ public sealed partial class KeysTest : SceneTree
             evening.Free();
             Cards cards = new Cards(); Root.AddChild(cards); await Frames(3);
             foreach ((string what, bool so) in cards.Seen) Look(what, so);
-            Look("all of the cards were looked at", cards.Seen.Count == 9);
+            Look("all of the cards were looked at", cards.Seen.Count == 11);
             cards.Free();
             List<string> once = await Moments(true), twice = await Moments(false);
             Look("two games of the same keys show the same picture in each tick", once.Count > 600 && once.SequenceEqual(twice));
@@ -610,9 +610,9 @@ public sealed partial class KeysTest : SceneTree
             Dictionary<int, (Rect2 Box, int Tick)> were = new Dictionary<int, (Rect2, int)>();
             MethodInfo aside = typeof(Words).GetMethod("Aside", BindingFlags.NonPublic | BindingFlags.Instance);
             float jumped = 0f; bool whole = true;
-            Rect2 At(int id, Rect2 wanted)
+            Rect2 At(int id, Rect2 wanted, int rank = 0)
             {
-                Rect2 box = new Rect2(wanted.Position + (Vector2)aside.Invoke(_words, new object[] { id, wanted }), wanted.Size);
+                Rect2 box = new Rect2(wanted.Position + (Vector2)aside.Invoke(_words, new object[] { id, wanted, rank }), wanted.Size);
                 if (were.TryGetValue(id, out (Rect2 Box, int Tick) was) && was.Tick == _words.Tick - 1) jumped = Mathf.Max(jumped, was.Box.Position.DistanceTo(box.Position));
                 whole &= new Rect2(0f, 0f, 960f, 540f).Encloses(box);
                 were[id] = (box, _words.Tick);
@@ -637,6 +637,35 @@ public sealed partial class KeysTest : SceneTree
             Seen.Add(("nothing that is said lies over what counts", there && free));
             Seen.Add(("a board that makes room covers no other one, and stays whole in the picture", apart && whole));
             Seen.Add(("it glides, and comes back to its place", jumped > 1f && jumped < 70f && At(1, talk) == talk));
+            Anew(); were.Clear(); jumped = 0f;
+            Rect2 number = new Rect2(14f, 14f, 180f, 78f);
+            int over = 0, faced = 0;
+            const int Many = 5, Long = 1500;
+            for (; _words.Tick < Long; _words.Tick++) // five people who walk past each other, a hint and a number
+            {
+                _words.Begin(); _words.Number("Vineyard", "207 m", 30f, 40f);
+                Rect2[] names = new Rect2[Many + 1], faces = new Rect2[Many];
+                Vector2[] heads = Enumerable.Range(0, Many).Select(i => new Vector2(480f + (120f + 60f * i) * Mathf.Sin(_words.Tick * 0.004f * (1f + 0.3f * i) + i), 210f + 22f * (i % 3))).ToArray();
+                for (int i = 0; i < Many; i++) _words.Face(faces[i] = new Rect2(heads[i] + new Vector2(-20f, 2f), new Vector2(40f, 44f)));
+                names[Many] = At(2, hint, 1);
+                for (int i = 0; i < Many; i++) names[i] = At(11 + i, new Rect2(heads[i] - new Vector2(30f, 33f), new Vector2(60f, 25f)), 3);
+                for (int i = 0; i <= Many; i++)
+                {
+                    for (int k = 0; k < i; k++) if (names[i].Grow(-3f).Intersects(names[k].Grow(-3f))) over++;
+                    foreach (Rect2 face in faces) if (names[i].Grow(-4f).Intersects(face.Grow(-4f))) faced++;
+                }
+            }
+            Seen.Add(("names over heads make room for each other (" + over + ") and for faces (" + faced + "), and none jumps (" + jumped + ")", over < Long / 10 && faced < Long / 5 && jumped < 16f));
+            bool stands = true;
+            for (int i = 0; i < 400; i++) // whatever a game wears
+            {
+                Color Any(int what) { return Color.FromHsv(Art.Any(i, what, 1), Art.Any(i, what, 2), Art.Any(i, what, 3)); }
+                _words.Board = Any(1); _words.Ink = Any(2); _words.Gold = Any(3);
+                Color trough = (Color)typeof(Words).GetProperty("Trough", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_words);
+                stands &= Words.Apart(Words.Seen(_words.Gold, trough), trough) >= 3.5f && Words.Apart(Words.Seen(new Color("ff5a3c"), trough), trough) >= 3.5f;
+            }
+            Seen.Add(("what is full stands out from its trough, whatever colours a game has", stands));
+            Anew();
             _words.Clear(new Vector2(480f, 120f), 90f); _words.Talk("Bruno", "Oh.", 9); _words.Line("a hint", 120f); _words.End("The lamp burns", "", "", "", "", 60);
         }
 
@@ -716,7 +745,7 @@ public sealed partial class KeysTest : SceneTree
             ends[past] = string.Join(" ", all.Select(at => $"{at.X:0.00},{at.Y:0.00},{at.Z:0.00}").Append("holds " + girl.Hand.GetChildCount()));
             space.Free();
         }
-        if (ends[0] != ends[1]) GD.Print(ends[0], "\n", ends[1]);
+        if (ends[0] != ends[1]) GD.Print(ends[0], "\\n", ends[1]);
         return ends[0] == ends[1] && ends[0].EndsWith("holds 1");
     }
 

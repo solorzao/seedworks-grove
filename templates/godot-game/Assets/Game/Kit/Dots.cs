@@ -172,7 +172,7 @@ namespace Game.Runtime
             Vector2 tip = words.Screen.Stage.AffineInverse() * (_art.Stage * _tip);
             float cap = Words.Wide(_key, Size) + 22f, wide = cap + Words.Wide(_does, Size) + 30f, up = 5f * Ease.Out(_shown);
             float left = Mathf.Clamp(tip.X - wide * 0.5f, 8f, Stage.W - 8f - wide), top = Mathf.Clamp(tip.Y - 52f - up, 8f, Stage.H - 50f);
-            Vector2 aside = words.Aside(-3, new Rect2(left, top, wide, 52f));
+            Vector2 aside = words.Aside(-3, new Rect2(left, top, wide, 52f), 2);
             left += aside.X; top += aside.Y;
             float below = tip.Y < top ? -1f : 1f; // it lies below what it is about, and points up
             tip = new Vector2(Mathf.Clamp(tip.X, left + Round, left + wide - Round), below > 0f ? top + 52f : top - 10f);
