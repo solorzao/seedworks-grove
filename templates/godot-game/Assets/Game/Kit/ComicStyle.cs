@@ -36,7 +36,7 @@ void fragment() {
   }
   else m = pow(m, vec3(1.0 + 0.45 * smoothstep(0.35, 0.8, luma(m)))); // daylight in three dimensions is pale
   float gray = luma(m);
-  m = mix(vec3(gray), m, 1.16 + 0.2 * deep);
+  m = mix(vec3(gray), m, 1.16 + 0.1 * deep);
   m = mix(m, m * m * (3.0 - 2.0 * m), 0.45) * vec3(1.02, 1.0, 0.96) + vec3(0.0, 0.0, 0.02);
   COLOR = vec4(mix(clamp(m, 0.0, 1.0), vec3(0.06, 0.05, 0.1), ink), 1.0);
 }"; } }
@@ -45,10 +45,12 @@ void fragment() {
 float tone(float t) { return 0.24 + 0.44 * smoothstep(0.43, 0.46, t) + 0.32 * smoothstep(0.79, 0.82, t); }
 vec3 facing(vec3 way, vec3 seen, mat4 back) { return way; }
 float reach(float much) { return much; }
-float halves(float much_, vec2 spot_, vec2 window_) { spot_ /= min(window_.x / 960.0, window_.y / 540.0) * 5.2;
+float halves(float much_, bool sun_, vec2 spot_, vec2 window_) {
+  if (sun_) return 0.6 * smoothstep(0.06, 0.1, much_) + 0.4 * smoothstep(0.4, 0.43, much_); // it shines on a whole wall alike, which would be all dots
+  spot_ /= min(window_.x / 960.0, window_.y / 540.0) * 5.2;
   return 0.6 * net(spot_, smoothstep(0.05, 0.17, much_)) + 0.4 * net(spot_, smoothstep(0.42, 0.66, much_)); }
 "; } }
-        internal override string Falls { get { return "halves(d * ATTENUATION, FRAGCOORD.xy, VIEWPORT_SIZE)"; } }
+        internal override string Falls { get { return "halves(d * ATTENUATION, LIGHT_IS_DIRECTIONAL, FRAGCOORD.xy, VIEWPORT_SIZE)"; } }
 
         internal override void Dress(Space space) { _deep = space.Lines(new Color("0f0d1a"), 1.5f); }
 
