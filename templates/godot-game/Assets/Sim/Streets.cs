@@ -213,8 +213,13 @@ namespace Game.Sim
             bool free = true;
             foreach (Edge one in Walls)
                 if (free && one.Is != Closes.Garden)
-                    for (int i = 0; i < one.X.Count; i += 4) if (Math.Abs(one.X[i] - x) < 5 * M && Math.Abs(one.Z[i] - z) < 5 * M) { free = false; break; }
-            if (!free) { high = Math.Min(was, Math.Min(high, level)); return true; } // it falls behind a low wall
+                    for (int i = 0; i < one.X.Count; i += 4) if (Math.Abs(one.X[i] - x) < from + 3 * M && Math.Abs(one.Z[i] - z) < from + 3 * M) { free = false; break; }
+            if (!free) // it falls behind a low wall, so that one sees far over it
+            {
+                int most = Math.Min(high, level);
+                if (from > 3 * M) most = level + (int)((long)Math.Max(0, was - level) * Math.Clamp((from - 12 * M) * 1000 / (6 * M), 0, 1000) / 1000);
+                high = Math.Min(was, most); return true;
+            }
             if (from >= 3 * M) high = level;
             int part = Math.Clamp((from - 7 * M) * 1000 / (11 * M), 0, 1000);
             high += (int)((long)(was - high) * part / 1000);
@@ -530,10 +535,10 @@ namespace Game.Sim
                             for (int row = -1; row <= 1; row += 2)
                                 if (b >= 7 * M && Any(things.Count, 10) < 8) things.Add(Spot.Standing(Built.Stall, null, x + side * at, z + row * Math.Min(4200, b - 3600), row > 0 ? 0 : 180, 2600, 1400, things.Count + _number));
                 }
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < 9; i++) // lamps in its corners, and where it is wide also between them
                 {
-                    int px = x + (i % 2 == 0 ? -1 : 1) * (a - 1300), pz = z + (i < 2 ? -1 : 1) * (b - 1300);
-                    if (Free(px, pz, 500)) things.Add(Spot.Post(null, px, pz));
+                    int px = x + (i % 3 - 1) * (a - 1300), pz = z + (i / 3 - 1) * (b - 1300);
+                    if (i != 4 && (i % 2 == 0 || (i == 1 || i == 7 ? a : b) >= 9 * M) && Free(px, pz, 500) && !things.Exists(other => other.Is == Built.Post && Long(other.X - px, other.Z - pz) < 7 * M)) things.Add(Spot.Post(null, px, pz));
                 }
             }
             foreach (Way one in Ways)
