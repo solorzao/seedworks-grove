@@ -9,7 +9,7 @@ Principles: P4 (small steps), P5 (evidence: it is seen and measured before anybo
   python tools/sketch.py idea --project-dir <game>     says what there is to go by while nobody has answered the first form about the game
 
 A sketch is a small game that is whole from its beginning to its end and looks like the picture that the person has clicked. It only
-shows what the game is to be: it has no tests, and the real game is built anew, piece by piece.
+shows what the game is to be: it has no tests, and never lands. The real game grows out of it (tools/grow.py).
 
 `new` is refused while the person's pages do not say yet what the game is, while a sketch is being made, and once a ticket of another kind
 was begun: then the game itself is there to be played.
@@ -323,6 +323,8 @@ def try_out(game_dir):
         return 1
     if "again no" in ran.out.splitlines():
         print("LOOK AT THIS: after the end no new round begins, neither by the key of the stand-in nor by the command `again`.")
+    if not assumed(game):
+        print("LOOK AT THIS: %s is not there yet. The plan is begun now, and it goes by what stands there." % ASSUMED)
     if tid:  # the plan can be begun now, while the sketch is still being drawn: whats_next.py goes by this
         fc.emit("ticket.tried", "%s: its rules stand, and three stand-ins have played them" % tid, project=slug, actor=fc.current_role(), ticket=tid, control="C16")
     print("A round of the fair one is recorded: %s\nNext, look at it:  python tools/godot_run.py picture %s --tape %s" % tuple(map(fc.typed, (tape, game, tape))))

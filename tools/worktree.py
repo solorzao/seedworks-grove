@@ -134,6 +134,7 @@ BUILT = "SimTests/obj/Debug/net10.0/SimTests.GeneratedMSBuildEditorConfig.editor
 SHOWN = 10  # files named in a message
 LAID = "What a sketch begins with"
 GIVEN = "What every new game has"  # tools/older.py
+GROWN = "The game as its sketch was"  # tools/grow.py
 GONE = ".gone-"  # so begins the name of a folder that was a copy and is to be deleted. No game's slug begins with a dot
 GIT_NEEDED = (2, 38)  # `git merge-tree --write-tree`
 GIT_LIMIT = 600  # seconds for one git command
@@ -1733,6 +1734,30 @@ def lay_what_all_have(place, copy):
     return commit_of(copy.folder, "HEAD")
 
 
+def lay_grown(place, sketch, copy):
+    """Put into a new copy the game as its sketch was (tools/grow.py), say so in its ticket, and save that. Returns the commit."""
+    import grow
+    name, its = grow.called(place.slug), copy_for(place, sketch["ticket"])
+    try:
+        tip, deep = commit_of(its.folder, "HEAD"), place.prefix + "Assets"
+        begun = git(its.folder, "log", "--format=%H", "-1", "--fixed-strings", "--grep=" + LAID, tip).out.strip()
+        if not begun:
+            raise OSError("nobody can say what its builder has made")
+        given = {in_game(place, path): (its.folder / path).read_bytes() for path in files_of(its.folder, tip, deep) if (its.folder / path).is_file()}
+        changed = {in_game(place, change.path) for change in between(its.folder, begun, tip)}
+        came, own = grow.lay(copy.game, name, given, changed, lambda path: (git(its.folder, "show", "%s:%s" % (begun, place.prefix + path), fine=None).out or "").encode(
+            "utf-8", "surrogateescape"))
+        wrong = grow.record(copy.game)
+        file = copy.game / "tickets" / (copy.ticket + ".md")
+        text = ticket_tool.fill_section(records.read_text(file), "Evidence", grow.for_ticket(name, sketch["ticket"], came, own, wrong))
+        records.write_atomic(file, text.encode("utf-8"))
+    except OSError as e:
+        raise Stop("%s got no copy: what the sketch %s has could not be laid into it. %s" % (copy.ticket, sketch["ticket"], e))
+    _all_taken(copy)
+    git(copy.folder, "commit", "-q", "--cleanup=whitespace", "-F", "-", given=commit_text([GROWN], copy.ticket, "system"))
+    return commit_of(copy.folder, "HEAD")
+
+
 def _handed_over(place, tid, after, head):
     """The newest save of the ticket `after`, for the copy of `tid` to begin at. Else Stop: its tests have to be there, for the next ones go on
     from them. What its builder has not saved yet stays out."""
@@ -1807,23 +1832,27 @@ def create(place, tid, from_main=False, after=None):
                        "the person can say that this work is gone, or not wanted any more. Then:  %s" % (
                            tid, "" if here else " on another computer", str(saved.get("ts"))[:16].replace("T", " "), saved.get("actor"),
                            data_of(saved).get("message", ""), last[:7], way, command(place, "create", tid, " --from-main")))
-        import older  # here, for it needs the requests, and those need this module
-        given = older.comes_with(place.game, read_ticket(place, tid)[0])
+        import grow  # here, as the next one: they need the requests, and those need this module
+        import older
+        given, grown = older.comes_with(place.game, read_ticket(place, tid)[0]), grow.comes_from(place.game, read_ticket(place, tid)[0])
         if given and after:
             raise Stop("%s gets no copy from %s: what every new game has is laid into the whole game. Wait until %s has landed, and then:  %s" % (
                 tid, after, after, command(place, "create", tid)))
         start = _handed_over(place, tid, after, head) if after and not own else head
         on = {"after": after} if after and not own else {}
-        lay, what = (functools.partial(lay_what_all_have, place), GIVEN) if given else (lay_sketch if is_sketch(place, tid) else None, LAID)
+        lay = [(lay_sketch, LAID)] if is_sketch(place, tid) else [(functools.partial(lay_what_all_have, place), GIVEN)] * bool(given) + [
+            (functools.partial(lay_grown, place, grown), GROWN)] * bool(grown)
         laid = _make(place, copy, start, old, bool(own), lay)
     if saved:
         _given_up(place, copy, saved)
     event = note(place, tid, "ticket.copied", "its copy is made", commit=begun_at(place, old, head) if own else start,
                  branch=copy.branch, onto=place.branch, path=seen_from_studio(copy.game), goes_on=bool(own), **on)
     ticket_tool._say_when_unlogged(event, "The copy of " + tid, "made")
-    if laid:
+    since = start
+    for commit, what in laid:
         fc.emit("ticket.saved", "%s: %s" % (tid, what), project=place.slug, ticket=tid, control="C12", data={
-            "commit": laid, "role": "system", "files": [], "count": len(between(copy.folder, start, laid)), "message": what})
+            "commit": commit, "role": "system", "files": [], "count": len(between(copy.folder, since, commit)), "message": what})
+        since = commit
     if own:
         print("%s has a copy again. Its branch was still there with work that has not landed, and it goes on from that:\n%s"
               % (tid, named(own)))
@@ -1833,8 +1862,12 @@ def create(place, tid, from_main=False, after=None):
               "%s is handed over, and before the code is written:  %s" % (tid, after, start[:7], after, command(place, "update", tid)))
     else:
         print("%s has a copy of the game now, made from %s at %s." % (tid, place.branch, head[:7]))
-    if laid and what == GIVEN:
+    if GIVEN in dict(map(reversed, laid)):
         print("What every new game has is laid into it and saved. Its ticket says there, under Evidence, what is left to do and for whom.")
+    if grown and laid:
+        print("The game as its sketch %s was is laid into it and saved, under its own names. Its ticket says there, under Evidence, what is where%s" % (
+            grown["ticket"], "." if not any("At the beginning" in line for line in records.read_text(copy.game / "tickets" / (tid + ".md")).splitlines()) else
+            ", and what was not as it should be."))
     print("The game in the copy:  %s" % as_typed(copy.game))
     longest = max(len(str(copy.folder / path)) for path in (*paths, place.prefix + BUILT))
     if LONG_PATHS and longest > LONGEST:
@@ -1859,9 +1892,9 @@ def _never_whole(place, copy):
     _drop(place, copy)
 
 
-def _make(place, copy, head, old, go_on, lay=None):
-    """Make the copy, on its old branch as it is (go_on) or on one that begins at `head`. When it fails nothing is left. lay: what puts into
-    a new one what it begins with (lay_sketch, lay_what_all_have) and saves that. Returns this commit, when there is one.
+def _make(place, copy, head, old, go_on, lay=()):
+    """Make the copy, on its old branch as it is (go_on) or on one that begins at `head`. When it fails nothing is left. lay: [(what puts into
+    a new one what it begins with (lay_sketch, lay_what_all_have, lay_grown) and saves that, its name)]. Returns [(this commit, its name)].
 
     A part of a repository has .gitattributes of the whole beside it, for it says how the event log is merged. As long as the
     making has not ended a file says so (`being_made`): a computer that goes off leaves a half behind that looks like a copy.
@@ -1879,7 +1912,7 @@ def _make(place, copy, head, old, go_on, lay=None):
         git(place.top, "branch", "-q", "--set-upstream-to=refs/heads/" + place.branch, copy.branch)  # what it lands on
         if not (copy.game / "game.json").is_file():
             raise Stop("%s got no copy: git made one, and the game was not in it." % copy.ticket)
-        laid = lay(copy) if lay and not go_on else None
+        laid = [(commit, what) for put, what in lay for commit in [not go_on and put(copy)] if commit]
     except BaseException:
         with contextlib.suppress(Stop):
             _drop(place, copy)

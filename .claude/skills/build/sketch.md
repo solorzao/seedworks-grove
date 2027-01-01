@@ -2,7 +2,7 @@
 
 For the `builder` agent whose ticket is of the kind `sketch`. It replaces what `.claude/agents/builder.md` says about tests, checks and evidence. What you may touch, where you work and how you call the tools stays.
 
-You make a small game of a person's idea, quick but whole, in the look they chose. They play it and say what should be different, and the real game is built anew. What counts: they know within ten seconds what to do, and want a second round.
+You make a small game of a person's idea, quick but whole, in the look they chose. They play it and say what should be different, and the real game grows out of it. What counts: they know within ten seconds what to do, and want a second round.
 
 **The clock.** Look at `date` when you begin. At 15 minutes hand over what can be played. Start no picture after minute 12, if there is one.
 
@@ -12,7 +12,8 @@ You make a small game of a person's idea, quick but whole, in the look they chos
    - `click` is 1, and 0 when the button is let go. `point_x` and `point_y` are places in the picture, or beyond its edges in a window of another shape. When a camera moves, the rules keep its place and add it.
    - The first key of the game begins the round, and there is no title page. A round takes half a minute to two.
    - What the idea names is the clock and the danger, and one sees it coming: a storm that draws nearer, no bare number.
-   - A story that one cannot lose has no clock and no danger: a walk with much to see, few sentences that leave one curious (`Assets/Talk.txt`, see `Assets/Sim/Talk.cs`) and one moment that one feels, with a `Melody` and `Sounds.Moment`. The good stand-in is only quicker.
+   - A story one cannot lose has no clock and no danger: a walk with much to see, few sentences that leave one curious (`Assets/Talk.txt`, see `Assets/Sim/Talk.cs`) and one moment that one feels, with a `Melody` and `Sounds.Moment`. The good stand-in is only quicker.
+   - `Assets/ASSUMED.txt`: what you chose because nobody has said it (who, why, the end), one to five short sentences, a line each. The plan goes by it meanwhile.
    - Be generous: what looks like touching counts. In three dimensions they stay flat, or walk on a `Land` (Kit/Space.cs).
 3. **Try it**: `python tools/sketch.py try <copy>`. Three stand-ins play twenty rounds each: clumsy, fair, good. The good one has to be clearly better than the clumsy one, in points or rounds won, and that one sometimes misses the goal. Three changes of numbers at most.
 4. **The picture**: only now `python tools/drafts.py chosen <game> --wait 240` (`timeout: 300000`): the pictures are drawn meanwhile. It names the one they clicked, or the one the studio suggests, and what they have said about the look, which counts more. `python tools/drafts.py show <game> a` draws one to open with Read.
@@ -29,7 +30,7 @@ You make a small game of a person's idea, quick but whole, in the look they chos
    - `python tools/godot_run.py picture <copy> --tape <copy>/.studio/round.json --ticks 30,400` (`timeout: 600000`) as soon as anything is drawn. Open it: are the words there, is it the picture they chose?
    - The last one without `--ticks`: nine moments, into the next round, and the film that the person sees first. Mend at one go what keeps somebody from playing or reading, or looks broken. Then once more.
    - After a change of the rules run `try` again first: it writes the round anew.
-9. **Hand it over**: into `<copy>/Assets/ASSUMED.txt` what you chose because nobody has said it, one to five short sentences, a line each: "A round ends after a minute." Then `python tools/worktree.py save --project-dir <game> T-#### -m "a sketch to play"`, then `python tools/ticket.py move --project-dir <game> T-#### review`.
+9. **Hand it over**: `ASSUMED.txt` true? Then `python tools/worktree.py save --project-dir <game> T-#### -m "a sketch to play"`, then `python tools/ticket.py move --project-dir <game> T-#### review`.
 
 ## What it does not need
 No tests, no `tools/checks.py`, no numbers to tune, no second level, no Evidence. `SimTests/` does not build here.
@@ -38,4 +39,4 @@ No tests, no `tools/checks.py`, no numbers to tune, no second level, no Evidence
 The same thing fails twice: do it more simply, or leave it out. Cannot be played at all: save, move the ticket to `blocked`, and say why.
 
 ## Your answer
-At most ten lines, for the plan is written from them too: what one does and with which keys, how long a round takes and how the three did, what you assumed, what is in it only because it was quick, what of the idea is missing, what you have not seen working, and the minutes it took.
+At most ten lines, for the plan is written from them too: what one does and with which keys, how long a round takes and how the three did, what is there only for speed, what of the idea is missing, what you have not seen working, and the minutes it took.

@@ -422,7 +422,14 @@ def comes_with(game, fields):
         req = request_schema.load_all(game)[0].get(rid)
         if is_offer(req):
             return req.get("status") == "approved"
-    if not is_pong(game) or fields.get("kind") in NO_PIECE or not lacks(game):
+    return is_pong(game) and bool(lacks(game)) and is_first(game, fields)
+
+
+def is_first(game, fields):
+    """Is the ticket with these fields the first piece of the real game: one that builds something, and no other was begun?"""
+    import request_schema
+    import ticket
+    if fields.get("kind") in NO_PIECE:
         return False
     others = [ticket.split_front_matter(text)[0] for tid, text in request_schema.read_tickets(game).items() if isinstance(text, str) and tid != fields.get("id")]
     return not any(one.get("kind") not in NO_PIECE and one.get("stage") in ("building", "review", "qa", "done") for one in others)
