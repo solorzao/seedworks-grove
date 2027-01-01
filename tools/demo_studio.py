@@ -458,6 +458,10 @@ def _block_drop(root):
     _request(game, "make the menu nicer")  # a draft nobody has filled in yet
     _request(game, "the falling piece should be easier to see, I keep losing it in front of the pile",
              "core-loop-playable", **_lighting("You can always see where the piece is."))
+    _request(game, "the pile may be brighter after all, but never as bright as the piece", "core-loop-playable",  # three that are ready stand on one card
+             **dict(_lighting("The pile is bright enough to read, and the piece still stands out."), supersedes=second))
+    _request(game, "A warm lamp over the play area. It may glow a little when a row is full. Nothing else may move.",
+             **_lighting("The play area looks warm, and a full row makes the lamp glow for a moment."))
     brief = game / "docs" / "gates" / "slice-brief.md"
     brief.parent.mkdir(parents=True, exist_ok=True)
     brief.write_text("# Gate brief: slice\n\n## What to play\nOne round. Fill one row. Lose on purpose.\n\n"

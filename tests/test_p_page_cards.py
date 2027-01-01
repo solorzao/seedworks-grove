@@ -46,7 +46,7 @@ const askTwice = (row, question, yes, no) => row.replaceChildren(el("p", "", que
 const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s"), atTime = (t) => t, number = String, capital = (t) => t[0].toUpperCase() + t.slice(1), has = (o, k) => Object.hasOwn(o, k), whatGame = () => null, lookOnCard = () => null, gameOf = (slug) => studio.games.find((g) => g.slug === slug);
 const experimentOf = (slug, id) => studio.experiments[id], keepNote = (key, words) => { drafts[key] = words; }, unchanged = (find, shown) => JSON.stringify(find()) === shown, drawAnew = () => {}, listed = () => true;
 let larger = null; const showLarge = (...what) => { larger = what; }, syncWrites = () => {}, byKey = () => null, byId = () => null, focusOn = (e) => { focus = e; return true; }, onCard = "card", poll = () => {}, damaged = () => ({ said: [] });
-const mendStop = () => ({ kind: "Mend" }), onPath = () => studio.waiting, MOVES = { build: () => [{ kind: "Move" }] }, stateOf = () => ({}), gateStop = (w) => w, requestStop = (w) => w;
+const mendStop = () => ({ kind: "Mend" }), onPath = () => studio.waiting, MOVES = { build: () => [{ kind: "Move" }] }, stateOf = () => ({}), gateStop = (w) => w, requestStops = (w) => w;
 let drafts = {}, focus = null, just = null, past = [], since = "2026-12-30T00:00:00Z", sent = [], posted = [], reply = { ok: true };
 const send = (path, body, done) => { sent.push([path, body]); told = done.title + ". " + done.text(reply); }, fetch = async (path, ask) => { posted.push([path, JSON.parse(ask.body)]); return { ok: reply.ok, json: async () => reply }; };
 let told = "", studio = { screen: true, playing: null, run: { state: "none", paused: "" }, games: [{ slug: "frog", title: "Frog Pond" }], waiting: [], questions: [], experiments: {} };

@@ -30,7 +30,7 @@ const really = send;
 el = (tag, cls, ...kids) => {
   const node = { tag, cls, kids: kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== ""), dataset: {}, on: {}, childNodes: [], classList: any, value: "",
     addEventListener(kind, does) { this.on[kind] = does; }, setAttribute() {}, append(...more) { this.kids.push(...more); }, replaceChildren(...now) { this.kids = now; },
-    querySelector(what) { return this.kids.find((k) => what === "." + k.cls) || this; }, get textContent() { return this.kids.map((k) => k.textContent ?? k).join(""); } };
+    querySelector(what) { return this.kids.find((k) => what === "." + k.cls) || this; }, get textContent() { return this.kids.map((k) => k.textContent ?? k).join(""); }, set textContent(words) { this.kids = [String(words)]; } };
   return node;
 };
 shape = () => ({ textContent: "" });
@@ -490,6 +490,137 @@ class TestWhatItSends(PageCase):
         self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft"})
         self.assertNotIn("fetch(", self.mine)  # all goes through send()
         self.assertEqual(self.page.count("done(answer);"), 1)
+
+
+class TestSeveralWishesOneYes(PageCase):
+    """Two requests or more of one game stand on one card: see requestsStop in the page."""
+    HELP = """const KEY = "wait/requests/demo", press = (n, key) => find([n], key).on.click({ detail: 0, currentTarget: null }), words = (k) => find([card], k).textContent;
+        for (const key of Object.keys(drafts)) delete drafts[key];
+        let card = null, replies = [], posts = [], settled = null, answer = Object.assign(el("div", "answer"), { isConnected: true });
+        just = open = chosen = held = null; fresh = false;
+        const opens = (key) => { const stop = stops().find((x) => x.key === key); open = key; held = { stop, at: 0 }; return card = el("article", "now", ...stop.card(stop)); };
+        onCard = () => ({ querySelector: () => answer }); poll = () => {}; settle = (...what) => { settled = what; };
+        globalThis.fetch = async (path, ask) => { if (!ask) return new Promise(() => {}); posts.push([path, JSON.parse(ask.body)]); const [status, body] = replies.shift(); if (!status) throw Error("gone"); return { status, json: async () => body }; };
+        const done = (id, tickets) => [200, { ok: true, lines: [id + ": approved", id + ": created " + tickets] }], yes = async () => { press(card, "requests/approve"); for (let i = 0; i < 60; i++) await null; };
+        const reqs = s.game.demo.requests.list, item = (id) => s.waiting.find((w) => w.id === id), gone = (id, more) => { Object.assign(reqs.find((r) => r.id === id), more); s.waiting = s.waiting.filter((w) => w.id !== id); };
+        const list = () => { const all = []; const walk = (n) => { if (n && n.cls === "wishes wide") all.push(n); ((n && n.kids) || []).forEach(walk); }; walk(card); return all[0]; };
+        """
+
+    def setUp(self):
+        super().setUp()
+        for name in ("onCard", "drawnLine"):  # a test puts its own there
+            self.script = self.script.replace("\nconst %s = " % name, "\nlet %s = " % name)
+
+    def wishes(self, n, run=None, **more):
+        view = self.studio(run or {"state": "resting"})
+        game = view["game"]["demo"]
+        game["requests"]["list"] = [dict({
+            "id": "R-000%d" % i, "status": "draft", "ready": True, "ask": "Wish %d. In my words." % i, "goal": "Gives %d." % i, "topic": "lighting", "part": "", "supersedes": "",
+            "choice": {"technique": "t", "name": "Lamps %d" % i, "engine_name": "", "reason": "", "cost": ""}, "ruled_out": [], "answers": [], "tickets": [], "tickets_done": 0, "waits_for": [], "not_ready": [],
+            "done_when": [{"outcome": "It is bright %d." % i, "check": "human" if i == 1 else "sim-test", "evidence": ""}], "seen": "seen%d" % i, "asked": "", "decided": "", "by": "", "reason": "", "superseded_by": ""},
+            **more.get("r%d" % i, {})) for i in range(1, n + 1)]
+        game["experiments"]["list"] = more.get("experiments", [])
+        view["waiting"] = [GATE] * more.get("gates", 0) + [{"kind": "request", "game": "demo", "title": "Demo", "id": r["id"], "text": r["goal"], "ts": ""} for r in game["requests"]["list"] if r["ready"]]
+        return view
+
+    def look(self, view, code):
+        got, = self.ask([view], self.HELP + code)
+        return got
+
+    def test_two_or_more_are_one_stop_of_the_path_and_the_words_still_count_them(self):
+        code = """return [stops().map((x) => [x.key, x.title, x.id || ""]), said(standing().head), said(standing().line)];"""
+        (one, *_), (three, head, line), (seven, *_) = (self.look(self.wishes(n, gates=1), code) for n in (1, 3, 7))
+        self.assertEqual(one[1:], [["wait/request/demo/R-0001", "Shall this be built?", "R-0001"]])
+        self.assertEqual(three[1:], [["wait/requests/demo", "Shall these three wishes be built?", ""]])
+        self.assertEqual(seven[1:], [["wait/requests/demo", "Shall these seven wishes be built?", ""]])
+        self.assertEqual(head, "4 things wait for you")
+        self.assertIn("3 requests", line)
+
+    def test_one_yes_goes_out_for_each_with_what_the_card_has_shown_of_it_and_in_their_order(self):
+        posts, title, text, decided = self.look(self.wishes(3), """opens(KEY); reqs[1] = { ...reqs[1], seen: "changed since" }; replies = [done("R-0001", "T-0001, T-0002"), done("R-0002", "T-0003"), done("R-0003", "T-0004")];
+            await yes(); return [posts, settled[0], settled[1], settled[3].all.map((w) => w.id)];""")
+        self.assertEqual(posts, [["/api/request", {"project": "demo", "request": "R-000%d" % i, "decision": "approve", "reason": "", "seen": "seen%d" % i}] for i in (1, 2, 3)])
+        self.assertEqual((title, decided), ("You said yes to three wishes", ["R-0001", "R-0002", "R-0003"]))
+        self.assertEqual(text, "It is written down. They became these tickets: T-0001, T-0002, T-0003 and T-0004. Nothing in the game changes until they are built.\n"
+                               "T-0002 is yours: you play it once the rest is built.\nThe studio goes on with it by itself.")
+
+    def test_what_is_taken_out_gets_no_yes_stays_open_and_is_still_out_when_the_card_is_drawn_anew(self):
+        names, ids, text, no, none = self.look(self.wishes(3), """const names = []; opens(KEY); names.push(words("requests/approve")); press(card, "wish/demo/R-0002/out"); names.push(words("requests/approve"));
+            opens(KEY); names.push(words("requests/approve"), words("wish/demo/R-0002/out")); const no = find([card], "wish/demo/R-0002/no").hidden;
+            replies = [done("R-0001", "T-0001"), done("R-0003", "T-0002")]; await yes(); const ids = posts.map((p) => p[1].request);
+            press(card, "wish/demo/R-0001/out"); names.push(words("requests/approve")); press(card, "wish/demo/R-0003/out");
+            return [names, ids, settled[1], [no, find([card], "wish/demo/R-0003/no").hidden], find([card], "requests/approve").up === undefined && list() !== null];""")
+        self.assertEqual(names, ["Yes, build all threeThey become tickets", "Yes, build these twoThey become tickets", "Yes, build these twoThey become tickets", "Put it back", "Yes, build this oneIt becomes tickets"])
+        self.assertEqual(ids, ["R-0001", "R-0003"])
+        self.assertIn("What you took out stays open, and waits for you.", text)
+        self.assertEqual((no, none), ([False, False], True))
+
+    def test_the_no_to_one_that_was_taken_out_is_the_one_with_words_as_everywhere(self):
+        self.assertEqual(self.look(self.wishes(2), """let asked = null; requestPanel = (from, ...what) => { asked = what; }; opens(KEY); press(card, "wish/demo/R-0002/out"); press(card, "wish/demo/R-0002/no"); return [asked, posts];"""), [["demo", "R-0002"], []])
+
+    def test_when_one_is_refused_the_others_hold_and_it_is_said_which_one_and_why(self):
+        why = {"ok": False, "reason": "BLOCKED [C25] C25 request contract (P1): R-0002 cannot be approved: it changed after it was read. Read it again, then decide."}
+        ids, title, text, decided = self.look(self.wishes(3), """opens(KEY); replies = [done("R-0001", "T-0001"), [409, %s], done("R-0003", "T-0002")]; await yes();
+            return [posts.map((p) => p[1].request), settled[0], settled[1], settled[3].all.map((w) => w.id)];""" % json.dumps(why))
+        self.assertEqual((ids, title, decided), (["R-0001", "R-0002", "R-0003"], "You said yes to two wishes", ["R-0001", "R-0003"]))
+        self.assertIn("\nR-0002, \u201cWish 2. In my words.\u201d, did not go through: it changed after it was read. Read it again, then decide.\n", text)
+        settled, told = self.look(self.wishes(2), """opens(KEY); replies = [[409, %s], [409, %s]]; await yes(); return [settled, answer.textContent];""" % ((json.dumps(why),) * 2))
+        self.assertIsNone(settled)  # the card stays, and says it
+        self.assertEqual(told.count("did not go through"), 2)
+        self.assertNotIn("Nothing was decided", told)
+
+    def test_cut_off_in_the_middle_what_has_its_yes_has_it_and_nothing_more_goes_out(self):
+        for reply in ("[0]", '[504, { error: "the tool has not finished, so it is not known whether anything changed" }]', '[503, { error: "busy" }]'):
+            ids, title, text, decided, off = self.look(self.wishes(4), """opens(KEY); replies = [done("R-0001", "T-0001"), %s]; await yes();
+                return [posts.map((p) => p[1].request), settled[0], settled[1], settled[3].all.map((w) => w.id), sending];""" % reply)
+            self.assertEqual((ids, title, decided, off), (["R-0001", "R-0002"], "You said yes to one wish", ["R-0001"], False), reply)
+            self.assertIn("R-0003 and R-0004 were not sent, and still wait for you.", text)
+            self.assertIn("R-0002, ", text)
+
+    def test_what_has_its_yes_leaves_the_path_at_once_and_the_rest_is_still_there(self):
+        for went, left in ((1, ["wait/requests/demo"]), (2, ["wait/request/demo/R-0003"]), (3, [])):
+            self.assertEqual(self.look(self.wishes(3), """opens(KEY); const stop = requestsStop(s.waiting.slice(0, %d)); written("You said yes", "", null, stop);
+                return [stops().map((x) => x.key), just.key !== KEY, putAway(), past.pop().head];""" % went), [left, True, None, "You said yes"])
+
+    def test_what_it_replaces_and_the_experiment_it_belongs_to_are_always_seen(self):
+        view = self.wishes(3, r1={"status": "approved", "ready": False}, r2={"supersedes": "R-0001"}, experiments=[
+            {"id": "E-0001", "status": status, "question": "How %s?" % status, "request_ref": "R-0003", "problem": ""} for status in ("ran", "abandoned")])
+        two, three = self.look(view, """opens(KEY); return list().kids.map((li) => li.kids.filter((k) => k.tag !== "details").map((k) => k.textContent).join(" "));""")
+        self.assertIn("It takes the place of R-0001, \u201cWish 1. In my words.\u201d. What is not finished of that one is put aside.", two)
+        self.assertIn("\u201cWish 2. In my words.\u201d Gives 2.", two)
+        self.assertIn("It belongs to the experiment \u201cHow ran?\u201d.", three)
+        self.assertNotIn("abandoned", three)
+        self.assertNotIn("Lamps", two + three)
+
+    def test_read_it_all_has_what_the_card_of_one_shows(self):
+        all_, = self.look(self.wishes(2), """opens(KEY); return [list().kids.map((li) => li.kids.find((k) => k.tag === "details").textContent)];""")
+        for i, text in enumerate(all_, 1):
+            for words in ("Read it all", "Gives %d." % i, "Wish %d. In my words." % i, "Lamps %d" % i, "It is bright %d." % i, "Nothing is missing from it", "Whether you want it."):
+                self.assertIn(words, text)
+
+    def test_a_card_that_stays_open_says_in_its_place_what_was_decided_elsewhere(self):
+        first, after, over, more, other = self.look(self.wishes(3), """opens(KEY); const l = list(), first = l.still(stops()[0]); drawnLine = () => ({ read: true }); lastLook = new Date().toISOString();
+            gone("R-0002", { status: "rejected", by: "human", ready: false }); const after = l.still(stops()[0]), over = l.kids[1].textContent, name = words("requests/approve");
+            gone("R-0003", { status: "approved", ready: false }); const one = [stops()[0].key, l.still(stops()[0]), words("requests/approve")];
+            reqs[0].goal = "Something else."; return [first, [after, name], over, one, l.still(stops()[0])];""")
+        self.assertEqual((first, after, more, other), (True, [True, "Yes, build these twoThey become tickets"], ["wait/requests/demo", True, "Yes, build this oneIt becomes tickets"], False))
+        self.assertIn("You rejected R-0002.", over)
+
+    def test_one_that_is_being_read_stays_alone_and_comes_together_with_the_others_once_nobody_is_there(self):
+        """Nothing changes under the hand. But a page that stands open overnight shows one card in the morning."""
+        here, typed, later, fresh = self.look(self.wishes(3), """const first = "wait/request/demo/R-0001", keys = () => { followPath(); return [open, stops().map((x) => x.key)]; }, now = (age) => { open = chosen = first; lastLook = new Date(Date.now() - age).toISOString(); };
+            drawnLine = (key) => key === open ? { read: true } : undefined; now(1000); const here = keys(); now(4e5); drafts[first] = "Not so"; const typed = keys(); delete drafts[first]; now(4e5); const later = keys();
+            s.waiting = [item("R-0002")]; lastLook = new Date().toISOString(); const stays = keys()[0]; fresh = true; return [here, typed, later, [stays, ...keys()]];""")
+        self.assertEqual(here, ["wait/request/demo/R-0001", ["wait/request/demo/R-0001", "wait/requests/demo"]])
+        self.assertEqual(typed, here)
+        self.assertEqual(later, ["wait/requests/demo", ["wait/requests/demo"]])
+        self.assertEqual(fresh, ["wait/requests/demo", "wait/request/demo/R-0002", ["wait/request/demo/R-0002"]])  # the last one gets its own card when it is drawn anew
+
+    def test_nothing_is_said_to_go_on_by_itself_where_nobody_is_at_work(self):
+        text, way = self.look(self.wishes(2, {"state": "none"}), """opens(KEY); replies = [done("R-0001", "T-0001, T-0002"), done("R-0002", "T-0003")]; let begun = null; goOn = (slug, tickets) => { begun = tickets; return null; };
+            await yes(); settled[2](); return [settled[1], begun];""")
+        self.assertNotIn("by itself", text)
+        self.assertEqual(way, ["T-0001", "T-0003"])  # what is theirs to play comes later
 
 
 class TestAProgramToGiveAway(PageCase):

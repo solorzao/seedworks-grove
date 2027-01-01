@@ -291,7 +291,7 @@ class TestPageFile(unittest.TestCase):
             ("writer", "request/approve", "Approve", "approve"), ("writer", "request/sure", "Yes, close it", "reject")])
         self.assertEqual(self.page.count('decide("'), len(buttons))
         self.assertIn('b.disabled = sending || (!live && "write" in b.dataset);', self.page)  # not while the server does not answer
-        self.assertIn("const good = status === 200 && answer.ok, ", self.page)  # and only a yes of the server is a yes
+        self.assertIn("good: status === 200 && !!answer.ok }", self.page)  # and only a yes of the server is a yes
         # Nothing that changed meanwhile: the page looks first, and the server again, by the `seen` it sent with what was read.
         for about in ('"/api/gate", { project: slug, gate, decision, seen: w.seen,', '"/api/request", { project: slug, request: id, decision, reason, seen: r.seen }'):
             self.assertRegex(self.page, r"=> unchanged\(find, shown, .*\) && send\(" + re.escape(about))
@@ -316,7 +316,7 @@ class TestPageFile(unittest.TestCase):
     def test_a_card_that_was_opened_is_not_changed_under_the_hand(self):
         """The open card stays as it was read, and says so when the server has something new."""
         line = self.made("openLine")
-        self.assertIn("if (was && !fresh && (was.shows === shown || was.read)) {", line)
+        self.assertIn("if (was && !fresh && (same || was.read)) {", line)
         self.assertIn('"This changed while it was open here."', line)
         self.assertIn("card.read = true;", self.made("looked"))
         # `fresh` is for the one drawing that was asked for, also when that drew nothing: left up, the next news would exchange the card
@@ -420,11 +420,12 @@ class TestPageFile(unittest.TestCase):
 
     def test_it_says_whether_a_click_counted(self):
         send = self.page.split("\nasync function send(")[1].split("\n}\n")[0]
-        self.assertIn('status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (lost || (where === onCard ? '
-                      '"If it still waits for you when the page is connected again, it did not: decide once more." : '
-                      '"Close this, and look at the request again when the page is connected."))', send)  # a panel stays as it is, and would wait for ever
-        self.assertIn('status >= 500 ? "That did not work. " + (where === onCard ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. '
-                      'If it says the same again, show this to Claude Code: " : "This was refused: "', send)
+        self.assertIn("bad = whyNot(got, where === onCard, lost);", send)
+        why = self.page.split("\nconst whyNot = ")[1].split("\n/*")[0]
+        self.assertIn('status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (lost || (card ? LOOK_LATER : '
+                      '"Close this, and look at the request again when the page is connected."))', why)  # a panel stays as it is, and would wait for ever
+        self.assertIn('status >= 500 ? "That did not work. " + (card ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. '
+                      'If it says the same again, show this to Claude Code: " : "This was refused: "', why)
         self.assertIn("const unsure = where === onCard && (status === 0 || status === 200 || status >= 500);", send)  # only the card goes when the record has the decision after all
         self.assertIn("if (unsure) doubt = {", send)
         # Beside "You sent back stage 2" it is not true any more that nothing was decided. A click that came too late keeps its words.
@@ -468,7 +469,7 @@ class TestPageFile(unittest.TestCase):
         self.assertIn("\nconst moves = () => Object.keys(MOVES).flatMap(movesOf);\n", self.page)  # in the order in which they stand there
         self.assertIn("\nconst movesOf = (kind) => byItself() ? [] : studio.games.filter((g) => stateOf(g.slug)).flatMap((g) => MOVES[kind](g.slug)).filter(Boolean);\n", self.page)  # from every game that can be read
         # behind what is counted and behind damage that may hide more of that, before damage that hides nothing
-        self.assertIn("return [...onPath().map((w) => STOPS[w.kind](w)), ...(hides ? mend : []), ...moves(), ...(hides ? [] : mend)];", self.page)
+        self.assertIn("return [...onPath().flatMap((w) => STOPS[w.kind](w)), ...(hides ? mend : []), ...moves(), ...(hides ? [] : mend)];", self.page)
         stop, card = self.made("moveStop"), self.made("moveCard")
         self.assertNotIn(" w:", stop)  # so it is not counted, and there is no number on its stone
         self.assertIn("shows: [g.title, g.folder, stop], card: moveCard", stop)  # all that stands on the card: when it changes, the card says so
@@ -918,7 +919,7 @@ class TestPageFile(unittest.TestCase):
     def test_what_a_request_would_replace_is_not_said_once_it_did(self):
         self.assertIn('const replaces = (r, draft) => r.supersedes && r.status !== "rejected" && (draft || r.status !== "draft") ? el("p", draft ? "undecided" : "", ', self.page)
         self.assertRegex(self.made("requestPanel"), r"replaces\(r, draft\)")
-        self.assertIn("replaces(r, true)", self.made("requestCard"))  # there the yes is given
+        self.assertIn("replaces(r, true)", self.made("requestBody"))  # there the yes is given
 
     def test_it_says_where_a_command_goes(self):
         self.assertIn('"opened in the studio folder (" + studio.studio.folder + ")"', self.page)
@@ -1312,8 +1313,8 @@ class TestPageFile(unittest.TestCase):
 
     def test_a_request_ticks_only_what_a_tool_has_compared(self):
         """A choice that is not out of the catalog is held to nothing (request_schema.catalog_problems). So nobody can say that it fits."""
-        card = self.made("requestCard")
-        self.assertIn('const compared = r.topic !== "%s";' % request_schema.UNCATALOGUED, card)
+        card = self.made("requestBody")
+        self.assertIn('compared = r.topic !== "%s";' % request_schema.UNCATALOGUED, card)
         self.assertEqual(request_schema.catalog_problems({"topic": request_schema.UNCATALOGUED, "choice": "what no game can use"}), [])
         self.assertIn('compared ? tick(true, "The choice fits how this game is set up") : null]', card)
         self.assertIn('[compared ? null : tick(null, "Whether the choice fits how this game is set up", el("small", "", "The studio has no list of choices for this yet, so no tool has compared it.")), ', card)

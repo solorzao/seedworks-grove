@@ -309,6 +309,21 @@ body:has(.hero[hidden]) .bar { background: var(--sky); padding-bottom: 18px; bor
 .versions p { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; margin-bottom: 8px; }
 .versions b { font-family: var(--display); font-weight: 800; font-size: 1.125rem; letter-spacing: -0.015em; }
 .versions + p { margin-top: 10px; }
+/* requests on one card */
+.wishes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.wishes > li { border: var(--line-calm); border-radius: var(--r-md); padding: 12px 16px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.wishes > li:is(.out, .over) { background: var(--quiet); border-style: dashed; }
+.wishes .ask-of { font-weight: 700; font-size: 1.125rem; line-height: 1.35; }
+.wishes .tied { font-weight: 600; }
+.wishes [hidden] { display: none; }
+.wish-do { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 40px; margin: 2px 0 4px; }
+.wishes summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: var(--t-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.wishes summary::-webkit-details-marker { display: none; }
+.wishes summary:hover { text-decoration-thickness: 3px; }
+.wishes details[open] summary svg { transform: rotate(90deg); }
+.wishes .now-body { padding: 12px 0 2px; }
+.for-all { min-height: 62px; }  /* the button goes when all are taken out, and nothing moves for that */
+.spot.over .wish-do { display: none; }
 /* tickets that wait to be built, and what is damaged */
 .made li { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); gap: 12px; padding: 8px 0; border-top: 1.5px solid var(--hair); }
 .made li.soft { grid-template-columns: minmax(0, 1fr); }
@@ -2202,6 +2217,23 @@ function keepNote(key, text) {
 }
 /* A decision is made on the open card of the path, or in the panel. Each holds .decide, .answer and what goes once it is decided. */
 const onCard = () => document.querySelector("#waiting .now"), onPanel = () => panel;
+/* One thing sent, and what came back. good: it is written down. */
+async function post(route, body) {
+  let status = 0, answer = {};
+  try {
+    const stop = new AbortController(), late = setTimeout(() => stop.abort(), 75000);
+    const got = await fetch(route, { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    answer = await got.json();
+    status = got.status;  // only now: an answer that was cut off counts as none
+    clearTimeout(late);
+  } catch (e) { /* no answer, or one that is not JSON: see whyNot */ }
+  return { status, answer, good: status === 200 && !!answer.ok };
+}
+const LOOK_LATER = "If it still waits for you when the page is connected again, it did not: decide once more.";
+/* Why it did not go through, in words. card: it was sent from the open card of the path. */
+const whyNot = ({ status, answer }, card, lost) => status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (lost || (card ? LOOK_LATER : "Close this, and look at the request again when the page is connected."))
+  : answer.reason ? capital(answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "")) : status === 504 ? "It is not known whether anything changed. Look at the request."
+  : (status >= 500 ? "That did not work. " + (card ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. If it says the same again, show this to Claude Code: " : "This was refused: ") + (answer.error || "no reason was given").replace(/\.?$/, ".");  // the card goes when the record has the decision after all, and a panel stays
 /* done(answer), for what stands beside the path: it is called in place of all that. lost: what to do when no answer came. */
 /* title and text say what was decided, once it is; text(answer) may use the server's words. next(answer), if any, is how to go on. */
 async function send(route, body, { title, text, next, where, done, lost }) {
@@ -2212,20 +2244,10 @@ async function send(route, body, { title, text, next, where, done, lost }) {
   wait.setAttribute("role", "status");
   // most answers come at once: words that nobody can read would only make the text jump
   const slow = setTimeout(() => { box.replaceChildren(wait); intoView(wait); }, 400);
-  let status = 0, answer = {};
-  try {
-    const stop = new AbortController(), late = setTimeout(() => stop.abort(), 75000);
-    const got = await fetch(route, { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    answer = await got.json();
-    status = got.status;  // only now: an answer that was cut off counts as none
-    clearTimeout(late);
-  } catch (e) { /* no answer, or one that is not JSON: said below */ }
+  const got = await post(route, body), { status, answer, good } = got, bad = whyNot(got, where === onCard, lost);
   clearTimeout(slow);
   sending = false;
   syncWrites();
-  const good = status === 200 && answer.ok, bad = status === 0 || status === 200 ? "The dashboard server did not answer, so it is not known whether this counted. " + (lost || (where === onCard ? "If it still waits for you when the page is connected again, it did not: decide once more." : "Close this, and look at the request again when the page is connected."))
-    : answer.reason ? capital(answer.reason.replace(/^BLOCKED \[C\d+\] (?:C\d+ [^:]*: )?/, "Nothing was decided. ").replace(/^STOP /, "")) : status === 504 ? "It is not known whether anything changed. Look at the request."
-    : (status >= 500 ? "That did not work. " + (where === onCard ? "As long as this stands here, nothing was decided. " : "") + "Try again in a moment. If it says the same again, show this to Claude Code: " : "This was refused: ") + (answer.error || "no reason was given").replace(/\.?$/, ".");  // the card goes when the record has the decision after all, and a panel stays
   const after = good && next ? () => next(answer) : null;  // made anew each time it is drawn: what stands on a card can stand there only once
   if (good && where === onCard) { settle(title, text(answer), after); poll(); return; }  // before the next look at the server, which finds the item gone
   if (good && done) { box.replaceChildren(); focusOn(byKey(pressed)); done(answer); poll(); return; }
@@ -2530,20 +2552,138 @@ function requestStop(w) {
   const r = requestOf(w.game, w.id);
   return { key: keyOf(w), w, icon: "i-note", kind: "Request " + w.id, id: w.id, game: w.title, slug: w.game, title: "Shall this be built?", text: w.text, go: "Read it", shows: [w, r, whatGame(w.game)], card: requestCard };
 }
+/* All that there is to read about a request: on its own card, and behind "Read it all" on a card of several. */
+function requestBody(slug, r, ...first) {
+  const p = requestParts(slug, r), compared = r.topic !== "uncatalogued";  // only a choice out of the catalog is held to the game's facts (tools/request_schema.py)
+  return el("div", "now-body",
+    el("div", "col", first, part("What you said", longText("p", "", r.ask, "ask/now/" + r.id, "\u201c", "\u201d")), p.choice, p.ruled, p.answers),
+    el("div", "col",
+      seenBox("Checked", "", [tick(true, "Nothing is missing from it"), compared ? tick(true, "The choice fits how this game is set up") : null],
+        [compared ? null : tick(null, "Whether the choice fits how this game is set up", el("small", "", "The studio has no list of choices for this yet, so no tool has compared it.")), tick(null, "Nobody has built or tried it yet"), tick(null, el("b", "", "Whether you want it."), " Only you can say that.")]),
+      p.done),
+    el("div", "wide", replaces(r, true), part("If something in it should change", change(slug, r.id))));
+}
+const partOfMap = (slug, r) => { const about = stateOf(slug).map.rows.find((x) => x.id === r.part); return about ? "For the part: " + about.title : ""; };
 function requestCard({ w, shows }) {
-  const slug = w.game, r = requestOf(slug, w.id), s = stateOf(slug), about = s.map.rows.find((x) => x.id === r.part), p = requestParts(slug, r);
-  const compared = r.topic !== "uncatalogued";  // only a choice out of the catalog is held to the game's facts (tools/request_schema.py)
+  const slug = w.game, r = requestOf(slug, w.id), about = partOfMap(slug, r);
   const find = () => { const now = waits("request", slug, w.id); return now && requestStop(now).shows; }, shown = JSON.stringify(shows);
   return [
-    band(requestStop(w), w.ts ? () => "written " + atTime(w.ts) : "", el("div", "sub", longText("p", "", r.goal, "goal/now/" + r.id)), about ? el("p", "about small", "For the part: " + about.title) : null),
-    el("div", "now-body",
-      el("div", "col", part("What you said", longText("p", "", r.ask, "ask/now/" + r.id, "\u201c", "\u201d")), p.choice, p.ruled, p.answers),
-      el("div", "col",
-        seenBox("Checked", "", [tick(true, "Nothing is missing from it"), compared ? tick(true, "The choice fits how this game is set up") : null],
-          [compared ? null : tick(null, "Whether the choice fits how this game is set up", el("small", "", "The studio has no list of choices for this yet, so no tool has compared it.")), tick(null, "Nobody has built or tried it yet"), tick(null, el("b", "", "Whether you want it."), " Only you can say that.")]),
-        p.done),
-      el("div", "wide", replaces(r, true), part("If something in it should change", change(slug, r.id)))),
+    band(requestStop(w), w.ts ? () => "written " + atTime(w.ts) : "", el("div", "sub", longText("p", "", r.goal, "goal/now/" + r.id)), about ? el("p", "about small", about) : null),
+    requestBody(slug, r),
     foot(decideRequest(slug, r, find, shown, () => drawAnew(w), onCard), el("p", "soft small", "Nothing in the game changes until the tickets are built."))];
+}
+/* Two requests or more of one game that wait together are one stop and one card: each can be taken out, and one click says yes
+   to the others. all: the items of studio.waiting that it stands for. */
+const COUNT = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"], inWord = (n) => COUNT.at(n) || String(n);
+const wishes = (n) => inWord(n) + (n === 1 ? " wish" : " wishes"), quoted = (text, most) => "\u201c" + cut(text, most) + "\u201d";
+const keyOfAll = (slug) => "wait/requests/" + slug;
+function requestsStop(all) {
+  const [w] = all, n = all.length, own = all.map((x) => requestStop(x)), asks = [...new Set(all.map((x) => quoted(requestOf(x.game, x.id).ask, 120)))];
+  return { ...own[0], ...(n > 1 ? { kind: n + " requests", id: "", title: "Shall these " + wishes(n) + " be built?", text: asks.join("; "), go: "Read them" } : {}),
+    key: keyOfAll(w.game), w: { kind: "requests", game: w.game, id: "" }, all, shows: own.map((x) => x.shows), card: requestsCard };
+}
+/* One that is being read alone stays alone while there was a hand on the page lately, or words are typed in it. What is left of a
+   card of several stays on that card as long. Else they come together, or the last one gets its own card. */
+function requestStops(w) {
+  const mine = onPath().filter((x) => x.kind === "request" && x.game === w.game), inUse = (key) => key === open && !fresh && !just && (sending || (!!(drawnLine(key) || {}).read && (!!drafts[key] || Date.now() - Date.parse(lastLook) < 3e5)));
+  const alone = mine.find((x) => inUse(keyOf(x))), rest = mine.filter((x) => x !== alone);
+  return w === alone || (mine.length < 2 && !inUse(keyOfAll(w.game))) ? requestStop(w) : rest[0] === w ? requestsStop(rest) : [];
+}
+/* What is always seen of a request among others: the person's words, what it brings, and what it has to do with something older. */
+function wishWords(slug, r) {
+  const s = stateOf(slug), old = r.supersedes && requestOf(slug, r.supersedes), tries = s.experiments.list.filter((x) => x.request_ref === r.id && x.status !== "abandoned");
+  return [el("p", "ask-of f", quoted(r.ask, 240)), el("p", "f", cut(opening(r.goal, 240), 280)),
+    r.supersedes ? el("p", "small f tied", "It takes the place of " + r.supersedes + (old ? ", " + quoted(old.ask, 90) : "") + ". What is not finished of that one is put aside.") : null,
+    tries.map((x) => el("p", "small f tied", "It belongs to the experiment " + quoted(x.question, 120) + "."))];
+}
+/* What was taken out is kept in the browser, as the notes are. Each yes takes along what this card has shown of its request, and the
+   tool refuses one that says something else by now. */
+function requestsCard({ w, all }) {
+  const slug = w.game, kept = "out/" + slug, out = new Set((drafts[kept] || "").split(" "));
+  const label = el("span", "w"), small = el("small"), nothing = el("p", "small none", "You have taken all of them out. They stay open, and nothing is built.");
+  const rows = all.map((x) => {
+    const r = requestOf(slug, x.id), name = ": " + r.ask.slice(0, 40), about = partOfMap(slug, r), key = "wish/" + slug + "/" + r.id, word = el("span", "w");
+    const take = button("btn small", key + "/out", () => { if (!out.delete(r.id)) out.add(r.id); keepNote(kept, [...out].filter((id) => waits("request", slug, id)).join(" ")); tell(); }, word);
+    const no = button("link small", key + "/no", (e) => requestPanel(e.currentTarget, slug, r.id), "Say no to it"), left = el("p", "small soft", "It stays open."), over = el("p", "small f");
+    no.setAttribute("aria-label", "Say no to it" + name);
+    over.setAttribute("role", "status");
+    const summary = el("summary", "", "Read it all", icon("i-chev", 16)), fold = el("details", "", summary, requestBody(slug, r, part("What it should give you", el("p", "f", r.goal))));
+    summary.dataset.key = key;
+    summary.setAttribute("aria-label", "Read it all" + name);
+    fold.open = opened.has(key);
+    fold.addEventListener("toggle", () => { fold.open ? opened.add(key) : opened.delete(key); });
+    const acts = el("div", "wish-do", take, no, left), node = el("li", "", el("p", "small soft", idBox(r.id), about ? ". " + about : ""), wishWords(slug, r), acts, over, fold);
+    const row = { x, r, node, as: JSON.stringify(requestStop(x).shows), gone: false };
+    row.tell = () => {
+      const isOut = out.has(r.id);
+      node.className = row.gone ? "over" : isOut ? "out" : "";
+      word.textContent = isOut ? "Put it back" : "Take it out";
+      take.setAttribute("aria-label", word.textContent + name);
+      acts.hidden = !!row.gone;
+      no.hidden = left.hidden = !isOut;
+      over.hidden = !row.gone;
+      over.textContent = !row.gone ? "" : row.gone.lost ? "This cannot be read just now." : headOf(row.gone) + ". " + (row.gone.text || "");
+    };
+    return row;
+  });
+  const chosen = () => rows.filter((row) => !row.gone && !out.has(row.r.id));
+  const yes = meaning(writer("btn yes", "requests/approve", label, () => yesToAll(slug, chosen(), rows.some((row) => !row.gone && out.has(row.r.id)))), "");
+  yes.replaceChildren(label, small);
+  const tell = () => {
+    for (const row of rows) row.tell();
+    const n = chosen().length, every = n === rows.length;
+    label.textContent = "Yes, build " + (n === 1 ? "this one" : every ? (n === 2 ? "both" : "all " + inWord(n)) : "these " + inWord(n));
+    small.textContent = n === 1 ? "It becomes tickets" : "They become tickets";
+    yes.hidden = !n;
+    nothing.hidden = !!n;
+  };
+  tell();
+  const list = el("ul", "wishes wide", rows.map((row) => row.node));
+  /* The card stays as it is while others come and go. What was decided elsewhere says so in its place, and true means that all that waits now stands here as it is. */
+  list.still = (now) => {
+    for (const row of rows) row.gone = now.all.some((x) => x.id === row.r.id) ? false : became({ key: keyOf(row.x), slug, w: row.x });
+    tell();
+    return now.all.every((x) => rows.some((row) => row.r.id === x.id && row.as === JSON.stringify(requestStop(x).shows)));
+  };
+  return [band(requestsStop(all), "", el("p", "sub", "Look through them, and take out what you do not want, or not yet. One click says yes to the others.")), el("div", "now-body", list),
+    foot(el("div", "decide for-all", yes, nothing), el("p", "soft small", "Nothing in the game changes until the tickets are built."))];
+}
+/* One yes after the other, each for itself. After an answer that is not clear nothing more goes out. */
+async function yesToAll(slug, rows, left) {
+  const pressed = document.activeElement.dataset.key, box = onCard().querySelector(".answer"), wait = el("p", "said"), got = [];
+  wait.setAttribute("role", "status");
+  sending = true;
+  syncWrites();
+  for (const { r } of rows) {
+    wait.textContent = "On its way: " + (got.length + 1) + " of " + rows.length + ". This can take a few seconds.";
+    if (!got.length) { box.replaceChildren(wait); intoView(wait); }
+    const one = await post("/api/request", { project: slug, request: r.id, decision: "approve", reason: "", seen: r.seen });
+    got.push({ ...one, r });
+    if (!one.good && !(one.status >= 400 && one.status < 500)) break;
+  }
+  sending = false;
+  syncWrites();
+  const went = got.filter((g) => g.good), unsent = rows.slice(got.length).map(({ r }) => r.id), names = (list) => and(list).join("");
+  const unsure = got.some((g) => !g.good && !(g.status >= 400 && g.status < 500));
+  const failed = [...got.filter((g) => !g.good).map((g) => g.r.id + ", " + quoted(g.r.ask, 90) + ", did not go through: " + whyNot(g, !went.length, LOOK_LATER).replace(/^Nothing was decided\. /, "").replace(/^R-\d+ cannot be approved: /, "")),
+    unsent.length ? names(unsent) + (unsent.length === 1 ? " was not sent, and still waits for you." : " were not sent, and still wait for you.") : ""].filter(Boolean);
+  if (!went.length) {
+    poll();
+    if (!box.isConnected) return;
+    const note = el("p", "said f bad" + (unsure ? " unsure" : ""), failed.join("\n"));
+    note.setAttribute("role", "alert");
+    box.replaceChildren(note);
+    intoView(note);
+    focusOn(byKey(pressed) || byId("now-h"), true);
+    return;
+  }
+  const made = went.map(({ r, answer }) => { const all = madeOf(answer), play = r.done_when.some((x) => !x.check.endsWith("-test")); return { id: r.id, build: play ? all.slice(0, -1) : all, play: play ? all.slice(-1) : [] }; });  // as in decideRequest
+  const tickets = made.flatMap((m) => [...m.build, ...m.play]), yours = made.flatMap((m) => m.play);
+  const text = ["It is written down." + (tickets.length ? " " + (went.length === 1 ? "It" : "They") + " became these tickets: " + names(tickets) + ". Nothing in the game changes until they are built." : ""),
+    yours.length ? names(yours) + (yours.length === 1 ? " is yours: you play it" : " are yours: you play them") + " once the rest is built." : "",
+    ...went.flatMap(({ answer }) => (answer.lines || []).filter((l) => !/^R-\d+: (approved$|created )/.test(l)).map(plainly)), ...failed, left ? "What you took out stays open, and waits for you." : "", goesOn()].filter(Boolean).join("\n");
+  settle("You said yes to " + wishes(went.length), text, () => (stateOf(slug) || {}).stopped ? null : goOn(slug, made.flatMap((m) => toBegin(slug, m.id, m.build))), requestsStop(rows.filter((row) => went.some((g) => g.r === row.r)).map((row) => row.x)));
+  poll();
 }
 /* What a draft waits for, by name. What is stuck comes by itself only when the person says how it goes on. */
 function waitsFor(slug, r) {
@@ -2933,7 +3073,7 @@ function showLarge(field, choices, at) {
 large.addEventListener("close", () => { speakFrom(); large.replaceChildren(); if (!focusOn(byKey(large.from().replace("larger", "answer")), true)) focusNear("waiting", 0, true); });
 
 // ==== the path: what waits for the person, from every game, always in the same order ====
-const STOPS = { gate: gateStop, question: questionStop, request: requestStop, trial: trialStop, experiment: experimentStop };
+const STOPS = { gate: gateStop, question: questionStop, request: requestStops, trial: trialStop, experiment: experimentStop };
 const keyOf = (w) => ["wait", w.kind, w.game, w.id].join("/");
 const waits = (kind, slug, id) => studio.waiting.find((w) => w.kind === kind && w.game === slug && w.id === id);
 let chosen = null;    // the card that the person opened. While it is null, the first one is open
@@ -2944,7 +3084,7 @@ let doubt = null;     // a decision that was sent while no answer came: it may b
 let fresh = false;    // the open card is to be drawn anew, whatever is on it
 const past = [];      // what was settled since the person came, one line each
 const trail = el("ol", "trail"), path = byId("waiting").parentNode;
-const onPath = () => studio.waiting.filter((w) => !just || JSON.stringify(w) !== just.item);  // the server's next answer does not have it any more
+const onPath = () => studio.waiting.filter((w) => !just || !just.items.includes(JSON.stringify(w)));  // the server's next answer does not have it any more
 const unknown = () => listBroken() || unsureOf().length > 0;  // then an item that is not in the list may still wait
 const asText = (words) => [words].flat(Infinity).filter((w) => w !== null && w !== undefined).map((w) => w.textContent ?? w).join("");
 
@@ -3059,7 +3199,7 @@ function mendPanel(from, slug) {
 
 const stops = () => {
   const mend = [byItself() ? null : mendStop()].filter(Boolean), hides = mend.some((m) => !m.quiet);
-  return [...onPath().map((w) => STOPS[w.kind](w)), ...(hides ? mend : []), ...moves(), ...(hides ? [] : mend)];
+  return [...onPath().flatMap((w) => STOPS[w.kind](w)), ...(hides ? mend : []), ...moves(), ...(hides ? [] : mend)];
 };
 const drawnLine = (key) => [...trail.children].find((x) => x.shows && x.dataset.line === key);
 const handy = () => document.hasFocus() && lastLook && Date.now() - Date.parse(lastLook) < 4e4;  // was there a hand on the page just now?
@@ -3071,7 +3211,13 @@ function followPath() {
   remember();
   if (just) return;
   forget();
-  const list = stops(), at = (key) => list.findIndex((s) => s.key === key), card = drawnLine(open);
+  const list = stops(), at = (key) => list.findIndex((s) => s.key === key);
+  /* A request that is on a card with others by now, or the last one of such a card: what stood open goes on there. */
+  const goesOnAs = (key) => at(key) >= 0 ? key : (list.find((s) => s.all ? s.all.some((x) => keyOf(x) === key) : s.w && s.w.kind === "request" && keyOfAll(s.slug) === key) || { key }).key, turned = goesOnAs(open);
+  chosen = goesOnAs(chosen);
+  if (turned !== open && !fresh) path.classList.add("moved");  // see hand()
+  open = turned;
+  const card = drawnLine(open);
   if (at(open) < 0 && held && held.stop.key === open) {
     const late = doubt, b = late && late.key === open && !sending ? became(held.stop) : null;
     if (b && "You " + b.did === late.title && (b.by === "human" || b.by === undefined) && Date.parse(b.ts) > late.at - 2000 && !unsent(card, b)) {
@@ -3093,7 +3239,7 @@ function followPath() {
 const unsent = (card, b) => [...card.querySelectorAll("textarea")].some((note) => { const words = note.value.trim(), went = (b.answers && b.answers[note.name] || {}).words || b.note || ""; return !["", note.defaultValue.trim(), went.trim()].includes(words); });
 /* What became of a stop that is not on the path any more, out of the game's own record: who did what and when, or else a
    head of its own. lost: its file cannot be read just now, so it may come back. */
-function became({ key, slug, w, id = w && w.id, tickets }) {
+function became({ key, slug, w, id = w && w.id, tickets, all }) {
   const s = stateOf(slug), away = (one, problems) => !s || problems(s).length ? { lost: true } : { head: one + " does not wait for you any more" };
   if (!w && byItself()) return { head: "The studio works by itself now", text: "You do not have to copy anything any more." };
   if (key === "mend") return { head: "Nothing is damaged any more" };
@@ -3113,6 +3259,10 @@ function became({ key, slug, w, id = w && w.id, tickets }) {
   if (w && w.kind === "gate") {
     const g = s && s.gates.stages[w.id], n = stageNumber(w.id), did = g && { approved: "approved stage " + n, rejected: "sent back stage " + n, killed: "stopped the game" }[g.state];
     return did ? { by: g.by, did, ts: g.ts, note: g.note } : listed(slug) ? away("The gate of stage " + n, (x) => x.gates.problems) : { head: "This gate does not wait for you any more" };
+  }
+  if (w && w.kind === "requests") {
+    const each = all.map((x) => became({ key: keyOf(x), slug, w: x }));
+    return each.some((b) => b.lost) ? { lost: true } : { head: "None of these waits for you any more", text: each.map(headOf).join(". ") + "." };
   }
   if (w && w.kind === "request") {
     const r = requestOf(slug, w.id);
@@ -3153,10 +3303,10 @@ function drawAnew(w) {
   return card ? card.querySelector(".now-body") : null;
 }
 /* What was decided stands on the card itself, in the place where the question was. */
-function written(title, text, next) {
+function written(title, text, next, stop = held.stop) {
   const note = byId("note");
   if (note) keepNote(note.key, "");  // it went along with the decision
-  just = { key: open, item: JSON.stringify(held.stop.w), at: held.at, stop: held.stop, title, text, next, ts: new Date().toISOString() };
+  just = { key: open + (stop.all ? "/done" : ""), items: (stop.all || [stop.w]).map((w) => JSON.stringify(w)), at: held.at, stop, title, text, next, ts: new Date().toISOString() };
   doubt = null;
   byId("live").textContent = title + ".";
 }
@@ -3167,8 +3317,8 @@ function showWritten() {
   show("nearest");
   if (spot.getBoundingClientRect().top < 0) show("start");  // no room for all of it, in a low window or with large letters: what was decided stands at its head
 }
-function settle(title, text, next) {
-  written(title, text, next);
+function settle(title, text, next, stop) {
+  written(title, text, next, stop);
   render();
   showWritten();
 }
@@ -3207,14 +3357,14 @@ function foldLine(stop, n) {
 /* The open card stays as it was read, also when the server has something new: then it says so, and the person looks at
    the new one when he wants to. Only a card that nobody can have looked at is simply drawn again. */
 function openLine(stop, n) {
-  const was = drawnLine(stop.key), shown = JSON.stringify(stop.shows);
-  if (was && !fresh && (was.shows === shown || was.read)) {
+  const was = drawnLine(stop.key), shown = JSON.stringify(stop.shows), many = was && was.querySelector(".wishes"), same = was && (many ? many.still(stop) : was.shows === shown);
+  if (was && !fresh && (same || was.read)) {
     const told = was.querySelector(".changed");
     aside(was, null);
     onTime(was);
     was.firstChild.replaceChildren(inStone(stoneOf(stop, n)));
-    if (was.shows === shown && told) told.remove();
-    if (was.shows !== shown && !told) {
+    if (same && told) told.remove();
+    if (!same && !told) {
       const note = el("div", "said changed", el("p", "", "This changed while it was open here."), button("btn small", "now/again", () => { fresh = true; redraw("waiting"); toTop(byId("now-h"), "instant"); }, "Show it as it is now"));
       note.setAttribute("role", "status");
       was.querySelector(".now-foot").prepend(note);
@@ -3279,7 +3429,7 @@ section("waiting", () => {
   const list = stops(), b = gone(), stays = away(), unsaved = onPath().length || just || stays || byItself() ? 0 : studio.studio.unsaved, out = unsaved && studio.studio.taken_out, end = ending(list);
   return list.length || just || stays || past.length || unsaved || end ? { list, open, stays, gone: b && [b, headOf(b), unsent(drawnLine(open), b)], just: just && [just.title, sizeOf(gameOf(just.stop.slug))], all: opened.has("waiting"), past: past.map(settledLine), told: opened.has("past"), playing: studio.playing, run: byItself(), unsaved, out, end } : null;
 }, (d) => {
-  const list = stops(), b = gone(), items = onPath().length, some = list.filter((s, i) => s.w ? i < 6 : s.key === "mend" || list.slice(items, i).length < 3), hidden = list.filter((s) => !some.includes(s) && (just || s.key !== open));
+  const list = stops(), b = gone(), items = list.filter((s) => s.w).length, some = list.filter((s, i) => s.w ? i < 6 : s.key === "mend" || list.slice(items, i).length < 3), hidden = list.filter((s) => !some.includes(s) && (just || s.key !== open));
   const lines = list.map((s, i) => s.key === open && !just ? openLine(s, i + 1) : d.all || some.includes(s) ? foldLine(s, i + 1) : null), unsaved = unsavedWords(d.unsaved, d.out, "path");
   if (just) lines.splice(just.at, 0, doneLine(items > 0));
   else if (d.stays) { const card = onTime(drawnLine(open)); lines.splice(held.at, 0, b ? aside(card, b, items > 0) : card); }

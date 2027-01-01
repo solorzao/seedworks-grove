@@ -112,7 +112,7 @@ class TestDemoStudio(unittest.TestCase):
         self.make()
         got = self.look()
         self.assertEqual([(w["kind"], w["game"]) for w in got["waiting"]],
-                         [("gate", "block-drop"), ("question", "block-drop"), ("question", "rally"), ("question", "rally"), ("request", "block-drop"),
+                         [("gate", "block-drop"), ("question", "block-drop"), ("question", "rally"), ("question", "rally"), *[("request", "block-drop")] * 3,
                           ("trial", "block-drop"), ("experiment", "block-drop")])
         self.assertEqual([len(q["shown"]) for q in got["questions"]], [0, 0, 2, 0, 0])
         self.assertEqual([w["state"] for w in got["wishes"]], ["waits", "waits", "taken", "taken", "taken"])
