@@ -359,7 +359,9 @@ class ClockTests(AgentBase):
     def test_qa_and_build_say_what_comes_of_it(self):
         self.assertIn("When you are told how long you have been at work (C14), end", (REPO / ".claude/agents/qa.md").read_text(encoding="utf-8"))
         self.assertRegex((REPO / ".claude/skills/build/SKILL.md").read_text(encoding="utf-8").partition("## At a no")[2],
-                         r"The clock has stopped an agent, .*\(C14\): a fresh one .* is one of the three rounds\.")
+                         r"The clock has stopped an agent, .*\(C14\): a fresh one .* is one of the three rounds\. One without a ticket, .* half done .*: a fresh one")
+        self.lines(*range(100, 0, -9), actor="tech-lead")
+        self.assertIn("answer that your time was over: what is known", self.ask("tech-lead", command="ls").stderr)  # else a half plan looks like a whole one
 
     def test_lines_that_cannot_be_read_stop_nobody(self):
         self.lines(10)

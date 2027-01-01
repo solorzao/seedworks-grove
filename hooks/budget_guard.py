@@ -151,11 +151,11 @@ def over_the_time(who, studio, command):
         return None
     return "C14 clock (P4): this %s agent has been at work for %d minutes (limit %d)" % (who.role, minutes, cap), (
         "Stop here. What ends your work still goes through, each in a call of its own: `python tools/worktree.py save`, its `verify` when "
-        "only your yes is missing, `python tools/ticket.py move`, and `python tools/studio_events.py emit`. Then answer: what is known, what "
-        "is not, and what is not saved. A fresh agent goes on from there."
+        "only your yes is missing, `python tools/ticket.py move`, and `python tools/studio_events.py emit`. Then answer that your time was "
+        "over: what is known, what is not, and what is not saved or only half done. A fresh agent goes on from there."
     ) if late < LAST_CALLS else (
-        "No command and no edit of yours goes through any more. Answer now: what is known, what is not, and what is not saved. A fresh agent "
-        "goes on from there."), {"minutes": minutes, "cap": cap}
+        "No command and no edit of yours goes through any more. Answer now that your time was over: what is known, what is not, and what is "
+        "not saved or only half done. A fresh agent goes on from there."), {"minutes": minutes, "cap": cap}
 
 
 def main():
