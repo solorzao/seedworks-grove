@@ -31,6 +31,8 @@ vec3 seen(vec2 at, vec2 px, float out_) {
   return (a + texture(screen, at + o).rgb + texture(screen, at - o).rgb + texture(screen, at + vec2(o.x, -o.y)).rgb + texture(screen, at + vec2(-o.x, o.y)).rgb) / 5.0;
 }
 vec3 few(sampler2D from, vec3 c) { ivec3 k = ivec3(clamp(c, 0.0, 1.0) * 47.0 + 0.5); return texelFetch(from, ivec2(k.r + k.b * 48, k.g), 0).rgb; }
+float most(vec3 v) { return max(v.r, max(v.g, v.b)); }
+float slope(vec3 a, vec3 c, vec3 b) { float x = most(abs(a - c)), y = most(abs(b - c)); return max(x, y) > 0.06 ? 2.0 * min(x, y) : most(abs(a - b)); } // who stands close by on one side does not count, or the dots would go out beside everybody who walks there
 void fragment() {
   float cell = max(2.0, floor(unit * 540.0 / points + 0.5)); // as Point() has it
   vec2 px = SCREEN_PIXEL_SIZE, one = px * cell, i = floor(SCREEN_UV / one + 0.001), at = (i + 0.5) * one;
@@ -38,8 +40,8 @@ void fragment() {
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) if (x != 0 || y != 0) { // a grain that one hardly sees is gone, an edge stays
     vec3 n = texture(screen, at + vec2(float(x), float(y)) * one).rgb, d = abs(n - c); float far = max(d.r, max(d.g, d.b)), w = max(0.0, 1.0 - far / 0.11);
     sum += n * w; all += w; if (x == 0 || y == 0) { rough = max(rough, far); side[n_++] = n; } }
-  vec3 h = abs(texture(screen, at + vec2(3.0, 0.0) * one).rgb - texture(screen, at - vec2(3.0, 0.0) * one).rgb), v = abs(texture(screen, at + vec2(0.0, 3.0) * one).rgb - texture(screen, at - vec2(0.0, 3.0) * one).rgb);
-  h = max(h, v); float way = max(h.r, max(h.g, h.b)); bool goes = rough < 0.03 && way > 0.008 && way < 0.1; // from nothing to nothing else is plain, and beyond is an edge
+  float way = max(slope(texture(screen, at - vec2(3.0, 0.0) * one).rgb, c, texture(screen, at + vec2(3.0, 0.0) * one).rgb), slope(texture(screen, at - vec2(0.0, 3.0) * one).rgb, c, texture(screen, at + vec2(0.0, 3.0) * one).rgb));
+  bool goes = rough < 0.03 && way > 0.008 && way < 0.1; // from nothing to nothing else is plain, and beyond is an edge
   int also = 0;
   for (int k = 0; k < 4; k++) { beside[k] = few(first, side[k]); if (beside[k] != few(other, side[k])) also++; }
   c = sum / all; goes = goes && also > 2; // a single row of dots would be a dotted line

@@ -45,7 +45,9 @@ namespace Game.Runtime
             public Rect2 Around, Inked; // where its shade and its rim reach
             public float Made; // pixels for a unit
             public bool Place; // and no figure (Kit/Rim.cs)
-            public bool? Lined;
+            public bool? Lined; // does it want a line in whole points?
+            public int Frame; // when it was drawn last, and where: in that picture and in the one before
+            public HashSet<Vector2> Was = new HashSet<Vector2>(), Now = new HashSet<Vector2>();
         }
 
         private readonly Dictionary<string, Picture> _pictures = new Dictionary<string, Picture>();
@@ -54,6 +56,9 @@ namespace Game.Runtime
         private CanvasItem _on { get { return _its is Stage stage ? stage.To : _its; } } // the words of some styles have a page of their own (Kit/Front.cs)
         private float _pixels; // for one unit of the draft
         private float _point; // pixels in whose steps all stands and moves, in a style that has such (Kit/Style.cs)
+        private Vector2 _eye, _loose; // where 0,0 of the world would lie without it, and what is lost of that
+        private bool _goes; // what is drawn now moves in the world
+        private int _frame;
         private float _far; // the same without the camera
         private float _settled; // and that, when the textures were made
         private int _still;
@@ -129,6 +134,9 @@ namespace Game.Runtime
             _far = far;
             _pixels = pixels;
             _point = _on is Front ? 0f : Style.Now.Point(_on.GetViewportRect().Size); // words stand where they are put
+            _frame++;
+            _eye = origin;
+            _loose = origin - Whole(origin);
             Stage = _near = new Transform2D(0f, new Vector2(scale, scale), 0f, Whole(origin));
             _share = 0f;
             _bright = false;
@@ -141,7 +149,9 @@ namespace Game.Runtime
         public void Far(float part)
         {
             Vector2 still = _on.GetViewportRect().Size * 0.5f - new Vector2(Runtime.Stage.W, Runtime.Stage.H) * 0.5f * _near.Scale;
-            Stage = new Transform2D(0f, _near.Scale, 0f, Whole(still.Lerp(_near.Origin, part)));
+            Vector2 origin = still.Lerp(_eye, part);
+            _loose = origin - Whole(origin);
+            Stage = new Transform2D(0f, _near.Scale, 0f, Whole(origin));
             _share = Mathf.Round(3f * Mathf.Clamp(1f - part, 0f, 1f));
             Place(Vector2.Zero);
         }
@@ -155,10 +165,23 @@ namespace Game.Runtime
 
         private Vector2 Whole(Vector2 at) { return _point > 0f ? (at / _point).Round() * _point : at; }
 
+        /// <summary>Where a thing stands in whole points. What stands in the world goes by in one piece with the camera. What moves in it has its place from
+        /// where the camera really is: else the one whom the camera follows would tremble, for both are rounded, and not at the same time.</summary>
+        private Vector2 Stands(Vector2 at) { return Whole(_goes ? at + _loose : at); }
+
+        /// <summary>Did nothing like it stand here in the picture before? What is strewn or in a row is land, and stands.</summary>
+        private bool Moves(Picture picture, Vector2 at)
+        {
+            if (_point <= 0f || _alone || _strewn) return false;
+            if (picture.Frame != _frame) { (picture.Was, picture.Now) = (picture.Now, picture.Was); picture.Now.Clear(); picture.Frame = _frame; }
+            picture.Now.Add(at);
+            return picture.Was.Count > 0 && !picture.Was.Contains(at);
+        }
+
         private void Go()
         {
             Transform2D there = Stage * There;
-            there.Origin = Whole(there.Origin);
+            there.Origin = Stands(there.Origin);
             if (Marked) there.Origin.Y += Mark * (_bright ? -1f : Floats ? 4f : _share);
             _on.DrawSetTransformMatrix(there);
         }
@@ -169,6 +192,7 @@ namespace Game.Runtime
             Vector2 by = (stretch ?? Vector2.One).Abs();
             if (by.X == 0f || by.Y == 0f) return;
             Picture picture = Sharp(name, Mathf.Max(by.X, by.Y));
+            _goes = Moves(picture, at);
             if (!_alone) Throws(name, at, turn, stretch, tint);
             if (!_alone && !_strewn) Lined(picture, at, turn, stretch, tint);
             if (!_alone && Style.Now.Outline > 0f)
@@ -178,6 +202,7 @@ namespace Game.Runtime
             }
             Place(at, turn, stretch);
             _on.DrawTextureRect(picture.Texture, picture.Box, false, Faded(tint));
+            _goes = false;
             Place(Vector2.Zero);
         }
 
@@ -217,7 +242,7 @@ namespace Game.Runtime
             Transform2D there = Stage * new Transform2D(turn, stretch ?? Vector2.One, 0f, at);
             Vector2 size = picture.Box.Size * there.Scale.Abs() / _point, window = _on.GetViewportRect().Size / _point;
             if (Mathf.Min(size.X, size.Y) < 4f || size.X > window.X * 0.4f || size.Y > window.Y * 0.6f || !(picture.Lined ??= Wants(picture))) return;
-            Vector2 stands = Whole(there.Origin);
+            Vector2 stands = Stands(there.Origin);
             for (int i = 0; i < 4; i++)
             {
                 there.Origin = stands + new Vector2(i == 0 ? -1f : i == 1 ? 1f : 0f, i == 2 ? -1f : i == 3 ? 1f : 0f) * _point;
