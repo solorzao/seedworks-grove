@@ -134,12 +134,12 @@ static class Program
         }
         Console.WriteLine($"wall {past} {back} {still > 300}");
 
-        // A bank that is too steep only for the width of a hand, between two points of the net.
-        Land bank = new Land(160, 366, Land.Isle(0, 0, 320, 6), Land.Hill(-4, -8, 74, 5), Land.Hill(-20, -21, 76, 8), Land.Hill(-21, 31, 26, 17), Land.Flat(34, 7, 8, 6),
-            Land.Flat(11, 28, 28, 7), Land.Bay(17, -6, 55), Land.Bay(55, -31, 71), Land.Cliff(-54, -9, 54));
-        int kx = 28974, kz = -78055, k1 = 0;
-        for (; k1 < 9000 && bank.Way(kx, kz, 72129, 39866, 500, 75, out int dx, out int dz) && (dx != 0 || dz != 0); k1++) bank.Walk(ref kx, ref kz, dx, dz);
-        Console.WriteLine($"bank {Math.Abs(kx - 72129) <= 500 && Math.Abs(kz - 39866) <= 500}");
+        // A bank that is too steep only for the width of a hand, between two points of the net: whoever took the nearer way would stand before it for ever.
+        Land bank = new Land(80, 1207, Land.Isle(0, 0, 160, 6), Land.Hill(-5, -26, 15, 13), Land.Flat(38, -16, 16, 7), Land.Cliff(-10, -7, 43), Land.Bay(-22, -14, 24),
+            Land.Bay(-25, 37, 49), Land.Flat(39, 27, 22, 8), Land.Bay(-28, 22, 25), Land.Cliff(-21, -32, 12));
+        int kx = -4082, kz = 10867, k1 = 0;
+        for (; k1 < 9000 && bank.Way(kx, kz, 16458, -21815, 500, 75, out int dx, out int dz) && (dx != 0 || dz != 0); k1++) bank.Walk(ref kx, ref kz, dx, dz);
+        Console.WriteLine($"bank {Math.Abs(kx - 16458) <= 500 && Math.Abs(kz + 21815) <= 500}");
 
         // Somebody goes on to one place, while others ask for 60 more: their way is not reckoned a second time.
         Land small = new Land(60, 3, Land.Isle(0, 0, 90, 4));
