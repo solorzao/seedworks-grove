@@ -62,6 +62,14 @@ class TestTheClick(tool.ToolBase):
             self.assertTrue(path.exists())
             self.assertEqual([], experiment._shared)
 
+    def test_what_they_find_while_the_studio_still_works_on_the_last_ones_is_asked_too(self):
+        newer = {"utc": "2027-01-01T08:05:00Z", "numbers": [dict(FOUND["numbers"][1], now=20)]}
+        path, self.fake.fail = write(self.game), lambda args: write(self.game, newer) and None
+        self.assertEqual(0, experiment.main(["tried", "--project-dir", str(self.game), "yes"]))
+        self.assertEqual(["decided"], [exp["status"] for exp in self.records().values()])
+        self.assertTrue(path.exists(), "what they kept last is gone, and nobody has asked them")
+        self.assertEqual(20, experiment.numbers_found(self.game)["numbers"][0]["now"])
+
     def test_only_the_person_decides_and_only_about_what_they_have_read(self):
         path = write(self.game)
         for role in ("qa", "builder", "designer"):
@@ -107,6 +115,13 @@ class TestThePage(page.PageCase):
         self.assertIn("How fast the paddles move: 1500, it was 1200", words)
         self.assertEqual([["/api/experiment", {"project": "demo", "decision": word, "seen": "f" * 64}] for word in ("keep", "leave")], sent)
         self.assertIsNone(while_open, "they are still trying")
+
+    def test_it_does_not_say_that_nothing_waits_while_it_asks(self):
+        tried = {"numbers": [{k: n[k] for k in ("name", "words", "was", "now")} for n in FOUND["numbers"]], "at": FOUND["utc"], "seen": "f" * 64}
+        code = """const g = studio.games[0]; past.push({ head: "You said yes", ts: "", about: "", game: "demo" }); const before = ending([]); g.tried = %s; return [before, ending([]), ending([{}])];""" % json.dumps(tried)
+        before, while_asked, beside_others = self.ask([self.studio(dict(state="working"))], code)[0]
+        self.assertIn("Nothing else waits for your yes or no.", before)
+        self.assertEqual([None, None], [while_asked, beside_others])
 
     def test_in_a_sketch_it_says_them_and_asks_nothing(self):
         numbers = [{k: n[k] for k in ("name", "words", "was", "now")} for n in FOUND["numbers"]]

@@ -3816,14 +3816,16 @@ function comingWords() {
   const first = looks && "Three pictures of your game come in " + soon(looks.to_come.since, "about five minutes"), then = plays && " in " + soon(begun(plays), "about a quarter of an hour");
   return first || then ? (first ? first + (then ? (first.endsWith(then) ? ", and so does something to play" : ", and something to play" + then) : "") : "Something to play comes" + then) + ". You can close this page meanwhile." : "";
 }
+/* The game whose numbers they have found wait for their yes or no: not while its window is open, for they are still trying. */
+const foundAsked = () => studio.games.find((one) => one.tried && one.tried.numbers.length && !(studio.playing && studio.playing.project === one.slug && !studio.playing.sketch && ["starting", "open"].includes(studio.playing.state)));
 function ending(list) {
-  if (just || away() || unknown() || !studio.games.length) return null;
+  if (just || foundAsked() || away() || unknown() || !studio.games.length) return null;
   return list.some((s) => !s.quiet) ? ["Then you are done.", "Nothing else waits for your yes or no."] : past.length ? ["You are done.", "Nothing else waits for your yes or no.", comingWords()] : standing().rest ? ["Nothing to decide.", nextStep() ? "Take a break, or go on below." : "Take a break."] : null;
 }
 /* The numbers that the person has found with the sliders in the game's window (experiment.py tried). The window only writes them down: this click decides. */
 const triedSaid = el("div", "answer");
 section("tried", () => {
-  const g = studio.games.find((one) => one.tried && one.tried.numbers.length && !(studio.playing && studio.playing.project === one.slug && !studio.playing.sketch && ["starting", "open"].includes(studio.playing.state)));
+  const g = foundAsked();
   return g ? { slug: g.slug, title: g.title, ...g.tried } : null;
 }, ({ slug, title, numbers, seen }) => {
   if (triedSaid.of !== slug + seen) { triedSaid.replaceChildren(); triedSaid.of = slug + seen; }

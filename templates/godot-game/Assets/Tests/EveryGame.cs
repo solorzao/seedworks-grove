@@ -1424,6 +1424,12 @@ namespace Game.Tests
             Play(false);
             Check(Tape.FromJson(_runner.Tape.ToJson()).Replay().StateHash() == _runner.World.StateHash(), "a bug report from a game with other numbers ends in another state");
 
+            if (Frame.M)
+            {
+                await Tap(Key.M);
+                Check(File.ReadAllText(Path.Combine(folder, "settings.txt")).Contains("silent 1") && Settings.Folder == null, "the sound that was turned off while trying is on again the next time");
+                await Tap(Key.M);
+            }
             await Tap(Key.F2);
             Check(Frame.Now.Tries, "F2 does not open the panel again");
             int now = _runner.Tape.Tuning.Get(first, int.MinValue);
@@ -1431,10 +1437,23 @@ namespace Game.Tests
             Dictionary<string, object> kept = (Dictionary<string, object>)MiniJson.Parse(File.ReadAllText(file));
             Dictionary<string, object> row = (Dictionary<string, object>)((List<object>)kept["numbers"]).Single();
             Check((string)row["name"] == first && Convert.ToInt32(row["now"]) == now && Convert.ToInt32(row["was"]) != now && ((string)row["words"]).Length > 0, "what was kept is not what was set");
+            if (numbers.Count > 8)
+            {
+                Rect2 more = Frame.Now.PlaceOf("More");
+                for (int i = 0; i < (numbers.Count - 1) / 8 + 1; i++) // through all pages, and the first one again
+                {
+                    await Click(more);
+                    Check(Frame.Now.Tries && Frame.Now.PlaceOf("More").IsEqualApprox(more), "on the next page More lies somewhere else, and who clicks twice is out of the panel");
+                }
+            }
             await Click(Frame.Now.PlaceOf("As it was"));
             Check(_runner.Tape.Tuning.Equals(own) && Settings.Folder == folder, "As it was does not put everything back");
             await Tap(Key.Escape);
             await Ticks(5, "the game does not go on after the panel");
+            _runner.Restart(_runner.Seed);
+            Frame.Now.TryOthers();
+            Check(_runner.World.Tick == 1 && _runner.Tape.Replay().StateHash() == _runner.World.StateHash(), "the panel stands before a black window when it is opened before the first tick");
+            Frame.Now.GoOn();
             Settings.Load(null);
         }
 

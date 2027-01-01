@@ -1488,7 +1488,8 @@ def tried(project_dir, answer, expect=None):
             abandon(project_dir, eid, "These numbers could not be kept")
     if not done:
         return 1
-    path.unlink()
+    if (numbers_found(project_dir) or found)["seen"] == found["seen"]:  # that took minutes, and they may have kept others since: those are asked too
+        path.unlink(missing_ok=True)
     return 0
 
 
