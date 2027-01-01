@@ -70,6 +70,9 @@ class GuardTests(Base):
         (self.root / "studio.json").write_text(json.dumps({"projects": [{"slug": "demo", "path": str(self.game)}]}), encoding="utf-8")
         line = re.search(r"`python tools/studio_events\.py (.+)`", shell_guard.NO_YES).group(1).replace("<slug>", "demo")
         with a_run():
+            r = self.hook("shell_guard.py", {"session_id": "run-1", "cwd": str(self.root), "tool_name": "Bash",
+                                             "tool_input": {"command": "python tools/studio_events.py " + line}})
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
             self.assertEqual(studio_events._cli(shlex.split(line)), 0)
         self.assertEqual([e["data"]["about"] for e in self.log() if e["type"] == "studio.fault"], [["demo T-0001"]])
 
@@ -90,6 +93,13 @@ class FaultTests(NextBase):
         self.assertNotIn("grow.py", json.dumps(line), "what went wrong is for whoever mends the studio")
         self.assertIn("stands there already", self.fault("demo T-0001"))
         self.assertEqual(len(self.shown()), 1)
+
+    def test_the_line_asks_nothing_and_has_no_button(self):
+        page = (REPO / "dashboard" / "static" / "index.html").read_text(encoding="utf-8")
+        drawn = page.split('\nsection("faults"')[1].split("\nsection(")[0]
+        self.assertIn("You need not do anything", drawn)
+        self.assertNotRegex(drawn, r'"button"|"a"|\bact\(|\?["\u201d]')
+        self.assertLess(page.index('id="faults"'), page.index('id="newer"'), "the one button that helps stands right below it")
 
     def test_it_goes_away_by_itself_when_the_studio_is_newer(self):
         self.fault()

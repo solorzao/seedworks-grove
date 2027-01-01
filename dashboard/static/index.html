@@ -2225,7 +2225,7 @@ section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: st
    its button below. */
 section("faults", () => (studio.faults || []).length ? { faults: studio.faults } : null, (d) => [
   heading("faults", "Waits for a newer studio"),
-  el("p", "", "Something in the studio itself does not work yet. You need not do anything: this goes on by itself once a newer studio is here."),
+  el("p", "", "Something in the studio itself does not work yet. You need not do anything: once a newer studio is here, it tries this again by itself."),
   el("ul", "", d.faults.map((one) => el("li", "f", el("span", "num", when(one.ts)), " ", one.text)))]);
 
 /* A newer studio (tools/newer.py). Nothing waits for it, so it is said here, where the studio itself is spoken of. Once it is brought in, the server lets a
