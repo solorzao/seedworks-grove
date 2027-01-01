@@ -2415,7 +2415,7 @@ def _looked_through(place, tid, text):
         return ""
     import tests_first
     try:
-        asks, wrong = tests_first.look(copy.game, godot=False)
+        asks, wrong = tests_first.look(copy.game, godot=False, certain=True)
     except (tests_first.Problem, OSError, ValueError) as e:
         print("NOTE nobody has looked through the tests: %s" % records.one_line(str(e)))
         return ""
