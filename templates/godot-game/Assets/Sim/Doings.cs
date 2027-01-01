@@ -5,6 +5,7 @@
 //   new Hold(x, y, near, 90, 75)             hold the key, and let go at the right moment: full after 90 ticks, best at 75 of a hundred. Good: how near to that
 //   new InOrder(near, places, 2, 0, 1)       ring or press a few things in an order that one has heard (Show) or was told: first places[2]. Good: how few mistakes
 //   new Call(x, y, near, far)                call, and the nearer one is to what is hidden, the stronger it answers. Good: how few calls
+//   new Turn(x, y, near, 174, 0, 720)        take hold of it and turn it until it is right: a clock, a valve. It stands in a file of its own, Turn.cs. Good: how near to that
 //
 // In the rules, in thousandths as everything there (in three dimensions x and z):
 //   public Carry Milk;                                     Milk = new Carry(...);  in Start

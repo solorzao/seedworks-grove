@@ -85,16 +85,16 @@ svg { display: block; flex: none; }
 :focus-visible { outline: 3px solid var(--agent); outline-offset: 3px; border-radius: 6px; scroll-margin: 10px; }  /* the margin: at the edge of the window the outline stays whole */
 
 /* ==== frame ==== */
-/* One grid for the whole page: the path on the left, the grove on the right. The sky goes from edge to edge. */
-body { display: grid; align-content: start; grid-template-rows: auto auto auto auto;
+/* One grid for the whole page: the path on the left, the grove on the right. The sky goes from edge to edge. What stands in which of them, and in which order: see arrange(). */
+body { display: grid; align-content: start;
   grid-template-columns: [all-start] minmax(var(--side), 1fr) [path-start] minmax(0, 930px) [path-end] 52px [grove-start] minmax(0, 362px) [grove-end] minmax(var(--side), 1fr) [all-end]; }
 .bar, .hero, main { grid-column: all; display: grid; grid-template-columns: subgrid; }
-main { grid-row: 2 / 5; grid-template-rows: subgrid; overflow-x: clip; }  /* the bird flies in from beyond the edge of a phone */
+main { overflow-x: clip; }  /* the bird flies in from beyond the edge of a phone */
 .path { grid-column: path; padding: var(--start) 0 72px; min-width: 0; }
 .path.wide { grid-column: path-start / grove-end; grid-row: 3; padding-top: 0; }  /* nothing stands beside it there */
 .path:has(~ .wide > :not([hidden])) { padding-bottom: 34px; }
 .path.moved button, .path.moved ~ .wide button { pointer-events: none; }  /* the mouse finds none of them: see hand() */
-.grove { grid-column: grove; grid-row: 3; min-width: 0; background: var(--mat); box-shadow: -14px 0 0 var(--mat), 14px 0 0 var(--mat); }  /* the dots of the clearing stop here: words stand on it */
+.grove { grid-column: grove; grid-row: 2; min-width: 0; background: var(--mat); box-shadow: -14px 0 0 var(--mat), 14px 0 0 var(--mat); }  /* the dots of the clearing stop here: words stand on it */
 
 /* ==== the bar and the sky ==== */
 .bar { padding-top: 18px; align-items: center; position: relative; z-index: 3; }
@@ -117,7 +117,6 @@ body:has(.hero[hidden]) .bar { background: var(--sky); padding-bottom: 18px; bor
 .words { flex: 0 1 auto; min-width: 0; padding: 13px 0 18px; position: relative; z-index: 2; }
 .hero .greet { font-family: var(--display); font-weight: 700; font-size: var(--t-md); letter-spacing: -0.01em; }
 .hero h1 { font-family: var(--display); font-weight: 800; font-size: var(--t-xxl); line-height: 1.04; letter-spacing: -0.04em; margin: 6px 0 -.15em; padding-bottom: .15em; text-wrap: balance; }  /* the room under it is for the g and the y: Windows' fonts stand lower in the line, and .clamp would cut them */
-.words > p:last-child { margin-top: 8px; max-width: 46em; }
 .words bdi { font-weight: 600; }
 /* The middle of its three pictures ends a little to the right of the grove, so the wood stands beside the games and not behind them. */
 .hills { position: absolute; bottom: var(--soil); right: calc(var(--beside, max(0px, (100% - 1440px) / 2)) - 3200px); width: 8000px; height: 130px; }
@@ -497,7 +496,9 @@ p + .made { margin-top: 18px; }
 /* ==== the grove: the games, and the drawers of the one that is chosen ==== */
 .grove { padding: var(--start) 0 72px; }
 #next .fold i { background: var(--card); }
-.grove h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-md); letter-spacing: -0.02em; margin-bottom: 12px; }
+:is(.desk, #games, #news) h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-md); letter-spacing: -0.02em; margin-bottom: 12px; }
+.path > :is(.desk, #games), .path > .desk ~ #waiting, #pulse:not([hidden]) + #story { margin-top: 34px; }
+.path.wide > #pulse { margin-top: 0; }
 .games { display: grid; gap: 12px; }
 .plot { background: var(--card); border: var(--line-calm); border-radius: var(--r-lg); overflow: clip; min-width: 0; }
 .game { display: grid; grid-template: 1fr auto auto 1fr / 44px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 10px 16px 12px 12px; }
@@ -540,6 +541,23 @@ p + .made { margin-top: 18px; }
 .program p { margin-top: 6px; }
 .new-game { display: flex; align-items: center; gap: 8px; justify-content: center; width: 100%; background: var(--veil); border: 2px dashed var(--ink-soft); border-radius: var(--r-lg); padding: 11px 14px; font-weight: 600; font-size: var(--t-sm); }
 .new-game:hover:enabled { background: #fff; border-color: var(--ink); }
+#games { container-type: inline-size; margin-bottom: 14px; }
+@container (min-width: 600px) {  /* below the picture: its rows stand two by two, and the other games beside each other */
+  .games { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .games > :is(.at, :not(.plot)) { grid-column: 1 / -1; }
+  .fronts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fronts li:nth-child(2) { border-top: 0; }
+  .fronts li:nth-child(even) { border-left: 1.5px solid var(--hair); }
+  .plot:has(> .look) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; align-items: start; }
+  .plot:has(> .look) > :is(.game, .first, .play) { grid-column: 1 / -1; }
+  .plot > .look + .fronts { grid-template-columns: minmax(0, 1fr); border-left: var(--line-calm); align-self: stretch; }
+  .plot > .look + .fronts li { border-left: 0; }
+  .plot > .look + .fronts li:nth-child(2) { border-top: 1.5px solid var(--hair); }
+  .plot > .look { border-top: var(--line-calm); }
+  .plot .play { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+  .plot .play .btn { width: auto; }
+  .plot .play .program { flex: 1 1 16em; margin: 0; }
+}
 .dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ink); background: var(--agent); flex: none; animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: scale(1.35); } }
 
@@ -800,7 +818,7 @@ dd { overflow-wrap: anywhere; }
   .hero .greet { font-size: var(--t-base); }
   .hero h1 { margin-top: 2px; }
   .words { padding: 2px 0 12px; }
-  .words > p:last-child { margin-top: 4px; }
+  .words > p:not(.greet) { margin-top: 6px; }
   .hills { height: 104px; }
   .air { margin-top: -52px; }
   .sun { width: 56px; height: 56px; top: calc(10px + 52px * (1 - var(--up))); }
@@ -821,7 +839,8 @@ dd { overflow-wrap: anywhere; }
 }
 @media (max-width: 940px) {
   body { grid-template-columns: [all-start] var(--side) [path-start grove-start] minmax(0, 1fr) [path-end grove-end] var(--side) [all-end]; }
-  .grove { grid-row: 5; padding-top: 0; }
+  .grove { grid-row: 3; padding: 0; }
+  .path.wide { grid-row: 4; padding-top: 34px; }
   .conn:not(.lost) { grid-row: 1; }
 }
 @media (max-width: 640px) {
@@ -843,8 +862,10 @@ dd { overflow-wrap: anywhere; }
   .air { display: none; }  /* there is no room for a sun that would not lie on the ground. The colour of the sky tells the time of day */
   .grows { margin-left: 0; }
   .trees { grid-column: path-start / grove-end; grid-row: 2; align-self: end; justify-self: end; max-width: 100%; min-height: 100px; }
+  .trees:has(li) { min-height: 76px; }
   .trees li { width: 104px; }
-  .plant svg { height: 100px; }
+  .plant svg { height: 76px; }
+  .says.clamp { -webkit-line-clamp: 3; }
   /* the path runs behind the cards and shows between them; the stones lie on the cards */
   .trail { padding-left: 0; gap: 20px; }
   .trail::before { left: 30px; }
@@ -924,15 +945,21 @@ dd { overflow-wrap: anywhere; }
   :is(.panel-all, .paper, .scroll) > * { forced-color-adjust: auto; }
 }
 /* ==== the studio by itself ==== */
-.words > p:has(+ .sky-do) { margin-top: 8px; max-width: 46em; }
-.says { max-width: 46em; }
+/* In this order, however it stands: whether the studio is at work and on what, whether something waits for them, what they can look at, what is new. Then what the studio itself says. */
+.words > p:not(.greet) { margin-top: 8px; max-width: 46em; }
+.words > p.new { max-width: 54em; }
+.none-waits { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.none-waits .box { margin: 0; }
+.for-you { background: var(--yours); border-radius: 5px; padding: 1px 6px 2px; margin: 0 -2px; white-space: nowrap; }
+.says.clamp { -webkit-line-clamp: 2; }
 .says time { font-weight: 700; }
 .words .says bdi { font-weight: 400; }
-p.says { margin-top: 8px; }
-p.says + p, .before + p { font-size: var(--t-sm); }
+.says + .link { margin-right: 18px; }
+.before:not(:has(ul)) { display: inline; }
 .before ul { max-width: 46em; font-size: var(--t-sm); }
 .before li + li { margin-top: 6px; }
 .sky-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
+.sky-do:not(:has(.command)) { display: inline-flex; margin-right: 12px; vertical-align: top; }  /* the short ways stand beside each other */
 .sky-do p { max-width: 24rem; font-size: var(--t-sm); }
 .sky-do .command { grid-template-columns: auto auto; }
 .sky-do .command code { padding: 8px 14px; }
@@ -956,9 +983,10 @@ p.says + p, .before + p { font-size: var(--t-sm); }
 .desk ul li:last-child { padding-bottom: 0; }
 .desk ul small { display: block; font-size: var(--t-xs); color: var(--ink-soft); }
 .desk ul p.clamp { -webkit-line-clamp: 2; }
+.desk ul .became p.clamp { -webkit-line-clamp: 4; }
 .became { margin-top: 5px; padding: 6px 10px; border-left: 5px solid var(--grow); background: var(--grow-pale); }
 #playing { border: var(--line-bold); background: var(--yours-pale); }
-#news:not(.desk) { margin-top: 34px; }
+.grove > #news.desk { margin-top: 0; }
 #news.desk .btn { margin-left: 14px; }
 #begun :is(.acts, .why) { margin-top: 8px; }
 /* how the studio works with them: a line for each setting, as the grove has them. It unfolds where it is */
@@ -1121,7 +1149,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 /* ==== the game itself, large, and how it has grown ==== */
 #show { margin-bottom: 40px; }
 #waiting:not([hidden]) ~ #show { margin: 40px 0 0; }
-#show:not([hidden]) + #waiting .trail::before { top: 24px; }  /* the path begins at its first stone: above it stands the game */
+:is(#show, .path > .desk):not([hidden]) ~ #waiting .trail::before { top: 24px; }  /* the path begins at its first stone: above it stands the game */
 .shown { background: var(--card); border: var(--line-calm); border-radius: var(--r-lg); overflow: clip; }
 .shown header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 18px; }
 .shown h2 { font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.15; letter-spacing: -0.02em; min-width: 0; overflow-wrap: anywhere; }
@@ -1357,13 +1385,21 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 @media (forced-colors: active) { .desk, .became, .plot .first, input { border-color: CanvasText; } }
 /* ==== what a game can have: pictures to look at, each with a wish ==== */
 #can-have { margin-top: 40px; }
-.can-have .gallery { margin-top: 6px; }
-.can-have .gallery > header h3 { font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; margin: 0; }
+.can-have .groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 28px; margin-top: 6px; }
+.can-have .gallery { flex: 0 1 calc(var(--many) * 222px); min-width: min(100%, 208px); margin: 0; }
+.can-have .gallery > header h3 { flex: none; font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; margin: 0; }
 .can-have .gallery .row { justify-content: flex-start; align-items: flex-start; }
-.can-have .gallery li { flex-basis: min(62%, 208px); }
+.can-have .gallery li { flex-basis: min(62vw, 208px); }
 .can-have .gallery .thumb { gap: 7px; }
 .can-have .gallery .thumb b { display: block; font-size: var(--t-base); line-height: 1.25; }
-.can-have .gallery .thumb .liked { display: flex; top: 7px; right: 7px; padding: 4px 9px; border-width: 1.5px; background: var(--grow-pale); font-size: var(--t-xs); }
+.can-have .gallery .thumb .liked:not([hidden]) { display: flex; top: 7px; right: auto; left: 7px; padding: 4px 9px; border-width: 1.5px; background: var(--grow-pale); font-size: var(--t-xs); }
+.can-have .keys { visibility: hidden; flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-soft); }
+.can-have .gallery:has(.thumb:focus-visible) .keys { visibility: visible; }
+.can-be summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; cursor: pointer; }
+.can-be summary::-webkit-details-marker { display: none; }
+.can-be summary svg { transition: transform .15s; }
+.can-be details[open] summary svg { transform: rotate(90deg); }
+.can-be .can-have:not(:empty) { display: grid; gap: 14px; margin-top: 10px; }
 .can-have .door { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
 .can-have .door > div:first-child { flex: 1 1 17rem; display: grid; gap: 12px; justify-items: start; }
 .can-have .door .three { flex: 0 1 420px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -1374,6 +1410,8 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .thing textarea { min-height: 84px; }
 @container (min-width: 620px) { .thing { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 #panel:has(.thing) { width: min(880px, calc(100vw - 48px)); }
+#large:has(.thing) { --head: var(--grow-pale); width: min(780px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); margin: auto; border: var(--line-bold); border-radius: var(--r-xl); background: var(--card); color: var(--ink); }
+#large .thing img { cursor: default; }
 
 /* ==== the story as a line with branches ==== */
 /* Each feeling has a colour of its own, and its word stands beside it everywhere. */
@@ -1595,7 +1633,7 @@ button.line-says { color: inherit; } button.line-says:hover { background: var(--
 </header>
 
 <main>
-  <!-- The sections stand here in the order the page is read. -->
+  <!-- The sections stand here in the order the page is read. A few of them change their place with the width of the page and with what waits: see arrange(). -->
   <div id="hello" class="hero" hidden></div>
   <div class="path">
     <section id="waiting" aria-labelledby="hello-h" hidden></section>
@@ -1603,25 +1641,24 @@ button.line-says { color: inherit; } button.line-says:hover { background: var(--
     <section id="show" aria-labelledby="show-h" hidden></section>
     <section id="pulse" aria-labelledby="pulse-h" hidden></section>
   </div>
+  <div class="grove">
+    <section id="playing" class="desk" aria-labelledby="playing-h" hidden></section>
+    <section id="tried" class="desk" aria-labelledby="tried-h" hidden></section>
+    <section id="ahead" class="desk" aria-labelledby="ahead-h" hidden></section>
+    <section id="tell" class="desk" aria-labelledby="tell-h" hidden></section>
+    <section id="begun" class="desk" aria-labelledby="begun-h" hidden></section>
+    <section id="plans" class="desk" aria-labelledby="plans-h" hidden></section>
+    <section id="faults" class="desk" aria-labelledby="faults-h" hidden></section>
+    <section id="newer" class="desk" aria-labelledby="newer-h" hidden></section>
+    <nav id="games" aria-labelledby="games-h" hidden></nav>
+    <section id="news" class="news" aria-labelledby="news-h" hidden></section>
+  </div>
   <div class="path wide">
     <section id="story" aria-labelledby="story-h" hidden></section>
     <section id="models" aria-labelledby="models-h" hidden></section>
     <section id="can-have" aria-labelledby="can-have-h" hidden></section>
   </div>
 </main>
-
-<div class="grove">
-  <section id="playing" class="desk" aria-labelledby="playing-h" hidden></section>
-  <section id="tried" class="desk" aria-labelledby="tried-h" hidden></section>
-  <section id="ahead" class="desk" aria-labelledby="ahead-h" hidden></section>
-  <section id="tell" class="desk" aria-labelledby="tell-h" hidden></section>
-  <section id="begun" class="desk" aria-labelledby="begun-h" hidden></section>
-  <section id="plans" class="desk" aria-labelledby="plans-h" hidden></section>
-  <section id="faults" class="desk" aria-labelledby="faults-h" hidden></section>
-  <section id="newer" class="desk" aria-labelledby="newer-h" hidden></section>
-  <nav id="games" aria-labelledby="games-h" hidden></nav>
-  <section id="news" class="news" aria-labelledby="news-h" hidden></section>
-</div>
 
 <!-- All of one game, one tab at a time. -->
 <dialog id="drawer" aria-labelledby="title-h">
@@ -1707,9 +1744,9 @@ const warnings = (list, slug) => list.length ? mendBox("Something here is damage
 /* A long text is cut to four lines with "Show all". What the person opened stays open. Only its letters count:
    line breaks are shown in one place alone, the person's own text of a choice. */
 const opened = new Set();
-function longText(tag, cls, text, key, before, after) {
+function longText(tag, cls, text, key, before, after, most = 260) {
   const node = el(tag, "f " + cls, before, own(text), after);
-  if (text.length <= 260) return [node];
+  if (text.length <= most) return [node];
   const show = () => {
     const open = opened.has(key);
     node.classList.toggle("clamp", !open);
@@ -2114,6 +2151,41 @@ function fill(box, nodes) {
   nodes.forEach((n, i) => { if (box.childNodes[i] !== n) box.insertBefore(typeof n === "string" ? document.createTextNode(n) : n, box.childNodes[i] || null); });
   return box;
 }
+/* Where the parts of the page stand. On a wide one the games are on the left and the studio is on the right. As long as nothing waits on the left, "Your grove" stands there too, below
+   the picture: else the right column would be much the longer one, with nothing beside it. In one column comes what waits, what there is to play and what is new, and then the rest.
+   The keys go through the parts in this order, so the parts themselves are moved. Where somebody may be writing stays where it is, and the others are put around it. */
+const oneColumn = matchMedia("(max-width: 940px)"), STAYS = ["waiting", "next", "ahead", "tell", "begun", "plans", "faults", "newer", "story"];
+let newsFirst = false, wasOne = null;  // newsFirst: until they have put it away, see newsPlace
+/* Nothing waits for them, nothing was just decided, and no step is suggested. */
+const isCalm = () => !stops().some((s) => !s.quiet) && !just && !away() && !nextStep();
+function orderOf(calm, one) {
+  const now = ["waiting", "next"], play = ["show", ...(one ? ["playing", "tried", newsFirst && "news"] : [])], left = calm ? [...play, ...now] : [...now, ...play], rest = ["ahead", "tell", "begun"], set = ["plans", "faults", "newer"];
+  const all = one ? { waiting: left, ahead: [...rest, "games", !newsFirst && "news", ...set], story: ["pulse", "story"] }
+    : { waiting: [...left, "pulse", calm && "games"], ahead: ["playing", "tried", newsFirst && "news", ...rest, ...set, !calm && "games", !newsFirst && "news"], story: ["story"] };
+  for (const at in all) all[at] = all[at].filter(Boolean);
+  return all;
+}
+function arrange() {
+  const one = oneColumn.matches, used = document.activeElement, moved = [];
+  const inUse = (box) => one === wasOne && box.id !== "news" && handy() && (box.contains(used) || box.matches(":hover"));  // it waits until the hand has gone. The news goes at once: a button puts it away
+  for (const [at, ids] of Object.entries(orderOf(isCalm(), one))) {
+    const column = byId(at).parentNode, after = (box) => { do box = box.nextElementSibling; while (box && !ids.includes(box.id)); return box; };
+    let next = null;
+    for (const box of ids.slice().reverse().map(byId)) {
+      if (!STAYS.includes(box.id) && (box.parentNode !== column || after(box) !== next) && !inUse(box)) {
+        const rolled = [...box.querySelectorAll("[data-hold]")].map((n) => [n, n.scrollLeft, n.scrollTop]);
+        column.insertBefore(box, next);
+        for (const [n, x, y] of rolled) n.scrollTo(x, y);
+        moved.push(box);
+      }
+      if (box.parentNode === column) next = box;
+    }
+  }
+  wasOne = one;
+  moved.forEach(fitMore);  // another column is another width
+  if (moved.length && document.activeElement !== used && used.isConnected) used.focus({ preventScroll: true });
+}
+oneColumn.addEventListener("change", () => render());
 function render() {
   if (!studio) return;
   followPath();
@@ -2140,6 +2212,7 @@ function render() {
     for (const [key, left, top] of rolled) for (const n of box.querySelectorAll("[data-hold]")) if (n.dataset.hold === key) n.scrollTo(left, top);
     if (had && (document.activeElement !== used || !used.getClientRects().length) && !focusOn(byKey(key)) && !(s.id === "waiting" && focusOn(byKey("now/on")))) focusNear(s.id, at);
   }
+  arrange();
   const look = document.querySelector(".look-now"), used = document.activeElement, had = look && look.contains(used), at = had && placeOf("waiting", used), other = look && look.draw();
   if (had && document.activeElement !== used && !focusOn(byKey(used.dataset.key))) focusNear("waiting", at);
   views.forEach((view, i) => keep(view, read[i]));
@@ -2308,7 +2381,7 @@ const stoppedOf = (g) => !stateOf(g.slug) ? [] : blockedIn(g.slug).map((t) => (g
 function runStands() {
   if (!byItself()) return null;
   const { state, at, why, until, kind, tool, paused, stuck, gone } = theRun(), n = studio.waiting.length, next = (studio.next || []).filter((x) => !NO_PIECE.includes(x.kind)), what = atWhat(), since = atTime(at), ended = (text) => own(/[.?!]"$/.test(text) ? text : text.replace(/[.\s]*$/, "."));
-  const more = n ? [" ", plural(n, "thing"), n === 1 ? " waits" : " wait", " for you below."] : "", open = " open Claude Code in the studio folder, if it is closed, and type this:";
+  const more = n ? [" ", el("b", "for-you", plural(n, "thing"), n === 1 ? " waits" : " wait", " for you below.")] : "", open = " open Claude Code in the studio folder, if it is closed, and type this:";
   if (state === "asking") return { first: true, head: "The studio waits for your yes", line: ["Look into the window of Claude Code: may it ", wordsFor(MAY_IT, tool, "do what it asks there"), "? One click there, and it goes on.",
     until ? [" If nobody answers by ", when(until), ", the studio does without it."] : "", why ? [" It is about: \u201c", own(cut(why, 200)), "\u201d."] : "",
     until ? "" : " When it asks again and again, choose the mode \u201cAuto\u201d in that window.", more] };
@@ -2331,9 +2404,10 @@ function runStands() {
 /* What the studio itself said last, with its time, and what it said before that (tools/running.py, `said`). Where it stands still, its last words are no news. */
 const saidLast = () => { const run = runStands(); return run && !run.first ? (theRun().said || []).slice().reverse() : []; };
 const saysLine = (tag, { at, text }) => el(tag, "says f", el("time", "num", when(at)), " ", own(text));
+const WORDY = 120;  // letters that stand in the two lines of it that the sky shows at least
 function saysWords() {
   const [last, ...before] = saidLast(), open = opened.has("says");
-  return last ? [saysLine("p", last), before.length ? el("div", "before", button("link small", "says/before", () => { open ? opened.delete("says") : opened.add("says"); redraw("hello"); }, open ? "Hide what it said before" : "What it said before"),
+  return last ? [longText("p", "says", last.text, "says/" + last.at, [el("time", "num", when(last.at)), " "], null, WORDY), before.length ? el("div", "before", button("link small", "says/before", () => { open ? opened.delete("says") : opened.add("says"); redraw("hello"); }, open ? "Hide what it said before" : "What it said before"),
     open ? el("ul", "", before.map((one) => saysLine("li", one))) : null) : null] : null;
 }
 /* What is new to somebody who was away, until they put it away. Only what came while they were: what they saw happen is no news. */
@@ -2354,7 +2428,8 @@ function hours() {
 }
 function lookAt(slug) {  // where its picture is: large, or in the grove
   goTo(slug);
-  const there = isLarge(slug) ? byId("show-h") : byKey("game/" + slug);
+  const there = isLarge(slug) ? byId("show-h") : byKey("game/" + slug), card = !there.getClientRects().length && document.querySelector(".open .look-now");
+  if (card) { focusOn(byId("now-h")); card.scrollIntoView({ block: "center", behavior: smoothly() }); return; }  // on a phone the open card shows it instead
   focusOn(there);
   there.scrollIntoView({ block: "start", behavior: smoothly() });
 }
@@ -2366,6 +2441,11 @@ function sketchWords() {
   const g = studio.games.find((x) => playable(x) && !x.picture && !x.built && !x.problem && drafts[SEEN + x.slug] !== x.sketch.ticket && !said(x));
   return g ? [el("p", "f new", canPlay(), studio.games.length > 1 ? [": ", own(g.title)] : "", "."),
     el("div", "sky-do", button("btn small first", "sky/sketch", () => lookAt(g.slug), "Look at it"))] : null;
+}
+/* A game that has grown while they were away, and what it looks like now: that is the joy of it. */
+function grownGame() {
+  const slugs = wasAway() && !sketchWords() ? studio.news.filter((n) => whileAway(n.ts) && isPiece(n)).map((n) => n.project) : [];
+  return studio.games.find((g) => g.picture && !g.problem && slugs.includes(g.slug));
 }
 function awayWords() {
   if (!wasAway()) return null;
@@ -2383,7 +2463,7 @@ function awayWords() {
     : ["failed", "silent"].includes(run.state) ? "the studio had stopped" : rests && waits ? "the studio has waited for you" + (still ? " since " + when(still) : "") : rests ? "the studio had nothing left to do" : "";
   const long = worked >= 6e4 ? ["The studio worked for ", spell(worked), " in that time", waited ? ", and has waited for you since " + when(still) : rested >= 6e4 ? ", and rested for " + spell(rested) : "", "."] : null;
   const { asleep } = studio.awake || {}, slept = asleep && asleep.to > since && asleep.from < came;
-  const grown = !sketchWords() && studio.games.find((g) => g.picture && !g.problem && games.has(g.slug));  // the joy of it: what the game looks like now
+  const grown = grownGame();
   return [el("p", "f new", "While you were away: ", parts.length ? and(parts) : news.length ? "a few small things, and no new piece of a game" : ["nothing new", why ? ", for " + why : ""], "."), long ? el("p", "small num", long) : null,
     slept ? el("p", "small num", "This computer was asleep from ", when(asleep.from), " to ", day(dateOf(asleep.from)) === day(dateOf(asleep.to)) ? clock(dateOf(asleep.to)) : when(asleep.to), ", and the studio with it.") : null,
     grown ? el("div", "sky-do", button("btn small first", "sky/game", () => lookAt(grown.slug), "Look at the game")) : null,
@@ -2400,7 +2480,18 @@ function whatNext() {
 function skyDo() {
   const run = runStands(), type = () => command("/run-studio");
   const tell = isEmpty() ? null : el("div", "sky-do", button("btn small to-tell", "sky/tell", () => focusOn(byKey("tell"), true), "Tell the studio"));
-  return !studio.run ? tell : hasNoWork() && !run.first ? [tell, whatNext()] : [run ? run.type ? el("div", "sky-do", type()) : null : el("div", "sky-do", el("p", "", "The studio can work by itself. Type this in Claude Code, " + inFolder() + ":"), type()), tell];
+  return [!studio.run ? null : hasNoWork() && !run.first ? whatNext() : run ? run.type ? el("div", "sky-do", type()) : null : el("div", "sky-do", el("p", "", "The studio can work by itself. Type this in Claude Code, " + inFolder() + ":"), type()), tell];
+}
+/* That nothing waits for them is said too: else they would have to go down the page to know. Where the biggest words say it already, or something cannot be read, it is not. */
+function restWords() {
+  const run = runStands();
+  return !run || !(run.first || run.busy) || !studio.games.length || studio.waiting.length || unsureOf().length || listBroken() ? null
+    : el("p", "none-waits", el("span", "box", icon("i-check", 12)), run.first ? "Nothing else waits for you." : "Nothing waits for you.");
+}
+/* The picture of the game stands below what waits: then a short way leads there, unless the news has one already. */
+function lookDown() {
+  const g = largeGame();
+  return !g || isCalm() || sketchWords() || grownGame() ? null : el("div", "sky-do", button("btn small", "sky/look", () => lookAt((largeGame() || g).slug), "Look at the game"));
 }
 
 /* A box for the person's own words. What is typed in it is kept until it is sent, as the notes of the cards are. */
@@ -2413,7 +2504,8 @@ function typing(key, label, start = "", most = 5000, tag = "textarea") {
   filled();
   const node = el("label", "typed", el("b", "", label, full), area);
   node.area = area;
-  node.sent = () => { area.value = ""; keepNote(key, ""); filled(); };
+  node.says = (text) => { area.value = text; keepNote(key, text); filled(); };
+  node.sent = () => node.says("");
   return node;
 }
 function sayIn(place, cls, text) {
@@ -2433,7 +2525,7 @@ function wishPanel(from, name, title, slug) {
   const called = fresh ? typing(key + "/name", "Its name. It may stay empty", "", 80, "input") : null;
   const box = typing(key, fresh ? "What is it? Say it in your own words" : "Say it in your own words", fresh || name === "ask" ? "" : title + "\n");
   openPanel(from, title, null, el("div", "answer"), el("p", "undecided", fresh ? "Tell the studio what one does in it, and what it feels like. A sentence is enough: it asks you on this page what else it has to know." : [comesToIt(), " What it has to know, it asks you on this page."]),
-    called && el("div", "undecided", called), el("div", "undecided", box), fresh ? galleryBox() : null,
+    called && el("div", "undecided", called), el("div", "undecided", box), fresh ? [ideaShelf(box), galleryBox()] : null,
     el("div", "decide", writer("btn go", "wish/send", "Send", () => tellIt(box, fresh ? { kind: "new-game", title: called.area.value.trim(), about: drafts[LIKED] ? "style " + drafts[LIKED] : "" } : { project: slug || "studio" },
       { where: onPanel, title: "It is sent", text: () => comesToIt() + " What becomes of it stands under \u201cTell the studio\u201d.", next: () => { box.sent(); if (called) called.sent(); if (fresh) keepNote(LIKED, ""); } }))));
 }
@@ -2561,7 +2653,7 @@ section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem
     el("p", "f clamp", w.kind === "new-game" ? ["A new game", w.title ? [": ", own(w.title)] : "", ". "] : w.kind === "played" ? "After playing: " : w.about.startsWith("R-") ? "With your no to " + w.about + ": " : "", own(w.text)),
     w.seen ? whatTheySaw(w) : null,
     el("small", "f", w.of ? [own(short(w.of)), ", "] : "", when(w.made)),
-    w.state === "waits" ? el("small", "", w.asks ? "The studio asks you about it on this page." : d.soon) : [el("p", "became f", w.answer || "The studio has taken it up.", when(w.answered) ? el("small", "num", " ", when(w.answered)) : null), beforeThat(w)]));
+    w.state === "waits" ? el("small", "", w.asks ? "The studio asks you about it on this page." : d.soon) : [el("div", "became", longText("p", "", w.answer || "The studio has taken it up.", "answer/" + w.id, null, null), when(w.answered) ? el("small", "num", when(w.answered)) : null), beforeThat(w)]));
   return [heading("tell", "Tell the studio"), whom, tellBox,
     el("div", "acts", tellSend),
     tellSaid, shown.length ? el("ul", "", shown) : null, more];
@@ -2897,10 +2989,9 @@ function tileOf(g, one) {
 }
 section("show", () => {
   const g = largeGame(), album = g && albumOf(g), its = g && older.slug === g.slug && older.last === lastOf(g) && album.find((one) => one.id === older.id);
-  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g).map(({ minutes, ...one }) => ({ ...one, ago: agoOf(one.at) })), atIt: isAtIt(g.slug), numbers: !!studio.numbers, big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself(), star: g.star, styles: g.styles, toStyles: g.to_styles, real: realNow(g) };
+  return g && { slug: g.slug, title: g.title, album, made: madeNow(g).map(({ minutes, ...one }) => ({ ...one, ago: agoOf(one.at) })), atIt: isAtIt(g.slug), numbers: !!studio.numbers, big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself(), star: g.star, styles: g.styles, toStyles: g.to_styles };
 }, (d) => {
-  const g = gameOf(d.slug), box = byId("show"), path = box.parentNode, big = d.album.find((one) => one.id === d.big);
-  if (d.first !== (path.firstElementChild === box)) path.insertBefore(box, d.first ? path.firstElementChild : byId("next").nextElementSibling);
+  const g = gameOf(d.slug), big = d.album.find((one) => one.id === d.big);
   const [small, more] = upTo(MOST_SHOTS, d.album.filter((one) => one !== big), "pictures", "show", (one) => tileOf(g, one));
   return [d.made.length ? el("div", "being", el("h3", "f", d.title, d.made.every((one) => one.stopped) ? ": not in your game yet" : d.atIt ? ": being made now, not checked yet" : ": begun, and not checked yet"), el("div", "", d.made.map((one) => inMaking(g, one)))) : null, el("div", "shown", el("header", "", heading("show", d.title),
       !d.screen ? null : d.sketch ? button("btn small first", "show/sketch", (e) => playGame(e.currentTarget, g.slug, "sketch"), "Play the sketch") : d.game ? el("div", "to-play", studio.screen && g.pulse ? [numbersSwitch("show"), numbersSaid] : null, commandButton("btn small first", "show/play", "Play the game", "play", g.slug)) : null),
@@ -3932,7 +4023,7 @@ function standing() {
   if (untouched(s)) return { head: "Your first step", line: [name, " is planted. Nothing happens in it until you begin."] };
   return { head: "It is your move", line: ["Nothing needs a yes or no, and no agent on this computer is at work. ", name, " goes on when you take the next step."] };
 }
-section("hello", () => { const { head, line } = standing(); return { words: asText([head, line, skyDo(), sketchWords(), awayWords(), saysWords()]), hour: new Date().getHours(), games: studio.games.map((g) => [g.slug, g.title, sizeOf(g)]) }; }, ({ hour, games }) => {
+section("hello", () => { const { head, line } = standing(); return { words: asText([head, line, restWords(), skyDo(), sketchWords(), awayWords(), lookDown(), saysWords()]), hour: new Date().getHours(), games: studio.games.map((g) => [g.slug, g.title, sizeOf(g)]) }; }, ({ hour, games }) => {
   const part = partOfDay(), { head, line } = standing();
   document.documentElement.dataset.sky = part;
   const h1 = heading("hello", "", "h1");
@@ -3952,42 +4043,55 @@ section("hello", () => { const { head, line } = standing(); return { words: asTe
   /* On a wide screen the hills go on to both sides as in a mirror. */
   const hills = shape("svg", { class: "hills", viewBox: "-3200 0 8000 130", "aria-hidden": "true" },
     ["translate(-3198)", "translate(1) scale(-1 1)", "translate(3198)", "translate(3199) scale(-1 1)", ""].map((transform) => shape("use", { href: "#hills", width: 1600, height: 130, transform })));
-  const news = [sketchWords(), awayWords()], how = [studio.waiting.length ? [el("p", "f", line), saysWords()] : [saysWords(), el("p", "f", line)], skyDo()];
-  const stops = !!(runStands() || {}).first && studio.games.length > 0;  // what is the matter and what to do about it stand side by side
-  return [hills, el("div", "scene", el("div", "words", el("p", "greet", (hour < 5 ? "Hello." : GREET[part]) + " It is " + new Date().toLocaleDateString(ENGLISH, { weekday: "long", day: "numeric", month: "long" }) + "."), h1, stops ? [how, news] : [news, how]), air, trees)];
+  const [type, tell] = skyDo(), rest = restWords();
+  return [hills, el("div", "scene", el("div", "words", el("p", "greet", (hour < 5 ? "Hello." : GREET[part]) + " It is " + new Date().toLocaleDateString(ENGLISH, { weekday: "long", day: "numeric", month: "long" }) + "."), h1, el("p", "f", line), type, rest, sketchWords(), awayWords(), lookDown(), tell, saysWords()), air, trees)];
 });
 // ==== what a game can have: pictures to look at, each with a wish ====
 /* The shelf (catalog/shelf.json), as far as it fits the game: tools/shelf.py says which pictures those are, and what the game has already. To look at it asks
    nothing of the studio and begins nothing. What they send is a wish like every other one, in their own words. */
-const canHave = {};  // for each game what GET /api/shelf says, and how the game stood when it was asked. "": for a game that is only an idea
-function thingsFor(slug, stands = "") {
+function askShelf(slug) { return readOnly("/api/shelf" + (slug ? "?project=" + encodeURIComponent(slug) : "")).then((r) => r.json()).then((all) => Array.isArray(all.things) ? all : Promise.reject(all)); }
+const canHave = {};  // for each game what the server says, and how the game stood when it was asked
+function thingsFor(slug, stands) {
   const had = canHave[slug] = canHave[slug] || { groups: [], things: [] };
   if (had.stands !== stands && !had.asking) {
     had.asking = true;
-    readOnly("/api/shelf" + (slug ? "?project=" + encodeURIComponent(slug) : "")).then((r) => r.json()).then((all) => {
-      if (Array.isArray(all.things)) Object.assign(had, { stands, groups: all.groups, things: all.things });
-    }).catch(() => {}).finally(() => { had.asking = false; render(); });  // without an answer it is asked again with the next look at the server
+    askShelf(slug).then(({ groups, things }) => Object.assign(had, { stands, groups, things })).catch(() => {}).finally(() => { had.asking = false; render(); });  // without an answer it is asked again with the next look at the server
   }
   return had;
 }
 const thingShot = (one) => onShow(Object.assign(el("img"), { loading: "lazy" }), one.picture);
-/* A row for each group, which one pushes along. press(one, its button): what a click on a picture does. */
-function thingRows(key, { groups, things }, press) {
-  return groups.map((group) => {
-    const row = el("ul", "row", things.filter((one) => one.group === group.id).map((one) => el("li", "", button("thumb", key + "/" + one.id, (e) => press(one, e.currentTarget),
-      thingShot(one), one.has ? el("span", "liked", icon("i-check", 12), "In your game") : null, el("span", "", el("b", "", one.name), el("small", "", one.says))))));
+const thingSeen = (one, ...more) => el("div", "thing undecided", thingShot(one), el("div", "", el("p", "", one.says), el("p", "", one.more), more));
+/* A row for each group, which one pushes along; with the keyboard it is one stop, and the arrow keys go along it. press(one, its button): what a click on a picture does.
+   mark: what stands on the picture of a thing that is there already. marks: gathers these, for whoever changes them. */
+function thingRows(key, { groups, things }, press, mark = "In your game", marks = {}) {
+  return el("div", "groups", groups.map((group) => {
+    const tiles = things.filter((one) => one.group === group.id).map((one, i) => {
+      const there = marks[one.id] = el("span", "liked", icon("i-check", 12), mark), b = button("thumb", key + "/" + one.id, (e) => press(one, e.currentTarget), thingShot(one), there, el("span", "", el("b", "", one.name), el("small", "", one.says)));
+      there.hidden = !one.has;
+      b.tabIndex = i ? -1 : 0;
+      b.addEventListener("focus", () => { for (const other of tiles) other.tabIndex = other === b ? 0 : -1; });
+      b.addEventListener("keydown", (e) => {
+        const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tiles.length - 1 }[e.key];
+        if (to === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        if (tiles[to]) tiles[to].focus();
+      });
+      return b;
+    });
+    const row = el("ul", "row", tiles.map((b) => el("li", "", b)));
     const push = (by, label, sign) => { const b = button("btn small", key + "/" + group.id + "/" + label, () => row.scrollBy({ left: by * row.clientWidth * 0.8, behavior: smoothly() }), sign); b.setAttribute("aria-label", group.name + ": " + label); return b; };
     const pushes = el("div", "", push(-1, "Back", "\u2190"), push(1, "More", "\u2192"));
     row.dataset.hold = key + "/" + group.id;
     new ResizeObserver(() => { pushes.hidden = row.scrollWidth <= row.clientWidth + 1; }).observe(row);
-    return el("section", "gallery", el("header", "", el("h3", "", group.name), pushes), row);
-  });
+    const all = el("section", "gallery", el("header", "", el("h3", "", group.name), el("small", "keys", "The arrow keys go along the row."), pushes), row);
+    all.style.setProperty("--many", tiles.length);
+    return all;
+  }));
 }
 /* One of them large, with the wish in the box. What the game has already, one may want otherwise, or more of it. */
 function thingLarge(from, slug, one) {
   const box = typing("can-have/" + slug + "/" + one.id, one.has ? "What should be different, or what would you like more of?" : "Your wish, in your own words", one.has ? "" : one.wish);
-  openPanel(from, one.name, one.has ? "This is in your game already." : null, el("div", "answer"),
-    el("div", "thing undecided", thingShot(one), el("div", "", el("p", "", one.says), el("p", "", one.more), box)),
+  openPanel(from, one.name, one.has ? "This is in your game already." : null, el("div", "answer"), thingSeen(one, box),
     el("div", "decide", writer("btn go", "can-have/send", "Tell the studio", () => tellIt(box, { project: slug },
       { where: onPanel, title: "It is sent", text: () => comesToIt() + " What becomes of it stands under \u201cTell the studio\u201d.", next: () => { box.sent(); } })), el("small", "", "Nothing is built before you send it.")));
 }
@@ -3999,10 +4103,46 @@ section("can-have", () => {
   const its = canHave[d.slug], key = "can-have/" + d.slug, title = heading("can-have", d.many ? "What " + d.title + " can have" : "What your game can have");
   const turn = button(d.open ? "link small" : "btn small", key, () => { d.open ? opened.delete(key) : opened.add(key); redraw("can-have"); if (d.open) backInView(byKey(key)); }, d.open ? "Fold it up" : "Look at the pictures");
   turn.setAttribute("aria-expanded", String(d.open));
-  if (d.open) return [el("div", "room can-have", el("header", "", title, turn), el("p", "small", "Click a picture to see it large, and to wish for it in your own words. To look costs nothing."), thingRows("can-have", its, (one, b) => thingLarge(b, d.slug, one)))];
+  if (d.open) return [el("div", "room can-have", el("header", "", title, turn), el("p", "small", "Click a picture to see it large, and to wish for it in your own words. In your game it is drawn as your game is. To look costs nothing."), thingRows("can-have", its, (one, b) => thingLarge(b, d.slug, one)))];
   const first = its.groups.map((group) => its.things.find((one) => one.group === group.id && !one.has)).filter(Boolean), three = (first.length > 2 ? first : its.things).slice(0, 3);
   return [el("div", "room can-have", el("div", "door", el("div", "", title, el("p", "", plural(its.things.length, "picture") + " of what can be in it. What you like you can wish for."), turn), el("div", "three", three.map(thingShot))))];
 });
+/* Where a new game begins one can look at all there is, and it is fetched only then. box: their idea, and a picture puts its wish there. Without one there is only something to see. */
+function ideaShelf(box) {
+  const key = "can-be", rows = el("div", "can-have"), marks = {}, fold = unfolds(key, "What can be in it?", rows);
+  let its = null;
+  const tell = () => { for (const one of its.things) marks[one.id].hidden = !inIdea(box, one); };
+  const look = () => {
+    if (!fold.open || its) return;
+    its = { things: [] };
+    askShelf("").then((all) => {
+      its = all;
+      rows.replaceChildren(el("p", "soft", "Some of what a game can have. " + (box ? "Click a picture to see it large, and to put it into your idea." : "Click a picture to see it large.")), thingRows(key, its, (one) => thingOver(one, box, tell), "In your idea", marks));
+      tell();
+      if (box) box.area.addEventListener("input", tell);
+    }).catch(() => { its = null; rows.replaceChildren(el("p", "soft", "The pictures did not come. Fold this up, and open it once more.")); });
+  };
+  fold.addEventListener("toggle", look);
+  look();
+  return el("div", "undecided can-be", fold);
+}
+const inIdea = (box, one) => !!box && box.area.value.includes(one.wish);
+/* One of them large, over the form of the new game. */
+function thingOver(one, box, then) {
+  const h = heading("large", one.name), there = inIdea(box, one), now = box ? box.area.value : "";
+  const needs = { deep: "For a game in three dimensions.", flat: "For a drawn game, in two dimensions." }[one.for];
+  large.from = () => "can-be/" + one.id;
+  large.onclick = large.onkeydown = null;
+  const take = box && button("btn go", "can-be/take", () => {
+    box.says(there ? now.replace("\n" + one.wish, "").replace(one.wish, "").replace(/^\n/, "") : (now.trim() ? now.trimEnd() + "\n" : "") + one.wish);
+    large.close();
+    then();
+  }, there ? "Take it out of my idea" : "Put it into my idea");
+  large.replaceChildren(el("div", "panel-all", el("div", "panel-top", h, button("btn small", "large/close", () => large.close(), "Close")), el("div", "panel-body",
+    thingSeen(one, needs ? el("p", "soft small", needs) : null, box ? el("p", "", there ? "Your idea says: " : "Then your idea says: ", el("i", "", one.wish)) : null), box ? el("div", "decide", take) : null)));
+  over(large);
+  h.focus({ preventScroll: true });
+}
 
 // ==== the story as a line with branches ====
 /* What tools/story.py lays out (1.4 of docs/plans/2027-01-01-a-story-line-and-a-room-for-models.md): `x` of a moment is its column, `y` its row, and 0 the line
@@ -4707,7 +4847,7 @@ function commandPanel(name, from, ...about) {
   const [title, happens, [text, note]] = COMMANDS[name](...about);
   if (["play", "judge"].includes(name) && (studio.screen || byItself())) return playGame(from, about[0]);
   if (byItself()) return wishPanel(from, name, title, about[0]);
-  openPanel(from, title, null, el("p", "", happens), command(text, note),
+  openPanel(from, title, null, el("p", "", happens), command(text, note), name === "new-game" ? ideaShelf() : null,
     name === "checks" ? null : el("p", "soft small f", pasteIt() + " Nothing happens until you do."));
 }
 function commandButton(cls, key, label, name, slug, what) {  // what: the part, request or experiment it is about
@@ -5875,24 +6015,23 @@ function starBox(g) {
 function stylesFirst(g) {
   const first = g.to_styles, w = first && waits("request", g.slug, first.id);
   if (!first) return null;
-  if (first.state === "comes") return el("p", "small", "You have said yes to what every new game has, and the styles come with it. When the studio has built that, you see your game here in several of them, and choose.");
+  if (first.state === "comes") {
+    const stops = studio.questions.find((q) => q.state === "open" && q.about.includes(g.slug + " " + first.id)), card = stops && waits("question", g.slug, stops.id);
+    return el("p", "small", "You have said yes to what every new game has, and the styles come with it. When the studio has built that, you see your game here in several of them, and choose.",
+      ...(card ? [" It waits for your answer to one question first: ", button("link", "styles/first", () => openCard(keyOf(card)), titleOf(stops))] : []));
+  }
   if (first.state === "waits") return el("p", "small", "Your game can get another look, from pixel art to as real as it gets, and needs your yes to one thing first: ",
     w ? button("link", "styles/first", () => openCard(keyOf(w)), requestStop(w).title) : "it waits on this page.");
-  return el("div", "star-ask", writer("btn small", "styles/ask", "Give it another look", () => send("/api/styles", { project: g.slug, do: "ask" }, { where: () => byId("show"), lost: "Look here again when the page is connected.", done: () => {} })),
+  return el("div", "star-ask", writer("btn small", "styles/ask", "Give it another look", () => send("/api/styles", { project: g.slug, do: "ask" }, { where: () => byId("show"), lost: "Look here again when the page is connected.",
+      done: () => { const now = gameOf(g.slug); if (now) now.to_styles = { state: "waits", id: "" }; redraw("show"); } })),  // at once, for on a busy computer the card itself comes some seconds later
     el("p", "soft small", "From pixel art to as real as it gets. Your game began before there were styles, so they have to come into it first, and the studio asks for your yes to that. Nothing looks different until you choose a look."));
 }
-/* What is drawn flat cannot be shown as it would really look: one scene of it has to be built. So this click is a wish, and they decide when they see the scene.
-   "ask": they can wish for it. "asked": the studio has the wish. "": there is no need, or the scene waits for their word already. */
-function realNow(g) {
-  if (!g.styles || !g.styles.flat || (g.star && g.star.style === "real")) return "";
-  if (studio.questions.some((q) => q.project === g.slug && q.state === "open" && q.fields.some((f) => (f.choices || []).some((c) => c.picture === "docs/drafts/scene.cs")))) return "";
-  return studio.wishes.some((w) => w.project === g.slug && w.about === "style real" && w.state === "waits") ? "asked" : "ask";
-}
+/* What is drawn flat cannot be shown as it would really look: one scene of it has to be built. So this click is a wish, and they decide when they see the scene. */
 function realBox(g) {
-  const now = realNow(g);
+  const now = g.styles && g.styles.real;
   return !now ? null : now === "asked" ? el("p", "small", "You want to see your game as real as it gets. The studio builds one scene of it in three dimensions and shows it to you on this page. " + comesToIt())
     : el("div", "star-ask", writer("btn small", "styles/real", "See it as real as it gets", () => send("/api/wish", { project: g.slug, kind: "wish", title: "", about: "style real", text: "I want to see my game as real as it gets." },
-      { where: () => byId("show"), lost: "When the page is connected again, look under \u201cTell the studio\u201d. If it does not stand there, send it once more.", done: () => {} })),
+      { where: () => byId("show"), lost: "When the page is connected again, look under \u201cTell the studio\u201d. If it does not stand there, send it once more.", done: () => sayIn(() => byId("show"), " good", "The studio has your wish.") })),
       el("p", "soft small", "Your game is drawn flat, and this look has to be built in three dimensions. So the studio builds one scene of your game first and shows it to you. Nothing is decided before you see it."));
 }
 /* The moments of the game itself. What is taken changes all that is built, so it is asked once more. */
@@ -6540,9 +6679,8 @@ function checkNews(last) {
 const MOST_NEWS = 5;
 /* Before anything else beside the path until the person has put it away, and at the end of the grove after that. */
 function newsPlace(front) {
-  const box = byId("news"), next = byId("ahead");
-  box.classList.toggle("desk", front);
-  if (front !== (box.nextElementSibling === next)) next.parentNode.insertBefore(box, front ? next : null);
+  byId("news").classList.toggle("desk", front);
+  newsFirst = front;  // see arrange
 }
 section("news", () => {
   if (!studio.games.length || !studio.news) return null;  // a server from before this page tells of none, and there may be some

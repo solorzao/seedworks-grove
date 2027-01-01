@@ -354,6 +354,7 @@ def _until_gone(it):
 def _take_up():
     global _window, _program, _models, _styles
     _window, _program, _models, _styles = (_taken_up(name) for name in ("play.json", "program.json", "models.json", "styles.json"))
+    question._safely(question.draw_on)
 
 
 def _start(args, before=(), flags=0, also=None, **how):

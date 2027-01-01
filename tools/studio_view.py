@@ -1562,8 +1562,7 @@ NOW = re.compile(r"now-([a-z][a-z0-9]*)-([1-3])")
 
 def in_styles(dir_, slug):
     """The moments of a game in other styles (tools/styles.py again): {"shown": [{"id", "views": {which moment: its address}, "speed": how quickly the game runs in it on this
-    computer, None when nobody has measured that}], in the order of all styles, and "flat": is the
-    game drawn flat, so that it has to be built in three dimensions before it can look real}. None for a game whose files know no styles."""
+    computer, None when nobody has measured that}]}, in the order of all styles. None for a game whose files know no styles."""
     if not (dir_ / KNOWS_STYLES).is_file():
         return None
     found = {}
@@ -1572,11 +1571,27 @@ def in_styles(dir_, slug):
         if about:
             found.setdefault(about[1], {})[about[2]] = "/api/picture?project=%s&style=%s&at=%d" % (slug, file.stem, file.stat().st_mtime)
     runs = speed.looks(dir_, [(speed.GAME, name) for name in found])
-    return {"shown": [{"id": name, "views": found[name], "speed": runs.get((speed.GAME, name))} for name in styles.styles() if "1" in found.get(name, ())],  # a short round has fewer moments
-            "flat": not styles.is_deep(dir_)}
+    return {"shown": [{"id": name, "views": found[name], "speed": runs.get((speed.GAME, name))} for name in styles.styles() if "1" in found.get(name, ())]}  # a short round has fewer moments
 
 
 KNOWS_STYLES = older.LOOKS
+
+
+def look_taken(events, slug):
+    """(when the person has taken a look for this game the last time, the question in which they did: "" when it was on the page of their game), ("", "") when they never did."""
+    found = [(e.get("ts") or "", e["data"].get("answer") or "") for e in events
+             if (e.get("type"), e.get("actor"), e.get("project")) == ("style.taken", "human", slug) and isinstance(e.get("data"), dict)]
+    return found[-1] if found else ("", "")
+
+
+def _with_real(its, dir_, slug, told, asked, events):
+    """`in_styles` with "real": can they wish to see a game that is drawn flat as real as it gets? One scene of it has to be built for that. "ask": they can. "asked": they
+    have, and it is not there yet. "": the game is in three dimensions or has that look, or the scene waits for their word."""
+    if its is None:
+        return None
+    no = styles.is_deep(dir_) or styles.chosen(dir_) == question.REAL or any(
+        q["project"] == slug and q["state"] == question.OPEN and question.SCENE in q["texts"] for q in asked)
+    return dict(its, real="" if no else "asked" if wish.for_real(slug, told, asked, look_taken(events, slug)[0]) else "ask")
 
 
 def styles_to_come(dir_, state):
@@ -1671,7 +1686,7 @@ def build():
                    "album": pictures.get(g["slug"], []),
                    "story": _piece(None, lambda g=g: story.seen(g["dir"], states[g["slug"]]["tickets"]["list"], events=events)) if g["slug"] in sketches else None,
                    "star": _piece(None, lambda g=g: _star(g["dir"], g["slug"], _newest(g["slug"], _picture(g["dir"]) if shows[g["slug"]] else "", sketches[g["slug"]]), events)) if g["slug"] in sketches else None,
-                   "styles": _piece(None, lambda g=g: in_styles(g["dir"], g["slug"])) if shows[g["slug"]] else None,
+                   "styles": _piece(None, lambda g=g: _with_real(in_styles(g["dir"], g["slug"]), g["dir"], g["slug"], told, asked, events)) if shows[g["slug"]] else None,
                    "to_styles": _piece(None, lambda g=g: styles_to_come(g["dir"], states[g["slug"]])) if shows[g["slug"]] else None,
                    "models": _piece({"made": "", "making": False, "models": []}, lambda g=g: _models(g["dir"], g["slug"], asked, told, events, states[g["slug"]]["tickets"]["list"])) if shows[g["slug"]] else None,
                    "making": _making(g["dir"], g["slug"], events, states[g["slug"]], asked, log["worked"]) if g["slug"] in sketches else [],

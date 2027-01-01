@@ -31,6 +31,7 @@ namespace Game.Runtime
             public int Made; // so many of its parts are in the model already
             public Vector3 Out = Vector3.Forward; // from which side the day comes in
             public float Top = Tall;
+            public bool Own; // a clock that has a name ticks for itself: an even beat of the others would drown that it limps
         }
 
         private readonly Dictionary<Chamber, Inner> _chambers = new Dictionary<Chamber, Inner>();
@@ -113,6 +114,7 @@ namespace Game.Runtime
                 if (it.Made == 0) { Shell(it); continue; }
                 Spot one = all[it.Made - 1];
                 if (one.Is == Built.Window || one.Is == Built.Door || one.Is == Built.Roof) continue;
+                if (one.Name != null && (one.Is == Built.Clock || one.Is == Built.TallClock)) { Clock(it.Of, one.Name); continue; } // one of its own, that can be wrong and be set (Clocks.cs)
                 Vector3 at = new Vector3(one.X / 1000f, 0f, one.Z / 1000f);
                 it.Model.Place = Model.Turn(at, one.Turn);
                 if (it.Of.Slant && one.Is == Built.Lamp) { Hanging(it.Model, it.Top); continue; }
@@ -416,7 +418,7 @@ namespace Game.Runtime
             if (!_heard.IsCompleted) return;
             if (burns) View.Sounds.Loop(Heard.Embers, 0.16f, 1f, true);
             if (_chamber.Clocks == null) return;
-            if (tick % 30 == 0) View.Sounds.Play(Heard.Tock, tick % 60 == 0 ? 1f : 0.84f, 0.07f);
+            if (tick % 30 == 0 && !_chamber.Own) View.Sounds.Play(Heard.Tock, tick % 60 == 0 ? 1f : 0.84f, 0.07f);
             float hour = _hour < 0f ? 10.2f : _hour;
             for (int i = 0; i < _chamber.Hands.Count; i++)
                 for (int k = 0; k < 2; k++)

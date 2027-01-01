@@ -15,7 +15,10 @@
 //   if (In.Here is Chamber room) room.Walk(ref X, ref Z, dx, dz); else Isle.Island.Walk(ref X, ref Z, dx, dz, Isle.Wood, Isle.Village);
 //   busy |= In.Step(X, Z, again && !busy);          with what else answers the key (Doings.cs). In.Near is where it leads now, "" is out, or null: that is the hint
 //   In.Write(w);                                    in Write
-// Who else is in there is the game's own: somebody has a Chamber and a place in it, and walks by its Walk and Way. Ask In.Here before you ask who is near.
+// Who else is in there: whose day says so on the page of Lives, "6 in the bakery, at the oven: bakes" (Rooms.cs). The same X and Z count from the middle of the room in there, and from that of the
+// land outside. So ask what is near with the right ones:
+//   busy |= Lives.Step(In, X, Z, again, Talk);      only who is in the same room sees her. Journal.Here(In.Outside(X, Z)): on the map she is before the door of the house
+//   (int x, int z) = In.At(Isle.Bakery, X, Z);      before a doing that is in this room (Doings.cs): Clock.Step(x, z, again && !busy, ...). While she is elsewhere she is far away from it. null: outside
 // A Touch of each room has its chairs and its things: room.Named("the armchair").
 
 using System;
@@ -26,7 +29,7 @@ namespace Game.Sim
     /// <summary>What lies about in a room, on its tables and shelves.</summary>
     public enum Trade { Home, Clocks, Bakery, Tavern }
 
-    public sealed class Chamber
+    public sealed partial class Chamber
     {
         public readonly string Name;
         public readonly int Wide, Deep;
@@ -75,8 +78,8 @@ namespace Game.Sim
         public static Spot Door(int along, int turn = 0) { return OnWall(Built.Door, "", along, turn, 1000, 0); }
         public static Spot Window(int along, int turn = 0, int wide = 1100) { return OnWall(Built.Window, null, along, turn, wide, 0); }
         public static Spot Picture(int along, int turn = 0, int number = 1) { return OnWall(Built.Picture, null, along, turn, 600, 0, number); }
-        /// <summary>It goes, and shows the hour.</summary>
-        public static Spot Clock(int along, int turn = 0, int number = 1) { return OnWall(Built.Clock, null, along, turn, 400, 0, number); }
+        /// <summary>It goes, and shows the hour of the town. With a name it is one of its own: it can be wrong, stand still and be set (Turn.cs here, Clocks.cs in the kit).</summary>
+        public static Spot Clock(int along, int turn = 0, int number = 1, string name = null) { return OnWall(Built.Clock, name, along, turn, 400, 0, number); }
         public static Spot TallClock(int along, int turn = 0, int number = 1, string name = null) { return OnWall(Built.TallClock, name, along, turn, 520, 340, number); }
         /// <summary>A fire burns in it. So wide by itself; in a bakery it is the oven.</summary>
         public static Spot Stove(int along, int turn = 0, int wide = 1100, string name = null) { return OnWall(Built.Stove, name, along, turn, wide, 500 + wide * 3 / 10); }
@@ -162,7 +165,7 @@ namespace Game.Sim
     }
 
     /// <summary>Is she in one of the houses, and the way in and out of them.</summary>
-    public sealed class Indoors
+    public sealed partial class Indoors
     {
         /// <summary>So many ticks the way takes: in the middle of them she is there.</summary>
         public const int Takes = 30;
@@ -179,6 +182,10 @@ namespace Game.Sim
         /// <summary>Where the key leads now: the name of a room, "" for out of the house, or null.</summary>
         public string Near { get; private set; }
         private string _to, _house; // where the way leads, and through whose door one came in
+        private readonly HashSet<Chamber> _been = new HashSet<Chamber>();
+
+        /// <summary>Was she ever in there?</summary>
+        public bool Been(Chamber room) { return _been.Contains(room); }
 
         /// <summary>houses: where they stand on the land. A room that is called as one of them is behind its door; the others are reached by stairs.</summary>
         public Indoors(Spots houses, params Chamber[] rooms)
@@ -214,7 +221,7 @@ namespace Game.Sim
             string from = Here == null ? "" : Here.Name;
             Here = _to == "" ? null : Called(_to);
             if (Here != null) _house = Array.Exists(_houses.All, one => one.Name == Here.Name) ? Here.Name : Behind(Here);
-            if (Here != null) Here.Enter(from, out x, out z, out turn);
+            if (Here != null) { Here.Enter(from, out x, out z, out turn); _been.Add(Here); }
             else
             {
                 _houses.Before(_house, out x, out z);

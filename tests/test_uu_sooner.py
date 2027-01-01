@@ -28,6 +28,7 @@ from test_t_drafts import svg  # noqa: E402
 import factory_common  # noqa: E402
 import question  # noqa: E402
 import records  # noqa: E402
+import server  # noqa: E402
 import star  # noqa: E402
 import styles  # noqa: E402
 
@@ -265,6 +266,20 @@ class AskedWhileTheyAreDrawn(TalkBase):
                     self.assertIn("too little of %s is drawn yet" % SCENE, self.refused(self.asked))
             self.lay("toy-whole")
             self.assertTrue(question.is_question_id(self.asked()))
+
+    def test_a_studio_that_is_started_again_has_the_rest_drawn_on(self):
+        """The computer was switched off while the person looked at the card."""
+        with drawing(self.game, *self.all):
+            self.lay("toy-whole", "wood-whole", "real-whole")
+            self.asked()
+            server._take_up()
+        self.assertEqual(self.started, [], "somebody is at it")
+        server._take_up()
+        self.assertEqual(self.started, [["go-on", str(self.game.resolve())]])
+        self.started.clear()
+        self.lay(*("%s-%s" % (style, view) for _, style in self.all for view in styles.VIEWS))
+        server._take_up()
+        self.assertEqual(self.started, [], "nothing is missing")
 
     def test_what_nobody_is_drawing_cannot_be_asked_about(self):
         self.lay("toy-whole", "wood-whole", "real-whole")
