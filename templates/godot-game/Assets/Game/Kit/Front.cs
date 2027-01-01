@@ -28,6 +28,9 @@ namespace Game.Runtime
         private Vector2 _sawAt;
         private float _sawBy;
 
+        /// <summary>How far the camera has moved, in units of the picture: for a style whose strokes lie on the world.</summary>
+        internal Vector2 Moved { get { return _sawAt * _sawBy; } }
+
         /// <summary>Who draws now: the stage, or the page in front of it.</summary>
         internal CanvasItem To { get { return _front != null && _front.Draws ? _front : this; } }
 

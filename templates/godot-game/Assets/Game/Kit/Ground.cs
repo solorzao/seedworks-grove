@@ -16,7 +16,7 @@ namespace Game.Runtime
 {
     public sealed partial class Space
     {
-        private const string Noise = @"
+        internal const string Noise = @"
 float chance(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
 float bumps(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(chance(i), chance(i + vec2(1.0, 0.0)), f.x), mix(chance(i + vec2(0.0, 1.0)), chance(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -372,7 +372,7 @@ void vertex() {
   c = mix(c, vec3(0.62, 0.36, 0.1), 0.5 * autumn(foot) * any);
   c *= 1.0 + 0.3 * COLOR.r * smoothstep(0.9, 1.5, blows); // a gust that goes over the meadow is seen
   c = mix(c * mix(vec3(0.72, 0.8, 1.0), vec3(1.1, 1.05, 0.92), 0.5 + 0.5 * sun.y), flower, COLOR.g) * cloudy(at); }
-void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); ALBEDO = c; ROUGHNESS = 1.0; }" + Lamps };
+void fragment() { NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); ALBEDO = c; " + Meadowy + " }" + Lamps };
 
         /// <summary>Grass around the camera on the land that was drawn before it, where it is neither path nor sand nor steep. With a second colour there are flowers.
         /// It costs the same on an island of any size.</summary>

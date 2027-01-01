@@ -979,6 +979,60 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .look { display: grid; margin: 0; border-top: var(--line-calm); background: var(--ink); }
 .look img, .look canvas { grid-area: 1 / 1; display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
 .look-now:empty { display: none; }
+/* ==== styles: one moment of a game, drawn in several of them ==== */
+.easel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.easel-big { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 14px; }
+.easel-big figure { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
+.easel-big img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--ink); border: var(--line-calm); border-radius: var(--r-md); cursor: zoom-in; }
+.easel-big figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.easel-big figcaption > p { flex: 1 1 15rem; line-height: 1.4; }
+.easel-big figcaption b { display: block; font-family: var(--display); font-weight: 800; font-size: var(--t-lg); line-height: 1.2; letter-spacing: -0.02em; }
+.easel-big figcaption .hint { font-size: var(--t-xs); vertical-align: middle; letter-spacing: 0; }
+.easel-more { display: flex; flex-wrap: wrap; gap: 8px; }
+.easel h4, .easel-row > b { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; }
+.easel-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(30%, 128px), 1fr)); gap: 12px 10px; }
+.thumb { display: grid; gap: 5px; align-content: start; padding: 0; border: 0; background: none; text-align: center; font-size: var(--t-sm); font-weight: 600; line-height: 1.25; }
+.thumb img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--quiet); border: var(--line-calm); border-radius: var(--r-sm); }
+.thumb:hover img { box-shadow: 0 0 0 2px var(--ink); }
+.thumb[aria-pressed="true"] img { box-shadow: 0 0 0 3px var(--yours), 0 0 0 4.5px var(--ink); }
+.thumb[aria-pressed="true"] { font-weight: 800; }
+/* the gallery where a new game begins: a row that one pushes along */
+#panel:has(.gallery) { width: min(980px, calc(100vw - 48px)); }
+.gallery { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.gallery > header { display: flex; align-items: end; justify-content: space-between; gap: 12px 20px; }
+.gallery > header h3 { margin: 0 0 2px; font-size: var(--t-md); }
+.gallery > header > div:last-child { display: flex; gap: 8px; }
+.gallery .row { display: flex; gap: 16px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding: 5px 5px 12px; margin: 0 -5px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.gallery li { flex: 0 0 min(80%, 300px); scroll-snap-align: start; scroll-margin: 5px; }
+.gallery .thumb { position: relative; width: 100%; text-align: left; gap: 8px; }
+.gallery .thumb img { border-radius: var(--r-md); }
+.gallery .thumb b { font-family: var(--display); font-weight: 800; font-size: 1.0625rem; letter-spacing: -0.01em; }
+.gallery .thumb small { display: block; font-size: var(--t-sm); font-weight: 400; color: var(--ink-soft); line-height: 1.35; }
+.gallery .liked { position: absolute; top: 10px; right: 10px; display: none; align-items: center; gap: 6px; padding: 5px 12px; border: 2px solid var(--ink); border-radius: 999px; background: var(--yours); font-weight: 700; line-height: 1; }
+.gallery .thumb[aria-pressed="true"] .liked { display: flex; }
+/* the same as large as the window */
+#large:has(.easel) { overflow: hidden; }
+#large .easel { height: 100%; grid-template-rows: minmax(0, 1fr) auto; gap: 0; }
+#large .easel-big { min-height: 0; grid-auto-rows: minmax(0, 1fr); gap: 4px; background: #000; }
+#large .easel-big figure { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; gap: 0; background: var(--ink); }
+#large .easel-big img { height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; cursor: default; }
+#large .easel-big figcaption { padding: 12px 20px 8px; }
+#large .easel-foot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 28px; align-items: end; padding: 6px 20px 16px; }
+#large .easel-foot .thumbs { display: flex; gap: 10px; overflow-x: auto; padding: 5px; margin: -5px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+#large .easel-foot .thumb { flex: 0 0 104px; font-size: var(--t-xs); }
+#large .thumb img { border-color: #fff; }
+#large .thumb[aria-pressed="true"] img { box-shadow: 0 0 0 3px var(--yours); }
+#large .easel :focus-visible { outline-color: #fff; }
+#large .easel .btn { color: var(--ink); }
+#large .easel-row > b { font-size: var(--t-sm); font-weight: 700; }
+@media (max-width: 860px) {
+  .gallery > header > div:last-child { display: none; }  /* there one swipes */
+  #large .easel-foot { grid-template-columns: minmax(0, 1fr); padding: 4px 16px 14px; }
+  #large .easel-foot .thumb { flex-basis: 84px; }
+  #large .easel-big figcaption { padding: 10px 16px 6px; }
+  #large .easel-row > b { display: none; }
+}
 /* ==== the game itself, large, and how it has grown ==== */
 #show { margin-bottom: 40px; }
 #waiting:not([hidden]) ~ #show { margin: 40px 0 0; }
@@ -2091,9 +2145,9 @@ function wishPanel(from, name, title, slug) {
   const called = fresh ? typing(key + "/name", "Its name. It may stay empty", "", 80, "input") : null;
   const box = typing(key, fresh ? "What is it? Say it in your own words" : "Say it in your own words", fresh || name === "ask" ? "" : title + "\n");
   openPanel(from, title, null, el("div", "answer"), el("p", "undecided", fresh ? "Tell the studio what one does in it, and what it feels like. A sentence is enough: it asks you on this page what else it has to know." : [comesToIt(), " What it has to know, it asks you on this page."]),
-    called && el("div", "undecided", called), el("div", "undecided", box),
-    el("div", "decide", writer("btn go", "wish/send", "Send", () => tellIt(box, fresh ? { kind: "new-game", title: called.area.value.trim() } : { project: slug || "studio" },
-      { where: onPanel, title: "It is sent", text: () => comesToIt() + " What becomes of it stands under \u201cTell the studio\u201d.", next: () => { box.sent(); if (called) called.sent(); } }))));
+    called && el("div", "undecided", called), el("div", "undecided", box), fresh ? galleryBox() : null,
+    el("div", "decide", writer("btn go", "wish/send", "Send", () => tellIt(box, fresh ? { kind: "new-game", title: called.area.value.trim(), about: drafts[LIKED] ? "style " + drafts[LIKED] : "" } : { project: slug || "studio" },
+      { where: onPanel, title: "It is sent", text: () => comesToIt() + " What becomes of it stands under \u201cTell the studio\u201d.", next: () => { box.sent(); if (called) called.sent(); if (fresh) keepNote(LIKED, ""); } }))));
 }
 
 /* A button that decides takes no press in its first second. So one beside what the studio changes all the time stays the node it is. */
@@ -4557,6 +4611,109 @@ function settledLine(p) {
   return q && { head: "You answered: " + titleOf(q), game: q.project === "studio" ? "The studio" : (gameOf(q.project) || { title: q.project }).title, ts: q.answered,
     about: q.said.map(([label, words]) => q.said.length > 1 ? label.replace(/([^?:])$/, "$1:") + " " + words : words).join("; ").replace(/([.?!]);/g, "$1"), outcome: q.outcome };
 }
+// ==== styles: how the whole game is drawn ====
+/* One moment in several styles. One of them is large. Whoever goes on to another one looks at the same place in it: only so one sees what is different.
+   sets: [{id, name, styles: [{id, name, says, hint, views: {whole, evening, near: an address}}]}], a set for each picture that was drawn.
+   s: where one is, {set, at, view, other}: `other` is the one beside it, or -1. It is the same on the card and in the large window.
+   take(style, set): the button below one of them. */
+const VIEWS = [["whole", "All of it"], ["evening", "In the evening"], ["near", "Close"]];
+function easelOf(key, sets, s, take, isLargeNow) {
+  const styles = () => sets[s.set].styles, big = el("div", "easel-big"), views = el("div", "thumbs"), others = el("div", "thumbs"), tabs = el("div", "chips"), said = el("p", "sr");
+  const shown = [0, 1].map(() => {
+    const img = el("img"), b = el("b", "f"), says = el("span", "f"), act = el("div", "acts"), node = el("figure", "", img, el("figcaption", "", el("p", "", b, says), act));
+    if (!isLargeNow) img.addEventListener("click", () => openLarge());
+    return { node, img, b, says, act };
+  });
+  const openLarge = () => showEasel(key, sets, s, take, draw);
+  const thumb = (what, label, press) => { const img = el("img"), b = button("thumb", key + (isLargeNow ? "/large/" : "/") + what, press, img, el("span", "f", label)); img.alt = ""; b.img = img; return b; };
+  const pressed = (b, yes) => b.setAttribute("aria-pressed", String(yes));
+  const eye = VIEWS.map(([view, label]) => thumb("view-" + view, label, () => { s.view = view; draw(); }));
+  let small = [], of = -1;
+  const pick = (i) => { if (s.other >= 0 && i === s.other) s.other = s.at; s.at = i; draw(); };
+  const turn = (by) => { const n = styles().length; let i = s.at; do i = (i + by + n) % n; while (i === s.other && n > 1); pick(i); };
+  const both = button("btn small", key + (isLargeNow ? "/large" : "") + "/two", () => { s.other = s.other >= 0 ? -1 : (s.at + 1) % styles().length; if (s.other >= 0) [s.other, s.at] = [s.at, s.other]; draw(); }, "Compare two");
+  const word = both.firstChild, bigger = isLargeNow ? button("btn small", "large/close", () => large.close(), "Close") : button("btn small", "larger/" + key, openLarge, "As large as the window");
+  const pics = sets.length < 2 ? [] : sets.map((set, i) => button("", key + (isLargeNow ? "/large" : "") + "/set-" + set.id, () => { const id = styles()[s.at].id; s.set = i; s.at = Math.max(0, styles().findIndex((one) => one.id === id)); s.other = -1; draw(); }, el("span", "f", set.name)));
+  function draw() {
+    const list = styles(), set = sets[s.set], two = s.other >= 0 && list.length > 1;
+    if (of !== s.set) {
+      of = s.set;
+      small = list.map((one, i) => thumb("style-" + one.id, one.name, () => pick(i)));
+      others.replaceChildren(...small);
+    }
+    (two ? [s.other, s.at] : [s.at]).forEach((i, n) => {
+      const one = list[i], { img, b, says, act } = shown[n], address = one.views[s.view] || one.views.whole;
+      if (img.getAttribute("src") !== address) img.src = address;
+      img.alt = [set.name, one.name, VIEWS.find(([view]) => view === s.view)[1]].filter(Boolean).join(", ");
+      b.replaceChildren(one.name, ...(one.hint ? [" ", el("span", "hint", one.hint)] : []));
+      says.textContent = one.says;
+      act.replaceChildren(take(one, set, isLargeNow));
+    });
+    fill(big, shown.slice(0, two ? 2 : 1).map((one) => one.node));
+    small.forEach((b, i) => { const address = list[i].views[s.view] || list[i].views.whole; if (b.img.getAttribute("src") !== address) b.img.src = address; pressed(b, i === s.at || two && i === s.other); });
+    eye.forEach((b, i) => { const address = list[s.at].views[VIEWS[i][0]]; b.hidden = !address; if (address && b.img.getAttribute("src") !== address) b.img.src = address; pressed(b, VIEWS[i][0] === s.view); });
+    pics.forEach((b, i) => pressed(b, i === s.set));
+    both.hidden = list.length < 2;
+    word.textContent = two ? "Show one" : "Compare two";
+    said.textContent = [list[s.at].name, VIEWS.find(([view]) => view === s.view)[1]].join(", ");
+    if (isLargeNow) for (const b of small) if (b.getAttribute("aria-pressed") === "true") b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    syncWrites();
+  }
+  for (const [box, label] of [[tabs, "The picture"], [views, "From where you look"], [others, "The same in another style"]]) { box.setAttribute("role", "group"); box.setAttribute("aria-label", label); }
+  said.setAttribute("role", "status");
+  views.append(...eye);
+  tabs.append(...pics);
+  const rows = [el("div", "easel-row", el("b", "", "Look at it"), views), el("div", "easel-row", el("b", "", "The same in another style"), others)], more = el("div", "easel-more", both, bigger);
+  const node = isLargeNow ? el("div", "easel", big, el("div", "easel-foot", ...rows, more), said) : el("div", "easel", pics.length ? tabs : null, big, more, ...rows, said);
+  node.turn = turn;
+  node.addEventListener("keydown", (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); turn(by); } });
+  node.draw = draw;
+  draw();
+  return node;
+}
+function showEasel(key, sets, s, take, then) {
+  const node = easelOf(key, sets, s, take, true), h = heading("large", sets[s.set].name || "How it can look");
+  h.classList.add("sr");
+  large.from = () => "larger/" + key;
+  large.onclick = null;
+  large.onkeydown = (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); node.turn(by); } };
+  large.replaceChildren(h, node);
+  over(large);
+  h.focus({ preventScroll: true });
+  large.addEventListener("close", () => then(), { once: true });
+}
+
+/* Where a new game begins: the studio's own example in every style. What one likes there is a wish, goes with the idea, and decides nothing. */
+let allStyles = null;
+const LIKED = "wish/new-game/style";
+const stylesNow = () => allStyles = allStyles || fetch("/api/styles").then((r) => r.json()).then((list) => Array.isArray(list) ? list : []).catch(() => { allStyles = null; return []; });
+function galleryBox() {
+  const box = el("div", "undecided"), row = el("ul", "row");
+  stylesNow().then((list) => {
+    list = list.filter((one) => one.views.length);
+    if (!list.length) return;
+    const sets = [{ id: "all", name: "", styles: list.map((one) => ({ ...one, hint: "", views: Object.fromEntries(VIEWS.map(([view], i) => [view, one.views[i]])) })) }], s = { set: 0, at: 0, view: "whole", other: -1 };
+    const tiles = list.map((one, i) => {
+      const img = el("img"), b = button("thumb", "gallery/" + one.id, () => { s.at = i; s.view = "whole"; s.other = -1; showEasel("gallery", sets, s, like, tell); large.from = () => "gallery/" + list[s.at].id; },
+        img, el("span", "liked", icon("i-check", 12), "You like this one"), el("span", "f", el("b", "", one.name), el("small", "", one.says)));
+      img.alt = "";
+      img.src = one.views[0];
+      return b;
+    });
+    const tell = () => tiles.forEach((b, i) => { const yes = drafts[LIKED] === list[i].id; b.setAttribute("aria-pressed", String(yes)); b.setAttribute("aria-label", list[i].name + ". " + list[i].says + (yes ? " You like this one." : "") + " See it large"); });
+    const like = (one) => {
+      const b = button("btn small first", "gallery/like", () => { keepNote(LIKED, drafts[LIKED] === one.id ? "" : one.id); say(); tell(); }, "I like this one"), say = () => { const yes = drafts[LIKED] === one.id; b.firstChild.textContent = yes ? "You like this one. Take it back" : "I like this one"; };
+      say();
+      return b;
+    };
+    const push = (by, label, sign) => { const b = button("btn small", "gallery/" + label, () => row.scrollBy({ left: by * row.clientWidth * 0.8, behavior: smoothly() }), sign); b.setAttribute("aria-label", label); return b; };
+    tell();
+    row.append(...tiles.map((b) => el("li", "", b)));
+    box.append(el("section", "gallery", el("header", "", el("div", "", el("h3", "", "How shall it look?"), el("p", "soft", "You can decide later: you will see your own idea in several of these.")), el("div", "", push(-1, "Back", "\u2190"), push(1, "More styles", "\u2192"))), row));
+  });
+  return box;
+}
+
 // ==== a picture, as large as the window ====
 /* From here one goes on to the next and back, and chooses. A click beside the buttons closes it, and so does Escape. What is chosen is
    pressed on the card itself, so there is one place that knows it. */

@@ -41,23 +41,30 @@ void fragment() {
   COLOR = vec4(col + m * smoothstep(0.75, 1.0, luma(m)) * 0.12, 1.0);
 }"; } }
 
-        internal override string Deep { get { return ""; } }
+        private ShaderMaterial _tubes;
 
-        internal override void Dress(Space space) { space.Camera.AddChild(new Tubes { Space = space }); }
+        // Without what Over needs, on an old graphics card, the lines come from the picture as in two dimensions
+        internal override string Deep { get { return _tubes == null ? Pass : ""; } }
+
+        internal override void Dress(Space space)
+        {
+            _tubes = space.Over(Tubes.Code);
+            if (_tubes != null) space.AddChild(new Tubes { Space = space, Made = _tubes });
+        }
     }
 
-    /// <summary>The lines in three dimensions: a page in front of the camera, drawn after all that is solid and before smoke, rain and the shine of lamps.</summary>
-    internal sealed partial class Tubes : MeshInstance3D
+    /// <summary>The lines in three dimensions, drawn after all that is solid and before smoke, rain and the shine of lamps.</summary>
+    internal sealed partial class Tubes : Node
     {
         private static readonly StringName UnitName = "unit", DarkName = "dark", SunName = "sun";
-        private const string Code = @"shader_type spatial; render_mode unshaded, depth_test_disabled, depth_draw_never, shadows_disabled, cull_disabled, fog_disabled;
+        internal const string Code = @"shader_type spatial; render_mode unshaded, depth_test_disabled, depth_draw_never, shadows_disabled, cull_disabled, fog_disabled;
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_nearest; uniform sampler2D depths : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D ways : hint_normal_roughness_texture, repeat_disable, filter_nearest;
 uniform float unit = 2.0; uniform float dark = 0.0; uniform vec3 sun;
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 " + NeonStyle.Six + @"
 vec3 way(vec2 uv) { return normalize(texture(ways, uv).rgb * 2.0 - 1.0); }
-void vertex() { POSITION = vec4(VERTEX.xy * 2.0, 1.0, 1.0); }
+void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
 void fragment() {
   vec2 uv = SCREEN_UV, px = unit * 0.6 / VIEWPORT_SIZE;
   vec2 to[4] = vec2[](vec2(px.x, 0.0), vec2(-px.x, 0.0), vec2(0.0, px.y), vec2(0.0, -px.y));
@@ -93,20 +100,14 @@ void fragment() {
   ALBEDO = mix(sky, col, solid);
 }";
         public Space Space;
-        private ShaderMaterial _made;
-
-        public override void _Ready()
-        {
-            _made = new ShaderMaterial { Shader = new Shader { Code = Code }, RenderPriority = (int)Material.RenderPriorityMin };
-            Mesh = new QuadMesh(); MaterialOverride = _made; CastShadow = ShadowCastingSetting.Off; ExtraCullMargin = 16000f; Position = new Vector3(0f, 0f, -1f);
-        }
+        public ShaderMaterial Made;
 
         /// <summary>After the Hour: by day and by night the same white light, so that a colour stays the same colour, and only the sky knows the hour.</summary>
         public override void _Process(double delta)
         {
             Vector2 window = GetViewport().GetVisibleRect().Size;
-            _made.SetShaderParameter(UnitName, Mathf.Max(0.001f, Mathf.Min(window.X / Stage.W, window.Y / Stage.H)));
-            _made.SetShaderParameter(DarkName, Space.Dark); _made.SetShaderParameter(SunName, Space.Sun.GlobalBasis.Z);
+            Made.SetShaderParameter(UnitName, Mathf.Max(0.001f, Mathf.Min(window.X / Stage.W, window.Y / Stage.H)));
+            Made.SetShaderParameter(DarkName, Space.Dark); Made.SetShaderParameter(SunName, Space.Sun.GlobalBasis.Z);
             Space.Sun.LightColor = Colors.White; Space.Sun.LightEnergy = 0.7f;
             Space.Air.AmbientLightColor = Colors.White; Space.Air.AmbientLightEnergy = 0.6f; Space.Air.FogEnabled = false;
             Space.Air.AdjustmentEnabled = false; Space.Air.GlowEnabled = true; Space.Air.GlowHdrThreshold = 0.45f; Space.Air.GlowIntensity = 0.9f; Space.Air.GlowBloom = 0.05f;
