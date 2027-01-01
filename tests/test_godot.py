@@ -1998,7 +1998,9 @@ class CommandTests(TempFolder):
         self.assertEqual(self.main("setup", "g", setup=lambda game: [])[1][:14], "Nothing to do:")
         self.assertEqual(self.main("play", "g", play=lambda *args: None), (0, "", ""))
         self.assertEqual(self.main("play", "g", play=lambda *args: godot_run.Problem("the game exited 1", "ERROR: x\n   at: y")), (1, "", "ERROR: x\n   at: y\nPROBLEM: the game exited 1\n"))
-        self.assertEqual(self.main("boot", "g", boot=lambda game: "15/15"), (0, "The boot test: 15/15 passed\n", ""))
+        self.assertEqual(self.main("boot", "g", boot=lambda game, only: "15/15"), (0, "The boot test: 15/15 passed\n", ""))
+        self.assertEqual(self.main("boot", "g", "--only", "the frog", boot=lambda game, only: {"the frog": "2/2"}[only]),
+                         (0, "The boot test: 2/2 passed, and the others were not played: C8 plays them all\n", ""))
         self.assertEqual(self.main("picture", "g", "a.png", picture=lambda *args: godot_run.Problem(repr(args))), (1, "", "PROBLEM: ('g', 'a.png', None, None, None, None)\n"))
         self.assertEqual(self.main("picture", "g", "--ticks", "9,5", "--tape", "t.json", picture=lambda *args: godot_run.Problem(repr(args))),
                          (1, "", "PROBLEM: ('g', None, [9, 5], None, None, 't.json')\n"))

@@ -512,8 +512,11 @@ class C8AndGodotTests(unittest.TestCase):
         self.assertEqual(self.c8(binary=checks.godot_run.Problem("Godot is not there")), ("fail", "Godot is not there"))
 
     def test_rules_that_do_not_build_are_not_started_in_godot(self):
-        self.assertEqual(self.c8(built=False), ("fail", "build failed: error CS1002"))
-        self.tier.assert_not_called()
+        """But the names that the boot test lacks are said too: agents built it once more by hand to read them."""
+        for said in ("the game does not build: error CS0103", None):
+            with mock.patch.object(checks.godot_run, "build", return_value=said):
+                self.assertEqual(self.c8(built=False), ("fail", f"build failed: error CS1002; {said or 'the game itself builds'}"))
+            self.tier.assert_not_called()
 
     def test_the_line_says_how_many_boot_tests_leave_something_out_without_a_window(self):
         """Seen in a real game: such a test counts as passed although nobody has looked."""
