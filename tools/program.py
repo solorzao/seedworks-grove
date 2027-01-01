@@ -67,7 +67,8 @@ HERE = {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux")
 CALLED = {"windows": "Windows", "mac": "a Mac", "linux": "Linux"}
 PRESS = {  # nobody has signed the program, and that costs money each year. {name} is the game's
     "windows": ("Click the .zip with the right mouse button and press \"Extract All\". Do not start the game inside the .zip.",
-                "Open the folder that comes out of it, then the folder {name}, and in it the program {name}. Leave everything in that folder together.",
+                "Open the folder that comes out of it, then the folder {name}, and in it the program {name}, the one with the picture. "
+                "Leave everything in that folder together.",
                 "Windows may warn that it has protected the PC, because nobody has signed the program: press \"More info\", then \"Run anyway\"."),
     "mac": ("Open the .zip. A folder comes out of it.",
             "Move the game {name} out of that folder into the folder Applications, and open it there.",
@@ -122,16 +123,27 @@ def _origins(made):
     return text, [file.as_posix() for file in files if not {file.as_posix(), *(folder.as_posix() for folder in file.parents)} & set(known)]
 
 
+def _read(line):
+    try:
+        return line.decode("utf-8")
+    except UnicodeDecodeError:  # Notepad has saved it in its old way
+        return line.decode("cp1252", errors="replace")
+
+
 def about(path):
     """What Assets/ABOUT.txt says: {"": [what the game is], and the lines under each heading that is there}. {} when it says nothing."""
-    text = path.read_text(encoding="utf-8-sig", errors="replace") if path.is_file() else ""
+    data = path.read_bytes() if path.is_file() else b""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):  # Notepad calls that Unicode
+        text = data.decode("utf-16", errors="replace")
+    else:
+        text = "\n".join(map(_read, data.removeprefix(b"\xef\xbb\xbf").splitlines()))
     if PONGS.is_file() and text.split() == PONGS.read_text(encoding="utf-8-sig").split():
         return {}  # nobody has written anything about this game yet
     said, under = {}, ""
-    for line in filter(None, map(str.strip, text.splitlines())):
+    for line in (re.sub(r"[\x00-\x08\x0e-\x1f\x7f-\x9f]", "", line).strip() for line in text.splitlines()):
         if line in HEADINGS:
             under = line
-        else:
+        elif re.search(r"\w", line):
             said.setdefault(under, []).append(line)
     return said
 
@@ -146,6 +158,9 @@ def readme(made, name, kind, version, home):
     its = about(made / ABOUT)
     framed = (made / "Assets/Game/Frame.cs").is_file()  # a game that was made earlier has keys of its own
     keys = FRAMES_KEYS if framed else FRAMES_KEYS[-1:] if (made / "Assets/Game/BugReporter.cs").is_file() else ()
+    # A game may take Escape or M for itself, with `Frame.M = false;`. Then its own words say what that key does
+    code = "\n".join(path.read_text(encoding="utf-8-sig", errors="replace") for path in made.glob("Assets/Game/**/*.cs"))
+    keys = [key for key in keys if not re.search(rf"^\s*Frame\.{key.partition(':')[0]}\s*=\s*false\s*;", code, re.M)]
     begins, get_there = KEPT[kind]
     above, _, last = home.rpartition("/")
     folder = (begins + (above if kind == "linux" else re.sub(r"^godot\b", "Godot", above))).rstrip("/")
@@ -338,7 +353,7 @@ def make(game_dir, kind=HERE, report=godot_run._say):
     its, godot = json.loads((game / "game.json").read_text(encoding="utf-8-sig")), godot_run._its_godot(game)
     if not setup_computer.part(kind).is_file():
         raise godot_run.Problem(setup_computer.to_get_part(kind))
-    name = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "", str(its["title"])).strip(" .")[:60] or its["slug"]  # what no system allows in a name
+    name = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "", str(its["title"])).strip(" .")[:60].strip(" .") or its["slug"]  # what no system allows in a name
     commit = godot_run._commit(game)
     version = _version(its["slug"], commit)
     to = fc.studio_root() / "programs" / f"{its['slug']}-{version}-{kind}.zip"
