@@ -288,7 +288,7 @@ One JSON object per line:
 | `experiment.abandoned` | `tools/experiment.py` | given up | `experiment`, `reason`, `was`, sometimes `decision`, `ticket`, in a run `answer` |
 | `experiment.ticket_failed` | `tools/experiment.py` | the ticket could not be kept and was taken back | `experiment`, `error`, `removed`, `not_undone` |
 | `gate.requested` | `.claude/skills/gate/SKILL.md` | a brief waits for the person | `gate` |
-| `gate.decided` | `.claude/skills/gate/SKILL.md`, `dashboard/server.py`, `tools/question.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note`, and `question` when it was given in the first form |
+| `gate.decided` | `.claude/skills/gate/SKILL.md`, `dashboard/server.py`, `tools/question.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note`, `question` when it was given in the first form, and `parts`, those that a yes on the page has made done (a `map.done` each) |
 | `question.asked` | `tools/question.py` | `ask`: a question stands on the dashboard | `question`, `title`, `text`, `fields`, `show`, `texts` (a fingerprint of each text in `show` and of each picture), `play`, `about`, `then` |
 | `question.answered` | `tools/question.py` | the person's answer, on the dashboard (C19) | `question`, `answers` (for each field `choice` and `words`) |
 | `question.left_out` | `tools/question.py` | `write --leave-out`: words that answer nothing stay off the person's page | `question`, `fields` (their ids) |
@@ -337,7 +337,7 @@ both: the log says when something happened, and the files whether it still is so
 | `GET /api/events` | the last lines of the log, without the same calls |
 | `GET /api/picture` | with `?project=<slug>`: the game's `.studio/look.png`, and with `&film=1` its `.studio/film.png`. With `&sketch=1` those of its first sketch, out of its copy |
 | `GET /api/draft` | with `?project=<slug>&name=a`: how the game may look, `<game>/docs/drafts/<name>.svg`, only when `tools/drafts.py` finds nothing wrong with it. Opened by itself it runs nothing and loads nothing |
-| `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters |
+| `POST /api/gate` | the person's own click at a gate (C19), with a note of at most 5,000 characters. A yes first marks the parts done that the card names (C28) |
 | `POST /api/request` | the person's own yes or no to a request (C25), with a no a `reason` of at most 5,000 characters when they gave one |
 | `POST /api/answer` | their answer to a question (C19): `question`, `answers`, `seen`. With the yes to a plan also `at_once`: from then on the studio waits for none |
 | `POST /api/wish` | what they tell the studio unasked (C19): `project` (empty or `studio` for no game), `text`, `kind`, `title`, `about`. Gives back `wish`, its id |

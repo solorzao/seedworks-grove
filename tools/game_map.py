@@ -11,10 +11,13 @@ Principles: P6 humans judge what machines can't (only the person marks a part), 
   python tools/game_map.py mark   --project-dir <game> <part> needed [--reason "..."]
   python tools/game_map.py mark   --project-dir <game> <part> not-needed --reason "..."
   python tools/game_map.py mark   --project-dir <game> <part> later [--reason "..."]
-  python tools/game_map.py done   --project-dir <game> <part> [--stage <stage>]
+  python tools/game_map.py done   --project-dir <game> <part> [<part> ...] [--stage <stage>]      (all of them, or none)
   python tools/game_map.py reopen --project-dir <game> <part>
   python tools/game_map.py check  --project-dir <game>
   python tools/game_map.py affected
+
+The person's yes at the gate of the second and the third stage says "good enough" of each part whose work is finished too. `brief` ends
+with that sentence, the card on the dashboard shows it, and the click runs `done` for these parts (carried, dashboard/server.py).
 
 `mark`, `done` and `reopen` take --answer <Q-id>: the question about this part that the person has answered on the dashboard. A studio
 that works by itself needs it (tools/running.py), and the event names the question.
@@ -370,7 +373,20 @@ def brief(project_dir, gate):
         print(said)
     print("Waits for a later stage%s: %s" % (", but for what is in the game already" if there else "", studio["stages"][at]["leaves_out"]))
     print("Unfinished parts do not stop the gate. You decide.")
+    yes = [] if unread else map_schema.carried(all_rows, gate)
+    if yes:
+        print("%s %s." % (map_schema.with_your_yes(yes), "; ".join(row["title"] for row in yes)))
     return 0
+
+
+def carried(project_dir, gate):
+    """The rows that the person's yes at this gate makes done. None while a file cannot be read: it may hold open work on any part."""
+    studio = map_schema.read_map()[0]
+    game, problems = map_schema.read_game_map(project_dir, studio) if studio else (None, [])
+    if game is None or problems:
+        return []
+    found, unread = _rows(project_dir, studio, game)
+    return [] if unread else map_schema.carried(found, gate)
 
 
 # --------------------------------------------------------------------------- mark, done, reopen
@@ -433,20 +449,20 @@ def _sweep(project_dir):
             pass
 
 
-def _save(project_dir, studio, game, part, entry):
-    """Write the game's file with this part's entry changed. True when written; else a STOP line.
+def _save(project_dir, studio, game, entries):
+    """Write the game's file with the entries {part: entry} changed. True when written; else a STOP line.
 
     The file is written whole and brought up to the studio's map first (map_schema.synced): a
     part the game's file lacked joins as "decide later". A game with no file gets one, and
     map.created says so. The caller holds the file's lock, so leftover temp files go first.
     """
     data = map_schema.new_game_map(studio) if game is None else map_schema.synced(game, studio)[0]
-    data["parts"][part] = entry
+    data["parts"].update(entries)
     _sweep(project_dir)
     try:
         map_schema.write_game_map(project_dir, data)
     except OSError as e:
-        _stop("%s was not changed: cannot write %s: %s" % (part, map_schema.MAP_FILE, e))
+        _stop("%s was not changed: cannot write %s: %s" % (", ".join(entries), map_schema.MAP_FILE, e))
         return False
     if game is None:
         created(project_dir, data)
@@ -480,7 +496,7 @@ def mark(project_dir, part, choice, reason=None, answer=None):
         if row["done"] and needed != "yes":  # nothing clears a done mark but reopen
             return _refuse(project_dir, part, "%s is marked done for the %s stage; reopen it before changing "
                            "whether the game needs it" % (part, row["done"]["stage"]))
-        if not _save(project_dir, studio, game, part, _entry(row, needed=needed, reason=kept)):
+        if not _save(project_dir, studio, game, {part: _entry(row, needed=needed, reason=kept)}):
             return 1
         word = SAID[needed]
         _emit(project_dir, "map.marked", "%s: %s%s" % (part, word, ": " + records.one_line(said) if said else ""),
@@ -499,44 +515,58 @@ def _next_seq(game):
     return max(seqs + [0]) + 1
 
 
-def done(project_dir, part, stage=None, answer=None):
-    """Record the person's word that a part is done for a stage. Returns 0, or 1 when refused."""
-    def change(studio, game, row, unread):
-        order, own = list(map_schema.STAGES), row["stage"]
-        # a plain `done <part>` (no --stage) never moves a later stage's mark back
-        for_stage = own if stage is None else stage
-        if for_stage not in order:
-            return _not_a_stage(for_stage)
-        if order.index(for_stage) < order.index(own):
-            return _refuse(project_dir, part, "%s belongs to the %s stage, so it cannot be done for the %s stage"
-                           % (part, own, for_stage))
-        if row["needed"] != "yes":
-            return _refuse(project_dir, part, "%s is not marked as needed (it is \"%s\"); mark it needed first"
-                           % (part, SAID[row["needed"]]))
-        if row["open"]:
-            return _refuse(project_dir, part, "%s still has open work (%s); finish it or close it first"
-                           % (part, ", ".join(row["open"])))
-        if unread:
-            return _refuse(project_dir, part, "%s cannot be marked done now: there may be open work on it in what "
-                           "cannot be read (%s); put that right first, `check` says what is wrong"
-                           % (part, ", ".join(name for name, _ in unread)))
-        if row["done"] and stage is None and order.index(row["done"]["stage"]) > order.index(for_stage):
-            for_stage = row["done"]["stage"]  # confirmed for a later stage already: that mark stands
-        if row["done"] and row["done"]["stage"] == for_stage:
-            print("%s: already done for the %s stage" % (part, for_stage))
-            return 0
-        if not _save(project_dir, studio, game, part,
-                     _entry(row, done={"stage": for_stage, "seq": _next_seq(game)})):
+def done(project_dir, parts, stage=None, answer=None):
+    """Record the person's word that a part, or each of several, is done for a stage. Returns 0, or 1 when refused: then none of them is."""
+    parts = [parts] if isinstance(parts, str) else list(dict.fromkeys(parts))
+
+    def change(studio, game, _row, unread):
+        all_rows = _rows(project_dir, studio, game)[0]
+        order, marks, said = list(map_schema.STAGES), {}, []
+        for part in parts:
+            row = _find(all_rows, part)
+            if row is None:
+                return 1
+            own = row["stage"]
+            # a plain `done <part>` (no --stage) never moves a later stage's mark back
+            for_stage = own if stage is None else stage
+            if for_stage not in order:
+                return _not_a_stage(for_stage)
+            if order.index(for_stage) < order.index(own):
+                return _refuse(project_dir, part, "%s belongs to the %s stage, so it cannot be done for the %s stage"
+                               % (part, own, for_stage))
+            if row["needed"] != "yes":
+                return _refuse(project_dir, part, "%s is not marked as needed (it is \"%s\"); mark it needed first"
+                               % (part, SAID[row["needed"]]))
+            if row["open"]:
+                return _refuse(project_dir, part, "%s still has open work (%s); finish it or close it first"
+                               % (part, ", ".join(row["open"])))
+            if unread:
+                return _refuse(project_dir, part, "%s cannot be marked done now: there may be open work on it in what "
+                               "cannot be read (%s); put that right first, `check` says what is wrong"
+                               % (part, ", ".join(name for name, _ in unread)))
+            if row["done"] and stage is None and order.index(row["done"]["stage"]) > order.index(for_stage):
+                for_stage = row["done"]["stage"]  # confirmed for a later stage already: that mark stands
+            if row["done"] and row["done"]["stage"] == for_stage:
+                said.append((part, "%s: already done for the %s stage" % (part, for_stage), False))
+                continue
+            marks[part] = _entry(row, done={"stage": for_stage, "seq": _next_seq(game) + len(marks)})
+            said.append((part, "%s: done for the %s stage" % (part, for_stage), not row["finished"] and own != order[0] and not (
+                # first-stage parts are answered by documents
+                map_schema.brought(map_schema.part_by_id(studio, part), project_dir) or {}).get("whole")))
+        if marks and not _save(project_dir, studio, game, marks):
             return 1
-        _emit(project_dir, "map.done", "%s: done for the %s stage" % (part, for_stage),
-              {"part": part, "stage": for_stage}, answer)
-        print("%s: done for the %s stage" % (part, for_stage))
-        if not row["finished"] and own != order[0] and not (  # first-stage parts are answered by documents
-                map_schema.brought(map_schema.part_by_id(studio, part), project_dir) or {}).get("whole"):
-            print("note: no finished work is labelled with this part")
+        for part, line, unlabelled in said:
+            if part in marks:
+                _emit(project_dir, "map.done", line, {"part": part, "stage": marks[part]["done"]["stage"]}, answer)
+            print(line)
+            if unlabelled:
+                print("note: no finished work is labelled with this part")
         return 0
 
-    return _change(project_dir, part, "done %s" % part, change, answer)
+    for part in parts[1:]:  # each is the person's word: an answer on the dashboard has to be about every one of them
+        if _not_the_person(project_dir, part, answer):
+            return 1
+    return _change(project_dir, parts[0], "done %s" % " ".join(parts), change, answer)
 
 
 def reopen(project_dir, part, answer=None):
@@ -544,7 +574,7 @@ def reopen(project_dir, part, answer=None):
     def change(studio, game, row, _unread):
         if not row["done"]:
             return _stop("%s is not marked done, so there is nothing to reopen" % part)
-        if not _save(project_dir, studio, game, part, _entry(row, done=None)):
+        if not _save(project_dir, studio, game, {part: _entry(row, done=None)}):
             return 1
         _emit(project_dir, "map.reopened", "%s: reopened" % part, {"part": part}, answer)
         print("%s: reopened" % part)
@@ -661,7 +691,7 @@ def main(argv=None):
     m.add_argument("--reason", help="the person's words; required for not-needed")
     d = sub.add_parser("done")
     d.add_argument("--project-dir", required=True)
-    d.add_argument("part")
+    d.add_argument("part", nargs="+")
     d.add_argument("--stage", help="the stage it is confirmed for; default is the part's own stage")
     r = sub.add_parser("reopen")
     r.add_argument("--project-dir", required=True)

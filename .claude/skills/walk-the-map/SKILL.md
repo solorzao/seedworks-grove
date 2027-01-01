@@ -87,7 +87,9 @@ ticket; what more they want is a request's words; "decide later" stays. It stays
 own word: how it plays, only they can say.
 
 **The end of a stage.** A stage is ready for its decision when at least one of its parts is
-`done for this stage` and none is `not started`, `in progress` or `work finished`. Take the
+`done for this stage` and none is `not started`, `in progress` or `work finished`. In the second and the
+third stage `work finished` is enough: the yes at the gate says "good enough" of these parts too, and
+the brief names them. Say that, and do not ask about each of them first. Take the
 stages in order and stop at the first one that is not ready: the stage to look at is the one
 just before it (when there is none, say nothing), or the last stage when all four are ready.
 Say nothing about it when `show` prints `gate decision recorded: approve` or `gate decision recorded: kill` under its title,

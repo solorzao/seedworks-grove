@@ -32,7 +32,8 @@ Routes:
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.png;
                       with &sketch=1 those of its first sketch (tools/sketch.py)
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
-  POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided
+  POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided; before a yes `tools/game_map.py done` with the
+                      parts that the card names (`parts` of what waits)
   POST /api/request   {project, request, decision, reason, seen} -> runs `tools/request.py approve`
                       or `reject` and passes on what the tool says
   POST /api/experiment {project, experiment, decision, choice, reason, seen} -> the same with
@@ -807,12 +808,18 @@ class Handler(BaseHTTPRequestHandler):
         if note.strip():
             summary += " (%s)" % note.strip()
         with _one_gate_at_a_time():
-            now = [w["seen"] for w in studio_view.build()["waiting"] if (w["kind"], w["game"], w["id"]) == ("gate", project, gate)]
-            if now != [seen]:
+            now = [w for w in studio_view.build()["waiting"] if (w["kind"], w["game"], w["id"]) == ("gate", project, gate)]
+            if [w["seen"] for w in now] != [seen]:
                 return 409, {"ok": False, "reason": GATE_CHANGED if now else GATE_GONE}
+            # The parts that this yes calls good enough, as the card said. Before the yes: when something stops in between, the card still waits
+            if decision == "approve" and now[0]["parts"]:
+                code, answer = _decide("game_map.py", "done", "--project-dir", str(studio_view.game_dir(project)), *(p["id"] for p in now[0]["parts"]))
+                if code != 200:
+                    return code, answer
             ev = studio_events.emit(
                 "gate.decided", summary, project=project, actor="human", control="C19",
-                status="info", data={"gate": gate, "decision": decision, "note": note})
+                status="info", data=dict({"gate": gate, "decision": decision, "note": note},
+                                         **({"parts": [p["id"] for p in now[0]["parts"]]} if decision == "approve" and now[0]["parts"] else {})))
         return 200, {"ok": True, "event": ev}
 
     def _experiment(self, body):

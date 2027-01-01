@@ -464,8 +464,8 @@ def _of_game(view, asked, slug, title, state, folder):
 
     parted = {r["id"]: r["part"] for r in requests["list"]}
 
-    def part_of(t):
-        return t["part"] or parted.get(t["request_ref"], "")
+    def parts_of(t):
+        return set(records.parts_in(t["part"]) or [parted.get(t["request_ref"], "")])
 
     asked_at = {r["id"]: r["asked"] for r in requests["list"]}
     asked_at.update({e.get("ticket"): e.get("ts") or "" for e in studio_view.sound_events()
@@ -474,16 +474,18 @@ def _of_game(view, asked, slug, title, state, folder):
     def mended(t):
         """What was not good enough at the first playing: is nothing of the same part open any more, so that a second one shows the difference?
         Where no part is named, only what came after their answer can be meant to mend it."""
-        def meant(part, i):
-            return part == part_of(t) and (part or asked_at.get(i, "") > said(t["id"]))
+        def meant(those, i):
+            both = those & parts_of(t)
+            return both and (any(both) or asked_at.get(i, "") > said(t["id"]))
         return not said(t["id"]) or not any(
-            meant(part_of(o), o["request_ref"] or o["id"]) and o["stage"] != "done" and o["kind"] != "playtest" and not aside(o) for o in tickets["list"]) \
-            and not any(r["status"] == "draft" and meant(r["part"], r["id"]) and t["id"] not in r["waits_for"] for r in requests["list"])
+            meant(parts_of(o), o["request_ref"] or o["id"]) and o["stage"] != "done" and o["kind"] != "playtest" and not aside(o) for o in tickets["list"]) \
+            and not any(r["status"] == "draft" and meant({r["part"]}, r["id"]) and t["id"] not in r["waits_for"] for r in requests["list"])
 
     to_play = [t for t in can if planned and t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN) and new_since(t["id"])
                and _built(t, tickets["list"], requests["list"], torn, aside) and mended(t)]
     ids = {t["id"] for t in to_play}
     whole = [r["id"] for r in state["map"]["rows"] if r["state"] == map_schema.IN_PROGRESS and r["open"] and ids.issuperset(r["open"]) and free(r["id"])
+             and (at_once or state["stage_now"] != map_schema.STAGES[1])  # there the yes at the gate says it, which comes after this form
              and state["stage_now"] in map_schema.STAGES[map_schema.STAGES.index(r["stage"]):]]  # one of a later stage is asked about there
     add_tickets("play", to_play, "Ask you to play %s", _ask(slug, [t["id"] for t in to_play] + whole) + ' and "play": "game"' + (
         ". The same form asks whether these parts are done: %s" % ", ".join(whole) if whole else ""))
@@ -525,6 +527,9 @@ def _of_game(view, asked, slug, title, state, folder):
     yes = state["gates"]["stages"][before[-1]] if before else {}  # nothing else names a note that came with a yes
     wishes = '. With their yes to the stage before they said: "%s". What nobody has taken up of it belongs into the same form, or into a draft for each thing, with ' \
         "only the words about that one" % _short(yes["note"], 1000) if yes.get("state") == "approved" and yes.get("note") else ""
+
+    def parts(*states):
+        return [r for r in mine if r["state"] in states]
     if gate["state"] == "waiting":
         look()
         return out
@@ -561,6 +566,9 @@ def _of_game(view, asked, slug, title, state, folder):
             text, how = ("Show you the plan of your game", "The plan is there: docs/spec.md and the tickets of %s. When git status --short names one "
                          "of them, its writing was cut off: the tech-lead agent finishes it first.") if written else \
                 ("Write the plan from your concept", "The tech-lead agent writes docs/spec.md and the first tickets of %s.")
+            unnamed = [r["id"] for r in parts(map_schema.NOT_STARTED) if r["stage"] == stage]
+            how += " No ticket names these parts, which they want: %s. First the tech-lead agent adds each to the `part:` line of the ticket that builds it, " \
+                "or says who builds it." % ", ".join(unnamed) if written and unnamed else ""
             how += "%s." % wishes[1:].replace("%", "%%") if wishes else ""
             how += " Their last answer was no yes: python tools/question.py show %s." % told["id"] if told else ""
             shown = sketch.of(folder) if folder else None
@@ -580,9 +588,6 @@ def _of_game(view, asked, slug, title, state, folder):
                     if at_once else "Nothing is built before the yes"), _ask(slug, ["plan"]) + (' and "play": "sketch"' if shown else "")))
         return out
 
-    def parts(*states):
-        return [r for r in mine if r["state"] in states]
-
     def there(rows):
         """What every new game has: the form says it, and one click takes it where nothing has to be built."""
         whole = [r["id"] for r in rows if r["whole"] and not r["open"]]
@@ -599,24 +604,29 @@ def _of_game(view, asked, slug, title, state, folder):
     noes = {r["id"]: _noes(slug, r["id"], tickets["list"], requests["list"], said(r["id"])) for r in start}
     if start:
         add("start", [r["id"] for r in start], "Begin with: %s" % _listed([r["title"] for r in start]),
-            "%s, then the skill walk-the-map for %s. When the game has one of them already, the same form asks whether it is done like this" % (
-                show, ", ".join(r["id"] for r in start)) + "".join(
+            "%s. When a ticket that is there builds one of them, nobody is asked: the tech-lead agent adds the part to its `part:` line, as in part: controls, "
+            "one-round, and you commit that. For the others the skill walk-the-map, with %s. When the game has one of them already, the same form asks "
+            "whether it is done like this" % (show, ", ".join(r["id"] for r in start)) + "".join(
                 ". They said no to %s: first ask what they want of %s instead, or whether the game needs it" % (_listed(ids), part)
                 for part, ids in noes.items() if ids) + there(start) + (wishes if not undecided else ""))
-    done = [r for r in parts(map_schema.WORK_FINISHED) if free(r["id"]) and new_since(r["id"])]
+    # In the first stage nothing is built, so what came of a wish waits for the gate, and the gate not for it
+    loose = stage != map_schema.STAGES[0] and _loose(tickets["list"], requests["list"], experiments["list"], aside)
+    ready = [r for r in parts(map_schema.WORK_FINISHED) if free(r["id"]) and new_since(r["id"])]
+    by_gate = [r["id"] for r in map_schema.carried(ready, stage)]  # their yes at the gate says it of these too: one card, and not two
+    settled = all(r["id"] in by_gate for r in parts(*UNSETTLED)) and not any(r["open"] for r in mine)
+    if at_once and stage == map_schema.STAGES[1]:  # only what they say after playing is missing, or what the first stage lacks: the gate stands beside it
+        played = {t["id"] for t in tickets["list"] if t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN)
+                  and _built(t, tickets["list"], requests["list"], torn, aside)}
+        settled = all(r["state"] != map_schema.NOT_STARTED and played.issuperset(r["open"]) for r in mine if r["stage"] == stage)
+    ends = not undecided and settled and len(parts(map_schema.DECIDE_LATER)) < len(mine) and not loose
+    # The parts of the second stage come one after the other within the hour, so they all wait for its gate. Those of the third only when nothing else is left
+    done = [r for r in ready if r["id"] not in by_gate or not ends and stage != map_schema.STAGES[1]]
     if done:
         add("finished", [r["id"] for r in done], "Ask you whether this is done: %s" % _listed([r["title"] for r in done]),
             "%s. Then %s" % (show, _ask(slug, [r["id"] for r in done])))
     if not undecided and not parts(map_schema.NOT_STARTED):
         look()
-    # In the first stage nothing is built, so what came of a wish waits for the gate, and the gate not for it
-    loose = stage != map_schema.STAGES[0] and _loose(tickets["list"], requests["list"], experiments["list"], aside)
-    settled = not parts(*UNSETTLED) and not any(r["open"] for r in mine)
-    if at_once and stage == map_schema.STAGES[1]:  # only what they say after playing is missing, or what the first stage lacks: the gate stands beside it
-        played = {t["id"] for t in tickets["list"] if t["kind"] == "playtest" and t["stage"] in ("backlog", "ready", *BEGUN)
-                  and _built(t, tickets["list"], requests["list"], torn, aside)}
-        settled = all(r["state"] != map_schema.NOT_STARTED and played.issuperset(r["open"]) for r in mine if r["stage"] == stage)
-    if free(stage) and "producer" not in roles and not undecided and settled and len(parts(map_schema.DECIDE_LATER)) < len(mine) and not loose:
+    if free(stage) and "producer" not in roles and ends:
         add("gate", [stage], "Get everything together, so that you can say yes or no to %s" % DECIDED[stage], "The skill gate with %s %s" % (stage, slug) + (
             wishes + ". Look into that first: after this gate nothing names it any more" if wishes else ""))
     return out
@@ -902,12 +912,12 @@ def _built(ticket, tickets, requests, torn, aside):
 
 def _noes(slug, part, tickets, requests, since):
     """What the person has said no to in this part, and nothing after it: the same must not be put before them once more."""
-    of = {r["id"]: r["part"] for r in requests}
-    of.update({t["id"]: t["part"] or of.get(t["request_ref"], "") for t in tickets})
+    of = {r["id"]: [r["part"]] for r in requests}
+    of.update({t["id"]: records.parts_in(t["part"]) or of.get(t["request_ref"], []) for t in tickets})
     said = [((e.get("data") or {}).get("request") if e["type"] == "request.rejected" else e.get("ticket"), e.get("ts") or "", (e.get("data") or {}).get("reason"))
             for e in studio_view.sound_events() if e.get("project") == slug
             and (e["type"] == "request.rejected" or e["type"] == "ticket.moved" and (e.get("data") or {}).get("given_up"))]
-    return sorted({one + (' with the words "%s"' % _short(why, 200) if why and one.startswith("R-") else "") for one, ts, why in said if of.get(one) == part and ts > since})
+    return sorted({one + (' with the words "%s"' % _short(why, 200) if why and one.startswith("R-") else "") for one, ts, why in said if part in of.get(one, ()) and ts > since})
 
 
 def _nothing_to_play(ticket, tickets, aside):

@@ -47,6 +47,7 @@ import drafts  # noqa: E402
 import experiment as experiment_tool  # noqa: E402
 import experiment_schema  # noqa: E402
 import factory_common as fc  # noqa: E402
+import game_map  # noqa: E402
 import game_schema  # noqa: E402
 import godot_run  # noqa: E402
 import map_schema  # noqa: E402
@@ -663,7 +664,7 @@ def _tickets(dir_, tickets):
         out.append({"id": tid, "title": _text(meta.get("title", "")), "stage": _text(stage, 60),
                     "kind": _text(meta.get("kind", ""), 60), "request_ref": _text(meta.get("request_ref", ""), 60),
                     "experiment_ref": _text(meta.get("experiment_ref", ""), 60),
-                    "part": _text(meta.get("part", ""), 60), "in_copy": "",
+                    "part": _text(meta.get("part", "")), "in_copy": "",
                     "given_up": ticket.given_up(meta)})
     return {"problems": problems, "by_stage": by_stage, "list": out}
 
@@ -1008,8 +1009,9 @@ def _waiting(games, states, board, asked):
     question: the studio may have one about what the person said to it since. An
     experiment does not wait once the game's values changed: experiment.py would refuse the pick.
     A plan does wait then. No yes to it counts any more, but only the person can give it up.
-    `seen` of a gate stands for all that its panel shows: how it was asked, its brief and the
-    parts of its stage. The click brings it back, and dashboard/server.py compares it again.
+    `parts` of a gate are those that a yes makes done, and `yes` the sentence that says so.
+    `seen` of a gate stands for all that its panel shows: how it was asked, its brief, the
+    parts of its stage and that sentence. The click brings it back, and dashboard/server.py compares it again.
     """
     titles = dict({g["slug"]: g["title"] for g in games}, studio="The studio")
     items = []
@@ -1018,11 +1020,14 @@ def _waiting(games, states, board, asked):
         items.append({"kind": kind, "game": _text(slug, 200), "title": _text(titles.get(slug, slug), 200),
                       "id": item, "text": text, "ts": ts})
 
+    dirs = {g["slug"]: g["dir"] for g in games}
     for w in board["waiting_on_human"]:
         add("gate", w["project"], w["gate"], _text(w["summary"]), w["ts"] or "")
         state = _dict(states.get(w["project"]))
+        yes = game_map.carried(dirs[w["project"]], w["gate"]) if dirs.get(w["project"]) else []
+        items[-1].update(parts=[{"id": r["id"], "title": r["title"]} for r in yes], yes=map_schema.with_your_yes(yes))
         items[-1]["seen"] = _seen([items[-1]["text"], items[-1]["ts"], _dict(_dict(state.get("gates")).get("stages")).get(w["gate"]),
-                                   [[r["title"], r["state"]] for r in _list(_dict(state.get("map")).get("rows")) if r["stage"] == w["gate"]]])
+                                   [[r["title"], r["state"]] for r in _list(_dict(state.get("map")).get("rows")) if r["stage"] == w["gate"]], yes])
     for q in asked:
         if q["state"] == question.OPEN:
             add("question", q["project"], q["id"], q["title"], q["asked"])

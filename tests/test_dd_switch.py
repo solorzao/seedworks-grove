@@ -184,7 +184,7 @@ class SecondDecisionTests(SwitchBase):
         self.switch()
         with a_run():
             self.shown()
-            self.assertEqual(self.now(), ["finished demo controls", "play demo T-0002", "gate demo slice"])
+            self.assertEqual(self.now(), ["play demo T-0002", "gate demo slice"])
             self.ask("demo T-0002", "demo controls", "demo one-round", title="How was it to play?")
             self.assertEqual(self.now(), ["gate demo slice"])
             self.ticket("T-0003", "blocked", part="controls")
@@ -202,7 +202,7 @@ class SecondDecisionTests(SwitchBase):
         with a_run():
             self.said(self.shown())
             self.emit("ticket.moved", ticket="T-0001", data={"from": "qa", "to": "done"})
-            self.assertEqual(self.now(), ["finished demo controls", "play demo T-0002"])
+            self.assertEqual(self.now(), ["play demo T-0002"])
 
 
 class TheirsTests(SwitchBase):

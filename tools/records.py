@@ -288,6 +288,11 @@ def split_front_matter(text):
     return dict(front_matter_pairs(text)), m.group(4)
 
 
+def parts_in(label):
+    """The parts of the game map that a ticket's `part` line names, [] without one: "controls, one-round" names two (C28)."""
+    return list(dict.fromkeys(p.strip() for p in (label or "").split(",") if p.strip()))
+
+
 def set_front_matter(text, key, value):
     """Return text with `key: value` in its front matter, or None when it has none.
 
