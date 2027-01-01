@@ -84,6 +84,7 @@ templates/
                              (Assets/Game/Kit). The head of Assets/Game/SketchView.cs names them all. Nothing of it is in a game that lands
 tests/                       the tests of the studio itself: python tests/side_by_side.py runs all of them.
                              test_r_real_claude.py starts the real Claude Code, and pretended_model.py stands in the place of its model
+                             seen_program.py opens a finished program in its window, on GitHub's Windows and Mac
 tools/
   factory_common.py          what the hooks and tools share: who is asking, where the logs are
   studio_events.py           the event log: write, read, work out the state (C16)

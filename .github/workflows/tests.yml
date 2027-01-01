@@ -83,12 +83,19 @@ jobs:
         run: |
           python tools/setup_computer.py --program ${{ runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'mac' || 'linux' }}
           python tools/program.py make templates/godot-game
-      - name: The same picture as text  # a session in the cloud can read this log, but may not fetch the file from GitHub's store
-        if: ${{ !cancelled() && startsWith(matrix.part, '1/') && hashFiles('picture.png') != '' }}
-        run: python -c "import base64; print(base64.encodebytes(open('picture.png', 'rb').read()).decode())"
+      - name: The same program opened in its window, as whoever gets it does
+        if: ${{ !cancelled() && startsWith(matrix.part, '1/') && runner.os != 'Linux' }}
+        continue-on-error: true  # new, and not seen working yet
+        timeout-minutes: 4
+        run: python tests/seen_program.py seen
+      - name: The pictures as text  # a session in the cloud can read this log, but may not fetch the files from GitHub's store
+        if: ${{ !cancelled() && startsWith(matrix.part, '1/') }}
+        run: python -c "import base64, glob; [print(name, base64.encodebytes(open(name, 'rb').read()).decode(), sep='\n') for name in ['picture.png', *glob.glob('seen/*.png')]]"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && startsWith(matrix.part, '1/') }}
         with:
           name: picture-${{ runner.os }}
-          path: picture.png
+          path: |
+            picture.png
+            seen/*.png
           if-no-files-found: warn
