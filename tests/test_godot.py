@@ -475,6 +475,21 @@ class BootTestTests(TempFolder):
             self.assertEqual(e.exception.said, "tuning:  (defaults)\nERROR: x")
 
 
+HEADER_TOO = "print(%r, flush=True)\n" % HEADER
+PLAYS = """
+import json, os, sys, time
+at, of, path, only = os.environ["STUDIO_BOOT_PART"].split("\\n", 3)
+at, of, names = int(at), int(of), list("abcd")
+open(path, "w").write("\\0".join(names))
+tests = []
+for n, name in enumerate(names[at::of]):
+    %s
+    print("  PASS  " + name, flush=True)
+    tests.append({"name": name, "passed": True, "message": ""})
+json.dump({"run": sys.argv[2], "total": len(tests), "passed": len(tests), "tests": tests}, open(sys.argv[1], "w"))
+"""
+
+
 class PartsTests(TempFolder):
     """Several Godots play the boot test side by side, each a part of its list: here each is a function that does what BootTest.cs does."""
     NAMES = ["a", "b", "c", "d", "e", "f", "g"]
@@ -499,7 +514,7 @@ class PartsTests(TempFolder):
         self.assertEqual({also[name] for name in godot_run.PERSONS}, {also["HOME"]})
         self.assertTrue(Path(also["HOME"]).is_dir())
         part = self.part = also["STUDIO_BOOT_PART"]  # the others may be here at the same time
-        self.limits = timeout, quiet
+        self.limits = quiet.__self__.limit  # of _Signs.still
         self.at_work.append(1)
         self.together.append(len(self.at_work))
         time.sleep(0.01)
@@ -681,12 +696,35 @@ class PartsTests(TempFolder):
         self.assertFalse(ok)
         self.assertEqual(text.count("it stood at: "), 6)
         self.assertEqual(text.count("(it stood at: a) when it was played once more, alone: it hangs, or this computer is very busy"), 1)
-        self.assertEqual((len(self.told), self.limits[1]), (7, godot_run.BOOT_LIMIT / 2))
-        self.assertLessEqual(self.limits[0], godot_run.BOOT_MOST / 2)
+        self.assertEqual((len(self.told), self.limits), (7, godot_run.BOOT_LIMIT / 2))
         self.NAMES = ["a"]
         self.write('            Test("a", t => t.X()),\n')
         self.assertFalse(self.boot(a=dict(code=None))[0])
         self.assertEqual(len(self.told), 1, "one that was alone from the beginning")
+
+    def really(self, program, *limits):
+        """The same with programs that really run, and limits of so many seconds."""
+        def windowless(godot, made, *args, timeout, log, watch, quiet, also, stop):
+            given = dict(a[2:].split("=", 1) for a in args if "=" in a)
+            return godot_run.run([sys.executable, "-c", HEADER_TOO + program, given["results"], given["run"]], self.tmp, timeout, watch, quiet, also, stop)
+        godot_run._divisible(self.made)
+        with mock.patch.object(godot_run, "windowless", windowless), mock.patch.object(godot_run, "BOOT_LIMIT", limits[0]), \
+                mock.patch.object(godot_run, "BOOT_SLOW", limits[1]), mock.patch.object(godot_run, "_at_once", self.at_once(1)):
+            started = time.monotonic()
+            return (*godot_run.boot_test("godot", self.made, self.work), time.monotonic() - started)
+
+    def test_a_godot_that_is_slow_goes_on_as_long_as_a_test_ends_anywhere(self):
+        """The fox waited 24 minutes: five of eight Godots were ended in the middle of tests that passed."""
+        self.write("".join(f'            Test("{name}", t => t.X()),\n' for name in "abcd"))
+        ok, text, _ = self.really(PLAYS % "time.sleep(0.5 if at == 0 else 0.25 * n + 1.6 if name == 'd' else 0.5)", 2, 0)
+        self.assertEqual((ok, text), (True, "4/4"), "nothing came of the second one for two seconds, and it was not called red")
+
+    def test_what_stands_still_is_stopped_soon_after_the_others_have_ended_and_is_named(self):
+        self.write("".join(f'            Test("{name}", t => t.X()),\n' for name in "abcd"))
+        ok, text, took = self.really(PLAYS % "time.sleep(60 if name == 'b' else 0)", 1.5, 0)
+        self.assertFalse(ok)
+        self.assertRegex(text, r"^the boot test did not end by itself within \d seconds \(it stood at: b\) when it was played once more, alone")
+        self.assertLess(took, 15)
 
     def test_what_goes_wrong_at_the_second_go_is_told_and_that_there_was_a_first(self):
         second = dict(c=dict(code=-11, first=True), d=dict(why="no"))
@@ -781,7 +819,12 @@ class PartsTests(TempFolder):
 
     def test_a_busy_computer_gets_more_time_as_long_as_tests_end(self):
         self.boot()
-        self.assertEqual(self.limits, (360, 120))
+        self.assertEqual(self.limits, 120)
+        signs = godot_run._Signs()
+        signs.last -= 200
+        self.assertTrue(signs.still())
+        signs.longest = 60
+        self.assertFalse(signs.still(), "each of them has taken a minute here, so this one may take four")
 
     def test_an_error_that_each_of_them_prints_is_said_once(self):
         ok, text = self.boot(a=dict(err="ERROR: x\n"), b=dict(err="ERROR: x\n"))
@@ -951,9 +994,9 @@ class PrepareTests(TempFolder):
             return ran(None, seconds=61) if len(seen) == 1 else ran()
         with mock.patch.object(godot_run, "windowless", windowless), mock.patch.object(godot_run, "build", return_value=None):
             self.assertIsNone(godot_run.prepare("godot", self.game(), made))
-        self.assertEqual(seen, [(600, 60, False), (600, None, False)])  # and then as long as it takes: it may only have been slow
-        with mock.patch.object(godot_run, "windowless", return_value=ran(None, seconds=600)) as windowless:
-            self.assertEqual(godot_run.import_assets("godot", made), "the import did not end by itself within 600 seconds")
+        self.assertEqual(seen, [(3600, 60, False), (3600, 600, False)])  # it may only have been slow, and as long as it names files it goes on
+        with mock.patch.object(godot_run, "windowless", return_value=ran(None, seconds=3600)) as windowless:
+            self.assertEqual(godot_run.import_assets("godot", made), "the import did not end by itself within 3600 seconds")
         self.assertEqual(windowless.call_count, 1)
 
     def test_a_folder_that_no_copy_takes_along(self):
@@ -2787,8 +2830,8 @@ class GodotRunTests(TempFolder):
 
     def test_the_game_hangs(self):
         self.change("Assets/Game/SimRunner.cs", "_accumulator += delta", "while (World.Tick >= 5) { }\n            _accumulator += delta")
-        with mock.patch.object(godot_run, "BOOT_LIMIT", 12):
-            self.caught("the boot test did not end by itself within 1",  # 12 seconds, and a slow computer needs one or two more to end it
+        with mock.patch.object(godot_run, "BOOT_LIMIT", 12), mock.patch.object(godot_run, "BOOT_SLOW", 0):
+            self.caught("the boot test did not end by itself within ",
                         " when it was played once more, alone: it hangs, or this computer is very busy")
 
     def test_an_exception_on_every_frame(self):

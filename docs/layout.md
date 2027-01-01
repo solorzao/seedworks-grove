@@ -104,6 +104,7 @@ tools/
   sketch_runner/             the small C# program with which these play, without Godot
   carry.py                   carries the work to GitHub and brings it from there, tickets in work too (C12)
   checks.py                  C7, C8, C9, C25, C27 and C28 for one game
+  goes_on.py                 lets a check that an agent has started go on in the background before its shell ends the command, and shows the same one to whoever asks again
   kit.py                     what the kit of a game can do: each call in one line, so that no agent reads whole files to learn a name
   godot_run.py               every start of Godot, and the boot test in several of them side by side (C8, C24)
   godot_setup.gd             lets Godot write a new game's own files
@@ -152,6 +153,7 @@ These are made while the studio runs and are not in git:
 | `.studio/agents/<agent id>` | the role, the ticket and the game of one agent, written once, after the first thing that it did for a ticket (C12, C14) |
 | `.studio/sketch/<slug>-T-0001/` | what `tools/sketch.py try` has built of a sketch's rules, so that it builds only what has changed. It can be deleted |
 | `.studio/sessions/<session id>` | an empty file, renewed at every shell command: the hooks run in this session of Claude Code (C12) |
+| `.studio/goes-on/<a line>/<a run>/` | what a check says that an agent has started, how far it is and how it ended (`tools/goes_on.py`). It decides nothing: a yes is written down by the check itself. Gone after a day |
 | `.studio/godot/`, `.studio/godot.txt` | the Godot that `tools/setup_computer.py` has fetched, and the path of the one that every tool starts. With `--program` also Godot's own part of a finished program, for each kind of computer that one was made for |
 | `programs/` | the finished programs that `tools/program.py` has made, a `.zip` each. The name holds the version: the day, with a letter when the game has changed since the one before on that day. In the `.zip` lies `READ ME.txt`. The `.txt` beside it says whether it was started, what somebody might want to add, of which pictures and sounds nobody knows the origin, and what whoever gets it has to press |
 | `.studio/pong.png` | in the cloud, where there is no screen: the picture of the small Pong that `tools/setup_computer.py` has an agent draw |
@@ -475,6 +477,7 @@ Two kinds need no copy. For a `tuning` ticket QA runs `python tools/experiment.p
 | `STUDIO_ROOT` | tests, and the pretend studio | the studio's folder. Without it: the nearest folder above with a `studio.json`, else the studio the tool lies in |
 | `STUDIO_EVENTS` | tests, and the pretend studio | the file of the kept log. Without `STUDIO_TRACE` it takes both logs |
 | `STUDIO_TRACE` | tests, and the pretend studio | the file of the trace |
+| `STUDIO_GOES_ON` | `tools/goes_on.py` | the folder of the run that this program belongs to |
 | `CLAUDE_PROJECT_DIR` | Claude Code | the folder it was started in; `.claude/settings.json` finds the hooks with it |
 | `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` | Claude Code | tell the tools that Claude Code runs them, and whether this session has guards (C12, C19). `dashboard/server.py` forgets them at its start, and the first three above with them: a click is the person's |
 | `CLAUDE_PID` | Claude Code | its process: what waits in the background for a conversation ends when that is gone |

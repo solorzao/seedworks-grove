@@ -937,6 +937,23 @@ class CheckRunTests(unittest.TestCase):
             time.sleep(0.5)
             self.assertEqual([p for p in Path("/proc").glob("[0-9]*/cmdline") if runner._folder.encode() in _bytes(p)], [])
 
+    def test_a_test_of_the_rules_that_stands_still_is_named_and_the_others_may_take_as_long_as_they_need(self):
+        says = "import sys, time\nfor n in range(5):\n    time.sleep(%s)\n    print('  PASS  test %%d' %% n, flush=True)\nprint('ALL 5 TESTS PASSED')\n"
+        for each, limit, stood in (("0.9", 4, None), ("20 if n == 2 else 0", 4, 'the test after "test 1"'), ("20", 1, "the first test")):
+            runner = checks.Runner(self.game)
+            runner._built, runner.dotnet = (True, ""), sys.executable
+            program = Path(runner._folder or self.tmp, "bin", "SimTests", "debug", "SimTests.dll")
+            program.parent.mkdir(parents=True, exist_ok=True)
+            program.write_text(says % each, encoding="utf-8")
+            runner._folder = str(self.tmp)
+            with self.subTest(each), mock.patch.object(checks, "RULES_LIMIT", limit):
+                if stood:
+                    with self.assertRaises(subprocess.TimeoutExpired) as e:
+                        runner.simtests()
+                    self.assertEqual(e.exception.stood, stood)
+                else:
+                    self.assertIn("ALL 5 TESTS PASSED", runner.simtests().stdout)
+
     def test_system_random_in_sim_fails_c7(self):
         (self.game / "Assets" / "Sim" / "Sneaky.cs").write_text(
             "namespace Game.Sim\n{\n    public static class Sneaky\n    {\n"

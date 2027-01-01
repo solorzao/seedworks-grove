@@ -122,6 +122,7 @@ import experiment_schema  # noqa: E402
 import factory_common  # noqa: E402
 import game_schema  # noqa: E402
 import godot_names  # noqa: E402
+import goes_on  # noqa: E402
 import godot_run  # noqa: E402
 import map_schema  # noqa: E402
 import project_facts  # noqa: E402
@@ -312,7 +313,8 @@ def _interpolated(text: str, i: int) -> tuple[str, int]:
     return "".join(out), j
 
 
-RULES_LIMIT = 180  # seconds for one start of the rules' own program, which takes about two. An agent's command has ten minutes for all
+RULES_LIMIT = 180  # seconds for one start of the rules' own program, which takes about two, and of its tests for each of them
+RULES_MOST = 3600  # seconds for all of its tests, whatever they say
 _CODE_PAGE = "mbcs" if os.name == "nt" else "cp1252"  # of this computer; the compiler takes the western one where there is none
 
 
@@ -425,8 +427,8 @@ class Runner:
     def csproj(self) -> Path:
         return self.game / "SimTests" / "SimTests.csproj"
 
-    def run(self, cmd: list[str], timeout: int = 600) -> subprocess.CompletedProcess:
-        return godot_run.completed(cmd, self.game, timeout)
+    def run(self, cmd: list[str], timeout: int = 600, **how) -> subprocess.CompletedProcess:
+        return godot_run.completed(cmd, self.game, timeout, **how)
 
     def build(self) -> tuple[bool, str]:
         """Build SimTests once per invocation, warnings as errors, in a new folder."""
@@ -468,7 +470,22 @@ class Runner:
 
     def simtests(self, *args: str) -> subprocess.CompletedProcess:
         """Start what build() has made. Not with `dotnet run`: that reads the whole project again each time, for up to a second."""
-        return self.run([self.dotnet, str(Path(self._folder, "bin", "SimTests", "debug", "SimTests.dll")), *args], RULES_LIMIT)
+        cmd = [self.dotnet, str(Path(self._folder, "bin", "SimTests", "debug", "SimTests.dll")), *args]
+        if args:
+            return self.run(cmd, RULES_LIMIT)
+        # The tests say which of them has ended. As long as one does now and then, they go on
+        ended = []
+
+        def watch(line):
+            test = re.match(r"  (?:PASS|FAIL)  (.*)", line)
+            if test:
+                ended.append(test[1].strip())
+                goes_on.at(f"{len(ended)} tests of the rules have ended")
+        try:
+            return self.run(cmd, RULES_MOST, watch=watch, quiet=RULES_LIMIT)
+        except subprocess.TimeoutExpired as e:
+            e.stood = f"the test after \"{ended[-1]}\"" if ended else "the first test"
+            raise
 
 
 # --------------------------------------------------------------------------- controls
@@ -827,6 +844,7 @@ def main(argv: list[str] | None = None) -> int:
     run = uuid.uuid4().hex  # the same on every check.run event of this run, so the dashboard can tell runs apart
     rows = []
     for cid in wanted:
+        goes_on.at(f"at {cid}, {NAMES[cid]}")
         try:
             if cid == "C7":
                 status, detail = check_c7(r)
@@ -843,7 +861,8 @@ def main(argv: list[str] | None = None) -> int:
             else:  # an id in NAMES with no branch here must not run some other check under its name
                 raise ValueError(f"no check is wired for {cid}")
         except subprocess.TimeoutExpired as e:
-            status, detail = "fail", f"timed out after {e.timeout:.0f} seconds" + ": a step of the rules may never end" * ("build" not in e.cmd)
+            status, detail = "fail", f"timed out after {e.timeout:.0f} seconds" + ": a step of the rules may never end" * ("build" not in e.cmd) + (
+                f". It stood at {e.stood}" if getattr(e, "stood", "") else "")
         except Exception as e:  # a crashing check is a failing check
             status, detail = "fail", f"checker error: {type(e).__name__}: {e}"
         detail = printable(detail)  # the one place a detail passes on its way to the table and the log
@@ -860,4 +879,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(goes_on.run(main, "checks.py", lambda: goes_on.files(*filter(os.path.isdir, sys.argv[1:]), *map(
+        factory_common.TOOLS_DIR.parent.joinpath, ("tools", "catalog")))))

@@ -150,6 +150,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
+import goes_on  # noqa: E402
 import records  # noqa: E402
 
 PROJECT = "Game.csproj"  # the same in every game; project.godot names it as its assembly
@@ -157,13 +158,14 @@ SCENE = "Assets/Scenes/Boot.tscn"  # what a new game starts with
 TALK = "Assets/Talk.txt"  # what is said in the game: its rules read it (Assets/Sim/Talk.cs)
 BOOT_TEST = "res://Assets/Tests/BootTest.cs"
 EVERY_GAME = "Assets/Tests/EveryGame.cs"  # what BootTest.cs begins with: the tests that hold for every game, and what goes through them all
-BOOT_LIMIT = 120  # seconds without a new line, after which the boot test, or a part of it, is thought to hang: it names each test
-BOOT_MOST = 360  # seconds for all of it. That of a new game takes about 12, and a busy computer makes it ten times that
+BOOT_LIMIT = 120  # seconds in which no test of the boot test ends, in none of its Godots: then those that are still at work stand still
+BOOT_SLOW = 4  # or so many times as long as a test has taken until now, when that is more: on a busy computer all of them are slow
+BOOT_MOST = 3600  # seconds for all of it, whatever it says. That of a new game takes about 12. As long as its tests end, it goes on
 CRASHES = ".studio/crashes"  # where the traces of a Godot lie that crashed in the boot test
 CRASHES_KEPT = 8  # the newest
 AT_ONCE = 8  # Godots at most, each with a part of the boot test, and two for each processor: they mostly wait (docs/engine-seams.md)
-IMPORT_LIMIT = 600  # seconds for an import, which takes 5 to 30 for a small game
-STANDSTILL = 60  # seconds without a new line, after which an import is thought to hang: it names each file that it takes up
+IMPORT_LIMIT = 3600  # seconds for an import, which takes 5 to 30 for a small game. It names each file that it takes up, and so long it goes on
+STANDSTILL = 60  # seconds without a new line, after which it is thought to hang, and begins anew. Then it has ten times as long for each file
 EDITS = "Assets/Editor"  # where the scripts of `edit` lie
 EDIT_LIMIT = 60  # seconds for such a script, which takes about 1
 ERROR_LIMIT = 5  # seconds it still has after its first error: that ends the function it is in, so quit() may never come
@@ -357,14 +359,15 @@ class _Watched:
 
 def _wait(process, ends, watched, quiet, stop=None):
     """The exit code of a program that ended by itself, or None when the time `ends` came before that, or when it had said
-    nothing but the same line for `quiet` seconds, or when `stop` was set."""
+    nothing but the same line for `quiet` seconds, or `quiet` itself says that it stands still, or when `stop` was set."""
+    still = quiet if callable(quiet) else lambda: quiet is not None and time.monotonic() >= max(each.since for each in watched) + quiet
     while True:
         try:
             return process.wait(max(0, min(0.1, ends - time.monotonic())))
         except subprocess.TimeoutExpired:
             for each in watched:
                 ends = min([ends, *(time.monotonic() + seconds for seconds in each.look())])
-            if stop and stop.is_set() or time.monotonic() >= ends or quiet is not None and time.monotonic() >= max(each.since for each in watched) + quiet:
+            if stop and stop.is_set() or time.monotonic() >= ends or still():
                 return None
 
 
@@ -445,7 +448,8 @@ def run(cmd, cwd, timeout, watch=None, quiet=None, also=None, stop=None):
 
     `watch` gets each line that the program prints, as soon as it is there. When it answers with a number, the program has
     that many seconds left and no more. `quiet` is how many seconds it may go on without a new line: one that hangs can print
-    the same one again and again. `also` holds more environment variables for it. `stop` is a threading.Event
+    the same one again and again. Or it is a function that says whether it stands still. `also` holds more environment variables for it. `stop` is
+    a threading.Event
     that ends it: Ctrl+C reaches only the main thread, and not one that waits for a program beside others.
     """
     env = {**os.environ, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1", "DOTNET_CLI_UI_LANGUAGE": "en",
@@ -480,12 +484,12 @@ def run(cmd, cwd, timeout, watch=None, quiet=None, also=None, stop=None):
     return Ran(code, said[0], said[1], time.monotonic() - started)
 
 
-def completed(cmd, cwd, timeout):
+def completed(cmd, cwd, timeout, **how):
     """`run` with the answers of subprocess.run: a CompletedProcess, or TimeoutExpired. `dotnet run` starts the game's rules as
     a program of their own, and rules that never end went on using a processor after the one that was started had been ended."""
-    ran = run(cmd, cwd, timeout)
+    ran = run(cmd, cwd, timeout, **how)
     if ran.code is None:
-        raise subprocess.TimeoutExpired(cmd, timeout)
+        raise subprocess.TimeoutExpired(cmd, ran.seconds)
     return subprocess.CompletedProcess(cmd, ran.code, ran.out, ran.err)
 
 
@@ -722,7 +726,7 @@ def import_assets(godot, project_dir):
     project_dir = Path(project_dir)
     made = project_dir / ".godot"
 
-    def go(quiet=None):
+    def go(quiet=10 * STANDSTILL):
         for name in _names(project_dir, seen=True):
             if _failed(project_dir, name):  # Godot would neither try again nor say a word about it
                 (project_dir / name).unlink()
@@ -732,7 +736,7 @@ def import_assets(godot, project_dir):
         ran = go(STANDSTILL)
         if ran.code is None and ran.seconds < IMPORT_LIMIT:
             shutil.rmtree(made, ignore_errors=True)
-            ran = go()  # as long as it takes: it may only have been slow
+            ran = go(10 * STANDSTILL)  # it may only have been slow
         if ran.code == 0 and errors(ran):
             shutil.rmtree(made / "editor", ignore_errors=True)  # which files it has seen
             for name in made.glob("imported/*.md5"):  # which of them it has imported
@@ -952,12 +956,26 @@ def read_results(path, run_id):
     return not failed, failed or f"{len(tests)}/{len(tests)}"
 
 
+class _Signs:
+    """Whether the boot test still goes on: as long as a test ends now and then in one of its Godots, none of them is ended. On a computer with
+    much to do each is slow, and five of eight were called red once in the middle of tests that passed."""
+
+    def __init__(self):
+        self.last, self.longest, self.limit = time.monotonic(), 0, BOOT_LIMIT
+
+    def still(self):
+        return time.monotonic() - self.last >= max(self.limit, BOOT_SLOW * self.longest)
+
+    def one(self, took=0):
+        self.last, self.longest = time.monotonic(), max(self.longest, took)
+
+
 class _Part:
     """One Godot of the boot test, which plays the tests `at`, `at` + `of` and so on of the list, counted from 0. With `of` 0 it is
     told nothing and plays them all. Nothing that it writes to is there for another one, too, or is the person's."""
 
-    def __init__(self, made, work, at, of, watch, stop, only):
-        self.at, self.of, self.watch, self.stop, self.only = at, of, watch, stop, only
+    def __init__(self, made, work, at, of, watch, stop, only, signs):
+        self.at, self.of, self.watch, self.stop, self.only, self.signs = at, of, watch, stop, only, signs
         self.work = Path(work) / str(at + 1)  # short, as is the name of the copy: Windows takes no path of more than 260 signs
         self.work.mkdir(exist_ok=True)
         self.made, self.told, self.crashes, self.trace, self.slow, self.why = Path(made), set(), [], "", False, ""
@@ -969,6 +987,10 @@ class _Part:
         if _TESTED.match(line):
             self.done += 1
             self.red = self.red or line.startswith("  FAIL  ")
+            if line not in self.again:  # one that hangs can print the same line again and again
+                self.again.add(line)
+                self.signs.one(time.monotonic() - self.since)
+                self.since = time.monotonic()
             if self.watch and line not in self.told:  # at a second go nobody reads the same line twice
                 self.watch(line)
             self.told.add(line)
@@ -987,10 +1009,11 @@ class _Part:
         """Did its time run out, and nothing else is wrong as far as it came? A computer with much to do looks like that, too."""
         return self.ran.code is None and not (self.red or self.crashes or errors(self.ran))
 
-    def alone(self, godot, most):
+    def alone(self, godot):
         """Once more, when no other one is at work. Returns whether it came to its end."""
         (self.work / "b").mkdir(exist_ok=True)
-        self._go(godot, self.work / "b", most, BOOT_LIMIT / 2)
+        self.signs.limit = BOOT_LIMIT / 2
+        self._go(godot, self.work / "b", BOOT_MOST)
         self.slow = True
         if self.ran.code is None:
             self.why = " when it was played once more, alone: it hangs, or this computer is very busy"
@@ -1004,14 +1027,16 @@ class _Part:
             self.crashes.append((self.ran, self.where()))
         return itself
 
-    def _go(self, godot, folder, most, quiet=None):
+    def _go(self, godot, folder, most):
         (folder / "home").mkdir(exist_ok=True)
+        self.again, self.since = set(), time.monotonic()
+        self.signs.one()
         self.others, self.done, self.red, its_list = [], 0, False, folder / "list.txt"
         run_id = uuid.uuid4().hex  # an old file, or one the game wrote, does not carry it
         results, also = folder / "results.json", dict.fromkeys(PERSONS, str(folder / "home"))
         also["STUDIO_BOOT_PART"] = f"{self.at}\n{self.of}\n{its_list}\n{self.only}" if self.of else ""
         self.ran = windowless(godot, self.made, "--script", BOOT_TEST, "--", f"--results={results}", f"--run={run_id}", timeout=most,
-                              log=folder / "godot.log", watch=self.listen, quiet=quiet or BOOT_LIMIT, also=also, stop=self.stop)
+                              log=folder / "godot.log", watch=self.listen, quiet=self.signs.still, also=also, stop=self.stop)
         try:
             self.names = its_list.read_bytes().decode("utf-8").split("\0") if self.of else None
         except FileNotFoundError:
@@ -1041,7 +1066,7 @@ class _Part:
 
 def _side_by_side(godot, project_dir, work, watch, only):
     """Start the Godots of the boot test, and wait for them all. Whoever stops this program ends each of them."""
-    stop, of, alone = threading.Event(), _at_once(project_dir), threading.Lock()
+    stop, of, alone, signs, ended, count = threading.Event(), _at_once(project_dir), threading.Lock(), _Signs(), set(), len(_named(project_dir))
     if only:
         if not of:
             raise Problem("the list of this game's boot test is written in another way than in a new game, so it cannot be played in parts. Leave --only out")
@@ -1049,19 +1074,21 @@ def _side_by_side(godot, project_dir, work, watch, only):
 
     def one_at_a_time(line):
         with alone:
-            watch(line)
+            ended.add(line)
+            goes_on.at(f"{len(ended)} of the {count} tests of the boot test have ended")
+            if watch:
+                watch(line)
     with _stoppable(), concurrent.futures.ThreadPoolExecutor(max(1, of)) as pool:
         try:  # each copy is made before the first Godot starts, for that one plays in `project_dir` itself
-            parts = [_Part(project_dir, work, at, of, watch and one_at_a_time, stop, only) for at in range(max(1, of))]
+            parts = [_Part(project_dir, work, at, of, one_at_a_time, stop, only, signs) for at in range(max(1, of))]
             jobs = [pool.submit(part.play, godot) for part in parts]
             while concurrent.futures.wait(jobs, 0.2, concurrent.futures.FIRST_EXCEPTION).not_done and not any(
                     job.done() and job.exception() for job in jobs):
                 pass
             if parts[1:] and not any(job.exception() for job in jobs if job.done()):
-                ends = time.monotonic() + BOOT_MOST / 2  # for all of them: a game that hangs is red soon after
                 for part in parts:
-                    if part.out_of_time() and not (time.monotonic() < ends and part.alone(godot, ends - time.monotonic())):
-                        break
+                    if part.out_of_time() and not part.alone(godot):
+                        break  # a game that hangs is red soon after: the others are not waited for a second time
         finally:
             stop.set()
     for job in jobs:
@@ -2498,4 +2525,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(goes_on.run(main, "godot_run.py", lambda: goes_on.files(*sys.argv[2:3], factory_common.TOOLS_DIR)) if sys.argv[1:2] == ["boot"] else main())
