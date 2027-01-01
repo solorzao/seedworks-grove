@@ -1021,6 +1021,7 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .comes-to { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-radius: var(--r-md); background: var(--pale); }
 .comes-to > i { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 2px solid var(--ink); border-radius: 50%; background: var(--tone); }
 .comes-to b { display: block; font-family: var(--display); font-weight: 700; font-size: var(--t-md); line-height: 1.25; letter-spacing: -0.01em; }
+.comes-to span { display: block; margin-top: 3px; }
 .comes-to small { display: block; margin-top: 3px; font-size: var(--t-sm); color: var(--ink-soft); }
 .gauges { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 10px; }
 .gauges > li { display: grid; min-width: 0; }
@@ -2779,11 +2780,12 @@ const TOO_MUCH = { draws: (n) => many(n) + " things in one picture", triangles: 
   graphics: (n) => withUnit("memory", n) + " on the graphics card", garbage: (n) => withUnit("memory", n / 1000) + " of memory used up each second", cpu_ms: (n) => number(n, 1) + " ms of the processor for one picture",
   gpu_ms: (n) => number(n, 1) + " ms of the graphics card for one picture", rules_ms: (n) => number(n, 1) + " ms for the rules of the game", fps: (n) => number(Math.round(n)) + " pictures a second" };
 function beyondLine(c) {
-  const slow = c.beyond.some((b) => b.number === "fps"), its = c.beyond.filter((b) => b.number !== "fps" && has(TOO_MUCH, b.number)), line = c[c.from] || {}, kind = (c.kinds.find((k) => k.id === c.for) || { name: "such a computer" }).name;
-  if (slow || its.length) return el("p", "", its.length ? "It takes more than is good for " + kind + ": " + its.slice(0, 2).map((b) => TOO_MUCH[b.number](b.now) + ", where " + amountFor(b) + (b.may === 1 ? " is" : " are") + " the most").join("; ") + ". " : "",
-    "The studio finds out why and makes it lighter by itself, unless you have said that it may stay so.");
-  return line.fps < .9 * c.may.fps ? el("p", "", "Play it once more. If it is slow again, the studio finds out why and makes it faster by itself.") : null;
+  const its = c.beyond.filter((b) => b.number !== "fps" && has(TOO_MUCH, b.number));
+  return its.length ? el("p", "", "More than is good for " + (c.kinds.find((k) => k.id === c.for) || { name: "such a computer" }).name + ": " + its.slice(0, 2).map((b) => TOO_MUCH[b.number](b.now) + " (at most " + amountFor(b) + ")").join(", and ") + ".") : null;
 }
+/* Who does something about it, in the box at the top: whoever reads that it is slow asks that first. */
+const whatNow = (c) => c.beyond.length ? "The studio finds out why and mends it by itself, unless you have said that it may stay so."
+  : (c[c.from] || {}).fps < .9 * c.may.fps ? "Play it once more. If it is slow again, the studio finds out why and mends it by itself." : null;
 const amountFor = (b) => ["disk", "memory", "graphics"].includes(b.number) ? withUnit("memory", b.may) : b.number === "garbage" ? withUnit("memory", b.may / 1000) : many(b.may);
 /* What has become much heavier with the newest piece. */
 const HEAVIER = { draws: ["it draws", "times as many things as before"], triangles: ["it draws", "times as much detail as before"], graphics: ["it needs", "times the room on the graphics card"], disk: ["it needs", "times the room on the disk"] };
@@ -2893,7 +2895,7 @@ async function watchLive() {
 section("pulse", () => {
   const g = pulseGame(), p = studio.playing, its = g && p && p.project === g.slug && !p.sketch && drafts[PLAYED] !== p.since ? p.state : "";
   if (g && g.pulse.live && !onAir.timer) onAir.timer = setTimeout(watchLive, 0);
-  return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, live: g.pulse.live, its, numbers: !!studio.numbers, card: cardOfRuns(g), shot: slowShot.state, apart: !isLarge(g.slug) && studio.screen };
+  return g && { slug: g.slug, title: g.title, many: studio.games.length > 1, live: g.pulse.live, older: g.pulse.itself === false, its, numbers: !!studio.numbers, card: cardOfRuns(g), shot: slowShot.state, apart: !isLarge(g.slug) && studio.screen };
 }, (d) => {
   const c = d.card, title = d.many ? "How " + d.title + " runs" : "How it runs", foot = d.apart ? el("div", "to-play", commandButton("btn small", "pulse/play", "Play the game", "play", d.slug), numbersSwitch("pulse"), numbersSaid) : null;
   if (d.live) {
@@ -2903,11 +2905,12 @@ section("pulse", () => {
   }
   if (!c) return [el("div", "room runs-room", heading("pulse", title), el("p", "soft", "Looking up what was measured."))];
   const open = runsOpen.slug === d.slug ? runsOpen.id : "", sign = { good: "i-check", fair: "i-dots", poor: "i-warn" }[c.tone], machine = c.computer && [c.computer.name, ownCard(c) ? c.computer.card : ""].filter(Boolean).join(", ");
-  return [el("div", "room runs-room", el("header", "", heading("pulse", title), ["starting", "open"].includes(d.its) ? el("p", "", "The game opens. Its numbers come here as soon as you can play.")
-    : d.its ? button("link small", "pulse/after", () => focusOn(byId("playing-h"), true), d.its === "closed" ? "Say how it was" : "The game could not be played. See why") : null),
-    el("div", "comes-to " + c.tone, sign ? el("i", "", icon(sign, 16)) : null, el("div", "", el("b", "f", c.sentence), c.computer ? el("small", "f", whoMeasured(c)) : null, c.computer && machine ? el("small", "f", "On this computer: " + machine + ".") : null)),
+  return [el("div", "room runs-room", el("header", "", heading("pulse", title), ["starting", "open"].includes(d.its) && !d.older ? el("p", "", "The game opens. Its numbers come here as soon as you can play.")
+    : d.its && !["starting", "open"].includes(d.its) ? button("link small", "pulse/after", () => focusOn(byId("playing-h"), true), d.its === "closed" ? "Say how it was" : "The game could not be played. See why") : null),
+    el("div", "comes-to " + c.tone, sign ? el("i", "", icon(sign, 16)) : null, el("div", "", el("b", "f", c.sentence), whatNow(c) ? el("span", "f", whatNow(c)) : null, c.computer ? el("small", "f", whoMeasured(c)) : null, c.computer && machine ? el("small", "f", "On this computer: " + machine + ".") : null)),
     c.computer ? el("ul", "gauges", Object.keys(FIVE).flatMap((id, i) => [el("li", i ? i < 2 ? "half" : "" : "half first", oneOfFive(d.slug, c, id)), id === open ? moreOf(c, id) : null])) : null,
-    drawsLine(c), heavierLine(c), beyondLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, runsOnBox(d.slug, c), foot)];
+    drawsLine(c), heavierLine(c), beyondLine(c), c.worst && c.tone !== "good" && c.tone ? slowestBox(d.slug, c) : null, runsOnBox(d.slug, c),
+    d.older ? el("p", "soft small", "This game was begun before games could show their numbers while you play. Tell the studio that you want them, and it adds them.") : null, foot)];
 });
 
 // ==== what the game is made of: a shelf, and each model turning in one's hand ====

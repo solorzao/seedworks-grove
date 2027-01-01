@@ -15,6 +15,7 @@ from test_pf_page import RAN, card, second  # noqa: E402
 import test_pf_page  # noqa: E402
 import older  # noqa: E402
 import pulse  # noqa: E402
+import running  # noqa: E402
 import weight  # noqa: E402
 
 FACTORY, EVERY = "Assets/Sim/GameFactory.cs", "Assets/Tests/EveryGame.cs"
@@ -71,6 +72,17 @@ class WhatIsNoticedTests(unittest.TestCase):
             self.assertEqual([one["what"] for one in weight.heavier(lines)], found)
             self.assertEqual([one["number"] for one in pulse.grown(lines)], found, "the page says the same")
 
+    def test_a_computer_too_slow_to_see_all_of_a_heavy_game_still_says_that_it_is_too_heavy(self):
+        none = REPO / "no such game"
+        self.assertEqual(pulse.what_is_sure(none, 2400, 2600000, whole=False), {"draws": None, "triangles": 2600000})
+        self.assertEqual(pulse.what_is_sure(none, 2400, 5, whole=True), {"draws": 2400, "triangles": 5})
+
+    def test_too_much_is_said_also_where_nobody_knows_how_fast_it_is_and_slow_is_not(self):
+        for real_card in (False, True):
+            said, tone = pulse._sentence(None, {"real_card": real_card}, [{"number": "draws"}])
+            self.assertIn("It takes more than it should. Nobody can say here how fast it runs", said)
+            self.assertEqual(tone, "fair")
+
     def test_a_word_is_never_good_for_what_is_too_much(self):
         for kind in weight.KINDS:
             may = weight.limits()["for"][kind]["takes"]
@@ -90,6 +102,15 @@ class WhatThePersonPlaysTests(test_pf_page.WhatThePersonPlaysTests):
             self.assertNotIn("busy", self.play(*lines)[-1])
         self.assertIn("Too slow on this computer.", pulse.card(self.game)["sentence"])
 
+    def test_two_games_are_open_and_the_first_is_closed_so_somebody_still_plays(self):
+        first, second_window = running.plays(), running.plays()
+        first.__enter__()
+        second_window.__enter__()
+        first.__exit__(None, None, None)
+        self.assertTrue(running.somebody_plays(), "the studio would measure now, and take the computer from who plays")
+        second_window.__exit__(None, None, None)
+        self.assertFalse(running.somebody_plays())
+
 
 class TheCardTests(test_pf_page.PageTests):
     def none(self, **more):
@@ -107,7 +128,7 @@ class TheCardTests(test_pf_page.PageTests):
         its["studio"].update(draws=300, triangles=5200000)
         said = self.shown(its)
         self.assertNotIn("300 things", said, "those are few, and not what is too much")
-        self.assertRegex(said, "5[.,]2 million small faces in one picture, where 2[.,]5 million are the most.*lighter by itself")
+        self.assertRegex(said, "mends it by itself.*More than is good for an ordinary computer: 5[.,]2 million small faces in one picture .at most 2[.,]5 million")
 
     def test_who_reads_that_it_is_slow_reads_what_happens_now(self):
         its = card(tone="poor", sentence="Too slow on this computer.")
@@ -115,6 +136,17 @@ class TheCardTests(test_pf_page.PageTests):
         self.assertIn("Play it once more.", self.shown(its))
         self.assertIn("The studio finds out why", self.shown(dict(its, beyond=[{"number": "fps", "now": 20, "may": 60}])))
         self.assertNotIn("Play it once more.", self.shown(card()))
+
+    def test_a_game_that_cannot_measure_itself_promises_no_numbers_while_it_is_played(self):
+        playing = {"project": "demo", "variant": "", "sketch": False, "state": "open", "since": "2026-12-31T09:00:00.000000Z", "until": "", "said": [], "bundles": 0}
+        for itself in (True, False):
+            view = self.view(playing=playing)
+            view["games"][0]["pulse"]["itself"] = itself
+            with mock.patch.object(self, "view", return_value=view):
+                said = self.shown(card())
+            self.assertEqual("Its numbers come here" in said, itself)
+            self.assertEqual("begun before games could show their numbers" in said, not itself)
+            self.assertNotIn("could not be played", said)
 
     def test_ten_seconds_are_not_called_a_minute(self):
         its = card()

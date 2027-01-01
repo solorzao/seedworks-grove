@@ -175,7 +175,7 @@ These are made while the studio runs and are not in git:
 | `.studio/play.json`, `program.json`, `models.json` | the game's window that the dashboard opened last, and the finished program that it began to make, and the pictures of a game's models, for a server that is started after that (`dashboard/server.py`) |
 | `.studio/run.json` | the conversation that runs the studio by itself, and how it stands (`tools/running.py`) |
 | `.studio/behind.lock` | there while something is at work that the studio does by itself after a landing, such as the pictures of a story or a measuring: one after the other (`tools/running.py`) |
-| `.studio/plays.lock` | there while somebody plays a game of the studio: nothing is measured meanwhile (`tools/running.py`) |
+| `.studio/plays.lock` (and `plays-2.lock`, `plays-3.lock` for a second and a third window) | there while somebody plays a game of the studio: nothing is measured meanwhile (`tools/running.py`) |
 | `.studio/calls.json` | what the person was called for, when last, and why the last message did not reach their phone (`tools/calls.py`) |
 | `.studio/paused` | there while the person holds the studio: nothing new is begun |
 | `.studio/play-<letters>.log` | what the game printed that the dashboard opened last |

@@ -271,6 +271,9 @@ def _sentence(line, newest, too_much):
     """(what it comes to, its tone). line: the measuring that says how fast it is, or None. newest: the last one at all."""
     if not newest:
         return "Nobody has measured this game yet. The studio does it when the next piece comes into the game.", ""
+    if not line and too_much:  # that is the same on every computer
+        return "It takes more than it should. Nobody can say here how fast it runs, for this computer " + (
+            "was busy with other work when it was measured." if newest.get("real_card") is True else "has no graphics card of its own."), "fair"
     if not line:
         if newest.get("real_card") is True:
             return "This computer was busy with other work when the game was measured, so nobody can say yet how fast it runs.", ""
@@ -402,10 +405,17 @@ def _undisturbed(cmd, work, limit, listen, also):
     return None if stop.is_set() else ran
 
 
+def what_is_sure(game, draws, triangles, whole):
+    """The most there is of both, as a line of the record has it. Who has not seen the whole recording knows no most: there may be more, and the game would
+    seem to have grown the next time. But what is too much already is too much, and the heaviest games are the ones that a slow computer does not get through."""
+    may = weight.limits()["for"][weight.kind_of(game)]["takes"]
+    return {name: seen if whole or seen > may[name] else None for name, seen in (("draws", draws), ("triangles", triangles))}
+
+
 def ready(game, into, report=print):
     """The first step: everything that can be done before the clock counts. Lays the recording into `into`, and returns where most is drawn:
     {"tick", "most": the most there is of draws and of triangles at any moment, "by": who plays, "ticks"}. Every computer finds the same most. One that is too slow
-    to come to the end of the recording knows none: what it has not seen may be more, and the game would seem to have grown the next time."""
+    to come to the end of the recording knows none (what_is_sure)."""
     import godot_run
     godot = godot_run._godot()
     with godot_run._Work() as work:
@@ -444,8 +454,7 @@ def ready(game, into, report=print):
         most = [max(1, max(one[n] for one in found)) for n in (1, 2)]
         tick, draws, triangles = max(found, key=lambda one: one[1] / most[0] + one[2] / most[1])
         report("Looked through %s, %d of %d ticks, at %d moments. Most is drawn at tick %d: %d draws, %d triangles" % (by, min(found[-1][0], values.ticks), values.ticks, len(found), tick, draws, triangles))
-        most = {"draws": most[0], "triangles": most[1]} if found[-1][0] >= values.ticks else {"draws": None, "triangles": None}
-        return {"tick": tick, "most": most, "by": by, "ticks": values.ticks}
+        return {"tick": tick, "most": what_is_sure(game, *most, whole=found[-1][0] >= values.ticks), "by": by, "ticks": values.ticks}
 
 
 def _timed(game, work, its, seconds, report):
