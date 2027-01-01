@@ -341,7 +341,7 @@ public sealed partial class KeysTest : SceneTree
         protected override void Live() { }
         protected override void Paint()
         {
-            if (Dark) { Night(Colors.Navy); Lamp(new Vector2(500f, 300f), 200f, Colors.Orange); }
+            if (Dark) { Night(Colors.DarkBlue); Lamp(new Vector2(500f, 300f), 200f, Colors.Orange); }
             Art.Far(0f); Moon = Art.Stage.Origin;
             Art.Far(0.3f); Away = Art.Stage.Origin; Ground(x => 300f + 0.1f * x, Colors.White, Colors.Gray); Art.Row("hills", 0f); Art.Strew(new[] { "star", "dot" }, 7, 90f, x => 300f);
             Weather.Snow(); Weather.Rain(); Weather.Leaves(); Weather.Sparks(); Weather.Fireflies(); Weather.Mist(400f); Near = Art.Stage.Origin;

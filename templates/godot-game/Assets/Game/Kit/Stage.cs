@@ -119,7 +119,7 @@ namespace Game.Runtime
             if (strong <= 0f) return;
             Transform2D stage = Art.Stage;
             if (_dark) _light.Add(stage * at, far * stage.Scale.X, color * strong);
-            Art.Glow(at, far * 0.55f, new Color(color, 0.22f * strong));
+            Art.Glow(at, far * 0.55f, new Color(color, (_dark ? 0.22f : 0.08f) * strong)); // by day hardly anything of it is seen
         }
 
         /// <summary>In Paint: the ground below a line, as wide as the window and down to its foot. above: its colour at the line, below: 160 units further
