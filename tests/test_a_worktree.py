@@ -374,6 +374,11 @@ class CreateTests(Repos):
         write(self.game, {"docs/draft.svg": "<svg/>"})
         self.no("create", "T-0002", says="games/pong/docs/draft.svg")
 
+    def test_a_click_in_the_story_holds_up_no_ticket(self):
+        """The person may change it at any time (tools/story.py), and what it means for the tickets is work of its own."""
+        write(self.game, {"docs/story.txt": "A tale\n"})
+        self.yes("create", "T-0001")
+
     def test_that_a_ticket_was_given_up_does_not_count_either(self):
         """The same move writes it into the main folder, and it is no other ticket for that."""
         self.move("T-0002", "blocked", give_up=True)
@@ -1616,6 +1621,15 @@ class LandTests(Repos):
         self.assertEqual(sorted(landed["data"]["checks"]), ["C25", "C27", "C28", "C7", "C8", "C9"])
         self.assertIn("has landed already", self.yes("land", "T-0001"))
         self.assertEqual(len(self.seen()), 2, "one run for the yes, one for the landing")
+
+    def test_a_click_in_the_story_stays_while_a_ticket_lands(self):
+        write(self.game, {"docs/story.txt": "A tale\n"})
+        self.git("add", "games/pong/docs/story.txt")
+        self.git("commit", "-q", "-m", "The story")
+        self.built("T-0001")
+        write(self.game, {"docs/story.txt": "Another tale\n"})
+        self.yes("land", "T-0001")
+        self.assertEqual((self.game / "docs" / "story.txt").read_text(encoding="utf-8"), "Another tale\n")
 
     def test_a_game_with_a_repository_of_its_own(self):
         copy = self.built("T-0001", game=self.own)
