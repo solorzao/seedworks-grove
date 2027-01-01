@@ -25,6 +25,7 @@ Python stdlib only.
 """
 import argparse
 import collections
+import functools
 import hashlib
 import os
 import re
@@ -86,6 +87,11 @@ def _id(data):
 
 def _versions(root):
     """{name of a file: the ids of all that templates/ ever had under that name, the newest first}"""
+    return _versions_at(root, _git(root, "rev-parse", "HEAD"))
+
+
+@functools.lru_cache(maxsize=2)  # the dashboard asks every few seconds, and to read all that git knows takes one
+def _versions_at(root, head):
     found = collections.defaultdict(dict)
     for line in _git(root, "log", "-m", "--format=", "--raw", "--no-abbrev", "--no-renames", "--", "templates").decode("utf-8", "replace").splitlines():
         told, _, path = line.partition("\t")
@@ -431,7 +437,7 @@ def comes_with(game, fields):
         req = request_schema.load_all(game)[0].get(rid)
         if is_offer(req):
             return req.get("status") == "approved"
-    return is_pong(game) and is_first(game, fields) and any(
+    return is_first(game, fields) and is_pong(game) and any(  # the second reads all that git knows, which takes seconds: the page asks this again and again
         path.suffix != ".uid" and not ((game / name).is_file() and _text(game / name) == _text(path)) for name, path in _places(fc.studio_root(), game, True))
 
 
