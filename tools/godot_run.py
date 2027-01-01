@@ -158,6 +158,8 @@ TAPE = Path(__file__).resolve().parent / "godot_tape.cs"
 SHELF = ".studio/prepared"  # where a game keeps what was made of it for the last run, for the next one
 SLOTS = ("import", "game", "taped", "rules", "reader")  # what lies there, each once: checks.py keeps the last two
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "godot-game"
+# The folders that the template hides from Godot with a .gdignore: no model and no picture lies there, and of Assets/Art no import takes the drawings
+NO_ASSETS, ART = ("bugs/", "docs/", "experiments/", "requests/", "SimTests/", "tests/", "tickets/"), "Assets/Art/"
 # What no build takes in, as long as the project file is the template's
 NOT_BUILT = (".md", ".json", ".uid", ".import", ".tscn", ".tres", ".png", ".jpg", ".jpeg", ".webp", ".wav", ".ogg", ".mp3", ".ttf", ".otf")
 # Where a recorded game comes into the copy of a game that `picture` makes, all in the one line: so .NET names the right lines of the file
@@ -700,10 +702,12 @@ def is_the_templates(game, name):
 
 
 def _imported_from(godot, made):
-    """All that an import goes by. Of a script that is its name alone: the import runs without the C# project, and reads none."""
-    names = _names(made, seen=True)
-    return sum_of(_program(godot), _prints(Path(__file__).parent, [Path(__file__).name]), [name for name in names if name.endswith(".cs")],
-                  _prints(made, [name for name in names if not name.endswith(".cs")]))
+    """All that an import goes by. Of a script that is its name alone: the import runs without the C# project, and reads none. What a
+    .gdignore hides counts too, but for the template's own folders: a 3D model can name a file there, and Godot takes it in."""
+    seen = _names(made, seen=True)
+    hidden = [name for name in set(_names(made)) - set(seen) if not name.startswith(NO_ASSETS) and not (name.startswith(ART) and name.endswith(".svg"))]
+    return sum_of(_program(godot), _prints(Path(__file__).parent, [Path(__file__).name]), [name for name in seen if name.endswith(".cs")],
+                  _prints(made, sorted(name for name in [*seen, *hidden] if not name.endswith(".cs"))))
 
 
 def _built_from(made):

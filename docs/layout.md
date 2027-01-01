@@ -210,7 +210,7 @@ missing one, which is made again with `new` and needs the person's yes again.
 ## The checks
 
 ```
-python tools/checks.py <game> [--controls C7,C8,C9,C25,C27,C28] [--godot] [--allow-skips]
+python tools/checks.py <game> [--controls C7,C8,C9,C25,C27,C28] [--godot] [--from-nothing] [--allow-skips]
 ```
 
 Without `--controls` all of them run: C7 static gate, C8 boot smoke, C9 determinism, C25 request
