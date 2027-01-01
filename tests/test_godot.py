@@ -2040,7 +2040,7 @@ class PictureTests(TempFolder):
         self.engine.write_text("", encoding="utf-8")
         self.prepare = lambda godot, game, to, keep, tape: to.mkdir()
 
-    def picture(self, file=None, says=(), ended=ran(), takes=True, **more):
+    def picture(self, file=None, says=(), ended=ran(), takes=True, saved=False, **more):
         ends = list(ended) if isinstance(ended, list) else [ended]
         self.tries = []
 
@@ -2059,6 +2059,8 @@ class PictureTests(TempFolder):
                     first = given["ticks"].split(",")[0]
                     Path(given["fullest"]).write_bytes(b"picture at " + first.encode())
                     ends[0].out += f"@ fullest {first}\n"
+            for name in ("picture", "fullest") if saved else ():  # and then it ended, at the film
+                Path(given[name]).write_bytes(b"picture at 9")
             return ends.pop(0)
         self.said = []
         with mock.patch.object(godot_run, "binary", return_value=self.engine), mock.patch.object(godot_run, "prepare", self.prepare), \
@@ -2286,6 +2288,19 @@ class PictureTests(TempFolder):
                 self.assertEqual(len([line for line in self.said if line.startswith(kept)]), 1)
                 self.assertIn(f"Saved: {(self.game / godot_run.LOOKS).resolve()}", self.said[1])
                 self.assertFalse([word for word in map(str, self.cmd) if word.startswith("--film")], "nobody waits for a film that is not kept")
+
+    def test_the_pictures_are_there_when_the_computer_has_no_room_left_for_the_film(self):
+        """Saving the film takes more than half a gigabyte for a few seconds. So it is the last thing, and a second try would only need as much again."""
+        film, look = self.game / godot_run.FILM, self.game / godot_run.LOOK
+        crashed = ran(code=132, out=HEADER + "Using Device #0: Unknown - llvmpipe (LLVM 20.1.2)\n@ fullest 200\n@ film 34\n")
+
+        with mock.patch.object(self, "file", None):
+            said = self.picture(says=["tape: seed 7, 200 ticks"], tape=self.tape(), ended=[crashed], saved=True)
+        self.assertEqual((len(self.tries), look.is_file(), film.exists()), (1, True, False))
+        self.assertIn("while the film was saved, and the pictures are there", said)
+        script = godot_run.PICTURE.read_text(encoding="utf-8")
+        last = script[script.index("func _save() -> Error:"):script.index("func _save_pictures()")]
+        self.assertLess(last.index("_save_pictures()"), last.index("_save_film()"))
 
     def test_a_film_says_itself_what_lies_in_it_and_stays_a_picture_that_others_can_read(self):
         """What is of the studio lies behind the picture, where a WebP has room for it: VP8X first, then the picture as Godot wrote it."""

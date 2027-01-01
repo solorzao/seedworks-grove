@@ -255,6 +255,7 @@ func _save_film() -> Error:
 	var sheet := Image.create_empty(_film_across * cell.x, ceili(float(_shot.size()) / _film_across) * cell.y, false, Image.FORMAT_RGB8)
 	for n in _shot.size():
 		sheet.blit_rect(_shot[n], Rect2i(Vector2i.ZERO, cell), Vector2i(n % _film_across, n / _film_across) * cell)
+		_shot[n] = null
 	return sheet.save_webp(_film, true, GOOD)
 
 
@@ -264,12 +265,18 @@ func _save_both(picture: Image, file: String) -> Error:
 	return picture.save_png(file)
 
 
+# The film last: for a few seconds Godot asks for more than half a gigabyte, and when the computer has none left, the pictures are there.
 func _save() -> Error:
-	if not _shot.is_empty():
-		print("@ film ", _shot.size())
-		var error := _save_film()
-		if error != OK:
-			return error
+	var error := _save_pictures()
+	if _shot.is_empty():
+		return error
+	_taken.clear()
+	print("@ film ", _shot.size())
+	var last := _save_film()
+	return error if error != OK else last
+
+
+func _save_pictures() -> Error:
 	if _fullest != "":
 		var error := _save_fullest()
 		if error != OK:
