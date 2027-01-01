@@ -137,7 +137,8 @@ was written and tested for C# 9.
   of the processor from nothing and 15.0 with its `obj` there, after one line of code: it compiles all of the game either way. Godot took
   5.6 from nothing and 5.2 with its `.godot` there. That is too little for the questions that a renamed or deleted file brings.
   Before the first test is played, a check of that game took 32 seconds of the processor from nothing, 1 when nothing had changed, 16
-  after a line of its view, 18 after one of its rules and 6 after one picture. What is kept is 7.3 MB, nearly all of it Godot's own library.
+  after a line of its view, 18 after one of its rules and 6 after one picture. What is kept is 7.3 MB, nearly all of it Godot's own
+  library, and 15 MB once `picture` has made its own build, which can play a recorded game.
 - Godot names the folder for a player's data after the game's title, so every run of a game leaves such a
   folder on that computer. On Linux a title of more than 255 bytes cannot be started.
 - Without a graphics card, as in the cloud, Mesa draws with the processor (`llvmpipe`) and keeps the machine code that it
