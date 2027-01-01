@@ -26,6 +26,7 @@ namespace Game.Tests
         public float Low, High; // where nine tenths of what is heard lie
         public float First, Last; // the pitch at its beginning and at its end; 0 when it has none
         public float Shrill; // how much of it lies above 4500 Hz, 0 to 1
+        public float Clicks = -1f; // the second at which it jumps, as it does nowhere around; -1: it does not
         public readonly List<float[]> Frames = new List<float[]>(); // how strong each pitch is, moment by moment
         /// <summary>What is wrong for certain. A test fails at it.</summary>
         public readonly List<string> Faults = new List<string>();
@@ -69,8 +70,25 @@ namespace Game.Tests
                 if (Wave.Skip(Wave.Length - 20).Max(Math.Abs) > 0.05f) Faults.Add("it ends with a click: it is cut off while it is still loud");
             }
             else if (Math.Abs(Wave[0] - Wave[^1]) > Math.Max(step * 1.01f, 0.02f)) Faults.Add("the loop has a seam: from its end to its beginning it jumps by " + Said(Math.Abs(Wave[0] - Wave[^1])) + ", a click each time");
+            Clicks = Jump();
             Measure();
             return this;
+        }
+
+        /// <summary>Where the wave bends far more sharply than in the 30 thousandths of a second on both sides: a noise or a hard tone does that all the time.</summary>
+        private float Jump()
+        {
+            const int Around = Waves.Rate * 3 / 100;
+            float[] bends = new float[Wave.Length];
+            for (int i = 2; i < Wave.Length; i++) bends[i] = Math.Abs(Wave[i] - 2f * Wave[i - 1] + Wave[i - 2]);
+            for (int i = 2; i < Wave.Length; i++)
+            {
+                if (bends[i] < 0.12f) continue;
+                float beside = 0f;
+                for (int k = Math.Max(2, i - Around); k < Math.Min(Wave.Length, i + Around); k++) if (Math.Abs(k - i) > 3) beside = Math.Max(beside, bends[k]);
+                if (bends[i] > 4f * beside) return i / (float)Waves.Rate;
+            }
+            return -1f;
         }
 
         private void Measure()
@@ -149,6 +167,7 @@ namespace Game.Tests
             float middle = others.Length == 0 ? Loud : others[others.Length / 2];
             if (!(Sound is Tune) && Loud > middle + 8f) yield return "it is much louder than most others. So play it with a smaller `loud`";
             if (Loud < middle - 20f) yield return "it is so much softer than the others that hardly anybody will hear it";
+            if (Clicks >= 0f) yield return "it clicks " + Said(Clicks) + " s after its beginning: it jumps there, as it does nowhere around";
             if (Shrill > 0.35f && Seconds > 0.1f) yield return "it is shrill: " + (int)(Shrill * 100f) + " % of it lies above 4500 Hz";
             if (High < 90f) yield return "it is so low that the speakers of a laptop do not play it";
             if (!Loops && Seconds > 4f) yield return "it lasts " + Said(Seconds) + " seconds. Is it meant for Sounds.Loop? Then make it with Waves.Loop";

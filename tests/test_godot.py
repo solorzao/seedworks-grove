@@ -2607,12 +2607,13 @@ class GodotRunTests(TempFolder):
     def test_a_sound_that_somebody_would_hear_as_a_fault(self):
         """The command says it, and so does the game's own test. What is listed is what the code makes, under the names that it has there."""
         self.change("Assets/Game/PongView.cs", "Waves.Knock(210f, 0.12f)", "Waves.Hum(300f)[30..9000]")
+        self.change("Assets/Game/PongView.cs", "Waves.Chime(659f)", "Waves.Once(0.5f, t => Mathf.Sin(t * 2000f) * (t > 0.2f && t < 0.3f ? 0f : 1f))")
         said = []
         godot_run.sounds(self.game, self.tmp / "waves", report=said.append)
         whole = "\n".join(said)
-        for words in ("Paddle: 0.16 s, ", ", at 330 Hz\n", "  WRONG Wall: it begins with a click", "  WRONG Wall: it ends with a click", "a loop, a tune: Calm, "):
+        for words in ("Paddle: 0.16 s, ", ", at 330 Hz\n", "  WRONG Wall: it begins with a click", "  WRONG Wall: it ends with a click", "  WRONG Point: it clicks 0.2", "a loop, a tune: Calm, "):
             self.assertIn(words, whole)
-        self.assertEqual(whole.count("WRONG"), 2, whole)
+        self.assertEqual(whole.count("WRONG"), 3, whole)
         self.assertEqual((self.game / godot_run.HEARD).read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual(sorted(path.name for path in (self.tmp / "waves").iterdir()), ["Paddle.wav", "Point.wav", "Song.wav", "Wall.wav"])
         self.caught("no sound has a fault that somebody would hear (Wall: it begins with a click")
