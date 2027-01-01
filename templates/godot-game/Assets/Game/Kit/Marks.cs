@@ -187,12 +187,13 @@ namespace Game.Runtime
             const float Size = 16f, High = 25f;
             foreach ((string name, Called one) in _names)
             {
-                if (one.Tick != Tick || one.Shown <= 0f) continue;
+                if (one.Tick != Tick || one.Shown <= 0f && !(one.Near && one.Full)) continue; // one without room goes on looking for it
                 float wide = Wide(name, Size) + 22f;
                 Vector2 at = new Vector2(Mathf.Clamp(one.Head.X, Edge + wide * 0.5f, Stage.W - Edge - wide * 0.5f), Mathf.Max(one.Head.Y - 5f, Edge + High));
                 Rect2 box = new Rect2(at.X - wide * 0.5f, at.Y - High, wide, High);
                 box.Position += Aside(one.Id, box, 3);
                 one.Full = _lies[one.Id].Crowded;
+                if (one.Shown <= 0f) continue;
                 float show = Ease.Out(one.Shown);
                 Rounded(box, High * 0.5f, show);
                 Say(name, box.GetCenter().X, box.End.Y - 7.5f, Size, new Color(one.Speaks ? Seen(Gold, Board, 5.5f) : Ink, show), 0.5f, false);
@@ -262,7 +263,7 @@ namespace Game.Runtime
             foreach (Rect2 what in _clear) _ways.Add((what, Gap));
             int counts = _ways.Count;
             foreach (Lies other in _lies.Values)
-                if (other != one && other.Tick >= Tick - 8 && (other.Rank < one.Rank || other.Rank == one.Rank && other.Since < one.Since))
+                if (other != one && other.Tick >= Tick - 8 && !(other.Rank == 3 && other.Crowded) && (other.Rank < one.Rank || other.Rank == one.Rank && other.Since < one.Since))
                     _ways.Add((new Rect2(other.Wanted.Position + other.To, other.Wanted.Size), name ? 3f : 6f));
             if (one.Rank > 0)
             {

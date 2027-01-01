@@ -582,7 +582,7 @@ public sealed partial class KeysTest : SceneTree
             evening.Free();
             Cards cards = new Cards(); Root.AddChild(cards); await Frames(3);
             foreach ((string what, bool so) in cards.Seen) Look(what, so);
-            Look("all of the cards were looked at", cards.Seen.Count == 14);
+            Look("all of the cards were looked at", cards.Seen.Count == 15);
             cards.Free();
             List<string> once = await Moments(true), twice = await Moments(false);
             Look("two games of the same keys show the same picture in each tick", once.Count > 600 && once.SequenceEqual(twice));
@@ -659,6 +659,17 @@ public sealed partial class KeysTest : SceneTree
                 }
             }
             Seen.Add(("names over heads make room for each other (" + over + ") and for faces (" + faced + "), and none jumps (" + jumped + ")", over < Long / 6 && faced < Long / 6 && jumped < 18f)); // of 15 pairs in each tick: only while two pass each other
+            Anew();
+            List<float> shown = new List<float>();
+            for (; _words.Tick < 240; _words.Tick++) // the panel at the end lies over somebody from tick 60 to 120
+            {
+                _words.Begin(); _words.Name("Hanne", new Vector2(480f, 260f)); _words.Names();
+                if (_words.Tick >= 60 && _words.Tick < 120) _words.End("The lamp burns", "12", "", "", "", 60);
+                System.Collections.IDictionary all = (System.Collections.IDictionary)typeof(Words).GetField("_names", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_words);
+                shown.Add((float)all["Hanne"].GetType().GetField("Shown").GetValue(all["Hanne"]));
+            }
+            Seen.Add(("a name that had no room goes, and comes back when there is room again", shown[50] == 1f && shown[115] == 0f && shown[200] == 1f));
+            Anew();
             bool stands = true;
             for (int i = 0; i < 400; i++) // whatever a game wears
             {
