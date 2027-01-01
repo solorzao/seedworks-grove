@@ -1412,7 +1412,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
     def test_every_section_has_its_place_and_is_drawn(self):
         drawn = re.findall(r'^section\("(\w+)"', self.page, re.M)
         self.assertEqual(sorted(drawn), sorted(["hello", "playing", "plans", "ahead", "tell", "games", "title", "next", "waiting", "news", "stages", "map", "work",
-                                                "requests", "experiments", "health", "activity", "newer", "show"]))
+                                                "requests", "experiments", "health", "activity", "newer", "show", "tried"]))
         for place in drawn:
             self.assertEqual(len(re.findall(r'<(?:section|div|nav)[^>]* id="%s"' % place, self.page)), 1, place)
         tabs = re.findall(r'(\w+): "\w+"', self.page.split("\nconst TABS = {")[1].split("}")[0])

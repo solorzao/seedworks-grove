@@ -1985,20 +1985,8 @@ section("playing", () => {
     playSaid];
 });
 
-/* The numbers that the person has found with the sliders in the game's window (experiment.py tried). The window only writes them down: this click decides. */
-const triedSaid = el("div", "answer");
+/* The numbers that the person has found with the sliders in the window of their game or sketch. In a sketch nobody has to decide about them. */
 const foundIn = (list) => el("ul", "found", list.map((n) => el("li", "", own(n.words), ": ", el("strong", "num", String(n.now)), el("span", "soft num", ", it was " + n.was))));
-section("tried", () => {
-  const g = studio.games.find((one) => one.tried && one.tried.numbers.length && !(studio.playing && studio.playing.project === one.slug && !studio.playing.sketch && ["starting", "open"].includes(studio.playing.state)));
-  return g ? { slug: g.slug, title: g.title, ...g.tried } : null;
-}, ({ slug, title, numbers, seen }) => {
-  if (triedSaid.of !== slug + seen) { triedSaid.replaceChildren(); triedSaid.of = slug + seen; }
-  const say = (key, decision, cls, label, done) => writer(cls, "tried/" + key, label, () => send("/api/experiment", { project: slug, decision, seen }, { where: () => byId("tried"), lost: "Look whether this still stands here.",
-    done: () => { byId("live").textContent = done; focusOn(byId("tell-h")); } }));
-  return [heading("tried", "You have found other numbers for your game"), el("p", "", "You tried them while you played ", own(short(title)), "."), foundIn(numbers), el("p", "", "Shall the game keep them? The studio tests the game with them first, then they are in it."),
-    el("div", "acts", say("keep", "keep", "btn small first", "Yes, keep them", "It is written down."), say("leave", "leave", "link small", "No, leave it as it was", "The game stays as it was.")), triedSaid];
-});
-/* In a sketch nobody has to decide about them. */
 const foundInSketch = (g) => { const s = playable(g), some = s && s.numbers || []; return some.length ? [el("p", "", "You have found other numbers in your sketch. The real game begins with them:"), foundIn(some)] : null; };
 
 /* A finished program of the chosen game, for somebody who has neither Godot nor this studio (tools/program.py). */
@@ -3748,6 +3736,18 @@ function ending(list) {
   if (just || away() || unknown() || !studio.games.length) return null;
   return list.some((s) => !s.quiet) ? ["Then you are done.", "Nothing else waits for your yes or no."] : past.length ? ["You are done.", "Nothing else waits for your yes or no.", comingWords()] : standing().rest ? ["Nothing to decide.", nextStep() ? "Take a break, or go on below." : "Take a break."] : null;
 }
+/* The numbers that the person has found with the sliders in the game's window (experiment.py tried). The window only writes them down: this click decides. */
+const triedSaid = el("div", "answer");
+section("tried", () => {
+  const g = studio.games.find((one) => one.tried && one.tried.numbers.length && !(studio.playing && studio.playing.project === one.slug && !studio.playing.sketch && ["starting", "open"].includes(studio.playing.state)));
+  return g ? { slug: g.slug, title: g.title, ...g.tried } : null;
+}, ({ slug, title, numbers, seen }) => {
+  if (triedSaid.of !== slug + seen) { triedSaid.replaceChildren(); triedSaid.of = slug + seen; }
+  const say = (key, decision, cls, label, done) => writer(cls, "tried/" + key, label, () => send("/api/experiment", { project: slug, decision, seen }, { where: () => byId("tried"), lost: "Look whether this still stands here.",
+    done: () => { byId("live").textContent = done; focusOn(byId("tell-h")); } }));
+  return [heading("tried", "You have found other numbers for your game"), el("p", "", "You tried them while you played ", own(short(title)), "."), foundIn(numbers), el("p", "", "Shall the game keep them? The studio tests the game with them first, then they are in it."),
+    el("div", "acts", say("keep", "keep", "btn small first", "Yes, keep them", "It is written down."), say("leave", "leave", "link small", "No, leave it as it was", "The game stays as it was.")), triedSaid];
+});
 section("waiting", () => {
   const list = stops(), b = gone(), stays = away(), unsaved = onPath().length || just || stays || byItself() ? 0 : studio.studio.unsaved, out = unsaved && studio.studio.taken_out, end = ending(list);
   return list.length || just || stays || past.length || unsaved || end ? { list, open, stays, gone: b && [b, headOf(b), unsent(drawnLine(open), b)], just: just && [just.title, sizeOf(gameOf(just.stop.slug))], all: opened.has("waiting"), past: past.map(settledLine), told: opened.has("past"), playing: studio.playing, run: byItself(), unsaved, out, end } : null;
