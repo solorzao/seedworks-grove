@@ -5,9 +5,10 @@
 //       .Has("Hanne", "6 in the bakery", "12 the fountain: sits", "15 the steps: looks at the sea", "21 home")
 //       .Has("Jory", "9 behind the stall: serves", "18 in the tavern", "23 home")
 //       .Knows("Hanne got the letter", "you rang the bell")    // all that can happen and is talked of later. The game refuses what does not stand here
+//       .Rooms(Isle.Bakery, Isle.Attic)                        // houses that one goes into (Chamber.cs): who is in there is met there. "6 in the bakery, at the oven: bakes" (Rooms.cs)
 //       .Late("Greta", 360)                                    // her clock is so many minutes behind the town's: what stands at 6 she does at noon. .Early("Nils", 60)
 //       .Then("Nils", "his clock is right", "6 the quay: fishes", "20 home");   // another day for him from when that is so, or anything else that Knows has
-// "the fountain" is before it, "behind the stall" behind it, "in the bakery" goes in at the door and is seen no more, "home" is in the house with their name.
+// "the fountain" is before it, "behind the stall" behind it, "in the bakery" goes in at the door, and is seen no more when that house has no room, "home" is in the house with their name.
 // A town on the land (Streets.cs) is known with its houses and squares: new Lives(Isle.Island), and "12 the market" is around its fountain.
 // An hour of their day is half a minute of ours, and in that somebody walks 45 metres: with places further apart than 100 metres they are always on the way.
 // What they do is any word; Kit/Lives.cs shows sits, sweeps, fishes, serves, reads, talks, works, and "looks at the sea" as standing there.
@@ -15,7 +16,7 @@
 //   class MyGame : ISimulation, ILives                       so that the tests of every game look after their day, too
 //   Lives.Start(8);                                          in Start: it is eight, and everybody is where they belong
 //   bool busy = Lives.Step(X, Z, again, Talk);               in Step, in each tick, before  if (Talk.Step(act)) return;
-//                                                            They go their ways, greet, and who is asked answers. True: the key was for somebody
+//                                                            They go their ways, greet, and who is asked answers. True: the key was for somebody. With rooms: Lives.Step(In, X, Z, again, Talk)
 //   Lives.Happened("Hanne got the letter");                  from now on it is so. Lives.Did("...") asks
 //   Lives.Sleep(7);                                          goes on at seven, and everybody is where they are at seven
 //   Lives.Sets("Greta");                                     her clock is right from now on, and she goes and does what belongs to this hour. Lives.Sets("Greta", 30): half an hour late
@@ -40,19 +41,21 @@ namespace Game.Sim
     /// <summary>A game with people who have a day, beside an ISimulation.</summary>
     public interface ILives { Lives Lives { get; } }
 
-    public sealed class Lives
+    public sealed partial class Lives
     {
         private const int Whole = 24 * 60, Greeting = 80;
         private enum By { Front, Behind, In }
 
-        private sealed class Time { public int From; public string Place, Does = ""; public By Side; }
+        /// <summary>An hour of a day. Thing, Word and Inside: at, behind or on which thing of the room (Rooms.cs).</summary>
+        private sealed class Time { public int From; public string Place, Does = "", Thing, Word; public By Side, Inside; }
         /// <summary>Somebody. Days: that of the page, and each other one from when something has happened; Day: the one that holds. Now: where they are or go to. Called: all are
-        /// called there. First: so many minutes late at the beginning. Pace: as fast as they are by nature.</summary>
-        private sealed class Life { public Person Who; public readonly List<(string What, List<Time> Hours)> Days = new List<(string, List<Time>)>(); public List<Time> Day; public Time Now, Called; public int First, Pace; }
+        /// called there. First: so many minutes late at the beginning. Pace: as fast as they are by nature. Way: in a room, where that leads to which they go, or null: to their place. Leaves:
+        /// they are on their way out of the house.</summary>
+        private sealed class Life { public Person Who; public readonly List<(string What, List<Time> Hours)> Days = new List<(string, List<Time>)>(); public List<Time> Day; public Time Now, Called; public int First, Pace; public string Way; public bool Leaves; }
         private sealed class Named { public int X, Z, Thick; public int? Turn; public Spot? Built; }
 
         /// <summary>A heading of Talk.txt that is meant for one of them.</summary>
-        private sealed class Word { public string Name, Who; public int Weight; public bool Again, First; public string At; public readonly List<Func<bool>> When = new List<Func<bool>>(); public readonly List<string> After = new List<string>(), Before = new List<string>(); public readonly List<(int From, int To)> Times = new List<(int, int)>(); }
+        private sealed class Word { public string Name, Who; public int Weight; public bool Again, First, In; public string At; public readonly List<Func<bool>> When = new List<Func<bool>>(); public readonly List<string> After = new List<string>(), Before = new List<string>(); public readonly List<(int From, int To)> Times = new List<(int, int)>(); }
 
         /// <summary>So many ticks are a minute of their day: with 30 an hour is half a minute of ours, and a day twelve.</summary>
         public int Pace = 30;
@@ -141,6 +144,15 @@ namespace Game.Sim
         private static Time There(string name, string place)
         {
             place = place.Trim();
+            int comma = place.IndexOf(", ", StringComparison.Ordinal);
+            if (comma > 0 && (place.StartsWith("in ", StringComparison.Ordinal) || place.StartsWith("home", StringComparison.Ordinal))) // at one of the things in there
+                foreach ((string word, By side) in new[] { ("at ", By.Front), ("before ", By.Front), ("on ", By.Front), ("by ", By.Front), ("behind ", By.Behind) })
+                    if (place.Substring(comma + 2).StartsWith(word, StringComparison.Ordinal))
+                    {
+                        Time house = There(name, place.Substring(0, comma));
+                        (house.Thing, house.Word, house.Inside) = (place.Substring(comma + 2 + word.Length).Trim(), word.Trim(), side);
+                        return house;
+                    }
             if (place == "home") return new Time { Place = name, Side = By.In };
             foreach ((string word, By side) in new[] { ("in ", By.In), ("behind ", By.Behind), ("before ", By.Front) })
                 if (place.StartsWith(word, StringComparison.Ordinal)) return new Time { Place = place.Substring(word.Length), Side = side };
@@ -207,6 +219,7 @@ namespace Game.Sim
                 life.Days[i] = (Whose(life.Who.Name, life.Days[i].What), life.Days[i].Hours);
                 if (!_known.Contains(life.Days[i].What)) throw new ArgumentException(life.Who.Name + " has another day from when \"" + life.Days[i].What + "\", and nothing ever says so. " + (life.Days[i].What.EndsWith(Right, StringComparison.Ordinal) ? "Say how wrong the clock is: .Late(...)" : "Add it to .Knows(...)" + (_known.Count == 0 ? "" : ", which has: " + string.Join("; ", _known))));
             }
+            Above();
             foreach (Life life in _lives) foreach ((string _, List<Time> day) in life.Days) foreach (Time hour in day)
             {
                 if (_places.ContainsKey(hour.Place)) continue;
@@ -246,7 +259,7 @@ namespace Game.Sim
         private void Settle()
         {
             _called = 0;
-            foreach (Person one in _all) one.At = null;
+            foreach (Life life in _lives) { life.Who.At = null; Enters(life, null); }
             foreach (Life life in _lives)
             {
                 Person one = life.Who;
@@ -256,6 +269,7 @@ namespace Game.Sim
                 Time hour = life.Now = life.Day[entry];
                 Ways.Puts(one, Seat(one, hour));
                 (one.Entry, one.Takes, one.Does, one.Place, one.Pace) = (entry, -1, hour.Does, hour.Place, life.Pace);
+                Rests(life);
             }
             Jumps++;
         }
@@ -303,23 +317,31 @@ namespace Game.Sim
         /// While somebody talks the clock stands, who talks stands still, and the others go on.</summary>
         public bool Step(int x, int z, bool again = false, Talk talk = null)
         {
+            if (_rooms.Count > 0 && _here != null) throw new InvalidOperationException("in a game with rooms where one meets people it is Lives.Step(In, X, Z, again, Talk): X and Z are those of the room while she is in one");
+            return Ticks(x, z, again, talk);
+        }
+
+        private bool Ticks(int x, int z, bool again, Talk talk)
+        {
             if (Ways == null) Start();
             Talk = talk;
             bool talks = talk != null && talk.On;
             (Plays.DX, Plays.DZ) = Jumps == Plays.Seen && Math.Abs(x - Plays.X) < 2 * _wide && Math.Abs(z - Plays.Z) < 2 * _wide ? (x - Plays.X, z - Plays.Z) : (0, 0);
-            (Plays.X, Plays.Z, Plays.Seen) = (x, z, Jumps);
+            (Plays.X, Plays.Z, Plays.Seen, Plays.In) = (x, z, Jumps, _here != null);
             if (!talks && ++_clock == Whole * Pace) { _clock = 0; Day++; }
             if (!talks && _called > 0 && _called <= 5400) _called++;
             foreach (Life life in _lives) Live(life, talks && Speaks(talk, life.Who.Name) && Far(life.Who) < Ways.Of(8000));
             string near = null;
             int least = Ways.Of(1900);
             if (talk != null && !talks)
-                foreach (Person one in _all) if (!one.In && Far(one) < least && Fits(one) != null) { least = Far(one); near = one.Name; }
+                foreach (Person one in _all) if (Meets(one) && Far(one) < least && Fits(one) != null) { least = Far(one); near = one.Name; }
             Near = near;
             return near != null && again && Speak(near);
         }
 
-        private int Far(Person one) { return Ways.Far(one.X, one.Z, Plays.X, Plays.Z); }
+        /// <summary>Are they where who plays is, in the same room or both outside?</summary>
+        private bool Meets(Person one) { return _here == null ? !one.In : one.Room == _here; }
+        private int Far(Person one) { return !Meets(one) ? int.MaxValue : _here == null ? Ways.Far(one.X, one.Z, Plays.X, Plays.Z) : Ways.Far(one.Inside.X, one.Inside.Z, Visits.X, Visits.Z); }
 
         private static bool Speaks(Talk talk, string name)
         {
@@ -329,19 +351,30 @@ namespace Game.Sim
 
         private void Live(Life life, bool talks)
         {
-            Person one = life.Who;
+            Person one = life.Who, body = one.Inside ?? one;
             if (one.Greets > 0) one.Greets--;
             if (one.Seen > 0) one.Seen--;
             if (_clock % Pace == one.Number % Pace) { Turns(life); one.News = Fits(one) is Word word && word.After.Count > 0; }
-            if (talks) { one.Still(); one.Greets = 0; one.Seen = 90 * Pace; one.Turn = Ways.Turn(Plays.X - one.X, Plays.Z - one.Z); return; }
-            if (one.Is != Leg.There) { if (Ways.Goes(one, _all, null, Plays)) { one.Does = life.Now.Does; one.Takes = -1; } }
+            body = one.Inside ?? one; // some have just gone out of their room
+            if (talks) { body.Still(); one.Greets = 0; one.Seen = 90 * Pace; body.Turn = Ways.Turn(Her.X - body.X, Her.Z - body.Z); Tells(one); return; }
+            if (one.Inside != null)
+            {
+                if (body.Is != Leg.There) { if (one.Room.Ways.Goes(body, _guests[one.Room], null, one.Room == _here ? Visits : null)) Reaches(life); }
+                else if (body.At is Stand its) body.Turn = one.Greets > 0 && its.High == 0 ? Ways.Turn(Visits.X - body.X, Visits.Z - body.Z) : its.Turn;
+            }
+            else if (one.Is != Leg.There) { if (Ways.Goes(one, _all, null, Plays)) { one.Does = life.Now.Does; one.Takes = -1; if (one.In) Comes(life, false); } }
             else if (one.At is Stand there) one.Turn = one.Greets > 0 && one.Does != "sits" ? Ways.Turn(Plays.X - one.X, Plays.Z - one.Z) : there.Turn;
-            if (one.Seen == 0 && !one.In && Far(one) < Ways.Of(3200) && Sees(one)) { one.Greets = Greeting; one.Seen = 120 * Pace; } // not again for two hours
+            if (one.Seen == 0 && Far(one) < Ways.Of(3200) && Sees(one.Inside ?? one)) { one.Greets = Greeting; one.Seen = 120 * Pace; } // not again for two hours
+            Tells(one);
         }
+
+        /// <summary>In a room it is the same person.</summary>
+        private static void Tells(Person one) { if (one.Inside != null) (one.Inside.Greets, one.Inside.News) = (one.Greets, one.News); }
 
         private bool Sees(Person one)
         {
-            long ahead = (long)(Plays.X - one.X) * Land.Sin(one.Turn) - (long)(Plays.Z - one.Z) * Land.Sin(one.Turn + 90);
+            if (_here != null) return true; // in a room one hears who comes in
+            long ahead = (long)(Her.X - one.X) * Land.Sin(one.Turn) - (long)(Her.Z - one.Z) * Land.Sin(one.Turn + 90);
             return ahead > 0;
         }
 
@@ -361,14 +394,23 @@ namespace Game.Sim
                     int[] route = Ways.Route(one.At.Value.X, one.At.Value.Z, there.X, there.Z);
                     one.Takes = route == null ? 0 : Ways.Long(one.X, one.Z, route) / one.Pace * 11 / 10 / Pace + 1;
                 }
-                if ((life.Day[next].From - own + Whole) % Whole <= one.Takes) Sets(life, life.Day[next], next);
+                if ((life.Day[next].From - own + Whole) % Whole <= one.Takes + (one.Room == null ? 0 : Inner(life))) Sets(life, life.Day[next], next);
             }
         }
 
         private void Sets(Life life, Time hour, int entry)
         {
             Person one = life.Who;
-            if (one.Place == hour.Place && life.Now.Side == hour.Side) { one.Entry = entry; life.Now = hour; if (one.Is == Leg.There) one.Does = hour.Does; one.Takes = -1; return; }
+            if (life.Now.Side == hour.Side && (one.Place == hour.Place || hour.Side == By.In && One(one.Place, hour.Place))) // it is the same house or the same place
+            {
+                bool moves = life.Now != hour || life.Leaves;
+                (one.Entry, one.Place, one.Takes, life.Now, life.Leaves) = (entry, hour.Place, -1, hour, false);
+                if (one.Is != Leg.There) return;
+                one.Does = hour.Does;
+                if (one.Inside == null) { if (one.In) Comes(life, true); } else if (moves) Heads(life);
+                return;
+            }
+            if (one.Inside != null) { if (!life.Leaves) { life.Leaves = true; Heads(life); } return; } // through the room and its door first; a minute later this is asked again
             if (one.In && one.At is Stand door && _all.Exists(other => other != one && !other.In && Ways.Far(other.X, other.Z, door.EndX, door.EndZ) < 2 * _wide)) return; // one after the other
             Stand to = Seat(one, hour);
             if (!Ways.Sets(one, to)) return; // nobody can get there: Faults says so
@@ -518,7 +560,7 @@ namespace Game.Sim
         private static bool Between(int from, int to, int now) { return from < to ? now >= from && now < to : now >= from || now < to; }
 
         private static readonly (string Words, int From, int To)[] Times = { ("in the morning", 5, 11), ("at noon", 11, 14), ("in the afternoon", 14, 18), ("in the evening", 18, 22), ("at night", 22, 5) };
-        private const string Forms = "the first time, in the morning, at noon, in the afternoon, in the evening, at night, in the rain, at (a place of their day), after (something happened), before (something happened), the day after (something happened), again";
+        private const string Forms = "the first time, in the morning, at noon, in the afternoon, in the evening, at night, in the rain, at (a place of their day), in (a house with a room), at home, after (something happened), before (something happened), the day after (something happened), again";
 
         /// <summary>The headings of Assets/Talk.txt that are meant for one of them, and what is wrong with them.</summary>
         private List<Word> Words()
@@ -559,7 +601,7 @@ namespace Game.Sim
         }
 
         /// <summary>Why what its heading asks for never comes together, or null.</summary>
-        private static string Never(Word word, Life life)
+        private string Never(Word word, Life life)
         {
             foreach (string what in word.Before) if (word.After.Contains(what)) return "it cannot be before and after \"" + what + "\"";
             bool time = word.Times.Count == 0, outside = word.Times.Count == 0 && word.At == null;
@@ -576,11 +618,12 @@ namespace Game.Sim
                         if (!word.Times.TrueForAll(each => Between(each.From, each.To, minute / 60))) continue;
                         time = true;
                         Time hour = day[Entry(day, On(minute, late))];
-                        outside |= hour.Side != By.In ? word.At == null || word.At == hour.Place : word.At == null && day[Entry(day, On(minute + 60, late))].Place != hour.Place; // or on the way to the next house
+                        bool met = hour.Side != By.In || Room(life.Who, hour) != null;
+                        outside |= met ? word.At == null || word.At == hour.Place && word.In == (hour.Side == By.In) : word.At == null && day[Entry(day, On(minute + 60, late))].Place != hour.Place; // or on the way to the next house
                     }
                 }
             }
-            return !time ? "it cannot be both times of the day" : outside ? null : word.Who + (word.At == null ? " is in a house the whole time then" : " is not at \"" + word.At + "\" at that time");
+            return !time ? "it cannot be both times of the day" : outside ? null : word.Who + (word.At == null ? " is in a house the whole time then" : " is not " + (word.In ? "in" : "at") + " \"" + word.At + "\" at that time");
         }
 
         private string Means(Word word, Life life, string part)
@@ -592,6 +635,14 @@ namespace Game.Sim
             if (part == "in the rain") { word.Weight += 3; word.When.Add(() => Rain); return null; }
             foreach ((string words, int from, int to) in Times)
                 if (part == words) { word.Weight += 2; word.Times.Add((from, to)); word.When.Add(() => Between(from, to, Minute / 60)); return null; }
+            if (part == "at home" || part.StartsWith("in ", StringComparison.Ordinal)) // in a room
+            {
+                string house = part == "at home" ? who : part.Substring(3);
+                if (!life.Days.Exists(day => day.Hours.Exists(hour => hour.Place == house && Room(life.Who, hour) != null)))
+                    return who + " is never " + part + ", where one could talk to them" + (Called(house) == null ? ": no room of this name is in .Rooms(...)" : part == "at home" ? ": who is only \"home\" sleeps. Say what they do there, \"18 home, at the table: sits\"" : "");
+                word.Weight += 4; word.At = house; word.In = true; word.When.Add(() => life.Who.Inside != null && life.Who.Place == house);
+                return null;
+            }
             if (part.StartsWith("at ", StringComparison.Ordinal))
             {
                 string place = part.Substring(3);
@@ -622,6 +673,7 @@ namespace Game.Sim
                 for (int i = 0; i < day.Count; i++)
                 {
                     Time hour = day[i], next = day[(i + 1) % day.Count];
+                    if (Amiss(life.Who, hour) is string wrong) all.Add(wrong);
                     Stand from = Seat(life.Who, hour), to = Seat(life.Who, next);
                     if (!Ways.Stands(from.X, from.Z)) all.Add(life.Who.Name + " cannot stand at \"" + hour.Place + "\": something is in the way, or it is in the water or too steep");
                     else if (Ways.Route(from.X, from.Z, to.X, to.Z) == null) all.Add(life.Who.Name + " finds no way from " + Where(hour) + " to " + Where(next));
@@ -637,13 +689,17 @@ namespace Game.Sim
             w.Str("lives.did", string.Join("; ", _did.Select(one => one.Key + " (" + one.Value + ")")));
             w.Str("lives.said", string.Join("; ", _said.Select(one => one.Key + " (" + one.Value + ")")));
             if (_called > 0) w.Str("lives.called", _called + string.Concat(_lives.Where(one => one.Called != null).Select(one => " " + one.Who.Name + ": " + Where(one.Called))));
-            foreach (Person one in _all)
+            for (int i = 0; i < _all.Count; i++)
             {
+                Person one = _all[i];
                 string name = one.Name.ToLowerInvariant().Replace(' ', '_');
                 if (one.Own) w.Int(name + ".late", one.Late);
                 w.Int(name + ".x", one.X); w.Int(name + ".z", one.Z); w.Str(name + ".place", one.Is == Leg.There ? one.Place : ""); w.Bool(name + ".in", one.In);
                 w.Str(name + ".way", one.Entry + " " + one.Turn + " " + (int)one.Is + " " + one.Along + " " + one.AimX + " " + one.AimZ + " " + one.Least + " " + one.Waits + " " + one.Side + " " + one.Ease
                     + " " + one.Takes + " " + one.Seen + " " + one.Greets + " " + one.DX + " " + one.DZ + (one.At is Stand at ? " " + at.EndX + " " + at.EndZ : "") + (one.Route == null ? "" : " " + one.Route.Length));
+                if (!(one.Inside is Person body)) continue;
+                w.Str(name + ".room", one.Room.Name); w.Int(name + ".room_x", body.X); w.Int(name + ".room_z", body.Z);
+                w.Str(name + ".room_way", body.Turn + " " + (int)body.Is + " " + body.Along + " " + body.AimX + " " + body.AimZ + " " + body.Least + " " + body.Waits + " " + body.Side + " " + body.Ease + " " + (_lives[i].Way ?? "-"));
             }
         }
 
@@ -652,6 +708,11 @@ namespace Game.Sim
             for (int i = 0; i < _all.Count; i++)
             {
                 Person one = _all[i];
+                if (one.Inside is Person body)
+                {
+                    if (body.Is == Leg.Way && !one.Room.Ways.Stands(body.X, body.Z)) return one.Name + " is in the furniture of " + one.Room.Name + " at " + body.X + ", " + body.Z;
+                    foreach (Person other in _guests[one.Room]) if (other != body && body.Is == Leg.There && other.Is == Leg.There && Ways.Far(body.X, body.Z, other.X, other.Z) < _wide / 3) return one.Name + " and " + other.Name + " stand inside each other in " + one.Room.Name;
+                }
                 if (one.In) continue;
                 if (one.Is == Leg.Way && !Ways.Stands(one.X, one.Z)) return one.Name + " is in a wall at " + one.X + ", " + one.Z;
                 for (int k = 0; k < i; k++) if (!_all[k].In && Ways.Far(one.X, one.Z, _all[k].X, _all[k].Z) < _wide / 3) return one.Name + " and " + _all[k].Name + " stand inside each other at " + one.X + ", " + one.Z;

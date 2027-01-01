@@ -15,7 +15,10 @@
 //   if (In.Here is Chamber room) room.Walk(ref X, ref Z, dx, dz); else Isle.Island.Walk(ref X, ref Z, dx, dz, Isle.Wood, Isle.Village);
 //   busy |= In.Step(X, Z, again && !busy);          with what else answers the key (Doings.cs). In.Near is where it leads now, "" is out, or null: that is the hint
 //   In.Write(w);                                    in Write
-// Who else is in there is the game's own: somebody has a Chamber and a place in it, and walks by its Walk and Way. Ask In.Here before you ask who is near.
+// Who else is in there: whose day says so on the page of Lives, "6 in the bakery, at the oven: bakes" (Rooms.cs). The same X and Z count from the middle of the room in there, and from that of the
+// land outside. So ask what is near with the right ones:
+//   busy |= Lives.Step(In, X, Z, again, Talk);      only who is in the same room sees her. Journal.Here(In.Outside(X, Z)): on the map she is before the door of the house
+//   (int x, int z) = In.At(Isle.Bakery, X, Z);      before a doing that is in this room (Doings.cs): Clock.Step(x, z, again && !busy, ...). While she is elsewhere she is far away from it. null: outside
 // A Touch of each room has its chairs and its things: room.Named("the armchair").
 
 using System;
@@ -26,7 +29,7 @@ namespace Game.Sim
     /// <summary>What lies about in a room, on its tables and shelves.</summary>
     public enum Trade { Home, Clocks, Bakery, Tavern }
 
-    public sealed class Chamber
+    public sealed partial class Chamber
     {
         public readonly string Name;
         public readonly int Wide, Deep;
@@ -162,7 +165,7 @@ namespace Game.Sim
     }
 
     /// <summary>Is she in one of the houses, and the way in and out of them.</summary>
-    public sealed class Indoors
+    public sealed partial class Indoors
     {
         /// <summary>So many ticks the way takes: in the middle of them she is there.</summary>
         public const int Takes = 30;

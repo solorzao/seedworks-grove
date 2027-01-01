@@ -226,6 +226,108 @@ TURNS = BEGIN + """
 }
 """
 
+ROOMS = BEGIN + """
+    static readonly Land Hill = new Land(200, 3, Land.Isle(0, 0, 160, 4), Land.Flat(0, 10, 80, 3), Land.Path(3, 0, 10, -4, 30, 0, 48), Land.Path(3, -30, 12, 30, 12));
+    static readonly Spots Houses = new Spots(0, Spot.House("Greta", -30 * M, 4 * M, 0, 3), Spot.House("the bakery", -18 * M, 5 * M, 0, 4), Spot.House("the inn", 14 * M, 4 * M, 0, 6));
+    static readonly Chamber Bakery = new Chamber("the bakery", 6000, 4400, Trade.Bakery, Chamber.Door(-2100), Chamber.Stove(1700, 0, 1900), Chamber.Clock(-400, name: "the clock"), Chamber.Counter(-300, 700), Chamber.Shelf(300, 270), Chamber.Sacks(2300, 1500));
+    static readonly Chamber Home = new Chamber("Greta", 6400, 4600, Trade.Home, Chamber.Door(-2400), Chamber.Stairs(1200, "the attic"), Chamber.Table(300, 300), Chamber.Chair(300, 1100, 180), Chamber.Chair(-900, 300, 90), Chamber.Stove(0, 90));
+    static readonly Chamber Attic = new Chamber("the attic", 4800, 4000, Trade.Home, Chamber.Roof(), Chamber.Hatch(-900, 900, "Greta", 90), Chamber.Chair(900, 300, 0, 1, "the armchair"), Chamber.Bed(900, 0));
+
+    static Lives Town(params Chamber[] rooms)
+    {
+        return new Lives(Hill, Houses).Place("the market", 2 * M, 12 * M).Place("the steps", 400, 1500, 180)
+            .Has("Greta", "5 in the bakery, at the oven: bakes", "9 in the bakery, behind the counter: serves", "13 the market", "18 home, at the table: sits", "22 home")
+            .Has("Nils", "7 the market", "10 in the bakery, at the counter", "12 the market: sings", "20 in the inn")
+            .Has("Ida", "6 the steps", "14 in the attic, on the armchair: sits", "17 the steps", "21 in the inn").Rooms(rooms.Length > 0 ? rooms : new[] { Bakery, Home, Attic });
+    }
+
+    static string State(Lives one) { StateWriter w = new StateWriter(); one.Write(w); return w.Canonical; }
+    static int From(Person one, int x, int z) { return (int)Math.Sqrt(Math.Pow(one.X - x, 2) + Math.Pow(one.Z - z, 2)); }
+    static string Is(Person one) { return one.Inside is Person body ? "in " + one.Room.Name + (body.Goes ? ", goes" : ", " + body.Does) : one.In ? "not seen" : one.Goes ? "goes" : "out, " + one.Does; }
+
+    static void Main()
+    {
+        foreach (string fault in Town().Faults()) Say("fault", fault);
+        Lives town = Town(), same = Town();
+        Indoors way = new Indoors(Houses, Bakery, Home, Attic), other = new Indoors(Houses, Bakery, Home, Attic);
+        Talk talk = new Talk();
+        int x = Away, z = Away, turn = 0;
+        string wrong = null; int longest = 0;
+        void Tick(bool again = false) { town.Step(way, x, z, again, talk); way.Goes(ref x, ref z, ref turn); wrong ??= town.Validate(); foreach (Person one in town.All) longest = Math.Max(longest, one.Waiting); }
+        bool Until(Func<bool> so, int most = 40000) { for (int i = 0; i < most; i++) { if (so()) return true; Tick(); } return false; }
+        void Comes(string to) { way.Go(to); for (int i = 0; i < 40; i++) Tick(); }
+        town.Start(6);
+        Person greta = town["Greta"], nils = town["Nils"], ida = town["Ida"];
+        Bakery.Before("", out int doorX, out int doorZ);
+        Say("at six", Is(greta), Is(nils), Is(ida), town.Where("Greta"));
+        Say("at the oven", From(greta.Inside, 1700, -2200) < 1700, greta.Inside.Turn, From(greta, -18 * M, 5 * M) < 6 * M);
+
+        Journal journal = new Journal { Finds = town.Finds };
+        journal.Want("Bring her the flour", "Greta"); journal.Want("Look for the net", "Nobody"); journal.Want("Ask at the quay", "Nils", x: 5 * M, z: 6 * M); journal.Met("Ida", "She sings.");
+        (int X, int Z)? flag = journal.Waits(journal.All[0]);
+        Say("the journal knows", flag == (greta.X, greta.Z), journal.Waits(journal.All[1]) == null, journal.Waits(journal.All[2]) == (5 * M, 6 * M), journal.Waits(journal.All[3]) == null, town.Finds("Ida").Value.Where, town.Finds("Nobody") == null);
+        Say("outside", way.Outside(7, 8) == (7, 8), way.At(null, 7, 8) == (7, 8), way.At(Bakery, 7, 8).X > 900 * M);
+
+        // Who plays comes in: she is greeted there, and Greta answers; outside nobody takes her for somebody at 0, 0, where the steps are.
+        bool greets = false; int seen = 0;
+        Comes("the bakery");
+        (int outX, int outZ) = way.Outside(100, 200);
+        Say("she came in", way.Here.Name, town.Near, way.At(Bakery, 7, 8) == (7, 8), way.At(null, 7, 8).X > 900 * M, From(greta, outX, outZ) < 3 * M);
+        for (int i = 0; i < 900; i++) { (x, z) = (1000, -300); Tick(); greets |= greta.Inside.Greets > 0; seen += ida.Greets; }
+        Say("one sees her in there", greets, seen, town.Near);
+        Tick(true); Tick();
+        Say("she says", talk.Now, greta.Inside.Turn);
+        talk.End();
+        Say("her hour goes on", Until(() => town.Hour >= 9500), Is(greta), From(greta.Inside, -300, 700) < 900);
+        Say("one comes to buy", Until(() => town.Hour >= 10800), Is(nils), nils.Inside.Z > greta.Inside.Z);
+        Say("and goes", Until(() => town.Hour >= 12500), Is(nils), town.Where("Nils"));
+        int ticks = 0;
+        Until(() => greta.Inside == null || greta.Inside.Goes && town.Hour > 12600); Until(() => greta.Inside == null); ticks = town.Hour;
+        Say("she leaves by the door", Is(greta) is "goes" or "not seen", ticks / 100, town.Where("Greta"));
+        Say("at the market", Until(() => !greta.Goes && !greta.In), town.Where("Greta"), town.Near);
+        Comes("");
+        Say("under the roof", Until(() => town.Hour >= 15000), Is(ida), ida.Inside.High, town.Where("Ida"));
+        Say("down again", Until(() => town.Hour >= 17800), Is(ida));
+        Comes("Greta"); (x, z) = (-600, 1200);
+        Say("at home", Until(() => town.Hour >= 19000), Is(greta), greta.Inside.High, town.Where("Greta"));
+        string first = null; talk.End(); Until(() => town.Near == "Greta", 2000); Tick(true); first = talk.Now; talk.End();
+        Say("she says", first);
+        Say("asleep", Until(() => town.Hour >= 23000), Is(greta), town.Where("Greta"));
+        Say("up again", Until(() => town.Hour >= 5600 && town.Hour < 7000), Is(greta));
+        Comes(""); (x, z) = (Away, Away);
+
+        // Called out of their rooms in the middle of the day, and back again
+        town.Sleep(9); same = null;
+        town.Calls("the market");
+        Say("called", Until(() => town.Gathered, 5000), town.All.All(one => !one.In && one.Inside == null));
+        town.Calls(null);
+        Say("back", Until(() => greta.Inside != null, 5000), Is(greta));
+        town.Start(6);
+        for (int i = 0; i < 24 * 1800 * 2; i++) Tick();
+        Say("two days", wrong, longest < 1200, town.Day);
+
+        // The same once more is the same
+        string Plays() { Lives one = Town(); Indoors by = new Indoors(Houses, Bakery, Home, Attic); int ax = Away, az = Away, at = 0; one.Start(6); for (int i = 0; i < 10000; i++) { if (i == 3000) by.Go("the bakery"); one.Step(by, ax, az, i % 500 == 0, null); by.Goes(ref ax, ref az, ref at); } return State(one); }
+        string once = Plays();
+        Say("the same", once == Plays(), once.Contains("greta.room=the bakery"), once.Contains("ida.room="));
+        Lives shut = new Lives(Hill, Houses).Has("Greta", "6 in the bakery", "20 home"); shut.Start(8); shut.Step(Away, Away);
+        Say("without rooms", Is(shut["Greta"]), State(shut).Contains("room"));
+
+        foreach (string fault in new Lives(Hill, Houses).Has("Greta", "6 in the bakery, at the piano: plays", "20 home, on the chair: sits").Rooms(Bakery).Faults()) Say("fault of a room", fault);
+        foreach (string fault in new Lives(Hill, Houses).Has("Greta", "6 in the inn", "20 home").Rooms(Bakery).Faults()) Say("fault of a heading", fault);
+    }
+}
+"""
+IN_ROOMS = """## Greta, in the bakery
+Greta: Mind the oven.
+
+## Greta, at home
+Greta: Sit down with me.
+
+## Nils
+Nils: Two loaves, please.
+"""
+
 
 class Tried(unittest.TestCase):
     """What a small program says that stands on some files of Assets/Sim: a name, a colon, what was found."""
@@ -250,7 +352,7 @@ class Tried(unittest.TestCase):
         return [found for each, found in self.lines if each == name]
 
 
-LIVES = ("Lives.cs", "Crowd.cs", "Ways.cs", "Land.cs", "Valley.cs", "Streets.cs", "Track.cs", "Talk.cs", "Command.cs", "StateWriter.cs", "Rng.cs")
+LIVES = ("Lives.cs", "Rooms.cs", "Chamber.cs", "Crowd.cs", "Ways.cs", "Land.cs", "Valley.cs", "Streets.cs", "Track.cs", "Talk.cs", "Command.cs", "StateWriter.cs", "Rng.cs")
 
 
 @unittest.skipUnless(shutil.which("dotnet"), "there is no .NET here")
@@ -329,3 +431,52 @@ class TurnTests(Tried):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(shutil.which("dotnet"), "there is no .NET here")
+class RoomTests(Tried):
+    FILES, PROGRAM, WORDS = LIVES + ("Journal.cs", "Places.cs", "ISimulation.cs"), ROOMS, IN_ROOMS
+
+    def test_who_is_in_a_room_is_there_at_their_work(self):
+        self.assertEqual(self.all("fault"), [])
+        self.assertEqual(self.said["at six"], "in the bakery, bakes not seen out,  in the bakery")
+        self.assertEqual(self.said["at the oven"], "True 0 True")
+        self.assertEqual(self.said["her hour goes on"], "True in the bakery, serves True", "at nine she stands behind her counter")
+        self.assertEqual(self.said["one comes to buy"], "True in the bakery,  True", "and somebody stands before it")
+
+    def test_she_is_greeted_and_answered_in_there_and_nobody_outside_sees_her(self):
+        self.assertEqual(self.said["she came in"], "the bakery - True True True")
+        self.assertEqual(self.said["one sees her in there"], "True 0 Greta")
+        self.assertEqual(self.all("she says"), ["Greta, in the bakery 240", "Greta, at home"])
+
+    def test_the_day_leads_out_by_the_door_and_up_the_stairs(self):
+        self.assertEqual(self.said["and goes"], "True out, sings at the market")
+        self.assertEqual(self.said["she leaves by the door"], "True 125 on the way to the market")
+        self.assertEqual(self.said["at the market"], "True at the market -")
+        self.assertEqual(self.said["under the roof"], "True in the attic, sits 450 in the attic")
+        self.assertEqual(self.said["down again"], "True out, ")
+
+    def test_at_home_one_can_be_visited_until_they_sleep(self):
+        self.assertEqual(self.said["at home"], "True in Greta, sits 450 at home")
+        self.assertEqual(self.said["asleep"], "True not seen at home", "she got past who stood in her way, and went up")
+        self.assertEqual(self.said["up again"], "True in the bakery, bakes")
+
+    def test_who_is_called_comes_out_and_goes_back(self):
+        self.assertEqual(self.said["called"], "True True")
+        self.assertEqual(self.said["back"], "True in the bakery, ")
+
+    def test_nobody_gets_stuck_and_it_is_the_same_each_time(self):
+        self.assertEqual(self.said["two days"], "- True 3")
+        self.assertEqual(self.said["the same"], "True True False")
+        self.assertEqual(self.said["without rooms"], "not seen False")
+
+    def test_the_journal_knows_where_somebody_is(self):
+        self.assertEqual(self.said["the journal knows"], "True True True True at the steps True")
+        self.assertEqual(self.said["outside"], "True True True")
+
+    def test_a_page_that_is_wrong_says_what_there_is(self):
+        faults = "\n".join(self.all("fault of a room"))
+        self.assertIn('Greta is "at the piano" at 6, and there is no such thing in the bakery, only the clock, the oven, ', faults)
+        self.assertIn('Greta is "on the chair" in Greta at 20, and that has no room: make a Chamber of this name, and .Rooms(...) has it', faults)
+        self.assertIn("no room of this name is in .Rooms(...), in \"## Greta, at home\"", faults)
+        self.assertEqual(len(self.all("fault of a heading")), 2)
