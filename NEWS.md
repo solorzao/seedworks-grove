@@ -5,6 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- People in your game can have a day of their own: the baker sweeps at ten, somebody fishes until dark, strangers stroll over the square. They greet you, and remember tomorrow what you did today.
 - The first questions about your game read back what you have said, and ask only once how big it may get and when you stop. Your page is shorter: what a switch means unfolds beside it.
 - Less waiting on a busy computer: a check goes on as long as something comes of it, and work on the first piece begins while you still read the plan.
 - A game in three dimensions can have a railway: a line through the hills with bridges, tunnels and stops, and a train in which people sit and walk about.

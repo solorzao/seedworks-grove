@@ -179,11 +179,14 @@ Assets/
                              reads all that is said in it from a Talk.txt beside Sim/. In a game with several places
                              each is a file (Places.cs), and one in the view (Game/Kit/PlaceView.cs). Touch.cs is what answers a press
                              (sit down, stroke the cat), Doings.cs what one does well or badly (carry, hold, in order, call).
-                             Land.cs is a land to walk on, Track.cs a way along which something runs by itself, such as a train
+                             Land.cs is a land to walk on, Track.cs a way along which something runs by itself, such as a train.
+                             Lives.cs is people with a day of their own, who remember what was done and said, Crowd.cs others in the
+                             streets, and Ways.cs how all of them walk round what is solid and round each other
   Game/                      the thin layer that Godot runs: input, picture, F3, F4, F9. Art.cs draws the pictures of Art/,
                              Frame.cs is the pause with its settings, Best.cs keeps the best score,
                              Kit/Scene.cs is the camera of a great moment, a talk and the first seconds,
                              Kit/Rails.cs draws the way of a train with its bridges and tunnels, and the train,
+                             Kit/Lives.cs draws the people who have a day of their own, and what their hands do,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the
                              name of the game until its first picture is there.
                              Trying.cs lets the person move the game's numbers while they play: Sim/Numbers.cs says how they are listed

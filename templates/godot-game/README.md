@@ -111,6 +111,7 @@ How a tune feels, only a person can say: no one has listened to them yet.
 
 In a game that tells a story all that is said stands in `Assets/Talk.txt`, and no line of it in the code: the head of `Assets/Sim/Talk.cs` shows how
 that file looks and how the rules turn its pages, and `Words.Talk(...)` is the board. Without that file there is nothing of it.
+Who lives in a game can have a day of their own and remember what was done and said: the head of `Assets/Sim/Lives.cs` is such a page.
 
 ## Running the checks
 
