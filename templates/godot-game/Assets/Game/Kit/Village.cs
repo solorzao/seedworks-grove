@@ -20,23 +20,24 @@ namespace Game.Runtime
         private static readonly Color Stone = new Color("a9a398"), Wood = new Color("8a6244"), Cream = new Color("fbf4e4"), Pane = new Color("7f9fb5"), Green = new Color("6f9a4e");
 
         /// <summary>A house with a door, windows that shine at night, and smoke. The model itself is made by HouseModel: more of them can be put into one.</summary>
-        public Node3D House(Vector3 at, float turn, int number, float wide = 0f, int floors = 0, Color? wall = null, Color? roof = null)
+        public Node3D House(Vector3 at, float turn, int number, float wide = 0f, int floors = 0, Color? wall = null, Color? roof = null, float deep = 0f, float? door = null)
         {
             Model m = new Model();
-            Vector3 chimney = HouseModel(m, number, wide, floors, wall, roof);
+            Vector3 chimney = HouseModel(m, number, wide, floors, wall, roof, deep, door);
             MeshInstance3D made = Put(m, at, turn);
             Smoke(chimney, made);
             return made;
         }
 
         /// <summary>Gathers a house into m, around 0,0,0. Gives back where its smoke comes out.</summary>
-        public static Vector3 HouseModel(Model m, int number, float wide = 0f, int floors = 0, Color? wall = null, Color? roof = null)
+        public static Vector3 HouseModel(Model m, int number, float wide = 0f, int floors = 0, Color? wall = null, Color? roof = null, float deep = 0f, float? door = null)
         {
             float Any(int what, float from, float to) { return Mathf.Lerp(from, to, Model.Part(number, what)); }
             if (wide <= 0f) wide = Any(1, 3.6f, 5.4f);
             if (floors <= 0) floors = Model.Part(number, 2) < 0.55f ? 1 : 2;
             bool front = Model.Part(number, 3) < 0.45f; // does the gable look to the front?
-            float deep = Any(4, 3.4f, 4.4f), high = 0.35f + 2.15f * floors, across = front ? wide : deep, along = front ? deep : wide, steep = Any(5, 0.85f, 1.25f), over = 0.3f;
+            if (deep <= 0f) deep = Any(4, 3.4f, 4.4f);
+            float high = 0.35f + 2.15f * floors, across = front ? wide : deep, along = front ? deep : wide, steep = Any(5, 0.85f, 1.25f), over = 0.3f;
             float top = high + 0.5f * across * steep;
             Color Next(Color[] all, int step) { return all[Mathf.PosMod(number * step, all.Length)]; } // by turns: of 30 numbers in a row no two are painted the same
             Color walls = wall ?? Next(Walls, 1), tiles = roof ?? Next(Roofs, 2), shutter = Next(Shutters, 1);
@@ -62,13 +63,13 @@ namespace Game.Runtime
             Vector3 smokes = stands.AffineInverse() * (ridge * new Vector3(right, stack + 0.2f, from));
             m.Place = stands;
 
-            float face = 0.5f * deep, door = Any(11, -0.25f, 0.25f) * (wide - 1.6f), lies = wide / Mathf.Max(2, Mathf.RoundToInt(wide / 1.55f));
-            Door(m, new Vector3(door, 0.3f, face), shutter, Model.Part(number, 12) < 0.5f ? tiles : (Color?)null, walls);
+            float face = 0.5f * deep, middle = door ?? Any(11, -0.25f, 0.25f) * (wide - 1.6f), lies = wide / Mathf.Max(2, Mathf.RoundToInt(wide / 1.55f));
+            Door(m, new Vector3(middle, 0.3f, face), shutter, Model.Part(number, 12) < 0.5f ? tiles : (Color?)null, walls);
             for (int floor = 0; floor < floors; floor++)
                 for (float x = -0.5f * wide + 0.5f * lies; x < 0.5f * wide; x += lies)
                     for (int back = 0; back < 2; back++)
                     {
-                        if (back == 0 && floor == 0 && Mathf.Abs(x - door) < 1.02f) continue;
+                        if (back == 0 && floor == 0 && Mathf.Abs(x - middle) < 1.02f) continue;
                         m.Place = stands * Model.Turn(Vector3.Zero, 180f * back);
                         Window(m, new Vector3(x, 1.0f + 2.15f * floor, face), shutter, number * 31 + (int)(x * 10f) + floor * 7 + back);
                     }
@@ -89,7 +90,7 @@ namespace Game.Runtime
             }
             m.Place = stands;
             if (Model.Part(number, 16) < 0.6f) // a bush beside the wall
-                for (int i = 0; i < 3; i++) m.Pebble(Green.Darkened(0.1f * i), new Vector3(-Mathf.Sign(door + 0.01f) * (0.5f * wide - 0.25f - 0.4f * i), 0.25f, face + 0.25f), new Vector3(0.36f, 0.36f - 0.05f * i, 0.3f), 0.12f, number + i);
+                for (int i = 0; i < 3; i++) m.Pebble(Green.Darkened(0.1f * i), new Vector3(-Mathf.Sign(middle + 0.01f) * (0.5f * wide - 0.25f - 0.4f * i), 0.25f, face + 0.25f), new Vector3(0.36f, 0.36f - 0.05f * i, 0.3f), 0.12f, number + i);
             return smokes;
         }
 
@@ -188,6 +189,20 @@ namespace Game.Runtime
                 }
             }
             return _trees[(kind, number)] = m.Mesh();
+        }
+
+        /// <summary>A bench to sit on: 0.45 high, as Sits takes it.</summary>
+        public MeshInstance3D Bench(Vector3 at, float turn = 0f)
+        {
+            Model m = new Model();
+            for (int i = 0; i < 3; i++) m.Block(Wood.Lightened(0.06f * i), new Vector3(0f, 0.39f, 0.19f - 0.17f * i), new Vector3(1.7f, 0.06f, 0.15f), 0.02f);
+            for (int i = 0; i < 2; i++) m.Block(Wood.Lightened(0.05f * i), new Vector3(0f, 0.6f + 0.17f * i, -0.27f - 0.03f * i), new Vector3(1.7f, 0.13f, 0.05f), 0.02f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                m.Block(Stone, new Vector3(side * 0.65f, -0.2f, 0f), new Vector3(0.14f, 0.59f, 0.46f), 0.03f);
+                m.Tube(Wood, 0.035f, 0.03f, new Vector3(side * 0.65f, 0.35f, -0.23f), new Vector3(side * 0.65f, 0.9f, -0.33f));
+            }
+            return Put(m, at, turn);
         }
 
         /// <summary>Along these points, never quite straight.</summary>

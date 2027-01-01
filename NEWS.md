@@ -21,6 +21,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 - People in your game show what they feel: they look away when they lie, whisper, point, wave or hang their heads. It stands behind the name, as in Hanne (looks away), and you can change it.
 - What asks you something is made for two minutes: your game and its button come first, then what is asked, in plain words. Whoever wants to read it all unfolds the rest.
 - Under what you told the studio stands what became of it, also later, when it is in your game.
+- In three dimensions the game looks as the picture that you chose: sky and sea ahead of you, and no house or tree hides who you play. Walls are solid, and one walks along them.
 - Try other numbers while you play: press F2, move a slider, play on. What feels right you keep, and your game gets it after one yes on the page.
 - The real game grows out of the quick sketch that you have played. Its rules, its look and its words are there from the first piece on, and nothing is made twice.
 - Your game can have letters of its own, as in a picture book, a comic or an old console. They come with the picture of the look that you choose.
