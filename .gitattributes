@@ -1,6 +1,7 @@
 * text=auto eol=lf
 *.png binary
 *.webp binary
+*.ttf binary
 # Two sessions may have written to the log. Both keep their lines; whoever reads it puts them in the order of time.
 log/events.jsonl merge=union
 # Every studio writes what it has learned at the top, also the one that this one takes its improvements from.

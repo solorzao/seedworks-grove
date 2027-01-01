@@ -50,6 +50,7 @@ studio.json                  the versions of the studio and of Godot, the budget
 catalog/
   game-map.json              the parts a small game needs, by stage, the same for every game (C28)
   godot/                     per topic: words, questions, and the techniques a request may choose from (C25)
+  fonts/                     the shelf of letters: each font with its licence, and fonts.json with their moods
 dashboard/
   server.py                  shows the page and takes the person's clicks (C16, C19, C25)
   static/index.html          the page, one file
@@ -118,6 +119,7 @@ tools/
   game_map.py                shows and marks the game map (C28)
   map_schema.py              the shape of both maps, and what check C28 reports
   question.py                asks the person on the dashboard, and puts the answers into their own pages; the first form holds the decision about the first stage (C19)
+  letters.py                 the letters of a game: the shelf of fonts, and how one gets into a picture, a sketch and a game (C3, C7)
   drafts.py                  the three pictures of how a game may look: what may stand in one, which one was chosen, and all beside each other (C3, C7)
   godot_drafts.gd            draws them for it, as Godot does
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)

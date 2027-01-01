@@ -28,7 +28,8 @@ It needs Godot's own part for that kind of computer (`python tools/setup_compute
 from nuget.org the first time. Nothing in the game's folder is changed. The boot test and what is no part of the game stay out.
 Where a picture, a sound or a font in the game comes from stands in Assets/ORIGINS.txt, a line for each file or folder:
   Assets/Art/frog.png: Frogs by Ann Example, https://example.com/frogs, CC0
-The words go along in LICENSES.txt, and the text names each such file of which nothing stands there.
+The words go along in LICENSES.txt, and the text names each such file of which nothing stands there. The licence of the game's letters stands
+in there whole (tools/letters.py).
 Python stdlib only.
 """
 import argparse
@@ -48,6 +49,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
 import godot_run  # noqa: E402
+import letters  # noqa: E402
 import setup_computer  # noqa: E402
 
 SCRIPT = Path(__file__).resolve().parent / "godot_program.gd"
@@ -286,6 +288,8 @@ def _export(godot, made, game, name, kind, version, draft, work, report):
              "Seedworks Grove, https://github.com/solorzao/seedworks-grove\n\n" + LICENCE.read_text(encoding="utf-8")]
     if origins := _origins(made)[0]:
         texts.insert(1, "Pictures, sounds and fonts\n\n" + origins)
+    if (made / letters.FONT).is_file() and (made / letters.LICENCE).is_file():
+        texts.insert(2, "The letters of this game\n\n" + (made / letters.LICENCE).read_text(encoding="utf-8-sig", errors="replace").strip())
     (folder / "LICENSES.txt").write_text(("\n\n" + "=" * 100 + "\n\n").join(texts), encoding="utf-8", newline="\n")
     words = readme(made, name, kind, version, told["home"])
     # An old Notepad knows neither a line's end without \r nor, without the mark in front, a letter such as an umlaut

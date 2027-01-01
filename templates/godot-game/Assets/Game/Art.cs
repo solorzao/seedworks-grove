@@ -6,7 +6,8 @@
 // - So the viewBox reaches to both sides of it, as in viewBox="-20 -20 40 40", with a little room around it.
 //   No width and no height beside it. One unit is one of the draft, so what is cut out of the draft keeps its numbers.
 // - The gradients and clips that a thing uses come along into its file, under <defs>.
-// - Godot leaves out words, and all filters but feGaussianBlur. Write() draws the words. A shadow that was a feDropShadow is a shape of
+// - Godot leaves out words, and all filters but feGaussianBlur. Write() draws the words, in the letters of words.ttf when that lies here:
+//   the studio brings it with the chosen picture. A shadow that was a feDropShadow is a shape of
 //   its own, dark, half seen and a little lower, and a glow a radialGradient that ends in stop-opacity="0".
 // - What moves by itself is a file of its own: the wing beside the bee, the light beside the lamp.
 // - icon.svg is for the window, the taskbar and the file of the finished program: square, the whole icon with its ground, and so plain that it
@@ -24,8 +25,11 @@ namespace Game.Runtime
 {
     public sealed class Art
     {
-        /// <summary>Godot's own font as heavy as words mostly are in a draft: for Write.</summary>
-        public static readonly Font Heavy = new FontVariation { BaseFont = ThemeDB.FallbackFont, VariationEmbolden = 0.8f };
+        /// <summary>The letters of this game, Assets/Art/words.ttf, or Godot's own, these as heavy as words mostly are in a draft.</summary>
+        public static readonly Font Heavy = Letters(new FontVariation { BaseFont = ThemeDB.FallbackFont, VariationEmbolden = 0.8f });
+
+        /// <summary>The same for what is small and quiet. A font of the game's own has one weight: then both are alike.</summary>
+        public static readonly Font Plain = Heavy is FontFile ? Heavy : ThemeDB.FallbackFont;
 
         private const float Spare = 1.25f; // what grows is made anew this much larger than it is now, so not in every frame
         private const float Most = 4096f; // pixels of a texture's longer side: what is shown larger gets soft, and not slow
@@ -225,13 +229,22 @@ namespace Game.Runtime
         /// <summary>Words as sharp as the pictures. Their line begins, has its middle or ends at this place. Returns where they are in the draft.</summary>
         public Rect2 Write(string words, Vector2 at, int size, Color color, HorizontalAlignment lies = HorizontalAlignment.Left, Font font = null)
         {
-            font ??= ThemeDB.FallbackFont;
+            font ??= Plain;
             Vector2 room = font.GetStringSize(words, HorizontalAlignment.Left, -1f, size);
             if (lies != HorizontalAlignment.Left) at.X -= lies == HorizontalAlignment.Center ? room.X * 0.5f : room.X;
             // Godot keeps every letter in every sharpness that it was asked for, so while a camera comes nearer it is asked for few
             float sharp = Mathf.IsEqualApprox(_pixels, _settled) ? _settled : Mathf.Ceil(_pixels * 4f) / 4f;
             _on.DrawString(font, at, words, HorizontalAlignment.Left, -1f, size, color, oversampling: sharp);
             return new Rect2(at.X, at.Y - font.GetAscent(size), room);
+        }
+
+        /// <summary>The font of the game, or Godot's own, which also has each letter that the game's lacks.</summary>
+        private static Font Letters(Font godots)
+        {
+            using Stream file = typeof(Art).Assembly.GetManifestResourceStream("Art/words.ttf");
+            if (file == null) return godots;
+            using BinaryReader reader = new BinaryReader(file);
+            return new FontFile { Data = reader.ReadBytes((int)file.Length), Fallbacks = new Godot.Collections.Array<Font> { godots } };
         }
 
         private Picture Sharp(string name, float size)

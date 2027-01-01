@@ -892,7 +892,9 @@ class TestWhatThePageGets(TellBase):
         status, headers, raw = self.ask("GET", "/api/draft?project=demo&name=a&at=1")
         self.assertEqual((status, headers["Content-Type"], raw), (200, "image/svg+xml; charset=utf-8", sound))
         self.assertEqual((headers["Content-Security-Policy"], headers["X-Content-Type-Options"]),
-                         ("default-src 'none'; style-src 'unsafe-inline'; sandbox", "nosniff"))
+                         ("default-src 'none'; style-src 'unsafe-inline'; font-src data:; sandbox", "nosniff"))
+        (folder / "d.svg").write_bytes(sound.replace(b"<svg ", b'<svg font-family="round" ', 1))
+        self.assertIn(b"@font-face", self.ask("GET", "/api/draft?project=demo&name=d")[2])  # the letters come along with the picture
         for query in ("", "?project=demo", "?project=demo&name=b", "?project=demo&name=c", "?project=demo&name=../c", "?project=demo&name=a.svg",
                       "?project=demo&name=a%00", "?project=other&name=a", "?project=../demo&name=a"):
             self.assertEqual(self.ask("GET", "/api/draft" + query)[0], 404, query)

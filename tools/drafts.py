@@ -12,12 +12,12 @@ person has clicked under "Look" of docs/direction.md, in a line of its own:
   python tools/drafts.py show <game> [a b c]
 
 lets Godot draw them beside each other into <game>/.studio/drafts.png, so that whoever has drawn them sees them, and says what is
-wrong with them. Without names it takes the newest set. Godot draws no words, and the game is built out of the same shapes: what it
-leaves out otherwise is said too.
+wrong with them. Without names it takes the newest set. The game is built out of the same shapes: what Godot leaves out is said too. The words
+are in the letters that the picture names in its first line, <svg ... font-family="storybook">, as the game writes them (tools/letters.py).
 
   python tools/drafts.py chosen <game> [--wait <seconds>]
 
-says which picture the person has clicked, also when nobody has written it on their page yet, and what they have said about the look: their
+says which picture the person has clicked, puts its letters into the sketch that is being made, or into the ticket's copy that is named, also when nobody has written it on their page yet, and what they have said about the look: their
 words count more than any picture. With --wait it waits for that click, at most so long, and then says the one that the studio suggested, and
 that it is that. While a sketch is being made from the idea alone, it also says what they have answered since about their game. <game> can
 be a ticket's copy.
@@ -30,6 +30,7 @@ Python stdlib only.
 """
 import argparse
 import contextlib
+import json
 import re
 import sys
 import tempfile
@@ -39,6 +40,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory_common  # noqa: E402  (it also takes the `--as <role>` that a hook puts into an agent's command)
+import letters  # noqa: E402
 
 FOLDER = "docs/drafts"
 NAME = re.compile(r"[a-z]{1,2}")
@@ -246,8 +248,23 @@ def answered_meanwhile(game_dir):
     return [line for q in sketch._forms(asked, factory_common.game_slug(game_dir) or Path(game_dir).name) if q["answered"] for line in question._said(q, q["answers"])]
 
 
-def tell_chosen(game_dir, wait):
-    """Print which picture it is, for `chosen`. Returns the exit code: 1 when there is none to go by."""
+def font_of(picture):
+    """The font of the shelf that a picture names, or None."""
+    return letters.named(sound(picture)[0]) if picture else None
+
+
+def _lay(game_dir, given, picture):
+    """Put the letters of this picture into the copy that was named, or else into that of the sketch that is being made, and say so."""
+    import sketch
+    made = sketch.making(game_dir)
+    copy = given if Path(given).resolve() != Path(game_dir).resolve() else sketch.copy_of(game_dir, made["ticket"]) if made else None
+    name = font_of(picture)
+    if copy and name and letters.lay(copy, name):
+        print("Its letters, %s, are in the copy now (%s), and every word of the game is written with them." % (name, letters.FONT))
+
+
+def tell_chosen(game_dir, wait, given=None):
+    """Print which picture it is, for `chosen`, and give the copy its letters. Returns the exit code: 1 when there is none to go by."""
     until = time.monotonic() + wait
     while True:
         (picture, suggested, none), left = clicked(game_dir), until - time.monotonic()
@@ -255,6 +272,7 @@ def tell_chosen(game_dir, wait):
             break
         time.sleep(min(LOOK_AGAIN, left))
     said = said_of_look(game_dir)
+    _lay(game_dir, given or game_dir, picture or suggested)
     if picture:
         print("The person has chosen this picture: %s" % factory_common.typed(picture))
     else:
@@ -294,7 +312,7 @@ def newest(game_dir):
 
 def left_out(data):
     """What a browser draws and Godot 4.8 leaves out or paints black without a word, in sentences. Each was tried by itself. The game is
-    built out of the same shapes, so the picture would promise what it cannot keep. Words are missing too, and the game writes those."""
+    built out of the same shapes, so the picture would promise what it cannot keep. Words are written as shapes (tools/letters.py)."""
     root, out = ElementTree.fromstring(data.decode("utf-8-sig").strip()), []
     for part in root.iter():
         name = part.tag.rpartition("}")[2]
@@ -325,14 +343,23 @@ def show(game_dir, names=()):
         file = file_of(game, name)
         data, said = sound(file) if file else (b"", ["it is not there"])
         wrong += ["%s.svg: %s" % (name, one) for one in said or ["Godot leaves out " + one for one in left_out(data)]]
-        files += [] if said else [file]
+        font = letters.asked(data)
+        wrong += ['%s.svg: no font of the studio is called "%s". These are:\n%s' % (name, font, "\n".join(letters.listed()))] if not said and font not in (
+            "", *letters.ANY, *letters.shelf()) else []
+        files += [] if said else [(file, data)]
     godot = godot_run.binary()
     if godot is None:
         return None, wrong + [godot_run.NO_GODOT]
     if not files:
         return None, wrong
     with tempfile.TemporaryDirectory(prefix="studio-drafts-", ignore_cleanup_errors=True) as work:
-        made = Path(work) / "drafts.png"
+        made, written = Path(work) / "drafts.png", []
+        for n, (file, data) in enumerate(files):
+            shapes, words = letters.drawn(data)
+            files[n] = Path(work) / file.name
+            files[n].write_bytes(shapes)
+            written.append({"font": str(letters.SHELF / (letters.named(data) + ".ttf")) if letters.named(data) else "", "lines": words})
+        (Path(work) / "words.json").write_text(json.dumps(written), encoding="utf-8")
         ran = godot_run.run([godot, "--headless", "--path", work, "--script", Path(__file__).resolve().parent / "godot_drafts.gd", "--", made, *files],
                             work, DRAW_LIMIT)
         wrong += ["%s: Godot cannot draw it" % Path(line[9:]).name for line in ran.out.splitlines() if line.startswith("@ cannot ")]
@@ -357,14 +384,19 @@ def main(argv=None):
         print("PROBLEM: %s is not a game of this studio (no game.json)" % args.game_dir, file=sys.stderr)
         return 1
     if args.command == "chosen":
-        return tell_chosen(factory_common.own_game(args.game_dir) or args.game_dir, args.wait)
+        return tell_chosen(factory_common.own_game(args.game_dir) or args.game_dir, args.wait, args.game_dir)
     import godot_run
     try:
         made, wrong = show(args.game_dir, args.names)
     except (godot_run.Problem, OSError) as e:
         made, wrong = None, [str(e)]
     if made:
-        print("Saved: %s (%s)" % (made, "from the left; Godot draws no words, and a browser does"))
+        print("Saved: %s (from the left)" % made)
+        game = Path(args.game_dir)
+        bare = [name for name in args.names or newest(game)[1] if file_of(game, name) and not font_of(file_of(game, name))]
+        if bare and not chosen(game):
+            print('Without letters of their own: %s. The first line of a picture can name some, such as <svg ... font-family="storybook">, and the game gets them:\n%s' % (
+                ", ".join(bare), "\n".join(letters.listed())))
         if not (Path(args.game_dir) / "Assets/Game/Art.cs").is_file() and factory_common.current_role() == "human":
             print("This game began before it could draw such pictures. Before the first ticket that uses one gets its copy: python tools/new_game.py art %s"
                   % factory_common.typed(args.game_dir))
