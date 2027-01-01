@@ -209,6 +209,14 @@ class TestTheRecord(NextBase):
         self.assertIn("It shall run well on an ordinary computer", said)
         self.assertIn("TOO HEAVY: 9,000 things drawn one by one", said)
 
+    def test_a_computer_that_was_too_slow_to_count_hides_no_growth(self):
+        """Such a measuring has no draws and no triangles. The card and the log look past it, to the one before."""
+        import pulse
+        lines = rows({}, {"draws": None, "triangles": None}, {"draws": 3000})
+        self.assertEqual([(one["number"], one["was"], one["now"], one["piece"]) for one in pulse.grown(lines)], [("draws", 400, 3000, "T-0003")])
+        self.assertEqual([(one["what"], one["before"], one["now"], one["piece"]) for one in weight.heavier(lines)], [("draws", 400, 3000, "T-0003")])
+        self.assertEqual((pulse.grown(lines[:2]), weight.heavier(lines[:2])), ([], []))
+
 
 class TestThePersonsWord(NextBase):
     def setUp(self):
