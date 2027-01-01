@@ -82,6 +82,20 @@ class WhatAClickDoes(ClickBase):
         self.assertEqual(asked["fields"][0]["help"], 'Nothing happens. With "Good enough" this is done for this stage: "%s".' % title)
         self.assertEqual(asked["about"], ["demo " + PART])  # and nobody has to think of it
 
+    def test_only_what_is_hard_to_take_back_is_said_below_its_field(self):
+        """Below 18 fields stood 726 words such as: With "Yes, my game needs this" your game needs "Enough different things to do"."""
+        def says(*choices):
+            qid = self.ask(one(*choices, help="Look."), title=str(choices)[:150])
+            question.close(qid, "Only a look.", take_back=True)
+            return question.everything()[qid]["fields"][0]["help"]
+        need, later = ({"id": "a", "label": "Yes", "decides": ["needed " + PART]}, {"id": "b", "label": "Later", "decides": ["later " + PART]})
+        self.assertEqual(says(need, later), "Look.")
+        self.assertEqual(says(dict(need, decides=["needed " + PART, "done " + PART]), later).count("With "), 1)
+        self.assertNotIn("needs", says(dict(need, decides=["needed " + PART, "done " + PART]), later))
+        self.assertIn('With "No" your game does not need ', says(need, {"id": "c", "label": "No", "decides": ["not-needed " + PART]}))
+        tid = self.to_play()
+        self.assertIn("With each of these choices the studio gives up ", says(*({"id": i, "label": i, "decides": ["give-up " + tid]} for i in "ab")))
+
     def test_every_other_choice_and_words_alone_do_nothing(self):
         for how, words in (("no", ""), ("no", "It drags."), ("", "Good enough, I think.")):
             with self.subTest(how, words=words):
@@ -350,7 +364,7 @@ class WhatComesNext(ClickBase):
                   {"id": "begin", "label": "Shall it begin?", "gate": "concept", "choices": [{"id": "yes", "label": "Yes", "decides": "approve"}, {"id": "no", "label": "No"}]}]
         qid = self.ask(*fields)
         said = question.everything()[qid]["fields"]
-        self.assertIn("With each of these choices your game needs ", said[0]["help"])
+        self.assertEqual(said[0]["help"], "What it takes.")  # every choice does the same, so the click is an answer and no judgment of something
         self.assertEqual(said[2]["help"], question.DECIDES % "Yes")
         with a_run():
             self.click(qid, hook="yours", loop="a", begin="yes")

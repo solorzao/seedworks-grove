@@ -1303,5 +1303,5 @@ def build():
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
         "questions": _questions(asked, {g["slug"]: g["dir"] for g in games if not g["problem"]}),
-        "wishes": [w for w in reversed(told) if w["state"] == wish.WAITS or w["taken"] >= _ago(WEEK)],
+        "wishes": sorted((w for w in told if w["state"] == wish.WAITS or w["answered"] >= _ago(WEEK)), key=lambda w: (w["state"] == wish.WAITS, w["answered"] or w["made"]), reverse=True),
         "agents": agents, "working": working, "worked": log["worked"], "took": _took(events, log["worked"]), "recent": _recent(events), "news": _news(events, states, asked, told, sketches)}

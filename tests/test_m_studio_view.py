@@ -1745,10 +1745,17 @@ class TestQuestionsAndWishes(ViewBase):
         wid = wish.make("studio", "A frog that crosses a road", "new-game", "Frog")
         made = self.log()[-1]["ts"]
         self.assertEqual(self.build()["wishes"], [{"id": wid, "project": "studio", "kind": "new-game", "text": "A frog that crosses a road",
-                                                   "title": "Frog", "about": "", "state": "waits", "made": made, "answer": "", "taken": ""}])
+                                                   "title": "Frog", "about": "", "state": "waits", "made": made, "answer": "", "answered": "", "taken": "", "before": []}])
         wish.take(wid, "The game is made.")
         (w,) = self.build()["wishes"]
         self.assertEqual((w["state"], w["answer"], w["taken"]), ("taken", "The game is made.", self.log()[-1]["ts"]))
+
+    def test_a_wish_with_a_newer_answer_comes_before_one_that_was_made_later(self):
+        old, new = wish.make("demo", "More of the evening"), wish.make("demo", "Louder")
+        for wid, answer in ((old, "It is in the plan."), (new, "It is louder."), (old, "It is in the game now.")):
+            wish.take(wid, answer)
+        self.assertEqual([(w["id"], w["answer"]) for w in self.build()["wishes"]], [(old, "It is in the game now."), (new, "It is louder.")])
+        self.assertEqual([n["text"] for n in self.build()["news"] if n["kind"] == "wish.taken"][0], "It is in the game now.")
 
     def test_a_question_about_a_stopped_game_or_about_none_waits_too(self):
         """The person may have told the studio something about a game that they stopped, and the studio asks back."""

@@ -925,8 +925,18 @@ class WishTests(TalkBase):
         self.assertEqual(self.cli(wish, "take", wid, "--answer", "It becomes a request.")[0], 0)
         self.assertEqual(self.cli(wish, "list"), (0, "No wish waits.\n"))
         self.assertIn("What became of it: It becomes a request.", self.cli(wish, "show", wid)[1])
-        self.assertIn("taken up already", self.refused(wish.take, wid, "Again."))
+        self.assertIn("has this answer already", self.refused(wish.take, wid, "It becomes a request."))
         self.assertEqual([e["actor"] for e in self.log()], ["human", "system"])
+
+    def test_a_wish_gets_a_newer_answer_and_keeps_the_older_ones(self):
+        """Under one of 05:08 the page still said at 07:56 that it comes into the plan shortly, and it was in the game since 06:44."""
+        wid = wish.make("demo", "A bigger valley")
+        for answer in ("It is in the plan shortly.", "It is being built.", "It is in the game now."):
+            said = self.cli(wish, "take", wid, "--answer", answer)
+        self.assertEqual(said, (0, "%s: a newer answer\n" % wid))
+        one, times = wish.everything()[wid], [e["ts"] for e in self.log()[1:]]
+        self.assertEqual((one["state"], one["answer"], one["answered"], one["taken"]), ("taken", "It is in the game now.", times[2], times[0]))
+        self.assertEqual(one["before"], [{"answer": "It is being built.", "ts": times[1]}, {"answer": "It is in the plan shortly.", "ts": times[0]}])
 
     def test_what_was_said_with_a_no_names_the_request(self):
         """"not so, but smaller" says nothing to a conversation that does not know what it was about."""

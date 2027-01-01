@@ -10,6 +10,7 @@ Principles: P6 (the person decides), P5 (everything leaves evidence).
 
 The box "Tell the studio" on the dashboard writes one. The studio takes it up as soon as it comes to it, and says with `take` what
 becomes of it: a request to say yes to, a question back, a new game, a ticket for a bug, or simply an answer. Until then it waits.
+What becomes of it goes on: `take` once more gives a newer answer, such as that it is in the game now. The page shows the newest.
 `say` is for what the person has said in a conversation and wants to be done later; nobody else writes in their name.
 
 A wish lives in the event log and nowhere else. Its kind:
@@ -58,8 +59,8 @@ def problems_of(text, kind="wish", title="", about=""):
 def read(events):
     """{id: wish} out of the events of the log, the oldest first.
 
-    A wish: id, project ("studio" when it is about no game), kind, text, title, about, state, made (its time), answer and taken
-    ("" while it waits). When a game is made again under a name that was in use, what was said about the old one does not count.
+    A wish: id, project ("studio" when it is about no game), kind, text, title, about, state, made (its time), answer (the newest), its time
+    answered, and taken, the time of the first ("" while it waits). before: the older answers and their times, the newest first. When a game is made again under a name that was in use, what was said about the old one does not count.
     """
     found = {}
     for e in events:
@@ -75,9 +76,12 @@ def read(events):
             said = [data.get("text"), data.get("kind", "wish"), data.get("title", ""), data.get("about", "")]
             if wid not in found and e.get("actor") == "human" and not problems_of(*said):
                 found[wid] = {"id": wid, "project": text_of(e.get("project")) or "studio", "kind": said[1], "text": said[0], "title": said[2], "about": said[3],
-                              "state": WAITS, "made": text_of(e.get("ts")), "answer": "", "taken": ""}
-        elif wid in found and found[wid]["state"] == WAITS:
-            found[wid].update(state=TAKEN, answer=text_of(data.get("answer")), taken=text_of(e.get("ts")))
+                              "state": WAITS, "made": text_of(e.get("ts")), "answer": "", "answered": "", "taken": "", "before": []}
+        elif wid in found:
+            one, ts = found[wid], text_of(e.get("ts"))
+            if one["state"] == TAKEN:
+                one["before"].insert(0, {"answer": one["answer"], "ts": one["answered"]})
+            one.update(state=TAKEN, answer=text_of(data.get("answer")), answered=ts, taken=one["taken"] or ts)
     return found
 
 
@@ -109,7 +113,7 @@ def make(project, text, kind="wish", title="", about=""):
 
 
 def take(wid, answer):
-    """Say what becomes of a wish. Returns the event. Raises Refused."""
+    """Say what becomes of a wish, or what has become of it since. Returns the event. Raises Refused."""
     if not isinstance(answer, str) or not answer.strip() or len(answer) > MOST_ANSWER or not is_whole(answer):
         raise Refused("--answer must tell the person in a sentence or two what becomes of it")
     role = fc.current_role()
@@ -119,8 +123,8 @@ def take(wid, answer):
         wish = _known().get(wid)
         if wish is None:
             raise Refused("there is no wish %s" % wid)
-        if wish["state"] == TAKEN:
-            raise Refused("%s was taken up already: %s" % (wid, wish["answer"]))
+        if wish["answer"].strip() == answer.strip():
+            raise Refused("%s has this answer already" % wid)
         return _written(fc.emit("wish.taken", answer, project=wish["project"], actor="system", control="C19",
                                 data={"wish": wid, "answer": answer}))
 
@@ -159,7 +163,7 @@ def main(argv=None):
             print(tell(everything()[wid]))
         elif args.cmd == "take":
             take(args.wish, args.answer)
-            print("%s: taken up" % args.wish)
+            print("%s: %s" % (args.wish, "a newer answer" if everything()[args.wish]["before"] else "taken up"))
         elif args.cmd == "show":
             wish = everything().get(args.wish)
             if wish is None:

@@ -37,7 +37,7 @@ The file for `ask` (it is taken away once the question is asked; drafts/ in the 
                            {"id": "change", "label": "Change something first", "means": "Say below what"}],
                "words": "may"}],
    "show": ["docs/spec.md", "tickets/T-0001.md"],     texts of the game that belong to it
-   "play": "",                                        "game", "sketch", or "E-0001/a": a button that opens the game stands beside it, or its first sketch
+   "play": "",                                        "game", "sketch", or "E-0001/a": a button that opens it stands at the top of the card, with the picture of the game
    "about": ["frog plan"], "then": "On yes: commit the plan, then build. On change: ..."}
 `words` of a field is "no", "may" or "must": whether there is room for their own words, and whether some are needed.
 An answer counts for the texts in `show` as they were when it was asked. When one has changed, no answer counts any more: `list` and
@@ -87,8 +87,8 @@ A choice may say itself what the click does, so that no agent writes down for th
   done, needed, not-needed, later, reopen   and a part of this game's map, as tools/game_map.py does it
   done                                      and a ticket of the kind `playtest`, as tools/ticket.py does it
   give-up                                   and a ticket, the draft of a request, or an experiment that is not in the game
-That is all there is, and only for the game that is asked about. `ask` puts a sentence below the field that says what each choice does, and the things
-into `about`. What stands in several fields, such as a ticket with a field for each of its criteria, happens when it was chosen in all of them.
+That is all there is, and only for the game that is asked about. `ask` puts the things into `about`, and a sentence below the field about what is hard to
+take back (HARD), unless every choice calls the same thing done: then that is no judgment, only an answer. For the rest the page says once, beside Send, that it goes onto the map. What stands in several fields, such as a ticket with a field for each of its criteria, happens when it was chosen in all of them.
 `answer` writes the answer down and then does it, in the person's name and with the tools' own checks. Words alone do nothing. The reason of a
 "not-needed" and of an experiment is what they write, or else the label. What they say about a ticket to play goes into its Evidence. What cannot be
 done at that moment, or was cut off, leaves the answer standing: `show` names it, and `close` does it first, or says what is in the way.
@@ -140,6 +140,7 @@ DECIDES = 'This is the first of your four decisions about a game. With "%s" the 
 DEEDS = (("give-up", "TRE", "the studio gives up %s"), ("done", "T", "this is done: %s"), ("reopen", "P", "this is not done any more: %s"),
          ("needed", "P", "your game needs %s"), ("not-needed", "P", "your game does not need %s"), ("later", "P", "you decide later about %s"),
          ("done", "P", "this is done for this stage: %s"))
+HARD = ("give-up", "not-needed", "done")
 KNOWN = ", ".join(dict.fromkeys(verb for verb, _, _ in DEEDS))
 
 
@@ -705,14 +706,16 @@ def _as_read(deeds, names):
 
 
 def _with_deeds(spec, home, project):
-    """The whole spec with a sentence below each field whose choices do something, and with what they are about in `about`. Raises Refused."""
+    """The whole spec with a sentence below each field where a click does what is hard to take back, and with all that the choices are about in
+    `about`. Raises Refused."""
     mine = [{one for c in f["choices"] for one in _deeds_of(c)} for f in spec["fields"]]
     names = {thing: _name_for(verb, thing, home) for verb, thing in dict.fromkeys(one for deeds in mine for one in sorted(deeds))}
     for f in spec["fields"]:
         alike = {}  # (what is done, whether other fields have to say so too): the labels with which it is
         for c in f["choices"]:
             for both in (False, True):
-                some = tuple(one for one in _in_order(_deeds_of(c)) if (sum(one in deeds for deeds in mine) > 1) == both)
+                some = tuple(one for one in _in_order(_deeds_of(c)) if one[0] in HARD and (sum(one in deeds for deeds in mine) > 1) == both
+                             and not (one[0] == "done" and len(f["choices"]) > 1 and all(one in _deeds_of(other) for other in f["choices"])))
                 if some:
                     alike.setdefault((some, both), []).append('"%s"' % c["label"])
         f["help"] = " ".join(filter(None, [f["help"]] + ["With %s%s %s." % (
