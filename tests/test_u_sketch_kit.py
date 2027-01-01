@@ -755,6 +755,7 @@ public sealed partial class KeysTest : SceneTree
             evening.Free();
             Cards cards = new Cards(); Root.AddChild(cards); await Frames(3);
             foreach ((string what, bool so) in cards.Seen) Look(what, so);
+            Look("all of the cards were looked at", cards.Seen.Count == 14);
             cards.Free();
             SimRunner clock = new SimRunner(); Root.AddChild(clock); // from its first tick on: a view that comes later makes up for all that was before, and no picture shows that
             Visit visit = new Visit { Runner = clock }; Root.AddChild(visit);
@@ -840,7 +841,7 @@ public sealed partial class KeysTest : SceneTree
                     foreach (Rect2 face in faces) if (names[i].Grow(-4f).Intersects(face.Grow(-4f))) faced++;
                 }
             }
-            Seen.Add(("names over heads make room for each other (" + over + ") and for faces (" + faced + "), and none jumps (" + jumped + ")", over < Long / 6 && faced < Long / 6 && jumped < 26f)); // of 15 pairs in each tick: only while two pass each other
+            Seen.Add(("names over heads make room for each other (" + over + ") and for faces (" + faced + "), and none jumps (" + jumped + ")", over < Long / 6 && faced < Long / 6 && jumped < 18f)); // of 15 pairs in each tick: only while two pass each other
             bool stands = true;
             for (int i = 0; i < 400; i++) // whatever a game wears
             {
