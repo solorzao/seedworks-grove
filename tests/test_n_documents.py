@@ -618,7 +618,8 @@ class PromiseTests(studio_case.Base, Case):
                  for tool, (verbs, control, _) in guard.PERSONS.items() if tool in which for verb in verbs]
         asked += [("C19", "question", ["answer", "Q-000000", str(self.game / "game.json")]), ("C19", "wish", ["say", " x"]),
                   ("C19", "running", ["pause"]), ("C19", "running", ["go-on"]), ("C19", "running", ["plans", "at-once"]),
-                  ("C19", "running", ["wishes", "at-once"]), ("C19", "running", ["awake", "off"]), ("C19", "weight", ["runs-on", str(self.game), "laptop"])]
+                  ("C19", "running", ["wishes", "at-once"]), ("C19", "running", ["awake", "off"]), ("C19", "weight", ["runs-on", str(self.game), "laptop"]),
+                  ("C19", "photos", ["fetch"]), ("C19", "photos", ["drop"])]
         asked.append((guard.GATE[0], "studio_events", ["emit", "--type", "gate.decided", "--project", "demo", "--summary", "x",
                                                        "--data", '{"gate": "concept", "decision": "approve"}']))
         self.assertIn("Only you give a ticket up: `tools/ticket.py` refuses it to every agent", controls()["C12"][3])

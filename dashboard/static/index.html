@@ -1061,6 +1061,9 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .easel > * { order: 5; }
 .easel figcaption { order: 4; }
 .easel > .strip-of { order: 3; }
+.easel > .wears { order: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 12px 16px; border-radius: var(--r-md); background: var(--quiet); font-size: var(--t-sm); }
+.wears > p { flex: 1 1 18rem; }
+.wears > .answer:empty { display: none; }
 .easel > .easel-says { order: 2; margin-top: -6px; font-size: var(--t-sm); color: var(--ink-soft); }
 .easel-says:empty { display: none; }
 .easel-says b { color: var(--ink); }
@@ -1755,7 +1758,7 @@ const and = (list) => list.flatMap((x, i) => [i ? (i === list.length - 1 ? " and
 const idBox = (text) => el("span", "id num", text);  // never broken in two at the end of a line
 /* A piece of work, a wish and an experiment go by their names. Their numbers are for the studio. One stands on the page only where somebody has to
    copy it or to look for it, and then small and behind the name. "A", "B" and 4 more: one without a name is only counted. */
-const inShort = (title) => "\u201c" + cut(brief(title.replace(/^Playtest: /, "")), 70) + "\u201d";
+const inShort = (title) => "\u201c" + cut(brief(title.replace(/^Playtest: /, "")).replace(/[.\s]+$/, ""), 70) + "\u201d";
 const pieceIn = (slug, id) => { const t = ((stateOf(slug) || { tickets: { list: [] } }).tickets.list.find((x) => x.id === id) || {}).title; return t ? inShort(t) : ""; };
 function pieces(slug, list, most = 4) {
   const names = list.map((id) => pieceIn(slug, id)).filter(Boolean).slice(0, list.length > most ? most - 1 : most), more = list.length - names.length;
@@ -2801,7 +2804,39 @@ function callSwitch({ wants, may, phone, quiet, heard }) {
     phone ? [el("p", "soft small", "The studio sends such a message to your phone too, but the last one was not sent." + (has(PHONE_NEEDS, phone) ? " Claude Code says: \u201c" + phone + "\u201d. " + PHONE_NEEDS[phone] : "")),
       el("div", "acts", button("link small", "calls/phone", () => { keepNote(PHONE, "yes"); redraw("plans"); focusOn(byKey("calls/set")); }, "Do not say this again"))] : null);
 }
-section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state }, calls: studio.call && { wants: wantsCalls, may: mayCall(), phone: drafts[PHONE] ? "" : studio.call.phone, quiet: !!studio.call.quiet, heard: studio.call.on !== false } } : null, ({ at_once, wishes, awake, calls }) => {
+/* And whether the studio fetches photographs of real materials (tools/photos.py): once, by this click and by nothing else. The same button stands on a card under the look that
+   wears them (photosLine). */
+let letPhotos = { of: "" };
+const FETCH_THEM = "Fetch them", askPhotos = (how, where, done = () => {}, here) => send("/api/run", { do: "photos-" + how }, { where, here, lost: "Look under \u201cHow the studio works with you\u201d when the page is connected again.", done });
+function photosSwitch({ on, fetches, there, of, mb, about, why }) {
+  const all = there === of, stands = !on ? "off" : fetches ? "fetches" : all ? "all" : why ? "stopped" : "some", there_ = plural(there, "photograph") + ", " + mb + " MB", from = el("p", "soft small", "From Poly Haven, polyhaven.com.");
+  const set = (key, how, label) => writer("btn small", key, label, () => askPhotos(how, () => byId("plans")));
+  if (letPhotos.of !== stands) {  // the buttons stay the ones they are while the numbers beside them change, and so does the question
+    const row = el("div", "acts"), off = button("btn small", "photos/off", () => askTwice(row, fetches ? "Stop it, and delete what has come so far?" : "Delete the photographs of the studio? Games that wear them keep theirs.", set("photos/sure", "off", "Yes, delete them"), button("btn small", "photos/no", back, "No, go back")), fetches ? "Stop it" : "Switch it off");
+    const back = () => { row.replaceChildren(...shown); syncWrites(); focusOn(off); }, shown = stands === "off" ? [set("photos/set", "on", FETCH_THEM)] : [fetches || all ? "" : set("photos/again", "on", why ? "Try again" : "Fetch the rest"), off].filter(Boolean);
+    row.append(...shown);
+    letPhotos = { of: stands, row };
+  }
+  return setting("photos/line", "Photographs for a game as real as it gets", [!on ? "Off" : fetches ? "Fetching: " + there + " of " + of : !why ? there_ : why.replace(/\.$/, ""), !!(on && why)],
+    !on ? [el("p", "", "A game that looks as real as it gets can wear photographs of real stone, bark, wood, roofs and ground. The studio fetches them once, when you say so: " + of + " of them, about " + about + " MB. After that it asks for nothing any more."),
+      el("p", "", "They cost nothing and belong to everybody: you may use them in every game, also in one that you sell."),
+      unfolds("photos/sent", "What is sent for that", el("p", "soft small", "The name of this program, and which photographs it wants. Nothing about you, your games or this computer. As with every page that you open, the other side sees your Internet address."))]
+    : el("p", "", fetches ? "The studio fetches photographs of real stone, bark, wood, roofs and ground for games that look as real as it gets. You can go on with everything else."
+      : all ? "They lie on this computer, and nothing more is fetched, whatever is built. A game that looks as real as it gets wears those that its world needs."
+      : why ? there ? there_ + " are here, and games can wear them. The rest is missing." : "Nothing has come yet. Your games look as they did before."
+      : of - there === 1 ? "One more can be fetched. Games can wear those that are here." : of - there + " more can be fetched. Games can wear those that are here."),
+    from, letPhotos.row);
+}
+/* On a card, under the look that wears them, and only while it is off: what they would add, and the same button. It asks nothing, and the card needs no answer to it. */
+function photosLine(key) {
+  const says = el("p", "", "Photographs of real stone, bark and ground make this look more real still. The studio can fetch them once, and free: about " + (studio.photos || {}).about + " MB from polyhaven.com."),
+    b = writer("btn small", key + "/photos", FETCH_THEM, () => askPhotos("on", () => box, () => { box.told = true; says.textContent = "The studio fetches them now, and what it builds in this look wears them. The pictures here were drawn without."; b.hidden = true; focusOn(more); })),
+    more = button("link small", key + "/photos-more", () => focusOn(byKey("photos/set") || byKey("photos/off"), true), "What that means"), box = el("div", "wears", says, el("div", "acts", b, more), el("div", "answer"));
+  says.setAttribute("role", "status");
+  box.say = (ids) => { box.hidden = !ids.includes("real") || !studio.photos || studio.photos.on && !box.told; };
+  return box;
+}
+section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, photos: studio.photos, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state }, calls: studio.call && { wants: wantsCalls, may: mayCall(), phone: drafts[PHONE] ? "" : studio.call.phone, quiet: !!studio.call.quiet, heard: studio.call.on !== false } } : null, ({ at_once, wishes, awake, calls, photos }) => {
   onPlanCard();
   if (wishes !== undefined && (!letWish || letWish.now !== wishes)) letWish = setter("wishes/set", wishes ? "Ask me again first" : "Build my wishes at once", wishes, "wishes-ask-first", "wishes-at-once");
   if (!letBegin || letBegin.now !== at_once) letBegin = setter("plans/set", at_once ? "Wait for my yes again" : "Begin without my yes", at_once, "plans-ask-first", "plans-at-once");
@@ -2814,7 +2849,7 @@ section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: st
         : "When you wish something, the studio writes down what it makes of it and asks you once more before it builds it."),
       unfolds("wishes/means", wishes ? "What is still asked first" : "What it means to build them at once", el("p", "soft small", (wishes ? "" : "It can also build it at once, in every game, whenever it works by itself. The page shows what it is, and you can stop it there. You can take this back here at any time. ") + OWN_WORDS)),
       el("div", "acts", letWish)),
-    awake ? awakeSwitch(awake) : null, calls ? callSwitch(calls) : null, plansSaid];
+    awake ? awakeSwitch(awake) : null, calls ? callSwitch(calls) : null, photos ? photosSwitch(photos) : null, plansSaid];
 });
 
 /* What waits because something is wrong in the studio itself (tools/studio_events.py `fault`). Nobody is asked about it: the newer studio that ends it has
@@ -5982,7 +6017,7 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   const turn = (by) => { const n = styles().length; let i = s.at; do i = (i + by + n) % n; while (i !== s.at && (i === s.other || lost(i))); pick(i); };
   const besides = () => { const n = styles().length, next = styles().map((_, i) => (s.at + 1 + i) % n).filter((i) => i !== s.at && lackOfOne(styles()[i], "whole") === undefined); return next.find((i) => !styles()[i].example) ?? next[0] ?? -1; };
   const both = button("btn small", key + (isLargeNow ? "/large" : "") + "/two", () => { s.other = s.other >= 0 ? -1 : besides(); if (s.other >= 0) [s.other, s.at] = [s.at, s.other]; draw(); }, "Compare two");
-  const bigger = isLargeNow ? button("btn small", "large/close", () => large.close(), "Close") : button("btn small", "larger/" + key, openLarge, "As large as the window");
+  const wears = isLargeNow ? null : photosLine(key), bigger = isLargeNow ? button("btn small", "large/close", () => large.close(), "Close") : button("btn small", "larger/" + key, openLarge, "As large as the window");
   const pics = sets.length < 2 ? [] : sets.map((set, i) => thumb("set-" + set.id, set.name, () => { if (i === s.set) return; s.set = i; s.at = firstOf(set, s); s.other = -1; draw(); }, set.example && "An example"));
   const told = (before, one, after) => [...new Set([before, one.name, after, eyesOf(one).find(([view]) => view === viewOf(one))[1], exampleOf(one)])].filter(Boolean).join(", ");
   function draw() {
@@ -6016,6 +6051,7 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
     eye.forEach((b, i) => { const one = list[s.at], [view, label] = eyesOf(one)[i]; b.says.textContent = label; b.hidden = !one.views[view]; if (!b.hidden) onShow(b.img, sight(one, view)); pressed(b, view === viewOf(one)); });
     pics.forEach((b, i) => { const one = sets[i].styles[i === s.set ? s.at : firstOf(sets[i], s)]; onShow(b.img, sight(one, Object.keys(one.views)[0])); pressed(b, i === s.set); });
     about.replaceChildren(...(set.says ? [...(pics.length ? [] : [el("b", "", set.name + "."), " "]), set.says] : []));
+    if (wears) wears.say((two ? [s.at, s.other] : [s.at]).map((i) => list[i].id));
     both.hidden = rows[1].hidden = list.length < 2;
     nowSays(both, two ? "Show one" : "Compare two");
     said.textContent = told(pics.length ? set.name : "", list[s.at], (speedOf(list[s.at]) || {}).says);
@@ -6027,12 +6063,12 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   sides.append(...eye);
   tabs.append(...pics);
   const rows = [el("div", "easel-row", el("b", "", "Look at it"), sides), el("div", "easel-row strip-of", el("b", "", "The same in another style"), others)], more = el("div", "easel-more", both, bigger);
-  const node = isLargeNow ? el("div", "easel", big, el("div", "easel-foot", ...rows, more), said) : el("div", "easel", pics.length ? tabs : null, big, about, rows[1], el("div", "easel-look", rows[0], more), said);
+  const node = isLargeNow ? el("div", "easel", big, el("div", "easel-foot", ...rows, more), said) : el("div", "easel", pics.length ? tabs : null, big, wears, about, rows[1], el("div", "easel-look", rows[0], more), said);
   node.turn = turn;
   node.addEventListener("keydown", (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); turn(by); } });
   node.draw = draw;
   /* A picture that has come takes its place here, under the eyes and not under the hand: nothing but the picture changes, and the card stays the one that it is. */
-  const lacksNow = () => JSON.stringify(sets.map((set) => set.styles.map((one) => [speedOf(one), views.map(([view]) => lackOfOne(one, view) ?? 0)])));
+  const lacksNow = () => JSON.stringify([(studio.photos || {}).on, sets.map((set) => set.styles.map((one) => [speedOf(one), views.map(([view]) => lackOfOne(one, view) ?? 0)]))]);
   let lacked = lacksNow();
   node.comes = () => { const now = lacksNow(); if (now !== lacked) { lacked = now; draw(); } };
   draw();
