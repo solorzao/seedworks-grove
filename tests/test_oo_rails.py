@@ -79,6 +79,13 @@ static class Program
         Console.WriteLine($"rolls {rolls.Speed < -1500 && rolls.At < 297 * M} {held.At == 300 * M} {hill.At(250 * M).Steep} {hill.At(0).Turn} {hill.At(-5 * M).Z}");
         Track.Place car = train.Car(3000, 2000); car.Beside(500, 1000, out int cx, out int cz);
         Console.WriteLine($"inside {Math.Abs(way.Near(cx, cz, out int beside) - (way.Long - 2000)) < 60} {Math.Abs(beside - 500) < 30}");
+
+        // On a land as wide as a railway needs it the way on foot to a place is reckoned only around that place.
+        Land wide = new Land(1100, 7, Land.Isle(0, 0, 1800, 5), Land.Path(3, 380, 400, 420, 380, 440, 400)); Spots rocks = wide.Strew(3, 60, 400, 400, 60);
+        int wx = 385 * M, wz = 415 * M, tries = 0; bool way1 = true;
+        while (Math.Max(Math.Abs(440 * M - wx), Math.Abs(400 * M - wz)) > 1000 && way1 && tries++ < 2000) { way1 = wide.Way(wx, wz, 440 * M, 400 * M, 900, 75, out int dx, out int dz, rocks); wide.Walk(ref wx, ref wz, dx, dz, rocks); }
+        bool far = wide.Way(-300 * M, 0, 440 * M, 400 * M, 900, 75, out _, out _, rocks);
+        Console.WriteLine($"foot {way1} {tries < 1200} {far}");
         Console.WriteLine($"mixed {Said(() => new Track(4, 40, Track.Via(0, 0, 3), Track.Via(0, 50)))}");
     }
 }
@@ -128,6 +135,9 @@ class TrackTests(unittest.TestCase):
 
     def test_who_is_in_a_carriage_is_where_the_carriage_is(self):
         self.assertEqual(self.said["inside"], "True True")
+
+    def test_on_a_wide_land_one_finds_the_way_near_and_far(self):
+        self.assertEqual(self.said["foot"], "True True True")
 
     def test_what_is_missing_is_said_in_plain_words(self):
         self.assertIn("put Land.Rail(it) into a new Land", self.said["early"])
