@@ -3,8 +3,11 @@
 The list is worked out from a pretend studio with one game, and the bell runs with a clock of its own, so nothing here waits.
 """
 import contextlib
+import io
 import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -190,6 +193,22 @@ class ListTests(NextBase):
             (self.game / "bugs" / name / "meta.json").write_text("{}", encoding="utf-8")
         self.emit("bug.reported", "20261231-101010: it stuck", actor="human", data={"bundle": "20261231-101010"})
         self.assertEqual([k for k in self.now() if k.startswith("bug")], ["bug demo 20261231-111111"])
+
+    def test_what_they_marked_in_the_sketch_is_a_word_about_it_and_no_fault_of_the_game(self):
+        """The page says that the studio looks at it, and it lies in the copy of the sketch, not in the game."""
+        self.ticket("T-0001", "done", title="A first sketch to play", kind="sketch")
+        copy = self.game.parent / ".worktrees" / "demo-T-0001" / self.game.name
+        (copy / "bugs" / "20270101-101010").mkdir(parents=True)
+        for file in ("game.json", "bugs/20270101-101010/meta.json"):
+            (copy / file).write_text("{}", encoding="utf-8")
+        marked = self.one("bug")
+        self.assertEqual((marked["key"], marked["text"]), ("bug demo 20270101-101010", "Look at what you marked while you played the sketch of your game"))
+        self.assertIn(fc.typed(copy, fc.TOOLS_DIR.parent) + "/bugs/20270101-101010", marked["how"])
+        self.assertNotIn("The skill bug", marked["how"])
+        line = re.search(r"emit (--type note .*)", marked["how"]).group(1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIn(studio_events._cli(["emit", *shlex.split(line)]), (0, None))
+        self.assertNotIn("bug", [i["kind"] for i in self.items()["now"]])
 
     def test_the_kinds_come_in_the_order_of_the_contract(self):
         self.slice()

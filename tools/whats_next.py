@@ -227,6 +227,12 @@ def _of_game(view, asked, slug, title, state, folder):
 
     for name in free(*_bundles(folder, slug)):
         add("bug", [name], "Look into the fault that you reported while playing", "The skill bug with %s/bugs/%s" % (place, name))
+    for copy in filter(None, (folder and sketch.copy_of(folder, t["id"]) for t in sketches)):
+        for name in free(*_bundles(copy, slug)):
+            add("bug", [name], "Look at what you marked while you played the sketch of your game", (
+                "%s/bugs/%s: the note in meta.json, and screenshot.png. That is a word of theirs about the sketch, and no fault of the game, so no skill bug and no ticket "
+                "that mends it. Do with it what the item wish says about the sketch. Then  python tools/studio_events.py emit --type note --actor human --project %s "
+                "--summary '%s: <their note>' --set bundle=%s" % (fc.typed(copy, fc.TOOLS_DIR.parent), name, slug, name, name)))
 
     # Neither pictures nor a sketch decide anything. So both begin from the idea alone when nobody has answered what the game is to be
     form = None if _says_what(folder) else sketch.waits(asked, slug)
@@ -650,7 +656,7 @@ def _no_look_planned(folder):
 
 def _bundles(folder, slug):
     """The bundles of F9 that nobody has taken up. Git leaves them out, so only this computer has them."""
-    told = [e for e in studio_view.sound_events() if e.get("type") == "bug.reported" and e.get("project") == slug]
+    told = [e for e in studio_view.sound_events() if e.get("type") in ("bug.reported", "note") and e.get("project") == slug]
     known = {str((e.get("data") or {}).get("bundle")) for e in told} | {str(e.get("summary")).split(":")[0] for e in told}
     return [] if folder is None else sorted(p.parent.name for p in (folder / "bugs").glob("*/meta.json") if p.parent.name not in known)
 
