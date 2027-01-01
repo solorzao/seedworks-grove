@@ -197,6 +197,16 @@ void fragment() {
             return true;
         }
 
+        /// <summary>So high the camera may stand there: below the lantern of an arch, and already a little before it.</summary>
+        private float Lid(Vector3 there)
+        {
+            float lid = float.MaxValue;
+            foreach (Streets town in _towns)
+                foreach (Streets.Across one in town.Over)
+                    if (one.Arch && new Vector2(there.X - one.X / 1000f, there.Z - one.Z / 1000f).Length() < 3f) lid = Mathf.Min(lid, one.High / 1000f + 2.8f);
+            return lid;
+        }
+
         // ---- the ground ----
 
         private void Pave(Streets.Way way, ShaderMaterial cobbles, Blocks pieces)
@@ -555,21 +565,21 @@ void fragment() {
 
         // ---- over the street, and in it ----
 
-        private static void ArchModel(Model m, Streets.Across one)
+        private static void ArchModel(Model m, Streets.Across one) // so high that the camera of Follow goes through below its lantern
         {
             float wide = one.Wide / 1000f + 0.5f; Transform3D stands = m.Place;
             Color walls = Plaster[Mathf.PosMod(one.Number * 3, Plaster.Length)], tiles = Tiles[Mathf.PosMod(one.Number, 4)];
-            m.Cut(walls, new Vector3(0f, 1.9f, 0f), 2.1f, 0.03f, new Vector2(0.5f * wide, 0f), new Vector2(0.5f * wide, 3.9f), new Vector2(-0.5f * wide, 3.9f), new Vector2(-0.5f * wide, 0f),
+            m.Cut(walls, new Vector3(0f, 2.7f, 0f), 2.1f, 0.03f, new Vector2(0.5f * wide, 0f), new Vector2(0.5f * wide, 3.9f), new Vector2(-0.5f * wide, 3.9f), new Vector2(-0.5f * wide, 0f),
                 new Vector2(-0.42f * wide, 0.5f), new Vector2(-0.27f * wide, 0.9f), new Vector2(0f, 1.1f), new Vector2(0.27f * wide, 0.9f), new Vector2(0.42f * wide, 0.5f));
             for (int side = 0; side < 2; side++)
             {
                 m.Place = stands * Model.Turn(Vector3.Zero, 180f * side);
-                TownWindow(m, m, new Vector3(0f, 3.75f, 1.05f), Shutters[one.Number % 5], one.Number * 7 + side, true, 0.7f, 1f);
-                m.Place *= new Transform3D(new Basis(Vector3.Right, 0.6f), new Vector3(0f, 6.1f, 0.62f));
+                TownWindow(m, m, new Vector3(0f, 4.55f, 1.05f), Shutters[one.Number % 5], one.Number * 7 + side, true, 0.7f, 1f);
+                m.Place *= new Transform3D(new Basis(Vector3.Right, 0.6f), new Vector3(0f, 6.9f, 0.62f));
                 for (int i = 0; i < 2; i++) m.Block(tiles.Lightened(0.07f * i), new Vector3(0f, -0.04f * i, 0.72f * (i - 0.5f)), new Vector3(wide, 0.11f, 0.78f), 0.03f);
             }
             m.Place = stands;
-            Lit(m, new Vector3(0f, 2.15f, 0f), 1.2f); m.Tube(Forged, 0.02f, 0.02f, new Vector3(0f, 2.7f, 0f), new Vector3(0f, 3.1f, 0f));
+            Lit(m, new Vector3(0f, 3.15f, 0f), 1f); m.Tube(Forged, 0.02f, 0.02f, new Vector3(0f, 3.55f, 0f), new Vector3(0f, 3.9f, 0f));
         }
 
         private static void Washing(Model m, Streets.Across one)
