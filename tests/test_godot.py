@@ -2298,7 +2298,7 @@ class PictureTests(TempFolder):
             for ticks, first, moments in ((200, 2, 34), (3, 3, 1), (4000, 3406, 100)):
                 self.assertIsNone(self.picture(says=[f"tape: seed 7, {ticks} ticks"], tape=self.tape(ticks=ticks)))
                 self.assertEqual(godot_run.film_in(film), {"moments": moments, "across": 10, "rate": 10})
-                taken = film.read_bytes().split(b"moments ")[1].split(b",")
+                taken = film.read_bytes().split(b"moments ")[1].split(b"FILM")[0].split(b",")  # what stands behind it may hold a comma of its own
                 self.assertEqual((taken[0], taken[-2]), (b"%d" % first, b"%d" % ticks), "its last ten seconds")
         self.assertIn("(from tick 3406 on, for the dashboard)", self.said[-1])
         kept = film.read_bytes()

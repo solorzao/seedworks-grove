@@ -16,6 +16,8 @@ nobody is asked there, for such a game is only the template. For each file that 
   as some older studio had it      the newest takes its place
   changed in the game              the two are brought together (git merge-file) from the older version that fits best. Places that both have
                                    changed stand there twice, with git's marks, and somebody who knows the game makes one of them
+  GameFactory.cs, which names it   stays as the game has it, unless every game is asked for something there that this one does not say yet
+  a test of every game, changed    the newest takes its place where both have changed it, and the ticket names it for qa
   nothing older like it            the game's own stays, and is named. So it is with every changed file where git has only the newest commits
   thrown away by the game          it stays away
 Pong's own files (PONGS) come only into a game that is still Pong. project.godot and the scene are the same in every studio until now, so
@@ -62,6 +64,7 @@ ITS_OWN = ("README.md", "game.json", "project.godot", ".gdignore", "Boot.tscn", 
 GENERAL, SPLIT = ("Assets/Tests/EveryGame.cs", "SimTests/EveryGame.cs"), ("Assets/Tests/BootTest.cs", "SimTests/Tests.cs", "SimTests/Measure.cs")
 RUNS = "SimTests/Program.cs"  # nothing in it is a game's any more: what an older game had changed there belongs into Measure.cs
 PLAYER = "SimTests/Measure.cs"
+FACTORY = "Assets/Sim/GameFactory.cs"  # the one file that names the game. What a game has there is its own, as soon as it says all that is asked of it
 KEPT = ("All", "Play", "EveryNumberChangesTheGame", "Counters", "StandIn", "Script")  # of what the template has in SPLIT, this is no test of Pong: a game needs it too
 ROWS = re.compile(r'^ +(?:T|Test)\("')  # a line in a list of tests
 NO_PIECE = ("tuning", "playtest", "sketch", "look")  # kinds of tickets that build nothing of the real game
@@ -168,6 +171,9 @@ def _merged(mine, base, new, union=False):
 _TYPE = re.compile(rb"(?ms)^(?:    (?://|\[)[^\n]*\n)*    (?:\w+ )*(?:class|struct|enum|interface) (\w+)[^\n{;]*(?:\{[^\n]*\}\n|\n    \{\n.*?^    \}\n)\n?")
 
 
+_TWICE = re.compile(rb"(?ms)^<{7} this game\n(.*?)^={7}\n(.*?)^>{7} every new game\n")
+
+
 def _together(mine, base, new, its_own=False):
     """(the two as one, whether places stand there twice). What the game has added is put in again behind what stood above it, and a member that both
     have changed stands there twice as a whole. So nobody has to sort lines. its_own: what the game has changed is the game's, and stays alone."""
@@ -196,7 +202,7 @@ def _together(mine, base, new, its_own=False):
         if not (one and other):
             return one or other if 2 * len(alone & before) <= len(alone) else place[0]
         return one + other if all(line.lstrip()[:2] == b"//" for line in (one + other).splitlines()) else place[0]
-    text = re.sub(rb"(?ms)^<{7} this game\n(.*?)^={7}\n(.*?)^>{7} every new game\n", easy, said)
+    text = _TWICE.sub(easy, said)
 
     def twice(name):
         if its_own:
@@ -229,6 +235,11 @@ def _together(mine, base, new, its_own=False):
 
 def _names(text):
     return {name for name, _ in _members(text) if name}
+
+
+def _asked(text):
+    """What a class of ours can be asked from outside: the lines with which its public members begin."""
+    return set(re.findall(rb"(?m)^ {8}public [^\n]*", text))
 
 
 def _without(text, names):
@@ -406,6 +417,8 @@ def lay(game):
         mine = _text(its)
         if mine == new or path.suffix == ".uid":  # a file keeps the name that Godot knows it by
             continue
+        if name == FACTORY and _id(mine) not in ids and _asked(new) <= _asked(mine):
+            continue
         base = None if _id(mine) in ids else _base(root, ids, mine)
         if _id(mine) in ids or name == RUNS:
             put(name, new)
@@ -425,6 +438,10 @@ def lay(game):
             old, base, new, changed = _only_its_own(mine, base, new, every)
             told["tests"] += ["`%s`: %s" % (name, ", ".join(changed))] if changed else []
         text, twice = _together(old, base, new, name in SPLIT)
+        if twice and name in GENERAL:  # it holds for every game, so the newest is right, and nobody has to choose
+            lost = {one for place in _TWICE.finditer(text) for one in _names(place[1])}
+            text, twice = _TWICE.sub(rb"\2", text), False
+            told["tests"].append("`%s`: %s" % (name, ", ".join(sorted(lost)) or "single lines"))
         if text != mine:
             put(name, text)
             told["marks" if twice else "together"].append(name)

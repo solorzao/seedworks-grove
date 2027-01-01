@@ -35,10 +35,11 @@ Routes:
                       with &making=T-0003 those in the copy of a piece that is being made now, or has stopped on the way: the newest picture
                       there is of it,
                       with &moment=<id> that of a moment of its story (tools/reached.py),
-                      with &slow=1 that of the slowest moment when it was measured last. It is drawn when somebody asks for it first, and until then the answer is 202
+                      with &slow=1 that of the slowest moment when it was measured last. It is drawn when somebody asks for it first, and until
+                      then the answer is 202
   GET  /api/pulse?project=<slug>   how a game runs: {card: what tools/pulse.py says of it, kinds and may: what it shall run on and what that
-                      allows (tools/weight.py), slow: whether its slowest moment can be drawn, live: while a person plays it {ran, seconds: the last two minutes, now}, else null}.
-                      With &live=1 that alone: the page asks for it once a second
+                      allows (tools/weight.py), slow: whether its slowest moment can be drawn, live: while a person plays it {ran, seconds:
+                      the last two minutes, now}, else null}. With &live=1 that alone: the page asks for it once a second
   GET  /api/story?project=<slug>&draft=story-1a   a way the story of a game could go: what /api/studio gives of a story, and what is new in it
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
   GET  /api/pointed?project=<slug>&wish=<W-id>   the picture with their numbers on it that came with what they have said
@@ -62,7 +63,8 @@ Routes:
   POST /api/story     {project, sign, do, moment, ...} -> one change of the person's in the story of a game (tools/story.py `change`); `sign` is that of
                       the story that they saw, and the answer names the `moment` that it is about now: a new one, or the new name of this one
   POST /api/run       {do: "pause", "go-on", "plans-at-once", "plans-ask-first", "wishes-at-once", "wishes-ask-first",
-                      "awake-on", "awake-off", "awake-on-battery", "numbers-on" or "numbers-off"} -> tools/running.py
+                      "awake-on", "awake-off", "awake-on-battery", "numbers-on", "numbers-off",
+                      "calls-on", "calls-off", "quiet-on" or "quiet-off"} -> tools/running.py
   POST /api/play      {project, variant, numbers} -> opens the game's window here (tools/godot_run.py play), with {project, sketch: true} that of its first
                       sketch, and with numbers: true it shows what it measures of itself from the beginning
   POST /api/program   {project} -> makes a finished program out of the game, for this kind of computer (tools/program.py)
@@ -466,8 +468,8 @@ def _until_closed(proc, window):
 
 def play(project, game_dir, variant, is_sketch=False, numbers=False):
     """Open the game's window, with the values of a version of an experiment when `variant` names one. `is_sketch`: `game_dir` is that of
-    the first sketch, and the page says so. `numbers`: the board with what the game measures of itself is open from the beginning. The answer comes at once;
-    `playing` says how it goes on. The window stays open when the server ends, and the tool clears its copy of the game away."""
+    the first sketch, and the page says so. `numbers`: the board with what the game measures of itself is open from the beginning. The answer
+    comes at once; `playing` says how it goes on. The window stays open when the server ends, and the tool clears its copy of the game away."""
     global _window
     if not screen():
         return 409, {"ok": False, "reason": NO_SCREEN}
@@ -584,7 +586,7 @@ def live(game_dir):
     ran, seconds = lines[0], [line for line in lines if isinstance(line.get("at"), (int, float)) and "pulse" not in line][-LIVE:]
     last = seconds[-1] if seconds and ran.get("real_card") is True else {}
     return {"ran": ran, "seconds": seconds, "now": {**{name: pulse._said(name, last.get(name)) for name in ("fps", "cpu", "gpu")},
-                                                    "memory": pulse._said("memory", (seconds or [{}])[-1].get("memory"))}}
+                                                    "memory": pulse._said("memory", (seconds or [{}])[-1].get("memory"), weight.kind_of(game_dir))}}
 
 
 def _with_pulse(games):
@@ -592,15 +594,16 @@ def _with_pulse(games):
     for game in games:
         game_dir = studio_view.game_dir(game["slug"]) if game.get("built") else None
         if game_dir:
-            game["pulse"] = {"sign": "%s %s" % (_written(game_dir / pulse.RECORD), _written(game_dir / "game.json")), "live": live(game_dir) is not None}
+            game["pulse"] = {"sign": "%s %s" % (_written(game_dir / pulse.RECORD), _written(game_dir / "game.json")),
+                             "live": live(game_dir) is not None}
 
 
 _slow = None  # the picture of a slowest moment that was asked for last: see `slowest`
 
 
 def _slow_file(game_dir, its):
-    """(where the picture of the slowest moment lies once it is drawn, its tick, the recording), or None when there is no recording of that round: a game
-    that was ended from outside leaves none."""
+    """(where the picture of the slowest moment lies once it is drawn, its tick, the recording), or None when there is no recording of that round:
+    a game that was ended from outside leaves none."""
     tick, tape = (its["worst"] or {}).get("tick"), game_dir / {"studio": pulse.TAPE, "play": godot_run.PLAYED}.get(its["from"], "none")
     if type(tick) is not int or tick < 1 or not tape.is_file():
         return None
@@ -608,8 +611,8 @@ def _slow_file(game_dir, its):
 
 
 def slowest(game_dir):
-    """The slowest moment of the last measuring as a picture: the first who asks has it drawn, and it is kept until there is another. While that goes on the
-    answer is 202."""
+    """The slowest moment of the last measuring as a picture: the first who asks has it drawn, and it is kept until there is another. While that
+    goes on the answer is 202."""
     global _slow
     of = _slow_file(game_dir, pulse.card(game_dir))
     none = 404, _as_json({"error": "no picture"})
@@ -1225,9 +1228,11 @@ class Handler(BaseHTTPRequestHandler):
             return 400, {"error": "invalid project"}
         if not isinstance(sign, str) or not sign:
             return 400, {"error": "invalid sign"}
-        for name in ("do", "moment", "name", "text", "feels", "says", "other"):
+        for name in ("do", "moment", "name", "text", "who", "feels", "says", "other", "before", "behind", "in"):
             if not _is_text(body.get(name, "")):
                 return 400, {"error": "invalid " + name}
+        if not isinstance(body.get("ways", []), list) or not all(_is_text(one) for one in body.get("ways", [])):
+            return 400, {"error": "invalid ways"}
         game_dir = studio_view.game_dir(project)
         if game_dir is None:
             return 404, {"error": "no such game"}
@@ -1244,8 +1249,9 @@ class Handler(BaseHTTPRequestHandler):
             if _keeper:
                 _keeper.again.set()
             return (409, {"ok": False, "reason": _sentence(refused)}) if refused else (200, {"ok": True})
-        if do in ("numbers-on", "numbers-off"):
-            refused = running.set_numbers(do == "numbers-on")
+        switch = {"numbers": running.set_numbers, "calls": running.set_calls, "quiet": running.set_quiet}.get(str(do).rpartition("-")[0])
+        if switch and do.endswith(("-on", "-off")):
+            refused = switch(do.endswith("-on"))
             return (409, {"ok": False, "reason": _sentence(refused)}) if refused else (200, {"ok": True})
         if do not in ("pause", "go-on"):
             return 400, {"error": "invalid do"}

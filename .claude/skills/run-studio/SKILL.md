@@ -45,7 +45,7 @@ An item is over when its work is committed, agents are at work on it, or an open
 
 Last `python tools/wish.py take <W-id> --answer "<what becomes of it>"`.
 
-What has to wait for something to be built is taken up at once too: a draft with `--waits-for T-0004`. The answer says why and until when.
+What has to wait for something to be built is taken up at once too: a draft made with `--waits-for T-0004`. The answer says why it waits and until when.
 
 **story**: as its line says: the ways for it, as in their example, with the designer's words; or the `tech-lead` agent, and its note once you have committed.
 

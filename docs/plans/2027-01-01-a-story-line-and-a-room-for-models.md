@@ -15,11 +15,12 @@ builders rely on. Who changes one changes it here.
 
 ### 1.1 What the person gets
 
-A game with a story shows it on its page as a line, from left to right, and on a phone from top to bottom. Each moment is a station with its picture,
-its name and who is in it. Where the choice of the one who plays leads apart, the line branches and comes together again. What is done in any order
-runs side by side. What one can miss hangs beside the line. The places of the game are tinted stretches behind it. Below runs how strong each moment
-feels, in the colour of its feeling. One sees what is in the game already, what is being built and what is only planned, and after how many minutes
-somebody who played came to each moment.
+A game with a story shows it on its page as a road, in rows as one reads, over the whole width of the page, so that all of it is seen at one look. On a
+phone it runs from top to bottom. Each moment stands on the road with its picture, its name and who is in it. Where the choice of the one who plays
+leads apart, the road parts and comes together again. What is done in any order runs side by side in one frame. What one can miss hangs on a dotted
+line below the moment where one finds it. The places of the game are tinted stretches behind it. The road itself says how it feels: in the colour of
+the feeling, and the stronger, the broader and the higher. One sees what is in the game already, what is being built and what is only planned, and
+after how many minutes somebody who played came to each moment.
 
 A click on a moment opens it: its picture, what happens, what is said in it in the game's own words, what it makes one wonder and where that is
 answered, where it leads. There the person changes the story. They write it as they want it, and it stands there at once. Or they say what they miss
@@ -47,9 +48,10 @@ of the plan. A story that exists already, in a game that was begun earlier, gets
 
 - `read(text)` gives the story laid out; `of(game_dir)` the one of a game; `seen(game_dir, tickets)` what the page shows (1.4).
 - `changed(text, what)` gives the file with one change and every other line sign by sign as it was. `what["do"]` is one of
-  `say` (moment, name, text, feels, strong: those that are given), `after` (moment, name, text: a new one behind it), `way` (moment, says, name, text:
+  `say` (moment, name, text, who, feels, strong, `says`: the words on the way that leads to it, `ways`: those on each way from here: those that are given), `after` (moment, name, text: a new one behind it), `way` (moment, says, name, text:
   a way of its own from here; where the line did not part before, the way that was there stays the other one, and `other` says what one does to take it, "Simply go on" without it), `out` (moment; its ways go with it, and
-  the line closes), `earlier` and `later` (moment: changes places with its neighbour on its line).
+  the line closes), `earlier` and `later` (moment: changes places with its neighbour on its line), `put` (moment, and `before` or `behind` another one of the same way:
+  all others stay in their places, so it may come into another place of the game. `in`: a place in which nothing happens now, to put it back there).
 - `change(game_dir, what, sign)` does it in the file of a game, in the person's name, with its event; `sign` is the one that they saw. It raises `story.Refused` with a
   sentence for the person, also when the story has changed since, and gives None when nothing is different. `take(game_dir, "story-1a", answer)` is the same for a draft.
 - `may_write(game_dir)` says why the `tech-lead` may not write the file by hand any more. None: it may, until the yes to the plan or the person's first change.
@@ -69,7 +71,8 @@ of the plan. A story that exists already, in a game that was begun earlier, gets
     {"title", "about",
      "places":  [{"name", "from", "to"}],                                         columns, from 0
      "moments": [{"id", "name", "text", "place", "who": [], "feels", "strong", "asks": [], "answers": [], "great", "end",
-                  "x": column, "y": row (0 is the line, less is above it, halves happen),
+                  "x": column, "y": row (0 is the line, less is above it, halves happen), "deep": 0 on the line itself, 1 on a way of it, 2 on a way of that,
+                  "way": the same for all that lie on one way, "" on the line, "ways": [{"says", "to": "" without a moment of its own}],
                   "picture": "place-2" or "", "shot": time of its picture out of the game or "", "minute": 3.4 or null,
                   "piece": "T-0003" or "", "state": "planned" | "building" | "there",
                   "said": [{"name": a heading of Talk.txt, "lines": [{"who", "how", "says"}]}]}],
@@ -77,7 +80,8 @@ of the plan. A story that exists already, in a game that was begun earlier, gets
      "threads": [{"asks", "from", "to": "" when nobody answers it}],
      "notices": [{"says", "about": [ids]}],
      "size":    {"across", "up", "down"},
-     "sign":    a fingerprint of the file, "wrong": [[line, sentence]]}
+     "last":    the moment that the person has changed last, or "",
+     "sign":    a fingerprint of the file, "wrong": [[line, sentence]], "amiss": [{"in": the name of the moment, "says"}], the same for the person}
 
 `GET /api/story?project=<slug>&draft=story-1a` gives a draft in the same shape, and each of its moments has `mark`: "", "new", "changed" or "moved". What is gone
 stands there too, with `mark` "gone", in the column where it was and on a row that is free. A moment without a `Piece:` is "there" when the studio has come to it while it played. `GET /api/picture?project=<slug>&moment=<id>` is the picture of a moment (1.6).
