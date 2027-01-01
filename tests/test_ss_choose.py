@@ -223,6 +223,21 @@ class TheRoutes(Drawn, RouteBase):
         self.assertIn("a look of your choice", json.loads((self.game / "requests" / (now["id"] + ".json")).read_text(encoding="utf-8"))["ask"])
         self.assertEqual([w["id"] for w in json.loads(self.ask("GET", "/api/studio")[2])["waiting"] if w["kind"] == "request"], [now["id"]])
 
+    def test_a_flat_game_says_whether_it_can_be_wished_for_as_real_as_it_gets(self):
+        knows_styles(self.game)
+        view = self.game / "Assets/Game/View.cs"
+        real = lambda: self.of_game()["styles"]["real"]  # noqa: E731
+        self.assertEqual(real(), "ask")
+        code, _, raw = self.ask("POST", "/api/wish", {"project": "demo", "kind": "wish", "text": "As real as it gets.", "title": "", "about": wish.REAL})
+        self.assertEqual((code, real()), (200, "asked"))
+        shown = {"project": "demo", "state": question.OPEN, "asked": "2999", "texts": {question.SCENE: "1"}}
+        self.assertEqual(studio_view._with_real({}, self.game, "demo", [], [shown], [])["real"], "", "the scene waits for their word")
+        view.write_text("_space = new Space();", encoding="utf-8")
+        self.assertEqual(real(), "", "it can be drawn in that look itself")
+        view.unlink()
+        (self.game / styles.STYLE).write_text("real\n", encoding="utf-8")
+        self.assertEqual(real(), "")
+
     def test_the_click_that_leads_to_no_question_says_so(self):
         self.older_game()
         with mock.patch.object(server, "_decide", return_value=(200, {"ok": True, "lines": ["Nothing to ask"]})):
@@ -421,27 +436,45 @@ class ThePage(PageCase):
         self.assertIn("the styles come with it", comes[0])
         self.assertEqual(comes[1], [])
 
-    def test_a_flat_game_can_be_wished_for_as_real_as_it_gets_until_the_scene_waits_for_their_word(self):
+    def test_an_older_game_says_when_its_looks_wait_for_an_answer_to_something_else(self):
+        """A question about a number held the piece that brings them, and beside the picture it looked as if the studio were building it."""
+        view = self.studio()
+        view["games"][0].update(star=None, styles=None, to_styles={"state": "comes", "id": "T-0009"})
+        view["questions"] = [{"id": "Q-1", "project": "demo", "state": "open", "title": "Shall it take longer?", "about": ["demo T-0005", "demo T-0009"], "fields": []}]
+        view["waiting"] = [{"kind": "question", "game": "demo", "id": "Q-1", "title": "Demo", "text": "", "ts": ""}]
+        over = json.loads(json.dumps(view))
+        over["questions"][0]["state"] = "closed"
+        over["waiting"] = []
+        (words, opened), (after, _) = self.ask([view, over], """const box = starBox(studio.games[0]), b = find([box], "styles/first"), opened = []; openCard = (key) => opened.push(key);
+            if (b) b.on.click({ timeStamp: 1e9 }); return [said([box]), opened];""")
+        self.assertIn("It waits for your answer to one question first: Shall it take longer?", words)
+        self.assertEqual(opened, ["wait/question/demo/Q-1"])
+        self.assertNotIn("It waits for", after)
+
+    def test_the_click_shows_at_once_what_it_has_done(self):
+        """On a busy computer the card came ten seconds after it, and until then the same button stood there as if nothing had been pressed."""
+        view = self.studio()
+        view["games"][0].update(star=None, styles=None, to_styles={"state": "ask", "id": ""})
+        now, drawn, words = self.ask([view], """const drawn = []; redraw = (id) => drawn.push(id); send = (route, body, how) => how.done({});
+            find([starBox(studio.games[0])], "styles/ask").on.click({ timeStamp: 1e9 }); return [studio.games[0].to_styles, drawn, said([starBox(studio.games[0])])];""")[0]
+        self.assertEqual((now, drawn), ({"state": "waits", "id": ""}, ["show"]))
+        self.assertIn("needs your yes to one thing first: it waits on this page.", words)
+
+    def test_a_flat_game_can_be_wished_for_as_real_as_it_gets(self):
         """The styles of a flat game are flat ones. Nothing said that it can look real, nor how."""
-        plain = {"shown": [], "making": False, "trouble": "", "flat": True}
-        views = [self.studio() for _ in range(5)]
-        for view in views:
-            view["games"][0].update(star=None, styles=dict(plain))
-        views[1]["games"][0]["styles"]["flat"] = False
-        views[2]["wishes"] = [{"id": "W-000001", "kind": "wish", "state": "waits", "project": "demo", "title": "", "text": "Real", "about": "style real", "made": "", "answer": ""}]
-        views[3]["questions"] = [{"id": "Q-1", "project": "demo", "state": "open", "fields": [{"id": "look", "choices": [{"id": "scene", "picture": "docs/drafts/scene.cs"}]}]}]
-        views[4]["games"][0]["star"] = {"style": "real", "name": "As real as it gets", "says": "", "views": ["/a", "/b", "/c"], "now": ""}
-        flat, deep, asked, shown, taken = self.ask(views, """const box = starBox(studio.games[0]), b = find([box], "styles/real"), sentTo = [];
+        views = []
+        for real in ("ask", "asked", ""):
+            views.append(self.studio())
+            views[-1]["games"][0].update(star=None, styles={"shown": [], "making": False, "trouble": "", "real": real})
+        ask, asked, none = self.ask(views, """const box = starBox(studio.games[0]), b = find([box], "styles/real"), sentTo = [];
             send = (route, body) => sentTo.push([route, body]); if (b) b.on.click({ timeStamp: 1e9 }); return [said([box]), sentTo];""")
-        self.assertIn("See it as real as it gets", flat[0])
-        self.assertIn("Nothing is decided before you see it.", flat[0])
-        self.assertEqual([(route, body["project"], body["kind"], body["about"]) for route, body in flat[1]], [("/api/wish", "demo", "wish", "style real")])
-        self.assertTrue(wish.ABOUT.fullmatch(flat[1][0][1]["about"]))
+        self.assertIn("See it as real as it gets", ask[0])
+        self.assertIn("Nothing is decided before you see it.", ask[0])
+        self.assertEqual([(route, body["project"], body["kind"], body["about"]) for route, body in ask[1]], [("/api/wish", "demo", "wish", wish.REAL)])
+        self.assertTrue(wish.ABOUT.fullmatch(wish.REAL))
         self.assertIn("builds one scene of it in three dimensions", asked[0])
-        for one in (deep, asked, shown, taken):
-            self.assertEqual(one[1], [])
-        for one in (deep, shown, taken):
-            self.assertNotIn("three dimensions", one[0])
+        self.assertNotIn("three dimensions", none[0])
+        self.assertEqual((asked[1], none[1]), ([], []))
 
 
 if __name__ == "__main__":

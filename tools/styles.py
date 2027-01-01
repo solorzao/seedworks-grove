@@ -408,13 +408,15 @@ def take(game_dir, style, picture=None, answer=None):
 def way(game_dir):
     """How the person gets another look for a game that is there, in lines for whoever takes up their wish: what stands in the way, and what comes first."""
     import older
+    import question
     game = Path(game_dir).resolve()
     its = factory_common.typed(game)
     if not (game / older.LOOKS).is_file():
         how, which = older.how_far(game)
+        stops = next((q["id"] for q in question.everything().values() if q["state"] == question.OPEN and "%s %s" % (game.name, which) in q["about"]), "")
         return ["This game was begun before there were styles, and gets them with the rest of what every new game has. " + {
             "waits": "The page asks the person for their yes to that already, with %s. Point them to it" % which,
-            "comes": "%s has their yes and brings them: it is the next piece to build" % which,
+            "comes": "%s has their yes and brings them: it is the next piece to build%s" % (which, ", as soon as they have answered %s on the page" % stops if stops else ""),
             "": "python tools/older.py ask --project-dir %s --again asks them on the page. Commit what it writes with log/events.jsonl" % its}[how] + ".",
             "Your answer to their wish says that in a sentence, and that they see their own game in several looks then and choose. After that this command says what comes next."]
     deep = is_deep(game)

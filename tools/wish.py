@@ -94,9 +94,12 @@ def read(events):
 REAL = "style real"  # what the button on the page of a flat game says: they want to see it as real as it gets
 
 
-def for_real(slug, events=None):
-    """The newest wish to see a game that is there as real as it gets, {} when there is none."""
-    return next((w for w in reversed((everything() if events is None else read(events)).values()) if w["project"] == slug and w["about"] == REAL and w["kind"] != "new-game"), {})
+def for_real(slug, wishes, questions, took=""):
+    """The newest wish to see a game that is there as real as it gets, {} when there is none, or when it is over: a scene was shown to them since (docs/drafts/scene.cs), or they
+    have taken a look after the studio had taken it up. took: when they have taken a look the last time."""
+    its = max((w for w in wishes if w["project"] == slug and w["about"] == REAL and w["kind"] != "new-game"), key=lambda w: w["made"], default={})
+    shown = any(q["project"] == slug and q["asked"] > its["made"] and "docs/drafts/scene.cs" in q["texts"] for q in questions) if its else False
+    return {} if shown or its and its["taken"] and took > its["taken"] else its
 
 
 def seen_by_them(game, one):
