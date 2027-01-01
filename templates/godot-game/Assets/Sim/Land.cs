@@ -3,7 +3,7 @@
 // over those before it. 0,0 is the middle, x goes to the right (east), z towards the one who looks (south), height 0 is the sea:
 //
 //   public static readonly Land Island = new Land(400, 7,          // so wide with its sea, and the number that its little bumps and bends come from
-//       Land.Isle(0, 0, 300, 4),                                   // rises out of the sea, 300 from shore to shore and 4 high inside. Wider than all: no sea
+//       Land.Isle(0, 0, 300, 4),                                   // rises out of the sea, 300 from shore to shore and 4 high inside. Wider than all: no sea, and it goes on in hills
 //       Land.Hill(60, -70, 150, 28),                               // 150 from foot to foot, 28 higher than what is there
 //       Land.Flat(-30, 88, 50, 2),                                 // even ground 2 high, for a village
 //       Land.Bay(-30, 150, 90),                                    // the sea comes in, with a beach, also into the village. Land.Cliff(...): the same, and the land falls into it
@@ -14,6 +14,7 @@
 //       Spot.Bench("the bench", 4000, 18000), Spot.Post("the lamp", 1500, 20000));
 //   public static readonly Spots Lights = Island.Beside(3, 3, 0, 0, 120, 20, Wood, Village);     // 3 places off the path to find something at, 20 apart
 //
+// Rivers, lakes, fords, bridges and fields in even rows are parts of the same page: Valley.cs shows them.
 // The rules ask in thousandths of a metre: Island.Height(X, Z), and Island.Walk(ref X, ref Z, dx, dz, Wood, Village) goes that step, or slides along.
 // Village.Before("Hanne", out x, out z) is in front of her door, and Village.By(X, Z) says at whose door somebody stands.
 // Island.Way(X, Z, toX, toZ, 2500, 75, out int dx, out int dz, Wood, Houses) is the next step to a place, round all of that; then hand it to Walk.
@@ -55,7 +56,10 @@ namespace Game.Sim
             Cells = wide * M / Cell; Wide = Cells * Cell; _side = Cells + 1; _number = number;
             _high = new int[_side * _side]; _calm = new int[_high.Length]; _path = new int[_high.Length];
             Array.Fill(_high, Deepest); Array.Fill(_path, 99 * M);
-            foreach (Part part in parts) if (part.Kind == "path") Pave(part); else Lay(part);
+            bool wet = Array.Exists(parts, part => Turn(part) == 1 || Turn(part) == 2);
+            if (wet) { _water = new int[_high.Length]; _bank = new int[_high.Length]; Array.Fill(_water, Deepest); Array.Fill(_bank, 99 * M); }
+            for (int turn = 0; turn < (wet ? 5 : 1); turn++) // the water into the land, and the paths over the water
+                foreach (Part part in parts) if (!wet || Turn(part) == turn) Make(part);
             for (int j = 0, n = 0; j < _side; j++)
                 for (int i = 0; i < _side; i++, n++)
                 {
@@ -64,14 +68,24 @@ namespace Game.Sim
                 }
         }
 
-        /// <summary>How high the ground is, in thousandths of a metre. Below 0 is water.</summary>
-        public int Height(int x, int z)
+        private void Make(Part part)
+        {
+            if (part.Kind == "path") Pave(part); else if (part.Kind == "lake") Fill(part); else if (part.Kind == "river") Dig(part); else if (part.Kind == "ford") Shallow(part); else Lay(part);
+        }
+
+        /// <summary>How high one stands there, in thousandths of a metre: on the ground or on a bridge. Below 0 is the sea; over a river ask Dry or Water, too.</summary>
+        public int Height(int x, int z) { return OnBridge(x, z, out int high, out _) ? high : Bed(x, z); }
+
+        /// <summary>The ground itself, also below a bridge and below the water.</summary>
+        public int Bed(int x, int z) { return On(_high, x, z); }
+
+        private int On(int[] map, int x, int z)
         {
             long gx = (long)x + Wide / 2, gz = (long)z + Wide / 2;
             if (gx < 0 || gz < 0 || gx >= Wide || gz >= Wide) return Deepest;
             int n = (int)(gz / Cell) * _side + (int)(gx / Cell);
-            long fx = gx % Cell, fz = gz % Cell, a = _high[n], d = _high[n + _side + 1];
-            long beside = fx > fz ? _high[n + 1] : _high[n + _side];
+            long fx = gx % Cell, fz = gz % Cell, a = map[n], d = map[n + _side + 1];
+            long beside = fx > fz ? map[n + 1] : map[n + _side];
             return (int)(a + (fx > fz ? (beside - a) * fx + (d - beside) * fz : (beside - a) * fz + (d - beside) * fx) / Cell);
         }
 
@@ -80,11 +94,11 @@ namespace Game.Sim
 
         private long Steep2(int x, int z)
         {
-            long a = Height(x + M, z) - Height(x - M, z), b = Height(x, z + M) - Height(x, z - M);
+            long a = Bed(x + M, z) - Bed(x - M, z), b = Bed(x, z + M) - Bed(x, z - M);
             return (a * a + b * b) / 400; // both over two metres, on a hundred
         }
 
-        public bool Dry(int x, int z) { return Height(x, z) > 0; } // is it land there, and no water?
+        public bool Dry(int x, int z) { return Height(x, z) > Water(x, z); } // is it land there, and no water?
 
         /// <summary>How far beside the edge of a path: 0 and less is on it. 99 metres is far from any.</summary>
         public int FromPath(int x, int z) { return Near(_path, x, z); }
@@ -120,7 +134,7 @@ namespace Game.Sim
                 int px = x * M + dx, pz = z * M + dz;
                 long from = Root((long)dx * dx + (long)dz * dz);
                 if (from > half || Rough(px, pz, 17 * M, number) < from * 1000 / half - 900) continue; // thinner towards the edge
-                if (Height(px, pz) < low * M || Steep(px, pz) > 60 || FromPath(px, pz) < 600 + thick) continue;
+                if (Height(px, pz) < low * M || Damp(px, pz) || Steep(px, pz) > 60 || FromPath(px, pz) < 600 + thick) continue;
                 if (thick > 0 && Near(_calm, px, pz) > One / 2 && FromPath(px, pz) > 8 * M) continue; // what was made even is for something else
                 bool free = true;
                 foreach (Spots other in not) free &= other.Gap(px, pz, 5 * M) > M + thick;
@@ -147,7 +161,7 @@ namespace Game.Sim
             for (int i = 0; i < 4000 && all.Count < many; i++)
             {
                 int px = x * M + rng.NextRange(-wide * M / 2, wide * M / 2), pz = z * M + rng.NextRange(-wide * M / 2, wide * M / 2);
-                if (Height(px, pz) < M || Steep(px, pz) > 25 || all.Exists(one => one.Far(px, pz) < apart * M)) continue;
+                if (Height(px, pz) < M || Damp(px, pz) || Steep(px, pz) > 25 || all.Exists(one => one.Far(px, pz) < apart * M)) continue;
                 if (Array.Exists(standing, other => other.Gap(px, pz, 3 * M) < 2 * M)) continue; // room to stand beside it
                 Spot? best = null;
                 foreach (Spot from in path)
@@ -417,7 +431,8 @@ namespace Game.Sim
                 }
         }
 
-        private void Pave(Part p)
+        /// <summary>The way through its places in soft bends, a step about each metre.</summary>
+        private List<(int X, int Z)> Bends(Part p)
         {
             List<(int X, int Z)> line = new List<(int, int)>();
             for (int i = 0; i + 1 < p.Along.Length; i += 2) line.Add((p.Along[i] * M, p.Along[i + 1] * M));
@@ -443,8 +458,15 @@ namespace Game.Sim
                     steps.Add((line[i].X + (int)(dx * k / many) + bend, line[i].Z + (int)(dz * k / many) + bend));
                 }
             }
+            return steps;
+        }
+
+        private void Pave(Part p)
+        {
+            List<(int X, int Z)> steps = Bends(p);
             int[] high = new int[steps.Count], even = new int[steps.Count];
-            for (int i = 0; i < high.Length; i++) high[i] = Height(steps[i].X, steps[i].Z);
+            for (int i = 0; i < high.Length; i++) high[i] = Bed(steps[i].X, steps[i].Z);
+            bool[] bridge = Crosses(steps, high);
             for (int round = 0; round < 3; round++)
             {
                 for (int i = 0; i < high.Length; i++)
@@ -455,21 +477,22 @@ namespace Game.Sim
                 }
                 Array.Copy(even, high, high.Length);
             }
+            Cross(p.Wide, steps, high, bridge);
             int margin = p.Wide + 4 * M, all = p.Wide / 2 + margin;
-            Dictionary<int, (long From, int High)> near = new Dictionary<int, (long, int)>();
+            Dictionary<int, (long From, int High, bool Free)> near = new Dictionary<int, (long, int, bool)>(); // Free: below a bridge
             for (int s = 0; s < steps.Count; s++)
                 for (int j = Math.Max(0, (steps[s].Z - all + Wide / 2) / Cell); j <= Math.Min(Cells, (steps[s].Z + all + Wide / 2) / Cell); j++)
                     for (int i = Math.Max(0, (steps[s].X - all + Wide / 2) / Cell); i <= Math.Min(Cells, (steps[s].X + all + Wide / 2) / Cell); i++)
                     {
                         long dx = At(i) - steps[s].X, dz = At(j) - steps[s].Z, from = dx * dx + dz * dz;
                         int n = j * _side + i;
-                        if (!near.TryGetValue(n, out (long From, int High) there) || from < there.From) near[n] = (from, high[s]);
+                        if (!near.TryGetValue(n, out (long From, int High, bool) there) || from < there.From) near[n] = (from, high[s] - (bridge[s] ? 100 : 0), bridge[s] && Bed(steps[s].X, steps[s].Z) < Water(steps[s].X, steps[s].Z));
                     }
             for (int n = 0; n < _high.Length; n++)
             {
-                if (!near.TryGetValue(n, out (long From, int High) there)) continue;
+                if (!near.TryGetValue(n, out (long From, int High, bool Free) there)) continue;
                 int beside = (int)Root(there.From) - p.Wide / 2, much = Soft(margin - Math.Max(0, beside - M), margin);
-                _high[n] += (int)((long)(there.High - _high[n]) * much / One);
+                if (!there.Free && !Stream(n, there.High)) _high[n] += (int)((long)(there.High - _high[n]) * much / One);
                 _calm[n] = Math.Max(_calm[n], much);
                 _path[n] = Math.Min(_path[n], beside);
             }
@@ -527,8 +550,10 @@ namespace Game.Sim
         /// <summary>0 where one can be, else how far from it.</summary>
         private int Amiss(int x, int z, bool sails, Spots[] standing)
         {
-            int high = Height(x, z), much = sails ? Math.Max(0, high + 700) : Math.Max(0, -Wade - high);
-            if (!sails && high > 300) much = Math.Max(much, (int)Math.Max(0, Steep2(x, z) - TooSteep * TooSteep));
+            int over = Bed(x, z) - Water(x, z), much = sails ? Math.Max(0, over + 700) : Math.Max(0, -Wade - over);
+            if (!sails && OnBridge(x, z, out _, out int rail)) much = rail;
+            else if (!sails && over > 300) much = Math.Max(much, (int)Math.Max(0, Steep2(x, z) - TooSteep * TooSteep));
+            if (!sails) much = Math.Max(much, Math.Max(Math.Abs(x), Math.Abs(z)) - Wide / 2 + 2 * M); // nobody walks over the end
             foreach (Spots all in standing) if (all.Solid) much = Math.Max(much, -all.Gap(x, z, 0));
             return much;
         }
@@ -653,6 +678,7 @@ namespace Game.Sim
         public readonly Spot[] All;
         public readonly int Thick;
         internal bool Solid { get { return Thick > 0 || Built; } }
+        public int Every { get; internal set; } // in even rows, one each so far: then the view leans each with the slope
         private readonly Dictionary<(int, int), List<int>> _near = new Dictionary<(int, int), List<int>>();
         internal readonly bool Built;
 
