@@ -93,6 +93,30 @@ class BesideThreeDrawings(test_ss_hold.Stars):
         with mock.patch.object(sketch, "liked", return_value="real"):
             self.assertEqual(self.asked(suggest="real")["fields"][0]["suggest"], "real")
 
+    def test_its_words_take_no_room_from_those_of_the_card(self):
+        form = self.form()
+        room = question.MOST_IN_THEM - sum(len(str(t).split()) for f in form["fields"] for t in (f["label"], *(c["label"] for c in f["choices"])))
+        for more, fits in ((room, True), (room + 1, False)):
+            form["fields"][0]["help"] = "word " * more
+            with self.subTest(more=more):
+                self.assertEqual(question._too_much(question._with_real(form, self.game)) == [], fits)
+
+    def keeps_its_star(self, choice):
+        """Neither of the choices without a picture takes anything, and their words are written down all the same."""
+        self.taken("water", "b")
+        qid = self.asked()["id"]
+        self.click(qid, choice, "", "With wet stones.")
+        question.write(qid)
+        self.assertEqual(styles.chosen(self.game), "water")
+        self.assertEqual(star.faults(self.game), [])
+        self.assertIn("With wet stones.", (self.game / "docs/direction.md").read_text(encoding="utf-8"))
+
+    def test_a_game_that_has_its_star_keeps_it_until_they_say_yes_to_the_scene(self):
+        self.keeps_its_star("real")
+
+    def test_a_game_that_has_its_star_keeps_it_when_they_want_none_of_others(self):
+        self.keeps_its_star("none")
+
     def test_a_game_that_can_have_no_scene_is_promised_none(self):
         (self.game / "Game.csproj").write_text(OLDER, encoding="utf-8")
         self.assertEqual([c["id"] for c in self.asked()["fields"][0]["choices"]], ["a", "b", "none"])
