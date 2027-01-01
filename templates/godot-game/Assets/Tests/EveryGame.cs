@@ -1185,7 +1185,7 @@ namespace Game.Tests
             Settings.Load(folder);
             Check(Best.Score == 9, "the best score is not there the next time");
             Check(!Best.Take(12, less: true) && Best.Take(8, less: true) && Best.Score == 8, "where less is better the best is " + Best.Score);
-            File.WriteAllText(Path.Combine(folder, "best.txt"), "nine");
+            File.WriteAllText(Path.Combine(folder, Best.Name), "nine");
             Settings.Load(folder);
             Check(Best.Score == 0, "a broken file gives a best score");
             Settings.Load(null);
@@ -1201,6 +1201,11 @@ namespace Game.Tests
             foreach ((JoyAxis axis, float far, Key key) in new[] { (JoyAxis.LeftX, -1f, Key.Left), (JoyAxis.LeftX, 1f, Key.Right), (JoyAxis.LeftY, -1f, Key.Up), (JoyAxis.LeftY, 1f, Key.Down) })
                 await AsGoodAs(key, axis + " " + far, down => Stick(0, axis, down ? far : 0.1f));
             await AsGoodAs(Key.Space, "the lower button", down => Button(JoyButton.A, down));
+            foreach (float far in new[] { 1f, -1f }) Stick(0, JoyAxis.LeftX, far); // all the way over, with nothing in between
+            await Frames(2);
+            Told();
+            Check(Told().Any(command => command.Action == "x" && command.Value == -1), "a stick thrown from the right to the left does not steer to the left");
+            Stick(0, JoyAxis.LeftX, 0f);
             if (!Frame.Escape) return;
             Button(JoyButton.Start, true);
             Button(JoyButton.Start, false);

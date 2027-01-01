@@ -122,7 +122,8 @@ namespace Game.Runtime
                 case InputEventJoypadMotion stick when stick.Axis == JoyAxis.LeftX || stick.Axis == JoyAxis.LeftY:
                     bool wide = stick.Axis == JoyAxis.LeftX;
                     Key less = wide ? Key.Left : Key.Up, more = wide ? Key.Right : Key.Down;
-                    return Leans(stick, less, -stick.AxisValue) ? less : Leans(stick, more, stick.AxisValue) ? more : Key.None;
+                    bool there = Leans(stick, less, -stick.AxisValue), here = Leans(stick, more, stick.AxisValue); // both: one of them may have to be let go
+                    return there ? less : here ? more : Key.None;
             }
             return Key.None;
         }

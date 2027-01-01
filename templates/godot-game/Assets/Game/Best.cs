@@ -9,7 +9,8 @@ namespace Game.Runtime
 {
     public static class Best
     {
-        private const string Name = "best.txt";
+        /// <summary>A sketch counts in its own way, and has the same folder as the game that is built after it. So its file is another one.</summary>
+        public static readonly string Name = typeof(Best).Assembly.GetType("Game.Runtime.SketchView") == null ? "best.txt" : "best-of-the-sketch.txt";
 
         public static int Score { get; private set; }
 
