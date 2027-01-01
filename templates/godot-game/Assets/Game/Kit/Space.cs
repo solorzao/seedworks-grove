@@ -13,11 +13,11 @@ namespace Game.Runtime
 
         /// <summary>Light from the sun's side and shade on the other, whatever the lamp does: that is what makes a scene look painted.</summary>
         private static readonly Shader SoftShader = new Shader { Code = @"shader_type spatial; render_mode specular_disabled;
-uniform vec3 dark : source_color; uniform vec3 mid : source_color; uniform vec3 light : source_color; uniform float glow = 0.0;
+uniform vec3 dark : source_color; uniform vec3 mid : source_color; uniform vec3 light : source_color; uniform float glow = 0.0; uniform vec3 sun = vec3(0.54, 0.81, 0.36);
 varying vec3 n;
 void vertex() { n = normalize(mat3(MODEL_MATRIX) * NORMAL); }
 void fragment() {
-  float t = 0.5 + 0.5 * dot(normalize(n), normalize(vec3(0.6, 0.9, 0.4)));
+  float t = 0.5 + 0.5 * dot(normalize(n), sun);
   ALBEDO = t < 0.7 ? mix(dark, mid, t / 0.7) : mix(mid, light, (t - 0.7) / 0.3);
   EMISSION = ALBEDO * glow; ROUGHNESS = 1.0; }" };
         private static readonly StringName DarkName = "dark", MidName = "mid", LightName = "light", GlowName = "glow";
@@ -65,6 +65,7 @@ void fragment() {
             Vector2 window = GetViewport().GetVisibleRect().Size;
             float higher = Mathf.Max(1f, window.Y / Stage.H * Stage.W / Mathf.Max(1f, window.X));
             Camera.Fov = Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f) * higher));
+            Moves();
         }
 
         /// <summary>The sky: pictures of Assets/Art with viewBox="0 0 960 540", the farthest first, such as Sky("sky", "clouds").
@@ -103,6 +104,7 @@ void fragment() {
             made.SetShaderParameter(MidName, color);
             made.SetShaderParameter(LightName, color.Lightened(0.22f).Lerp(new Color("fff0b8"), 0.12f));
             made.SetShaderParameter(GlowName, glow);
+            Goes(made); // it takes the light of the hour, too
             return _soft[(color, glow)] = made;
         }
 

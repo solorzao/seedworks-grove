@@ -58,7 +58,7 @@ namespace Game.Runtime
         protected float Zoom = 1f;
 
         /// <summary>Ticks and seconds since the game was opened, also between two rounds.</summary>
-        protected int Tick;
+        protected internal int Tick;
         protected float Time { get { return Tick / 60f; } }
 
         private int _seen;
