@@ -5,6 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- While your computer draws and builds, your page stays with you: it says that the studio answers slowly, and no longer that it is not connected.
 - Look at each of your houses, not only the first, and give anything your game is made of a name of your own. What you pointed at stays to be seen beside your words.
 - Your page calls you too when the studio stands still, and says what to do. You can have it silent at night: what came up then, it tells you in the morning.
 - At most three questions on a card, and shorter ones. One click on what would do your game good is your whole yes to it. What you say about the sketch changes the plan before anything is built.

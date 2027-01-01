@@ -1207,6 +1207,14 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         for key in ('"current": ', '"page": '):
             self.assertIn(key, (PAGE.parents[1] / "server.py").read_text(encoding="utf-8"))
 
+    def test_a_slow_answer_is_no_lost_connection(self):
+        """While Godot drew and three helpers built, an answer took 21 seconds. The page gave up after 15, said "Not connected. Start its server again in
+        PowerShell", shut all its buttons, and called whoever had asked to be called. A server that is gone says so at once."""
+        poll = self.page.split("\nasync function poll(")[1].split("\n}\n")[0]
+        self.assertIn("slow = setTimeout(() => { if (live) showConnection(BUSY, \"\"); }, 15000);", poll)  # it stays live: what is on the page can be decided
+        self.assertGreaterEqual(int(re.search(r"late = setTimeout\(\(\) => stop\.abort\(\), (\d+)\)", poll)[1]), 60000)
+        self.assertLess(poll.index("live = false; }\n  clearTimeout(late);\n  clearTimeout(slow);\n"), poll.index("showConnection(trouble, again);"))  # also when it failed
+
     def test_a_line_that_is_in_use_stays_where_it_is(self):
         place = self.made("reading")
         for rule in ('n.querySelector("[data-key]:hover")', "inUse && lines.find((n) => n.contains(document.activeElement))"):
@@ -1270,7 +1278,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         news = self.section("news")
         self.assertIn("gone: !live && !list.length, ", news)
         self.assertIn(': el("p", "small", d.gone ? "Not connected, so there may be news that this page cannot show."\n', news)
-        self.assertIn("\n  } catch (e) { live = false; }\n  try {\n    if (studio) { choose(); render(); }", self.page)  # so this is drawn without an answer too
+        self.assertIn("\n  } catch (e) { live = false; }\n  clearTimeout(late);\n  clearTimeout(slow);\n  try {\n    if (studio) { choose(); render(); }", self.page)  # so this is drawn without an answer too
 
     def test_the_news_say_what_happened_where_and_when(self):
         news, kinds, checks = self.section("news"), self.page.split("\nconst NEWS = {\n")[1].split("\n};")[0], self.made("checkNews")

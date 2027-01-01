@@ -2112,6 +2112,7 @@ let sending = false;
 
 // ==== asking the server ====
 let timer = null, asking = false, askAgain = false, asOf = null;
+const BUSY = "The studio answers slowly, for this computer has a lot to do. You can go on here.";
 const OPEN_NEW = "Close it, and open the new one";  // beside the old server, which can go on running (--open)
 let loaded = "";       // the page's file as the server first told of it: this page
 const readOnly = (address) => fetch(address, { cache: "no-cache" });  // what only reads. Whatever they decide goes through send()
@@ -2120,11 +2121,11 @@ async function poll() {
   asking = true;
   clearTimeout(timer);
   let trouble = "Not connected.", again = "Start its server again";
+  // A server that is gone says so at once. One that says nothing is there, on a computer that builds and draws: an answer can take half a minute then.
+  const stop = new AbortController(), late = setTimeout(() => stop.abort(), 90000), slow = setTimeout(() => { if (live) showConnection(BUSY, ""); }, 15000);
   try {
-    const stop = new AbortController(), late = setTimeout(() => stop.abort(), 15000);
     const answer = await fetch("/api/studio", { signal: stop.signal, cache: "no-store" });
     const body = await answer.json();
-    clearTimeout(late);
     loaded = loaded || body.page || "";
     const older = answer.status === 404 || (answer.ok && !body.current);  // it was started before the studio was updated. One from before this page says nothing of it
     [trouble, again] = older ? ["The studio was updated, and this page still comes from the old one.", location.port === "8788" ? OPEN_NEW : "Stop its server, and start it again"]
@@ -2139,6 +2140,8 @@ async function poll() {
     for (let i = 0; i < 20 && document.querySelector("button:active, summary:active"); i++) await new Promise((r) => setTimeout(r, 50));
     studio = body; live = true;
   } catch (e) { live = false; }
+  clearTimeout(late);
+  clearTimeout(slow);
   try {
     if (studio) { choose(); render(); }  // without an answer too: what was "today" may be yesterday by now
     if (live) asOf = new Date();
