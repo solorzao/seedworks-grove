@@ -62,7 +62,8 @@ class NewerCase(unittest.TestCase):
         self.begin()
         self.clone()
         env = {k: v for k, v in os.environ.items() if k not in fc.OTHER_AGENTS and not k.startswith(("STUDIO_", "CLAUDE"))}
-        for patch in (mock.patch.dict(os.environ, dict(env, STUDIO_ROOT=str(self.studio)), clear=True), mock.patch.object(fc, "TOOLS_DIR", self.studio / "tools"),
+        for patch in (mock.patch.dict(os.environ, dict(env, STUDIO_ROOT=str(self.studio)), clear=True),
+                      mock.patch.object(fc, "TOOLS_DIR", self.studio / "tools"),
                       mock.patch.object(setup_computer, "ROOT", self.studio)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -91,8 +92,9 @@ class NewerCase(unittest.TestCase):
         return str(no.exception)
 
     def all_of_it(self):
-        return git(self.studio, "for-each-ref"), git(self.studio, "status", "--porcelain", "--untracked-files=all"), git(self.studio, "stash", "list"), {
-            p.relative_to(self.studio).as_posix(): p.read_bytes() for p in self.studio.rglob("*") if p.is_file() and ".git" not in p.parts and p.suffix != ".lock"}
+        files = [p for p in self.studio.rglob("*") if p.is_file() and ".git" not in p.parts and p.suffix != ".lock"]
+        return [git(self.studio, *words) for words in (("for-each-ref",), ("status", "--porcelain", "--untracked-files=all"), ("stash", "list"))], {
+            p.relative_to(self.studio).as_posix(): p.read_bytes() for p in files}
 
     def log(self):
         return [e for e in studio_events.read_events() if e["type"] == "studio.updated"]
@@ -294,7 +296,8 @@ class ServerTests(NewerCase):
     def ask(self, method, path, body=None, origin=True):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         try:
-            conn.request(method, path, None if body is None else json.dumps(body), {"Origin": "http://127.0.0.1:%d" % self.port} if origin and body else {})
+            page = {"Origin": "http://127.0.0.1:%d" % self.port} if origin and body else {}
+            conn.request(method, path, None if body is None else json.dumps(body), page)
             got = conn.getresponse()
             return got.status, json.loads(got.read())
         finally:
@@ -317,7 +320,8 @@ class ServerTests(NewerCase):
             free.bind(("127.0.0.1", 0))
             self.port = free.getsockname()[1]
         with open(self.tmp / "said.txt", "wb") as said:
-            old = subprocess.Popen([sys.executable, "dashboard/server.py", "--port", str(self.port)], cwd=self.studio, stdin=subprocess.DEVNULL, stdout=said, stderr=said)
+            old = subprocess.Popen([sys.executable, "dashboard/server.py", "--port", str(self.port)], cwd=self.studio,
+                                   stdin=subprocess.DEVNULL, stdout=said, stderr=said)
         self.addCleanup(old.wait, 20)
         self.addCleanup(old.terminate)
         before = self.view(lambda v: v["newer"])
@@ -332,7 +336,7 @@ class ServerTests(NewerCase):
         self.assertNotEqual(after["page"], before["page"])
         self.assertIsNone(after["newer"])
         self.assertIsNone(old.poll(), "it waits for the new one, which is its child")
-        self.assertEqual([e["actor"] for e in studio_events.read_events(self.studio / "log" / "events.jsonl") if e["type"] == "studio.updated"], ["human"])
+        self.assertEqual([e["actor"] for e in self.log()], ["human"])
         if os.name != "nt":  # there Claude Code ends a program with everything below it
             old.send_signal(signal.SIGTERM)
             old.wait(20)
@@ -346,13 +350,16 @@ class PageTests(PageCase):
     NEW = {"id": "a" * 40, "new": ["Better <b>frogs</b>", "Faster"], "more": 3}
 
     def test_it_is_said_beside_the_box_for_the_studio_and_one_click_sends_what_was_read(self):
-        code = """const all = drawn("newer"); if (!all) return null; const words = said(all); find(all, "newer/bring").on.click({ detail: 0 }); return [words, sent.pop(), said(drawn("newer"))];"""
+        code = """const all = drawn("newer"); if (!all) return null; const words = said(all);
+            find(all, "newer/bring").on.click({ detail: 0 }); return [words, sent.pop(), said(drawn("newer"))];"""
         none, (words, click, after) = self.ask([self.studio(None, newer=None), self.studio(None, newer=self.NEW, started="x")], code)
         self.assertIsNone(none)
         self.assertRegex(words, "^There is a newer studio.*Better <b>frogs</b>.*Faster.*And 3 more.*Bring it in$")
         self.assertEqual(click, ["/api/newer", {"seen": "a" * 40}])
         self.assertIn("This page comes back by itself", after)
         self.assertNotIn("Bring it in", after, "once is enough")
+        unsure, = self.ask([self.studio(None, newer=dict(self.NEW, new=[], more=0))], 'return said(drawn("newer"));')
+        self.assertTrue(unsure.startswith("There may be a newer studio"), unsure)
         grove = self.page.split('<div class="grove">')[1].split("</div>")[0]
         self.assertLess(grove.index('id="tell"'), grove.index('id="newer"'))  # not on the path, where the things stand that need the person
 
@@ -364,7 +371,8 @@ class PageTests(PageCase):
 
 class DoorTests(unittest.TestCase):
     def test_the_new_server_waits_until_the_old_one_has_left_the_port(self):
-        with mock.patch.object(server, "make_server", side_effect=[OSError("in use"), OSError("in use"), "it"]), mock.patch.object(server.time, "sleep"):
+        with mock.patch.object(server, "make_server", side_effect=[OSError("in use"), OSError("in use"), "it"]), \
+                mock.patch.object(server.time, "sleep"):
             self.assertEqual(server._at_the_door("127.0.0.1", 1, 30), "it")
         with mock.patch.object(server, "make_server", side_effect=OSError("in use")), self.assertRaises(OSError):
             server._at_the_door("127.0.0.1", 1, 0)

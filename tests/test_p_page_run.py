@@ -487,7 +487,7 @@ class TestWhatItSends(PageCase):
         self.assertTrue(all("Copy" in words for words in off))
 
     def test_what_is_told_here_decides_nothing(self):
-        self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft"})
+        self.assertEqual(set(re.findall(r'"(/api/\w+)', self.mine)), {"/api/wish", "/api/run", "/api/play", "/api/program", "/api/picture", "/api/draft", "/api/newer"})
         self.assertNotIn("fetch(", self.mine)  # all goes through send()
         self.assertEqual(self.page.count("done(answer);"), 1)
 

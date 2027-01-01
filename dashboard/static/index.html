@@ -1860,7 +1860,7 @@ section("newer", () => studio.newer || isNew ? { ...studio.newer, comes: !!comin
   if (newerSaid.of !== d.id) { newerSaid.replaceChildren(); newerSaid.of = d.id; }
   const summary = el("summary", "", "What is new", icon("i-chev", 16));
   summary.dataset.key = "newer/what";
-  return [heading("newer", "There is a newer studio"),
+  return [heading("newer", d.new.length ? "There is a newer studio" : "There may be a newer studio"),
     d.new.length ? el("details", "", summary, el("ul", "", d.new.map((line) => el("li", "f", line)), d.more ? el("li", "soft", "And " + d.more + " more.") : null)) : null,
     d.comes ? el("p", "", COMES) : el("p", "", "Your games and all that you have said stay as they are. It takes a few seconds."),
     d.comes ? null : el("div", "acts", writer("btn small", "newer/bring", "Bring it in", () => send("/api/newer", { seen: d.id }, { where: () => byId("newer"), lost: "When the page is connected again, look here once more.", done: () => {

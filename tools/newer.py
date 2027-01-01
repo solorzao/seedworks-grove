@@ -108,7 +108,7 @@ def _cut_off(top):
 
 def found():
     """{"id": the newest commit there, "new": [headlines of what is missing here, the newest first], "more": how many more}, or None when
-    nothing is missing, or nobody knows of anything."""
+    nothing is missing, or nobody knows of anything. No headlines: the history here is too short to say what is missing."""
     try:
         top = _top()
         there = top and wt.commit_of(top, REF)
@@ -193,8 +193,9 @@ def main(argv=None):
         print("This is the newer studio now. Read CLAUDE.md again. A dashboard that is open is the old one: close it, and start it again.")
         return 0
     new = found()
-    print("There is a newer studio. The person brings it in, with the button on the dashboard.\nWhat is new, the newest first:\n%s%s" % (
-        "\n".join("  " + line for line in new["new"]) or "  nobody can say: the beginning that both have in common is not here",
+    print("There %s a newer studio. The person brings it in, with the button on the dashboard.\nWhat is new, the newest first:\n%s%s" % (
+        "is" if new["new"] else "may be", "\n".join("  " + line for line in new["new"]) or
+        "  nobody can say: the beginning that both have in common is not here",
         "\n  and %d more" % new["more"] if new["more"] else "") if new else "Nobody here knows of a newer studio.")
     return 0
 
