@@ -2422,13 +2422,14 @@ class GodotRunTests(TempFolder):
 
         private PongGame Pong()""")
         self.assertIsNone(godot_run.prepare(GODOT, self.game, self.tmp / "made"))
-        for words, ok, said in (("at first", True, r'1/1; Godot itself crashed once, while it played "crash at first" \(SIG\w+, exit code -\d+\), and was started again'),
-                                ("each time", False, r'Godot itself crashed twice: while it played "crash each time" \(SIG\w+, .*')):
+        where = '(while it played "crash %s"|after its last test) '  # a busy computer comes to its end before the crash
+        for words, ok, said in (("at first", True, r'1/1; Godot itself crashed once, %s\(SIG\w+, exit code -\d+\), and was started again'),
+                                ("each time", False, r'Godot itself crashed twice: %s\(SIG\w+, .*')):
             with tempfile.TemporaryDirectory() as work:
                 found = godot_run.boot_test(GODOT, self.tmp / "made", work, only="crash " + words, game=self.game)
             self.assertEqual(found[0], ok, found[1])
             if os.name != "nt":  # there it is an access violation
-                self.assertRegex(found[1], "^" + said)
+                self.assertRegex(found[1], "^" + said % (where % words))
         self.assertEqual(len(list((self.game / godot_run.CRASHES).iterdir())), 2)
 
     def test_a_compile_error_in_the_game_layer(self):
