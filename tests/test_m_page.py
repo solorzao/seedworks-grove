@@ -662,7 +662,7 @@ say(); without(owl, now); say(); without(owl, wings); say(); console.log(drawn.j
         self.assertIn('\nconst asks = (c) => notStarted(c) ? "The game keeps its rules" : wordsFor(ASKS, c.id, capital(c.name));\n', self.page)
         self.assertEqual(len(re.findall(r"wordsFor\(ASKS|\bASKS\[", self.page)), 1)  # nobody takes a check's name past it
         card = self.made("gateCard")
-        self.assertIn('v === VERDICT.PASS && checks.controls.some(notStarted) ? "Every check passed, but none of them started the game in Godot. '
+        self.assertIn('v === VERDICT.PASS && checks.controls.some(notStarted) ? "Every check passed, but none of them started the game itself. '
                       'Run the checks again to see whether it starts." : v ? v[1] : ', self.section("health"))
         for use, place in (("name = asks, ", card), ("some.map(asks)", self.made("checkNews")), ('el("b", "", asks(c))', self.section("health")),
                            ('  "check.run": (e, f) => has(ASKS, e.control) && has(CHECK_CHIP, e.status) && asks({ ...e, id: e.control, name: e.control }) + ', self.page)):
