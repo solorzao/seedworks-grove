@@ -228,7 +228,8 @@ Assets/
                              Kit/Style.cs is the style of the whole game and a file beside it each one of them. Kit/Surfaces.cs and Kit/Foliage.cs
                              are stone, wood, glass, water, leaves and light as they are, for RealStyle.cs,
                              Kit/Lives.cs draws the people who have a day of their own, and what their hands do,
-                             Kit/Lines.cs lays ink around the things of three dimensions, for the styles that want it,
+                             Kit/Lines.cs lays ink around the things of three dimensions, for the styles that want it, and Kit/Rim.cs around each
+                             drawing of Art/, a figure of several drawings having one line around all of them,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the
                              name of the game until its first picture is there.
                              Pulse.cs measures once a second how the game runs, and F1 shows it on a small board
