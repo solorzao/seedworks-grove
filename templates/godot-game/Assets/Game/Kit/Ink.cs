@@ -62,6 +62,15 @@ namespace Game.Runtime
             return Words.Wide(words, size);
         }
 
+        /// <summary>Paper around the letters of these words, before they are said.</summary>
+        internal void Halo(string words, float x, float y, float size, Color color, float lies)
+        {
+            int made = Mathf.Max(8, 4 * Mathf.CeilToInt(size / 4f));
+            Art.Place(Off + new Vector2(x, y), 0f, Vector2.One * (size / made));
+            On.DrawStringOutline(Art.Heavy, new Vector2(-Words.Wide(words, made) * lies, 0f), words, HorizontalAlignment.Left, -1f, made, made / 4, Faint(color), oversampling: Art.Stage.Scale.X);
+            Art.Place(Vector2.Zero);
+        }
+
         private static Vector2[] Points(float[] xy)
         {
             Vector2[] all = new Vector2[xy.Length / 2];
