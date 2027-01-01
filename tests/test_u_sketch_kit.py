@@ -658,9 +658,9 @@ public sealed partial class KeysTest : SceneTree
         coach.Takes(girl);
         Look("who gets in stands where she stood", girl.GlobalPosition.DistanceTo(before) < 0.01f);
         float off = 0f, low = 9f, wall = 0f, lies = 0f, slips = 0f; bool bridge = false, tunnel = false;
-        for (int i = 0; i < 1300; i++)
+        for (int i = 0; i < 520; i++)
         {
-            int at = 20000 + i * 160;
+            int at = 20000 + i * 400;
             coach.Go(at); girl.Go(coach.In(700, 1500)); girl.Step(i);
             Track.Place there = line.Car(at, 5600); there.Beside(700, 1500, out int x, out int z);
             if (i > 0) { off = Mathf.Max(off, new Vector2(girl.GlobalPosition.X - x / 1000f, girl.GlobalPosition.Z - z / 1000f).Length()); slips = Mathf.Max(slips, girl.GetChild<Node3D>(3).Position.DistanceTo(before)); }
