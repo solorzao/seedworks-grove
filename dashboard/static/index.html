@@ -1195,7 +1195,7 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 }
 .kinds { display: grid; gap: 8px; min-width: 0; }
 .kinds ul { display: flex; gap: 10px; margin: 0 -4px; padding: 4px; overflow-x: auto; }
-.kinds button { display: block; width: 68px; padding: 0; border: 1.5px solid var(--hair); border-radius: var(--r-sm); background: var(--quiet); overflow: hidden; }
+.kinds button { display: block; position: relative; width: 68px; padding: 0; border: 1.5px solid var(--hair); border-radius: var(--r-sm); background: var(--quiet); overflow: hidden; }
 .kinds button:hover { border-color: var(--ink); }
 .kinds button[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 3px var(--yours); }
 .kinds .face { display: grid; place-items: center; aspect-ratio: 1; font-size: var(--t-sm); line-height: 1.1; text-align: center; }
@@ -1206,6 +1206,7 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .left-over { margin-top: 14px; padding: 12px 14px; border: var(--line-calm); border-radius: var(--r-md); background: var(--quiet); }
 .left-over blockquote { margin: 6px 0 0; padding-left: 12px; border-left: 3px solid var(--yours); }
 .saw { display: block; width: 180px; max-width: 100%; margin: 6px 0; padding: 0; border: var(--line-calm); border-radius: var(--r-sm); overflow: hidden; background: var(--quiet); cursor: zoom-in; }
+#tell li p.clamp { white-space: pre-line; }
 .saw:hover { border-color: var(--ink); }
 .saw img { display: block; width: 100%; max-height: 140px; object-fit: contain; }
 .seen-one { display: grid; gap: 12px; align-content: start; min-width: 0; }
@@ -3004,7 +3005,7 @@ function figure(slug, m, version, turn, label, onSpot) {
   hold.dataset.key = ["hold", slug, m.id, version, label].join("/");
   hold.classList.toggle("still", turn.steps < 2);
   for (const [k, v] of Object.entries({ role: "slider", "aria-label": label + ". Turn it with the arrow keys." + (onSpot ? " Enter sets a pin." : ""), "aria-valuemin": 0, "aria-valuemax": Math.max(1, turn.steps - 1), "aria-valuenow": 0 })) hold.setAttribute(k, v);
-  let from = null;
+  let from = null, still = false;
   hold.addEventListener("pointerdown", (e) => {
     if (e.button || again.contains(e.target)) return;
     turn.stop();
@@ -3019,10 +3020,11 @@ function figure(slug, m, version, turn, label, onSpot) {
     const to = from.at + TURNS * Math.round(by / hold.clientWidth * turn.steps * 0.8);
     if (turn.steps > 1 && (turn.pose || ((to % turn.steps) + turn.steps) % turn.steps !== turn.at)) turn.to(to);
   });
-  hold.addEventListener("pointerup", (e) => {
-    const was = from, box = canvas.getBoundingClientRect(), x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
-    from = null;
-    if (was && !was.moved && onSpot && here(x, y)) onSpot(x, y);
+  hold.addEventListener("pointerup", () => { still = !!from && !from.moved; from = null; });
+  hold.addEventListener("click", (e) => {  // not before: a pin brings its field into view, and the click of a finger would fall on what has moved under it
+    const box = canvas.getBoundingClientRect(), x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
+    if (still && onSpot && here(x, y)) onSpot(x, y);
+    still = false;
   });
   hold.addEventListener("pointercancel", () => { from = null; });
   hold.addEventListener("keydown", (e) => {
@@ -3280,7 +3282,7 @@ function benchOf(slug, m, was) {
   if (rounds.length > 1) its.append(...rounds.toReversed().map((n, i) => Object.assign(button("", "round/" + n, () => { round = n; showRound(); }, i ? ["From the " + (ORDER[n - 1] || n + "th") + " round"] : "The newest"), { round: n })));
   if (m.poses && poses.children.length > 1) turnRow.append(poses);
   const facts = [m.size, m.count > 1 ? "there are " + m.count + " of them in the game" : ""].filter(Boolean).join(", "), family = familyOf(partsOf(slug).models, m), all = family[0].kinds || 1;
-  const calls = (name) => send("/api/models", { project: slug, id: m.id, name }, { where: () => node, lost: "Look at its name when the page is connected again.", done: () => sayIn(() => node, " good", name ? "From now on the studio calls it " + name + "." : "It has its old name again.") });
+  const calls = (name) => send("/api/models", { project: slug, id: m.id, name }, { where: () => node, lost: "Look at its name when the page is connected again.", done: () => { naming.hidden = true; rename.setAttribute("aria-expanded", "false"); focusOn(rename); sayIn(() => node, " good", name ? "From now on the studio calls it " + name + "." : "It has its old name again."); } });
   const input = el("input"), save = writer("btn small", "bench/name-save", "Call it that", () => input.value.trim() && calls(input.value.trim()));
   input.maxLength = 40; input.value = m.name; input.dataset.key = "bench/name";
   input.setAttribute("aria-label", "What do you call it?");
