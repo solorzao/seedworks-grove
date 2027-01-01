@@ -43,7 +43,7 @@ namespace Game.Sim
         private sealed class Named { public int X, Z, Thick; public int? Turn; public Spot? Built; }
 
         /// <summary>A heading of Talk.txt that is meant for one of them.</summary>
-        private sealed class Word { public string Name, Who; public int Weight; public bool Again, First; public readonly List<Func<bool>> When = new List<Func<bool>>(); public readonly List<string> After = new List<string>(); }
+        private sealed class Word { public string Name, Who; public int Weight; public bool Again, First; public string At; public readonly List<Func<bool>> When = new List<Func<bool>>(); public readonly List<string> After = new List<string>(), Before = new List<string>(); public readonly List<(int From, int To)> Times = new List<(int, int)>(); }
 
         /// <summary>So many ticks are a minute of their day: with 30 an hour is half a minute of ours, and a day twelve.</summary>
         public int Pace = 30;
@@ -312,11 +312,11 @@ namespace Game.Sim
                     int row = k / 5, aside = (k % 5 + 1) / 2 * (k % 2 == 1 ? 1 : -1) * apart + row % 2 * apart / 2, cos = Land.Sin(looks + 90), sin = Land.Sin(looks);
                     return new Stand(place.X + (int)((long)aside * cos / 1000 - (long)row * apart * sin / 1000), place.Z + (int)((long)aside * sin / 1000 + (long)row * apart * cos / 1000), looks, sits ? Ways.Ground : 0);
                 }
-                int far = thick > 0 ? thick + Ways.Of(750) : Ways.Of(800), many; // around it, and in a second ring when the first is full
+                int far = thick > 0 ? thick + Ways.Of(750) : Ways.Of(800), many, all = k; // around it, and in a second ring when the first is full
                 for (; (many = Math.Clamp(far * 6 / Ways.Of(1000), 5, 16)) <= k; far += Ways.Of(900)) k -= many;
                 int angle = (540 + (k + 1) / 2 * (k % 2 == 1 ? 1 : -1) * 360 / many) % 360;
                 Land.Ahead(angle, far, out int dx, out int dz);
-                if (!sits || thick == 0) return Loose(place.X + dx, place.Z + dz, (angle + 180) % 360, k, sits ? Ways.Ground : 0);
+                if (!sits || thick == 0 || k != all) return Loose(place.X + dx, place.Z + dz, (angle + 180) % 360, k, sits ? Ways.Ground : 0);
                 Land.Ahead(angle, thick, out ex, out ez); // on its edge, and the back to it
                 return new Stand(place.X + dx, place.Z + dz, place.X + ex, place.Z + ez, angle, false, Ways.Bench);
             }
@@ -400,7 +400,7 @@ namespace Game.Sim
             return best;
         }
 
-        private bool Between(int from, int to) { int now = Minute / 60; return from < to ? now >= from && now < to : now >= from || now < to; }
+        private static bool Between(int from, int to, int now) { return from < to ? now >= from && now < to : now >= from || now < to; }
 
         private static readonly (string Words, int From, int To)[] Times = { ("in the morning", 5, 11), ("at noon", 11, 14), ("in the afternoon", 14, 18), ("in the evening", 18, 22), ("at night", 22, 5) };
         private const string Forms = "the first time, in the morning, at noon, in the afternoon, in the evening, at night, in the rain, at (a place of their day), after (something happened), before (something happened), the day after (something happened), again";
@@ -415,16 +415,48 @@ namespace Game.Sim
                 Life life = _lives.Find(one => one.Who.Name == parts[0]);
                 if (life == null)
                 {
-                    if (parts.Length > 1 && !parts[0].Contains(' ') && parts.Skip(1).All(part => part == "again" || part == "the first time" || Times.Any(time => time.Words == part) || part.StartsWith("after ", StringComparison.Ordinal)))
+                    if (parts.Length > 1 && (_all.Exists(one => Alike(one.Name, parts[0])) || !parts[0].Contains(' ') && parts.Skip(1).All(part => part == "again" || part == "the first time" || part == "in the rain" || Times.Any(time => time.Words == part)
+                        || part.StartsWith("after ", StringComparison.Ordinal) || part.StartsWith("before ", StringComparison.Ordinal) || part.StartsWith("the day after ", StringComparison.Ordinal))))
                         _faults.Add("nobody is called \"" + parts[0] + "\" in \"## " + moment.Name + "\". There are " + string.Join(", ", _all.Select(one => one.Name)));
                     continue;
                 }
                 if (!moment.Yet) continue;
                 Word word = new Word { Name = moment.Name, Who = parts[0] };
                 foreach (string part in parts.Skip(1)) if (Means(word, life, part) is string wrong) _faults.Add(wrong + ", in \"## " + moment.Name + "\"");
+                if (moment.Lines.Count > 0 && !moment.Lines.Exists(line => line.Who == word.Who)) _faults.Add(word.Who + " says nothing in \"## " + moment.Name + "\", only " + string.Join(", ", moment.Lines.Select(line => line.Who).Distinct()));
+                else if (Never(word, life) is string why) _faults.Add("nobody can ever hear \"## " + moment.Name + "\": " + why);
                 found.Add(word);
             }
             return found;
+        }
+
+        /// <summary>Is it the same name but for a letter or two, or but for large and small ones?</summary>
+        private static bool Alike(string name, string written)
+        {
+            (string a, string b) = (name.ToLowerInvariant(), written.ToLowerInvariant());
+            if (a == b) return true;
+            if (Math.Abs(a.Length - b.Length) > 1 || Math.Min(a.Length, b.Length) < 3) return false;
+            int from = 0, end = 0, least = Math.Min(a.Length, b.Length);
+            while (from < least && a[from] == b[from]) from++;
+            while (end < least - from && a[a.Length - 1 - end] == b[b.Length - 1 - end]) end++;
+            return Math.Max(a.Length, b.Length) - from - end <= 1 // one letter more, less or another, or two that changed places
+                || a.Length == b.Length && a.Length - from - end == 2 && a[from] == b[from + 1] && a[from + 1] == b[from];
+        }
+
+        /// <summary>Why what its heading asks for never comes together, or null.</summary>
+        private static string Never(Word word, Life life)
+        {
+            foreach (string what in word.Before) if (word.After.Contains(what)) return "it cannot be before and after \"" + what + "\"";
+            if (word.Times.Count == 0) return null;
+            bool time = false, outside = false;
+            for (int minute = 0; minute < Whole; minute += 60)
+            {
+                if (!word.Times.TrueForAll(each => Between(each.From, each.To, minute / 60))) continue;
+                time = true;
+                Time hour = life.Day[Entry(life, minute)];
+                outside |= hour.Side != By.In ? word.At == null || word.At == hour.Place : word.At == null && life.Day[Entry(life, (minute + 60) % Whole)].Place != hour.Place; // or on the way to the next house
+            }
+            return !time ? "it cannot be both times of the day" : outside ? null : word.Who + (word.At == null ? " is in a house the whole time then" : " is not at \"" + word.At + "\" at that time");
         }
 
         private string Means(Word word, Life life, string part)
@@ -435,12 +467,12 @@ namespace Game.Sim
             if (part == "the first time") { word.First = true; word.Weight += 1000; return null; }
             if (part == "in the rain") { word.Weight += 3; word.When.Add(() => Rain); return null; }
             foreach ((string words, int from, int to) in Times)
-                if (part == words) { word.Weight += 2; word.When.Add(() => Between(from, to)); return null; }
+                if (part == words) { word.Weight += 2; word.Times.Add((from, to)); word.When.Add(() => Between(from, to, Minute / 60)); return null; }
             if (part.StartsWith("at ", StringComparison.Ordinal))
             {
                 string place = part.Substring(3);
                 if (!life.Day.Exists(hour => hour.Place == place && hour.Side != By.In)) return who + " is never at \"" + place + "\", where one could talk to them";
-                word.Weight += 4; word.When.Add(() => life.Who.Place == place && life.Who.Is == Leg.There);
+                word.Weight += 4; word.At = place; word.When.Add(() => life.Who.Place == place && life.Who.Is == Leg.There);
                 return null;
             }
             foreach ((string begins, int weight) in new[] { ("the day after ", 12), ("after ", 10), ("before ", 1) })
@@ -450,7 +482,7 @@ namespace Game.Sim
                 foreach (string they in new[] { "she ", "he ", "they " }) if (what.StartsWith(they, StringComparison.Ordinal)) what = who + " " + what.Substring(they.Length);
                 if (!_known.Contains(what)) return "nothing in the game ever says that \"" + what + "\"" + (_known.Count == 0 ? "" : ". It knows: " + string.Join("; ", _known));
                 word.Weight += weight;
-                if (weight > 1) word.After.Add(what);
+                (weight > 1 ? word.After : word.Before).Add(what);
                 if (weight == 1) word.When.Add(() => !_did.ContainsKey(what));
                 else word.When.Add(() => _did.TryGetValue(what, out int day) && (weight == 10 || Day > day));
                 return null;
@@ -469,10 +501,12 @@ namespace Game.Sim
                     Time hour = life.Day[i], next = life.Day[(i + 1) % life.Day.Count];
                     Stand from = Seat(life.Who, hour), to = Seat(life.Who, next);
                     if (!Ways.Stands(from.X, from.Z)) all.Add(life.Who.Name + " cannot stand at \"" + hour.Place + "\": something is in the way, or it is in the water or too steep");
-                    else if (Ways.Route(from.X, from.Z, to.X, to.Z) == null) all.Add(life.Who.Name + " finds no way from \"" + hour.Place + "\" to \"" + next.Place + "\"");
+                    else if (Ways.Route(from.X, from.Z, to.X, to.Z) == null) all.Add(life.Who.Name + " finds no way from " + Where(hour) + " to " + Where(next));
                 }
             return all;
         }
+
+        private static string Where(Time hour) { return "\"" + (hour.Side == By.In ? "in " : hour.Side == By.Behind ? "behind " : "") + hour.Place + "\""; }
 
         public void Write(StateWriter w)
         {

@@ -295,7 +295,8 @@ namespace Game.Sim
         {
             (one.X, one.Z, one.Turn, one.In, one.At, one.Is, one.Route) = (there.EndX, there.EndZ, there.Turn, there.In, there, Leg.There, null);
             one.High = there.High;
-            one.Waits = one.Ease = 0;
+            one.Waits = one.Ease = one.Along = one.AimX = one.AimZ = one.Least = 0; // nothing is left of the way before: whoever begins anew begins as the first time
+            one.Side = 1;
             one.Still();
         }
 
