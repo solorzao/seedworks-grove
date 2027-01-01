@@ -2586,8 +2586,7 @@ class GodotTierTests(TempFolder):
     def test_what_went_wrong_is_passed_on(self):
         self.assertEqual(self.tier(prepared="the import crashed (exit code 139)"), (False, "godot: the import crashed (exit code 139)"))
         self.boot.assert_not_called()
-        self.assertEqual(self.tier(amiss="a.cs.uid is missing: run it"), (False, "godot: a.cs.uid is missing: run it"))
-        self.boot.assert_not_called()
+        self.assertEqual(self.tier(amiss="a.cs.uid is missing: run it"), (False, "godot: a.cs.uid is missing: run it; and nothing else: all of the boot test passed, 4/4"))
         self.assertEqual(self.tier(boot=(False, "the boot test: 0 tests ran")), (False, "godot: the boot test: 0 tests ran"))
 
     def c8(self, godot_bin, tier=(True, "godot 4.8.0: 4/4 boot tests")):
@@ -2671,7 +2670,7 @@ class CommandTests(TempFolder):
         self.assertEqual(self.main("play", "g", play=lambda *args: None), (0, "", ""))
         self.assertEqual(self.main("play", "g", play=lambda *args: godot_run.Problem("the game exited 1", "ERROR: x\n   at: y")), (1, "", "ERROR: x\n   at: y\nPROBLEM: the game exited 1\n"))
         self.assertEqual(self.main("boot", "g", boot=lambda game, only: "15/15"), (0, "The boot test: 15/15 passed\n", ""))
-        self.assertEqual(self.main("boot", "g", "--only", "the frog", boot=lambda game, only: {"the frog": "2/2"}[only]),
+        self.assertEqual(self.main("boot", "g", "--only", "the frog", boot=lambda game, only: {"the frog": "2/2"}[only[0]]),
                          (0, "The boot test: 2/2 passed, and the others were not played: C8 plays them all\n", ""))
         self.assertEqual(self.main("picture", "g", "a.png", picture=lambda *args: godot_run.Problem(repr(args))), (1, "", "PROBLEM: ('g', 'a.png', None, None, None, None)\n"))
         self.assertEqual(self.main("picture", "g", "--ticks", "9,5", "--tape", "t.json", picture=lambda *args: godot_run.Problem(repr(args))),
