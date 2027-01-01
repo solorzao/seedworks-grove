@@ -5,6 +5,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 
 ## 1 January 2027
 
+- The realistic look is always there to choose: true stone, water and light. For a game with drawings the studio first builds one scene of it that way, and you decide when you see it.
 - While your computer draws and builds, your page stays with you: it says that the studio answers slowly, and no longer that it is not connected.
 - Look at each of your houses, not only the first, and give anything your game is made of a name of your own. What you pointed at stays to be seen beside your words.
 - Your page calls you too when the studio stands still, and says what to do. You can have it silent at night: what came up then, it tells you in the morning.
@@ -13,7 +14,7 @@ shows you the lines that yours does not have yet. How a newer one comes to you s
 - The studio asks you only about your game. When something in the studio itself does not work, it goes on with something else, and your page says in one line what waits for a newer studio.
 - Your page shows each new piece while it is still being made, and the game as it is now. It names what comes next, and says when there should be something new to play.
 - Point at anything you see in your game: on its large picture, an older one or a moment of its film, set numbered pins, say a few words to each, and the studio sees exactly what you mean.
-- You choose the look of your whole game by looking: your own idea, drawn by the game itself as pixel art, watercolour, comic and more, by day and in the evening. What you take is its north star.
+- You choose the look of your whole game by looking: your own idea, drawn by the game itself in many styles, from pixel art to the realistic look, by day and in the evening. That is its north star.
 - The page shows how your game runs: pictures a second, processor, graphics card, memory and disk, with every piece. Switch on "Show the numbers while I play", and you see them move.
 - Your game gets its pieces sooner: a slip of the studio's own in checking a piece no longer sends finished work round again, and a long way through the game is checked without being cut off.
 - Your page can call you: one switch, and your browser shows a message when there is something new to play, or when everything waits for your answer. At most once in an hour.

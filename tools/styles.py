@@ -7,7 +7,8 @@ Controls: C3 (the choice is the person's), C7 (what an agent has drawn is looked
   python tools/styles.py show <game> [a b c | scene] [--in pixel,water] [--views whole,evening,near]
         draws the pictures of docs/drafts in these styles and views, all with one start of Godot, and says what is wrong with one. Without names it takes
         the newest set, and without --in every style that fits. They lie in the game's .studio/styles/<picture>-<style>-<view>.webp, and the whole views
-        beside each other in .studio/styles.png, for whoever has drawn them. `scene` is docs/drafts/scene.cs, built with the kit in three dimensions.
+        beside each other in .studio/styles.png, for whoever has drawn them. `scene` is docs/drafts/scene.cs, built with the kit in three dimensions. In two
+        styles or more and all views it is for the person, and then it is drawn in `real` too: nobody has to remember that, and nobody can leave it out.
   python tools/styles.py take <game> <style> [<picture>] --answer Q-1a2b3c
         the person's choice, and only theirs: Assets/STYLE.txt, docs/star/ and the line in docs/direction.md, all in one go. On the page their click does it.
         Without a picture it is the game itself as they saw it in this style.
@@ -53,7 +54,7 @@ VIEWS = ("whole", "evening", "near")
 MADE, SHEET = ".studio/styles", ".studio/styles.png"  # in a game: what the person chooses from, and the sheet for whoever has drawn it
 READY = ".studio/styles"  # in the studio: the project that draws them
 SAMPLES = STUDIO / "dashboard/static/styles"
-SCENE, SAMPLE = "scene", STUDIO / "templates/scene/sample"
+SCENE, SAMPLE, REAL = "scene", STUDIO / "templates/scene/sample", "real"
 STYLE, STAR = "Assets/STYLE.txt", "docs/star"
 BESIDE = ".studio/beside.png"
 WIDE, MOST = 1280, 240 * 1024  # of a picture that the person chooses from, and of the star: points, and bytes
@@ -284,6 +285,11 @@ def _leaves_it_out(game):
         return True  # a folder without a project builds nothing at all
 
 
+def _along(only, views):
+    """["real"] when a scene is drawn in several styles and all views without it: that is what the person chooses from. An early look at one style stays quick."""
+    return [REAL] if len(set(only)) > 1 and set(views) == set(VIEWS) and REAL not in only and REAL in fits(True) else []
+
+
 def show(game_dir, names=(), only=(), views=VIEWS):
     """Draw the pictures of a game in several styles. Returns ([the files], what is wrong, in sentences)."""
     game = Path(game_dir).resolve()
@@ -305,7 +311,7 @@ def show(game_dir, names=(), only=(), views=VIEWS):
         mine = [] if said else [one for one in only or fits(deep) if one in fits(deep)]
         wrong += ["%s: no picture in %s, for that style is %s" % (name, one, "made for three dimensions" if not deep else "made for two dimensions")
                   if one in _drawn_by_kit() else "the kit cannot draw %s yet" % one for one in only if not said and one not in mine]
-        for style in mine:
+        for style in mine + (_along(only, views) if deep and mine else []):
             def to(view, name=name, style=style):
                 return game / MADE / ("%s-%s-%s.webp" % (name, style, view))
             wanted.append((deep, scene_jobs(style, views, to) if deep else jobs(data, style, views, to)))
@@ -316,8 +322,12 @@ def show(game_dir, names=(), only=(), views=VIEWS):
     # One picture: a row for each style with its views. Several: a row for each picture, in all styles
     rows = [[one["to"] for one in some] for _, some in wanted] if len(names) == 1 else [
         [some[0]["to"] for _, some in wanted if Path(some[0]["to"]).name.startswith(name + "-")] for name in names]
-    wrong += draw(built, scene) if built else []
-    wrong += draw([*flat, sheet_job([row for row in rows if row], game / SHEET)])
+    sheet = sheet_job([row for row in rows if row], game / SHEET)
+    if flat:
+        wrong += draw(built, scene) if built else []
+        wrong += draw([*flat, sheet])
+    else:  # a scene alone: its own project lays the sheet too, for a second one would be built for nothing else
+        wrong += draw([*built, sheet], scene)
     return [Path(one["to"]) for one in flat + built if Path(one["to"]).is_file()], wrong
 
 
@@ -460,6 +470,8 @@ def main(argv=None):
             made, wrong = show(game, args.names, only, views or VIEWS)
             if made:
                 print("Look at all of them in one: %s" % factory_common.typed(Path(game).resolve() / SHEET))
+            if _along(only, views or VIEWS) and any(file.name.startswith(SCENE + "-") for file in made):
+                print("Drawn along: %s. A scene is shown in it each time, so name it among the \"styles\" of the question too." % REAL)
     except (godot_run.Problem, OSError) as e:
         made, wrong = [], [str(e)]
     for file in made:

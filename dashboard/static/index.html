@@ -999,6 +999,8 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .pics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30%, 180px), 1fr)); gap: 8px; }
 .pics .thumb { border: 1.5px solid var(--edge); border-radius: var(--r-md); background: #fff; padding: 5px 5px 7px; }
 .pics .thumb img, .pics .thumb[aria-pressed="true"] img { border-radius: 9px; box-shadow: none; }
+.pics .thumb small { display: block; font-weight: 400; font-size: var(--t-xs); }
+.pics:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pics .thumb:hover { border-color: var(--ink); }
 .pics .thumb[aria-pressed="true"] { border-color: var(--ink); background: var(--yours); box-shadow: 0 0 0 1px var(--ink); }
 .easel h4, .easel-row > b { font-family: var(--display); font-weight: 800; font-size: var(--t-base); letter-spacing: -0.01em; }
@@ -1011,7 +1013,10 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .easel > .easel-says { order: 2; margin-top: -6px; font-size: var(--t-sm); color: var(--ink-soft); }
 .easel-says:empty { display: none; }
 .easel-says b { color: var(--ink); }
-.easel > .pics, .easel-big img { order: 1; }
+.easel > .pics, .easel-big img, .example { order: 1; }
+/* the lid of a picture that is not theirs */
+.example { margin-bottom: -14px; padding: 8px 14px; border-radius: var(--r-md) var(--r-md) 0 0; background: var(--ink); color: #fff; font-weight: 700; font-size: var(--t-sm); }
+.example:not([hidden]) + img { border-radius: 0 0 var(--r-md) var(--r-md); }
 .easel > .strip-of > b { font-size: var(--t-sm); font-weight: 700; }
 :not(#large) > .easel.two > .easel-big { order: 1; }
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(30%, 112px), 1fr)); gap: 12px 10px; }
@@ -1022,8 +1027,11 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .thumb[aria-pressed="true"] { font-weight: 800; }
 .strip-of .thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .strip-of .thumbs:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pics:has(> :nth-child(4)) .thumb { grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 8px; padding: 5px; text-align: left; }
 @container (min-width: 561px) {
-  .pics .thumb { grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 10px; padding: 5px; text-align: left; }
+  .pics:not(:has(> :nth-child(4))) .thumb { grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 10px; padding: 5px; text-align: left; }
+  .pics:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pics:has(> :nth-child(4)) .thumb { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; padding: 5px 5px 8px; text-align: center; }
   .strip-of .thumbs:has(> :nth-child(4)):not(:has(> :nth-child(6):last-child)) { grid-template-columns: repeat(auto-fit, minmax(min(30%, 90px), 1fr)); }  /* of six none stands alone in a second row */
   .easel-look { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
   .easel-look .thumbs { grid-template-columns: repeat(3, minmax(0, 120px)); }
@@ -1063,8 +1071,9 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 #large:has(.easel) { overflow: hidden; }
 #large .easel { height: 100%; grid-template-rows: minmax(0, 1fr) auto; gap: 0; }
 #large .easel-big { min-height: 0; grid-auto-rows: minmax(0, 1fr); gap: 16px; background: var(--ink); }
-#large .easel-big figure { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; gap: 0; background: var(--ink); }
-#large .easel-big img { height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; cursor: default; }
+#large .easel-big figure { min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0; background: var(--ink); }
+#large .example { margin: 0; border-radius: 0; background: #fff; color: var(--ink); text-align: center; }
+#large .easel-big img { grid-row: 2; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; cursor: default; }
 #large .easel-big figcaption { padding: 12px 20px 8px; }
 #large .easel-foot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 28px; align-items: end; padding: 6px 20px 16px; }
 #large .easel-foot .thumbs { display: flex; gap: 10px; overflow-x: auto; padding: 5px; margin: -5px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
@@ -1303,7 +1312,7 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 }
 .kinds { display: grid; gap: 8px; min-width: 0; }
 .kinds ul { display: flex; gap: 10px; margin: 0 -4px; padding: 4px; overflow-x: auto; }
-.kinds button { display: block; width: 68px; padding: 0; border: 1.5px solid var(--hair); border-radius: var(--r-sm); background: var(--quiet); overflow: hidden; }
+.kinds button { display: block; position: relative; width: 68px; padding: 0; border: 1.5px solid var(--hair); border-radius: var(--r-sm); background: var(--quiet); overflow: hidden; }
 .kinds button:hover { border-color: var(--ink); }
 .kinds button[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 3px var(--yours); }
 .kinds .face { display: grid; place-items: center; aspect-ratio: 1; font-size: var(--t-sm); line-height: 1.1; text-align: center; }
@@ -1314,6 +1323,7 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .left-over { margin-top: 14px; padding: 12px 14px; border: var(--line-calm); border-radius: var(--r-md); background: var(--quiet); }
 .left-over blockquote { margin: 6px 0 0; padding-left: 12px; border-left: 3px solid var(--yours); }
 .saw { display: block; width: 180px; max-width: 100%; margin: 6px 0; padding: 0; border: var(--line-calm); border-radius: var(--r-sm); overflow: hidden; background: var(--quiet); cursor: zoom-in; }
+#tell li p.clamp { white-space: pre-line; }
 .saw:hover { border-color: var(--ink); }
 .saw img { display: block; width: 100%; max-height: 140px; object-fit: contain; }
 .seen-one { display: grid; gap: 12px; align-content: start; min-width: 0; }
@@ -1365,7 +1375,7 @@ button.gauge[aria-expanded="true"] { border-color: var(--ink); box-shadow: 0 0 0
 .station b { max-width: 100%; font-size: var(--t-xs); font-weight: 700; line-height: 1.2; overflow-wrap: break-word; }
 .station small { margin-top: 2px; max-width: 100%; font-size: 0.75rem; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .station .says { max-width: 100%; margin-bottom: 1px; font-size: 0.75rem; font-style: italic; line-height: 1.2; color: var(--pine); }
-.station .tag { margin: 1px 0 3px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 9px; background: #fff; font-size: 0.75rem; font-weight: 600; line-height: 16px; } .station .tag:not(.back) { white-space: nowrap; }
+.station .tag { margin: 1px 0 3px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 9px; background: #fff; font-size: 0.75rem; font-weight: 600; line-height: 16px; } .station .tag:not(.back) { white-space: nowrap; } .station.slim .tag.yours { white-space: normal; }
 .station .tag.best, .station .tag.yours { background: var(--yours); } .station .tag.back { margin: 3px 0 0; border-style: dashed; }
 .station .more { display: none; }
 button.line-says { color: inherit; } button.line-says:hover { background: var(--quiet); }
@@ -3122,7 +3132,7 @@ function figure(slug, m, version, turn, label, onSpot) {
   hold.dataset.key = ["hold", slug, m.id, version, label].join("/");
   hold.classList.toggle("still", turn.steps < 2);
   for (const [k, v] of Object.entries({ role: "slider", "aria-label": label + ". Turn it with the arrow keys." + (onSpot ? " Enter sets a pin." : ""), "aria-valuemin": 0, "aria-valuemax": Math.max(1, turn.steps - 1), "aria-valuenow": 0 })) hold.setAttribute(k, v);
-  let from = null;
+  let from = null, still = false;
   hold.addEventListener("pointerdown", (e) => {
     if (e.button || again.contains(e.target)) return;
     turn.stop();
@@ -3137,10 +3147,11 @@ function figure(slug, m, version, turn, label, onSpot) {
     const to = from.at + TURNS * Math.round(by / hold.clientWidth * turn.steps * 0.8);
     if (turn.steps > 1 && (turn.pose || ((to % turn.steps) + turn.steps) % turn.steps !== turn.at)) turn.to(to);
   });
-  hold.addEventListener("pointerup", (e) => {
-    const was = from, box = canvas.getBoundingClientRect(), x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
-    from = null;
-    if (was && !was.moved && onSpot && here(x, y)) onSpot(x, y);
+  hold.addEventListener("pointerup", () => { still = !!from && !from.moved; from = null; });
+  hold.addEventListener("click", (e) => {  // not before: a pin brings its field into view, and the click of a finger would fall on what has moved under it
+    const box = canvas.getBoundingClientRect(), x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
+    if (still && onSpot && here(x, y)) onSpot(x, y);
+    still = false;
   });
   hold.addEventListener("pointercancel", () => { from = null; });
   hold.addEventListener("keydown", (e) => {
@@ -3398,7 +3409,7 @@ function benchOf(slug, m, was) {
   if (rounds.length > 1) its.append(...rounds.toReversed().map((n, i) => Object.assign(button("", "round/" + n, () => { round = n; showRound(); }, i ? ["From the " + (ORDER[n - 1] || n + "th") + " round"] : "The newest"), { round: n })));
   if (m.poses && poses.children.length > 1) turnRow.append(poses);
   const facts = [m.size, m.count > 1 ? "there are " + m.count + " of them in the game" : ""].filter(Boolean).join(", "), family = familyOf(partsOf(slug).models, m), all = family[0].kinds || 1;
-  const calls = (name) => send("/api/models", { project: slug, id: m.id, name }, { where: () => node, lost: "Look at its name when the page is connected again.", done: () => sayIn(() => node, " good", name ? "From now on the studio calls it " + name + "." : "It has its old name again.") });
+  const calls = (name) => send("/api/models", { project: slug, id: m.id, name }, { where: () => node, lost: "Look at its name when the page is connected again.", done: () => { naming.hidden = true; rename.setAttribute("aria-expanded", "false"); focusOn(rename); sayIn(() => node, " good", name ? "From now on the studio calls it " + name + "." : "It has its old name again."); } });
   const input = el("input"), save = writer("btn small", "bench/name-save", "Call it that", () => input.value.trim() && calls(input.value.trim()));
   input.maxLength = 40; input.value = m.name; input.dataset.key = "bench/name";
   input.setAttribute("aria-label", "What do you call it?");
@@ -4071,15 +4082,17 @@ function layWide(map, W) {
     const a = its(l.from), b = its(l.to), p = spot[a.id], q = spot[b.id], s = [p.x, p.y], e = [q.x, q.y];
     if (l.kind === "jump") continue;
     if (q.hung) { ink.unshift(stroke(p.hung ? `M${q.x} ${p.y}V${q.y}H${q.x + 9}` : `M${p.x} ${p.y}H${q.x + 10}Q${q.x} ${p.y} ${q.x} ${p.y + 10}V${q.y - 8}Q${q.x} ${q.y} ${q.x + 9} ${q.y}`, { "stroke-dasharray": "0.1 8", "stroke-width": 4 })); continue; }
+    const way = past.get(l);  // a way without a moment of its own goes past the others, with its words on it
+    if (way && l.says) { const on = map.says(l); Object.assign(on.style, { left: (way[0][0] + way.at(-1)[0]) / 2 + "px", top: way[0][1] + "px", maxWidth: way.at(-1)[0] - way[0][0] - 10 + "px" }); map.loose.append(on); }
     if (p.row !== q.row) {  // round the end of the row, back below it, and into the next one
       const g = rows[p.row].foot + 17, R = W - 8, L = 8, r = 11, arc = (x, top, from, to) => Array.from({ length: 7 }, (_, i) => { const turn = (from + (to - from) * i / 6) * Math.PI / 2; return [x + r * Math.cos(turn), top + r * Math.sin(turn)]; });
-      ink.push(...roadOf([s, ...arc(R - r, s[1] + r, -1, 0), ...arc(R - r, g - r, 0, 1), ...arc(L + r, g + r, 3, 2), ...arc(L + r, e[1] - r, 2, 1), e], a, b, .55));
+      const out = way ? [s, ...bendOf([fork(p), s[1]], way[0]), way.at(-1)] : [s], high = out.at(-1)[1];
+      ink.push(...roadOf([...out, ...arc(R - r, high + r, -1, 0), ...arc(R - r, g - r, 0, 1), ...arc(L + r, g + r, 3, 2), ...arc(L + r, e[1] - r, 2, 1), e], a, b, .55));
       continue;
     }
-    const way = past.get(l), leaves = [fork(p), s[1]], comes = [(q.left + q.x) / 2, e[1]], points = way ? [s, ...bendOf(leaves, way[0]), ...bendOf(way.at(-1), comes), e]
+    const leaves = [fork(p), s[1]], comes = [(q.left + q.x) / 2, e[1]], points = way ? [s, ...bendOf(leaves, way[0]), ...bendOf(way.at(-1), comes), e]
       : p.alone && !q.alone ? [s, ...bendOf(leaves, [q.left + 6, e[1]]), e] : !p.alone && q.alone ? [s, ...bendOf([p.right - 8, s[1]], comes), e] : bendOf(s, e);
     ink.push(...roadOf(points, a, b));
-    if (way && l.says) { const on = map.says(l); Object.assign(on.style, { left: (way[0][0] + way.at(-1)[0]) / 2 + "px", top: way[0][1] + "px", maxWidth: way.at(-1)[0] - way[0][0] - 10 + "px" }); map.loose.append(on); }
   }
   for (const id of new Set(story.lines.filter((l) => l.kind === "one" && !spot[l.from].hung).map((l) => l.from))) { const p = spot[id]; ink.push(diamond(fork(p), p.y, 7.5)); }
   map.style.height = y - 34 + (map.small ? 8 : 14) + "px";
@@ -4287,6 +4300,8 @@ function wayBack(story, m) {
 function putMoment(slug, story, m, where, back) {
   return send("/api/story", { project: slug, sign: story.sign, do: "put", moment: m.id, ...where }, { where: () => byId("story").querySelector(".has-moved"), lost: "When the page is connected again, look at the line: it shows where the moment is.", done: () => {
     tale.put = back ? { slug, id: m.id, back, says: "\u201c" + m.name + "\u201d comes " + (where.before ? "before" : "after") + " \u201c" + momentOf(story, where.before || where.behind).name + "\u201d now. " + (m.state === "planned" ? "" : comesToIt()) } : { slug, id: m.id, says: "\u201c" + m.name + "\u201d is back where it was." };
+    const told = tale.put;
+    if (!back) setTimeout(() => { if (tale.put === told) { tale.put = null; redraw("story"); } }, 8000);  // nothing is left to do there, and it lies over the story
     if (!back) redraw("story");  // one that was dragged stands where it was let go, until the line has it there
   } });
 }
@@ -4295,6 +4310,7 @@ function movedBox(g) {
   if (says) says.setAttribute("role", "status");
   return el("div", "has-moved", says, m && put.back ? writer("btn small", "story/put-back", "Put it back", () => putMoment(g.slug, gameOf(g.slug).story, m, put.back)) : null, el("div", "answer"));
 }
+const mayBeMoved = (story) => story.moments.some((m, i) => story.moments.some((o, n) => n > i && o.way === m.way));
 function mayMove(g, map) {
   let hold = null;
   const free = (held) => { held.node.classList.remove("held"); held.node.style.translate = ""; map.classList.remove("moving"); held.bar.remove(); };
@@ -4452,7 +4468,7 @@ section("story", () => { const g = taleGame(); if (g && tale.then && momentOf(g.
     if (tale.then && map.at[tale.then]) { const id = tale.then; tale.then = ""; setTimeout(() => { toStation(id); focusOn(byKey("story/change"), true); }); }  // when all is drawn: see render
   };
   return [el("div", "tale", el("header", "", el("div", "", el("p", "over f", "The story of ", story.title === d.title ? null : own(d.title)), heading("story", story.title || d.title), story.about ? el("p", "f", story.about) : null,
-    el("p", "click-it", "Click a moment to read what happens there, and to change it. " + (matchMedia("(pointer: coarse)").matches ? "Hold one, and then drag it," : "Drag one") + " to have it earlier or later."))),
+    el("p", "click-it", "Click a moment to read what happens there, and to change it." + (mayBeMoved(story) ? (matchMedia("(pointer: coarse)").matches ? " Hold one, and then drag it," : " Drag one") + " to have it earlier or later." : "")))),
     box, under, movedBox(g), el("div", "tale-far", el("span", "marks", far.map((state) => el("span", "", el("i", state, state === "planned" ? null : icon(state === "there" ? "i-check" : "i-hammer", 10)), count(state) + " " + wordsFor(IS, state, ""))), signsOf(story))), noticed),
     (story.wrong || []).length ? mendBox("A part of this story cannot be read.", story.amiss.map((one) => (one.in ? "In \u201c" + one.in + "\u201d: " : "At the beginning: ") + one.says), d.slug) : null];
 });
@@ -5298,9 +5314,14 @@ const sketches = {};  // each stays the node that it is, or it would flicker whe
 /* The pictures of a question in several styles. Which ones there are stands in the question; what they are called comes with the page. */
 const styleOf = (id) => ({ id, name: id, says: "", ...wordsFor(studio.styles || {}, id, {}) });
 const styled = (f) => f.choices.some((c) => (c.styles || []).length);
-const inStyles = (slug, f, key) => f.choices.filter((c) => c.picture).map((c) => ({ id: c.id, name: c.label, says: c.means, styles: c.styles.map((id, i) => ({ ...styleOf(id), hint: c.id === f.suggest && !i ? "suggested" : "",
-  views: Object.fromEntries(VIEWS.map(([view]) => [view, "/api/picture?project=" + encodeURIComponent(slug) + "&style=" + encodeURIComponent(sketchName(c) + "-" + id + "-" + view) + "&at=" + encodeURIComponent(key)])) })) }));
+/* No drawing shows what true stone and light are. So that choice stands among their pictures with an example of the studio's own, and takes no look yet: they see a scene of their game first. */
+const asExample = (c) => c.id === "real" && !c.picture && (styleOf(c.id).views || []).length === VIEWS.length;
+const inStyles = (slug, f, key) => f.choices.filter((c) => c.picture || asExample(c)).map((c) => asExample(c)
+  ? { id: c.id, name: c.label, says: "", example: EXAMPLE, styles: [{ id: c.id, name: c.label, says: c.means.replace(/[^.!?]$/, "$&."), hint: c.id === f.suggest ? "suggested" : "", views: Object.fromEntries(VIEWS.map(([view], i) => [view, styleOf(c.id).views[i]])) }] }
+  : { id: c.id, name: c.label, says: c.means, styles: c.styles.map((id, i) => ({ ...styleOf(id), hint: c.id === f.suggest && !i ? "suggested" : "",
+    views: Object.fromEntries(VIEWS.map(([view]) => [view, "/api/picture?project=" + encodeURIComponent(slug) + "&style=" + encodeURIComponent(sketchName(c) + "-" + id + "-" + view) + "&at=" + encodeURIComponent(key)])) })) });
 const OWN_IDEA = "Your own idea, drawn by the game itself. Choose how your whole game looks.", LATER = "You can take another one later.";
+const EXAMPLE = "An example of the studio\u2019s, not your game yet", FIRST_SEEN = "The studio builds one scene of your game like that and shows it to you. Nothing is decided before you see it.";
 const ADDED = "What you write here is added to what you chose. If only your words shall count, click your choice once more to take it back.";
 const PLACE_ADDED = "Should anything be different here?";
 const sketchName = (c) => c.picture.split("/").pop().replace(/\.(svg|cs)$/, "");
@@ -5324,15 +5345,19 @@ function form(key, fields, waiting, slug, below) {  // below: what stands under 
     const node = easelOf("easel/" + f.id, sets, s, (now) => {
       const b = writer("btn go", "take/" + f.id + (all.size ? "/" + all.size : ""), "Make it look like this", () => {
         const [style, set] = now();
-        Object.assign(one, { choice: set.id, style: style.id });
+        Object.assign(one, { choice: set.id, style: set.example ? "" : style.id });
         const here = large.open ? node.querySelector(".here") : box.here;
         if (large.open) large.close();
         edited();
         if (fields.length === 1) sendIt(null, here);
       });
-      b.say = () => { const [style, set] = now(); nowSays(b, one.choice === set.id && one.style === style.id && fields.length > 1 ? "It will look like this" : "Make it look like this"); };
+      const later = el("small", "", LATER), box = el("div", "easel-take", b, later);
+      b.say = () => {
+        const [style, set] = now(), yes = fields.length > 1 && one.choice === set.id && (set.example || one.style === style.id);
+        nowSays(b, set.example ? yes ? "You will see it like this" : "Show me my game like this" : yes ? "It will look like this" : "Make it look like this");
+        later.textContent = set.example ? "You decide when you see it." : LATER;
+      };
       all.add(b);
-      const box = el("div", "easel-take", b, el("small", "", LATER));
       box.say = b.say;
       box.here = el("div", "here");
       return box;
@@ -5347,12 +5372,14 @@ function form(key, fields, waiting, slug, below) {  // below: what stands under 
     if (styled(f) && one.choice) { const has = f.choices.find((c) => c.id === one.choice).styles; if (has.length) one.style = has.includes(was.style) ? was.style : has[0]; }
     const name = "field-" + f.id, lack = lacks(name + "-lack"), full = el("small", "", "It is full."), title = el("span", "f", f.label);
     title.id = name;
-    const easel = styled(f) ? easelFor(f, one) : null, shots = f.choices.filter((c) => c.picture), press = f.choices.filter((c) => !easel || !c.picture).map((c) => {
-      const img = c.picture ? sketches[key + "/" + c.picture] = sketches[key + "/" + c.picture] || sketch(slug, sketchName(c), "", key) : null;  // its name and what one sees stand below it
+    const easel = styled(f) ? easelFor(f, one) : null, shots = f.choices.filter((c) => c.picture), press = f.choices.filter((c) => !easel || !c.picture && !asExample(c)).map((c) => {
+      const ours = !easel && shots.length && asExample(c), img = c.picture ? sketches[key + "/" + c.picture] = sketches[key + "/" + c.picture] || sketch(slug, sketchName(c), "", key) : ours ? el("img") : null;  // its name and what one sees stand below it
+      if (ours) { img.src = styleOf(c.id).views[0]; img.alt = ""; }
       const b = button("choice", "answer/" + f.id + "/" + c.id, () => atIt(row, b, () => { one.choice = one.choice === c.id ? "" : c.id; delete one.style; edited(); }), img, el("i", "", icon("i-check", 12)),
-        el("span", "f", el("b", "", c.label), c.id === f.suggest ? el("span", "hint", "suggested") : null, c.means ? el("small", "", c.means) : null));
+        el("span", "f", el("b", "", c.label), c.id === f.suggest ? el("span", "hint", "suggested") : null, ours ? el("small", "", el("b", "", EXAMPLE)) : null, c.means ? el("small", "", c.means) : null));
       if (img) {
-        const more = button("btn small", "larger/" + f.id + "/" + c.id, () => showLarge(f.id, shots, shots.indexOf(c)), "Larger");
+        const more = button("btn small", "larger/" + f.id + "/" + c.id, () => ours
+          ? showEasel(f.id + "/" + c.id, inStyles(slug, f, key).filter((set) => set.example), { set: 0, at: 0, view: "whole", other: -1 }, null, () => {}) : showLarge(f.id, shots, shots.indexOf(c)), "Larger");
         more.setAttribute("aria-label", "Larger: " + c.label);
         return [c.id, b, el("div", "shot", b, el("div", "corner", more)), c];
       }
@@ -5414,7 +5441,7 @@ function form(key, fields, waiting, slug, below) {  // below: what stands under 
     take.hidden = !free().length;
     also.textContent = (yesToo() ? "Your yes is among them: when you send it, the studio begins with this game. " : "") + "You can still change each one.";
     took.textContent = words;
-    count.textContent = (words ? " " : asking > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + (alone ? "This sends what you say here. A picture is taken with \u201cMake it look like this\u201d." : "What you choose and type is kept here until you send it.") + (marksMap(fields) ? ONTO_MAP : "");
+    count.textContent = (words ? " " : asking > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + (alone ? "This sends what you say here. A picture is taken with the large button above." : "What you choose and type is kept here until you send it.") + (marksMap(fields) ? ONTO_MAP : "");
   };
   const edited = (words) => { show(words); if (waiting()) keepNote(key, JSON.stringify(said)); };  // between two cards the words are none for the next one
   const goThere = (field) => { focusOn(field); field.closest(".ask").scrollIntoView({ block: "center", behavior: "instant" }); };
@@ -5527,7 +5554,7 @@ function questionCard({ w, shows }) {
       rest ? el("div", "wide prose", more, prose(rest)) : null,
       tick ? null : texts),
     asked.foot((here) => unchanged(find, shown, () => drawAnew(w)) && send("/api/answer", { question: w.id, answers: asked.said, seen: q.seen, ...(tick && tick.sent() ? { at_once: true } : {}) },
-      { title: "You answered", text: (a) => a.star ? "This is the north star of your game now: " + a.star + ". All that is built from here on is drawn like it." : a.outcome ? "It is written down. " + a.outcome : (a.at_once ? "From now on the studio begins with each plan at once. " : a.not_set ? "That the studio begins with each plan at once could not be written down. Press it under \u201cYour yes to a plan\u201d. " : "") + "It is written down" + (q.fields.some((f) => f.choices.some((c) => beginsIt(c) && c.id === asked.said[f.id].choice)) ? ", and your game begins. " : ". ") + goesOn("Claude Code takes it up the next time you write something there."), where: onCard, here }))];
+      { title: "You answered", text: (a) => a.star ? "This is the north star of your game now: " + a.star + ". All that is built from here on is drawn like it." : a.outcome ? "It is written down. " + a.outcome : q.fields.some((f) => f.choices.some((c) => asExample(c) && c.id === asked.said[f.id].choice)) ? "It is written down. " + FIRST_SEEN : (a.at_once ? "From now on the studio begins with each plan at once. " : a.not_set ? "That the studio begins with each plan at once could not be written down. Press it under \u201cYour yes to a plan\u201d. " : "") + "It is written down" + (q.fields.some((f) => f.choices.some((c) => beginsIt(c) && c.id === asked.said[f.id].choice)) ? ", and your game begins. " : ". ") + goesOn("Claude Code takes it up the next time you write something there."), where: onCard, here }))];
 }
 /* What the person answered stays as a line, until the visit after the one in which the studio has acted on it. The newest five. */
 const answered = () => (studio.questions || []).filter((q) => q.answered && (q.state === "answered" || q.closed > since)).slice(-5);
@@ -5557,18 +5584,18 @@ const onShow = (img, address, says) => { if (img.shows !== address) img.src = im
    sets: [{id, name, styles: [{id, name, says, hint, views: {whole, evening, near: an address}}]}], a set for each picture that was drawn.
    s: where one is, {set, at, view, other}: `other` is the one beside it, or -1. It is the same on the card and in the large window.
    take(now): the button below one of them, where now() gives [the style, its set]; its say() is called when another one is shown. views: what one can look at. */
-const VIEWS = [["whole", "All of it"], ["evening", "In the evening"], ["near", "Close"]];
+const VIEWS = [["whole", "All of it"], ["evening", "In the evening"], ["near", "From close by"]];
 /* A picture shows itself in the style that one has pressed, and before that in the one that suits it best. */
 const firstOf = (set, s) => Math.max(0, set.styles.findIndex((one) => one.id === s.mine));
 function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   const styles = () => sets[s.set].styles, big = el("div", "easel-big"), sides = el("div", "thumbs"), others = el("div", "thumbs"), tabs = el("div", "pics"), about = el("p", "easel-says"), said = el("p", "sr");
   const shown = [0, 1].map((n) => {
-    const img = el("img"), b = el("b", "f"), says = el("span", "f"), act = take(() => [styles()[n || s.other < 0 ? s.at : s.other], sets[s.set]]), node = el("figure", "", img, el("figcaption", "", el("p", "", b, says), isLargeNow && !n && sets.length > 1 ? tabs : null, act, act && act.here));
+    const img = el("img"), b = el("b", "f"), says = el("span", "f"), act = take && take(() => [styles()[n || s.other < 0 ? s.at : s.other], sets[s.set]]), mark = el("p", "example"), node = el("figure", "", mark, img, el("figcaption", "", el("p", "", b, says), isLargeNow && !n && sets.length > 1 ? tabs : null, act, act && act.here));
     if (!isLargeNow) img.addEventListener("click", () => openLarge());
-    return { node, img, b, says, act };
+    return { node, mark, img, b, says, act };
   });
   const openLarge = () => showEasel(key, sets, s, take, draw, views);
-  const thumb = (what, label, press) => { const img = el("img"), b = button("thumb", key + (isLargeNow ? "/large/" : "/") + what, press, img, el("span", "f", label.replace(/-/g, "-\u2060"))); img.alt = ""; b.img = img; return b; };  // no line ends within cut-outs
+  const thumb = (what, label, press, also) => { const img = el("img"), b = button("thumb", key + (isLargeNow ? "/large/" : "/") + what, press, img, el("span", "f", label.replace(/-/g, "-\u2060"), also ? el("small", "", also) : null)); img.alt = ""; b.img = img; return b; };  // no line ends within cut-outs
   const pressed = (b, yes) => b.setAttribute("aria-pressed", String(yes));
   const eye = views.map(([view, label]) => thumb("view-" + view, label, () => { s.view = view; draw(); }));
   let small = [], of = -1;
@@ -5576,7 +5603,8 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
   const turn = (by) => { const n = styles().length; let i = s.at; do i = (i + by + n) % n; while (i === s.other && n > 1); pick(i); };
   const both = button("btn small", key + (isLargeNow ? "/large" : "") + "/two", () => { s.other = s.other >= 0 ? -1 : (s.at + 1) % styles().length; if (s.other >= 0) [s.other, s.at] = [s.at, s.other]; draw(); }, "Compare two");
   const bigger = isLargeNow ? button("btn small", "large/close", () => large.close(), "Close") : button("btn small", "larger/" + key, openLarge, "As large as the window");
-  const pics = sets.length < 2 ? [] : sets.map((set, i) => thumb("set-" + set.id, set.name, () => { if (i === s.set) return; s.set = i; s.at = firstOf(set, s); s.other = -1; draw(); }));
+  const pics = sets.length < 2 ? [] : sets.map((set, i) => thumb("set-" + set.id, set.name, () => { if (i === s.set) return; s.set = i; s.at = firstOf(set, s); s.other = -1; draw(); }, set.example && "An example"));
+  const told = (...names) => [...new Set([...names, views.find(([view]) => view === s.view)[1], sets[s.set].example])].filter(Boolean).join(", ");
   function draw() {
     const list = styles(), set = sets[s.set], two = s.other >= 0 && list.length > 1;
     if (of !== s.set) {
@@ -5585,9 +5613,11 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
       others.replaceChildren(...small);
     }
     (two ? [s.other, s.at] : [s.at]).forEach((i, n) => {
-      const one = list[i], { img, b, says, act } = shown[n], address = one.views[s.view] || Object.values(one.views)[0];
+      const one = list[i], { mark, img, b, says, act } = shown[n], address = one.views[s.view] || Object.values(one.views)[0];
       onShow(img, address);
-      img.alt = [set.name, one.name, views.find(([view]) => view === s.view)[1]].filter(Boolean).join(", ");
+      mark.textContent = set.example || "";
+      mark.hidden = !set.example;
+      img.alt = told(set.name, one.name);
       b.replaceChildren(one.name, ...(one.hint ? [" ", el("span", "hint", one.hint)] : []));
       says.textContent = one.says;
       if (act) act.say();
@@ -5600,8 +5630,8 @@ function easelOf(key, sets, s, take, views = VIEWS, isLargeNow = false) {
     about.replaceChildren(...(set.says ? [...(pics.length ? [] : [el("b", "", set.name + "."), " "]), set.says] : []));
     both.hidden = rows[1].hidden = list.length < 2;
     nowSays(both, two ? "Show one" : "Compare two");
-    said.textContent = [...(pics.length ? [set.name] : []), list[s.at].name, views.find(([view]) => view === s.view)[1]].join(", ");
-    if (isLargeNow) for (const b of [...small, ...pics]) if (b.getAttribute("aria-pressed") === "true") b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    said.textContent = told(pics.length ? set.name : "", list[s.at].name);
+    if (isLargeNow) for (const b of [small[s.other], small[s.at], pics[s.set]]) if (b) b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     syncWrites();
   }
   for (const [box, label] of [[tabs, "The picture"], [sides, "What you look at"], [others, "The same in another style"]]) { box.setAttribute("role", "group"); box.setAttribute("aria-label", label); }
@@ -5625,6 +5655,7 @@ function showEasel(key, sets, s, take, then, views) {
   large.replaceChildren(h, node);
   over(large);
   h.focus({ preventScroll: true });
+  node.draw();  // now that it stands in the window, what is pressed comes into sight: on a phone the names stand in a row that one swipes
   large.addEventListener("close", () => then(), { once: true });
 }
 

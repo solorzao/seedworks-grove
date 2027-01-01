@@ -166,6 +166,18 @@ class TheRoutes(Drawn, RouteBase):
             code, headers, raw = self.ask("GET", got[0]["views"][1])
             self.assertEqual((code, headers["Content-Type"], raw), (200, "image/webp", pretended("evening")))
 
+    def test_what_is_real_is_among_the_first_three_in_the_gallery_and_its_example_comes_with_the_page(self):
+        static = self.root / "static"
+        (static / "styles").mkdir(parents=True)
+        self.assertNotIn("views", studio_view._known_styles(static)["real"])
+        for name in styles.styles():
+            for view in styles.VIEWS:
+                (static / "styles" / ("%s-%s.webp" % (name, view))).write_bytes(pretended(name + view))
+        shown = [one["id"] for one in studio_view.gallery(static)]
+        self.assertIn("real", shown[:3])
+        self.assertEqual(sorted(shown), sorted(styles.styles()))
+        self.assertEqual([one.partition("?")[0] for one in studio_view._known_styles(static)["real"]["views"]], ["/styles/real-%s.webp" % view for view in ("whole", "evening", "near")])
+
     def test_a_picture_in_a_style_has_an_address_and_nothing_else_has_one(self):
         self.draw()
         code, headers, raw = self.ask("GET", "/api/picture?project=demo&style=b-pixel-near")
@@ -223,8 +235,11 @@ class TheRoutes(Drawn, RouteBase):
 
 
 class ThePage(PageCase):
+    known = {}  # what the page knows of some styles, in place of what lies in the studio
+
     def card(self, **changes):
         views = self.studio()
+        views["styles"].update(self.known)
         choices = [{"id": n, "label": "Look " + n.upper(), "means": "One sees " + n, "picture": "docs/drafts/%s.svg" % n, "styles": ["water", "pixel"]} for n in "ab"]
         fields = [{"id": "look", "label": "Which one?", "help": "", "must": True, "words": "may", "now": "", "suggest": "b",
                    "choices": [*choices, {"id": "none", "label": "None of them", "means": "Say what you miss", "styles": []}]}]
@@ -239,7 +254,7 @@ class ThePage(PageCase):
     def test_the_card_begins_with_what_is_suggested_and_its_button_sends_picture_and_style_together(self):
         code = """const before = said(all); find(all, "take/look").on.click({}); await new Promise((done) => setTimeout(done, 5)); return [before, drafts["wait/question/demo/Q-1"], sent];"""
         words, kept, sent = self.drawn(code)
-        for one in ("drawn by the game itself", "Look A", "Look B", "suggested", "Make it look like this", "In the evening", "Close", "Compare two", "None of them"):
+        for one in ("drawn by the game itself", "Look A", "Look B", "suggested", "Make it look like this", "In the evening", "From close by", "Compare two", "None of them"):
             self.assertIn(one, words)
         self.assertEqual({k: v for k, v in json.loads(kept)["look"].items() if v}, {"choice": "b", "style": "water"})
         self.assertEqual([{k: v for k, v in one["look"].items() if v} for one in sent], [{"choice": "b", "style": "water"}])
@@ -269,6 +284,48 @@ class ThePage(PageCase):
             const offers = () => [row(all)[0], find(all, "easel/look/two")].map((one) => !one.hidden), alone = offers();
             find(all, "easel/look/set-b").on.click({}); await wait(); return [alone, offers()];""", choices=two, suggest="a")
         self.assertEqual(got, [[False, False], [True, True]])
+
+    REAL = {"id": "real", "label": "As real as it gets", "means": "Not drawn, but built", "picture": "", "styles": []}
+
+    def with_real(self, code, views=("/r1", "/r2", "/r3"), styles=("water", "pixel"), **look):
+        """The card of a game with drawings, on which the look that no drawing shows can be chosen too."""
+        self.known = {"real": {"name": "As real as it gets", "says": "True stone", **({"views": list(views)} if views else {})}}
+        own = [{"id": n, "label": "Look " + n.upper(), "means": "One sees " + n, "picture": "docs/drafts/%s.svg" % n, "styles": list(styles)} for n in "ab"]
+        return self.drawn(code, choices=[*own, self.REAL, {"id": "none", "label": "None of them", "means": "Say what you miss", "styles": []}], **look)
+
+    def test_what_is_real_stands_among_their_pictures_with_an_example_that_is_plainly_none_of_theirs(self):
+        before, after, pictures, offers, pressed = self.with_real("""const words = () => said(all), easel = (key) => find(all, "easel/look/" + key), before = words(); easel("set-real").on.click({}); await wait();
+            const seen = []; const go = (n) => [n].flat(9).forEach((one) => { if (one && one.tag === "img" && !one.hidden) seen.push(one.shows); if (one && one.kids) go(one.kids); }); go(all);
+            return [before, words(), seen, [find(all, "answer/look/real") !== null, find(all, "answer/look/none") !== null, easel("two").hidden], find(all, "take/look").kids.length > 0];""")
+        mark = "An example of the studio\u2019s, not your game yet"
+        self.assertNotIn(mark, before)
+        for one in ("As real as it gets", "An example", "Look A", "Look B"):
+            self.assertIn(one, before)  # it is seen without a click, and not below at the end
+        self.assertLess(before.index("As real as it gets"), before.index("Make it look like this"))
+        for one in (mark, "Not drawn, but built", "Show me my game like this", "You decide when you see it."):
+            self.assertIn(one, after)
+        self.assertNotIn("Make it look like this\n", after)
+        self.assertEqual([one for one in pictures if one.startswith("/r")][:1], ["/r1"])
+        self.assertTrue({"/r1", "/r2", "/r3"} <= set(pictures))
+        self.assertEqual(offers, [False, True, True])
+
+    def test_the_click_on_it_takes_no_picture_and_no_style(self):
+        sent = self.with_real("""find(all, "easel/look/set-real").on.click({}); await wait(); find(all, "take/look").on.click({}); await wait(); return sent;""")
+        self.assertEqual([{k: v for k, v in one["look"].items() if v} for one in sent], [{"choice": "real"}])
+
+    def test_beside_pictures_without_styles_it_has_its_example_too(self):
+        words, shows, large = self.with_real("""for (const one of ["scrollIntoView", "focus"]) Object.defineProperty(Object.prototype, one, { value() {}, writable: true }); const was = easelOf; let big = null; easelOf = (...how) => big = was(...how); const b = find(all, "answer/look/real"), words = said([b]); find(all, "larger/look/real").on.click({}); await wait(); return [words, b.kids[0].src, said([big])];""",
+                                             styles=[])
+        for one in ("As real as it gets", "An example of the studio\u2019s, not your game yet", "Not drawn, but built"):
+            self.assertIn(one, words)
+            self.assertIn(one, large)
+        self.assertEqual(shows, "/r1")
+        self.assertIn("From close by", large)
+
+    def test_without_the_example_it_can_be_chosen_all_the_same(self):
+        words, there, tab = self.with_real("""return [said(all), find(all, "answer/look/real") !== null, find(all, "easel/look/set-real")];""", views=())
+        self.assertIn("Not drawn, but built", words)
+        self.assertEqual((there, tab), (True, None))
 
     def test_what_they_chose_is_shown_in_its_style_as_soon_as_there_is_a_star(self):
         code = """const game = { slug: "demo", title: "Demo", chosen: { name: "b", at: "1" } }; return [chosenShot(game, "x").src, chosenShot({ ...game, star: { views: ["/star"] } }, "x").src];"""

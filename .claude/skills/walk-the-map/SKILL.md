@@ -263,17 +263,19 @@ choose one, and the game is built to look like it." On their yes:
 
 1. The `designer` agent draws them, with `<game>` and the names of the files: `a.svg`, `b.svg` and
    `c.svg` in `<game>/docs/drafts/`, or the next three letters when these are there. In a game with
-   three dimensions it builds one scene, `scene.cs`.
+   three dimensions it builds one scene, `scene.cs`, and `real` is among its styles each time.
 2. It draws each of them in several styles, and lays them beside each other in
    `<game>/.studio/styles.png`. Open that for them, or show it here where their screen cannot be
    reached. Commit what it has made in `docs/drafts`.
 3. Give the name of each with its sentence and its styles, from the left, and which one the
-   designer suggests. Ask: "Which one is your game, and in which style, or none of these?"
+   designer suggests. Ask: "Which one is your game, and in which style, or none of these? Or shall
+   it be as real as it gets? Then the studio builds one scene of it in three dimensions first."
 4. Write what they chose under `## Look` in `docs/direction.md`: its name, and their words, unedited.
    Then `python tools/styles.py take <game> <style> <picture>`, such as `water b`: it writes the
    picture and the style below that, keeps the star of the game, and every picture, place and word
    follows it from then on. Show them the lines and commit them. On "none of these" write only
-   their words, and draw three others after them, if they want.
+   their words, and draw three others after them, if they want. On "as real as it gets" that is no
+   look yet: the designer builds the scene, `real` first, and you ask about that one.
 
 For `real-look` their choice and what they said with it are the request's words: go on with step 5
 above. In a run (`/run-studio`) all of this is on the page: its item `drafts` says how. There the

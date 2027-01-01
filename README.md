@@ -24,6 +24,14 @@ fireflies, and each one makes it glow a bit brighter, so that I see further ahea
 
 ![Three pictures of the same game, each with its name and a sentence: Soft night, with a golden owl in a misty blue forest, Paper cut-outs, and Stained glass. Below them: None of these](docs/pictures/three-looks.png)
 
+**By now that choice goes further.** The game itself draws each picture in several styles, and you look at your own idea in them: the whole of it, in the
+evening and from close by. The one that you take is the star that the whole game follows. This is one moment in nine of its eleven styles, as the studio draws it:
+
+![One moment nine times: a girl with a dog flies a kite above a house with a red roof, a river and a village. As Pixel art, Watercolour, Comic, Old woodcut, Neon lines, Toy world, Low poly, Photographed miniature and As real as it gets](docs/pictures/looks.png)
+
+"As real as it gets" stands among the choices every time. It is made for three dimensions, so for a game with drawings the studio builds one scene of it
+first and shows you that. It wants a good graphics card.
+
 **Nine and a half minutes after the sentence** there was a quick sketch of the game to play: one whole round, in the picture that had been
 chosen. The plan for the real game stood on the page twenty seconds later. Until then the page asks twice: for one of the pictures, and before
 that with a form of about ten questions, where one click takes everything that the studio suggests. The last of them is the first of your four
@@ -118,7 +126,7 @@ You type `/run-studio` into Claude Code once, in the mode "Auto". On the page th
 - tell it your idea for a new game, or a wish, or what you have noticed, in your own words
 - see your game itself, large, as it looks now, and how it has grown since its first picture
 - see what the studio is doing, what it does next and how your games stand
-- choose how your game is to look, from three pictures
+- choose how your game is to look: your own idea in several styles, from pixel art to as real as it gets
 - play a quick sketch of it before anything is planned, and say what should be different
 - say what you want of the few things that it suggests itself when it has looked at your game
 - answer its questions, and say yes or no, and with a no what you want instead. Wishes that are ready together take one yes

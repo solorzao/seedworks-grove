@@ -62,7 +62,7 @@ class AGameOfYesterdayTests(Older):
 
     def test_what_a_view_of_then_calls_is_still_in_the_kit(self):
         kit = "\n".join(file.read_text(encoding="utf-8") for file in (REPO / KIT / "Assets/Game/Kit").glob("*.cs"))
-        self.assertIn("public Mesh Tuft(Color grass, Color? flower = null)", kit, "The Keeper's Island strews tufts, and would not build any more")
+        self.assertRegex(kit, r"(public|internal) Mesh Tuft\(Color grass, Color\? flower = null\)", "The Keeper's Island strews tufts, and would not build any more")
 
 
 class WhatIsNoticedTests(unittest.TestCase):

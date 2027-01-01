@@ -339,6 +339,7 @@ def _lay(game_dir, given, picture):
 
 def tell_chosen(game_dir, wait, given=None):
     """Print which picture it is, for `chosen`, and give the copy its letters. Returns the exit code: 1 when there is none to go by."""
+    import question
     until = time.monotonic() + wait
     while True:
         (picture, suggested, none), left = clicked(game_dir), until - time.monotonic()
@@ -351,7 +352,8 @@ def tell_chosen(game_dir, wait, given=None):
         print("The person has chosen this picture: %s" % factory_common.typed(picture))
     else:
         print("The person %s, and %s" % (
-            "wants none of the pictures that they were shown" if none else "has not chosen a picture yet",
+            "wants it as real as it gets and is shown one scene of it in three dimensions. Until they have said yes to that, this goes on as it is"
+            if question.wants_real([q for q, _ in _asked(game_dir)]) else "wants none of the pictures that they were shown" if none else "has not chosen a picture yet",
             "%s: %s" % ("this is the one that the studio suggested" if _asked(game_dir) else "this scene is what they are asked about next", factory_common.typed(suggested))
             if suggested else "none was suggested to them."))
     if said:
