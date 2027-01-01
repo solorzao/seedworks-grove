@@ -109,6 +109,7 @@ PERSONS = {
                    "C27 experiment contract (P6): only the person approves, decides or abandons an experiment"),
     "game_map": (("mark", "done", "reopen"), "C28",
                  "C28 map contract (P6): only the person says which parts a game needs and which of them are done"),
+    "ticket": (("more-steps",), "C14", "C14 budget (P4, P6): only the person gives a ticket more steps"),
     "question": (("answer",), "C19", "C19 human gates (P6): only the person answers what the studio asks them"),
     "wish": (("say",), "C19", "C19 human gates (P6): only the person says what they wish"),
     "running": (("begin", "end", "pause", "go-on", "plans", "wishes", "awake"), "C19",
@@ -117,7 +118,8 @@ PERSONS = {
 }
 GATE = ("C19", "C19 human gates (P6): only the person decides at a gate")
 # What takes `--answer Q-...` in a run: the tool itself sees whether the person has said it there (factory_common.not_the_person).
-ANSWERED = {("game_map", "mark"), ("game_map", "done"), ("game_map", "reopen"), ("request", "reject"), ("experiment", "abandon")}
+ANSWERED = {("game_map", "mark"), ("game_map", "done"), ("game_map", "reopen"), ("request", "reject"), ("experiment", "abandon"),
+            ("ticket", "more-steps")}
 # The same for what the dashboard is asked for (shell_words.API).
 CALLS = {"gate": GATE, "request": PERSONS["request"][1:], **dict.fromkeys(
     ("answer", "wish", "experiment", "run", "play", "program", "newer"), ("C19", "C19 human gates (P6): only the person presses the dashboard's buttons"))}

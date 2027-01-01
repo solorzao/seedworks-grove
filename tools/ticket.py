@@ -14,6 +14,7 @@ P6 humans decide.
   python tools/ticket.py move --project-dir <game> T-0001 <stage>
   python tools/ticket.py move --project-dir <game> T-0001 blocked --given-up [--answer <Q-id>]
   python tools/ticket.py move --project-dir <game> T-0001 done [--answer <Q-id>]      (a ticket to play)
+  python tools/ticket.py more-steps --project-dir <game> T-0001 [--answer <Q-id>]
   python tools/ticket.py list [--project-dir <game>]
 
 <game> is the folder of the game itself, the one that holds game.json. Anything else is refused, also
@@ -35,6 +36,9 @@ factory_common.not_the_person). A studio that works by itself names with `--answ
 answer they said so, and the event names it too. The same holds for `done` of a ticket of kind `playtest`. Whoever moves it on later, or to `blocked` without that word, takes that
 back, and the line says `no`. The ticket of an experiment is given up with the experiment
 (tools/experiment.py abandon).
+
+C14: `more-steps` is the person's word, as a ticket given up is. Builders may make as many tool calls again for this one ticket as each
+gets (hooks/budget_guard.py), and studio.json stays as it is. It can be said more than once, and each time counts.
 
 C25: `--request-ref` must look like R-0001 and name an approved request in the game's
 requests/ directory. The new ticket id is then appended to that request's `tickets`
@@ -737,6 +741,40 @@ def _move(project_dir, path, tid, stage, reason, give_up, answer):
     return 0
 
 
+def _more_steps_problem(meta):
+    """Why no builder needs more steps for this ticket, or None."""
+    return ("it is done" if meta.get("stage", "").strip().lower() in FINISHED_STAGES else "it was given up" if given_up(meta)
+            else "it is there to be played, and nobody builds it" if meta.get("kind") == "playtest" else None)
+
+
+def more_steps(project_dir, tid, answer=None):
+    """The person lets builders make as many tool calls again for this ticket (C14). Return 0 on success, 1 on a refusal or an error, which
+    changes nothing. The line in the log is all there is of it. answer: as for move_ticket."""
+    path = Path(project_dir) / "tickets" / ("%s.md" % tid)
+    wrong = "%r is not a ticket id. Use the form T-0001" % (tid,) if not records.is_ticket_id(tid) else folder_problem(project_dir)
+    if not wrong:
+        try:
+            wrong = _more_steps_problem(split_front_matter(records.read_text(path))[0])
+        except OSError as e:
+            wrong = "it cannot be read: %s" % (e.strerror or e)
+    if wrong:
+        sys.stderr.write("%s gets no more steps: %s\n" % (tid, wrong))
+        return 1
+    slug = slug_of(project_dir)
+    wrong = fc.not_the_person("To give %s more steps" % tid, answer, slug, tid)
+    if wrong:
+        fc.emit("control.blocked", "C14 budget (P4, P6): " + wrong, project=slug, actor=fc.current_role(), ticket=tid, control="C14", status="blocked")
+        sys.stderr.write("BLOCKED [C14] %s\n" % wrong)
+        return 1
+    said = "%s: as many steps again" % tid
+    lost = fc.not_written(fc.emit("ticket.more_steps", said, project=slug, actor=fc.current_role(), ticket=tid, control="C14", data={"answer": answer} if answer else {}))
+    if lost:
+        sys.stderr.write("%s gets no more steps: %s\n" % (tid, lost))
+        return 1
+    print(said)
+    return 0
+
+
 def note_made_twice(project_dir, kind, words, here):
     """What `list` says of a number that was given out more than once, while one of those that got it is not here.
 
@@ -796,6 +834,10 @@ def main(argv=None):
     m.add_argument("stage")
     m.add_argument("--given-up", action="store_true", help="the person does not want it any more; only with the stage blocked")
     m.add_argument("--answer", metavar="Q-ID", help="with --given-up, or with done for a ticket to play: the question on the dashboard in whose answer the person has said so")
+    s = sub.add_parser("more-steps")
+    s.add_argument("--project-dir", required=True)
+    s.add_argument("ticket")
+    s.add_argument("--answer", metavar="Q-ID", help="the question on the dashboard in whose answer the person has said so")
     ls = sub.add_parser("list")
     ls.add_argument("--project-dir", default=".")
     a = ap.parse_args(argv)
@@ -818,6 +860,8 @@ def main(argv=None):
         return 0
     if a.cmd == "move":
         return move_ticket(a.project_dir, a.ticket, a.stage, give_up=a.given_up, answer=a.answer)
+    if a.cmd == "more-steps":
+        return more_steps(a.project_dir, a.ticket, a.answer)
     list_tickets(a.project_dir)
     return 0
 

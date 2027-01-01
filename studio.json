@@ -4,7 +4,7 @@
   "engine": "godot",
   "godot_version": "4.8.0",
   "budgets": {
-    "tool_calls_per_ticket": 150,
+    "tool_calls_per_ticket": 250,
     "minutes_until_told": 45,
     "minutes_until_stopped": 90,
     "experiment_variants": 6,

@@ -14,15 +14,16 @@ tools/factory_common.py `asker` knows who that is. The limit is budgets.tool_cal
   machine the count begins at 0.
 - QA, the reviewer and the person are not stopped by it: the ticket can still be looked at, landed or taken back.
 - Nothing from before the game's last project.created counts: a new game can have the name of an old one.
+- Each `ticket.more_steps` of the person gives this one ticket the whole limit once more. Only tools/ticket.py `more-steps` writes it, which
+  a click on the dashboard calls too (tools/question.py), so that nobody has to change studio.json for one ticket.
 - LAST_CALLS more go through when their command names `worktree.py ... save` or `ticket.py ... blocked`, or the work
   would be lost.
 
-A cap that is missing or not a whole number is the default (150), not "no cap".
+A cap that is missing or not a whole number is the default (250), not "no cap".
 A game.json that is malformed does not stop the count: the project is then "studio",
 which counts every event of the ticket, and events logged under "studio" count for
-the ticket in any game. To continue after a block, a human raises the budget in
-studio.json or splits the ticket (P4). What is done after the block counts as well,
-so the new number has to be above the one in the last message, not in the first.
+the ticket in any game. To continue after a block, a human gives the ticket as many
+calls again, or splits it (P4). What is done after the block counts as well.
 
 The clock. Every agent of the studio, and never the conversation with the person. After budgets.minutes_until_told of work
 each call goes through with a word beside it that says how long it has been and that it is time to end. After
@@ -41,7 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
-DEFAULT_BUDGET = 150
+DEFAULT_BUDGET = 250
 # Minutes. Of 337 agents, most of them on a computer with ten times too much to do, half were done after 4 and the longest good one after 43
 UNTIL_TOLD, UNTIL_STOPPED = 45, 90
 LONGEST_TOOL = 10 * 60  # seconds: Claude Code gives no command more
@@ -86,16 +87,18 @@ def events_about(path, *words):
 
 
 def calls_used(ticket, project):
-    """How many calls builders have made for this ticket since its game was made."""
+    """(how many calls builders have made for this ticket since its game was made, how often the person gave it the whole limit once more)."""
     import factory_common as fc
-    used = 0
+    used = more = 0
     for ev in fc.in_order(*[events_about(log, ticket, "project.created") for log in fc.log_files() if log]):
         if ev.get("type") == "project.created" and ev.get("project") == project:
-            used = 0
+            used = more = 0
+        elif ev.get("type") == "ticket.more_steps" and (ev.get("ticket"), ev.get("project"), ev.get("actor")) == (ticket, project, "human"):
+            more += 1
         elif (ev.get("type") == "tool.used" and ev.get("ticket") == ticket and ev.get("actor") == "builder"
               and (project == "studio" or ev.get("project") in (project, None, "studio"))):
             used += 1
-    return used
+    return used, more
 
 
 def at_work(agent_id, cap):
@@ -121,17 +124,17 @@ def at_work(agent_id, cap):
 
 def over_the_calls(who, studio, command):
     """None, or (what is the case, what to do, the numbers) for a builder whose ticket has no calls left."""
-    cap, used = budget_cap(studio), calls_used(who.ticket, who.project)
+    used, more = calls_used(who.ticket, who.project)
+    cap = budget_cap(studio) * (1 + more)
     if used < cap or used < cap + LAST_CALLS and ENDS.search(command):
         return None
     return "C14 budget (P4): ticket %s has used %d tool calls (cap %d)" % (who.ticket, used, cap), (
         "Stop here. Two commands still work: `python tools/worktree.py save` keeps what is good, and `python tools/ticket.py move` to "
-        "`blocked` hands the ticket back. Then report status, and ask the human to split the ticket or raise "
-        "budgets.tool_calls_per_ticket in studio.json. What you still do counts too, so the new number has to be well above this one."
+        "`blocked` hands the ticket back. Then report status: what is done, what is not, and how much of it is left. The human gives the "
+        "ticket as many calls again, or splits it."
     ) if used < cap + LAST_CALLS else (
         "No command and no edit of yours goes through any more. End your work: say what is open and what is not saved. The conversation "
-        "with the human moves the ticket to `blocked`, and the human splits it or raises budgets.tool_calls_per_ticket in studio.json "
-        "well above this number."), {"used": used, "cap": cap}
+        "with the human moves the ticket to `blocked`, and the human gives it as many calls again, or splits it."), {"used": used, "cap": cap}
 
 
 def over_the_time(who, studio, command):

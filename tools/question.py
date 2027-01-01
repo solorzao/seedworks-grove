@@ -88,6 +88,7 @@ A choice may say itself what the click does, so that no agent writes down for th
   done, needed, not-needed, later, reopen   and a part of this game's map, as tools/game_map.py does it
   done                                      and a ticket of the kind `playtest`, as tools/ticket.py does it
   give-up                                   and a ticket, the draft of a request, or an experiment that is not in the game
+  more-steps                                and a ticket that somebody builds: as many tool calls again for it (C14), and no limit of the studio changes
 That is all there is, and only for the game that is asked about. `ask` puts the things into `about`, and a sentence below the field about what is hard to
 take back (HARD), unless every choice calls the same part done: then that is no judgment, only an answer. For the rest the page says once, beside
 Send, that it goes onto the map. What stands in several fields, such as a ticket with a field for each of its criteria, happens when it was chosen in all
@@ -148,10 +149,11 @@ FIRST, YES = "concept", "approve"  # the only stage that a form decides about, a
 DECIDES = 'This is the first of your four decisions about a game. With "%s" the studio begins with it, and you see the plan before the real game is built.'
 
 # What a choice can do: the verb, what it is about, and how the person reads it. In this order it is done: a part is done when its work is over
-DEEDS = (("give-up", "TRE", "the studio gives up %s"), ("done", "T", "this is done: %s"), ("reopen", "P", "this is not done any more: %s"),
+DEEDS = (("give-up", "TRE", "the studio gives up %s"), ("more-steps", "T", "the studio may take as many steps again as each piece gets for %s"),
+         ("done", "T", "this is done: %s"), ("reopen", "P", "this is not done any more: %s"),
          ("needed", "P", "your game needs %s"), ("not-needed", "P", "your game does not need %s"), ("later", "P", "you decide later about %s"),
          ("done", "P", "this is done for this stage: %s"))
-HARD = ("give-up", "not-needed", "done")
+HARD = ("give-up", "more-steps", "not-needed", "done")
 KNOWN = ", ".join(dict.fromkeys(verb for verb, _, _ in DEEDS))
 
 
@@ -324,7 +326,7 @@ def _deed(text):
 
 def _topic(verb, thing):
     """Of what goes by the same name here only one can be true: a part is needed or not, and done or not."""
-    return "mark" if verb in ("needed", "not-needed", "later") else "done", thing
+    return "mark" if verb in ("needed", "not-needed", "later") else "steps" if verb == "more-steps" else "done", thing
 
 
 def _are_deeds(value):
@@ -683,6 +685,7 @@ def _name_for(verb, thing, home):
         file = home / "tickets" / (thing + ".md")
         meta = records.split_front_matter(records.read_text(file))[0] if file.is_file() else None
         wrong = "is no ticket of this game" if meta is None else ticket._give_up_problem(home, meta) if verb == "give-up" else \
+            ticket._more_steps_problem(meta) if verb == "more-steps" else \
             None if meta.get("kind") == "playtest" else "is no ticket to play, and whether its work is good is for qa and the reviewer to say"
         name = (meta or {}).get("title", "")
     else:
@@ -800,7 +803,7 @@ def _not_yet(question):
                 own.update({"map.marked": [(v, data.get("part")) for v, n in game_map.CHOICES.items() if n == data.get("needed")],
                             "map.done": [("done", data.get("part"))], "map.reopened": [("reopen", data.get("part"))],
                             "ticket.moved": [("give-up" if data.get("given_up") else "done", e.get("ticket"))],
-                            "request.rejected": [("give-up", data.get("request"))],
+                            "ticket.more_steps": [("more-steps", e.get("ticket"))], "request.rejected": [("give-up", data.get("request"))],
                             "experiment.abandoned": [("give-up", data.get("experiment"))]}.get(e.get("type"), []))
 
     def stands(verb, thing):
@@ -810,7 +813,7 @@ def _not_yet(question):
             return bool(one.get("done")) == (verb == "done") if verb in ("done", "reopen") else one.get("needed", "later") == game_map.CHOICES[verb]
         if kind == "T":
             meta = records.split_front_matter(records.read_text(home / "tickets" / (thing + ".md")))[0]
-            return meta.get("given_up") == "yes" if verb == "give-up" else meta.get("stage") == "done"
+            return meta.get("given_up") == "yes" if verb == "give-up" else verb == "done" and meta.get("stage") == "done"  # each click for more steps counts
         one = records.read_json(home / ("requests" if kind == "R" else "experiments") / (thing + ".json"))[0]
         return isinstance(one, dict) and one.get("status") == ("rejected" if kind == "R" else "abandoned")
     return [(verb, thing) for verb, thing in left if (verb, thing) not in own and _topic(verb, thing) not in own and not _safely(stands, verb, thing)]
@@ -841,7 +844,9 @@ def _act(question):
         if time.monotonic() - began >= records.LOCK_WAIT:
             break
         kind = _kind(thing)
-        if kind == "T":
+        if verb == "more-steps":
+            _safely(lambda: ticket.more_steps(home, thing, answer=qid))
+        elif kind == "T":
             _safely(lambda: ticket.move_ticket(home, thing, "done" if verb == "done" else "blocked", give_up=verb == "give-up", answer=qid))
         elif kind == "R":
             def no():
