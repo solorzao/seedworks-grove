@@ -206,7 +206,7 @@ class TestGames(ViewBase):
         self.assertEqual(got["games"], [{"slug": "demo", "title": "Demo Game", "folder": str(self.game), "terminal": str(self.game),
                                          "going_on": "", "problem": "",
                                          "stage_now": "concept", "stopped": False, "unsure": False, "built": True, "picture": "", "film": None, "chosen": None,
-                                         "sketch": None, "to_come": None, "waiting": 0}])
+                                         "sketch": None, "talk": "", "to_come": None, "waiting": 0}])
         game = got["game"]["demo"]
         self.assertEqual({k: game[k]["problems"] for k in ("gates", "map", "tickets", "requests", "experiments", "checks")},
                          dict.fromkeys(("gates", "map", "tickets", "requests", "experiments", "checks"), []))

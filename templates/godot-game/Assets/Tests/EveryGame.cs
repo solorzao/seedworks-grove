@@ -1282,7 +1282,7 @@ namespace Game.Tests
                 foreach ((string who, string says) in one.Lines)
                 {
                     List<string> rows = Words.Rows(says);
-                    Check(rows.Count <= 3 && rows.All(row => Words.Wide(row, 23f) <= 590f) && Words.Wide(who, 20f) <= 590f,
+                    Check(rows.Count <= 3 && rows.All(row => Words.Wide(row, 25f) <= 590f) && Words.Wide(who, 20f) <= 590f,
                         "the board has no room for this line: make two of it, each below the other. \"" + one.Name + "\", " + who + ": " + says);
                 }
             }

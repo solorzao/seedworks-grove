@@ -311,7 +311,7 @@ def try_out(game_dir):
         sys.stderr.write("PROBLEM: %s\n" % e)
         return 1
     print(table(rounds))
-    for one in odd(rounds):
+    for one in odd(rounds, (game / godot_run.TALK).is_file()):
         print("LOOK AT THIS: %s" % one)
     if not tape.is_file():
         sys.stderr.write("PROBLEM: no round of the fair stand-in came to its end, so there is no recording\n")
@@ -361,13 +361,13 @@ def table(rounds):
     return "\n".join(out)
 
 
-def odd(rounds):
-    """What is wrong with a game that gives these numbers, in sentences."""
+def odd(rounds, tells=False):
+    """What is wrong with a game that gives these numbers, in sentences. tells: in a game that tells a story it is right that nobody loses."""
     out, every = [], [one for played in rounds.values() for one in played]
     ended = [one for one in every if one[0] is not None]
     if len(ended) < len(every):
         out.append("%d of %d rounds had no end: they went on for five minutes of the game." % (len(every) - len(ended), len(every)))
-    if ended and len({one[1] for one in ended}) == 1:
+    if ended and len({one[1] for one in ended}) == 1 and not (tells and ended[0][1]):
         out.append("Nobody ever loses, so nothing is at stake. Put the goal (Won) where the clumsy one misses it now and then." if ended[0][1] else
                    "Nobody ever wins, not even the good one.")
     clumsy, good = ((sum(one[1] for one in played), _spread([one[2] for one in played])[1])

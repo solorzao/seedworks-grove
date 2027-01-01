@@ -335,7 +335,7 @@ class CopyTests(Repos):
     def test_a_game_that_began_before_there_were_pictures_can_draw_them_in_its_sketch(self):
         project = "<Project Sdk=\"Godot.NET.Sdk/4.8.0\">\n</Project>\n"
         write(self.root / "templates" / "godot-game", {name: (REPO / "templates/godot-game" / name).read_text(encoding="utf-8") for name in (
-            "Game.csproj", "Assets/ORIGINS.txt", "Assets/Game/Art.cs", "Assets/Game/Art.cs.uid")})
+            "Game.csproj", "Assets/ORIGINS.txt", "Assets/Game/Art.cs", "Assets/Game/Art.cs.uid", "Assets/Sim/Talk.cs", "Assets/Sim/Talk.cs.uid")})
         write(self.root / "templates" / "godot-game", {"Assets/Game/View.cs": "goes away\n", "Assets/Game/Boot.cs": "of the template\n",
                                                        "Assets/Game/Kit/Words.cs": "of the template\n", "Assets/Game/Kit/Words.cs.uid": "uid://a\n"})
         write(self.game, {"Game.csproj": project, "Assets/Game/Boot.cs": "an older one\n", "Assets/Game/Kit/Words.cs": "an older one\n",
@@ -344,7 +344,9 @@ class CopyTests(Repos):
         self.yes("create", "T-0003")
         copy = self.copy_of("T-0003")
         self.assertTrue((copy / "Assets/Game/Art.cs").is_file(), "the helpers of a sketch draw with it")
-        self.assertIn("Assets/Art/*.svg", (copy / "Game.csproj").read_text(encoding="utf-8"))
+        its = (copy / "Game.csproj").read_text(encoding="utf-8")
+        self.assertIn("Assets/Art/*.svg", its)
+        self.assertTrue((copy / "Assets/Sim/Talk.cs").is_file() and its.count('LogicalName="Text/Talk"') == 1 and its.rstrip().endswith("</Project>"), its)
         its = {name: (copy / "Assets/Game" / name).read_text(encoding="utf-8") for name in ("Boot.cs", "Kit/Words.cs", "Kit/Words.cs.uid", "Mine.cs")}
         self.assertEqual({"Boot.cs": "of the template\n", "Kit/Words.cs": "of the template\n", "Kit/Words.cs.uid": "uid://a\n", "Mine.cs": "its own\n"}, its)
         self.assertEqual("an older one\n", (self.game / "Assets/Game/Boot.cs").read_text(encoding="utf-8"), "the game itself stays as it is")

@@ -4,7 +4,7 @@ For the `builder` agent whose ticket is of the kind `sketch`. It replaces what `
 
 A person who has never made a game has an idea. You make a small game of it, quick but whole, in the look they chose. They play it and say what should be different, and the real game is built anew. What counts: they know within ten seconds what to do, and want a second round.
 
-**The clock.** Look at `date` when you begin. At 15 minutes hand over what can be played. Start no picture after minute 12, unless there is none yet.
+**The clock.** Look at `date` when you begin. At 15 minutes hand over what can be played. Start no picture after minute 12, if there is one.
 
 ## The order of the work
 1. **Begin**: `python tools/ticket.py move --project-dir <game> T-#### building`. Read `docs/concept.md`, `docs/design.md` and `docs/direction.md` in `<game>` (while they say nothing: `python tools/sketch.py idea --project-dir <game>`), and in `<copy>` the head of `Assets/Game/Kit/Stage.cs`, which names every helper, `Assets/Game/SketchView.cs`, `Assets/Sim/Sketch.cs` and `Assets/Sim/StandIn.cs`, and no more. The copy is a small game: a dot collects three things. Pause, settings and gamepad are there, rules and drawing are yours. The person's words count most, above all what they have said about an earlier sketch.
@@ -25,7 +25,7 @@ A person who has never made a game has an idea. You make a small game of it, qui
    - `Assets/ABOUT.txt`: what the game is, then `Keys`, and below it a line for each: "Space: hop".
 7. **Build it**: `dotnet build <copy>/Game.csproj -v q` names what does not build. After every change, before every picture. No `sync`.
 8. **Look at it**, three times at most, and no second one while one runs:
-   - `python tools/godot_run.py picture <copy> --tape <copy>/.studio/round.json --ticks 30,400` (`timeout: 600000`) as soon as anything is drawn. Open it with Read: are the words there, is it the picture they chose?
+   - `python tools/godot_run.py picture <copy> --tape <copy>/.studio/round.json --ticks 30,400` (`timeout: 600000`) as soon as anything is drawn. Open it: are the words there, is it the picture they chose?
    - The last one without `--ticks`: nine moments, into the next round, and the film that the person sees first. Mend at one go what keeps somebody from playing or reading, or looks broken. Then take it once more.
    - After a change of the rules run `try` again first: it writes the round anew.
 9. **Hand it over**: into `<copy>/Assets/ASSUMED.txt` what you chose because nobody has said it, one to five short sentences, a line each. They read: "A round ends after a minute." Then `python tools/worktree.py save --project-dir <game> T-#### -m "a sketch to play"`, then `python tools/ticket.py move --project-dir <game> T-#### review`.

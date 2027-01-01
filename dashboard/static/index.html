@@ -2872,11 +2872,15 @@ function textFold({ name, text }) {
   return el("details", "", summary, fromItsTop(paper));
 }
 /* What the figures of a game say, out of its one text. To have a line changed is a wish, as everything is. */
+const talkFolds = new Map();  // the same text stays the same node, so that it does not close while somebody reads
 function talkFold(g) {
   if (!g.talk) return null;
+  if (talkFolds.has(g.slug) && talkFolds.get(g.slug).text === g.talk) return talkFolds.get(g.slug).node;
   const from = g.talk.search(/^## /m), fold = textFold({ name: "talk/" + g.slug, text: "# What is said in your game\n" + (from < 0 ? "" : g.talk.slice(from)) });
   fold.append(el("div", "acts", button("btn small", "talk/" + g.slug, (e) => wishPanel(e.currentTarget, "talk", "Change what is said", g.slug), "Change a line")));
-  return el("div", "texts said", fold);
+  const node = el("div", "texts said", fold);
+  talkFolds.set(g.slug, { text: g.talk, node });
+  return node;
 }
 /* How a game stands whose window was opened from this page. */
 function howPlayed(slug, variant) {

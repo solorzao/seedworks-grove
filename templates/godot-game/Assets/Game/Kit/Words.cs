@@ -82,13 +82,13 @@ namespace Game.Runtime
             y -= 30f * (1f - Ease.Out(show));
             bool seen = Screen.Has(Face(who));
             float x = seen ? 250f : 130f;
-            Rounded(new Rect2(90f, y, 780f, 146f), 26f, show);
-            if (seen) Screen.DrawInto(Face(who), new Rect2(106f, y - 12f, 128f, 150f), new Color(1f, 1f, 1f, show));
+            Rounded(new Rect2(90f, y, 780f, 156f), 26f, show);
+            if (seen) Screen.DrawInto(Face(who), new Rect2(106f, y - 12f, 128f, 160f), new Color(1f, 1f, 1f, show));
             Say(who, x, y + 34f, 20f, new Color(Gold, show), 0f, false);
             for (int i = 0, left = letters; i < _rows.Count && left > 0; left -= _rows[i].Length + 1, i++)
-                Say(_rows[i].Substring(0, Mathf.Min(left, _rows[i].Length)), x, y + 66f + 29f * i, 23f, new Color(Ink, show), 0f, false);
+                Say(_rows[i].Substring(0, Mathf.Min(left, _rows[i].Length)), x, y + 68f + 32f * i, 25f, new Color(Ink, show), 0f, false);
             if (letters < says.Length) return;
-            float low = y + 124f + 3f * Mathf.Sin(Tick * 0.12f);
+            float low = y + 134f + 3f * Mathf.Sin(Tick * 0.12f);
             Screen.Place(Vector2.Zero);
             _on.DrawPolyline(new[] { new Vector2(832f, low - 5f), new Vector2(840f, low + 3f), new Vector2(848f, low - 5f) }, new Color(Gold, show), 4f, true);
         }
@@ -103,7 +103,7 @@ namespace Game.Runtime
             foreach (string word in says.Split(' '))
             {
                 string more = rows[^1] == "" ? word : rows[^1] + " " + word;
-                if (rows[^1] == "" || Wide(more, 23f) <= 590f) rows[^1] = more;
+                if (rows[^1] == "" || Wide(more, 25f) <= 590f) rows[^1] = more;
                 else rows.Add(word);
             }
             return rows;
