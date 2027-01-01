@@ -137,26 +137,26 @@ namespace Game.Runtime
         }
 
         /// <summary>A tree that moves in the wind. The number: which one of its kind, how large, how turned.</summary>
-        public MeshInstance3D Tree(Vector3 at, Trees kind, int number)
+        public MeshInstance3D Tree(Vector3 at, Trees kind, int number, Color? leaves = null)
         {
-            MeshInstance3D made = Put(TreeMesh(kind, number % 4), null, at);
+            MeshInstance3D made = Put(TreeMesh(kind, number % 4, leaves), null, at);
             made.RotationDegrees = new Vector3(0f, 360f * Model.Part(number, 41), 0f);
             made.Scale = Vector3.One * Mathf.Lerp(0.8f, 1.25f, Model.Part(number, 42));
             return made;
         }
 
-        private readonly System.Collections.Generic.Dictionary<(Trees, int), Mesh> _trees = new System.Collections.Generic.Dictionary<(Trees, int), Mesh>();
+        private readonly System.Collections.Generic.Dictionary<(Trees, int, Color?), Mesh> _trees = new System.Collections.Generic.Dictionary<(Trees, int, Color?), Mesh>();
 
-        /// <summary>The same as a mesh, its foot at 0,0,0 and about 4 high: for a wood of hundreds in one MultiMesh.</summary>
-        public Mesh TreeMesh(Trees kind, int number)
+        /// <summary>The same as a mesh, its foot at 0,0,0 and about 4 high: for a wood of hundreds in one MultiMesh. own: the colour of its leaves, such as red and gold in autumn.</summary>
+        public Mesh TreeMesh(Trees kind, int number, Color? own = null)
         {
-            if (_trees.TryGetValue((kind, number), out Mesh there)) return there;
+            if (_trees.TryGetValue((kind, number, own), out Mesh there)) return there;
             Model m = new Model();
-            Color bark = new Color("7a5a44"), leaves = new[] { new Color("7ba650"), new Color("8fb356"), new Color("5f9455"), new Color("a3b457") }[number & 3];
+            Color bark = new Color("7a5a44"), leaves = own ?? new[] { new Color("7ba650"), new Color("8fb356"), new Color("5f9455"), new Color("a3b457") }[number & 3];
             float Any(int what, float from, float to) { return Mathf.Lerp(from, to, Model.Part(number * 7 + (int)kind, what)); }
             if (kind == Trees.Fir)
             {
-                Color green = new[] { new Color("3f7357"), new Color("4a7f5a"), new Color("37695a"), new Color("557f52") }[number & 3];
+                Color green = own ?? new[] { new Color("3f7357"), new Color("4a7f5a"), new Color("37695a"), new Color("557f52") }[number & 3];
                 m.Turned(bark, Vector3.Zero, 0.03f, new Vector2(0.2f, -0.3f), new Vector2(0.13f, 0.9f));
                 int floors = 4 + (number & 1);
                 for (int i = 0; i < floors; i++)
@@ -187,7 +187,7 @@ namespace Game.Runtime
                     m.Pebble(i == 0 ? leaves.Lightened(0.1f) : leaves.Darkened(0.06f * i), new Vector3(Mathf.Sin(turn) * 0.75f, Any(i + 3, 2.2f, 3.1f), Mathf.Cos(turn) * 0.75f), Vector3.One * Any(i + 8, 0.55f, 0.8f), 0.14f, number * 5 + i, 2);
                 }
             }
-            return _trees[(kind, number)] = m.Mesh();
+            return _trees[(kind, number, own)] = m.Mesh();
         }
 
         /// <summary>Along these points, never quite straight.</summary>
