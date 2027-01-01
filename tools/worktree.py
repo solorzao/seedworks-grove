@@ -130,6 +130,7 @@ BESIDE = (".uid", ".import")  # what Godot writes beside a script and beside a p
 STUDIO_OWN = ("hooks", "tools", "catalog", "templates", "dashboard", "tests", ".claude", "CLAUDE.md", "studio.json")
 GAME_OWN = ("tests", "SimTests", "Assets")
 DRAFTS = "docs/drafts/"  # how the game may look (tools/drafts.py): nothing waits for these pictures
+STORY = "docs/story.txt"  # the person changes it with a click at any time (tools/story.py), and a copy never does: no piece of work waits for the commit
 # In .claude, and never committed: what this person allowed for good, and a whole studio that Claude Code made to work in.
 NOT_KEPT = (".claude/settings.local.json", ".claude/worktrees/")
 HASHES, TALK = "tests/expected.json", "Assets/Talk.txt"
@@ -1525,9 +1526,9 @@ def _only_its_stage(place, path):
 
 def not_committed(place):
     """{path: two letters} of the files of the game that a copy would lack, or have as they were. What `ticket.py move` writes into a
-    ticket on its way in the main folder does not count, and neither do the pictures that the designer draws meanwhile."""
+    ticket on its way in the main folder does not count, and neither do the pictures that the designer draws meanwhile and the line of the story."""
     return {path: state for path, state in changes(place.top, place.prefix).items()
-            if not _only_its_stage(place, path) and not in_game(place, path).startswith(DRAFTS)}
+            if not _only_its_stage(place, path) and not in_game(place, path).startswith((DRAFTS, STORY))}
 
 
 def last_kept(place, copy):

@@ -128,6 +128,7 @@ import godot_run  # noqa: E402
 import map_schema  # noqa: E402
 import project_facts  # noqa: E402
 import request_schema  # noqa: E402
+import story  # noqa: E402
 
 # Every control this tool can run, in order.
 NAMES = {"C7": "static gate", "C8": "boot smoke", "C9": "determinism", "C25": "request contract",
@@ -509,6 +510,7 @@ def check_c7(r: Runner) -> tuple[str, str]:
     problems += names_not_for_windows(r.game)
     problems += game_schema.validate_file(r.game / "game.json")
     problems += project_facts.drift(r.game)
+    problems += [f"{story.FILE}, which the tech-lead mends: {fault}" for fault in story.faults(r.game)]
 
     if r.dotnet is not None:
         ok, detail = r.build()

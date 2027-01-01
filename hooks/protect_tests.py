@@ -35,6 +35,8 @@ person, and "an agent" is every other role. An agent that is none of the studio'
   it runs the studio by itself (tools/running.py) nobody is there who says anything, and it is denied
   too: `tools/question.py write` puts there what the person has answered on the dashboard. So are then
   a game's game-map.json (C28) and tuning.json (C27): the tools ask for the person's answer or their pick.
+- C3: the story of a game, docs/story.txt, is written by hand by the tech-lead alone, and only until the person has said yes to the plan or
+  has changed something in it (tools/story.py may_write). After that `tools/story.py` writes it, and asks for the person's word.
 - C3: for every agent that is one of the studio's roles, deny writes to the studio's own hooks/,
   tools/, tests/, catalog/, templates/ and dashboard/ folders, to any .claude/ folder, and to the
   CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json in the studio's folder: no agent edits its guards,
@@ -142,6 +144,7 @@ SPEC_DIRS = ("docs",)  # blocked under C3; the other protected folders are C5
 RECORD_DIRS = (REQUESTS_DIR, EXPERIMENTS_DIR, "tickets")
 DECIDED = re.compile(r'"status"\s*:\s*"(?!draft")\w+"|^given_up:[ \t]*yes\b', re.M)  # in a record: what only the person's word may bring about
 PERSONS_PAGES = ("concept.md", "design.md", "direction.md", "kill-criteria.md")  # in a game's docs/: C3 for every agent
+STORY = "story.txt"  # in a game's docs/: what happens in it is the person's, and the tech-lead writes it down first. Keep in step with tools/story.py FILE
 PATTERN_DIRS = ("templates", "catalog")  # in a studio's folder: what lies there is no game of its own
 PATH_FIELDS = ("file_path", "notebook_path")
 STUDIO_DIR = ".studio"
@@ -491,6 +494,15 @@ def alone(session):
         return False
 
 
+def may_not_write(game):
+    """Why the tech-lead may not write the story of this game by hand any more, None while it may. When nobody can say, it may not."""
+    try:
+        import story
+        return story.may_write(game)
+    except (Exception, SystemExit) as e:
+        return "it cannot be seen whether the person has said yes to it (%s)" % type(e).__name__
+
+
 def decide(path_str, role, cwd, of_a_ticket=False, session=None):
     """Return (control, reason) if the write must be blocked, else None.
 
@@ -554,7 +566,8 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
                     ("no agent", p.name, "say so in your answer: the person decides.")))
 
     page = name in PERSONS_PAGES and any(parts[depth:-1] == list(SPEC_DIRS) for depth in games)
-    theirs = games and (page or name in (MAP_FILE, TUNING_FILE)) and not any(parts[depth] in PATTERN_DIRS for depth in guarded)
+    tale = name == STORY and next((Path(*p.parts[:depth + 1]) for depth in games if parts[depth:-1] == list(SPEC_DIRS)), None)
+    theirs = games and (page or tale or name in (MAP_FILE, TUNING_FILE)) and not any(parts[depth] in PATTERN_DIRS for depth in guarded)
     if role == "human" and guards_the_studio(parts, guarded, games, ("hooks", "tools", "dashboard")) and alone(session):
         return ("C3", "C3 spec change control (P6, P3): while the studio works by itself nobody changes its own programs, hooks or .claude "
                 "settings (%s). They keep what is the person's to decide, and nobody is there who would see it. Go on without the change, and "
@@ -565,6 +578,12 @@ def judge(p, path_str, role, real, of_a_ticket=False, session=None):
     if scratch and games:  # a copy of the game that is thrown away: nothing in it is a test or a decision
         return None
 
+    if tale and theirs:
+        why = None if role == "tech-lead" else "the tech-lead writes it" if role != "human" else "here the studio works by itself, and the tech-lead writes it"
+        why = why or may_not_write(tale)
+        return why and ("C3", "C3 spec change control (P6, P1): role %r may not write the story in docs/%s by hand: %s. What happens in it is the person's: they change it "
+                        "on their page, or you ask them with two or three ways for it (`python tools/question.py ask`). What the studio knows of a moment goes in "
+                        "with `python tools/story.py add <game> \"<moment>\"`." % (role, p.name, why))
     if role == "human" and not page:
         return ("C28" if name == MAP_FILE else "C27", "%s (P6, P3): nobody writes %s by hand while the studio works by itself. It holds what the "
                 "person decided, and %s." % (("C28 map contract", p.name, "only their answer on the dashboard changes it: `python "
