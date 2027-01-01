@@ -348,6 +348,38 @@ def _godot_line(godot, work, *more):
             "--script", str(SCRIPT), "--", *more[-1]]
 
 
+def _wait_for_them(report):
+    """Until nobody plays any more."""
+    import running
+    ends, told = time.monotonic() + WAITS, False
+    while running.somebody_plays():
+        if time.monotonic() > ends:
+            return False
+        if not told:
+            report("Somebody is playing. This waits until they are done")
+            told = True
+        time.sleep(5)
+    return True
+
+
+def _undisturbed(cmd, work, limit, listen, also):
+    """Let Godot run, until it ends or somebody begins to play: then it is ended, and this is None."""
+    import godot_run
+    import running
+    stop, over = threading.Event(), threading.Event()
+
+    def look():
+        while not over.wait(1):
+            if running.somebody_plays():
+                return stop.set()
+    threading.Thread(target=look, daemon=True).start()
+    try:
+        ran = godot_run.run(cmd, work / "game", limit, listen, also=also, stop=stop)
+    finally:
+        over.set()
+    return None if stop.is_set() else ran
+
+
 def ready(game, into, report=print):
     """The first step: everything that can be done before the clock counts. Lays the recording into `into`, and returns where most is drawn:
     {"tick", "draws", "triangles", "by": who plays}."""
@@ -376,8 +408,12 @@ def ready(game, into, report=print):
             its = re.fullmatch(r"@ draws (\d+) (\d+) (\d+)", line)
             if its:
                 found.append(tuple(map(int, its.groups())))
-        ran = godot_run.run(_godot_line(godot, work, "--fixed-fps", "60", [f"--every={max(30, values.ticks // LOOKS)}", f"--until={values.ticks}", f"--seconds={LOOKING}"]),
-                            work / "game", LOOKING + 120, listen, also=values.put_into(work / "game", work / "home"))
+        cmd = _godot_line(godot, work, "--fixed-fps", "60", [f"--every={max(30, values.ticks // LOOKS)}", f"--until={values.ticks}", f"--seconds={LOOKING}"])
+        ran, also = None, values.put_into(work / "game", work / "home")
+        while not ran:
+            found.clear()
+            _wait_for_them(report)
+            ran = _undisturbed(cmd, work, LOOKING + 120, listen, also)
         ran.out = re.sub(r"^@ .*\n", "", ran.out, flags=re.M)
         godot_run._must(values.verdict(ran))
         if not found:
@@ -388,27 +424,12 @@ def ready(game, into, report=print):
         return {"tick": tick, "draws": draws, "triangles": triangles, "by": by, "ticks": values.ticks}
 
 
-def _wait_for_them(report):
-    """Until nobody plays any more."""
-    import running
-    ends, told = time.monotonic() + WAITS, False
-    while running.somebody_plays():
-        if time.monotonic() > ends:
-            return False
-        if not told:
-            report("Somebody is playing. This waits until they are done")
-            told = True
-        time.sleep(5)
-    return True
-
-
 def _timed(game, work, its, seconds, report):
     """The second step: the recording in real time, where most is drawn. Returns the measuring, or None when somebody began to play meanwhile."""
     import godot_run
-    import running
     godot, tape, clocks, begins = godot_run._godot(), work / "tape.json", [], []
     godot_run._must(godot_run.prepare(godot, game, work / "game", keep=True, tape=True, pulse=_lay))
-    values, file, stop, over = godot_run._Recorded(tape, lambda _: None), work / "pulse.jsonl", threading.Event(), threading.Event()
+    values, file = godot_run._Recorded(tape, lambda _: None), work / "pulse.jsonl"
 
     def listen(line):
         values.listen(line)
@@ -416,18 +437,10 @@ def _timed(game, work, its, seconds, report):
             clocks.append(_clock())
             begins.append(int(line.split()[2]))
 
-    def look():
-        while not over.wait(1):
-            if running.somebody_plays():
-                return stop.set()
     since = max(0, min(its["tick"] - BEFORE * 60, its["ticks"] - (seconds + 1) * 60))
-    threading.Thread(target=look, daemon=True).start()
-    try:
-        ran = godot_run.run(_godot_line(godot, work, [f"--from={since}", f"--seconds={seconds}"]), work / "game", 300 + 2 * seconds, listen,
-                            also={**values.put_into(work / "game", work / "home"), "STUDIO_PULSE": str(file)}, stop=stop)
-    finally:
-        over.set()
-    if stop.is_set():
+    ran = _undisturbed(_godot_line(godot, work, [f"--from={since}", f"--seconds={seconds}"]), work, 300 + 2 * seconds, listen,
+                       {**values.put_into(work / "game", work / "home"), "STUDIO_PULSE": str(file)})
+    if not ran:
         return None
     ran.out = re.sub(r"^@ .*\n", "", ran.out, flags=re.M)
     godot_run._must(values.verdict(ran))
