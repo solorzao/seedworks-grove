@@ -57,6 +57,7 @@ same of what they wish in their own words (tools/request.py `begin`). Neither sa
 Whether the computer is kept awake stands there as `awake.set` with `how`, and without one it is (tools/awake.py).
 Whether the person is called stands there as `calls.set` with `on`, and whether not at night as `quiet.set` with `on` (tools/calls.py).
 Whether the numbers are shown while they play stands there as `numbers.set` with `on`, and without one they are not.
+Whether the studio may fetch photographs stands there as `photos.set` with `on`, and without one it may not (tools/photos.py).
 
 Python stdlib only.
 """
@@ -497,6 +498,11 @@ def numbers(events=None):
     return bool(_said_last("numbers.set", events, "on"))
 
 
+def photos(events=None):
+    """May the studio fetch photographs for the looks that are as real as it gets (tools/photos.py)? Not before they say so."""
+    return bool(_said_last("photos.set", events, "on"))
+
+
 def calls_them(events=None):
     """Does the person want to be called when something is worth it (tools/calls.py)? None when they never said anything."""
     return _said_last("calls.set", events, "on")
@@ -534,6 +540,12 @@ def set_numbers(on):
     """Write down whether they want to see how a game runs while they play it. Returns why not, or None."""
     return _set("numbers.set", "Whether a game shows its numbers while the person plays", numbers, on,
                 "the numbers of a game are %s while you play it from the page" % ("shown" if on else "not shown"), "on")
+
+
+def set_photos(on):
+    """Write down whether the studio may fetch photographs. Returns why not, or None. What is done about it then: tools/photos.py `begin` and `end`."""
+    return _set("photos.set", "Whether the studio fetches photographs from the Internet", photos, on,
+                "the studio %s photographs of real materials from polyhaven.com" % ("fetches" if on else "has no"), "on")
 
 
 def set_calls(on):
