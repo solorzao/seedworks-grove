@@ -124,7 +124,8 @@ PERSONS = {
     "question": (("answer",), "C19", "C19 human gates (P6): only the person answers what the studio asks them"),
     "wish": (("say",), "C19", "C19 human gates (P6): only the person says what they wish"),
     "running": (("begin", "end", "pause", "go-on", "plans", "wishes", "awake", "numbers"), "C19",
-                "C19 human gates (P6): only the person says whether the studio works by itself, is held or goes on, whether it waits for their yes to a plan or a wish, whether it keeps the computer awake, and whether a game shows its numbers"),
+                "C19 human gates (P6): only the person says whether the studio works by itself, is held or goes on, whether it waits "
+                "for their yes to a plan or a wish, whether it keeps the computer awake, and whether a game shows its numbers"),
     "models": (("take",), "C19", "C19 human gates (P6): only the person takes a version of a model into the game, with their click"),
     "newer": (("bring",), "C19", "C19 human gates (P6): only the person brings a newer studio in"),
     "weight": (("runs-on",), "C19", "C19 human gates (P6): only the person says what kind of computer a game shall run on"),
@@ -244,7 +245,7 @@ class Files:
         """What stops a studio that works by itself from taking away a request, an experiment or a ticket of a game: that would give it up, or
         take back the person's yes. Not in a ticket's copy, where work comes and goes."""
         if name.lower() == "game.json" and (self.role != "human" or self.alone) and not (self.takes and self.role == "system") and os.path.isfile(folder + "/game.json") and "templates" not in \
-                folder.split("/") and not self.thrown_away(folder + "/game.json"):
+                folder.split("/") and not self.sure:  # where something is tried out it may be written, but not when the same command leads it back
             return ("C19", "C19 human gates (P6): no command writes the game.json of a game that is there (%s). It holds what the person has said the game shall "
                     "run on, and a command does not show what it changes. Something else in it is changed with the edit tool." % name)
         if not (self.alone and self.takes and RECORD.fullmatch(name) and folder.rpartition("/")[2] in ("requests", "experiments", "tickets")
@@ -369,6 +370,8 @@ class Files:
                 result = self.ask(top.rstrip("/") + below + "/" + name)
                 if tried and result and result[0] == "C24" and not same(folder + "/" + name, result[2]):
                     return result
+                if result and result[0] == "C19" and same(folder + "/" + name, result[2]):
+                    continue  # a try that went well comes back with all that stood there before
                 if result and (result[0] in NOT_BY_HAND or name.lower() in self.guard.PERSONS_PAGES) and below in whole:
                     result = None if self.role != "builder" else self.ask(top.rstrip("/") + below + "/x")
                 if result and result[0] == "C24" and os.path.splitext(name)[1] in (".uid", ".import") and os.path.splitext(name)[0] in files:

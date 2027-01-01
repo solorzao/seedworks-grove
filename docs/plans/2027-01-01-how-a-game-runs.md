@@ -75,10 +75,11 @@ The record is `.studio/pulse.jsonl` in the game's folder: one line for each meas
   pictures a second, as a person would have them. `played` says who played ("the stand-in", "the walk home"), and `.studio/pulse/studio.json` is that recording.
 - `low`: the slowest one in a hundred frames, as frames a second. `memory`, `draws`, `triangles`: the most there was for two seconds on end.
   Of the studio's own line `draws` and `triangles` are the most at any of 120 moments over the whole recording, for so the same game gives the same numbers on every
-  computer. They are `null` when the computer was too slow to look through all of it.
+  computer. They are `null` when the computer was too slow to look through all of it, unless what it has seen is too much already.
 - `disk` is in megabytes. `program`: the finished program as one would give it to a friend: weighed when there is one, otherwise left out and never guessed.
   `work`: what the studio has lying around for this game (kept builds, pictures, copies of pieces). `code` and `rest` are the other kinds of the game's files.
-- `others`: percent of the processor that other programs took meanwhile, `null` where nobody can say it. From 25 on the line says `"busy": true`.
+- `others`: percent of the processor that other programs took meanwhile, `null` where nobody can say it. From 25 on the line says `"busy": true`. So it
+  is while a person plays, too: the studio builds on beside them, and a game is not called slow for that.
 - A busy computer measures too little. With the processor full of other work (`busy` in the line) times are kept and not compared, and the page does not call the
   game slow for them. `draws`, `triangles`, `nodes`, `graphics`, `rules_ms` in relation to an empty game and `disk` are steady, and comparisons rest on them.
 
@@ -91,7 +92,7 @@ come by: frames a second, milliseconds for processor and card, memory, draws, tr
 After every landing the new numbers are held against these and against the last ones:
 
 - **heavier**: a steady number has grown by half or more, and by enough to matter. The reviewer and QA of the next piece read it, and the page says it in the trend.
-- **too heavy**: a number is beyond what the game may take. That becomes a mending piece by itself, as a red check does: first find out why (the place and the
+- **too heavy**: a number is beyond what the game may take. The card names the number, what it may be, and that the studio mends it. That becomes a mending piece by itself, as a red check does: first find out why (the place and the
   moment stand in the record), then mend it, then measure again. It costs the person no click. Is the only way to make the game poorer in something that they
   asked for, they are asked, with both pictures.
 

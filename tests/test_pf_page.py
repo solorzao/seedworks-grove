@@ -21,12 +21,13 @@ import pulse  # noqa: E402
 import running  # noqa: E402
 import weight  # noqa: E402
 
-RAN = {"pulse": 1, "computer": "A computer", "cores": 8, "card": "A card", "real_card": True, "window": [1920, 1080], "screen": 60, "sync": True, "opened": 3.2}
+RAN = {"pulse": 1, "computer": "A computer", "cores": 8, "card": "A card", "real_card": True, "window": [1920, 1080], "screen": 60, "sync": True,
+       "opened": 3.2}
 
 
 def second(at, **more):
-    return {"at": at, "tick": at * 60, "fps": 59.9, "slow": 20, "cpu_ms": 3, "gpu_ms": 5, "rules_ms": .4, "cpu": 11, "gpu": 30, "memory": 300, "graphics": 120, "draws": 200,
-            "triangles": 5000, "nodes": 20, "garbage": 4, **more}
+    return {"at": at, "tick": at * 60, "fps": 59.9, "slow": 20, "cpu_ms": 3, "gpu_ms": 5, "rules_ms": .4, "cpu": 11, "gpu": 30, "memory": 300,
+            "graphics": 120, "draws": 200, "triangles": 5000, "nodes": 20, "garbage": 4, **more}
 
 
 def written(file, *lines, half=""):
@@ -53,7 +54,8 @@ class WhatThePersonPlaysTests(Base):
                 if how.get("tape"):
                     written(file.with_suffix(".tape.json"), {})
             return godot_run.Ran(how.get("code", 0), "", "", 60)
-        with mock.patch.multiple(godot_run, _game=lambda _: self.game, _godot=lambda: "godot", prepare=lambda *_: None, _commit=lambda _: "x", run=window):
+        with mock.patch.multiple(godot_run, _game=lambda _: self.game, _godot=lambda: "godot", prepare=lambda *_: None, _commit=lambda _: "x",
+                                 run=window):
             godot_run.play(self.game, variant=how.get("variant"), report=lambda _: None)
         return pulse.all_of(self.game)
 
@@ -117,7 +119,8 @@ class ServerTests(TellBase):
             self.assertEqual((self.tell("run", {"do": "numbers-" + how}), self.studio()["numbers"]), ((200, {"ok": True}), on))
 
     def test_the_game_opens_with_its_numbers_only_when_they_are_wanted(self):
-        self.tools(godot_run="import os; (here / 'board').write_text(os.environ.get('STUDIO_BOARD', 'none'))\nprint('Opening the window. Close it', flush=True)")
+        self.tools(godot_run="import os; (here / 'board').write_text(os.environ.get('STUDIO_BOARD', 'none'))\n"
+                             "print('Opening the window. Close it', flush=True)")
         for patched in (mock.patch.object(server, "_window", None), mock.patch.object(server, "screen", return_value=True)):
             patched.start()
             self.addCleanup(patched.stop)
@@ -129,7 +132,8 @@ class ServerTests(TellBase):
 
     def test_while_somebody_plays_the_last_two_minutes_are_there_and_a_half_line_breaks_nothing(self):
         self.assertIsNone(self.pulse()[1]["live"])
-        file = written(self.folder / "play-20270101T140000Z.jsonl", RAN, *(second(n) for n in range(1, 400)), {"at": 400, "tick": 3, "idle": True}, half='{"at": 401, "f')
+        file = written(self.folder / "play-20270101T140000Z.jsonl", RAN, *(second(n) for n in range(1, 400)), {"at": 400, "tick": 3, "idle": True},
+                       half='{"at": 401, "f')
         status, got = self.pulse("&live=1")
         self.assertEqual((status, set(got), got["live"]["ran"]["card"]), (200, {"live"}, "A card"))
         self.assertEqual([one["at"] for one in got["live"]["seconds"]], list(range(281, 401)))
@@ -155,11 +159,13 @@ class ServerTests(TellBase):
             server._with_pulse(games)
         self.assertNotEqual(games[0]["pulse"]["sign"], before["sign"])
         got = self.pulse()[1]
-        self.assertEqual((got["card"]["from"], got["may"], [one["id"] for one in got["kinds"]]), ("play", weight.limits()["for"]["computer"]["takes"], ["laptop", "computer", "gaming"]))
+        self.assertEqual((got["card"]["from"], got["may"], [one["id"] for one in got["kinds"]]),
+                         ("play", weight.limits()["for"]["computer"]["takes"], ["laptop", "computer", "gaming"]))
 
     def test_the_slowest_moment_is_drawn_once_from_the_recording_and_only_where_there_is_one(self):
         ask = lambda: self.ask("GET", "/api/picture?project=demo&slow=1")  # noqa: E731
-        self.tools(godot_run="(here / 'times').open('a').write('|'.join(sys.argv[1:2] + sys.argv[4:]) + '\\n')\npathlib.Path(sys.argv[3]).write_bytes(b'\\x89PNG\\r\\n\\x1a\\n')")
+        self.tools(godot_run="(here / 'times').open('a').write('|'.join(sys.argv[1:2] + sys.argv[4:]) + '\\n')\n"
+                             "pathlib.Path(sys.argv[3]).write_bytes(b'\\x89PNG\\r\\n\\x1a\\n')")
         its = pulse.read(written(self.tmp / "a.jsonl", RAN, *(second(n, fps=20 if n == 7 else 60) for n in range(9))))
         pulse.keep(self.game, its, "play", "T-0001")
         self.assertEqual((ask()[0], self.pulse()[1]["slow"]), (404, False))
@@ -174,15 +180,21 @@ class ServerTests(TellBase):
 
 
 def card(**more):
-    line = {"at": "2026-12-31T09:00:00.000000Z", "by": "play", "piece": "T-0001", "computer": "A computer", "card": "A card", "real_card": True, "seconds": 361, "fps": 59.3, "low": 50,
-            "cpu_ms": 3, "gpu_ms": 5, "rules_ms": .4, "draws": 200, "triangles": 5000, "graphics": 120, "opened": 3.2, "worst": {"tick": 9, "fps": 41, "where": "The harbour"}}
+    line = {"at": "2026-12-31T09:00:00.000000Z", "by": "play", "piece": "T-0001", "computer": "A computer", "card": "A card", "real_card": True,
+            "seconds": 361, "fps": 59.3, "low": 50, "cpu_ms": 3, "gpu_ms": 5, "rules_ms": .4, "draws": 200, "triangles": 5000, "graphics": 120,
+            "opened": 3.2, "worst": {"tick": 9, "fps": 41, "where": "The harbour"}}
     good = {"word": "little", "tone": "good"}
-    return {"sentence": "Runs smoothly on this computer.", "tone": "good", "from": "play", "play": line, "studio": dict(line, by="studio", at="2026-12-31T08:00:00.000000Z"),
-            "numbers": {"fps": {"value": 59.3, **good}, "cpu": {"value": 11, **good}, "gpu": {"value": 30, **good}, "memory": {"value": 1340, **good}, "disk": {"value": 182, **good}},
-            "piece": {"id": "T-0001", "name": "The harbour"}, "trend": {n: [{"piece": "T-0000", "name": "A sketch", "at": "", "value": 20}, {"piece": "T-0001", "name": "The harbour", "at": "", "value": 30}]
-                                                                        for n in ("fps", "cpu", "gpu", "memory", "disk")},
-            "heavier": [], "beyond": [], "for": "computer", "worst": line["worst"], "disk": {"game": 15, "program": 182, "work": 360}, "computer": {"name": "A computer", "card": "A card", "real_card": True},
-            "may": weight.limits()["for"]["computer"]["takes"], "kinds": [{"id": k, "name": v["name"], "means": v["means"]} for k, v in weight.limits()["for"].items()], "slow": False, **more}
+    return {"sentence": "Runs smoothly on this computer.", "tone": "good", "from": "play", "play": line,
+            "studio": dict(line, by="studio", at="2026-12-31T08:00:00.000000Z"),
+            "numbers": {"fps": {"value": 59.3, **good}, "cpu": {"value": 11, **good}, "gpu": {"value": 30, **good},
+                        "memory": {"value": 1340, **good}, "disk": {"value": 182, **good}},
+            "piece": {"id": "T-0001", "name": "The harbour"},
+            "trend": {n: [{"piece": "T-0000", "name": "A sketch", "at": "", "value": 20},
+                          {"piece": "T-0001", "name": "The harbour", "at": "", "value": 30}] for n in ("fps", "cpu", "gpu", "memory", "disk")},
+            "heavier": [], "beyond": [], "for": "computer", "worst": line["worst"], "disk": {"game": 15, "program": 182, "work": 360},
+            "computer": {"name": "A computer", "card": "A card", "real_card": True},
+            "may": weight.limits()["for"]["computer"]["takes"],
+            "kinds": [{"id": k, "name": v["name"], "means": v["means"]} for k, v in weight.limits()["for"].items()], "slow": False, **more}
 
 
 class PageTests(PageCase):
@@ -192,12 +204,14 @@ class PageTests(PageCase):
         return view
 
     def shown(self, its, code="return said(drawn('pulse'));", **more):
-        set_it = "const slug = studio.games[0].slug; runsOf[slug] = { sign: '1', card: %s }; const withWidths = el; el = (...a) => Object.assign(withWidths(...a), { style: {} }); try { %s } finally { el = withWidths; }"
+        set_it = "const slug = studio.games[0].slug; runsOf[slug] = { sign: '1', card: %s }; const withWidths = el; "\
+                 "el = (...a) => Object.assign(withWidths(...a), { style: {} }); try { %s } finally { el = withWidths; }"
         return self.ask([self.view(**more)], set_it % (json.dumps(its), code))[0]
 
     def test_it_says_what_it_comes_to_who_found_out_and_all_five_numbers(self):
         said = self.shown(card())
-        for words in ("Runs smoothly on this computer.", "You played for six minutes", "59 pictures a second, at the harbour 41.", "A computer, A card", "59", "11%", "30%", "182MB"):
+        for words in ("Runs smoothly on this computer.", "You played for six minutes", "59 pictures a second, at the harbour 41.",
+                      "A computer, A card", "59", "11%", "30%", "182MB"):
             self.assertIn(words, said)
         self.assertRegex(said, "1[.,]3GB")
 
@@ -216,10 +230,12 @@ class PageTests(PageCase):
     def test_a_tap_on_a_number_tells_how_it_went_with_each_piece_the_newest_first(self):
         more = self.shown(card(), "find(drawn('pulse'), 'pulse/gpu').on.click({ detail: 1 }); return said(drawn('pulse'));")
         self.assertRegex(more, r"For one picture5[.,]0 ms.*The harbour30.%A sketch20.%")
-        self.assertNotIn("For one picture", self.shown(card(), "for (let i = 0; i < 2; i++) find(drawn('pulse'), 'pulse/gpu').on.click({ detail: 1 }); return said(drawn('pulse'));"))
+        self.assertNotIn("For one picture", self.shown(
+            card(), "for (let i = 0; i < 2; i++) find(drawn('pulse'), 'pulse/gpu').on.click({ detail: 1 }); return said(drawn('pulse'));"))
 
     def test_a_game_that_nobody_has_measured_shows_no_empty_numbers(self):
-        said = self.shown(card(sentence="Nobody has measured this game yet.", tone="", computer=None, play=None, studio=None, worst=None, disk=None, **{"from": ""}))
+        said = self.shown(card(sentence="Nobody has measured this game yet.", tone="", computer=None, play=None, studio=None, worst=None,
+                               disk=None, **{"from": ""}))
         self.assertIn("Nobody has measured this game yet.", said)
         self.assertNotIn("Processor", said)
 
@@ -228,53 +244,68 @@ class PageTests(PageCase):
         self.assertIn("The harbour: 41 pictures a second.", self.shown(card(tone="fair")))
         self.assertNotIn("Show me this moment", self.shown(card(tone="fair")))
         self.assertIn("Show me this moment", self.shown(card(tone="fair", slow=True)))
-        seen = self.shown(card(tone="fair", slow=True), "const pick = () => JSON.stringify(sections.find((s) => s.id === 'pulse').pick()); drawn('pulse'); const was = pick(); slowShot.state = 'there'; return pick() !== was;")
+        seen = self.shown(card(tone="fair", slow=True), "const pick = () => JSON.stringify(sections.find((s) => s.id === 'pulse').pick()); "
+                          "drawn('pulse'); const was = pick(); slowShot.state = 'there'; return pick() !== was;")
         self.assertTrue(seen, "else the page never draws the picture when it has come")
 
     def test_what_became_much_heavier_is_said_with_its_piece(self):
         grown = {"number": "draws", "was": 200, "now": 1200, "piece": "T-0001", "name": "The harbour", "at": ""}
-        self.assertIn("It became much heavier with \u201cThe harbour\u201d: it draws six times as many things as before.", self.shown(card(heavier=[grown])))
+        self.assertIn("It became much heavier with \u201cThe harbour\u201d: it draws six times as many things as before.",
+                      self.shown(card(heavier=[grown])))
         self.assertNotIn("heavier", self.shown(card(heavier=[dict(grown, piece="T-0000")])), "that was long ago")
 
     def test_from_the_card_one_finds_the_place_where_one_says_how_it_was(self):
         for state, says in (("starting", "The game opens."), ("closed", "Say how it was"), ("failed", "could not be played. See why")):
-            playing = {"project": "demo", "variant": "", "sketch": False, "state": state, "since": "2026-12-31T09:00:00.000000Z", "until": "", "said": [], "bundles": 0}
+            playing = {"project": "demo", "variant": "", "sketch": False, "state": state,
+                       "since": "2026-12-31T09:00:00.000000Z", "until": "", "said": [], "bundles": 0}
             self.assertIn(says, self.shown(card(), playing=playing))
             self.assertNotIn(says, self.shown(card(), playing=dict(playing, project="other")))
 
     def test_the_card_is_of_the_game_that_is_played_also_when_the_page_is_open_at_another(self):
-        code = "studio.games.push({ ...studio.games[0], slug: 'other', title: 'Other', pulse: { sign: '2', live: %s } }); studio.playing = %s; %s return pulseGame().slug;"
-        playing = {"project": "other", "variant": "", "sketch": False, "state": "closed", "since": "2026-12-31T09:00:00.000000Z", "until": "", "said": [], "bundles": 0}
+        code = "studio.games.push({ ...studio.games[0], slug: 'other', title: 'Other', pulse: { sign: '2', live: %s } }); "\
+               "studio.playing = %s; %s return pulseGame().slug;"
+        playing = {"project": "other", "variant": "", "sketch": False, "state": "closed",
+                   "since": "2026-12-31T09:00:00.000000Z", "until": "", "said": [], "bundles": 0}
         said_it = "drafts[PLAYED] = studio.playing.since;"
-        for live, state, after, which in (("false", None, "", "demo"), ("true", None, "", "other"), ("false", playing, "", "other"), ("false", playing, said_it, "demo"), ("false", dict(playing, state="open"), "", "other"),
+        for live, state, after, which in (("false", None, "", "demo"), ("true", None, "", "other"), ("false", playing, "", "other"),
+                                          ("false", playing, said_it, "demo"), ("false", dict(playing, state="open"), "", "other"),
                                           ("false", dict(playing, sketch=True), "", "demo")):
             with self.subTest(live=live, state=state, after=after):
                 self.assertEqual(self.shown(card(), code % (live, json.dumps(state), after)), which)
-        self.assertEqual(self.shown(card(), code % ("false", json.dumps(playing), ""), live=True), "demo", "what somebody plays now goes before what they have closed")
+        self.assertEqual(self.shown(card(), code % ("false", json.dumps(playing), ""), live=True), "demo",
+                         "what somebody plays now goes before what they have closed")
 
     def test_with_less_movement_the_curves_are_there_from_the_first_second_and_then_stand_for_ten(self):
         self.script = self.script.replace("svg.append(...paths);", "")
-        code = """globalThis.matchMedia = () => ({ matches: true }); const drawnAt = [], tile = () => ({ big: { replaceChildren() {} }, word: { replaceChildren() {} }, where: {}, top: { style: {} },
+        code = """globalThis.matchMedia = () => ({ matches: true });
+          const drawnAt = [], tile = () => ({ big: { replaceChildren() {} }, word: { replaceChildren() {} },
+            where: {}, top: { style: {} },
             curve: { setAttribute() {} }, paths: [{ setAttribute() {} }, { setAttribute() {} }, { setAttribute: (_, d) => drawnAt.push(d) }] });
-          const box = { air: { classList: { toggle() {} }, replaceChildren() {} }, says: {}, tiles: { fps: tile() } }; Object.assign(onAir, { box, slug, seconds: [], ran: {}, now: {}, n: 0 });
-          showLive(); onAir.seconds = [{ at: 1, fps: 60 }, { at: 2, fps: 60 }]; for (let i = 0; i < 11; i++) showLive(); return drawnAt.map((d) => d.length > 0);"""
+          const box = { air: { classList: { toggle() {} }, replaceChildren() {} }, says: {}, tiles: { fps: tile() } };
+          Object.assign(onAir, { box, slug, seconds: [], ran: {}, now: {}, n: 0 });
+          showLive(); onAir.seconds = [{ at: 1, fps: 60 }, { at: 2, fps: 60 }]; for (let i = 0; i < 11; i++) showLive();
+          return drawnAt.map((d) => d.length > 0);"""
         self.assertEqual(self.shown(card(), code), [False, True, True])
 
     def test_the_switch_is_sent_for_the_whole_studio_and_goes_with_the_next_game(self):
-        code = "drawn('pulse'); numbersSwitch('x').on.click({ detail: 0 }); const now = toPlayIt(slug, ''); studio.numbers = true; numbersSwitch('x').on.click({ detail: 0 }); " \
+        code = "drawn('pulse'); numbersSwitch('x').on.click({ detail: 0 }); const now = toPlayIt(slug, ''); "\
+               "studio.numbers = true; numbersSwitch('x').on.click({ detail: 0 }); " \
                "return [sent.map(([route, body]) => [route, body.do]), now, toPlayIt(slug, ''), toPlayIt(slug, 'sketch')];"
         sent, off, on, sketch = self.shown(card(), code)
         self.assertEqual(sent, [["/api/run", "numbers-on"], ["/api/run", "numbers-off"]])
         self.assertEqual((off.get("numbers"), on["numbers"], sketch.get("numbers")), (None, True, None))
 
     def test_what_it_shall_run_on_is_one_click_and_the_same_again_sends_nothing(self):
-        sent = self.shown(card(), "const d = drawn('pulse'); for (const k of ['laptop', 'computer']) find(d, 'pulse/for/' + k).on.click({ detail: 0 }); return sent;")
+        sent = self.shown(card(), "const d = drawn('pulse'); for (const k of ['laptop', 'computer']) "
+                          "find(d, 'pulse/for/' + k).on.click({ detail: 0 }); return sent;")
         self.assertEqual([body["for"] for _, body in sent], ["laptop"])
 
     def test_it_asks_for_the_moving_numbers_only_while_somebody_plays_and_the_card_is_seen(self):
         self.script = self.script.replace("&& !drawer.open ", "")  # the stand-in for the browser says yes to everything
-        code = """const asked = []; fetch = async (a) => { asked.push(a); return { json: async () => ({ live: { ran: {}, now: {}, seconds: [] } }) }; };
-          document = { visibilityState: "%s", getElementById: () => ({ getBoundingClientRect: () => ({ top: %d, bottom: %d, height: 300 }) }) }; globalThis.innerHeight = 800;
+        code = """const asked = [];
+          fetch = async (a) => { asked.push(a); return { json: async () => ({ live: { ran: {}, now: {}, seconds: [] } }) }; };
+          document = { visibilityState: "%s", getElementById: () => ({ getBoundingClientRect: () => ({ top: %d, bottom: %d, height: 300 }) }) };
+          globalThis.innerHeight = 800;
           await watchLive(); clearTimeout(onAir.timer); return asked;"""
         once = ["/api/pulse?project=demo&live=1"]
         for live, seen, top, asks in ((True, "visible", 10, once), (True, "hidden", 10, []), (True, "visible", 900, []), (False, "visible", 10, [])):

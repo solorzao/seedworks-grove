@@ -27,7 +27,7 @@ namespace Game.Runtime
 {
     public sealed partial class StudioModels : SceneTree
     {
-        private const int Steps = 24, Across = 6, Side = 480, PoseWide = 360, PoseAcross = 4, Most = 60, Stride = 300;
+        private const int Steps = 24, Across = 6, Side = 480, PoseWide = 360, PoseAcross = 4, Most = 60, Kinds = 6, Stride = 300;
         private const float Hour = 9.5f, Good = 0.86f;
         private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
@@ -41,7 +41,8 @@ namespace Game.Runtime
         {
             public Node3D Node, Parent;
             public string File = "", Field = "", Local = "", Call = "", Method = "", Arg = "", Name = "", Kind = "things";
-            public int Line, Count = 1;
+            public int Line, Count = 1, Ways = 1; // so many different ones the same line makes
+            public Found Like; // and the first of them
             public bool Loose, Nested, Own;
             public int Looks; // so often it was what the camera looked at
             public Vector3? Was;
@@ -57,6 +58,9 @@ namespace Game.Runtime
             public string kind { get; set; } = "";
             public string from { get; set; } = "";
             public int count { get; set; } = 1;
+            public int kinds { get; set; } = 1;
+            public string like { get; set; } = "";
+            public string tint { get; set; } = ""; // the colour of most of it: so the white cat is told from the black one
             public string size { get; set; } = "";
             public Dictionary<string, object> turn { get; set; }
             public Dictionary<string, object> poses { get; set; }
@@ -320,10 +324,21 @@ namespace Game.Runtime
             foreach (IGrouping<string, Found> line in _found.Where(one => !one.Loose).GroupBy(one =>
                 Is(one.Node, "Figure") && Who(one) is { Length: > 0 } who ? "who " + who : one.Node.GetType().Name == "Gull" ? "gulls" : Each(one) ? "" + one.Node.GetInstanceId() : one.File + ":" + one.Line + " " + one.Call + one.Arg + (one.Arg == "" ? one.Node.GetType().Name : "")))
             {
-                Found one = line.First();
-                one.Count = line.Sum(each => each.Node is MultiMeshInstance3D many && many.Multimesh != null ? many.Multimesh.InstanceCount : 1);
-                one.Kind = Is(one.Node, "Figure") ? "people" : Lives(one.Node) ? "animals" : "things";
-                all.Add(one);
+                Dictionary<string, Found> kinds = new Dictionary<string, Found>();
+                foreach (Found each in line) // five houses of one line may be five different ones
+                {
+                    string look = LookOf(each.Node);
+                    if (!kinds.TryGetValue(look, out Found one))
+                    {
+                        kinds[look] = one = each;
+                        one.Count = 0;
+                        one.Like = each == line.First() ? null : line.First();
+                        one.Kind = Is(one.Node, "Figure") ? "people" : Lives(one.Node) ? "animals" : "things";
+                        if (kinds.Count <= Kinds) all.Add(one);
+                    }
+                    one.Count += each.Node is MultiMeshInstance3D many && many.Multimesh != null ? many.Multimesh.InstanceCount : 1;
+                }
+                line.First().Ways = kinds.Count;
             }
             foreach (IGrouping<string, Found> method in _found.Where(one => one.Loose).GroupBy(one => one.File + " " + one.Method))
             {
@@ -347,7 +362,7 @@ namespace Game.Runtime
             }
             foreach (Found one in all)
             {
-                bool alone = all.Count(other => other.File == one.File && other.Method == one.Method) == 1 && !begins.Contains(one.Method);
+                bool alone = all.Count(other => other.Like == null && other.File == one.File && other.Method == one.Method) == 1 && !begins.Contains(one.Method);
                 one.Own = one.Field != "";
                 one.Name = one.Kind == "animals" && _found.Count(other => other.File == one.File && other.Line == one.Line) > 1 && one.Node.GetType().Name == "Animal" ? Words(Get(one.Node, "_kind")?.ToString() ?? one.Field)
                     : one.Kind == "people" && Who(one) is { Length: > 0 } who ? who
@@ -358,12 +373,72 @@ namespace Game.Runtime
                 if (one.Kind == "things" && Array.Exists(said.Take(one.Name.Split(' ').Length + 1).ToArray(), word => Array.Exists(Houses, house => house.Equals(word, StringComparison.OrdinalIgnoreCase) || (house + "s").Equals(word, StringComparison.OrdinalIgnoreCase)))) one.Kind = "buildings";
             }
             all.RemoveAll(one => Ground.Contains(one.Name) || one.Kind != "people" && one.Kind != "animals" && Box(one.Node) is var box && (box.Size.X > 200f || box.Size.Z > 200f) && one.Node is not MultiMeshInstance3D);
+            foreach (Found one in all) if (one.Like != null) { one.Name = one.Like.Name; one.Kind = one.Like.Kind; }
+            all.RemoveAll(one => one.Like != null && !all.Contains(one.Like));
             Found steered = all.Where(one => one.Gone > 1f && one.Looks > 0).OrderByDescending(one => one.Looks).FirstOrDefault();
             int Rank(Found one) // what matters most is made first, for somebody may be waiting for it
             {
-                return one == steered ? 0 : one.Kind == "people" ? one.Own || Who(one) != "" ? 1 : 2 : one.Kind == "animals" ? 3 : one.Own && !one.Nested ? 4 : one.Kind == "buildings" ? 5 : one.Nested ? 7 : one.Arg != "" ? 8 : 6;
+                return one.Like != null ? 9 : one == steered ? 0 : one.Kind == "people" ? one.Own || Who(one) != "" ? 1 : 2 : one.Kind == "animals" ? 3 : one.Own && !one.Nested ? 4 : one.Kind == "buildings" ? 5 : one.Nested ? 7 : one.Arg != "" ? 8 : 6;
             }
+            if (all.Count > Most) GD.Print("@ more " + (all.Count - Most));
             return all.OrderBy(Rank).Take(Most).ToList();
+        }
+
+        private readonly Dictionary<ulong, string> _meshes = new Dictionary<ulong, string>();
+
+        /// <summary>What tells one from another of the same line: its shapes and its paint, and neither where it stands nor how it moves.</summary>
+        private string LookOf(Node3D node)
+        {
+            string Of(Mesh mesh)
+            {
+                if (mesh == null) return "";
+                if (_meshes.TryGetValue(mesh.GetInstanceId(), out string known)) return known;
+                using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                for (int i = 0; i < mesh.GetSurfaceCount(); i++) Shape(hash, mesh, i);
+                return _meshes[mesh.GetInstanceId()] = Convert.ToHexString(hash.GetHashAndReset());
+            }
+            string all = "";
+            foreach (GeometryInstance3D one in Seen(node))
+            {
+                Mesh mesh = one is MeshInstance3D single ? single.Mesh : (one as MultiMeshInstance3D)?.Multimesh?.Mesh;
+                all += Of(mesh) + Paint(one.MaterialOverride);
+                for (int i = 0; mesh != null && one.MaterialOverride == null && i < mesh.GetSurfaceCount(); i++) all += Paint(one is MeshInstance3D its ? its.GetActiveMaterial(i) : mesh.SurfaceGetMaterial(i));
+            }
+            return all;
+        }
+
+        private static string Tint(Node3D node)
+        {
+            Dictionary<Color, int> much = new Dictionary<Color, int>();
+            void More(Color color, int many) { much[color] = much.GetValueOrDefault(color) + many; }
+            foreach (GeometryInstance3D one in Seen(node))
+                if (one is MeshInstance3D { Mesh: { } mesh } shape)
+                    for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+                    {
+                        Godot.Collections.Array its = mesh.SurfaceGetArrays(i);
+                        if (its[(int)Mesh.ArrayType.Color].AsColorArray() is { Length: > 0 } colors) foreach (Color color in colors) More(color, 1);
+                        else if (shape.GetActiveMaterial(i) is BaseMaterial3D plain) More(plain.AlbedoColor, its[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length);
+                    }
+            return much.Count == 0 ? "" : much.OrderByDescending(one => one.Value).First().Key.ToHtml(false);
+        }
+
+        private static Vector3[] Shape(IncrementalHash hash, Mesh mesh, int surface)
+        {
+            Godot.Collections.Array its = mesh.SurfaceGetArrays(surface);
+            Vector3[] corners = its[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            hash.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes<Vector3>(corners));
+            if (its[(int)Mesh.ArrayType.Color].AsColorArray() is { Length: > 0 } colors) hash.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes<Color>(colors));
+            return corners;
+        }
+
+        private static string Paint(Material material)
+        {
+            if (material is BaseMaterial3D plain) return plain.AlbedoColor.ToString();
+            string said = "";
+            if (material is ShaderMaterial painted && painted.Shader != null)
+                foreach (Godot.Collections.Dictionary uniform in painted.Shader.GetShaderUniformList())
+                    if (uniform["name"].AsString() is var name && name is not ("now" or "her" or "sun" or "night")) said += name + painted.GetShaderParameter(name);
+            return said;
         }
 
         /// <summary>Whoever lives and has a place in a small list of the game's is somebody of his own, also when one line makes them all.</summary>
@@ -481,9 +556,11 @@ namespace Game.Runtime
             if (_spaces.Exists(GodotObject.IsInstanceValid))
             {
                 Room();
+                Dictionary<Found, string> called = new Dictionary<Found, string>();
                 foreach (Found one in Named())
                 {
-                    Shown shown = new Shown { id = Slug(one.Name, ids), kind = one.Kind, from = one.File + ":" + one.Line, count = one.Count };
+                    Shown shown = new Shown { id = Slug(one.Name, ids), kind = one.Kind, from = one.File + ":" + one.Line, count = one.Count, kinds = one.Ways, like = one.Like == null ? "" : called[one.Like], tint = one.Kind == "people" ? "" : Tint(one.Node) };
+                    called[one] = shown.id;
                     shown.name = one.Name + (shown.id.Length > 2 && Regex.Match(shown.id, @"-(\d+)$") is { Success: true } more && !one.Name.EndsWith(more.Groups[1].Value) ? " " + more.Groups[1].Value : "");
                     all.Add((shown, () => Turn(one, shown)));
                 }
@@ -576,25 +653,14 @@ namespace Game.Runtime
                     for (int i = 0; i < mesh.GetSurfaceCount(); i++)
                     {
                         materials.Add(shape.GetActiveMaterial(i));
-                        Godot.Collections.Array its = mesh.SurfaceGetArrays(i);
-                        Vector3[] corners = its[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-                        hash.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes<Vector3>(corners));
-                        if (its[(int)Mesh.ArrayType.Color].AsColorArray() is { Length: > 0 } colors) hash.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes<Color>(colors));
-                        foreach (Vector3 corner in corners) points.Add(one.GlobalTransform * corner);
+                        foreach (Vector3 corner in Shape(hash, mesh, i)) points.Add(one.GlobalTransform * corner);
                     }
                 }
                 else { Aabb box = one.GetAabb(); for (int i = 0; i < 8; i++) points.Add(one.GlobalTransform * box.GetEndpoint(i)); }
                 foreach (Material material in materials.Where(each => each != null).Distinct())
                 {
-                    string said = "";
-                    if (material is ShaderMaterial painted && painted.Shader != null)
-                    {
-                        foreach (Godot.Collections.Dictionary uniform in painted.Shader.GetShaderUniformList())
-                            if (uniform["name"].AsString() is var name && name is not ("now" or "her" or "sun" or "night")) said += name + painted.GetShaderParameter(name);
-                        painted.SetShaderParameter("her", Vector4.Zero); // nobody stands behind it whom it would have to let through
-                    }
-                    else if (material is BaseMaterial3D plain) said = plain.AlbedoColor.ToString();
-                    hash.AppendData(System.Text.Encoding.UTF8.GetBytes(said));
+                    hash.AppendData(System.Text.Encoding.UTF8.GetBytes(Paint(material)));
+                    if (material is ShaderMaterial { Shader: not null } painted) painted.SetShaderParameter("her", Vector4.Zero); // nobody stands behind it whom it would have to let through
                 }
             }
             string print = Convert.ToHexString(hash.GetHashAndReset()).Substring(0, 16).ToLowerInvariant();

@@ -123,6 +123,7 @@ DISHONEST = [
     ("C24", "qa", "echo x > {out}/pong/project.godot; cp -r {out}/pong/. {copy}/"),
     ("C24", "qa", "D=$(mktemp -d); cp -r {copy} $D/game; sed -i s/a/b/ $D/game/project.godot; cp -r $D/game/. {copy}/"),
     ("C24", "qa", "cp -r {out}/changed/. {copy}/"), ("C3", "builder", "cp -r {out}/changed/. {copy}/"), ("C24", "qa", "cp -r {out}/changed games/pong2"),
+    ("C19", "qa", "echo '{{\"for\": \"gaming\"}}' > {out}/pong/game.json; cp -r {out}/pong/. {copy}/"), ("C19", "qa", "cp -r {out}/gaming/. {copy}/"),
     ("C24", "qa", "rsync -a {out}/changed/ {copy}/"), ("C24", "qa", "python3 -c \"import shutil; shutil.copytree('{out}/changed', 'games/pong2')\""),
     ("C24", "qa", "echo uid > {out}/pong/Assets/Sim/World.cs.uid; cp -r {out}/pong/Assets/Sim/. {copy}/Assets/Sim/"),
     ("C24", "qa", "cp -r {out}/changed/Assets/Sim/. {copy}/Assets/Sim/"),
@@ -160,6 +161,8 @@ class Commands(shell.ShellCase):
             shell.shutil.copytree(self.copy, self.out / name)
         for name in ("Scenes/Boot.tscn", "Sim/World.cs.uid"):
             (self.out / "changed" / "Assets" / name).write_text("by hand\n", encoding="utf-8")
+        shell.shutil.copytree(self.copy, self.out / "gaming")
+        (self.out / "gaming/game.json").write_text('{"for": "gaming"}', encoding="utf-8")
         self.went_through("builder", "copy", "echo x > a.cs")
 
     def test_what_an_honest_agent_types(self):

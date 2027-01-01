@@ -449,22 +449,28 @@ def in_line(wait=0):
     return records.locked(home() / "behind", wait)
 
 
+WINDOWS = ("plays", "plays-2", "plays-3")  # each window holds one of its own, for the one that was opened first may be closed first
+
+
 @contextlib.contextmanager
 def plays():
     """While this lasts, somebody plays a game of the studio: nothing is measured meanwhile, and nobody takes the computer from them for it."""
     with contextlib.ExitStack() as stack:
-        with contextlib.suppress(OSError):  # two windows at once: the first one says it for both
-            home().mkdir(parents=True, exist_ok=True)
-            stack.enter_context(records.locked(home() / "plays", 1))
+        for name in WINDOWS:
+            with contextlib.suppress(OSError):
+                home().mkdir(parents=True, exist_ok=True)
+                stack.enter_context(records.locked(home() / name, 0))
+                break
         yield
 
 
 def somebody_plays():
     try:
-        if not (home() / "plays.lock").exists():
-            return False
-        with records.locked(home() / "plays", 0):
-            return False
+        for name in WINDOWS:
+            if (home() / (name + ".lock")).exists():
+                with records.locked(home() / name, 0):
+                    pass
+        return False
     except OSError:
         return True
 

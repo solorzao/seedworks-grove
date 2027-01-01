@@ -384,6 +384,16 @@ def parts_in(label):
     return list(dict.fromkeys(p.strip() for p in (label if isinstance(label, str) else "").split(",") if p.strip()))
 
 
+def _pointed_at(project_dir, texts, req):
+    """The pictures on which the person has pointed at what this ticket is about, when it or its request names their wish or says their words."""
+    import request  # here, as the next one: both need this file
+    import wish
+    events = request._of_this_game(project_dir)
+    if req:
+        texts = [*texts, json.dumps(req, ensure_ascii=False), request.words_of(req, events)]
+    return wish.pointed_lines(project_dir, texts, events)
+
+
 def new_ticket(project_dir, title, spec_ref="", request_ref="", kind="code", acceptance=None,
                out_of_scope=None, experiment_ref="", part=""):
     """Write a new backlog ticket and return its id.
@@ -421,6 +431,8 @@ def new_ticket(project_dir, title, spec_ref="", request_ref="", kind="code", acc
     linked = _approved_request(project_dir, request_ref) if request_ref else None
     if linked:
         part = _request_part(request_ref, linked[1], part)
+    pointed = [] if kind == LOOK_KIND else _pointed_at(  # that one has it already (tools/versions.py)
+        project_dir, [title, *(acceptance or ()), *(out_of_scope or ())], linked[1] if linked else None)
     tdir = project_dir / "tickets"
     template = fc.studio_root() / "templates" / "docs" / "ticket.md"
     try:
@@ -442,7 +454,9 @@ def new_ticket(project_dir, title, spec_ref="", request_ref="", kind="code", acc
         # brace in the title or the spec ref stays a brace.
         text = _PLACEHOLDER.sub(lambda m: values.get(m.group(1) or m.group(2), m.group(0)), text)
         if acceptance:
-            text = fill_section(text, "Acceptance criteria", acceptance)
+            text = fill_section(text, "Acceptance criteria", [*acceptance, *pointed])
+        elif pointed:  # what is wanted is still to be written, and C1 goes on asking for it
+            text = fill_section(text, "Evidence", pointed[1:])
         if out_of_scope:
             text = fill_section(text, "Out of scope", out_of_scope)
         if request_ref and records.request_refs(text) != [request_ref]:

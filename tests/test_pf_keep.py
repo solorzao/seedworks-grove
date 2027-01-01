@@ -209,6 +209,14 @@ class TestTheRecord(NextBase):
         self.assertIn("It shall run well on an ordinary computer", said)
         self.assertIn("TOO HEAVY: 9,000 things drawn one by one", said)
 
+    def test_a_computer_that_was_too_slow_to_count_hides_no_growth(self):
+        """Such a measuring has no draws and no triangles. The card and the log look past it, to the one before."""
+        import pulse
+        lines = rows({}, {"draws": None, "triangles": None}, {"draws": 3000})
+        self.assertEqual([(one["number"], one["was"], one["now"], one["piece"]) for one in pulse.grown(lines)], [("draws", 400, 3000, "T-0003")])
+        self.assertEqual([(one["what"], one["before"], one["now"], one["piece"]) for one in weight.heavier(lines)], [("draws", 400, 3000, "T-0003")])
+        self.assertEqual((pulse.grown(lines[:2]), weight.heavier(lines[:2])), ([], []))
+
 
 class TestThePersonsWord(NextBase):
     def setUp(self):
@@ -264,7 +272,7 @@ class TestThePersonsWord(NextBase):
 
     def test_no_command_does_either(self):
         for who in ("tech-lead", "qa", "builder", "general-purpose"):
-            for command in ("python tools/weight.py runs-on %s gaming" % self.game, "sed -i s/demo/x/ %s" % self.file,
+            for command in ("python tools/weight.py runs-on %s gaming" % self.game.as_posix(), "sed -i s/demo/x/ %s" % self.file.as_posix(),
                             "curl -s -X POST http://127.0.0.1:8765/api/pulse -d '{}'"):
                 got = self.hook("shell_guard.py", {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(REPO), "agent_id": "a1", "agent_type": who})
                 self.assertEqual(got.returncode, 2, (who, command, got.stderr))
