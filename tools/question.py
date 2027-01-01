@@ -278,7 +278,7 @@ def _too_much(spec):
     """Why this is too long for a card, or cannot be answered from playing, in sentences. Only `ask` goes by it: a question that was asked before stays one."""
     def words(*texts):
         return sum(len(str(text or "").split()) for text in texts)
-    fields = [f for f in spec["fields"] if not f.get("picture")]
+    fields = [dict(f, choices=[c for c in f.get("choices", []) if c != AS_REAL]) for f in spec["fields"] if not f.get("picture")]  # its words nobody can shorten
     above, within = words(spec.get("text")), sum(words(f["label"], f.get("help"), *(c.get(k) for c in f.get("choices", []) for k in ("label", "means"))) for f in fields)
     out = ["it asks %d questions, and a card has room for %d. Keep those without which nothing goes on, decide what is not theirs, and ask the "
            "rest when this is answered" % (len(fields), MOST_QUESTIONS)] if len(fields) > MOST_QUESTIONS else []
@@ -1729,7 +1729,7 @@ def _pages_with(question):
             raise Refused("what stands in %s under %r was changed after the question was asked, and may be newer than the answer. Nothing was "
                           "written. Close the question and ask anew: the new one shows what stands there now. Put the words of this answer "
                           "into its text, so that they are not lost" % (name, heading))
-        if pages[name][2] != text and _has_pictures(f) and line and question["texts"].get(picture) != _print_of(home, picture):
+        if pages[name][2] != text and _has_pictures(f) and picture and question["texts"].get(picture) != _print_of(home, picture):
             raise Refused("%s is not the picture any more that the person has chosen: it was changed after their answer. Nothing was written. "
                           "Close the question and ask anew, with the pictures as they are now and the words of this answer in its text" % picture)
     return list(pages.values())
