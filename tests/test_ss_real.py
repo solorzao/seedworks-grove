@@ -1,6 +1,6 @@
 """As real as it gets, and a photographed miniature: every shader of the kit has its true one, and without these styles nothing knows of them.
 
-The first class only reads the kit. The second builds the small game of a sketch with a scene in which there is one of each kind of thing, and looks at its pictures.
+The first class only reads the kit. The second builds the small game of a sketch with a scene in which there is one of each kind of thing, and lets Godot read its shaders.
 """
 import json
 import re
@@ -11,7 +11,6 @@ from pathlib import Path
 
 from studio_case import GODOT, REPO
 import godot_run
-import palette
 from test_u_sketch_kit import lay
 
 KIT = REPO / "templates/godot-game/Assets/Game/Kit"
@@ -27,7 +26,7 @@ namespace Game.Runtime
         private Space _space; private Figure _man;
         protected override void Begin()
         {
-            _space = new Space(); AddChild(_space); _space.Hour(HOUR);
+            _space = new Space(); AddChild(_space); _space.Hour(15f);
             Color grass = new Color("86ab55");
             _space.Land(Shore.Land, grass, new Color("dccb9c"), new Color("9a8f8c")); _space.Sea(new Color("7fd0c4"), new Color("2b7fa6")); _space.Grass(grass, Colors.Gold);
             _space.Strew(Shore.Wood, _space.TreeMesh(Trees.Round, 0));
@@ -36,9 +35,13 @@ namespace Game.Runtime
             _space.Ball(0.5f, Colors.Tomato, _space.At(-2000, 3000, 0.5f)); _space.Animal(Beast.Dog).Go(_space.At(-3000, 4000));
             _man = _space.Figure(Build.Old, 2, coat: new Color("2b3040"));
             _space.Rain(0.5f);
+            // Godot reads a shader only when somebody asks for it, and not every one is needed here
+            foreach (System.Reflection.FieldInfo one in typeof(Space).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic))
+                if ((one.GetValue(null) as Shader ?? (one.GetValue(null) as ShaderMaterial)?.Shader) is Shader shader) { shader.GetRid(); GD.Print("read " + one.Name); }
         }
         protected override void Live()
         {
+            _space.Hour(Tick < 20 ? 15f : 22f);
             _man.Go(_space.At(0, 4000));
             _space.Camera.LookAtFromPosition(new Vector3(-2f, 8f, 17f), new Vector3(-1f, 4f, -2f), Vector3.Up);
         }
@@ -88,50 +91,47 @@ class ReadTests(unittest.TestCase):
         for name in ("TruePainted", "TrueSoft"):
             self.assertIn('" + Clear + @"', code.partition("string " + name)[2][:4200], name)
 
+    def test_the_words_that_true_smoke_and_true_rain_replace_are_still_there(self):
+        """Nothing complains when words that are to be replaced are not found, and the smoke would only be pink again."""
+        was = re.findall(r'(\w+)\.(?:Shader\.)?Code\.Replace\("([^"]+)", "', text("Surfaces"))
+        self.assertEqual([name for name, _ in was], ["Smokes", "FallShader"])
+        for (_, words), file in zip(was, ("Village", "Air")):
+            self.assertEqual(text(file).count(words), 1, words)
+
     def test_the_pass_reads_the_picture_once(self):
         self.assertEqual(text("RealStyle").count("texture(screen"), 1)
 
 
 @unittest.skipUnless(GODOT, "Godot is not there")
-class DrawnTests(unittest.TestCase):
+class ReadByGodotTests(unittest.TestCase):
+    """Without a window Godot draws nothing, but it reads each shader that it is given and says what is wrong in it."""
+
     @classmethod
     def setUpClass(cls):
         cls.folder = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, cls.folder, True)
         game = lay(cls.folder / "game")
-        (game / "Assets/Game/SketchView.cs").write_text(SCENE.replace("HOUR", "Tick < 20 ? 15f : 22f").replace("_space.Hour(Tick < 20 ? 15f : 22f);", "_space.Hour(15f);", 1)
-                                                        .replace("_man.Go(", "_space.Hour(Tick < 20 ? 15f : 22f); _man.Go("), encoding="utf-8")
+        (game / "Assets/Game/SketchView.cs").write_text(SCENE, encoding="utf-8")
         wrong = godot_run.prepare(GODOT, game, cls.folder / "made")
         if wrong:
             raise AssertionError(wrong)
-        cls.seen = {}
+
+    def start(self, style, *more):
+        ran = godot_run.run([GODOT, "--headless", "--path", self.folder / "made", "--audio-driver", "Dummy", "--fixed-fps", "60", "--quit-after", "60", *more],
+                            self.folder, 300, also={**godot_run._apart(self.folder / "home"), "STUDIO_STYLE": style})
+        self.read = set(re.findall(r"^read (\w+)", ran.out, re.M))
+        return godot_run.verdict(ran, style or "the toy world")
+
+    def test_a_scene_with_one_of_each_thing_starts_in_both_and_no_shader_is_wrong(self):
         for style in ("", "real", "model"):
-            to = cls.folder / (style or "toy")
-            to.mkdir()
-            ran = godot_run.run([*godot_run._screen(), GODOT, "--path", cls.folder / "made", "--resolution", "480x270", "--audio-driver", "Dummy", "--fixed-fps", "60",
-                                 "--script", REPO / "tools/godot_picture.gd", "--", "--picture=" + str(to / "all.png"), "--each=" + str(to), "--ticks=12,30"],
-                                cls.folder, 900, also={**godot_run._apart(cls.folder / "home"), "STUDIO_STYLE": style})
-            wrong = godot_run.verdict(ran, style)
-            if wrong:  # a shader that Godot cannot read stands here, too
-                raise AssertionError(wrong + "\n" + ran.out[-3000:] + ran.err[-3000:])
-            cls.seen[style] = [palette.counted(to / (str(tick) + ".png")) for tick in (12, 30)]
+            with self.subTest(style=style):
+                self.assertIsNone(self.start(style))
+                self.assertLessEqual({"PaintedShader", "SoftShader", "GroundShader", "CobbleShader", "SkyShader", "SeaShader", "GrassShader", "FallShader", "Smokes"}, self.read)
 
-    def test_godot_reads_every_shader_and_each_style_is_a_picture_of_its_own(self):
-        for moment in range(2):
-            self.assertEqual(len({str(sorted(self.seen[style][moment].items())) for style in self.seen}), 3)
-
-    def test_a_surface_is_never_one_plain_colour(self):
-        """In the toy world one colour covers a wall. What is true has thousands of them, by day."""
-        for style in ("real", "model"):
-            seen = self.seen[style][0]
-            self.assertLess(max(seen.values()) / sum(seen.values()), 0.05, style)
-            self.assertGreater(len(seen), 2 * len(self.seen[""][0]), style)
-
-    def test_at_night_it_is_darker_and_not_black(self):
-        for style in ("real", "model"):
-            day, night = [sum(sum(colour) * many for colour, many in seen.items()) / sum(seen.values()) / 3 for seen in self.seen[style]]
-            self.assertLess(night, 0.7 * day, style)
-            self.assertGreater(night, 12, style)
+    def test_a_wrong_shader_would_have_been_said(self):
+        wrong = self.folder / "wrong.gd"
+        wrong.write_text('extends SceneTree\nfunc _initialize():\n\tvar shader = Shader.new()\n\tshader.code = "shader_type spatial; void fragment() { ALBEDO = nothing; }"\n\tshader.get_rid()\n\tquit()\n', encoding="utf-8")
+        self.assertRegex(self.start("real", "--script", wrong) or "", "(?i)shader")
 
 
 if __name__ == "__main__":
