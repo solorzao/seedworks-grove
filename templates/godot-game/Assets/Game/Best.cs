@@ -17,6 +17,7 @@ namespace Game.Runtime
 
         public static bool Take(int points, bool less = false)
         {
+            if (Sounds.Silent && points == Score) return points > 0; // a game that goes on comes to this end again, and the record was its own
             if (Settings.Folder != null) Score = Better(Kept(), Score, less) ? Kept() : Score; // another window may have written a better one
             if (!Better(points, Score, less)) return false;
             Score = points;

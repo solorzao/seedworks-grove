@@ -94,7 +94,7 @@ namespace Game.Runtime
         {
             bool still = _asked < 2;
             _asked = 0;
-            if (_theme != null || still) return;
+            if (_theme != null || still || Silent) return; // what was great long ago is not heard when a closed game goes on
             _theme = theme;
             Count(theme);
         }
@@ -102,11 +102,11 @@ namespace Game.Runtime
         /// <summary>After each Live: every loop comes closer to what was wanted, never at once. One that Live has not named goes silent.</summary>
         public void Step()
         {
+            _asked++;
             if (Silent) return;
             foreach ((float[] wave, AudioStreamPlayer voice) in _loops)
                 voice.VolumeDb = Mathf.Lerp(voice.VolumeDb, Db(_wanted.GetValueOrDefault(wave) * Whole), 0.2f);
             _wanted.Clear();
-            _asked++;
             Great();
             if (_rest > 0) _rest--;
             else if (_song?.Tune != _tune && _tune != null)
