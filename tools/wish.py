@@ -17,6 +17,8 @@ A wish lives in the event log and nowhere else. Its kind:
   wish       anything they want, notice or ask. `about` is a request such as R-0001 when they said it with their no to it (tools/request.py)
   new-game   an idea for a new game; `title` is its name when they gave one
   played     how it was to play. `about` says what was played: "", a ticket such as T-0007, or a version such as E-0001/a
+  story      what shall go otherwise in the story of their game. `about` is the moment: "story he-takes-off-his-cap" (tools/story.py), or "" for all of it
+  model      what shall look or sound otherwise. `about` is the model, and the version they looked at: "model hanne" or "model hanne/2a" (tools/models.py)
 
 Every refusal is a line on stderr and exit 1, and writes nothing. Python stdlib only.
 """
@@ -30,8 +32,8 @@ import factory_common as fc  # noqa: E402
 from question import HALF, NotThePerson, Refused, _project, _turn, _written, is_whole, new_id, short, text_of  # noqa: E402
 
 WISH_ID = re.compile(r"W-[0-9a-f]{6}")
-KINDS = ("wish", "new-game", "played")
-ABOUT = re.compile(r"T-[0-9]{4,}|E-[0-9]{4}/[a-z]|R-[0-9]{4}")
+KINDS = ("wish", "new-game", "played", "story", "model")
+ABOUT = re.compile(r"T-[0-9]{4,}|E-[0-9]{4}/[a-z]|R-[0-9]{4}|(?:story|model) [a-z0-9][a-z0-9-]{0,59}(?:/[0-9]{1,3}[a-z])?")
 WAITS, TAKEN = "waits", "taken"
 MOST_TEXT, MOST_TITLE, MOST_ANSWER = 5000, 80, 1000
 
@@ -50,7 +52,7 @@ def problems_of(text, kind="wish", title="", about=""):
     if not isinstance(title, str) or len(title) > MOST_TITLE or len(title.splitlines()) > 1:
         out.append("the name of a game is one line of at most %d characters" % MOST_TITLE)
     if not isinstance(about, str) or about and not ABOUT.fullmatch(about):
-        out.append("what was played is a ticket or a version of an experiment, and what was said no to is a request")
+        out.append("what was played is a ticket or a version of an experiment, what was said no to is a request, and a moment or a model has its name")
     if not is_whole(str(text) + str(title)):
         out.append(HALF)
     return out
