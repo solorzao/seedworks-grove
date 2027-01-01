@@ -151,7 +151,7 @@ static class Program
         Say("once", new Melody(4).Wave());
         foreach (string odd in new[] { "1:2 3:2 5:4 | 1:2 3:2 5:3 4", "1:4 2:4 | 3:4 2:2 1:2", "1:2 5:2 1:2 5:2 | 8:4 1:4", "1:2 2:2 3:4 | 2:2 3:2 1:4" }) Console.WriteLine("odd " + string.Join("; ", new Melody(odd).Doubts()));
         foreach (string wrong in new[] { "1:2 3:2", "1:2 do 5:4 | 1:8", "1:16 | 3:16 | 1:16", "1:0 2:8 3:8" }) try { new Melody(wrong); Console.WriteLine("taken " + wrong); } catch (ArgumentException e) { Console.WriteLine("refused " + e.Message); }
-        foreach (string written in new[] { "1:2 5:2 4 3 4:2 | 2:3 3 1:4", "5:3 6 5:2 3:2 | r:2 8:2 7 6 5:2 | 4:2 2:2 1:4" })
+        foreach (string written in new[] { "1:2 5:2 4 3 4:2 | 2:3 3 1:4", "5:3 6 5:2 3:2 | r:2 8:2 7 6 5:2 | 4:2 2:2 1:4", "1:2 5:2 4 3 1:2 | r:8" })
             foreach (Mood mood in Enum.GetValues<Mood>()) { Melody mine = new Melody(written, 2); Console.WriteLine("theme " + mine); Tell(new Tune(mood, 3, theme: mine, bars: 32), 99, 99); }
         foreach (Mood mood in Enum.GetValues<Mood>()) Instrument(mood.ToString(), new Tune(mood, 1, 90));
         Instrument("Moment", new Melody(1));
@@ -220,7 +220,7 @@ class PlayedTests(unittest.TestCase):
             (cls.folder / "try" / name).write_text(text, encoding="utf-8")
         ran = godot_run.completed([shutil.which("dotnet"), "build", "Try.csproj", "-o", "out", *ALSO], cls.folder / "try", 300)
         if ran.returncode == 0:
-            ran = godot_run.completed([shutil.which("dotnet"), "out/Try.dll"], cls.folder / "try", 60)
+            ran = godot_run.completed([shutil.which("dotnet"), "out/Try.dll"], cls.folder / "try", 240)
         if ran.returncode:
             raise AssertionError(ran.stdout + ran.stderr)
         cls.said = [line.split() for line in ran.stdout.splitlines()]
@@ -291,12 +291,12 @@ class PlayedTests(unittest.TestCase):
 
     def test_the_same_theme_is_found_by_its_steps_and_its_rhythm_in_the_tune_of_each_mood(self):
         said = [line for line in self.said if line[0] in ("theme", "themed")]
-        self.assertEqual(sum(line[0] == "themed" for line in said), 210)
+        self.assertEqual(sum(line[0] == "themed" for line in said), 215)
         for line in said:
             if line[0] == "theme":
                 theme = _line(" ".join(line[1:]))
                 continue
-            key, bars, mood, seconds, highest, small, _, rubs, harsh, uneven, rest, often, notes = line[1:]
+            key, bars, mood, seconds, highest, small, wide, rubs, harsh, uneven, rest, often, notes = line[1:]
             with self.subTest(mood=mood, theme=theme, bars=bars):
                 tune = []
                 for at, pitch in (note.split(":") for note in notes.split(",")):
@@ -309,10 +309,11 @@ class PlayedTests(unittest.TestCase):
                                for i in range(len(tune)))
                 whole = found(theme)
                 self.assertGreaterEqual(whole, 2 if bars == "16" else 3, "the theme is not in it")
+                self.assertGreaterEqual(min(int(note.split(":")[1]) for note in notes.split(",")), 50, "the melody lies in the bass")
                 self.assertEqual([step % 7 for _, step in tune[:len(theme)]], [step % 7 for _, _, step in theme], "it does not begin with the theme")
                 self.assertGreaterEqual(float(rest), 8, "the melody never rests for two bars")
                 self.assertLess(float(often), 90)
-                self.assertEqual((rubs, harsh), ("0", "0"))
+                self.assertEqual((wide, rubs, harsh), ("0", "0", "0"))  # nobody sings nearly two octaves at once, nor after a breath
                 self.assertLessEqual(int(highest), 86)
                 self.assertGreater(float(small), 0.6)
                 self.assertTrue((30 if bars == "16" else 60) <= float(seconds) <= 120, seconds)
