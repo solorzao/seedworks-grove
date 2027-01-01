@@ -49,7 +49,7 @@ import whats_next  # noqa: E402
 
 APART = 3600   # seconds between two calls
 LASTS = 120    # seconds that the studio has to stand before it is worth one: by then somebody has answered, or the computer is awake again
-TRIES = 1800   # the same for an error that often passes by itself
+TRIES = 1800   # so long it has to go on failing with an error that often passes by itself
 NIGHT, MORNING = 22, 8  # by the clock of this computer
 TO_TYPE = "type /run-studio in the window of Claude Code"
 ASKS = {"Bash": "run a command", "PowerShell": "run a command", "Edit": "change a file", "Write": "write a file",
@@ -150,7 +150,7 @@ def in_time(ts):
 
 
 def stands(view):
-    """(name, its words, the seconds that it has to last) when something holds the studio that is no question on the page, else None."""
+    """(name, its words) when something holds the studio that is no question on the page, else None."""
     how, run = view.get("run") or {}, running.read()
     state, kind, when = how.get("state"), how.get("kind"), in_time(how.get("until"))
     if how.get("paused"):
@@ -158,25 +158,27 @@ def stands(view):
     if state == running.ASKING and not how.get("until"):
         since = next((q.get("at") for q in running.asked(run) if not q.get("until")), "") or run.get("at")
         return "asks %s" % since, "The studio waits in its window for your yes: may it %s? One click there, and it goes on." % ASKS.get(
-            how.get("tool"), "do what it asks there"), LASTS
+            how.get("tool"), "do what it asks there")
     if state == "silent":
-        return "silent %s" % run.get("at"), (
+        return "%s %s" % ("gone" if how.get("gone") else "silent", run.get("at")), (  # one that was only quiet for long can still be closed later
             "The studio has stopped: its window was closed, or the computer went off. To let it go on, open Claude Code in its folder "
             "and type /run-studio."
-            if how.get("gone") else "Nothing is heard of the studio any more. To let it go on, %s. That takes a minute." % TO_TYPE), LASTS
+            if how.get("gone") else "Nothing is heard of the studio any more. To let it go on, %s. That takes a minute." % TO_TYPE)
     if state != running.FAILED:
         return None
-    said, lasts = {
-        "limit": ("The studio has used up what your plan allows for now. It goes on by itself %s, you need not do anything. "
-                  "Only leave its window open." % ("at " + when if when else "when that is over"), LASTS),
-        "login": ("The studio has stopped: Claude Code is signed out. Type /login in its window and sign in, and then /run-studio. "
-                  "That takes two minutes.", LASTS),
-        "pay": ("The studio has stopped: your account with Claude has nothing left to spend. See to it in the settings there, and then %s."
-                % TO_TYPE, LASTS),
-        "error": ("The studio has stood for half an hour: Claude Code reports an error. It tries again by itself%s. "
-                  "If that goes on, look into its window." % (" at " + when if when else ""), TRIES),
-    }.get(kind, ("The studio has stopped. To let it go on, %s. That takes a minute." % TO_TYPE, LASTS))
-    return "failed %s %s" % (kind, run.get("failing") or run.get("at")), said, lasts
+    said = {
+        "limit": "The studio has used up what your plan allows for now. It goes on by itself %s, you need not do anything. "
+                 "Only leave its window open." % ("at " + when if when else "when that is over"),
+        "login": "The studio has stopped: Claude Code is signed out. Type /login in its window and sign in, and then /run-studio. "
+                 "That takes two minutes.",
+        "pay": "The studio has stopped: your account with Claude has nothing left to spend. See to it in the settings there, and then %s."
+               % TO_TYPE,
+        "error": "The studio has stood for half an hour: Claude Code reports an error. It tries again by itself%s. "
+                 "If that goes on, look into its window." % (" at " + when if when else ""),
+    }.get(kind, "The studio has stopped. To let it go on, %s. That takes a minute." % TO_TYPE)
+    if kind == "error" and running.age(run.get("failing")) < TRIES:  # each try that fails as well ends its stand for a moment, so that says nothing
+        return None
+    return "failed %s %s" % (kind, run.get("failing") or run.get("at")), said
 
 
 def _asks(one):
@@ -218,7 +220,7 @@ def look(view, now, rests):
         return [one for one in play if one[0] not in here["known"]], asks
 
     def standing(here):
-        return its and its == here["stand"].get("name") and its not in here["known"] and running.age(here["stand"].get("since")) >= stand[2] \
+        return its and its == here["stand"].get("name") and its not in here["known"] and running.age(here["stand"].get("since")) >= LASTS \
             and not 0 <= running.age(here["stood"]) < APART
 
     def due(here):
