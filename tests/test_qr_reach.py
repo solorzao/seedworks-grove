@@ -4,6 +4,7 @@ Controls: C9 (a recording goes the same way every time), C12 (the landing). Prin
 Python stdlib only.
 """
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,7 @@ import studio_case  # noqa: E402
 import godot_run  # noqa: E402
 import reached  # noqa: E402
 import story  # noqa: E402
+import test_ll_walk  # noqa: E402
 from test_a_worktree import Repos  # noqa: E402
 from test_b_server import TellBase  # noqa: E402
 
@@ -131,7 +133,7 @@ class TheStudioDoesItByItself(Repos):
         for text, begins in (("", False), ("A\n\n## One\n", False), ("A\n\n## One\nReached: x = 1\n", True)):
             if text:
                 (self.game / story.FILE).write_text(text, encoding="utf-8")
-            with self.subTest(text), mock.patch.object(reached.subprocess, "Popen") as popen, mock.patch.dict(reached.os.environ, CLAUDECODE="1"):
+            with self.subTest(text), mock.patch.object(reached.subprocess, "Popen") as popen, mock.patch.object(reached.os, "setpriority", create=True), mock.patch.dict(reached.os.environ, CLAUDECODE="1"):
                 self.assertEqual((reached.begin(self.game), popen.called), (begins, begins))
             if begins:
                 self.assertEqual(popen.call_args[0][0][1:], [str(Path(reached.__file__).with_name("story.py")), "play", str(self.game.resolve())])
@@ -236,6 +238,24 @@ class PlayedByItsRules(unittest.TestCase):
         empty.mkdir(exist_ok=True)
         ran = subprocess.run([sys.executable, str(Path(story.__file__)), "play", str(empty)], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual((ran.returncode, ran.stderr), (1, "PROBLEM: this game has no story yet (docs/story.txt)\n"))
+
+
+@unittest.skipUnless(shutil.which("dotnet"), "no dotnet")
+class SomebodyTalks(unittest.TestCase):
+    def test_it_is_said_when_the_next_words_come_so_that_a_picture_shows_none_half_written(self):
+        tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        game, sim = tmp / "game", tmp / "game/Assets/Sim"
+        shutil.copytree(godot_run.TEMPLATE, game, ignore=godot_run.LEFT_OUT)
+        (sim / "Yard.cs").write_text(test_ll_walk.RULES, encoding="utf-8")
+        (game / "Assets/Talk.txt").write_text("## Hello\nBruno: Good evening.\nFox: Good evening.\n", encoding="utf-8")
+        factory = (sim / "GameFactory.cs").read_text(encoding="utf-8")
+        (sim / "GameFactory.cs").write_text(re.sub(r"new (?:Pong\.)?PongGame\([^)]*\)", "new Yard()", factory), encoding="utf-8")
+        (tmp / "a.txt").write_text("wait 5\nagain\nwait until talk != 0\nmark they talk\nwait 60\nagain\nmark the next words\nwait 400\n", encoding="utf-8")
+        marks, problem = godot_run._walked(game, tmp, tmp / "a.txt", tmp / "a.json", lambda _: None)
+        self.assertIsNone(problem)
+        (first, _), (then, _) = marks
+        self.assertEqual(godot_run.comes(game, tmp, [tmp / "a.json"], ["talk != 0", "talk = 7"]), ([{0: first}], [{0: then}], {}))
 
 
 @unittest.skipUnless(studio_case.GODOT and shutil.which("dotnet"), "no Godot")

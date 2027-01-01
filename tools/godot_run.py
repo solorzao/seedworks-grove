@@ -2004,7 +2004,7 @@ def stills(game_dir, wanted, report=_say):
         for n, (tape, files) in enumerate(wanted):
             values, out, ticks = _Recorded(tape, lambda _: None), work / f"stills-{n}", sorted(files)
             out.mkdir()
-            limit = _time_for(max(ticks))
+            limit = 3 * _time_for(max(ticks))  # no shell ends it after ten minutes (tools/goes_on.py), and after a landing the next piece is built beside it
             ran = run([*screen, godot, "--path", str(work / "game"), "--log-file", str(work / "godot.log"), "--audio-driver", "Dummy", "--disable-vsync", "--fixed-fps", "60",
                        "--script", str(PICTURE), "--", f"--stills={out}", f"--ticks={','.join(map(str, ticks))}", f"--seconds={limit - PICTURE_SAVING}", f"--settles={settles}"],
                       work / "game", limit, values.listen, also=values.put_into(work / "game", work / "home"))
