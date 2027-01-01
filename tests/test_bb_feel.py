@@ -62,6 +62,14 @@ class TestTheClick(tool.ToolBase):
             self.assertTrue(path.exists())
             self.assertEqual([], experiment._shared)
 
+    def test_what_they_find_while_the_studio_still_works_on_the_last_ones_is_asked_too(self):
+        newer = {"utc": "2027-01-01T08:05:00Z", "numbers": [dict(FOUND["numbers"][1], now=20)]}
+        path, self.fake.fail = write(self.game), lambda args: write(self.game, newer) and None
+        self.assertEqual(0, experiment.main(["tried", "--project-dir", str(self.game), "yes"]))
+        self.assertEqual(["decided"], [exp["status"] for exp in self.records().values()])
+        self.assertTrue(path.exists(), "what they kept last is gone, and nobody has asked them")
+        self.assertEqual(20, experiment.numbers_found(self.game)["numbers"][0]["now"])
+
     def test_only_the_person_decides_and_only_about_what_they_have_read(self):
         path = write(self.game)
         for role in ("qa", "builder", "designer"):
