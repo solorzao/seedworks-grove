@@ -919,6 +919,13 @@ dd { overflow-wrap: anywhere; }
 }
 /* ==== the studio by itself ==== */
 .words > p:has(+ .sky-do) { margin-top: 8px; max-width: 46em; }
+.says { max-width: 46em; }
+.says time { font-weight: 700; }
+.words .says bdi { font-weight: 400; }
+p.says { margin-top: 8px; }
+p.says + p, .before + p { font-size: var(--t-sm); }
+.before ul { max-width: 46em; font-size: var(--t-sm); }
+.before li + li { margin-top: 6px; }
 .sky-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
 .sky-do p { max-width: 24rem; font-size: var(--t-sm); }
 .sky-do .command { grid-template-columns: auto auto; }
@@ -974,6 +981,11 @@ input { font: inherit; color: inherit; width: 100%; border: 1.5px solid var(--in
 .shown .look figcaption { align-items: baseline; padding: 8px 18px 10px; font-size: var(--t-sm); }
 .shown .look figcaption > span { flex: 1 1 16em; }
 #show h3 { font-family: var(--display); font-weight: 800; font-size: var(--t-md); letter-spacing: -0.02em; margin: 22px 0 10px; }
+.being { margin-bottom: 22px; padding: 14px; border: 3px dashed var(--ink); border-radius: var(--r-lg); background: var(--yours-pale); }
+#show .being h3 { margin: 0 0 10px; }
+.being .look { border: var(--line-calm); border-radius: var(--r-sm); overflow: clip; }
+.being .look figcaption { align-content: start; }
+.being > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px; }
 .album { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 12px; margin-bottom: 10px; }
 .shot { display: grid; gap: 4px; width: 100%; padding: 0; border: 0; background: none; text-align: left; font-size: var(--t-sm); line-height: 1.3; }
 .shot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: var(--line-calm); border-radius: var(--r-sm); background: var(--ink); }
@@ -1758,6 +1770,14 @@ function runStands() {
   if (what || state === "working") return { rest: true, busy: true, head: "The studio is at work", line: what || (next.length ? ["First on its list: ", ended(next[0].text)] : "The studio looks at what there is to do.") };
   return { rest: true, head: "Nothing to do for now", line: next.length ? "The studio rests for a moment, and goes on by itself." : n ? "The studio rests until you have answered." : "The studio has done all that it can, and rests. Tell it something, and it goes on." };
 }
+/* What the studio itself said last, with its time, and what it said before that (tools/running.py, `said`). Where it stands still, its last words are no news. */
+const saidLast = () => { const run = runStands(); return run && !run.first ? (theRun().said || []).slice().reverse() : []; };
+const saysLine = (tag, { at, text }) => el(tag, "says f", el("time", "num", when(at)), " ", own(text));
+function saysWords() {
+  const [last, ...before] = saidLast(), open = opened.has("says");
+  return last ? [saysLine("p", last), before.length ? el("div", "before", button("link small", "says/before", () => { open ? opened.delete("says") : opened.add("says"); redraw("hello"); }, open ? "Hide what it said before" : "What it said before"),
+    open ? el("ul", "", before.map((one) => saysLine("li", one))) : null) : null] : null;
+}
 /* What is new to somebody who was away, until they put it away. Only what came while they were: what they saw happen is no news. */
 const NEWS_SEEN = "news/away";
 const wasAway = () => !!studio.news && studio.games.length > 0 && !firstLook && !!came && drafts[NEWS_SEEN] !== since;
@@ -1859,12 +1879,15 @@ function holdButton(paused) {
 }
 const holdSaid = el("div", "answer"), tellSaid = el("div", "answer"), playSaid = el("div", "answer");  // these and the boxes stay the nodes they are when what is around them is drawn anew
 const MOST_AHEAD = 3;
-/* What the last pieces took here, once there are three: before that nobody knows better than what is usual. */
-const TOLD = 3;
+/* What the last pieces took here. The first one of a game can take long, and nobody knows better before it is there. */
 const howLong = (took) => { const [a, b] = [Math.min(...took), Math.max(...took)];
-  return took.length < TOLD ? "A piece of a game usually takes 10 to 30 minutes." : "On this computer the last " + took.length + " pieces took " + (a < b ? a + " to " : "") + plural(b, "minute") + " each."; };
-section("ahead", () => byItself() ? { took: studio.took || [], paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, builds: goesOnNow() && studio.games.some((g) => { const s = stateOf(g.slug); return s && !s.stopped && s.tickets.list.some((t) => !["playtest", "sketch"].includes(t.kind) && BEGUN.includes(t.stage)); }), list: (studio.next || []).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ took, paused, stands, what, waits, builds, list }) => [
+  return !took.length ? "The first piece of a game can take an hour or two." : took.length === 1 ? "The last piece took " + plural(b, "minute") + " here." : "On this computer the last " + took.length + " pieces took " + (a < b ? a + " to " : "") + plural(b, "minute") + " each."; };
+/* How far a piece is that is being made now: since when, and who has sent it back. */
+const howFar = (one) => [when(one.since) ? "since " + when(one.since) : "", one.back ? (one.back === "qa" ? "testing" : "the review") + " found something, and it is being mended since " + when(one.moved)
+  : one.stage !== "building" && when(one.moved) ? "it is being checked since " + when(one.moved) : ""].filter(Boolean).join("; ");
+section("ahead", () => byItself() ? { making: studio.games.flatMap((g) => (g.making || []).map((one) => [one.what, howFar(one)])), took: studio.took || [], paused: theRun().paused, stands: theRun().until ? "working" : theRun().state, what: asText([atWhat()]), waits: studio.waiting.length > 0, builds: goesOnNow() && studio.games.some((g) => { const s = stateOf(g.slug); return s && !s.stopped && s.tickets.list.some((t) => !["playtest", "sketch"].includes(t.kind) && BEGUN.includes(t.stage)); }), list: (studio.next || []).map((x) => [x.kind === "answered" ? x.text.replace(/"(.*)"/, (_, title) => '"' + nameless(x.project, title) + '"') : x.text, studio.games.length > 1 && x.title ? short(x.title) : "", !!x.later]).sort((a, b) => a[2] - b[2]) } : null, ({ making, took, paused, stands, what, waits, builds, list }) => [
   heading("ahead", "What the studio does next"),
+  making.length ? [el("p", "", "Being made now:"), el("ul", "", making.map(([title, far]) => el("li", "", el("p", "f clamp", title), el("small", "num", far)))), list.length && !paused ? el("p", "", "And then:") : null] : null,
   paused ? el("p", "", "You hold it" + (when(paused) ? ", since " + when(paused) : "") + ". " + (stands === "working" ? "It finishes what it has begun, and begins nothing new." : "It begins nothing new until you let it go on."))
     : list.length ? [stands === "asking" ? el("p", "", "When you have answered in Claude Code:") : ["failed", "silent"].includes(stands) ? el("p", "", "When it is at work again:") : null, [false, true].map((later) => {
       const some = list.slice(0, MOST_AHEAD).filter((x) => x[2] === later);
@@ -2048,7 +2071,7 @@ const nameOfShot = (one) => one.id === "draft" ? "The picture that you chose" : 
 function shotOf(g, one) {
   if (one.id === "draft") return sketch(g.slug, g.chosen.name, "", one.at);
   const img = el("img");
-  img.src = "/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(one.at) + (one.id === "now" ? "" : "&piece=" + encodeURIComponent(one.id));
+  img.src = "/api/picture?project=" + encodeURIComponent(g.slug) + "&at=" + encodeURIComponent(one.at) + (one.id === "now" ? "" : (one.stage ? "&making=" : "&piece=") + encodeURIComponent(one.id));
   return img;
 }
 function largeOf(g, one) {
@@ -2064,6 +2087,22 @@ function largeOf(g, one) {
   if (film) film.say();
   return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", nameOfShot(one)), " ", when(one.ts)), film && film.again, film && film.save));
 }
+/* What a piece looks like that is being made now: nobody has checked it, and nobody can play it. So it stands apart from the game as it is, with words of its own. */
+function inMaking(g, one) {
+  const its = "making/" + g.slug + "/" + one.id + "/", key = its + one.at + (one.film ? "/film" : "");
+  if (!has(shots, key)) {
+    for (const old of Object.keys(shots)) if (old.startsWith(its)) delete shots[old];
+    const img = shotOf(g, one);
+    img.alt = one.what + ", as it looked " + atTime(one.at);
+    shots[key] = [img, one.film ? filmOf({ ...g, picture: one.at, film: one.film }, img, its) : null];
+    if (one.same && one.film) { img.hidden = true; img.dispatchEvent(new Event("error")); }  // the same picture stands below: then the film stands alone
+    else img.addEventListener("error", () => without(g, one));
+  }
+  const [img, film] = shots[key];
+  if (film) { film.say(); film.save.hidden = true; }
+  return el("figure", "look", img, film && film.canvas, el("figcaption", "num", el("span", "", el("b", "f", one.what), when(one.since) ? " since " + when(one.since) : ""), film && film.again));
+}
+const madeNow = (g) => (g.making || []).filter((one) => one.at && !broken.has(g.slug + "/" + one.id + "/" + one.at));
 function tileOf(g, one) {
   const at = when(one.ts), key = [g.slug, one.id, one.at, nameOfShot(one), at].join("/");
   if (!has(tiles, key)) {
@@ -2080,12 +2119,12 @@ function tileOf(g, one) {
 }
 section("show", () => {
   const g = largeGame(), album = g && albumOf(g), its = g && older.slug === g.slug && older.last === lastOf(g) && album.find((one) => one.id === older.id);
-  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
+  return g && { first: !stops().some((s) => !s.quiet) && !just && !away() && !nextStep(), slug: g.slug, title: g.title, album, made: madeNow(g), big: (its || album[0]).id, sketch: !!playable(g) && !g.picture, game: g.built, screen: studio.screen || !byItself() };
 }, (d) => {
   const g = gameOf(d.slug), box = byId("show"), path = box.parentNode, big = d.album.find((one) => one.id === d.big);
   if (d.first !== (path.firstElementChild === box)) path.insertBefore(box, d.first ? path.firstElementChild : null);
   const [small, more] = upTo(MOST_SHOTS, d.album.filter((one) => one !== big), "pictures", "show", (one) => tileOf(g, one));
-  return [el("div", "shown", el("header", "", heading("show", d.title),
+  return [d.made.length ? el("div", "being", el("h3", "f", d.title, ": being made now, not checked yet"), el("div", "", d.made.map((one) => inMaking(g, one)))) : null, el("div", "shown", el("header", "", heading("show", d.title),
       !d.screen ? null : d.sketch ? button("btn small first", "show/sketch", (e) => playGame(e.currentTarget, g.slug, "sketch"), "Play the sketch") : d.game ? commandButton("btn small first", "show/play", "Play the game", "play", g.slug) : null),
     largeOf(g, big)), small.length ? [el("h3", "", "How it has grown"), el("ul", "album", small), more] : null];
 });
@@ -2301,7 +2340,7 @@ function standing() {
   if (untouched(s)) return { head: "Your first step", line: [name, " is planted. Nothing happens in it until you begin."] };
   return { head: "It is your move", line: ["Nothing needs a yes or no, and no agent on this computer is at work. ", name, " goes on when you take the next step."] };
 }
-section("hello", () => { const { head, line } = standing(); return { words: asText([head, line, skyDo(), sketchWords(), awayWords()]), hour: new Date().getHours(), games: studio.games.map((g) => [g.slug, g.title, sizeOf(g)]) }; }, ({ hour, games }) => {
+section("hello", () => { const { head, line } = standing(); return { words: asText([head, line, skyDo(), sketchWords(), awayWords(), saysWords()]), hour: new Date().getHours(), games: studio.games.map((g) => [g.slug, g.title, sizeOf(g)]) }; }, ({ hour, games }) => {
   const part = partOfDay(), { head, line } = standing();
   document.documentElement.dataset.sky = part;
   const h1 = heading("hello", "", "h1");
@@ -2321,7 +2360,7 @@ section("hello", () => { const { head, line } = standing(); return { words: asTe
   /* On a wide screen the hills go on to both sides as in a mirror. */
   const hills = shape("svg", { class: "hills", viewBox: "-3200 0 8000 130", "aria-hidden": "true" },
     ["translate(-3198)", "translate(1) scale(-1 1)", "translate(3198)", "translate(3199) scale(-1 1)", ""].map((transform) => shape("use", { href: "#hills", width: 1600, height: 130, transform })));
-  return [hills, el("div", "scene", el("div", "words", el("p", "greet", (hour < 5 ? "Hello." : GREET[part]) + " It is " + new Date().toLocaleDateString(ENGLISH, { weekday: "long", day: "numeric", month: "long" }) + "."), h1, sketchWords(), awayWords(), el("p", "f", line), skyDo()), air, trees)];
+  return [hills, el("div", "scene", el("div", "words", el("p", "greet", (hour < 5 ? "Hello." : GREET[part]) + " It is " + new Date().toLocaleDateString(ENGLISH, { weekday: "long", day: "numeric", month: "long" }) + "."), h1, sketchWords(), awayWords(), studio.waiting.length ? [el("p", "f", line), saysWords()] : [saysWords(), el("p", "f", line)], skyDo()), air, trees)];
 });
 // ==== the panel: a command to copy, or a request to read ====
 let openedBy = null, openedIn = "waiting", openedAt = 0;  // the key of the button that opened it, which may be redrawn meanwhile, its section and its place there

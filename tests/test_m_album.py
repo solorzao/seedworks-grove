@@ -158,6 +158,40 @@ class TestWhatThePageHears(ViewBase):
         os.utime(self.game / ".studio/look.webp", (3000, 3000))
         self.assertEqual([one[:2] for one in self.album()], [("now", ""), (wings, "The wings"), (first, "A first sketch to play")])
 
+    def making(self):
+        return self.build()["games"][0]["making"]
+
+    def test_what_is_being_made_is_told_before_it_is_checked(self):
+        """The picture of the harbour lay in the copy of its ticket for 31 minutes, and the page showed the old sketch."""
+        tid = self.piece("The harbour", stage="building")
+        for kind, stage in (("sketch", "building"), ("playtest", "qa"), ("code", "ready"), ("code", "done")):
+            self.piece("Not this one", kind, stage)
+        one, = self.making()
+        self.assertEqual([one[k] for k in ("id", "what", "stage", "since", "moved", "back", "at", "film", "same")], [tid, "The harbour", "building", "", "", "", "", None, False])
+        copy = self.copy(tid)
+        copy.mkdir(parents=True)
+        (copy / "game.json").write_text("{}", encoding="utf-8")
+        shoot(self.game, 1000, film=b"reel")
+        shoot(copy, 2000, film=b"reel")
+        self.assertEqual(self.making()[0]["at"], "")  # nothing looks different yet, and the page would show the same picture twice
+        shoot(copy, 2000, film=b"more")
+        self.assertEqual([(one["at"][11:19], one["film"]["moments"], one["same"]) for one in self.making()], [("00:33:20", 34, True)])
+        shoot(copy, 3000, look=PNG + b"harbour" + END)
+        self.assertEqual([(one["at"][11:19], one["film"], one["same"]) for one in self.making()], [("00:50:00", None, False)])
+        self.assertNotIn(tid, [one[0] for one in self.album()])  # it is no piece of the game yet
+
+    def test_it_says_since_when_a_piece_is_made_and_who_sent_it_back(self):
+        """"Testing found something" came onto the page only as another number of builders."""
+        tid = self.piece("The harbour", stage="building")
+        steps = [("building", "done"), ("ready", "building"), ("building", "review"), ("review", "qa"), ("qa", "building")]  # the first is from before it was opened again
+        for came, to in steps:
+            self.emit("ticket.moved", ticket=tid, data={"from": came, "to": to})
+        at = [e["ts"] for e in studio_view.sound_events() if e["type"] == "ticket.moved"]
+        one, = self.making()
+        self.assertEqual((one["since"], one["moved"], one["back"]), (at[1], at[4], "qa"))
+        self.emit("ticket.moved", ticket=tid, data={"from": "building", "to": "blocked"})
+        self.assertEqual((self.making()[0]["moved"], self.making()[0]["back"]), ("", ""))  # the log and the file say two things
+
     def test_it_says_how_long_the_last_pieces_took_here(self):
         """Only while the studio was at work: a night with the computer off is nobody's work."""
         def event(kind, tid, at, **data):

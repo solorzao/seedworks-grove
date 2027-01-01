@@ -743,6 +743,61 @@ class KeepGoingTests(Case):
         self.say("<task-notification>")
         self.assertEqual((running.status()["state"], self.keep("Stop")["decision"]), ("working", "block"))
 
+    def said(self):
+        return [one["text"] for one in running.status()["said"]]
+
+    def test_the_last_words_of_a_turn_are_kept_for_the_page(self):
+        """They stood in Claude Code's window alone, where nobody looks: the page said "2 builders are at work" for 49 minutes."""
+        self.begin()
+        self.assertEqual(self.said(), [])
+        for n in range(12):
+            self.keep("Stop", background_tasks=[BELL], last_assistant_message="Piece %d is built." % n)
+            self.keep("Stop", background_tasks=[BELL], last_assistant_message="Piece %d is built." % n)  # twice the same is once
+        self.assertEqual(self.said(), ["Piece %d is built." % n for n in range(2, 12)])
+        self.assertLess(running.age(running.status()["said"][-1]["at"]), 60)
+        for nothing in (None, "", 5, ["x"], "`T-0002`"):
+            self.keep("Stop", background_tasks=[BELL], last_assistant_message=nothing)
+        self.keep("Stop", background_tasks=[BELL], agent_id="a1", last_assistant_message="An agent's words.")
+        self.keep("Stop", OTHER, background_tasks=[BELL], last_assistant_message="Another conversation's words.")
+        self.assertEqual(self.said()[-1], "Piece 11 is built.")
+        self.begin()  # typed once more
+        self.assertEqual(len(self.said()), 10)
+        running.end()
+        self.begin()
+        self.assertEqual(self.said(), [])
+
+    def test_words_that_only_say_that_the_bell_is_set_do_not_push_out_the_others(self):
+        self.begin()
+        self.keep("Stop", last_assistant_message="The village is being built.")
+        self.keep("Stop", background_tasks=[BELL], last_assistant_message="The bell waits now.")
+        self.assertEqual(self.said(), ["The village is being built."])
+        self.say("<task-notification>")
+        self.keep("Stop", background_tasks=[BELL], last_assistant_message="The village is built.")
+        self.assertEqual(self.said()[-1], "The village is built.")
+
+    def test_words_that_cannot_be_kept_do_not_keep_it_from_resting(self):
+        self.begin()
+        with mock.patch.object(running, "says", side_effect=OSError(28, "No space left")):
+            self.keep("Stop", background_tasks=[BELL], last_assistant_message="It is built.")
+        self.assertEqual(running.read()["state"], "resting")
+
+    def test_what_is_kept_of_the_words_is_one_or_two_whole_sentences_for_the_person(self):
+        for words, short in (
+                ("One is built. Two is checked. Three waits.", "One is built. Two is checked."),
+                ("The studio is running, and everything happens on the page: http://127.0.0.1:8801/\n\nThere is no game yet.",
+                 "The studio is running, and everything happens on the page. There is no game yet."),
+                ("It comes on the page at http://127.0.0.1:8801/. Keep this open.", "It comes on the page. Keep this open."),
+                ("Two things wait on [the page](http://127.0.0.1:1/x):\n\n- **The village:** is it good?\n- The forest", "Two things wait on the page."),
+                ("**Done.** The fox walks.", "Done. The fox walks."),
+                ("T-0002 is in `qa`. The harbour is being checked. python tools/whats_next.py is next. Then /build goes on. It takes 3/4 of an hour.",
+                 "The harbour is being checked. It takes 3/4 of an hour."),
+                ("See docs/spec.md\n```\nls\n```", ""),
+                ("It is short. " + "Long and " * 50 + "over.", "It is short."),
+                ("<b>Ready</b>", "<b>Ready</b>.")):
+            self.assertEqual(running.in_short(words), short, words)
+        cut = running.in_short("word " * 200)
+        self.assertEqual((len(cut) <= running.LONGEST_SAID, cut[-9:]), (True, " word ..."))
+
     def test_when_the_times_cannot_be_counted_it_may_rest(self):
         self.begin()
         with mock.patch.object(running.records, "write_atomic", side_effect=OSError(28, "No space left")):

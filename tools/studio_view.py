@@ -29,6 +29,7 @@ is the page's rule: it never becomes markup there.
 
 Python stdlib only.
 """
+import filecmp
 import json
 import math
 import os
@@ -1228,6 +1229,57 @@ def _album(dir_, slug, events, state, its_sketch, now):
     return out + ([{"id": "draft", "what": "", "sketch": False, "ts": chosen["at"], "at": chosen["at"], "film": None}] if chosen else [])
 
 
+def _in_hand(one):
+    """Is this ticket one that is being made now? A sketch is no piece of its game, and the page has its own words for it."""
+    return one.get("stage", "").strip().lower() in sketch.BEGUN and one.get("kind") not in (ticket.SKETCH_KIND, "playtest")
+
+
+def copy_in_hand(dir_, tid):
+    """The game in the copy of a ticket that is being made now, or None: only of these the dashboard gives out a picture."""
+    return sketch.copy_of(dir_, tid) if _in_hand(dict(sketch._tickets(dir_)).get(tid, {})) else None
+
+
+def _alike(one, other, name):
+    """Do these two games have the very same picture, or film?"""
+    try:
+        return filecmp.cmp(one / name, other / name, shallow=False)
+    except OSError:
+        return False
+
+
+def _making(dir_, slug, events, state):
+    """The pieces that are being made now, the one that was begun first in front: [{"id", "what": its title, "stage", "since": when its building began, "moved":
+    when it came into this stage, "back": who has sent it back to its builder, "review" or "qa", or "", "at": when the picture in its copy was made, "" while
+    there is none that looks different from the game, "film", "same": is only its film another one?}]. What one sees there nobody has checked, and nobody can play it yet."""
+    begun, last = {}, {}
+    for e in events:
+        tid, data = e.get("ticket"), _dict(e.get("data"))
+        if e.get("project") != slug:
+            continue
+        if e.get("type") == "project.created":  # what stands before it is about an older game with the same short name
+            begun, last = {}, {}
+        elif e.get("type") == "ticket.moved":
+            last[tid] = data.get("from"), data.get("to"), e.get("ts") or ""
+            if data.get("to") == "building":
+                begun.setdefault(tid, e.get("ts") or "")
+            elif data.get("to") == "done":
+                begun.pop(tid, None)
+    out = []
+    for t in state["tickets"]["list"]:
+        if not _in_hand(t) or state["stopped"]:
+            continue
+        came, to, moved = last.get(t["id"], ("", "", ""))
+        copy, since = sketch.copy_of(dir_, t["id"]), begun.get(t["id"], "")
+        at = _picture(copy) if copy else ""
+        film, same = godot_run.film_in(copy / godot_run.FILM) if at else None, bool(at) and _alike(copy, dir_, godot_run.LOOK)
+        if same and (not film or _alike(copy, dir_, godot_run.FILM)):
+            at, film = "", None
+        out.append({"id": t["id"], "what": _text(t["title"], 300), "stage": t["stage"], "since": since, "moved": moved if to == t["stage"] else "",
+                    "back": came if to == t["stage"] == "building" and came in ("review", "qa") else "",
+                    "at": at, "film": film, "same": same})
+    return sorted(out, key=lambda one: (one["since"], one["id"]))
+
+
 PIECES = 5  # so many of the last ones say how long one takes
 
 
@@ -1299,6 +1351,7 @@ def build():
                    "tried": _found(g["dir"]) if g["dir"] and not g["problem"] else None,  # numbers that wait for a yes or a no of the person
                    "talk": _talk(g["dir"], shows[g["slug"]]) if g["dir"] and not g["problem"] else "",
                    "album": pictures.get(g["slug"], []),
+                   "making": _making(g["dir"], g["slug"], events, states[g["slug"]]) if g["slug"] in sketches else [],
                    "to_come": _to_come(g["dir"], g["slug"], states[g["slug"]], asked, sketches[g["slug"]]) if g["slug"] in sketches else None,
                    "waiting": sum(1 for w in waiting if w["game"] == g["slug"])} for g in games],
         "waiting": waiting, "game": states, "run": dict(run, why=_text(run["why"])),
