@@ -179,7 +179,8 @@ class TestWhatThePageHears(ViewBase):
         shoot(self.game, 3000)  # made once more for a gate: the page showed it twice, and the large one without the name of its piece
         self.assertEqual(self.album(), [("now", "The wings", False, "00:50:00", False), (first, "A first sketch to play", True, "00:16:40", False)])
         (self.game / ".studio/look.webp").write_bytes(SMALL.replace(b"small", b"other"))
-        os.utime(self.game / ".studio/look.webp", (3000, 3000))
+        for name in ("look.webp", "look.png"):
+            os.utime(self.game / ".studio" / name, (4102444800, 4102444800))  # long after the wings have landed
         self.assertEqual([one[:2] for one in self.album()], [("now", ""), (wings, "The wings"), (first, "A first sketch to play")])
 
     def making(self):

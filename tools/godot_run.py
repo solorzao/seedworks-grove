@@ -2449,6 +2449,9 @@ def picture(game_dir, file, ticks=None, tuning=None, variant=None, tape=None, re
             file.parent.mkdir(parents=True, exist_ok=True)
             if walk and film and not whole(work / "film.webp"):
                 alone, film, late_film = None, [], ", and the film, so the page stays as it is"  # these marks are not what it is to show
+            if alone and alone.is_file() and began <= alone.stat().st_mtime < time.time() + 60:  # two pieces have landed, and the later one was quicker
+                alone, film = None, []
+                report("The person's page keeps its picture: it shows a newer game than this one")
             stays = not film and bool(of) and b" " + of.encode() in _says(film_of(game))  # a film of the very same game
             if (alone or file == game / LOOK) and (plays or stays and shows_play(game / LOOK)):
                 shown = work / ("fullest.png" if alone else "picture.png")
