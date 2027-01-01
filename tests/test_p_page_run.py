@@ -26,7 +26,7 @@ globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; 
 globalThis.fetch = () => new Promise(() => {});
 """
 PRETEND = """
-const really = send;
+const really = send, reallyFocus = focusOn;
 el = (tag, cls, ...kids) => {
   const node = { tag, cls, kids: kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== ""), dataset: {}, on: {}, childNodes: [], classList: any, value: "",
     addEventListener(kind, does) { this.on[kind] = does; }, setAttribute() {}, append(...more) { this.kids.push(...more); }, replaceChildren(...now) { this.kids = now; },
@@ -106,7 +106,7 @@ class TestANewPerson(PageCase):
         self.assertEqual(self.ask([sent, held], code), [True, False], "the button leads to a switch that is not there")
 
     def test_what_a_switch_means_unfolds_beside_it_and_stays_open(self):
-        code = """const shut = find(drawn('plans'), 'plans/means'); opened.add('plans/means'); const all = drawn('plans'), folds = all.filter((n) => n.tag === 'details');
+        code = """const shut = find(drawn('plans'), 'plans/means'); opened.add('plans/means'); const lines = drawn('plans').filter((n) => n.tag === 'details'), folds = lines.map((line) => line.kids.find((n) => n.tag === 'details'));
             return [said(shut), folds.map((n) => [!!n.open, n.kids.some((k) => String(k.textContent).includes('some of the work was for nothing'))])];"""
         (title, folds), = self.ask([self.studio({}, plans=self.PLANS)], code)
         self.assertEqual((title, folds), ("What it means to begin without it", [[True, True], [False, False]]))

@@ -328,7 +328,7 @@ body:has(.hero[hidden]) .bar { background: var(--sky); padding-bottom: 18px; bor
 :is(.wishes, .wish-alone, #newer, #tell, #plans) summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: var(--t-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 :is(.wishes, .wish-alone, #newer, #tell, #plans) summary::-webkit-details-marker { display: none; }
 :is(.wishes, .wish-alone, #newer, #tell, #plans) summary:hover { text-decoration-thickness: 3px; }
-:is(.wishes, .wish-alone, #newer, #tell, #plans) details[open] summary svg { transform: rotate(90deg); }
+:is(.wishes, .wish-alone, #newer, #tell, #plans) details[open] > summary > svg { transform: rotate(90deg); }
 :is(.wishes, .wish-alone) .now-body { padding: 12px 0 2px; }
 .for-all { min-height: 62px; }  /* the button goes when all are taken out, and nothing moves for that */
 .spot.over .wish-do { display: none; }
@@ -961,7 +961,23 @@ p.says + p, .before + p { font-size: var(--t-sm); }
 #news:not(.desk) { margin-top: 34px; }
 #news.desk .btn { margin-left: 14px; }
 #begun :is(.acts, .why) { margin-top: 8px; }
-#plans h3 { margin-top: 20px; }
+/* how the studio works with them: a line for each setting, as the grove has them. It unfolds where it is */
+#plans { padding: 0; overflow: clip; }
+#plans > h2 { margin: 0; padding: 14px 16px 10px; }
+#plans > .answer { margin: 0; padding: 0 16px 14px; }
+.setting { border-top: 1.5px solid var(--hair); }
+#plans > h2 + .setting { margin: 0; border-top: var(--line-calm); }
+#plans > .setting + * { margin-top: 0; }
+#plans .setting > summary { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(50%) 16px; gap: 9px; padding: 8px 13px 9px 16px; font-weight: 700; text-decoration: none; }
+#plans .setting > summary:hover { background: var(--quiet); }
+#plans .setting > summary:focus-visible { outline-offset: -4px; }  /* inside: the card cuts off what lies outside of it */
+.setting h3 { font-size: inherit; font-weight: inherit; line-height: inherit; }
+.setting > summary span { display: inline-flex; align-items: center; gap: 6px; text-align: right; font-size: var(--t-xs); font-weight: 400; color: var(--ink-soft); }
+.setting > summary .bad { color: var(--ink); font-weight: 700; }
+.setting > summary > svg { transition: transform .15s; }
+.setting > :not(summary) { margin: 10px 16px 0; font-size: var(--t-sm); }
+.setting > summary + * { margin-top: 2px; }
+.setting > :last-child:not(summary) { margin-bottom: 16px; }
 .words > .new { font-weight: 700; }
 .typed { display: grid; gap: 6px; }
 .typed > b { display: flex; justify-content: space-between; gap: 10px; font-family: var(--display); font-weight: 800; }
@@ -1988,17 +2004,20 @@ function put(list, lines) {
 /* Where the focus goes when the control that had it is gone. On the path: what stands in the place of its stop, or the
    last one left. Among the games: the one that is chosen. Elsewhere: the control before it, or the heading. Never to the
    top of the page. With show, it is brought into view. */
-const places = (id) => [...byId(id).querySelectorAll({ waiting: ".fold, #now-h", games: '[aria-pressed="true"]' }[id] || "[data-key]")];
+const places = (id) => [...byId(id).querySelectorAll({ waiting: ".fold, #now-h", games: '[aria-pressed="true"]' }[id] || "[data-key]:not(details:not([open]) > :not(summary) *)")];  // what is shut stays shut
 const placeOf = (id, node) => places(id).findIndex((p) => p === node || (id === "waiting" && p.closest(".spot").contains(node)));
 function focusNear(id, at, show) {
   const left = places(id);
   if (!focusOn(left[id === "waiting" ? Math.max(0, at) : at - 1] || left.at(-1) || byId(id + "-h") || byId("hello-h"), show) && id !== "waiting") focusNear("waiting", 0, show);
 }
-/* False when it cannot take the focus. A control in a closed stage of the map gives it to the stage's line. */
+/* False when it cannot take the focus. A control in a closed stage of the map gives it to the stage's line. Whoever is led to a setting finds it open. */
 function focusOn(node, show) {
+  const line = node && node.closest(".setting"), head = line && line.firstChild;
+  if (line && !line.open && !head.contains(node)) { opened.add(head.dataset.key); line.open = true; }
   const shut = node && node.closest("details:not([open])"), to = shut ? shut.querySelector("summary") : node;
   if (to) to.focus({ preventScroll: true });
   if (!to || document.activeElement !== to || !to.getClientRects().length) return false;  // one that was hidden just now keeps it for a moment
+  if (show && line) intoView(line);  // with what it means, where the window is high enough
   if (show) intoView(to);
   return true;
 }
@@ -2012,7 +2031,7 @@ function intoView(node) {
 
 /* Two things scroll: the page, and the sheet in the drawer. In a small window the title goes along, and what scrolls is the drawer. */
 const rolls = () => getComputedStyle(sheet).overflowY === "auto" ? sheet : drawer;
-const PAGE = { boxes: "#show, #pulse, #story, #models, #waiting, #next, #playing, #ahead, #tell, #faults, #newer, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
+const PAGE = { boxes: "#show, #pulse, #story, #models, #waiting, #next, #playing, #ahead, #tell, #plans, #faults, #newer, #games, #news", at: () => scrollY, top: () => 0, high: () => innerHeight, end: () => document.documentElement.scrollHeight, by: (y) => scrollBy({ top: y, behavior: "instant" }), foot: document.body };
 const SHEET = { boxes: "#sheet > section", at: () => rolls().scrollTop, top: () => rolls().getBoundingClientRect().top, high: () => rolls().clientHeight, end: () => rolls().scrollHeight, by: (y) => rolls().scrollBy({ top: y, behavior: "instant" }), foot: sheet };
 const sight = () => drawer.open ? SHEET : PAGE;
 /* The section being read, and where its top is: the one under the pointer, else the one an open panel came from,
@@ -2469,6 +2488,13 @@ function whatTheySaw(w) {
   b.setAttribute("aria-label", "See large what you pointed at");
   return sawThen[w.id] = b;
 }
+/* How the studio works with them: a line for each setting, with how it stands in a few words, that unfolds to what it means and its button. What needs their eyes
+   says so on the line itself: shut, it would be hidden. */
+function setting(key, title, [stands, bad], ...body) {
+  const fold = unfolds(key, [el("h3", "", title), el("span", bad ? "bad" : "", bad ? icon("i-warn", 14) : null, stands)], body);
+  fold.className = "setting";
+  return fold;
+}
 /* Nothing is there yet, and nothing was sent: then the page is for the first idea alone. */
 const isEmpty = () => !studio.games.length && !(studio.wishes || []).length;
 section("tell", () => ({ to: aim(), games: studio.games.filter((g) => !g.problem).map((g) => [g.slug, g.title]), soon: comesToIt(), wishes: (studio.wishes || []).filter((w) => !isGame(w)).map((w) => ({ ...w, of: (gameOf(w.project) || { title: "" }).title, asks: (studio.questions || []).some((q) => q.state === "open" && q.about.includes(w.project + " " + w.id)) })) }), (d) => {
@@ -2506,12 +2532,13 @@ const sleepSet = (key, how, label) => writer("btn small", key, label, () => send
 function awakeSwitch({ how, state }) {
   const off = how === "off", always = how === "on-battery", asks = always || state === "battery", of = how + asks;
   if (letSleep.of !== of) letSleep = { of, acts: [sleepSet("awake/set", off ? "on" : "off", off ? "Keep it awake" : "Let it fall asleep"), off || !asks ? null : sleepSet("awake/battery", always ? "on" : "on-battery", always ? "Not on battery" : "Also on battery")] };
-  return [el("h3", "", "Keep this computer awake"),
+  const falls = state === "battery" ? "Off while on battery" : state === "cannot" ? "It may fall asleep" : state === "off" ? "Off, so it may fall asleep" : "";  // state: only while the studio works by itself
+  return setting("awake/line", "Keep this computer awake", [falls || (off ? "Off" : always ? "On, also on battery" : "On"), !!falls],
     el("p", "", off ? "This computer may fall asleep while the studio works, and the studio stands still until you wake it."
       : state === "cannot" ? "The studio wants to keep this computer awake while it works, but cannot do it here. Look into the settings of this computer for when it goes to sleep."
       : "While the studio works by itself, " + (state === "holds" ? "this computer does not fall asleep" : "it asks this computer not to fall asleep") + (always ? ", also on battery." : state === "battery" ? ". Now it runs on battery, so it may." : ", unless it runs on battery.")),
     off || state === "cannot" ? null : unfolds("awake/means", "When it falls asleep all the same", el("p", "soft small", "The screen may go dark. Closing the lid or choosing \u201cSleep\u201d still sends it to sleep. When the studio only waits for you, it may fall asleep after an hour, and when it waits for a limit of your plan, after six hours.")),
-    el("div", "acts", letSleep.acts)];
+    el("div", "acts", letSleep.acts));
 }
 /* And whether this browser calls the person when something can be played, everything waits for them, or the studio stands. What is worth a call the server says
    (tools/calls.py): once for each thing, and at most one in an hour. That they want none, or none at night, the server knows too, for the phone. A page that was just opened only notes the last one: whoever opens it sees what is there. */
@@ -2579,7 +2606,8 @@ let letQuiet = null;
 function callSwitch({ wants, may, phone, quiet, heard }) {
   const on = wants && heard && may === "granted", refused = wants && may === "denied", always = "It comes at most once in an hour, or once more when the studio stands, and only while this page is open in a tab.";
   if (!letQuiet || letQuiet.now !== quiet) letQuiet = Object.assign(writer("btn small", "calls/quiet", quiet ? "At any hour again" : "Not between 10 pm and 8 am", () => setCalls(quiet ? "quiet-off" : "quiet-on")), { now: quiet });
-  return [el("h3", "", "Tell me when there is something to play or to answer"),
+  return setting("calls/line", "Tell me when there is something to play or to answer", refused ? ["The browser refuses it", true] : phone ? [on ? "On, but not on your phone" : "Not on your phone", true]
+    : [on ? quiet ? "On, not at night" : "On" : may === "never" ? "Not in this browser" : "Off"],
     el("p", "", may === "never" ? "This browser cannot show messages of this page."
       : on ? "This browser shows you a message when there is something new to play, when everything waits for your answer, or when the studio stands still. " + always
       : refused ? "This browser was told not to show messages of this page. Press the sign to the left of the address of this page and allow \u201cnotifications\u201d there, or look for that word in the settings of the browser. Then load the page again."
@@ -2587,21 +2615,21 @@ function callSwitch({ wants, may, phone, quiet, heard }) {
     quiet && (on || may === "never") ? el("p", "", "Between 10 pm and 8 am it stays silent, on your phone too. What comes up in the night it tells you at eight.") : null,
     may === "never" ? null : el("div", "acts", button("btn small", "calls/set", () => on || refused ? wantCalls(false) : askForCalls(), on ? "Do not tell me" : refused ? "Leave it off" : "Tell me"), on ? letQuiet : null),
     phone ? [el("p", "soft small", "The studio sends such a message to your phone too, but the last one was not sent." + (has(PHONE_NEEDS, phone) ? " Claude Code says: \u201c" + phone + "\u201d. " + PHONE_NEEDS[phone] : "")),
-      el("div", "acts", button("link small", "calls/phone", () => { keepNote(PHONE, "yes"); redraw("plans"); focusOn(byKey("calls/set")); }, "Do not say this again"))] : null];
+      el("div", "acts", button("link small", "calls/phone", () => { keepNote(PHONE, "yes"); redraw("plans"); focusOn(byKey("calls/set")); }, "Do not say this again"))] : null);
 }
 section("plans", () => studio.plans && !isEmpty() ? { ...studio.plans, awake: studio.awake && { how: studio.awake.how, state: studio.awake.state }, calls: studio.call && { wants: wantsCalls, may: mayCall(), phone: drafts[PHONE] ? "" : studio.call.phone, quiet: !!studio.call.quiet, heard: studio.call.on !== false } } : null, ({ at_once, wishes, awake, calls }) => {
   onPlanCard();
   if (wishes !== undefined && (!letWish || letWish.now !== wishes)) letWish = setter("wishes/set", wishes ? "Ask me again first" : "Build my wishes at once", wishes, "wishes-ask-first", "wishes-at-once");
   if (!letBegin || letBegin.now !== at_once) letBegin = setter("plans/set", at_once ? "Wait for my yes again" : "Begin without my yes", at_once, "plans-ask-first", "plans-at-once");
-  return [heading("plans", "Your yes to a plan"),
+  return [heading("plans", "How the studio works with you"), setting("plans/line", "Your yes to a plan", [at_once ? "It begins at once" : "It waits for my yes"],
     el("p", "", at_once ? "When the studio works by itself, it begins with the plan of a game at once, and does not wait for your yes." : "Before the studio builds a game it shows you its plan: how the game works, and what is built first. It builds nothing of it before your yes."),
     unfolds("plans/means", at_once ? "What still waits for your yes" : "What it means to begin without it", el("p", "soft small", at_once ? STILL_ASKED + " If it waits again, nothing new of a plan begins before your yes to it. What is begun goes on." : "It can also begin at once, in every game, whenever it works by itself. " + STILL_ASKED + " You can take this back here at any time.")),
-    el("div", "acts", letBegin),
-    wishes === undefined ? null : [el("h3", "", "Your yes to your own wishes"),
+    el("div", "acts", letBegin)),
+    wishes === undefined ? null : setting("wishes/line", "Your yes to your own wishes", [wishes ? "It begins at once" : "It asks me once more"],
       el("p", "", wishes ? "When the studio works by itself, it builds what you wish in your own words, or choose by a click, at once. The page shows what it is, and you can stop it there."
         : "When you wish something, the studio writes down what it makes of it and asks you once more before it builds it."),
       unfolds("wishes/means", wishes ? "What is still asked first" : "What it means to build them at once", el("p", "soft small", (wishes ? "" : "It can also build it at once, in every game, whenever it works by itself. The page shows what it is, and you can stop it there. You can take this back here at any time. ") + OWN_WORDS)),
-      el("div", "acts", letWish)],
+      el("div", "acts", letWish)),
     awake ? awakeSwitch(awake) : null, calls ? callSwitch(calls) : null, plansSaid];
 });
 
