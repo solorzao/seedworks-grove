@@ -2927,9 +2927,10 @@ def verify(place, tid, star=None):
         godot, by = _godot_is_here(otherwise), checked_with(copy)  # what changes from here on is not what the yes went by
         beside = _beside_its_star(place, copy, tip, star, godot, otherwise)
         print("Checking %s as it is saved (%s), %s." % (tid, tip[:7], _where(godot)), flush=True)
-        checks = check(place, copy, tip, godot, otherwise, gone=lambda: _sent_back(place, tid) != back, red=": not all checks pass on what is saved (%s). When the fault is in a test or in "
+        checks = check(place, copy, tip, godot, otherwise, ": not all checks pass on what is saved (%s). When the fault is in a test or in "
                        "the hash of a recorded game, qa mends it, saves, and says yes to that. Else the ticket goes back to the builder, with "
-                       "these lines:  python tools/ticket.py move --project-dir %s %s building" % (tip[:7], place.shown, tid))
+                       "these lines:  python tools/ticket.py move --project-dir %s %s building" % (tip[:7], place.shown, tid), None,
+                       lambda: _sent_back(place, tid) != back)
         with _saving(place, tid):
             copy, now, own = _to_say_yes_to(place, tid, otherwise)
             if _sent_back(place, tid) != back:  # and handed over again since: that takes a yes back, also this one
