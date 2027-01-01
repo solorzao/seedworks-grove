@@ -2195,8 +2195,8 @@ def merged_or_stop(place, ours, theirs, otherwise, at=None):
 
 def bring_in(place, copy, main, tip, otherwise="", after="qa looks again.", name=""):
     """Merge the commit `main` into the ticket's branch, whose newest commit is `tip`, and into the copy. name: what it is called when it is not
-    the main branch. Returns the newest commit of the branch. When both sides changed the same lines it raises Stop, and nothing has changed. otherwise, after: what it
-    says then of what has not happened, and of what comes next."""
+    the main branch. Returns the newest commit of the branch. When both sides changed the same lines it raises Stop, and nothing has changed.
+    otherwise, after: what it says then of what has not happened, and of what comes next."""
     if holds(place.top, tip, main):
         return tip
     otherwise = otherwise or copy.ticket + " has not landed, and nothing was changed"
@@ -2290,7 +2290,8 @@ def told_red(place, copy, tip, main):
     waits = [commit_of(place.top, "refs/heads/" + copy_for(place, one).branch) for one in waits_for(place, tid)]
     others = [main, *filter(None, waits[:1])]
     file, entry = place.prefix + LISTS[1], re.compile(r'(?m)^[ \t]*T(?:est)?\([ \t]*"((?:[^"\\\n]|\\.)*)"')
-    before, now = [{re.sub(r"\\(.)", r"\1", name) for one in commits for name in entry.findall(text_in(place.top, one, file) or "")} for commits in (others, [tip])]
+    before, now = [{re.sub(r"\\(.)", r"\1", name) for one in commits for name in entry.findall(text_in(place.top, one, file) or "")}
+                   for commits in (others, [tip])]
     new = sorted(now - before)
     rest = sorted({str(path) for commit in own_commits(place, tip, main) if commit.id in saved and ticket_for(commit, saved) == tid
                    for path in data_of(saved[commit.id]).get("files") or () if re.match(r"(?:Assets/Tests|SimTests|tests)/(?!Tests\.cs$)", str(path))

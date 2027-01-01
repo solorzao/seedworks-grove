@@ -875,6 +875,22 @@ class LineTests(Repos):
         self.lands("T-0002")
         self.assertFalse((self.game / "Assets/Sim/T0001.cs").exists())
 
+    def test_the_line_goes_on_on_another_computer(self):
+        """There the log says which ticket it was begun on, and that one has a branch and no copy."""
+        self.line()
+        self.code_of("T-0002", "Wider wide paddle")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "Where things stand")
+        there = self.tmp / "next"
+        self.git("clone", "-q", self.root, there)
+        self.git("fetch", "-q", "origin", "refs/heads/ticket/*:refs/heads/ticket/*", at=there)
+        os.environ["STUDIO_ROOT"] = str(there)
+        self.root, self.game, self.events = there, there / "games" / "pong", there / "log" / "events.jsonl"
+        self.yes("create", "T-0003")
+        said = self.yes("update", "T-0003")
+        self.assertRegex(said, r"T-0002 \(\w+\), which has not landed, is in the copy of T-0003 now")
+        self.assertIn("\n  loud horn: ", said)
+
     def test_what_both_have_changed_waits_until_the_one_before_has_landed(self):
         self.line()
         self.change(self.copy_of("T-0003"), "docs/spec.md", "# Spec", "# Spec three")
