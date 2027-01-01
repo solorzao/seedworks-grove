@@ -1,0 +1,243 @@
+"""The first piece of a game is small, and every piece after it too: what one ticket may promise (C1, P4), how that is counted, which ways round it there
+are, and who tells the person when one cannot be cut."""
+import contextlib
+import io
+import json
+import os
+import unittest
+from unittest import mock
+
+from studio_case import REPO, Base
+
+import factory_common as fc
+import records
+import request
+import ticket as ticket_tool
+import wish
+
+MOST, WORDS = ticket_tool.MOST_PROMISES, ticket_tool.MOST_WORDS
+WHY = "The walk, the lamps and the fog are one rule, and each half alone stops the evening."
+
+
+def promises(n, words=5):
+    """n promises of so many words each."""
+    return ["- [ ] " + " ".join(["The", "lamp", *["burns"] * (words - 2)]) for _ in range(n)]
+
+
+class ToolCase(Base):
+    def run_tool(self, *argv, **env):
+        """(exit code, stdout, stderr) of the command line, for whom these variables name."""
+        argv = [str(a) for a in argv]
+        argv[1:1] = ["--project-dir", str(self.game)]
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+            try:
+                code = ticket_tool.main(argv)
+            except SystemExit as stop:
+                code = 0 if stop.code in (0, None) else 1
+                err.write("" if isinstance(stop.code, int) else str(stop.code))
+        return code, out.getvalue(), err.getvalue()
+
+    def piece(self, lines, **more):
+        return ticket_tool.new_ticket(self.game, "A piece", acceptance=lines, out_of_scope=["- Sound."], **more)
+
+    def path(self, tid="T-0001"):
+        return self.game / "tickets" / (tid + ".md")
+
+    def meta(self, tid="T-0001"):
+        return records.split_front_matter(records.read_text(self.path(tid)))[0]
+
+    def write(self, lines, tid="T-0001", under="## Acceptance criteria"):
+        """These lines behind what stands under a heading."""
+        self.path(tid).write_text(ticket_tool.fill_section(records.read_text(self.path(tid)), under[3:], lines), encoding="utf-8", newline="\n")
+
+
+class SizeTests(unittest.TestCase):
+    """What counts, and what does not."""
+
+    def size(self, wanted, rest="", before=""):
+        return ticket_tool.size_of("\n# T-0001: A long title that counts for nothing\n%s\n## Acceptance criteria\n<!-- One per line. -->\n%s\n\n## Out of scope\n"
+                                   "- Everything else that one could think of\n\n## Evidence\n- a\n- b\n%s" % (before, wanted, rest))
+
+    def test_each_line_with_a_mark_is_a_promise_at_whatever_depth(self):
+        for wanted, size in (("- [ ] The fox walks.", (1, 3)), ("- [ ] The fox walks.\n- [x] It jumps.", (2, 5)), ("* The fox walks.\n1. It jumps.\n2) It digs.", (3, 7)),
+                             ("- [ ] The fox\n  walks far\n  - at night\n  - at noon", (3, 8)), ("", (0, 0)), ("-\n- [ ]\n***", (0, 0))):
+            with self.subTest(wanted):
+                self.assertEqual(self.size(wanted), size)
+
+    def test_a_paragraph_without_a_mark_is_one_too(self):
+        self.assertEqual(self.size("The fox walks.\nAnd it jumps.\n\nIt digs."), (2, 8))
+        self.assertEqual(self.size("All of these hold:\n\n- it walks\n- it jumps"), (2, 8), "what only leads to a list promises nothing")
+        self.assertEqual(self.size("All of these hold:\n\nit walks"), (2, 6))
+
+    def test_words_count_wherever_they_stand(self):
+        """Else what is too much for the list would only move under another heading, or in front of the first."""
+        self.assertEqual(self.size("- [ ] It walks.", "\n## Notes\n- Built after that one\n- `Assets/Sim/Fox.cs`\n"), (1, 7))
+        self.assertEqual(self.size("- [ ] It walks.", before="\nAlso it jumps and digs.\n"), (1, 7))
+        self.assertEqual(self.size("- [ ] It walks.\n\n### And more\nIt jumps."), (2, 6))
+
+    def test_a_writing_without_spaces_has_words_as_well(self):
+        self.assertEqual(self.size("- [ ] キツネは夜の村を歩いてランプに火をともす。")[0], 1)
+        self.assertGreater(self.size("- [ ] キツネは夜の村を歩いてランプに火をともす。")[1], 6)
+
+    def test_the_pieces_of_a_game_that_came_soon_fit_and_the_ones_that_took_hours_do_not(self):
+        fits = lambda n, words: ticket_tool._fits((n, words))  # noqa: E731
+        self.assertTrue(fits(MOST, WORDS) and fits(9, 325) and fits(4, 107))
+        self.assertFalse(fits(MOST + 1, 100) or fits(3, WORDS + 1) or fits(23, 735) or fits(21, 702) or fits(15, 681))
+
+
+class LimitTests(ToolCase):
+    """C1: `ready` takes no piece that promises too much, and says what to do."""
+
+    def test_a_piece_that_is_small_enough_goes_on_and_the_log_says_its_size(self):
+        self.piece(promises(MOST, 40))
+        self.assertEqual(self.run_tool("move", "T-0001", "ready"), (0, "T-0001: backlog -> ready\n", ""))
+        self.assertEqual(self.log()[-1]["data"], {"title": "A piece", "from": "backlog", "to": "ready", "promises": MOST, "words": 400})
+
+    def test_one_that_is_too_large_is_refused_in_plain_words(self):
+        for tid, lines, size in (("T-0001", promises(MOST + 13), (23, 115)), ("T-0002", promises(3, 150), (3, 450))):
+            with self.subTest(size):
+                self.piece(lines)
+                before = self.path(tid).read_bytes()
+                code, out, err = self.run_tool("move", tid, "ready")
+                self.assertEqual((code, out, self.path(tid).read_bytes()), (1, "", before))
+                self.assertTrue(err.startswith("BLOCKED [C1] C1 ticket contract (P4): %s is too large for one piece: it promises %d things in %d words, and there is room for "
+                                               "%d in %d. That is work for at least %d pieces" % (tid, *size, MOST, WORDS, 3 if size[0] == 23 else 2)), err)
+                for said in ("yours to decide", "leaves the game whole", "python tools/ticket.py new --project-dir %s --title" % fc.typed(self.game),
+                             "python tools/ticket.py move --project-dir %s %s ready --whole" % (fc.typed(self.game), tid), "## Notes"):
+                    self.assertIn(said, err)
+                e = self.log()[-1]
+                self.assertEqual((e["type"], e["control"], e["ticket"], e["data"]), ("control.blocked", "C1", tid, {"promises": size[0], "words": size[1], "to": "ready"}))
+                self.assertNotIn("\n", e["summary"])
+
+    def test_no_stage_is_a_way_round_it(self):
+        self.piece(promises(MOST + 1))
+        for before in ("backlog", "blocked"):
+            self.assertEqual(self.run_tool("move", "T-0001", before)[0], 0)
+            for stage in ("ready", "building", "review", "qa", "done"):
+                with self.subTest(before=before, stage=stage):
+                    code, _, err = self.run_tool("move", "T-0001", stage)
+                    self.assertEqual((code, self.meta()["stage"]), (1, before), err)
+                    self.assertIn("too large for one piece", err)
+
+    def test_what_goes_on_later_is_counted_once_more(self):
+        """The person's words after playing the sketch went into the ticket that was in `ready` already: so the first pieces got their 23 promises."""
+        self.piece(promises(8))
+        self.run_tool("move", "T-0001", "ready")
+        self.assertEqual(self.run_tool("move", "T-0001", "ready"), (0, "T-0001: is in stage ready already\n", ""))
+        self.write(promises(7))
+        for stage in ("building", "ready"):
+            code, _, err = self.run_tool("move", "T-0001", stage)
+            self.assertEqual((code, self.meta()["stage"]), (1, "ready"))
+            self.assertIn("T-0001 is too large for one piece, for it has grown since it went to ready: it promises 15 things", err)
+        self.assertIn("(15 promises in 75 words: too much for one piece)", self.run_tool("list")[1])
+
+    def test_a_stage_that_was_only_written_by_hand_has_never_been_counted(self):
+        self.piece(promises(MOST + 1))
+        self.path().write_text(records.set_front_matter(records.read_text(self.path()), "stage", "ready"), encoding="utf-8", newline="\n")
+        self.assertEqual(self.run_tool("move", "T-0001", "building")[0], 1)
+
+
+class UnderWayTests(ToolCase):
+    """Nobody is stuck after the studio was brought up to date."""
+
+    def before(self, *stages):
+        """A large ticket that an older studio has moved, which wrote no numbers."""
+        tid, was = self.piece(promises(23, 30)), "backlog"
+        for stage in stages:
+            fc.emit("ticket.moved", "%s: %s -> %s" % (tid, was, stage), project="demo", ticket=tid, data={"title": "A piece", "from": was, "to": stage})
+            self.path(tid).write_text(records.set_front_matter(records.read_text(self.path(tid)), "stage", stage), encoding="utf-8", newline="\n")
+            was = stage
+        return tid
+
+    def test_what_was_ready_already_goes_on(self):
+        for stages in (["ready"], ["ready", "building"], ["ready", "building", "review", "qa"], ["ready", "blocked"], ["ready", "building", "blocked"]):
+            with self.subTest(stages):
+                tid = self.before(*stages)
+                if stages[-1] == "blocked":  # one that never had a copy goes back to ready
+                    self.assertEqual(self.run_tool("move", tid, "ready")[0], 0)
+                self.assertEqual(self.run_tool("move", tid, "ready" if stages[-1] in ("review", "qa") else "building")[0], 0)
+                self.assertEqual(self.run_tool("move", tid, "building")[0], 0)
+
+    def test_what_waited_in_the_backlog_is_counted(self):
+        for stages in ([], ["blocked"]):
+            with self.subTest(stages):
+                self.assertEqual(self.run_tool("move", self.before(*stages), "ready")[0], 1)
+
+    def test_one_that_the_log_does_not_know_is_left_alone(self):
+        tid = self.before("ready")
+        self.events.unlink()
+        self.assertEqual(self.run_tool("move", tid, "building")[0], 0)
+
+    def test_work_that_was_begun_may_grow(self):
+        """What a builder, QA or the person have found out meanwhile belongs into the ticket that is being built."""
+        tid = self.piece(promises(9))
+        for stage in ("ready", "building"):
+            self.assertEqual(self.run_tool("move", tid, stage)[0], 0)
+        self.write(promises(9))
+        for stage in ("blocked", "building", "ready", "building"):
+            self.assertEqual(self.run_tool("move", tid, stage)[0], 0, stage)
+
+
+class WholeTests(ToolCase):
+    """What cannot be cut goes on with a reason that the person reads."""
+
+    def test_the_reason_stands_in_the_ticket_and_in_the_log(self):
+        self.piece(promises(MOST + 1))
+        self.assertEqual(self.run_tool("move", "T-0001", "ready", "--whole", WHY + "\n"), (0, "T-0001: backlog -> ready\n", ""))
+        self.assertEqual((self.meta()["whole"], self.meta()["stage"]), (WHY, "ready"))
+        self.assertEqual(self.log()[-1]["data"]["whole"], WHY)
+        self.assertEqual(self.run_tool("move", "T-0001", "building")[0], 0)
+        self.assertNotIn("whole", self.log()[-1]["data"])
+
+    def test_one_in_ready_that_has_grown_gets_it_too(self):
+        self.piece(promises(MOST))
+        self.run_tool("move", "T-0001", "ready")
+        self.write(promises(1))
+        self.assertEqual(self.run_tool("move", "T-0001", "ready", "--whole", WHY), (0, "T-0001: ready -> ready\n", ""))
+        self.assertEqual(self.run_tool("move", "T-0001", "building")[0], 0)
+
+    def test_it_is_a_sentence_and_goes_with_ready_alone(self):
+        self.piece(promises(MOST + 1))
+        for stage, why in (("ready", "It is whole."), ("ready", ""), ("ready", "- - - - - - -"), ("ready", "because " * 41), ("building", WHY), ("blocked", WHY)):
+            with self.subTest(stage=stage, why=why[:20]):
+                code, out, err = self.run_tool("move", "T-0001", stage, "--whole", why)
+                self.assertEqual((code, out, self.meta().get("whole")), (1, "", None))
+                self.assertIn("T-0001 was not moved: --whole ", err)
+
+    def test_nobody_reads_a_reason_for_what_is_small(self):
+        self.piece(promises(MOST + 1))
+        self.run_tool("move", "T-0001", "ready", "--whole", WHY)
+        text = records.read_text(self.path())
+        self.path().write_text(text.replace(promises(1)[0] + "\n", "", 1), encoding="utf-8", newline="\n")
+        self.assertEqual(self.run_tool("move", "T-0001", "ready")[0], 0)
+        self.assertNotIn("whole", self.meta())
+        self.piece(promises(2))
+        code, out, _ = self.run_tool("move", "T-0002", "ready", "--whole", WHY)
+        self.assertEqual((code, "whole" in self.meta("T-0002")), (0, False))
+        self.assertIn("NOTE It is small enough", out)
+
+
+class WrittenByToolsTests(ToolCase):
+    """A limit that a tool's own ticket breaks would stop a studio that works by itself."""
+
+    def test_kinds_that_nobody_builds_from_a_list_have_no_limit(self):
+        for kind in ticket_tool.NOT_BUILT:
+            with self.subTest(kind):
+                tid = self.piece(promises(30), kind=kind, **({"experiment_ref": "E-0001"} if kind == "tuning" else {}))
+                self.assertEqual(self.run_tool("move", tid, "ready")[0], 0)
+
+    def test_what_the_person_wrote_beside_a_picture_counts_for_nothing(self):
+        text = "\n".join("%d. This lamp is too small, and I want to see it from the door" % n for n in range(1, 31))
+        wid = wish.make("demo", text)
+        seen = self.root / ".studio" / "pointed" / (wid + ".png")
+        with mock.patch.object(wish, "seen_by_them", lambda game, one: seen):
+            tid = self.piece(["- [ ] The lamps are as the person says in %s" % wid, *promises(MOST - 1)])
+            self.assertIn("  > 30. This lamp", records.read_text(self.path(tid)))
+            self.assertEqual(self.run_tool("move", tid, "ready")[0], 0)
+            self.assertEqual(self.log()[-1]["data"]["promises"], MOST)
+            self.write(["  > A quotation that the person has never written"], tid)
+            self.assertEqual(self.run_tool("move", tid, "ready")[0], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
