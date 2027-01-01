@@ -270,7 +270,7 @@ class HookTests(Base):
             now = fc._now()
             running.note(state=running.FAILED, at=now, failing=now)
             with mock.patch.object(keep_going, "time", mock.Mock(sleep=sleeps)), keep_going.awake(running):
-                self.assertIsNone(keep_going.wait(running, "run-1", now, now))
+                self.assertIsNone(keep_going.wait(running, "run-1", now, 3600))
         self.assertEqual((seen, system.on), ([True], False))
 
     def test_it_waits_all_the_same_when_that_goes_wrong(self):

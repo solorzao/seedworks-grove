@@ -2997,6 +2997,8 @@ namespace Game.Tests
         self.change("Assets/Game/BugReporter.cs", " && Runtime.Frame.Now?.Comes != true", "")
         (self.game / "Assets/Game/PongView.cs").write_text("namespace Game.Runtime { public sealed partial class PongView : Godot.Node2D { public SimRunner Runner; "
                                                            "private static readonly float[] Pick = Waves.Chime(880f); } }\n", encoding="utf-8")
+        (self.game / "Assets/Game/Pulse.cs").write_text("namespace Game.Runtime { public sealed partial class Pulse : Godot.Node { public SimRunner Runner; public static long RulesTook, RulesSteps; "  # its board is drawn
+                                                        "public static string Lately() { return \"\"; } } }\n", encoding="utf-8")
         waves = (self.game / "Assets/Game/Kit/Waves.cs").read_text(encoding="utf-8")
         for path in (self.game / "Assets/Game/Kit").iterdir():
             path.unlink()
