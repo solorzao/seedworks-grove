@@ -42,6 +42,7 @@ import factory_common as fc  # noqa: E402
 import records  # noqa: E402
 
 GIVES = "what every new game has"  # the choice of such a request, by which it is known
+LOOKS = "Assets/Game/Kit/Style.cs"  # a game that has it can be drawn in every style, and nothing of a scene in docs/drafts is built into it (Game.csproj)
 # file, a word in it that older ones lack, what the person reads, what has to be seen in the end
 OFFERS = (
     ("Assets/Game/Frame.cs", "", "a pause with settings", "Escape opens the pause in the game's own colours, the game stands still, and it goes on from there"),
@@ -55,6 +56,8 @@ OFFERS = (
      "the pause has the line Try other numbers, a slider begins a round with another number, and each number says in plain words what it does"),
     ("Assets/Game/Pulse.cs", "", "a small board that shows how it runs",
      "F1 shows at the left how many pictures a second the game shows and what it takes of the computer, and hides it again"),
+    (LOOKS, "", "a look that you choose, from pixel art to as real as it gets",
+     "the game looks as it did until you choose another look for it, and drawn in another one all of it changes, and every word is as easy to read"),
 )
 TEMPLATE = "templates/godot-game"
 PONG = "Assets/Sim/Pong/PongGame.cs"
@@ -345,7 +348,9 @@ def ask(game, again=False):
         return None
     title = (records.read_json(Path(game) / "game.json")[0] or {}).get("title") or Path(game).name
     what = _listed([offer[2] for offer in offers])
-    rid = request.new_request(game, "%s began before every game had these things: %s. Shall it get them? The rules and the look stay as they are." % (title, what))
+    looks = any(offer[0] == LOOKS for offer in offers)
+    rid = request.new_request(game, "%s began before every game had these things: %s. Shall it get them? %s" % (
+        title, what, "The rules stay as they are, and so does the look until you choose another one." if looks else "The rules and the look stay as they are."))
     if rid is None:
         return None
     path = Path(game) / "requests" / (rid + ".json")
@@ -359,7 +364,8 @@ def ask(game, again=False):
                    "reason": "Every new game begins with these. The studio puts them into yours and fits them to its colours and keys. It costs you nothing but the time "
                              "that the studio works on it, and you can play on meanwhile"},
         "needs_yes": "nothing",
-        "ruled_out": [{"technique": "another look or other rules", "reason": "what is drawn and how the game plays stays as it is"},
+        "ruled_out": [{"technique": "other rules, or another look that nobody has chosen", "reason": "how the game plays stays as it is, and what is drawn waits for your choice"}
+                      if looks else {"technique": "another look or other rules", "reason": "what is drawn and how the game plays stays as it is"},
                       {"technique": "a second pause, or a second file for the best score", "reason": "what the game has of its own becomes one with this"}],
         "done_when": [{"outcome": "; ".join(some), "check": "godot-test", "evidence": "the boot tests of every game and of this one, and a picture"}
                       for some in (seen[:half], seen[half:]) if some] + [

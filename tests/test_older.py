@@ -17,6 +17,7 @@ import older  # noqa: E402
 import request  # noqa: E402
 import request_schema  # noqa: E402
 import studio_view  # noqa: E402
+import styles  # noqa: E402
 import ticket  # noqa: E402
 
 KIT = "templates/godot-game/"
@@ -171,6 +172,25 @@ class LayTests(Older):
         self.assertIn("        private FrogView _view => Only<FrogView>(CurrentScene);\n", now)
         self.assertNotIn("LoadTheScene", now)
 
+    def test_the_project_gets_the_two_lines_without_which_a_game_wears_no_look_and_builds_a_drafted_scene_into_itself(self):
+        now = (REPO / older.TEMPLATE / "Game.csproj").read_text(encoding="utf-8")
+        new = [line for line in now.splitlines(True) if "docs/**" in line or "STYLE" in line]
+        self.assertEqual(2, len(new), "the scene in docs/ and the look that was chosen")
+        before, its = now, "    <NoWarn>CS0649</NoWarn>\n  </PropertyGroup>\n"
+        for line in new:
+            before = before.replace(line, "")
+        write(self.root / KIT, {"Game.csproj": before})
+        self.keep("Before there were looks")
+        write(self.root / KIT, {"Game.csproj": now})
+        self.keep("With looks")
+        for what, had in (("as the studio had it", before), ("with a line of its own", before.replace("  </PropertyGroup>\n", its, 1))):
+            write(self.game, {"Game.csproj": had})
+            told = older.lay(self.game)
+            self.assertNotIn("Game.csproj", told["marks"] + told["own"], what)
+            self.assertEqual([], [line for line in new if line not in self.read("Game.csproj")], what)
+            self.assertTrue(styles._leaves_it_out(self.game), what)
+        self.assertIn(its, self.read("Game.csproj"))
+
     def test_what_the_game_has_thrown_away_stays_away(self):
         write(self.game, {"Assets/Game/Best.cs": "// the best\n"})
         self.keep("It had this once")
@@ -221,6 +241,17 @@ class AskTests(Older):
         self.assertNotRegex(json.dumps([req[key] for key in ("ask", "goal", "answers", "choice", "ruled_out", "done_when")]), r"\w/\w|\.(?:cs|json|txt|py)\b|hash")
         self.assertIn("costs you nothing", req["choice"]["reason"])
         self.assertIn("a long game that goes on where you closed it", req["ask"])
+
+    def test_a_game_that_has_all_but_the_looks_is_offered_these_and_reads_that_its_own_look_stays_until_another_one_is_chosen(self):
+        write(self.root / KIT, {older.LOOKS: "// every look\n"})
+        write(self.game, {name: NEW[name] for name in ("Assets/Game/Frame.cs", "Assets/Game/InputSource.cs", "Assets/Game/Kit/Tune.cs", "Assets/Game/Best.cs")})
+        rid = self.ask()
+        req = request_schema.load_all(self.game)[0][rid]
+        self.assertEqual("The Frog began before every game had these things: a look that you choose, from pixel art to as real as it gets. "
+                         "Shall it get them? The rules stay as they are, and so does the look until you choose another one.", req["ask"])
+        self.assertEqual([older.LOOKS], req["gives"])
+        self.assertIn("waits for your choice", req["ruled_out"][0]["reason"])
+        self.assertEqual([], request.approval_problems(self.game, rid, req)[0])
 
     def test_a_yes_makes_one_ticket(self):
         rid = self.ask()
