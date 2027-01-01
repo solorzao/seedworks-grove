@@ -113,7 +113,7 @@ tools/
   experiment_schema.py       the shape of an experiment record, and what check C27 reports
   game_map.py                shows and marks the game map (C28)
   map_schema.py              the shape of both maps, and what check C28 reports
-  question.py                asks the person on the dashboard, and puts the answers into their own pages (C19)
+  question.py                asks the person on the dashboard, and puts the answers into their own pages; the first form holds the decision about the first stage (C19)
   drafts.py                  the three pictures of how a game may look: what may stand in one, which one was chosen, and all beside each other (C3, C7)
   godot_drafts.gd            draws them for it, as Godot does
   wish.py                    what the person tells the studio unasked: a wish, a new game, how it was to play (C19)
@@ -275,7 +275,7 @@ One JSON object per line:
 | `experiment.abandoned` | `tools/experiment.py` | given up | `experiment`, `reason`, `was`, sometimes `decision`, `ticket`, in a run `answer` |
 | `experiment.ticket_failed` | `tools/experiment.py` | the ticket could not be kept and was taken back | `experiment`, `error`, `removed`, `not_undone` |
 | `gate.requested` | `.claude/skills/gate/SKILL.md` | a brief waits for the person | `gate` |
-| `gate.decided` | `.claude/skills/gate/SKILL.md`, `dashboard/server.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note` |
+| `gate.decided` | `.claude/skills/gate/SKILL.md`, `dashboard/server.py`, `tools/question.py` | the person's word at a gate (C19) | `gate` (`concept`, `slice`, `milestone`, `release`), `decision` (`approve`, `reject`, `kill`), sometimes `note`, and `question` when it was given in the first form |
 | `question.asked` | `tools/question.py` | `ask`: a question stands on the dashboard | `question`, `title`, `text`, `fields`, `show`, `texts` (a fingerprint of each text in `show` and of each picture), `play`, `about`, `then` |
 | `question.answered` | `tools/question.py` | the person's answer, on the dashboard (C19) | `question`, `answers` (for each field `choice` and `words`) |
 | `question.left_out` | `tools/question.py` | `write --leave-out`: words that answer nothing stay off the person's page | `question`, `fields` (their ids) |

@@ -3,7 +3,7 @@
 For `python tools/question.py ask --project-dir games/frog drafts/<name>.json`. The game is a pretended one: take over the shape, and find the words anew for each game. In `then`, `<Q-id>` is the question itself: its number is not known before it is asked.
 
 ## The first questions about a new game
-What the person wrote with their wish: "a frog that crosses a road, my kid should be able to play it". The label of a choice with `into` is a sentence that can stand on their page. The first one here stands for their own words, however long they are: it names their wish (`python tools/wish.py list --all` has its real number), the page shows the whole text below the label, and `write` puts that text under the heading. One field for each heading. The last two fields take the marks on the map, so `about` names every part that they may mark.
+What the person wrote with their wish: "a frog that crosses a road, my kid should be able to play it". The label of a choice with `into` is a sentence that can stand on their page. The first one here stands for their own words, however long they are: it names their wish (`python tools/wish.py list --all` has its real number), the page shows the whole text below the label, and `write` puts that text under the heading. One field for each heading. The field `parts` takes the marks on the map, so `about` names every part that they may mark. The last one is their decision about the first stage: the choice with `decides` writes it down, and no card comes after it.
 ```json
 {
  "title": "The Frog: what kind of game is it?",
@@ -38,13 +38,13 @@ What the person wrote with their wish: "a frog that crosses a road, my kid shoul
   {"id": "parts", "label": "Are these the right parts for the first version?", "help": "The list stands above.", "suggest": "yes", "words": "may",
    "choices": [{"id": "yes", "label": "Yes, the game needs these", "means": "They go onto your list, and you can change it at any time"},
                {"id": "change", "label": "Not quite", "means": "Say below which one the game does not need, and why"}]},
-  {"id": "enough", "label": "Are your answers above good enough to begin with?", "suggest": "yes", "words": "may",
-   "choices": [{"id": "yes", "label": "Yes, go on with them", "means": "The studio sums them up, and you decide whether the game goes on"},
-               {"id": "no", "label": "No, I want to think about it again", "means": "The studio asks again about what you name below"}]}
+  {"id": "begin", "label": "Shall the studio begin with this game?", "gate": "concept", "suggest": "yes", "words": "may",
+   "choices": [{"id": "yes", "label": "Yes, begin", "means": "The studio draws how it may look, makes a sketch that you can play, and writes the plan", "decides": "approve"},
+               {"id": "no", "label": "Not yet", "means": "The studio asks again about what you name below"}]}
  ],
  "about": ["frog concept", "frog idea", "frog core-loop", "frog win-lose-score", "frog size-and-platform", "frog kill-criteria",
            "frog controls", "frog core-loop-playable", "frog one-round", "frog on-screen-info", "frog placeholder-look-and-sound"],
- "then": "The game is games/frog. 1. `python tools/question.py write <Q-id>`, with `--leave-out <field>` for each field whose words answer nothing, such as \"I don't know\". 2. On parts=yes: `python tools/game_map.py mark --project-dir games/frog <part> needed --answer <Q-id>` for idea, core-loop, win-lose-score, size-and-platform, kill-criteria, controls, core-loop-playable, one-round, on-screen-info and placeholder-look-and-sound. On change: the same for all but those that their words take out; not-needed only with the reason that they give. 3. On enough=yes: hold each of the first five against its `enough` in catalog/game-map.json, and for each that has every piece `python tools/game_map.py done --project-dir games/frog <part> --answer <Q-id>`. What is missing, or named with enough=no: a new question with only that. 4. Close this one, and commit games/frog/docs, games/frog/game-map.json and log/events.jsonl. The gate comes by itself then."
+ "then": "The game is games/frog. 1. `python tools/question.py write <Q-id>`, with `--leave-out <field>` for each field whose words answer nothing, such as \"I don't know\". 2. On parts=yes: `python tools/game_map.py mark --project-dir games/frog <part> needed --answer <Q-id>` for idea, core-loop, win-lose-score, size-and-platform, kill-criteria, controls, core-loop-playable, one-round, on-screen-info and placeholder-look-and-sound. On change: the same for all but those that their words take out; not-needed only with the reason that they give. 3. Hold each of the first five against its `enough` in catalog/game-map.json, and for each that has every piece `python tools/game_map.py done --project-dir games/frog <part> --answer <Q-id>`, but for what they name with begin=no. 4. Close this one, and commit games/frog/docs, games/frog/game-map.json and log/events.jsonl. 5. On begin=yes the first stage has its yes already, and whats_next.py names the rest: what is missing as one small question without `gate`, and the plan, which does not wait for it. On begin=no, or words alone: a new form with only what they name or what is missing, and with the field `begin` once more."
 }
 ```
 

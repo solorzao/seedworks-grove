@@ -18,6 +18,8 @@ work is finished, a ticket to be played and a blocked one are not named again af
 game (a blocked one also when it is blocked anew), and the parts that nobody has decided about only once in a stage: else the same
 question would come back the moment it is answered. So it is with a draft of a request or an experiment, when the choice "later" was taken.
 The yes to the plan of a game is the choice "yes" of the field "plan" in the last answer about "<game> plan", and nothing else.
+The first form carries the decision about the first stage itself (tools/question.py, `gate`). After that yes `plan` comes as soon as the person's
+pages say what the game is. What else is missing in the first stage is one small question, `concept`, asked once, and the plan does not wait for it.
 When nobody has answered the first form about a new game for five minutes, the pictures and the sketch are named all the same, from the idea
 alone (sketch.waits): the bell works the list out anew every minute, so it wakes the studio then.
 The sketch (tools/sketch.py) is one item from its ticket to its last look. The plan is written as soon as the rules of the sketch stand, while it
@@ -440,9 +442,20 @@ def _of_game(view, asked, slug, title, state, folder):
         if any(r["state"] in map_schema.OPEN_STATES for r in mine):
             if free("concept"):
                 add("concept", ["concept"], "Ask you what your game is to be", "%s. Open: %s. Then %s" % (
-                    show, ", ".join(r["id"] for r in mine if r["state"] in map_schema.OPEN_STATES), _ask(slug, ["concept"])))
+                    show, ", ".join(r["id"] for r in mine if r["state"] in map_schema.OPEN_STATES), _ask(slug, ["concept"])) + (
+                        '. One field of it carries the decision about this stage, "gate": "concept", as in the first example: then no card comes after it'
+                        if gate["state"] == "none" else ""))
             return out
     elif not planned:  # it decides what of the map is begun, and how
+        by_form = _decided_in(slug)
+        silent, lacks = by_form and not _says_what(folder), [r["id"] for r in map_["rows"] if r["stage"] == map_schema.STAGES[0] and r["state"] in map_schema.OPEN_STATES]
+        if by_form and free("concept") and (silent or lacks and all(q["id"] == by_form or q["answered"] < yes["ts"] for q in answers_about("concept"))):
+            add("concept", ["concept"], "Ask you what is still missing about your game", (
+                "%s. They have said yes to the first stage, so this is one small question with only what is missing, and no field with \"gate\". %sOpen: %s. Then %s") % (
+                    show, "The plan waits for it: their pages do not say yet what the game is. " if silent else "The plan does not wait for it. ",
+                    ", ".join(lacks) or "Hook and Core loop in docs/concept.md", _ask(slug, ["concept", *lacks])))
+        if silent:
+            return out
         if free("plan") and "tech-lead" not in roles and making and tried and not written:
             add("plan", ["plan"], "Write the plan from your concept", (
                 "The tech-lead agent writes docs/spec.md and the first tickets of %(place)s, in the background%(wishes)s. The sketch is still being drawn, but its rules stand: "
@@ -554,6 +567,13 @@ def _says_what(folder):
     except (TypeError, OSError, ValueError):  # TypeError: nobody knows where the game lies
         return False
     return all(records.section_text(page, heading) for heading in sketch.WHAT)
+
+
+def _decided_in(slug):
+    """The question in whose answer the first stage got its yes, "" when that was said on its card or in the conversation."""
+    last = next((e for e in reversed(studio_view.sound_events()) if e.get("project") == slug and e.get("type") == "gate.decided" and e.get("actor") == "human"
+                 and (e.get("data") or {}).get("gate") == map_schema.STAGES[0]), {})
+    return (last.get("data") or {}).get("question") or ""
 
 
 def _times_in(slug, tid, stage):

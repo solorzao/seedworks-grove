@@ -25,8 +25,9 @@ taller and taller and wobbles more and more. When it tips over, the round is don
 ![Three pictures of the same game, each with its name: a bright kitchen in the morning, a pink cartoon kitchen where the pancakes have faces, and a dark blue kitchen at night. Below them: None of these](docs/pictures/three-looks.png)
 
 **Eleven and a half minutes after the sentence** there was a quick sketch of the game to play: one whole round, in the kitchen that had been
-chosen. The page had asked three times until then. The first time it was a form of ten questions, where one click takes everything that the
-studio suggests.
+chosen. Until then the page asks twice: for one of the pictures, and before that with a form of ten questions, where one click takes everything
+that the studio suggests. The last of them is the first of your four decisions: whether the studio begins with this game. (In that trial the
+decision still came on a card of its own.)
 
 ![Three moments of the game in the bright kitchen: 7 pancakes on the plate, 20 with the next one in the air, and 36 that lean far to one side, with red lines of warning](docs/pictures/pancake-sketch.png)
 
@@ -169,7 +170,7 @@ you want to do one step yourself, and for the cloud. You can also say it to Clau
 | Your idea | you say it in your own words. Claude suggests which parts of the map your game needs, for your yes, asks you a few questions, all in one message if you like, and puts in what you said, word for word. It lies in three files in `games/<name>/docs/`: `concept.md` says what the game is, `design.md` how it plays, `kill-criteria.md` what would make you stop. The designer asks questions and writes none of it for you |
 | The look | a few minutes later the designer has drawn three pictures of how your game may look. **You click one**, or you say what is missing and get three others. The game is built to look like it from its first piece on |
 | The sketch | at the same time a builder makes something to play: one round of your game, quickly and without tests, in the picture that you chose. **You play it and say what should be different.** It is thrown away later, and the real game is built to feel like it |
-| `/gate concept` | shows you a short brief of what the game is to be. **You say: approve, reject (not done yet) or kill (the game stops, and nothing is deleted)** |
+| `/gate concept` | shows you a short brief of what the game is to be. **You say: approve, reject (not done yet) or kill (the game stops, and nothing is deleted)** After `/run-studio` it is the last question of the first form instead: shall the studio begin with this game |
 | The plan | Claude offers it once you have approved the concept. The tech lead turns the design into numbered rules, and those into tickets: small pieces of work. **You read them and say yes, or what to change** |
 | `/build games/<name>` | takes every ticket that is ready from beginning to end, or one, with `T-0001` behind it. QA, the agent for the tests, writes tests that fail, the builder makes them pass, a reviewer reads the change while QA looks again and runs every check, and only when both say yes the game changes. You are not asked in between |
 | `/playtest games/<name>` | opens the game. **You play** and say what felt good, bad or confusing |

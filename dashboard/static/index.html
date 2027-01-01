@@ -2804,6 +2804,7 @@ function form(key, fields, waiting, slug) {
   /* Where the person has said nothing yet and something is suggested. Where older words of theirs stand, they look for themselves: the two may not go together. */
   const hinted = fields.filter((f) => isHinted(f) && !f.now), free = () => hinted.filter(untouched);
   const tellAdded = () => { const here = at && at.both() ? at : rows.find((row) => row.both()); for (const row of rows) row.adds(row === here); };
+  const yes = hinted.find((f) => f.choices.some((c) => c.decides && c.id === f.suggest)), also = el("small"), yesToo = () => yes && (untouched(yes) || said[yes.id].choice === yes.suggest);
   let counted = null;  // where it stands how many are open: true only until something changes
   const show = (words = "") => {
     if (counted) counted.replaceChildren();
@@ -2811,6 +2812,7 @@ function form(key, fields, waiting, slug) {
     for (const f of changed) f();
     tellAdded();
     take.hidden = !free().length;
+    also.textContent = (yesToo() ? "Your yes is among them: when you send it, the studio begins with this game. " : "") + "You can still change each one.";
     took.textContent = words;
     count.textContent = (words ? " " : fields.length > 2 ? node.querySelectorAll(".has").length + " of " + fields.length + " answered. " : "") + "What you choose and type is kept here until you send it.";
   };
@@ -2828,7 +2830,7 @@ function form(key, fields, waiting, slug) {
     counted.replaceChildren(...lacking(chosen + open.length + (open.length === 1 ? " still needs you." : " still need you.")));  // there, for the foot is out of sight on a phone
     goThere(open[0].place);
   }, "Take what is suggested");
-  const taking = hinted.length > 1 ? el("div", "take wide", take, el("small", "", "You can still change each one.")) : null;
+  const taking = hinted.length > 1 ? el("div", "take wide", take, also) : null;
   if (taking) taking.addEventListener("mousedown", (e) => { if (e.detail > 1) e.preventDefault(); });  // as in the foot: the button is gone by the second press
   took.setAttribute("role", "status");
   node.id = "note";
@@ -2882,7 +2884,7 @@ function questionCard({ w, shows }) {
       q.play === "game" || q.play === "sketch" ? el("div", "wide", lookOnCard(w.game, "question", q.play === "sketch")) : null,
       el("div", "wide", asked.node)),
     asked.foot(() => unchanged(find, shown, () => drawAnew(w)) && send("/api/answer", { question: w.id, answers: asked.said, seen: q.seen },
-      { title: "You answered", text: () => "It is written down. " + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];
+      { title: "You answered", text: () => "It is written down" + (q.fields.some((f) => f.choices.some((c) => c.decides && c.id === asked.said[f.id].choice)) ? ", and your game begins. " : ". ") + goesOn("Claude Code takes it up the next time you write something there."), where: onCard }))];
 }
 /* What the person answered stays as a line, until the visit after the one in which the studio has acted on it. The newest five. */
 const answered = () => (studio.questions || []).filter((q) => q.answered && (q.state === "answered" || q.closed > since)).slice(-5);
@@ -3849,6 +3851,8 @@ const TELL = {
   "question.answered": (e) => nameless(e.project, e.summary),
   "check.run": (e, f) => has(ASKS, e.control) && has(CHECK_CHIP, e.status) && asks({ ...e, id: e.control, name: e.control }) + " (" + e.control + ")" + inCopy(f) + ": " + CHECK_CHIP[e.status][2].toLowerCase() + ". " + capital(e.summary.replace(/^[^:]*: /, "")),
 };
+/* A yes that was given in an answer is in the line of that answer. */
+const once = (events) => events.filter((e) => !(e.type === "gate.decided" && e.summary.includes(" gate, in the answer to Q-") && events.some((a) => a.type === "question.answered" && a.project === e.project && a.ts > e.ts)));
 /* A builder checks its ticket's own copy of the game (tools/worktree.py). Health does not count that, so it is said here. */
 const inCopy = (f) => { const at = /[\\/]\.worktrees[\\/][^\\/]*-(T-\d+)(?:[\\/]|$)/.exec(f.game_dir || ""); return at ? " in the copy for " + at[1] : ""; };
 function partOf(e) {
@@ -3864,7 +3868,7 @@ function inWords(e) {
 let everyGame = false;
 section("activity", () => {
   const s = state(), all = everyGame || !s;
-  return studio.games.length ? { slug: selected, one: !!s, all, unsaved: studio.studio.unsaved, out: studio.studio.taken_out, events: (all ? studio.recent : s.recent).map((e) => ({ ...e, words: inWords(e) })), titles: studio.games.map((g) => [g.slug, g.title]) } : null;
+  return studio.games.length ? { slug: selected, one: !!s, all, unsaved: studio.studio.unsaved, out: studio.studio.taken_out, events: once(all ? studio.recent : s.recent).map((e) => ({ ...e, words: inWords(e) })), titles: studio.games.map((g) => [g.slug, g.title]) } : null;
 }, (d) => {
   const pick = (key, label, all) => {
     const b = button("", "activity/" + key, () => { everyGame = all; render(); }, label);

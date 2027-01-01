@@ -1,7 +1,7 @@
 """What the studio asks the person on the dashboard: ask, show, answer and close a question.
 
 Controls: C19 (human gates: only the person answers), C16 (event log: question.asked, question.answered, question.left_out,
-question.closed), C3 (the person's own pages hold their words and nobody else's).
+question.closed, and gate.decided for the first stage), C3 (the person's own pages hold their words and nobody else's).
 Principles: P6 (the person decides), P5 (everything leaves evidence), P3 (enforce, don't ask).
 
   python tools/question.py ask    [--project-dir <game>] <file.json>          (without a game: about the studio itself)
@@ -62,6 +62,14 @@ words stand there then. That line is the studio's: `now` leaves it out, and an a
 Two questions never ask for the same heading at once, but for this one: the first form and the pictures may, when nothing stood there for the
 form, and both answers stay.
 
+The first form about a game carries the decision about its first stage itself, in one field:
+{"id": "begin", "label": "Shall the studio begin with this game?", "gate": "concept", "choices": [{"id": "yes", "label": "Yes, begin",
+"decides": "approve"}, {"id": "no", "label": "Not yet"}]}. Exactly one of its choices decides, and the field has to be answered. Its `help` is always
+written here, so that the person reads which choice is their yes, whatever the label says. `answer` writes `gate.decided` and then `question.answered`; every
+other choice decides nothing, and neither do words alone. `ask` refuses such a field when the stage waits for its decision on a card or has one,
+and when neither the person's page nor a field of the question says what the game is. The other three stages have no such field: there
+is something to play before them, and a brief.
+
 The file for `answer`: {"<field id>": {"choice": "<choice id>", "words": "<their words, unedited>"}}
 
 Every refusal is a line on stderr and exit 1, and writes nothing. Python stdlib only.
@@ -78,6 +86,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drafts  # noqa: E402
 import factory_common as fc  # noqa: E402
 import records  # noqa: E402
+import studio_events  # noqa: E402
 
 QUESTION_ID = re.compile(r"Q-[0-9a-f]{6}")
 FIELD_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
@@ -85,7 +94,7 @@ KINDS = ("question.asked", "question.answered", "question.left_out", "question.c
 EMPTY = records.fingerprint("")
 OPEN, ANSWERED, CLOSED = "open", "answered", "closed"
 WORDS = ("no", "may", "must")
-FIELD = ("id", "label", "help", "must", "suggest", "choices", "words", "into", "now")
+FIELD = ("id", "label", "help", "must", "suggest", "choices", "words", "into", "now", "gate")
 TAKE_BACK = 'python tools/question.py close %s --take-back --outcome "<why it needs no answer any more>"'
 NOT_OURS = "what was sent does not fit this question. Load the page again, then answer once more"
 HALF = "a character in it is broken, often a cut-off emoji. Take it out, then send it again"
@@ -94,6 +103,8 @@ MOST_FIELDS, MOST_CHOICES, MOST_SHOWN, MOST_ABOUT = 12, 6, 40, 40  # the plan of
 SHOWN = (".md", ".txt")  # what `show` may name: texts
 INTO = re.compile(r"(docs/(?:concept|design|direction|kill-criteria)\.md)#(\S.*)")
 LOOK, NONE = "docs/direction.md#Look", "none"  # where the choice between pictures goes, and the one choice that has none
+FIRST, YES = "concept", "approve"  # the only stage that a form decides about, and the only decision
+DECIDES = 'This is the first of your four decisions about a game. With "%s" the studio begins with it, and you see the plan before the real game is built.'
 
 
 class Refused(Exception):
@@ -197,6 +208,8 @@ def problems_of(spec, game_dir=None):
                            % (name, c["id"], len(c["label"]), MOST["label"]))
             if c.get("wish", "") != "" and not (isinstance(c["wish"], str) and re.fullmatch(r"W-[0-9a-f]{6}", c["wish"])):
                 out.append("%s: 'wish' of the choice %r must be the id of a wish, such as \"W-1a2b3c\"" % (name, c["id"]))
+            if c.get("decides", "") not in (("", YES) if field.get("gate") else ("",)):
+                out.append("%s: 'decides' of the choice %r can only be %r, in a field with 'gate'" % (name, c["id"], YES))
             if not _is_text(c.get("text", ""), MOST["words"], empty=True) or c.get("text") and not c.get("wish"):
                 out.append("%s: 'text' of the choice %r is only ever taken from the wish that it names" % (name, c["id"]))
         out += ["%s: %s" % (name, said) for said in _wrong_pictures(field, choices, game_dir)]
@@ -204,10 +217,16 @@ def problems_of(spec, game_dir=None):
             out.append("%s: two of its choices have the same id" % name)
         if field.get("suggest", "") not in ("", *known):
             out.append("%s: 'suggest' names no choice of it" % name)
+        if field.get("gate", "") not in ("", FIRST):
+            out.append("%s: 'gate' can only be %r. The other stages are decided on their own card, with a brief" % (name, FIRST))
+        elif field.get("gate") and (field.get("must", True) is not True or [c.get("decides") for c in choices if isinstance(c, dict)].count(YES) != 1):
+            out.append("%s: a field with 'gate' has to be answered, and exactly one of its choices has \"decides\": %r" % (name, YES))
         if not choices and words == "no":
             out.append("%s: it has neither choices nor room for words, so nobody can answer it" % name)
     if len({str(i) for i in ids}) != len(ids):
         out.append("two fields have the same id")
+    if sum(isinstance(f, dict) and bool(f.get("gate")) for f in fields) > 1:
+        out.append("only one field can have 'gate'")
     return out
 
 
@@ -246,9 +265,11 @@ def _whole(spec):
     """A spec that has no problems, with everything that was left out put in, so that nobody who reads it has to ask what is missing."""
     fields = []
     for f in spec["fields"]:
-        choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text", "picture")}, id=c["id"], label=c["label"]) for c in f.get("choices", [])]
-        fields.append({"id": f["id"], "label": f["label"], "help": f.get("help", ""), "must": f.get("must", True), "suggest": f.get("suggest", ""),
-                       "choices": choices, "words": f.get("words", "no" if choices else "must"), "into": f.get("into", ""), "now": f.get("now", "")})
+        choices = [dict({k: c.get(k, "") for k in ("means", "wish", "text", "picture", "decides")}, id=c["id"], label=c["label"]) for c in f.get("choices", [])]
+        yes = next((c["label"] for c in choices if c["decides"]), "")
+        fields.append({"id": f["id"], "label": f["label"], "help": DECIDES % yes if yes else f.get("help", ""), "must": f.get("must", True), "suggest": f.get("suggest", ""),
+                       "choices": choices, "words": f.get("words", "no" if choices else "must"), "into": f.get("into", ""), "now": f.get("now", ""),
+                       "gate": f.get("gate", "")})
     return {"title": spec["title"].strip(), "text": spec.get("text", ""), "fields": fields, "show": list(spec.get("show", [])),
             "play": spec.get("play", ""), "about": list(spec.get("about", [])), "then": spec["then"]}
 
@@ -424,6 +445,47 @@ def _with_wishes(spec, project):
     return spec
 
 
+# ---------------------------------------------------------------- the decision about the first stage
+
+def _stage(project):
+    """How the first stage of a game stands: "none", "waiting", "approved", "rejected" or "killed"."""
+    mine = [e for e in fc.read_log(tool_calls=False)[0] if e.get("project") == project and e.get("type") in ("project.created", "gate.requested", "gate.decided")
+            and isinstance(studio_events._data(e).get("decision", ""), str)]
+    return studio_events.state(mine)["projects"].get(project, {}).get("gates", {}).get(FIRST, "none")
+
+
+def _may_decide(spec, game_dir, project):
+    """Raises Refused when there is nothing that a field with `gate` could decide about."""
+    import sketch  # it needs this file itself
+    stands, into = _stage(project), [f["into"] for f in spec["fields"]]
+    if stands != "none":
+        raise Refused("the first stage of %s %s. Take the field with 'gate' out" % (
+            project, "waits for its decision on a card of its own" if stands == "waiting" else "has its decision already: %s" % stands))
+    page, text = "docs/concept.md", _page(game_dir, "docs/concept.md")[1]
+    for heading in sketch.WHAT:
+        if "%s#%s" % (page, heading) not in into:
+            begins, ends = _under(text, heading)
+            if not _stands(text[begins:ends]):
+                raise Refused("nobody can say yes to a game that is not described: nothing stands under %r in %s, and no field has \"into\": \"%s#%s\""
+                              % (heading, page, page, heading))
+
+
+def _decision(question, answers):
+    """The words beside their yes when this answer approves the first stage, None when it decides nothing. Raises Refused when the stage
+    was decided otherwise meanwhile."""
+    field = next((f for f in question["fields"] if f["gate"]), None)
+    if field is None:
+        return None
+    one, stands = answers.get(field["id"], {}), _stage(question["project"])
+    yes = _chosen(field, one, "decides") == YES
+    if yes and stands == "killed":
+        raise Refused("you have stopped this game since you were asked, so this cannot begin it again. Ask the studio for it in your own words")
+    if not yes and stands == "approved":  # also when a program died between the two lines of an earlier yes
+        raise Refused("your yes to this game was written down already, and the studio begins with it. Answer with yes here, and tell the studio "
+                      "what should be different")
+    return one["words"].strip() if yes and stands != "approved" else None
+
+
 # ---------------------------------------------------------------- reading
 
 def read(events):
@@ -587,7 +649,9 @@ def ask(project, spec, game_dir=None):
         raise Refused("; ".join(wrong))
     if game_dir is None and spec.get("show"):
         raise Refused("'show' needs the game whose texts they are (--project-dir)")
-    if game_dir is not None and (spec.get("show") or any(f.get("into") for f in spec["fields"])):
+    if game_dir is None and any(f.get("gate") for f in spec["fields"]):
+        raise Refused("'gate' needs the game that is decided about (--project-dir)")
+    if game_dir is not None and (spec.get("show") or any(f.get("into") or f.get("gate") for f in spec["fields"])):
         game_dir = _home(project)  # the page shows the texts from there, and `write` writes there, also when a ticket's copy asks
         wrong = problems_of(spec, game_dir)
         if wrong:
@@ -598,6 +662,8 @@ def ask(project, spec, game_dir=None):
         wrong = problems_of(spec)
         if wrong:
             raise Refused("; ".join(wrong))
+        if any(f["gate"] for f in spec["fields"]):
+            _may_decide(spec, game_dir, project)
         same = next((q["id"] for q in known.values() if q["state"] == OPEN
                      and (q["project"], q["title"], q["about"]) == (project, spec["title"], spec["about"])), None)
         if same:
@@ -619,12 +685,13 @@ def ask(project, spec, game_dir=None):
 
 
 def answer(qid, answers, seen=None):
-    """Write the person's answer into the log. `seen`: the fingerprint of the question as they read it. Returns the event. Raises Refused."""
+    """Write the person's answer into the log, and before it their yes to the first stage when it holds one. `seen`: the fingerprint of the
+    question as they read it. Returns the event of the answer. Raises Refused."""
     refused = fc.not_the_person("The answer to %s" % qid)
     if refused:
         fc.emit("control.blocked", "C19 human gates (P6): " + refused, actor=fc.current_role(), control="C19", status="blocked", data={"question": qid})
         raise NotThePerson(refused)
-    with _turn():
+    with _turn(), _turn("gates"):  # a click on the card of a stage takes the second one too (dashboard/server.py)
         question = _known().get(qid) if is_question_id(qid) else None
         if question is None:
             raise Refused("this question is not there any more. Load the page again to see what the studio asks now")
@@ -643,7 +710,14 @@ def answer(qid, answers, seen=None):
             kept = ". What you wrote is kept for it" if any(one["words"].strip() for one in answers.values()) else ""
             raise Refused("what you were shown with this question has changed since you were asked, so an answer to it does not count. "
                           "The studio will ask again" + kept)
-        said = "; ".join("%s: %s" % one for one in in_words(question, answers)) or "nothing to say"
+        note, lines = _decision(question, answers), in_words(question, answers)
+        if note is not None:  # before the answer: when the program dies in between, the form is still open and can be sent once more
+            _written(fc.emit("gate.decided", short("Human approved: %s gate, in the answer to %s%s" % (FIRST, qid, " (%s)" % note if note else "")),
+                             project=question["project"], actor="human", control="C19",
+                             data={"gate": FIRST, "decision": YES, "note": note, "question": qid}))
+            label = next(f["label"] for f in question["fields"] if f["gate"])
+            lines.sort(key=lambda one: one[0] != label)  # the line is cut off behind, and this must be in it
+        said = "; ".join("%s: %s" % one for one in lines) or "nothing to say"
         return _written(fc.emit("question.answered", short("%s %s" % (question["title"], said)), project=question["project"], actor="human",
                                 control="C19", data={"question": qid, "answers": answers}))
 
@@ -814,6 +888,7 @@ def _said(question, answers):
         out.append("- %s (%s): %s" % (f["label"], f["id"], "choice=%s, %s" % (one["choice"], _chosen(f, one)) if one.get("choice") else
                                       "no choice" if f["choices"] else ""))
         out += ["    the picture that they chose: " + _chosen(f, one, "picture")] if _chosen(f, one, "picture") else []
+        out += ["    with this they have said yes to the first stage, and that is written down"] if _chosen(f, one, "decides") and question["answers"] else []
         out += _in_full("the text of this choice", _chosen(f, one, "text")) + _in_full("in their own words", one.get("words", ""))
     return out
 
