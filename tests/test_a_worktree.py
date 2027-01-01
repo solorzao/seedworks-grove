@@ -2962,6 +2962,10 @@ class WhoseWorkTests(Repos):
             self.assertEqual((its / "look.png").read_bytes(), there, at)
             self.assertEqual((its / "film.webp").read_bytes(), b"film %d" % (2000 if says else at))
             self.assertEqual(said.getvalue()[:len(says)] if says else said.getvalue(), says)
+        (its / "look.png").write_bytes(png)  # somebody looked at the recording in the game's own folder, after the picture of the copy was made
+        os.utime(its / "look.png", (5000, 5000))
+        worktree.keep_look(*place)
+        self.assertEqual(((its / "look.png").read_bytes(), (its / "film.webp").read_bytes()), (played + b"new", b"film 4000"), "a newer one of the recording gives way too")
 
     def test_the_film_comes_along_although_a_virus_scanner_looks_at_it(self):
         place, replace, refused = [SimpleNamespace(game=self.tmp / name) for name in ("its", "copy")], os.replace, []
