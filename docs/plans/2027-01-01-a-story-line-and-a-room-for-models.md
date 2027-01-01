@@ -144,13 +144,21 @@ A version lies in `.studio/models/<id>/<round><letter>/` with the same files and
 
 ### 2.5 How versions are made
 
-- `python tools/models.py begin <game> hanne --wish W-...` makes a ticket of the kind `look` with the person's words, and its copy. No tests are written first: it changes
-  how something looks, and no rule.
+- `python tools/models.py begin <game> hanne --wish W-...` makes a ticket of the kind `look` with the person's words, their pins and where the code of the model stands, and
+  its copy, and answers the wish. No tests are written first: it changes how something looks, and no rule. Nobody can save or land anything in it outside `Assets/Game` and
+  `Assets/Art`.
 - The `builder` changes the model in that copy and saves each version with `python tools/models.py keep <copy> hanne a --says "a smaller hat, pushed back"`. That makes its
-  pictures, keeps the change as a commit, and puts the copy back to where it began, so that the next version begins there too (`--from 1a` begins at an earlier one).
-- The studio asks the person with the two or three versions on one card.
-- `take-model hanne/1a` lays that version into the copy, and the ticket goes on as every other: checks, the reviewer, QA's yes, the landing. What they still want to
-  be different is the next round, in the same copy.
+  pictures, or takes those of `show` when nothing has changed since, keeps the change as a commit on the ticket's branch, which the next commit takes back, and puts the copy
+  back to where the round began, so that the next version begins there too. `--from 1a` lays an earlier one there for the next. A version with which the game does not begin is
+  not kept.
+- `python tools/models.py ask <game> hanne` shows the person the two or three versions of the newest round on one card, and "Leave it as it is". With `1a` behind it, those.
+- The click lays that version into the copy by itself (`decides`: `take-model hanne/1a`), and the ticket stands in `review`: the reviewer, QA's yes with all checks, once, and
+  the landing. An agent cannot do it, and the studio by itself only for the version that the answer names.
+- Words beside a click take nothing. They are the next round, in the same copy, from the version that was clicked: `begin <game> hanne --answer Q-...`. What they say in the
+  room while a round is open is the next round too. Once one is on its way into the game, it waits until that has landed.
+- "Leave it as it is" gives the ticket up, and its copy goes. Its versions stay: `ask <game> hanne 1a` offers one later, and the click lays it onto the game as it is by then.
+  When that does not go, the ticket stays in `building`, and the builder makes that version once more.
+- `model.begun`, `model.kept` and `model.taken` in the log are the truth about rounds and versions. `.studio/models/hanne/1a/` has the pictures and `version.json`, for the page.
 
 ## 3. What holds for both
 
