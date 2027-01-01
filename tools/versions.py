@@ -210,11 +210,24 @@ def _told(game, model, words, pins, source, round_):
     return lines + (["  What they saw, with their pins on it: %s" % fc.typed(seen[0], fc.studio_root())] if seen else [])
 
 
+def _one_of(game, model):
+    """For the ticket, when one line of the game makes several different ones: which of them it is. Nothing in the code calls it by its id."""
+    its, top = _listed(game, model), Path(game) / FOLDER
+    made = records.read_json(top / "models.json")[0]
+    all_ = [m for m in made["models"] if isinstance(m, dict) and (its.get("like") or model) in (m.get("id"), m.get("like"))] if its else []
+    if len(all_) < 2:
+        return []
+    seen = next((top / model / name for name in ("turn.webp", "poses.webp") if (top / model / name).is_file()), None)
+    return ["That line makes %d different ones, and this is number %d of them, in the order in which the game makes them%s. Only this one changes: the others stay as they are." % (
+        all_[0].get("kinds") or len(all_), all_.index(its) + 1, ", as `%s` shows it" % fc.typed(seen, fc.studio_root()) if seen else "")]
+
+
 def _new_ticket(game, model, wanted):
     name, where = name_of(game, model), _listed(game, model).get("from")
     return ticket_tool.new_ticket(game, "New versions of %s" % name, kind=ticket_tool.LOOK_KIND, acceptance=[
         *wanted, "- [ ] What goes into the game is the version that the person took, as they saw it", "",
         "The model is `%s`. %s" % (model, "Its code stands at %s." % where if where else "Nobody has noted where its code stands: look for its name in Assets/Game."),
+        *_one_of(game, model),
         "Each version begins at the game as it is, or at the one that they liked best, and is kept with `python tools/models.py keep`."],
         out_of_scope=["- All that is not how it looks or sounds: only Assets/Game and Assets/Art change, and a landing refuses the rest. No rule, no test", "- Every other model"])
 

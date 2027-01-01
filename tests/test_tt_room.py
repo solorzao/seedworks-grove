@@ -165,6 +165,19 @@ class TestANameOfTheirOwn(test_qr_rounds.Rounds):
         on_the_page(lambda: versions.name_it(self.game, "hanne", ""))
         self.assertEqual(versions.name_of(self.game, "hanne"), old)
 
+    def test_the_ticket_of_one_of_five_houses_says_which_one_and_that_the_others_stay(self):
+        folder = self.game / ".studio/models"
+        houses = [dict(test_qr_shelf.model("house" + ("-%d" % n if n > 1 else "")), like="house" if n > 1 else "", kinds=5 if n == 1 else 1) for n in range(1, 6)]
+        (folder / "models.json").write_text(json.dumps({"made": "x", "models": [test_qr_shelf.model("hanne"), *houses]}), encoding="utf-8")
+        (folder / "house-3").mkdir()
+        (folder / "house-3/turn.webp").write_bytes(b"x")
+        self.does("begin", self.game, "house-3", "--wish", self.says(about="model house-3"))
+        text = records.read_text(self.game / "tickets/T-0003.md")
+        self.assertIn("makes 5 different ones, and this is number 3 of them", text)
+        self.assertIn(".studio/models/house-3/turn.webp` shows it. Only this one changes", text)
+        self.does("begin", self.game, "hanne", "--wish", self.says())
+        self.assertNotIn("different ones", records.read_text(self.game / "tickets/T-0004.md"))
+
     def test_no_agent_gives_a_name_and_none_is_given_to_what_is_not_there(self):
         for role in ("builder", "designer"):
             with mock.patch.dict(os.environ, {"STUDIO_ROLE": role}), self.assertRaises(wt.Blocked):
@@ -258,6 +271,17 @@ class TestTheRoom(PageCase):
             self.assertIn(words, said)
             self.assertEqual(taken, ["m0", "m1", "m3", "m4"], "the one in hand is there")
 
+    def test_after_a_new_name_the_field_closes_and_who_uses_the_keys_stays_at_the_model(self):
+        code = ("globalThis.document = any; globalThis.Image = class { decode() { return Promise.reject(); } }; const plain = el; el = (...of) => { const node = Object.assign(plain(...of), { style: any, blur() {}, setAttribute() {} }); return Object.defineProperty(node, 'children', { get: () => node.kids }); }; faceOf = () => el('span'); figure = heard = () => el('div'); const all = %s, at = []; Object.assign(partsOf('demo'), { sign: 'x', models: all });"
+                "sayIn = () => {}; focusOn = (node) => { at.push(((node || {}).dataset || {}).key); return false; }; send = (route, body, how) => how.done({});"
+                "const b = benchOf('demo', all[2], ''), input = find([b], 'bench/name'), naming = () => b.kids.find((k) => k.cls === 'naming'); find([b], 'bench/rename').on.click({}); const open = naming().hidden; input.value = 'The smithy';"
+                "find([b], 'bench/name-save').on.click({}); return [open, naming().hidden, at.at(-1)];")
+        self.houses()
+        self.assertEqual(self.ask([self.studio()], code % json.dumps([dict(m, turn=test_qr_room.TURN, poses=None, sound=None, size="") for m in self.all]))[0], [False, True, "bench/rename"])
+
+    def test_a_row_of_kinds_makes_a_phone_s_page_no_wider(self):
+        self.assertRegex(self.page, r"\.kinds button \{[^}]*position: relative", "the unseen name in each stands out of the row that scrolls")
+
     def test_what_has_no_picture_is_said(self):
         self.assertIn("12 more small things", self.shelf(self.houses(more=12))[1])
         self.assertNotIn("more small", self.shelf(self.houses(more=0))[1])
@@ -281,6 +305,13 @@ class TestTheRoom(PageCase):
         before, asked, hidden, spots = self.ask([self.studio()], code)[0]
         self.assertEqual((before, asked, hidden, spots), ([1, False, True], 2, True, 1))
 
+    def test_a_pin_comes_with_the_click_so_no_finger_presses_what_moves_under_it(self):
+        code = test_qx_models.TestAPictureThatIsNotThere.FIGURE + """const none = hold.kids.find((k) => k.tag === "p"), at = (x) => ({ button: 0, pointerId: 1, clientX: x, clientY: 50, target: hold }); none.hidden = true; none.contains = () => false;
+            hold.setPointerCapture = () => {}; find([node], "again/demo/hanne/").contains = () => false; hold.kids[0].kids[0].getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }); hold.clientWidth = 100;
+            const { pointerdown, pointermove, pointerup, click } = hold.on; pointerdown(at(50)); pointerup(at(50)); const before = spots.length; click(at(50)); const after = spots.slice();
+            pointerdown(at(50)); pointermove(at(90)); pointerup(at(90)); click(at(90)); return [before, after, spots.length];"""
+        self.assertEqual(self.ask([self.studio()], code)[0], [0, [[.5, .5]], 1], "the end of a turn is no click")
+
     def test_why_there_is_nothing_to_see_is_what_the_tool_said(self):
         view = self.room([])
         view["games"][0]["models"]["why"] = "It paints everything with plain shapes."
@@ -297,6 +328,9 @@ class TestWhereTheyAreHeard(PageCase):
         code = """el = ((was) => (...of) => Object.assign(was(...of), { remove() {} }))(el); let large = null; showPlaces = (places, n) => { large = [places[n].label, places[n].means]; };
             const b = whatTheySaw({ id: "W-1a2b3c", project: "demo", text: "Pin 1: brighter" }); b.on.click({}); return [b.kids[0].src, large];"""
         self.assertEqual(self.ask([self.studio()], code), [["/api/pointed?project=demo&wish=W-1a2b3c", ["What you pointed at", "Pin 1: brighter"]]])
+
+    def test_each_pin_of_what_they_have_sent_stands_on_a_line_of_its_own(self):
+        self.assertRegex(self.page, r"#tell li p\.clamp \{[^}]*white-space: pre-line")
 
 
 class TestTheRoutes(test_qx_pins.Pictures, RouteBase):
