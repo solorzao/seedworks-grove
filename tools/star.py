@@ -22,7 +22,7 @@ SAYS, SHOWS = "The style: ", "The picture: "
 SUGGESTED = "suggested"  # a line of the STYLE.txt that a sketch has before the person has chosen
 
 
-class Refused(Exception):
+class Refused(ValueError):
     """It was not taken, and nothing was changed."""
 
 
