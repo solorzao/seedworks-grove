@@ -18,6 +18,28 @@ What was learned in Seedworks Studio and holds here too stands in a part of its 
 
 ## Entries
 
+### 2027-01-01 an agent asked the same question for more than an hour
+- Project / ticket: a frog game of a trial, T-0028
+- What happened: while QA judged the ticket, Godot itself crashed in two tests of the game, one minute apart. To find out how often that
+  happens, QA wrote a program of its own that plays the game's tests again and again, and then sat waiting for its numbers. It still sat
+  there when the trial was ended, 79 minutes after it had begun. The ticket waited, and all that stood behind it, and no number could
+  have changed anything about the ticket.
+- Why it got through: C14 counted the calls of the builder and nothing else. No agent was ever told how long it had been at work.
+- Change made: every agent of the studio has a clock (`hooks/budget_guard.py`). After 45 minutes of work it is told to come to an end,
+  after 90 only saving and handing back go through, and a fresh agent goes on. And a part of the boot test in which Godot crashed by
+  itself is played once more by the tool, which says so, in place of an agent that wonders about it.
+- Control(s) affected: C14, C8
+
+### 2027-01-01 a crash is another one on every computer
+- Project / ticket: studio, none
+- What happened: a test crashed Godot on purpose and held word for word what our tool says then. Where it was written it was green each
+  time. On GitHub's machines it was red four times in one evening: another exit code, other last words, a Godot that never ended, and one
+  that crashed without a word.
+- Why it got through: the test held two things in one, what the tool makes of a crash, and what a computer happens to do in one.
+- Change made: the real crash is judged only by what the tool decides: played once more or not, green or red, and what was kept. Each way
+  in which it can end is told to the tool by a pretended Godot, which is the same everywhere (`tests/test_godot.py`).
+- Control(s) affected: C8
+
 ### 2026-12-31 the first thing to play came after half an hour, and then it was one corner
 - Project / ticket: studio, none
 - What happened: from the idea of a game to the first bit that could be played it took 27 to 36 minutes, and the person said yes to a
