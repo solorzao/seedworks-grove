@@ -2781,7 +2781,7 @@ const TOO_MUCH = { draws: (n) => many(n) + " things in one picture", triangles: 
   gpu_ms: (n) => number(n, 1) + " ms of the graphics card for one picture", rules_ms: (n) => number(n, 1) + " ms for the rules of the game", fps: (n) => number(Math.round(n)) + " pictures a second" };
 function beyondLine(c) {
   const its = c.beyond.filter((b) => b.number !== "fps" && has(TOO_MUCH, b.number));
-  return its.length ? el("p", "", "More than is good for " + (c.kinds.find((k) => k.id === c.for) || { name: "such a computer" }).name + ": " + its.slice(0, 2).map((b) => TOO_MUCH[b.number](b.now) + " (at most " + amountFor(b) + ")").join(", and ") + ".") : null;
+  return its.length ? el("p", "", "More than is good for " + (c.kinds.find((k) => k.id === c.for) || { name: "such a computer" }).name + ": " + its.slice(0, 2).map((b) => wordsFor(TOO_MUCH, b.number, String)(b.now) + " (at most " + amountFor(b) + ")").join(", and ") + ".") : null;
 }
 /* Who does something about it, in the box at the top: whoever reads that it is slow asks that first. */
 const whatNow = (c) => c.beyond.length ? "The studio finds out why and mends it by itself, unless you have said that it may stay so."
