@@ -19,12 +19,12 @@ vec3 cloudy(vec3 p) { vec2 q = (p.xz - sun.xz / max(0.35, sun.y) * p.y - blown.x
 vec3 edge(vec3 face, vec3 to, float high) { float e = 1.0 - clamp(dot(face, to), 0.0, 1.0); return rim * e * e * e * (0.55 + 0.45 * high); }
 ";
         // A lamp reaches a little round the corner, and lays some of its own colour on what it lights: else a warm lamp on green grass is olive.
-        private const string Lamps = @"
+        private static string Lamps { get { return @"
 void light() {
   float d = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
   if (!LIGHT_IS_DIRECTIONAL) { d = 0.3 + 0.7 * d; SPECULAR_LIGHT += d * ATTENUATION * LIGHT_COLOR * 0.035; }
-  DIFFUSE_LIGHT += reach(d * ATTENUATION) * LIGHT_COLOR / PI;
-}";
+  DIFFUSE_LIGHT += " + Style.Now.Falls + @" * LIGHT_COLOR / PI;
+}"; } }
         private static readonly Shader HaloShader = new Shader { Code = @"shader_type spatial; render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabled, fog_disabled, skip_vertex_transform;
 varying vec3 c;
 void vertex() {

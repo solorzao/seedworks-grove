@@ -212,6 +212,7 @@ Assets/
                              Kit/Rails.cs draws the way of a train with its bridges and tunnels, and the train,
                              Kit/Town.cs a town, and leads the camera through its alleys,
                              Kit/Lives.cs draws the people who have a day of their own, and what their hands do,
+                             Kit/Lines.cs lays ink around the things of three dimensions, for the styles that want it,
                              Kept.cs lets a longer game go on where it was closed, Curtain.cs shows the
                              name of the game until its first picture is there.
                              Trying.cs lets the person move the game's numbers while they play: Sim/Numbers.cs says how they are listed

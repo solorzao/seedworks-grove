@@ -5,6 +5,7 @@ Give it the whole view and the evening, drawn without a style, so that the lamps
 such as the coat of the one whom one steers, what one wants to reach, a lamp.
 """
 
+import collections
 import math
 import re
 import struct
@@ -41,8 +42,22 @@ def drawn(svg):
     return seen
 
 
-def counted(png, step=4):
-    """The colours of a picture that Godot has saved as PNG (8 bits, three or four channels): every fourth point of every fourth row."""
+def evening(seen, dusk=(108, 122, 194)):
+    """The same colours and, for half as often, what becomes of them where the light of the evening lies on them."""
+    both = dict(seen)
+    for colour, often in seen.items():
+        dark = tuple(c * d // 255 for c, d in zip(colour, dusk))
+        both[dark] = both.get(dark, 0) + often / 2
+    return both
+
+
+def points(near):
+    """How many points a picture has from its top to its foot, when one sees the face of the one whom one steers in a part of it that is so many units wide."""
+    return min(270, max(180, round(54000 / near)))
+
+
+def points_of(png):
+    """Every point of a picture that Godot has saved as PNG (8 bits, three or four channels), row by row."""
     raw = png.read_bytes()
     wide, high, bits, kind = struct.unpack(">IIBB", raw[16:26])
     if raw[:8] != b"\x89PNG\r\n\x1a\n" or bits != 8 or kind not in (2, 6):
@@ -53,7 +68,7 @@ def counted(png, step=4):
         if raw[at + 4:at + 8] == b"IDAT":
             packed += raw[at + 8:at + 8 + long]
         at += long + 12
-    data, many, seen = zlib.decompress(packed), 3 if kind == 2 else 4, {}
+    data, many = zlib.decompress(packed), 3 if kind == 2 else 4
     row, over = wide * many, bytearray(wide * many)
     for y in range(high):
         how, line = data[y * (row + 1)], bytearray(data[y * (row + 1) + 1:(y + 1) * (row + 1)])
@@ -71,11 +86,12 @@ def counted(png, step=4):
                 pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
                 line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
         over = line
-        if y % step == 0:
-            for i in range(0, row, many * step):
-                colour = tuple(line[i:i + 3])
-                seen[colour] = seen.get(colour, 0) + 1
-    return seen
+        yield from (tuple(line[i:i + 3]) for i in range(0, row, many))
+
+
+def counted(png):
+    """How often each colour is there in such a picture."""
+    return dict(collections.Counter(points_of(png)))
 
 
 def palette(seen, keep=(), most=MOST):
