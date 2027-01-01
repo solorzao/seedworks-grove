@@ -963,6 +963,28 @@ class TicketTests(NextBase):
         self.ticket("T-0003", "backlog")
         self.assertNotIn("alone", self.one("sort")["how"])
 
+    def test_what_changes_the_whole_game_is_built_first_and_alone(self):
+        """It stood behind the largest ticket, and eight others behind it."""
+        rid = self.approved()
+        offer = mock.patch.object(whats_next.older, "is_offer", lambda req: bool(req) and req["id"] == rid)
+        offer.start()
+        self.addCleanup(offer.stop)
+        self.ticket("T-0001", "backlog", title="Sliders", request=rid)
+        self.ticket("T-0004", "backlog", title="The forest")
+        self.ticket("T-0005", "ready", title="The tower")
+        self.assertEqual([key for key in self.now() if key.split()[0] in ("build", "sort")], ["sort demo T-0001 T-0004"])
+        self.assertIn("First T-0001 alone, for it changes the whole game", self.one("sort")["how"])
+        self.ticket("T-0001", "ready", request=rid)
+        self.assertEqual(self.one("build")["ids"], ["T-0001"])
+        self.ticket("T-0006", "building")
+        self.assertNotIn("build", [i["kind"] for i in self.items()["now"]], "what is begun ends first")
+        self.ticket("T-0006", "done")
+        self.ticket("T-0001", "building", request=rid)
+        self.assertEqual(self.one("build")["ids"], ["T-0005"])
+        self.assertIn("T-0001 changes the whole game: until it is in the game nothing else is built, and only tests are written", self.one("build")["how"])
+        self.ticket("T-0001", "done", request=rid)
+        self.assertNotIn("whole game", self.one("build")["how"] + self.one("sort")["how"])
+
     def test_a_ticket_in_a_damaged_file_is_nobodys_to_build(self):
         self.ticket("T-0001", "ready")
         path = self.game / "tickets" / "T-0001.md"
@@ -1341,13 +1363,33 @@ class LineTests(NextBase):
         self.ticket("T-0001", "building")
         self.assertEqual(self.on()[0], ["T-0001"], "it was sent back")
 
-    def test_one_that_is_handed_over_itself_waits_until_the_one_before_it_is_in_the_game(self):
+    def test_the_builder_of_the_next_one_begins_when_the_rules_of_this_one_are_green(self):
+        self.ticket("T-0003", "backlog")
+        self.begun("T-0001")
+        self.begun("T-0002", "T-0001")
+        self.qa_saved("T-0002")
+        self.emit("ticket.saved", ticket="T-0001", actor="builder", data={"message": "T-0001: half of it", "commit": "a" * 40})
+        self.assertEqual(self.on()[0], ["T-0001"])
+        self.emit("ticket.saved", ticket="T-0001", actor="builder", data={"message": "T-0001: " + worktree.GREEN, "commit": "a" * 40})
+        ids, how = self.on()
+        self.assertEqual(ids, ["T-0001", "T-0002"])
+        self.assertIn("its rules are green. When the files of T-0002 are its own: first `worktree.py update`, then its builder. Else it waits", how)
+        self.emit("ticket.moved", ticket="T-0001", data={"from": "qa", "to": "building"})
+        self.assertEqual(self.on()[0], ["T-0001"], "it was sent back")
+
+    def test_one_that_is_handed_over_itself_is_looked_at_at_once_and_then_waits_until_the_one_before_it_is_in_the_game(self):
+        """Two finished tickets stood still for 16 and 18 minutes."""
         self.begun("T-0001")
         self.begun("T-0002", "T-0001")
         self.qa_saved("T-0002")
         self.ticket("T-0003", "backlog")
-        self.ticket("T-0001", "qa")
         self.ticket("T-0002", "review")
+        for stage in ("building", "qa"):
+            self.ticket("T-0001", stage)
+            ids, how = self.on()
+            self.assertEqual(ids, ["T-0001", "T-0002"])
+            self.assertIn("which is not in the game yet: first `worktree.py update`, then its step 5 without `verify`", how)
+        self.ticket("T-0002", "qa")
         self.assertEqual(self.on()[0], ["T-0001"])
         self.emit("ticket.landed", ticket="T-0001")
         self.ticket("T-0001", "done")

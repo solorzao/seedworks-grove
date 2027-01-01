@@ -427,9 +427,10 @@ of work that was saved on another computer and is not here, it makes nothing and
 gone or not wanted any more.
 
 `create T-0002 --after T-0001` makes the copy from the newest save of T-0001, as soon as QA has saved the tests of that one, so that
-the next tests are written meanwhile. When T-0001 is handed over, `update T-0002` brings its code, and runs the new tests of the rules, which
-nobody has seen fail until then: it names those that pass already, and what nobody has looked at. Then T-0002 is built. It gets no yes and does
-not land before T-0001 has landed and `update` has brought the game into it. Three tickets at most stand in such a line.
+the next tests are written meanwhile. When T-0001 is handed over, or its builder has saved "the rules are green", `update T-0002` brings its
+code, and runs the new tests of the rules, which nobody has seen fail until then: it names those that pass already, and what nobody has looked
+at. Then T-0002 is built, reviewed and looked at. It gets no yes and does not land before T-0001 has landed and `update` has brought the game
+into it, which then names the files that a reviewer has to read again. Three tickets at most stand in such a line.
 
 A `sketch` is something to play before there is a plan. `create` lays `templates/sketch/` over the game in its copy, and takes out what
 `AWAY.txt` there names. `python tools/sketch.py try <the game in the copy>` lets three stand-ins play its rules and records a round. The
