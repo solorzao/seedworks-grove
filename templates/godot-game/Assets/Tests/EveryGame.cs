@@ -1371,6 +1371,7 @@ namespace Game.Tests
         {
             _runner.SetProcess(false); // what the rules would be told is looked at here
             await Frames(1);
+            Told(); // a click of the test before this one, which no tick has taken yet, and the next time that it was let go
             foreach ((JoyButton button, Key key) in new[] { (JoyButton.DpadLeft, Key.Left), (JoyButton.DpadRight, Key.Right), (JoyButton.DpadUp, Key.Up), (JoyButton.DpadDown, Key.Down) })
                 await AsGoodAs(key, button.ToString(), down => Button(button, down));
             foreach ((JoyAxis axis, float far, Key key) in new[] { (JoyAxis.LeftX, -1f, Key.Left), (JoyAxis.LeftX, 1f, Key.Right), (JoyAxis.LeftY, -1f, Key.Up), (JoyAxis.LeftY, 1f, Key.Down) })
