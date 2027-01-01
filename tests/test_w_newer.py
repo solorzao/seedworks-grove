@@ -207,6 +207,24 @@ class BringTests(NewerCase):
         (self.studio / "tools" / "b.py").write_text("mine\n", encoding="utf-8")  # git would write over this one without a word
         self.assertIn("has not saved", self.refused())
 
+    def test_on_a_full_disk_nobody_says_that_nothing_was_changed_and_the_next_click_mends_it(self):
+        put(self.public, {"tools/a.py": "one\ntwo\nthree\nfour\n5\n", "tools/b.py": "x\n"}, "Theirs")
+        self.found()
+        real = wt.git
+
+        def cut_off(folder, *words, **how):
+            if words[0] != "merge":
+                return real(folder, *words, **how)
+            (self.studio / "tools" / "b.py").write_text("x\n", encoding="utf-8", newline="\n")
+            return wt.Said(128, "", "no space left")
+        with mock.patch.object(wt, "git", cut_off), mock.patch.object(wt, "_taken_out", side_effect=wt.Stop("no space left")), \
+                self.assertRaises(newer.Refused) as no:
+            newer.bring()
+        self.assertRegex(str(no.exception), "^Not all of it could be written, perhaps because the disk is full. Nothing of yours is lost.")
+        with contextlib.redirect_stdout(io.StringIO()):
+            newer.bring()
+        self.assertEqual((git(self.studio, "status", "--porcelain"), git(self.studio, "rev-parse", "HEAD^1")), ("M log/events.jsonl", self.mine))
+
     def test_it_takes_turns_with_a_landing(self):
         put(self.public, {"tools/b.py": "x\n"}, "Theirs")
         self.found()
