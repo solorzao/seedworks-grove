@@ -8,6 +8,9 @@ Controls: C3 (the choice is the person's), C7 (what an agent has drawn is looked
         draws the pictures of docs/drafts in these styles and views, all with one start of Godot, and says what is wrong with one. Without names it takes
         the newest set, and without --in every style that fits. They lie in the game's .studio/styles/<picture>-<style>-<view>.webp, and the whole views
         beside each other in .studio/styles.png, for whoever has drawn them. `scene` is docs/drafts/scene.cs, built with the kit in three dimensions.
+  python tools/styles.py take <game> <style> [<picture>] --answer Q-1a2b3c
+        the person's choice, and only theirs: Assets/STYLE.txt, docs/star/ and the line in docs/direction.md, all in one go. On the page their click does it.
+        Without a picture it is the game itself as they saw it in this style.
   python tools/styles.py samples [--in pixel]     makes the studio's own examples anew, dashboard/static/styles/. For whoever works on the studio.
 
 A drawing says in its first line what its views need: <svg ... data-lamps="300,120 640,80" data-near="420,200,320">: where lamps shine in the evening, in
@@ -244,6 +247,12 @@ def show(game_dir, names=(), only=(), views=VIEWS, report=print):
     return [Path(one["to"]) for one in wanted if one["to"] not in left], wrong
 
 
+def take(game_dir, style, picture=None, answer=None):
+    """The person takes this style for their game, as they have seen it (tools/star.py). Raises star.Refused."""
+    import star as its
+    return its.take(game_dir, style, picture, answer)
+
+
 # ---------------------------------------------------------------- the command
 
 def _listed(deep):
@@ -272,9 +281,26 @@ def main(argv=None):
     p.add_argument("names", nargs="*", help="such as a b c, or scene (without: the newest set)")
     p.add_argument("--in", dest="only", type=words, nargs="+", default=[], metavar="STYLE", help="such as pixel,water (without: all that fit)")
     p.add_argument("--views", type=words, nargs="+", default=[], help="such as whole,near (without: all three)")
+    p = sub.add_parser("take", help="the person's choice: the style of the whole game, as they saw it")
+    p.add_argument("game_dir")
+    p.add_argument("style")
+    p.add_argument("picture", nargs="?", help="such as b, or scene (without: the game itself, as `again` drew it)")
+    p.add_argument("--answer", metavar="Q-1a2b3c", help="the question on the page in which they chose it")
     args = ap.parse_args(argv)
     if args.command == "list":
         print("\n".join(_listed(args.deep)))
+        return 0
+    if args.command == "take":
+        import star as its
+        game = _game(args.game_dir)
+        try:
+            if game is None:
+                raise its.Refused("%s is not a game of this studio (no game.json)" % args.game_dir)
+            taken = take(game, args.style, args.picture, args.answer)
+        except (its.Refused, OSError) as e:
+            print("%s %s" % ("BLOCKED [C3]" if isinstance(e, its.NotThePerson) else "STOP", e), file=sys.stderr)
+            return 1
+        print("The game looks like this from now on: %s" % styles()[args.style]["name"] if taken else "It is the star of this game already.")
         return 0
     import godot_run
     only, views = ([one for part in parts for one in part] for parts in (args.only, args.views))  # PowerShell makes several words of pixel,water

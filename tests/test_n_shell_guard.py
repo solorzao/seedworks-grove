@@ -27,7 +27,7 @@ import shell_words  # noqa: E402
 
 COPY = "games/.worktrees/pong-T-0001/games/pong"
 TOOLS = ("ticket", "studio_events", "request", "experiment", "game_map", "checks", "worktree", "godot_run",
-         "question", "wish", "running", "whats_next", "newer")
+         "question", "wish", "running", "whats_next", "newer", "styles")
 WHO = {
     "builder": {"agent_id": "a1", "agent_type": "builder"}, "qa": {"agent_id": "a2", "agent_type": "qa"},
     "helper": {"agent_id": "a3", "agent_type": "general-purpose"}, "producer": {"agent_id": "a4", "agent_type": "producer"},
@@ -227,6 +227,8 @@ THROUGH = [
     ("person", "studio", "python tools/studio_events.py emit --type gate.decided --project pong --summary 'yes'"),
     ("person", "studio", "python tools/question.py answer Q-3fa1c2 a.json; python tools/wish.py say 'a frog'; python tools/running.py pause; python tools/running.py plans at-once; python tools/running.py wishes at-once; python tools/running.py awake off; python tools/newer.py bring"),
     ("person", "studio", "curl -d '{{}}' http://127.0.0.1:8737/api/answer; echo '# more' >> games/pong/docs/concept.md"),
+    ("person", "studio", "python tools/styles.py take games/pong water b"), ("person", "studio", "echo pixel > {out}/STYLE.txt; echo x > games/pong/docs/start.md"),
+    ("designer", "studio", "python tools/styles.py --as designer show games/pong a b c --in water,pixel && python tools/styles.py --as designer list"),
     ("person", "studio", "python tools/game_map.py mark --project-dir games/pong sound needed && python tools/experiment.py decide E-0001 a"),
     ("person", "studio", "git add -A && git commit -qm 'Ship it' && git push && git push --force-with-lease"),
     ("person", "studio", "git merge ticket/pong-T-0001; git worktree remove games/.worktrees/pong-T-0001; git config user.name x"),
@@ -545,6 +547,13 @@ BLOCKED = [
     ("C19", "builder", "studio", "python tools/models.py take games/pong hanne/1a"),
     ("C19", "builder", "studio", "python tools/models.py take games/pong hanne/1a --answer Q-3fa1c2"),
     ("C19", "helper", "studio", "curl -d x http://localhost:8737/api/newer"),
+    # how the game looks: nobody writes it by hand, and only the person chooses it
+    ("C3", "builder", "copy", "echo pixel > Assets/STYLE.txt"), ("C3", "person", "game", "sed -i '1s/.*/comic/' Assets/STYLE.txt"),
+    ("C3", "designer", "game", "cp {out}/a.webp docs/star/whole.webp"), ("C3", "person", "studio", "mkdir -p games/pong/docs/star && cp {out}/a.webp games/pong/docs/star"),
+    ("C3", "tech-lead", "game", "rm -rf docs/star"), ("C3", "helper", "powershell", "Set-Content assets/style.txt pixel"),
+    ("C3", "qa", "copy", "python -c \"open('Assets/STYLE.txt', 'w').write('toy')\""),
+    *(("C19", who, "studio", "python tools/styles.py take games/pong water b" + more) for who in ("designer", "builder", "helper") for more in ("", " --answer Q-3fa1c2")),
+    *(("C19", "helper", "studio", "curl -d x http://localhost:8737/api/" + name) for name in ("styles", "story")),
     *(("C19", "producer", "studio", "python tools/running.py " + verb) for verb in ("begin", "end --why x", "pause", "go-on", "plans at-once", "plans ask-first", "wishes at-once", "wishes ask-first", "awake on", "awake off", "$X at-once")),
     ("C19", "helper", "studio", "cd games && python ../tools/running.py 'plans' at-once"),
     ("C25", "producer", "studio", "python tools/request.py approve --project-dir games/pong R-0001"),

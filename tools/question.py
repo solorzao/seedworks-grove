@@ -891,7 +891,8 @@ def _with_deeds(spec, home, project):
             " here and at the other questions about it" if both else "", _as_read(some, names)) for (some, both), labels in alike.items()]))
     there = set(map(records.one_line, spec["about"]))
     _can_be_done(spec, home)
-    spec["about"] += [one for one in ("%s %s" % (project, thing) for thing in names) if one not in there]
+    shown = ["%s/%s" % (Path(c["picture"]).stem, style) for f in spec["fields"] for c in f["choices"] for style in c.get("styles") or []]
+    spec["about"] += [one for one in ("%s %s" % (project, thing) for thing in [*names, *shown]) if one not in there]
     return spec
 
 
