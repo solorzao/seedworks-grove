@@ -431,7 +431,7 @@ def plans_at_once(events=None):
 
 def wishes_at_once(events=None):
     """The same for a wish in their own words: is it built without a second yes?"""
-    return _said_last("wishes.set", "at_once", lambda value: isinstance(value, bool), events)
+    return _said_last("wishes.set", events)
 
 
 def awake(events=None):
