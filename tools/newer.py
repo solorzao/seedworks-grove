@@ -34,6 +34,7 @@ import worktree as wt  # noqa: E402
 
 ADDRESS, BRANCH = "https://github.com/solorzao/seedworks-grove", "refs/heads/main"  # where everybody's studio comes from
 REF = "refs/studio/newer"
+_named = ""  # the commit that ADDRESS itself has named to this program. REF alone proves nothing: every agent can write a ref
 ASK, FETCH = 10, 300  # seconds for git's question, and for what is new
 TURN = 15  # seconds for a piece of a game that is landing. The person has pressed a button and waits
 MOST = 12  # headlines that are shown
@@ -86,6 +87,7 @@ def _from_there(top, limit, *words):
 
 def ask():
     """Ask whether there is something new, and fetch it into REF. Never raises for what git or the network does."""
+    global _named
     try:
         top = _top()
         there = ((top and _from_there(top, ASK, "ls-remote", ADDRESS, BRANCH)) or "").partition("\t")[0]
@@ -97,6 +99,8 @@ def ask():
             whole = ["--unshallow"] if _cut_off(top) else []  # otherwise git takes old commits for new ones
             _from_there(top, FETCH, "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", *whole, ADDRESS,
                         "+%s:%s" % (BRANCH, REF))
+        if wt.commit_of(top, there):
+            _named = there
     except (OSError, wt.Stop):
         pass
 
@@ -111,7 +115,7 @@ def found():
     nothing is missing, or nobody knows of anything. No headlines: the history here is too short to say what is missing."""
     try:
         top = _top()
-        there = top and wt.commit_of(top, REF)
+        there = top and _named and wt.commit_of(top, _named)
         if not there or wt.holds(top, "HEAD", there):
             return None
         together = wt.git(top, "merge-base", "HEAD", there, fine=(0, 1)).code == 0
@@ -152,6 +156,8 @@ def _merged(place, there):
     top = place.top
     wt.mend(place, top)
     begun, here = wt.under_way(top), wt.commit_of(top, "HEAD")
+    if wt.holds(top, here, there):  # a second click, or one from another window, has waited for its turn
+        raise Refused("It is here already.")
     if begun:
         raise Refused("Something was begun with git here and has not ended." + HELP, "a git %s was begun in %s" % (begun, top))
     if wt.git(top, "merge-base", here, there, fine=(0, 1)).code:

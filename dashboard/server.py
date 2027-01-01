@@ -619,10 +619,12 @@ class Handler(BaseHTTPRequestHandler):
             code, answer = 503, {"error": "another decision was being written the whole time, so this one was not (%s)" % e}
         except Exception as e:  # noqa: BLE001  (the person is told; a dropped connection tells them nothing)
             code, answer = 500, {"error": "the server had a problem: %s: %s" % (type(e).__name__, e)}
-        self._json(code, answer)
-        if route == self._bring and code == 200:
-            self.server.newer = True
-            self.server.shutdown()  # this thread is not the one that it waits for
+        try:
+            self._json(code, answer)
+        finally:  # also when the page was closed meanwhile
+            if route == self._bring and code == 200:
+                self.server.newer = True
+                self.server.shutdown()  # this thread is not the one that it waits for
 
     # Each route gives back (HTTP status, the answer).
 

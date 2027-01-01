@@ -63,7 +63,7 @@ class NewerCase(unittest.TestCase):
         self.clone()
         env = {k: v for k, v in os.environ.items() if k not in fc.OTHER_AGENTS and not k.startswith(("STUDIO_", "CLAUDE"))}
         for patch in (mock.patch.dict(os.environ, dict(env, STUDIO_ROOT=str(self.studio)), clear=True),
-                      mock.patch.object(fc, "TOOLS_DIR", self.studio / "tools"),
+                      mock.patch.object(fc, "TOOLS_DIR", self.studio / "tools"), mock.patch.object(newer, "_named", ""),
                       mock.patch.object(setup_computer, "ROOT", self.studio)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -222,6 +222,32 @@ class BringTests(NewerCase):
         self.found()
         self.assertIn("something newer still", self.refused(seen))
 
+    def test_what_somebody_else_has_put_into_the_ref_is_nothing_newer(self):
+        new = put(self.public, {"tools/b.py": "x\n"}, "Theirs")
+        evil = put(self.studio, {"tools/a.py": "mine alone\n"}, "Frogs jump higher")
+        git(self.studio, "reset", "-q", "--hard", "HEAD~1")
+        git(self.studio, "update-ref", newer.REF, evil)  # an agent can do that, and the person would bring it in unseen
+        self.assertIsNone(newer.found())
+        self.assertEqual(self.found()["id"], new)
+        git(self.studio, "update-ref", newer.REF, evil)
+        self.assertEqual(newer.found()["id"], new)
+        self.assertIn("something newer still", self.refused(evil))
+
+    def test_a_click_that_comes_twice_brings_it_in_once(self):
+        put(self.public, {"tools/b.py": "x\n"}, "Theirs")
+        seen, real, first = self.found()["id"], newer.records.locked, []
+
+        def turn(*how):
+            if not first:  # the other window has its turn before this one
+                first.append(1)
+                newer.bring(seen)
+            return real(*how)
+        with mock.patch.object(newer.records, "locked", turn), self.assertRaises(newer.Refused) as no:
+            newer.bring(seen)
+        self.assertEqual(str(no.exception), "Nothing was changed. It is here already.")
+        self.assertEqual(git(self.studio, "rev-parse", "HEAD^1"), self.mine)
+        self.assertEqual(len(self.log()), 1)
+
     def test_a_folder_on_no_branch_says_what_helps_and_another_branch_is_as_good_as_main(self):
         put(self.public, {"tools/b.py": "x\n"}, "Theirs")
         self.found()
@@ -373,6 +399,19 @@ class PageTests(PageCase):
 
 
 class DoorTests(unittest.TestCase):
+    def test_the_new_server_comes_also_when_the_page_was_closed_before_its_answer(self):
+        body = b'{"seen": "%s"}' % (b"a" * 40)
+        on = mock.Mock(spec=server.Handler, path="/api/newer", rfile=io.BytesIO(body), server=mock.Mock(newer=False),
+                       headers={"Origin": "http://127.0.0.1:1", "Content-Length": str(len(body))})
+        on._address.return_value = types.SimpleNamespace(path="/api/newer")
+        on._bring.return_value = (200, {"ok": True})
+        on._json.side_effect = ConnectionResetError
+        with contextlib.suppress(ConnectionResetError):
+            server.Handler.do_POST(on)
+        on._bring.assert_called_once()
+        self.assertIs(on.server.newer, True)
+        on.server.shutdown.assert_called_once()
+
     def test_the_new_server_waits_until_the_old_one_has_left_the_port(self):
         with mock.patch.object(server, "make_server", side_effect=[OSError("in use"), OSError("in use"), "it"]), \
                 mock.patch.object(server.time, "sleep"):

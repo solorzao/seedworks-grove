@@ -201,7 +201,7 @@ but not when the studio was updated meanwhile.
 ### `tools/newer.py` (`refs/studio/newer`)
 
 The studio is made better at its public address, and whoever has it need not hear of that from somebody. Beside the server `ask()` asks that address with git's own question (`git ls-remote`) at the start and every four hours,
-ten seconds at most and with no login, and fetches what is missing here into a ref that is no branch. `found()` says what that is. Both say nothing without git, a network or a repository, in a pretend studio, and when `studio.json` says
+ten seconds at most and with no login, and fetches what is missing here into a ref that is no branch. `found()` says what that is. It goes by the commit that the address itself has named since the program began, never by the ref: any agent can write one. Both say nothing without git, a network or a repository, in a pretend studio, and when `studio.json` says
 `"newer": false`.
 
 `bring(seen)` is the person's click. It has the turn of a landing, lets git work out the whole merge before a file is touched, and writes it as a landing does. When both sides changed the same lines, when something that is not saved
