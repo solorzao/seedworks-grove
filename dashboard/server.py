@@ -31,7 +31,8 @@ Routes:
                       (plans), whether this computer is kept awake (awake, tools/awake.py), since when this server runs (started), and how the one stands that is to take its place (new_page: "", "starting" or "fails")
   GET  /api/picture?project=<slug>   the game as it looks now: its .studio/look.png, and with &film=1 its .studio/film.webp;
                       with &sketch=1 those of its first sketch (tools/sketch.py), with &piece=T-0002 those of a piece of it (tools/album.py),
-                      with &making=T-0003 those in the copy of a piece that is being made now
+                      with &making=T-0003 those in the copy of a piece that is being made now,
+                      with &moment=<id> that of a moment of its story (tools/reached.py)
   GET  /api/draft?project=<slug>&name=a   how the game may look: its docs/drafts/a.svg, only when tools/drafts.py finds nothing wrong with it
   POST /api/gate      {project, gate, decision, note, seen} -> emits gate.decided; before a yes `tools/game_map.py done` with the
                       parts that the card names (`parts` of what waits)
@@ -124,9 +125,11 @@ import godot_run  # noqa: E402
 import letters  # noqa: E402
 import newer  # noqa: E402
 import question  # noqa: E402
+import reached  # noqa: E402
 import records  # noqa: E402
 import running  # noqa: E402
 import sketch  # noqa: E402
+import story  # noqa: E402
 import studio_events  # noqa: E402
 import studio_view  # noqa: E402
 import whats_next  # noqa: E402
@@ -679,6 +682,9 @@ class Handler(BaseHTTPRequestHandler):
         if parts.path == "/api/picture":
             asked = parse_qs(parts.query)
             game_dir = studio_view.game_dir(asked.get("project", [""])[0])
+            if game_dir and "moment" in asked:
+                name = reached.picture_of(game_dir, asked["moment"][0])
+                return self._picture(game_dir if name else None, name)
             piece, making = (asked.get(name, [""])[0] for name in ("piece", "making"))
             if game_dir and making:
                 game_dir, piece = studio_view.copy_in_hand(game_dir, making), ""
@@ -693,7 +699,16 @@ class Handler(BaseHTTPRequestHandler):
         if parts.path == "/api/draft":
             asked = parse_qs(parts.query)
             return self._draft(asked.get("project", [""])[0], asked.get("name", [""])[0])
+        if parts.path == "/api/story":
+            asked = parse_qs(parts.query)
+            return self._story(asked.get("project", [""])[0], asked.get("draft", [""])[0])
         return self._static(parts.path)
+
+    def _story(self, project, draft):
+        """A way the story of a listed game could go, with what is new, changed, moved and gone in it."""
+        game_dir = studio_view.game_dir(project)
+        found = story.seen(game_dir, story.tickets_of(game_dir), draft) if game_dir and draft else None
+        return (404, _as_json({"error": "no such story"})) if found is None else (200, _as_json(found))
 
     def _draft(self, project, name):
         """One of the pictures of how a listed game may look, and no other file."""
