@@ -13,8 +13,9 @@ namespace Game.Runtime
     internal sealed class PixelStyle : Style
     {
         private const int Fine = 48; // so many steps of red, green and blue in the table that says what becomes of a colour
-        private const string Otherwise = "12101e 24173a 1e2546 3c3168 2f4a86 4a6fb4 62a5d4 a6d8e6 e4f0f2 fffdf0 0f2a30 1a4a46 2f7358 5f9c50 a3c45c e3e08e "
-            + "3a1c28 5c2c34 8c4438 b8683e dd9a50 f5c060 ffe39a 7c2240 c03c46 ea6e50 f8a47c fbd2b0 6c4088 a05ca0 d488b0 8a7a8c";
+        // Out of a town, an island and a railway of the kit, by day, in the evening and at night, for a game that says none of its own
+        private const string Otherwise = "12101e 35254c 3a3a22 5f312b 34496b 6f5253 436949 486396 ba4437 916d5d 678a54 9470a4 81809a ae8048 d0806a aa9781 92aad1 "
+            + "a4b358 c0b098 e9a272 a3c78e f2bc6e e5d1ba cadbea ffe58c fffdf0";
         private static readonly StringName FirstName = "first", OtherName = "other", PointsName = "points", DeepName = "deep";
         private readonly int _points = int.TryParse(Say("points", ""), out int said) ? Mathf.Clamp(said, 90, 360) : 0;
         private ImageTexture _first, _other;
