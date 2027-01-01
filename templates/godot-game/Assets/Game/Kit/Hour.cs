@@ -42,6 +42,19 @@ void vertex() {
   c = MODEL_MATRIX[0].xyz * smoothstep(0.5, 3.0, -p.z); VERTEX = p + vec3(VERTEX.xy * size, 0.0); NORMAL = vec3(0.0, 0.0, 1.0);
 }
 void fragment() { float there = max(0.0, 1.0 - length(UV * 2.0 - 1.0)); ALBEDO = c * (0.5 * there * there + 0.9 * pow(there, 6.0)); }" };
+        // As real as it gets the shine is in the air around the lamp: as much of it is seen as lies between there and what stands behind, and who stands before it stays clear.
+        private const string TrueHalo = @"shader_type spatial; render_mode unshaded, blend_add, depth_draw_never, depth_test_disabled, shadows_disabled, cull_disabled, fog_disabled, skip_vertex_transform;
+uniform sampler2D deep : hint_depth_texture, filter_nearest, repeat_disable;
+varying flat vec3 c; varying flat vec4 lamp;
+void vertex() {
+  lamp = vec4((VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0)).xyz, MODEL_MATRIX[1].x * 1.25); c = MODEL_MATRIX[0].xyz * smoothstep(0.5, 3.0, -lamp.z);
+  VERTEX = lamp.xyz + vec3(VERTEX.xy * lamp.w * 1.15, 0.0); NORMAL = vec3(0.0, 0.0, 1.0);
+}
+void fragment() {
+  vec3 to = normalize(VERTEX); vec4 p = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, textureLod(deep, SCREEN_UV, 0.0).r, 1.0);
+  float near = dot(lamp.xyz, to), beside = dot(lamp.xyz, lamp.xyz) - near * near, all = lamp.w * lamp.w, soft = 0.1 * lamp.w, h = sqrt(max(0.0, beside) + soft * soft), half_ = sqrt(max(0.0, all - beside)), edge_ = max(0.0, 1.0 - beside / all);
+  float behind = clamp(length(p.xyz / p.w) - near, -0.12 * half_, half_); ALBEDO = c * 0.6 * soft / h * (atan(behind / h) + atan(0.12 * half_ / h)) * edge_ * edge_;
+}";
         private static readonly Shader SkyShader = new Shader { Code = @"shader_type spatial; render_mode unshaded, fog_disabled, shadows_disabled, cull_disabled;
 uniform vec3 top : source_color; uniform vec3 edge : source_color; uniform vec3 shine : source_color; uniform vec3 cloud : source_color;
 uniform vec3 sun; uniform vec3 moon; uniform float dark = 0.0; uniform float now = 0.0;
