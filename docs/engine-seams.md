@@ -12,8 +12,8 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 - `templates/docs/`, the blank documents of a new game, of a ticket and of a gate brief: `concept.md`, `direction.md`, `gate-brief.md`, `kill-criteria.md`, `spec.md`, `ticket.md`
 - `templates/godot-game/`: the sample tape `tests/tapes/sample.json` with its result `tests/expected.json`, and the
   rules `Assets/Sim/Command.cs`, `Assets/Sim/GameFactory.cs`, `Assets/Sim/ISimulation.cs`,
-  `Assets/Sim/Pong/PongGame.cs`, `Assets/Sim/Rng.cs`, `Assets/Sim/StateWriter.cs`, `Assets/Sim/Tape.cs`,
-  `Assets/Sim/Tuning.cs`, `Assets/Sim/World.cs`, but for a comment in `GameFactory.cs` and one in `Rng.cs` that named
+  `Assets/Sim/Rng.cs`, `Assets/Sim/StateWriter.cs`, `Assets/Sim/Tape.cs`, `Assets/Sim/Tuning.cs`,
+  `Assets/Sim/World.cs`, but for a comment in `GameFactory.cs` and one in `Rng.cs` that named
   Unity. The same final state is the proof that the rules did not change.
 - `tests/`: `test_d_fallback_append.py`, `test_m_ready_and_runs.py`
 
@@ -22,6 +22,7 @@ Copied from Seedworks Studio `main`, commit `a06a65b37d41c066fded8ea4a228e30cf46
 | File | What differs |
 |------|--------------|
 | `templates/docs/design.md` | It has a heading for the story of a game that tells one. |
+| `templates/godot-game/Assets/Sim/Pong/PongGame.cs` | Its numbers stand in one list, each with its limits and with what it does in words for the person, who moves them while they play (`Assets/Sim/Numbers.cs`). The rules are the same: so is the final state. |
 | `templates/godot-game/SimTests` | It targets .NET 10, not 8, and on Windows writes UTF-8. The Unity `.meta` and `.asmdef` files stayed behind. What holds for every game lies in `EveryGame.cs`, apart from the game's own tests. |
 | `templates/godot-game/README.md`, `.gitignore` | Commands, folders and rules are Godot's. What F9 saves stays out of git: no ticket gets a copy while something in the game is not committed, and the log in it can name folders of the person's computer. |
 | `tools/checks.py` | C7 forbids `Godot` in the simulation instead of `UnityEngine`. `--godot` takes the place of `--unity` and does more, see `tools/godot_run.py` and `tools/godot_names.py` below. The lint for the names of Unity's test types is gone. |

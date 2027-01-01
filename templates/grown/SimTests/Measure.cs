@@ -15,10 +15,10 @@ namespace SimTests
 {
     public static class Measure
     {
-        /// <summary>The game's run counters, in the order of GameFactory.CounterNames. The sketch counted nothing but its points.</summary>
+        /// <summary>The game's run counters, in the order of GameFactory.CounterNames. The sketch had none.</summary>
         public static IEnumerable<KeyValuePair<string, long>> Counters(ISimulation game)
         {
-            return new[] { new KeyValuePair<string, long>("points", Game.Sim.StandIn.Points(game)) };
+            return new KeyValuePair<string, long>[0];
         }
 
         /// <summary>What the stand-in for a person does in the coming tick: the fair hand. It looks at the game, and never at the numbers that can be changed.</summary>

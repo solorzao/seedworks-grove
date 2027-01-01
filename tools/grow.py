@@ -11,7 +11,7 @@ with and the template has not:
   Assets/Sim/StandIn.cs                         SimTests/StandIn.cs: who plays for a person belongs to the tests
   Assets/ASSUMED.txt                            stays there: the page shows it beside the sketch
 Pong goes. templates/grown/ has what speaks of no game yet: Measure.cs, Tests.cs and BootTest.cs. A sketch has no numbers to change and
-counts its points alone, so GameFactory.cs names no number, and refuses every name. Then .NET records tests/tapes/sample.json with its hash, and plays the tests once.
+no counters, so GameFactory.cs names none and refuses every number: one test of every game is red until the first ticket brings counters. Then .NET records tests/tapes/sample.json with its hash, and plays the tests once.
 What does not build or is red then stands in the ticket (`for_ticket`), and stops nothing. When the computer was too busy for that:
   python tools/grow.py try <the game in the copy>
 
@@ -100,7 +100,7 @@ def lay(game, name, given, changed, base):
                     own.append(path)
                     continue
         if path == FACTORY:
-            data = data.replace(PLAYS.encode(), REFUSES.encode()).replace(b"return new string[0];", b'return new[] { "points" };')
+            data = data.replace(PLAYS.encode(), REFUSES.encode())
         where = "SimTests/StandIn.cs" if path == STAND_IN else re.sub(r"(?<=/)Sketch(?=\w*\.cs$)", name, path)
         if path == RULES:
             where = "Assets/Sim/%sGame.cs" % name

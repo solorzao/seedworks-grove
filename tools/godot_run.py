@@ -1796,7 +1796,7 @@ def _round(game, work, seed, last, report):
             return ran, said
         for one in (1, 2, 3) if seed is None else (seed,):
             ran, said = go(one)
-            if re.search(r"=(?!0\b)", said[5]):
+            if re.search(r"=(?!0\b)", said[5]) or not said[5].strip() and said[3] not in ("-", "0"):  # one that grows out of its sketch counts nothing yet
                 break
         else:
             if seed is None:
@@ -1811,7 +1811,7 @@ def _round(game, work, seed, last, report):
         report(f"No round was played, so this is {SAMPLE}: {e}")
         return game / SAMPLE, []
     shutil.copyfile(tape, its)
-    report("The game's stand-in played, seed %s, %s ticks. At the end: %s. %sThe recording: %s" % (said[1], said[2], ", ".join(said[5].split()), {
+    report("The game's stand-in played, seed %s, %s ticks. At the end: %s. %sThe recording: %s" % (said[1], said[2], ", ".join(said[5].split()) or "nothing is counted", {
         "-": "The game does not say when a round is over (Over in SimTests/Measure.cs). ", "0": "No round came to its end. "}.get(said[3], ""), its))
     when = _WHEN.findall(ran.out)
     if when:
