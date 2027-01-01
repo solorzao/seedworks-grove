@@ -499,6 +499,12 @@ class CreateTests(Repos):
             with mock.patch.object(worktree, "LONG_PATHS", True):
                 self.assertIn("Move the studio to a folder with a shorter path", self.yes("create", "T-0002"))
 
+    def test_what_net_writes_in_a_copy_counts_as_a_long_path_too(self):
+        longest = len(str(self.copy_of("T-0001") / worktree.BUILT))
+        for tid, most, said in (("T-0001", longest, False), ("T-0002", longest - 1, True)):
+            with mock.patch.object(worktree, "LONGEST", most), mock.patch.object(worktree, "LONG_PATHS", True):
+                self.assertEqual(said, "WARNING: a path in it can get %d characters" % longest in self.yes("create", tid))
+
     def test_many_at_the_same_time(self):
         for n in range(3, 7):
             write(self.game, {"tickets/T-%04d.md" % n: TICKET % ("T-%04d" % n, "x", "ready", "x")})

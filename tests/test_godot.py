@@ -1616,6 +1616,18 @@ class PictureTests(TempFolder):
             self.assertEqual(godot_run._made_before(self.engine, self.game, self.tmp / "broken"), "the game does not build")
         self.assertEqual(take(), 4)
 
+    def test_what_was_made_is_kept_also_when_a_program_has_a_file_of_it_open_for_a_moment(self):
+        """On Windows, such as one that looks for viruses in what was just written."""
+        rename, refused = Path.rename, [PermissionError(13, "in use")]
+
+        def once(path, to):
+            if path.name == "half" and refused:
+                raise refused.pop()
+            return rename(path, to)
+        with mock.patch.object(Path, "rename", once), mock.patch.object(godot_run, "prepare", lambda godot, game, to: shutil.copytree(game, to) and None):
+            self.assertIsNone(godot_run._made_before(self.engine, self.game, self.tmp / "to"))
+        self.assertEqual(([], False), (refused, (self.game / ".studio/prepared/half").exists()))
+
     def test_a_file_that_is_gone_again_costs_no_picture(self):
         """The lock of a ticket or an experiment is there for a moment only."""
         with mock.patch.object(godot_run, "prepare", return_value=None), \

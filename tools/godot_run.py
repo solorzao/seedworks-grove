@@ -1486,7 +1486,7 @@ def _made_before(godot, game, to):
             with records.locked(shelf, TURN_LIMIT):
                 shutil.rmtree(shelf, ignore_errors=True)
                 shutil.copytree(to, shelf / "half")
-                (shelf / "half").rename(shelf / name)
+                records._past_a_meeting(lambda: (shelf / "half").rename(shelf / name))  # a program may be looking for viruses in it
     return problem
 
 

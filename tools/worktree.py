@@ -120,6 +120,7 @@ LISTS = ("Assets/Tests/BootTest.cs", "SimTests/Tests.cs")  # things that stand s
 APPLIED = ("Assets/tuning.json", "tests/expected.json", "tests/tapes/sample.json")  # what `experiment.py apply` writes of these
 LONG_PATHS = os.name == "nt"  # there many programs open no file whose path is longer than about 260 characters
 LONGEST = 240
+BUILT = "SimTests/obj/Debug/net10.0/SimTests.GeneratedMSBuildEditorConfig.editorconfig"  # what .NET writes below a game has no longer path than this
 SHOWN = 10  # files named in a message
 LAID = "What a sketch begins with"
 GONE = ".gone-"  # so begins the name of a folder that was a copy and is to be deleted. No game's slug begins with a dot
@@ -1587,9 +1588,10 @@ def lay_sketch(copy):
             away += [path, *(path.with_name(path.name + more) for more in BESIDE)]
         for path in away:
             if path.is_dir() and not path.is_symlink():
-                shutil.rmtree(path)
+                if not _deleted(path):  # it has patience with a program that looks for viruses in what git has just written
+                    raise OSError("%s could not be taken away" % path)
             else:
-                path.unlink(missing_ok=True)
+                records._past_a_meeting(lambda: path.unlink(missing_ok=True))
         shutil.copytree(kit / "Assets", copy.game / "Assets", dirs_exist_ok=True)
     except (OSError, shutil.Error) as e:
         raise Stop("%s got no copy: what a sketch begins with could not be laid over it. %s" % (copy.ticket, e))
@@ -1692,9 +1694,9 @@ def create(place, tid, from_main=False, after=None):
     else:
         print("%s has a copy of the game now, made from %s at %s." % (tid, place.branch, head[:7]))
     print("The game in the copy:  %s" % as_typed(copy.game))
-    longest = max(len(str(copy.folder)) + 1 + len(path) for path in paths)
+    longest = max(len(str(copy.folder / path)) for path in (*paths, place.prefix + BUILT))
     if LONG_PATHS and longest > LONGEST:
-        print("WARNING: a path in it has %d characters. Many programs on Windows, Godot too, open no file with more than "
+        print("WARNING: a path in it can get %d characters, for .NET writes there too. Many programs on Windows, Godot too, open no file with more than "
               "about 260. Move the studio to a folder with a shorter path, such as C:/grove." % longest)
     if stage == "ready":
         print("Next:  python tools/ticket.py move --project-dir %s %s building" % (place.shown, tid))

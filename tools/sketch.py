@@ -217,7 +217,7 @@ def try_out(game_dir):
         home.mkdir(parents=True, exist_ok=True)
         tape.parent.mkdir(exist_ok=True)
         with records.locked(home / "build", BUILD_LIMIT):
-            tape.unlink(missing_ok=True)  # an older one would show other rules
+            records._past_a_meeting(lambda: tape.unlink(missing_ok=True))  # an older one would show other rules
             program = _built(rules, home)
             ran = godot_run.run([shutil.which("dotnet") or "dotnet", program, tape], game, PLAY_LIMIT)
         rounds, stopped = _read(ran.out)

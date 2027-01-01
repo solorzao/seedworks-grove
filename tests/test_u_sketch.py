@@ -93,6 +93,18 @@ class WhichTests(Sketches):
         self.ticket(1, "code", "building")
         self.assertIsNone(sketch.making(self.game))
 
+    def test_an_older_recording_goes_also_when_a_program_has_it_open_for_a_moment(self):
+        write(self.game, {"Assets/Sim/World.cs": "", sketch.ROUND: "{}"})
+        unlink, refused = Path.unlink, [PermissionError(13, "in use")]
+
+        def once(path, *words, **more):
+            if path.name == "round.json" and refused:
+                raise refused.pop()
+            return unlink(path, *words, **more)
+        with mock.patch.object(Path, "unlink", once), mock.patch.object(sketch, "_built", side_effect=sketch.Wrong("not today")):
+            self.assertEqual((1, "PROBLEM: not today\n"), said_by(sketch.main, "try", self.game))
+        self.assertFalse((self.game / sketch.ROUND).exists())
+
     def test_the_command_line_makes_no_ticket_of_this_kind(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             ticket.main(["new", "--project-dir", str(self.game), "--title", "x", "--kind", "sketch"])
@@ -226,6 +238,24 @@ class CopyTests(Repos):
         self.assertEqual("", self.git("branch", "--list", "ticket/*"))
         write(away.parent, KIT)
         self.yes("create", "T-0003")
+
+    def test_a_program_that_has_a_file_open_for_a_moment_does_not_stop_it(self):
+        """On Windows, such as one that looks for viruses in what git has just written."""
+        rmtree, unlink, met = shutil.rmtree, Path.unlink, set()
+
+        def first(path, real, *words, **more):
+            if Path(path).name not in met and ".worktrees" in str(path) and Path(path).name in ("Tests", "View.cs"):
+                met.add(Path(path).name)
+                if not more.get("ignore_errors"):
+                    raise PermissionError(13, "in use")
+                return None
+            return real(path, *words, **more)
+        with mock.patch.object(shutil, "rmtree", lambda path, *a, **b: first(path, rmtree, *a, **b)), \
+                mock.patch.object(Path, "unlink", lambda path, *a, **b: first(path, unlink, *a, **b)):
+            self.yes("create", "T-0003")
+        self.assertEqual({"Tests", "View.cs"}, met)
+        for gone in ("Assets/Game/View.cs", "Assets/Tests"):
+            self.assertFalse((self.copy_of("T-0003") / gone).exists(), gone)
 
     def test_it_is_done_when_all_is_saved_and_a_picture_and_a_film_of_it_are_there(self):
         copy = self.made()
